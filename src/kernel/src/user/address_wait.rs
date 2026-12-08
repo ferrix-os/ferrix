@@ -799,7 +799,12 @@ fn shrink(index: usize) {
 
 /// Ring 0's list under `retyped` neither grows nor shrinks: a full one refuses, fail closed,
 /// which waiters at or under tasks never reach (ledger 10576 Q2).
+///
+/// Always inlined: the name `grow` in a kernel's symbols is the growing path's, which
+/// check-value-symbols holds out of a `retyped` ring 0 (10548 Z6); this refusal emitted
+/// under that name fails the check, so it has no symbol of its own.
 #[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+#[inline(always)]
 fn grow(_index: usize, _room: usize) -> Result<(), WaitError> {
     Err(WaitError::NoMemory)
 }
