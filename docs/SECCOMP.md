@@ -2206,7 +2206,10 @@ step (`G`, with its step).
   with two negative controls as Cargo features. Its `nt` step makes the NT
   calls a Windows program's own code was seen making directly under Wine
   (0x04, 0x19, 0x1a, 0x34, 0x25) from pages high in the user half where an
-  image sits.
+  image sits: 0x6ffff8000000 and 0x7ff000000000, the second 16 TiB lower
+  under `personality=user`, where a program's addresses end at
+  0x700000000000 (`microkernel/K11.md` §2.1); the step reads which from
+  where its stack is.
 * **seccomp `TRAP` as DW-Proton uses it**: `test-seccomp`'s `dwproton`
   step runs DW-Proton 11.0-14's own self-test (a filter on
   `instruction_pointer`, 0xffff from a page at 0x600000000000, `-ENOSYS`
