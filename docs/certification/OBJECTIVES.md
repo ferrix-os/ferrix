@@ -56,7 +56,7 @@ register; it is the author's reading of which table a finding touches, not from 
 | A-3 | Verification of the outputs of the requirements process | not read from the text | not assessed | not read from the text | F-27 (no independence) |
 | A-4 | Verification of the outputs of the design process | not read from the text | not assessed | not read from the text | F-27 |
 | A-5 | Verification of the outputs of the coding and integration process | not read from the text | not assessed | not read from the text | F-17 (the compiler is unqualified), F-136 (its target), F-27 |
-| A-6 | Testing of the executable object code | not read from the text | not assessed | not read from the text | F-11 (coverage measures the debug profile; reopened 2026-11-25), F-131 (507 ids rest on checks `max`'s kernel does not compile) |
+| A-6 | Testing of the executable object code | not read from the text | not assessed | not read from the text | F-11 (coverage measures the debug profile; reopened 2026-11-25), F-131 (by the tags in kernel source, 507 ids rest on checks `max`'s kernel does not compile; 476 by every tag in the tree) |
 | A-7 | Verification of the verification process results | not read from the text | not assessed | not read from the text | F-10, F-11 (statement coverage), F-13 (no decision or MC/DC coverage), F-56 (the btrfs crates unmeasured), F-118 (no data and control coupling analysis), F-131, F-132 (no coverage of `max`'s image) |
 | A-8 | Software configuration management | not read from the text | not assessed | not read from the text | F-120 (the review record, narrowed 2026-11-26, still open), F-134 (the gate's results and scripts), F-137 (this register's counts) |
 | A-9 | Software quality assurance | not read from the text | not assessed | not read from the text | F-27, F-28 |
@@ -83,8 +83,10 @@ exist are `docs/MICROKERNEL.md` §6 and §8 (the certified set and M7, the
 milestone that is to take `max`'s evidence), `docs/BUILD-FLAGS.md` (profiles
 and levels), [ITEM.md](ITEM.md) and [TOOLS.md](TOOLS.md). `present`: ITEM.md
 and the manifest define its item, held by gates. `max`: nothing defines its
-item (F-132); TOOLS.md names 27 fewer tools than the tree has (F-135); the
-compiler route names a target the kernel is not built for (F-136).
+item (F-132); TOOLS.md does not name 132 of the 186 Python and shell files
+under `tools/common/`, and 27 unnamed tools write or judge evidence by the
+auditor's reading, 26 of them among the 132 (F-135); the compiler route
+names a target the kernel is not built for (F-136).
 
 **A-2, development.** Run: `check-traceability.py` reads 198 high-level and
 1,580 low-level requirements, 1,443 named by a check, 335 in the baseline,

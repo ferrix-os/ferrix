@@ -209,10 +209,12 @@ customer, 2026-11-26; `docs/BUILD-FLAGS.md` §4). `present`'s DAL C is the inter
 and `desktop` claim none. Level A asks decision coverage and MC/DC (F-13) and independence for many more
 objectives than five, so this verdict is of `present`, and `max`'s is M7's to write. Between the flip and M7's evidence no profile carries DO-178C at all (`docs/BUILD-FLAGS.md` §1).
 
-*What the second audit read of `max`* (2026-12-09, of `develop` at e29336d25, without the standard's text; it
-built `max`'s AArch64 images and fixed nothing): the trace does not say which profile's image a requirement is
-verified on, and 507 ids, 439 of them an AArch64 image's, rest only on checks `max`'s kernel does not compile
-(F-131); no register defines `max`'s item, and the AArch64 coverage evidence holds nothing for 56 of the 126
+*What the second audit read of `max`* (2026-12-09, of `develop` at e29336d25, without the standard's text; its
+own gate built and booted `max`'s AArch64 release image, the debug image it read is the one agent A's gate
+`d08a-base-flags-a64` built, and it fixed nothing): the trace does not say which profile's image a requirement is
+verified on, and by the `Verifies:` tags in kernel source 507 ids, 439 of them an AArch64 image's, rest only on
+checks `max`'s kernel does not compile; 31 of them are also tagged in xtask or a library, so 476 and 408 by
+every tag in the tree (F-131); no register defines `max`'s item, and the AArch64 coverage evidence holds nothing for 56 of the 126
 product source files with code in its kernel (F-132); the safety manual states a stop on an uncovered core that
 no code performs (F-133); and the kernel's AArch64 target is not the one the qualified-compiler route names
 (F-136). None of this is a verdict on `max`: that is M7's, against the text.

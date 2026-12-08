@@ -908,7 +908,7 @@ of them; the fallible-allocation gate records no site in either crate (met
 2026-10-02); the overflow lint is denied for both with no site left; and `ferrix-fallible`
 and `ferrix-sync` are classified `core` and read by the gates, or argued out.
 
-### F-131 — the trace does not say which profile's image a requirement is verified on, and 507 ids rest only on checks `max`'s kernel does not compile
+### F-131 — the trace does not say which profile's image a requirement is verified on, and by the tags in kernel source 507 ids rest only on checks `max`'s kernel does not compile
 **Major**, opened 2026-12-09 (the second DO-178C audit, of `develop` at
 e29336d25, agent d08e, ledger 11016; the state is older, see the count
 below). It concerns `max`, the one profile that carries DO-178C. The
@@ -936,8 +936,23 @@ AArch64 kernel built from e29336d25 that night, debug (gate
 F-132), `llvm-nm -C` shows no symbol of either crate. Of the 507 ids, 68 are `L.x86_64.*` or
 `L.armv7a.*`, which no AArch64 image is asked to meet; 439 apply to an
 AArch64 image; 49 of the 507 are high-level requirements. Each of them
-counts in the 1,443 "named by a check", and for `max`'s image that name is
-a check the image does not hold and no `max` boot runs.
+counts in the 1,443 "named by a check".
+
+507 and 439 are counts by the tags in `src/kernel/src`, which is all
+`check-evidence-homes.py` reads, and so upper bounds. By a `grep` of every
+`/// Verifies:` line in the tree's Rust files at e29336d25 (2026-12-09, at
+the second reader's condition, ledger 11051 P1), 78 of the 507 are also
+tagged outside `src/kernel/src`: 51 in
+`src/kernel/extensions/personality`, which is `ferrix-kernel-load`'s own
+source and no more in `max`'s kernel than the rest of the load (47 of them
+nowhere else), and 31 in xtask's source (14 ids) or in a library's (paging
+9, acpi 4, btrfs 3, sched 2, pci 2, three protocol crates 1 each), where a
+host test or an xtask row names them. All 31 are among the 439, and 4 of
+them are high-level. So by every tag in the tree, 476 ids, 408 of them an
+AArch64 image's and 45 high-level, are named only by checks that leave the
+kernel with the load, and for `max`'s image that name is a check the image does not hold
+and no `max` boot runs; for the other 31 the name outside the kernel was
+not read for what it verifies or on which build.
 
 The first list only shrinks and has; the second is a ratchet that takes a
 new id by a reviewed edit and has grown; together they have grown: 135 and
@@ -946,15 +961,15 @@ new id by a reviewed edit and has grown; together they have grown: 135 and
 `docs/MICROKERNEL.md` §6.2) and was in no finding, so nothing in this
 register or in OBJECTIVES.md said that the trace's figure is not `max`'s.
 
-Not checked: whether any of the 507 is also named by a host test or an xtask
-row, which `check-evidence-homes.py` does not read; and which of the
-remaining 936 named ids have a check that a `max` boot actually runs, since
-no coverage run of `max` exists (F-132).
+Not checked: what the 31 tags in xtask and the libraries verify, and
+whether on a build that stands for `max`; and which of the remaining 936
+named ids have a check that a `max` boot actually runs, since no coverage
+run of `max` exists (F-132).
 
 DO-178C's table A-7 asks that the test procedures and results cover the
 requirements, and table A-6 that the executable object code, the code of the
-image offered, complies with them. (Table numbers from memory, not checked
-against the text.)
+image offered, complies with them. (From memory, not checked against the
+text: the table numbers and what the tables are said to ask.)
 
 *Closes when* the trace states the profile a requirement is verified on and
 a gate derives it from that profile's build (a check counts for `max` only
@@ -3609,9 +3624,10 @@ firmware answers `NOT_REQUIRED`", and asks the integrator for firmware
 whose boot line "unaffected (firmware NOT_REQUIRED, AoU-49)" names the
 core. `tools/common/data/profiles/max.toml`'s comment says "`max` stops by
 name on a processor that neither issues the exit barrier nor shows itself"
-unaffected. Read at e29336d25: the kernel names the profile `max` in three
-places (`src/kernel/src/lift_core.rs`, `build_flags.rs`, `iommu.rs`'s
-`HELD_TO_K14`), none of them a stop; `arch/aarch64/speculation.rs` prints
+unaffected. Read at e29336d25: the kernel names the profile `max` in four
+files and on five lines of `src/kernel/src` (`build_flags.rs` 37 and 251,
+`iommu.rs` 2399, which is `HELD_TO_K14`, `kernel_core.rs` 46 and
+`lift_core.rs` 34), none of them a stop; `arch/aarch64/speculation.rs` prints
 "NOT covered: no CSV2, and firmware offers no ARCH_WORKAROUND_1 (AoU-11)"
 and goes on; and the string "AoU-49" is in neither `max` kernel built that
 night (`strings`, the two images of F-132). [SPECULATION.md](SPECULATION.md)
