@@ -330,7 +330,7 @@ const PRCTL_COMPAT: usize = ferrix_linux_abi::nr::arm::PRCTL;
 /// After an answered `prctl`: the thread's dispatch may have been turned on or off, and the
 /// entry's options are sticky across `RESUME`, so its way back is made an entry, which asks
 /// again. Every `prctl` pays it, whatever its first argument: one read of the context.
-#[cold]
+#[inline]
 fn dispatch_may_have_changed(abi: Abi, number: usize) {
     let prctl = match abi {
         Abi::Native => PRCTL,
