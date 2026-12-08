@@ -282,11 +282,11 @@ both in `item`:
 | `ferrix-btrfs`, the reader | the `Device` trait (`ferrix_btrfs::volume::Device`): sector reads, answered by the kernel's block layer through `Disk` in `src/kernel/extensions/personality/linux/src/fs/btrfs.rs`; and memory its caller lends, `ExtentBuffers` and `ChunkStorage` -- the crate allocates little of its own | `Volume`, and the format types it hands out: superblock, chunk map, keys, items, the readers of `fs` and `compress` |
 | `ferrix-btrfs-write`, the write path | the `WriteDevice` trait (`ferrix_btrfs_write::WriteDevice`, a `Device` that also writes and flushes), implemented by the same `Disk`; and `ferrix-btrfs` | `WriteVolume`: its transactions and its inode, directory and extent operations |
 
-**What stays load, and why.** `ferrix-btrfs-vfs` and `src/kernel/src/fs/btrfs*.rs`
+**What stays load, and why.** `ferrix-btrfs-vfs` and `src/kernel/extensions/personality/linux/src/fs/btrfs*.rs`
 are not in the item. The first implements the VFS's `FileSystem` and `Inode`
 over `Volume` and `WriteVolume`; the second mounts it, implements `Device` and
 `WriteDevice` over the block core, and runs the boot checks. Both are written
-against the VFS (`ferrix-vfs`, `src/kernel/src/fs/`), which is load, so neither
+against the VFS (`ferrix-vfs`, `src/kernel/extensions/personality/linux/src/fs/`), which is load, so neither
 can be item without the VFS coming with it. **The interface between btrfs and
 the VFS is therefore the two crates' public API**: `Volume` and `WriteVolume`
 and the types they take and return, called from the load, and `Device` and
