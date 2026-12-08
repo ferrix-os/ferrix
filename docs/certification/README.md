@@ -25,7 +25,7 @@ that does not exist.
 | Target | Standard | Verdict |
 |---|---|---|
 | EAL5+ | Common Criteria (ISO/IEC 15408) | **Not met.** Security Target and vulnerability analysis written, and the boundary has no upward reference left; blocked on design evidence at module granularity and an accredited laboratory. |
-| DAL C | DO-178C / ED-12C | **Not met.** Only `max` will carry DO-178C, at level A's objectives, and it does not build yet (the customer, 2026-11-26; `docs/microkernel/FLIP.md`); DAL C is `present`'s interim claim. Coverage of the item's kernel files is measured on every architecture: 85.2% on x86-64 (the `coverage` profile, 2026-10-23), 89.9% on AArch64 and 84.5% on ARMv7-A (debug, 2026-09-27), all under rustc 1.97.1 and carried since, with 1,241, 162 and 215 unreached statements that still need a test (COVERAGE-RESIDUAL.md) and the rest argued or put down to absent hardware; the btrfs crates are not measured (F-56), the release image's coverage is one x86-64 run with no argued residual (F-11, reopened), data and control coupling are not analysed (F-118) and the toolchain's libraries in the image are counted nowhere (F-119); planning data, requirements traceability and those tests are not done. |
+| DAL C | DO-178C / ED-12C | **Not met.** Only `max` will carry DO-178C, at level A's objectives (the customer, 2026-11-26); it builds on AArch64 since 2026-11-26 at level `none`, with no claim and no evidence of its own (`docs/microkernel/FLIP.md`; F-131, F-132); DAL C is `present`'s interim claim. Coverage of the item's kernel files is measured on every architecture: 85.2% on x86-64 (the `coverage` profile, 2026-10-23), 89.9% on AArch64 and 84.5% on ARMv7-A (debug, 2026-09-27), all under rustc 1.97.1 and carried since, with 1,241, 162 and 215 unreached statements that still need a test (COVERAGE-RESIDUAL.md) and the rest argued or put down to absent hardware; the btrfs crates are not measured (F-56), the release image's coverage is one x86-64 run with no argued residual (F-11, reopened), data and control coupling are not analysed (F-118) and the toolchain's libraries in the image are counted nowhere (F-119); planning data, requirements traceability and those tests are not done. |
 | Class C | IEC 62304 | **Closest of the four.** No external crate in the item, and the toolchain's `core`, `alloc` and `compiler_builtins` in it unevaluated (F-119); element-level safety analysis written. Blocked on a QMS and the integrator's risk file. |
 | SIL 2 | EN 50716:2023 | **Reachable.** Most of Annex A satisfied; generic software argument and application conditions written. Blocked on independent assessment. |
 
@@ -37,8 +37,8 @@ specific, measured, and mostly documents rather than code.
 * [CLAIM.md](CLAIM.md) — **PROPOSED, not decided**: what "Linux software on a kernel that can be assured" can mean, the first standard, freedom from interference for the ring-0 load, and the milestones; the customer's two decisions are open
 * [SAFETY-MANUAL.md](SAFETY-MANUAL.md) — the out-of-context argument: assumed requirements, safe state, eleven assumptions of use, element failure analysis
 * [ITEM.md](ITEM.md) — what the ratings attach to, and why it is not all of Ferrix
-* [FINDINGS.md](FINDINGS.md) — the audit register, 37 open findings and 88 closed, of 125
-* [OBJECTIVES.md](OBJECTIVES.md) — DO-178C's Annex A tables for `max` at level A's objectives: a skeleton, no row read from the standard's text yet
+* [FINDINGS.md](FINDINGS.md) — the audit register, 44 open findings and 91 closed, of 135
+* [OBJECTIVES.md](OBJECTIVES.md) — DO-178C's Annex A tables for `max` at level A's objectives: a skeleton, no row read from the standard's text yet; what the second audit (2026-12-09) read under each table's subject
 * [AUDIT.md](AUDIT.md) — the security audit of the TSF's own decisions, built and claimed (F-21b)
 * [SECURITY-TARGET.md](SECURITY-TARGET.md) — EAL5+ claim, SFRs, and where it would fail evaluation
 * [VULNERABILITY-ANALYSIS.md](VULNERABILITY-ANALYSIS.md) — AVA_VAN.4 over the seven threats; six residual vulnerabilities
@@ -110,7 +110,7 @@ boundary.
 | Writable mappings of the kernel's text | **0**, every mapping of its frames swept each boot; the direct map's alias was one until 2026-09-26 (F-34) |
 | Assembly | 500 lines, 22 allow-listed sites, outside the Pixel 7 loader |
 | Cargo features in `src/kernel/`/`src/boot/common/uefi/` | 0 |
-| Requirements of the item, each with a statement, a pass/fail criterion and its parent, gated | *On aecf83e44 (2026-11-25) the gate counts 196 high-level and 1,552 low-level, 1,412 named by a check and 336 in the baseline; the breakdown that follows is 2026-10-02's.* **122** high-level (`H.*`) decomposing all 10 objectives and all 9 ASRs; **742** low-level (126 `L.x86_64.*`, 116 `L.btrfs.*`, 109 `L.object.*`, 107 `L.user.*`, 64 `L.mm.*`, 52 `L.aarch64.*`, 44 `L.iommu.*`, 41 `L.console.*`, 32 `L.smp.*`, 21 `L.device.*`, 9 `L.claim.*`, 7 `L.trap.*`, 5 `L.quiesce.*`, 3 `L.syscall.*`, 3 `L.armv7a.*`, 2 `L.sched.*`, 1 `L.discovery.*`); **542** named by a check that proves each whole, 322 in the baseline of the unverified (TRACEABILITY.md, W-8; 2026-10-02) |
+| Requirements of the item, each with a statement, a pass/fail criterion and its parent, gated | *On e29336d25 (2026-12-08) the gate counts 198 high-level and 1,580 low-level, 1,443 named by a check and 335 in the baseline; the breakdown that follows is 2026-10-02's.* **122** high-level (`H.*`) decomposing all 10 objectives and all 9 ASRs; **742** low-level (126 `L.x86_64.*`, 116 `L.btrfs.*`, 109 `L.object.*`, 107 `L.user.*`, 64 `L.mm.*`, 52 `L.aarch64.*`, 44 `L.iommu.*`, 41 `L.console.*`, 32 `L.smp.*`, 21 `L.device.*`, 9 `L.claim.*`, 7 `L.trap.*`, 5 `L.quiesce.*`, 3 `L.syscall.*`, 3 `L.armv7a.*`, 2 `L.sched.*`, 1 `L.discovery.*`); **542** named by a check that proves each whole, 322 in the baseline of the unverified (TRACEABILITY.md, W-8; 2026-10-02) |
 | Product functions of the item no low-level requirement names | **0** of 261 in `object/`, of 96 in `iommu`, of 299 in `mm`, `vmap`, `early` and `user`, of 57 in `smp` and of 74 in `console`, where a new one fails the build (object/: 175 named, 84 accessors, 2 check code; iommu: 77 named, 19 accessors; memory: 238 named, 49 accessors, 12 check code; smp: 38 named, 17 accessors, 2 check code; console: 62 named, 10 accessors, 2 check code); 890 of 3,131 item-wide on 2026-10-02, the subsystems still to write (F-15), 294 of them among the btrfs crates' 669 (162 named, 213 accessors; F-56) |
 
 The coverage rows were measured on 2026-09-27 over the item's kernel files as
@@ -192,13 +192,14 @@ the side-channel defences behind `ferrix_mitigations = "off"` among them.
 
 *Missing:* every planning document — PSAC, SDP, SVP, SCMP, SQAP — none drafted.
 Low-level requirements (F-15) and requirements-to-test traceability (F-14),
-which are the spine of the standard: the gate, 196 high-level
-requirements and 1,552 low-level ones exist, 1,412 of the 1,748 named by a check and 336 in the baseline of the
-unverified, and 1,173 of the item's 6,417 product functions are named by no requirement (`check-traceability.py` on aecf83e44, 2026-11-25). Tool qualification (F-17 to F-19).
+which are the spine of the standard: the gate, 198 high-level
+requirements and 1,580 low-level ones exist, 1,443 of the 1,778 named by a check and 335 in the baseline of the
+unverified, and 1,226 of the item's 6,567 product functions are named by no requirement (`check-traceability.py` on e29336d25, 2026-12-08). Tool qualification (F-17 to F-19), and a tool register that nothing holds to the tree (F-135).
 The analysis of data coupling and control coupling that table A-7 asks at this level beside statement
 coverage (F-118). Coverage of the image that ships: the evidence is the debug and `coverage` profiles', and
 the release profile's is one x86-64 run with nothing argued (F-11, reopened). The toolchain's libraries in
-the image, as previously developed software (F-119). Review records under configuration management (F-120).
+the image, as previously developed software (F-119). Review records under configuration management (F-120), and
+the gate's results and scripts, which are in no repository either (F-134).
 And the level itself: DAL C is assumed here, where the standard takes it from a system safety assessment
 the integrator owns (SAFETY-MANUAL.md). Clause and table numbers in this section are from memory, not
 checked against the text.
@@ -207,6 +208,14 @@ checked against the text.
 customer, 2026-11-26; `docs/BUILD-FLAGS.md` §4). `present`'s DAL C is the interim until the flip, `fast`
 and `desktop` claim none. Level A asks decision coverage and MC/DC (F-13) and independence for many more
 objectives than five, so this verdict is of `present`, and `max`'s is M7's to write. Between the flip and M7's evidence no profile carries DO-178C at all (`docs/BUILD-FLAGS.md` §1).
+
+*What the second audit read of `max`* (2026-12-09, of `develop` at e29336d25, without the standard's text; it
+built `max`'s AArch64 images and fixed nothing): the trace does not say which profile's image a requirement is
+verified on, and 507 ids, 439 of them an AArch64 image's, rest only on checks `max`'s kernel does not compile
+(F-131); no register defines `max`'s item, and the AArch64 coverage evidence holds nothing for 56 of the 126
+product source files with code in its kernel (F-132); the safety manual states a stop on an uncovered core that
+no code performs (F-133); and the kernel's AArch64 target is not the one the qualified-compiler route names
+(F-136). None of this is a verdict on `max`: that is M7's, against the text.
 
 *Honest gap:* this is the furthest of the four, because DO-178C wants a
 document set that does not exist rather than a property the code lacks.
