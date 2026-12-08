@@ -11,7 +11,9 @@
 //!   `seccomp(SET_MODE_FILTER, flag, NULL)` are `EFAULT`, an unknown flag
 //!   `EINVAL`), `GET_ACTION_AVAIL`, the speculation controls;
 //! * **errno**: `ERRNO` for one call and `ENOSYS` for `clone3`, an errno of
-//!   512 coming back as 512, one past 4095 as 4095;
+//!   512 coming back as 512, one past 4095 as 4095; on x86-64 `arch_prctl`,
+//!   which the entry answers before the dispatcher, is refused as the filter
+//!   says (`docs/SECCOMP.md` §3.3);
 //! * **order**: the strictest answer of a chain wins, the newest filter's data
 //!   on a tie, `TRACE` and `USER_NOTIF` are `ENOSYS`;
 //! * **unprivileged**: a child that is not root and has not set no-new-privs
@@ -342,6 +344,11 @@ const GETTID: c_long = libc::SYS_gettid as c_long;
 const WRITE: c_long = libc::SYS_write as c_long;
 /// `clone3`, which no libc here defines: 435 on every ABI Ferrix has.
 const CLONE3: c_long = 435;
+/// `arch_prctl`'s number, and its code for setting the `GS` base.
+#[cfg(target_arch = "x86_64")]
+const ARCH_PRCTL: c_long = libc::SYS_arch_prctl as c_long;
+#[cfg(target_arch = "x86_64")]
+const ARCH_SET_GS: c_long = 0x1001;
 
 /// **probes**.
 fn probes() -> Step {
@@ -452,6 +459,8 @@ fn errno_filters() -> Step {
             (CLONE3, RET_ERRNO | libc::ENOSYS as u32),
             (GETUID, RET_ERRNO | 512),
             (GETGID, RET_ERRNO | 5000),
+            #[cfg(target_arch = "x86_64")]
+            (ARCH_PRCTL, RET_ERRNO | libc::EACCES as u32),
         ]);
         if install(&program, 0).0 != 0 {
             return 3;
@@ -478,6 +487,17 @@ fn errno_filters() -> Step {
         if answer != -1 || error != 4095 {
             return 8;
         }
+        // A call the entry answers itself, before the dispatcher: the filter is asked
+        // first all the same. `ARCH_SET_GS` with an address of the program's own, which
+        // nothing here reads through, so a set that ran breaks nothing after it.
+        #[cfg(target_arch = "x86_64")]
+        {
+            static OWN: u64 = 0;
+            let (answer, error) = call3(ARCH_PRCTL, ARCH_SET_GS, (&raw const OWN) as c_long, 0);
+            if answer != -1 || error != libc::EACCES {
+                return 9;
+            }
+        }
         0
     })?;
     match reap(child) {
@@ -489,6 +509,7 @@ fn errno_filters() -> Step {
         6 => Err("a call the filter does not name did not run".into()),
         7 => Err("a filter's errno 512 did not come back as 512".into()),
         8 => Err("a filter's errno 5000 did not come back as 4095".into()),
+        9 => Err("a filtered arch_prctl was answered before its filter was asked".into()),
         other => Err(format!("the child ended with {other}")),
     }
 }
