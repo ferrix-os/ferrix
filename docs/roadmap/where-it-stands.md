@@ -12,9 +12,9 @@ version is on the [overview](README.md).
 ## Landed 2026-11-13 to 2026-11-26 (`develop` e29336d25)
 
 87 commits since 2e54146d5, the commit the previous section was reconciled to
-(the roll-up of 2026-11-13, 985ec6e85, among them). Nothing has landed on
-`develop` since 2026-11-26, and `origin/main` stands at the same commit,
-e29336d25 (a promotion after the six-hour Miri cancellations that stopped every
+(the roll-up of 2026-11-13, 985ec6e85, among them). No commit reached
+`develop` between 2026-11-26 and 2026-12-09, and `origin/main` stood at the same
+commit, e29336d25 (a promotion after the six-hour Miri cancellations that stopped every
 promotion from 2026-11-08 to fdbfbf0b3 and 11f0ecdc4, 2026-11-25). Each entry
 names the commits; the design document holds the detail, and the findings'
 document the consultant's ledger lines.

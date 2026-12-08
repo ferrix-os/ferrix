@@ -173,16 +173,16 @@ The sidebar marks each stage: ✓ done, ◐ in progress, ○ not started.
   no queue and an epoll wait that does not walk its registrations, fixes and a
   fuzz target for the Intel GPU's front end, and the boot splash. The
   page-fault path of 2026-11-07 was reverted on 2026-11-08 (Endfield exited
-  after its first fork). `origin/main` was at 9b339e738 on 2026-11-08 and stands at
-  `develop`'s tip e29336d25 (2026-11-26) since.
+  after its first fork). `origin/main` was at 9b339e738 on 2026-11-08 and has stood at
+  e29336d25 (2026-11-26, then `develop`'s tip) since.
 
 - **Since 2026-11-13** (details in [Where it stands](where-it-stands.md)):
   `max` builds on AArch64 (`schedule=windows` and `kernel_memory=retyped`
   built there) and `fast` on x86-64 as well; F-121 to F-130 filed and closed
   in one day; package updates (a signed repository index, `pkg update`,
   `pkg newer`, `pkg upgrade`, `docs/UPDATES.md`); `mlock` and its kin
-  accepted; v0.3.1 (2026-11-25); CI's six-hour Miri runs cut. Nothing has
-  landed on `develop` since 2026-11-26.
+  accepted; v0.3.1 (2026-11-25); CI's six-hour Miri runs cut. No commit reached
+  `develop` from 2026-11-27 to 2026-12-08.
 
 **Next:** cutting test and gate run time, the customer's priority one
 (`docs/TEST-TIME.md`), then Steam's workarounds and the namespaces under
