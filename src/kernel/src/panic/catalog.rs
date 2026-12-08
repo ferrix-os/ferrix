@@ -4428,6 +4428,23 @@ pub static PARTITION_DESCRIPTION: Explanation = Explanation {
     see: "src/kernel/src/boot_authority.rs; src/lib/proto/partition-desc",
 };
 
+/// K16.9: the description's `max_processes` does not fit ring 0's fixed tables.
+pub static RING_ZERO_TABLES: Explanation = Explanation {
+    code: "FX-0980",
+    title: "the description's max_processes does not fit ring 0's tables",
+    meaning: "Under `kernel_memory=retyped` ring 0's pid table is a static of `FIXED_TASKS` \
+              entries, never grown (`L.object.339`). The description's `max_processes` limits it, \
+              `TASKS_PER_PROCESS` tasks each; a limit past the table, or below the tasks already \
+              alive, cannot be kept, so the boot stops before the manager runs.",
+    causes: &[
+        "The description asks for more processes than `FIXED_TASKS / TASKS_PER_PROCESS`: \
+         `check-partitions.py` refuses it at build, so the image was not built by the tree's \
+         xtask.",
+        "A second limit was set, or more tasks were alive before the manager than the limit.",
+    ],
+    see: "src/kernel/src/object/process.rs limit_processes; docs/microkernel/K16.md §3",
+};
+
 /// `docs/microkernel/BOOT-AUTHORITY.md` §4: the manager ended.
 pub static PARTITION_MANAGER_ENDED: Explanation = Explanation {
     code: "FX-0954",
@@ -4713,6 +4730,7 @@ pub(crate) static ALL: &[&Explanation] = &[
     &RSS_COUNT_BROKEN,
     &CACHE_COUNT_BROKEN,
     &ANON_MERGE_BROKEN,
+    &RING_ZERO_TABLES,
     #[cfg(ferrix_kernel_memory = "retyped")]
     &RETYPED_UNCOUNTED,
     #[cfg(ferrix_kernel_memory = "retyped")]

@@ -484,6 +484,19 @@ fn manager_transfers(
     Ok((images, devices, served))
 }
 
+/// The description, parsed by the one parser. Ring 0's tables are fixed under `retyped`
+/// (K16.9): there the description's `max_processes` is a limit of at most their size, set
+/// here, before the manager runs; one larger stops the boot (FX-0980), one below the tasks
+/// alive too.
+fn parse_description(bytes: &[u8]) -> Result<Description<'_>, &'static str> {
+    let parsed = Description::parse(bytes).map_err(|_| "the description is malformed")?;
+    #[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+    if let Err(why) = process::limit_processes(parsed.max_processes()) {
+        fatal!(catalog::RING_ZERO_TABLES, "first processes: {why}");
+    }
+    Ok(parsed)
+}
+
 fn try_start_manager() -> Result<Option<Served>, &'static str> {
     let Some((description, _)) = sealed_file(DESCRIPTION)? else {
         println!("  partmgr  no description in the image: no safety partition, no manager");
@@ -496,7 +509,7 @@ fn try_start_manager() -> Result<Option<Served>, &'static str> {
     })
     .flatten()
     .ok_or("the description could not be read")?;
-    let parsed = Description::parse(&bytes).map_err(|_| "the description is malformed")?;
+    let parsed = parse_description(&bytes)?;
     let mut transfers = Vec::new();
     fallible::try_reserve(&mut transfers, CHANNEL_MAX_HANDLES).map_err(|_| "no memory")?;
     let job = job::root()

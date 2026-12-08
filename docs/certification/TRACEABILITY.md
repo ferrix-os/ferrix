@@ -17,23 +17,23 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
-| High (`H.*`) | 198 | 143 | 55 |
-| Low (`L.*`) | 1580 | 1300 | 280 |
+| High (`H.*`) | 199 | 144 | 55 |
+| Low (`L.*`) | 1581 | 1301 | 280 |
 
-3604 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
+3624 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
 | Product functions | Count |
 |---|---:|
-| Named by a low-level requirement | 3613 |
-| Accessors, covered by the requirement they serve | 1595 |
-| Check code in a product file | 133 |
-| Named by none | 1226 |
+| Named by a low-level requirement | 3642 |
+| Accessors, covered by the requirement they serve | 1608 |
+| Check code in a product file | 137 |
+| Named by none | 1227 |
 
 Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
 
 ### What the `max` debug image, AArch64 holds
 
-Read from the debug image of commit `631060bfb55b` (sha256 `eaa82ca7a82aec0b`..., rustc version 1.99.1 (58cf8f9c3 2026-10-13), 2026-12-09T01:56:44Z, the tree as committed but for `Cargo.lock`). The sha256 is of the one image the lists were read from, built by gate `d08f-ld5-rec`, in `/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/gate-slot-4`; a build of the same commit in another directory has another digest (finding F-141), and `cargo xtask test-built-checks` compares the lists, not the digest. The sha256 over the image's loaded bytes (its `PT_LOAD` segments' file bytes, in order) is `1efbab5145caf4c2`...; a digest of this kind was seen equal across build directories for `max`'s AArch64 debug kernel and for no other image (finding F-141 lists the builds). The image holds 156 of the 761 functions that carried a `Verifies:` tag in a kernel check file then, by the widest reading (an instruction of the function or of an inlined copy), so 156 is an upper bound. 0 tagged in-kernel check(s) of this tree are not in the record. No coverage file says it measured `max`, so none of these is shown run.
+Read from the debug image of commit `631060bfb55b` (sha256 `eaa82ca7a82aec0b`..., rustc version 1.99.1 (58cf8f9c3 2026-10-13), 2026-12-09T01:56:44Z, the tree as committed but for `Cargo.lock`). The sha256 is of the one image the lists were read from, built by gate `d08f-ld5-rec`, in `/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/gate-slot-4`; a build of the same commit in another directory has another digest (finding F-141), and `cargo xtask test-built-checks` compares the lists, not the digest. The sha256 over the image's loaded bytes (its `PT_LOAD` segments' file bytes, in order) is `1efbab5145caf4c2`...; a digest of this kind was seen equal across build directories for `max`'s AArch64 debug kernel and for no other image (finding F-141 lists the builds). The image holds 156 of the 761 functions that carried a `Verifies:` tag in a kernel check file then, by the widest reading (an instruction of the function or of an inlined copy), so 156 is an upper bound. 3 tagged in-kernel check(s) of this tree are not in the record. No coverage file says it measured `max`, so none of these is shown run.
 
 | Requirements | High | Low |
 |---|---:|---:|
@@ -41,7 +41,7 @@ Read from the debug image of commit `631060bfb55b` (sha256 `eaa82ca7a82aec0b`...
 | No in-kernel check in the image; an xtask gate names it | 22 | 97 |
 | No in-kernel check in the image; a host test names it | 21 | 223 |
 | Named only by in-kernel checks the image does not hold | 66 | 547 |
-| Named by an in-kernel check the record does not cover | 0 | 0 |
+| Named by an in-kernel check the record does not cover | 1 | 1 |
 | Named by no check (the baseline) | 55 | 218 |
 | Not asked of this image: scoped to a flag value the profile does not have | 1 | 19 |
 | Not asked of this image: the unit is another architecture's | 0 | 248 |
@@ -159,11 +159,15 @@ Functions that are checks, or serve only checks, and live in a product file, so 
 | `sched::trip::store` | Writes a stamp slot; reached only from stamp points while the trace is armed. |
 | `smp::next_job` | The work run_everywhere handed out that a secondary has not done yet. Only stage 4's checks hand work out (smp/check.rs); secondary_main, product code, calls this in its wait loop until the scheduler takes the processor over, so it stays beside that loop and the JOB state both read. |
 | `smp::run_everywhere` | Runs a function on every online processor at once and waits for each: how stage 4's checks run on every processor, and nothing else calls it. It writes the JOB state secondary_main's product loop reads through next_job, so moving it into smp/check.rs would leave the product loop reading a check file's state. |
+| `user::address_wait::Parked::unlist` | Takes a parked waiter off the table: the same hook's, checks only. |
+| `user::address_wait::Parked::woken` | Whether a wake took a parked waiter: the same hook's, checks only. |
 | `user::address_wait::StaleEntry::remove` | Takes a dormant entry list_stale_entry made off the table again: K5's sabotage hooks, compiled only under cfg(ferrix_checks = "on"), called only by the same two checks. |
 | `user::address_wait::bucket_of` | The bucket a key is listed in: observes only, for the requeue checks that need two words in different buckets (stage 9's addrwait case 6, the load ring's futex requeue check). |
 | `user::address_wait::bucket_room` | A bucket's entries and room: observes only, for stage 9's addrwait case 13, which requires a bucket to give its room back (L.user.144). |
 | `user::address_wait::forget_waiters` | K5's sabotage hook for the load ring's futex wake controls: compiled only under cfg(ferrix_checks = "on") (the consultant's condition 4), and called by nothing else. |
 | `user::address_wait::list_stale_entry` | Lists a dormant entry of a sleeper already woken (K5's sabotage hooks, the consultant's condition 4): compiled only under cfg(ferrix_checks = "on"), called only by the load ring's stale-entry futex check and stage 9's addrwait walk (case 13, L.user.138). Lists into the table, so it stays beside it. |
+| `user::address_wait::list_taskless` | Lists a taskless sleeper's entry for list_stale_entry and park: K5's sabotage hooks, compiled only under cfg(ferrix_checks = "on"). |
+| `user::address_wait::park` | Lists a taskless waiter for stage 6's compared sequence (K16.9, ledger 10576 Q2): a sabotage-module hook, compiled only under cfg(ferrix_checks = "on"), called only by object::rehome_check. |
 | `user::address_wait::requeue_without_moving` | K5's sabotage hook for the load ring's futex requeue control: compiled only under cfg(ferrix_checks = "on") (the consultant's condition 4), and called by nothing else. |
 | `user::address_wait::waiters_of` | Whether a dormant entry is still listed, for StaleEntry::remove: K5's sabotage hooks, compiled only under cfg(ferrix_checks = "on"). |
 | `user::address_wait::waiters_on` | How many waiters are listed on some keys: observes only, for the checks that must see a waiter asleep before they wake it (stage 9's addrwait, the load ring's futex checks through syscall::futex::waiters_on). Reads the table under its locks, so it stays beside it (the consultant's condition 4: observers may stay as traced verification support). |
@@ -191,7 +195,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 |---|---|
 | ASR-1 | `H.MEM.1`, `H.MEM.2`, `H.MEM.3`, `H.MEM.7`, `H.MEM.8`, `H.MEM.12`, `H.MEM.14`, `H.MEM.15`, `H.MEM.16`, `H.MEM.17`, `H.MEM.19`, `H.MEM.25`, `H.MEM.23`, `H.SCHED.6`, `H.TRAP.4` |
 | ASR-2 | `H.MEM.4`, `H.MEM.5`, `H.MEM.13`, `H.MEM.27`, `H.MEM.24`, `H.MEM.30` |
-| ASR-3 | `H.MEM.24`, `H.MEM.29`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.14`, `H.OBJ.15`, `H.IRQ.1`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.DEV.12`, `H.DEV.13`, `H.MEM.32` |
+| ASR-3 | `H.MEM.24`, `H.MEM.29`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.14`, `H.OBJ.15`, `H.IRQ.1`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.DEV.12`, `H.DEV.13`, `H.MEM.32`, `H.MEM.33` |
 | ASR-4 | `H.DMA.1`, `H.DMA.2`, `H.DMA.6`, `H.DMA.7`, `H.DMA.3`, `H.DMA.8`, `H.DMA.9`, `H.DMA.5`, `H.DMA.10`, `H.DEV.2`, `H.DEV.4` |
 | ASR-5 | `H.MEM.6` |
 | ASR-6 | `H.DEV.6`, `H.BOOT.1`, `H.BOOT.2`, `H.BOOT.4`, `H.BOOT.5`, `H.BOOT.16`, `H.FAIL.1`, `H.FAIL.15`, `H.FAIL.2`, `H.FAIL.3`, `H.FAIL.4`, `H.FAIL.5`, `H.FAIL.8`, `H.FAIL.9`, `H.FAIL.10`, `H.FAIL.12`, `H.FAIL.13`, `H.FAIL.14`, `H.FAIL.11` |
@@ -205,7 +209,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | G.7 | `H.OBJ.11`, `H.OBJ.17`, `H.OBJ.18`, `H.OBJ.19`, `H.OBJ.21`, `H.OBJ.20` |
 | G.8 | `H.OBJ.12`, `H.OBJ.22`, `H.QUOTA.6`, `H.QUOTA.12`, `H.QUOTA.13`, `H.QUOTA.22`, `H.QUOTA.15`, `H.QUOTA.16`, `H.QUOTA.17` |
 | O.AUDIT | `H.AUD.1`, `H.AUD.2`, `H.AUD.3`, `H.AUD.4`, `H.AUD.5`, `H.AUD.6`, `H.AUD.7`, `H.AUD.8`, `H.AUD.9`, `H.AUD.10`, `H.AUD.11`, `H.AUD.12`, `H.AUD.13` |
-| O.CAPABILITY | `H.MEM.24`, `H.MEM.29`, `H.MEM.30`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.7`, `H.OBJ.8`, `H.OBJ.9`, `H.OBJ.11`, `H.OBJ.14`, `H.OBJ.15`, `H.OBJ.16`, `H.OBJ.17`, `H.OBJ.18`, `H.OBJ.22`, `H.OBJ.19`, `H.OBJ.21`, `H.OBJ.23`, `H.OBJ.24`, `H.IRQ.1`, `H.IRQ.2`, `H.DMA.5`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.TRAP.20`, `H.DEV.12`, `H.DEV.13`, `H.MEM.32` |
+| O.CAPABILITY | `H.MEM.24`, `H.MEM.29`, `H.MEM.30`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.7`, `H.OBJ.8`, `H.OBJ.9`, `H.OBJ.11`, `H.OBJ.14`, `H.OBJ.15`, `H.OBJ.16`, `H.OBJ.17`, `H.OBJ.18`, `H.OBJ.22`, `H.OBJ.19`, `H.OBJ.21`, `H.OBJ.23`, `H.OBJ.24`, `H.IRQ.1`, `H.IRQ.2`, `H.DMA.5`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.TRAP.20`, `H.DEV.12`, `H.DEV.13`, `H.MEM.32`, `H.MEM.33` |
 | O.DMA | `H.DMA.1`, `H.DMA.2`, `H.DMA.6`, `H.DMA.7`, `H.DMA.3`, `H.DMA.8`, `H.DMA.9`, `H.DMA.4`, `H.DMA.5`, `H.DMA.10`, `H.DEV.2`, `H.DEV.4` |
 | O.FAILSAFE | `H.MEM.22`, `H.DEV.6`, `H.TRAP.6`, `H.BOOT.1`, `H.BOOT.2`, `H.BOOT.4`, `H.BOOT.5`, `H.BOOT.6`, `H.BOOT.7`, `H.BOOT.8`, `H.BOOT.15`, `H.BOOT.16`, `H.FAIL.1`, `H.FAIL.15`, `H.FAIL.2`, `H.FAIL.3`, `H.FAIL.4`, `H.FAIL.5`, `H.FAIL.8`, `H.FAIL.9`, `H.FAIL.10`, `H.FAIL.12`, `H.FAIL.13`, `H.FAIL.14`, `H.FAIL.11` |
 | O.ISOLATE | `H.MEM.1`, `H.MEM.2`, `H.MEM.3`, `H.MEM.7`, `H.MEM.8`, `H.MEM.10`, `H.MEM.12`, `H.MEM.14`, `H.MEM.15`, `H.MEM.16`, `H.MEM.17`, `H.MEM.18`, `H.MEM.19`, `H.OBJ.28`, `H.OBJ.27`, `H.MEM.28`, `H.MEM.24`, `H.MEM.25`, `H.MEM.22`, `H.MEM.23`, `H.OBJ.13`, `H.OBJ.25`, `H.OBJ.26`, `H.OBJ.30`, `H.OBJ.34`, `H.SCHED.6`, `H.SCHED.7`, `H.SCHED.8`, `H.SCHED.12`, `H.TRAP.3`, `H.TRAP.4`, `H.TRAP.5`, `H.TRAP.6`, `H.TRAP.7`, `H.TRAP.8`, `H.TRAP.13`, `H.TRAP.16`, `H.TRAP.17`, `H.TRAP.19`, `H.TRAP.20`, `H.TRAP.21`, `H.TRAP.22`, `H.TRAP.23`, `H.TRAP.24`, `H.BOOT.3`, `H.BOOT.9` |
@@ -489,6 +493,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | Id | Statement | Criterion | Parent | Verified by | x86-64 | AArch64 | ARMv7-A | `max` debug image, AArch64 |
 |---|---|---|---|---|---|---|---|---|
 | `H.MEM.32` | *Under `kernel_memory=retyped`:* After the seal the kernel's global allocator shall serve a job only from the retyped pages of its own promise, a task with no job only from the named kernel pool, and refuse every other request. | A personality=user kernel_memory=retyped boot's mm::seal::check, and test-rustc, test-btrfsd-restart, test-partitions under it reporting zero refused. | O.CAPABILITY, ASR-3 | `src/kernel/src/mm/seal_check.rs::check` | not built | not built | not built | in the image |
+| `H.MEM.33` | *Under `kernel_memory=retyped`:* Under kernel_memory=retyped ring 0's tables that grew with use (the pid table, the quota table, the address waits') shall be of a size fixed when the kernel is built, and shall refuse the entry past it. | L.object.339's case at stage 6, and check-kernel-shape's symbols: the growing paths absent from a retyped ring 0, the fixed form present (docs/microkernel/K16.md §3, K16.9). | O.CAPABILITY, ASR-3 | `src/kernel/src/object/rehome_check.rs::check_the_tables_are_their_boot_size` | not built | not built | not built | not recorded |
 
 ### Signing (`H.SIGN`)
 
@@ -992,6 +997,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.object.336` | *Under `kernel_memory=retyped`:* After the seal a request charged to a job with no promise shall be refused. | mm::seal::check's plant, on a job of its own; its control FIRED. | H.MEM.32 | `mm::seal::route`, `mm::seal::note_shared` | `src/kernel/src/mm/seal_check.rs::check` | not built | not built | not built | in the image |
 | `L.object.337` | *Under `kernel_memory=retyped`:* An object shall be on a page of the promise of the job it is charged to. | mm::seal::check, against the job's draws_from; its control FIRED. | H.MEM.32 | `mm::heap_drawn_from` | `src/kernel/src/mm/seal_check.rs::check` | not built | not built | not built | in the image |
 | `L.object.338` | *Under `kernel_memory=retyped`:* A task with no job and no ticket shall draw on the pool, whichever job the processor last ran, and nothing shall be served in an interrupt. | mm::seal::check with the processor's group forced to another job's; its control FIRED. | H.MEM.32 | `mm::seal::charged`, `mm::seal::note_payer`, `mm::seal::seal_after_boot`, `mm::seal::report` | `src/kernel/src/mm/seal_check.rs::check` | not built | not built | not built | in the image |
+| `L.object.339` | *Under `kernel_memory=retyped`:* In ring 0 under kernel_memory=retyped the pid table shall hold FIXED_TASKS entries, the quota table FIXED_JOBS slots and the address waits' one bucket FIXED_WAITERS, as many as the tasks, its waiters in arrival order by index links so that a removal moves no entry, each a static that is never grown; the entry past each shall be refused, and the description's max_processes shall limit the pid table to no more than it holds. | object::rehome_check's boot-size case: each table its size, the pid table and the quota table filled through their real calls until refused, then one given back taken again; the address waits' bound is unreachable while waiters are tasks. Statically, check-kernel-shape holds user::address_wait::grow built under heap alone and object::process::fixed_entries under retyped alone, its plants FIRED. The description above the size is refused by check-partitions at build and stops the boot (FX-0980), each control FIRED. user::address_wait_check's compared sequence sees the one bucket as the heap's 256 under both memory models. This case holds K16.9's three ring-0 tables (the pid table, the quota table, the address waits'); its other three globals, devmgr's BINDINGS and DRIVER_ENDINGS and linuxd_start's WATCHED, are named parts of K16.9 owned by B and held by mm::seal::check (capacity at the report equal to capacity at the seal); devmgr's RESERVE is closed apart by L.object.350 (F-128). | H.MEM.33 | `object::process::put`, `object::process::limit_processes`, `object::process::Live::index`, `object::process::Live::get`, `object::process::Live::get_mut`, `object::process::Live::remove`, `object::process::Live::iter`, `object::process::fixed_entries`, `object::quota::find_free`, `user::address_wait::push_within`, `user::address_wait::take_at`, `user::address_wait::Bucket::iter_mut`, `user::address_wait::Bucket::new`, `user::address_wait::Bucket::iter`, `user::address_wait::Bucket::take_free`, `user::address_wait::Bucket::next_of`, `user::address_wait::Bucket::set_next`, `user::address_wait::Bucket::set_prev`, `user::address_wait::after`, `user::address_wait::entry_at`, `user::address_wait::link` | `src/kernel/src/object/rehome_check.rs::check_the_tables_are_their_boot_size`, `src/kernel/src/object/rehome_check.rs::check_one_sequence_is_seen_alike`, `src/kernel/src/user/address_wait_check.rs::one_sequence_is_seen_alike` | not built | not built | not built | not recorded |
 | `L.object.340` | *Under `kernel_memory=retyped`:* A frame a job's heap gives back shall hold none of that job's bytes. | mm::seal::check's large allocation; its control FIRED. | H.MEM.32 | `mm::ReservedPages::deallocate_pages` | `src/kernel/src/mm/seal_check.rs::check` | not built | not built | not built | in the image |
 | `L.object.342` | A copy into a program's memory whose page could not be faulted in for want of a frame shall answer NoMemory, and one to an address its space never mapped shall answer Fault. | user::edge_check's copy case: every variant of SpaceError and of VmoError answers as the check's copy_answer, which names each with no wildcard, says: NoMemory for want of a frame and Fault otherwise; and a copy to an address never mapped reads Fault; object::quota_check's memory case: a copy as a task of a job at its memory limit, into the first page refused, reads NoMemory. | H.QUOTA.2 | `syscall::uaccess::UserError::from` | `src/kernel/src/object/quota_check.rs::check_memory`, `src/kernel/src/user/edge_check.rs::check_a_copy_says_why` | reached | reached | reached | not in the image |
 | `L.object.343` | *Under `kernel_memory=retyped`:* linuxd's arena shall be sized from a promise taken after the initramfs is given back, as large as the reservation's admission allows then. | mm::seal_check::check_linuxd_promise on every checked retyped boot: the initramfs was not held at the promise, the admission refuses the promise 256 frames more (the check's resolution: frames another processor gives back between the promise and the check can widen what it admits by less than that, so it judges "not less"), and the arena is seven eighths of the entry; its control, the promise taken again above the initramfs's return, FIRED. | H.MEM.32 | `linuxd_start::size_the_arena`, `linuxd_start::region_for` | `src/kernel/src/mm/seal_check.rs::check_linuxd_promise` | not built | not built | not built | in the image |
@@ -3178,9 +3184,12 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `src/kernel/src/object/rehome_check.rs::check_exit_reports_once_ended` | kernel | L.object.94 |
 | `src/kernel/src/object/rehome_check.rs::check_limits_and_usage` | kernel | L.object.52 |
 | `src/kernel/src/object/rehome_check.rs::check_may_start_in` | kernel | L.object.249, H.OBJ.22 |
+| `src/kernel/src/object/rehome_check.rs::check_one_sequence_is_seen_alike` | kernel | L.object.339 |
 | `src/kernel/src/object/rehome_check.rs::check_oom_counts` | kernel | L.object.80 |
 | `src/kernel/src/object/rehome_check.rs::check_sealed_tree` | kernel | H.OBJ.22 |
 | `src/kernel/src/object/rehome_check.rs::check_the_kernel_charge` | kernel | L.object.56 |
+| `src/kernel/src/object/rehome_check.rs::check_the_tables_are_their_boot_size` | kernel | H.MEM.33 |
+| `src/kernel/src/object/rehome_check.rs::check_the_tables_are_their_boot_size` | kernel | L.object.339 |
 | `src/kernel/src/object/rehome_check.rs::check_the_weight` | kernel | L.object.61 |
 | `src/kernel/src/object/rehome_check.rs::check_the_weight` | kernel | L.sched.169 |
 | `src/kernel/src/object/reserve_check.rs::a_kernel_promise_is_not_changed_by_a_call` | kernel | L.object.350 |
@@ -3370,6 +3379,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `src/kernel/src/user/address_wait_check.rs::a_walk_is_measured_and_its_room_given_back` | kernel | L.user.138, L.user.144 |
 | `src/kernel/src/user/address_wait_check.rs::a_word_is_faulted_in_only_when_its_page_is_not_there` | kernel | L.user.137 |
 | `src/kernel/src/user/address_wait_check.rs::an_ending_process_ends_its_wait` | kernel | L.user.142 |
+| `src/kernel/src/user/address_wait_check.rs::one_sequence_is_seen_alike` | kernel | L.object.339 |
 | `src/kernel/src/user/address_wait_check.rs::the_calls_refuse_what_the_abi_refuses` | kernel | L.object.203, L.object.204, L.object.205, L.object.206 |
 | `src/kernel/src/user/address_wait_check.rs::wakes_take_the_oldest_and_match_bitsets` | kernel | L.user.138, L.object.204 |
 | `src/kernel/src/user/alloc_check.rs::end_a_space` | kernel | L.user.247 |
