@@ -30,6 +30,10 @@
 //!   memory must be back while it is a zombie (`waitid` with `WNOWAIT`) and
 //!   at `waitpid`'s return, within the larger of 16 MiB and 2% of MemFree
 //!   before, and its VmRSS as a zombie must be 0 (F-114, L.user.247).
+//! * **fixedfull**: a child lays one-page `MAP_FIXED` views in one reserve
+//!   until `mmap` refuses one, and the refusal must be `ENOMEM`: a region
+//!   map that cannot grow is a full map, as Linux answers it, not the
+//!   `EINVAL` of a bad call (`docs/BACKLOG.md`, 2026-11-13).
 //!
 //! The parent waits for the child and prints, per phase, `exitregions:
 //! <phase> regions <n> MiB <m> teardown <ms> ms canary worst <ms> ms late`:
@@ -130,7 +134,8 @@ fn main() {
         .and_then(|()| phase("kill", End::Kill, REGIONS, &canary))
         .and_then(|()| phase("sigpipe", End::Pipe, REGIONS, &canary))
         .and_then(|()| reused(&canary))
-        .and_then(|()| enomem());
+        .and_then(|()| enomem())
+        .and_then(|()| fixed_full());
     canary.stop.store(true, Ordering::Relaxed);
     let _ = sleeper.join();
     match result {
@@ -558,6 +563,127 @@ fn enomem() -> Result<(), String> {
     println!("exitregions: {name} ok");
     let _ = std::io::stdout().flush();
     Ok(())
+}
+
+/// Views the fixedfull child may lay before it gives up: past every row
+/// machine's region bound (AArch64 refused the 47,086th view, ARMv7-A the
+/// 45,039th, and x86-64's plain shape the 77,810th region), and a reserve
+/// of 800 MiB of addresses, which ARMv7-A's 3 GiB has.
+const FIXED_FULL_VIEWS: usize = 200_000;
+/// The fixedfull child's status when a view was refused with `ENOMEM`.
+const FULL_AS_LINUX: i32 = 0;
+/// Its status when a view was refused with anything else.
+const FULL_OTHERWISE: i32 = 3;
+/// Its status when no view of [`FIXED_FULL_VIEWS`] was refused.
+const NEVER_FULL: i32 = 4;
+/// Its status when the reserve itself was refused.
+const NO_RESERVE: i32 = 5;
+
+/// The fixedfull child: one `PROT_NONE` reserve, then one-page `MAP_FIXED`
+/// views laid in it from its start, readable and writable in turn so that no
+/// two merge, no page touched, until `mmap` refuses one; say where and with
+/// what on standard output, from a buffer on the stack, and end with a
+/// status that says which. Only `mmap`, `write` and `_exit`: it is a fork
+/// of a program with a second thread.
+fn fill_fixed_until_refused() -> ! {
+    // SAFETY: an anonymous private mapping the kernel places; no memory of
+    // ours is named.
+    let reserve = unsafe {
+        libc::mmap(
+            FIRST_HINT as *mut libc::c_void,
+            (FIXED_FULL_VIEWS + 16) * PAGE,
+            libc::PROT_NONE,
+            libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE,
+            -1,
+            0,
+        )
+    };
+    if reserve == libc::MAP_FAILED {
+        // SAFETY: ends this process, with nothing of it to unwind.
+        unsafe { libc::_exit(NO_RESERVE) }
+    }
+    let base = reserve as usize;
+    let mut refused = None;
+    for index in 0..FIXED_FULL_VIEWS {
+        let protection = if index % 2 == 0 {
+            libc::PROT_READ | libc::PROT_WRITE
+        } else {
+            libc::PROT_READ
+        };
+        // SAFETY: a fixed mapping wholly inside the reserve made above,
+        // which is this process's own and holds nothing.
+        let at = unsafe {
+            libc::mmap(
+                (base + index * PAGE) as *mut libc::c_void,
+                PAGE,
+                protection,
+                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_FIXED,
+                -1,
+                0,
+            )
+        };
+        if at == libc::MAP_FAILED {
+            let code = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            refused = Some((index, code));
+            break;
+        }
+    }
+    let status = match refused {
+        Some((index, code)) => {
+            say_unallocated(
+                b"exitregions: fixedfull: the child was refused at view ",
+                index,
+                code,
+            );
+            if code == libc::ENOMEM {
+                FULL_AS_LINUX
+            } else {
+                FULL_OTHERWISE
+            }
+        }
+        None => NEVER_FULL,
+    };
+    // SAFETY: ends this process, with nothing of it to unwind.
+    unsafe { libc::_exit(status) }
+}
+
+/// The fixedfull phase: a `MAP_FIXED` mapping over a mapped range, where
+/// the region map cannot grow for the cut, is refused with `ENOMEM`, as
+/// Linux refuses it, and not with the `EINVAL` of a bad call
+/// (`docs/BACKLOG.md`, 2026-11-13: the Arm guests answered errno 22).
+fn fixed_full() -> Result<(), String> {
+    let name = "fixedfull";
+    let _ = std::io::stdout().flush();
+    // SAFETY: the child calls `mmap`, `write` and `_exit` alone.
+    let pid = unsafe { libc::fork() };
+    if pid < 0 {
+        return Err(format!("{name}: fork: {}", errno()));
+    }
+    if pid == 0 {
+        fill_fixed_until_refused();
+    }
+    let mut status = 0;
+    // SAFETY: the child forked above, and room for its status.
+    let reaped = unsafe { libc::waitpid(pid, &raw mut status, 0) };
+    if reaped != pid || !libc::WIFEXITED(status) {
+        return Err(format!("{name}: the child ended with status {status:#x}"));
+    }
+    match libc::WEXITSTATUS(status) {
+        FULL_AS_LINUX => {
+            println!("exitregions: {name} ok");
+            let _ = std::io::stdout().flush();
+            Ok(())
+        }
+        FULL_OTHERWISE => Err(format!(
+            "{name}: a MAP_FIXED view over a mapped range was refused with another errno than {} (ENOMEM), the full map's: the child's line says which",
+            libc::ENOMEM
+        )),
+        NEVER_FULL => Err(format!(
+            "{name}: no view of {FIXED_FULL_VIEWS} was refused: the map was never full"
+        )),
+        NO_RESERVE => Err(format!("{name}: the reserve was refused")),
+        other => Err(format!("{name}: the child ended with status {other}")),
+    }
 }
 
 /// How a phase's child ends.
