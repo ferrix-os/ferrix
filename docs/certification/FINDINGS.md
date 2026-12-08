@@ -379,14 +379,19 @@ is the digest the release gate's own log prints for the kernel it booted:
 | `max`, AArch64 kernel | debug (`d08a-base-flags-a64`) | release (`d08e-max-rel-a64`) |
 |---|---:|---:|
 | text symbols, bytes | 8,272, 1,711,028 | 2,480, 1,697,796 |
-| kernel product files | 751,520 (43.9%) | 923,028 (54.4%) |
-| kernel check files | 211,852 (12.4%) | 325,804 (19.2%) |
+| kernel product files | 751,460 (43.9%) | 923,028 (54.4%) |
+| kernel check files | 211,912 (12.4%) | 325,804 (19.2%) |
 | first-party libraries | 298,096 (17.4%) | 138,904 (8.2%) |
 | toolchain `core`, `alloc`, `compiler_builtins` (F-119) | 449,528 (26.3%) | 310,048 (18.3%) |
 
-The check files are in the image because `max` is built `checks=on`: the
-image that boots is the product and its self-checks together, in both
-builds. In the debug kernel 183,624 bytes are from 19 libraries the manifest
+A check file here is a kernel source file whose path contains "check" or
+"test": 34 files in the debug kernel and 28 in the release one, among them
+`src/kernel/src/checks.rs`, the self-check switch (1,256 and 1,344 bytes),
+which is product code (F-51). The check files are in the image because
+`max` is built `checks=on`: the image that boots is the product and its
+self-checks together, in both builds. In the release kernel a check
+function holds the product code inlined into it, so its share by first
+address is larger than the check source's own. In the debug kernel 183,624 bytes are from 19 libraries the manifest
 holds as `unclassified_deps` (F-76's register), 76,484 from the allowlisted
 infrastructure libraries and 37,988 from libraries classified into a ring;
 no library is in no register at all. `btrfsd` in the same images: debug
