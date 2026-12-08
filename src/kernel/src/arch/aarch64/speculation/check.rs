@@ -13,9 +13,11 @@ use core::sync::atomic::Ordering;
 
 use ferrix_sched::MAX_CPUS;
 
+use ferrix_speculation::{Cover, cover};
+
 use super::{
-    Answer, BHB_LOOPS, Core, Defences, Exposure, Firmware, HARDENED, SEEN, Seen, applied_by,
-    midr_of, plan_for,
+    Answer, BHB_LOOPS, Core, Defences, Exposure, Firmware, HARDENED, HELD_TO_THE_STOP, SEEN, Seen,
+    applied_by, exit_barrier_offered, midr_of, plan_for, said,
 };
 
 /// What the boot check adds on this architecture: that the entry loop runs
@@ -37,6 +39,7 @@ pub(crate) fn check() -> Result<(), &'static str> {
     check_firmware_answers()?;
     check_midr_records()?;
     check_moving_midr()?;
+    check_exit_cover()?;
     let needed = (0..crate::smp::count()).any(|logical| {
         applied_by(logical).is_some_and(|applied| applied.contains(Defences::BHB_LOOP))
     });
@@ -143,8 +146,85 @@ fn check_moving_midr() -> Result<(), &'static str> {
     if !plan.contains(Defences::BHB_LOOP) || !plan.contains(Defences::SWITCH_BARRIER) {
         return Err("an A55 recorded under a hypervisor was excused by Arm's lists");
     }
-    if plan_for(a55, firmware, false) != Defences::CLAMPED_INDICES {
-        return Err("an A55 without a hypervisor was not excused by Arm's lists");
+    // A kernel held to the stop takes no core on Arm's list alone (L.aarch64.92): there
+    // the barrier firmware says the A55 needs is planned without a hypervisor too.
+    let alone = if HELD_TO_THE_STOP {
+        Defences::CLAMPED_INDICES.with(Defences::SWITCH_BARRIER)
+    } else {
+        Defences::CLAMPED_INDICES
+    };
+    if plan_for(a55, firmware, false) != alone {
+        return Err("an A55 without a hypervisor was not given what this profile gives it");
+    }
+    Ok(())
+}
+
+/// The exit barrier's three states (`docs/certification/SPECULATION.md`), as this
+/// architecture reads them into the one decision: a core's own `CSV2` whatever
+/// firmware says; without it, firmware giving the workaround, firmware saying the core
+/// needs none, and everything else, silence and an answer with no meaning for
+/// workaround 1 included, which is neither. Arm's list moves no core out of the third
+/// state. In a kernel held to the stop, every processor that recorded is in a state
+/// that starts, and issues the barrier exactly where its state says so.
+///
+/// Called by [`check`], where the stage runner is built, and by
+/// `report_once_started` in a kernel held to the stop: `max`'s image holds no stage
+/// runner, and the half that reads this machine's processors runs nowhere else.
+///
+/// # Errors
+///
+/// A made-up core in a state other than the text gives it, or a processor of this
+/// machine whose record disagrees with the barrier it offers.
+///
+/// Verifies: L.aarch64.92
+pub(super) fn check_exit_cover() -> Result<(), &'static str> {
+    let core = |part: u64, csv2| Core {
+        midr: 0x41 << 24 | part << 4,
+        csv2,
+        csv3: false,
+        ssbs: 0,
+        ecbhb: false,
+    };
+    let told = |workaround_1| Firmware {
+        workaround_1,
+        workaround_2: Answer::NotSupported,
+    };
+    let (a72, a55, n1) =
+        core::hint::black_box((core(0xD08, false), core(0xD05, false), core(0xD0C, true)));
+    // (core, firmware's answer about workaround 1, the state)
+    let rows = [
+        (n1, Answer::NotSupported, Cover::UnaffectedOwn),
+        (n1, Answer::Required, Cover::UnaffectedOwn),
+        (a72, Answer::Required, Cover::Issues),
+        (a72, Answer::NotRequired, Cover::UnaffectedFirmware),
+        (a72, Answer::NotSupported, Cover::Neither),
+        (a72, Answer::AlwaysOn, Cover::Neither),
+        // On Arm's list, and nothing vouches for it: the list is not asked.
+        (a55, Answer::NotSupported, Cover::Neither),
+        (a55, Answer::NotRequired, Cover::UnaffectedFirmware),
+    ];
+    for (core, answer, state) in rows {
+        if cover(said(core, told(answer))) != state {
+            return Err("a core's exit barrier state is not the one its words give it");
+        }
+    }
+    if !HELD_TO_THE_STOP {
+        return Ok(());
+    }
+    for logical in 0..crate::smp::count() {
+        let Some(seen) = SEEN
+            .get(logical)
+            .and_then(|slot| Seen::unpack(slot.load(Ordering::Acquire)))
+        else {
+            continue;
+        };
+        let state = cover(said(seen.core, seen.firmware));
+        if !state.starts() {
+            return Err("a processor neither issues the exit barrier nor is unaffected, and ran");
+        }
+        if (state == Cover::Issues) != exit_barrier_offered(logical) {
+            return Err("a processor's exit barrier state disagrees with the barrier it offers");
+        }
     }
     Ok(())
 }

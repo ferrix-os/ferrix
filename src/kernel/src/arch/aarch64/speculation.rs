@@ -37,6 +37,13 @@ use crate::console::println;
 mod check;
 pub(crate) use check::check;
 
+/// Whether this kernel stops on a core its exit barrier does not cover: the `max`
+/// profile's, at every level (`docs/certification/SPECULATION.md`; ledger 10312 J1,
+/// 10522 (D)). Such a kernel takes no core on Arm's list of part numbers alone
+/// (ledger 10848): firmware is asked about a listed core too, and its barrier is
+/// issued where firmware says the core needs it.
+const HELD_TO_THE_STOP: bool = cfg!(ferrix_profile = "max");
+
 /// `SCTLR_EL1.DSSBS`: the value `PSTATE.SSBS` takes on an exception to EL1.
 const SCTLR_DSSBS: u64 = 1 << 44;
 
@@ -178,9 +185,10 @@ impl Core {
 
     /// Whether the core's own hardware keeps it from Spectre v2: `CSV2`, or
     /// Arm's list, which says nothing where the `MIDR_EL1` may change under
-    /// the processor. Only a core without either needs firmware's workaround.
+    /// the processor, and nothing to a kernel [`HELD_TO_THE_STOP`]. Only a core
+    /// without either needs firmware's workaround.
     fn v2_unaffected(self, midr_unstable: bool) -> bool {
-        self.csv2 || (!midr_unstable && self.v2_listed_safe())
+        self.csv2 || (!HELD_TO_THE_STOP && !midr_unstable && self.v2_listed_safe())
     }
 
     /// The branches the BHB loop must take on this core: Arm's figures for
@@ -398,9 +406,57 @@ fn decide_and_apply() -> Defences {
     if let Some(slot) = SEEN.get(cpu) {
         slot.store(Seen { core, firmware }.pack(), Ordering::Release);
     }
+    if HELD_TO_THE_STOP {
+        stop_if_uncovered(core, firmware, cpu);
+    }
     let applied = apply(plan, core, cpu, midr_unstable);
     record_this_cpu(applied);
     applied
+}
+
+/// What the exit barrier's decision is asked about a core (`ferrix_speculation::cover`):
+/// its own `CSV2`, and firmware's answer about `ARCH_WORKAROUND_1` on it. No answer,
+/// and an answer SMCCC gives no meaning for this workaround, are silence; Arm's list
+/// of part numbers is not asked.
+fn said(core: Core, firmware: Firmware) -> ferrix_speculation::Said {
+    ferrix_speculation::Said {
+        own_word: core.csv2,
+        workaround: match firmware.workaround_1 {
+            Answer::Required => ferrix_speculation::Workaround::Required,
+            Answer::NotRequired => ferrix_speculation::Workaround::NotRequired,
+            Answer::NotSupported | Answer::AlwaysOn => ferrix_speculation::Workaround::Silent,
+        },
+    }
+}
+
+/// The `max` profile's stop (`docs/certification/SPECULATION.md`; ledger 10312 J1,
+/// 10848 S3): the running core, logical processor `cpu`, neither issues the exit
+/// barrier nor shows itself unaffected, so the boot stops here, by name, before this
+/// core runs a program. Asked on every core as it comes up, from that core's own
+/// register and firmware's answer about that core.
+fn stop_if_uncovered(core: Core, firmware: Firmware, cpu: usize) {
+    if ferrix_speculation::cover(said(core, firmware)).starts() {
+        return;
+    }
+    crate::panic::fatal!(
+        crate::panic::catalog::MAX_UNCOVERED_PROCESSOR,
+        "max does not start on processor {cpu}, a {}: it neither issues the exit barrier nor \
+         shows itself unaffected (no CSV2, and firmware neither gives ARCH_WORKAROUND_1 for \
+         this core nor says the core needs none)",
+        CoreName(core.midr)
+    );
+}
+
+/// A core's state for the boot log, in `docs/certification/SPECULATION.md`'s words.
+const fn cover_says(cover: ferrix_speculation::Cover) -> &'static str {
+    match cover {
+        ferrix_speculation::Cover::Issues => "issues the barrier",
+        ferrix_speculation::Cover::UnaffectedOwn => "unaffected (CSV2)",
+        ferrix_speculation::Cover::UnaffectedFirmware => {
+            "unaffected (firmware NOT_REQUIRED, AoU-49)"
+        }
+        ferrix_speculation::Cover::Neither => "neither",
+    }
 }
 
 /// What `core` needs, given what firmware said about it and whether its
@@ -518,6 +574,10 @@ pub fn midr_of(logical: usize) -> Option<u32> {
 ///
 /// Not at [`init`], where only the boot processor has decided: a Pixel 7's
 /// Cortex-A55 is not on Arm's Spectre-BHB list, and its A78s and X1s are.
+///
+/// A kernel held to the stop then checks the stop, when the self-checks run: every
+/// processor's record is in a state that starts and agrees with the barrier it offers
+/// (`check::check_exit_cover`), or the boot stops with FX-0015.
 pub(crate) fn report_once_started() {
     if !HARDENED {
         return;
@@ -540,6 +600,25 @@ pub(crate) fn report_once_started() {
             "  cpu      speculation exposure: {alike} x {}: {}",
             CoreName(seen.core.midr),
             Exposure(seen, kind.1),
+        );
+        if HELD_TO_THE_STOP {
+            println!(
+                "  cpu      max's exit barrier: {alike} x {}: {}",
+                CoreName(seen.core.midr),
+                cover_says(ferrix_speculation::cover(said(seen.core, seen.firmware))),
+            );
+        }
+    }
+    // The check of the stop, run from here in a kernel held to it: `check` below is
+    // the stage runner's, which a `personality=user` image does not hold (finding
+    // F-131), and `max` is such an image.
+    if HELD_TO_THE_STOP
+        && crate::boot_checks::run()
+        && let Err(problem) = check::check_exit_cover()
+    {
+        crate::panic::fatal!(
+            crate::panic::catalog::MAX_UNCOVERED_PROCESSOR,
+            "max's exit barrier self-check failed: {problem}"
         );
     }
 }
