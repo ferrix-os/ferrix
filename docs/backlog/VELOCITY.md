@@ -276,4 +276,6 @@ The running total is **≈ 3,586 points in 51 calendar days, ≈ 70 a day**, or
 the status table; the same day its rows outside the scope were estimated, ≈ 2,554
 points, which took the scope to ≈ 3,072 (`docs/roadmap/status.md`).
 
+(since: the hashes in this table are pull-request branch tips, not ancestors of origin/develop; the same commits on develop are 70bb19421 for 782dd08d4, b452d3c86 for 4379d9b3e, 784fc7386 for 671ad76a8, 9f21de4e2 for b8a57534b, 0627c1260 for 95e5e0e1c and db3ff3be2 for 3afb272b5. Nothing has been counted after 2026-11-04; develop has about 600 commits since, to 2026-12-09.)
+
 ---

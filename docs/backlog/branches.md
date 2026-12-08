@@ -16,6 +16,8 @@ Detail kept out of [`docs/BACKLOG.md`](../BACKLOG.md), which holds a short line 
   - MSI affinity is noted only: it needs a native call to set a thread's
     affinity, vector retargeting, and devmgr to choose the processor.
 
+- (since 2026-10-23: origin carries the branch as `park/os-35/ipc-wake`, and `refs/archive/2026-10-23/os-35/ipc-wake`; its tip is `dbd392808`, not an ancestor of origin/develop, so part B and C stay unlanded.)
+
 ### br-002
 
 - `guest-frame-time`: diverged from its own name on GitHub. Origin carries
@@ -28,6 +30,8 @@ Detail kept out of [`docs/BACKLOG.md`](../BACKLOG.md), which holds a short line 
   decides which stands and reconciles the files that overlap. `d33a86602`
   is on GitHub as `guest-frame-time-local`.
 
+- (since 2026-10-23: origin carries it as `park/guest-frame-time`, and the older names as `refs/archive/2026-10-23/guest-frame-time`, `.../windows/guest-frame-time`; `guest-frame-time-local` is on origin in no head or archive ref.)
+
 ### br-003
 
 - `clipboard-vdagent`: also diverged under its own name — origin had landed
@@ -39,6 +43,8 @@ Detail kept out of [`docs/BACKLOG.md`](../BACKLOG.md), which holds a short line 
   `clipboard-vdagent` branch itself now matches origin. Left: decide which
   approach to keep, or whether `vport` already covers what `vdagent` did.
 
+- (since 2026-10-23: `clipboard-vdagent` is archived as `refs/archive/2026-10-23/clipboard-vdagent`, and `wip/clipboard-vdagent-compositor-approach` as `refs/archive/2026-10-23b/wip/clipboard-vdagent-compositor-approach`; neither is a head on origin.)
+
 ### br-004
 
 - `stage13-timens` (worktree `timens`): most of stage 13's time namespaces
@@ -49,6 +55,8 @@ Detail kept out of [`docs/BACKLOG.md`](../BACKLOG.md), which holds a short line 
   `docs/generated/PANICS.md` and the two certification coverage JSONs that
   depend on it, before this can be committed.
 
+- (since 2026-10-23: origin carries it as `park/stage13-timens`, and `refs/archive/2026-10-23/stage13-timens`; FX-0907 and FX-0910 are both in `src/kernel/src/panic/catalog.rs` on develop, from other landings.)
+
 ### br-005
 
 - A detached-HEAD worktree (`display-show`, at `d9c5658ed`) has one
@@ -57,6 +65,8 @@ Detail kept out of [`docs/BACKLOG.md`](../BACKLOG.md), which holds a short line 
   reads "a dark slate, so a screen that is merely black is not mistaken for
   success." Reads as a leftover debug probe, not an intended change. Left:
   confirm and discard, or finish it and fix the comment.
+
+- (checked 2026-12-09: `d9c5658ed` is not an ancestor of origin/develop; the worktree is local and not checkable from here.)
 
 ### br-006
 
