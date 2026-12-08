@@ -50,6 +50,16 @@ pub const fn audit_arch(abi: crate::trap::Abi) -> u32 {
         crate::trap::Abi::Compat => 0x4000_0003,
     }
 }
+/// As the kernel's own: a call that is not run leaves `RAX` holding its number
+/// (`docs/SECCOMP.md` §3.6).
+pub const fn syscall_rollback_value(
+    abi: crate::trap::Abi,
+    number: usize,
+    args: &[u64; 6],
+) -> isize {
+    let _ = (abi, args);
+    number as isize
+}
 pub fn image_abi(class: ferrix_elf::Class, machine: u16) -> Option<crate::trap::Abi> {
     match (class, machine) {
         (ferrix_elf::Class::Elf64, ferrix_elf::EM_X86_64) => Some(crate::trap::Abi::Native),
