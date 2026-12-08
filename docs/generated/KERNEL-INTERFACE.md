@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3146 declarations in the core's files, 218 in the item's; 281 checks-only.
+3155 declarations in the core's files, 218 in the item's; 284 checks-only.
 
 ## ferrix-kernel-core
 
@@ -2633,6 +2633,7 @@ checks above is `pub` for raised checks (F3).
 | `downcast` | fn | item, load |  |
 | `find` | fn | load |  |
 | `is_free` | fn | load |  |
+| `limit_processes` | fn | item |  |
 | `listed` | fn | load |  |
 | `live` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `name` | fn | load |  |
@@ -2771,6 +2772,7 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `run` | fn | item (checks) | checks-only |
+| `LONGEST_HOLD` | static | item (checks) | checks-only |
 
 ### `object::reserve_check`
 
@@ -2881,6 +2883,7 @@ checks above is `pub` for raised checks (F3).
 | `RANDOM_GENERATOR` | static | bin |  |
 | `RELEASE` | static | load (checks) | checks-only |
 | `RETYPED` | static | item |  |
+| `RING_ZERO_TABLES` | static | item |  |
 | `ROOT_PID1` | static | load |  |
 | `SCHEDULER_BRING_UP` | static | bin |  |
 | `SCHEDULE_EDF` | static | bin |  |
@@ -3593,8 +3596,10 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
+| `BUCKET_COUNT` | const | load (checks) | checks-only |
 | `MATCH_ANY` | const | item, load |  |
 | `MIN_ROOM` | const | load (checks) | checks-only |
+| `SEQUENCE` | const | load (checks) | checks-only |
 | `Key` | enum | item, load |  |
 | `Place` | enum | item, load |  |
 | `WaitError` | enum | item, load |  |
@@ -3622,8 +3627,12 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `forget_waiters` | fn | load |  |
 | `list_stale_entry` | fn | load |  |
+| `park` | fn | load |  |
 | `requeue_without_moving` | fn | load |  |
+| `Parked` | struct | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `StaleEntry` | struct | load |  |
+| `Parked::unlist` | method | load |  |
+| `Parked::woken` | method | load, bin |  |
 | `StaleEntry::remove` | method | item, load |  |
 
 ### `user::anon_merge_check`
