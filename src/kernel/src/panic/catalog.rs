@@ -4526,6 +4526,24 @@ pub(crate) static RETYPED_UNLISTED: Explanation = Explanation {
     see: "src/kernel/src/mm/seal.rs; docs/microkernel/K16.md",
 };
 
+/// K16.9 (`docs/microkernel/K16.md`, ledger 10655 B1): under `kernel_memory=retyped` a table
+/// sized at boot has more room than it had at the seal.
+#[cfg(ferrix_kernel_memory = "retyped")]
+pub static BOOT_TABLE_GREW: Explanation = Explanation {
+    code: "FX-0984",
+    title: "a boot-sized table grew",
+    meaning: "Under `kernel_memory=retyped` the tables the kernel sizes at boot take their room \
+              before the seal and refuse a push past it by name. The report found one whose \
+              room differs from what it held at the seal, so something grew it after the seal, \
+              where nothing may allocate for it.",
+    causes: &[
+        "A push to one of devmgr's tables (its drivers' names, drivers, bindings or endings) \
+         went past the room taken before the seal by a path that grows the table.",
+        "devmgr's manifest was read again after the seal with more drivers than the first.",
+    ],
+    see: "src/kernel/src/discovery/devmgr.rs; src/kernel/src/boot_authority.rs; docs/microkernel/K16.md",
+};
+
 /// For the watchdog (`watchdog.rs`): user space stopped feeding
 /// `/dev/watchdog` within the timeout its opener set.
 pub(crate) static WATCHDOG_STARVED: Explanation = Explanation {
@@ -4746,6 +4764,8 @@ pub(crate) static ALL: &[&Explanation] = &[
     &RETYPED_UNCOUNTED,
     #[cfg(ferrix_kernel_memory = "retyped")]
     &RETYPED_UNLISTED,
+    #[cfg(ferrix_kernel_memory = "retyped")]
+    &BOOT_TABLE_GREW,
     &STAGE10_PCI,
     &STAGE10_DEVICES,
     &STAGE10_IOMMU,
