@@ -567,9 +567,14 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
     // The uncovered statements, sorted into what is argued and what is a
     // gap. Regenerated from the residual the coverage run writes, so the
     // two cannot disagree. docs/certification/COVERAGE-RESIDUAL.md.
+    // And a coverage file says which commit, compiler and kernel profile it
+    // was measured on, or is not written: the refusals, planted (F-134).
     (
         "coverage residual",
-        &[&["tools/common/gen/gen-coverage-justification.py", "--check"]],
+        &[
+            &["tools/common/gen/gen-coverage-justification.py", "--check"],
+            &["tools/common/gen/coverage-report.py", "--self-test"],
+        ],
     ),
     // The item links no external crate on any architecture, which is
     // what lets IEC 62304's SOUP obligation be answered with "none"

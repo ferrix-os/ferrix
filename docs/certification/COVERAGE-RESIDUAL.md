@@ -20,6 +20,8 @@ The statements in the certified item that the measured suite did not reach, on e
 
 **1906** unreached statements, coverage profile.
 
+*This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
+
 | Category | Statements | Share |
 |---|---:|---:|
 | Unreachable on the measured architecture | 186 | 10% |
@@ -364,6 +366,8 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 ## aarch64
 
 **627** unreached statements, debug profile.
+
+*This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
@@ -726,6 +730,8 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 ## armv7a
 
 **969** unreached statements, debug profile.
+
+*This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|

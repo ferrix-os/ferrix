@@ -680,7 +680,17 @@ def main() -> int:
         default=None,
         help="KASLR slide in hex for every trace; by default `<trace>.slide`",
     )
-    parser.add_argument("--json", type=Path, help="per-ring and per-file totals")
+    parser.add_argument(
+        "--json",
+        type=Path,
+        help="per-ring and per-file totals; needs --kernel-profile, and is not "
+        "written when it cannot say what it was measured on (coverage-report.py)",
+    )
+    parser.add_argument(
+        "--kernel-profile",
+        help="the profile in tools/common/data/profiles/ the kernels were built "
+        "from (`none` for an ad-hoc build), recorded in --json",
+    )
     parser.add_argument(
         "--branches",
         type=Path,
@@ -700,6 +710,10 @@ def main() -> int:
     for trace in args.drcov:
         by_elf[cov.kernel_of(trace, args.elf).resolve()].append(trace)
     profile = cov.one_profile([args.elf, *by_elf])
+    # The commit, compiler, date and kernel profile, as `coverage-report.py`
+    # writes them (finding F-134): refused here, before the work, when one
+    # cannot be had.
+    written_on = cov.measured_on(args.elf, by_elf, args.kernel_profile) if args.json else None
     reference_path = args.elf.resolve()
 
     reference, entries = disassemble(reference_path, args.arch)
@@ -878,6 +892,7 @@ def main() -> int:
                     ],
                     "arch": args.arch,
                     "profile": profile,
+                    "measured_on": written_on,
                     "traces": len(args.drcov),
                     "builds": len(by_elf),
                     "blocks_executed": blocks,

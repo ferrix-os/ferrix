@@ -309,6 +309,7 @@ defects.
 | Output | the statement-coverage figure in [VERIFICATION.md](VERIFICATION.md) |
 | **Shall** | count as reached only statements whose address lies in a basic block the run executed |
 | **Shall not** | over-report; where it cannot be exact it must err low, or declare the direction |
+| **Shall**, since 2026-12-09 (F-134) | write into every file it writes (`--json`, `--residual`; `decision-coverage.py`'s `--json` through the same function) what the file was measured on: the commit and whether the tree was as committed, the one rustc the measured kernels' debug information names, the date, the kernel profile given by `--kernel-profile` and the reference kernel's sha256; and write no file when one of them cannot be had. Verified by `--self-test` (nine planted omissions, each refused), a step of `check`. The kernel profile is the caller's statement, not read from the image |
 | Failure mode | **a coverage figure nobody can distinguish from a correct one** |
 | Verification | none independent. This is the gap. |
 | Known biases | two, both optimistic and both declared in the tool's docstring and in F-11: a basic block credits every statement inside it even when a trap left it early, and optimised builds map one address to several source lines |

@@ -4226,6 +4226,27 @@ names the commit, compiler, date and kernel profile it was measured on,
 with `coverage-report.py` refusing to write one that does not. Where the
 copy goes is the customer's, as F-120's is.
 
+**2026-12-09, the coverage half worked, not closed** (agent d08f, who did
+not write this finding; reviewed with its landing). Reproduced: the three
+`coverage-<arch>.json` hold `arch`, `profile`, `traces`,
+`blocks_executed`, `blocks_in_image`, `rings`, `files` and `verification`
+and nothing of the run; the residual and decision files likewise.
+`coverage-report.py` now writes a `measured_on` object into every file it
+writes, and `decision-coverage.py` through the same function: commit,
+whether the tree was as committed, the one rustc the measured kernels'
+debug information names, date, kernel profile (`--kernel-profile`, the
+caller's word) and the reference kernel's sha256; it writes nothing when a
+part is missing (`--self-test`, nine planted omissions refused, a step of
+`check`). Run on `max`'s AArch64 debug kernel of e29336d25 with an empty
+trace, it stamped rustc 1.99.1 and the digest the audit recorded
+(5b0a470c...). **No committed coverage file has the stamp**: they were
+measured before it, and a stamp written now would be a guess.
+COVERAGE-RESIDUAL.md says so under each architecture. So the coverage
+clause of *Closes when* is met for files written from now on and unmet
+for the files in the tree until `cargo xtask coverage` runs again (it is
+owed on rustc 1.99.1 already, VERIFICATION.md §3). Not touched: the
+gate's scripts and the logs' copy, which wait as the entry says.
+
 ### F-137 — this register's counts are held by nothing, and the README has disagreed with it at both audits
 *State: open, Minor.*
 

@@ -60,12 +60,41 @@ statements a test executed.
 `cargo xtask coverage` runs the suite and calls this with `--floor`, the
 ratchet: the certified item's share may not fall below the figure recorded for
 the architecture in `docs/certification/coverage-floor.json`.
+
+What a written file says it was measured on
+-------------------------------------------
+
+A figure with no commit beside it cannot be measured again, and coverage of
+one kernel profile is not another's (finding F-134). So `--json` and
+`--residual` write a `measured_on` object, and nothing is written when a
+part of it cannot be had:
+
+  commit          `git rev-parse HEAD` where this ran: the tree the suite was
+                  built from, when the report is run where the suite ran.
+  source_clean    whether `git status` showed no tracked file changed there,
+                  docs/certification left out (the evidence itself is written
+                  into it).
+  compiler        the one `rustc version ...` the debug information of every
+                  kernel the traces ran names as a producer. It is read from
+                  the images, never from the host's toolchain.
+  date            when the file was written, UTC.
+  kernel_profile  `--kernel-profile`: the file in tools/common/data/profiles/
+                  the kernels were built from, or `none` for an ad-hoc build.
+                  It is the caller's word. What ties it to the image is
+                  kernel_sha256 and the suite's own log, where
+                  check-boot-line.py prints the profile a boot matched beside
+                  that digest.
+  kernel_sha256   the reference kernel's, `--elf`.
+
+`--self-test` plants each missing part and requires the refusal.
 """
 
 from __future__ import annotations
 
 import argparse
 import bisect
+import datetime
+import hashlib
 import importlib.util
 import json
 import posixpath
@@ -351,6 +380,159 @@ def one_profile(elves) -> str:
     return profiles.pop()
 
 
+PROFILE_DIR = ROOT / "tools" / "common" / "data" / "profiles"
+# rustc as a DWARF producer names itself: `clang LLVM (rustc version 1.99.1
+# (58cf8f9c3 2026-10-13))`.
+PRODUCER = re.compile(rb"rustc version [0-9][0-9A-Za-z.+-]* \([0-9a-f]{7,40} [0-9]{4}-[0-9]{2}-[0-9]{2}\)")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+STAMP_KEYS = ("commit", "source_clean", "compiler", "date", "kernel_profile", "kernel_sha256")
+
+
+class NotStamped(Exception):
+    """Why a coverage file cannot say what it was measured on."""
+
+
+def section_bytes(elf: Path, name: str) -> bytes:
+    """The bytes of section `name` in `elf`, empty when it has none."""
+    output = subprocess.run(
+        ["readelf", "-SW", str(elf)], capture_output=True, text=True, check=True
+    ).stdout
+    for line in output.splitlines():
+        # `  [ 9] .debug_str  PROGBITS  0000000000000000 1a2b3c 0d4e5f 01 MS 0 0 1`
+        parts = line.replace("[", " ").replace("]", " ").split()
+        if len(parts) > 5 and parts[1] == name:
+            offset, size = int(parts[4], 16), int(parts[5], 16)
+            with elf.open("rb") as image:
+                image.seek(offset)
+                return image.read(size)
+    return b""
+
+
+def compilers_of(elf: Path) -> set[str]:
+    """Every rustc the image's debug information names as a producer."""
+    return {found.decode("ascii") for found in PRODUCER.findall(section_bytes(elf, ".debug_str"))}
+
+
+def kernel_profiles() -> set[str]:
+    """The names a kernel profile can have: the profile files, and `none`."""
+    return {path.stem for path in PROFILE_DIR.glob("*.toml")} | {"none"}
+
+
+def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, digest) -> dict:
+    """The `measured_on` object, or `NotStamped` naming the part that is missing."""
+    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+        raise NotStamped("no commit: `git rev-parse HEAD` gave none where this ran")
+    if not isinstance(source_clean, bool):
+        raise NotStamped("`git status` did not say whether the tree was as committed")
+    if len(compilers) != 1:
+        raise NotStamped(
+            "the kernels' debug information names "
+            + (", ".join(sorted(compilers)) if compilers else "no rustc")
+            + " as producer, and exactly one compiler is wanted"
+        )
+    if not kernel_profile:
+        raise NotStamped(
+            "no --kernel-profile: say which profile of tools/common/data/profiles/ the "
+            "kernels were built from (`none` for an ad-hoc build)"
+        )
+    if kernel_profile not in profiles:
+        raise NotStamped(
+            f"--kernel-profile {kernel_profile}: the profiles are {', '.join(sorted(profiles))}"
+        )
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise NotStamped("no sha256 of the reference kernel")
+    if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", date):
+        raise NotStamped("no date")
+    return {
+        "commit": commit,
+        "source_clean": source_clean,
+        "compiler": next(iter(compilers)),
+        "date": date,
+        "kernel_profile": kernel_profile,
+        "kernel_sha256": digest,
+    }
+
+
+def measured_on(reference: Path, elves, kernel_profile: str | None) -> dict:
+    """What a file written now says it was measured on, or exit saying which
+    part is missing: an unstamped figure is not written."""
+
+    def git(*arguments: str) -> str | None:
+        ran = subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True, text=True)
+        return ran.stdout if ran.returncode == 0 else None
+
+    commit = git("rev-parse", "HEAD")
+    status = git("status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)docs/certification")
+    compilers: set[str] = set()
+    for elf in {Path(elf).resolve() for elf in [reference, *elves]}:
+        compilers |= compilers_of(elf)
+    try:
+        return stamp(
+            commit.strip() if commit else None,
+            None if status is None else not status.strip(),
+            compilers,
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            kernel_profile,
+            kernel_profiles(),
+            hashlib.sha256(Path(reference).read_bytes()).hexdigest(),
+        )
+    except NotStamped as why:
+        raise SystemExit(
+            f"coverage: not written: {why}. A coverage file names the commit, the compiler, "
+            "the date and the kernel profile it was measured on, or it is not written (F-134)."
+        ) from None
+
+
+def self_test() -> int:
+    """The stamp's refusals, planted: each missing part refuses, and the whole stamp passes."""
+    good = {
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "source_clean": True,
+        "compilers": {"rustc version 1.99.1 (58cf8f9c3 2026-10-13)"},
+        "date": "2026-12-09T00:00:00Z",
+        "kernel_profile": "present",
+        "profiles": {"present", "max", "none"},
+        "digest": "ab" * 32,
+    }
+    failed = 0
+    whole = stamp(**good)
+    if tuple(whole) != STAMP_KEYS or whole["compiler"] != "rustc version 1.99.1 (58cf8f9c3 2026-10-13)":
+        print(f"coverage-report: self-test: the whole stamp is not as documented: {whole}")
+        failed += 1
+    producers = PRODUCER.findall(
+        b"\0clang LLVM (rustc version 1.99.1 (58cf8f9c3 2026-10-13))\0GNU AS 2.44\0"
+        b"clang LLVM (rustc version 1.95.0 (59807616e 2026-04-14))\0rustc version unknown\0"
+    )
+    if len(producers) != 2:
+        print(f"coverage-report: self-test: two producers planted, read {producers}")
+        failed += 1
+    plants = [
+        ("no commit", {"commit": None}, "no commit"),
+        ("a short commit", {"commit": "0123456"}, "no commit"),
+        ("a tree git said nothing of", {"source_clean": None}, "git status"),
+        ("no compiler in the images", {"compilers": set()}, "no rustc"),
+        ("two compilers", {"compilers": good["compilers"] | {"rustc version 1.95.0 (59807616e 2026-04-14)"}}, "exactly one"),
+        ("no kernel profile", {"kernel_profile": None}, "no --kernel-profile"),
+        ("a profile there is no file of", {"kernel_profile": "fastest"}, "the profiles are"),
+        ("no digest", {"digest": ""}, "no sha256"),
+        ("no date", {"date": "today"}, "no date"),
+    ]
+    for name, change, expected in plants:
+        try:
+            stamp(**{**good, **change})
+        except NotStamped as why:
+            if expected in str(why):
+                continue
+            print(f"coverage-report: self-test: {name}: refused for another reason: {why}")
+        else:
+            print(f"coverage-report: self-test: {name}: a stamp was written")
+        failed += 1
+    if failed:
+        return 1
+    print(f"coverage-report: self-test: the whole stamp passed and {len(plants)} plants were REFUSED")
+    return 0
+
+
 def format_lines(numbers) -> str:
     """`1-3, 7`: the form carry-coverage.py reads and writes."""
     numbers = sorted(set(numbers))
@@ -364,6 +546,8 @@ def format_lines(numbers) -> str:
     return ", ".join(parts)
 
 def main() -> int:
+    if "--self-test" in sys.argv[1:]:
+        return self_test()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--drcov",
@@ -403,6 +587,12 @@ def main() -> int:
         "--arch",
         help="the architecture measured, recorded in --json and --residual",
     )
+    parser.add_argument(
+        "--kernel-profile",
+        help="the profile in tools/common/data/profiles/ the kernels were built "
+        "from (`none` for an ad-hoc build), recorded in --json and --residual, "
+        "which are not written without it",
+    )
     args = parser.parse_args()
     if args.floor is not None:
         args.min_item = read_floor(args.floor, args.arch)
@@ -417,6 +607,13 @@ def main() -> int:
     for trace in args.drcov:
         by_elf[kernel_of(trace, args.elf)].append(trace)
     profile = one_profile([args.elf, *by_elf])
+    # Before the long work, so that a file that could not be written is
+    # refused at once and not after the suite's traces were read.
+    written_on = (
+        measured_on(args.elf, by_elf, args.kernel_profile)
+        if args.json or args.residual
+        else None
+    )
 
     # The union across traces: a statement reached by any test in the suite is
     # a covered statement, which is how every coverage tool aggregates a run.
@@ -516,6 +713,7 @@ def main() -> int:
                 {
                     "arch": args.arch,
                     "profile": profile,
+                    "measured_on": written_on,
                     "traces": len(args.drcov),
                     "blocks_executed": blocks_executed,
                     "blocks_in_image": blocks_in_image,
@@ -544,6 +742,7 @@ def main() -> int:
                     ],
                     "arch": args.arch,
                     "profile": profile,
+                    "measured_on": written_on,
                     "unreached": count,
                     "files": dict(sorted(inside.items(), key=lambda kv: -len(kv[1]["lines"]))),
                 },

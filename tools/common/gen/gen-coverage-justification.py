@@ -288,6 +288,25 @@ def buckets_of(residual: dict, arch: str) -> dict[str, dict[str, int]]:
     return buckets
 
 
+def measured_on(residual: dict) -> str:
+    """What the residual says it was measured on (`coverage-report.py` writes
+    it since 2026-12-09, finding F-134), or that it says nothing."""
+    stamp = residual.get("measured_on")
+    if not stamp:
+        return (
+            "*This file does not say which commit, compiler or kernel profile it "
+            "was measured on: it was written before `coverage-report.py` recorded "
+            "them (finding F-134).*"
+        )
+    tree = "as committed" if stamp["source_clean"] else "**with local changes**"
+    return (
+        f"Measured on commit `{stamp['commit']}` (the tree {tree}), kernel profile "
+        f"`{stamp['kernel_profile']}`, {stamp['compiler']}, written {stamp['date']}; "
+        f"reference kernel sha256 `{stamp['kernel_sha256']}`. Lines carried since by "
+        "`carry-coverage.py` are not re-measured."
+    )
+
+
 def render(residuals: dict[str, dict]) -> str:
     lines = [
         "# Coverage residual",
@@ -333,6 +352,8 @@ def render(residuals: dict[str, dict]) -> str:
             f"## {arch}",
             "",
             f"**{total}** unreached statements, {residual['profile']} profile.",
+            "",
+            measured_on(residual),
             "",
             "| Category | Statements | Share |",
             "|---|---:|---:|",
