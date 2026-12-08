@@ -549,6 +549,90 @@ def settable_problems(registry: dict, profiles: dict[str, dict]) -> list[str]:
     return problems
 
 
+# The table of boot options a row may carry outside its profile's permitted set
+# (ledger 10312 M2, 10522 (C), 10906), read by xtask as each image is written
+# (tools/common/xtask/src/boot_options.rs), whose host tests hold the same rules.
+EXCEPTION_TABLE = "tools/common/data/boot-option-exceptions.toml"
+ARCHITECTURES = ("x86_64", "aarch64", "armv7a")
+
+
+def word_permitted(permits: dict, word: str) -> bool:
+    """Whether a profile's `[boot_options]` holds `word`: a bare word listed
+    `true`, or a value its option's list holds (`*` holds any)."""
+    name, eq, value = word.partition("=")
+    if name not in permits:
+        return False
+    allowed = permits[name]
+    if not eq:
+        return allowed is True
+    return isinstance(allowed, list) and ("*" in allowed or value in allowed)
+
+
+def exception_problems(table: dict, registry: dict, profiles: dict[str, dict]) -> list[str]:
+    """The exception table against the registry and the profiles.
+
+    A profile that claims (a `level` or `target_level` other than `none`)
+    permits no test-only word at all, and any other profile only those
+    `test_only_permitted` names (ledger 10906). Every `claimless` option is on
+    `never` for each profile held to a level it has not reached (`fast`,
+    `max`), and no exception names an option its profile is never excused, a
+    word its profile permits (the line would except nothing), every test (`*`)
+    under such a profile, or a profile or architecture there is none of; each
+    says why and what the row then does not show."""
+    problems = []
+    claims = {name: profile.get("target_level", profile.get("level", "none")) != "none"
+              for name, profile in profiles.items()}
+    held = sorted(name for name, profile in profiles.items() if "target_level" in profile)
+    named = {(entry.get("profile"), entry.get("option")) for entry in table.get("test_only_permitted", [])}
+    for name, profile in sorted(profiles.items()):
+        for option in sorted(profile.get("boot_options", {})):
+            if not registry.get(option, {}).get("test_only"):
+                continue
+            if claims[name]:
+                problems.append(f"profiles/{name}.toml permits the test-only boot option {option}")
+            elif (name, option) not in named:
+                problems.append(f"profiles/{name}.toml permits the test-only boot option {option}, which "
+                                f"{EXCEPTION_TABLE}'s test_only_permitted does not name")
+    for profile, option in sorted(named, key=str):
+        if profile not in profiles or option not in profiles[profile].get("boot_options", {}) \
+                or not registry.get(option, {}).get("test_only"):
+            problems.append(f"test_only_permitted: {profile} does not permit a test-only {option}: the line is stale")
+    never = {}
+    for entry in table.get("never", []):
+        if not entry.get("why", "").strip() or not entry.get("profiles"):
+            problems.append(f"never: {entry.get('option')} names no profile or no reason")
+        for profile in entry.get("profiles", []):
+            if profile not in profiles:
+                problems.append(f"never: {entry.get('option')} names `{profile}`, which is no profile")
+            never.setdefault(profile, set()).add(entry.get("option"))
+    for option, entry in sorted(registry.items()):
+        for profile in held:
+            if entry.get("claimless") and option not in never.get(profile, set()):
+                problems.append(f"never: the claimless boot option {option} is not on it for {profile}")
+    for entry in table.get("exceptions", []):
+        option, profile, arch = entry.get("option", ""), entry.get("profile", ""), entry.get("arch", "")
+        tests = entry.get("tests", [])
+        said = f"exception {option} for {', '.join(tests)} under {profile} on {arch}"
+        if not tests or not all(test.strip() for test in tests) or not option \
+                or not entry.get("why", "").strip() or not entry.get("not_shown", "").strip():
+            problems.append(f"{said}: it names no test, no option, no reason or nothing the row does not show")
+        if arch != "*" and arch not in ARCHITECTURES:
+            problems.append(f"{said}: `{arch}` is no architecture")
+        if profile not in profiles:
+            problems.append(f"{said}: `{profile}` is no profile")
+            continue
+        permits = profiles[profile].get("boot_options", {})
+        name, _, value = option.partition("=")
+        any_value = isinstance(permits.get(name), list) and "*" in permits[name]
+        if any_value or (value != "*" and word_permitted(permits, option)):
+            problems.append(f"{said}: {profile} permits the word, so the line excepts nothing")
+        if name in never.get(profile, set()):
+            problems.append(f"{said}: {name} is never excused under {profile}")
+        if profile in held and "*" in tests:
+            problems.append(f"{said}: a profile held to a level names each row it excepts, never every test")
+    return problems
+
+
 # Rules 1 and 6 b over the manifests (ledger 9212 M1, M5; 9361 K1;
 # docs/microkernel/CORE-WITHOUT-EXTENSIONS.md section 2). A manifest may key a
 # dependency table on a flag's cfg and on nothing else of Cargo's: no kernel
@@ -807,7 +891,62 @@ def self_test() -> list[str]:
         if len(found) != 1:
             failures.append(f"{what}: expected one problem, found {found}")
 
+    failures += _exception_self_test()
     failures += _manifest_self_test()
+    return failures
+
+
+def _exception_self_test() -> list[str]:
+    """The exception table's rules (ledger 10312 M2, 10522 (C), 10906), each on a plant."""
+    failures = []
+    registry = {"t": {"values": ["*"], "test_only": True}, "u": {"kind": "flag", "claimless": True},
+                "k": {"values": ["a", "b"]}, "i": {"values": ["*"]}}
+    profiles = {"held": {"level": "none", "target_level": "sc4", "boot_options": {"k": ["a"], "i": ["*"]}},
+                "claimed": {"level": "present", "boot_options": {"k": ["a"]}},
+                "loose": {"level": "none", "boot_options": {"t": ["*"], "u": True}}}
+    line = {"tests": ["test-x"], "profile": "held", "arch": "*", "option": "k=b", "why": "w", "not_shown": "n"}
+    good = {"never": [{"profiles": ["held"], "option": "u", "why": "w"}],
+            "test_only_permitted": [{"profile": "loose", "option": "t", "why": "w"}],
+            "exceptions": [line, dict(line, profile="claimed", tests=["*"], arch="armv7a", option="u")]}
+    found = exception_problems(good, registry, profiles)
+    if found:
+        failures.append(f"exceptions: a table that keeps the rules was refused: {found}")
+
+    def planted(change) -> list[str]:
+        table = {key: [dict(entry) for entry in entries] for key, entries in good.items()}
+        held = {name: dict(profile, boot_options=dict(profile["boot_options"])) for name, profile in profiles.items()}
+        change(table, held)
+        return exception_problems(table, registry, held)
+
+    for what, change, expect in [
+        ("a held profile permitting a test-only word",
+         lambda table, held: held["held"]["boot_options"].update(t=["*"]), "held.toml permits the test-only"),
+        ("a claimed profile permitting a test-only word",
+         lambda table, held: held["claimed"]["boot_options"].update(t=["*"]), "claimed.toml permits the test-only"),
+        ("a test-only word the table does not name",
+         lambda table, held: table["test_only_permitted"].clear(), "test_only_permitted does not name"),
+        ("a stale test_only_permitted line",
+         lambda table, held: held["loose"]["boot_options"].pop("t"), "the line is stale"),
+        ("a claimless option off the never list",
+         lambda table, held: table["never"].clear(), "claimless boot option u is not on it for held"),
+        ("an exception for a never-excused option",
+         lambda table, held: table["exceptions"][0].update(option="u"), "u is never excused under held"),
+        ("an exception for a permitted value",
+         lambda table, held: table["exceptions"][0].update(option="k=a"), "permits the word"),
+        ("an exception for an option permitted any value",
+         lambda table, held: table["exceptions"][0].update(option="i=*"), "permits the word"),
+        ("every test under a held profile",
+         lambda table, held: table["exceptions"][0].update(tests=["*"]), "never every test"),
+        ("no word of what the row does not show",
+         lambda table, held: table["exceptions"][0].update(not_shown=" "), "nothing the row does not show"),
+        ("an unknown profile",
+         lambda table, held: table["exceptions"][0].update(profile="quick"), "is no profile"),
+        ("an unknown architecture",
+         lambda table, held: table["exceptions"][0].update(arch="riscv"), "is no architecture"),
+    ]:
+        found = planted(change)
+        if not any(expect in problem for problem in found):
+            failures.append(f"exceptions: {what} passed ({found})")
     return failures
 
 
@@ -945,6 +1084,14 @@ def main() -> int:
     if settable:
         print("build-flags: the settable boot words do not follow the rule (ledger 5579 (8)):", file=sys.stderr)
         for problem in settable:
+            print(f"    {problem}", file=sys.stderr)
+        status = 1
+    with (ROOT / EXCEPTION_TABLE).open("rb") as handle:
+        exceptions = exception_problems(tomllib.load(handle), registry, profile_files)
+    if exceptions:
+        print(f"build-flags: {EXCEPTION_TABLE} or a profile's test-only boot options break the rule "
+              "(ledger 10312 M2, 10522 (C), 10906):", file=sys.stderr)
+        for problem in exceptions:
             print(f"    {problem}", file=sys.stderr)
         status = 1
     options, counts = option_problems(files, registry, flag_file.get("boot_option_forwarders", {}))

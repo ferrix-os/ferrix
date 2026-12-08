@@ -74,6 +74,7 @@ mod args;
 mod audio;
 mod auth;
 mod badapple;
+mod boot_options;
 mod box_log;
 mod btrfs_check;
 mod btrfs_disk;
@@ -793,6 +794,7 @@ fn run() -> Result<()> {
         return parallel::run(command, &args);
     }
 
+    boot_options::set_command(command);
     match task::find(TASKS, command) {
         Some(task) => (task.run)(command, &args),
         None => Err(Error::new(format!(
