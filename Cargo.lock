@@ -1320,7 +1320,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-sched-windows"
-version = "0.1.0"
+version = "0.3.1"
 dependencies = [
  "ferrix-sched",
  "ferrix-sched-edf",

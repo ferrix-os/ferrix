@@ -3069,11 +3069,15 @@ def seam_scan_problems(removable: dict, linked: dict[str, str], seam_file: str) 
 def linked_sources() -> dict[str, str]:
     """Every Rust file of every path crate `ferrix-kernel` reaches in the cargo
     metadata graph, `src/lib` included."""
-    out = subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline"], cwd=ROOT,
+    # `--locked`: the graph is the committed lock file's, and a lock that no
+    # longer matches the manifests is refused, never rewritten by this check.
+    command = ["cargo", "metadata", "--locked", "--format-version", "1"]
+    out = subprocess.run(command + ["--offline"], cwd=ROOT,
                          capture_output=True, text=True, check=False)
     if out.returncode != 0:
-        out = subprocess.run(["cargo", "metadata", "--format-version", "1"], cwd=ROOT,
-                             capture_output=True, text=True, check=True)
+        out = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+    if out.returncode != 0:
+        raise SystemExit(f"check-item-boundary: cargo metadata failed:\n{out.stderr.strip()}")
     data = json.loads(out.stdout)
     packages = {package["id"]: package for package in data["packages"]}
     nodes = {node["id"]: node for node in data["resolve"]["nodes"]}

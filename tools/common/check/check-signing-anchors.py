@@ -290,8 +290,11 @@ def metadata_graph() -> tuple[dict[str, list[str]], list[str], dict[str, str]]:
     # Offline first, as a check should be; where the registry's cache lacks a
     # crate the lock file names (a fresh CI runner), resolving needs the
     # index, so cargo is asked again online. The graph is the lock file's
-    # either way.
-    command = ["cargo", "metadata", "--format-version", "1"]
+    # either way: `--locked`, so a lock file that no longer matches the
+    # manifests is refused here and never rewritten by a check (2026-12-09:
+    # four audits rewrote a stale tracked `Cargo.lock` and left the tree
+    # modified).
+    command = ["cargo", "metadata", "--locked", "--format-version", "1"]
     ran = subprocess.run(
         command + ["--offline"], cwd=ROOT, capture_output=True, text=True,
     )

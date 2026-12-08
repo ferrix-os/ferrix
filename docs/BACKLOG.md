@@ -746,7 +746,7 @@ log path and commit; a new sighting is added to its row the day it is seen.
 
 ### P2 — quality and performance, on the "fast" half of the goal
 
-* **`check-docs` leaves `Cargo.lock` modified: the committed lock is stale** (d08g, 2026-12-09; `~/.local/share/ferrix/mk-handover/d08g/find-lock-writer.py`): four of its audits (`check-signing-anchors.py`, `check-item-boundary.py`, `check-kernel-roots.py`, `gen-soup.py --check`) call cargo, which rewrites the tracked `Cargo.lock`: it records `ferrix-sched-windows` at `0.1.0` where the crate is `0.3.1` (the 0.3.1 bump and the windows crate landed without a lock refresh). A docs landing then carries a dirty tree, and a `git add -A` would commit the lock. Fix: commit the refreshed lock, and make the audits run cargo `--locked`. Owner: unassigned; 1 point
+* **The committed `Cargo.lock` was stale, and `cargo xtask` mends a stale lock before any check reads it** (d08g, d08c, 2026-12-09; consultant ledger 11051 Q1, 11124): it recorded `ferrix-sched-windows` 0.1.0 where the crate is 0.3.1, and a `--locked` cargo refused it (`d08c-lock-base-ctl`, 5af8d4221). Fixed: that one line, and the audits that ask cargo for the graph run `--locked`, so none writes the lock. Open, a decision: the `xtask` alias runs cargo unlocked, so under a gate cargo rewrites a stale lock first and no audit sees one; lock the alias, or check that the tracked lock is unmodified. Owner: d08c; 1 point
 
 * **tole's test binary dies of SIGSEGV when no device matches `TOLE_GPU_DEVICE`** (mk-ci, 2026-11-04; `logs/queue/mk-ci-gpu-c1c.log`, for tole's owner): it says `no Vulkan device, nothing to check`, the documented pass, and then the binary ends on signal 11. So a host with Vulkan and no match may crash rather than pass.
 
