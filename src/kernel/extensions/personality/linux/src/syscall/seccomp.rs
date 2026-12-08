@@ -471,6 +471,18 @@ pub(crate) fn quiet_here() -> bool {
     (PROBE_TASK.load(Ordering::Acquire) == 0) & (!any_filtered())
 }
 
+/// Whether the running thread's Syscall User Dispatch is on: what `linuxd` asks at each
+/// entry into a program, so that the kernel hands it every call of such a thread, a
+/// native-range number too (`ENTER_ALL_CALLS_EXIT`, `docs/microkernel/K1.md` §2.2). One
+/// load of the thread's watch bit.
+#[cfg(ferrix_personality = "user")]
+pub fn dispatching() -> bool {
+    sched::with_current(|task| {
+        thread::of_task(task).is_some_and(|thread| thread.is_dispatching())
+    })
+    .unwrap_or(false)
+}
+
 /// Whether a call of the running thread needs no judging: the question `linuxd` asks first.
 #[inline(always)]
 pub fn quiet() -> bool {

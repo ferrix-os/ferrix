@@ -61,6 +61,12 @@ fn ferrix_lift_quiet() -> bool {
     syscall::seccomp::quiet()
 }
 
+/// As above.
+#[unsafe(no_mangle)]
+fn ferrix_lift_dispatching() -> bool {
+    syscall::seccomp::dispatching()
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn ferrix_rt_start(boot: usize) -> ! {
     BOOT.store(boot as u64, Ordering::Release);
