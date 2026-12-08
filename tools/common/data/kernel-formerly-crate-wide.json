@@ -1631,10 +1631,6 @@
       "before": "pub(crate)"
     },
     {
-      "item": "object/process.rs: Exit::for_check (method)",
-      "before": "pub(crate)"
-    },
-    {
       "item": "object/process.rs: Process::job_id (method)",
       "born": "K6",
       "ledger": 6131

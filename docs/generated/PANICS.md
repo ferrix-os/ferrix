@@ -150,6 +150,7 @@ Causes are listed most likely first.
 | [FX-0979](#fx-0979) | an anonymous mapping made beside another was not as required |
 | [FX-0981](#fx-0981) | the frames outside every promise could not be counted |
 | [FX-0983](#fx-0983) | a frame outside every promise is charged to no class on the list |
+| [FX-0984](#fx-0984) | a boot-sized table grew |
 | [FX-1001](#fx-1001) | PCI enumeration failed its self-check |
 | [FX-1002](#fx-1002) | a device node handed out memory or an interrupt it does not have |
 | [FX-1003](#fx-1003) | an IOMMU domain gave a device the wrong addresses |
@@ -3579,6 +3580,24 @@ whose frame record names none of these, so nothing states what bounds it.
 2. A frame record was overwritten.
 
 See: src/kernel/src/mm/seal.rs; docs/microkernel/K16.md.
+
+<a id="fx-0984"></a>
+
+## FX-0984 — a boot-sized table grew
+
+Under `kernel_memory=retyped` the tables the kernel sizes at boot take their
+room before the seal and refuse a push past it by name. The report found one
+whose room differs from what it held at the seal, so something grew it after the
+seal, where nothing may allocate for it.
+
+1. A push to one of devmgr's tables (its drivers' names, drivers, bindings or
+   endings) went past the room taken before the seal by a path that grows the
+   table.
+2. devmgr's manifest was read again after the seal with more drivers than the
+   first.
+
+See: src/kernel/src/discovery/devmgr.rs; src/kernel/src/boot_authority.rs;
+docs/microkernel/K16.md.
 
 <a id="fx-1001"></a>
 

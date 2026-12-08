@@ -69,6 +69,12 @@ pub fn seal_after_boot(pool: Reservation) {
     SEALED.store(true, Ordering::Release);
 }
 
+/// Whether the seal has been made: a boot-sized table refuses to grow from here on
+/// (K16.9).
+pub fn sealed() -> bool {
+    SEALED.load(Ordering::Acquire)
+}
+
 /// The pool's entry, for the check.
 pub(super) fn pool() -> Reservation {
     POOL.load(Ordering::Acquire)

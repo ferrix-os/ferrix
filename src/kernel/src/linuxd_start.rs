@@ -484,6 +484,37 @@ fn archive_vmo() -> Result<(Arc<Vmo>, u64), &'static str> {
     .ok_or("no initramfs")?
 }
 
+/// Boot-only (K16.9, ledger 10655 B3): a further partition is watched only before the
+/// seal; one started after it is refused here by name rather than its table grown.
+fn watch_before_the_seal<T>(
+    watched: &crate::sync::SpinLock<alloc::vec::Vec<T>>,
+    partition: T,
+) -> Result<(), &'static str> {
+    #[cfg(ferrix_kernel_memory = "retyped")]
+    if crate::mm::seal::sealed() {
+        return Err("a further partition watched after the seal");
+    }
+    crate::fallible::try_push(&mut watched.lock(), partition).map_err(|_| "no memory to watch it")
+}
+
+/// CHECKS-ONLY (K16.9, ledger 10655 B3, B4): asked once the seal is made, on a checked
+/// `retyped` boot: a partition offered to [`watch_before_the_seal`] now is refused by
+/// name, and the table it was offered to, the check's own and empty, has taken no room.
+/// Answers what failed.
+#[cfg(all(ferrix_kernel_memory = "retyped", ferrix_checks = "on"))]
+pub(crate) fn watch_refuses_after_the_seal() -> Result<(), &'static str> {
+    static OFFERED: crate::sync::SpinLock<alloc::vec::Vec<u8>> =
+        crate::sync::SpinLock::new(alloc::vec::Vec::new());
+    let answer = watch_before_the_seal(&OFFERED, 0);
+    let mut offered = OFFERED.lock();
+    let took_room = offered.capacity() != 0;
+    *offered = alloc::vec::Vec::new();
+    if answer.is_ok() || took_room {
+        return Err("a further partition was watched after the seal");
+    }
+    Ok(())
+}
+
 /// A further partition: started now, and watched by a task of its own, since its end
 /// is not the kernel's.
 #[expect(
@@ -595,8 +626,7 @@ fn start_further(
     type Watched = (Arc<Bare>, Arc<job::Job>, usize);
     static WATCHED: crate::sync::SpinLock<alloc::vec::Vec<Watched>> =
         crate::sync::SpinLock::new(alloc::vec::Vec::new());
-    crate::fallible::try_push(&mut WATCHED.lock(), (host, partition, index))
-        .map_err(|_| "no memory to watch it")?;
+    watch_before_the_seal(&WATCHED, (host, partition, index))?;
     fn watch(_argument: usize) {
         let Some((host, partition, index)) = WATCHED.lock().pop() else {
             return;

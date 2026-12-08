@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3146 declarations in the core's files, 218 in the item's; 281 checks-only.
+3148 declarations in the core's files, 218 in the item's; 281 checks-only.
 
 ## ferrix-kernel-core
 
@@ -2204,6 +2204,7 @@ checks above is `pub` for raised checks (F3).
 | `report` | fn | item |  |
 | `report_period` | fn | item |  |
 | `seal_after_boot` | fn | item |  |
+| `sealed` | fn | item |  |
 | `walk_at_reports` | fn | item (checks) | checks-only |
 
 ### `mm::seal_check`
@@ -2654,7 +2655,7 @@ checks above is `pub` for raised checks (F3).
 | `Control::process` | method | item, load |  |
 | `Control::started` | method | item, load, bin |  |
 | `Exit::close` | method | item, load |  |
-| `Exit::for_check` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `Exit::for_check` | method | item, load |  |
 | `Exit::id` | method | item, load, bin |  |
 | `Exit::is_closed` | method | item |  |
 | `Exit::is_terminated` | method | item, load |  |
@@ -2854,6 +2855,7 @@ checks above is `pub` for raised checks (F3).
 | `AUDIT_STORE` | static | bin |  |
 | `BOOT_CHECK_WORKER` | static | bin (checks) | checks-only |
 | `BOOT_OUT_OF_MEMORY` | static | bin |  |
+| `BOOT_TABLE_GREW` | static | item |  |
 | `CHECK_HOOK_LEFT_ARMED` | static | bin |  |
 | `CONSOLE_DESCRIPTORS` | static | load |  |
 | `CONSOLE_INPUT` | static | bin |  |
