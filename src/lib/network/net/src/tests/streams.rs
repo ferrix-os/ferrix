@@ -370,6 +370,69 @@ fn the_host_that_started_the_connection_can_also_be_the_one_that_reads() {
     assert_eq!(wire.drain(Host::One, client), b"greetings");
 }
 
+/// A connection from host one to a listener on host two's `port`, accepted.
+fn connected(wire: &mut Wire, port: u16) -> (crate::socket::SocketId, crate::socket::SocketId) {
+    let listener = wire.two.open_tcp(Family::V4);
+    wire.two.bind(listener, at(TWO, port)).expect("bound");
+    wire.two.listen(listener, 4).expect("listening");
+    let client = wire.one.open_tcp(Family::V4);
+    let now = wire.now;
+    wire.one
+        .connect(client, at(TWO, port), now)
+        .expect("connecting");
+    wire.settle();
+    let server = wire.two.accept(listener).expect("accepted");
+    (client, server)
+}
+
+#[test]
+fn a_connection_closed_with_bytes_unread_is_reset_at_its_peer() {
+    let mut wire = Wire::new();
+    let (client, server) = connected(&mut wire, 88);
+    let now = wire.now;
+    let _ = wire
+        .one
+        .send(client, b"never read", None, now)
+        .expect("sent");
+    wire.settle();
+
+    wire.two.close(server);
+    wire.settle();
+
+    assert_eq!(state(&wire.one, client), Some(State::Closed));
+    assert_eq!(
+        wire.one.take_error(client),
+        Some(Error::Reset),
+        "bytes were lost, and the sender is told so"
+    );
+}
+
+#[test]
+fn bytes_that_arrive_after_a_close_are_answered_with_a_reset() {
+    let mut wire = Wire::new();
+    let (client, server) = connected(&mut wire, 89);
+
+    // Nothing is unread, so this is the orderly close: the peer is told the
+    // stream has ended and may still write.
+    wire.two.close(server);
+    wire.exchange();
+    assert_eq!(state(&wire.one, client), Some(State::CloseWait));
+
+    let now = wire.now;
+    let _ = wire
+        .one
+        .send(client, b"to nobody", None, now)
+        .expect("an end that was only told of the other's close may still write");
+    wire.settle();
+
+    assert_eq!(
+        state(&wire.one, client),
+        Some(State::Closed),
+        "no program is left to read them: kept, they shut the window on a writer for good"
+    );
+    assert_eq!(wire.one.take_error(client), Some(Error::Reset));
+}
+
 /// Two sockets that both set `SO_REUSEADDR`, as tokio's listeners and a
 /// service manager's do.
 fn reusing(host: &mut Alone) -> [crate::socket::SocketId; 2] {
