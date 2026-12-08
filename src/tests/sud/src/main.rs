@@ -587,9 +587,29 @@ fn context() -> Step {
     Ok(())
 }
 
-/// A handler that does nothing: its return is what [`special`] wants of it.
-#[cfg(target_arch = "x86_64")]
-extern "C" fn nothing(_signal: c_int) {}
+/// How often [`plain`] ran.
+static PLAIN: AtomicU32 = AtomicU32::new(0);
+
+/// A handler without `SA_SIGINFO` that only counts: its return is what [`special`] and
+/// [`compat`] want of it, by `rt_sigreturn` on x86-64 and by i386's `sigreturn`.
+extern "C" fn plain(_signal: c_int) {
+    let _ = PLAIN.fetch_add(1, Ordering::AcqRel);
+}
+
+/// Take one signal with [`plain`] and come back from it.
+fn take_plain_signal() -> Step {
+    let before = PLAIN.load(Ordering::Acquire);
+    // SAFETY: a handler that only counts, raised in this thread and taken down again.
+    unsafe {
+        let _ = libc::signal(libc::SIGUSR1, plain as *const () as usize);
+        let _ = libc::raise(libc::SIGUSR1);
+        let _ = libc::signal(libc::SIGUSR1, libc::SIG_DFL);
+    }
+    if PLAIN.load(Ordering::Acquire) != before + 1 {
+        return Err("a handler without SA_SIGINFO did not run once and return".into());
+    }
+    Ok(())
+}
 
 /// **special**.
 fn special() -> Step {
@@ -628,13 +648,7 @@ fn special() -> Step {
                 "turning dispatch off answered {off}, errno {error}"
             ));
         }
-        // SAFETY: a handler that does nothing, raised in this thread and taken
-        // down again.
-        unsafe {
-            let _ = libc::signal(libc::SIGUSR1, nothing as *const () as usize);
-            let _ = libc::raise(libc::SIGUSR1);
-            let _ = libc::signal(libc::SIGUSR1, libc::SIG_DFL);
-        }
+        take_plain_signal()?;
         dispatch_on()?;
         select(BLOCK);
         let before = TAKEN.load(Ordering::Acquire);
@@ -687,6 +701,10 @@ fn compat() -> Step {
         let (_, _) = from_page(GETPID as u64);
         select(ALLOW);
         expect_dispatch(before, GETPID as u64, page + AFTER as u64, ARCH_I386)?;
+        // The other of an i386 program's two returns from a handler: `sigreturn`, for
+        // a handler without `SA_SIGINFO`. The dispatched calls' handler has it and
+        // returns by `rt_sigreturn`.
+        take_plain_signal()?;
     }
     Ok(())
 }
