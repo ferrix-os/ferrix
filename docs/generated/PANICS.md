@@ -30,6 +30,7 @@ Causes are listed most likely first.
 | [FX-0012](#fx-0012) | the heap caches were drained with a cache lock held |
 | [FX-0013](#fx-0013) | a kernel heap free list's links disagree |
 | [FX-0014](#fx-0014) | the root job was asked for before bring-up made it |
+| [FX-0015](#fx-0015) | max does not start on a processor its exit barrier does not cover |
 | [FX-0101](#fx-0101) | the loader's hand-off is not what the kernel needs |
 | [FX-0201](#fx-0201) | the frame allocator could not be built |
 | [FX-0202](#fx-0202) | the kernel address arena could not be created |
@@ -440,6 +441,35 @@ before that call: a change to bring-up's order, or a new early user of jobs.
    make_root before its first root().
 
 See: src/kernel/src/object/job.rs; docs/microkernel/K16.md (K16.5).
+
+<a id="fx-0015"></a>
+
+## FX-0015 — max does not start on a processor its exit barrier does not cover
+
+A kernel of the `max` profile decides a barrier against branch target injection
+(Spectre v2) at every restricted exit. Each core that comes up is in one of
+three states, decided from its own register and firmware's answer about it: it
+issues the barrier; it is unaffected, by its own `CSV2` or by firmware saying
+this core needs no workaround (assumption of use AoU-49); or neither. This core
+is in the third, so the exit's barrier would cover nothing here, and `max` stops
+by name before the core runs a program, at every level. Arm's list of unaffected
+part numbers does not count for `max`. Other profiles report the exposure and
+start.
+
+1. The core has no `CSV2` and firmware offers no `ARCH_WORKAROUND_1` for it, or
+   there is no firmware to ask: QEMU's default Cortex-A72 is such a machine, and
+   `max`'s rows boot QEMU's Neoverse N1 (`tools/common/data/profiles/max.toml`'s
+   `qemu_cpu`).
+2. A machine of mixed cores one of which is such a core: one is enough.
+3. Firmware answered something SMCCC gives no meaning for this workaround.
+4. With the self-checks on, the check of the stop itself: after every processor
+   has started, one recorded a state that does not start and ran, or its barrier
+   disagrees with its state (`check_exit_cover`; the message says which). The
+   stop did not hold: a fault in the kernel, not in the machine.
+
+See: src/kernel/src/arch/aarch64/speculation.rs stop_if_uncovered,
+report_once_started; src/lib/kernel/speculation/src/lib.rs;
+docs/certification/SPECULATION.md.
 
 <a id="fx-0101"></a>
 

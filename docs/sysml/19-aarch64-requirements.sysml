@@ -742,8 +742,10 @@ package FerrixAarch64Requirements {
                 the loop; and a vCPU that recorded a Cortex-A55 under a
                 hypervisor is given a count that covers the Cortex-X1 it later
                 reads and a switch barrier firmware asks for, while without a
-                hypervisor the A55 needs neither and the X1 32 branches, and an
-                ECBHB core needs no loop on either.";
+                hypervisor the A55 needs neither (outside the max profile: in a
+                max kernel Arm's list excuses it from no barrier, L.aarch64.92)
+                and the X1 32 branches, and an ECBHB core needs no loop on
+                either.";
             attribute :>> parent = "H.TRAP.3";
             attribute :>> unit = ("arch::aarch64::speculation::init",
                 "arch::aarch64::speculation::apply_this_cpu",
@@ -1092,6 +1094,30 @@ package FerrixAarch64Requirements {
             attribute :>> unit = ("arch::aarch64::trap::init", "smp::start_secondaries", "trap::stack_overflow",
                 "trap::stack_stop_report", "smp::give_emergency_stack",
                 "arch::aarch64::trap::stack_checked_entry", "arch::aarch64::trap::breakpoint_with");
+        }
+        requirement <'L.aarch64.92'> maxStopsOnACoreItsExitBarrierDoesNotCover : ItemLowLevel {
+            attribute :>> statement = "In a kernel of the max profile, at every level, each processor
+                that comes up shall be in exactly one of three states, decided by one function
+                from that core's own CSV2 and firmware's answer about ARCH_WORKAROUND_1 on that
+                core: it issues the exit barrier; it is unaffected, by its own CSV2 or by
+                firmware saying the core needs no workaround; or neither. A core in the third
+                state, firmware's silence and an answer with no meaning for the workaround
+                included, shall stop the boot by name before it runs a program, and Arm's list
+                of unaffected parts shall excuse no core.";
+            attribute :>> criterion = "The check's eight made-up cores are each in the state their
+                words give them, a listed Cortex-A55 with silent firmware in the third. In a max
+                kernel every processor's record is in a state that starts and offers the barrier
+                exactly when its state is that it issues it, an A55 without a hypervisor is
+                planned the barrier firmware says it needs, and the boot names each kind of
+                core's state. Every input of the decision by host test (ferrix-speculation).
+                Control by gate.sh: with the profile's processor model made QEMU's default
+                Cortex-A72 the boot stops, FX-0015; and with the stop taken out, the check,
+                which a max kernel runs once every processor has started, stops that boot.";
+            attribute :>> parent = "H.TRAP.24";
+            attribute :>> unit = ("ferrix_speculation::cover", "ferrix_speculation::Cover::starts",
+                "arch::aarch64::speculation::said",
+                "arch::aarch64::speculation::stop_if_uncovered",
+                "arch::aarch64::speculation::cover_says");
         }
     }
 }

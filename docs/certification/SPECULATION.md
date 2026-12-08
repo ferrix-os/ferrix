@@ -426,10 +426,11 @@ flag this replaced — failed FX-0307, *"a processor issued a switch barrier its
 plan does not have"*.
 
 **`max` stops on a processor its exit barrier does not cover** (ledger 10312 J1-J6,
-10522 (D), 10626; not built yet, BACKLOG's "`max` without IBPB"). Under `max`
+10522 (D), 10626, 10848; L.aarch64.92, FX-0015). Under `max`
 (`partition_speculation=exit`) a restricted exit decides a barrier, and each core is in
 exactly one of three states, decided by one pure function from what the core and its
-firmware said, the same on every boot:
+firmware said (`ferrix_speculation::cover`, a crate of its own with no other code,
+tested on the host over every input), the same on every boot:
 
 * **issues the barrier**: the core needs Spectre v2's workaround and firmware gives it
   (`ARCH_WORKAROUND_1` answers that this core needs it; on x86-64, `IBPB` offered). That
@@ -456,6 +457,28 @@ stops; `max`'s AArch64 rows boot on QEMU's Neoverse N1 (`max.toml`'s `qemu_cpu`)
 reads `CSV2`. **The model shows the decision's path, not any hardware's immunity:** that
 a real target core is unaffected or covered is M7's, on the target, against AoU-11 and
 AoU-49. Other profiles do not stop; they report, as today.
+
+What shows it, and what does not. A `max` boot's line reads "max's exit barrier: 4 x
+Neoverse N1: unaffected (CSV2)" (`d08a-ms7-flags-a64`; `d08a-ms7-threads-a64` on two
+processors). The stop: with `max.toml`'s processor made QEMU's default Cortex-A72 the
+boot stops with FX-0015 naming the processor and its core (`d08a-ms7-c-a72`, a control
+through `gate.sh`). The check of the stop (`check_exit_cover`: every processor's record
+in a state that starts, and the barrier offered exactly where the state issues it) runs
+in a `max` boot from the report made once every processor has started, not from the
+stage runner, which a `personality=user` image does not hold (finding F-131):
+`built-checks-max-aarch64.json` lists it as held, and with the stop taken out of the
+code the same Cortex-A72 boot is stopped by the check instead (`d08a-ms7-c-nostop`). The
+architecture's other speculation checks (L.aarch64.39 to 41 and 67) are the stage
+runner's and stay absent from `max`'s image; that is F-131's and is not changed here.
+The second state's other half, firmware's `NOT_REQUIRED`, no QEMU
+machine gives: it is shown by a planted answer on the Cortex-A72, the boot then starting
+with "unaffected (firmware NOT_REQUIRED, AoU-49)" (`d08a-ms7-fwnr-a72`, a side commit, not
+the tree's). The first state, a core firmware gives the workaround for, boots in no row:
+QEMU's machines give no `ARCH_WORKAROUND_1`; the stage 5 check decides it for made-up
+cores, and the host test for every input. **x86-64's half is the decision alone:** a
+processor without `IBPB` is the third state in the host test, and no x86-64 kernel calls
+the function, since `max` does not build there (`built_on`); its wiring is owed when it
+does.
 
 Arm lists the Cortex-A57 and A72 as affected by variant 3a (a system register
 read speculatively); the kernel keeps no secret in a system register EL0 can

@@ -1,0 +1,14 @@
+[package]
+name = "ferrix-speculation"
+description = "Whether a core's exit barrier covers it: one decision of three states, for the max profile's stop (docs/certification/SPECULATION.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# None, and none may be added: a function of the words it is handed.
+[dependencies]
+
+[lints]
+workspace = true

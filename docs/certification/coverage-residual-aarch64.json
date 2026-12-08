@@ -760,8 +760,8 @@
     "arch/aarch64/speculation.rs": {
       "ring": "core",
       "lines": [
-        313,
-        333
+        321,
+        341
       ]
     },
     "arch/aarch64/smp.rs": {
