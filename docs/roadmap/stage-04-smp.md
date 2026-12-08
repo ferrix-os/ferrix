@@ -99,12 +99,18 @@ The boot marker read `FERRIX-BOOT-OK stages 1-5` when this landed.
   one lock, which is correct; the caches are a performance change, and the
   per-CPU area they need now exists. They wait for a workload that can
   measure them.
-* x2APIC mode. APIC IDs above 255 are refused with a message; QEMU's are 0–3.
-* GICv3, still, as at stage 3. IPIs go through GICv2's `GICD_SGIR`.
+* x2APIC mode. APIC IDs above 255 were refused with a message; QEMU's are 0–3.
+  (Since: x2APIC mode and the MADT's x2APIC entries, a05192a23, 2026-10-16.)
+* GICv3, still, as at stage 3. IPIs went through GICv2's `GICD_SGIR`. (Since:
+  a GICv3 is driven, with `ICC_SGI1R_EL1` for IPIs, 499381a2b, 2026-09-26, and
+  its ITS, a8680955f, the same day; `src/kernel/src/arch/aarch64/gic/gicv3.rs`.)
 * The PSCI parking protocol, for firmware without PSCI. It is refused, not
   guessed at.
 * Taking a processor offline. Nothing does, and the per-CPU records and
   stacks are allocated once for the life of the machine.
+  (Since: an unstable core can be taken out of service, though it still answers
+  inter-processor interrupts, 805b289b1, 2026-10-30, `docs/CORE-QUARANTINE.md`;
+  nothing takes one offline.)
 
 ---
 

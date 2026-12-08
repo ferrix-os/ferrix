@@ -27,7 +27,7 @@ an API xtask serves itself (§4), in about two seconds of the guest's time.
 | A real account | the network, TLS and the browser hand-off work up to the sign-in page; the sign-in itself is the customer's (§5.2) |
 | AVX state in a 32-bit program's signal frame | a first attempt backed out; what it takes is in §3 |
 | On AArch64 with the linux-arm64 build | **done** 2026-10-15, under QEMU TCG: `cargo xtask test-claude-code --arch aarch64`, both halves, with no kernel change (§6) |
-| The Claude desktop app | **C1 to C4 built** 2026-10-15, on branch `claude-desktop`: Anthropic's Linux build (2.37337.1, Electron 44.7.0) on the `--everything` desktop, natively on ferrousli, to its sign-in screen; `cargo xtask test-claude-desktop`. Sign-in by hand at every start; C5 to C7 not ordered (§7.8) |
+| The Claude desktop app | **C1 to C4 built** 2026-10-15, on branch `claude-desktop` (since: landed, b6f7667ca, 2026-10-15): Anthropic's Linux build (2.37337.1, Electron 44.7.0) on the `--everything` desktop, natively on ferrousli, to its sign-in screen; `cargo xtask test-claude-desktop`. Sign-in by hand at every start; C5 to C7 not ordered (§7.8) |
 
 **Certification review (consultant, 2026-09-30): OK**, on b0db74ef, after a
 first round on 672611b6. The change is core ring (arch/x86_64: cpu.rs,
@@ -590,6 +590,8 @@ stay in the pool and a fetch script can pin one.
   past its sign-in screen without an account. The sign-in is the
   customer's, as in §5.2.
 
+(Since: the compositor's tree has `compositor/dbus`, "the D-Bus a desktop daemon needs", 19e64e50b, 2026-10-23, and `notifyd`, the desktop's notifications, ec382429d, 2026-10-23, so the D-Bus and notification-daemon lacks above are no longer true of the tree. No Secret Service (C6) exists in it yet.)
+
 ### 7.5 Licensing and terms
 
 * **The licence.** The package's `copyright` says `Files: *`,
@@ -664,7 +666,7 @@ Linux" screen, its mark and its "Get started" button, about four
 seconds after hyprix comes up. It runs as Chrome does there: a Wayland
 client of hyprix, drawing in software, without Chromium's sandbox, on
 ferrousli's loader and `libc.so.6`. No account was used and nothing was
-typed. Built on branch `claude-desktop` (the coordinator lands it).
+typed. Built on branch `claude-desktop` (the coordinator lands it; since: landed, b6f7667ca, 2026-10-15).
 
 | Step | State |
 |---|---|

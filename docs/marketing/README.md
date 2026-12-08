@@ -51,10 +51,10 @@ identical.
 | | Dark | Light | Use |
 |---|---|---|---|
 | Background | `#0d0f12` | `#f7f5f2` | Page background |
-| Surface | `#161a20` | `#ffffff` | Panels and cards |
+| Surface | `#151920` | `#ffffff` | Panels and cards |
 | Text | `#eef1f5` | `#16181c` | Main copy |
 | Muted text | `#9aa4b2` | `#5b6470` | Captions |
-| Rust orange | `#ff7a2b` | `#c64a06` | Links and highlights |
+| Rust orange | `#ff7a2b` | `#d4520b` | Links and highlights |
 
 Use Inter for display and body text. Use JetBrains Mono for code on the web;
 the generated banners use Liberation Mono. The fonts bundled in

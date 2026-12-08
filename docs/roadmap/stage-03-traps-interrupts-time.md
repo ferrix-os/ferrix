@@ -144,8 +144,8 @@ at all, because the local APIC's one-shot never refires. The mistake that would
 make it refire, a timer programmed periodic, was tried there: it hangs the boot
 before the check reports, and the boot test's timeout catches it instead.
 
-The boot marker reads `FERRIX-BOOT-OK stages 1-3`, and it is now the whole
-truth.
+The boot marker read `FERRIX-BOOT-OK stages 1-3`, and it was then the whole
+truth. (Since: it reads `stages 1-12`, `src/kernel/src/main.rs`.)
 
 **Deferred, and none of it is reachable from a machine Ferrix boots on
 today.** The first two are hardware variants rather than gaps in the stage:
@@ -158,6 +158,10 @@ path. The third is stage 4's by definition.
   interrupts for reasons nothing explains. QEMU's `virt` gives a GICv2 unless
   asked otherwise, so this needs a second boot-test configuration as much as
   it needs code.
+  (Since: a GICv3 and its redistributors are driven, 499381a2b, 2026-09-26,
+  and its ITS, a8680955f; `src/kernel/src/arch/aarch64/gic/gicv3.rs`. A version
+  neither driver knows is still refused by name. A `gic-version=3` boot
+  configuration exists: `tools/common/xtask/src/coverage.rs`.)
 * TSC-deadline mode, which replaces the local APIC timer's countdown with a
   comparator against the TSC and is how a tickless kernel avoids
   reprogramming a divider on every reschedule. The calibration it needs is

@@ -134,6 +134,10 @@ switch never broadcasts. A frame is released only after every space its object
 names has let go of it and the shootdown has returned. Anonymous memory names a
 VMO, so shared anonymous mappings, futex keys and `/proc/self/maps` have an
 object to name. One lock per address space, never a global one.
+(Since, for the first and the Arm-pair sentences: x86-64 uses PCIDs where every
+processor has them, 94d0c9df0, 2026-10-29, and AArch64 allocates ASIDs, 1 to 16
+a processor, cb2672199, 2026-11-04; `src/kernel/src/arch/aarch64/asid.rs`.
+ARMv7-A still runs every space at `ASID` zero.)
 
 **Left for later, none of it on stage 6's path:**
 

@@ -647,7 +647,8 @@ boot without the fix. The wake change c2129a68, once the suspect, was not it.
 
 * **AMD-Vi**, which the stage's scope names beside VT-d and the SMMUv3: nothing
   reads an IVRS table or drives an AMD IOMMU yet, so on such a machine DMA
-  would not be translated.
+  would not be translated (since: AMD-Vi landed, 63b9f67d4, 2026-10-25,
+  `docs/AMD-VI.md`; shown on QEMU only, bare metal owed in `docs/BACKLOG.md`).
 
 * **Trusting a BAR firmware placed but did not enable**, so a device no
   firmware driver used — as virtio-rng on AArch64 was until its legacy

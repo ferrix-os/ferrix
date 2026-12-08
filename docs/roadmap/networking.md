@@ -602,7 +602,7 @@ The firmware had left the function's memory decoding off; enumeration
 turns it on from `main` since the n150k landing (ledger 1884), where it is clear of memory and every
 other BAR, evidenced on QEMU only and not yet run on the box with checks on (BACKLOG). The MSI vector never
 delivers, so the driver runs on its polling fallback; why MSI never arrives
-on the box is not known.
+on the box is not known (since: the chip's one MSI does arrive on the box, rarely, about 209 times in five minutes, `docs/N150.md` §13, 16e113583, 2026-10-20).
 
 **Proven** on the host models and, for the kernel's path, on QEMU's `e1000e`.
 **Not proven:** anything about the chip itself. QEMU models no dwmac4 core at

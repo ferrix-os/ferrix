@@ -150,6 +150,10 @@ names the part of Hyprland or hyprlang it follows.
   pixel; the `negative-control` feature draws one pixel wrong for the check
   to catch. The card code builds on Linux only; the choice of mode and CRTC
   and the fill are tested on any host.
+* **`splash`** is the boot splash from a display driver's start to the
+  compositor's (`docs/SPLASH.md`): `/bin/splash` draws the loader's mark on
+  `/dev/dri/card0`, lets the slash rise as init reaches its targets, and
+  leaves the card when the compositor's unit asks it to.
 
 * **`hyprix`** is the compositor: it reads a `hyprland.conf`, listens on a
   Wayland socket, tiles what connects to it, draws on the GPU where there

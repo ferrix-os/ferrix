@@ -43,7 +43,8 @@ the feasibility pass and the design, and puts N0–N4 at 111 points.
   composited in software, because hyprix has no dmabuf yet. The customer
   finds the screen's frame rate and page loads not good enough.
 * **Branches.** `nvidia-n2` (pushed) is the development branch, and its tip
-  does not build: N3b is half written.
+  does not build: N3b is half written. (Since: N3b's kernel half landed on `develop` 2026-10-11, b05d045c9, and
+  `nvidia-n2` is not among origin's branches.)
 * **Next, in the customer's order.**
   1. N3b: Chrome's GPU compositing over dmabufs, zero-copy. The design is
      approved with conditions (ledger 316). Done so far: `nvrm`'s
@@ -67,6 +68,9 @@ the feasibility pass and the design, and puts N0–N4 at 111 points.
   window drawn by the card, DRI3 and Present over `nvrm` (`nv-next`, whose
   tip does not pass `cargo xtask check`); the hardware cursor and the
   measurement of page loads are not started.
+  (Since: N3c landed on `develop` 2026-10-25, 83cb9cc88 and feee66c2d;
+  `nv-next` was archived on 2026-10-23 and is not on origin, its DRI3 path
+  being the customer's to port, `docs/BACKLOG.md` "Open (2026-11-02, nv-next".)
 * **The customer's Intel N150 box** (`docs/N150.md`, the machine on which
   stage 23's anti-cheat is to be tried, 2026-10-13). A PC with no NVIDIA card,
   so stage 21's bare-metal half is run there first. Ferrix booted on it on
@@ -89,7 +93,8 @@ the feasibility pass and the design, and puts N0–N4 at 111 points.
   `intel-xelp`, the i915 uAPI front end over a back end, host-tested. On the box
   on 2026-10-20: M1, the device answers, and M2, the GT's bring-up and the
   first GPU commands (a blit exact by hash); M3, the render node served over the
-  GT back end, is wired and not shown on the box. The box hung hard under
+  GT back end, is wired and not shown on the box. (Since: M3 passed on the box on 2026-10-20, anv naming
+  "Intel(R) Graphics (ADL-N)", cc9ea9c0e, `docs/INTEL-GPU.md`.) The box hung hard under
   `ferrix.intelgpu` on 2026-10-18 and -19; the first cause is found. Mesa's
   anv and DXVK present through the front end over a fake back end in QEMU; next
   are M3 on the box and Endfield's first iGPU run, which is prepared (the

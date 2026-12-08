@@ -11,7 +11,7 @@ not in this plan; what is in it is everything the board will need that QEMU
 can prove, and a stated list of what QEMU cannot.
 
 Everything under *Decisions* was checked by experiment on this machine with
-the pinned toolchain (1.97.1) unless it says otherwise. The experiments are
+the pinned toolchain (1.97.1 when written; 1.99.1 since 2ce25a724, 2026-11-07) unless it says otherwise. The experiments are
 described so they can be repeated; none of them touched the tree.
 
 **Status: done.** Phases A to D have landed, and ARMv7-A is in the boot test
@@ -19,7 +19,7 @@ beside the other two. Stage 4 arrived on `main` while the port was under way,
 so the target moved from `stages 1-3` to `stages 1-4`, and the port reached
 it with PSCI `CPU_ON` for its secondaries as AArch64 does. Decision 6 is half
 done: AArch64 runs on the shared GICv2 driver, moved after the port landed and
-boot-tested on its own first; the PL011 half is still open. The plan below is
+boot-tested on its own first; the PL011 half is still open (since: AArch64 moved onto the shared `pl011.rs`, 738abd580, 2026-09-27). The plan below is
 kept as it was written; *To verify at first boot* records what the first boot
 answered.
 
@@ -263,8 +263,8 @@ core's CPU interface is the same banked address, the version check, and a
 call to `gicv2::init`. The move was boot-tested on AArch64 on its own before
 the other two, as this paragraph asks. The one change in behaviour is
 harmless: AArch64's old `configure` wrote each priority word four times, and
-the shared one steps by four. *The PL011 half has not moved*: AArch64's
-`console.rs` still has its own driver and its hard-coded address.
+the shared one steps by four. *The PL011 half had not moved* (since: it did, 738abd580, 2026-09-27;
+`aarch64/console.rs` drives the shared `pl011.rs`, and keeps its hard-coded address).
 
 The generic timer is the same counter reached through `cp15` rather than `mrs`,
 so `armv7a/timer.rs` mirrors `aarch64/timer.rs` rather than sharing it — the
@@ -523,7 +523,7 @@ it. `docs/BOOT-LOG.md` has U-Boot's lines.
   (`PHYSMAP_BASE == physmap_phys`) and map the loader's own text executable
   through it for the length of the switch. QEMU's `virt` puts RAM at 1 GiB and
   cannot exercise this; the loader refuses such a machine with a message rather
-  than guessing.
+  than guessing. (since: the loader maps itself where the kernel can reach it, `IdentityTree`, 9ae0180fb, 2026-09-12; the DK1 booted on 2026-09-13.)
 * **RAM beyond the direct map.** A 32-bit kernel with more than 1.25 GiB of RAM
   needs a high-memory scheme; the kernel ignores the excess and says how much,
   loudly, in the boot log. No board this port targets has it. Such a machine
@@ -537,7 +537,7 @@ it. `docs/BOOT-LOG.md` has U-Boot's lines.
   processors and at four, reporting 768 MiB unused; 3 GiB does too.
 * **The board's console.** The STM32MP1 UART is `st,stm32h7-uart`, not a PL011.
   A second early console driver, chosen by `compatible`, is board bring-up
-  work.
+  work. (since: `arm_common/stm32_usart.rs`, a second serial port chosen by `compatible`, 9ae0180fb, 2026-09-12.)
 * **Thumb-2.** Everything is ARM-mode code. Thumb would shrink the kernel by a
   third and is a target-feature change with an assembler audit behind it; not
   now.
@@ -556,7 +556,7 @@ it. `docs/BOOT-LOG.md` has U-Boot's lines.
   hard-coded PL011 address in `aarch64/console.rs` could go; it stays, so that
   this port changes AArch64's boot only where the shared design forces it.
 * **The PL011 half of decision 6.** AArch64 is on the shared GICv2 driver;
-  its console is not yet on the shared `pl011.rs`. The same shape as the GIC
+  its console was not yet on the shared `pl011.rs` (since: it is, 738abd580, 2026-09-27). The same shape as the GIC
   move — the architecture finds the UART, the shared driver drives it — and
   the same rule: moved on its own, and boot-tested on AArch64 before anything
   else rides on it.

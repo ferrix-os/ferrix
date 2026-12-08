@@ -536,7 +536,8 @@ a `grim` or an `xdg-desktop-portal` written this year binds. It is answered
 out of the same pixels `zwlr_screencopy_v1` is.
 
 **What is left, and why.** Six of Hyprland's globals are not offered, and
-`zwp_linux_dmabuf_v1` besides. `wl_drm`, `wp_linux_drm_syncobj_manager_v1`
+`zwp_linux_dmabuf_v1` besides (since: `zwp_linux_dmabuf_v1` is offered,
+5a23d4b29, 2026-10-08). `wl_drm`, `wp_linux_drm_syncobj_manager_v1`
 and `wp_color_manager_v1` wait on clients that draw on the GPU themselves --
 Mesa on ferrousli and `zwp_linux_dmabuf_v1` -- since the compositor's own
 GPU path (2026-09-19) needs none of them; `xwayland_shell_v1` waits on
@@ -725,7 +726,8 @@ held is sent `finished` and refused.
 `src/user/system/linux/compositor/lock` is `hyprlock` with the password taken out: it locks, draws
 a checkerboard over every screen, holds it, and unlocks. It asks for no
 password because Ferrix has no notion of one yet; the part that can be
-tested is the part that matters to the compositor.
+tested is the part that matters to the compositor (since: hyprlock locks over
+`authd`, 2026-10-03, below).
 
 `cargo xtask test-compositor` boots a fifteenth time and takes three
 pictures: the windows, the lock over them, and the windows again. The middle
@@ -750,7 +752,9 @@ compositor draws the border and the client draws nothing. The decoration is
 configured the moment it is made, which the protocol allows and which saves
 a round trip before the first frame, and a client that asks for
 `client_side` is told `server_side` just the same -- the answer does not
-depend on what was asked. A mode that is neither is the interface's own
+depend on what was asked. (since: where the compositor honours client frames, the floating
+desktop's title bars, a `client_side` request is answered `client_side`,
+aa3ba1296, 2026-10-23; the tiling default is as written.) A mode that is neither is the interface's own
 `invalid_mode`.
 
 **Done — the rest of what `hyprctl` reads (2026-09-17).** Seven more
@@ -891,7 +895,9 @@ says where the window's icon is on the bar so a minimise can fly to it, and
 there is no such animation here -- and `maximized` and `minimized` are
 reported false and refused rather than faked, because this layout has one
 fullscreen state and no minimised one, and a wrong tick in a taskbar's menu
-is worse than none.
+is worse than none (since: hyprix minimizes a window to `special:minimized` on
+the floating desktop, b47c7cc8f 2026-10-23 and d8418c083 2026-10-24; this
+protocol's own reporting not re-checked).
 
 `src/user/system/linux/compositor/lswt` is `lswt`, Leon Henrik Plickat's "list wayland toplevels",
 which is a taskbar with the drawing taken out: `lswt` prints a line a window,
@@ -1324,7 +1330,9 @@ blurred translucent terminal went from 39 ms in software to 12, where 60 fps
 is 16.7 (§3.7 and §3.8). `cargo xtask test-compositor --gl` judges it from
 inside the guest, because QEMU cannot screendump a GL console. Mesa on
 ferrousli and `zwp_linux_dmabuf` come after, when clients render on the GPU
-themselves; they are the only part of the GPU road left.
+themselves; they are the only part of the GPU road left (since:
+`zwp_linux_dmabuf_v1` is offered, 5a23d4b29, 2026-10-08; Mesa on ferrousli is
+not).
 
 **Done -- the watched desktop draws on the GPU by default (2026-09-23).** The
 customer's served desktop had been the software renderer all along, for want
@@ -1421,7 +1429,7 @@ under the pointer, as Hyprland's drag controller does, which is the moment
 `precise_mouse_move` decides. Mesa on ferrousli and
 `zwp_linux_dmabuf`, for clients that draw on the GPU themselves, come after
 and are priced outside the stage (`docs/BACKLOG.md`, 8 points and 40 or
-more). `docs/COMPOSITOR-DAMAGE-HANDOFF.md` §5 says why each is where it is,
+more; since: `zwp_linux_dmabuf_v1` landed 5a23d4b29, 2026-10-08). `docs/COMPOSITOR-DAMAGE-HANDOFF.md` §5 says why each is where it is,
 though its GPU item was written before Path A. The X server this paragraph
 once listed, 40 as a first guess, is yserver, done on 2026-09-29 as a
 rootless Wayland client of hyprix rather than through
@@ -1492,7 +1500,7 @@ below: about 16 of the 178 are still left (client pages 8, the second pass,
 `run-compositor --everything` fails on `main`: the volume's X11 link met the
 xkb placeholder (FX-0801, a kernel panic "entry 739 errno 39"), and the fix is
 on `po6/everything-x11` (38a16e7b8, with two Windows component-checkout fixes),
-not landed. And `test-compositor`'s frame budget failed two batches on 2026-10-05
+not landed (since: the X11 link fix landed as cf30aa08f, 2026-10-05). And `test-compositor`'s frame budget failed two batches on 2026-10-05
 under 27 to 28 concurrent gates on emulated Arm (armv7a 14.1 s against 10 s,
 aarch64 7.4 s against 5 s; logs `batch-20261005T174424Z-1` and
 `batch-20261005T182136Z-8`); it is the load flake `docs/BACKLOG.md` already records for the

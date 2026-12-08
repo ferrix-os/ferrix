@@ -44,7 +44,7 @@ devmgr for 0x1050, drives virtio-gpu's 2D commands through
 `ferrix-virtio-gpu` behind VT-d or the SMMUv3. The card answers the legacy
 DRM subset — resources, connector, encoder, CRTC, dumb buffers, `ADDFB`,
 `ADDFB2`, `SETCRTC`, `PAGE_FLIP` with its event, `DIRTYFB` — to one open at a
-time. `cargo xtask test-display` boots `src/user/system/linux/compositor/blank` as init on x86-64
+time (since: up to eight opens and a droppable master, e06b456b9, 2026-10-18). `cargo xtask test-display` boots `src/user/system/linux/compositor/blank` as init on x86-64
 and AArch64 and requires every pixel of QEMU's screendump of the virtio-gpu
 to be its colour, and its negative control to fail at exactly pixel (0, 0).
 
@@ -140,7 +140,8 @@ Nested `epoll`, `FIONBIO` and the plane objects were not counted before
 **Follow-up surface, not part of stage 17's met exit:** `timerfd` (wanted,
 not required; done 2026-09-24, below), `signalfd` (done the same day, below),
 atomic commit and per-open windows onto the card
-VMO. E1–E3 (os-26) and E4 are done, so iteration 2's prerequisites are all
+VMO (since: per-open windows done 2026-10-17, c5b033646; atomic commit still
+refused). E1–E3 (os-26) and E4 are done, so iteration 2's prerequisites are all
 in. E1–E3's paragraphs below record
 what they do not yet do as Linux does: `EPOLLRDHUP` and `EPOLLPRI` are never
 reported, and a zero-length write to an eventfd returns 0 rather than
@@ -219,7 +220,9 @@ and 0.11 s). Circling the pointer between two terminals ran at 43 to 46
 frames a second, the slowest of each second 26 to 30 ms, most of it the
 flip's wait, where frames had been 300 to 650 ms. **Still to do:** pointer
 motion off the frame thread, so a frame being drawn cannot hold the
-pointer (the cursor plane below moves it only between frames); the first
+pointer (the cursor plane below moves it only between frames; since: hyprix
+reads its devices on a thread of its own, 26f22eaf1, 2026-10-16; the DK1
+not re-measured); the first
 blur of a translucent window, still 0.6 to 1.9 s in f32 on this core; the
 Cortex-A7 at 800 MHz, which the STM32MP157D is rated for and firmware runs
 at 650, a raise of VDDCORE through the PMIC first.
@@ -254,7 +257,8 @@ added to itself is `EINVAL`, one that would contain itself `ELOOP`, and a chain
 of sets deeper than `EP_MAX_NESTS` `ELOOP`. A regular file or a directory is
 `EPERM`, and `EPOLLEXCLUSIVE` is refused where Linux refuses it. Not yet:
 `EPOLLRDHUP` and `EPOLLPRI` are never reported, because a file's readiness
-does not say either. A wait woke within 5 ms of its file becoming ready, not
+does not say either (since: `EPOLLPRI` is reported for a file that says it,
+`cgroup.events`, 02bfbe69e, 2026-09-24; `EPOLLRDHUP` still never). A wait woke within 5 ms of its file becoming ready, not
 at once, until c2129a68 made it wake on the event. The boot check makes sets by number and watches pipes. Level,
 edge-after-drain, one-shot re-armed by `EPOLL_CTL_MOD`, reporting by turns
 with room for one event, a registration outliving its number through a `dup`,

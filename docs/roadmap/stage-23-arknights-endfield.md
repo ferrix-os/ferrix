@@ -25,7 +25,8 @@ start reached the world on 5 of 11 tries (`docs/BACKLOG.md`, fl-081), and in
 the world it renders about 25 frames a second at 720p, limited by the GPU
 (`docs/GAME-MODE.md` §2.3), or about 21 rendered and 42 shown at 1024x600 with
 frame generation (`docs/INTEL-GPU.md` §13). Loading into the world while the
-game is scanned out directly died 2 of 2 times on 2026-10-31 (BACKLOG). Per
+game is scanned out directly died 2 of 2 times on 2026-10-31 (BACKLOG); 75
+minutes of play on the box passed on 2026-11-08 (BACKLOG, btrfs-oom row). Per
 step, from those sources and no others:
 
 * **Step 4 (installer, launcher, login):** the game is installed and started
@@ -64,7 +65,7 @@ two are not counted twice:
   the Steam runtime's container. This stage does not go that way first: it
   runs Wine as a plain program, outside Steam and outside the container,
   because the container needs bubblewrap as uid 1000 (N5 to N7,
-  `docs/NAMESPACES.md` §9, not built) and because Valve's Proton has been
+  `docs/NAMESPACES.md` §9; N5 landed 2026-10-26, 3a65627b9, N6 and N7 are not built) and because Valve's Proton has been
   the build without the anti-cheat's patches (below).
 * **Step 7 here, the optional one, is where the two meet.** When Steam
   installs and starts this game by itself, stage 22's third step is met by
@@ -122,7 +123,11 @@ NVIDIA's Vulkan, and Wine's X11 driver against yserver.
   not landed, with `cargo xtask check` red on `nv-next`
   (`git show nv-next:docs/handover/2026-10-10-nvidia.md`). Steps 2, 3 and 6
   stand on those branches landing, which is stage 21's work and its review,
-  not counted here.
+  not counted here. (Since: both branches were archived on 2026-10-23 and are
+  not on origin; N3b's kernel half landed 2026-10-11, b05d045c9, and N3c,
+  hyprix drawing on the card through virglrenderer's test server, 2026-10-25,
+  83cb9cc88; the DRI3 path of `nv-next` is not on `develop`, `docs/BACKLOG.md`
+  "Open (2026-11-02, nv-next".)
 * **Where that stood on 2026-10-10.** An X11 OpenGL game (Teeworlds) drew
   through NVIDIA's GLX over yserver's DRI3 on the card for the first time:
   85 to 94 swaps a second between stalls of about 5 s. The stall's cause is
@@ -150,7 +155,7 @@ NVIDIA's Vulkan, and Wine's X11 driver against yserver.
   `arch/**`, `sched/**`, `user/**`, `mm/**` or `signal_frame.rs`): E1.1, E1.6,
   and of E1.3, E3.6, E5.2 and E5.3 whatever reaches those. Part is in the
   load ring, which carries no assurance claim (the futex, memory and process
-  calls under `src/kernel/src/syscall/`). Every change to a core or item
+  calls under `src/kernel/extensions/personality/linux/src/syscall/`). Every change to a core or item
   file, and every load-ring change that adds `unsafe`, a countermeasure or a
   check the evidence relies on, goes to the certification consultant before
   it lands (`docs/CONVENTIONS.md`), with its requirement ids reserved first;
@@ -227,7 +232,8 @@ since been deleted from the guest on the customer's word.
   The box has no NVIDIA card: its GPU route is the Intel GPU driver
   ([stage 21's page](stage-21-bare-metal-gpu-ferrix.md), `docs/INTEL-GPU.md`),
   whose M1 and M2 ran on the box on 2026-10-20; the first Endfield run on it
-  (the launcher on lavapipe, only the game on anv) is prepared, not made.
+  (the launcher on lavapipe, only the game on anv) is prepared, not made (since: the game ran on the box, 2026-10-23, see the
+  block at the top).
 * *Not known, and worth stating:* whether ACE accepts Wine or Proton on
   Linux on bare metal. The reports above are of that, not of a VM, and
   none was checked here; ACE has broken under Wine more than once in 2026.
@@ -376,7 +382,9 @@ step 0's guest.
   shows: `FUTEX_WAKE_OP` and the priority-inheritance futexes are `ENOSYS`,
   `sched_setaffinity` is accepted and not applied, `rseq` is `ENOSYS`, and
   `preadv`, `sendmmsg`, `close_range` and `timer_create` are not in the
-  table. 13, a guess.
+  table. 13, a guess. (Since: `sched_setaffinity` is applied, 3e77c0df6,
+  2026-10-30, and `sendmmsg` and `recvmmsg` are answered, 29e6dfd43,
+  2026-10-13; the rest is as written.)
 * **E3.7** The card under a game's load: gigabytes of textures, more
   mappings than anything has made so far, shader compilation on many
   threads. Nothing larger than Chrome's WebGL, an AV1 decode and Teeworlds
@@ -553,7 +561,8 @@ days and across one update of the game.
   memory to the screen through yserver and hyprix. Presentation is by copy
   today, and `nvrm` gives dmabufs only for linear system memory (the
   study, from the GPU session's notes); `nv-vram-dmabuf` and `nv-zerocopy`
-  are the unlanded start. 13.
+  are the unlanded start (since: N3b's name-only dmabufs of video memory
+  landed 2026-10-11, b05d045c9, and N3c 2026-10-25, 83cb9cc88). 13.
 * **E6.2** Frame pacing: presentation in step with the screen, and what a
   full-screen game costs in hyprix. 8.
 * **E6.3** Video memory under pressure, and DXVK's shader cache kept on the
@@ -642,7 +651,8 @@ Checked on `main` 557b939ed; what this page says follows the tree.
 * It lists seccomp filters with `SECCOMP_RET_TRAP` as present. They are not:
   the filters landed (S3), and `TRAP` is "not built until `SIGSYS` is
   delivered" (`src/kernel/extensions/personality/linux/src/syscall/seccomp_filters_check.rs`; S4 in
-  `docs/roadmap/status.md`'s stage 13 row).
+  `docs/roadmap/status.md`'s stage 13 row; since: S4 landed, 6c025174e, and the
+  comment has not been changed).
 * It calls `SCM_CREDENTIALS` unclear. The file's header says it is refused,
   and the code takes it on an `AF_UNIX` socket and refuses it elsewhere
   (`src/kernel/extensions/personality/linux/src/syscall/sockets.rs`); the header is stale.

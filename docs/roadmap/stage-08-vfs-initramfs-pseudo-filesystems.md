@@ -48,7 +48,8 @@ the code that should meet a fuzzer before it meets ring 0.
   and device nodes included, and **the `getdents64` packer**, whose names start
   at byte 19 rather than at the structure's size of 24.
 
-59 host tests at the time (101 now), the `vfs_ops` fuzz target — which asserts that every name a
+59 host tests at the time (101 when last counted; 164 `#[test]` functions in
+`src/lib/fs/common/vfs` on 2026-12-09), the `vfs_ops` fuzz target — which asserts that every name a
 listing reports resolves to the inode the listing gave, the property a stale
 cache entry breaks — and a Miri step.
 
@@ -334,6 +335,8 @@ difference when it fails.
 * `/proc/loadavg`, which `top`'s load average line reads, and
   `/proc/diskstats`, which `iostat` needs past its processor report; stage
   11's block core now has the disks it would count.
+  (Since: `/proc/loadavg` and `sysinfo`'s loads are kept, e52fec509,
+  2026-09-27. `/proc/diskstats` is not in the tree.)
 
 **Exit:** `busybox ls -R /proc`, `cat /proc/self/maps` and a shell script that
 manipulates files under tmpfs, all under the boot test.

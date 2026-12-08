@@ -90,7 +90,7 @@ architectures.**
   across `fork`, and is never executable; its pages arrive on first fault,
   uncached. An `Interrupt` masks its line when it fires and holds `READABLE`
   until `interrupt_ack` unmasks it, through `arch::mask_interrupt`, backed by
-  GICv2 on both Arm architectures. The check maps a whole-page aperture and
+  GICv2 on both Arm architectures (AArch64 may since drive a GICv3, 499381a2b, 2026-09-26). The check maps a whole-page aperture and
   requires its first fault to translate to the device's own physical page,
   from a forked child too, refuses one byte past it and a sub-page aperture,
   and on ARMv7-A claims a virtio-mmio vector once, runs the kernel's delivery
@@ -272,6 +272,8 @@ keeps the kernel starting `devmgr` itself.
   first consumer. `vmo_map` refuses an executable mapping for now, by the
   product owner's decision of 2026-09-13; `process_create` reads a program's
   image out of its VMO into anonymous memory, so nothing needs one yet.
+  (Since: the `EXECUTE` right and `vmo_executable` are built, e505e47c6,
+  2026-11-04, K2 slice A; `src/kernel/src/syscall/native.rs`.)
 * Sub-page apertures, which need each access trapped. (An `Interrupt` on
   x86-64, masked in the device's own MSI-X table, came with stage 10's PCI
   vectors.)

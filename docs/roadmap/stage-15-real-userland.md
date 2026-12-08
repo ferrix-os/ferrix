@@ -240,7 +240,8 @@ branch. P2.2 (K-C, freed socket, pipe and tty buffers zeroed) is not
 started.
 
 *Phase 3* adds PAM for ferrousli's programs, TOTP, ssh passwords and
-privilege prompts (about 32 points), not started.
+privilege prompts (about 32 points), not started (since: its `mlock` no-op item
+landed, 27da4b82b, 2026-11-25; the rest not started, per `docs/BACKLOG.md`).
 
 Its P0 was a kernel hole it named:
 `process_create` gave the process it made root's credentials instead of
@@ -274,7 +275,7 @@ became the `statd` app, the first built for the Linux ABI, and btop the
 passes every app gate as it stands. That night the system's programs moved
 under `src/user/system/` beside the apps (94401d20, 318987db). Bad
 Apple!!'s player, launcher entries for the apps, the other ports and the
-package manager are what is left, in that order (`docs/APPS.md` §10). Of the package manager, `pkg` has since gained `update`, `newer` and `upgrade` over a signed repository index (2026-11-13, `docs/UPDATES.md`).
+package manager are what is left, in that order (`docs/APPS.md` §10). Of those, Bad Apple!!'s player is the `badapple` app (2026-10-01, `docs/APPS.md` §10; in `ferrix-os/apps` since 14ea5e74a, 2026-10-03). Of the package manager, `pkg` has since gained `update`, `newer` and `upgrade` over a signed repository index (2026-11-13, `docs/UPDATES.md`).
 
 ---
 

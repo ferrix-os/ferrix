@@ -44,12 +44,12 @@ editor. Its banners and social preview are drawn with the tree's own fonts.
 | Token | Dark | Light | Role |
 |---|---|---|---|
 | ink | `#0d0f12` | `#f7f5f2` | background |
-| surface | `#161a20` | `#ffffff` | cards |
-| line | `#262c35` | `#e1dbd2` | borders |
+| surface | `#151920` | `#ffffff` | cards |
+| line | `#262c35` | `#e3ded7` | borders |
 | text | `#eef1f5` | `#16181c` | body |
 | muted | `#9aa4b2` | `#5b6470` | secondary text |
 | mark | `#cbcdd1` | `#2a2e35` | the logo's grey |
-| rust | `#ff7a2b` | `#c64a06` | the accent: links, the logo's slash, code |
+| rust | `#ff7a2b` | `#d4520b` | the accent: links, the logo's slash, code |
 | ember | `#ffb547` | `#a85f00` | success lines in terminal captures |
 
 Use one accent. Rust orange marks what matters on the screen, so everything

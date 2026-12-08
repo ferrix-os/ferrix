@@ -29,5 +29,9 @@ commit names its review and what it owes.
 | ~~Reclaim of the dentry and inode caches~~ | ✓ 2026-10-26 (6e965ee2, L.object.186; review OK IF) | `docs/CGROUPS.md` §10 |
 | ~~Linux's own `seccomp_bpf` selftest~~ | ✓ 2026-10-26, `cargo xtask test-seccomp-selftest` (e57f6068), passing on all three architectures | `docs/SECCOMP.md` §8.2 |
 
+The hashes in the table are the branch's; the same commits on `develop` are
+2daef95d2 (time namespaces), 3a65627b9 (N5 and `test-bwrap`), 6baabc374
+(reclaim of the caches) and 69f52ecec (the `seccomp_bpf` selftest).
+
 No id stays reserved for them: L.object.182 to 187 are written. The takeover guide for the branches is
 [stage-13-handover.md](stage-13-handover.md).

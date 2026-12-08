@@ -35,8 +35,11 @@ Debian's busybox. The sysroot on btrfs is stage 12's write path and the
   `libgcc-14-dev`, gcc 14's driver and `zlib1g` from Debian. Every download
   is pinned by the SHA-256 its own index gave. The script lays them out as
   a Debian tree with the toolchain under `rust/` and writes a 1.7 GiB btrfs
-  image of it with `mkfs.btrfs --rootdir`. It takes no `cc1` and no
-  binutils, since nothing is compiled from C and the linker is rust-lld.
+  image of it with `mkfs.btrfs --rootdir`. On 2026-09-22 it took no
+  `cc1` and no binutils, since nothing was compiled from C and the linker is
+  rust-lld (since: the script pins gcc 15 and g++ 15 with `cc1`, binutils and
+  more for stage 20's C builds, and rustc links through gcc 15's driver, not
+  gcc 14's; the 1.7 GiB figure is that day's and was not re-measured).
   The same tree, in an otherwise empty bwrap sandbox on the host, compiles
   and runs the same program, which is what separates a broken sysroot from
   a broken kernel.

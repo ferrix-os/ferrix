@@ -5,14 +5,16 @@ gs201). The phone's own bootloader, ABL, is signed and stays; with the
 bootloader unlocked it will boot an Android boot image whose kernel is this
 program, which is to do for Ferrix what `src/boot/common/uefi/` does under UEFI.
 
-**Where it stands (2026-09-25):** Ferrix boots on the phone to
-`FERRIX-BOOT-OK stages 1-12`, on one core. Branch `pixel7/stage3` gave the
-AArch64 kernel the device-tree path and a GICv3 driver, which is what stopped
-it at stage 3 before. The loader passes `nosmp` until secondaries can start at
-EL2; the phone has no clock the kernel reads and no entropy it seeds from.
-The screen works: the loader takes over the display ABL left running
-(`src/display.rs`) and hands its framebuffer to the kernel, whose panic
-screen has been seen on the phone.
+**Where it stands (as `HANDOVER.md` records it, 2026-09-27):** Ferrix boots on
+the phone to `FERRIX-BOOT-OK stages 1-12` on all eight cores, which start at
+EL2 through TF-A's PSCI (the loader no longer passes `nosmp`). The kernel's
+generator is seeded from the 8 bytes ABL leaves in `/chosen` (`src/seed.rs`),
+and the kernel, the direct map and the vmap arena are placed by KASLR from
+TF-A's TRNG (`src/kaslr.rs`). The screen works: the loader takes over the
+display ABL left running (`src/display.rs`) and hands its framebuffer to the
+kernel, which draws its boot text and its panic screen on the phone. Run as a
+guest of the phone's own crosvm, the loader takes the 16550 there as its
+console (`src/board.rs`).
 
 ## Building and running it
 

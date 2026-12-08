@@ -113,8 +113,10 @@ on a branch is not listed.
   `fs=server`, `partition_speculation=partition`, `restricted_fastpath=on`,
   `schedule=edf`, `fault_ahead=on`) are `built`, at level `none` held to sc2.
   x86-64 is still refused, by `personality=user` alone (`built_on` lists
-  AArch64 only: `test-net`'s paced fetch failed one run in four there); `max`
-  is refused by `exit`, `off`, `retyped` and `windows`. The profiles carry a
+  AArch64 only: `test-net`'s paced fetch failed one run in four there; since:
+  `fast` builds on x86-64 too, b6ce564c8, 2026-11-26); `max`
+  is refused by `exit`, `off`, `retyped` and `windows` (since: `windows` and
+  `retyped` are built on AArch64, dc3160b29, 2026-11-26). The profiles carry a
   target and a `built_on` (fe93fb26a).
 * **Boot checks and the stack.** The checks wait on the state they read
   (08e3051dc, fe08c27e3), `test-boot` says a boot's time and holds a plain one
@@ -916,7 +918,8 @@ Since the 2026-09-27 wind-down, everything finished is on `main` and pushed:
   the customer's order:
   1. dmabufs for Chrome's GPU compositing (N3b, half built on
      `nvidia-n2`);
-  2. a hardware cursor;
+  2. a hardware cursor (since: the Intel card's `card0` blends the pointer
+     into the plane itself, f26fb6da6, 2026-10-31; NVIDIA's is not checked);
   3. measuring page loads.
 
   Also on `main` (2026-10-05): the chardev core's queue to `nvrm` is
@@ -936,7 +939,10 @@ Since the 2026-09-27 wind-down, everything finished is on `main` and pushed:
   gave 10 to 45).
 * **The tree moved** into `src/`, `tools/` and `docs/` (2026-09-29,
   `docs/LAYOUT.md`), tests into `src/tests/`, and the kernel's interface
-  cores and discovery code into `interfaces/` and `discovery/`.
+  cores and discovery code into `interfaces/` and `discovery/` (since: the
+  Linux interface cores `interfaces/`, `net/` and `fs/` live under
+  `src/kernel/extensions/personality/linux/src/`, 7c8b87c99, 2026-11-12;
+  `discovery/` stays in `src/kernel/src/`).
 * **Discovery and drivers** (2026-09-30, stage 10's last section): the
   kernel finds devices through one `Finder` trait, run once in order, and
   ACPI-or-device-tree is decided in one host-tested place. Ring-3 drivers
@@ -971,8 +977,8 @@ without waiting".
 
 | Branch | What | Left |
 |---|---|---|
-| `boot-21b` | W-8 boot requirements, part b (root, init, power, random, F-51) | the consultant's diff review, a rebase with carry, then 21c (`devmgr`) |
-| `w8-armv7a` | W-8 file 24, ARMv7-A and `arch/arm_common` (drafts) | write the SysML file against the code as F-48 and F-50 left it |
+| `park/boot-21b` | W-8 boot requirements, part b (root, init, power, random, F-51) | the consultant's diff review, a rebase with carry, then 21c (`devmgr`) |
+| `park/w8-armv7a` | W-8 file 24, ARMv7-A and `arch/arm_common` (drafts) | write the SysML file against the code as F-48 and F-50 left it |
 
 **Next**, in the order the customer last gave: test and gate run time
 (the rest of cut 2, then KVM by default on x86-64 where the host has it,
@@ -1115,7 +1121,7 @@ test-seccomp` (S4 to S6) were ported on 2026-10-11 and are on `main` since
 2026-10-18 (`docs/SECCOMP.md` §12), with Syscall User Dispatch; `cargo xtask
 test-container`, the exit criterion as one program, is on `main` since
 2026-10-14 and passes on all three architectures, so the exit is met; time
-namespaces are on a branch (`stage-13-handover.md`).
+namespaces landed on 2026-10-26 (2daef95d2, ported from `park/stage13-timens`).
 
 Chrome runs on Ferrix (2026-09-24): Google's prebuilt Chrome for Testing,
 headless and in a window on the compositor, on x86-64, and both on ferrousli's
@@ -1270,7 +1276,10 @@ the card yet. Its first step is the rig that measures it (R1 to R5, 19 to
 21 points; R1 to R3 are built, R4 and R5 need the card), then a first cut of 47
 points; the game domain (52) is stage 14's ground and waits on the
 customer, as eight more decisions do. Its card work stands on displayctl
-v9, yserver's dmabuf hand-over and a hardware cursor, none landed
+v9, yserver's dmabuf hand-over and a hardware cursor (since: displayctl v11
+landed, 9475d13ea, 2026-10-23, and the Intel card blends the pointer into its
+plane, f26fb6da6, 2026-10-31; the NVIDIA card's cursor and the dmabuf hand-over
+are not checked)
 ([its page](stage-24-game-path.md)). Ferrix also boots on the customer's Pixel
 7: natively on all eight cores to `FERRIX-BOOT-OK stages 1-12`, and as a guest
 of the phone's own crosvm from a launcher app, which shows a desktop in that
@@ -1293,7 +1302,7 @@ on 2026-10-21 it is 28 open and 62 closed, of 90. CI on `main` is green again (r
 37331100176, after a rerun of a flaky job), after the Windows gateway test
 `a_lost_segment_is_sent_again_alone` stopped racing the gateway's timer
 (39e520e31); another gateway test, `resets_a_connection_to_a_port_nothing_listens_on`,
-flaked once on Windows and has a row in `docs/BACKLOG.md`. Stage 25 is Yoru, the main UI: the customer's design "Yoru WM" as the desktop's look and shell on hyprix (`docs/DESKTOP.md` §6, 2026-10-24). The tokens, the dock with its stash, the launcher's look, the widget sidebars and the wallpaper picker are built, each with a `test-compositor` boot, and so are Nocturne for GTK, `portald` and Chrome's GTK volumes; the palette, snapping, the helpers, the lock, notifications and switcher in the tokens, and a Files app are not ([its page](stage-25-yoru.md)).
+flaked once on Windows and has a row in `docs/BACKLOG.md`. Stage 25 is Yoru, the main UI: the customer's design "Yoru WM" as the desktop's look and shell on hyprix (`docs/DESKTOP.md` §6, 2026-10-24). The tokens, the dock with its stash, the launcher's look, the widget sidebars and the wallpaper picker are built, each with a `test-compositor` boot, and so are Nocturne for GTK, `portald` and Chrome's GTK volumes; the palette, snapping, the helpers, the lock, notifications and switcher in the tokens are not; Files is built as `shelf` (e0964c1da, 2026-10-25) ([its page](stage-25-yoru.md)).
 
 Stage 17's display iteration is done: `/dev/dri/card0` served by a ring-3
 virtio-gpu driver, with `cargo xtask test-display` requiring a compositor's

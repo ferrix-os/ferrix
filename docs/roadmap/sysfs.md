@@ -51,6 +51,10 @@ back.
 §6): uevents over `NETLINK_KOBJECT_UEVENT` (3 points), a function's
 `resource` (2) and `config` (3), `/sys/firmware/devicetree` on the DK1 (3),
 a processor's `topology`.
+(Since: a processor's `topology/` holds `core_id` and `thread_siblings_list`,
+805b289b1, 2026-10-30, for `smt=off`; `package` and `cpufreq` are not there.
+Nothing else in this list has landed: the `uevent` sockets hear nothing,
+`src/kernel/extensions/personality/linux/src/net/netlink/mod.rs`.)
 
 ---
 

@@ -64,7 +64,7 @@ at comp_offset: entries x 16-byte completions
                 slot 0, length 4, status 8, reserved 12
 ```
 
-`entries` is a power of two in `2..=4096`. `slot_bytes` is a multiple of 64 in
+`entries` is a power of two in `2..=256`. `slot_bytes` is a multiple of 64 in
 `64..=65536`; 64 so that a slot begins on a cache line and two slots are never
 in one.
 
@@ -90,8 +90,8 @@ virtio-net driver stopped on a "corrupt" ring about every 35 minutes.
 
 An emulator runs one store at a time and cannot show a torn read, so the
 kernel's side is shown by its object code. In release kernels built from
-18e60878d (and d497b8aec before it), the aligned path of `Pages::read_u32` and
-`Pages::write_u32` (each kept out of line) is one 32-bit access to the frame:
+bdccab15d (and 11d006073 before it; the hashes this paragraph first named, 18e60878d and d497b8aec, are the same commits before a rewrite), the aligned path of `Pages::read_u32` and
+`Pages::write_u32` (now in `src/kernel/extensions/device/net-ring/src/interfaces/net_ring/mod.rs`) (each kept out of line) is one 32-bit access to the frame:
 `movl (%rax,%rsi),%eax` and `movl %edx,(%rax,%rsi)` on x86-64, `ldr w0,[x8,x9]`
 and `str w2,[x8,x9]` on AArch64, `ldr r0,[r0,r1]` and `str r2,[r0,r1]` on
 ARMv7-A, each naturally aligned and so single-copy atomic. Their 16-bit

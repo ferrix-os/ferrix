@@ -1,6 +1,7 @@
 # Stage 13 — Namespaces, cgroups v2, seccomp ✅  ·  *month*
 
-Seven namespaces (mount, user, UTS, IPC, cgroup, pid and network), the
+Seven namespaces (mount, user, UTS, IPC, cgroup, pid and network; the time
+namespace followed on 2026-10-26, 2daef95d2), the
 unified hierarchy with `cpu`, `memory`, `io` and `pids` and cgroupfs as built,
 classic-BPF seccomp with the interpreter in `src/lib/`, and Syscall User
 Dispatch. The customer set this scope on 2026-10-21 to what is on `main`; what
@@ -357,7 +358,8 @@ the reader's cgroup namespace root and a `cgroup2` mount rooted there;
 `/proc/<pid>/ns/{uts,ipc,cgroup}`, all five `ns` links opening as nsfs files
 with `NS_GET_USERNS`, `NS_GET_PARENT`, `NS_GET_NSTYPE` and `NS_GET_OWNER_UID`;
 `setns` by namespace file or pidfd for mount, user, UTS, IPC and cgroup
-namespaces. Network namespaces stay `EINVAL`; pid ones landed after (below). The `smallns` boot
+namespaces. Network namespaces stayed `EINVAL`; pid ones landed after (below), and network
+ones on 2026-10-04 (below). The `smallns` boot
 line (FX-0892) and its negative controls prove it; `docs/NAMESPACES.md` §12
 has the list and the differences from Linux (a namespace set per process,
 not per thread, among them). The review found that a native `process_create`

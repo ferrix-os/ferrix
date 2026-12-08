@@ -6,7 +6,9 @@ to the kernel's Rust entry point. Kernel writes to a serial port and shuts the
 machine down.
 
 Zero assembly at boot on any architecture — firmware calls `efi_main` with a
-stack and the MMU on. The only assembly is the page-table switch itself.
+stack and the MMU on. The only assembly is the page-table switch itself, and
+the few instructions with no Rust spelling that `tools/common/data/asm-allowlist.json`
+names for the loader (register reads, cache maintenance).
 
 **Exit, met:** `cargo xtask test-boot --arch all` boots firmware → loader →
 kernel on each architecture, and the kernel verifies five things before it

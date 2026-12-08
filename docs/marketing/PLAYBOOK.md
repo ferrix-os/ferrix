@@ -34,8 +34,9 @@ decides what they build. Never call Ferrix a hobby OS.
   the repository's **Settings → General → Social preview** if it is not there.
   This setting is separate from the website's Open Graph image.
 - `release.yml` can publish GitHub Releases when a tagged release is ready.
-  There is no published latest release yet. Do not backfill old stage tags just
-  to manufacture activity.
+  Releases with downloads are out: v0.1.1 was the first, and the newest is
+  v0.3.1 (2026-11-25); `docs/RELEASES.md` has each one's notes. Do not backfill
+  old stage tags just to manufacture activity.
 
 ## What to do next, in order
 

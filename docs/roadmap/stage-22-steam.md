@@ -197,7 +197,10 @@ tried on a live desktop).
 What is still a workaround is `docs/STEAM.md` §3's list. The helper's
 sandbox and pressure-vessel wait on stage 13: user namespaces (N4) and
 then pid namespaces and a loopback-only network namespace, os-98's; seccomp
-S1 to S6, os-7c's; and Steam's own filters, S7 and S8 (`docs/SECCOMP.md`).
+S1 to S6, os-7c's; and Steam's own filters, S7 and S8 (`docs/SECCOMP.md`). (Since: stage 13's exit was met on
+2026-10-21, seccomp S4 to S6 are on `main` since 2026-10-18, and N5, unprivileged
+mounting with bubblewrap as uid 1000, landed 2026-10-26, 3a65627b9; N6 and N7,
+Steam as uid 1000 and pressure-vessel, are not built.)
 The helper's GPU process is off (`-cef-disable-gpu`), so the store draws in
 software. Its route is ANGLE on Vulkan through Venus: F-55, a kernel page
 fault on a copy from a Venus window, is closed (c5c92781), and what is left

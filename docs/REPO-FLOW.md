@@ -293,13 +293,13 @@ kernel self-check panics that no other host shows:
 
 * `FERRIX-PANIC stage 7 self-check failed: getrusage(RUSAGE_THREAD) counted
   more time than passed on the wall clock` (runs 39930865642,
-  39921684010). It has no backlog row yet.
+  39921684010). It had no backlog row yet (since: a `docs/backlog/flakes.md` row, the check's bound, done in 81e5c1f5b, 2026-10-24).
 * The stage 9 XINUSE wake check (runs 39927490414, 39814853954), which
-  `docs/backlog/flakes.md` marks done since 2026-10-16.
+  `docs/backlog/flakes.md` marks done since 2026-10-16 (since: it came back on 2026-10-18 and 2026-10-23, and the row says fixed 2026-10-24, 81e5c1f5b).
 
 As long as these fire, a required check that included this job would stop
 every promotion. Remove `rustc` from `ADVISORY` in `ci.yml` once both are
-fixed.
+fixed. (Since: both are marked fixed, 81e5c1f5b, 2026-10-24; `ADVISORY: rustc` is still set in `ci.yml`.)
 
 **Not adopted, and why.**
 

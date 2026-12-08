@@ -82,7 +82,7 @@ check each value against those files before relying on it. The host's
   pseudo-terminals and job control (`test-pty`, `test-jobs`),
   `fork`/`execve`, and zinc as the shell. `/proc` is what `ps` and the
   monitor's script read.
-* **A place for the program:** `src/user/system/linux/`, beside `src/user/system/linux/statd`, built
+* **A place for the program:** `src/user/system/linux/`, beside `statd` (an app now, `src/user/apps/`), built
   for the Linux personality and put in the initramfs the same way.
 * **The USB device stack:** `src/lib/drivers/usb/dwc3`, `src/lib/drivers/usb/usb-device`
   and `src/user/system/native/drivers/usb/usbdev` present a CDC-ACM port today (§8 of the USB
@@ -160,7 +160,7 @@ secure-firmware call plus a persistent write Ferrix must never make:
 * `src/lib/proto/adb` (`ferrix-adb`): the 24-byte messages, the banner, and the
   first sync protocol's requests and replies, with tests on the host. The
   constants match `protocol.txt`, and the host's `adb` 37 is the proof.
-* `src/user/system/linux/adbd`: a static musl program, built as `statd` is. `shell:` runs
+* `src/user/system/linux/adbd`: a static musl program, built as `statd` is (an app now). `shell:` runs
   a command under `/bin/sh -c`, or an interactive shell on a pty. `sync:`
   does `STAT`, `LIST`, `SEND` and `RECV`. `reboot:` restarts the machine,
   or ends adbd under `--test`. `tcp:PORT` is a stream to a port inside. No
@@ -229,6 +229,7 @@ DWC3's (every run's record: one device node, one driver, and "no
 virtio-blk function on this machine"), and `/` is the initramfs in RAM.
 If a storage driver ever comes to the phone, the shell needs
 authentication (§5) first.
+(Since: `stm32-sdmmc`, `src/lib/drivers/block/`, is an SD/MMC driver, but for the DK1; the Pixel 7 still has none, and no UFS driver exists in the tree.)
 
 ### Next
 

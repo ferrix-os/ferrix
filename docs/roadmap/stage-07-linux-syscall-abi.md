@@ -77,7 +77,7 @@ handler below directly.
   bit values are checked against Linux's uapi headers and the fields are read
   as Linux reads them, signed where Linux reads them signed; `DCPOP` is not
   reported, because `DC CVAP` traps from EL0 without `SCTLR_EL1.UCI`.
-* **Dispatch.** `src/kernel/src/syscall/`: `SyscallArgs`, `Outcome` and `dispatch`,
+* **Dispatch.** `src/kernel/extensions/personality/linux/src/syscall/` (before 2026-11-12, `src/kernel/src/syscall/`): `SyscallArgs`, `Outcome` and `dispatch`,
   reached through `arch::decode_syscall`, and total. The boot test puts every
   number in `0..=600` except `exit`, `exit_group`, `pause` and `alarm` through
   `dispatch`, with poisoned argument registers, from a task of a check process,
@@ -277,7 +277,9 @@ not `AF_UNIX` refused as Linux without that address family refuses it. Their che
 with every structure's buffer poisoned beyond its end. Still `ENOSYS`, each
 said so at its arm: swap, modules, System V shared memory and message
 queues (each named in every architecture's table), `acct`, `vhangup` and
-`rseq`. System V semaphores were among them until 2026-09-28, when the
+`rseq`. (Since: System V shared memory is built, d2b33b961, 2026-10-02,
+`syscall/shm.rs`, and `vhangup` revokes the console, 0f94a6d1a, 2026-10-04;
+message queues, `acct` and `rseq` stay `ENOSYS`.) System V semaphores were among them until 2026-09-28, when the
 customer decided to build them for the Steam client: `syscall/sem.rs`
 answers `semget`, `semop`, `semtimedop` and `semctl` on every architecture
 and i386's `ipc` (`docs/I386.md`), with `SEM_UNDO` paid at exit, each set,
@@ -418,7 +420,8 @@ that took what it looked at, a record read that found the last record's tail:
 **Left, and why it did not block the exit:**
 
 * **What signals do not do yet.** There is no vDSO, so a handler needs
-  `SA_RESTORER`, which musl and glibc always set; only `ITIMER_REAL` arms, not
+  `SA_RESTORER`, which musl and glibc always set; (since 2026-09-26 an x86-64
+  program is given a vDSO, d8cae5a53, `src/lib/kernel/vdso`;) only `ITIMER_REAL` arms, not
   `ITIMER_VIRTUAL` or `ITIMER_PROF`. `SA_RESTART`, `SIGCHLD` to a handler with
   `wait4` still reaping, job-control stop and continue, `alarm`/`ITIMER_REAL`,
   the alternate stack and the fault-to-signal path are now driven by the

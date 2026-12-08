@@ -570,9 +570,9 @@ it goes -- rustc itself, or the file system and process creation around it
 None of it is in this design's landings; each has an owner or needs one.
 
 1. NVMe and xHCI drivers (being written), and the installer on real PCs
-   (`docs/INSTALLER.md` H0 to H7).
+   (`docs/INSTALLER.md` H0 to H7). (Since: the tree has `src/lib/drivers/block/nvme` (750622eb6, 2026-10-11) and `usb-host`'s `xhci.rs`.)
 2. **A network driver for the PC's own card.** Ferrix has `virtio-net` and
-   nothing else. Without one there is no clone and no push; a USB Ethernet
+   nothing else. (Since: `rtl8169`, cb3d2ba93, 2026-10-24; `yt6801` and `dwmac` are in `src/lib/drivers/net`.) Without one there is no clone and no push; a USB Ethernet
    adapter on xHCI is the same gap.
 3. A root the size of its partition (I3) and §4.6's data partition.
 4. `sshdt` logging a key in as its account (§4.2), before it listens on a
@@ -627,7 +627,7 @@ where marked.
 | D5 | `pkg install --replace`, `cargo xtask install-app`. **Built 2026-10-11**: `test-pkg` replaces a package with its next version and back, and its control (the old version's own files left behind) fires; `pkg`'s host tests; the walk's step for an app is not added | 3 | `test-pkg`; the walk's step 5 for an app |
 | D6 | Live driver updates on a developer image, the remaining kinds, `cargo xtask update-driver` | with po10-drv's row (26 there) | `test-restart --update` per kind |
 | D7 | hyprix nested in a window | 8, a guess | `test-compositor` boots one hyprix inside another and a client draws in it |
-| D8 | The second slot: the control record, `bootctl`, the loader's trial boot, the installer's layout. Moved on 2026-10-11 to two streams of its own, `ab-boot` (the design, its review, the loader) and `ab-sys` (the record, `bootctl`, the installer, `test-install`), designed against the customer's SN720 as partitioned that day | 13, a guess; a design review first | `test-install`: a kernel that panics at boot comes back on the good slot; a good one is marked |
+| D8 | The second slot: the control record, `bootctl`, the loader's trial boot, the installer's layout. Moved on 2026-10-11 to two streams of its own, `ab-boot` (the design, its review, the loader) and `ab-sys` (the record, `bootctl`, the installer, `test-install`), designed against the customer's SN720 as partitioned that day (since: `bootctl` and the installer's `--slots` landed 2026-10-11, e49947728 and 9c8608a4c; `docs/AB-BOOT.md` has the loader's half and signing) | 13, a guess; a design review first | `test-install`: a kernel that panics at boot comes back on the good slot; a good one is marked |
 | D9 | QEMU on Ferrix under TCG: does it run, and how slowly. **Measured 2026-10-11 (§4.5a)**: it runs, a TCG boot in 25 s against the host's 22; it does not end on its guest's power-off or on SIGTERM | 2, spent | the host's QEMU carried into a KVM guest and booting a Ferrix image there |
 | D10 | Claude Code on a real account, on the customer's desktop | 2, the customer's step | a session that edits a file and runs `cargo test` |
 | D11 | The developer image on an installed disk (§4.6), with Claude Code | 5, after I3, and 2 for the developer volume and `--developer` | `test-install` with developer tools: `cargo -V` from the installed disk |

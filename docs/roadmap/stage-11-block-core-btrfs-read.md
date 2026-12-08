@@ -190,7 +190,8 @@ decision of 2026-09-16 claimed, and ring 3 sees it only while the cache fills.
   2026-09-13, and a file on stage 12's writable mount maps and faults its
   pages in from the disk, but the read-only mount's inodes offer no mapping,
   so `mmap` of a file there is `ENODEV`. What is owed is `Inode::mapping` on
-  it and the check that a mapping sees the pages `read` fills.
+  it and the check that a mapping sees the pages `read` fills (since: the
+  read-only mount answers `Inode::mapping`, 49754bf88, 2026-10-08).
 * Device numbers are passed through as btrfs stores them, not yet checked
   against how Linux reports them.
 * A hole written by btrfs itself: `mkfs.btrfs --rootdir` writes a sparse

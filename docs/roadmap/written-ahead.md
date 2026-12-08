@@ -76,6 +76,9 @@ thirty-seven: `elf_parse`, `frame_alloc`, `ustack_build`, `handle_table`,
 `virtio_gpu_pipeline`, `virtio_input_driver`, `wayland_wire`,
 `linux_abi`, `cgroupfs_write`, `sysfs_names`, `svc_unit`, `svc_manager`,
 `svc_proto`, `sndctl`, `virtio_snd`, `argon2_phc` and `auth_proto`.
+(Forty-six on 2026-12-09: `fat_read`, `fdt_generic`, `fsproto_serve`, `fsproto_wire`,
+`intel_uapi`, `netswitch`, `partition_desc`, `seccomp_verify_run` and
+`sigverify_manifest` have been added since.)
 Every crate
 in the table above parses bytes that came from outside the system — a disk,
 a firmware table, an archive a stranger built — which is precisely the

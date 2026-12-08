@@ -8,7 +8,8 @@ round-trip work, which continues.
 
 **Shelved (customer, 2026-09-27): off the table for now.** S0 measured the
 seam, and the customer read the numbers and set the plan aside. S1 and
-everything after it are not started. The 2026-09-16 decision stood until
+everything after it are not started. (Since: S5's
+btrfs as a server is `btrfsd`, `fs=server`, 2bbd94ddf, 2026-11-04; the rest is MICROKERNEL.md's.) The 2026-09-16 decision stood until
 2026-10-13: monolithic core, device drivers in ring 3. What would bring the plan back is
 a cheaper trip to ring 3 (*The verdict of S0*, below).
 
@@ -390,11 +391,11 @@ times, the first byte by byte under the disk's lock.
 | 3 | Lazy TLB: a kernel thread keeps the last program's space loaded, where the processor has SMAP or PAN | 3–5 (7 spent) | gated; WIP until renumbered and re-gated |
 | 4 | Take the ring task off the data path: the reader publishes, the driver's `port_queue` completes inline | 5–8 (7 spent) | written, WIP on `os-35/ipc-ring` (7c52861e) |
 | 5 | Interrupts: no MSI-X mask per delivery, with a stated storm bound (L.object.41 rewritten) | 2 (2.5 spent) | **landed** 1dcc433f |
-| 6 | A sync wake onto the waker's processor, within its affinity and quota | 3–5 (4 spent) | written, WIP |
+| 6 | A sync wake onto the waker's processor, within its affinity and quota | 3–5 (4 spent) | written, WIP (since: a woken task is pulled onto its waker's processor, 48d0efdc5, 2026-10-22) |
 | 7 | A bounded poll before the idle halt; targeted IPIs on the GIC | 2 (3 spent) | written, WIP |
 | 8 | Read into page-cache frames, one kernel copy | 3–5 | not started |
 | 9 | A direct hand-off call (`port_queue_wait`) | 8–13 | not started; high risk |
-| 10 | PCIDs and ASIDs | ~12 | not started; small gain |
+| 10 | PCIDs and ASIDs | ~12 | not started; small gain (since: x86-64 PCIDs landed, 94d0c9df0, 2026-10-29, `docs/PCID.md`) |
 | 11 | DMA into the page cache | 13–21 | blocked: domains are untranslated |
 
 Steps 2 to 7 are the ones expected to bring a trip near twice Linux's. Each

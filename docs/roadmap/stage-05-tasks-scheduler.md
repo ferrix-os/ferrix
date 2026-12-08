@@ -92,6 +92,7 @@ the boot test that fails without it.
   `sched_setaffinity` wants and is cheaper now than retrofitted. Stealing and
   balancing both honour it. Stage 7's `sched_setaffinity` validates a mask
   and accepts it, but does not yet write it into the task's `CpuSet`.
+  (Since: it pins, 3e77c0df6, 2026-10-30; `src/kernel/extensions/personality/linux/src/syscall/limits.rs`.)
 * **Periodic balancing**, for the case stealing structurally cannot reach:
   every processor busy, one of them much busier.
 * **Slice scaling.** The slice is a share of a target latency rather than a

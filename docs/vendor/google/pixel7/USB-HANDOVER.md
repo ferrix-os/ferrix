@@ -20,7 +20,7 @@ the owner's own word, which the survey shows is not needed.
 When the Pixel 7 boots Ferrix natively (`fastboot boot` from example), nothing
 reaches the PC until the run is over. Android is gone, Ferrix has no USB, and
 so the phone is off USB for the whole run. Ferrix's console and the stat
-service's samples (`src/user/system/linux/statd/`, `ferrix-statd`) go to the `ramoops` record in RAM,
+service's samples (the `statd` app in ferrix-os/apps, `ferrix-statd`) go to the `ramoops` record in RAM,
 which Android reads back after the watchdog reset. `tools/vendor/google/pixel7/monitor` then
 loads the record and fills its graphs after the fact. The owner wants them
 live.
@@ -114,7 +114,7 @@ What the tree cannot tell, and phase 1 has to find:
     PHY's PLL, with values read back from U-Boot, and publishes the node.
   * `src/user/system/native/drivers/usb/usbhid` drives the EHCI controller.
   * `src/lib/drivers/usb/usb-host` is the host-testable logic, with a register model under
-    `src/tests/model.rs`.
+    `src/tests/model.rs` of that crate (`model/` beside it).
   * `docs/INPUT.md` §7 is its design.
 
   The DWC3 is device-side, which nothing in the tree is yet, but the split is
@@ -128,7 +128,7 @@ What the tree cannot tell, and phase 1 has to find:
 * **The console.** `src/kernel/src/arch/aarch64/console.rs` has three backends:
   PL011, 16550 over MMIO, and the phone's `ramoops` zone. `ferrix-statd`
   writes its `FERRIX-STAT` lines to its standard output, which as pid 1 is
-  the console. `src/user/system/linux/statd/README.md` has the format. How a ring-3 USB driver
+  the console. the `statd` app's README (ferrix-os/apps) has the format. How a ring-3 USB driver
   gets the console's bytes is a design decision still to make (§5, phase 4).
 * **The loader.** `src/boot/vendor/google/pixel7`, which runs with the MMU off, so all
   memory is Device memory: aligned, word-sized, volatile accesses only. It
@@ -300,7 +300,7 @@ What each part is, now on `main`:
   ferrix-55): `src/kernel/src/console/log.rs`, a static 128 KiB ring of every
   console byte less the kernel's layout (the KASLR slide, trace frames,
   trap registers); `syslog(2)` reads it, privileged for every action, so
-  `dmesg` works; `src/kernel/src/interfaces/logctl` serves it over `LOG_CONTROL_CREATE`,
+  `dmesg` works; `src/kernel/extensions/device/logctl/src/interfaces/logctl` serves it over `LOG_CONTROL_CREATE`,
   which only this controller's node may call, one reader at a time
   (`src/lib/proto/logctl`). Its coverage arguments are staged for ferrix-55's
   next evidence run, not committed.
@@ -371,7 +371,7 @@ and every worktree, branch and target directory of its own removed.
   `src/kernel/extensions/board/gs201-usb/src/platform/google/gs201/usb.rs` (binding), `src/lib/drivers/usb/dwc3` and
   `src/lib/drivers/usb/usb-device` (host-tested, `cargo test -p ferrix-dwc3
   -p ferrix-usb-device`), `src/user/system/native/drivers/usb/usbdev` (driver),
-  `src/kernel/src/console/log.rs` and `src/kernel/src/interfaces/logctl` (the log and its
+  `src/kernel/src/console/log.rs` and `src/kernel/extensions/device/logctl/src/interfaces/logctl` (the log and its
   reader, in the certified item: ask the certification session before
   changing either), `tools/vendor/google/pixel7/monitor/src/usb.rs` (watcher).
 * **Still in someone else's hands:** the log's coverage arguments, in
