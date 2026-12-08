@@ -918,8 +918,8 @@ standard's text was not held at this audit either, so no objective is quoted.
 architecture" when a check names it and the check's statements were executed
 in that architecture's coverage run. Its columns are per architecture.
 Neither it nor `check-traceability.py` names a profile, and the coverage runs
-it reads are none of them `max`'s (F-132). Run at e29336d25 on 2026-12-08 the gate
-reads 198 high-level and 1,580 low-level requirements, 1,443 named by a
+it reads are none of them `max`'s (F-132). Run at e29336d25 on 2026-12-08
+the gate reads 198 high-level and 1,580 low-level requirements, 1,443 named by a
 check and 335 in the baseline of those named by none.
 
 `tools/common/data/evidence-orphans.json`, held by
@@ -933,16 +933,15 @@ dependencies of the kernel under `cfg(ferrix_personality = "kernel")` alone
 (`src/kernel/Cargo.toml`), and `max` is `personality=user`. In `max`'s
 AArch64 kernel built from e29336d25 that night, debug (gate
 `d08a-base-flags-a64`) and release (gate `d08e-max-rel-a64`; the images of
-F-132), `llvm-nm -C` shows no
-symbol of either crate. Of the 507 ids, 68 are `L.x86_64.*` or
+F-132), `llvm-nm -C` shows no symbol of either crate. Of the 507 ids, 68 are `L.x86_64.*` or
 `L.armv7a.*`, which no AArch64 image is asked to meet; 439 apply to an
 AArch64 image; 49 of the 507 are high-level requirements. Each of them
 counts in the 1,443 "named by a check", and for `max`'s image that name is
 a check the image does not hold and no `max` boot runs.
 
-The list is a ratchet that was to shrink and has grown by reviewed edits:
-135 and 299 (434) at 654651eb6 on 2026-11-03, 49 and 458 (507) since
-39ebe5128. `docs/BACKLOG.md` still carries "Side's 299 raised checks move to
+The first list only shrinks and has; the second is a ratchet that takes a
+new id by a reviewed edit and has grown; together they have grown: 135 and
+299 (434) at 654651eb6 on 2026-11-03, 49 and 458 (507) since 39ebe5128. `docs/BACKLOG.md` still carries "Side's 299 raised checks move to
 `BareSide` at M5". The debt is known as M5's (`docs/microkernel/B5.md`,
 `docs/MICROKERNEL.md` §6.2) and was in no finding, so nothing in this
 register or in OBJECTIVES.md said that the trace's figure is not `max`'s.
