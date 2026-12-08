@@ -249,8 +249,19 @@ pub(crate) fn build_test(
 /// Boot `program` as init on `arch` and return every line after the boot
 /// marker, once init has exited.
 pub(crate) fn boot(arch: Arch, program: &Path, args: &Args) -> Result<Vec<String>> {
+    boot_told(arch, program, args, shell::SCRIPT)
+}
+
+/// [`boot`], with `told` as the argument init is given after `-c` in the shell's
+/// script's place: what a test program is told by its row.
+pub(crate) fn boot_told(
+    arch: Arch,
+    program: &Path,
+    args: &Args,
+    told: &str,
+) -> Result<Vec<String>> {
     let loader = cargo::build_loader(arch, args.release)?;
-    let kernel = cargo::build_kernel_with_init(arch, args.release, program, shell::SCRIPT)?;
+    let kernel = cargo::build_kernel_with_init(arch, args.release, program, told)?;
     let natives = native::build(arch, args.release)?;
     let image = fat::write_image(arch, &loader, &kernel, &natives, None)?;
     let lines = qemu::watch_then(arch, &image, &kernel, args, shell::EXITED, |_| Ok(()))?;

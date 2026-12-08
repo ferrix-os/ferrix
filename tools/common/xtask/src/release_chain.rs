@@ -14,9 +14,31 @@
 //! target's own exit racing its killer's look at its live count nested them,
 //! two deep in one run of four on x86-64 and ARMv7-A, with no bound in the
 //! code.
+//!
+//! How long the program waits in each step follows the row's `--timeout`
+//! ([`patience`]), handed over where init's script goes, and the program's
+//! first line says the figure it took.
 
 use crate::args::Args;
 use crate::{Error, Result, paths, sem};
+
+/// The seconds each of the program's steps waits for what it requires, from the row's
+/// `--timeout`: half of it, which is the 60 s the program waited at the default of 120
+/// when its wait was fixed. A boot given longer on a loaded host gives the program
+/// longer by the same share (ledger 9427: ARMv7-A needed `--timeout 1500` and the
+/// program still gave up at 60 s).
+fn patience(timeout: u64) -> u64 {
+    (timeout / 2).max(1)
+}
+
+/// What the program is told, in init's script's place, and what it says back before
+/// its first step.
+fn told(patience: u64) -> (String, String) {
+    (
+        format!("patience={patience}"),
+        format!("releasechain: each step waits at most {patience} s"),
+    )
+}
 
 /// The lines the program prints when every step passes.
 const STEPS: &[&str] = &[
@@ -51,15 +73,17 @@ fn deepest(lines: &[String]) -> Option<(u32, u64)> {
 ///
 /// # Errors
 ///
-/// A build or boot that fails, a step missing from the output, a status
-/// other than 0, or releases nested deeper than [`MOST_NESTED`].
+/// A build or boot that fails, a program that does not say it took the row's
+/// wait, a step missing from the output, a status other than 0, or releases
+/// nested deeper than [`MOST_NESTED`].
 pub(crate) fn test_release_chain(args: &Args) -> Result<()> {
     for arch in args.arches()? {
         let log = paths::build_dir(arch).join("serial.log");
         let program = sem::build_test("releasechain", arch, None, false)?;
-        let lines = sem::boot(arch, &program, args)?;
+        let (told, taken) = told(patience(args.timeout));
+        let lines = sem::boot_told(arch, &program, args, &told)?;
         let mut remaining = lines.iter();
-        for want in STEPS {
+        for want in std::iter::once(taken.as_str()).chain(STEPS.iter().copied()) {
             if !remaining.any(|line| sem::says(line, want)) {
                 let failed = lines
                     .iter()
@@ -101,7 +125,21 @@ pub(crate) fn test_release_chain(args: &Args) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::deepest;
+    use super::{deepest, patience, told};
+
+    #[test]
+    fn the_programs_wait_follows_the_rows_timeout() {
+        assert_eq!(patience(120), 60);
+        assert_eq!(patience(1500), 750);
+        assert_eq!(patience(1), 1);
+        assert_eq!(
+            told(750),
+            (
+                "patience=750".to_owned(),
+                "releasechain: each step waits at most 750 s".to_owned()
+            )
+        );
+    }
 
     #[test]
     fn reads_the_deepest_nesting_said() {

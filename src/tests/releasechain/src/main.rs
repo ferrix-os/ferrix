@@ -20,6 +20,11 @@
 //!
 //! Each step prints `releasechain: <step> ok`, and the program ends with
 //! `releasechain: all ok` and status 0, or `releasechain: FAILED <what>` and 1.
+//!
+//! How long a step waits is the row's to say: the row hands `patience=<seconds>`
+//! in init's script, the argument after `-c`, from its own `--timeout`, and the
+//! program says the figure it took before its first step. On a loaded host the
+//! boot's deadline was raised and this program's own stayed at 60 s (ledger 9427).
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -32,8 +37,34 @@ const CHAIN: usize = 256;
 const ROUNDS: usize = 4;
 /// The pid namespace levels Linux allows below the first, and Ferrix with it.
 const LEVELS: u8 = 32;
-/// How long a step waits for what it requires.
+/// How long a step waits for what it requires when the row does not say.
 const PATIENCE: Duration = Duration::from_secs(60);
+/// What the row's figure follows, in the argument after `-c`.
+const PATIENCE_WORD: &str = "patience=";
+/// The figure in force, set once by `main` before any step.
+static WAIT: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+
+/// How long a step waits for what it requires: the row's figure, or [`PATIENCE`].
+fn patience() -> Duration {
+    WAIT.get().copied().unwrap_or(PATIENCE)
+}
+
+/// The seconds `arguments` hand over as `patience=<seconds>`: `Ok(None)` when no
+/// argument says, and an error for a figure that is no whole number above zero, so
+/// that a row's mistake is not waited out at the default.
+fn asked_patience(arguments: &[String]) -> Result<Option<Duration>, String> {
+    let Some(word) = arguments
+        .iter()
+        .flat_map(|argument| argument.split_whitespace())
+        .find_map(|word| word.strip_prefix(PATIENCE_WORD))
+    else {
+        return Ok(None);
+    };
+    match word.parse::<u64>() {
+        Ok(seconds) if seconds > 0 => Ok(Some(Duration::from_secs(seconds))),
+        _ => Err(format!("`{PATIENCE_WORD}{word}` is no number of seconds above zero")),
+    }
+}
 
 /// A step's failure.
 type Step = Result<(), String>;
@@ -85,14 +116,14 @@ fn close(fd: i32) {
     let _ = unsafe { libc::close(fd) };
 }
 
-/// The next byte from `fd`, `None` at its end, waiting at most [`PATIENCE`].
+/// The next byte from `fd`, `None` at its end, waiting at most [`patience`].
 fn next_byte(fd: i32, what: &str) -> Result<Option<u8>, String> {
     let mut poll = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-    let millis = i32::try_from(PATIENCE.as_millis()).unwrap_or(i32::MAX);
+    let millis = i32::try_from(patience().as_millis()).unwrap_or(i32::MAX);
     // SAFETY: one live `pollfd`.
     let ready = unsafe { libc::poll(&raw mut poll, 1, millis) };
     if ready <= 0 {
-        return Err(format!("{what}: nothing in {} s", PATIENCE.as_secs()));
+        return Err(format!("{what}: nothing in {} s", patience().as_secs()));
     }
     let mut byte = 0u8;
     // SAFETY: one byte into a live local.
@@ -111,7 +142,7 @@ fn all_gone(fd: i32, what: &str) -> Step {
     }
 }
 
-/// How `pid`, a child of this program, ended, waiting at most [`PATIENCE`].
+/// How `pid`, a child of this program, ended, waiting at most [`patience`].
 fn reap(pid: libc::pid_t) -> Result<i32, String> {
     let start = Instant::now();
     loop {
@@ -124,8 +155,8 @@ fn reap(pid: libc::pid_t) -> Result<i32, String> {
         if got < 0 {
             return Err(format!("waitpid: {}", std::io::Error::last_os_error()));
         }
-        if start.elapsed() > PATIENCE {
-            return Err(format!("pid {pid} still running after {} s", PATIENCE.as_secs()));
+        if start.elapsed() > patience() {
+            return Err(format!("pid {pid} still running after {} s", patience().as_secs()));
         }
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -265,6 +296,18 @@ fn say(what: &str) {
 }
 
 fn main() {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match asked_patience(&arguments) {
+        Ok(asked) => {
+            let _ = WAIT.set(asked.unwrap_or(PATIENCE));
+        }
+        Err(why) => {
+            println!("releasechain: FAILED patience: {why}");
+            let _ = std::io::stdout().flush();
+            std::process::exit(1);
+        }
+    }
+    say(&format!("each step waits at most {} s", patience().as_secs()));
     let steps: [Named; 2] = [("chain", chain), ("pidns", pidns)];
     for (name, step) in steps {
         if let Err(why) = step() {
