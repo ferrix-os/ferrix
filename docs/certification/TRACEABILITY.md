@@ -18,16 +18,16 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
 | High (`H.*`) | 198 | 143 | 55 |
-| Low (`L.*`) | 1580 | 1300 | 280 |
+| Low (`L.*`) | 1581 | 1301 | 280 |
 
-3604 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
+3606 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
 | Product functions | Count |
 |---|---:|
-| Named by a low-level requirement | 3613 |
+| Named by a low-level requirement | 3615 |
 | Accessors, covered by the requirement they serve | 1595 |
 | Check code in a product file | 133 |
-| Named by none | 1226 |
+| Named by none | 1225 |
 
 Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
 
@@ -39,7 +39,7 @@ Read from the debug image of commit `631060bfb55b` (sha256 `eaa82ca7a82aec0b`...
 |---|---:|---:|
 | A tagged in-kernel check is in the image | 33 | 228 |
 | No in-kernel check in the image; an xtask gate names it | 22 | 97 |
-| No in-kernel check in the image; a host test names it | 21 | 223 |
+| No in-kernel check in the image; a host test names it | 21 | 224 |
 | Named only by in-kernel checks the image does not hold | 66 | 547 |
 | Named by an in-kernel check the record does not cover | 0 | 0 |
 | Named by no check (the baseline) | 55 | 218 |
@@ -1000,6 +1000,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.object.348` | *Under `kernel_memory=retyped`:* Under kernel_memory=retyped the drivers shall hold one promise, their slice's. | syscall::rehome_check::check_one_promise, asked by devmgr_job on every checked retyped boot: drivers_job made one promise; its control, a second promise made, FIRED. | H.MEM.32 | `discovery::devmgr::drivers_job` | `src/kernel/src/syscall/rehome_check.rs::check_one_promise` | not built | not built | not built | in the image |
 | `L.object.350` | A reservation the kernel made at boot shall not be changed through a call. | Every checked boot: object::reserve_check, a reservation the kernel made refused a call's growth and shrinking as a rule, its size unmoved; syscall::native_check, job_set_limit with JOB_RESERVE through a handle with RESERVE refused BAD_STATE to grow and to shrink a job the kernel reserved, its size read back unmoved, while a reservation made through the call is still grown and shrunk by it. Its control, the mark's test removed, FIRED (F-128). | H.QUOTA.17 | `object::quota::Quota::set_reservation`, `object::job::Job::set_reservation_by_call`, `object::job::Job::set_reservation_as`, `syscall::native::job_reserve` | `src/kernel/src/object/reserve_check.rs::a_kernel_promise_is_not_changed_by_a_call`, `src/kernel/src/syscall/native_check.rs::a_kernel_promise_is_not_changed_through_the_call` | not reached | not reached | not reached | not in the image |
 | `L.object.349` | *Under `kernel_memory=retyped`:* Under kernel_memory=retyped the frames held outside every promise shall be counted exactly, by class and payer; the kernel's share of them shall be bounded, at the seal and after it; and a job's share shall be held by its quota. | Three parts (ledger 10639 F10). Held now, the first: at the seal on every retyped boot mm::seal's walk of every frame record, a block's tail with its head, equals the allocator's frames in use less those drawn from every entry, or the boot stops (FX-0981), and a frame charged to no class of the list stops it (FX-0983); mm::seal_check reads that it ran and agreed; controls: a frame hidden from the walk, and a class taken off the list, FIRED. Not yet held: the kernel's share bounded (a ceiling at the seal per architecture and shape, a refusal at the allocation after it, FX-0982) and a job's share held by its quota: the hard check's, after K16.9's fixed tables. | H.MEM.32 | `mm::seal::count_at_the_seal`, `mm::seal::walk_outside`, `mm::seal::count_owned`, `mm::seal::judge`, `mm::seal::say`, `mm::seal::report`, `mm::seal::report_period` | `src/kernel/src/mm/seal_check.rs::check` | not built | not built | not built | in the image |
+| `L.object.351` | *Under `kernel_memory=retyped`:* The manager shall not start again a partition whose need, its share of the manager's promise as the description gives it, exceeds what that promise has left by the kernel's own answer, and shall say so by name with the need and what is left. The kernel shall size the promise from the same figures. A manager with no promise is held to none. | Host tests: a partition's share by its role, the figure the kernel adds and the manager compares (ferrix-partition-desc); a reservation read back as size, drawn and refused, and what is left (ferrix-native). test-first-processes under kernel_memory=retyped: a restart that fits is still started. NOT YET HELD (ledger 10701 R3, R4): the restart that does not fit, by a planted hold of the promise, refused by the line, and its control, the comparison taken out. | H.MEM.32 | `ferrix_partition_desc::Partition::promised_bytes`, `boot_authority::promise_for_partitions` | `src/lib/proto/native/src/tests.rs::a_reservation_reads_back_as_size_drawn_and_refused`, `src/lib/proto/partition-desc/src/tests.rs::a_partitions_share_of_the_promise_follows_its_role` | host test | host test | host test | host test |
 | `L.object.346` | A further Linux partition shall be started in a job and a region of its own with the FURTHER row alone: no console, no cores, no devmgr channel, and its end shall kill its job and nothing else. | test-partitions: a second partition runs programs and ends, and one that dies at once, the first going on; Rows::judge at its start; the first's end ends the machine, shown. | H.DEV.13 | `linuxd_start::start_further` | *baselined* | — | — | — | — |
 | `L.object.347` | With more than one Linux partition, each shall be a speculation domain of its own. | test-partitions reads two distinct non-zero domains from the kernel's lines; n10 FIRED. | H.DEV.13 | `linuxd_start::start` | *baselined* | — | — | — | — |
 | `L.object.370` | A kernel-heap charge refused at a job's memory limit, made for the running task's own job where it may block and not inside a reclaim, shall first reclaim clean cache charged to the job whose limit is full or beneath it and then be tried once more. In linuxd (the lift) such a charge shall be refused without a reclaim, as before: the lift's may_block answers yes whatever is held, so the charge could not tell a context holding a spin lock from one holding none. | test-container's heap-reclaim step: at memory.max beside the cgroup's file cache, 128 opens of memory.events held and a read given, pgscan moving, and the file's own mapping reading as before once its pages were taken down and filled again; with the reclaim taken out the step fails on its refusal sentence (mki3f-c1, FIRED). | H.QUOTA.7 | `object::quota::KernelHeap::charge`, `object::oom::reclaim_within`, `sched::heap_charge_may_reclaim` | `tools/common/xtask/src/container.rs::run` | xtask gate | xtask gate | xtask gate | xtask gate |
@@ -3897,6 +3898,8 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `src/lib/proto/native-abi/src/tests.rs::every_native_call_has_a_row_from_restricted_mode` | host | L.trap.29 |
 | `src/lib/proto/native-abi/src/tests.rs::timers_have_their_numbers_rights_and_a_whole_spec` | host | L.object.214 |
 | `src/lib/proto/native/src/tests.rs::a_device_reports_an_aperture_whole_and_reaches_its_configuration_window` | host | L.device.24 |
+| `src/lib/proto/native/src/tests.rs::a_reservation_reads_back_as_size_drawn_and_refused` | host | L.object.351 |
+| `src/lib/proto/partition-desc/src/tests.rs::a_partitions_share_of_the_promise_follows_its_role` | host | L.object.351 |
 | `src/lib/proto/slots/src/tests.rs::a_ferrix_partition_outside_the_usable_blocks_is_refused` | host | L.slots.14 |
 | `src/lib/proto/slots/src/tests.rs::a_record_refuses_every_bad_field` | host | L.slots.2 |
 | `src/lib/proto/slots/src/tests.rs::a_record_round_trips` | host | L.slots.2, L.slots.16 |
