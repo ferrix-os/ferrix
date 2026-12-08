@@ -307,6 +307,21 @@ Not flags, and why:
   checks running, and never `ferrix.btrfs.seed`. A check fails on any read
   of an option the registry does not declare, with a planted reader as its
   negative control. `ITEM.md` §5 counts them per profile.
+  **What an image then carries** is judged as xtask writes it
+  (`tools/common/xtask/src/boot_options.rs`; ledger 10312 M1-M6, 10522 (C)),
+  by one rule for every profile: a word of `CMDLINE.TXT` or `DEFAULTS.TXT`
+  outside the run's profile's set stands only where
+  `tools/common/data/boot-option-exceptions.toml` names it for that test,
+  profile and architecture, with its reason and what the row then does not
+  show, and the build prints that line; any other word refuses the image
+  where the profile's level is above `none`, and at level `none` is printed
+  as "this row is not <profile>'s row". The table's `never` list holds what
+  no line excuses (`ferrix.unisolated`, `ferrix.vtd`, `ferrix.amdvi` under
+  `fast` and `max`), and `check-build-flags.py` holds the table to its rules
+  and `fast` and `max` to no test-only word (ledger 10906). A `--set` or
+  `--personality` build has no profile and is not judged. Not read: a word a
+  loader adds at boot, a slot image's header, a card's `CMDLINE.TXT`,
+  `-append` and a device tree's `bootargs` (BACKLOG, item 4's row).
 * **Build settings that change code without a cfg** are recorded in each
   profile and compared like the flags: the Cargo profile, the toolchain,
   the RUSTFLAGS and codegen options xtask passes, and the link mode

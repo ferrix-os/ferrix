@@ -286,6 +286,9 @@ pub(crate) struct Profile {
     /// The QEMU processor model its rows boot on, by architecture (`qemu_cpu`),
     /// where it names one (ledger 10522 (D) 1).
     pub(crate) qemu_cpu: Vec<(String, String)>,
+    /// The boot options it permits (`[boot_options]`), each with its values: `*`
+    /// for any one word, `true` for a bare word (`crate::boot_options`).
+    pub(crate) boot_options: Vec<(String, Vec<String>)>,
 }
 
 impl Profile {
@@ -354,6 +357,23 @@ impl Profile {
                 .ok_or_else(|| what(&format!("qemu_cpu's {arch} is not a string")))?;
             qemu_cpu.push((arch.clone(), model.to_owned()));
         }
+        let mut boot_options = Vec::new();
+        for (option, permitted) in root
+            .get("boot_options")
+            .map(Value::entries)
+            .unwrap_or_default()
+        {
+            // A bare word the profile permits is `true`; an option with values, their list.
+            let values = match permitted {
+                Value::Bool(true) => vec!["true".to_owned()],
+                other => other.strings().ok_or_else(|| {
+                    what(&format!(
+                        "boot option {option} is neither `true` nor a list of words"
+                    ))
+                })?,
+            };
+            boot_options.push((option.clone(), values));
+        }
         Ok(Profile {
             name: name.to_owned(),
             level,
@@ -362,6 +382,7 @@ impl Profile {
             exceptions,
             image,
             qemu_cpu,
+            boot_options,
         })
     }
 }
