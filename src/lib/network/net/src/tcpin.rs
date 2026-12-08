@@ -41,6 +41,7 @@ impl Stack {
             if let Some(Socket::Stream(stream)) = self.sockets.get_mut(&id) {
                 let _ = stream.connection.on_segment(now, &segment);
                 discard_if_shut(stream);
+                reset_if_let_go(stream);
             }
             self.counters.delivered += 1;
             self.promote(SocketId(id));
@@ -270,4 +271,17 @@ fn discard_if_shut(stream: &mut StreamSocket) {
     }
     let mut sink = [0_u8; 1024];
     while stream.connection.read(&mut sink) > 0 {}
+}
+
+/// Reset a connection its program has closed when bytes still arrive on it.
+///
+/// Nobody is left to read them. Kept, they shut the receive window, and the
+/// peer's writes wait for a reader that has gone until they time out; taken
+/// and thrown away, the peer believes a program saw them. A host that has
+/// closed says the bytes were lost, with a reset (RFC 9293 section 3.6.1), as
+/// [`Stack::close`] already does for the bytes that were unread at the close.
+fn reset_if_let_go(stream: &mut StreamSocket) {
+    if stream.closing && stream.connection.receive_queued() > 0 {
+        stream.connection.abort();
+    }
 }
