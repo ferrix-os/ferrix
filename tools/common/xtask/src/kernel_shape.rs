@@ -102,7 +102,10 @@ fn test_kernel_shape(args: &Args) -> Result<()> {
         return Err(Error::new("test-kernel-shape is for --personality user"));
     }
     for arch in args.arches()? {
-        let kernel = cargo::build_kernel(arch, args.release)?;
+        // The units cargo names for this build: a slot's target directory holds another
+        // configuration's dep-info beside this one's, and the newer is not the judged.
+        let (kernel, units) = cargo::build_kernel_named(arch, args.release)?;
+        let units = units.display().to_string();
         let directory = kernel
             .elf
             .parent()
@@ -118,6 +121,8 @@ fn test_kernel_shape(args: &Args) -> Result<()> {
             &[
                 directory.as_str(),
                 "--report",
+                "--units",
+                units.as_str(),
                 "--schedule",
                 schedule.as_str(),
                 "--checks",
@@ -126,7 +131,7 @@ fn test_kernel_shape(args: &Args) -> Result<()> {
         )?;
         python_with(
             "tools/common/check/check-kernel-alloc-audit.py",
-            &["--built", directory.as_str()],
+            &["--built", directory.as_str(), "--units", units.as_str()],
         )?;
         let budget = std::env::var(BUDGET_SET).is_ok();
         // linuxd: for the fast path's promise on x86-64, and for the values' symbols on both.
@@ -190,7 +195,15 @@ fn test_kernel_shape(args: &Args) -> Result<()> {
             }
             python_with(
                 "tools/common/check/check-kernel-shape.py",
-                &[directory.as_str(), "--budget", &set, "--arch", arch.name()],
+                &[
+                    directory.as_str(),
+                    "--budget",
+                    &set,
+                    "--arch",
+                    arch.name(),
+                    "--units",
+                    units.as_str(),
+                ],
             )?;
         }
     }

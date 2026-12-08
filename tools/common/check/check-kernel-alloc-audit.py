@@ -17,9 +17,11 @@ needs K12b. The architectures not yet read are named in UNREAD and reported on e
 run, so they cannot pass as audited.
 
 With `--built TARGET/ARCH/PROFILE` it also holds NOT_BUILT against what rustc read for
-ring 0 (M.5's dep-info): a file read that this skips fails. `test-kernel-shape` runs that.
+ring 0 (M.5's dep-info): a file read that this skips fails. `test-kernel-shape` runs that,
+and names the build with `--units FILE`, cargo's messages for it (kernel_units.py): a
+directory that holds more than one configuration's dep-info is refused without it.
 
-Usage: check-kernel-alloc-audit.py [ROOT] [--built DIR] | --self-test
+Usage: check-kernel-alloc-audit.py [ROOT] [--built DIR [--units FILE]] | --self-test
 """
 import glob
 import importlib.util
@@ -29,6 +31,7 @@ import re
 import sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 import kernel_roots  # noqa: E402  (docs/microkernel/CRATE-SPLIT.md S0)
+import kernel_units  # noqa: E402  (the dep-info of the build that is judged)
 
 SOURCE = "src/kernel/src"
 AUDIT = "tools/common/data/kernel-alloc-audit.json"
@@ -172,20 +175,12 @@ def scan(root: str, gate) -> tuple[dict, list[str]]:
     return found, sorted(unread)
 
 
-def built_files(directory: str) -> set[str]:
+def built_files(directory: str, units: dict[str, list[str]] | None = None) -> set[str]:
+    """What rustc read for ring 0 in the build judged: the units cargo names (`units`,
+    kernel_units), or the only build the directory holds."""
     read = set()
-    for crate, root in (
-        ("ferrix_kernel_core", "kernel_core.rs"),
-        ("ferrix_kernel_item", "kernel_item.rs"),
-        ("ferrix_kernel", "main.rs"),
-    ):
-        best = None
-        for path in glob.glob(f"{directory}/deps/{crate}-*.d"):
-            with open(path, encoding="utf-8", errors="replace") as handle:
-                first = handle.readline()
-            if f"src/{root}" in first and "lift" not in first.split(":")[1][:80]:
-                if best is None or os.path.getmtime(path) > os.path.getmtime(best):
-                    best = path
+    for crate, root in kernel_units.ROOTS.items():
+        best = kernel_units.dep_info(directory, crate, root, units)
         if best is None:
             continue
         with open(best, encoding="utf-8", errors="replace") as handle:
@@ -207,13 +202,19 @@ def main() -> int:
         at = arguments.index("--built")
         built = arguments[at + 1]
         del arguments[at : at + 2]
+    units = None
+    if "--units" in arguments:
+        at = arguments.index("--units")
+        with open(arguments[at + 1], encoding="utf-8", errors="replace") as handle:
+            units = kernel_units.named_units(handle.read())
+        del arguments[at : at + 2]
     root = arguments[0] if arguments else "."
     with open(os.path.join(root, AUDIT), encoding="utf-8") as handle:
         listed = json.load(handle)["files"]
     found, unread = scan(root, gate)
     out = problems(found, listed)
     if built is not None:
-        for path in sorted(built_files(built)):
+        for path in sorted(built_files(built, units)):
             if NOT_BUILT.match(path) and not is_check(path):
                 out.append(f"{path}: rustc read it for ring 0, and this calls it not built")
     for line in out:

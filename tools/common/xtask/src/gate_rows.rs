@@ -597,6 +597,7 @@ fn rows_for(path: &str, image_crates: &BTreeSet<String>, rows: &mut Rows) {
     // personality=user, and the ring-0 budget (ledger 7573 L4.2).
     if path == "tools/common/check/check-kernel-shape.py"
         || path == "tools/common/check/kernel_roots.py"
+        || path == "tools/common/check/kernel_units.py"
     {
         rows.add(&["test-kernel-shape --personality user", "test-ring0-budget"]);
         reason(
