@@ -13,7 +13,7 @@ designer of the Settings app; §7 says which settings would come first.
 administrator or developer, belongs in an advanced page or nowhere;
 **test-only** = used by gates, never in Settings.
 
-**In numbers**: 27 kernel and loader boot words, plus the four slot words
+**In numbers** (counts as of 2026-10-23; since: the registry declares 39 boot options, `grep -c '^\[boot_options\.' tools/common/data/build-flags.toml`, and §2 has five further words, `ferrix.nvidia`, `ferrix.intelgpu.ioctlstat`, `ferrix.live`, `ferrix.init.watchdog` and `.stall`, so 23 by §2's own counting; how the 27 was counted is not known, so no other figure here is re-counted): 27 kernel and loader boot words, plus the four slot words
 the loader writes and nobody sets (§1); 18 boot words read by ring-3
 programs, plus any word through `ConditionKernelCommandLine=` (§2); 32
 configuration files or file families (§3); 18 live-control tools and 11
@@ -108,6 +108,8 @@ reference configuration). **DT** = also read from `/chosen/bootargs`.
 | `noactlr` | flag | read ACTLR | do not read ACTLR (firmware traps it). DT. | ARMv7-A | core | not listed | (L.armv7a.3 names ACTLR) | developer |
 | `ferrix.slot`, `ferrix.slot.boot`, `ferrix.slot.seq`, `ferrix.slot.disk` | `a`/`b`; `trial`/`good`/`fallback`; n; GPT GUID | absent (not a slot boot) | **written by the loader, not set by anyone**: which A/B slot booted. Read by `bootctl` from `/proc/cmdline` | x86-64 (UEFI A/B) | loader | — | — | read-only information |
 
+(since: `tools/common/data/build-flags.toml` declares 39 `[boot_options.*]` (`grep -c '^\[boot_options\.'`), and ten of them have no row above: `ferrix.splash` (flag, the loader paints the FX mark and keeps its progress bars off the screen; init starts `splash.service`; b2a37cffe, 2026-11-12), `ferrix.badframes` (`persist`, `reset`, `off`; read by a `bad_frames = choice` loader alone; e51fc67fd, 2026-10-31), `ferrix.mce.poll` (seconds 1-3600 between machine-check bank polls, 5 by default; 83dec24a1, 2026-10-30), `ferrix.mce.recover` (`off` stops every machine check as FX-9005), `ferrix.mce.cmci` (`off` leaves CMCI masked), `ferrix.mce.cmci-window` (test-only, seconds 1-60), `ferrix.scrub` (`test`, test-only, 37b8a6701, 2026-10-30), `ferrix.watchdog` (`on` serves `/dev/watchdog`; 0b94112a1, 2026-11-08), `ferrix.check.panic` (`early`, `held`, check-only; b5e954473, 2026-11-08) and `ferrix.check_walk_outside` (check-only, rows only; 7a46db882, 2026-11-26). Their ring, `present` column and class are in the registry's `why` text and are not copied here.)
+
 Not boot words although they look like it: `ferrix.devmgr.events`,
 `ferrix.devmgr.update`, `ferrix.vport`, `ferrix.auth.seat`, `ferrix.log`,
 `ferrix.clipboard`, `ferrix.vfs` (socket and directory names),
@@ -136,7 +138,7 @@ in the kernel's registry: a library names no boot option, the program that
 reads it does (`check-build-flags.py`). No program in the compositor
 stack, auth, lode, tole or the apps reads `/proc/cmdline`; `devmgr` and
 the net, input, disk, sound and display drivers read no boot word either;
-the USB host driver reads one.
+the USB host driver reads one. (since: `devmgr` reads `ferrix.nvidia`, `src/user/system/native/devmgr/src/main.rs` `NVIDIA_OPTION`, 3c529c58b, 2026-10-24, and the installer's `--serve` reads `ferrix.live`, `src/user/system/linux/installer/src/serve.rs:44`, dc95c66f8, 2026-10-25; the rows are below.)
 
 | Word | Reader | Values | Default | Effect | Class |
 |---|---|---|---|---|---|
@@ -157,6 +159,10 @@ the USB host driver reads one.
 | `ferrix.intelgpu.freqtest` | intel driver | flag | off | the box's frequency checkpoint | test-only |
 | `ferrix.intelgpu.uapitrace` | intel driver | flag | off | trace held waits and failed ioctls on the render node | developer |
 | `ferrix.intelgpu.fwhold` | intel driver | flag | off | hold forcewake for the driver's life | developer |
+| `ferrix.nvidia` | devmgr (`native/devmgr/src/main.rs` `gpu_chooser`, parsed by `ferrix_devmgr_proto::choice`) | `ssss:bb:dd.f` or `bb:dd.f` | none: the first GPU met | which GPU `nvrm` drives; `nvrm` drives one, the others stay unstarted with a line (3c529c58b, 2026-10-24) | admin |
+| `ferrix.intelgpu.ioctlstat` | intel driver (`steps.rs`, `src/lib/drivers/gpu/intel-xelp/src/options.rs`) | flag | off | count the render node's ioctls and what they cost (6045d159c, 2026-10-24) | developer |
+| `ferrix.live` | installer `--serve` (`installer/src/serve.rs:44`) | flag | absent: "not a live session", not serving | the live medium's installer serves only with it (dc95c66f8, 2026-10-25) | read-only (the live image sets it) |
+| `ferrix.init.watchdog`, `ferrix.init.watchdog.stall` | init (`init/init/src/watchdog.rs`; `docs/WATCHDOG-STAGES.md` §4) | seconds; `stall` default 300, at least three timeouts, 0 reports only | absent: `/dev/watchdog` not fed | init feeds the kernel's `/dev/watchdog` (kernel `ferrix.watchdog=on`) from a thread of pid 1 (0b94112a1, 2026-11-08) | admin |
 | `ferrix.power.vr` | power driver (`native/drivers/power/x86/src/main.rs:53`, parsed in `src/lib/drivers/power/x86-power/src/options.rs`) | `A1,…,An@S`: 1–8 ascending whole amperes, S ≤ 3600 | none: the driver writes nothing, only reports | the VR current-limit step plan (needs kernel `ferrix.powerctl`) | admin |
 | `ferrix.power.hot` | power driver | °C 50–99 | 85 | soft thermal limit the driver backs off at | admin |
 | `ferrix.power.test` | power driver | `hang@S`, `exit@S` | none | lease and holder-death tests | test-only |

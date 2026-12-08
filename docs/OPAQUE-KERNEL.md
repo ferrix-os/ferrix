@@ -389,14 +389,14 @@ times, the first byte by byte under the disk's lock.
 | 1 | Trace a trip: `sched::trip`, `seam-trip`, `seam-count`; AArch64's driver reads `CNTVCT_EL0` | 8 | **landed** 5cc5ed38 |
 | 2 | The ring: wake a reader only when its answer is there, no nudge when the ring task is awake, one word-wise copy, the shared indices read whole (F-45), a driver that rewrites a posted completion checked | 3 (6 spent) | **landed** b7cab053 |
 | 3 | Lazy TLB: a kernel thread keeps the last program's space loaded, where the processor has SMAP or PAN | 3–5 (7 spent) | gated; WIP until renumbered and re-gated |
-| 4 | Take the ring task off the data path: the reader publishes, the driver's `port_queue` completes inline | 5–8 (7 spent) | written, WIP on `os-35/ipc-ring` (7c52861e) |
+| 4 | Take the ring task off the data path: the reader publishes, the driver's `port_queue` completes inline | 5–8 (7 spent) | written, WIP on `os-35/ipc-ring` (7c52861e) (since: still not landed at develop 2026-12-09, the branch is parked as `park/os-35/ipc-ring` and `Port::new_served` is in no source file) |
 | 5 | Interrupts: no MSI-X mask per delivery, with a stated storm bound (L.object.41 rewritten) | 2 (2.5 spent) | **landed** 1dcc433f |
 | 6 | A sync wake onto the waker's processor, within its affinity and quota | 3–5 (4 spent) | written, WIP (since: a woken task is pulled onto its waker's processor, 48d0efdc5, 2026-10-22) |
-| 7 | A bounded poll before the idle halt; targeted IPIs on the GIC | 2 (3 spent) | written, WIP |
+| 7 | A bounded poll before the idle halt; targeted IPIs on the GIC | 2 (3 spent) | written, WIP (since: still not landed at develop 2026-12-09; only the ids L.sched.77-79 for the idle poll were reserved, 5e8efeb3f, 2026-10-17, and `idle_loop` halts with no poll; the branch is parked as `park/os-35/ipc-wake`) |
 | 8 | Read into page-cache frames, one kernel copy | 3–5 | not started |
-| 9 | A direct hand-off call (`port_queue_wait`) | 8–13 | not started; high risk |
+| 9 | A direct hand-off call (`port_queue_wait`) | 8–13 | not started; high risk (since: still true at develop 2026-12-09, `port_queue_wait` is in no source file) |
 | 10 | PCIDs and ASIDs | ~12 | not started; small gain (since: x86-64 PCIDs landed, 94d0c9df0, 2026-10-29, `docs/PCID.md`) |
-| 11 | DMA into the page cache | 13–21 | blocked: domains are untranslated |
+| 11 | DMA into the page cache | 13–21 | blocked: domains are untranslated (since: x86-64 VT-d and ACPI AArch64 SMMUv3 units are translating, each pinned page at its own physical address, `dmar0` from a1c5d897d, 2026-10-20; ARMv7-A's device-tree SMMU stays untranslated, per `iommu.rs`) |
 
 Steps 2 to 7 are the ones expected to bring a trip near twice Linux's. Each
 branch measures itself against step 1's lines, back to back on the same
@@ -462,7 +462,7 @@ host load, and goes to the certification consultant before it lands.
   - Measured against 5cc5ed38:
     - KVM at four processors: 4.95 switches and 0 IPIs per read.
     - AArch64 under TCG: the p50 went from 954 us to 211 us.
-  - Left: re-gate on current main, the consultant's review, land.
+  - Left: re-gate on current main, the consultant's review, land. (since: parked as `park/os-35/ipc-ring`, not landed at develop 2026-12-09.)
 - **Lazy TLB** (step 3), reworked to the consultant's three conditions.
   - The kernel is lazy only where the processor refuses ring 0 a user page:
     SMAP on x86-64, PAN on AArch64. It stays eager on ARMv7-A and wherever
@@ -490,7 +490,8 @@ host load, and goes to the certification consultant before it lands.
   - The work found a lost wake on AArch64 with a GICv3; it has a BACKLOG
     row.
   - What is left is in `docs/BACKLOG.md`, *Branches that still hold
-    unlanded work*.
+    unlanded work*. (since: step 6 landed as 48d0efdc5, 2026-10-22; step 7's
+    branch is parked as `park/os-35/ipc-wake`.)
 
 Hazards the ring work found:
 - The new `ferrix-driver` ring (`src/user/system/native/driver/src/block.rs`)
@@ -523,12 +524,14 @@ What of that was still running at the wind-down is a row in
 `docs/BACKLOG.md`, *Verification audit*. The customer's decision is in
 `docs/BACKLOG.md`, Decisions, 2026-10-01 (2c0e37214). The rest of the round
 trip work (§9.1's figures, §9.4) is not on `main`: it is WIP on branch
-`os-ipc/zircon-trip`.
+`os-ipc/zircon-trip`. (since: it is on develop as step 1, `channel_write_read`
+c159bda6c and the sync wake 5d5b4f960, both 2026-10-02; the branch is parked
+as `park/os-ipc/zircon-trip`.)
 
 ### 9.1 Where the round trip stands
 
 `cargo xtask bench-ipc`, on branch `os-ipc/zircon-trip` and not yet on
-`main`, boots a native client and a native echo server
+`main` (since: `bench-ipc` is on develop, 27f322784, 2026-10-02; the branch is now `park/os-ipc/zircon-trip`), boots a native client and a native echo server
 (`/sbin/ipc-bench`) and times 20,000 round trips of eight bytes. That is the
 figure an IPC design is quoted by, and it has no device in it.
 
@@ -901,7 +904,7 @@ it is under a microsecond:
 - a direct switch from caller to callee;
 - the system call's own path, at 464 ns for a native call that does not sleep.
 
-**Where the branch stands (wind-down, 2026-10-01, os-86, which was os-c7).**
+**Where the branch stands (wind-down, 2026-10-01, os-86, which was os-c7)** (since: its work reached develop as step 1, 2026-10-02, and the branch is parked as `park/os-ipc/zircon-trip`)**.**
 `os-ipc/zircon-trip` (a1379b25b, on GitHub) is based on a `main` from before
 the domain landed. Its domain commits (54509856e to 09afb2ddf) are an early
 version and are superseded by `main`'s. The work still to land is its other
@@ -963,7 +966,9 @@ each met on the branch:
 ### 9.5 Within 1.5 times seL4: the plan (2026-10-01, os-86)
 
 The customer asked for a plan to bring §9.1's round trip within 1.5 times
-seL4's. Nothing in it is built yet. Points are estimates, one point being 20 to
+seL4's. Nothing in it is built yet. (since: steps 0 to 4 are on develop,
+§9.8 to §9.10 and `src/kernel/src/sched/direct.rs`, the fast path 0edd644b2,
+2026-10-06.) Points are estimates, one point being 20 to
 30 minutes of one session. A figure marked *guess* stands until step 0
 measures it.
 
@@ -2166,7 +2171,7 @@ the general path's requirements (L.object.126 to 130 and the channel's
 rows), not from the results of observed runs, and the check states each
 set with the row it comes from.
 
-**The boot switch.** `ferrix.fastpath=off` turns the fast path off.
+**The boot switch** (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04). `ferrix.fastpath=off` turns the fast path off.
 `ferrix.fastpath=on` turns it on. Which is the default in the certified
 configuration is the customer's call. The consultant recommends off for the
 first release, with on in development builds and in the perf rows, and the
@@ -2404,7 +2409,7 @@ end. Where the time goes, and what step 5 can take:
   work is pending.
 - *L.object or L.syscall:* the filtered flag is set one way and inherited.
 - *L.x86_64:* `ferrix.fastpath` turns the fast path off, and the boot says
-  which path it runs.
+  which path it runs. (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04)
 - *L.x86_64:* the fast path raises `IN_CALL` at entry, and runs after every
   entry measure of SPECULATION.md §3 (condition 2).
 - *L.object:* the general continuation re-enters with interrupts on,
@@ -2608,7 +2613,7 @@ measured before ERAPS is counted on. Step 1 has five conditions (part 5).
   recommends. It is on in development builds and in the gate's perf rows. The
   certified default becomes on once one coverage run has measured the fast
   path and its vulnerability-analysis entry exists. Until then the switch is a
-  configuration item, read once at boot and printed by stage 9.
+  configuration item, read once at boot and printed by stage 9. (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04)
 - *Step 4b:* built, after step 5, under a design of its own that goes to the
   consultant first.
 - *The residual risk:* accepted. That the fast path is a tested equivalence
@@ -2623,8 +2628,8 @@ consultant with the logs of every case and control in part 6, and of the
 #### Where step 4 stands (2026-10-03, session B)
 
 Groundwork that needs neither 2a nor session A's files, built on branch
-`step4-prep`; no fast-path code yet.
-- **`ferrix.fastpath`** (part 6's boot switch, `src/kernel/src/fastpath.rs`,
+`step4-prep`; no fast-path code yet (since: the fast path landed, 0edd644b2, 2026-10-06).
+- **`ferrix.fastpath`** (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04) (part 6's boot switch, `src/kernel/src/fastpath.rs`,
   in the item ring beside `checks.rs`). Read once with `ferrix.checks`, from
   the loader's command line then the device tree's `bootargs`; `on` only for
   `ferrix.fastpath=on`, off otherwise, the certified default (the customer,
@@ -2656,7 +2661,7 @@ Groundwork that needs neither 2a nor session A's files, built on branch
 Built by po7-ipc4 on branch `po7/step4` with `step4-prep`'s groundwork;
 taken over by po8 at po7-ipc4's usage limit and landed from `po8/step4`, on
 `main` 80f32db1f, which holds 2f, 3a and 3b, ERAPS and the vector reset.
-Behind `ferrix.fastpath=on`, x86-64 only. **Code review: OK IF**
+Behind `ferrix.fastpath=on` (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04), x86-64 only. **Code review: OK IF**
 (consultant, 2026-10-06, its ledger's line 404). Its three blocking
 conditions are met in the landing: a declined call lowers `IN_CALL` (item 13),
 the timer's skip and stop are stated and checked (item 11), and this section
@@ -4167,7 +4172,7 @@ and without it (under TCG not decided, below); and an i386 program
 (`USER_DS`) and a 64-bit one (0) trading the processor, each reading its
 own; (iv) two 64-bit programs with `DS` and `ES` 0 trading the processor
 count more than 0 switches that left `DS` or `ES` unloaded, and with
-`ferrix.fastpath=on` the counts line after the bench names the skips the
+`ferrix.fastpath=on` (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04) the counts line after the bench names the skips the
 direct switch took. Accepted by the consultant OK IF (ledger line 414). Under QEMU's TCG
 the compatibility-mode read is not decided: TCG loads a null selector as
 an absent segment but never checks a data access against it, so the read
@@ -4406,7 +4411,7 @@ shape with `FS` and `GS`, and its bases set by `arch_prctl`
   Control: the skip on the processor alone (`held_gs == 0`), which must
   fire in this case or (ii).
 - (v) two readers with `FS` = `GS` = 0 trade the processor and
-  `FSGS_SKIPS` moves above 0; with `ferrix.fastpath=on` the counts line
+  `FSGS_SKIPS` (since: the counter is read through `fs_gs_skips()` in `arch/x86_64/switch.rs`) moves above 0; with `ferrix.fastpath=on` (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04) the counts line
   after the bench names the `FS`/`GS` skips the direct switch took.
   Control: the skip removed (the load always taken), which must fire "no
   switch between two programs with null FS and GS left them unloaded".
@@ -4892,9 +4897,9 @@ de0eb7b32, five ABAB rounds (`bench-ipc --release --accel kvm --smp 1
 400 ns.
 
 **Not on `main`:** step 4's groundwork (`step4-prep`: the
-boot switch, the park protocol's `loom` model and `ipc-equiv`).
+boot switch, the park protocol's `loom` model and `ipc-equiv`) (since: on develop, 9cb323010 and cb26e335a, 2026-10-06).
 `docs/roadmap/open-branches.md` lists what each owes. 3a, 3b, step 4's fast
-path, step 5 and step 4b are not started.
+path, step 5 and step 4b are not started. (since: 3a and 3b a1d456820, step 4's fast path 0edd644b2, ERAPS 3b9b1e267 and the vector reset 80f32db1f, all on develop 2026-10-06; step 4b not checked.)
 
 **What changed in the plan on the way:**
 - The target is seL4's figure itself, not 1.5 times it, so Ferrix's software
@@ -5117,7 +5122,7 @@ counted.
 
 The customer's target for the round is `domain-call` p50 matched to seL4's
 440 ns (every mitigation on, both programs in one speculation domain,
-`ferrix.fastpath=on`). The consultant's design verdicts are its ledger's
+`ferrix.fastpath=on` (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04)). The consultant's design verdicts are its ledger's
 lines 409 (G1 to G11, every stream) and 410 to 412 (one per stream). Each
 stream records here what it changed and how each condition is met.
 
@@ -5699,7 +5704,7 @@ address. No code on the call chain touches the reserve. The I3 check
 requires its size, position and alignment at `ferrix_syscall_entry`, and
 its control, a 56-byte reserve, must fire. The reserve is made on every
 `SYSCALL`, so it is in the certified configuration with
-`ferrix.fastpath=off` too, and G6 applies to it (V2-11).
+`ferrix.fastpath=off` too (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04), and G6 applies to it (V2-11).
 
 **The park, made a continuation.** When the direct switch parks its caller
 A, under the run-queue lock as today, it also:
@@ -5980,7 +5985,7 @@ The added conditions, each to be met by the code and its review:
   instead (`Arc::into_inner`) and lets go of the endpoint there, with
   interrupts on.
 
-**Where it stands.** G1 with C1 and C2 may be built now under V2-1 to V2-22,
+**Where it stands.** (since: G1 is still unbuilt at develop 2026-12-09, `ferrix_fast_resume` is in no source file; of the four items in flight, user-side inlining is 7fd6c7a17, 2026-10-07, and J, the job-load fold, is 9d98ca6f0, 2026-10-11.) G1 with C1 and C2 may be built now under V2-1 to V2-22,
 G1 to G11. It lands only after po10-obj's fix of the masked endpoint drop is
 on `main`. The timing ablation (`os76/unwind-abl`) runs first. If the unwind
 is worth little, G1 is weighed again before it is built.
@@ -6446,7 +6451,7 @@ AoU-27, AoU-26 before main gave that number to drvupdated). As R1 to R9 say, wit
 
 ### 9.15 ARMv7-A lazy VFP: no VFP work for a program that never uses it (design for the consultant, os07-lazyvfp, 2026-10-08)
 
-§9.14's next step. On the branch of §9.14 (`os07/ustate`, being landed),
+§9.14's next step. On the branch of §9.14 (`os07/ustate`, being landed (since: on develop, 1b50a9d49 and a1e6324c2, 2026-10-08; lazy VFP itself is 4e2f9024c, 2026-10-08)),
 every switch between two native programs on ARMv7-A still moves VFP state:
 a blocked direction stores `FPSCR` and `d8`-`d15` and the switch back loads
 them and 192 bytes of zeros; a preempted one moves all 256 bytes each way.

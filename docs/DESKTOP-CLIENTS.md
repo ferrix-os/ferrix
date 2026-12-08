@@ -5,8 +5,10 @@
 The customer runs Hyprland on example, and Ferrix's compositor
 (`src/user/system/linux/compositor/hyprix`) already reads their `~/.config/hypr/hyprland.conf`.
 That file starts `waybar` and `hypridle`, binds fuzzel to `SUPER+R` and
-hyprlock to `SUPER+L`. None of the four is on Ferrix, and all four are C or
+hyprlock to `SUPER+L`. None of the four was on Ferrix, and all four are C or
 C++ on GTK, Pango, cairo, fontconfig and libwayland, none of which is either.
+(since: all four are Rust apps in the `apps` component, carried on every
+desktop image, 8a47cd6c3, 2026-10-04.)
 The customer asked (2026-09-26) for the four to be written in Rust for
 Ferrix, so that their own configuration works there *unchanged*:
 
@@ -30,7 +32,9 @@ so `exec-once = waybar` and `bind = …, exec, hyprlock` find it.
 
 ## 2. The foundation
 
-Four crates, on branch `clients-base` until each lands on `main`. They
+Four crates, on branch `clients-base` until each lands on `main` (since: all
+four are in the compositor workspace on develop and the branch is gone,
+94401d207, 2026-09-30). They
 exist so that the four programs do not each write a fifth copy of the
 hand-rolled Wayland client that the term app, `src/user/system/linux/compositor/lock` and
 `src/user/system/linux/compositor/pattern` each carry.
@@ -184,7 +188,7 @@ temporary directory, and the clients fall back to the same place.
 The four
 programs are carried as `/bin/waybar`, `/bin/fuzzel`, `/bin/hyprlock`,
 `/bin/hypridle` by one line each in `tools/common/xtask/src/compositor/desktop.rs`'s
-`DESKTOP_CLIENTS`. `--no-dotfiles` carries the file alone. On example the
+`DESKTOP_APPS` for waybar, fuzzel and hyprlock, and `compositor.rs`'s `carried` for hypridle (since: the list was `DESKTOP_CLIENTS` until 8a47cd6c3, 2026-10-04). `--no-dotfiles` carries the file alone. On example the
 user's files are 35 and their fonts 20 files, 10.4 MiB: Ubuntu, GFS Didot,
 DejaVu Sans, and the host's `sans-serif` and `monospace`.
 

@@ -140,7 +140,11 @@ Pixel keep their `xtask flash` paths; an installer on them is not asked for.
 `build/x86_64/ferrix-live.img` and `ferrix-live.iso`. The release workflow
 (`.github/workflows/release.yml`) builds both for x86-64 and AArch64, names
 them `ferrix-<tag>-<arch>.{img,iso}`, writes `SHA256SUMS`, and attaches all
-of it to the release it creates. The release notes gain a short "Install"
+of it to the release it creates. (Since, as built: `xtask live` writes the
+`.img` and `cargo xtask iso` the `.iso`; the workflow's `iso` job runs
+`cargo xtask iso --arch x86_64` and attaches `ferrix-<tag>-x86_64.iso`, its
+licence inventory and `SHA256SUMS`; no job there builds the `.img` or an
+AArch64 medium, dc95c66f8, 2026-10-25.) The release notes gain a short "Install"
 section pointing at `docs/INSTALL.md`, the user-facing guide (§8).
 
 ## 4. The installer
@@ -321,10 +325,18 @@ Linux kernel's `Documentation/filesystems/ext4` are the specifications.
 A person is shown, before **Install**, in red: "Resizing `<system>` can lose
 data if the power fails. Back up anything you cannot lose."
 
+(Status against the tree, 2026-12-09: none of this is built. There is no
+`src/lib/fs/ntfs`, `src/lib/fs/ext4` or resize crate under `src/lib/fs`
+(`btrfs`, `common`, `blkclient`, `fsproto` only), the installer's sources
+(`src/user/system/linux/installer/src`) recognise a file system by magic in
+`layout.rs` and name no shrink step, and `test-install` has `--slots` only
+(`tools/common/xtask/src/installer.rs`). The only commit that names the
+shrinker is the plan, 5fb30dde7, 2026-09-28.)
+
 
 ### 5.1 Block devices from userland
 
-`devfs` opens block nodes (`devfs.rs:1355`): `read`, `write`, `pread`,
+`devfs` opens block nodes (`devfs.rs:1633`, since moved from :1355): `read`, `write`, `pread`,
 `pwrite`, `lseek` (with `SEEK_END` giving the size), `fsync`, and the
 `ioctl`s the installer and busybox use: `BLKGETSIZE64`, `BLKSSZGET`,
 `BLKPBSZGET`, `BLKRRPART`, `BLKFLSBUF`. I/O goes through the block core to
@@ -339,7 +351,9 @@ any byte range, with a read-modify-write for a sector covered in part;
 `fsync` as the disk's flush; `BLKGETSIZE64`, `BLKGETSIZE`, `BLKSSZGET`,
 `BLKPBSZGET`, `BLKBSZGET`, `BLKIOMIN`, `BLKIOOPT`, `BLKALIGNOFF`,
 `BLKROGET`, `BLKROTATIONAL` and `BLKFLSBUF`; `BLKRRPART` is `EINVAL` until
-I2. Held by devfs's boot check on all three architectures (FX-0830).
+I2 (since: still `EINVAL`, `disk_file.rs` `ioctl`; the partitions are read once
+by `fs/partitions.rs` when the root is looked for, 0baba0876, 2026-09-28).
+Held by devfs's boot check on all three architectures (FX-0830).
 
 ### 5.2 Partitions
 
@@ -353,7 +367,11 @@ numbers, plus `/sys/class/block/<name>/{partition,start,size}` and
 
 Root is then found by `ferrix.root=PARTUUID=…` or `ferrix.root=LABEL=…` on
 any disk or partition; with neither, as today, by the label `ferrix-root`,
-now scanned on every disk rather than `vdd`..`vdg`. The live medium is found
+now scanned on every disk rather than `vdd`..`vdg`. (Since: the label scan
+over every disk and partition is built, `fs/root_disk.rs` `switch`, which
+calls `fs::partitions::scan`; `ferrix.root` there understands `tmpfs` and
+`btrfs`, and no `PARTUUID=` or `LABEL=` form is in the kernel, nor
+`/dev/disk/by-partuuid/`.) The live medium is found
 the same way by its ESP label, so the loader need not say which disk it was.
 
 ### 5.3 mkfs.btrfs
@@ -364,7 +382,9 @@ default for one device -- `SINGLE` data, `DUP` metadata, skinny metadata,
 written in one pass, then grown by `btrfs-write`'s existing chunk
 allocation. Tested by `btrfs check` on the host over sizes from 256 MiB to
 2 TiB (sparse files), and by mounting what `mkfs.btrfs` of btrfs-progs
-makes of the same size and comparing their trees item by item.
+makes of the same size and comparing their trees item by item. (Since: the
+library is built and `ferrix-install` links it to make the root volume,
+af427a866, 2026-10-21; no `/sbin/mkfs.btrfs` program is in the tree.)
 
 ### 5.4 FAT
 
@@ -373,7 +393,11 @@ opening an existing FAT32 (or FAT16) volume, walking directories, long
 names, and adding files to it -- which is what writing into another
 system's ESP needs. It is a library the installer links, not a kernel
 filesystem: nothing mounts the ESP while Ferrix runs. `xtask` keeps using it
-for its images.
+for its images. (Since, as built: `src/lib/fs/common/fat` is a read-only FAT32
+reader of one file by path, `lode`'s, d0231a388, 2026-10-24; opening to walk,
+long names for writing, and adding files are not there, and `xtask`'s writer
+stays in `tools/common/xtask/src/fat.rs`. The installer reads and rewrites a
+file in place with its own `fat.rs` and `fat_in_place.rs`.)
 
 ### 5.5 UEFI variables
 
@@ -385,7 +409,9 @@ calls' memory mapped only while one runs. `/sys/firmware/efi/efivars` is
 Linux's interface to them, so the installer's `Boot####` code is what
 `efibootmgr` does. On a machine where the firmware faults in a call, the
 kernel turns the variables off and says so, as Linux's `efi=noruntime` does,
-and the installer falls back to §4.2 step 6's second path.
+and the installer falls back to §4.2 step 6's second path. (Status against
+the tree, 2026-12-09: not built; `SetVirtualAddressMap`, `GetNextVariableName`
+and `efivars` appear nowhere under `src`.)
 
 ### 5.6 A boot menu
 
@@ -397,7 +423,9 @@ pressed) when the ESP it is on holds another system's loader:
 `StartImage`. It draws on the GOP framebuffer with `fbtext`'s font and
 takes the firmware's keyboard, so it works before any Ferrix driver.
 `EFI/ferrix/MENU.TXT` sets the default and the time-out. With no other
-loader there is no menu and no wait, as today.
+loader there is no menu and no wait, as today. (Status against the tree,
+2026-12-09: not built; `bootmgfw`, `MENU.TXT` and `LoadImage` appear nowhere
+under `src/boot`.)
 
 ### 5.7 Secure Boot, through Ubuntu's shim
 
@@ -456,6 +484,15 @@ the PCI class it matches:
 | H3 | xHCI | `usb-host` | every USB port on a PC since 2012; sticks, keyboards, mice |
 | H4 | USB mass storage (BOT + SCSI) | `blkring` | the stick the live system is on |
 | H5 | i8042 keyboard and touchpad | `input` | laptops' built-in keyboards |
+
+(Since, against the tree, 2026-12-09: H1 to H4 have code. `src/lib/drivers/block/ahci`
+and the `ahci` process, matched by `devmgr` on class `01:06:01`, 1137b540c, 2026-10-16
+(H2); `src/lib/drivers/usb/usb-host/src/xhci.rs` driven by `usbhid`, matched on
+`0C:03:30`, e2624c4ca and 4043a62db, 2026-10-11 (H3); `usb-host`'s `storage.rs`,
+bulk-only transport with `READ (10)`/`WRITE (10)` (H4), whose disk is not served to
+the block core yet, so the stick is found, sized and read but not mounted
+(`usbhid`'s `tell_disk`). H5 is not built: `i8042` and `ps/2` appear nowhere in the
+drivers. Whether any of them ran on a PC: not checked.)
 | H6 | the firmware's framebuffer | `display` | a screen when there is no driver for the GPU; stage 21 is the one for NVIDIA |
 
 H6 is the plain answer for a PC's screen: hyprix draws into the GOP
@@ -463,13 +500,15 @@ framebuffer the loader already hands over, at the mode the firmware chose,
 with no mode setting, no vsync and no GPU. That is how every Linux live
 image starts before its GPU driver loads, and it is enough for an installer
 and a desktop. Stage 21's NVIDIA driver is not needed for any of this.
-**Built 2026-10-15** (branch `bm-h6-gop`): under `ferrix.efifb` the kernel
+**Built 2026-10-15** (branch `bm-h6-gop`, since on develop as c7d81aeef): under `ferrix.efifb` the kernel
 lends the framebuffer to a node of its own, the ring-3 driver `efifb`
 serves it as `card0` by copying, and `test-compositor --boot
 firmware-screen` checks hyprix's two tiled clients on QEMU's VGA, pixel for
 pixel, with no GPU driver (`docs/DISPLAY.md` §8; the certification
 consultant's ledger lines 772, 1207 and 1260). x86-64 only; the window is uncached
-for now, and it has not yet run on the N150.
+for now, and it has not yet run on the N150. (Since: the window is write-combining,
+the kernel's lend and `efifb`'s `map_combining`, 95d9bba44, 2026-10-16, on
+`develop` as is c7d81aeef, 2026-10-15; the run on the N150: not checked.)
 
 Network on a PC (Intel and Realtek Ethernet, Wi-Fi) is not needed to
 install, since the medium carries the system, and is not in this design.
@@ -551,7 +590,7 @@ reference machine boots.
 | H3 | xHCI with HID | 21 |
 | H4 | USB mass storage | 5 |
 | H5 | i8042 keyboard and touchpad | 5 |
-| H6 | Firmware framebuffer display for hyprix (built 2026-10-15, `docs/DISPLAY.md` §8; its window write-combining on branch h6-wc; the N150 run left) | 5 |
+| H6 | Firmware framebuffer display for hyprix (built 2026-10-15, `docs/DISPLAY.md` §8; its window write-combining on branch h6-wc, since on develop, 95d9bba44, 2026-10-16; the N150 run left) | 5 |
 | H7 | The reference PC's exit, and what it finds | 8 |
 | | **Real PCs** | **73** |
 | | **Total** | **251** |

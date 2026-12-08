@@ -2,7 +2,7 @@
 
 Session: amd-vi (subagent of the PO's session), 2026-10-24. Branch:
 `feature/amd-vi` from `develop` (40f063bad). Status: **BUILT** on `feature/amd-vi` (see *As built*, before the
-verdicts). The certification consultant's design review is needed before
+verdicts; since: the branch is an ancestor of origin/develop, landed 63b9f67d4, 2026-10-25). The certification consultant's design review is needed before
 any code (`docs/CONVENTIONS.md`, *Changes to the certified item*); its
 verdict goes in the last section.
 
@@ -32,6 +32,8 @@ VULNERABILITY-ANALYSIS V-03). On an AMD machine today:
   answers `Unisolated`: the NVIDIA driver cannot run on nazuna;
 * the NICs, disks and USB hosts run, untranslated (devmgr gates only
   `Plan::Gpu`, `main.rs:561`).
+
+(since, for all three bullets: `iommu::units` reads the IVRS's IVHD blocks (`src/kernel/src/iommu.rs`, `tables.ivrs()`), remapping has an AMD arm (`Remapper`, `remapping.rs`), and devmgr passes every device through `admit_first` (`src/user/system/native/devmgr/src/main.rs:685`), 63b9f67d4 and 1ecd103da, 2026-10-25.)
 
 **What.** A second x86-64 IOMMU driver behind the *same* kernel interface
 VT-d serves (§6): a function behind an AMD-Vi unit gets a translated
@@ -574,7 +576,7 @@ gains the DTE `I` bit. If O1 is taken, one more id (94).
 
 ## 8. The NIC gap: should every DMA-capable device be gated on isolation?
 
-**Today**: only `Plan::Gpu` goes through `hand_over`; a NIC, disk, USB host
+**Today** (since: every device passes devmgr's admission rule, `docs/DMA-GATE.md`, 1ecd103da, 2026-10-25; option (b) below is what the customer decided): only `Plan::Gpu` goes through `hand_over`; a NIC, disk, USB host
 or sound card is started whatever `device_isolation` answers. On a machine
 with no IOMMU (or with `ferrix.vtd=off`) they run with DMA to all of memory
 and the kernel announces degraded trusted mode at the first pin.
@@ -707,7 +709,7 @@ bypassing, 1 root complex, 0 unresolved`.
 |---|---|---|
 | `src/lib/platform/acpi/src/ivrs.rs` | new: IVRS parser (§1.1) | +380 |
 | `src/lib/platform/acpi/src/lib.rs` | `ivrs()` accessor | +15 |
-| `src/lib/kernel/paging/src/amdvi.rs` + `amdvi/{dte,command,remap,event,unit}.rs` | new: encodings and decisions (pure) | +470 |
+| `src/lib/kernel/paging/src/amdvi.rs` + `amdvi/{dte,command,remap,event,unit}.rs` (since: built as `amdvi/{command,event,table,unit}.rs`, 63b9f67d4) | new: encodings and decisions (pure) | +470 |
 | `src/lib/kernel/paging/src/lib.rs` | `table_descriptor_at` default + call site | +12 |
 | `src/lib/kernel/paging/src/unity.rs` | the RMRR identity rules moved, `vtd::rmrr` re-exporting | ±0 (moved) |
 | **kernel** `src/kernel/src/iommu/amdvi.rs` | new: the unit (open, tables, commands, events, attach/detach, map/unmap/flush, IRTEs, identity) | +780 |

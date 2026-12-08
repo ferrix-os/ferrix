@@ -237,7 +237,8 @@ presenting to X by copying each frame (`MESA_VK_WSI_DEBUG=sw`); plain Chrome
 got that far on 2026-09-30, and the copy was F-55's kernel page fault.
 F-55's first landing (c5c92781) turned that fault into `EFAULT`, and F-55
 is closed (ef206bb2). Three pieces are left, 14 to 23 points in all; none
-has code yet. The certification consultant (os-9f) set the conditions for
+has code yet. (Checked against the tree, 2026-12-09: still so for the
+pieces themselves; what changed is their ground, below.) The certification consultant (os-9f) set the conditions for
 the first two on 2026-10-01, and each diff goes to os-9f before landing.
 
 **User copies through a device window, 5 to 8 points.** Mesa's copy
@@ -256,7 +257,11 @@ negative controls with the attribute check and the range check dropped.
 What the tree has for it: `Backing::Device` records only `cached`
 (`src/lib/kernel/vma`); `map_device` always stores `false` and `map_window`
 what the device says, so a `cached` region is normal write-back and the
-rest device-type, and nothing maps write-combining yet. The space's
+rest device-type, and nothing maps write-combining yet (since: `Backing::Device` also records
+`combining`, and a driver maps a prefetchable aperture write-combining through
+`io_mapping_map_combining`, with the PAT's entry 1 programmed for it, 025bb012e,
+2026-10-02; a user copy through any device window is still `EFAULT`,
+`src/kernel/src/object/device_copy_check.rs`). The space's
 `inner` lock is a spinlock and holds the region across the copy. There is
 no per-CPU temporary mapping area: slots can go after `DEMAND_WINDOW` below
 the vmap arena (mind armv7a's 64 MiB reserve and stage 3's probes there),
@@ -271,7 +276,9 @@ copy, device-type ones stay `EFAULT`.
 a user can allocate through the node bounded, and an audit of its calls.
 What the reading found: the node's metadata is `Renderer::metadata`
 (`src/kernel/extensions/personality/linux/src/interfaces/render/mod.rs`), gid 0 like every device node so
-far; `/etc/group` is written in four places in xtask (`initramfs.rs`,
+far (since: the mode is already `0o660` there, 2026-12-09, but gid is still 0 and
+no `render` group is in any of xtask's `/etc/group` strings: `initramfs.rs`, `init.rs`
+and `auth.rs`, where gid 90 is `auth`); `/etc/group` is written in four places in xtask (`initramfs.rs`,
 `init.rs`, `auth.rs`, and `compositor/apps.rs` to check), gid 90 is taken.
 The renderer's session limits, 16 contexts and 256 objects
 (`src/lib/proto/renderctl/src/session.rs`), are shared by every open, so a
@@ -288,7 +295,9 @@ not have: a stand-in driver, or a gate under `--venus`.
 
 **The helper, 4 to 7 points.** `client.sh` without `-cef-disable-gpu`,
 with `--use-angle=vulkan` and Vulkan's features, `MESA_VK_WSI_DEBUG=sw`,
-and without the llvmpipe variables it sets for the 32-bit client. Untested:
+and without the llvmpipe variables it sets for the 32-bit client (since: not
+done, `tools/common/steam/client.sh` still starts the client with
+`-cef-disable-gpu -cef-disable-gpu-compositing`, 2026-12-09). Untested:
 whether CEF 126 accepts Venus and presents this way. The host's
 `__GLX_VENDOR_LIBRARY_NAME=nvidia`, from the carried `hyprland.conf`,
 reaches every guest program too.
@@ -337,7 +346,9 @@ as the result.
    segments in flight) and 020dc9b2 (the 24 bound the whole gateway, shared
    a segment at a time). The same download then took 86 s. One connection
    makes 10 to 15 MB/s since; 300 Mbps needs window scaling in the
-   gateway's TCP (BACKLOG).
+   gateway's TCP (BACKLOG; since: the gateway scales the guest's window,
+   a7af71269, 2026-10-15, its own window staying at shift zero; the rate is
+   not re-measured here).
 6. **What Steam installs with it.** Steam adds app 1070560, the Steam Linux
    Runtime 1.0 (scout), 75 MB to download and 223 MB to stage, to the
    install of a `native` game. Whether it then starts the game in that
@@ -394,7 +405,9 @@ than half busy. What was in the way, in the order it was found:
    Mesa's virtio ICD came before lavapipe. The Wayland backend reads every
    changed window back to the CPU, and Venus's host-visible memory is
    write-combining, which Ferrix maps uncached; on an AMD host that is
-   uncached indeed. A maximized frame took 22 ms to read back, and copying
+   uncached indeed (since: a driver can map a prefetchable aperture
+   write-combining, 025bb012e, 2026-10-02; yserver itself went to lavapipe,
+   as follows). A maximized frame took 22 ms to read back, and copying
    clients' images in was half the server's time. yserver is pinned to
    lavapipe (`VK_ICD_FILENAMES`, 9363fa75d).
 2. **yserver's loop woke 9,000 times a second.** It kept every client's

@@ -5,7 +5,7 @@ kernel, enough for Steam -- its requirements check and its container,
 pressure-vessel over bubblewrap (`bwrap`), in which `steamwebhelper`
 normally runs. This is the first half of stage 13's namespaces
 (`docs/roadmap/stage-13-namespaces-cgroups-v2-seccomp.md`); pid, network,
-IPC, UTS, cgroup and time namespaces, `setns` and seccomp stay out of it.
+IPC, UTS, cgroup and time namespaces, `setns` and seccomp stay out of it (since: the pid, network, UTS, IPC, cgroup and time namespaces and `setns` by descriptor are built, §12, 63f9f97e5 2026-10-01, 2daef95d2 2026-10-26; seccomp has its own registered-filter path, 6f47bbd2f 2026-10-01).
 
 Status: **reviewed and built** (§12): N1 landed 2026-09-28; N2 and N3 2026-09-30, N4 2026-10-01 (d171ffe54), N5 ported to develop 2026-10-26 (3a65627b9), NP 2026-10-04 (7e9a2806f); the pid, network, small and time namespaces followed (§12) (since: all on origin/develop, 2026-12-09).
 
@@ -241,7 +241,7 @@ what stage 8 kept apart for this stage, and it makes the change small:
   the root switch (`fs/root_disk.rs`) re-roots pid 1 at `/sysroot`, and in
   the same step now records that place as the first namespace's root. It is
   what "chrooted" is measured against (§4, rule U6) and what `mountinfo`
-  prints from.
+  prints from (not built as written: nothing is recorded, `Namespace::root()` is the top mount on the bottom one and U6 compares with it, see N3's "Deferred to N4" and N4's "U6 needs no recorded `Location`"; `switch_to` in `fs/root_disk.rs` sets no namespace root).
 
 **Copying** (`clone(CLONE_NEWNS)`, `unshare(CLONE_NEWNS)`): under the
 source namespace's change lock (§6), every mount in the source is given a
@@ -462,7 +462,7 @@ outside the reader's root left out, as Linux leaves them.
 * `/proc/sys/kernel/overflowuid`, `overflowgid` (65534), `ngroups_max`
   (65536), `cap_last_cap` (40): read-only.
 * `/proc/sys/user/max_user_namespaces`, `max_mnt_namespaces`: what §7's
-  limits are, read-only. `/proc/sys/fs/mount-max`: the mounts per namespace.
+  limits are, read-only (since: only `max_user_namespaces` exists, N5, 3a65627b9 2026-10-26; no `max_mnt_namespaces` in the tree). `/proc/sys/fs/mount-max`: the mounts per namespace.
 * `/proc/<pid>/uid_map`, `gid_map`, `setgroups` (§2.2), `mountinfo` (§2.3).
 * `/proc/<pid>/ns/`, holding `mnt` and `user`: links whose text is
   `mnt:[<id>]`, which `fstatat` follows to an object whose inode number is
@@ -520,7 +520,7 @@ reads a process's ids or its fs context.
 `memory.rs`, `attributes.rs`, `process.rs`, `fs/**` (procfs, sockname,
 root_disk), and the `src/lib/fs/common/vfs` library outside the kernel crate. The one
 new kernel file, `syscall/userns.rs`, and the new boot check,
-`syscall/namespace_check.rs`, go into the `load` ring's list, and the check
+`syscall/namespace_check.rs` (now `fs/namespace_check.rs`), go into the `load` ring's list, and the check
 into `composition_root.load_modules`, where `main.rs` names it (39 then).
 The FX codes the checks use are added to `panic/catalog.rs`, a `core` file,
 as data -- a table entry, the same kind of edit every boot check makes.
@@ -679,7 +679,7 @@ boot check that tries the attack and must be refused (§8).
   a non-dumpable one's descriptors.
 
 **What stays as it is:** pid and network namespaces (`EINVAL`), and `setns`
-into either, which no descriptor can name. The UTS, IPC and cgroup
+into either, which no descriptor can name (since: both namespaces are built, §12; `setns` into either is still `EINVAL`, `sys_setns` takes only the five `nsfs` kinds, and a network descriptor (`net/netns_file.rs`) exists for `IFLA_NET_NS_FD` alone). The UTS, IPC and cgroup
 namespaces and `setns` by descriptor are built (§12, "The small
 namespaces, built"), and the rules for joining are in the next list.
 
@@ -764,14 +764,14 @@ lock is released.
   change lock's hold. pressure-vessel's container on the host had 134.
 * How many namespaces: no count of its own. Each is charged to its job's
   memory limit, which is F-37's bound; the two `max_*` files report the
-  pid limit halved, as Linux's default does, as a number to print.
+  pid limit halved, as Linux's default does, as a number to print (since: user namespaces have a count, 4096 alive at once, `ENOSPC` past it, `/proc/sys/user/max_user_namespaces`, N5, 3a65627b9 2026-10-26; no `max_mnt_namespaces` file exists).
 * Maps: 5 extents.
 
 ---
 
 ## 8. Checks
 
-**Boot checks** (`syscall/namespace_check.rs`, under a `namespaces` line
+**Boot checks** (`syscall/namespace_check.rs`, since the crate split `fs/namespace_check.rs`, 1384e6e63 2026-09-30; under a `namespaces` line
 with a cost entry), driven through the system-call layer as a program's
 calls would be, each with a negative control run once and quoted in the
 commit, never committed:
@@ -1161,7 +1161,7 @@ How it differs from the design, and what is open:
   the reference count, and the flags half is checked); a real `execve` of a
   set-id file under a namespace (`Credentials::exec` is the decision point and
   is checked); the `max_user_namespaces` sysctl (N5 adds it, with the
-  enforcement). `verify_root_map` needs file capabilities, which Ferrix has
+  enforcement; since: it is there, N5, 3a65627b9 2026-10-26). `verify_root_map` needs file capabilities, which Ferrix has
   none of; add it if it ever does.
 * **Gated:** `cargo xtask check`; the boot on x86_64, aarch64 and armv7a at
   `--smp 2`; `test-shell`, `test-vfs` and `test-init` on x86_64; and, in the
@@ -1242,7 +1242,7 @@ the review ran, before the UTS namespace, it stopped at the host name
 **The small namespaces, designed (2026-09-30, os-smallns).** UTS, IPC and
 cgroup namespaces, `setns(2)` by namespace descriptor, and the `unshare` and
 `clone` flags for all five that exist. Pid namespaces (`docs/PIDNS.md`) and network ones are other
-landings; the network flag stays `EINVAL`. Stage 13's roadmap file has the rest.
+landings; the network flag stays `EINVAL` (since: network namespaces landed, 2b13526dd 2026-10-04). Stage 13's roadmap file has the rest.
 
 *The data.* A mount namespace stays in the fs context and a user namespace in
 the credentials. The other three are named together in a `NsProxy`
@@ -1322,7 +1322,7 @@ root and the `cgroup.procs` move rule (`cgroupfs.rs`, `fsctl.rs`); procfs's
 
 *Evidence planned:* the `smallns` boot line (FX-0892, `fs/smallns_check.rs`),
 a check and a negative control for every rule above, and `kmem_check` fills
-for the three new kinds.
+for the three new kinds (since: `fs/smallns_check.rs` exists, 63f9f97e5 2026-10-01).
 
 **The small namespaces, built (2026-09-30, os-smallns; landed 2026-10-01).** UTS, IPC and cgroup
 namespaces; `CLONE_NEWUTS`, `CLONE_NEWIPC` and `CLONE_NEWCGROUP` through
@@ -1364,7 +1364,7 @@ How it differs from Linux, and from the design above:
   a mount namespace.
 * **`/proc/<pid>/ns/*` opens by the same person or root** (S5); Linux asks
   `ptrace_may_access`, including dumpability, which Ferrix does not yet have
-  for these links (the M8 landing, NP, adds it for `root`, `cwd`, `exe`, `fd`).
+  for these links (the M8 landing, NP, adds it for `root`, `cwd`, `exe`, `fd`; since: NP gives `ns/*` too, `nsfs::may_open` asks `credentials::may_access`, 7e9a2806f 2026-10-04, as the (C2) condition below says).
 * **Native processes** (`process_create`) start in their creator's UTS, IPC
   and cgroup namespaces, as in its mount namespace since N3
   (`launch::load_native` carries the proxy). The first landing left them in
@@ -1406,7 +1406,7 @@ How it differs from Linux, and from the design above:
 * **`sethostname` by sysctl write** is judged by the file's mode only (root's
   0644), as before; fake root writes the file only through `sethostname`.
 * No `/proc/sys/kernel/sem` or other per-namespace IPC sysctls, and no
-  shared memory or message queues, which Ferrix does not have.
+  shared memory or message queues, which Ferrix does not have (since: System V shared memory exists and is kept in the `IpcNamespace`, `syscall/shm.rs`, d2b33b961 2026-10-02; message queues do not exist, no `msgget` in the tree).
 * `NS_GET_MNTNS_ID`, `NS_GET_ID`, `NS_MNT_GET_*` and the pid requests of
   a newer `nsfs.h` are `ENOTTY`.
 
@@ -1452,7 +1452,7 @@ each stopping the boot with `smallns self-check failed: <message>`
 | an IPC namespace ends with its last holder | a new one is leaked | an IPC namespace outlived its last holder |
 | `CLONE_NEWIPC` excludes `CLONE_SYSVSEM` | the test off | CLONE_NEWIPC with CLONE_SYSVSEM was not refused EINVAL |
 | no new namespace for a thread | the test off | CLONE_NEWUTS with CLONE_THREAD was not refused EINVAL |
-| pid stays `EINVAL` | `CLONE_NEWPID` allowed in `namespaces_asked` | clone with CLONE_NEWPID was not refused |
+| pid stays `EINVAL` (since: pid namespaces landed, a2af5061a 2026-10-01; no such message remains in the tree) | `CLONE_NEWPID` allowed in `namespaces_asked` | clone with CLONE_NEWPID was not refused |
 | B1 a native child takes its creator's UTS, IPC, cgroup and network namespaces | `load_native` does not copy the proxy | `mount namespace self-check failed: a native child's UTS, IPC, cgroup or network namespace was not its creator's` |
 | C1 a `cgroup.procs` write is judged in the opener's namespace | `write_to` asks the writer's (`acting()`) | a descriptor opened inside a cgroup namespace moved a process out of it after its writer left |
 | C1 `CLONE_INTO_CGROUP` stays inside the creator's root | the namespace test in `clone_target` off | CLONE_INTO_CGROUP started a child outside its creator's cgroup namespace |

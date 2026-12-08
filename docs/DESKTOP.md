@@ -1020,7 +1020,7 @@ built and the size of what is not (points as the backlog counts them).
 | Nocturne tokens, wallpaper gradient | yes (Y1); the theme engine: a named triad or the wallpaper's hues, Auto, dark or light, vibrance, live in the shell and the frames (boot `quick`) | GTK, Chrome and portald following the theme -- 1; a vibrance slider -- 1 |
 | Window frames: radius, ring, glow, shadows, accent top line | yes (Y1) | the two-tone glow (accent up left, accent-2 down right) -- 2; rounded bottom corners under a bar -- 2 |
 | Title bar: icon, tabs of a group, auto-tile mark, buttons with hover | title, buttons (Y1) | tabs in the bar from hyprix's groups, icons, hover states, drag a bar onto another to group, double click to pop out -- 8 |
-| Snapping: halves, quarters, layouts picker on hover, preview | halves and max by drag and keys (1b) | quarters and thirds, the six-layout picker (hover and Super Z), magnetic guides -- 8 |
+| Snapping: halves, quarters, layouts picker on hover, preview | halves and max by drag and keys (1b) | quarters and thirds, the six-layout picker (hover and Super Z; Super Z is now bound to suspend in `yoru-keys.conf`, df789b033, 2026-10-31), magnetic guides -- 8 |
 | Linked edges: neighbours resize together, Shift for one | no | 5 |
 | Auto-tile per workspace (master and stack), swap by drag | no | 3 |
 | Workspaces 1-4 named, slide 40 px and fade | switch (dock, keys) | the slide animation -- 3; names in the dock's tooltip -- 1 |
