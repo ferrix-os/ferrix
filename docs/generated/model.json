@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "05e1fab92a3a077a77c2975b27b3a93d04613f237373fc459e13992f48fb3304",
+  "digest": "ecd7b9682af1445f6ff2076fdd20d86ac760892183d06fd4c0122d910caf57cb",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -113,7 +113,7 @@
   ],
   "summary": {
     "packages": 168,
-    "elements": 10627,
+    "elements": 10632,
     "maturity": {
       "implemented": 296,
       "inProgress": 23,
@@ -96661,10 +96661,10 @@
                   "qualifiedName": "FerrixAarch64Requirements::Speculation::theEntryLoopMatchesTheRecords",
                   "kind": "attribute",
                   "redefines": "criterion",
-                  "value": "\"After every processor has started, the loop's count is non-zero exactly when a processor's record holds the loop; and a vCPU that recorded a Cortex-A55 under a hypervisor is given a count that covers the Cortex-X1 it later reads and a switch barrier firmware asks for, while without a hypervisor the A55 needs neither and the X1 32 branches, and an ECBHB core needs no loop on either.\"",
+                  "value": "\"After every processor has started, the loop's count is non-zero exactly when a processor's record holds the loop; and a vCPU that recorded a Cortex-A55 under a hypervisor is given a count that covers the Cortex-X1 it later reads and a switch barrier firmware asks for, while without a hypervisor the A55 needs neither (outside the max profile: in a max kernel Arm's list excuses it from no barrier, L.aarch64.92) and the X1 32 branches, and an ECBHB core needs no loop on either.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 746
+                    "line": 748
                   }
                 },
                 {
@@ -96675,7 +96675,7 @@
                   "value": "\"H.TRAP.3\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 747
+                    "line": 749
                   }
                 },
                 {
@@ -96686,7 +96686,7 @@
                   "value": "(\"arch::aarch64::speculation::init\", \"arch::aarch64::speculation::apply_this_cpu\", \"arch::aarch64::speculation::decide_and_apply\", \"arch::aarch64::speculation::plan_for\", \"arch::aarch64::speculation::Seen::pack\", \"arch::aarch64::speculation::Seen::unpack\", \"arch::aarch64::speculation::kind_of\", \"arch::aarch64::init_speculation\", \"arch::aarch64::speculation::Core::bhb_loops_needed\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 755
+                    "line": 757
                   }
                 }
               ]
@@ -96699,7 +96699,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 757
+                "line": 759
               },
               "children": [
                 {
@@ -96710,7 +96710,7 @@
                   "value": "\"midr_of shall answer the MIDR_EL1 that processor <logical> recorded while starting, and None for a processor that has not recorded, for one at or beyond MAX_CPUS, and for every processor of a kernel built without its side-channel defences, which records nothing.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 762
+                    "line": 764
                   }
                 },
                 {
@@ -96721,7 +96721,7 @@
                   "value": "\"After every processor has started, midr_of answers each one's record, the entry loop in force is at least what each recorded core needs and what the core the check runs on needs by the MIDR_EL1 it reads now, which under a hypervisor need not be its record, and midr_of answers None for every logical number from the processor count to MAX_CPUS.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 768
+                    "line": 770
                   }
                 },
                 {
@@ -96732,7 +96732,7 @@
                   "value": "\"H.TRAP.3\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 769
+                    "line": 771
                   }
                 },
                 {
@@ -96743,7 +96743,7 @@
                   "value": "(\"arch::aarch64::speculation::midr_of\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 770
+                    "line": 772
                   }
                 }
               ]
@@ -96756,7 +96756,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 772
+                "line": 774
               },
               "children": [
                 {
@@ -96767,7 +96767,7 @@
                   "value": "\"On AArch64 the scrubber shall stand down where DCZID_EL0.DZP is set; its writes shall be DC ZVA per block of DCZID_EL0.BS over the whole range, then DSB, then the pattern's stores; its eviction DC CIVAC per line of CTR_EL0.DminLine, then DSB SY; it shall count itself a guest for the stand-down where PSCI is not reached through smc or the device tree has a /hypervisor node, and see a hypervisor, for the gate's override, only where PSCI is reached through hvc or that node exists.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 780
+                    "line": 782
                   }
                 },
                 {
@@ -96778,7 +96778,7 @@
                   "value": "\"Build evidence: the facade's host test requires one DC ZVA per block and one DC CIVAC per line over the whole range with the sizes read from the processor; the pinned disassembly. test-scrub on AArch64 (TCG) runs a full sweep with the gate's override, PSCI's hvc making it a guest. A hardware row on an AArch64 board (BACKLOG).\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 786
+                    "line": 788
                   }
                 },
                 {
@@ -96789,7 +96789,7 @@
                   "value": "\"H.FAIL.9\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 787
+                    "line": 789
                   }
                 },
                 {
@@ -96800,7 +96800,7 @@
                   "value": "(\"arch::aarch64::scrub::fill_without_reading\", \"arch::aarch64::scrub::evict_to_coherency\", \"arch::aarch64::scrub::scrub_ready\", \"arch::aarch64::scrub::is_guest\", \"arch::aarch64::scrub::hypervisor_seen\", \"arch::aarch64::scrub::dczid\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 788
+                    "line": 790
                   }
                 }
               ]
@@ -96813,7 +96813,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 790
+                "line": 792
               },
               "children": [
                 {
@@ -96824,7 +96824,7 @@
                   "value": "\"apply shall clear SCTLR_EL1.DSSBS and PSTATE.SSBS on a core that needs the store bypass defence and has them, read back what can be read, and say what took; firmware's workaround 1 shall be asked on each switch only by a core whose plan holds it.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 795
+                    "line": 797
                   }
                 },
                 {
@@ -96835,7 +96835,7 @@
                   "value": "\"The speculation report names each kind of core and what was applied; QEMU's max CPU needs none of them, and a check that a cleared DSSBS reads back cleared on a core that has it is not written.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 799
+                    "line": 801
                   }
                 },
                 {
@@ -96846,7 +96846,7 @@
                   "value": "\"H.TRAP.3\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 800
+                    "line": 802
                   }
                 },
                 {
@@ -96857,7 +96857,7 @@
                   "value": "(\"arch::aarch64::speculation::apply\", \"arch::aarch64::speculation::write_sctlr\", \"arch::aarch64::speculation::clear_ssbs\", \"arch::aarch64::speculation::switch_barrier\", \"arch::aarch64::speculation::answers_arch_features\", \"arch::aarch64::speculation::ask_about_this_core\", \"arch::aarch64::speculation::firmware_call\", \"arch::aarch64::speculation::report_once_started\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 808
+                    "line": 810
                   }
                 }
               ]
@@ -96870,7 +96870,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 810
+                "line": 812
               },
               "children": [
                 {
@@ -96881,7 +96881,7 @@
                   "value": "\"switch_barrier_in_domain shall issue nothing: this architecture's switch barrier is ARCH_WORKAROUND_1, the predictor invalidation a speculation domain leaves out, and the Spectre-BHB loop on entry from EL0 is not on the switch path.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 814
+                    "line": 816
                   }
                 },
                 {
@@ -96892,7 +96892,7 @@
                   "value": "\"Switches between two members of one marked job decide no barrier and switches out of the domain decide one each way (the `domain` line on an AArch64 boot).\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 817
+                    "line": 819
                   }
                 },
                 {
@@ -96903,7 +96903,7 @@
                   "value": "\"H.TRAP.17\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 818
+                    "line": 820
                   }
                 },
                 {
@@ -96914,7 +96914,7 @@
                   "value": "\"arch::aarch64::speculation::switch_barrier_in_domain\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 819
+                    "line": 821
                   }
                 }
               ]
@@ -96927,7 +96927,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 821
+                "line": 823
               },
               "children": [
                 {
@@ -96938,7 +96938,7 @@
                   "value": "\"clamp_index and clamp_below shall answer an index below its bound unchanged and any other as zero, with a csel and a csdb so that no later instruction uses a predicted result.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 825
+                    "line": 827
                   }
                 },
                 {
@@ -96949,7 +96949,7 @@
                   "value": "\"The generic speculation check requires the clamp on every architecture (arch/speculation_check.rs), whose criterion is the clamp's result, not this instruction sequence.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 828
+                    "line": 830
                   }
                 },
                 {
@@ -96960,7 +96960,7 @@
                   "value": "\"H.TRAP.3\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 829
+                    "line": 831
                   }
                 },
                 {
@@ -96971,7 +96971,7 @@
                   "value": "(\"arch::aarch64::speculation::clamp_index\", \"arch::aarch64::speculation::clamp_below\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 831
+                    "line": 833
                   }
                 }
               ]
@@ -96985,7 +96985,7 @@
           "doc": "What firmware is asked for: power off and reset through PSCI, the Pixel 7's watchdogs fed, and entropy from its TRNG through SMCCC (trng.rs) or the core's RNDR.",
           "source": {
             "file": "docs/sysml/19-aarch64-requirements.sysml",
-            "line": 835
+            "line": 837
           },
           "children": [
             {
@@ -96996,7 +96996,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 840
+                "line": 842
               },
               "children": [
                 {
@@ -97007,7 +97007,7 @@
                   "value": "\"fill_from shall fill its buffer from TRNG_RND64 192 bits at a time, each call's x3 then x2 then x1 as little-endian bytes, asking again at most ATTEMPTS times while firmware reports none ready, and shall stop at the bytes already taken when a call fails.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 845
+                    "line": 847
                   }
                 },
                 {
@@ -97018,7 +97018,7 @@
                   "value": "\"Against scripted firmware: 40 bytes are taken over three calls, the first finding nothing ready, in that order; a failure on the second call leaves 24 bytes taken and the rest untouched; a firmware never ready is asked 8 times and gives 0 bytes.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 850
+                    "line": 852
                   }
                 },
                 {
@@ -97029,7 +97029,7 @@
                   "value": "\"H.BOOT.3\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 851
+                    "line": 853
                   }
                 },
                 {
@@ -97040,7 +97040,7 @@
                   "value": "(\"arch::aarch64::trng::fill_from\", \"arch::aarch64::trng::rnd64\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 852
+                    "line": 854
                   }
                 }
               ]
@@ -97053,7 +97053,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 854
+                "line": 856
               },
               "children": [
                 {
@@ -97064,7 +97064,7 @@
                   "value": "\"offers_rnd64 shall ask TRNG_RND64 only of firmware that reports PSCI 1.0 or later, answers SMCCC_VERSION through PSCI_FEATURES, reports SMCCC 1.1 or later and TRNG 1.0 or later, and offers TRNG_RND64 through TRNG_FEATURES.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 858
+                    "line": 860
                   }
                 },
                 {
@@ -97075,7 +97075,7 @@
                   "value": "\"Five scripted firmwares -- PSCI 0.2, no SMCCC, SMCCC 1.0, no TRNG, no TRNG_RND64 -- each give 0 bytes and are asked no TRNG_RND64.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 861
+                    "line": 863
                   }
                 },
                 {
@@ -97086,7 +97086,7 @@
                   "value": "\"H.BOOT.3\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 862
+                    "line": 864
                   }
                 },
                 {
@@ -97097,7 +97097,7 @@
                   "value": "\"arch::aarch64::trng::offers_rnd64\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 863
+                    "line": 865
                   }
                 }
               ]
@@ -97110,7 +97110,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 865
+                "line": 867
               },
               "children": [
                 {
@@ -97121,7 +97121,7 @@
                   "value": "\"firmware_entropy shall ask the TRNG through the conduit the machine describes PSCI on, and give 0 bytes where it describes none; hardware_random shall give a word only from a core ID_AA64ISAR0_EL1 says has RNDR, and only one RNDR reports valid within ten tries.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 870
+                    "line": 872
                   }
                 },
                 {
@@ -97132,7 +97132,7 @@
                   "value": "\"The crosvm guest's boot seeds 48 bytes from its TRNG (~/.local/share/ferrix/pixel7/vm-20260926-140648) and QEMU's 0; neither is a check, and RNDR is not asserted.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 873
+                    "line": 875
                   }
                 },
                 {
@@ -97143,7 +97143,7 @@
                   "value": "\"H.BOOT.3\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 874
+                    "line": 876
                   }
                 },
                 {
@@ -97154,7 +97154,7 @@
                   "value": "(\"arch::aarch64::firmware_entropy\", \"arch::aarch64::trng::fill\", \"arch::aarch64::trng::call\", \"arch::aarch64::cpu::hvc_call_x0_x3\", \"arch::aarch64::cpu::smc_call_x0_x3\", \"arch::aarch64::cpu::hardware_random\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 877
+                    "line": 879
                   }
                 }
               ]
@@ -97167,7 +97167,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 879
+                "line": 881
               },
               "children": [
                 {
@@ -97178,7 +97178,7 @@
                   "value": "\"shutdown and reset shall drain the console and then ask PSCI for SYSTEM_OFF or SYSTEM_RESET, shutdown announcing the power-off first, powering off where reset returns, and saying so and halting where power-off returns.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 883
+                    "line": 885
                   }
                 },
                 {
@@ -97189,7 +97189,7 @@
                   "value": "\"Every gate's QEMU exits when the boot powers off, and boot-reset's ferrix.onexit=reset is x86-64's; a reset on this architecture is not asserted.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 886
+                    "line": 888
                   }
                 },
                 {
@@ -97200,7 +97200,7 @@
                   "value": "(\"H.BOOT.6\", \"H.BOOT.7\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 887
+                    "line": 889
                   }
                 },
                 {
@@ -97211,7 +97211,7 @@
                   "value": "(\"arch::aarch64::shutdown\", \"arch::aarch64::reset\", \"arch::aarch64::cpu::psci_system_off\", \"arch::aarch64::cpu::psci_system_reset\", \"arch::aarch64::cpu::psci_system\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 890
+                    "line": 892
                   }
                 }
               ]
@@ -97224,7 +97224,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 892
+                "line": 894
               },
               "children": [
                 {
@@ -97235,7 +97235,7 @@
                   "value": "\"init_watchdogs shall feed once every watchdog the device tree lists that firmware left running, and start_watchdogs shall start the task that keeps feeding them, and nothing where the tree lists none.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 896
+                    "line": 898
                   }
                 },
                 {
@@ -97246,7 +97246,7 @@
                   "value": "\"The Pixel 7 runs past its watchdogs' timeout; QEMU's tree lists none. Not a check.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 898
+                    "line": 900
                   }
                 },
                 {
@@ -97257,7 +97257,7 @@
                   "value": "\"H.FAIL.1\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 899
+                    "line": 901
                   }
                 },
                 {
@@ -97268,7 +97268,7 @@
                   "value": "(\"arch::aarch64::init_watchdogs\", \"arch::aarch64::start_watchdogs\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 900
+                    "line": 902
                   }
                 }
               ]
@@ -97281,7 +97281,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 902
+                "line": 904
               },
               "children": [
                 {
@@ -97292,7 +97292,7 @@
                   "value": "\"mmio's read8, read16 and read32 shall each be one ldrb, ldrh or ldr, and write8, write16 and write32 one strb, strh or str, with a bare base register and no writeback, so that a hypervisor can emulate the access from its fault's syndrome.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 906
+                    "line": 908
                   }
                 },
                 {
@@ -97303,7 +97303,7 @@
                   "value": "\"No check can fail without it on the machines the suite boots: QEMU's TCG emulates any load or store. The Pixel 7's crosvm guest is the evidence: with read_volatile, LLVM made stage 10's DMA switch check a pre-indexed ldrh, KVM_RUN failed with ENOSYS and the guest stopped with neither boot marker; with these, it boots to init.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 912
+                    "line": 914
                   }
                 },
                 {
@@ -97314,7 +97314,7 @@
                   "value": "\"H.BOOT.2\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 913
+                    "line": 915
                   }
                 },
                 {
@@ -97325,7 +97325,7 @@
                   "value": "(\"arch::aarch64::mmio::read8\", \"arch::aarch64::mmio::write8\", \"arch::aarch64::mmio::read16\", \"arch::aarch64::mmio::write16\", \"arch::aarch64::mmio::read32\", \"arch::aarch64::mmio::write32\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 916
+                    "line": 918
                   }
                 }
               ]
@@ -97338,7 +97338,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 918
+                "line": 920
               },
               "children": [
                 {
@@ -97349,7 +97349,7 @@
                   "value": "\"system_call shall ask the registered filter about a call before rt_sigreturn is answered and before the dispatcher is, with x8's low 32 bits, ELR as the instruction after the svc and AArch64's token, apply the filter's errno as the dispatcher's answer, and syscall_rollback_value shall give x0 the call's first argument so that a call that did not run reads as it did at the call.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 924
+                    "line": 926
                   }
                 },
                 {
@@ -97360,7 +97360,7 @@
                   "value": "\"A test-only filter is shown rt_sigreturn once, before its answer, and its value comes back in x0 (the `seccomp` line).\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 927
+                    "line": 929
                   }
                 },
                 {
@@ -97371,7 +97371,7 @@
                   "value": "\"H.TRAP.16\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 928
+                    "line": 930
                   }
                 },
                 {
@@ -97382,7 +97382,7 @@
                   "value": "(\"arch::aarch64::audit_arch\", \"arch::aarch64::syscall_rollback_value\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 930
+                    "line": 932
                   }
                 }
               ]
@@ -97395,7 +97395,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 932
+                "line": 934
               },
               "children": [
                 {
@@ -97406,7 +97406,7 @@
                   "value": "\"Under smt=off, describe_cpus shall read the PPTT on an ACPI boot, or the device tree's /cpus/cpu-map otherwise, counting only the threads of processors the MADT enables, stop the boot on a malformed table (a node out of the table, a parent that is no processor node, a loop, a thread of no core), and stage 4 shall require that no core lists two threads; with neither table, that MPIDR_EL1.MT reads clear on every online processor.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 939
+                    "line": 941
                   }
                 },
                 {
@@ -97417,7 +97417,7 @@
                   "value": "\"Stage 4's `smt` line on every AArch64 boot; under smt=off with -smp 4,cores=2,threads=2 it fails with a core lists two threads; with the table withheld and MT read as set, with no topology table, and a processor's MPIDR.MT is set.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 943
+                    "line": 945
                   }
                 },
                 {
@@ -97428,7 +97428,7 @@
                   "value": "\"H.TRAP.19\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 944
+                    "line": 946
                   }
                 },
                 {
@@ -97439,7 +97439,7 @@
                   "value": "(\"arch::aarch64::smp::cpus_from_madt\", \"arch::aarch64::smp::threads_in_tree\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 946
+                    "line": 948
                   }
                 }
               ]
@@ -97453,7 +97453,7 @@
           "doc": "A supervisor's registers checked as sigreturn's are (docs/microkernel/K4.md section 3.2).",
           "source": {
             "file": "docs/sysml/19-aarch64-requirements.sysml",
-            "line": 950
+            "line": 952
           },
           "children": [
             {
@@ -97464,7 +97464,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 954
+                "line": 956
               },
               "children": [
                 {
@@ -97475,7 +97475,7 @@
                   "value": "\"UserContext::with_supervisors shall refuse, changing nothing, registers whose PSTATE is not the condition flags over USER_SPSR exactly, or whose pc or sp is not a user address, or whose pc is not aligned; the read it pairs with shall show PSTATE only so.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 959
+                    "line": 961
                   }
                 },
                 {
@@ -97486,7 +97486,7 @@
                   "value": "\"Case b: EL1h, EL1t, IRQs masked, D unmasked, SS, IL, AArch32 state, a kernel pc, a misaligned pc and a kernel sp are refused; the N flag and a general register are taken.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 962
+                    "line": 964
                   }
                 },
                 {
@@ -97497,7 +97497,7 @@
                   "value": "(\"H.TRAP.20\", \"H.TRAP.9\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 963
+                    "line": 965
                   }
                 },
                 {
@@ -97508,7 +97508,7 @@
                   "value": "(\"arch::aarch64::signal::UserContext::with_supervisors\", \"arch::aarch64::signal::UserContext::supervised\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 965
+                    "line": 967
                   }
                 }
               ]
@@ -97521,7 +97521,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 967
+                "line": 969
               },
               "children": [
                 {
@@ -97532,7 +97532,7 @@
                   "value": "\"pc and sp in a context handed in shall be in the restricted window.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 969
+                    "line": 971
                   }
                 },
                 {
@@ -97543,7 +97543,7 @@
                   "value": "\"Forged cases 0 to 2.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 970
+                    "line": 972
                   }
                 },
                 {
@@ -97554,7 +97554,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 971
+                    "line": 973
                   }
                 },
                 {
@@ -97565,7 +97565,7 @@
                   "value": "\"arch::aarch64::restricted::check_context\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 972
+                    "line": 974
                   }
                 }
               ]
@@ -97578,7 +97578,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 974
+                "line": 976
               },
               "children": [
                 {
@@ -97589,7 +97589,7 @@
                   "value": "\"pstate in a context handed in shall be the condition flags alone: no EL, mask, single-step, illegal-state, DIT, PAN, SSBS or branch- type bit.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 977
+                    "line": 979
                   }
                 },
                 {
@@ -97600,7 +97600,7 @@
                   "value": "\"Forged cases 3 to 12.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 978
+                    "line": 980
                   }
                 },
                 {
@@ -97611,7 +97611,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 979
+                    "line": 981
                   }
                 },
                 {
@@ -97622,7 +97622,7 @@
                   "value": "\"arch::aarch64::restricted::check_context\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 980
+                    "line": 982
                   }
                 }
               ]
@@ -97635,7 +97635,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 982
+                "line": 984
               },
               "children": [
                 {
@@ -97646,7 +97646,7 @@
                   "value": "\"TPIDRRO_EL0 shall be zero whenever a lower exception level runs and in every context handed in: no A32 code runs here, so that no value crosses a switch. The kernel fault entry holds x0 there and zeroes it before leaving.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 985
+                    "line": 987
                   }
                 },
                 {
@@ -97657,7 +97657,7 @@
                   "value": "\"Forged case 13; a kernel breakpoint with x0 non-zero leaves it zero and gives x0 back.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 987
+                    "line": 989
                   }
                 },
                 {
@@ -97668,7 +97668,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 988
+                    "line": 990
                   }
                 },
                 {
@@ -97679,7 +97679,7 @@
                   "value": "(\"arch::aarch64::restricted::check_context\", \"arch::aarch64::cpu::zero_tpidrro\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 990
+                    "line": 992
                   }
                 }
               ]
@@ -97692,7 +97692,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 992
+                "line": 994
               },
               "children": [
                 {
@@ -97703,7 +97703,7 @@
                   "value": "\"Every exit shall save the program registers in the held context and replace the frame with the normal mode, the reason in x9, the number in x8, the words in x0 to x5; a refused call shall leave x9 as it was and the status in x0.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 996
+                    "line": 998
                   }
                 },
                 {
@@ -97714,7 +97714,7 @@
                   "value": "\"Cases 20 to 27 under TCG.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 997
+                    "line": 999
                   }
                 },
                 {
@@ -97725,7 +97725,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 998
+                    "line": 1000
                   }
                 },
                 {
@@ -97736,7 +97736,7 @@
                   "value": "(\"arch::aarch64::restricted::exit\", \"arch::aarch64::restricted::write_exit\", \"arch::aarch64::restricted::from_restricted\", \"arch::aarch64::restricted::on_system_call\", \"arch::aarch64::restricted::decoded_unless_bare\", \"arch::aarch64::restricted::take_context\", \"arch::aarch64::restricted::fault_exit\", \"arch::aarch64::restricted::kick_on_trap_frame\", \"arch::aarch64::restricted::answer_going_in\", \"arch::aarch64::restricted::prepare\", \"arch::aarch64::restricted::flip\", \"arch::aarch64::restricted::swap_user_state\", \"arch::aarch64::restricted::own_state\", \"arch::aarch64::restricted::refuse\", \"arch::aarch64::restricted::land_copy\", \"arch::aarch64::restricted::context_bytes\", \"arch::aarch64::restricted::read_context\", \"arch::aarch64::restricted::frame_of\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1016
+                    "line": 1018
                   }
                 }
               ]
@@ -97749,7 +97749,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 1018
+                "line": 1020
               },
               "children": [
                 {
@@ -97760,7 +97760,7 @@
                   "value": "\"RESTRICTED_VECTORS_WRITE shall refuse an image with reserved bits in FPCR or FPSR.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1020
+                    "line": 1022
                   }
                 },
                 {
@@ -97771,7 +97771,7 @@
                   "value": "\"Cases 77, 78.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1021
+                    "line": 1023
                   }
                 },
                 {
@@ -97782,7 +97782,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1022
+                    "line": 1024
                   }
                 },
                 {
@@ -97793,7 +97793,7 @@
                   "value": "(\"arch::aarch64::restricted::vector_bytes\", \"arch::aarch64::restricted::set_vector_bytes\", \"arch::aarch64::switch::UserState::vector_image\", \"arch::aarch64::switch::UserState::set_vector_image\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1026
+                    "line": 1028
                   }
                 }
               ]
@@ -97806,7 +97806,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 1028
+                "line": 1030
               },
               "children": [
                 {
@@ -97817,7 +97817,7 @@
                   "value": "\"Each root written to TTBR0_EL1 shall carry an ASID of 1 to 16 in bits 63:48, one slot of the processor's table per root id, so a shared process's two roots have two ASIDs.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1031
+                    "line": 1033
                   }
                 },
                 {
@@ -97828,7 +97828,7 @@
                   "value": "\"check_root_tags on every boot; user::check's tag cases on the register.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1033
+                    "line": 1035
                   }
                 },
                 {
@@ -97839,7 +97839,7 @@
                   "value": "\"H.TRAP.21\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1034
+                    "line": 1036
                   }
                 },
                 {
@@ -97850,7 +97850,7 @@
                   "value": "(\"arch::aarch64::asid::install\", \"arch::aarch64::asid::tagged_root\", \"arch::aarch64::asid::asid_of\", \"arch::aarch64::asid::tag_now\", \"arch::aarch64::root_tag_now\", \"arch::aarch64::flip_user_root\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1037
+                    "line": 1039
                   }
                 }
               ]
@@ -97863,7 +97863,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 1039
+                "line": 1041
               },
               "children": [
                 {
@@ -97874,7 +97874,7 @@
                   "value": "\"A root found in a slot shall keep that ASID's translations.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1040
+                    "line": 1042
                   }
                 },
                 {
@@ -97885,7 +97885,7 @@
                   "value": "\"check_root_tags; the tag case after a second install.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1041
+                    "line": 1043
                   }
                 },
                 {
@@ -97896,7 +97896,7 @@
                   "value": "\"H.TRAP.21\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1042
+                    "line": 1044
                   }
                 },
                 {
@@ -97907,7 +97907,7 @@
                   "value": "(\"arch::aarch64::asid::Slots::choose\", \"arch::aarch64::cpu::write_ttbr0\", \"arch::aarch64::asid::last_write\", \"arch::aarch64::last_root_write\", \"arch::aarch64::asid::record\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1045
+                    "line": 1047
                   }
                 }
               ]
@@ -97920,7 +97920,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 1047
+                "line": 1049
               },
               "children": [
                 {
@@ -97931,7 +97931,7 @@
                   "value": "\"A root not in a slot shall take one, the regime off and the ASID invalidated on this processor before the root is written.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1049
+                    "line": 1051
                   }
                 },
                 {
@@ -97942,7 +97942,7 @@
                   "value": "\"check_root_tags decides the path; the sequence is by review, as TCG cannot show a stale entry, and the board row's.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1051
+                    "line": 1053
                   }
                 },
                 {
@@ -97953,7 +97953,7 @@
                   "value": "\"H.TRAP.21\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1052
+                    "line": 1054
                   }
                 },
                 {
@@ -97964,7 +97964,7 @@
                   "value": "\"arch::aarch64::cpu::write_ttbr0_invalidating\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1053
+                    "line": 1055
                   }
                 }
               ]
@@ -97977,7 +97977,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 1055
+                "line": 1057
               },
               "children": [
                 {
@@ -97988,7 +97988,7 @@
                   "value": "\"Uninstalling shall set EPD0 and write TTBR0_EL1 zero, so ASID 0 is in force, and no user translation shall be tagged 0.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1057
+                    "line": 1059
                   }
                 },
                 {
@@ -97999,7 +97999,7 @@
                   "value": "\"user::check asks AT S1E1R after each uninstall.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1058
+                    "line": 1060
                   }
                 },
                 {
@@ -98010,7 +98010,7 @@
                   "value": "\"H.TRAP.21\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1059
+                    "line": 1061
                   }
                 },
                 {
@@ -98021,7 +98021,7 @@
                   "value": "(\"arch::aarch64::uninstall_user_root\", \"arch::aarch64::cpu::disable_ttbr0\", \"arch::aarch64::cpu::translates\", \"arch::aarch64::user_address_translates\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1061
+                    "line": 1063
                   }
                 }
               ]
@@ -98034,7 +98034,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 1063
+                "line": 1065
               },
               "children": [
                 {
@@ -98045,7 +98045,7 @@
                   "value": "\"A root's id shall never be reused, so a space gone is never hit, and its entries go with the miss that takes its slot.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1065
+                    "line": 1067
                   }
                 },
                 {
@@ -98056,7 +98056,7 @@
                   "value": "\"check_root_tags; user::check's space made after one dropped.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1066
+                    "line": 1068
                   }
                 },
                 {
@@ -98067,7 +98067,7 @@
                   "value": "\"H.TRAP.21\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1067
+                    "line": 1069
                   }
                 },
                 {
@@ -98078,7 +98078,7 @@
                   "value": "\"arch::aarch64::asid::install\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1068
+                    "line": 1070
                   }
                 }
               ]
@@ -98091,7 +98091,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 1070
+                "line": 1072
               },
               "children": [
                 {
@@ -98102,7 +98102,7 @@
                   "value": "\"Every TLB shootdown on AArch64 shall be broadcast and name no ASID.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1071
+                    "line": 1073
                   }
                 },
                 {
@@ -98113,7 +98113,7 @@
                   "value": "\"check-asid-tlbi.py, since QEMU invalidates under every ASID whichever it is told; restricted-check cases 89, 138 with --smp 2.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1073
+                    "line": 1075
                   }
                 },
                 {
@@ -98124,7 +98124,7 @@
                   "value": "\"H.TRAP.21\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1074
+                    "line": 1076
                   }
                 },
                 {
@@ -98135,7 +98135,7 @@
                   "value": "(\"arch::aarch64::cpu::flush_tlb\", \"arch::aarch64::cpu::flush_tlb_page\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1075
+                    "line": 1077
                   }
                 }
               ]
@@ -98148,7 +98148,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 1077
+                "line": 1079
               },
               "children": [
                 {
@@ -98159,7 +98159,7 @@
                   "value": "\"The slot rule shall be held on every boot, on a table of its own.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1078
+                    "line": 1080
                   }
                 },
                 {
@@ -98170,7 +98170,7 @@
                   "value": "\"check_root_tags, which fails with the hit or the miss's path changed.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1079
+                    "line": 1081
                   }
                 },
                 {
@@ -98181,7 +98181,7 @@
                   "value": "\"H.TRAP.21\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1080
+                    "line": 1082
                   }
                 },
                 {
@@ -98192,7 +98192,7 @@
                   "value": "\"arch::aarch64::check_root_tags\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1081
+                    "line": 1083
                   }
                 }
               ]
@@ -98205,7 +98205,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/19-aarch64-requirements.sysml",
-                "line": 1083
+                "line": 1085
               },
               "children": [
                 {
@@ -98216,7 +98216,7 @@
                   "value": "\"The entry for a synchronous exception from the current level shall ask the MMU whether the stack pointer translates before anything touches it, and if not move to the processor's emergency stack, once, and stop with FX-9007; with no emergency stack it shall say so in one line and stop. Every processor shall hold an emergency stack before any secondary starts.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1088
+                    "line": 1090
                   }
                 },
                 {
@@ -98227,7 +98227,7 @@
                   "value": "\"The entry's first words are the question and the branch; every processor's emergency stack is mapped under a guard. Controls by gate.sh, ledger 7033 A6.\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1090
+                    "line": 1092
                   }
                 },
                 {
@@ -98238,7 +98238,7 @@
                   "value": "\"H.FAIL.15\"",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1091
+                    "line": 1093
                   }
                 },
                 {
@@ -98249,7 +98249,64 @@
                   "value": "(\"arch::aarch64::trap::init\", \"smp::start_secondaries\", \"trap::stack_overflow\", \"trap::stack_stop_report\", \"smp::give_emergency_stack\", \"arch::aarch64::trap::stack_checked_entry\", \"arch::aarch64::trap::breakpoint_with\")",
                   "source": {
                     "file": "docs/sysml/19-aarch64-requirements.sysml",
-                    "line": 1094
+                    "line": 1096
+                  }
+                }
+              ]
+            },
+            {
+              "name": "maxStopsOnACoreItsExitBarrierDoesNotCover",
+              "qualifiedName": "FerrixAarch64Requirements::ExceptionContexts::maxStopsOnACoreItsExitBarrierDoesNotCover",
+              "kind": "requirement",
+              "shortName": "L.aarch64.92",
+              "type": "ItemLowLevel",
+              "source": {
+                "file": "docs/sysml/19-aarch64-requirements.sysml",
+                "line": 1098
+              },
+              "children": [
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixAarch64Requirements::ExceptionContexts::maxStopsOnACoreItsExitBarrierDoesNotCover",
+                  "kind": "attribute",
+                  "redefines": "statement",
+                  "value": "\"In a kernel of the max profile, at every level, each processor that comes up shall be in exactly one of three states, decided by one function from that core's own CSV2 and firmware's answer about ARCH_WORKAROUND_1 on that core: it issues the exit barrier; it is unaffected, by its own CSV2 or by firmware saying the core needs no workaround; or neither. A core in the third state, firmware's silence and an answer with no meaning for the workaround included, shall stop the boot by name before it runs a program, and Arm's list of unaffected parts shall excuse no core.\"",
+                  "source": {
+                    "file": "docs/sysml/19-aarch64-requirements.sysml",
+                    "line": 1106
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixAarch64Requirements::ExceptionContexts::maxStopsOnACoreItsExitBarrierDoesNotCover",
+                  "kind": "attribute",
+                  "redefines": "criterion",
+                  "value": "\"The check's eight made-up cores are each in the state their words give them, a listed Cortex-A55 with silent firmware in the third. In a max kernel every processor's record is in a state that starts and offers the barrier exactly when its state is that it issues it, an A55 without a hypervisor is planned the barrier firmware says it needs, and the boot names each kind of core's state. Every input of the decision by host test (ferrix-speculation). Control by gate.sh: with the profile's processor model made QEMU's default Cortex-A72 the boot stops, FX-0015; and with the stop taken out, the check, which a max kernel runs once every processor has started, stops that boot.\"",
+                  "source": {
+                    "file": "docs/sysml/19-aarch64-requirements.sysml",
+                    "line": 1115
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixAarch64Requirements::ExceptionContexts::maxStopsOnACoreItsExitBarrierDoesNotCover",
+                  "kind": "attribute",
+                  "redefines": "parent",
+                  "value": "\"H.TRAP.24\"",
+                  "source": {
+                    "file": "docs/sysml/19-aarch64-requirements.sysml",
+                    "line": 1116
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixAarch64Requirements::ExceptionContexts::maxStopsOnACoreItsExitBarrierDoesNotCover",
+                  "kind": "attribute",
+                  "redefines": "unit",
+                  "value": "(\"ferrix_speculation::cover\", \"ferrix_speculation::Cover::starts\", \"arch::aarch64::speculation::said\", \"arch::aarch64::speculation::stop_if_uncovered\", \"arch::aarch64::speculation::cover_says\")",
+                  "source": {
+                    "file": "docs/sysml/19-aarch64-requirements.sysml",
+                    "line": 1120
                   }
                 }
               ]

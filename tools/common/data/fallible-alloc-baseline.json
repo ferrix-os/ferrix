@@ -81,6 +81,11 @@
       "count": 0,
       "by_file": {}
     },
+    "ferrix-speculation": {
+      "//": "Held at 0 from the start: no_std without alloc, a function of the words it is handed.",
+      "count": 0,
+      "by_file": {}
+    },
     "ferrix-sigverify": {
       "//": "Target zero. Nobody is named as converting it yet.",
       "count": 0,

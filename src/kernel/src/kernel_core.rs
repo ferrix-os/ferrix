@@ -122,6 +122,10 @@ use ferrix_sched_edf as _;
 // Only `schedule=windows` names it (sched/queue.rs).
 #[cfg(not(ferrix_schedule = "windows"))]
 use ferrix_sched_windows as _;
+// Only arch/aarch64 asks it today (speculation.rs, max's stop): x86-64's half is the
+// crate's host test, no kernel's call (SPECULATION.md). Named here for the builds that
+// do not ask it; the condition is the architecture's, which this file may not write.
+use ferrix_speculation as _;
 pub mod arch;
 pub mod audit;
 pub mod backtrace;
