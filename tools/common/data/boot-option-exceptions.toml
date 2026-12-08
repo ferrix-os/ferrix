@@ -1,0 +1,88 @@
+# Boot options a row may carry outside its profile's permitted set (ledger 7013
+# LV.5, 10312 M1-M6, 10522 (C)).
+#
+# A command run under a profile writes an image whose command line the kernel
+# reads (FERRIX/CMDLINE.TXT, then FERRIX/DEFAULTS.TXT). xtask judges every word of
+# it against the profile's [boot_options] as the image is written
+# (tools/common/xtask/src/boot_options.rs), by one rule for every profile:
+#
+#   * a word outside the set that a line of `exceptions` names for this test,
+#     this profile and this architecture is printed with the line's reason and
+#     what the row then does not show;
+#   * any other word outside the set refuses the image where the profile's level
+#     is above `none`, and at level `none` is printed with "this row is not
+#     <profile>'s row": it counts toward no `built`, no sweep and no flip;
+#   * a word `never` names for the profile is excused by no line.
+#
+# Every line here is a reviewed line (the certification consultant, as for all of
+# tools/common/data): a new one comes with its reason and with what the row then
+# does not show, and none turns a protection its profile claims into something a
+# row may switch off unseen.
+#
+# `tests`: xtask's command names; `name*` is every command starting with `name`,
+# and `*` alone every command, which a profile held to a certified level it has
+# not reached (`target_level`) never takes. `arch`: x86_64, aarch64, armv7a, or
+# `*`. `option`: a bare word, `name=value`, or `name=*` for any value.
+# check-build-flags.py holds the same rules as xtask's host tests do, and that
+# every `claimless` option of build-flags.toml is on `never` for the profiles
+# that claim.
+
+# Options that turn off a protection the named profiles claim: no line below may
+# except one for them (ledger 10312 M2).
+never = [
+    { profiles = ["fast", "max"], option = "ferrix.unisolated", why = "devmgr then starts drivers of devices whose DMA is not translated or whose interrupts are not isolated (L.device.58); the registry marks the word claimless" },
+    { profiles = ["fast", "max"], option = "ferrix.vtd", why = "off leaves every VT-d unit alone, no DMA translated and no interrupt remapped (SAFETY-MANUAL AoU-8)" },
+    { profiles = ["fast", "max"], option = "ferrix.amdvi", why = "off leaves every AMD-Vi unit alone, no DMA translated and no interrupt remapped (SAFETY-MANUAL AoU-8)" },
+]
+
+# A test-only option a profile's own [boot_options] permits (ledger 10906):
+# `fast` and `max` permit none at all, and any other profile's are named here.
+test_only_permitted = [
+    { profile = "desktop", option = "ferrix.btrfs", why = "the btrfs power-fail check's mode: test-powerfail and test-msync on a desktop image" },
+    { profile = "desktop", option = "ferrix.btrfs.seed", why = "the btrfs power-fail check's seed: test-powerfail on a desktop image" },
+]
+
+exceptions = [
+    { tests = ["*"], profile = "present", arch = "armv7a", option = "ferrix.unisolated", why = "ARMv7-A drives no IOMMU, so devmgr would start none of its drivers without the word; ARMv7-A left the claim on 2026-10-24 (the customer's G4, ledger 3906; present.toml's claim_architectures), and its rows are development rows", not_shown = "DMA isolation, which present does not claim on ARMv7-A; nothing an ARMv7-A row shows is evidence for present's claim" },
+    { tests = ["*"], profile = "present", arch = "*", option = "ferrix.devmgr=init", why = "an image whose pid 1 is init has init start devmgr (docs/INIT.md 7.3, L12); every command that boots init writes init's command line (xtask's init::command_line); the word retires with DEVMGR_START at M5", not_shown = "devmgr started by the kernel, as present's own boot starts it, and the kernel's disk checks, which such an image skips" },
+    { tests = ["test-init"], profile = "present", arch = "*", option = "ferrix.checks=skip", why = "test-init's second boot reads that a boot with the checks skipped records it (H.AUD.12, L.iommu.72)", not_shown = "the boot checks: that boot runs none of them, and is evidence only of the record" },
+    { tests = ["test-refused-fork"], profile = "present", arch = "*", option = "ferrix.check_refuse_process=*", why = "check-only, on this one row's image (ledger 10775 X1): ring 0 refuses one process_create_shared so that the forking program is shown reading EAGAIN (F-129)", not_shown = "an unplanted boot: one refusal on that image is the plant's, not the kernel's" },
+    { tests = ["test-msync"], profile = "present", arch = "*", option = "ferrix.btrfs=keep", why = "test-only: the second boot keeps the volume the first wrote, where stage 12's own check would write over it", not_shown = "stage 12's btrfs check on that boot" },
+    { tests = ["test-powerfail"], profile = "present", arch = "*", option = "ferrix.btrfs=*", why = "test-only: the power-fail check's mode, churn on the boot that is cut and replay on the one after", not_shown = "a boot whose stage 12 runs its ordinary check" },
+    { tests = ["test-powerfail"], profile = "present", arch = "*", option = "ferrix.btrfs.seed=*", why = "test-only: the power-fail check's seed, so a failing run can be run again", not_shown = "nothing more than ferrix.btrfs's line says" },
+    { tests = ["test-log", "test-log-budget"], profile = "present", arch = "*", option = "log_buf_len=*", why = "a kernel log of 1 MiB, so the load's bursts wait in it for lode rather than overwrite one another", not_shown = "the default 128 KiB log under that load" },
+    { tests = ["test-mce*", "test-quarantine*"], profile = "present", arch = "x86_64", option = "ferrix.mce.poll=*", why = "the machine-check rows inject a fault into a QEMU guest and read what the kernel makes of it; the poll's period is set so the row meets its record in seconds, or never by the poll where the row is CMCI's", not_shown = "the poll at its default period" },
+    { tests = ["test-mce*"], profile = "present", arch = "x86_64", option = "nokaslr", why = "the machine-check rows inject a fault into a QEMU guest and read what the kernel makes of it at an address taken from the kernel's ELF, which a moved kernel would not be at", not_shown = "KASLR: the kernel stays where it was linked" },
+    { tests = ["test-mce*"], profile = "present", arch = "x86_64", option = "ferrix.mce.recover=off", why = "the recover-off rows show the kernel stopping as FX-9005 where recovery is turned off", not_shown = "machine-check recovery, which the row turns off to show the stop" },
+    { tests = ["test-mce-cmci*"], profile = "present", arch = "x86_64", option = "ferrix.mce.cmci=off", why = "test-mce-cmci-off shows nothing claimed for CMCI and no line before the poll's hour", not_shown = "CMCI, which the row turns off" },
+    { tests = ["test-mce-cmci*"], profile = "present", arch = "x86_64", option = "ferrix.mce.cmci-window=*", why = "test-only: test-mce-cmci-window holds the first round's masked window open so a record lands in it (L.x86_64.253)", not_shown = "the window at its product length" },
+    { tests = ["test-mce-restart*", "test-watchdog", "test-postmortem"], profile = "present", arch = "*", option = "ferrix.panic=reset", why = "the row shows the reset a panic ends in under the word, and what the next boot keeps of it", not_shown = "the reference's halt after a panic (SAFETY-MANUAL AoU-32)" },
+    { tests = ["test-mce-driver*", "test-intel-uapi", "test-restart"], profile = "present", arch = "x86_64", option = "ferrix.intelgpu", why = "the row boots the Intel GPU's driver on QEMU's stand-in, which is driven only under the word (L.device.44)", not_shown = "anything of present's claim: the word is in no configuration a claim is made of" },
+    { tests = ["test-quarantine-unremapped"], profile = "present", arch = "x86_64", option = "ferrix.unisolated", why = "the row boots with VT-d interrupt remapping off to run the refusal arm of core quarantine (docs/CORE-QUARANTINE.md 7, ledger 4932), and devmgr starts no driver there without the word", not_shown = "DMA and interrupt isolation, which present claims on x86-64: the row shows the refusal alone and is no evidence of isolation" },
+    { tests = ["test-watchdog"], profile = "present", arch = "*", option = "ferrix.watchdog=*", why = "the row serves /dev/watchdog (on), and reads that a misspelt value is said and taken as off (L.lockup.9)", not_shown = "the reference, which serves no watchdog node" },
+    { tests = ["test-watchdog"], profile = "present", arch = "*", option = "ferrix.init.watchdog=*", why = "init's own word, read by init and not the kernel: init feeds the watchdog at that period", not_shown = "an init that feeds no watchdog" },
+    { tests = ["test-watchdog"], profile = "present", arch = "*", option = "ferrix.init.watchdog.stall=*", why = "init's own test word: init stops feeding after that many seconds, so the report is seen", not_shown = "an init that keeps feeding" },
+    { tests = ["test-postmortem"], profile = "present", arch = "*", option = "ferrix.panic=Reset", why = "a misspelt value, which the row reads is said and halts", not_shown = "nothing: the kernel takes it as halt" },
+    { tests = ["test-postmortem"], profile = "present", arch = "*", option = "ferrix.check.panic=*", why = "check-only: a second panic forced inside the first report (L.panic.4), or the console's lock held as the report begins (L.console.15)", not_shown = "a panic report with nothing planted in it" },
+    { tests = ["test-postmortem"], profile = "present", arch = "*", option = "ferrix.pstore=off", why = "the row reads that the kept log is off when asked off", not_shown = "the kept log across a reset, which that boot turns off" },
+    { tests = ["test-scrub"], profile = "present", arch = "*", option = "ferrix.scrub=test", why = "test-only: the scrubber's stand-down under a hypervisor is turned off so a QEMU guest is swept (L.mm.106)", not_shown = "the scrubber standing down under a hypervisor, as it does on every other row" },
+    { tests = ["test-power"], profile = "present", arch = "x86_64", option = "ferrix.powerctl", why = "the row publishes the power node and reads its refusals on a processor the model table does not hold", not_shown = "a boot with no power node, as the reference boots" },
+    { tests = ["test-power"], profile = "present", arch = "x86_64", option = "ferrix.powerctl.fake", why = "test-only: the power node over a fake register file, reaching no MSR (L.x86_64.207)", not_shown = "any real register: every line of it is marked (fake)" },
+    { tests = ["test-power"], profile = "present", arch = "x86_64", option = "ferrix.power.vr=*", why = "the power driver's own word (drivers/power/x86), read by it and not the kernel: the limit it asks for", not_shown = "nothing of the kernel's" },
+    { tests = ["test-power"], profile = "present", arch = "x86_64", option = "ferrix.power.test=*", why = "the power driver's own test word, read by it and not the kernel: how it ends (hang or exit)", not_shown = "nothing of the kernel's" },
+    { tests = ["run-nvidia"], profile = "present", arch = "x86_64", option = "ferrix.checks=skip", why = "the 3060 domain's boot: the boot checks are test-boot's evidence, and two vCPUs on a loaded host make the timing ones flake there", not_shown = "the boot checks: none runs" },
+    { tests = ["test-install"], profile = "present", arch = "x86_64", option = "ferrix.slot=*", why = "test-install --slots writes the words the slot loader hands the kernel, to boot the kernel without that loader", not_shown = "the slot loader's own words on a boot through it" },
+    { tests = ["test-install"], profile = "present", arch = "x86_64", option = "ferrix.slot.boot=*", why = "as ferrix.slot's line", not_shown = "as ferrix.slot's line" },
+    { tests = ["test-install"], profile = "present", arch = "x86_64", option = "ferrix.slot.seq=*", why = "as ferrix.slot's line", not_shown = "as ferrix.slot's line" },
+    { tests = ["test-install"], profile = "present", arch = "x86_64", option = "ferrix.slot.disk=*", why = "as ferrix.slot's line", not_shown = "as ferrix.slot's line" },
+    { tests = ["test-boot"], profile = "present", arch = "aarch64", option = "nosmp", why = "the coverage run's boot on the boot processor alone (xtask's coverage.rs, boot-nosmp); no gate row's test-boot carries it", not_shown = "the other processors' bring-up: that boot starts none" },
+    { tests = ["test-boot", "run"], profile = "present", arch = "*", option = "nokaslr", why = "the coverage run's boot of the options no other boot reads (coverage.rs, boot-options), and a debugger's session (run --gdb); no gate row's test-boot carries it", not_shown = "KASLR: the kernel stays where it was linked" },
+    { tests = ["run-compositor", "iso", "test-iso", "test-iso-install", "release-image", "test-compositor", "test-video", "test-foot", "test-vkgears", "test-claude-desktop", "test-gnome-apps", "test-frames", "run-steam", "test-steam-window", "test-steam-store", "test-steam-game", "bench-chrome", "bench-chrome-video", "test-unity", "test-endfield-launcher", "test-endfield-proton", "test-clipboard", "n150-install", "test-n150*"], profile = "present", arch = "*", option = "ferrix.checks=skip", why = "the desktop's commands, run under the default profile: a desktop's image skips the boot checks as a board's desktop does (DEFAULTS.TXT), and of several boots of one command only the first runs them", not_shown = "the boot checks on that boot; test-boot is their evidence, on every row" },
+    { tests = ["run-compositor", "iso", "test-iso", "test-iso-install", "release-image", "test-compositor", "test-video", "test-foot", "test-vkgears", "test-claude-desktop", "test-gnome-apps", "test-frames", "run-steam", "test-steam-window", "test-steam-store", "test-steam-game", "bench-chrome", "bench-chrome-video", "test-unity", "test-endfield-launcher", "test-endfield-proton", "test-clipboard", "n150-install", "test-n150*"], profile = "present", arch = "*", option = "ferrix.splash", why = "the desktop's commands, run under the default profile: the boot splash, which the loader paints and init's splash.service runs under; the kernel does not read the word", not_shown = "a boot with firmware's text and the boot log on the screen" },
+    { tests = ["run-compositor", "iso", "test-iso", "test-iso-install", "release-image", "test-compositor", "test-video", "test-foot", "test-vkgears", "test-claude-desktop", "test-gnome-apps", "test-frames", "run-steam", "test-steam-window", "test-steam-store", "test-steam-game", "bench-chrome", "bench-chrome-video", "test-unity", "test-endfield-launcher", "test-endfield-proton", "test-clipboard", "n150-install", "test-n150*"], profile = "present", arch = "*", option = "ferrix.efifb", why = "the desktop's commands, run under the default profile: the firmware framebuffer lent to a ring-3 driver (docs/DISPLAY.md 8)", not_shown = "anything of present's claim: the word is in no configuration a claim is made of (SAFETY-MANUAL AoU-31)" },
+    { tests = ["run-compositor", "iso", "test-iso", "test-iso-install", "release-image", "test-compositor", "test-video", "test-foot", "test-vkgears", "test-claude-desktop", "test-gnome-apps", "test-frames", "run-steam", "test-steam-window", "test-steam-store", "test-steam-game", "bench-chrome", "bench-chrome-video", "test-unity", "test-endfield-launcher", "test-endfield-proton", "test-clipboard", "n150-install", "test-n150*"], profile = "present", arch = "*", option = "ferrix.intelgpu", why = "the desktop's commands, run under the default profile: the Intel integrated GPU driven (L.device.44), off by default", not_shown = "anything of present's claim: the word is in no configuration a claim is made of, and without its unit translating the GPU's driver is trusted with all of memory (V-03)" },
+    { tests = ["iso", "test-iso", "test-iso-install", "release-image"], profile = "present", arch = "*", option = "ferrix.live", why = "the live medium's word, read by its session and not the kernel", not_shown = "nothing of the kernel's" },
+    { tests = ["iso", "test-iso", "test-iso-install", "release-image"], profile = "present", arch = "*", option = "ferrix.unisolated", why = "the live session drives a machine with no IOMMU, or with VT-d or AMD-Vi off, whose drivers are then trusted with all of memory (the customer, 2026-10-28); the installed system never keeps the word", not_shown = "DMA and interrupt isolation, which present claims on x86-64 and AArch64: a live medium is no configuration a claim is made of, and its boot is evidence of none" },
+    { tests = ["test-init"], profile = "fast", arch = "*", option = "ferrix.devmgr=init", why = "test-init's image has init start devmgr (docs/INIT.md 7.3); the registry's values are kernel and init until M5, and the profile permits neither", not_shown = "devmgr started by the kernel, as the profile's own boot starts it, and the kernel's disk checks, which init's images skip: a row of the profile's build values, not of its image's own boot (ledger 10963 S6); test-shell shows devmgr started by the kernel" },
+    { tests = ["test-init"], profile = "max", arch = "*", option = "ferrix.devmgr=init", why = "test-init's image has init start devmgr (docs/INIT.md 7.3); the registry's values are kernel and init until M5, and the profile permits neither", not_shown = "devmgr started by the kernel, as the profile's own boot starts it, and the kernel's disk checks, which init's images skip: a row of the profile's build values, not of its image's own boot (ledger 10963 S6); test-shell shows devmgr started by the kernel" },
+]
