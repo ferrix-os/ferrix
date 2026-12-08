@@ -31,7 +31,10 @@ fn decoded_native(number: usize) -> Option<Syscall> {
 }
 
 /// As the item's: the native range is the kernel's own, and reaches it without
-/// passing here from a program; a number here is a Linux number.
+/// passing here from a program; a number here is a Linux number. But for a thread under
+/// Syscall User Dispatch, whose every call exits (`restricted::entry_options`): a
+/// native-range number its dispatch lets through arrives here, and one that is not
+/// `linuxd`'s own to answer is in no table and answers `ENOSYS` (M5-LIFT.md §4.5).
 pub fn dispatch_with<P: Personality>(args: &SyscallArgs, regs: Option<&arch::UserRegs>) -> Outcome {
     // A native call whose row says it exits: linuxd's own to answer.
     // By range first: a lock and a scan of the handlers on every Linux call otherwise.

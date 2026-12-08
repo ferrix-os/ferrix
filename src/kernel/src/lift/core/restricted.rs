@@ -251,14 +251,16 @@ fn needs_context(abi: Abi, number: usize) -> bool {
     /// What reads a register, in `dispatch_with`'s callees: a fork's child resumes from
     /// them, `sigaltstack` asks the stack pointer, and the two `answer_early` takes, by
     /// x86-64 number: clone, clone3, fork, vfork, sigaltstack, arch_prctl, rt_sigreturn.
+    /// `prctl` reads none, and is here for its way back: it may turn Syscall User Dispatch
+    /// on or off, and the next entry's options follow that ([`entry_options`]).
     const READS: [u64; 8] = {
         let mut bits = [0_u64; 8];
         // By AArch64's numbers: clone, clone3, sigaltstack, rt_sigreturn; it has no fork,
         // vfork or arch_prctl.
         #[cfg(target_arch = "aarch64")]
-        let numbers = [220_usize, 435, 132, 139];
+        let numbers = [220_usize, 435, 132, 139, PRCTL];
         #[cfg(target_arch = "x86_64")]
-        let numbers = [56_usize, 435, 57, 58, 131, 158, 15];
+        let numbers = [56_usize, 435, 57, 58, 131, 158, 15, PRCTL];
         let mut at = 0;
         while at < numbers.len() {
             bits[numbers[at] / 64] |= 1 << (numbers[at] % 64);
@@ -294,7 +296,49 @@ fn again_resume(value: u64) -> k1::Exit {
 }
 fn again_enter(context: &Context) -> k1::Exit {
     sched::account::entering();
-    k1::enter_with(context, ferrix_native::region::ENTER_COPY_MISS_EXITS)
+    k1::enter_with(context, entry_options())
+}
+
+/// What an entry asks of K1 for the running thread (K1.md §2.2). Always that an answered
+/// call's copy that misses exits. And, while the thread's Syscall User Dispatch is on, that
+/// every call exits, a native-range number too: the program asked for its calls to be taken
+/// away, and a native number answered by the kernel's table would never be shown to the
+/// dispatch (ledger 6268 Q2 (a), M5-LIFT.md §4.5). The options hold until the next entry,
+/// so the call that turns dispatch on or off goes back by an entry ([`dispatch_may_have_changed`]).
+#[inline(always)]
+fn entry_options() -> u64 {
+    let mut options = ferrix_native::region::ENTER_COPY_MISS_EXITS;
+    if ferrix_lift_dispatching() {
+        options |= ferrix_native::region::ENTER_ALL_CALLS_EXIT;
+    }
+    options
+}
+
+/// `prctl`'s number in a 64-bit program's table.
+#[cfg(target_arch = "x86_64")]
+const PRCTL: usize = ferrix_linux_abi::nr::x86_64::PRCTL;
+/// `prctl`'s number in a 32-bit program's table.
+#[cfg(target_arch = "x86_64")]
+const PRCTL_COMPAT: usize = ferrix_linux_abi::nr::i386::PRCTL;
+/// `prctl`'s number in a 64-bit program's table.
+#[cfg(target_arch = "aarch64")]
+const PRCTL: usize = ferrix_linux_abi::nr::aarch64::PRCTL;
+/// `prctl`'s number in a 32-bit program's table.
+#[cfg(target_arch = "aarch64")]
+const PRCTL_COMPAT: usize = ferrix_linux_abi::nr::arm::PRCTL;
+
+/// After an answered `prctl`: the thread's dispatch may have been turned on or off, and the
+/// entry's options are sticky across `RESUME`, so its way back is made an entry, which asks
+/// again. Every `prctl` pays it, whatever its first argument: one read of the context.
+#[cold]
+fn dispatch_may_have_changed(abi: Abi, number: usize) {
+    let prctl = match abi {
+        Abi::Native => PRCTL,
+        Abi::Compat => PRCTL_COMPAT,
+    };
+    if number == prctl {
+        with_pending(|_| ());
+    }
 }
 
 #[cold]
@@ -310,6 +354,8 @@ unsafe extern "Rust" {
     safe fn ferrix_lift_attention() -> bool;
     /// Whether no filter or probe asks about the running thread.
     safe fn ferrix_lift_quiet() -> bool;
+    /// Whether the running thread's Syscall User Dispatch is on.
+    safe fn ferrix_lift_dispatching() -> bool;
     /// A call `linuxd` answers straight through (`docs/microkernel/PERFORMANCE.md`), by
     /// name so that LTO can take it in line: `u64::MAX` for the general path.
     safe fn ferrix_lift_hot_answer(number: usize) -> u64;
@@ -422,7 +468,10 @@ fn call_with_context(exit: &k1::Exit, abi: Abi) -> k1::Exit {
         })
         .unwrap_or_else(|| ferrix_lift_dispatch(&args, regs.as_ref()))
         {
-            Outcome::Return(value) => back(value as u64, false),
+            Outcome::Return(value) => {
+                dispatch_may_have_changed(abi, number);
+                back(value as u64, false)
+            }
             outcome => not_returned(outcome, context),
         },
     }
