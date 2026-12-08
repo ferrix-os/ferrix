@@ -60,7 +60,7 @@ Its loader starts only a verifying slot, so each image built for it signs one le
 | BACKLOG 436 | K16.7 | the rest to M7 (R.3); its refusal by name, below |
 | BACKLOG 552 | K16.9's fixed tables from `max_processes` (10548) | M5's flip: moved from `built` of `retyped` by the customer, 2026-11-26 (ledger 10927) |
 | BACKLOG 553 | F.8's hard bound, FX-0982, with the cap on overdraw (10701 R2); F.8's report half stays `built`'s (10916 R4) | M5's flip: moved by the customer, 2026-11-26 (ledger 10927) |
-| BACKLOG 554 | part B's three driver-table capacities (10655) | M5's flip: moved by the customer, 2026-11-26 (ledger 10927) |
+| BACKLOG 554 | part B's three driver-table capacities (10655) | M5's flip: moved by the customer, 2026-11-26 (ledger 10927). Built 2026-12-09 (FX-0984; BACKLOG 554 names the rows and controls) |
 | BACKLOG 555 | R.3: a restart that does not fit refused by name (K16.7) | M5's flip: moved by the customer, 2026-11-26 (ledger 10927) |
 | BACKLOG 557 | `schedule=windows`: WT.6's eight boots at load 50 and above | M5's flip: moved by the consultant (ledger 10916) |
 | BACKLOG 558 | the release minimums under `retyped` (10735 M3); R5's one release boot in its place | M5's flip: moved by the consultant (ledger 10916) |
@@ -91,7 +91,7 @@ The customer, in person, on ledger 10916's packet: "Move them" (ledger 10927). W
 * K16.9's fixed kernel tables, sized from the description's `max_processes` (ledger 10548): BACKLOG 552.
 * F.8's hard bound on the frames outside every promise (FX-0982), with the cap on a job overdrawing its promise
   (10701 R2): BACKLOG 553. F.8's report half, the exact count at the seal, stays a condition (10916 R4).
-* Part B's three driver-table capacities (ledger 10655): BACKLOG 554.
+* Part B's three driver-table capacities (ledger 10655): BACKLOG 554. Built 2026-12-09: `devmgr`'s tables and the partition watch no longer grow after the seal.
 * R.3's refusal by name of a restart that does not fit (K16.7), advisory without R2's cap: BACKLOG 555.
 
 So, under `kernel_memory=retyped`, in the consultant's words (10916): "sealed heap, promises and their refusals are
