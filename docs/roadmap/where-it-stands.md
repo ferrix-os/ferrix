@@ -1,12 +1,90 @@
 # Where it stands, in full
 
-*reviewed 2026-11-13, to `develop` 2e54146d5: the first section holds the
-landings of 2026-11-05 to -13, the second those of 2026-10-21 to -31 (reviewed
+*reviewed 2026-12-08, to `develop` e29336d25: the first section holds the
+landings of 2026-11-13 to -26, the second those of 2026-11-05 to -13 (reviewed
+to `develop` 2e54146d5 on 2026-11-13), the third those of 2026-10-21 to -31 (reviewed
 to `main` e51fc67fd on 2026-11-02, and the microkernel run's landings of
-2026-11-04 and -05 in its entry) and the third those since 2026-10-09 (reviewed
+2026-11-04 and -05 in its entry) and the fourth those since 2026-10-09 (reviewed
 to `main` 2ba25d12a on 2026-10-21); the older sections are corrected where
 `main` has overtaken them. Dates are the day a commit reached `develop` (`main` before 2026-10-24).* The short
 version is on the [overview](README.md).
+
+## Landed 2026-11-13 to 2026-11-26 (`develop` e29336d25)
+
+87 commits since 2e54146d5, the commit the previous section was reconciled to
+(the roll-up of 2026-11-13, 985ec6e85, among them). Nothing has landed on
+`develop` since 2026-11-26, and `origin/main` stands at the same commit,
+e29336d25 (a promotion after the six-hour Miri cancellations that stopped every
+promotion from 2026-11-08 to fdbfbf0b3 and 11f0ecdc4, 2026-11-25). Each entry
+names the commits; the design document holds the detail, and the findings'
+document the consultant's ledger lines.
+
+* **`max` builds on AArch64** (dc3160b29, e29336d25; ledger 10916, 10927,
+  `docs/microkernel/FLIP.md`): `schedule=windows`, static time windows with
+  fixed priorities (d39190562, `docs/microkernel/K9.md` §4; WZ.6, 5d2f9aa34
+  and 6b35e88aa, makes every check's `yield_now` answered), and
+  `kernel_memory=retyped` (830646bb5: linuxd's promise is taken once the
+  initramfs is back, a machine too small is refused by name; the stated
+  minimums are debug images' and a release image is refused at 640 MiB,
+  bf9faabc4) are `built` on AArch64; `max` is held at level `none` to
+  sc4 and boots on QEMU's Neoverse N1 (ff5c00559); x86-64 refuses it by those
+  two values' `built_on`. Its three other values, `partition_speculation=exit`,
+  `restricted_fastpath=off` and `fault_ahead=off`, are `built` on both
+  architectures (5d3d39367, on rows ad hoc). No timing claim and no
+  certified level: under `retyped` the kernel's own tables and the frames
+  outside every promise can still grow after the seal (F.8's report, 7a46db882),
+  and max's stop on a processor its exit barrier does not cover is written
+  before code (aa6bb4a6e, `docs/certification/SPECULATION.md`). The checks
+  followed the profile: the lint of the windows and retyped code under max's
+  values (1d8bad08f), `check-ferrocene-rust` not run on a target a value's
+  code refuses (05f95d66f), `check-stack-depth` with the scheduler tree's
+  recursion listed (2f1e08224), and `ring0-budget` with `max`'s own values
+  (b0416940f).
+* **`fast` builds on x86-64 too** (b6ce564c8, ledger 10333 P7, 10492):
+  `personality=user` is `built` there since BACKLOG 603's cause was fixed
+  (the bell bridge refused a full bell as the bridge's end, 2309d71ad, F-126;
+  `docs/microkernel/FLIP.md`).
+* **Findings F-121 to F-130**, all closed but F-127, which was reserved and not yet filed: devmgr's drivers run in
+  `drivers.slice`, ahead of a user kernel's devmgr (49ee5fe6b, F-121);
+  the fault-ahead walk ends at every place among a fault's pages (e8d9480ce,
+  F-122); devmgr's DEVICES messages stay within a channel's handle limit
+  (b15694ca0, 6ca19b4ba, F-123); `check-stack-depth` names every summed
+  function as itself (ca78a9eea, F-124); a refused attachment at no memory
+  gives no domain under `fast` and `max` (a420f5ec9, F-125); a bell refused
+  as full is dropped and counted (2309d71ad, F-126); F-127 (the bridge's "port
+  in", Low, no sighting in a row) was reserved (ff23a5e68); a reservation the kernel made at boot is not
+  changed through a call (86e776415, F-128); a refused start of a Linux
+  program's process or thread reaches its caller (2b0fa5b0f, F-129);
+  `process_create_shared` refuses a region's process past its job's task
+  limit (39ebe5128, F-130). `docs/certification/FINDINGS.md` counts the
+  register at 37 open and 91 closed, of 128.
+* **The lift's smaller steps**: `uaccess` answers a copy refused for want of
+  a frame `NoMemory`, not `Fault` (537f0931c); `job::root()` only reads
+  (393a3e61d); `test-driver-model` runs on a `personality=user` kernel on
+  AArch64 (be37191c6); `fault_ahead`'s controls are on `develop` on both
+  architectures (8c46fea0a); K16.5's `check-fatal-alloc` shows every
+  `FATAL-ALLOC` site boot-only from the image (7d834793a); fl-093's switch
+  barriers are counted apart (968d92558); `test-kernel-shape` reads each flag
+  value's code in and out by `nm` (ffb5732b0); the windows order under a host
+  burst was traced (2fcacc160, bed42f22f, `docs/microkernel/K9.md` §4).
+* **Package updates** (2026-11-13, `docs/UPDATES.md`): a repository index
+  with security marks and `pkg update`, `pkg newer` and `pkg upgrade`
+  (2ca99d0e5); the package repository's manifest is a fifth `sigverify` kind
+  (2ababa269) and `pkg` verifies the signatures over the index and the
+  packages (ca85fa2c6, 309c9837b); every install, replacement and upgrade is
+  one transaction (8d3accf39); `test-pkg` boots them (26805f1e0). Which of
+  the document's steps are left is its own section 5.
+* **Release and CI.** v0.3.1 (707ba2238, 2026-11-25; the first release since
+  v0.3.0 of 2026-11-08, `docs/RELEASES.md`); `mlock`, `mlock2`, `munlock`,
+  `mlockall` and `munlockall` are accepted and mark nothing (27da4b82b);
+  Miri's two tests that ran CI to its six-hour limit run shorter (fdbfbf0b3,
+  4d954b671), Miri, `check` and `check-side` stop at 60 minutes and Miri is five parts (11f0ecdc4),
+  an advisory job no longer holds a promotion (e4ed31d44), and the
+  traceability module table is built once (8e4a55e4b); the `apps` component is
+  pinned at a323c88 (3cb71ee9e).
+* **Certification documents** (outside this page's reading): the DO-178C
+  objective audit's findings were filed (88f5215d2) and `OBJECTIVES.md` is a
+  skeleton (a06e86da8).
 
 ## Landed 2026-11-05 to 2026-11-13 (`develop` 2e54146d5)
 

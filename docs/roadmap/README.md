@@ -8,7 +8,7 @@ stage has its own page, and the details are linked at the end.
 
 The sidebar marks each stage: ✓ done, ◐ in progress, ○ not started.
 
-## Where it stands (2026-11-13)
+## Where it stands (2026-12-08)
 
 **Done**
 
@@ -97,14 +97,15 @@ The sidebar marks each stage: ✓ done, ◐ in progress, ○ not started.
   the overnight run of 2026-11-03 landed B5's orphan step and, by 2026-11-05,
   most of its other work (K1 to K7, K10 to K17, `linuxd` booting
   Linux programs, K8, K14, `btrfsd`, M6). `fast` builds on AArch64 since
-  2026-11-05 and on x86-64 since 2026-11-26, `max` is still refused
+  2026-11-05 and on x86-64 since 2026-11-26; `max` builds on AArch64 since
+  2026-11-26 (level none held to sc4, no timing claim) and is refused on x86-64
   (`docs/microkernel/FLIP.md`). The kernel's optional parts are crates under
   `src/kernel/extensions/` (the crate split's S0 to S5b, 2026-11-06 to -12),
   and a kernel with none of them builds with `board_glue=off` (`docs/microkernel/CORE-WITHOUT-EXTENSIONS.md` E1 to E4; E3, E5
   and E6 are not built).
 - **Stage 14 (real-time):** one scheduler class, partitioned EDF with a hard
   CBS behind `schedule=edf`, is on `develop` since 2026-11-05 (`THREAD_RESERVE`,
-  `test-reserve`); the other classes were on pull requests #38 and #40 on 2026-11-03, and `HardRt` and the
+  `test-reserve`); `schedule=windows`, static time windows with fixed priorities for `max`, is `built` on AArch64 since 2026-11-26 (`docs/microkernel/K9.md` §4, dc3160b29); the other classes were on pull requests #38 and #40, closed unmerged on 2026-11-08 and replaced by #51 (open, a draft), and `HardRt` and the
   stage's exit test are not built.
 - **Chrome** runs headless and in a window, on glibc and on ferrousli, Ferrix's
   own C library. On ARMv7-A, Debian's armhf Chromium runs headless in 512 MiB
@@ -172,8 +173,16 @@ The sidebar marks each stage: ✓ done, ◐ in progress, ○ not started.
   no queue and an epoll wait that does not walk its registrations, fixes and a
   fuzz target for the Intel GPU's front end, and the boot splash. The
   page-fault path of 2026-11-07 was reverted on 2026-11-08 (Endfield exited
-  after its first fork). `origin/main` is at 9b339e738 (2026-11-08); the rest
-  is on `develop`.
+  after its first fork). `origin/main` was at 9b339e738 on 2026-11-08 and stands at
+  `develop`'s tip e29336d25 (2026-11-26) since.
+
+- **Since 2026-11-13** (details in [Where it stands](where-it-stands.md)):
+  `max` builds on AArch64 (`schedule=windows` and `kernel_memory=retyped`
+  built there) and `fast` on x86-64 as well; F-121 to F-130 filed and closed
+  in one day; package updates (a signed repository index, `pkg update`,
+  `pkg newer`, `pkg upgrade`, `docs/UPDATES.md`); `mlock` and its kin
+  accepted; v0.3.1 (2026-11-25); CI's six-hour Miri runs cut. Nothing has
+  landed on `develop` since 2026-11-26.
 
 **Next:** cutting test and gate run time, the customer's priority one
 (`docs/TEST-TIME.md`), then Steam's workarounds and the namespaces under
