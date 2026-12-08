@@ -121,7 +121,7 @@ AArch64 in a debug build of 2026-09-27, both carried since and neither of
 `max`; `coverage-owed.json` lists 68 landings unmeasured. `max`: no coverage
 of any kind; 56 of the 126 product source files with code in its AArch64 kernel
 have no entry in the AArch64 evidence (F-132); no decision or MC/DC figure
-(F-13, whose grade for `max` is still undecided); no coupling analysis
+(F-13, Major for `max` as a floor since 2026-12-09, ledger 11051); no coupling analysis
 (F-118); the toolchain's libraries are 18.3% of its release kernel's text
 and 26.3% of its debug kernel's (F-119).
 

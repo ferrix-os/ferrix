@@ -575,7 +575,8 @@ need a GL host, ports or fetched volumes.
 ### 3.6 Decision coverage
 
 DO-178C table A-7 objective 6 asks, at DAL B and above, that every decision
-has taken every outcome. DAL C does not ask it, and F-13 stays Informational;
+has taken every outcome. DAL C does not ask it, and for `present` F-13 stays
+Informational (for `max` it is Major as a floor since 2026-12-09);
 this section measures how far the item is from it, from the traces §3.1
 already collects, with no new instrumentation.
 
