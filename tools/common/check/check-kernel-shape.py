@@ -15,10 +15,14 @@ docs/microkernel/CRATE-SPLIT.md S0; ledger 7429 S.2): a file of an optional
 part is load by the record's rule (ledger 7346 (10)), so rustc reading one for
 ring 0 is a breach wherever the parts live.
 
-Usage:  check-kernel-shape.py TARGET_DIR/ARCH-TRIPLE/PROFILE [--report]
-        check-kernel-shape.py TARGET_DIR/ARCH-TRIPLE/release --budget SET --arch ARCH
+Usage:  check-kernel-shape.py TARGET_DIR/ARCH-TRIPLE/PROFILE [--report] [--units FILE]
+        check-kernel-shape.py TARGET_DIR/ARCH-TRIPLE/release --budget SET --arch ARCH [--units FILE]
         check-kernel-shape.py --sets
         check-kernel-shape.py --self-test
+`--units FILE` is cargo's `--message-format=json` output for the build that is
+judged, as `cargo xtask test-kernel-shape` gives it: a target directory holds
+one dep-info a configuration, and the one read is the one that build names.
+Without it a directory holding more than one is refused, never guessed.
 Exit 1 names each breach. `--budget` is the size ratchet of docs/microkernel/TINY-KERNEL.md §7
 (Cut 0): ring 0's count against tools/common/data/ring0-budget.json, `cargo xtask test-ring0-budget`.
 """
@@ -31,15 +35,14 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kernel_roots  # noqa: E402  (every kernel source root, CRATE-SPLIT.md S0)
+import kernel_units  # noqa: E402  (the dep-info of the build that is judged)
+from kernel_units import dep_info, named_units  # noqa: E402
 
-ROOTS = {
-    "ferrix_kernel_core": "kernel_core.rs",
-    "ferrix_kernel_item": "kernel_item.rs",
-    "ferrix_kernel": "main.rs",
-}
+ROOTS = kernel_units.ROOTS
 
 # Section 2's list: files that must not be read for ring 0 under this shape.
 LEFT = (
@@ -101,21 +104,10 @@ REAL_SYMBOLS = (
 )
 
 
-def dep_info(directory: str, crate: str, root: str) -> str | None:
-    best = None
-    for path in glob.glob(f"{directory}/deps/{crate}-*.d"):
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            text = handle.read()
-        if f"/{root}:" in text or f"src/{root}" in text:
-            if best is None or os.path.getmtime(path) > os.path.getmtime(best):
-                best = path
-    return best
-
-
-def read_files(directory: str, tree: str) -> set[str]:
+def read_files(directory: str, tree: str, units: dict[str, list[str]] | None = None) -> set[str]:
     files: set[str] = set()
     for crate, root in ROOTS.items():
-        path = dep_info(directory, crate, root)
+        path = dep_info(directory, crate, root, units)
         if path is None:
             raise SystemExit(f"check-kernel-shape: no dep-info for {crate} under {directory}")
         with open(path, encoding="utf-8", errors="replace") as handle:
@@ -408,7 +400,7 @@ def budget_problems(budget: dict, tree: str) -> list[str]:
     return out
 
 
-def budget(directory: str, name: str, arch: str, tree: str) -> int:
+def budget(directory: str, name: str, arch: str, tree: str, units: dict[str, list[str]] | None = None) -> int:
     with open(os.path.join(tree, BUDGET), encoding="utf-8") as handle:
         plan = json.load(handle)
     say = f"ring0-budget: {name} {arch} {plan['profile']}"
@@ -417,7 +409,7 @@ def budget(directory: str, name: str, arch: str, tree: str) -> int:
     if not os.path.exists(kernel):
         print(f"{say}: no kernel at {kernel}: the budget fails closed")
         return 1
-    read = {tree_relative(path, tree) for path in read_files(directory, tree)}
+    read = {tree_relative(path, tree) for path in read_files(directory, tree, units)}
     reviewed = set(plan.get("check_files", []))
     roots = kernel_roots.roots()
     product, checks, outside = 0, 0, []
@@ -560,6 +552,81 @@ def self_test() -> list[str]:
             failures.append(f"{path} classed as {got}, not {want}")
         elif got is not None and bool(file_breaches(*got, manifest)) != breach:
             failures.append(f"{path} taken as {'no ' if breach else ''}breach")
+    failures += self_test_units()
+    return failures
+
+
+def self_test_units() -> list[str]:
+    """Two configurations built in one target directory, the judged one compiled first.
+
+    `user` is judged; `present`, built after it, has the newer dep-info and reads
+    console/screen.rs. The list read must be user's when cargo's messages name its
+    units, and the choice refused when nothing names them."""
+    failures = []
+    with tempfile.TemporaryDirectory(prefix="check-kernel-shape-") as directory:
+        deps = os.path.join(directory, "deps")
+        os.makedirs(deps)
+        built = {"user": ("1" * 16, 1_000_000_000, "mm/frame.rs"),
+                 "present": ("2" * 16, 2_000_000_000, "console/screen.rs")}
+        messages = {}
+        for name, (unit, time, extra) in built.items():
+            lines = []
+            for crate, root in ROOTS.items():
+                library = crate != "ferrix_kernel"
+                made = os.path.join(deps, f"lib{crate}-{unit}.rlib" if library else f"{crate}-{unit}")
+                with open(made, "w", encoding="utf-8") as handle:
+                    handle.write(f"{name} {crate}")
+                info = os.path.join(deps, f"{crate}-{unit}.d")
+                with open(info, "w", encoding="utf-8") as handle:
+                    handle.write(f"{made}: src/kernel/src/{root} src/kernel/src/{extra}\n\n"
+                                 f"src/kernel/src/{root}:\nsrc/kernel/src/{extra}:\n")
+                os.utime(info, (time, time))
+                linked = os.path.join(directory, "ferrix-kernel")
+                if not library and name == "user":
+                    os.link(made, linked)
+                lines.append(json.dumps({
+                    "reason": "compiler-artifact", "fresh": True,
+                    "target": {"name": "ferrix-kernel" if not library else crate,
+                               "src_path": f"/t/src/kernel/src/{root}"},
+                    "filenames": [made] if library else [linked],
+                }))
+            # A host unit of a ring-0 crate's name and another root file is not that crate's.
+            lines.append(json.dumps({"reason": "compiler-artifact",
+                                     "target": {"name": "ferrix_kernel", "src_path": "/t/src/kernel/build.rs"},
+                                     "filenames": [os.path.join(deps, "ferrix_kernel-" + "3" * 16)]}))
+            lines.append("   Compiling something, not a message")
+            messages[name] = "\n".join(lines)
+
+        def read(units) -> str:
+            try:
+                return " ".join(sorted(os.path.basename(path) for path in read_files(directory, "/t", units)))
+            except SystemExit as refusal:
+                return f"refused: {refusal}"
+
+        got = read(named_units(messages["user"]))
+        if "screen.rs" in got or "frame.rs" not in got:
+            failures.append(f"with the judged build named, its dep-info was not the one read: {got}")
+        got = read(None)
+        if not got.startswith("refused") or "not named" not in got:
+            failures.append(f"two builds' dep-info and none named was not refused: {got}")
+        # A kernel named where no file is: its unit is no file's, and nothing is read for it.
+        gone = named_units(messages["user"]) | {"ferrix_kernel": [os.path.join(directory, "no-kernel")]}
+        got = read(gone)
+        if not got.startswith("refused") or "name 0 units" not in got:
+            failures.append(f"a kernel that is no unit's file was not refused: {got}")
+        got = read({crate: files for crate, files in named_units(messages["user"]).items()
+                    if crate != "ferrix_kernel_item"})
+        if not got.startswith("refused") or "ferrix_kernel_item" not in got:
+            failures.append(f"a crate cargo did not name was not refused: {got}")
+        os.remove(os.path.join(deps, "ferrix_kernel_core-" + "1" * 16 + ".d"))
+        got = read(named_units(messages["user"]))
+        if not got.startswith("refused") or "no dep-info" not in got:
+            failures.append(f"a named unit with no dep-info was not refused: {got}")
+        for name in glob.glob(f"{deps}/*-{'2' * 16}*"):
+            os.remove(name)
+        got = read(None)
+        if not got.startswith("refused") or "no dep-info for ferrix_kernel_core" not in got:
+            failures.append(f"a crate with no dep-info at all was not refused: {got}")
     return failures
 
 
@@ -571,7 +638,8 @@ def main() -> int:
         if failures:
             return 1
         print("check-kernel-shape: self-test passed: a load file and a part's file read for ring 0 are breaches; "
-              "the budget counts a part's file as kernel code")
+              "the budget counts a part's file as kernel code; of two builds in one directory the one "
+              "cargo names is read, and unnamed the choice is refused")
         return 0
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", nargs="?")
@@ -582,15 +650,21 @@ def main() -> int:
     parser.add_argument("--sets", action="store_true", help="print ring0-budget.json's builds, one a line")
     parser.add_argument("--schedule", default=None, help="the build's schedule flag")
     parser.add_argument("--checks", default=None, help="the build's checks flag")
+    parser.add_argument("--units", metavar="FILE",
+                        help="cargo's --message-format=json output for the build judged: its units' dep-info is read")
     args = parser.parse_args()
     tree = os.path.abspath(args.tree)
     if args.sets:
         return budget_sets(tree)
+    units = None
+    if args.units:
+        with open(args.units, encoding="utf-8", errors="replace") as handle:
+            units = named_units(handle.read())
     if args.budget:
-        return budget(args.directory, args.budget, args.arch, tree)
+        return budget(args.directory, args.budget, args.arch, tree, units)
     with open(os.path.join(tree, "tools/common/data/certification-item.json"), encoding="utf-8") as handle:
         manifest = json.load(handle)
-    files = read_files(args.directory, tree)
+    files = read_files(args.directory, tree, units)
     breaches = []
     product = 0
     built = 0

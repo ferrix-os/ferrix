@@ -203,8 +203,40 @@ impl Build {
         }
     }
 
+    /// What the command prints on its standard output, run here with `more` added to its
+    /// arguments: what cargo says of a build [`Build::run`] has just made (its
+    /// `--message-format` lines, a fresh build's units included). It makes nothing a plan
+    /// holds, so it is neither recorded nor answered from a store.
+    ///
+    /// # Errors
+    ///
+    /// When the command fails, its output is not text, or builds are replayed: a store
+    /// holds a build's outputs and none of cargo's words about it.
+    pub(crate) fn said(&self, more: &[&str]) -> Result<String> {
+        if matches!(Mode::from_environment()?, Mode::Replay(_)) {
+            return Err(Error::new(format!(
+                "{}: {VARIABLE}=replay: makes no build, so cargo names no unit of it",
+                self.what
+            )));
+        }
+        let mut command = self.command()?;
+        let output = command
+            .args(more)
+            .stderr(std::process::Stdio::inherit())
+            .output()
+            .map_err(|error| Error::new(format!("could not run {}: {error}", self.what)))?;
+        crate::cargo::finished(output.status, &self.what)?;
+        String::from_utf8(output.stdout)
+            .map_err(|error| Error::new(format!("{}: its output is not text: {error}", self.what)))
+    }
+
     /// Run the command here.
     fn make(&self) -> Result<()> {
+        crate::cargo::run(self.command()?, &self.what)
+    }
+
+    /// The command, with its directory, arguments and environment.
+    fn command(&self) -> Result<Command> {
         let mut command = self.program.command();
         let _ = command.current_dir(&self.dir).args(&self.args);
         for (key, value) in &self.env {
@@ -220,7 +252,7 @@ impl Build {
             // variable cargo compares by value cannot be fooled that way.
             let _ = command.env(digest_variable(key), digest_of(file)?);
         }
-        crate::cargo::run(command, &self.what)
+        Ok(command)
     }
 }
 
