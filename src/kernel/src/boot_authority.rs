@@ -365,15 +365,15 @@ struct Served {
 /// job drawing on it by inheritance; a file server keeps its heap there too (§1, K16 §4).
 #[cfg(ferrix_kernel_memory = "retyped")]
 fn promise_for_partitions(job: &job::Job, parsed: &Description<'_>) -> Result<(), &'static str> {
-    const MANAGER_OWN: u64 = 16 << 20;
-    const FILE_SERVER: u64 = 128 << 20;
-    let mut bytes = MANAGER_OWN;
+    // The description's own figures, the ones the manager judges a restart by (ledger
+    // 10701 R1): its page is this kernel's.
+    const _: () = assert!(
+        ferrix_partition_desc::PAGE_BYTES == PAGE_SIZE,
+        "the description's page is not this kernel's page"
+    );
+    let mut bytes = ferrix_partition_desc::MANAGER_OWN_BYTES;
     for partition in parsed.partitions() {
-        if partition.role() == ROLE_FILES {
-            bytes += FILE_SERVER;
-        } else if partition.role() != ROLE_LINUX {
-            bytes += partition.reserve_pages().saturating_mul(PAGE_SIZE);
-        }
+        bytes = bytes.saturating_add(partition.promised_bytes());
     }
     job.set_kernel_reservation(bytes)
         .map_err(|_| "no promise for the partitions")

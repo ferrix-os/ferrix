@@ -65,6 +65,17 @@ pub const ROLE_FILES: u32 = 1;
 /// it starts the first `linuxd`, with no cores, no file server and no console. Its
 /// `reserve_pages` is its memory, in frames.
 pub const ROLE_LINUX: u32 = 2;
+
+/// The unit of `reserve_pages`: a 4 KiB frame, on every architecture the kernel builds for.
+/// The kernel holds its own page size equal to it where it sizes the promise.
+pub const PAGE_BYTES: u64 = 4096;
+/// What the kernel promises the manager for itself under `kernel_memory=retyped`
+/// (`docs/microkernel/K16.md` §4.2). One figure, read by the kernel when it sizes the
+/// manager's promise and by the manager when it judges a restart (ledger 10701 R1).
+pub const MANAGER_OWN_BYTES: u64 = 16 << 20;
+/// What the kernel promises for a file server, whatever its row's `reserve_pages` says:
+/// its heap is kept in the manager's promise too (K16 §4).
+pub const FILE_SERVER_BYTES: u64 = 128 << 20;
 /// A PCI function.
 pub const KIND_PCI: u32 = 1;
 /// A device-tree node.
@@ -293,6 +304,20 @@ impl<'a> Partition<'a> {
     #[must_use]
     pub fn reserve_pages(&self) -> u64 {
         long(self.bytes, 128)
+    }
+
+    /// Its share of the manager's promise under `kernel_memory=retyped`, in bytes: what
+    /// the kernel added for it when it sized the promise, and so what the manager holds a
+    /// restart of it to (ledger 10701 R1). A file server's is [`FILE_SERVER_BYTES`]; a
+    /// further Linux partition has none there, its promise being the kernel's own; any
+    /// other partition's is its `reserve_pages`.
+    #[must_use]
+    pub fn promised_bytes(&self) -> u64 {
+        match self.role() {
+            ROLE_FILES => FILE_SERVER_BYTES,
+            ROLE_LINUX => 0,
+            _ => self.reserve_pages().saturating_mul(PAGE_BYTES),
+        }
     }
 
     /// Its budget (K9).

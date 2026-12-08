@@ -638,6 +638,51 @@ fn job_calls_name_the_job() {
     );
 }
 
+/// A reservation reads back in its own words: size, drawn, refused, in the order the
+/// kernel writes them for `JOB_RESERVE`, and what is left is their difference.
+/// Verifies: L.object.351
+#[test]
+fn a_reservation_reads_back_as_size_drawn_and_refused() {
+    let sys = Recorder::default();
+    let job = Job::from_owned(owned(&sys, 0x95));
+    sys.answer(|raw| {
+        let [_, resource, out, ..] = raw.args();
+        assert_eq!(resource as u64, types::JOB_RESERVE);
+        let mut words = [0u8; 24];
+        for (chunk, value) in words
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
+            .zip([16384u64, 4096, 2])
+        {
+            *chunk = value.to_ne_bytes();
+        }
+        write(raw, out, &words);
+        0
+    });
+    let read = job.reservation().unwrap();
+    assert_eq!(
+        read,
+        job::Reservation {
+            size: 16384,
+            drawn: 4096,
+            refused: 2
+        }
+    );
+    assert_eq!(read.left(), 12288);
+    let over = job::Reservation {
+        size: 4096,
+        drawn: 8192,
+        refused: 0,
+    };
+    assert_eq!(
+        over.left(),
+        0,
+        "drawn past its size leaves nothing, not a wrap"
+    );
+    assert_eq!(sys.numbers(), [nr::JOB_GET_QUOTA]);
+}
+
 #[test]
 fn a_job_is_limited_and_read_back_through_pointers() {
     let sys = Recorder::default();

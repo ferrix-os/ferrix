@@ -4255,6 +4255,21 @@ package FerrixObjectRequirements {
                 "mm::seal::judge", "mm::seal::say", "mm::seal::report", "mm::seal::report_period");
             attribute :>> scope = "kernel_memory=retyped";
         }
+        requirement <'L.object.351'> aRestartThatDoesNotFitIsRefusedByName : ItemLowLevel {
+            attribute :>> statement = "The manager shall not start again a partition whose need, its share of the
+                manager's promise as the description gives it, exceeds what that promise has left by the kernel's own
+                answer, and shall say so by name with the need and what is left. The kernel shall size the promise from
+                the same figures. A manager with no promise is held to none.";
+            attribute :>> criterion = "Host tests: a partition's share by its role, the figure the kernel adds and the
+                manager compares (ferrix-partition-desc); a reservation read back as size, drawn and refused, and what is
+                left (ferrix-native). test-first-processes under kernel_memory=retyped: a restart that fits is still
+                started. NOT YET HELD (ledger 10701 R3, R4): the restart that does not fit, by a planted hold of the
+                promise, refused by the line, and its control, the comparison taken out.";
+            attribute :>> parent = "H.MEM.32";
+            attribute :>> unit = ("ferrix_partition_desc::Partition::promised_bytes",
+                "boot_authority::promise_for_partitions");
+            attribute :>> scope = "kernel_memory=retyped";
+        }
         requirement <'L.object.346'> aFurtherPartitionHoldsItsRow : ItemLowLevel {
             attribute :>> statement = "A further Linux partition shall be started in a job and a region of its own with the
                 FURTHER row alone: no console, no cores, no devmgr channel, and its end shall kill its job and nothing else.";

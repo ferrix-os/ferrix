@@ -46,6 +46,8 @@ struct Running {
     name: [u8; 32],
     digest: [u8; 32],
     restarts: u32,
+    /// Its share of the manager's promise, the description's own figure.
+    need: u64,
     job: Job<Kernel>,
     image: Vmo<Kernel>,
     process: Option<Process<Kernel>>,
@@ -131,6 +133,31 @@ fn start(
         .map_err(|_| "it could not be started")?;
     running.process = Some(process);
     // `near` closes here: what it was told is in the channel for it to read.
+    Ok(())
+}
+
+/// Why a partition is not started again.
+enum Unfit {
+    /// Its need is more than the manager's promise has left: what is left, in bytes.
+    Left(u64),
+    /// The kernel would not say what the promise holds.
+    Unread,
+}
+
+/// Whether a partition that needs `need` bytes may be started again: not when its need
+/// exceeds what the manager's promise has left (L.object.351; K16.7, ledger 10701 R1).
+///
+/// The need is the description's figure, the one the kernel sized the promise from
+/// (`Partition::promised_bytes`); what is left is the kernel's own answer for this job's
+/// reservation, read now, after the one that ended gave back what it held. A job with no
+/// reservation, a kernel that promises nothing, is held to none. The read and the start
+/// are two acts: nothing but the manager starts work that draws on this promise, so what
+/// is left can only grow between them, by another partition's end.
+fn fits(job: &Job<Kernel>, need: u64) -> Result<(), Unfit> {
+    let promise = job.reservation().map_err(|_| Unfit::Unread)?;
+    if promise.size != 0 && need > promise.left() {
+        return Err(Unfit::Left(promise.left()));
+    }
     Ok(())
 }
 
@@ -233,6 +260,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
             name,
             digest: partition.digest(),
             restarts: partition.restarts(),
+            need: partition.promised_bytes(),
             job: child,
             image,
             process: None,
@@ -278,6 +306,23 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
         if entry.restarts == 0 {
             say(format_args!("{shown} stays down: no restart left"));
             continue;
+        }
+        match fits(&job, entry.need) {
+            Ok(()) => {}
+            Err(Unfit::Left(left)) => {
+                say(format_args!(
+                    "{shown} stays down: its restart needs {} bytes and the manager's promise \
+                     has {left} left",
+                    entry.need
+                ));
+                continue;
+            }
+            Err(Unfit::Unread) => {
+                say(format_args!(
+                    "{shown} stays down: the manager's promise could not be read"
+                ));
+                continue;
+            }
         }
         entry.restarts -= 1;
         let key = packet.key;

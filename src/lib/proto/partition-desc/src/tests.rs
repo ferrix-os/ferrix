@@ -41,6 +41,36 @@ fn a_well_formed_file_reads_back() {
     assert!(description.partition(1).is_none());
 }
 
+/// A partition's share of the manager's promise, by its role (ledger 10701 R1).
+/// Verifies: L.object.351
+#[test]
+fn a_partitions_share_of_the_promise_follows_its_role() {
+    let mut bytes = file(3);
+    for (index, role) in [ROLE_PLAIN, ROLE_FILES, ROLE_LINUX].into_iter().enumerate() {
+        let at = HEADER_BYTES + index * PARTITION_BYTES;
+        bytes[at + 128] = 7;
+        bytes[at + 160..at + 164].copy_from_slice(&role.to_le_bytes());
+    }
+    let description = Description::parse(&bytes).expect("parses");
+    let share = |index| {
+        description
+            .partition(index)
+            .expect("there")
+            .promised_bytes()
+    };
+    assert_eq!(share(0), 7 * PAGE_BYTES);
+    assert_eq!(share(1), FILE_SERVER_BYTES);
+    assert_eq!(share(2), 0);
+    // A count of pages no machine has does not wrap.
+    let at = HEADER_BYTES;
+    bytes[at + 128..at + 136].copy_from_slice(&u64::MAX.to_le_bytes());
+    let description = Description::parse(&bytes).expect("parses");
+    assert_eq!(
+        description.partition(0).expect("there").promised_bytes(),
+        u64::MAX
+    );
+}
+
 #[test]
 fn an_empty_description_is_one() {
     assert_eq!(Description::parse(&file(0)).expect("parses").count(), 0);

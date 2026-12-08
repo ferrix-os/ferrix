@@ -71,7 +71,55 @@ pub struct Quota {
     pub refused: u64,
 }
 
+/// A job's reservation, memory the kernel promises it (`docs/microkernel/K12.md`):
+/// `job_get_quota`'s answer for [`types::JOB_RESERVE`], whose three words are not a
+/// [`Quota`]'s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reservation {
+    /// Its size, in bytes; zero for a job with none.
+    pub size: u64,
+    /// What is drawn from it now, in bytes.
+    pub drawn: u64,
+    /// How many admissions it has refused.
+    pub refused: u64,
+}
+
+impl Reservation {
+    /// What is left of it: its size less what is drawn.
+    #[must_use]
+    pub const fn left(&self) -> u64 {
+        self.size.saturating_sub(self.drawn)
+    }
+}
+
 impl<S: Syscall> Job<S> {
+    /// `job_get_quota` with [`types::JOB_RESERVE`]: this job's reservation, its size,
+    /// what is drawn from it and the admissions it refused (`L.object.224`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AccessDenied`] without `WAIT`.
+    pub fn reservation(&self) -> Result<Reservation, Error> {
+        let mut out = [0_u8; 24];
+        decode_unit(
+            Call::new(nr::JOB_GET_QUOTA)
+                .value(register(self.handle()))
+                .value(types::JOB_RESERVE as usize)
+                .output(&mut out)
+                .make(self.syscall()),
+        )?;
+        let word = |at: usize| {
+            out.get(at..at + 8)
+                .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
+                .map_or(0, u64::from_ne_bytes)
+        };
+        Ok(Reservation {
+            size: word(0),
+            drawn: word(8),
+            refused: word(16),
+        })
+    }
+
     /// `job_set_limit`: limit what this job and every job inside it may hold
     /// of `resource`, or set its processor weight. [`types::UNLIMITED`] lifts
     /// a limit.
