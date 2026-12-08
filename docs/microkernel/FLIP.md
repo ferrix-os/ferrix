@@ -65,14 +65,14 @@ Its loader starts only a verifying slot, so each image built for it signs one le
 | BACKLOG 557 | `schedule=windows`: WT.6's eight boots at load 50 and above | M5's flip: moved by the consultant (ledger 10916) |
 | BACKLOG 558 | the release minimums under `retyped` (10735 M3); R5's one release boot in its place | M5's flip: moved by the consultant (ledger 10916) |
 | BACKLOG 559 | item 3: `max`'s stop on an uncovered processor, in code (10848; text aa6bb4a6e) | M5's flip: moved by the consultant (ledger 10916), the rows on `neoverse-n1` |
-| BACKLOG 560 | item 4: a row's boot options against its profile, by a checker (LV.5, 10522 (C)) | M5's flip: moved by the consultant (ledger 10916), the hand table below in its place |
+| BACKLOG 560 | item 4: a row's boot options against its profile, by a checker (LV.5, 10522 (C)) | M5's flip: moved by the consultant (ledger 10916), the hand table below in its place; the checker built 2026-12-09 (`boot_options.rs`, `boot-option-exceptions.toml`), what it does not read in BACKLOG's row |
 | BACKLOG 561 | `test-init` on a command line `max` permits (10963 S6) | M5's flip |
 | BACKLOG 562 | the scheduler tree's stack bound from a fixed task count, not memory (10983 D4) | M5's flip, with K16.9 |
 | BACKLOG 551 | R3 charging, `TRANSFER`, rows with no check, §7's rows | M5's flip |
 | BACKLOG 569 | `fault_ahead`'s A7 controls | `built` of `on` (B.6): done 2026-11-26, on develop on both architectures (ledger 10259, `n27c-fa-*`) |
 | BACKLOG 577 | the window's W2-W8 | M5's flip |
 | BACKLOG 636 | `max` without IBPB | M5's flip |
-| BACKLOG 653 | `test-driver-model` on AArch64: done 2026-11-26 on `personality=user` and `fast` (`DRIVER-MODEL.md` §12); `max`'s run comes with its sweep | M5's flip |
+| BACKLOG 653 | `test-driver-model` on AArch64: done 2026-11-26 on `personality=user`; the run with `fast`'s values carries `ferrix.unisolated`, outside `fast`'s set and never excused there, so it is evidence of the driver model and not a row of `fast` (ledger 10312 M3, `DRIVER-MODEL.md` §12); `max`'s run is translated, or NOT RUN with its cause, in its sweep | M5's flip |
 | BACKLOG 678 | `schedule=windows`' idle-at-end start delay, judged on bare metal (ledger 10087 A8, moved from `built`; unjudged under every hypervisor) | M5's flip |
 | BACKLOG 679 | `schedule=windows`: a partition-0 worker's wait on a sleep lock held across a window's end, bound owed (ledger 10087 A5, W.3) | M7 |
 | BUILD-FLAGS 557 | `linux_abi=off` in a profile | no profile carries it |
@@ -109,7 +109,8 @@ Moved by the consultant's own ruling (10916), none a condition of `built` in thi
 * Item 3: `max`'s stop on a processor its exit barrier does not cover, in code (10848; the text aa6bb4a6e, AoU-49;
   BACKLOG 559). Every `max` row boots QEMU's `neoverse-n1` and its `qemu:` line reads "cpu neoverse-n1 (profile max)".
 * Item 4: a row's boot options judged against its profile's permitted set by a checker (BACKLOG 560). In its place
-  the hand table below (10522 (C)).
+  the hand table below (10522 (C)). Built 2026-12-09: xtask judges the command line of every image it writes
+  (*the checker*, under the hand table).
 
 ## `max`'s sweep rows' boot options against its permitted set (by hand, ledger 10916, 10522 (C))
 
@@ -133,6 +134,23 @@ item 4's checker is what would read it.
 | `check`, `test-kernel-shape`, `check-stack-depth`, `check-fatal-alloc`, `test-ring0-budget`, B.7's controls | no boot | | |
 
 A row added to the sweep enters this table first; one outside the set is named with what it does not show.
+
+**The checker (2026-12-09; ledger 10312 M1-M6, 10522 (C), 10906).** xtask judges the command line of every image it
+writes (`FERRIX/CMDLINE.TXT`, then `FERRIX/DEFAULTS.TXT`) against the run's profile as the image is written
+(`tools/common/xtask/src/boot_options.rs`), by one rule for every profile: a word outside the set that
+`tools/common/data/boot-option-exceptions.toml` names for this test, profile and architecture is printed with its
+reason and what the row then does not show; any other word outside the set refuses the image where the profile's level
+is above `none` (`present`, today), and at level `none` (`max`, `fast`, `desktop`) is printed with "this row is not
+<profile>'s row"; a word on the table's `never` list (`ferrix.unisolated`, `ferrix.vtd`, `ferrix.amdvi` under `fast`
+and `max`) is excused by no line. So the hand table's one outlier reads in `test-init`'s log under `max` as "boot
+option ferrix.devmgr=init: outside max's permitted set, excepted for test-init on aarch64 (...)", and a `max` row
+with a word nobody reviewed says it is not `max`'s row; a sweep reads FAILS for such a row, never PASSED (M4), by its
+log's line. `check-build-flags.py` holds the table to its rules, and that `fast` and `max` permit no test-only word
+(10906). What the checker does not read, so that the hand table's column "as the kernel prints it" still stands
+beside it: a word a loader adds at boot (the slot loader's `ferrix.slot.*` under `fast`), a slot image's own header,
+a card's `CMDLINE.TXT`, `-append` and a device tree's `bootargs`; judging the kernel's printed `cmdline` line in the
+boot's watcher is owed (BACKLOG, item 4's row). At level `none` a `max` image whose line carries a test-only word is
+said, not refused, and the kernel itself still reads the word (10859 K3): the refusal comes with the level.
 
 ## K14 at no memory (ledger 7166 F.3)
 
@@ -342,7 +360,7 @@ is a sweep of the rows 10916 (2) names. §12's failing rows: NOT RUN, each for �
 
 * 2026-11-26, ledger 10906: F-130, `process_create_shared` making a region's process past its job's task limit, was filed open and closed the same day: a native making now refuses at the limit with `SHOULD_WAIT`.
 
-* 2026-11-26, ledger 10859 K3: a `max` image, built `checks=on` as every profile is, reads the test-only boot words compiled in with the checks (`ferrix.check_refuse_process`, F-129's; `ferrix.scrub`) though no profile permits them, until item 4's rule refuses a boot whose line carries a word its profile does not permit. That stands among what refuses `max`. `check-build-flags.py` refuses a profile that permits a `rows_only` word at any level.
+* 2026-11-26, ledger 10859 K3: a `max` image, built `checks=on` as every profile is, reads the test-only boot words compiled in with the checks (`ferrix.check_refuse_process`, F-129's; `ferrix.scrub`) though no profile permits them, until item 4's rule refuses a boot whose line carries a word its profile does not permit. That stands among what refuses `max`. Item 4's checker (2026-12-09) says such a line at level `none` ("this row is not max's row") and refuses it only at a raised level, and `max` and `fast` permit no test-only word by `check-build-flags.py`; the kernel still reads the words, so this stands until the level rises or the words leave `max`'s image. `check-build-flags.py` refuses a profile that permits a `rows_only` word at any level.
 
 * 2026-11-26, ledger 10222: **WZ.6 is done**: every `yield_now` of a check answered in K9 §4.1 (31 calls in 16 files, `check-yield-sites.py` in `check`, its control FIRED), a check's spin-wait on another task gives way under `windows`. `max` is still refused, by `schedule=windows` (the order cases judged from the class's own picks on AArch64 and the row 5 of 5, 10101 B4, 10241; `.text` and count A, 10361 D3) and `kernel_memory=retyped` (K16.5, K16.7, K16.9, F.8, K16.2, the K16 preconditions row), and on x86-64 by `personality=user`'s `built_on` for `max`'s claim, which is AArch64 alone.
 
