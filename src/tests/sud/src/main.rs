@@ -1007,13 +1007,35 @@ const NT_CALLS: [u64; 5] = [0x04, 0x19, 0x1A, 0x34, 0x25];
 /// as the observed calls came from 0x6ffff8... and 0x7fff....
 #[cfg(target_arch = "x86_64")]
 const IMAGE_AT: [usize; 2] = [0x6FFF_F800_0000, 0x7FF0_0000_0000];
+/// Where a program's addresses end under a user kernel: `linuxd`'s region has the 16 TiB
+/// above it (`docs/microkernel/K11.md` §2.1), so no image can sit there.
+#[cfg(target_arch = "x86_64")]
+const LIFTED_END: usize = 0x7000_0000_0000;
+/// Where every x86-64 program's addresses end otherwise.
+#[cfg(target_arch = "x86_64")]
+const USER_END: usize = 0x8000_0000_0000;
+
+/// `at`, or as far under this program's own top where its addresses end lower. The top is
+/// read from where the stack is, never from what an `mmap` answered, so a kernel that
+/// refuses an address it should give is still a failure.
+#[cfg(target_arch = "x86_64")]
+fn image_at(at: usize) -> usize {
+    let here = 0_u8;
+    let lifted = (&raw const here).addr() < LIFTED_END;
+    if lifted && at >= LIFTED_END {
+        at - (USER_END - LIFTED_END)
+    } else {
+        at
+    }
+}
 
 /// **nt**: from pages where a Windows image sits, each NT number the
 /// workload calls directly is dispatched with the number in the context,
-/// and the program resumes with the handler's result.
+/// and the program resumes with the handler's result. Under a user kernel the
+/// second page is 16 TiB lower, [`image_at`].
 fn nt() -> Step {
     #[cfg(target_arch = "x86_64")]
-    for at in IMAGE_AT {
+    for at in IMAGE_AT.map(image_at) {
         // SAFETY: an anonymous mapping at a fixed address that must be free.
         let page = unsafe {
             libc::mmap(
