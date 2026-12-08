@@ -448,6 +448,6 @@ the rest of the distance is:
 ## 12. Where it stands
 
 2026-10-10: built as above on branch `nvme-driver`; gated on QEMU's
-controller under KVM and TCG; never run on hardware. Next, in order: the
+controller under KVM and TCG; never run on hardware (since: driven a real WD PC SN720 through VFIO on 2026-10-21, see the update at the top; on `develop`, `src/lib/drivers/block/nvme` and `tools/common/xtask/src/nvme.rs` exist). Next, in order: the
 first run of §9 once the drive is fitted and the PC boots Ferrix at all
 (H0); STOP at power-off; AArch64 in the gate once uutils is built for it.

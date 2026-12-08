@@ -833,7 +833,7 @@ not decided: it wants more runs and a timeline of one trip.
     `should_preempt` against `choose_next`'s pick written down, then WD1-WD4.
   - `sys/epoll-always` is OK IF WE1-WE4. It is load ring.
 - 2026-11-13: the box figures are in §6. `sys/epoll-always` is being built.
-- 2026-11-13: `sys/epoll-always` built (branch `sys/epoll-ready`): the set
+- 2026-11-13: `sys/epoll-always` built (branch `sys/epoll-ready`; since: on develop as 119245fed, and the fdinfo as 45893b49b, 2026-11-13): the set
   counts the registrations every wait looks at, moved under its lock from
   each registration's answer before and after wherever its trust, its hook or
   its presence changes, and a wait walks the registrations only while the
@@ -862,7 +862,7 @@ not decided: it wants more runs and a timeline of one trip.
   built after cut 1's box figures unless they show edge-triggered or
   one-shot registrations on pipes, eventfds or unix sockets, or a set more
   than one thread waits on; cut 3 OK IF EV1-EV4.
-- 2026-11-13: cut 1 built (branch `sys/epoll-base`): `Epoll::may_report`
+- 2026-11-13: cut 1 built (branch `sys/epoll-base`; since: on develop as c0c66578c, 2026-11-13): `Epoll::may_report`
   and `Epoll::wait_test` as designed, the bases the set queue's wake count
   and the ready list's tells read before the take, stored after the flag;
   `fs::wake`'s looks counted only while `eventfd_check` arms them. Release
@@ -910,7 +910,7 @@ not decided: it wants more runs and a timeline of one trip.
   9764, OK IF CK1-CK9. `sys/wait-one-read` may be a later branch (ledger
   9780, WR1-WR6). The `syscall/time.rs` clock may be a second commit here
   (TN1-TN4).
-- 2026-11-13: cut 4 built (branch `sys/epoll-clock`, four commits): the
+- 2026-11-13: cut 4 built (branch `sys/epoll-clock`, four commits; since: on develop as 35be7f31c and ef869a597, 2026-11-13): the
   rescan's due time in counter ticks; the system-call clock made the
   kernel's own (TN); the fdinfo's `walked:` line; these notes. Code review:
   ledger 9805, OK IF CR1-CR6. CR1 and CR2 were mended in code, and the case

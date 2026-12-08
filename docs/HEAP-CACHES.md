@@ -111,6 +111,8 @@ held when it starts.
 
 ## 5. Evidence planned
 
+(Since: built and run, `ferrix_heap::CpuCache`'s host tests and `mm/check.rs::check_heap_caches`, e4d44f24a, 2026-10-30; §6.)
+
 * Host tests in `ferrix-heap` with negative controls: a pop that takes the
   heap, an overflow that gives back none, a refusal with no drain, a retried
   injection; Miri on the crate.

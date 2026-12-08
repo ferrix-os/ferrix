@@ -14,7 +14,7 @@ could attach to the switch. Section 8 lists what the customer still decides.
 every image a person runs, with a launcher entry and an icon of its own. A
 window with the pages down its left side and the chosen page beside it.
 
-There is one page, **Game mode**: every application a launcher lists, each
+There is one page, **Game mode** (since: more pages exist, e.g. `/bin/settings --page appearance` in `tools/common/xtask/src/compositor/settings_live.rs`): every application a launcher lists, each
 with its icon, its name, a line saying what it is, and a switch. Typing
 narrows the list; Up, Down, Page Up, Page Down, Home and End move the
 selection; Enter turns the selected switch (so does Space while nothing is
@@ -140,7 +140,7 @@ path or is not this landing's to decide:
 |---|---|
 | A larger `cpu.weight` for the game's cgroup (`docs/GAME-PATH.md` §5.3, G0) | The `--everything` desktop runs as the user `ferrix`. A user may make a scope only under their own `user-<uid>.slice` and may set no property on it (`init`'s control socket: only root changes state), so the launcher cannot raise a weight; and a scope beside the session's own would outlive the session (`docs/AUTH.md` §6.4 leaves that to the customer). It needs init, or the session service of `docs/GAME-PATH.md` §5.4, to grant it. G0 is stage 24's, with a design review and a measurement owed first |
 | A lower nice value | `setpriority` below the caller's own needs privilege, as on Linux; the launcher has none |
-| Affinity | `sched_setaffinity` is accepted and not applied (`docs/GAME-PATH.md` §5.1) |
+| Affinity | `sched_setaffinity` is accepted and not applied (`docs/GAME-PATH.md` §5.1; since: applied and read back, 3e77c0df6, 2026-10-30, `syscall/limits.rs`) |
 | Turning vertical sync off (`vblank_mode=0`, `__GL_SYNC_TO_VBLANK=0`) | It works through the environment, but it trades tearing for latency, which is the customer's choice per game (`docs/GAME-PATH.md` §4.4), not a default to slip in |
 | Holding the screen awake while a game runs | hyprix would have to know which window is the marked program's; for an X11 game the Wayland client is yserver. Possible, and not built |
 
@@ -698,7 +698,7 @@ administrator privilege (§8, questions 1, 2, 5 and 8, the last two as far
 as they go); that design round is to be opened on a branch of its own,
 `game-mode-design`. The consultant read this record before it landed (OK
 IF four wordings, carried; ledger line 710). Not built: any effect
-(§4), a second page, a pointer cursor other than the arrow, drag on the
+(§4), a second page (since: built, see §1), a pointer cursor other than the arrow, drag on the
 scroll bar, a list that follows the file or the applications changing while
 the window is open (it reads both when it starts and the file again at each
 switch).

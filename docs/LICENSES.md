@@ -118,7 +118,7 @@ An image built with `FERRIX_GPU_HELPER=1` (the N150 box's, and
 `test-compositor --boot gpu-helper`'s; not the default image or the ISO,
 the product owner, 2026-10-28) carries the compositor's Vulkan helper at
 `/usr/libexec/hyprix-gpu` with what it draws with under
-`/usr/lib/hyprix-gpu/` (`docs/GPU-COMPOSITOR.md` §10): anv
+`/usr/lib/hyprix-gpu/` (`docs/GPU-COMPOSITOR.md` §10; since: that file exists only on branch `land/hyprix-gpu-backend`, not on develop, 2026-12-09): anv
 (`libvulkan_intel.so`, Mesa, MIT) and the Vulkan loader (`libvulkan.so.1`,
 Apache-2.0), with glibc and its loader (LGPL-2.1-or-later), libgcc_s and
 libstdc++ (GPL-3.0-or-later WITH GCC-exception-3.1), libdrm, expat,

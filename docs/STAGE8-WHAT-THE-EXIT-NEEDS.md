@@ -7,6 +7,8 @@ of the criterion suggests. When `cargo xtask test-vfs` passes on all three
 architectures this has done its job, and what is worth keeping moves into
 stage 8's section of `docs/ROADMAP.md`.
 
+(Since: stage 8 is marked done in `docs/ROADMAP.md` and `cargo xtask test-vfs` exists in `tools/common/xtask/src/main.rs`; the file is kept because `src/kernel/src/init.rs`, `tools/common/xtask/src/vfs.rs` and `docs/roadmap/stage-08-vfs-initramfs-pseudo-filesystems.md` still cite it.)
+
 > **Exit:** `busybox ls -R /proc`, `cat /proc/self/maps` and a shell script
 > that manipulates files under tmpfs, all under the boot test.
 
@@ -164,7 +166,7 @@ as always ready.
 ## What Ferrix answers today
 
 From `cargo xtask test-vfs --arch all` on this branch, before the descriptor
-table, path calls and procfs land. The kernel prints each call it answered
+table, path calls and procfs land (since: all three landed with stage 8, `docs/ROADMAP.md`; this is the 2026-09-13 reading). The kernel prints each call it answered
 `ENOSYS` while a command ran, which is how these were read:
 
 * **ARMv7-A's musl falls back from `statx` (397) to `stat64` (195) and

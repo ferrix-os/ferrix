@@ -4,7 +4,9 @@ Status: design (ledger 8665/8686 design opinion, 8738 Q5). Reviewed
 2026-11-12, ledger 8784: NOT YET B1-B2, then OK IF C1-C11. Amended the same
 day: section 1 per C9; section 2 for B1 (a dedicated emptier), B2 (patience
 by progress, chunks, the mark on the space) and C1-C8. Session ef-30fps,
-branch `f107/oom-reaper`.
+branch `f107/oom-reaper` (since: landed as f240bc66e, 2026-11-12, "The OOM kill's
+emptying is a task's of its own, never the asker's"; the emptier is
+`object/oom.rs`'s `emptier`).
 
 ## 1. Why: the stack rows, and what each remedy buys
 

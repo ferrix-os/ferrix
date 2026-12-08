@@ -6,7 +6,8 @@
 > for Ferrix that is both secure and somewhat still versatile, fitting to
 > the current Ferrix design with a semi-microkernel layout". §9 is kept as
 > the record of what was decided and why. Phase 1 (§7) is being built; P0
-> belongs to ferrix-15, who works from §7's P0 row.
+> belongs to ferrix-15, who works from §7's P0 row. (Since: phases 1 and 2 are built,
+> 2026-10-03/04, except K-C/P2.2, zeroing freed buffers; §7's rows say which.)
 >
 > **Paths.** The document was written before the repository relayout
 > (`fddfc32d`, `docs/LAYOUT.md`) and its paths have since been rewritten to
@@ -494,7 +495,8 @@ fresh, unlocked desktop; the session ends at the console's login.
 * **`/proc/<pid>`** of hyprlock, `login` and `authd` should not be readable
   by the same uid. `PR_SET_DUMPABLE 0` is how Linux programs ask for that,
   and Ferrix keeps it and ignores it (§1). A set-id `execve` or an id change
-  clears it, as on Linux (since 2026-09-30); slice K-B makes procfs honour it.
+  clears it, as on Linux (since 2026-09-30); slice K-B makes procfs honour it
+  (since: built, 7e9a2806f, 2026-10-04, §1).
   It matters little today, because `fd` entries are plain links (§1). It
   matters as soon as anything like `/proc/<pid>/mem`, `environ` or Linux's
   magic `fd` links arrives, and the rule is cheaper before them than after.
@@ -888,7 +890,7 @@ root, are units of `graphical.target` instead of `exec-once` lines. The
 kernel gives a pseudoterminal's slave to the process that opened
 `/dev/ptmx`, as devpts does, so a terminal works as a user. Not built
 yet: the graphical session's own scope (`login` gives a console session
-one, P2.3), and
+one, P2.3; since: built 2026-10-03, b0866b40c, §6.4), and
 the other desktops, which still run as root. The grant hyprix unlocks on
 (P2.5, §3.7) was built the same evening. **P1.5 landed the same day**
 (the certification consultant's OK IF, ledger line 295): every desktop
@@ -949,7 +951,8 @@ as root unless something gives it the devices.
    `/dev/dri/card0` and `/dev/input/event*`, and uses the seat channel of
    §3.7 (P2.5).
 4. **Kernel prerequisites**: P0 (native processes take their creator's
-   credentials) before any non-root desktop, and K-B (dumpable) with it.
+   credentials) before any non-root desktop, and K-B (dumpable) with it
+   (since: K-B built, 7e9a2806f, 2026-10-04).
 5. **`su`** (P2.6, **built 2026-10-03**; the certification consultant's OK
    IF, ledger line 309): Ferrix's own, `/bin/su`, set-uid root (mode 4755,
    in busybox's place on every image with `authd`). Run by root it asks
@@ -1151,11 +1154,11 @@ phase 1. hyprlock does not change when phase 2 moves the session to
 
 | | Slice | Owner | Needs | Gate | Points |
 |---|---|---|---|---|---|
-| L10 | hyprix under init (`docs/INIT.md` §13, already planned) | init | | `test-compositor` under init | (6) |
-| P2.1 | K-B: procfs honours `PR_SET_DUMPABLE` (set-id `execve` and id changes clear it since 2026-09-30) | kernel | | kernel gate | 2 |
+| L10 | hyprix under init (`docs/INIT.md` §13, already planned; since: L10 done 2026-09-26, `docs/INIT.md`) | init | | `test-compositor` under init | (6) |
+| P2.1 | K-B: procfs honours `PR_SET_DUMPABLE` (set-id `execve` and id changes clear it since 2026-09-30). **Built 2026-10-04** (7e9a2806f; §1) | kernel | | kernel gate | 2 |
 | P2.2 | K-C: zero socket, pipe and tty buffers when freed | kernel | | kernel gate | 1 |
 | P2.3 | `login`, and getty execs it. First password on a local console. `test-init` gains a stage: log in as `ferrix`, a wrong password refused, `id` says 1000, the session's scope is `user-1000.slice/session-1.scope`. **Built 2026-10-03** (§6.2; `getty --login` is per image) | auth, init | P1 | `test-init --arch all` | 5 |
-| P2.4 | `sessiond`: seat0, device descriptors by `SCM_RIGHTS`, starts hyprix as the account in its scope, ends the session with its compositor. **Built 2026-10-03 for `--everything`** (§6.1), all but the scope: the session stays in `hyprix.service`'s cgroup; `test-compositor --boot everything-desktop` runs it as uid 1000 | session (new) | L10, P0 | `test-compositor` as uid 1000 | 10 |
+| P2.4 | `sessiond`: seat0, device descriptors by `SCM_RIGHTS`, starts hyprix as the account in its scope, ends the session with its compositor. **Built 2026-10-03 for `--everything`** (§6.1), all but the scope: the session stays in `hyprix.service`'s cgroup (since: the scope built the same day, b0866b40c, §6.4); `test-compositor --boot everything-desktop` runs it as uid 1000 | session (new) | L10, P0 | `test-compositor` as uid 1000 | 10 |
 | P2.5 | hyprix: devices from `sessiond`, the seat channel and grants (§3.7), a new locker taking over a dead lock, `misc:lock_grace`. **Built 2026-10-03**: the devices, then the grants, the takeover and `lock_grace` (§3.7; the consultant's OK IF, ledger line 299); `test-compositor --boot hyprlock-session` | compositor | P2.4, P1.3 | `test-compositor`, `test-hyprlock` | 6 |
 | P2.6 | `su`, set-uid root, the wheel rule. **Built 2026-10-03** (§6.2): the gate is `test-init`'s `su` stage, since `test-vfs` boots no `authd` | auth | P1 | `test-init --arch all` | 3 |
 | P2.7 | Adversary controls in the gates. A client that calls `unlock_and_destroy` with no grant leaves the screen locked. So does a client at a dead locker's place, and one holding a lock it was refused, each sending `unlock_and_destroy`; putting back the old place-only check makes that boot fail (the consultant's condition, ledger line 296; host tests in `hyprix/src/state/tests.rs` already). A client that kills hyprix lands at `login`, not on a desktop. A uid-1000 program cannot read `/var/lib/ferrix/auth`. Each has a sabotage that must make it fail. **Built 2026-10-03** (§6.4; `--boot session-end` and `--boot hyprlock-session`) | auth, compositor | P2.4, P2.5 | `test-compositor`, `test-auth` | 4 |

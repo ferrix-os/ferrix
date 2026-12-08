@@ -1384,12 +1384,14 @@ profiles to certify and whether `desktop` keeps the in-kernel Linux layer.
 
 ## Where it stands
 
-Draft on branch `microkernel-plan`.
+Draft on branch `microkernel-plan` (since: the plan is on `develop`, see the note below).
 
 (2026-11-03: the plan and the M0 flag system are on `develop`; for what M1
 and M2 hold, and which of it is landed, see `docs/roadmap/microkernel-m0.md`.
 The list below is the plan's review history. B5's orphan step is on `develop`
 (b4a6b3ff9); the rest of the run's work is on local branches, unlanded.)
+
+(since, 2026-12-09: K1, K11 and K17 and AArch64's ASIDs are on `develop` (cb2672199, 2026-11-04; `src/kernel/src/arch/x86_64/restricted.rs`, `src/kernel/src/arch/aarch64/restricted.rs`), K16's seal (c430f1f39, 2026-11-05), K14's certified list (279e4c591, 2026-11-05), and `fast` and `max` build on AArch64 (`docs/roadmap/microkernel-m0.md`); `docs/microkernel/K*.md` and `docs/roadmap/microkernel-m0.md` say which part of each K row is built. The "Today" column of §3 and "Draft on branch `microkernel-plan`" above are as of the plan's writing. Not checked: the status of each K row beyond the three read here, K1 (restricted.rs present), K16 and K14 (commit subjects), and §7's "not built" restricted-mode row, whose baseline is a measurement.)
 
 * Revision 1 (060d59ce0): the certification consultant's design review,
   **NOT YET** (B1 to B7, C1 to C16), ledger line 812 of

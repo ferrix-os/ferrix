@@ -558,7 +558,7 @@ its low half.
 Step 4 of stage 23 started on 2026-10-12 and stopped the next day, when
 step 0 found that the game's anti-cheat refuses to run in a virtual
 machine (the stage's page). What was learnt is kept here; the fetch
-script and the gate are on the branch `endfield-s4` and are not landed.
+script and the gate are on the branch `endfield-s4` and are not landed (since: `fetch-endfield-launcher.sh` and `cargo xtask test-endfield-launcher` are on develop, 38e0d0eef, 2026-10-14).
 Nothing was logged into, no terms were accepted, and nothing of the game
 was downloaded.
 

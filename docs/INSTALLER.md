@@ -39,7 +39,7 @@ system the live medium carries and nothing else; network installs, updates
 of an installed system and repair are later work, not in this design.
 
 It boots with Secure Boot on, through Ubuntu's Microsoft-signed shim and
-a key of Ferrix's own that the person enrolls once (§5.7).
+a key of Ferrix's own that the person enrolls once (§5.7) (not built yet: I13; no shim fetch script or `--secure-boot` gate is in the tree, 2026-12-09).
 
 **Exit of this design:** on x86-64, two gates and one machine.
 
@@ -410,7 +410,7 @@ vendor *or by any key the machine's owner has enrolled* in its MokManager.
 That second path is the one Ferrix takes, as Ventoy does (the customer's
 decision of 2026-09-28):
 
-* `tools/common/fetch/fetch-shim.sh` takes `shimx64.efi` and `mmx64.efi` (and the
+* `tools/common/fetch/fetch-shim.sh` (not in the tree yet, I13) takes `shimx64.efi` and `mmx64.efi` (and the
   `aa64` pair) from Ubuntu's `shim-signed` package, pinned by version and
   SHA-256, into `~/.local/share/ferrix/shim`. The repository carries none
   of it. A build without it makes images that need Secure Boot off, and

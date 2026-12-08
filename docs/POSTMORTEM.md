@@ -82,7 +82,7 @@ records take Android's shape, and the policy is ARINC 653's Health Monitor.
 |---|---|---|---|
 | S1 | §5: the stop word in the pstore header (version 2), the write-back on `reboot(2)`'s path, the loader's line, the gate's stop cases | kernel (console, power, reboot), loader | 4-5 |
 | S2 | the event log's kinds beyond panic: user stop, power loss or hang (no record after a cold boot that the previous boot did not end cleanly, which needs a mark on disk that init writes at shutdown), watchdog | loader, init, `ferrix-eventlog` | 3 |
-| S3 | PM2's ESP files: `BOOTLOG.TXT` and `LASTKERNEL.TXT` (branch `postmortem`) | loader | 3 |
+| S3 | PM2's ESP files: `BOOTLOG.TXT` and `LASTKERNEL.TXT` (branch `postmortem`; since: `LASTKERNEL.TXT` landed d0231a388, 2026-10-24; `BOOTLOG.TXT`'s ESP write is not built, `src/boot/common/uefi/src/bootlog.rs` line 8) | loader | 3 |
 | S4 | §6: the lockup detector (a panic with its own reason), then the TCO watchdog, fed from the kernel's timer and armed only when asked | kernel, a design review of its own | 15-19 (re-sized in §6.7) |
 | S5 | ring-3 tombstones: the kernel's exception snapshot to a crash service, the record's format crate, rate and size limits, a summary in the event log | kernel interface, ring-3 service | 10-14 |
 | S6 | readers: a listing on Ferrix, PM1's decoding of the event log | ring 3, host | 2-3 |
@@ -103,8 +103,7 @@ code.
 * prints `FERRIX/BOOTLOG.TXT`, `BOOTLOG.PRV`, `LASTKERNEL.TXT` and
   `LASTKERNEL.PRV` when present, `CMDLINE.TXT`, the ESP's file list;
 * decodes the A/B control record from the partition of type
-  `c29aa8c5-…` (both copies, `cargo xtask bootctl-read`, which uses
-  `ferrix-slots` on the host, read-only `O_RDONLY`) and each slot header;
+  `c29aa8c5-…` (both copies, read-only; `cargo xtask bootctl-read` is not an xtask command, since: the script dumps the blocks with `dd` and decodes them with `tools/common/debug/ferrix-slots-decode.py`) and each slot header;
 * lists the newest files under the root's `/var/log` and prints their tails;
 * unmounts and detaches on every exit path (`trap`).
 
@@ -331,7 +330,7 @@ review, P10; the consultant's ruling on deviation (c), ledger line 1238):
 * **A netboot** (iPXE with `REPORT.TXT`): the last 32 KiB of the text sent as
   a second report, name `LASTKERNEL.TXT`, through netboot-pm's generic
   `(name, bytes)` sender (its 64 KiB per-report limit). Owed with
-  netboot-pm (branch `netboot-pm`, a456c7706), not on main; the consultant's
+  netboot-pm (branch `netboot-pm`, a456c7706), not on main (since: netboot-pm's loader report is on develop as 6abb83759, 2026-10-15; `netreport.rs` does not name `LASTKERNEL.TXT`, so this second report is still owed); the consultant's
   line 1202 C3 makes it PM3's review, not a free reuse.
 
 PM1's host script prints `LASTKERNEL.TXT` already.
@@ -1158,7 +1157,7 @@ as AB-BOOT's control record does.
   built to §3 (CRC-32C check value, a failed-trial record). Not yet run
   against a loop-mounted image (needs root); `shellcheck` is not installed.
   Owed: a host test that decodes records and headers `ferrix-slots` wrote.
-* **PM2 in progress**, uncommitted / WIP on branch `postmortem`:
+* **PM2 in progress**, uncommitted / WIP on branch `postmortem` (since: `Services::replace_file` and the `LASTKERNEL` write landed with d0231a388, 2026-10-24; `BOOTLOG.TXT` on the ESP is still not built):
   `bootlog.rs` (console tee into a 32 KiB buffer, `save` writes
   BOOTLOG.TXT and moves the old one to BOOTLOG.PRV), `Services::replace_file`
   and `firmware_vendor`, FileProtocol `write`/`delete` bindings. Still to do:
@@ -1172,7 +1171,7 @@ as AB-BOOT's control record does.
   (`docs/NETBOOT.md` §6; consultant ledger 2026-10-15, netboot-pm). The ESP
   write (`save`, `replace_file`, the FileProtocol write bindings) is still
   PM2's, on branch `postmortem`, and still owes P1's doc restatements.
-* **PM3** (§3, version 2, 2026-10-15, branch `pm3`): design verdict
+* **PM3** (§3, version 2, 2026-10-15, branch `pm3`; since: landed on develop, d01fbfed1, 2026-10-15): design verdict
   **OK IF (Q1)-(Q16)**, ledger line 1238. Ids `L.console.42-44` and
   `L.mm.75` reserved on branch `pm3-reserve` (docs only, to land first).
   Code on `pm3`: the format and its host tests (`ferrix-bootinfo::pstore`),

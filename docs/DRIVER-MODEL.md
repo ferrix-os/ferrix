@@ -442,7 +442,8 @@ provider's otherwise.
 ## 12. Where it stands
 
 **Step 1 and step 7's first rows built (2026-10-26, branch
-`driver-model-step1`), for the consultant's review; not landed.**
+`driver-model-step1`), for the consultant's review; not landed
+(since: landed as "K8b, dark", a066d9077, 2026-11-04; see ledger 5896 below).**
 
 * **Generic nodes** (§3, H.DEV.7): the board finder publishes, after the
   `TREE_*` bindings, every enabled node with a `compatible` on

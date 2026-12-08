@@ -23,7 +23,7 @@ This document specifies iteration 1's cut of that:
 * **what a panic does** once the driver owns scanout.
 
 It is not the virtio-gpu protocol, which the driver speaks to the device
-(`src/lib/drivers/virtio::gpu`, to be written). It is not the GPU: no 3D, no render node,
+(`src/lib/drivers/virtio::gpu`, to be written) (since: written, `src/lib/drivers/virtio/src/gpu.rs` and `gpu/` exist, landing L2 of §4). It is not the GPU: no 3D, no render node,
 no dmabuf, no PRIME (stage 19; how the GPU comes, and in what order, is
 decided in `docs/GPU.md`). It is not input (virtio-input is its own
 iteration).

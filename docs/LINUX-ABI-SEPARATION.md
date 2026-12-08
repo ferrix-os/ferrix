@@ -25,7 +25,7 @@ not for landing.
   it on every landing.
 * **When the kernel runs, the two are entangled.** The native ABI runs
   on top of the Linux personality. Every native process *is* a Linux
-  process (`syscall/process.rs:2193`, the only `impl Host`). It is
+  process (`syscall/process.rs:2193`, the only `impl Host`; since: `Bare`, `src/kernel/src/object/bare.rs`, cb2672199, 2026-11-04, is a second one, and `process.rs` is now `src/kernel/extensions/personality/linux/src/syscall/process.rs`). It is
   loaded by the Linux ELF loader, ended with Linux's `exit_group`, reads the
   clock with `clock_gettime`, logs with `write(2)`, and is killed through
   the Linux signal path. A kernel without the personality builds, but stops
@@ -193,8 +193,8 @@ remains is Linux *semantics* in code that is not the layer:
 MICROKERNEL §4 and §12 say switches are `--cfg`s that xtask sets). There
 is a flag, `personality`, in `tools/common/data/build-flags.toml`, with
 values `kernel` ("today", built) and `user` (`linuxd`, lands M5, **not
-built**). The kernel reports it (`build_flags.rs:53`), but no code is
-selected by it. There is no `none` value. `fs=kernel` requires
+built**; since: `built = "yes"` on x86-64 and AArch64 in `build-flags.toml`). The kernel reports it (`build_flags.rs:53`), but no code is
+selected by it. There is no `none` value (since: `personality=none`, 07ba8c807, 2026-10-23, §11.11). `fs=kernel` requires
 `personality=kernel`.
 
 **The experiment** (worktree `.claude/worktrees/linux-abi-sep`,

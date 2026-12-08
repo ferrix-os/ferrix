@@ -534,7 +534,7 @@ Order: D1 and D2 in parallel (different files), then D3, then D4 and D5.
 
 ## 7. Once `rss/anon-merge` lands
 
-anon-merge (L.user.242-244) puts a private anonymous mapping beside its
+anon-merge (L.user.242-244; since: landed, cf9a3c0cf, 2026-11-13) puts a private anonymous mapping beside its
 neighbour in the neighbour's object, so Wine's and a heap's chunks become
 few regions and few objects. (d) still has to do all of it:
 

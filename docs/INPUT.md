@@ -602,7 +602,7 @@ input iteration does not wait for them:
 | E1 | `epoll_create1`, `epoll_ctl` with `EPOLLET` and `EPOLLONESHOT`, `epoll_pwait` and `epoll_wait`, on every pollable file; an epoll descriptor pollable in turn. Landed (os-26, d047480d) | yes | 8 |
 | E2 | `eventfd2` with `EFD_CLOEXEC`, `EFD_NONBLOCK`, `EFD_SEMAPHORE`. Landed with `eventfd` (os-26, 9ed8808f) | yes | 2 |
 | E3 | `ioctl(FIONBIO)` (and `FIOCLEX`/`FIONCLEX`) on every descriptor. `FIONBIO` landed (os-26, 2dbeadbf); `FIOCLEX` and `FIONCLEX` landed after it | yes | 1 |
-| E4 | `card0`'s primary plane and properties: `GETPLANERESOURCES`, `GETPLANE`, `OBJ_GETPROPERTIES`, `GETPROPERTY`, from `probe/drm.c` extended. In progress (GUI session) | yes | 3 |
+| E4 | `card0`'s primary plane and properties: `GETPLANERESOURCES`, `GETPLANE`, `OBJ_GETPROPERTIES`, `GETPROPERTY`, from `probe/drm.c` extended. In progress (GUI session) (since: landed, as this section's text below says; `IOCTL_MODE_GETPLANERESOURCES` and `GETPLANE` are dispatched in `interfaces/display/drm.rs`) | yes | 3 |
 | E5 | `timerfd_create`, `timerfd_settime`, `timerfd_gettime` (wanted, not required). Done 2026-09-24, with the `time64` forms on ARMv7-A | yes | 3 |
 |  | **Required for iteration 2 (E1–E4)** |  | **14** |
 
@@ -877,7 +877,7 @@ queue heads and split transactions is EHCI's.
 
 ### 7.6 Not done
 
-Absolute axes (tablets, touch screens), multi-touch and force feedback;
+Absolute axes (tablets, touch screens) (since: a pointer's absolute axes over USB HID, `usb-host/src/hid.rs`, ea72ebd99, 2026-10-25; touch screens not checked), multi-touch and force feedback;
 vendor pages (the G502's HID++ report); bulk and isochronous
 transfers behind EHCI, and a full- or low-speed device on an EHCI root port, which
 EHCI hands to its companion OHCI controller -- not reachable on a DK board,

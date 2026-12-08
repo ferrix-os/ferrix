@@ -738,7 +738,7 @@ Three things are still open:
 * **ARMv7-A has run since 2026-09-26**, in every audio landing's gate at
   two processors, the restart boot included. The card is attached without
   `iommu_platform=on` there, as input's devices are.
-* **The server is not written.** U2 remains, and §6 decision 5's proposal
+* **The server is not written** (since: U2a to U2d are done 2026-09-27, below; `pulse-server` and `pulsed` are in `src/user/system/linux/media/`). U2 remains, and §6 decision 5's proposal
   is unchanged; the customer chose U1 first, then U2 (2026-09-27).
 
 U1 is done (2026-09-27): alsa-lib 1.2.16.1 and alsa-utils 1.2.16's `aplay`

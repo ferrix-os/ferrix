@@ -399,10 +399,12 @@ saved). The lode viewer's theme is not persisted (`--theme`).
 
 `dhcpc` (`-i IFACE` eth0, `-t`, `-T`, `-A`), `adbd` (`--port` 5555,
 `--usb`), `pkg` (`--root`) and `pulsed` take only command-line options,
-fixed in their units. Nothing in the tree reads `/etc/hostname` or
-`/etc/os-release`: the image carries `/etc/hostname` (`ferrix`,
+fixed in their units. Nothing in the tree reads `/etc/os-release`, and
+at this snapshot nothing read `/etc/hostname` (since: init reads it at boot,
+`src/user/system/linux/init/init/src/hostname.rs`, 72cbc95ed, 2026-10-24): the image carries `/etc/hostname` (`ferrix`,
 `tools/common/xtask/src/initramfs.rs:692`), but the hostname is the
-kernel's (§4.2) and no Ferrix program sets it at boot (finding 18).
+kernel's (§4.2) and no Ferrix program set it at boot (finding 18, since
+fixed: 72cbc95ed, 2026-10-24).
 
 ### 3.7 yserver (external, `~/.local/share/ferrix/yserver`)
 
@@ -450,7 +452,7 @@ control node has no mixer elements, `interfaces/audio/pcm.rs`).
 
 | Path or call | Values | Effect | Code | Class |
 |---|---|---|---|---|
-| `/proc/sys/kernel/hostname`, `domainname` (and `sethostname`, `setdomainname`) | ≤ 64 bytes | the UTS namespace's names; no Ferrix program sets them at boot | `fs/procfs.rs` `SYS_KERNEL`, `syscall/system.rs:318` | **user-facing** (Computer name; not persisted anywhere) |
+| `/proc/sys/kernel/hostname`, `domainname` (and `sethostname`, `setdomainname`) | ≤ 64 bytes | the UTS namespace's names; no Ferrix program set them at boot (since: init sets the hostname from `/etc/hostname`, 72cbc95ed, 2026-10-24) | `fs/procfs.rs` `SYS_KERNEL`, `syscall/system.rs:318` | **user-facing** (Computer name; not persisted anywhere) |
 | `/proc/sys/vm/memfd_noexec` | Linux's 0–2 | whether `memfd_create` makes executable files | `procfs.rs` `SYS_VM` | admin |
 | `/proc/sysrq-trigger` | `c` panics; anything else ignored | | `procfs.rs:323` | developer |
 | `/proc/<pid>/oom_score_adj` | −1000..1000 | OOM preference | `procfs/render.rs:689` | admin |
@@ -532,7 +534,7 @@ Other build-time inputs, also not settings: `FERRIX_PIXEL7_CMDLINE_EXTRA`,
 | # | Where the doc says | What the code does |
 |---|---|---|
 | 1 | `docs/LOGGING.md` §13.2 (l. 1072–1080): init writes unit lines to the console at or above `MaxLevelConsole=`, set on gate images with `ferrix.log.console=info` | neither `MaxLevelConsole=` nor `ferrix.log.console` is read anywhere in `src` |
-| 2 | `docs/LOGGING.md` l. 489: `*.rules` are read at start "and on `lode reload`"; l. 33 lists `lode status, top, level, reload, …, config, save, upload, receive` | no `reload` (or `status`, `config`, …) subcommand; rules are read at start only (`native/lode/src/cli.rs`, `serve.rs`). The doc's own as-built list (l. 1379) agrees with the code |
+| 2 | `docs/LOGGING.md` l. 489: `*.rules` are read at start "and on `lode reload`"; l. 33 lists `lode status, top, level, reload, …, config, save, upload, receive` | no `reload` (or `status`, `config`, …) subcommand; rules are read at start only (`native/lode/src/cli.rs`, `serve.rs`). The doc's own as-built list (l. 1379) agrees with the code (since: `lode reload` exists, `Request::Reload`, under the default feature `reload`, 6ac20c303, 2026-10-24) |
 | 3 | `docs/LOGGING.md` l. 701–708, 420, 761, 495: `/etc/ferrix/lode.conf` (SystemMaxUse, SyncIntervalSec, …), file sources in `lode.d/*.conf`, `formats.conf`, a `redact` rule | lode reads only `lode.d/*.rules`, `retention.conf` and `capture.conf`; store sizes are constants (`serve.rs:53`) |
 | 4 | `docs/LOGGING.md` l. 658–663: a `retention.conf` example with `unit in [...]` and a `default … keep 30d max 4G` class | the filter language has no `in`; the default classes are `errors` and `system` (90 d, 1 GiB). The as-built text (l. 1397) matches the code |
 | 5 | `docs/LOGGING.md` l. 1633: upload "TLS is not built yet"; same in `src/lib/log/lode/src/upload.rs:26` and the lode viewer's `remote.rs:18` | `https://` with `ca=`/`cert=`/`key=` is built (l. 1751 of the same doc says so) |
@@ -544,11 +546,11 @@ Other build-time inputs, also not settings: `FERRIX_PIXEL7_CMDLINE_EXTRA`,
 | 11 | `src/user/system/linux/adbd/src/main.rs:24` doc: `--usb PATH` | `--usb` takes no value; the socket is fixed at `/tmp/adbd-usb` |
 | 12 | `build-flags.toml` `[boot_options.nosmp]`: "start the boot processor alone" (no architecture) | only AArch64 and ARMv7-A read it; x86-64 ignores it |
 | 13 | `build-flags.toml` `[boot_options."ferrix.btrfs"]` `values = ["*"]` | the code understands `churn` and `replay`; anything else is said and the ordinary check runs |
-| 14 | `docs/POSTMORTEM.md` §6.2–6.3 (`ferrix.lockup`, `ferrix.watchdog`, `ferrix.check.lockup`), `docs/DEBUG.md` (`ferrix.kgdb`), `docs/OPAQUE-KERNEL.md` (`ferrix.fsgsbase`), `docs/SCHED-WAKE-AFFINE.md` (`ferrix.coalesce`), `docs/POWERCTL.md` (`ferrix.vrcurrent`) | designs, prototypes on other branches, or retired: no code on `develop` reads them. Each doc frames them so, except that POSTMORTEM's "Off unless asked" reads like built behaviour |
+| 14 | `docs/POSTMORTEM.md` §6.2–6.3 (`ferrix.lockup`, `ferrix.watchdog`, `ferrix.check.lockup`), `docs/DEBUG.md` (`ferrix.kgdb`), `docs/OPAQUE-KERNEL.md` (`ferrix.fsgsbase`), `docs/SCHED-WAKE-AFFINE.md` (`ferrix.coalesce`), `docs/POWERCTL.md` (`ferrix.vrcurrent`) | designs, prototypes on other branches, or retired: no code on `develop` reads them (since: `ferrix.watchdog=on` is read by `src/kernel/src/watchdog.rs`, 0b94112a1, 2026-11-08). Each doc frames them so, except that POSTMORTEM's "Off unless asked" reads like built behaviour |
 | 15 | `docs/SETTINGS.md` §1–4, `statd` README, `docs/POWERCTL.md` §8 | checked: agree with the code |
 | 16 | the registry's `log_buf_len` is not among `present.toml`'s permitted options although the kernel always reads it | whether a `log_buf_len=` boot is inside the reference configuration is not stated; worth a line from the consultant |
 | 17 | `dmesg -n LEVEL`, `-D`, `-E` succeed | they change nothing: the console prints every line (`syscall/system.rs:sys_syslog`); a "console log level" setting would do nothing today |
-| 18 | the image's `/etc/hostname` (`ferrix`, `initramfs.rs:692`), the Linux convention | read by nothing: the name a machine reports is whatever the kernel starts with until someone runs `hostname` |
+| 18 | the image's `/etc/hostname` (`ferrix`, `initramfs.rs:692`), the Linux convention | read by nothing: the name a machine reports is whatever the kernel starts with until someone runs `hostname` (since: init sets the name from `/etc/hostname` at boot, 72cbc95ed, 2026-10-24) |
 
 ## 7. The first ten settings for a Settings app
 
@@ -581,7 +583,7 @@ can be applied without a reboot:
 10. **Users and password**: `passwd` through authd; with the computer's
     name (`/proc/sys/kernel/hostname`, which needs a place to persist and
     something to set it at boot) and the time zone (`/etc/TZ`, which only
-    lode reads today) on the same "System" page.
+    lode reads today) on the same "System" page. (Since: `settingsd`, a root settings writer with `set-hostname`, `src/user/system/linux/settingsd`, 80f9ef39c, 2026-10-24; and `/etc/TZ` is also read by it, `requests/time.rs`.)
 
 Next after these: the Bar (`waybar` config), Notifications (timeout, the
 list), Remote login (`sshd.service` on/off), Logs (retention,

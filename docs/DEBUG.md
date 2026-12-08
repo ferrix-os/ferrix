@@ -12,7 +12,7 @@ first, each landed on its own:
 
 | Slice | What | State |
 |---|---|---|
-| S1 | `/proc/<pid>/task/<tid>/syscall`, `wchan`, `stack`, and `/proc/<pid>/environ` | this landing |
+| S1 | `/proc/<pid>/task/<tid>/syscall`, `wchan`, `stack`, and `/proc/<pid>/environ` | this landing (since: on develop, 2022ed449, 2026-10-21) |
 | S2 | A Linux-compatible `ptrace` subset, enough for gdbserver and strace on x86-64 | design draft (§4), review pending |
 | S3 | gdbserver and strace on the box over the network; attaching to a Wine process with symbols | after S2; plan in §5 |
 | S4 | A kernel gdb stub over the network or serial for bare metal, behind a boot option, off in certified profiles | design sketch (§6) |

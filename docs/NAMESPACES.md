@@ -7,7 +7,7 @@ normally runs. This is the first half of stage 13's namespaces
 (`docs/roadmap/stage-13-namespaces-cgroups-v2-seccomp.md`); pid, network,
 IPC, UTS, cgroup and time namespaces, `setns` and seccomp stay out of it.
 
-Status: **reviewed and being built** (§12): N1 landed 2026-09-28.
+Status: **reviewed and built** (§12): N1 landed 2026-09-28; N2 and N3 2026-09-30, N4 2026-10-01 (d171ffe54), N5 ported to develop 2026-10-26 (3a65627b9), NP 2026-10-04 (7e9a2806f); the pid, network, small and time namespaces followed (§12) (since: all on origin/develop, 2026-12-09).
 
 ---
 
@@ -898,7 +898,7 @@ cache and rename lock, and a superblock per filesystem so that a plain
 remount reaches every bind of it (the note below). **N3 landed
 (2026-09-30, 1384e6e6)**: a mount namespace per process, `pivot_root`,
 `openat2`, and bubblewrap as root (below), reviewed with conditions for N4
-and N5; N4 is next.
+and N5; N4 is next (since: N4 landed 2026-10-01, d171ffe54; N5 2026-10-26, 3a65627b9).
 
 **For N2 (interim reviewer, N1's review, 2026-09-29):** once binds exist,
 a plain `MS_REMOUNT` read-only must reach the whole filesystem -- every
@@ -1479,7 +1479,7 @@ the VFS charges bounds it, and the inode's few bytes do not change the count
 a job makes. That is a gap in the evidence, not in the code's charge.
 
 **Pid namespaces (2026-09-30, branch `stage13-pidns`, built on
-`stage13-n4-userns`, not landed; `docs/PIDNS.md` is the design).** This is
+`stage13-n4-userns`, not landed; `docs/PIDNS.md` is the design; since: landed 2026-10-01, a2af5061a).** This is
 the pid half that the first page of this document left out. `CLONE_NEWPID`
 through `clone`, `clone3` and `unshare`, alone or with `CLONE_NEWUSER`;
 a task in a namespace below the first holds its numbers in a `Numbers`
@@ -1494,7 +1494,7 @@ Evidence and differences are PIDNS §8 and §9. Two things in this document
 change with it: §1.5's row for `CLONE_NEWPID` is no longer `EINVAL`, and
 the N4 "gated so far" list above is unchanged by it.
 
-**Network namespaces (2026-09-30, branch `stage13-netns`).**
+**Network namespaces (2026-09-30, branch `stage13-netns`; since: landed 2026-10-04, 2b13526dd).**
 `docs/NETNS.md` is the design and its §11 says what was built and how it
 differs. What touches this document's rules: U8's honoured set gains
 `CAP_NET_ADMIN` and `CAP_NET_RAW`, which a child user namespace holds over the

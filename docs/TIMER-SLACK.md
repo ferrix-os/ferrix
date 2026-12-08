@@ -211,6 +211,7 @@ are unchanged.
   call handed only its process taking its running thread's slack
   (`Slack::of_running`); U2 filed ARMv7-A's L.mm.143 failure seen on this
   branch's rows as unexplained, for ef-30fps.
+  (since: on develop as 23f896cd6, 2026-11-12, "Linux calls that sleep are woken up to their thread's timer slack late".)
 - Measured in the KVM guest (§1's), slack on: a 1 us `pselect6` 60.1 us
   and 9.3 % on a processor (Linux in the same guest 58.8 us, 14.4 %); 10 us
   69.1 us, 8.1 %; 50 us 117.8 us, 4.8 %; 100 us 159.9 us, 3.5 %; 1 ms

@@ -5,7 +5,7 @@ each given the same firmware, clock, cores, memory and bench code. This file
 says what runs, how the board is shared fairly, what is measured, and who
 builds what.
 
-**Status:** plan (2026-10-08). Nothing below is built yet unless it says so.
+**Status:** plan (2026-10-08). Nothing below is built yet unless it says so. (Since: the shared timing contract, `tools/common/bench/board/common/board-bench.h` with `selftest.c`, f3fb3d530, 2026-10-11, and `bench-ipc --board-log` in xtask. `tools/common/bench/board/linux/` and `sel4/` are not in the tree: B1 and B2 are still planned.)
 
 ## Decision (customer, 2026-10-08)
 

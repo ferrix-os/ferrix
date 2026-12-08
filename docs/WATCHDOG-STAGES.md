@@ -755,8 +755,8 @@ xtask): ledger 8501, **OK**, no review owed (d52db0145 classified at
 conditions: inside the item by FX-9008's text alone. The lode case is
 test-watchdog's native case (WC.3): lode is `Type=native`.
 
-Steps 1 and 2 (§4, §5) are built on this branch, with W1 to W4 passing on
-x86-64 KVM and case 7 on AArch64 and ARMv7-A `--smp 2`. Owed: stage 1's
+Steps 1 and 2 (§4, §5) are built on this branch (since: both are on develop, 3c89961b3 2026-11-08 and 02897d421 2026-11-09), with W1 to W4 passing on
+x86-64 KVM and case 7 on AArch64 and ARMv7-A `--smp 2`. Owed (since: still owed on 2026-12-09; no stage 1 or stage 2 code is in `src/kernel`): stage 1's
 and stage 2's designs; hyprix restarted with its clients kept, ending
 §5.6's exception; hyprix's "not responding" (§3, 3 and 4); the loop's
 blocking sites (§4, BACKLOG).

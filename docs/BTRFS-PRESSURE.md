@@ -22,7 +22,7 @@ are BACKLOG rows.
 
 **2026-10-17.** The certification consultant's review of
 branch `btrfs-pressure`: OK IF (1)-(8), ledger line 2314. The floor's
-`ENOSPC` is fixed on the branch (not landed); the gate is an owed row for
+`ENOSPC` is fixed on the branch (not landed; since: on `main` 2026-10-18, edf7a8722 and 0bb74a0c3, per the entry above); the gate is an owed row for
 the page cache, reclaim, the frame allocator, btrfs and the memory charge
 (`docs/BACKLOG.md`, *What a landing runs*). Open: F-86 to F-88 at
 `memory.max`, and F-89, the N150 stopping during the launcher's delete,
@@ -550,7 +550,7 @@ dirty nodes. Risk is how likely the gap is to stop play there.
    **Where it stands (2026-11-09).** W1-a landed 3a0155b55 (ledger 8448,
    8466). W1-b and W1-c land together on branch
    `feature/btrfs-edit-reserve`, two commits, each with its code review
-   (ledger 8544, OK IF O1-O3):
+   (ledger 8544, OK IF O1-O3; since: on develop, e4950d169, 2026-11-09):
    * W1-b: `fs::btrfs::MountReserve` binds a K12 entry per writable mount
      and hands the writer `ferrix_btrfs_write::Reserve` (grow to, drawn,
      most, run within, shrink); none free, the mount runs as before and

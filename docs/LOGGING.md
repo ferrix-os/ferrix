@@ -247,7 +247,7 @@ anything journald accepts round-trips.
 | `__REALTIME_TIMESTAMP`, `__MONOTONIC_TIMESTAMP`, `__UTC_OFFSET`, `__SEQNUM`, `__CURSOR` | the store | when `lode` stored it; the UTC offset in force then (USER-WISHES theme 8; journald keeps none, #6589); the store's own sequence; a cursor in journald's text shape |
 
 A sender that writes a field beginning with `_` has it dropped, as
-journald drops it. `_CMDLINE` is not recorded by default (§12.3).
+journald drops it. `_CMDLINE` is not recorded by default (§12.3; since: it is, 6ac20c303, 2026-10-24).
 
 **Every record has a level, and `unspecified` is one of its own** (the
 customer, 2026-10-23). A record nobody gave a level is never shown as info:
@@ -1138,7 +1138,7 @@ readable by `adm`. Its audit lines keep going to
   lines already keep it ("never holds the secret, its length or its
   hash", `docs/AUTH.md` §3.6). Code review checks it; redaction rules
   (§7.2) are a help, not a promise.
-* `_CMDLINE` and the environment are not recorded: a command line is where
+* `_CMDLINE` and the environment are not recorded (since: the `process-names` kind records `_CMDLINE` by default, 6ac20c303, 2026-10-24; §18 says so): a command line is where
   tokens end up. `_COMM` and `_EXE` say who; a unit may opt in with
   `LogCommandLine=yes`.
 * Forwarding is opt-in, off on every image, with the auth facility
@@ -2137,7 +2137,7 @@ The first of the three steps the customer approved after §20's audit
   `adm`; a person who is neither needs it to ask `/run/lode/read` as `lode`
   does (`ferrix_lode_core::access` has the packets) -- a change in the
   viewer, told to its agent. The store's format did not change.
-* Not yet: `_EXE`; init writing units' lines to the console only at or
+* Not yet: `_EXE` (since: `process-names`, 6ac20c303, 2026-10-24); init writing units' lines to the console only at or
   above `MaxLevelConsole=` once lode takes them (§13.2), which waits for the
   gates that read units' lines from the console to read them from lode.
 * Kernel lines: 0. init, `svc`, lode and `lode-upload` are ring-3
@@ -2435,7 +2435,7 @@ architectures.
 | 20 A viewer | partly | `lode-viewer` (the viewer agent's), on Ferrix and on nazuna, over `lode-receive`'s stores | the viewer agent's |
 | 21 Runtime log levels per service | missing | no `INTEREST` or `lode level` | 3 (with drivers, plan step 7) |
 | 22 Alerts and actions | built | `alert` rules with a rate, `notify` to `/run/lode/alerts` (notifyd's banners, `lode alerts`), `start` through init with `StartableBy=` (`test-log` "alerts" row) | 0 |
-| 23 Privacy and redaction | missing | no `redact` rule; `_CMDLINE` is not recorded | 1 |
+| 23 Privacy and redaction | missing | no `redact` rule; `_CMDLINE` is not recorded (since: it is, by default, 6ac20c303, 2026-10-24) | 1 |
 | 24 Multi-line messages | partly | a value with a newline is stored whole (native protocol, export) | 1: `LogMultiline=` for units' stdout (§5) |
 | 25 Containers and namespaces | missing | no `_NAMESPACE` | 1 |
 | 26 Trace and request correlation | partly | `TRACE_ID`/`SPAN_ID` kept as sent | 1: filters and the viewer joining on them |
@@ -2469,7 +2469,7 @@ architectures.
 | 11 | Isolation, restart without loss, start order | built | `test-log` | 0 |
 | 12.1 | Who may read what | built | root and `adm` everything, a user their own (theme 14) | 0 |
 | 12.2 | Sessions and authd | built | `_SESSION_ID`, `-s`, `/run/lode/seat` (`test-log`, `test-compositor`) | 0 |
-| 12.3 | Privacy | partly | `_CMDLINE` off | 1 (theme 23) |
+| 12.3 | Privacy | partly | `_CMDLINE` off (since: on by default, 6ac20c303, 2026-10-24) | 1 (theme 23) |
 | 13.1 | Ad-hoc logs moved onto lode | missing | `/var/log/audit`, files of programs | 2 |
 | 13.2 | The console | partly | lode reads what the console carried; `MaxLevelConsole=` in init missing | 1 |
 | 14 | The kernel: zero lines beyond `/dev/kmsg` and the devfs link | built | every landing: 0 kernel lines | 0 |
@@ -2774,7 +2774,7 @@ the blob references `BLOB_BACKTRACE`, `BLOB_MAPS`, `BLOB_FDS`,
   torn tails, the index, references, summaries' ids, mark and sweep, the
   storm's counts. test-log's own deadline is 300 s (armv7a's rows passed
   120).
-* **Not yet** (steps 2 and 3): the collector (`lode-crashd` and the
+* **Not yet** (steps 2 and 3; since: the collector and the hold landed, abc82f5d5, 2026-10-24, §21.7; `BLOB_BACKTRACE` is still unwritten): the collector (`lode-crashd` and the
   kernel's hold) that fills `BLOB_BACKTRACE`, `BLOB_MAPS`, `BLOB_FDS`,
   `BLOB_THREADS`; forwarding blobs on a second stream; the blob row in
   `test-log-budget` (there is nothing to measure before the collector
@@ -3071,7 +3071,7 @@ DMA-pinned, shared and `PROT_NONE` regions refused `EIO`; an absent page
 
 §5's import ("`lode -b -1` ends with what the machine said before it hung")
 was planned on the loader's `FERRIX/LASTKERNEL.TXT`. Nothing writes that
-file today: the write was owed with PM2 (branch `postmortem`, not on
+file today (since: the loader's write and lode's import landed as path A, d0231a388, 2026-10-24): the write was owed with PM2 (branch `postmortem`, not on
 develop; `docs/POSTMORTEM.md` §3.5, the consultant's ledger 1238 and 1202
 C3). And a running Ferrix cannot read it: there is no FAT in the running
 system (`docs/INSTALLER.md`). The kernel never reads the region back

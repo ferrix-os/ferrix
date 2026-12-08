@@ -708,7 +708,7 @@ schema and the adapter into the model), and Wayland is spoken through
 for Ferrix to grow: a suspend (`before_sleep_cmd`, `after_sleep_cmd`,
 `inhibit_sleep`) and a D-Bus `ScreenSaver.Inhibit`. The user's `lock_cmd`
 locks as soon as `/bin/hyprlock` is in the image. Until then it says
-`hyprlock: not found`.
+`hyprlock: not found`. (since: `/bin/hyprlock` is on every desktop image from 2026-10-03, see the hyprlock "Where it stands" above.)
 
 ## 7. What cannot work on Ferrix, and what each such line does instead
 

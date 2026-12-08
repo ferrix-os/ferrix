@@ -284,4 +284,4 @@ DMI (quirk tables, `dmesg`'s `DMI:` line) are not built.
 ids L.discovery.2-6 and H.BOOT.16 reserved on branch `dmi-d1-reserve`, to
 land alone first (condition 13). The code is on branch `dmi-d1`; what it
 has run and what is left is in the handover,
-`~/.local/share/ferrix/handover/dmi-d1.md`, until it lands.
+`~/.local/share/ferrix/handover/dmi-d1.md`, until it lands. (since: landed on develop as 4b8531886, 2026-10-16, with `discovery/smbios.rs`, `src/lib/platform/smbios` and `tools/common/xtask/src/smbios.rs` in the tree.)

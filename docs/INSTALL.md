@@ -261,6 +261,8 @@ pieces exist. There is no live USB stick to download, no graphical
 installer, and no picture of either in this guide, because neither
 exists yet.
 
+(since: `cargo xtask iso` builds a live ISO whose session starts the graphical installer, `/bin/ferrix-installer --autostart`, at login, and `cargo xtask test-iso` boots it as a CD and a USB stick under OVMF, 7487f634a, 2026-10-28; the installer app is in the apps component. Not checked: that either command passes.)
+
 What exists, on 2026-10-19:
 
 - `cargo xtask live` builds a live medium, `build/x86_64/ferrix-live.img`:

@@ -14,7 +14,7 @@ row).
 **This is slice 8a, the warm reset.** 8b, bad frames across a power cycle
 in the event log, is a design of its own (B1: one record per frame in the
 event log's ring would push every panic record out; the set must live
-outside the ring, as an amendment to PM4) and a BACKLOG row. Making the
+outside the ring, as an amendment to PM4) and a BACKLOG row. (Since: 8b landed as fa6e08d0d, 2026-10-31; §9, §10.) Making the
 restart faster -- the 10 s hold, a reset by default -- stays the
 customer's R1.
 

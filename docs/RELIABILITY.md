@@ -234,7 +234,7 @@ that the parser agrees with something independent of it: a second walk
 written from the format's specification, or a round trip through a writer.
 The seeds are small and real — the archive the boot image carries, what a
 foreign tool wrote — and each is committed with the script that made it, under
-`scripts/seed-*-fuzz-corpus.py`.
+`scripts/seed-*-fuzz-corpus.py` (since: `tools/common/gen/seed-*-fuzz-corpus.py`, found by `ls`; the scripts live under `tools/` since the tree moved, 2026-09-26 to 09-29).
 
 ## The boot test
 

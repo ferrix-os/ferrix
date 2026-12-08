@@ -2025,7 +2025,7 @@ runners for six hours and the promotion waited for them; the Miri, `check` and
 **One test was half of the longest job.** `fair_shares::a_group_at_the_ceiling_does_not_flatten_the_others`
 runs a million rounds of four calls to show the clock's reach; under Miri that was 25
 of part 1's 47 minutes. Ten thousand rounds under `cfg!(miri)`: `ferrix-block` under
-Miri is 45 s on nazuna. The parts are five now, the heap and the page tables each
+Miri is 45 s on nazuna. The parts are five now (since: six, `part: [1, 2, 3, 4, 5, 6]` in `.github/workflows/ci.yml`, after 4d954b671, 2026-11-25), the heap and the page tables each
 alone and the VFS with btrfs's reader.
 
 ### Cut E1: `check-side` in jobs of its own
@@ -2108,7 +2108,7 @@ at the price of a second run per promotion.
 Phase 2 in the order the numbers give: (3) stop rather than wait for a
 finished guest, done for the gates in "Cut 2" above; (2) arches in
 parallel, done in "Cut 3" for all but test-compositor; then (5), KVM by
-default on x86-64. For (5), read on 2026-09-30 and not started: the choice
+default on x86-64. For (5), read on 2026-09-30 and not started (since: landed, 885c4b2f0, 2026-10-01; `qemu::default_accelerator` picks the accelerator when none is asked for): the choice
 is `qemu::accelerator`, whose `None` means `tcg` today. The plan is `kvm`
 for an x86-64 guest on an x86-64 Linux host whose QEMU lists it, and `tcg`
 otherwise, so CI, which has no `/dev/kvm`, keeps its TCG boots unchanged;

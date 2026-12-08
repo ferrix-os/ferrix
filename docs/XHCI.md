@@ -363,9 +363,9 @@ PC. All of that is as built. Where this differs:
 ## 12. Where it stands
 
 2026-10-25: absolute pointers and the report watch (§13) on branch
-`feature/usbhid-abs`.
+`feature/usbhid-abs` (since: on develop, ea72ebd99, 2026-10-25).
 
-2026-10-10: built and gated under QEMU on branch `xhci-driver`, not landed.
+2026-10-10: built and gated under QEMU on branch `xhci-driver`, not landed (since: on develop, e2624c4ca, 2026-10-11).
 Next, in order: the first run on the PC (§9, after H0); the disk served to
 the block core (§6, a design review first); SuperSpeed hubs; the kernel's
 answer for a function firmware left with decoding off, if the PC shows it.

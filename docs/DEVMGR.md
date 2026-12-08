@@ -272,7 +272,7 @@ devmgr   gpu 01:00.0: pin budget 1024 MiB (an eighth of RAM, at least 1 GiB)
 
 A GPU not handed over counts as failed in REPORT; its device handles are
 closed and the node stays unstarted. A GPU publishes nothing yet (the
-forwarding core is NVIDIA's N1e), so it is taken at its word as an engine
+forwarding core is NVIDIA's N1e; since: N1e landed with `/dev/nvidia*` registered by the driver's HELLO, 14fafd03c, 2026-10-03, `docs/NVIDIA.md` "As built in N1e"), so it is taken at its word as an engine
 is, and it is not started again when it dies (§4) until `nvrm` can tear
 down a GSP it did not boot (NVIDIA's N2). A BIND of it runs the whole
 hand-over again.

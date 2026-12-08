@@ -140,8 +140,8 @@ while both still have it attached. The kernel answers those calls since
 
 | Workaround | Why | Real fix | Owner |
 |---|---|---|---|
-| `_v2-entry-point` stand-in | Valve's steamrt64 entry point starts pressure-vessel, which needs user and mount namespaces for bubblewrap | namespaces | N2–N6 (`docs/NAMESPACES.md`) |
-| `-no-cef-sandbox` | Chromium's sandbox is two layers: user and pid namespaces (network ones optional), and a seccomp-bpf filter in every child. Measured on the host (`docs/SECCOMP.md` §1.2): with `CLONE_NEWPID` refused, Chrome with its sandbox on does not start at all | user namespaces, pid namespaces and seccomp together | N4 (`docs/NAMESPACES.md`); pid namespaces and a loopback-only network namespace, os-98 after N4 (the customer's decision of 2026-09-30); seccomp S1–S6, os-7c, and S7–S8, Steam's own filters (`docs/SECCOMP.md`) |
+| `_v2-entry-point` stand-in | Valve's steamrt64 entry point starts pressure-vessel, which needs user and mount namespaces for bubblewrap | namespaces | N2–N6 (`docs/NAMESPACES.md`) (since: user namespaces built, N4, d171ffe54, 2026-10-01; the stand-in is still in `tools/common/steam/`) |
+| `-no-cef-sandbox` | Chromium's sandbox is two layers: user and pid namespaces (network ones optional), and a seccomp-bpf filter in every child. Measured on the host (`docs/SECCOMP.md` §1.2): with `CLONE_NEWPID` refused, Chrome with its sandbox on does not start at all | user namespaces, pid namespaces and seccomp together | N4 (`docs/NAMESPACES.md`; since: built, d171ffe54, 2026-10-01); pid namespaces and a loopback-only network namespace, os-98 after N4 (the customer's decision of 2026-09-30); seccomp S1–S6, os-7c (since: `src/lib/kernel/seccomp`, 63b0e70c9, 2026-10-01), and S7–S8, Steam's own filters (`docs/SECCOMP.md`); `client.sh` still passes `-no-cef-sandbox` |
 | `-cef-disable-gpu -cef-disable-gpu-compositing` | yserver on the Wayland backend offers no DRI3, so the web helper's GL is llvmpipe, which CEF 126 rejects: its GPU process falls back to SwiftShader after three or four restarts | ANGLE on Vulkan through Venus, presenting with `MESA_VK_WSI_DEBUG=sw`: user copies through a device window's own mapping (F-55's second landing), the render node opened to a `render` group, and the helper's flags (§6) | not started; os-9f's conditions are in §6 |
 | `logger-0.bash` stand-in | The Steam Runtime's logger failed on Ferrix under `steamwebhelper.sh`; this one logs nothing | whatever the logger meets: `/dev/fd` through process substitution, and the `/proc` gaps below | steam-proc-gaps |
 | (not worked around) `lsof` warns "unsupported format" for `/proc/net/tcp6` and `udp6`, and cannot identify Unix sockets | the IPv6 tables' columns differ from Linux's, and `/proc/net/unix` names no inodes | Linux's formats | steam-proc-gaps |
@@ -438,7 +438,7 @@ by wheel notches every 50 ms measures the notches, not the machine: the 20 to
 and 3 above, and a word-wide alpha store) are on the fork's local branch
 `steam-perf`; `fetch-yserver.sh` pins the fork by commit, so they reach
 `run-compositor --everything` only once that branch is pushed to the fork
-and the pin moves, which needs the customer's word. Until then the desktop's
+and the pin moves, which needs the customer's word. (Since: the pin has moved, to ferrix-rootless-stale-fix 7fff741d, 88cc1a881, 2026-11-07; whether `steam-perf`'s changes are in it is not checked here.) Until then the desktop's
 yserver has the 9,000 wake-ups a second. And Windows under WHPX gives the
 guest one processor (QEMU 11.1's MMIO emulator, BACKLOG), on which a browser,
 an X server and a compositor share one core.

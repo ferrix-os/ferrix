@@ -178,8 +178,10 @@ the net, input and serial cores do not yet, so a bind there may answer `EIO`.
   boot. `resource` is keeping the sized BARs, 2 points; `config` is a read of
   configuration space on open, which `tools/common/check/check-device-access.py` must be
   told about, 3.
-* **A processor's `topology/`.** Firmware's tables do not say siblings and
-  packages reliably enough to print; `cpufreq` has no source at all.
+* **A processor's `topology/`, but for `core_id` and `thread_siblings_list`.**
+  Firmware's tables do not say packages reliably enough to print; `cpufreq`
+  has no source at all (since: `cpu<N>/topology/{core_id,thread_siblings_list}`
+  built, 805b289b1, 2026-10-30).
 * **`/sys/kernel`, `/sys/power`, `/sys/module`, and `/sys/firmware` but for
   `dmi/tables`** (and `/sys/class/dmi/id`, which [DMI.md](DMI.md) adds
   while firmware gave an SMBIOS table the kernel accepted). Nothing true

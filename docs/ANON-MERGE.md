@@ -2,7 +2,7 @@
 
 Design note for branch `rss/anon-merge` (ef-30fps, step 4 after
 `docs/RSS-COUNTS.md`'s resident counts and `/proc/meminfo`). Status: design,
-for review.
+for review (since: landed as `L.user.242`-`244`, cf9a3c0cf, 2026-11-13; §10).
 
 ## 1. Why
 

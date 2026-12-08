@@ -229,7 +229,7 @@ The questions as asked:
 3. Is the bound for IPC the earlier one (channel round trip within
    ±5% of main at `--smp 1` and `--smp 4`)?
 
-## 8. Outcome, 2026-10-22 (branch `wake-affine`)
+## 8. Outcome, 2026-10-22 (branch `wake-affine`; since: Rules A and B on `develop` as 48d0efdc5, 2026-10-22, `pull_fits` in `src/lib/kernel/sched/src/balance.rs`)
 
 **Built:** Rules A and B, L.sched.90 and L.sched.91. Rule C was built,
 measured and withdrawn, so L.sched.92 and L.sched.93 are released unused.

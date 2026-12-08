@@ -338,7 +338,8 @@ the `perf` subset 15 to 25 points more.
 * Gated on `gate.sh` (tags `tt8-*` on the trimmed tip; the first build's
   `tt4-*`), every control of §4 FIRED but the first entry's, which cannot
   (§4); the round trip as in §5.
+* Since (2026-12-09 tree check): kernel time and the switch counts landed on develop, bb5d8f7a7, 2026-10-19 (`sched/vtime.rs`; `stime` and `voluntary_ctxt_switches` in procfs's `render.rs`); `getrusage` reports `ru_stime`, `ru_nvcsw` and `ru_nivcsw` (`syscall/time.rs`); no `perf_event_open` or sampling profiler is in `src/kernel`.
 * Next: the sampling profiler (§6), after its own design review;
-  `times()`/`getrusage()`/`wait4`'s rusage from the same counts; a job's
+  `times()`/`getrusage()`/`wait4`'s rusage from the same counts (`getrusage` done, see above); a job's
   `cpu.stat` from the exact split; the box measurement with
   `tools/common/game/thread-times.sh`.

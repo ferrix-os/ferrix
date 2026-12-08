@@ -13,7 +13,7 @@ init's L13 `SystemCallFilter=` waits on (`docs/INIT.md`).
 
 Status: **design, for review** by the certification consultant (os-9f) and
 the namespaces stream (os-98). Written 2026-09-30 on `main` at 813d1ea8. No
-code yet.
+code yet. (since: S1 to S6 are built and on develop, 63b0e70c9 and 6f47bbd2f 2026-10-01, `test-seccomp` 28567fdb1 2026-10-18; S7 and S8 are not: `tools/common/xtask/src/chrome.rs` still runs Chrome with `--no-sandbox` and `docs/STEAM.md` still passes `-no-cef-sandbox`.)
 
 **In one paragraph.** Six landings, S1 to S6, **20 points**, give Ferrix
 Linux's seccomp-bpf:

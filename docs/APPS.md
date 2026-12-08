@@ -256,7 +256,7 @@ removes the stat service, replaces a package with its next version and back
 changed replacement, a package installed already without `--replace`, a
 missing dependency and a needed removal.
 
-What this leaves room for, and deliberately does not build yet:
+What this leaves room for, and deliberately does not build yet (since, 2026-11-13: upgrades, a repository and its signatures, 2ca99d0e5, ca85fa2c6, 2ababa269; and a transaction per install, 8d3accf39; not the btrfs snapshot):
 
 * **Upgrades from a repository.** `pkg install --replace` replaces what it
   is given; finding a newer version is the repository's.
@@ -297,7 +297,7 @@ The first four are designed and being built in [UPDATES.md](UPDATES.md)
    other work as it can. Landed.
 4. **The package manager** (§7): `pkg list`, `info`, `install` of local
    packages and `remove`, and `test-pkg`. Landed; a repository, signatures
-   and upgrades are later.
+   and upgrades are later (since: landed 2026-11-13, 2ca99d0e5, ca85fa2c6).
 
 ## 9. The customer's decisions
 
@@ -390,7 +390,7 @@ lines that refusal should have printed. Every image a person runs carries
 
 What is left is §7's list: upgrades, a repository with a signed index,
 atomic transactions on btrfs, building on Ferrix, and the system as
-packages. None is started; each waits on the customer's order.
+packages. None is started; each waits on the customer's order. (Since, 2026-11-13: upgrades, the repository index and its signatures are built, 2ca99d0e5, ca85fa2c6, with a transaction per install, 8d3accf39: `src/user/system/linux/pkg/src/{repo,sig,transaction}.rs`; atomic upgrades by a btrfs snapshot, building on Ferrix and the system as packages are not.)
 
 2026-11-13: the customer asked for security updates and package management;
 upgrades from a repository, signatures and the transaction are

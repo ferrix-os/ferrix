@@ -525,7 +525,7 @@ forces a decision for both of them for every flag added from M0 on.
 Design on branch `microkernel-plan`, 2026-10-13; the flag system, the
 resolver and the boot line have been on `develop` since 2026-10-17 (see
 `docs/roadmap/microkernel-m0.md`). On the run's unlanded branches `fast` and `max`
-are still validated, not built; `--personality user` is `feature/mk-lift`'s.
+are still validated, not built; `--personality user` is `feature/mk-lift`'s. (Since: `personality=user` landed with M5's lift, fa0ead524, 2026-11-04; `fast` builds on AArch64, 4d8242298, 2026-11-05; `max` builds on AArch64 since its flip of 2026-11-26 and x86-64 refuses it by `built_on`, `tools/common/data/profiles/max.toml`.)
 
 * First design review before code: **OK IF** BF1 to BF9, ledger line 914 of
   `~/.local/share/ferrix/cert-consultant/reviews.md`. This text folds them

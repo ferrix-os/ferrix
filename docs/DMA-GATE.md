@@ -174,7 +174,9 @@ rule at once.
 
 * **The bare-metal preparation for nazuna** (SN720 slot B): the dev image's
   GRUB entry needs `ferrix.unisolated` until AMD-Vi lands, or nazuna's NIC
-  and NVMe drivers are refused once this lands. With AMD-Vi, no word.
+  and NVMe drivers are refused once this lands. With AMD-Vi, no word (since: AMD-Vi
+  is in the tree, `src/kernel/src/iommu/amdvi.rs`, 63b9f67d4, 2026-10-25; the
+  gate itself landed 1ecd103da, 2026-10-25).
 * **The NIC agent** (nazuna's RTL8111H): the same word, for the same
   reason.
 * The N150 needs nothing.

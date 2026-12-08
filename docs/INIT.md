@@ -1840,7 +1840,7 @@ pong.service: … dir-none"; refusals dropped failed with "rogue.service's OPEN
 … was not REFUSED: … dir-silent". Building it found that a refusal must be
 sent before the end closes, or the client sees only the close.
 
-**Not done.** `devmgr` still reports 137 for every death; K6 is there for
+**Not done** (since: `devmgr` reports how a driver died through `died_status`, edc13cf17, 2026-09-26, L11). `devmgr` still reports 137 for every death; K6 is there for
 it to use. Linux services' own OFFERs are kept but no gate offers one yet.
 
 **L10, as built (6 points).** The images a person boots now boot init.

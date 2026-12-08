@@ -640,6 +640,8 @@ IVMD (a unity map would decide whether the unit translates or is held to
 remapping only), the I/O APIC and HPET special entries, and the expected
 boot lines below confirmed.
 
+(since: the bytes were copied on 2026-10-24 and are the host-test fixture `NAZUNA` in `src/lib/platform/acpi/src/ivrs/tests.rs`, 200 bytes, no IVMD, landed 63b9f67d4, 2026-10-25.)
+
 **Expected boot lines on nazuna** (bare metal, checks skipped), if the IVRS
 is as the journal suggests and holds no IVMD:
 

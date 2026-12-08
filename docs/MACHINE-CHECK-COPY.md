@@ -289,7 +289,7 @@ hardware run.
 * Code (feature/mce-copy, 2026-10-30): `Poisoned` needed no new arm --
   `fd.rs` and `memfd.rs` match `Fault` alone and send every other error to
   `EFAULT`, and `native.rs`, `load.rs`, `signal_frame.rs` and environ map
-  any error as a fault or a short read; the gate's modes live in
+  any error as a fault or a short read (since: `fd.rs`, `memfd.rs` and `load.rs` are now under `src/kernel/extensions/personality/linux/src/syscall/`, S5b, 7c8b87c99, 2026-11-12; `native.rs` and `signal_frame.rs` stay under `src/kernel/src/`); the gate's modes live in
   `tools/common/xtask/src/mce_copy.rs`, the guest in `src/tests/mce-copy`.
 * Code reviewed 2026-10-30 at 260d35b97, ledger 5283: **OK IF (1)-(5)**. (1)
   FOUND g -- `rt_sigreturn`'s frame read and a seccomp filter's read copy

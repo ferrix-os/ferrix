@@ -18,7 +18,7 @@ Measured from the release kernel's symbols (`nm -S`, grouped by crate), on
 | What | Size | Notes |
 |---|---|---|
 | Kernel text, rodata, data and bss | 5.7 MiB | aarch64: 5.2 MiB. An image built with `--init` adds the program: busybox is 0.9 MiB |
-| of which self-checks | 1.44 MiB (21%) | `ferrix.checks=skip` skips running them, but every one is compiled in |
+| of which self-checks | 1.44 MiB (21%) | `ferrix.checks=skip` skips running them, but every one is compiled in (since: the build flag `checks=off` compiles them out, b91a85311, 2026-10-17) |
 | of which `syscall` and `fs` | 0.97, 0.80 MiB | The core; they stay |
 | of which display and render, audio, input | 256, 83, 57 KiB | Not on a small board |
 | of which network (kernel and crates) | about 370 KiB | Optional |
@@ -68,7 +68,7 @@ OpenSBI, then the kernel.
 | 1 | The loader reads only the loaded segments, straight to where they go, rather than the whole file and then a copy | 3 |
 | 1 | A boot path without firmware under QEMU (`-kernel`), to measure the kernel's own floor | 3 |
 | 1 | A minimal initramfs (init and a shell) or none | 1 |
-| 2 | The self-checks as a build option, at the seams `checks::run()` already marks: about 1.4 MiB | 5 |
+| 2 | The self-checks as a build option, at the seams `checks::run()` already marks: about 1.4 MiB (since: built as the flag `checks=off`, b91a85311, 2026-10-17; ad-hoc builds only, no profile carries it) | 5 |
 | 2 | Subsystems as build options: display, render, audio, input, network, btrfs write, PCI, IOMMU: about 1 MiB | 8 |
 | 2 | `opt-level = "s"` for the small profile, overflow checks kept, measured | 1 |
 | 3 | Fixed buffers sized per build: audit store, log, early pool, per-CPU reserves | 3 |

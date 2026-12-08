@@ -405,6 +405,8 @@ Still open:
 
 ## 9. Where it stands
 
+(since the newest entry below: `tools/common/fetch/fetch-yserver.sh` now pins `YSERVER_COMMIT=7fff741d` (88cc1a881, 2026-11-07), after 9984af8a (3ef4375f6, 2026-10-28) and the rebase onto upstream's rootless core 496bf8e6 (da9ef16cd, 2026-11-06); the pins named in the entries below are those of their dates, and the fork's file paths in this document are as of the pins they were written against.)
+
 2026-10-24: **a frame-generation pair is shown half a period apart.**
 `fetch-yserver.sh` pins the fork at c3fa8de2, past 5fc69322 (every present
 reaches hyprix) and 182c8471. With Endfield's FSR3 frame generation the
