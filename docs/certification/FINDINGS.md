@@ -8,6 +8,22 @@ would close it.
 a finding closes when the thing it describes stops being true and something in
 the build says so.
 
+**Each entry states its state on the line under its heading (2026-12-09,
+F-137):** `*State: open, <severity>.*` or `*State: closed.*`, the severity one
+of the five below. `tools/common/check/check-findings-register.py`, a step of
+`cargo xtask check` and `check-docs`, derives the counts from those lines and
+fails when the sentence above, the severity row, an id list under it or the
+[README](README.md)'s line differs, when an open entry stands under
+"## Closed", or when a State line and the bold words of the paragraph under
+it disagree (a finding opened again says "Reopened" there). Whoever files,
+closes or reopens a finding changes its State line with the four counts. The
+lines were written on 2026-12-09 by agent d08f from the id lists below, each
+read against its entry (44 open, 91 closed, of 135). The same day F-76 moved to
+section A, F-75 and F-115 to section B and F-61, F-71 and F-72 to section E,
+each entry byte for byte, since all six are open and stood below "## Closed";
+and a second "## F. Organisational" heading with its two lines, pasted into
+"## Closed" by 6c780c88c on 2026-10-14, was taken out.
+
 **Numbers reserved and not yet filed (2026-09-27).** Each is a defect already
 confirmed, whose entry lands with its fix: **F-49**, ARMv7-A's
 `psci_system` not declaring `r12` clobbered where `psci_call` does; not yet
@@ -17,7 +33,7 @@ closes with W-8's boot slice 21b. **F-74** (2026-10-14, Moderate, the
 certification consultant's ledger 1057), the kernel writing no
 machine-check bank control (`MCG_CTL`, `MCi_CTL`), so whether an
 uncorrectable error is signalled as `#MC` at all rests on firmware's bank
-enables; closes by build plus argument and a BACKLOG hardware row. F-127, a user kernel's bridge that stops carrying a driver's packets to a core after one refusal at the core's port; a latency cliff while the cores recheck, no sighting in a row; Low; reserved 2026-11-26 (ledger 10451), filed with its fix. Until they are filed the tally above
+enables; closes by build plus argument and a BACKLOG hardware row. F-127, a user kernel's bridge that stops carrying a driver's packets to a core after one refusal at the core's port; a latency cliff while the cores recheck, no sighting in a row; Low; reserved 2026-11-26 (ledger 10451), not filed on 2026-12-09: parked behind WZ.6 and `max`'s own rows (ledger 10479, `docs/BACKLOG.md`), to be filed with its fix. Until they are filed the tally above
 does not count them. (F-58, reserved here on 2026-10-02, and F-64, reserved
 on 2026-10-05, are filed below.)
 
@@ -84,6 +100,8 @@ F-08's closures stand, since each removed edges the old gate could see and the
 new one confirms are gone.
 
 ### F-01 — the `Process` type is a core concept living in the Linux personality
+*State: closed.*
+
 **Closed 2026-09-26** by W-1, as a split rather than a move.
 
 The finding was that the core named `syscall::process` -- 2,229 lines of
@@ -115,6 +133,8 @@ nothing under `object/` or `sched/` naming `syscall::` in `check-item-
 boundary.py --report`; the full boot gate row, `test-threads` and `test-jobs`.
 
 ### F-02 — the trap return path calls signal delivery directly
+*State: closed.*
+
 **Closed 2026-09-25.** Six of the seven references are gone. The frame types
 `arch/*/signal.rs` needs moved to `src/kernel/src/signal_frame.rs` in the core, and
 the three functions the trap return called are now reached through
@@ -129,6 +149,8 @@ Verified by booting all three architectures, since signal frames are
 architecture-specific and the change touched every one.
 
 ### F-02a — a fault becomes a signal by an upcall from the core
+*State: closed.*
+
 **Closed 2026-09-25**, and it did not need F-01 first after all.
 
 `ReturnPath` gained a fourth entry, `fault_signal`, and a core-owned answer
@@ -151,6 +173,8 @@ architectures with the fault path exercised: the `signal pid N ended by signal
 11` lines still print, with the right pids.
 
 ### F-03 — architecture modules name the personality's `StatLayout`
+*State: closed.*
+
 **Closed 2026-09-25.** The `StatLayout` enum moved to `src/kernel/src/arch/mod.rs`,
 beside the other ABI facts the facade carries; its `impl` stayed in
 `syscall/stat.rs`, which is legal within a crate. Data in the core, behaviour
@@ -158,6 +182,8 @@ in the personality, and the dependency now points downward. 62 upward
 references became 59.
 
 ### F-04 — the core device registry names STM32MP1 board support
+*State: closed.*
+
 **Closed 2026-09-26.** All six of the manifest's F-04 entries are gone: the
 three from `device.rs` into `stm32mp1`, `stm32mp1_gpu` and `stm32mp1_usb`, and
 the three from the item that reached the same board for its boot mode
@@ -187,6 +213,8 @@ next board session should confirm that the `display`, `usb` and `gpu` lines
 are unchanged.
 
 ### F-05 — `claim.rs` names `block_ring`
+*State: closed.*
+
 **Closed 2026-09-25.** Only the `StillServed` enum was wanted, and it belongs
 to the claim rather than to the ring: a quiesce asks whether anything still
 serves a node, and the answer must not depend on which uncertified subsystem
@@ -194,6 +222,8 @@ happens to be serving it. Moved to `src/kernel/src/claim.rs`; `block_ring`,
 `render`, `display` and `native` now answer with the core's type.
 
 ### F-06 — core names two item-ring modules
+*State: closed.*
+
 **Closed 2026-09-26** by W-1. The three references were `object/job.rs` to
 `syscall::registry`, to find a job's members, and `sched/mod.rs` and `sched/
 task.rs` to `syscall::thread`, because a task held the POSIX thread. The pid
@@ -203,6 +233,8 @@ POSIX. Inner-ring only, so no present rating moved; it is the ratchet's path
 to an EAL6+/ASIL D `core`, and `object/` and `sched/` now name nothing above it.
 
 ### F-07 — the native ABI dispatcher fans out across the load ring
+*State: closed.*
+
 **Closed 2026-09-26** by W-5. All 12 references are gone: 10 from
 `syscall/native.rs` into `block_ring`, `net_ring`, `fs::cgroupfs`, `display`,
 `render`, `input` and the personality's `exec`, `load`, `fd` and `process`,
@@ -245,6 +277,8 @@ devmgr starts its drivers through `Processes` and the block ring's check
 drives the table, and `test-net`, which makes a net ring through it.
 
 ### F-08 — bring-up and power name the filesystem
+*State: closed.*
+
 **Closed 2026-09-26.** All six entries are gone, from `init.rs`, `power.rs`
 and `devmgr.rs` into `fs`, `fs::root_disk`, `fs::data_disk`, `block_ring` and
 `syscall::load`. Each consumer in the item now defines what it needs, and the
@@ -279,6 +313,8 @@ register ([ITEM.md](ITEM.md) §2). None of it was F-08's: `init.rs` and
 `power.rs` name nothing in the load by any route.
 
 ### F-09 — item-ring syscalls reach personality modules
+*State: closed.*
+
 **Closed 2026-09-26** by W-5. All 39 references are gone: 3 from the `arch`
 trap entries into `syscall`, 21 from the Linux dispatcher `syscall/mod.rs`,
 and 15 from `syscall/{futex,limits,memory,system,thread}.rs` into the
@@ -332,6 +368,8 @@ the item above its ring in `--report`; the full boot gate row, `test-threads`,
 `test-jobs`, `test-net`, and `test-boot --mitigations off`.
 
 ### F-33 — a core self-check loads a Linux program
+*State: closed.*
+
 **Closed 2026-09-26** by W-5. All 5 references are gone: `arch/x86_64/
 paranoid.rs` no longer names `syscall::exec`, `syscall::image`, `syscall::load`,
 `syscall::process` or `fs`.
@@ -347,6 +385,8 @@ reads the entry's counters without the entry exporting them. The entry keeps
 only `debug_hook`, which its own handler runs. The boot's lines are unchanged.
 
 ### F-132 — `max` has no item definition: the manifest, the trace, the SOUP register and the coverage evidence describe `present`'s image alone
+*State: open, Major.*
+
 **Major**, opened 2026-12-09 (the second DO-178C audit, of `develop` at
 e29336d25, agent d08e, ledger 11016). `max` builds on AArch64 since
 2026-11-26, at level `none` and with no claim (`tools/common/data/profiles/max.toml`,
@@ -428,11 +468,77 @@ profile. That the image carries its self-checks is decided and argued, or
 the offered image is built without them and the checks' evidence is shown
 to hold for it. M7 by plan.
 
+### F-76 — the core and the item link 25 first-party libraries no ring classifies
+*State: open, Major.*
+
+**Found 2026-10-15, open** (found by bs-a writing the manifests of the
+kernel split, `docs/KERNEL-CRATES.md` S3; confirmed in the code and
+reserved by the certification consultant, ledger line 1585; pre-existing).
+
+**Major**, the certified item, every architecture. Until the split the
+kernel was one package whose manifest named every library it links, and
+no gate asked which ring a library is in unless a classified crate depended
+on it. The split gave the core and the item manifests of their own, and the
+dependency rule (ledger 1531, D2) then asked: the core's files name 21
+libraries and the item's 16 that `tools/common/data/certification-item.json`
+classifies in no ring and does not allowlist -- 25 in all (`ferrix-acpi`,
+`ferrix-audit`, `ferrix-blkring`, `ferrix-bootinfo`, `ferrix-cgroupfs`,
+`ferrix-crng`, `ferrix-description`, `ferrix-devmgr-proto`, `ferrix-elf`,
+`ferrix-fbtext`, `ferrix-fdt`, `ferrix-frame`, `ferrix-heap`,
+`ferrix-kmem`, `ferrix-linux-abi`, `ferrix-native-abi`, `ferrix-objects`,
+`ferrix-paging`, `ferrix-pci`, `ferrix-qr`, `ferrix-sched`, `ferrix-vdso`,
+`ferrix-vfs`, `ferrix-virtio`, `ferrix-vma`), the heap and frame
+allocators and the fair scheduler's logic among them. `ferrix-heap` holds the
+per-processor heap cache too since 2026-10-30 (`CpuCache`,
+docs/HEAP-CACHES.md), safe Rust and run under Miri; which ring it belongs
+in is the customer's decision. Their code runs in the
+item, and none of the item-scoped gates -- unsafe, panic, complexity,
+fallible allocation, traceability, coverage -- reads it. Two of them break
+the core ring's own rule that nothing in it depends on a filesystem,
+which ITEM.md says `check-item-boundary.py` asserts rather than trusts:
+`user/vmo.rs` and
+`user/space.rs` use `ferrix_vfs::Errno`, and `object/job.rs` uses
+`ferrix_cgroupfs::controllers`; the file-level rule did not see them
+because a library in no ring is in no ring's way. ITEM.md §2 named five of
+these crates (`ferrix-pci`, `ferrix-acpi`, `ferrix-paging`, and the two
+allowlisted ones); F-56 is the btrfs crates' evidence, not this list.
+
+The split does not hide it: each core or item kernel crate lists exactly
+these libraries under `unclassified_deps` in `kernel_crates`, a register
+of this finding's debt and not an endorsement. The gate fails a library
+outside the list, the allowlist and the classified crates, and an entry
+the manifest or the crate's files no longer need; the list may shrink
+freely and grows only with a ledger line (ledger 1585, Q1).
+
+*Note, 2026-11-12 (ef-30fps, ledger 8701 K8):* `L.user.236`, the kept
+resident counts, rests on code in `ferrix-vma` (`src/lib/kernel/vma/src/
+cover.rs`, the cover a view keeps), one of these libraries, and `L.user.238`
+on its region totals; their units are named in the requirements only where
+they are the item's own, and `Cover` is verified by its host tests.
+
+*Note, 2026-11-13 (silent-reset, ledger 9717 GB.1):* `L.mm.147`, a free
+that empties a slab page taking its objects off its class's list in a
+bounded number of link accesses, rests on `ferrix-heap`, one of these
+libraries: `Heap::deallocate`, `give_back_if_empty`, `unlink_page`,
+`unlink_one`, `push_raw` and `pop` (`src/lib/kernel/heap/src/lib.rs`),
+verified by its host tests. The requirement's units are the kernel's glue
+(`mm::KernelAllocator::dealloc`, `KernelPages`' and `ReservedPages`'
+`links_disagree`); those functions' units, coverage and traceability come
+with this finding's close.
+
+*Closes when* every one of them is classified in a ring, or moved out of
+the core's and the item's dependencies, and `unclassified_deps` is gone --
+classifying is the customer's decision, since it decides what the item
+is; `docs/BACKLOG.md` has the row that puts it to them through the
+product owner.
+
 ---
 
 ## B. Verification
 
 ### F-10 — statement coverage is 84.5–90.1%, not 100%
+*State: open, Major.*
+
 **Major**, re-measured 2026-09-26 on main at a6d505a2, with KASLR. Every boot
 gate that exercises the item now contributes, on every architecture: the
 certified item is 5,103 of 6,828 statements on x86-64 (74.7%), 5,189 of 7,041
@@ -526,6 +632,8 @@ justified on every architecture. The argued categories have their argument
 written.
 
 ### F-11 — coverage measures the debug profile, the item ships release
+*State: open, Major.*
+
 **Major. Reopened 2026-11-25** (the DO-178C audit of `develop` at aecf83e44).
 The closure below answered whether the release profile *can* be measured.
 The finding's title asks something else, and it is still true: the reference
@@ -598,6 +706,8 @@ counted does not, which is the thing a submission has to state. VERIFICATION.md
 §3.2.
 
 ### F-12 — coverage is x86-64 only
+*State: closed.*
+
 **Closed 2026-09-25.** Every architecture in the reference configuration can be
 measured, which is what this finding asked; since 2026-09-26 each has the
 whole suite and not one boot: `coverage-aarch64.json` at 73.7% and
@@ -609,6 +719,8 @@ code -- was the tool's sentinel defect, which only 64-bit addresses met. The
 three agree within four points.
 
 ### F-13 — no decision or MC/DC coverage
+*State: open, Informational.*
+
 **Informational.** Not required at DAL C. Required at DAL B and DAL A, and the
 present method (basic-block granularity) cannot produce MC/DC without
 instrumenting conditions. *For `max`* (DAL A's objectives, from M7's
@@ -654,6 +766,8 @@ put to the customer with the request for the text. Nothing has been measured
 since 2026-09-27, and no decision figure exists for `max`'s image.
 
 ### F-118 — no analysis of data coupling and control coupling
+*State: open, Major.*
+
 **Major**, opened 2026-11-25 (the DO-178C audit of `develop` at aecf83e44;
 pre-existing, and in no earlier register because no landing touches it).
 DO-178C §6.4.4.2 c asks, at levels A to C, for an analysis confirming that
@@ -696,6 +810,8 @@ go when the flip deletes the load. The tool is worth building on `present`,
 where images exist; the evidence that closes this is taken on `max` at M7.
 
 ### F-14 — tests are not traced to requirements
+*State: open, Major.*
+
 **Advanced 2026-09-27 (W-8 steps 1 and 2).** The trace exists as a gate:
 `tools/common/check/check-traceability.py`, in `cargo xtask check`, reads the
 `/// Verifies:` tags on check functions, fails on an id no requirement
@@ -765,6 +881,8 @@ EN 50716; without the trace, the tests are evidence of *something* rather than
 evidence *for* something.
 
 ### F-57 — on x86-64 a device a driver controls can raise any interrupt vector
+*State: closed.*
+
 **Moderate**, opened 2026-10-02 (the certification consultant, at the review
 of `nvidia-n0` 0a619332e). Pre-existing: not introduced by that branch.
 **Closed 2026-10-03** by NVIDIA's N0g (`docs/NVIDIA.md` §12.3), where the
@@ -855,6 +973,8 @@ is Arm code N0g leaves alone: a device that runs firmware of its own cannot
 be driven on AArch64 until the ITS path sets it. That fails closed.
 
 ### F-56 — the btrfs crates joined the item without the item's evidence
+*State: open, Major.*
+
 **Major**, opened 2026-10-02 (the certification consultant, at the review of
 the boundary landing). The customer put `ferrix-btrfs` and
 `ferrix-btrfs-write` in the item that day: 14,291 lines of product code
@@ -909,6 +1029,8 @@ of them; the fallible-allocation gate records no site in either crate (met
 and `ferrix-sync` are classified `core` and read by the gates, or argued out.
 
 ### F-131 — the trace does not say which profile's image a requirement is verified on, and by the tags in kernel source 507 ids rest only on checks `max`'s kernel does not compile
+*State: open, Major.*
+
 **Major**, opened 2026-12-09 (the second DO-178C audit, of `develop` at
 e29336d25, agent d08e, ledger 11016; the state is older, see the count
 below). It concerns `max`, the one profile that carries DO-178C. The
@@ -979,6 +1101,8 @@ name; and the lists in `evidence-orphans.json` are empty or hold only ids
 `max` is not asked to meet. BACKLOG's "299" is corrected with it.
 
 ### F-119 — the toolchain's libraries are linked into the item, and no register counts them
+*State: open, Major.*
+
 **Major**, opened 2026-11-25 (the DO-178C audit of `develop` at aecf83e44;
 pre-existing since the first kernel). Every kernel and loader image links
 `core` and `compiler_builtins`, and every kernel image `alloc` (the loader
@@ -1052,6 +1176,8 @@ source and the precompiled functions together; they do not tell the two
 apart, which this entry's closing condition asks.
 
 ### F-111 — check-stack-depth judges no release image
+*State: open, Moderate.*
+
 
 **Found 2026-11-12, open, Moderate** (reserved by the certification consultant, ledger 9002, filed by ef-30fps; pre-existing since the row's first version).
 
@@ -1060,6 +1186,8 @@ apart, which this entry's closing condition asks.
 *Closes when* a walk reads release images -- its paths found by address from the trap entry, GOT slots into unnamed code resolved -- with its own design line, and its rows hold their 4,096 bytes on all three architectures.
 
 ### F-126 — a user kernel's bridge stopped carrying a driver's bells after the first one its port refused as full
+*State: closed.*
+
 
 **Found 2026-11-26, closed 2026-11-26, Moderate** (traced 2026-11-06 by mk-net603, ledger 7576, which filed no finding while no profile built with the code; found again and filed by sebastian-27c, reserved by the certification consultant, ledger 10333 P6; filed and closed by sebastian-27c, branch `sebastian-27c/net603`). Where the code stands: `src/kernel/src/lift/core/bridge.rs`, `ferrix-lift-core`, linked only into `linuxd`, a `personality=user` program; `item-hits.py` reads it unclassified, in no ring of the item. Moderate: `fast` and `personality=user` are claimed built on AArch64 with this code, where one full driver port ends that port's bells for the life of the bridge.
 
@@ -1070,6 +1198,8 @@ Under a user kernel a device core's bell to its driver crosses linuxd's bridge: 
 *Closed 2026-11-26 (sebastian-27c, ledger 10333):* `spawn_out` drops a bell on `Err(ShouldWait)`, counted and printed at the first and each power of two; any other refusal still ends it. Why no wake is lost: M5-LIFT §11, by each driver's loop. Plant P (each bridge's first bell refused as full): with the old `return`, FIRED on x86-64 KVM (`n27c-f6-pb-x86`) and AArch64 TCG under `fast` (`n27c-f6-pb-a64`); on the fix, `n27c-f6-pa-x86` PASSED with the drop printed. `test-net` under `fast`'s values on x86-64 KVM: 6 of 15 failed before (`n27c-p-*`), 10 of 10 PASSED after, five having dropped bells (`n27c-f6-net-x86-*`). "Port in" (`spawn_in`) stays as it was, a BACKLOG row of its own.
 
 ### F-124 — check-stack-depth's user-kernel path summed a closure's frame for the region's process_create_shared, and the frame holding its body was in no figure
+*State: closed.*
+
 
 **Found 2026-11-26, closed 2026-11-26, Moderate** (found by sebastian-27c reading FLIP.md's LV.5, reserved by the certification consultant, ledger 10274 L6; filed and closed by sebastian-27c, branch `sebastian-27c/lv5`; introduced by f2b8e51b6, 2026-11-05, when the user kernel's path entered the tool). Moderate, as F-110 and F-111 were for this row: an objective met on a figure that left part of what it names out.
 
@@ -1080,6 +1210,8 @@ Under a user kernel a device core's bell to its driver crosses linuxd's bridge: 
 *Closed 2026-11-26 (sebastian-27c, branch `sebastian-27c/lv5`, consultant ledger 10274):* `named_on_path` names a path's function, a subtree's root, the timer and the ways in as the function itself: the text ends the symbol, or is followed by its own generic arguments, balanced, and at most Rust's hash; a symbol only a closure or another instantiation holds is a problem by name. The user path names `region::answer`, and `process_create_shared?` where it is a function of its own, the row saying where it was counted when inlined. Self-test cases for each, and for `f::<T>::{closure#0}` and `f::<T>::inner` refused as `f`. A 12 KiB plant in `process_create_shared` FIRED on both architectures (`n27c-l-c-x86_64`, `-aarch64`); `present`'s figures on all three architectures, and the user path's, before and after, are in the landing's message.
 
 ### F-108 — a large heap free returns before every processor has dropped its translation (x86-64)
+*State: open, Minor.*
+
 
 **Found 2026-11-09, open, Minor** (reserved by the certification consultant, ledger 8583, filed by r6-vmalloc; introduced by R6, `docs/ROBUSTNESS.md` §2.6).
 
@@ -1088,6 +1220,8 @@ H.MEM.12 says that once a change to a kernel mapping returns, every online proce
 *Closes when* the customer amends H.MEM.12 for this window, with a VULNERABILITY-ANALYSIS entry, or a variant keeps x86-64's leaves mapped until the purge clears them and shoots them down. The question is with the product owner.
 
 ### F-122 — test-container's fault-ahead walk passes with write_ahead's room ignored: 6537 A7's check no longer sees the defect it was written for
+*State: closed.*
+
 
 **Found 2026-11-26, closed 2026-11-26, Moderate** (found by sebastian-27c, reserved and confirmed by the certification consultant, ledger 10144 X6; owner sebastian-27c; filed open at 337ca033e and closed by sebastian-27c, branch `sebastian-27c/f122`, consultant ledger 10178). Introduced by 4120b4def into the check, not the product.
 
@@ -1097,11 +1231,56 @@ H.MEM.12 says that once a change to a kernel mapping returns, every online proce
 
 *Closed 2026-11-26 (sebastian-27c, branch `sebastian-27c/f122`, consultant ledger 10178):* **the trace.** The control, through `gate.sh` on develop's first-parent history from 4d8242298 (`fast`'s flip, where it FIRED as `n27c-b-flip`) to 8cb1eced0 (`n27c-b-tip`, DID NOT FIRE), tags `n27c-b-i*`: it last FIRED on 1aea9a223 and first did not on 4120b4def, "A space's resident counts are kept where its regions and its objects' pages meet", whose views are heap charged to the job. The program's own use before the walk rose from 333,912 to 340,216 bytes and the walk came out two pages shorter, 1,962 to 1,960. Faults come one in eight on a walk, and whether the last fault's seven pages ahead reach past the limit depends on where among them the walk ends: at 1,960 they did not. With the room ignored no neighbour inside the walk was refused (`n27c-r-walk-probe-err`, 8cb1eced0); where one met the limit elsewhere it was refused `Backing(OutOfMemory)`. **No charge or mapping past a job's limit was seen**, with the plant or without it: the defect was the check's, which a change of the program's own charges blinded. **The fix:** the walk runs eight times, each after one more page of ballast touched in a mapping of its own and one page shorter, the room at its end the same, so each of the eight places is an end once whatever the program's own charges are (`src/tests/container/src/main.rs`, `walk_to_the_limit`, 8014efd37). Rows on that hash: `test-container` under `fault_ahead=on` and `off`, eight walks each, PASSED on x86-64 KVM and AArch64 TCG (`n27c-g-on-*`, `-off-*`); the control, `write_ahead`'s room ignored under `on`, FIRED on both, at the third walk (`n27c-g-room-x86`, `-room-a64`: "a walk that fits under memory.max was refused a charge").
 
+### F-75 — carry-coverage re-attaches a moved line to one of the same text elsewhere
+*State: open, Minor.*
+
+**Found 2026-10-15, open** (found by bs-a moving checks between files for
+the kernel split, `docs/KERNEL-CRATES.md` S1; the certification
+consultant's ledger line 1549; a sibling of F-62).
+
+**Minor**, the evidence tooling. `tools/common/gen/carry-coverage.py`
+carries the coverage evidence's line anchors through a diff of each file
+on its own. When a change moves a function to another file, the diff of
+the file it left sees lines deleted, and where a deleted line has the same
+text as one that stays -- a closing `}`, an `Ok(None) => {}` -- the
+matcher may keep the anchor on the line that stayed. On S1's tree that
+put the residual's closing brace of a moved `check_switch_state` on
+`check_machine`'s, and moved `iommu/check.rs` verification lines into
+`check_firmware_left_on`, so that `TRACEABILITY.md` read `L.iommu.51` as
+reached on three architectures with no run reaching it; `carry-coverage
+--check` and `gen-coverage-justification --check` both passed on that
+carry. The landing carried the moves by span instead, item by item
+(`~/ferrix-logs/bs-a/split/carry_moves.py` on nazuna), and its requirement
+statuses equal `main`'s. An older drift of the same kind is why the
+argument for `arch/x86_64/mod.rs` 273 named `check_exception_entry` while
+its line was `check_switch_state`'s brace.
+
+*Closes when* `carry-coverage.py` refuses to carry an anchor whose
+enclosing function changed in the carry (moved, renamed or edited around
+it), with a test that fails without that rule. Until then, a landing that
+moves functions between files carries their evidence by span and states
+the requirement-status comparison with `main` in its commit.
+`docs/BACKLOG.md` has the row.
+
+### F-115 — a carried coverage anchor slid onto a new function
+*State: open, Moderate.*
+
+
+**Found 2026-11-13, open, Moderate** (found by the certification consultant in D2's code review, ledger 9740 NR.3; filed by ef-30fps; owner: ef-30fps, set on 2026-11-13 by the session that held the product owner's seat that night).
+
+`carry-coverage.py` carries a reached statement's anchor through a diff by its text. D2 added `check_a_space_emptied_at_its_end_with_every_allocation_refused` to `user/check.rs` just after `check_a_read_of_an_inaccessible_region_is_refused`, and the reached anchor at the old function's closing line (608, a lone `}`) was carried to the new function's closing line (670) in all three `coverage-<arch>.json` files, where it belongs at 609. No coverage run executed the new function, yet `TRACEABILITY.md` read L.user.247 as reached on all three architectures, and `carry-coverage.py --check` and `gen-coverage-justification.py --check` both passed. The same mechanism as F-75, for an insertion rather than a move. D2 put the anchor back by hand and checked every function it adds for a carried anchor inside it.
+
+Seen again on 2026-11-13 (ef-30fps, branch `fix/cut-reclaim`): two functions added after a function whose closing line was reached took that anchor with them on x86-64, in the Linux personality's `fs/check.rs` (line 622 carried to the new function's last line) and `fs/btrfs_write_check/reclaim_check.rs` (303 carried to 434); both put back by hand, and every line the branch adds checked against the three anchor lists. A second sighting of the same kind there: `carry-coverage.py` run twice on one working tree applies the diff twice, since it takes the tree's evidence to be at the base commit's lines, and `--check` passes on the result (the personality's `reclaim_check.rs` went from 151 reached lines to 107). The evidence files must be restored from the base before a second carry.
+
+*Closes when* the carry never places an anchor on a line the diff added, with a self-test case of a new function inserted after one whose closing line was reached; and a carry on a tree already carried changes nothing or is refused, with a self-test case (ledger 9881 C2).
+
 ---
 
 ## C. Requirements
 
 ### F-15 — no low-level requirements
+*State: open, Major.*
+
 **Advanced 2026-09-27 (W-8 steps 1 and 2).** The level above them and their
 format exist. `docs/sysml/13-item-requirements.sysml` holds **51 high-level
 requirements** (`H.MEM`, `H.OBJ`, `H.SCHED`, `H.IRQ`, `H.DMA`, `H.TRAP`,
@@ -1164,6 +1343,8 @@ Specification traced to components.
 49,431 lines of item product code trace to 33 requirements.
 
 ### F-16 — requirements are narrative, not verifiable
+*State: open, Major.*
+
 **Advanced 2026-09-27 (W-8 steps 1 and 2).** The item's requirements are no
 longer prose: each of the 51 high-level ones carries a `statement` with
 *shall* about observable behaviour and a pass/fail `criterion`, counted where
@@ -1221,6 +1402,8 @@ test can be written against and an assessor can check.
 ## D. Tools
 
 ### F-17 — the compiler is unqualified
+*State: open, Major.*
+
 **Major.** `rustc 1.99.1` (1.97.1 until 2026-11-06), pinned exactly, no unstable features in `src/kernel/` or
 `src/boot/common/uefi/` — good practice, and not qualification evidence.
 
@@ -1244,6 +1427,8 @@ because `isolate_lowest_one` is newer than 1.95. F-17 stays open.
 names is not the target `max`'s kernel is built for: F-136.
 
 ### F-18 — six code generators produce product code and are unqualified
+*State: open, Moderate.*
+
 **Moderate.** `gen-wayland-protocol.py`, `gen-xkb-tables.py`, `gen-font.py`,
 `gen-term-font.py`, `gen-panic-catalog.py` and `gen-btrfs-fixtures.py` emit
 committed source. Under EN 50716 §6.7 each is class T3; under DO-330 each needs
@@ -1263,6 +1448,8 @@ half is done; the finding stands because a shared-code check is not
 qualification.
 
 ### F-19 — the build driver and gates are unclassified
+*State: open, Moderate.*
+
 **Moderate, classified 2026-09-25.** [TOOLS.md](TOOLS.md) §3 gives every gate
 and `xtask` a T1/T2/T3 class, and §6's TOR-3 covers `coverage-report.py`, the
 one whose failure would be least visible — coverage is offered directly as
@@ -1287,6 +1474,8 @@ true of TOOLS.md: F-135 names 27 tools without a row, and no check that
 would notice one.
 
 ### F-135 — TOOLS.md's classification is held to the tree by nothing: 27 tools that write or judge evidence are not named in it
+*State: open, Moderate.*
+
 **Moderate**, opened 2026-12-09 (the second DO-178C audit, of `develop` at
 e29336d25, agent d08e, ledger 11016).
 
@@ -1327,6 +1516,8 @@ list of those that touch no evidence), and the 27 have their rows and
 classes.
 
 ### F-136 — `max`'s kernel is built for `aarch64-unknown-none-softfloat`, and the qualified-compiler route names `aarch64-unknown-none`
+*State: open, Moderate.*
+
 **Moderate**, opened 2026-12-09 (the second DO-178C audit, of `develop` at
 e29336d25, agent d08e, ledger 11016). Under F-17's subject and
 narrower than it; it concerns `max`.
@@ -1366,6 +1557,8 @@ absent by a check on the image.
 ## E. Safety and security analysis
 
 ### F-20 — no hazard analysis and no risk management file
+*State: closed.*
+
 **Closed at the element level 2026-09-25** by
 [SAFETY-MANUAL.md](SAFETY-MANUAL.md) §5: nine failure modes of the element
 (ten since 2026-09-26, FM-10 the shootdown wait),
@@ -1387,6 +1580,8 @@ than missing. What remains open is the *integrator's* risk file, which by
 construction is not ours to write.
 
 ### F-21 — no Security Target
+*State: closed.*
+
 **Closed 2026-09-25** by [SECURITY-TARGET.md](SECURITY-TARGET.md): TOE
 description and scope, assets, threats, assumptions, security objectives, SFRs
 drawn from CC Part 2, a TOE summary specification mapping each objective to the
@@ -1396,6 +1591,8 @@ Superseded by F-21a and F-21b, which are what the ST itself records as the
 reasons it would not survive evaluation.
 
 ### F-21a — no vulnerability analysis
+*State: closed.*
+
 **Closed 2026-09-25** by
 [VULNERABILITY-ANALYSIS.md](VULNERABILITY-ANALYSIS.md): all seven ST threats,
 attack paths enumerated per threat with the resisting mechanism, the evidence
@@ -1405,6 +1602,8 @@ It also corrected an error in the Security Target it was written against, which
 is the most useful thing it did. See F-32.
 
 ### F-32 — no SMAP, SMEP or PAN; one software check guards kernel memory
+*State: closed.*
+
 **Closed 2026-09-25**, with one honest caveat about the emulated CPU.
 `CR4.SMEP` and `CR4.SMAP` are set in `init_traps` when CPUID reports them, and
 secondary processors inherit them through the `CR4` snapshot
@@ -1476,6 +1675,8 @@ analysis checked the registers.
 the copy, and PAN on AArch64.
 
 ### F-31 — no side-channel or layout-randomisation defences
+*State: closed.*
+
 **Closed 2026-09-26**, both halves built behind the kernel's one build switch,
 and checked by every boot. What they do not reach is carried as V-06 and in
 [SPECULATION.md](SPECULATION.md) §9, not argued away.
@@ -1541,6 +1742,8 @@ that mattered more. Without it, isolation between processes held only
 against programs that did not time their loads.
 
 ### F-34 — the direct map aliased the kernel's text writable
+*State: closed.*
+
 **Found and closed 2026-09-26.** Recorded as a finding although it never stood
 open over a landing, so that O.WXN's evidence can say what the W^X sweep did
 not see and when that stopped.
@@ -1605,6 +1808,8 @@ disclosure of the direct map's base still gives the alias of the image's data,
 which is writable in its own mapping too.
 
 ### F-36 — a user page table went back before the shootdown that covered it
+*State: closed.*
+
 **Found and closed 2026-09-26.** Recorded as a finding although it never stood
 open over a landing after it was seen, so that ASR-1's evidence can say what
 the shootdown order did not cover and when that stopped.
@@ -1660,6 +1865,8 @@ filled in it. The fix rests on the ordering rule it restores, which the check
 holds.
 
 ### F-21b — the TOE claims no audit and no authentication
+*State: closed.*
+
 **Closed 2026-09-27**, both halves.
 
 *The FAU half* by [AUDIT.md](AUDIT.md), built in three slices: the store
@@ -1701,6 +1908,8 @@ are built and checked ("Keep an audit record of what the kernel decides:
 the store"); the event call sites and the ST claims follow. Not claimed.
 
 ### F-35 — the job quotas FRU_RSA.1 claims are not built
+*State: closed.*
+
 **Closed 2026-09-26** by work order W-13 ([IMPLEMENTATION.md](IMPLEMENTATION.md)),
 with `FRU_RSA.1` refined in the Security Target to what the quotas bound.
 What they left out was F-37, closed the same day by charging the kernel heap
@@ -1749,6 +1958,8 @@ fault 848 ns against 832 on main and a fork 79 µs against 77, under KVM,
 within the runs' spread.
 
 ### F-37 — the kernel heap a job drives through the Linux personality is not bounded
+*State: closed.*
+
 **Closed 2026-09-26** by work order W-15 ([IMPLEMENTATION.md](IMPLEMENTATION.md)),
 with `FRU_RSA.1`'s memory refined to count the kernel heap a job's programs
 hold beside their frames.
@@ -1853,6 +2064,8 @@ Cost under KVM: an open and close 60 ns (1.5%) dearer in the root job and
 tmpfs create, 4 KiB write and unlink 4.0% and 4.8% dearer.
 
 ### F-38 — a device can write a dead driver's frames after the kernel gave them back
+*State: closed.*
+
 **Found and closed 2026-09-26** (found by the audio work, ferrix-90).
 
 *Was:* **Moderate.** `object/pin.rs` gives a pinned buffer's frames back the moment the pin closes.
@@ -1912,6 +2125,8 @@ alone is not a reliable negative control, since QEMU's late status writes go
 through the mapping it took at pop and do not fault.
 
 ### F-39 — a native process made by any user ran as root
+*State: closed.*
+
 **Found and closed 2026-09-26** (f84a8d3c, found by the init work, ferrix-15).
 
 *Was:* **Major.** `process_create` loaded its child through `Process::new`,
@@ -1938,6 +2153,8 @@ the ids comparison skipped to show the `getuid` half alone -- stop the boot,
 and are quoted in the commit.
 
 ### F-40 — a delegated job can lift its own limits
+*State: closed.*
+
 **Found and closed 2026-09-26.** Found by the init work (ferrix-15) while
 checking this review's condition on delegation, read from the code, and
 closed there with the fix this review designed with it.
@@ -1980,6 +2197,8 @@ write the limit files"*.
 
 
 ### F-41 — a page mprotect made writable after a fork wrote into the other process's copy
+*State: closed.*
+
 **Found and closed 2026-09-27** (c9661d5c, with its boot check 469bf17c; found
 by the Pixel 7 work, ferrix-d4, as a Chromium zygote's "stack smashing
 detected").
@@ -2009,6 +2228,8 @@ value, and no frame may leak. With `protect` not marking the region
 and mprotect made writable reached the other process's page"*. A host test in
 `src/lib/kernel/vma` holds the mark itself.
 ### F-42 — a write refused for memory closed the handles it carried
+*State: closed.*
+
 **Found and closed 2026-09-27** (found by the F-10 coverage work on
 `object/channel.rs`, ferrix-90: the arm `Endpoint::write` called
 unreachable was reached).
@@ -2036,6 +2257,8 @@ holds `reserve` itself.
 
 
 ### F-43 — O.WXN and ASR-2 claim every mapping is W^X; a program's own need not be
+*State: open, Moderate.*
+
 **Moderate.** Open. Found 2026-09-27 by the W-8 memory slice, writing the
 low-level requirements for `user/space.rs`.
 
@@ -2083,6 +2306,8 @@ programs, unless the customer decides otherwise before M5. The product owner
 puts that on the customer's list.
 
 ### F-47 — the Security Target had no SFR dependency rationale
+*State: closed.*
+
 **Found and closed 2026-09-27** (found by the certification review of the
 audit slice 3b, which claimed FAU_GEN.2 and so FIA_UID.1's absence).
 
@@ -2105,6 +2330,8 @@ document finding, and the document is what changed.
 *Left open, as F-52:* the conformance claim names no CC version.
 
 ### F-52 — the conformance claim names no CC version
+*State: open, Moderate.*
+
 **Moderate.** Open. Found 2026-09-27 by the certification review, writing
 F-47's dependency table.
 
@@ -2122,6 +2349,8 @@ row of §8.4 is re-read against that version's Part 2, renamed where it
 renumbered a component. This is the ST owner's call; the review can do the
 re-reading once the version is chosen.
 ### F-22 — no safety case
+*State: closed.*
+
 **Closed at the element level 2026-09-25** by
 [SAFETY-MANUAL.md](SAFETY-MANUAL.md): the argument is §2 (assumed safety
 requirements, with the evidence for each), §3 (the safe state, and the
@@ -2138,6 +2367,8 @@ What remains is assessment by somebody independent, which is F-27 and not
 this.
 
 ### F-23 — dynamic memory allocation throughout, with no bounded-allocation argument
+*State: closed.*
+
 **Closed 2026-09-26** for what it measured: allocation failure in the item is
 reported, not fatal. The bound it also names is not claimed, and is exported
 as AoU-5. [MEMORY-AND-TIMING.md](MEMORY-AND-TIMING.md) §1 has the design.
@@ -2257,6 +2488,8 @@ took 1.675 s at minimum and 1.723 s at the median; the branch took 1.684 s
 and 1.716 s. The item grew by 2,711 lines of product code.
 
 ### F-24 — no worst-case execution time analysis
+*State: open, Moderate.*
+
 **Moderate, scoped 2026-09-25** in
 [MEMORY-AND-TIMING.md](MEMORY-AND-TIMING.md) §2. Not closed, and will not be:
 no WCET is claimed.
@@ -2273,6 +2506,8 @@ including btrfs and a TCP stack is not a project; over the 38,989-line `core`
 ring, with no recursion anywhere, it is at least conceivable.
 
 ### F-25 — no complexity, unit-size or recursion limits
+*State: closed.*
+
 **Closed 2026-09-25** by `tools/common/check/check-complexity.py`, a ratchet over
 `tools/common/data/complexity-baseline.json` in the shape the item-boundary gate uses:
 47 of the item's 1,887 functions sit above a floor, and the gate fails when one
@@ -2315,6 +2550,8 @@ see: mutual, and through a function pointer or trait object.
 Since 2026-11-12 `check-stack-depth`'s recursion row lists what this one cannot see on the paths it judges: every strongly connected part with a cycle, mutual ones and a library's (`ferrix_sched`'s tree; `core`'s sorts until F-112's fix took them off the unmap path) among them, each with an argued bound or none (SAFETY-MANUAL.md FM-9; F-112; consultant ledger 9275).
 
 ### F-26 — `unsafe` is documented but not traced
+*State: closed.*
+
 **Closed 2026-09-27** by W-16.
 
 *Was:* **Moderate.** 662 blocks, every one with a `SAFETY:` comment, one
@@ -2349,6 +2586,8 @@ under the primitive it calls) is IMPLEMENTATION.md W-16's.
 ---
 
 ### F-44 — the item's virtqueue barrier was empty
+*State: closed.*
+
 **Found and closed 2026-09-27** (found by ferrix-55b while fixing F-45, and
 raised by the certification review).
 
@@ -2398,6 +2637,8 @@ That run shows AArch64 only; ARMv7-A's `dmb osh` stays on the argument and
 the disassembly.
 
 ### F-50 — two cores changing neighbouring GICv2 lines could lose one's setting
+*State: closed.*
+
 **Found and closed 2026-09-27** (found by ferrix-b5 reading arch/arm_common
 for W-8's ARMv7-A slice).
 
@@ -2439,6 +2680,8 @@ another driver's, and x86-64 say the check did not run. A confirmation on
 the DK1, a two-core GICv2, is a daytime row in `docs/BACKLOG.md`.
 
 ### F-48 — an ARMv7-A handler without SA_RESTORER could not return
+*State: closed.*
+
 **Found and closed 2026-09-27** (found by ferrix-b5 reading arch/armv7a for
 W-8's ARMv7-A slice).
 
@@ -2477,6 +2720,8 @@ space and reads back one read-and-run, unwritable, shared page, and the
 allocation sweep maps and unmaps such a page on every architecture.
 
 ### F-45 — a virtqueue's shared indices were read and written a byte at a time
+*State: closed.*
+
 **Found and closed 2026-09-27** (found by the stage 10 seam investigation,
 ferrix-55b, reading `ferrix_virtio::QueueMemory` for a "virtio-blk missing
 headers" sighting, which it does not explain).
@@ -2510,6 +2755,8 @@ all`; the sixth, `vport`, the clipboard agent's, is exercised by no boot gate
 and was checked by building it.
 
 ### F-46 — a fault or a reset on the way down passed as a power-off
+*State: closed.*
+
 **Found 2026-09-27, closed 2026-10-11** (found reading
 `xtask::qemu::watch_to_power_off` for W-8's x86-64 slice, the consultant's
 ledger 95; the fix was built that day and parked on branch
@@ -2581,6 +2828,8 @@ it), and the line on the Pixel 7, where `shutdown` resets by watchdog after
 it by design and no gate reads the console.
 
 ### F-53 — init's read-only remount at shutdown was refused, and the docs said it happened
+*State: closed.*
+
 **Found and closed 2026-09-28** (found by the certification consultant's
 review of `docs/NAMESPACES.md`, reading `docs/INIT.md` §8.2 against
 `src/kernel/extensions/personality/linux/src/syscall/fsctl.rs`; closed by that design's landing N1).
@@ -2618,6 +2867,8 @@ on every boot; its negative control, a read-only mount not refusing, failed
 on its first line ("a file on a read-only mount opened for writing").
 
 ### F-54 — a channel read reported its peer closed with the peer's last message still queued
+*State: closed.*
+
 **Found and closed 2026-09-29** (found by FX-1151's investigation of the
 net ring's self-check failing under WHPX; closed by b3bf8fa2; recorded by
 the certification consultant's review of that commit after it landed,
@@ -2666,6 +2917,8 @@ L.object.19 reads "not reached" until the next `cargo xtask coverage`,
 which must show it reached on all three architectures.
 
 ### F-55 — a system call's copy from mapped device memory went through the direct map
+*State: closed.*
+
 **Found 2026-09-30, closed 2026-10-01** (found by os-fd running Chrome with
 ANGLE on Vulkan and Mesa's software presentation on the `--venus` desktop,
 where the guest stopped as `writev` copied from mapped Venus memory;
@@ -2721,6 +2974,8 @@ alias" (FX-0203); and `space.rs` unfixed reproduced F-55's own fault through
 `copy_from_user_through` from `sys_writev_at_width`.
 
 ### F-58 — a VT-d unit whose walk does not snoop could read stale table entries
+*State: closed.*
+
 **Found 2026-10-02, closed 2026-10-02** (found by the certification
 consultant at the review of the NVIDIA N0g design, `nvidia-n0-designs`
 adb49fdfe, ruling 1 and condition G8; pre-existing, not introduced by any
@@ -2805,6 +3060,8 @@ unit alone ("its table and queue accesses do not snoop the caches"), and
 test-boot failed on no write outside a translated domain faulted.
 
 ### F-59 — a pin closed on an untranslated domain was kept for good
+*State: closed.*
+
 **Found 2026-10-02, closed 2026-10-02** (found by the certification
 consultant at the review of NVIDIA N0f's fix-forward, `nvidia-n0f-fix`
 355e96190, from the author's report that its premise was false;
@@ -2851,6 +3108,8 @@ stopped it with "a dead driver's pin on an untranslated domain was not
 quarantined".
 
 ### F-60 — a leave from a speculation domain can miss a processor installing the member's space
+*State: closed.*
+
 **Found 2026-10-02, closed 2026-10-03** (found by the certification
 consultant at the review of `docs/OPAQUE-KERNEL.md` §9.8 on
 `ipc-step23-design` e809d98f8, from the author's question 5; pre-existing
@@ -2936,6 +3195,8 @@ pattern by itself, so the case shows that the local check catches a late
 record, not that the pattern occurs.
 
 ### F-62 — coverage evidence left uncarried, so traceability read wrong lines
+*State: closed.*
+
 **Found 2026-10-05, closed 2026-10-05** (found by po5-c1 working the
 certification row C1, "debt after landings", and recorded by its
 certification consultant, ledger line 359; F-61 is reserved for land-n6's
@@ -3003,6 +3264,8 @@ on all three `coverage-<arch>.json`, where de076fe2e's single base passed
 (`ctl-d1-two-commits.log`).
 
 ### F-63 — the queue to a chardev driver unbounded under a spin lock
+*State: closed.*
+
 **Found 2026-10-05, closed 2026-10-05** (found by the certification
 consultant's review of NVIDIA's N10 text, `MEMORY-AND-TIMING.md` §2.2k,
 ledger line 361, and fixed by po5-c1 and po6-c1 with N12 and N13).
@@ -3062,6 +3325,8 @@ lookup ignoring its control. The same nine fired first on po5-c1's
 `po5-c1-n13-c1` to `c7`).
 
 ### F-64 — a forgotten root could erase the domain a processor had just recorded
+*State: closed.*
+
 **Found 2026-10-05, closed 2026-10-14** (found by the certification
 consultant at the review of §9.8's step 2f, ledger line 382, in its re-read
 of every access to the switch's per-processor words; pre-existing since the
@@ -3123,6 +3388,8 @@ an interleaving the code allows; the case shows the fix holds there, not
 that the interleaving happens unforced.
 
 ### F-65 — a fast path caller closed its end with interrupts masked
+*State: closed.*
+
 **Found 2026-10-07, closed 2026-10-07** (found by os-76's certification
 consultant, ledger lines 509 and 511; shown reachable and fixed by po10-obj,
 design ledger line 520).
@@ -3171,6 +3438,8 @@ masked; `po10-f65-k2-e`, the continuation's release moved after its mask;
 Its cost, measured: about 40 to 50 instructions and 20 to 40 cycles a round
 trip, the median unchanged (the landing's message).
 ### F-66 — ARMv7-A's user-writable thread register reaches the next program
+*State: closed.*
+
 **Found 2026-10-08, closed 2026-10-08** (found by os07-ustate porting
 `docs/OPAQUE-KERNEL.md` §9.8's 3b to ARMv7-A, §9.14 F5; numbered by its
 certification consultant, ledger 2026-10-08 line 582; pre-existing since the
@@ -3206,6 +3475,8 @@ equals the one last written ran on the value another program left"
 (`os07u-ctl-u7`).
 
 ### F-68 — a Thumb program's undefined instruction named two bytes early
+*State: closed.*
+
 **Found 2026-10-08, closed 2026-10-08** (found by os07-lazyvfp designing
 `docs/OPAQUE-KERNEL.md` §9.15, S3; numbered by its certification consultant,
 ledger 2026-10-08 line 606, L5; pre-existing since the ARMv7-A port).
@@ -3231,6 +3502,8 @@ ARMv7-A TCG boot, FIRED: the correction removed -- `main`'s stub -- "a Thumb
 program's SIGILL named the wrong instruction" (`os07lv-ctl-f68`).
 
 ### F-69 — a wait's last look could be preempted and its wake lost
+*State: closed.*
+
 **Found 2026-10-08, closed 2026-10-08** (found by os07-stall measuring
 ipc-bench on ARMv7-A; numbered by its certification consultant, ledger
 2026-10-08 line 614; pre-existing since 5d5b4f960 / 0edd644b2).
@@ -3341,6 +3614,8 @@ Each negative control FIRED with its case's sentence (`gate.sh` tags):
   (`os07s-c3-kvm`).
 
 ### F-81 — the command register's state is what the kernel wrote, not what reads back
+*State: open, Minor.*
+
 **Found 2026-10-17, open** (found by the stage10-pci review and numbered by
 its certification consultant, ledger 2026-10-17 line 2220, Q2; pre-existing).
 The first bullet is confirmed by reading the code, not on hardware. The
@@ -3382,6 +3657,8 @@ needs a control for a hard-wired bit (W7's probe mapping masking it, or the
 patched QEMU's wmask on edu) and a hardware row. BACKLOG holds the row.
 
 ### F-82 — the most drivers an image may carry was stated nowhere and found only at boot
+*State: open, Minor.*
+
 **Found 2026-10-17, open** (found by the n150 session bisecting a red
 `test-nvrm`, numbered by the certification consultant, ledger 2026-10-17
 line 2247, Q2; pre-existing since `MAX_DRIVERS` 16 was chosen, made live by
@@ -3429,6 +3706,8 @@ when the product owner puts `test-nvrm` in a regular row set. The first costs
 no gate time and is preferred. BACKLOG holds the row.
 
 ### F-84 — RFDS was not modelled, and an affected part read as covered
+*State: open, Major.*
+
 **Found 2026-10-17, open** (found by the N150 session's stalls report,
 `STALLS.md` item 5, from the box's Linux capture
 `~/.local/share/ferrix/n150-linux/box-2026-10-16/`; confirmed and numbered
@@ -3470,6 +3749,8 @@ tied to the hash (`docs/BACKLOG.md` holds the row); the ledger's
 consultant decides.
 
 ### F-85 — BHI was not modelled, and eIBRS was taken for the whole of Spectre v2
+*State: open, Major.*
+
 **Found 2026-10-17, open** (found and numbered with F-84, ledger 2026-10-17
 line 2294; pre-existing since F-31's x86-64 table).
 
@@ -3503,6 +3784,8 @@ loop on entry" and "BHI covered (BHB loop on entry)" (no `BHI_CTRL` there;
 `BHI_DIS_S`'s write is evidence only on a part that has it).
 
 ### F-86 — at memory.max a fault the limit refused ends the program with SIGSEGV
+*State: open, Major.*
+
 **Found 2026-10-17, open** (found by the n150 extract session with
 `test-btrfs-pressure`'s memory.max boot, numbered by the certification
 consultant, ledger 2026-10-17 line 2314; pre-existing).
@@ -3522,6 +3805,8 @@ and run11) that are the record's narrative, not cited evidence.
 signal, and a control restoring the defect fires. BACKLOG holds the row.
 
 ### F-87 — a kernel charge at memory.max is refused without a reclaim
+*State: open, Major.*
+
 **Found 2026-10-17, open** (the same session and ledger line;
 pre-existing).
 
@@ -3539,6 +3824,8 @@ evidence is weak: only the gate script's "refused memory of its own
 refused call named, and a control that fires. BACKLOG holds the row.
 
 ### F-88 — at memory.max a writer can stop for good
+*State: open, Major.*
+
 **Found 2026-10-17, open** (the same session and ledger line).
 
 **Major**, the certified item (the job path of reclaim). With the
@@ -3553,6 +3840,8 @@ liveness defect.
 and a control that fires. BACKLOG holds the row.
 
 ### F-89 — the N150 stopped answering while the launcher deleted 17.5 GB
+*State: open, Major.*
+
 **Found 2026-10-17, open** (the n150 extract session, numbered by the
 certification consultant, ledger 2026-10-17 line 2314).
 
@@ -3573,6 +3862,8 @@ not a reason to skip the capture.
 floor or given a fix of its own.
 
 ### F-95 — one program's lock waits kept every processor from every other program
+*State: open, Major.*
+
 **Found 2026-10-24, open** (the os22-takeover PO's N150 run E, numbered by
 the certification consultant, ledger 2026-10-24 line 3822; design review
 `docs/PREEMPTIBLE-WAITS.md`, ledger line 3950).
@@ -3615,6 +3906,8 @@ against them, and a box run of the landing hash goes into a BACKLOG
 hardware row with the canary figures (the consultant's (I4) and (23)).
 
 ### F-133 — the safety manual says `max` stops the boot on a core its Spectre v2 barrier does not cover, and no code does
+*State: open, Moderate.*
+
 **Moderate**, opened 2026-12-09 (the second DO-178C audit, of `develop` at
 e29336d25, agent d08e, ledger 11016). It concerns `max`.
 
@@ -3649,6 +3942,124 @@ control that fires on a model without `CSV2` (BACKLOG's item 3), or, until
 then, AoU-49 and `max.toml` say in so many words that the stop is not built
 and what a `max` image does today on such a core.
 
+### F-61 — every display driver can read the pixels of every card buffer
+*State: open, Moderate.*
+
+**Found 2026-10-03, open** (found by the certification consultant at the
+review of NVIDIA's N6a, ledger 310, on branch `nvidia-n2`; pre-existing since
+the display core landed, not introduced by N6a).
+
+**Moderate.** `docs/DISPLAY.md` §2.1 promised that a display driver "can
+neither write nor see the pixels": the core hands it each buffer's VMO with
+an ATTACH (displayctl v9, 2026-10-17; one card VMO at READY before) with
+`CARD_VMO_RIGHTS`, `READ | TRANSFER`, never `WRITE` or `MAP`, for it to pin
+read-only. But `vmo_read` (`vmo_copy` in `src/kernel/src/syscall/native.rs`)
+needs only `READ`, and refuses only a coherent VMO; a buffer's VMO is made by
+`Vmo::new_anonymous` and becomes coherent only after a `PIN_COHERENT` pin,
+which no display driver makes on x86-64. So on x86-64 every display driver --
+virtio-gpu's, the STM32 LTDC's, and a compromised one -- can read every
+client's buffers through `vmo_read`, the lock screen's among them. It writes
+none and reaches no other memory.
+
+N6a's copying driver (displayctl v8's `copies` flag, `Refusal::Copies`) maps
+each buffer read-only by design; that exposure is recorded in
+VULNERABILITY-ANALYSIS V-10, not here. This finding is the one no driver was
+meant to have.
+
+*To close:* an authority to pin a VMO without reading it -- `READ` split, or
+each buffer's VMO handed with a pin-only right `vmo_read` refuses -- with a
+self-check that a display driver's `vmo_read` of a buffer is refused and a
+gate.sh control that removes the refusal; DISPLAY.md §2.1 then restated as
+"no driver writes the pixels; only a copying driver the kernel qualifies maps
+them" (ledger 310, C10).
+
+### F-71 — the paranoid entries' conditional `swapgs` is not fenced
+*State: open, Minor.*
+
+**Found 2026-10-10, open** (found by wine-m1's certification consultant
+re-reading the entries for `arch_prctl(ARCH_SET_GS)`; ledger 2026-10-10
+line 668, W5; pre-existing since the paranoid entries).
+
+**Minor**, the certified item, x86-64. The NMI, `#DB` and `#MC` entries
+decide whether to `swapgs` by reading `GS_BASE` and branching on its sign
+(`ferrix_paranoid_common`, `arch/x86_64/trap.rs`). Neither way out of
+that branch has an `lfence`. The ordinary interrupt stub, which decides
+from the saved `CS`, has one after its conditional `swapgs`, and
+`SPECULATION.md` §3 said "`lfence` after the conditional `swapgs` on
+interrupt entry" of both. A processor that mispredicts the branch runs
+the handler's first `GS`-relative loads, speculatively, with the base it
+should have swapped away: the SWAPGS variant of Spectre v1
+(CVE-2019-1125).
+
+*What bounds it.* The base a mispredicted entry reads through is a
+program's: zero or a 32-bit descriptor base until 2026-10-10, and since
+`arch_prctl(ARCH_SET_GS)` any user-half address the program chose, never
+a kernel one (L.x86_64.60, L.x86_64.172). With SMAP the speculative load
+of a user page from ring 0 does not return its data on the processors
+that honour SMAP speculatively; on a part without SMAP nothing bounds it.
+A program cannot raise an NMI or a machine check, but it raises `#DB`
+from ring 3 at will, with the trap flag or `int1`. That entry does not
+reach the sign branch: a `#DB` from ring 3 leaves the IST stack for the
+ordinary path, and gets there through two conditional branches of its
+own, the test of the saved `CS` and the test of the vector ahead of the
+count of the stack's occupants, to a `swapgs` (label 4 of
+`ferrix_paranoid_common`) with no fence after either. So the program has
+a lever it can pull as often as it likes, on a path with the same gap.
+
+*Widened 2026-10-17* (rfds-bhi, consultant ledger 2026-10-17 line 2305,
+Q5): `ferrix_paranoid_common` has **two** unfenced branches ahead of
+`ferrix_paranoid_entry`, not one: the ring test of the saved `CS`
+(`testb $3, 144(%rsp); jz 1f`) and the `GS_BASE` sign test. Since F-85's
+fix the ring test also decides whether an NMI or machine check from ring 3
+runs the branch-history loop (`ferrix_clear_bhb`, behind its own fenced
+test of the BHI plan). Mispredicted to ring 0, that branch skips the loop
+and its fence and runs `ferrix_paranoid_entry` speculatively with the
+program's branch history, until the frame load resolves (store-forwarded,
+a short window). Still **Minor**.
+
+*Closes when* both branches of `ferrix_paranoid_common`, the `CS` ring
+test and the `GS_BASE` sign test, are fenced on both ways out before
+`ferrix_paranoid_entry`, and the ring-3 `#DB`'s way to its `swapgs` is
+fenced too, with
+the same evidence the ordinary stub's fence has (`SPECULATION.md` §3 and
+the `speculation` self-check's line), and the §3 row is restored. Until
+then the row says what is built. `docs/BACKLOG.md` has the row.
+
+### F-72 — a seccomp `TSYNC` holds the thread-list lock for time that grows with the thread count
+*State: open, Moderate.*
+
+**Found 2026-10-14, open** (reserved by the certification consultant's
+review of seccomp S4 to S6, ledger line 702; filed by s13f-seccomp under
+that review's follow-up, ledger line 963, condition 2).
+
+**Moderate**, load ring, every architecture; introduced by the landing
+of seccomp S4 to S6 (S5, `TSYNC`, written 2026-10-01 and unlanded until
+then). `seccomp(SECCOMP_SET_MODE_FILTER,
+SECCOMP_FILTER_FLAG_TSYNC)` confirms and changes every thread of the
+process in two holds of its thread-list lock, a `PreemptSpinLock`
+(`docs/SECCOMP.md` §3.7). Each hold does a constant amount per thread, so
+a hold lasts the thread count times that. Measured on 816efdf58 among 16
+threads (`s13fs-*-4`), timing the closures run under the lock and so
+leaving out the listing of the threads, lower bounds of each hold: 88 ns a thread on x86-64 under KVM, 55.8 us and
+42.4 us on AArch64 and ARMv7-A under TCG; for 512 threads 45 us, 28.6 ms
+and 21.7 ms, and for `PID_MAX` (32,768) 2.9 ms, 1.83 s and 1.39 s
+(`MEMORY-AND-TIMING.md` §2.2b). While it lasts, preemption is off on the
+caller's processor, and anyone else who takes the lock spins with
+preemption off on theirs: the process's own threads, and other processes
+that signal it, list `/proc/<pid>/task` or `cgroup.threads`, or name its
+threads through a pid namespace. A program that makes many threads can so
+hold a processor, and make another process's processor spin, for longer
+than the 10 ms the consultant set as the line for a hold. No figure on Arm
+hardware exists; the emulated ones carry TCG's cost and the gate host's
+load.
+
+*Closes when:* a hold is bounded independently of the thread count --
+for instance step 3 confirming and changing in batches that drop the lock
+between them, with a thread made or changed between batches caught as the
+rounds already catch one -- or the time claim states a per-thread bound
+and a thread-count bound a deployment sets (`pids.max`), and the boot line
+measures it. BACKLOG row: "Seccomp, S5: F-72".
+
 ## F. Organisational
 
 These cannot be closed by engineering. They are recorded because an audit that
@@ -3663,6 +4074,8 @@ taken an eighth as often from a busy processor and its waits are shorter.
 Nothing here changes how a spin lock is waited for; F-95 stays open.
 
 ### F-27 — no independence
+*State: open, Blocking.*
+
 **Blocking** for formal certification at any level. No independent verifier,
 validator or assessor. EN 50716 at SIL 2 is permissive — roles may be combined
 with justification — but DO-178C DAL C still requires independence for 5 of its
@@ -3670,12 +4083,16 @@ with justification — but DO-178C DAL C still requires independence for 5 of it
 definition.
 
 ### F-28 — no quality management system
+*State: open, Blocking.*
+
 **Blocking** for IEC 62304, which presumes ISO 13485. No documented
 configuration management procedure, problem-resolution process (§9) or
 maintenance plan (§6) in standard terms. `docs/CONVENTIONS.md` is 135 lines
 about commit authorship and agent coordination.
 
 ### F-29 — development security is not demonstrable
+*State: open, Moderate.*
+
 **Moderate** now; **Blocking** at EAL6+ (`ALC_DVS.2`). Development happens in
 ephemeral cloud containers with AI agents as authors. The one-author-per-commit
 gate (since ledger line 6775, no tool as author or committer) names the accountable
@@ -3687,6 +4104,8 @@ certified item. It should be raised with a certification body early rather than
 discovered at assessment.
 
 ### F-120 — the review record is one unversioned file on one machine
+*State: open, Moderate.*
+
 **Moderate**, opened 2026-11-25 (the DO-178C audit of `develop` at
 aecf83e44). The certification consultant's verdicts are the only record
 that a change to the item was reviewed, and they live in
@@ -3747,6 +4166,8 @@ Open for the reasons the narrowing gives. F-134 is the same matter for the
 gate's logs and scripts.
 
 ### F-134 — the gate's verdicts and the gate itself are in no repository, and the coverage evidence does not say what it was measured on
+*State: open, Moderate.*
+
 **Moderate**, opened 2026-12-09 (the second DO-178C audit, of `develop` at
 e29336d25, agent d08e, ledger 11016). F-120's sibling: that finding is
 the review record, this one the verification results and the tool that
@@ -3787,6 +4208,8 @@ with `coverage-report.py` refusing to write one that does not. Where the
 copy goes is the customer's, as F-120's is.
 
 ### F-137 — this register's counts are held by nothing, and the README has disagreed with it at both audits
+*State: open, Minor.*
+
 **Minor**, opened 2026-12-09 (the second DO-178C audit, of `develop` at
 e29336d25, agent d08e, ledger 11016).
 
@@ -3806,7 +4229,26 @@ row from the entries (each entry stating its state in a form the check
 reads) and fails this file's head or the README's line when they differ,
 and the six entries are moved or the heading renamed.
 
+**2026-12-09, worked** (agent d08f, who did not write this finding; reviewed
+with its landing). Reproduced: 128 headings and a head of 37, 91 and 128 at
+e29336d25 against the README's 37, 88 and 125; on the audit's branch 135
+headings and 44 ids in the head's lists, each read against its entry (F-57
+says closed in its second bold phrase, not its first; no other entry's head
+is unclear). Of the six open entries, F-61, F-71 and F-72 stood directly
+under "## Closed" and F-75, F-76 and F-115 under a second
+"## F. Organisational" heading that 6c780c88c had pasted into it. What the
+landing holds: every entry states its state on the line under its heading,
+and `tools/common/check/check-findings-register.py`, a step of
+`cargo xtask check` and `check-docs`, derives the counts from those lines
+and fails the head's sentence, the severity row, its id lists or the
+README's line when one differs, and an open entry under "## Closed"; the
+six entries are moved to sections A, B and E and the second heading is
+gone. Run on this file as the audit left it, the check gave 148 problems:
+135 entries with no State line, and the counts that follow from that.
+
 ### F-30 — no field history
+*State: open, Moderate.*
+
 **Moderate.** Every rating here is argued from construction and verification.
 The proven-in-use credit that IEC 61508 route 2s and EN 50716's prior-use
 provisions offer Linux is unavailable to a kernel this young.
@@ -3816,11 +4258,15 @@ provisions offer Linux is unavailable to a kernel this young.
 ## Closed
 
 ### F-00 — the kernel had no structural coverage measurement
+*State: closed.*
+
 **Closed 2026-09-25** by `tools/common/gen/coverage-report.py` and the
 `FERRIX_QEMU_PLUGIN` hook. Superseded by F-10 to F-13, which are about the
 *level* of coverage rather than its absence.
 
 ### F-0A — the certified item's SOUP was unenumerated
+*State: closed.*
+
 **Closed 2026-09-25** by `tools/common/gen/gen-soup.py`, which measured it as empty and
 now fails the build if that stops being true.
 
@@ -3831,36 +4277,9 @@ closure says nothing of them: they are F-119, a finding of its own and not
 this one reopened, because what closed this, an enumeration of crates, is
 still true and still gated.
 
-### F-61 — every display driver can read the pixels of every card buffer
-**Found 2026-10-03, open** (found by the certification consultant at the
-review of NVIDIA's N6a, ledger 310, on branch `nvidia-n2`; pre-existing since
-the display core landed, not introduced by N6a).
-
-**Moderate.** `docs/DISPLAY.md` §2.1 promised that a display driver "can
-neither write nor see the pixels": the core hands it each buffer's VMO with
-an ATTACH (displayctl v9, 2026-10-17; one card VMO at READY before) with
-`CARD_VMO_RIGHTS`, `READ | TRANSFER`, never `WRITE` or `MAP`, for it to pin
-read-only. But `vmo_read` (`vmo_copy` in `src/kernel/src/syscall/native.rs`)
-needs only `READ`, and refuses only a coherent VMO; a buffer's VMO is made by
-`Vmo::new_anonymous` and becomes coherent only after a `PIN_COHERENT` pin,
-which no display driver makes on x86-64. So on x86-64 every display driver --
-virtio-gpu's, the STM32 LTDC's, and a compromised one -- can read every
-client's buffers through `vmo_read`, the lock screen's among them. It writes
-none and reaches no other memory.
-
-N6a's copying driver (displayctl v8's `copies` flag, `Refusal::Copies`) maps
-each buffer read-only by design; that exposure is recorded in
-VULNERABILITY-ANALYSIS V-10, not here. This finding is the one no driver was
-meant to have.
-
-*To close:* an authority to pin a VMO without reading it -- `READ` split, or
-each buffer's VMO handed with a pin-only right `vmo_read` refuses -- with a
-self-check that a display driver's `vmo_read` of a buffer is refused and a
-gate.sh control that removes the refusal; DISPLAY.md §2.1 then restated as
-"no driver writes the pixels; only a copying driver the kernel qualifies maps
-them" (ledger 310, C10).
-
 ### F-70 — a tmpfs read could sleep holding its inode's spin lock, and every stat and listing of the file convoyed on it
+*State: closed.*
+
 **Found 2026-10-10, closed 2026-10-11** (found by the steam-stall work on
 Steam's staging stall; numbered by the certification consultant, ledger
 2026-10-10 lines 642-643; reviewed at ledger 2026-10-11 line 731; pre-existing since `memory.high` reached tmpfs reads, b97f4db71,
@@ -3911,90 +4330,9 @@ private `FileIo` (rustdoc refused the links; no code moved); 86085f3a4's
 differ from a4770a15d's by one host test in `ferrix-vfs`'s `tests.rs` only. An earlier control, `stall-f70-ctl1` on a31cb409c, did not
 fire and is not cited.
 
-### F-71 — the paranoid entries' conditional `swapgs` is not fenced
-**Found 2026-10-10, open** (found by wine-m1's certification consultant
-re-reading the entries for `arch_prctl(ARCH_SET_GS)`; ledger 2026-10-10
-line 668, W5; pre-existing since the paranoid entries).
-
-**Minor**, the certified item, x86-64. The NMI, `#DB` and `#MC` entries
-decide whether to `swapgs` by reading `GS_BASE` and branching on its sign
-(`ferrix_paranoid_common`, `arch/x86_64/trap.rs`). Neither way out of
-that branch has an `lfence`. The ordinary interrupt stub, which decides
-from the saved `CS`, has one after its conditional `swapgs`, and
-`SPECULATION.md` §3 said "`lfence` after the conditional `swapgs` on
-interrupt entry" of both. A processor that mispredicts the branch runs
-the handler's first `GS`-relative loads, speculatively, with the base it
-should have swapped away: the SWAPGS variant of Spectre v1
-(CVE-2019-1125).
-
-*What bounds it.* The base a mispredicted entry reads through is a
-program's: zero or a 32-bit descriptor base until 2026-10-10, and since
-`arch_prctl(ARCH_SET_GS)` any user-half address the program chose, never
-a kernel one (L.x86_64.60, L.x86_64.172). With SMAP the speculative load
-of a user page from ring 0 does not return its data on the processors
-that honour SMAP speculatively; on a part without SMAP nothing bounds it.
-A program cannot raise an NMI or a machine check, but it raises `#DB`
-from ring 3 at will, with the trap flag or `int1`. That entry does not
-reach the sign branch: a `#DB` from ring 3 leaves the IST stack for the
-ordinary path, and gets there through two conditional branches of its
-own, the test of the saved `CS` and the test of the vector ahead of the
-count of the stack's occupants, to a `swapgs` (label 4 of
-`ferrix_paranoid_common`) with no fence after either. So the program has
-a lever it can pull as often as it likes, on a path with the same gap.
-
-*Widened 2026-10-17* (rfds-bhi, consultant ledger 2026-10-17 line 2305,
-Q5): `ferrix_paranoid_common` has **two** unfenced branches ahead of
-`ferrix_paranoid_entry`, not one: the ring test of the saved `CS`
-(`testb $3, 144(%rsp); jz 1f`) and the `GS_BASE` sign test. Since F-85's
-fix the ring test also decides whether an NMI or machine check from ring 3
-runs the branch-history loop (`ferrix_clear_bhb`, behind its own fenced
-test of the BHI plan). Mispredicted to ring 0, that branch skips the loop
-and its fence and runs `ferrix_paranoid_entry` speculatively with the
-program's branch history, until the frame load resolves (store-forwarded,
-a short window). Still **Minor**.
-
-*Closes when* both branches of `ferrix_paranoid_common`, the `CS` ring
-test and the `GS_BASE` sign test, are fenced on both ways out before
-`ferrix_paranoid_entry`, and the ring-3 `#DB`'s way to its `swapgs` is
-fenced too, with
-the same evidence the ordinary stub's fence has (`SPECULATION.md` §3 and
-the `speculation` self-check's line), and the §3 row is restored. Until
-then the row says what is built. `docs/BACKLOG.md` has the row.
-
-### F-72 — a seccomp `TSYNC` holds the thread-list lock for time that grows with the thread count
-**Found 2026-10-14, open** (reserved by the certification consultant's
-review of seccomp S4 to S6, ledger line 702; filed by s13f-seccomp under
-that review's follow-up, ledger line 963, condition 2).
-
-**Moderate**, load ring, every architecture; introduced by the landing
-of seccomp S4 to S6 (S5, `TSYNC`, written 2026-10-01 and unlanded until
-then). `seccomp(SECCOMP_SET_MODE_FILTER,
-SECCOMP_FILTER_FLAG_TSYNC)` confirms and changes every thread of the
-process in two holds of its thread-list lock, a `PreemptSpinLock`
-(`docs/SECCOMP.md` §3.7). Each hold does a constant amount per thread, so
-a hold lasts the thread count times that. Measured on 816efdf58 among 16
-threads (`s13fs-*-4`), timing the closures run under the lock and so
-leaving out the listing of the threads, lower bounds of each hold: 88 ns a thread on x86-64 under KVM, 55.8 us and
-42.4 us on AArch64 and ARMv7-A under TCG; for 512 threads 45 us, 28.6 ms
-and 21.7 ms, and for `PID_MAX` (32,768) 2.9 ms, 1.83 s and 1.39 s
-(`MEMORY-AND-TIMING.md` §2.2b). While it lasts, preemption is off on the
-caller's processor, and anyone else who takes the lock spins with
-preemption off on theirs: the process's own threads, and other processes
-that signal it, list `/proc/<pid>/task` or `cgroup.threads`, or name its
-threads through a pid namespace. A program that makes many threads can so
-hold a processor, and make another process's processor spin, for longer
-than the 10 ms the consultant set as the line for a hold. No figure on Arm
-hardware exists; the emulated ones carry TCG's cost and the gate host's
-load.
-
-*Closes when:* a hold is bounded independently of the thread count --
-for instance step 3 confirming and changing in batches that drop the lock
-between them, with a thread made or changed between batches caught as the
-rounds already catch one -- or the time claim states a per-thread bound
-and a thread-count bound a deployment sets (`pids.max`), and the boot line
-measures it. BACKLOG row: "Seccomp, S5: F-72".
-
 ### F-73 — the kernel never set `CR4.MCE`
+*State: closed.*
+
 **Found 2026-10-14, closed 2026-10-14** (found by the certification
 consultant m0-b-cert reading `docs/microkernel/M0-B-PROPOSALS.md` §3, the
 `smt=off` plan, P1; reserved at ledger 2026-10-14; pre-existing since the
@@ -4052,103 +4390,9 @@ reads the bit set is counted.
 bit, the check and the gate; the new code is owed to the next x86-64
 coverage run (`coverage-owed.json`).
 
-## F. Organisational
-
-These cannot be closed by engineering. They are recorded because an audit that
-omits them is not an audit.
-
-### F-75 — carry-coverage re-attaches a moved line to one of the same text elsewhere
-**Found 2026-10-15, open** (found by bs-a moving checks between files for
-the kernel split, `docs/KERNEL-CRATES.md` S1; the certification
-consultant's ledger line 1549; a sibling of F-62).
-
-**Minor**, the evidence tooling. `tools/common/gen/carry-coverage.py`
-carries the coverage evidence's line anchors through a diff of each file
-on its own. When a change moves a function to another file, the diff of
-the file it left sees lines deleted, and where a deleted line has the same
-text as one that stays -- a closing `}`, an `Ok(None) => {}` -- the
-matcher may keep the anchor on the line that stayed. On S1's tree that
-put the residual's closing brace of a moved `check_switch_state` on
-`check_machine`'s, and moved `iommu/check.rs` verification lines into
-`check_firmware_left_on`, so that `TRACEABILITY.md` read `L.iommu.51` as
-reached on three architectures with no run reaching it; `carry-coverage
---check` and `gen-coverage-justification --check` both passed on that
-carry. The landing carried the moves by span instead, item by item
-(`~/ferrix-logs/bs-a/split/carry_moves.py` on nazuna), and its requirement
-statuses equal `main`'s. An older drift of the same kind is why the
-argument for `arch/x86_64/mod.rs` 273 named `check_exception_entry` while
-its line was `check_switch_state`'s brace.
-
-*Closes when* `carry-coverage.py` refuses to carry an anchor whose
-enclosing function changed in the carry (moved, renamed or edited around
-it), with a test that fails without that rule. Until then, a landing that
-moves functions between files carries their evidence by span and states
-the requirement-status comparison with `main` in its commit.
-`docs/BACKLOG.md` has the row.
-
-### F-76 — the core and the item link 25 first-party libraries no ring classifies
-**Found 2026-10-15, open** (found by bs-a writing the manifests of the
-kernel split, `docs/KERNEL-CRATES.md` S3; confirmed in the code and
-reserved by the certification consultant, ledger line 1585; pre-existing).
-
-**Major**, the certified item, every architecture. Until the split the
-kernel was one package whose manifest named every library it links, and
-no gate asked which ring a library is in unless a classified crate depended
-on it. The split gave the core and the item manifests of their own, and the
-dependency rule (ledger 1531, D2) then asked: the core's files name 21
-libraries and the item's 16 that `tools/common/data/certification-item.json`
-classifies in no ring and does not allowlist -- 25 in all (`ferrix-acpi`,
-`ferrix-audit`, `ferrix-blkring`, `ferrix-bootinfo`, `ferrix-cgroupfs`,
-`ferrix-crng`, `ferrix-description`, `ferrix-devmgr-proto`, `ferrix-elf`,
-`ferrix-fbtext`, `ferrix-fdt`, `ferrix-frame`, `ferrix-heap`,
-`ferrix-kmem`, `ferrix-linux-abi`, `ferrix-native-abi`, `ferrix-objects`,
-`ferrix-paging`, `ferrix-pci`, `ferrix-qr`, `ferrix-sched`, `ferrix-vdso`,
-`ferrix-vfs`, `ferrix-virtio`, `ferrix-vma`), the heap and frame
-allocators and the fair scheduler's logic among them. `ferrix-heap` holds the
-per-processor heap cache too since 2026-10-30 (`CpuCache`,
-docs/HEAP-CACHES.md), safe Rust and run under Miri; which ring it belongs
-in is the customer's decision. Their code runs in the
-item, and none of the item-scoped gates -- unsafe, panic, complexity,
-fallible allocation, traceability, coverage -- reads it. Two of them break
-the core ring's own rule that nothing in it depends on a filesystem,
-which ITEM.md says `check-item-boundary.py` asserts rather than trusts:
-`user/vmo.rs` and
-`user/space.rs` use `ferrix_vfs::Errno`, and `object/job.rs` uses
-`ferrix_cgroupfs::controllers`; the file-level rule did not see them
-because a library in no ring is in no ring's way. ITEM.md §2 named five of
-these crates (`ferrix-pci`, `ferrix-acpi`, `ferrix-paging`, and the two
-allowlisted ones); F-56 is the btrfs crates' evidence, not this list.
-
-The split does not hide it: each core or item kernel crate lists exactly
-these libraries under `unclassified_deps` in `kernel_crates`, a register
-of this finding's debt and not an endorsement. The gate fails a library
-outside the list, the allowlist and the classified crates, and an entry
-the manifest or the crate's files no longer need; the list may shrink
-freely and grows only with a ledger line (ledger 1585, Q1).
-
-*Note, 2026-11-12 (ef-30fps, ledger 8701 K8):* `L.user.236`, the kept
-resident counts, rests on code in `ferrix-vma` (`src/lib/kernel/vma/src/
-cover.rs`, the cover a view keeps), one of these libraries, and `L.user.238`
-on its region totals; their units are named in the requirements only where
-they are the item's own, and `Cover` is verified by its host tests.
-
-*Note, 2026-11-13 (silent-reset, ledger 9717 GB.1):* `L.mm.147`, a free
-that empties a slab page taking its objects off its class's list in a
-bounded number of link accesses, rests on `ferrix-heap`, one of these
-libraries: `Heap::deallocate`, `give_back_if_empty`, `unlink_page`,
-`unlink_one`, `push_raw` and `pop` (`src/lib/kernel/heap/src/lib.rs`),
-verified by its host tests. The requirement's units are the kernel's glue
-(`mm::KernelAllocator::dealloc`, `KernelPages`' and `ReservedPages`'
-`links_disagree`); those functions' units, coverage and traceability come
-with this finding's close.
-
-*Closes when* every one of them is classified in a ring, or moved out of
-the core's and the item's dependencies, and `unclassified_deps` is gone --
-classifying is the customer's decision, since it decides what the item
-is; `docs/BACKLOG.md` has the row that puts it to them through the
-product owner.
-
 ### F-77 — a wake that drained a waiter as it was listed was lost
+*State: closed.*
+
 **Found 2026-10-16, closed 2026-10-16** (found by po-pipe chasing the
 BACKLOG row on `wget | head`; numbered by its certification consultant,
 ledger 2026-10-16 line 1898; pre-existing since 5d5b4f960, as F-69).
@@ -4191,6 +4435,8 @@ the next wake missed it". Supporting only: the `test-net` repro of
 stuck 1 of 15 times before and 0 of 30 after.
 
 ### F-78 — a throttled task's looks were charged to the quota they waited out
+*State: closed.*
+
 **Found 2026-10-16, closed 2026-10-16** (found by po-fl-cg chasing stage
 13's cgroupfs flakes; numbered by its certification consultant, ledger
 2026-10-16 line 1938; introduced by 714f27bef, the millisecond look the
@@ -4226,6 +4472,8 @@ if the looks come back; a BACKLOG row asks for a tighter bound that holds
 under load.
 
 ### F-79 — CR0.NE was firmware's, and the N150's firmware leaves it clear
+*State: closed.*
+
 **Found 2026-10-17, closed 2026-10-17** (found by the N150 session when
 stage 3 stopped the customer's box with self-checks on; numbered by its
 certification consultant, ledger 2026-10-17 line 2098; pre-existing since
@@ -4279,6 +4527,8 @@ stated as a firmware assumption in SAFETY-MANUAL's hardware assumptions;
 a BACKLOG row holds both.
 
 ### F-80 — stage 10's breach check assumed every command bit writable
+*State: closed.*
+
 **Found 2026-10-17, closed 2026-10-17** (found by the N150 session when
 stage 10 stopped the customer's box with self-checks on, pstore log
 `cr0ne-n150-pstore-2026-10-17.log` line 335; numbered by its certification
@@ -4326,6 +4576,8 @@ kernel source, with W7's line naming its subject and stage 10 passing.
 this fix did not cover.
 
 ### F-83 — stage 10's block ring check assumed its subject's bus mastering could be turned off
+*State: closed.*
+
 **Found 2026-10-17, closed 2026-10-17** (found by the N150 session on the
 hardware run F-80 owed, pstore log `hwp-a06035a72-n150-pstore.txt` lines
 348-350, image a06035a72 on main 95e49aaff; numbered by its certification
@@ -4384,6 +4636,8 @@ passed over and stage 10 passing. That boot also says whether the subject
 has a driver in that image and whether it came up.
 
 ### F-90 — the page cache's life was tied to the dentry queue's count of names
+*State: closed.*
+
 **Found 2026-10-18, closed 2026-10-18** (found by the n150 pagecache-evict
 session from the customer's N150, `~/.local/share/ferrix/n150-linux/FINDINGS.md`,
 "Page cache evicted whole under a write at the floor"; numbered by its
@@ -4439,6 +4693,8 @@ reclaim-driven release, such as a hook the VFS registers downward. The box's
 BACKLOG row owes the box run.
 
 ### F-91 — an ended process's end could be seen before its memory was given back
+*State: closed.*
+
 **Found 2026-10-21, closed 2026-11-04** (found by the product owner's bisect
 of `test-container` on AArch64, 3 of 3 on 68cc4a702; numbered by the
 certification consultant, ledger 2962; pre-existing, reproduced on 336e03bca).
@@ -4464,6 +4720,8 @@ handle is held, when the watch on it fires. Controls with the unmap removed
 FIRED on AArch64 and on x86-64 under KVM: see the landing's message.
 
 ### F-92 — root could move a driver out of the job whose kill ends it
+*State: closed.*
+
 **Found 2026-10-23, closed 2026-10-23** (found by the gpu-opaque session
 while answering its consultant's S1, ledger 3198; numbered by the
 certification consultant at ledger line 3233; pre-existing on main for every
@@ -4513,6 +4771,8 @@ fix, the same probe moved the worker.
 process outside its tree; AoU-35 assigns that to the driver.
 
 ### F-94 — a program's int3 on x86-64 was a general protection fault
+*State: closed.*
+
 **Found 2026-10-23, closed 2026-10-23** (found from Endfield's two crash
 dumps under Wine on the N150; numbered by the certification consultant at
 ledger line 3409; pre-existing since the x86-64 trap table).
@@ -4552,6 +4812,8 @@ self-check failed: a gate's DPL is not as on Linux: ring 3 raises #BP, #OF,
 int $0x80 alone`.
 
 ### F-93 — a kernel log reader could be handed a line cut short or run into the next
+*State: closed.*
+
 **Found 2026-10-23, closed 2026-10-23** (found by lode's test-log row on
 aarch64 with four processors; numbered by the certification consultant at
 ledger line 3391; introduced by 4c3087f43, the kernel log's lines, reviewed
@@ -4594,6 +4856,8 @@ while a writer on another processor wrote`; the port's newline disabled --
 a record that cut a half-written line was not sent a newline before it`.
 
 ### F-96 — a file renamed over another could reach the disk empty
+*State: closed.*
+
 **Found 2026-10-25, closed 2026-10-25** (found on the customer's N150 box,
 image main-fc556f794, by the session running Endfield; reproduced and fixed
 by the btrfs-crash session, branch `bugfix/btrfs-rename-flush`; numbered by
@@ -4652,6 +4916,8 @@ a commit that goes on past one file's failure, was built the same day
 A rename over a file on a full volume (above) is the other residual.
 
 ### F-97 — opening /proc/<pid>/maps stopped the machine once its text passed the heap's largest block
+*State: closed.*
+
 **Found 2026-10-27, closed 2026-10-27** (found on the customer's N150 box,
 image main-ab42de2a5, by the session running Endfield, with a probe of its
 own: a program of about 86,000 regions that read its own maps; numbered by
@@ -4702,6 +4968,8 @@ exact but transient and uncharged) and the region map itself, one
 c·2^k past 87,381 (4 MiB / 48).
 
 ### F-99 — the write path's clean-node cache cleared under a walk, and range scans ended early
+*State: closed.*
+
 **Found 2026-10-30, closed 2026-10-30** (found by the certification
 consultant reviewing `docs/RAM-RELEASE.md` §3, ledger 4988; pre-existing
 since the write path kept clean nodes).
@@ -4740,6 +5008,8 @@ item, which this writer never makes; the test makes one. A tree another
 writer made that way reaches it.
 
 ### F-100 — a frame larger than the stack's guard steps over it
+*State: closed.*
+
 **Found 2026-11-04, closed 2026-11-05 per architecture** (reserved by the certification consultant, ledger 6475, filed by mk-merge, ledger 6974, rewritten by mk-issues, ledger 7033).
 
 *As filed it holds on ARMv7-A only.* `armv7a-none-eabi` has no stack probes: `render::run` moves the stack
@@ -4765,6 +5035,8 @@ ARMv7-A's product frames off the stack is a BACKLOG row. ARMv7-A is in no profil
 `claim_architectures`.
 
 ### F-103 — an exception entry on a kernel stack walks across the guard
+*State: closed.*
+
 **Found 2026-11-05, closed 2026-11-05** (reserved by the certification consultant, ledger 7033, found by mk-issues
 reading K1 R1's panic log. Major. Pre-existing).
 
@@ -4786,6 +5058,8 @@ closed. ARMv7-A holds r0 in SP_abt: an abort masks A and I, and F is set from `c
 alone, and in a program's CPSR, so no FIQ comes in the window.
 
 ### F-104 — a task's last reference can be dropped where sleeping is forbidden
+*State: closed.*
+
 **Found 2026-11-05, closed 2026-11-05** (reserved by the certification consultant, ledger 7033, filed and closed by mk-issues. Major, unmeasured. Pre-existing).
 
 The reaper is not always a task's last holder. 26 functions the timer's interrupt reaches can drop an `Arc<Task>`. The one
@@ -4817,6 +5091,8 @@ that may block purges (L.mm.143). With either purge put back the row says "a tas
 (`ef30-red2-c2`, `ef30-red2-c3`).
 
 ### F-101 — an ordinary native call overflowed the kernel stack
+*State: closed.*
+
 **Found 2026-11-04, closed 2026-11-05, on the paths walked** (reserved by the certification consultant, ledger 6623, filed and closed by mk-merge, ledger 6974, 6981).
 
 *Was:* *Moderate*: a program-reachable kernel panic, FM-9 realised, the guard page held, so fatal and not silent.
@@ -4839,6 +5115,8 @@ on AArch64. A release build's names are inlined out of the row's paths: by direc
 *Residual, BACKLOG and FM-9:* the row is a lower bound by direct calls; the user kernel, at the flip.
 
 ### F-102 — stage 12's poison check freed two frames its files still held
+*State: closed.*
+
 **Found 2026-11-04, closed 2026-11-04** (found by the CI steward's session
 mk-gh-ci reading a CI panic, ledger 6899; on main since 2464379ed, 2026-10-31.
 Moderate. F-100 and F-101 follow).
@@ -4867,6 +5145,8 @@ it forgets, that no page of either file names a retired frame. Controls, one dro
 left out each: mkgh5-undrop-clean and mkgh5-undrop-dirty, both FIRED.
 
 ### F-106 — `msync(MS_SYNC)` said success and wrote nothing
+*State: closed.*
+
 **Found 2026-11-04 as K3b's BACKLOG row, reserved and closed 2026-11-05** (reserved by the certification consultant, ledger 7288, filed and closed by mk-issues. Major. Pre-existing since the writable mount).
 
 `sys_msync` checked its arguments and returned 0. A program that wrote through a shared mapping of a file on a writable btrfs and called `msync(MS_SYNC)` was told its data was safe, and a power cut before the next commit lost it (FM-11, ASR-9). The window is seconds, not measured. It is in the load ring (`syscall/memory.rs`), not the item; the item's H.MEM.28 held. `test-msync`, the fix undone, on develop's own code: `mkim4-c`, `msync: lost 0`.
@@ -4874,6 +5154,8 @@ left out each: mkgh5-undrop-clean and mkgh5-undrop-dirty, both FIRED.
 *Fix:* every shared file mapping in the range goes through its file's fsync, one body with `sys_fsync`, a cursor over the regions with no lock held across the fsync; a first fsync error answers at once (`mkim5-eio`, through stage 8's own case, which msyncs a mapping), a hole or a mapping gone on the way is `ENOMEM` once the rest are done (a line and an argument, the race not forced). `MS_ASYNC` and a private mapping write nothing, as on Linux. A load row, `test-msync`, no requirement of the item. `fs=server` by reading only: `served.rs`'s fsync is the inode's.
 
 ### F-105 — a stale "not frozen" outwrote a park in cgroup.events
+*State: closed.*
+
 
 **Minor, load ring, closed on parks and leaves (2026-11-05, mk-boot-time; ledger 7160).**
 `fs/cgroupfs.rs`'s `settle_frozen` looked at whether a cgroup is frozen and then wrote it, with no
@@ -4889,6 +5171,8 @@ writing 0, is unseen by the older settler's look, which writes 1 and stays. (b) 
 settle end with the last look unwritten. Neither is new; each is stale until the next park, leave or move.
 
 ### F-110 — check-stack-depth judged AArch64 alone
+*State: closed.*
+
 
 **Found and closed 2026-11-12, Moderate** (reserved by the certification consultant, ledger 8665, filed and closed by ef-30fps, ledger 8738; pre-existing since the row's first version, 70bad907e).
 
@@ -4897,6 +5181,8 @@ settle end with the last look unwritten. Neither is new; each is stale until the
 *Fix (branch `f107/stack-walk`):* each GOT slot is resolved by its `R_X86_64_RELATIVE` relocation (every one called resolves to a function's start), a call through a register the function last loaded from a slot or with a function's address is followed, x86-64's return addresses are counted at 8 bytes a call, and ARMv7-A's calls are read with their immediate. Each architecture prints the calls and jumps through a register or memory it does not follow, and an image with a call through a thunk or an unresolved slot fails the row as not judged. The self-test's cases fail without each part. What x86-64 and ARMv7-A then read, past their stacks, is F-107's. A task's last drop reaches the heap's free on all three, with no way to a wait.
 
 ### F-107 — the stack rows read past the kernel stack
+*State: closed.*
+
 
 **Found 2026-11-08, closed 2026-11-12, Moderate** (reserved by the certification consultant, ledger 8421, filed by r5-teardown; pre-existing on develop at 6e9d229ea, not that branch's).
 
@@ -4923,6 +5209,8 @@ settle end with the last look unwritten. Neither is new; each is stale until the
 *Closed 2026-11-12 (ef-30fps, branch `f107/stack-pages`; consultant ledger 8953, 9002, 9096):* the customer's choice, relayed by the product owner on 2026-11-12, "the row goes green by trimming and stack pages now; the per-processor interrupt stack is a later improvement, not started". Trimmed first, each a large local taken off the deep path (`docs/OOM-REAPER.md` 1a): a TCP segment's payload on the heap (`ferrix_net`'s `poll_transmit` 2,872 to 840 bytes on x86-64); a fork's last step, its child's thread and the parent's captured registers out of the fork's frame (`sys_clone` 1,368 to 232); the user state boxed from its capture to its task (`sched::BoxedUserState`); a network namespace built out of `create`'s frame; a process's core made before the `Process` is, and `with_context` inlined, so one copy of a `Process` stands under its move to the heap; x86-64's 64-bit signal frame built out of `setup_signal_frame`'s frame. The row gained a line for the way out of a system call (`deliver::return_to_user`: a pending signal's frame, or a thread's end with its process released and its space unmapped), after a real overflow on x86-64's exit with tens of thousands of regions (the product owner, 2026-11-12). Then the fewest pages the trimmed lines need with 4,096 bytes left: x86-64 five, AArch64 six, ARMv7-A five (four left its fork 56 bytes over, its deepest tails in `user/vmo.rs`, a BACKLOG row). `check-stack-depth --arch all` FAILED on develop b7dc1befa (`f107s2-develop-stack.log`) and PASSED here, the same in two runs and on x86-64's desktop profile (gate logs on b4e8b5ca7: `f107s7-stack1.log`, sha256 f3b26eb9be2f2bb27277d29e560d513a670570f4ec79122d17be8d48dc0a3e2e; `f107s7-stack2.log`, 26bbe72fe49710b3adf309f1dcbe1866ab2b933d6e680a61285393eafdba1421; `f107s7-stackdesk.log`, f55152fa9f8435d157bc75c850c69ebdcc5b7499e8df9aaef281db29ca28d76c): x86-64 a process made 15,216, clone to `Process::new` 9,072, clone by every direct call 15,104, the way out 15,304, the emptier 12,984 of 20,480; AArch64 16,704, 10,496, 16,832, 16,640, 13,520 of 24,576; ARMv7-A 11,848, 7,224, 12,480, 12,904, 10,832 of 20,480. The walk counts a recursion once: a sort's or a tree's depth on these lines is not in the figures (BACKLOG, the recursion row), and the real overflow on the way out with tens of thousands of regions, through `give_back`'s sort, is F-112, open. Controls: an 8 KiB frame put on a walked chain fails the row on each architecture (`gate.sh control` on 52d038a57, five pages on x86-64 and ARMv7-A, six on AArch64: x86-64 "a process made under a timer's interrupt reaches 23312 of 20480 bytes", `f107s4-c-x86_64.log`, sha256 dae4a91d62d2c3ce96b58e42ae0df6cf8d32dc5b8249d414573159c8fd984938; AArch64 "24624 of 24576", `f107s4-c-aarch64.log`, 84d380a362dc8a1fbf09ad3e5d48b4964ebf7b3c5331576138894aeff99bd331; ARMv7-A "20000 of 20480 bytes, 4096 to be left", `f107s4-c-armv7a.log`, 221fdfded36f512c1c44fa2981a25800c588cbf50393047b5c2c2ec1a3cab803; and on the way out, x86-64 "the way out of a system call under a timer's interrupt reaches 23496 of 20480 bytes", `f107s4-c-exit.log`, a586d5dafe93b3ee61ae53671dd82e5bf15dae24be76f18a1d65d8c503003c1e). The limit, as F-101's was: the row walks dev builds only; a release image's named paths are inlined out, and x86-64's release image has calls through the GOT into unnamed code (F-111, open).
 
 ### F-112 — an exit with tens of thousands of regions overflowed its kernel stack (x86-64)
+*State: closed.*
+
 
 **Found 2026-11-12, closed 2026-11-13, Moderate** (reserved by the certification consultant, ledger 9098, wording 9121 E7; filed by ef-30fps; owner silent-reset, ledger 9127; closed by silent-reset, ledger 9327 and 9435; pre-existing since fc44ecda8, 2026-10-02).
 
@@ -4939,6 +5227,8 @@ Why the box kept no report of the stop -- nothing on its screen, in the pstore r
 *Closed 2026-11-13 (silent-reset, branch `fix/exit-unmap-sort`; consultant ledger 9112, 9327, 9435):* the unmap path's sorts are the heapsort above, `test-exit-regions` holds the region count with its control (`sr2-sort-exit2`, FIRED, on four-page stacks; the paint on five), and the recursion row, landed with `f107/stack-recursion` (ledger 9275), lists no recursive sort under a judged line: its four entries for `core`'s quicksort over a space's ids, ids and flags, region counts and objects are taken off (ledger 9275 K4), and `check-stack-depth --arch all` passes without them (`sr6-stack-all`, on the landing tree); `core`'s sort put back for `give_back`'s ids fails it as "recursion on a judged path, not listed" (control `sr6-sort-stack` on 0dfb1abb2, tree 709b9745b5a9, FIRED: "check-stack-depth: x86_64: recursion on a judged path, not listed: `core::slice::sort::shared::pivot::median3_rec::<(u64, bool), ...`", sha256 4b26534c1c23dff5f0dbfe4d76a5284c9044b8d676c4f5a32ca32bd72570cbd7). The stack row judges debug images only (F-111, open): in release builds the fix is shown by `test-exit-regions --release` at 60,000 regions on x86-64 under KVM and by the paint above. Its self-test holds that no entry lists a part of `core`'s quicksort, so one put back under a judged line fails the row as not listed. Why the box kept no report of the stop stays open as its own `docs/BACKLOG.md` row.
 
 ### F-113 — a process's release can run inside the release that killed it
+*State: closed.*
+
 
 **Found 2026-11-13, closed 2026-11-13, Moderate** (reserved by the certification consultant, ledger 9414, filed by ef-30fps; pre-existing in the Linux personality's process lifecycle). Moderate as F-112: the guard page stops an overflow with a report (FM-9).
 
@@ -4949,6 +5239,8 @@ A process's release reaches other processes through the signals its body sends: 
 *Closed 2026-11-13 (ef-30fps, branch `f107/release-chain`; consultant ledger 9414, 9427, 9452):* a release reached while another runs on the same task is owed to the outermost release there and run after it, one at a time, before the outermost returns (`Process::release`, `Process::owe_release`): one release body on a kernel stack. The owed list is intrusive, a leaf lock a link, nothing allocated: a Linux thread keeps it on its `Thread`, a kernel task in one of 16 slots found by the task's address (ledger 9427 R1). The residual: a 17th kernel task inside a release at the same moment, or a process no longer listed (which cannot be met while it is unreleased: reaping waits for `release_finished`), releases at once as before, counted in every build and said once on the console. Evidence, by path (ledger 9452 Q3). A kernel task's, deterministic: the pid namespace check's owed-release case, on the boot check's own kernel task (a never-started child whose exit signal `SIGKILL` releases its never-started parent; a never-started namespace init whose death releases its member), requiring both owed and run, the parent ended by `SIGKILL`, no release nested, unlisted or unslotted, no list left and no slot held; its control, the owing made false, `gate.sh control` on b7118213c, test-boot x86-64 under KVM, FIRED: "pid namespace self-check failed: a release reached from another on the check's own task was not owed to it" (`rc5-c-case2`, sha256 007837a383c951486f7594a3bb1f3a086e8dacab60fa29fdee626e45b142f0bb). A Linux thread's, which no case can drive deterministically (a Linux thread cannot hold a process unstarted): the same `Holder` code, argued, and `test-release-chain`, four rounds of a chain of 256 and pid namespaces to `MAX_LEVEL`, with no nesting line on x86-64 under KVM, AArch64 and ARMv7-A with two processors (`rc6-rcx64` on 739b6f46d, sha256 7bab8f2e1955fe01b37391e03b40ef26273fabd58ab9aa43a49dd49d6bdb95d6; `rc5-a64`, 46c74d12d7b5bbcc84a5be92f40f14c1278662c707b76083273b102c87568f2c, and `rc5-a32`, 8c4072b9d85b84ab69b8ec90a166e5d7ddfce1ee0fa7eabb8a2952cc40e03874, on b7118213c, whose release code differs from the landing tree's only in how the kernel-slot functions are split for the nesting lint); its control, the owing made false, FIRED on its first run, four rounds on x86-64 under KVM: "release: 2 releases ran one inside another on one stack, the last 1072 bytes below the first" (`rc5-c-chain`, sha256 e3a6a522e5360d52e3a059bd0412b6fac10908364001656b976c8ee45f7c7845; the one-round run before it, `rc4-c-x64`, did not fire). The residuals, a 17th kernel task inside a release at once and a process no longer listed: counted in every build (`release_counts`), the first said on the console, and required zero by the case. The line "release: N releases ran one inside another on one stack" stays in every build as the row's reading; it prints only on a nesting, now a defect. `check-stack-depth`'s listing makes the entry bounded.
 
 ### F-114 — a process's end whose unmap is refused keeps its memory past its parent's wait
+*State: closed.*
+
 
 **Found 2026-11-13, closed 2026-11-13, Minor** (reserved by the certification consultant, ledger 9553 ET.8, T.EXHAUST; filed and closed by ef-30fps for the owner silent-reset; pre-existing since the release first unmapped the whole space at the end).
 
@@ -4958,17 +5250,9 @@ A process's release unmapped its whole space through the general unmap (`Process
 
 *Closed 2026-11-13 (ef-30fps, branch `exit/never-refused`; consultant ledger 9543, 9574, 9611):* both releases call `AddressSpace::empty_for_exit` (`docs/EXIT-TEARDOWN.md` 4.2, D2): under the layout lock and one hold of the space's lock the map is taken whole (`ferrix_vma::AddressSpace::take`, which moves its vector out), each region's translations and the tables no region emptied are taken down into the shootdown's list, every view is forgotten and the counts stored 0, and the object tables are moved out, nothing allocated; after the shootdown each object is detached and dropped (L.user.247). The OOM kill never runs such a release on its own stack: a victim with no live thread owes it to the emptier (`oom::owe_release`, L.object.377; ledger 9611 X6, 9740 NR.1); its control, the owing made false, FIRED: "quota self-check failed: an unstarted victim's release ran on its kill's own stack" (`ex10-c-owed` on 043d3e05c, sha256 77b8e49dac8c675537b4ac2a2059ef933853779663590a63297e4f40c825dbd0). The exit no longer reaches the unmap's sort, and L.user.245 is held by `check-stack-depth`'s recursion listing: `core`'s sort put back in `give_back` FIRED: "recursion on a judged path, not listed: `core::slice::sort::shared::pivot::median3_rec`..." (`ex10-c-sort` on 043d3e05c, sha256 4d6aa9f244bb2bb7d64bd827080dde2dd9e19eff4e610ddcc565773f719af861). Evidence: stage 7's `check_an_end_is_never_refused`, every fallible allocation of the ending task refused; its control, the release put back on the general unmap, FIRED: "a process's end left regions or resident pages when its allocations were refused" ("stage 7 self-check failed: a process's end left regions or resident pages when its allocations were refused", `ex10-c-boot` on 043d3e05c, test-boot x86-64 under KVM, sha256 1cd7c644f93714faa958fa43b5e68b0859111ca1c7a49b7ef86ab72106370922). `test-exit-regions`' enomem phase on x86-64 under KVM, AArch64 and ARMv7-A with two processors, release: the zombie's memory and the memory at `waitpid`'s return within the larger of 16 MiB and 2% of MemFree before, the zombie's VmRSS 0; its control, on AArch64, the release put back on the general unmap for a space of more than 4,096 regions only (so that the stage-7 case still passes), FIRED: "exitregions: FAILED enomem: the child's memory was not back before it was reaped: 844048 kB short as a zombie, 844048 kB at waitpid's return, VmRSS 754104 kB" (`ex7-c-xr-a64` on 3d99d59c5, sha256 7261f67a8d3f6f3122d075e8e324a1ddb9d958dbb1cbbadaaf6f37604fdb3908). And stage 6's core case, `check_a_space_emptied_at_its_end_with_every_allocation_refused`, a fork child emptied with every fallible allocation of its task refused; its control, the emptying replaced by the general unmap, FIRED: "stage 6 self-check failed: a space's end left regions or resident pages when its allocations were refused" (`ex6-c-core` on 005c45229, sha256 e51852611566cc94239ac2a0353c936f7513198c507dd1be11c3b8ae36860ea5). Consultant ledger 9740.
 
-### F-115 — a carried coverage anchor slid onto a new function
-
-**Found 2026-11-13, open, Moderate** (found by the certification consultant in D2's code review, ledger 9740 NR.3; filed by ef-30fps; owner: ef-30fps, set on 2026-11-13 by the session that held the product owner's seat that night).
-
-`carry-coverage.py` carries a reached statement's anchor through a diff by its text. D2 added `check_a_space_emptied_at_its_end_with_every_allocation_refused` to `user/check.rs` just after `check_a_read_of_an_inaccessible_region_is_refused`, and the reached anchor at the old function's closing line (608, a lone `}`) was carried to the new function's closing line (670) in all three `coverage-<arch>.json` files, where it belongs at 609. No coverage run executed the new function, yet `TRACEABILITY.md` read L.user.247 as reached on all three architectures, and `carry-coverage.py --check` and `gen-coverage-justification.py --check` both passed. The same mechanism as F-75, for an insertion rather than a move. D2 put the anchor back by hand and checked every function it adds for a carried anchor inside it.
-
-Seen again on 2026-11-13 (ef-30fps, branch `fix/cut-reclaim`): two functions added after a function whose closing line was reached took that anchor with them on x86-64, in the Linux personality's `fs/check.rs` (line 622 carried to the new function's last line) and `fs/btrfs_write_check/reclaim_check.rs` (303 carried to 434); both put back by hand, and every line the branch adds checked against the three anchor lists. A second sighting of the same kind there: `carry-coverage.py` run twice on one working tree applies the diff twice, since it takes the tree's evidence to be at the base commit's lines, and `--check` passes on the result (the personality's `reclaim_check.rs` went from 151 reached lines to 107). The evidence files must be restored from the base before a second carry.
-
-*Closes when* the carry never places an anchor on a line the diff added, with a self-test case of a new function inserted after one whose closing line was reached; and a carry on a tree already carried changes nothing or is refused, with a self-test case (ledger 9881 C2).
-
 ### F-116 — a file cut and written again read zeros once its pages were written back and reclaimed
+*State: closed.*
+
 
 **Found 2026-11-13, closed 2026-11-13, Major** (sighted on the N150 box and reproduced in KVM by ef-30fps; reserved by the certification consultant, ledger 9881; filed and closed by ef-30fps. Scope: the load ring, the Linux personality's page store and `ferrix-btrfs-vfs`; the item's L.object.188 held. Pre-existing since a writable mount's clean pages became reclaimable, stage 12). Major: H.QUOTA.12's read-back was unmet, wrong bytes were read, and a write into part of such a page wrote zeros to the disk.
 
@@ -4989,6 +5273,8 @@ On the N150 on 2026-11-13: Steam's `~/.steam/steam.pid`, made by `O_TRUNC` and f
 The box, on an image of the first version of the fix (fbd036984, before B1): the game launched, killed in its world and launched again 100 s later without a reboot reached the world; the pid file read the first client's pid at each of 49 probes and no second client was started (`~/.local/share/ferrix/ef-30fps/runs/cb1/`). Not a closing condition: the emulator shows the defect. What is left open beside it: a write and a truncation of one btrfs inode are not ordered against each other (`docs/BACKLOG.md`), and F-117. This is internal review, not independent verification (F-27).
 
 ### F-117 — the object's pages lock and the page store's bound lock were taken in both orders
+*State: closed.*
+
 
 **Found 2026-11-13, closed 2026-11-13, Moderate** (found by the certification consultant by reading, ledger 9881, in the review of F-116's fix; not reproduced; filed and closed by ef-30fps. Scope: the item's `Vmo::commit_within` calling into the load's page store. Pre-existing: the lock was `sourced_below`'s before F-116's fix renamed it). Moderate: two processors stopped for good is a loss of service a program can bring about by reading a file under memory pressure, with no report; no wrong data.
 
@@ -5005,6 +5291,8 @@ A fault through a file mapping commits its page under the object's pages lock, a
 This is internal review, not independent verification (F-27).
 
 ### F-123 — a device-tree boot under personality=user with more devices than the first DEVICES message had room for did not start devmgr
+*State: closed.*
+
 
 **Found 2026-11-26, closed 2026-11-26, Moderate** (found by sebastian-27e while bringing `test-driver-model` to a `personality=user` kernel; reserved and confirmed by the certification consultant, ledger 10162 E2; filed and closed by sebastian-27e. Scope: the item's `discovery::devmgr::write_devices`. In the tree since 2bbd94ddf and f687dcd3f added the block cores' and `netd`'s channels to the first message; `fast` builds it on AArch64). Moderate: no driver starts, so no device is served; it failed closed and said so by name.
 
@@ -5017,6 +5305,8 @@ Under `personality=user` the kernel's first DEVICES message to devmgr carries th
 This is internal review, not independent verification (F-27).
 
 ### F-125 — under fast a refused attachment gave a translated node an untranslated domain: K14's grant failed open at no memory
+*State: closed.*
+
 
 **Found 2026-11-05, filed and closed 2026-11-26, Moderate** (found by the certification consultant by reading, ledger 7166 F.3, and recorded in `docs/microkernel/FLIP.md` alone; reserved by the consultant, ledger 10291 K9; filed and closed by sebastian-27e. Scope: the core's `iommu::domain_placed`, on VT-d, AMD-Vi and SMMUv3 alike; `fast` builds it on AArch64). Moderate: a node judged translated, and so not held to K14's grant by `flag_nodes`, reached all of memory without the grant when its attachment found no memory; it needs the machine short of a frame or a VMID at the driver's start.
 
@@ -5029,6 +5319,8 @@ This is internal review, not independent verification (F-27).
 This is internal review, not independent verification (F-27).
 
 ### F-121 — on a checked user-kernel boot the drivers ran outside drivers.slice, and L.device.54's check read a slice nothing ran in
+*State: closed.*
+
 
 **Found 2026-11-26, closed 2026-11-26, Moderate** (found by sebastian-27b tracing `Load(Copy(Fault))` under `kernel_memory=retyped`, diagnostic commit 7f86b1c71, log `n27b-diag640c`; confirmed by the certification consultant on `develop` at a06e86da8 and reserved there, ledger 10128 Y4; filed and closed by sebastian-27b/drivers-slice. Scope: `discovery::devmgr::drivers_job` and its two callers that start devmgr, in every image; pre-existing, and built by `fast` on AArch64, which carries checks). Moderate: an objective, L.device.54's, met in evidence on a job nothing ran in; no seal was lost, the anonymous job being sealed and measured as the named one is.
 
@@ -5041,6 +5333,8 @@ On a user kernel devmgr starts after stage 10 (`devmgr::start_detached`, for lin
 This is internal review, not independent verification (F-27).
 
 ### F-128 — under kernel_memory=retyped a holder of RESERVE could grow or shrink a promise the kernel made at boot through job_reserve
+*State: closed.*
+
 
 **Found 2026-11-26, filed and closed 2026-11-26, Moderate** (the ledger's Medium; found by sebastian-27b reading K16.9's fourth global, devmgr's `RESERVE` on `drivers.slice`; reserved by the certification consultant in a wider form (ledger 10655), withdrawn and reserved again in this narrower form (ledger 10673), confirmed by N1's case (ledger 10688); filed and closed by sebastian-27g. Scope: `object::quota::Quota::set_reservation`'s resize branch, reached by `syscall::native::job_reserve`, in every build; only `kernel_memory=retyped` grants a program `RESERVE` on a job the kernel reserved (`first_rows::DRIVERS_JOB`), and no profile builds `retyped`). Moderate: K16's property, that what is promised is decided by the kernel at boot, was left open to a user-mode server the kernel does not trust for it; devmgr never asks, and no sighting.
 
@@ -5053,6 +5347,8 @@ Under `kernel_memory=retyped` devmgr holds `drivers.slice` with `RESERVE`. `job_
 This is internal review, not independent verification (F-27).
 
 ### F-129 — under personality=user a refused start of a Linux program's process or thread was reported to the forking program as a started child
+*State: closed.*
+
 
 **Found 2026-11-26, filed and closed 2026-11-26, Moderate** (found by sebastian-27c tracing K16.9's small-limit row, candidate K9-1; reserved by the certification consultant, ledger 10735; filed and closed by sebastian-27c. Scope: linuxd's `lift::core::sched` `PreparedTask::launch`, under `personality=user` in every build; ring 0's launch takes nothing and cannot be refused). Moderate: a program's `fork` could answer a pid nothing runs under, and its `wait` never end, on any ring-0 refusal of the child's process (no memory, a pid table at its limit); seen only under K16.9's limit, not on develop's rows.
 
@@ -5065,6 +5361,8 @@ linuxd starts a Linux program's first task by making a ring-0 process for it (`s
 This is internal review, not independent verification (F-27).
 
 ### F-130 — a region's process was made past its job's task limit by process_create_shared
+*State: closed.*
+
 
 **Found 2026-11-26, filed 2026-11-26, closed 2026-11-26, Moderate** (found by sebastian-27c tracing F-129's T1, reserved by the certification consultant, ledger 10775, restated to `process_create_shared` in 10859; confirmed by G1's row and filed by sebastian-27c, ledger 10906; a second maker named at review, 10968. Scope, two makers in every build: `syscall::native::region`'s `process_create_shared`, which makes its process in the job with `Bare::new`; and native `process_make`, whose child `boot_authority::make` builds in the creator's job with `Bare::new` before `new_process_handle` moves it. `move_new_to`'s `move_charged` never reads `over_quota`: it charges the tasks the process charged, none for a refused core, and returns before any charge when the job is the same; so a creator at its own task limit could make a process past it in its own job, or put one uncharged into another. Native `process_create`, whose child is built in the root job, is refused at the target by that charge.) Moderate: a job's task limit does not bound the processes a region's maker puts in it; linuxd's forks are made this way.
 

@@ -528,6 +528,22 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
         "safety requirements",
         &[&["tools/common/check/check-safety-requirements.py"]],
     ),
+    // The findings register states its counts four times by hand: the
+    // sentence at its head, the severity row, the id lists under it and the
+    // README's line. Two audits found them disagreeing, and open entries
+    // had collected under "## Closed" (finding F-137). Each entry states
+    // its state on one line; the counts are derived from those lines.
+    // docs/certification/FINDINGS.md.
+    (
+        "findings register",
+        &[
+            &["tools/common/check/check-findings-register.py"],
+            &[
+                "tools/common/check/check-findings-register.py",
+                "--self-test",
+            ],
+        ],
+    ),
     // The item's requirements, each naming its parent and, at the low
     // level, the function it is about, against the `/// Verifies:` tags
     // on the checks. A check naming an id nobody defines, or a
