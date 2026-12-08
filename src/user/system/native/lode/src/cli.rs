@@ -11,6 +11,7 @@ use alloc::vec::Vec;
 use ferrix_lode_core::filter::{self, Expr, Op, Test};
 use ferrix_lode_core::format::{self, Output};
 use ferrix_lode_core::ingest;
+use ferrix_lode_core::inorder::InOrder;
 use ferrix_lode_core::record::{Record, UNSPECIFIED};
 use ferrix_lode_core::regex::{self, Regex};
 use ferrix_lode_core::segment::{self, Header};
@@ -783,6 +784,17 @@ impl Known {
             .as_ref()
             .map_or(u64::MAX, |summary| summary.seqs.1)
     }
+
+    /// The lowest sequence number it can hold: its header's first, or its
+    /// summary's where that is lower.
+    pub(crate) fn first_seq(&self) -> u64 {
+        self.summary
+            .as_ref()
+            .filter(|summary| summary.records > 0)
+            .map_or(self.header.first_seqnum, |summary| {
+                summary.seqs.0.min(self.header.first_seqnum)
+            })
+    }
 }
 
 /// Every segment with a readable header, oldest first.
@@ -1055,6 +1067,46 @@ fn narrow(options: &Options, all: &[Record], records: &mut Vec<Record>) {
     }
 }
 
+/// The whole log: print every record of `boot` that `options` lets through,
+/// oldest first, and answer the reader's status. The candidate segments are
+/// read as the order reaches them and a segment's records held only until
+/// its last is printed ([`InOrder`]): what is in memory is the segments whose
+/// sequence ranges overlap, one a class, where [`load`] holds every record of
+/// the store before the first line (129 MiB of segments were 1.09 GB
+/// resident, `docs/BACKLOG.md`, 2026-11-12).
+fn stream(
+    options: &Options,
+    segments: &[Known],
+    boot: Option<[u8; 16]>,
+    window: (Option<u64>, Option<u64>),
+    zone: &Zone,
+) -> i32 {
+    let chosen = candidates(segments, boot, options, window);
+    let firsts: Vec<u64> = chosen.iter().map(|each| each.first_seq()).collect();
+    let records = InOrder::new(&firsts, |place| {
+        chosen
+            .get(place)
+            .map(|each| records_of(each))
+            .unwrap_or_default()
+    });
+    let output = options.output.unwrap_or(Output::Human);
+    let mut buffer = Vec::new();
+    let mut cursor = None;
+    for record in records.filter(|record| passes(options, record, window.0, window.1)) {
+        format::write(&record, output, zone, &mut buffer);
+        flush_if_full(&mut buffer);
+        if options.show_cursor {
+            cursor = Some(cursor::of(&record));
+        }
+    }
+    if let Some(cursor) = cursor {
+        buffer.extend_from_slice(alloc::format!("-- cursor: {cursor}\n").as_bytes());
+    }
+    out(&buffer);
+    release(segments);
+    0
+}
+
 /// `lode [options]`: print the records asked for, then follow if asked.
 fn show(options: &Options) -> i32 {
     let zone = if options.utc {
@@ -1095,6 +1147,13 @@ fn show(options: &Options) -> i32 {
     let wanted = options.lines.or(options.follow.then_some(10));
     let whole =
         options.since_mark.is_some() || options.until_mark.is_some() || options.around.is_some();
+    // The whole log, oldest first, with nothing that needs every record at
+    // once (a mark's or `--around`'s window, the level table, the reverse
+    // order): a segment at a time. `-f` gives `wanted` a count, so nothing
+    // follows this.
+    if wanted.is_none() && !whole && !options.levels && !options.reverse {
+        return stream(options, &segments, boot, (since, until), &zone);
+    }
     let (mut records, last) = match wanted {
         Some(count) if !whole => {
             let chosen = candidates(&segments, boot, options, (since, until));

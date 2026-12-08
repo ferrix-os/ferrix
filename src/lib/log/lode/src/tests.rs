@@ -2796,3 +2796,152 @@ fn crash_screenshots_are_binned_by_program() {
     assert_eq!(bin_of(&first), bin_of(&second));
     assert_eq!(bin_of(&first), "devmgr: driver net (pid ) died");
 }
+
+/// A whole dump read a segment at a time (`inorder`).
+mod in_order {
+    use alloc::vec::Vec;
+    use core::cell::Cell;
+
+    use crate::inorder::InOrder;
+    use crate::record::Record;
+
+    /// Segments as their records' sequence numbers; a segment's place is its name.
+    fn segments(seqs: &[&[u64]]) -> Vec<Vec<Record>> {
+        seqs.iter()
+            .enumerate()
+            .map(|(place, seqs)| {
+                seqs.iter()
+                    .map(|&seq| super::record(seq, &alloc::format!("segment {place}")))
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// What reading every segment and sorting gives: the whole store at once.
+    fn sorted(segments: &[Vec<Record>]) -> Vec<Record> {
+        let mut all: Vec<Record> = segments.iter().flatten().cloned().collect();
+        all.sort_by_key(|record| record.seqnum);
+        all
+    }
+
+    /// The firsts a header would say: each segment's first record's number.
+    fn firsts(segments: &[Vec<Record>]) -> Vec<u64> {
+        segments
+            .iter()
+            .map(|records| records.first().map_or(0, |record| record.seqnum))
+            .collect()
+    }
+
+    #[test]
+    fn one_class_is_read_a_segment_at_a_time() {
+        let chain: Vec<Vec<u64>> = (0..40_u64)
+            .map(|segment| (segment * 100 + 1..=segment * 100 + 100).collect())
+            .collect();
+        let chain: Vec<&[u64]> = chain.iter().map(Vec::as_slice).collect();
+        let store = segments(&chain);
+        let read = Cell::new(0_usize);
+        let mut merged = InOrder::new(&firsts(&store), |place| {
+            read.set(read.get() + 1);
+            store.get(place).cloned().unwrap_or_default()
+        });
+        // The first record costs one segment's reading, not the store's.
+        assert_eq!(merged.next().map(|record| record.seqnum), Some(1));
+        assert_eq!(read.get(), 1);
+        let mut given = 1;
+        let mut last = 1;
+        for record in merged.by_ref() {
+            assert!(record.seqnum > last, "{} after {last}", record.seqnum);
+            last = record.seqnum;
+            given += 1;
+            // A segment is read when the order reaches it: never one ahead.
+            assert_eq!(read.get(), usize::try_from((last - 1) / 100 + 1).unwrap());
+        }
+        assert_eq!(given, 4000);
+        assert_eq!(read.get(), 40);
+        assert_eq!(merged.most_held(), 1, "of 40 segments, one held at a time");
+    }
+
+    #[test]
+    fn classes_that_interleave_hold_one_segment_each() {
+        // Three classes share one sequence; each seals a segment every 50 of its own.
+        let mut classes: Vec<Vec<Vec<u64>>> = alloc::vec![Vec::new(); 3];
+        for seq in 1..=3000_u64 {
+            let class = usize::try_from((seq * 7 + seq / 13) % 3).unwrap();
+            let segments = &mut classes[class];
+            if segments
+                .last()
+                .is_none_or(|last: &Vec<u64>| last.len() == 50)
+            {
+                segments.push(Vec::new());
+            }
+            segments.last_mut().unwrap().push(seq);
+        }
+        // A store lists a class's segments together, not in sequence order.
+        let listed: Vec<&[u64]> = classes.iter().flatten().map(Vec::as_slice).collect();
+        assert!(listed.len() > 30);
+        let store = segments(&listed);
+        let mut merged = InOrder::new(&firsts(&store), |place| {
+            store.get(place).cloned().unwrap_or_default()
+        });
+        let given: Vec<Record> = merged.by_ref().collect();
+        assert_eq!(given, sorted(&store));
+        assert_eq!(
+            merged.most_held(),
+            3,
+            "one segment a class, of {}",
+            listed.len()
+        );
+    }
+
+    #[test]
+    fn one_number_twice_is_given_as_a_stable_sort_gives_it() {
+        let store = segments(&[&[5, 9], &[1, 5, 7], &[], &[5]]);
+        let merged = InOrder::new(&firsts(&store), |place| {
+            store.get(place).cloned().unwrap_or_default()
+        });
+        let given: Vec<Record> = merged.collect();
+        assert_eq!(given, sorted(&store));
+        let fives: Vec<&[u8]> = given
+            .iter()
+            .filter(|record| record.seqnum == 5)
+            .map(Record::message)
+            .collect();
+        assert_eq!(
+            fives,
+            alloc::vec![&b"segment 0"[..], &b"segment 1"[..], &b"segment 3"[..]]
+        );
+    }
+
+    #[test]
+    fn a_header_that_says_too_high_a_first_loses_no_record() {
+        let store = segments(&[&[1, 2, 3, 40, 41], &[4, 5, 6], &[7, 8]]);
+        // The second segment's header says 30 where its first record is 4.
+        let merged = InOrder::new(&[1, 30, 7], |place| {
+            store.get(place).cloned().unwrap_or_default()
+        });
+        let mut given: Vec<u64> = merged.map(|record| record.seqnum).collect();
+        assert_eq!(
+            given,
+            [1, 2, 3, 7, 8, 4, 5, 6, 40, 41],
+            "late, and all there"
+        );
+        given.sort_unstable();
+        assert_eq!(given, [1, 2, 3, 4, 5, 6, 7, 8, 40, 41]);
+    }
+
+    #[test]
+    fn a_segment_that_cannot_be_read_is_passed_over() {
+        let store = segments(&[&[1, 2], &[3, 4], &[5]]);
+        let merged = InOrder::new(&firsts(&store), |place| {
+            if place == 1 {
+                Vec::new()
+            } else {
+                store.get(place).cloned().unwrap_or_default()
+            }
+        });
+        let given: Vec<u64> = merged.map(|record| record.seqnum).collect();
+        assert_eq!(given, [1, 2, 5]);
+        let none = InOrder::new(&[], |_| Vec::new());
+        assert_eq!(none.count(), 0);
+    }
+}

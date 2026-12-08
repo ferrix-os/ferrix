@@ -20,6 +20,8 @@
 //! * [`format`]: the output formats.
 //! * [`cursor`]: where a reader stopped.
 //! * [`ingest`]: records made from what the service reads, and about itself.
+//! * [`inorder`]: several segments' records in order, a segment held only
+//!   while the order is in it.
 //! * [`protocols`]: syslog, systemd's native protocol and stdout streams, read.
 //! * [`limit`]: floods held -- the rules, the folding of repeats, the limiter.
 //! * [`retention`]: which records are kept how long.
@@ -57,6 +59,7 @@ pub mod fields;
 pub mod filter;
 pub mod format;
 pub mod ingest;
+pub mod inorder;
 pub mod kmsg;
 pub mod lastkernel;
 pub mod limit;
