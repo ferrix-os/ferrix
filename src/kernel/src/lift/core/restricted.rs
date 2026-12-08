@@ -533,10 +533,16 @@ fn set_answer_words(context: &mut Context, value: u64, words: [u64; 3]) {
 
 /// `arch_prctl` and `rt_sigreturn`, which the kernel's entry answers before
 /// dispatch for the same reasons: each changes registers the dispatch does not hold.
+/// A 32-bit program has no `arch_prctl` and two returns from a handler, with
+/// `SA_SIGINFO` and without, as the kernel's own `int $0x80` entry answers them.
 fn answer_early(args: &SyscallArgs, context: &Context) -> Option<k1::Exit> {
     use ferrix_linux_abi::nr::Syscall;
     if args.abi != Abi::Native {
-        return None;
+        return match crate::arch::decode_compat_syscall(args.number)? {
+            Syscall::RtSigreturn => sigreturn(context, true),
+            Syscall::Sigreturn => sigreturn(context, false),
+            _ => None,
+        };
     }
     match crate::arch::decode_syscall(args.number)? {
         #[cfg(target_arch = "x86_64")]
@@ -561,25 +567,29 @@ fn answer_early(args: &SyscallArgs, context: &Context) -> Option<k1::Exit> {
             context.rax = 0;
             Some(again_enter(&context))
         }
-        Syscall::RtSigreturn => {
-            let path = trap::return_path()?;
-            let task = sched::current()?;
-            let mut user = UserContext::from_trap(&to_trap(context));
-            *task.pending.lock() = Some(*context);
-            task.pending_up.store(true, Ordering::Relaxed);
-            // Only `restore_fpu` captures in a sigreturn, for the mask alone.
-            task.sigreturning.store(true, Ordering::Relaxed);
-            (path.sigreturn)(&mut user, true);
-            task.sigreturning.store(false, Ordering::Relaxed);
-            task.pending_up.store(false, Ordering::Relaxed);
-            let mut after = task.pending.lock().take().unwrap_or(*context);
-            let mut frame = to_trap(&after);
-            user.store_trap(&mut frame);
-            from_trap(&frame, &mut after);
-            Some(again_enter(&after))
-        }
+        Syscall::RtSigreturn => sigreturn(context, true),
         _ => None,
     }
+}
+
+/// A return from a handler: the registers its frame saved, entered. `rt` for the frame a
+/// handler with `SA_SIGINFO` is given, the only one a 64-bit program has.
+fn sigreturn(context: &Context, rt: bool) -> Option<k1::Exit> {
+    let path = trap::return_path()?;
+    let task = sched::current()?;
+    let mut user = UserContext::from_trap(&to_trap(context));
+    *task.pending.lock() = Some(*context);
+    task.pending_up.store(true, Ordering::Relaxed);
+    // Only `restore_fpu` captures in a sigreturn, for the mask alone.
+    task.sigreturning.store(true, Ordering::Relaxed);
+    (path.sigreturn)(&mut user, rt);
+    task.sigreturning.store(false, Ordering::Relaxed);
+    task.pending_up.store(false, Ordering::Relaxed);
+    let mut after = task.pending.lock().take().unwrap_or(*context);
+    let mut frame = to_trap(&after);
+    user.store_trap(&mut frame);
+    from_trap(&frame, &mut after);
+    Some(again_enter(&after))
 }
 
 /// A fault: the shadow may hold what the kernel's cache lacks (M5-LIFT.md §3);
