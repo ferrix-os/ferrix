@@ -13,6 +13,15 @@
   "reservations": [
     {
       "ids": [
+        "L.aarch64.92"
+      ],
+      "owner": "d08a",
+      "branch": "d08a/max-stop",
+      "date": "2026-12-09",
+      "purpose": "Under the max profile a core that neither issues the exit barrier nor shows itself unaffected stops the boot by name; one pure decision of three states, the units' reads kept in arch (consultant ledger 10312 J1, J5; 10522 (D); 10848 S3; taken from mk-allot.md by the night run's agent A)"
+    },
+    {
+      "ids": [
         "L.user.230-234",
         "L.object.373"
       ],
