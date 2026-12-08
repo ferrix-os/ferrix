@@ -124,6 +124,16 @@ pub const fn audit_arch(abi: crate::trap::Abi) -> u32 {
     let _ = abi;
     0xC000_00B7
 }
+/// As the kernel's own: a call that is not run leaves `x0` holding its first argument,
+/// `x8` still holding the number (`docs/SECCOMP.md` §3.6).
+pub const fn syscall_rollback_value(
+    abi: crate::trap::Abi,
+    number: usize,
+    args: &[u64; 6],
+) -> isize {
+    let _ = (abi, number);
+    args[0] as isize
+}
 pub fn image_abi(_class: ferrix_elf::Class, machine: u16) -> Option<crate::trap::Abi> {
     (machine == ARCH.elf_machine()).then_some(crate::trap::Abi::Native)
 }

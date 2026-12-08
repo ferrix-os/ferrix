@@ -79,8 +79,13 @@ pub fn filter_system_call(args: &SyscallArgs) -> Option<Outcome> {
     match filter(args) {
         Verdict::Continue => None,
         Verdict::Errno(errno) => Some(Outcome::Return(-(errno.min(4095) as isize))),
-        // As the entry's rollback: the result register keeps the number.
-        Verdict::Trap => Some(Outcome::Return(args.number as isize)),
+        // As the entry's rollback: the result register reads as the program left it, the
+        // number on x86-64 and the first argument on AArch64.
+        Verdict::Trap => Some(Outcome::Return(arch::syscall_rollback_value(
+            args.abi,
+            args.number,
+            &args.args,
+        ))),
     }
 }
 pub fn set_quiet_syscall_filter(filter: SyscallFilter) {
