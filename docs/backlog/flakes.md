@@ -176,6 +176,8 @@ Done; removed from the backlog on 2026-10-16.
 
 ### fl-025
 
+Done; removed from the backlog on 2026-12-09 (d08c): `gate.sh control` has the mode, `--expect-host TEXT`: FIRED when xtask failed and a line of its output holds the text, no guest's line asked for, and the verdict reads `control: FIRED (host): <the line>` on its own. In use since `ev2-ctl-crc` (`docs/POSTMORTEM.md`); last read working on `d08c-kshape-ctl` (e911a4610, 2026-12-08): `control: FIRED (host): check-kernel-shape: console/screen.rs: on M6's list, and rustc read it for ring 0`.
+
 | Item | Owner | Stage |
 |---|---|---|
 | **Open (2026-10-14, m0-ferrocene; consultant ledger line 1034).** `gate.sh control` (`~/.local/share/ferrix/fleet/gate.sh`) has no mode for a control of a step that boots no guest: `--expect-line` also demands a guest's serial line, so a check-only control whose step failed on the expected line still reads `DID NOT FIRE (... no guest ever printed a line ...)`. m0-ferrocene's two controls (`m0fe-ctl-newer`, `m0fe-ctl-nightly`, `xtask check-ferrocene`) read that way and count as FIRED only by ledger line 345's ruling; po10-sched-k3-ctl-a/b and shm2-linit-g2 did the same. Give `control` a no-guest mode for check-only steps (FIRED when xtask exits non-zero, a line of its output holds the text, and the command boots nothing), so such a control reads `control: FIRED` on its own | fleet / product owner | tools |
