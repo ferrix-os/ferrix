@@ -46,7 +46,7 @@ virtio-blk is split into: `src/lib/drivers/virtio`'s `net` module for the device
 `src/lib/drivers/net/virtio-net` for the driver logic over two queues, with 22 host tests and
 the `virtio_net` fuzz target. The kernel calls all of it now, below.
 
-**Done — the net core, and `AF_INET` and `AF_INET6` sockets.** `src/kernel/src/net`
+**Done — the net core, and `AF_INET` and `AF_INET6` sockets.** `src/kernel/extensions/personality/linux/src/net`
 is `src/lib/network/net` behind one lock and a task that drives it. Nothing sleeps inside
 that lock: every call takes what it needs into a kernel buffer, drops it, and
 only then touches the program's memory, which is `src/kernel/extensions/personality/linux/src/fs/socket.rs`'s
@@ -167,7 +167,7 @@ shim over it, and `udhcpc` and a C library's `getifaddrs` read it directly.
 `bind` gives it a port identifier, and `sendmsg` and `recvmsg` carry requests
 and replies.
 
-`src/kernel/src/net/netlink` answers dumps of links, addresses, routes and
+`src/kernel/extensions/personality/linux/src/net/netlink` answers dumps of links, addresses, routes and
 neighbours, and the changes that matter: `RTM_SETLINK` and the `RTM_NEWLINK`
 that `ip link set dev eth0 up` actually sends, `RTM_NEWADDR` and `RTM_DELADDR`,
 `RTM_NEWROUTE` and `RTM_DELROUTE`. An unknown type is `NLMSG_ERROR` with
@@ -300,7 +300,7 @@ submission while a frame waits, so the ring stays full and answers "do not
 sleep" until the device interrupts. A test pins both.
 
 **Done — the `ifreq` ioctls.** rtnetlink is how an interface is configured and
-`src/kernel/src/net/netlink` answers it, but `if_nametoindex` — which POSIX.1-2024
+`src/kernel/extensions/personality/linux/src/net/netlink` answers it, but `if_nametoindex` — which POSIX.1-2024
 specifies, which every program that names an interface goes through, and which
 musl implements as `ioctl(SIOCGIFINDEX)` over an `AF_UNIX` socket — had nothing
 to talk to, so `ip` could not find a device that was right there.

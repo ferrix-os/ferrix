@@ -274,7 +274,7 @@ became the `statd` app, the first built for the Linux ABI, and btop the
 passes every app gate as it stands. That night the system's programs moved
 under `src/user/system/` beside the apps (94401d20, 318987db). Bad
 Apple!!'s player, launcher entries for the apps, the other ports and the
-package manager are what is left, in that order (`docs/APPS.md` §10).
+package manager are what is left, in that order (`docs/APPS.md` §10). Of the package manager, `pkg` has since gained `update`, `newer` and `upgrade` over a signed repository index (2026-11-13, `docs/UPDATES.md`).
 
 ---
 

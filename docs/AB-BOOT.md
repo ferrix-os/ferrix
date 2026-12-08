@@ -9,13 +9,16 @@ on-disk formats both halves share; the user-space half (`bootctl`, the
 installer's layout, `test-install --slots`) is ab-sys's, built on the crate
 named in §3.
 
-**Signed slots are designed, not built** (`docs/SIGNING.md`, 2026-10-24, for
-the consultant's review). When they land, a slot header gains version 2
-with an LMS/HSS-signed manifest in its second 4 KiB, the loader refuses an
-unsigned slot or rescue image where the profile requires signing, and a
-TPM 2.0 floor stops older releases. §1, §2, §4 steps 5 and 7, §6, §8 and §9
-then change. Until then everything below stands as written: slots verify
-by SHA-256 alone, with no authenticity claim.
+**Signed slots are designed (`docs/SIGNING.md`, 2026-10-24) and built in
+part.** A slot header gains version 2 with an LMS/HSS-signed manifest in its
+second 4 KiB, and the loader refuses an unsigned slot or rescue image where
+the profile requires signing: that half is in the tree since 2026-10-25
+(3c0875b4a, SIGNING's slice S4) and the profile `fast` requires it
+(`slot_signing = "required"`; `present`, `desktop` and `max` set it `off`). The
+TPM 2.0 floor that stops older releases is not built (the loader holds no TPM
+code, checked 2026-12-08). §1, §2, §4 steps 5 and 7, §6, §8 and §9 have not
+been changed to say so: everything below stands as written, and a slot with
+signing `off` verifies by SHA-256 alone, with no authenticity claim.
 
 ## 1. What it is, and what it is not
 

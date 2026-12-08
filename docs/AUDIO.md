@@ -124,7 +124,7 @@ where it closes.
 
 ### 3.1 Who owns the stream: the core, with a buffer it allocates
 
-**The audio core** (`src/kernel/src/interfaces/audio`) has one task per card, as the input
+**The audio core** (`src/kernel/extensions/personality/linux/src/interfaces/audio`) has one task per card, as the input
 core has one per device. It holds what the driver said the device offers,
 and for each playback stream it publishes: the state, the buffer, and the
 pointers.
@@ -673,7 +673,7 @@ and AArch64:
 
 * **L5.** `src/user/system/native/drivers/sound/virtio-snd` is the driver process. devmgr starts it for PCI
   0x1059 (`Kind::Sound`), and `sound_control_create` (native call 0x1050)
-  gives it its channel. `src/kernel/src/interfaces/audio` is the core: a task per card
+  gives it its channel. `src/kernel/extensions/personality/linux/src/interfaces/audio` is the core: a task per card
   that judges HELLO, allocates the stream's buffer as a VMO (four pages
   then, fifteen now),
   publishes the card and answers READY with it. The boot line is

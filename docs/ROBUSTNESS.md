@@ -20,7 +20,7 @@ Each mechanism below is a small, typed thing in the kernel. Any choice of
 *whom* to kill or restart, and when, is made in ring 3.
 
 **Where it stands (2026-11-08, robustness).** This document, and the first
-guard, are on branch `docs/robustness`. The guard is
+guard, were on branch `docs/robustness` that day; both are on `develop` (bb68a7763, 2026-11-08). The guard is
 `tools/common/check/check-ring0-alloc.py`, run by `cargo xtask check` as
 `ring-0 allocation`. It ratchets class A's 1,382 sites (§2.3). The
 certification consultant's verdicts on both are recorded in §9. R1 is

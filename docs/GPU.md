@@ -836,7 +836,7 @@ before a flush is in its channel by the time the flush can be read, so the
 device draws before it shows.
 
 **An upload and a stream return when they are sent**, as they do on Linux
-(`src/kernel/src/interfaces/render`). `VIRTGPU_TRANSFER_TO_HOST` and `VIRTGPU_EXECBUFFER`
+(`src/kernel/extensions/personality/linux/src/interfaces/render`). `VIRTGPU_TRANSFER_TO_HOST` and `VIRTGPU_EXECBUFFER`
 send their request and return; the reply is taken by the renderer's task,
 which gives the stream's slot back, and `VIRTGPU_WAIT` -- which answered at
 once, since nothing was ever outstanding -- now waits until everything its

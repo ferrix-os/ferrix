@@ -1,7 +1,8 @@
 # Game mode's layer B: what the scheduler is told, and keeps
 
-**Design notes, 2026-10-30, branch `docs/game-mode-sched`. Nothing in them
-is built.** They are the design reviews that `docs/GAME-MODE.md` §13 owes
+**Design notes, 2026-10-30, written on branch `docs/game-mode-sched` and on
+`develop` since 8f83b1f3e (2026-10-30). Of the five pieces only §2's F3 and
+F7 are built (§9); the rest is not.** They are the design reviews that `docs/GAME-MODE.md` §13 owes
 before any code of layer B (the consultant's ledger line 5115, condition
 (12)): §5.2 to §5.5 there, the levers F3, F6 and F7, and conditions (6) to
 (9). The customer chose tiers T2 and T3 on 2026-10-30

@@ -91,10 +91,12 @@ ferrofetch beside it.*
   image ([docs/DEV-ON-FERRIX.md](docs/DEV-ON-FERRIX.md)). The zinc shell is
   zsh-compatible, runs oh-my-zsh, and behaves as zsh's `sh` emulation when it
   is started as `sh`.
-- **On the way to a microkernel:** in the `fast` build profile, Linux's
+- **On the way to a microkernel:** in the `fast` build profile, which builds
+  on x86-64 and AArch64, Linux's
   system calls, btrfs and the network switch run as processes (`linuxd`,
   `btrfsd`, `netd`) on kernel objects held by handle, and it runs Linux
-  programs on AArch64 in QEMU ([docs/microkernel/FLIP.md](docs/microkernel/FLIP.md)).
+  programs in QEMU on both. The `max` profile builds on AArch64 alone
+  ([docs/microkernel/FLIP.md](docs/microkernel/FLIP.md)).
   The build flag `linux_abi=off` leaves the Linux layer out altogether: 1.4 MB
   of code against 7.4 MB, on x86-64. Neither is the kernel the releases ship,
   and neither is claimed for anything yet.

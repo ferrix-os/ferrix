@@ -331,7 +331,7 @@ before 2026-10-24). What is still on a branch is at the end of this section.
   2026-10-28 hyprix learned a maximized window without a shadow, a dragged
   window that keeps its snap distance, and a fullscreen window that covers
   the top layer.
-* **hyprix draws on the GPU in a helper process** (`docs/GPU-COMPOSITOR.md`).
+* **hyprix draws on the GPU in a helper process** (`docs/GPU-COMPOSITOR.md` (only on the branch `land/hyprix-gpu-backend`, not on `develop`)).
   `compositor-gpu-protocol` (the records hyprix and `hyprix-gpu` exchange,
   with `MODIFIER_MEMFD`) and `hyprix-gpu`, a glibc program that draws the
   compositor's frames with Vulkan on the device tole picks (5c253d3cc,

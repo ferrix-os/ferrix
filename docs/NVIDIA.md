@@ -10,7 +10,8 @@ userspace (`libnvidia-*`, the Vulkan and GL ICD, and later CUDA) then runs
 unmodified under the Linux personality. It talks to `/dev/nvidiactl`,
 `/dev/nvidia0`, `/dev/nvidia-modeset` and `/dev/nvidia-uvm` as it does on
 Linux. This document is the feasibility pass (§2) and the design that comes
-out of it. Nothing in it is built yet beyond the probe in §2.3.
+out of it. When it was written nothing was built beyond the probe in §2.3;
+§10 says what has been built since (N0 to N6 from 2026-10-02 on).
 
 It replaces the sketch in `docs/GPU.md` §4 ("Path B") and gives
 `docs/roadmap/stage-21-bare-metal-gpu-ferrix.md` its first sizing. One of that
@@ -583,7 +584,7 @@ The existing cores for `/dev/dri`, `/dev/snd` and `/dev/input` decode every
 ioctl in the kernel, copy fixed sizes, and send typed messages to their
 driver. RM's ioctls cannot be decoded that way (§2.2: pointers RM follows
 itself, and UVM's raw numbers). So a new kernel core,
-`src/kernel/src/interfaces/chardev/`, forwards requests **undecoded**. It
+`src/kernel/extensions/personality/linux/src/interfaces/chardev/`, forwards requests **undecoded**. It
 sits in the `load` ring beside display and render (§6).
 
 * **Registration.** `nvrm` registers device numbers with the core:
@@ -1798,7 +1799,7 @@ and took the recommended answer for D2, D3 and D5.
 
 * **2026-10-03 — N1e and N1f: `/dev/nvidia*`, and `nvidia-smi`** (branch
   `nvidia-n1d`).
-  * **The chardev core** (`src/kernel/src/interfaces/chardev`, load ring;
+  * **The chardev core** (`src/kernel/extensions/personality/linux/src/interfaces/chardev`, load ring;
     design OK IF, ledger 294) forwards open, ioctl and release on major
     195's nodes to `nvrm` undecoded, as §4.4 designs it.
     `src/lib/proto/chardevctl` carries HELLO, READY and REQUEST, and the

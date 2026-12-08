@@ -247,7 +247,7 @@ lands without further change.
 
 ### 3.1 Who owns the events: the core, per device, with a queue per open
 
-**The input core** (`src/kernel/src/interfaces/input`) has one task per input device, as the
+**The input core** (`src/kernel/extensions/personality/linux/src/interfaces/input`) has one task per input device, as the
 display core has one per card. It holds what the driver said the device is,
 the device's current state (keys down, axis values, LEDs, switches), and the
 opens of its node, each with a queue of `input_event`s.

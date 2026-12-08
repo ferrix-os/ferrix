@@ -261,7 +261,7 @@ names the part of Hyprland or hyprlang it follows.
   (`docs/DESKTOP.md` §6); **`desktop`** is what the desktop knows of its
   applications: the `.desktop` entries a launcher lists, their icons and the
   mark for game mode; **`gpu-protocol`** is what `hyprix` and `hyprix-gpu`
-  say to each other (`docs/GPU-COMPOSITOR.md`; the helper is
+  say to each other (`docs/GPU-COMPOSITOR.md` (only on the branch `land/hyprix-gpu-backend`, not on `develop`); the helper is
   `src/user/system/linux/hyprix-gpu`, a workspace of its own).
   **`vptr`**, **`xlatency`** and **`xmoveresize`** are programs for tests
   and probes: a virtual pointer, the input-to-scan-out probe of

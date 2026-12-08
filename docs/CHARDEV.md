@@ -22,7 +22,7 @@ userspace) and than our own V-10.
 
 ## 1. What exists
 
-The chardev core (`src/kernel/src/interfaces/chardev`, load ring, about 6,200
+The chardev core (`src/kernel/extensions/personality/linux/src/interfaces/chardev`, load ring, about 6,200
 lines including its self-check) already forwards a program's file
 operations on a node to a ring-3 driver. It was built for NVIDIA's `nvrm`
 and later serves the Intel GPU's render node:
@@ -327,10 +327,10 @@ Poll must not cost a channel round trip per `poll()`. So the driver
 
 | Part | File | Ring |
 |---|---|---|
-| READ/WRITE/LLSEEK/FLUSH/FSYNC requests, readiness, windows, `follow`, the fast path | `src/kernel/src/interfaces/chardev/` | load |
+| READ/WRITE/LLSEEK/FLUSH/FSYNC requests, readiness, windows, `follow`, the fast path | `src/kernel/extensions/personality/linux/src/interfaces/chardev/` | load |
 | The generic name rule; node set in the grant; HELLO version 3 | `src/lib/proto/chardevctl` | none |
 | Publishing under nested names | `src/kernel/extensions/personality/linux/src/fs/devfs.rs` | load |
-| The grant as a restricted channel end; `ChardevControlCreate` spending it; the kernel-end table | `src/kernel/src/interfaces/chardev/` | load |
+| The grant as a restricted channel end; `ChardevControlCreate` spending it; the kernel-end table | `src/kernel/extensions/personality/linux/src/interfaces/chardev/` | load |
 | New call numbers (`chardev_window_follow`, `chardev_ready`, a grant mint for devmgr) | appended to `ferrix_native_abi::nr`; their SERVED rows, dispatch arms and audit arm in `syscall/native.rs` | **item**, but no new function, so no L id (ledger 316, B13) |
 | The root grant in DEVICES | `discovery/devmgr.rs`, through a hook the load ring registers | **item**: `L.discovery.7` |
 | devmgr's table, minting grants | `src/user/system/native/devmgr` | ring 3 |

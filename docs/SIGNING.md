@@ -1,7 +1,9 @@
 # Product signing: one LMS/HSS scheme for slots, configuration and drivers
 
 Version 2, written 2026-10-24 by product-signing. **A design for review, before
-any code.** Nothing here is built. Nothing in another document changes its
+any code.** Nothing here was built on 2026-10-24; §13 says what is since (S1 to S4,
+the loader's verification of a slot's signed manifest among them, and the package
+kind of 2026-11-13). Nothing in another document changes its
 claims because of it (the pointers in `AB-BOOT.md` and `BUILD-FLAGS.md` say
 what will change).
 

@@ -7,7 +7,8 @@ open.
 The customer asked that day for "an agent that designs the 'faster than
 Linux' path": where and how Ferrix can beat a stock Linux desktop for a
 fullscreen game on the same hardware. This document is that design and its
-build plan. **Nothing in it is built, measured anew or landed**: every figure
+build plan. **Nothing in it was built, measured anew or landed on 2026-10-10**
+(the rig's R1 to R3 and I1 have landed since: §12 and stage 24's page): every figure
 below was measured by another session and is quoted with its source, or is
 an estimate and says so.
 

@@ -4,8 +4,9 @@ Version 1, written on 2026-10-11, the night after the customer asked for it
 (2026-10-10): *"allow us to develop for Ferrix under Ferrix, so that I can
 boot into Ferrix and write the components while I am on Ferrix."* **Status:
 a survey made by running it, the small fixes it found, a gate, and a design
-for what is not small. Nothing below §5 is built, and §9's decisions are
-open.**
+for what is not small. Nothing below §5 was built, and §9's decisions
+were open, on 2026-10-11; `cargo xtask test-devloop` and `pkg install --replace`
+are in the tree since (§11).**
 
 It follows `docs/INSTALLER.md`'s shape: what it is, what exists, the design,
 the tests, the landings and their points, what is left for the customer to

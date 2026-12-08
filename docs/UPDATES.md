@@ -258,6 +258,11 @@ profile carries `pkg`.
 
 ## 5. Where it stands
 
+*Landed (checked 2026-12-08 against `origin/develop`): this design and steps a to d
+are on `develop` since 2026-11-13 (ef45cb4f8, 2ca99d0e5, 2ababa269, ca85fa2c6,
+8d3accf39, 309c9837b, 26805f1e0, e05ffc13c). The paragraph that follows is the
+branch's state of that day.*
+
 2026-11-13: this design, and steps a to d, on branch `pkg/updates`. Nothing
 of it has landed. The consultant's design and code review is **OK IF
 (1)-(6)**, ledger `~/.local/share/ferrix/cert-consultant/reviews.md` line

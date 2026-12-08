@@ -371,7 +371,7 @@ with the certification consultant (§10, Q5). Until then nothing goes into
   * every row of §3.2 with an allowed case and a refused one;
   * W-R6's cases;
   * a renamed rule folder keeping its grant.
-* **A boot check** in `src/kernel/src/fs/` that runs as uid 0 in a domain:
+* **A boot check** in `src/kernel/extensions/personality/linux/src/fs/` that runs as uid 0 in a domain:
   * every change outside the domain is refused;
   * the same change inside it succeeds;
   * mounts are refused (W-R5).

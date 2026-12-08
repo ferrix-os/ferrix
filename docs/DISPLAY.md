@@ -1691,7 +1691,7 @@ SET_MODE   core -> driver, 40 bytes, not answered
   the nearest source pixel (`ferrix_displayctl::scale`, host-tested), so an
   integer ratio (960x540 on 1920x1080) is exact.
 
-### 9.3 The core (`src/kernel/src/interfaces/display`)
+### 9.3 The core (`src/kernel/extensions/personality/linux/src/interfaces/display`)
 
 What the kernel does with a list, and nothing more: it holds it, finds the
 entry a request names, and sends that entry back.
@@ -1859,7 +1859,7 @@ itself at another mode gets it from the person's `monitor =` line.
 
 ### 9.8 Certification
 
-`src/kernel/src/interfaces/display` is in the load ring, which carries no
+`src/kernel/extensions/personality/linux/src/interfaces/display` is in the load ring, which carries no
 assurance claim; the change adds no `unsafe`, no syscall and no
 countermeasure. The certification consultant reviewed the design before any
 kernel code: **OK IF (1)-(10)**, ledger line 3117 (conditions 3118, rulings

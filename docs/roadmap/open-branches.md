@@ -36,6 +36,58 @@ Every landing still follows `docs/CONVENTIONS.md` and *What a landing runs* in
 for the rows, gate on nazuna (`fleet/gate.sh`), the certification consultant
 for the item, `land.sh`.
 
+## 2026-12-08: against `develop` e29336d25
+
+`develop` and `origin/main` are the same commit (e29336d25, 2026-11-26).
+Counts are `git cherry origin/develop origin/<branch>` against this clone's
+remote-tracking refs, taken the same day, restricted to the branches `git ls-remote
+--heads origin` lists: 166 branches besides `develop` and `main`. 37 count 0,
+27 of them strict ancestors of `develop`; the rest carry commits `develop` lacks by
+patch id (a branch rebased before it landed counts although its change is on
+`develop`). The earlier section below counted 120 on 2026-11-02 after the sweep of
+2026-10-23; the 46 more are the work of 2026-11-03 to -26, listed here. (This clone also
+holds 85 tracking refs for branches origin has deleted; `git fetch --prune`
+removes them and `git branch -r` lists them until then.) Of the 129 with
+unlanded commits, 67 are `park/*`, none of those newer than 2026-11-08.
+
+**What became of the lines of work the section below calls in flight:**
+
+- Stage 14's scheduler classes: pull requests #38 and #40 were closed unmerged on
+  2026-11-08, and `feature/ferrix-roadmap-completion-hkxlpp` (76 unlanded) and
+  `feature/sched-softrt-domain` (79) are what they carried; #51, still open as a
+  draft (2026-12-08), replaces them and #50, and comes from
+  `feature/sched-classes-edf-tier-2` (110 unlanded, 2026-11-08); its earlier forms
+  `feature/sched-classes-edf-tier` (80) and `feature/sched-classes-on-develop` (79)
+  are history. `docs/sched-classes-reservations`
+  (#39) was merged on 2026-11-02.
+- The microkernel's run of 2026-11-03: its landings reached `develop` on 2026-11-04
+  and -05 (`status.md`'s microkernel row); `feature/mk-base` (54 unlanded), `feature/mk-base-k12` (9)
+  and `feature/mk-base-m0b` (12), all last moved 2026-11-04, are what is left of the stack's
+  branches on origin. The local `feature/mk-*` branches the section below names are not on origin.
+- `land/hyprix-gpu-backend` is the one branch that holds `docs/GPU-COMPOSITOR.md`
+  (not on `develop`, though `hyprix-gpu` is).
+
+**Branches newer than 2026-11-02 that carry unlanded work** (ahead by cherry; the
+note is the tip's subject, not a judgement of the branch):
+
+| Branch | Ahead | Last commit | Tip |
+|---|---|---|---|
+| `chore/miri-btrfs-format` | 2 | 2026-11-03 | btrfs Miri: every 127th index, since every 37th took part 4 over budget |
+| `bugfix/ci-green`, `bugfix/ci-green-2` | 2, 2 | 2026-11-04 | restricted-check case 138 ends one thread; stage 12's poison check freed frames its files still held |
+| `wip/mk-gh-ci-probe` | 2 | 2026-11-04 | a probe, never to land |
+| `diag/box-watchdog-lockup`, `diag/btrfs-confirm`, `park/mem-pressure-box` | 3, 4, 4 | 2026-11-08 | diagnostics: S4a on the crate split; the panic screen's text before the QR code (never to land) |
+| `feature/box-watchdog` | 2 | 2026-11-08 | a new watchdog timeout re-arms only what is armed; the box locks its TCO |
+| `input-click` | 1 | 2026-11-08 | `test-xlatency`: a click under a game's grab reaches X both ways |
+| `park/diag-fault-relanding`, `-rv`, `park/fault-race-on-develop`, `park/fault-race-shared`, `park/fault-relanding`, `park/r5-probe` | 7, 6, 4, 3, 3, 5 | 2026-11-08 | the page-fault path's landing and revert (`c52dd5326`); r5's experiment is never to land |
+| `park/heap-kill-reserve` | 1 | 2026-11-08 | vfs and mm: no stop on an empty heap in a name's cache; the heap's kill lists the living from the reserve |
+| `land/perf-split` | 6 | 2026-11-13 | coverage: the console check's anchors carried over its new lines |
+| `wip/n27a-windows-trace`, `wip/n27c-paced-trace`, `wip/n27e-c11-two-site-side` | 6, 1, 1 | 2026-11-26 | traces and control side commits, not for landing |
+| `wip/n27c-f130`, `wip/n27c-k169` | 2, 20 | 2026-11-26 | F-130's first form (the fix landed as 39ebe5128); K16.9's fork refused by ring 0 meets EAGAIN (ledger 10693) |
+| `wip/n27e-audit-word-bits`, `wip/n27e-row-boot-options` | 1, 2 | 2026-11-26 | `audit_words`' room held at compile time; M3's relabels and TOOLS.md's row (agent E's side branches) |
+
+Local worktrees: 152 are registered under this clone (`git worktree list`), most
+of them earlier sessions'; none is deleted tonight (the night's notes say so).
+
 ## 2026-11-02: against `develop` e51fc67fd
 
 `main` and `develop` are the same commit now, and the landing branch is

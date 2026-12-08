@@ -1,7 +1,8 @@
 # Suspending one application whole, and resuming it later
 
 **Feasibility design, 2026-10-30, branch `claude/app-suspend-research-50489d`.
-Nothing in it is built.** The customer's complaint: on every other desktop
+S1 is built since 2026-10-30
+(§3.1.1, §5); S2 to S4 are not.** The customer's complaint: on every other desktop
 OS a game cannot be stopped at some point and picked up later from exactly
 that point. Every handle it holds (GPU contexts, files, sockets, windows,
 audio) is dropped. The question is whether Ferrix can freeze one
