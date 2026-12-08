@@ -4189,6 +4189,17 @@ control that fires on a model without `CSV2` (BACKLOG's item 3), or, until
 then, AoU-49 and `max.toml` say in so many words that the stop is not built
 and what a `max` image does today on such a core.
 
+*Note, 2026-12-09 (d08a; not a closing, which is the consultant's):* the commit
+that carries this note builds the stop on AArch64: requirement L.aarch64.92,
+the stop FX-0015 in `arch/aarch64/speculation.rs` under the `max` profile at
+every level, the decision in `ferrix-speculation` with its host tests, the
+boot line, and the check of the stop, which a `max` boot runs itself (F-131).
+The evidence is in the gate rows BACKLOG's item 3 names (`d08a-msL-*`): a
+`max` image on QEMU's Cortex-A72 stops by name (`-c-a72`); with the stop
+taken out, the check stops the same boot (`-c-nostop`); and the planted
+`NOT_REQUIRED` boot prints "unaffected (firmware NOT_REQUIRED, AoU-49)"
+(`-fwnr-a72`). x86-64's half is the host-tested decision alone.
+
 ### F-61 — every display driver can read the pixels of every card buffer
 *State: open, Moderate.*
 

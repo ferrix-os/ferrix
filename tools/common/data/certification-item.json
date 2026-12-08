@@ -537,6 +537,12 @@
         "below": "ferrix-sched's ordered set (Ordered over its tree, Slot, Node), EntityState and the constants it names: no RunQueue (C3).",
         "above": "sched/queue.rs's Tier and sched/windows.rs: a static frame of windows per processor, fixed priorities and a round robin inside each, no fair class; docs/microkernel/K9.md section 4, ledger 7011 S.1-S.3, 7088 W.1-W.4, 7460. A dependency of every kernel (kernel_core.rs names it, as it names ferrix-sched-edf); its code reaches ring 0 only under schedule=windows, which nm shows (ledger 7591 WV.1)."
       },
+      "ferrix-speculation": {
+        "ring": "core",
+        "path": "src/lib/kernel/speculation",
+        "below": "none: the words its caller read from a core and from its firmware; no trait, no allocation, no dependency.",
+        "above": "cover, over Said and Workaround: whether a core issues the exit barrier, is unaffected, or is neither, called by arch/aarch64/speculation.rs for the max profile's stop and by its boot check (docs/certification/SPECULATION.md; ledger 10312 J1, J5; L.aarch64.92). A dependency of every kernel; x86-64's half is this crate's host test until x86-64 joins max."
+      },
       "ferrix-slots": {
         "ring": "item",
         "path": "src/lib/proto/slots",

@@ -108,6 +108,7 @@ Moved by the consultant's own ruling (10916), none a condition of `built` in thi
   AArch64 in the sweep. Release boots at 768 MiB; its minimum not found.
 * Item 3: `max`'s stop on a processor its exit barrier does not cover, in code (10848; the text aa6bb4a6e, AoU-49;
   BACKLOG 559). Every `max` row boots QEMU's `neoverse-n1` and its `qemu:` line reads "cpu neoverse-n1 (profile max)".
+  Built on AArch64 2026-12-09 (L.aarch64.92, FX-0015); x86-64's half is the host-tested decision alone.
 * Item 4: a row's boot options judged against its profile's permitted set by a checker (BACKLOG 560). In its place
   the hand table below (10522 (C)).
 

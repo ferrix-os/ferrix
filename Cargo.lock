@@ -639,6 +639,7 @@ dependencies = [
  "ferrix-sched-edf",
  "ferrix-sched-windows",
  "ferrix-sha256",
+ "ferrix-speculation",
  "ferrix-sync",
  "ferrix-vdso",
  "ferrix-vfs",
@@ -1396,6 +1397,10 @@ dependencies = [
  "ferrix-sha256",
  "ferrix-sigverify",
 ]
+
+[[package]]
+name = "ferrix-speculation"
+version = "0.3.1"
 
 [[package]]
 name = "ferrix-splash"
