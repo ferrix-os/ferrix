@@ -23,8 +23,15 @@ use crate::object::process::{self, Bootstrap, GiveRefused, Host, Process};
 use crate::object::quota::{self, Counter, Pending, Quota, Resource};
 use crate::user::space::{Access, AddressSpace};
 
-/// How many cases one run makes: the boot line's count.
-const CASES: u64 = 19;
+/// How many cases one run makes: the boot line's count. One more in ring 0 under `retyped`
+/// (its boot-sized tables, K16.9) and one more in a kernel with its checks (the address waits'
+/// compared sequence, K16.9).
+const CASES: u64 = 19
+    + cfg!(all(
+        ferrix_kernel_memory = "retyped",
+        not(ferrix_load_built = "lift")
+    )) as u64
+    + cfg!(ferrix_checks = "on") as u64;
 
 /// A nanosecond figure of a millisecond.
 const MS: u64 = 1_000_000;
@@ -58,6 +65,10 @@ pub fn run() -> Result<u64, &'static str> {
     check_may_start_in()?;
     check_sealed_tree()?;
     check_a_reaped_pid_finds_nothing()?;
+    #[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+    check_the_tables_are_their_boot_size()?;
+    #[cfg(ferrix_checks = "on")]
+    check_one_sequence_is_seen_alike()?;
     Ok(CASES)
 }
 
@@ -678,5 +689,188 @@ fn check_a_reaped_pid_finds_nothing() -> Result<(), &'static str> {
     if !process::is_free(pid) {
         return Err("a dropped process's pid was not free");
     }
+    Ok(())
+}
+
+/// Ring 0's growing globals under `kernel_memory=retyped` are their boot size and refuse the
+/// one past it through the real calls (K16.9, ledger 10505, 10548 Z1 (a), 10576): the pid
+/// table holds [`process::FIXED_TASKS`] and the next number is refused, the quota table
+/// [`FIXED_JOBS`] and the next job is refused, the address-wait table is one bucket of as many
+/// waiters as tasks, so a waiter past it is unreachable (waiters are tasks). What does not grow
+/// after the seal is held statically: their growing paths are not built (check-kernel-shape).
+///
+/// Verifies: L.object.339
+/// Verifies: H.MEM.33
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn check_the_tables_are_their_boot_size() -> Result<(), &'static str> {
+    use crate::object::quota::{FIXED_JOBS, fixed_held, fixed_slots};
+    use crate::user::address_wait::{BUCKET_COUNT, FIXED_WAITERS, bucket_room};
+    if process::fixed_entries().0 != process::FIXED_TASKS || fixed_slots() != FIXED_JOBS {
+        return Err("a boot-sized table grew");
+    }
+    if BUCKET_COUNT != 1 || bucket_room(0).1 != FIXED_WAITERS {
+        return Err("a boot-sized table grew: the address waits'");
+    }
+    if FIXED_WAITERS != process::FIXED_TASKS {
+        return Err("the address waits' table holds fewer waiters than there may be tasks");
+    }
+    // The pid table: every number it has room for, then one more, refused.
+    let mut numbers: alloc::vec::Vec<u32> = alloc::vec::Vec::new();
+    crate::fallible::try_reserve(&mut numbers, process::FIXED_TASKS)
+        .map_err(|_| "no memory for the pid table's case")?;
+    while let Some(number) = process::allocate() {
+        if crate::fallible::push_within(&mut numbers, number).is_err() {
+            process::release(number);
+            for number in numbers.drain(..) {
+                process::release(number);
+            }
+            return Err("the pid table took more numbers than its size");
+        }
+    }
+    // Refused only when every entry is in use: none short of its size, none past it.
+    let refused_full = !numbers.is_empty() && process::fixed_entries().1 == process::FIXED_TASKS;
+    let again = numbers.pop().inspect(|&number| process::release(number));
+    let reused = again.and_then(|_| process::allocate());
+    for number in numbers.drain(..).chain(reused) {
+        process::release(number);
+    }
+    if !refused_full || reused.is_none() {
+        return Err("the pid table refused a number while it had room");
+    }
+    // The quota table: jobs until one is refused, no more than its size.
+    let (_root, parent) = fresh()?;
+    let mut jobs: alloc::vec::Vec<Arc<Job>> = alloc::vec::Vec::new();
+    crate::fallible::try_reserve(&mut jobs, FIXED_JOBS)
+        .map_err(|_| "no memory for the quota table's case")?;
+    while let Ok(job) = parent.new_child() {
+        if crate::fallible::push_within(&mut jobs, job).is_err() {
+            return Err("the quota table took more jobs than its size");
+        }
+    }
+    let held = fixed_held();
+    drop(jobs);
+    if held != FIXED_JOBS {
+        return Err("the quota table refused a job while it had room");
+    }
+    if parent.new_child().is_err() {
+        return Err("the quota table refused a job while it had room");
+    }
+    Ok(())
+}
+
+/// Ring 0's address waits under either memory model: one sequence of taskless waiters, a wake
+/// under a bitset, a compared requeue and wakes on both words, and what a program would see of
+/// each step held to [`address_wait::SEQUENCE`], one table for `heap`'s 256 buckets and
+/// `retyped`'s one fixed bucket (K16.9, ledger 10576 Q2). Stage 9's program-driven check holds
+/// the same table where ring 0 loads programs; a retyped ring 0 loads none, so this is its half.
+///
+/// Verifies: L.object.339
+#[cfg(ferrix_checks = "on")]
+fn check_one_sequence_is_seen_alike() -> Result<(), &'static str> {
+    use crate::user::address_wait::{self, Key, MATCH_ANY, SEQUENCE, Word, sabotage};
+    use crate::user::vmo::Vmo;
+    let space = AddressSpace::new().map_err(|_| "no address space for the compared sequence")?;
+    let object = Vmo::new_anonymous(1).map_err(|_| "no object for the compared sequence")?;
+    let first = Key::in_object(Arc::clone(&object), 0x40);
+    let second = Key::in_object(Arc::clone(&object), 0x44);
+    let mut parked = [None, None, None];
+    for (cell, bitset) in parked.iter_mut().zip([MATCH_ANY, 0b10, MATCH_ANY]) {
+        *cell = Some(
+            sabotage::park(first.clone(), bitset)
+                .map_err(|_| "no memory for the compared sequence's waiters")?,
+        );
+    }
+    let woken = |slot: usize| {
+        parked
+            .get(slot)
+            .and_then(Option::as_ref)
+            .is_some_and(sabotage::Parked::woken)
+    };
+    let mut seen = [0_u8; SEQUENCE.len()];
+    for step in 0..5 {
+        let (count, roused) = match step {
+            0 => (address_wait::wake(&first, 1, 0b10), Some(0)),
+            1 => (
+                address_wait::requeue(&space, &first, &second, (0, 1), None::<&Word>)
+                    .map_err(|_| "the compared sequence's requeue was refused")?,
+                None,
+            ),
+            2 => (address_wait::wake(&second, 2, 0b01), None),
+            3 => (address_wait::wake(&first, 1, MATCH_ANY), Some(2)),
+            _ => (address_wait::wake(&second, 1, MATCH_ANY), Some(1)),
+        };
+        if roused.is_some_and(|slot| !woken(slot)) {
+            return Err("the compared sequence roused another waiter than the oldest");
+        }
+        let left = [
+            address_wait::waiters_on(core::slice::from_ref(&first)),
+            address_wait::waiters_on(core::slice::from_ref(&second)),
+        ];
+        for (at, value) in [count, left[0], left[1]].into_iter().enumerate() {
+            let cell = seen
+                .get_mut(step * 3 + at)
+                .ok_or("the compared sequence has more steps than its table")?;
+            *cell = u8::try_from(value).unwrap_or(u8::MAX);
+        }
+    }
+    for waiter in parked.into_iter().flatten() {
+        waiter.unlist();
+    }
+    if seen != SEQUENCE {
+        return Err(
+            "the address waits' compared sequence is seen differently under this memory model",
+        );
+    }
+    #[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+    the_longest_hold_is_measured(&space, &first, &second)?;
+    Ok(())
+}
+
+/// The longest hold of the address waits' one lock in ring 0 under `retyped`, in nanoseconds,
+/// and the waiters it moved: a requeue of every waiter the full bucket holds, within it, under
+/// one hold (ledger 10576 Q3, 10693 S2). Printed on the core objects' line.
+// CHECKS-ONLY: syscall/rehome_check.rs
+#[cfg(all(
+    ferrix_kernel_memory = "retyped",
+    not(ferrix_load_built = "lift"),
+    ferrix_checks = "on"
+))]
+pub static LONGEST_HOLD: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+
+/// Fill the one bucket with taskless waiters until it refuses, requeue them all from one word
+/// to another under one hold, and keep how long that took; then wake them and give the bucket
+/// back. With index links a removal moves no entry, so the hold is one walk and one relink a
+/// waiter.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+#[cfg(ferrix_checks = "on")]
+fn the_longest_hold_is_measured(
+    space: &AddressSpace,
+    first: &crate::user::address_wait::Key,
+    second: &crate::user::address_wait::Key,
+) -> Result<(), &'static str> {
+    use crate::user::address_wait::{self, FIXED_WAITERS, MATCH_ANY, Word, sabotage};
+    let mut parked: alloc::vec::Vec<sabotage::Parked> = alloc::vec::Vec::new();
+    crate::fallible::try_reserve(&mut parked, FIXED_WAITERS)
+        .map_err(|_| "no memory for the longest hold's waiters")?;
+    while let Ok(waiter) = sabotage::park(first.clone(), MATCH_ANY) {
+        if let Err(waiter) = crate::fallible::push_within(&mut parked, waiter) {
+            waiter.unlist();
+            break;
+        }
+    }
+    let count = parked.len();
+    let full = address_wait::bucket_room(0);
+    let start = crate::timer::now_nanos();
+    let moved = address_wait::requeue(space, first, second, (0, count), None::<&Word>);
+    let held = crate::timer::now_nanos().saturating_sub(start);
+    let woken = address_wait::wake(second, count, MATCH_ANY);
+    for waiter in parked {
+        waiter.unlist();
+    }
+    if full.0 != full.1 || moved != Ok(count) || woken != count {
+        return Err("the longest hold's requeue did not move every waiter of the full bucket");
+    }
+    LONGEST_HOLD[0].store(held, Ordering::Relaxed);
+    LONGEST_HOLD[1].store(u64::try_from(count).unwrap_or(u64::MAX), Ordering::Relaxed);
     Ok(())
 }

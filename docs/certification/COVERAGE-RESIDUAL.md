@@ -8,7 +8,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1906 | 395 | 271 | **1240** |
+| x86_64 | coverage | 1905 | 395 | 271 | **1239** |
 | aarch64 | debug | 627 | 308 | 157 | **162** |
 | armv7a | debug | 969 | 409 | 345 | **215** |
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1906** unreached statements, coverage profile.
+**1905** unreached statements, coverage profile.
 
 | Category | Statements | Share |
 |---|---:|---:|
@@ -27,7 +27,7 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when something has already failed | 64 | 3% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 271 | 14% |
-| Needs a test | 1240 | 65% |
+| Needs a test | 1239 | 65% |
 
 ### x86_64: Unreachable on the measured architecture — 186 statements
 
@@ -130,7 +130,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### x86_64: Needs a test — 1240 statements
+### x86_64: Needs a test — 1239 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -161,7 +161,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 21 | `core` | `arch/x86_64/syscall.rs` |
 | 21 | `core` | `discovery/tree.rs` |
 | 20 | `core` | `sched/mod.rs` |
-| 246 | | *and 44 more files* |
+| 245 | | *and 44 more files* |
 
 ### x86_64: argued line by line — 267 statements
 
@@ -298,9 +298,9 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | `object/port.rs` | 313 | Reached only when something has already failed | A packet taken by a wait whose buffer faulted, put back when the queue is at capacity and cannot grow. Its slot is taken meanwhile only if a user packet was queued between the take and the put-back, and then the reserve must also fail; the object edge check puts packets back into a queue with room (`object/edge_check.rs`). The line after the loss is its return. |
 | `object/port.rs` | 562 | Reached only when something has already failed | A fired registration that did not fit on its object's firing list. `register` reserves room on `firing` for every listed registration as each is listed, so moving one there never allocates and cannot fail; the arm keeps the registration listed rather than lose it if that accounting ever broke. The arm's last rows are its jump back into the loop. |
 | `object/port.rs` | 564-565 | Reached only when something has already failed | A fired registration that did not fit on its object's firing list. `register` reserves room on `firing` for every listed registration as each is listed, so moving one there never allocates and cannot fail; the arm keeps the registration listed rather than lose it if that accounting ever broke. The arm's last rows are its jump back into the loop. |
-| `object/process.rs` | 1112 | Reached only when something has already failed | The failure half of a debug assertion that interrupts are enabled when a process's watchers are reached: their lock is a plain one, which an interrupt handler may not take. Every caller is a system call or a task's exit, with interrupts on; reaching the row is the assertion firing. |
-| `object/process.rs` | 1137 | Reached only when something has already failed | As `Exit::observe`'s: the failure half of the assertion that interrupts are on when a process's watchers are closed. |
-| `object/process.rs` | 1285 | Reached only when something has already failed | The failure half of the assertion that an unstarted process's last handle is dropped with interrupts on, since the kill it causes may block. Handles close from system calls and exits, with interrupts on; the object check closes unstarted children's handles and reaches the kill. |
+| `object/process.rs` | 1113 | Reached only when something has already failed | The failure half of a debug assertion that interrupts are enabled when a process's watchers are reached: their lock is a plain one, which an interrupt handler may not take. Every caller is a system call or a task's exit, with interrupts on; reaching the row is the assertion firing. |
+| `object/process.rs` | 1138 | Reached only when something has already failed | As `Exit::observe`'s: the failure half of the assertion that interrupts are on when a process's watchers are closed. |
+| `object/process.rs` | 1286 | Reached only when something has already failed | The failure half of the assertion that an unstarted process's last handle is dropped with interrupts on, since the kill it causes may block. Handles close from system calls and exits, with interrupts on; the object check closes unstarted children's handles and reaches the kill. |
 | `power.rs` | 126 | Unreachable on the measured architecture | `/chosen/bootargs`, read only when the loader handed over a device tree; the x86-64 loader hands over ACPI and never a device tree. |
 | `sched/mod.rs` | 1627 | Reached only when the kernel is stopping | The debug assertion's own row is its panic call: a prepared task dropped with interrupts masked, which would free its stack waiting on every processor with interrupts off. The condition is evaluated under line 1105's and 1113's rows, which are reached (an unstarted child's drop at stage 9). |
 | `sched/mod.rs` | 1909 | Reached only when something has already failed | After the switch away from a dead task, which never returns to it: a dead task is never picked again (stage 5's a_dead_task_is_not_filed_as_a_sleeper, and check_invariants' DEAD_STILL_QUEUED, hold that). If it ever were picked, halting here is the only answer that corrupts nothing. |
@@ -665,9 +665,9 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | `object/port.rs` | 562 | Reached only when something has already failed | A fired registration that did not fit on its object's firing list. `register` reserves room on `firing` for every listed registration as each is listed, so moving one there never allocates and cannot fail; the arm keeps the registration listed rather than lose it if that accounting ever broke. The arm's last rows are its jump back into the loop. |
 | `object/port.rs` | 564-565 | Reached only when something has already failed | A fired registration that did not fit on its object's firing list. `register` reserves room on `firing` for every listed registration as each is listed, so moving one there never allocates and cannot fail; the arm keeps the registration listed rather than lose it if that accounting ever broke. The arm's last rows are its jump back into the loop. |
 | `object/port.rs` | 567 | Reached only when something has already failed | A fired registration that did not fit on its object's firing list. `register` reserves room on `firing` for every listed registration as each is listed, so moving one there never allocates and cannot fail; the arm keeps the registration listed rather than lose it if that accounting ever broke. The arm's last rows are its jump back into the loop. |
-| `object/process.rs` | 1112 | Reached only when something has already failed | The failure half of a debug assertion that interrupts are enabled when a process's watchers are reached: their lock is a plain one, which an interrupt handler may not take. Every caller is a system call or a task's exit, with interrupts on; reaching the row is the assertion firing. |
-| `object/process.rs` | 1137 | Reached only when something has already failed | As `Exit::observe`'s: the failure half of the assertion that interrupts are on when a process's watchers are closed. |
-| `object/process.rs` | 1285 | Reached only when something has already failed | The failure half of the assertion that an unstarted process's last handle is dropped with interrupts on, since the kill it causes may block. Handles close from system calls and exits, with interrupts on; the object check closes unstarted children's handles and reaches the kill. |
+| `object/process.rs` | 1113 | Reached only when something has already failed | The failure half of a debug assertion that interrupts are enabled when a process's watchers are reached: their lock is a plain one, which an interrupt handler may not take. Every caller is a system call or a task's exit, with interrupts on; reaching the row is the assertion firing. |
+| `object/process.rs` | 1138 | Reached only when something has already failed | As `Exit::observe`'s: the failure half of the assertion that interrupts are on when a process's watchers are closed. |
+| `object/process.rs` | 1286 | Reached only when something has already failed | The failure half of the assertion that an unstarted process's last handle is dropped with interrupts on, since the kill it causes may block. Handles close from system calls and exits, with interrupts on; the object check closes unstarted children's handles and reaches the kill. |
 | `sched/mod.rs` | 1627 | Reached only when the kernel is stopping | The debug assertion's own row is its panic call: a prepared task dropped with interrupts masked, which would free its stack waiting on every processor with interrupts off. The condition is evaluated under line 1105's and 1113's rows, which are reached (an unstarted child's drop at stage 9). |
 | `sched/mod.rs` | 1909 | Reached only when something has already failed | After the switch away from a dead task, which never returns to it: a dead task is never picked again (stage 5's a_dead_task_is_not_filed_as_a_sleeper, and check_invariants' DEAD_STILL_QUEUED, hold that). If it ever were picked, halting here is the only answer that corrupts nothing. |
 | `sched/mod.rs` | 3671-3673 | Reached only when the kernel is stopping | FX-0503: a task blocked or yielded while holding a lock that disables preemption, which the preemption count cannot survive. The report names the lock's site and stops the machine; a kernel that never blocks under a spin lock never takes it. |
@@ -1072,9 +1072,9 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `object/port.rs` | 301 | Reached only when something has already failed | A packet taken by a wait whose buffer faulted, put back when the queue is at capacity and cannot grow. Its slot is taken meanwhile only if a user packet was queued between the take and the put-back, and then the reserve must also fail; the object edge check puts packets back into a queue with room (`object/edge_check.rs`). The line after the loss is its return. |
 | `object/port.rs` | 562 | Reached only when something has already failed | A fired registration that did not fit on its object's firing list. `register` reserves room on `firing` for every listed registration as each is listed, so moving one there never allocates and cannot fail; the arm keeps the registration listed rather than lose it if that accounting ever broke. The arm's last rows are its jump back into the loop. |
 | `object/port.rs` | 564-566 | Reached only when something has already failed | A fired registration that did not fit on its object's firing list. `register` reserves room on `firing` for every listed registration as each is listed, so moving one there never allocates and cannot fail; the arm keeps the registration listed rather than lose it if that accounting ever broke. The arm's last rows are its jump back into the loop. |
-| `object/process.rs` | 1112 | Reached only when something has already failed | The failure half of a debug assertion that interrupts are enabled when a process's watchers are reached: their lock is a plain one, which an interrupt handler may not take. Every caller is a system call or a task's exit, with interrupts on; reaching the row is the assertion firing. |
-| `object/process.rs` | 1137 | Reached only when something has already failed | As `Exit::observe`'s: the failure half of the assertion that interrupts are on when a process's watchers are closed. |
-| `object/process.rs` | 1285 | Reached only when something has already failed | The failure half of the assertion that an unstarted process's last handle is dropped with interrupts on, since the kill it causes may block. Handles close from system calls and exits, with interrupts on; the object check closes unstarted children's handles and reaches the kill. |
+| `object/process.rs` | 1113 | Reached only when something has already failed | The failure half of a debug assertion that interrupts are enabled when a process's watchers are reached: their lock is a plain one, which an interrupt handler may not take. Every caller is a system call or a task's exit, with interrupts on; reaching the row is the assertion firing. |
+| `object/process.rs` | 1138 | Reached only when something has already failed | As `Exit::observe`'s: the failure half of the assertion that interrupts are on when a process's watchers are closed. |
+| `object/process.rs` | 1286 | Reached only when something has already failed | The failure half of the assertion that an unstarted process's last handle is dropped with interrupts on, since the kill it causes may block. Handles close from system calls and exits, with interrupts on; the object check closes unstarted children's handles and reaches the kill. |
 | `sched/mod.rs` | 1173 | Reached only when something has already failed | The closing row of new_idle_task is the error path's: no memory for a processor's idle task, made once per processor at bring-up with the heap all but empty. The stack is freed and the bring-up fails. |
 | `sched/mod.rs` | 1627 | Reached only when the kernel is stopping | The debug assertion's own row is its panic call: a prepared task dropped with interrupts masked, which would free its stack waiting on every processor with interrupts off. The condition is evaluated under line 1105's and 1113's rows, which are reached (an unstarted child's drop at stage 9). |
 | `sched/mod.rs` | 1909 | Reached only when something has already failed | After the switch away from a dead task, which never returns to it: a dead task is never picked again (stage 5's a_dead_task_is_not_filed_as_a_sleeper, and check_invariants' DEAD_STILL_QUEUED, hold that). If it ever were picked, halting here is the only answer that corrupts nothing. |

@@ -2273,6 +2273,11 @@
       "before": "pub(crate)"
     },
     {
+      "item": "user/address_wait.rs: Parked (struct)",
+      "born": "K16.9",
+      "ledger": 10576
+    },
+    {
       "item": "user/cache.rs: Totals (struct)",
       "before": "pub(crate)"
     },
