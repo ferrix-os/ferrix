@@ -245,8 +245,15 @@ fn place(process: &Process, addr: u64, len: u64, flags: u32) -> Result<FilePlace
     if flags & MAP_FIXED_NOREPLACE == 0 {
         // Plain MAP_FIXED replaces whatever is there. Unmapping first is what
         // makes that true; an unmap of a range holding nothing is not an
-        // error here, because the program asked for the result, not the steps.
-        let _ = process.space().unmap(addr, len);
+        // error here, because the program asked for the result, not the steps:
+        // it answers `Ok`. A map with no room for the cut is one: the range
+        // is then as it was, the mapping over it would be refused as an
+        // overlap, `EINVAL`, and a program could not tell a full map from a
+        // bad call. Linux answers `ENOMEM` (the unmap's split past
+        // `max_map_count`). A malformed range is left to the mapping itself.
+        if let Err(SpaceError::OutOfMemory) = process.space().unmap(addr, len) {
+            return Err(Errno::ENOMEM);
+        }
     } else if taken(process, addr, len) {
         // MAP_FIXED_NOREPLACE over anything already mapped is `EEXIST`, as
         // on Linux, and not the `EINVAL` the map's own overlap refusal reads

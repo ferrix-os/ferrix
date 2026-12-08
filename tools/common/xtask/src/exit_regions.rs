@@ -16,6 +16,11 @@
 //! maps lines, its figures, its memory line and its `reused ok`, failing on
 //! any missing, and prints its teardown time beside the plain exit's.
 //!
+//! **The fixedfull phase** (`docs/BACKLOG.md`, 2026-11-13): a child lays
+//! `MAP_FIXED` views in a reserve until the region map cannot grow; the row
+//! requires the refusal's line with errno 12, `ENOMEM`, and its
+//! `fixedfull ok`.
+//!
 //! **Teardown times: reporting, not asserted.** Each phase's time from the
 //! end to `waitpid`'s return and its canary's worst lateness are printed
 //! for the record; the teardown in pieces that would bound them is a design
@@ -125,6 +130,7 @@ fn test(args: &Args) -> Result<()> {
                 log.display()
             )));
         }
+        fixed_full(arch, &lines, &log)?;
         if !lines
             .iter()
             .any(|line| sem::says(line, "exitregions: done"))
@@ -137,6 +143,39 @@ fn test(args: &Args) -> Result<()> {
         }
         println!("  {arch}: every child given back, the kernel still up");
     }
+    Ok(())
+}
+
+/// The fixedfull phase's lines: the view the region map could not take,
+/// refused with errno 12, `ENOMEM`, as Linux refuses a mapping past a full
+/// map, and the phase's `ok`. On 2026-11-13 the Arm guests answered 22,
+/// `EINVAL`: the clearing unmap's refusal was dropped and the mapping then
+/// refused as an overlap.
+fn fixed_full(arch: Arch, lines: &[String], log: &Path) -> Result<()> {
+    let want = "exitregions: fixedfull: the child was refused at view ";
+    let Some(line) = lines.iter().find(|line| line.contains(want)) else {
+        return Err(Error::new(format!(
+            "{arch}: the fixedfull phase printed no `{want}` line.\n  Serial output is in {}",
+            log.display()
+        )));
+    };
+    let figures = line
+        .find("exitregions: ")
+        .and_then(|at| line.get(at..))
+        .unwrap_or(line)
+        .trim_end();
+    if !figures.ends_with(" errno 12")
+        || !lines
+            .iter()
+            .any(|line| sem::says(line, "exitregions: fixedfull ok"))
+    {
+        return Err(Error::new(format!(
+            "{arch}: `{figures}`: a MAP_FIXED view a full region map cannot take is ENOMEM, \
+             errno 12.\n  Serial output is in {}",
+            log.display()
+        )));
+    }
+    println!("  {arch}: {figures}: ENOMEM, as Linux answers a full map");
     Ok(())
 }
 
