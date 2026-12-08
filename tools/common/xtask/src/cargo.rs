@@ -367,6 +367,28 @@ pub(crate) fn build_kernel(arch: Arch, release: bool) -> Result<Kernel> {
     Ok(Kernel::plain(made))
 }
 
+/// [`build_kernel`], and beside the kernel the file that holds what cargo said of that
+/// build's units under `--message-format=json`: the same call once more, which finds
+/// every unit fresh and names each one's files. One target directory holds a unit a
+/// configuration (the manifest flags are on rustc's command line, [`MANIFEST_FLAGS`]),
+/// and a fresh build rewrites none of them, so what reads a unit's own files, rustc's
+/// dep-info, is told which unit by this (`check-kernel-shape.py --units`).
+///
+/// # Errors
+///
+/// As [`build_kernel`], and when cargo's second answer cannot be had or written.
+pub(crate) fn build_kernel_named(arch: Arch, release: bool) -> Result<(Kernel, PathBuf)> {
+    let (build, made) = kernel(arch, release)?;
+    build.clone().output(&made).run()?;
+    let said = build.said(&["--message-format=json-render-diagnostics"])?;
+    let made = artifact(made)?;
+    crate::signing::refuse_verifier_in_kernel_file(&made)?;
+    let units = made.with_extension("units.json");
+    std::fs::write(&units, said)
+        .map_err(|error| Error::new(format!("writing {}: {error}", units.display())))?;
+    Ok((Kernel::plain(made), units))
+}
+
 /// Compile, before images for several architectures are made one after
 /// another, what each of them builds: every architecture's kernel in one
 /// cargo call, then the loaders in one, then each native program in one.
