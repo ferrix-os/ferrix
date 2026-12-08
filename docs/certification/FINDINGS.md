@@ -1273,8 +1273,12 @@ e29336d25, agent d08e, ledger 11016).
 
 F-19 rests on [TOOLS.md](TOOLS.md): it "gives every gate and `xtask` a
 T1/T2/T3 class". At
-e29336d25 these files under `tools/common/` are named nowhere in it
-(`grep` for each file's stem): the checks `check-asid-tlbi`,
+e29336d25, 132 of the 186 Python and shell files under `tools/common/` are
+named nowhere in it (`grep` for each file's stem). Most touch no evidence:
+fetchers, game and board measurement, charts. These 27 do, by the auditor's
+reading of each file's name and head, 26 of them under `tools/common/` and
+`item-hits` among the consultant's scripts
+(`.claude/skills/certification-consultant/scripts/`): the checks `check-asid-tlbi`,
 `check-boot-line`, `check-kernel-roots`, `check-level-doors`, `check-lift`,
 `check-line-endings`, `check-linuxd-binary`, `check-load-ring`,
 `check-native-stacks`, `check-no-target-cfg`, `check-removable-symbols`,
@@ -1283,14 +1287,16 @@ e29336d25 these files under `tools/common/` are named nowhere in it
 `compare-kernel-symbols`, `carry-coverage`, `gen-coverage-justification`,
 `cert-verdict`, `item-hits`, `microkernel-surface`; and the generators
 `gen-partitions`, `gen-init-syscall-tables`, `gen-anchors`,
-`gen-cpuinfo-names`, `gen-intel-xelp`, whose output is compiled into an
-image. Among them are the tool that carries the coverage figures from one
+`gen-cpuinfo-names`, `gen-intel-xelp`, whose output is built into an image
+or its programs (`gen-anchors` writes the UEFI loader's trust-policy blocks,
+`gen-partitions` an image's `.ferrix/partitions`). Among them are the tool that carries the coverage figures from one
 commit to the next (`carry-coverage`), the one that answers whether every
 item commit was reviewed (`cert-verdict`), and the one that holds the build
 line this audit's gates compared (`check-boot-line`). Nothing compares the
 document with the directory, so a tool added without a row fails nothing.
 Not checked: whether each of the 27 runs in `cargo xtask check` or only by
-hand, and whether xtask's own subcommands are all named.
+hand, whether xtask's own subcommands are all named, and the other 106
+files under `tools/common/` one by one (the fuzz corpus seeders among them).
 
 DO-178C §12.2 and DO-330 ask that each tool whose output is used without
 being verified be identified and its qualification need judged (table A-1's
