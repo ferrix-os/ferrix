@@ -587,6 +587,10 @@ fn context() -> Step {
     Ok(())
 }
 
+/// A handler that does nothing: its return is what [`special`] wants of it.
+#[cfg(target_arch = "x86_64")]
+extern "C" fn nothing(_signal: c_int) {}
+
 /// **special**.
 fn special() -> Step {
     let page = PAGE.load(Ordering::Acquire);
@@ -611,6 +615,42 @@ fn special() -> Step {
         expect_dispatch(before, NATIVE, after, OWN_ARCH)?;
         if answer != EMULATED {
             return Err(format!("a dispatched native-range call ran: {answer:#x}"));
+        }
+        // Off, a signal's return, and on again, and the first call after is a
+        // native-range number. Under a user kernel `linuxd` asks the kernel for
+        // every call of a dispatching thread at an entry (`docs/microkernel/K1.md`,
+        // `ENTER_ALL_CALLS_EXIT`); the signal's return is an entry made with
+        // dispatch off, so one that learnt of the `prctl` only at some later
+        // entry would let the kernel answer this call.
+        let (off, error) = dispatch(DISPATCH_OFF, 0, 0, 0);
+        if off != 0 {
+            return Err(format!(
+                "turning dispatch off answered {off}, errno {error}"
+            ));
+        }
+        // SAFETY: a handler that does nothing, raised in this thread and taken
+        // down again.
+        unsafe {
+            let _ = libc::signal(libc::SIGUSR1, nothing as *const () as usize);
+            let _ = libc::raise(libc::SIGUSR1);
+            let _ = libc::signal(libc::SIGUSR1, libc::SIG_DFL);
+        }
+        dispatch_on()?;
+        select(BLOCK);
+        let before = TAKEN.load(Ordering::Acquire);
+        let (answer, _) = from_page(NATIVE);
+        select(ALLOW);
+        if TAKEN.load(Ordering::Acquire) != before + 1 {
+            return Err(
+                "the first native-range call after dispatch was turned on was not dispatched"
+                    .into(),
+            );
+        }
+        expect_dispatch(before, NATIVE, after, OWN_ARCH)?;
+        if answer != EMULATED {
+            return Err(format!(
+                "the first native-range call after dispatch was turned on ran: {answer:#x}"
+            ));
         }
     }
     Ok(())
