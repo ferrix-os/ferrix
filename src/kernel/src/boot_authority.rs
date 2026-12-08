@@ -140,6 +140,26 @@ pub fn set_promise_check(check: PromiseCheck) {
     crate::linuxd_start::set_promise_check(check);
 }
 
+/// `devmgr`'s tables' capacities at the seal, held at each report (K16.9, ledger 10655 B1).
+#[cfg(ferrix_kernel_memory = "retyped")]
+static TABLES_AT_SEAL: ferrix_sync::Once<[usize; 4]> = ferrix_sync::Once::new();
+
+/// Stop the boot by name if a table sized at boot has grown since the seal (K16.9,
+/// ledger 10655 B1, FX-0984).
+#[cfg(ferrix_kernel_memory = "retyped")]
+fn hold_the_tables() {
+    let now = devmgr::capacities();
+    if let Some(&sealed) = TABLES_AT_SEAL.get()
+        && now != sealed
+    {
+        fatal!(
+            catalog::BOOT_TABLE_GREW,
+            "a boot-sized table grew: devmgr's names, drivers, bindings and endings held \
+             {sealed:?} at the seal and {now:?} now"
+        );
+    }
+}
+
 /// K16: from here on the shared heap refuses, after the first processes are made and
 /// before they run, and the seal holds itself to its rule (`docs/microkernel/K16.md`).
 #[cfg(ferrix_kernel_memory = "retyped")]
@@ -161,6 +181,14 @@ pub(crate) fn seal() {
     }
     crate::mm::seal::seal_after_boot(pool.draws_from());
     crate::mm::seal::count_at_the_seal();
+    let _ = TABLES_AT_SEAL.call_once(devmgr::capacities);
+    #[cfg(ferrix_checks = "on")]
+    if crate::checks::run()
+        && let Err(why) = devmgr::tables_refuse_past_their_room()
+            .and_then(|()| crate::linuxd_start::watch_refuses_after_the_seal())
+    {
+        fatal!(catalog::BOOT_TABLE_GREW, "the seal's tables: {why}");
+    }
     if let Some(check) = SEAL_CHECK.get()
         && let Err(why) = check(&promised, &bare)
     {
@@ -176,6 +204,7 @@ pub(crate) fn seal() {
         loop {
             crate::sched::sleep_for(crate::mm::seal::report_period());
             crate::mm::seal::report();
+            hold_the_tables();
         }
     }
     if crate::sched::spawn("seal report", report, 0, ferrix_sched::NICE_0_WEIGHT).is_err() {

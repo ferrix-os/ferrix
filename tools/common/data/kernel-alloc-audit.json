@@ -103,8 +103,8 @@
     },
     "discovery/devmgr.rs": {
       "bucket": "boot",
-      "what": "devmgr's image VMOs and DEVICES; request, record, note_driver and published are the hybrid's, cut under M6",
-      "sites": 36
+      "what": "devmgr's image VMOs and DEVICES; request, record, note_driver and published are the hybrid's, cut under M6; take_room's three reservations before the seal (K16.9, ledger 10655 B2), after which record's and note_driver's pushes are push_within, refused when full",
+      "sites": 39
     },
     "discovery/first_image.rs": {
       "bucket": "boot",

@@ -384,10 +384,10 @@ fn record(message: Message) -> bool {
             };
             let mut bindings = BINDINGS.lock();
             if !bindings.drivers.iter().any(|(at, _)| *at == driver)
-                && fallible::try_push(&mut bindings.drivers, (driver, bus)).is_err()
+                && fallible::push_within(&mut bindings.drivers, (driver, bus)).is_err()
             {
-                // sysfs will not list the driver: what memory running out
-                // costs here, rather than the listener stopping.
+                // sysfs will not list the driver: the table is full at the room
+                // taken before the seal, and refuses rather than grows (K16.9).
                 let _ = UNRECORDED.fetch_add(1, Ordering::Relaxed);
             }
         }
@@ -397,7 +397,7 @@ fn record(message: Message) -> bool {
             };
             let mut bindings = BINDINGS.lock();
             bindings.bound.retain(|(at, _)| *at != device);
-            if fallible::try_push(&mut bindings.bound, (device, driver)).is_err() {
+            if fallible::push_within(&mut bindings.bound, (device, driver)).is_err() {
                 let _ = UNRECORDED.fetch_add(1, Ordering::Relaxed);
             }
         }
@@ -674,9 +674,127 @@ fn read_files() -> Result<Option<Files>, &'static str> {
     };
     let mut bindings = BINDINGS.lock();
     bindings.names.clear();
+    if set.names.len() > bindings.names.capacity() && sealed() {
+        return Err("the drivers' names past their table's room after the seal");
+    }
     fallible::try_extend_from_slice(&mut bindings.names, &set.names)
         .map_err(|_| "no memory for the drivers' names")?;
+    take_room(&mut bindings, set.names.len())?;
     Ok(Some(Files { set, kept }))
+}
+
+/// The room of the tables `devmgr`'s messages and its drivers fill, taken at its first
+/// read, before the seal (K16.9, ledger 10655 B2): a driver each of the manifest's,
+/// and a binding and an ending each of the devices, whose slice is fixed once
+/// enumerated (`device::devices` answers a `'static` slice set once). A later read
+/// takes nothing: the room is there. From here on a full table refuses at the push,
+/// by [`fallible::push_within`], and never grows.
+fn take_room(bindings: &mut Bindings, drivers: usize) -> Result<(), &'static str> {
+    let devices = device::devices().len();
+    let short = |vec_len: usize, want: usize| want.saturating_sub(vec_len);
+    let drivers_short = short(bindings.drivers.len(), drivers);
+    let bound_short = short(bindings.bound.len(), devices);
+    fallible::try_reserve(&mut bindings.drivers, drivers_short)
+        .and_then(|()| fallible::try_reserve(&mut bindings.bound, bound_short))
+        .map_err(|_| "no memory for the drivers' tables")?;
+    let mut endings = DRIVER_ENDINGS.lock();
+    let endings_short = short(endings.len(), devices);
+    fallible::try_reserve(&mut endings, endings_short)
+        .map_err(|_| "no memory for the drivers' endings")
+}
+
+/// The capacities of `devmgr`'s tables, names, drivers, bindings and endings: held
+/// equal from the seal on (K16.9, ledger 10655 B1).
+#[cfg(ferrix_kernel_memory = "retyped")]
+pub(crate) fn capacities() -> [usize; 4] {
+    let bindings = BINDINGS.lock();
+    [
+        bindings.names.capacity(),
+        bindings.drivers.capacity(),
+        bindings.bound.capacity(),
+        DRIVER_ENDINGS.lock().capacity(),
+    ]
+}
+
+/// CHECKS-ONLY (K16.9, ledger 10655 B4): through `record`, the path `devmgr`'s
+/// messages take, the drivers' table and the bindings' are filled to their room
+/// and asked for one more each: each refused and counted unrecorded, the room
+/// unmoved; then the entries put in are taken out. Asked at the seal on a checked
+/// `retyped` boot, where the kernel hears no `devmgr` (`start_detached`) and both
+/// tables are empty. Answers what failed.
+#[cfg(all(ferrix_kernel_memory = "retyped", ferrix_checks = "on"))]
+pub(crate) fn tables_refuse_past_their_room() -> Result<(), &'static str> {
+    const PLANTED: u32 = 0x8000;
+    let before = capacities();
+    let refused = UNRECORDED.load(Ordering::Relaxed);
+    let (drivers, bound) = {
+        let bindings = BINDINGS.lock();
+        (
+            bindings.drivers.capacity() - bindings.drivers.len(),
+            bindings.bound.capacity() - bindings.bound.len(),
+        )
+    };
+    for planted in (0_u32..).take(drivers + 1) {
+        let _ = record(Message::Driver {
+            driver: PLANTED + planted,
+            bus: BUS_PCI,
+        });
+    }
+    for placed in (0_u32..).take(bound + 1) {
+        let _ = record(Message::Bound {
+            device: PLANTED + placed,
+            driver: PLANTED,
+        });
+    }
+    let counted = UNRECORDED.load(Ordering::Relaxed) - refused;
+    let endings_refused = endings_past_their_room()?;
+    {
+        let mut bindings = BINDINGS.lock();
+        bindings
+            .drivers
+            .retain(|&(driver, _)| u32::from(driver) < PLANTED);
+        bindings
+            .bound
+            .retain(|&(device, _)| device < PLANTED as usize);
+    }
+    if counted != 2 || !endings_refused {
+        return Err("a push past a boot-sized table's room was not refused");
+    }
+    if capacities() != before {
+        return Err("a boot-sized table's room moved");
+    }
+    Ok(())
+}
+
+/// CHECKS-ONLY: the drivers' endings filled to their room through [`note_ending`] and
+/// asked for one more; whether that one was refused. The entries put in are taken out.
+#[cfg(all(ferrix_kernel_memory = "retyped", ferrix_checks = "on"))]
+fn endings_past_their_room() -> Result<bool, &'static str> {
+    const PLANTED: u32 = 0xFFFF_0000;
+    let exit = Exit::for_check(false).map_err(|_| "no memory for the check's exit record")?;
+    let (room, before) = {
+        let endings = DRIVER_ENDINGS.lock();
+        (endings.capacity() - endings.len(), endings.len())
+    };
+    for at in 0..=room {
+        note_ending(Location(PLANTED | at as u32), Arc::clone(&exit));
+    }
+    let mut endings = DRIVER_ENDINGS.lock();
+    let noted = endings.len() - before;
+    endings.retain(|(location, _)| location.raw() & PLANTED != PLANTED);
+    Ok(noted == room)
+}
+
+/// Whether the seal has been made: never in a build without it.
+fn sealed() -> bool {
+    #[cfg(ferrix_kernel_memory = "retyped")]
+    {
+        crate::mm::seal::sealed()
+    }
+    #[cfg(not(ferrix_kernel_memory = "retyped"))]
+    {
+        false
+    }
 }
 
 /// [`read_files`]' first read, through the registered reader: the whole
@@ -1334,16 +1452,22 @@ pub(crate) fn note_driver(node: &device::DeviceNode, driver: &Process) {
     let Some(location) = location_of(node) else {
         return;
     };
-    let exit = driver.exit_record();
+    note_ending(location, driver.exit_record());
+}
+
+/// Note `exit` as how the driver of the device at `location` ends: [`note_driver`]'s
+/// table, refused when full at the room taken before the seal.
+fn note_ending(location: Location, exit: Arc<Exit>) {
     let replaced = {
         let mut drivers = DRIVER_ENDINGS.lock();
         match drivers.iter_mut().find(|(at, _)| *at == location) {
             Some((_, noted)) if Arc::ptr_eq(noted, &exit) => None,
             Some((_, noted)) => Some(core::mem::replace(noted, exit)),
-            // Not noted when there is no memory to: a check that asks how
-            // the driver ended hears nothing, and nothing else depends on it.
+            // Not noted when the table is full at the room taken before the
+            // seal (K16.9): a check that asks how the driver ended hears
+            // nothing, and nothing else depends on it.
             None => {
-                let _ = fallible::try_push(&mut drivers, (location, exit));
+                let _ = fallible::push_within(&mut drivers, (location, exit));
                 None
             }
         }
