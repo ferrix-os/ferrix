@@ -19,7 +19,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`iommu`](#iommu) | 99 | - | 1 | 2 |
 | [`user`](#user) | 70 | - | 1 | 3 |
 | [`main`](#main) | 64 | 6 | 4 | 1 |
-| [`object`](#object) | 51 | 12 | 33 | 8 |
+| [`object`](#object) | 50 | 12 | 33 | 8 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
 | [`init`](#init) | 24 | 12 | 12 | 1 |
 | [`trap`](#trap) | 11 | - | - | 1 |
@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
 | [`timer`](#timer) | - | - | 1 | 1 |
-| **Total** | **1240** | **162** | **215** | 76 |
+| **Total** | **1239** | **162** | **215** | 76 |
 
 ---
 
@@ -218,7 +218,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 |---|---|---:|---:|---:|---:|---|
 | `object/channel.rs` | `core` | 32 | 4 | 4 | 4 | 691-693, 698 |
 | `object/pin.rs` | `core` | 3 | 1 | 21 | 0 | - |
-| `object/process.rs` | `core` | 8 | 3 | 3 | 2 | 206, 241 |
+| `object/process.rs` | `core` | 7 | 3 | 3 | 2 | 207, 242 |
 | `object/quota.rs` | `core` | 4 | 0 | 0 | 0 | - |
 | `object/interrupt.rs` | `core` | 3 | 0 | 0 | 0 | - |
 | `object/mod.rs` | `core` | 0 | 2 | 2 | 0 | - |

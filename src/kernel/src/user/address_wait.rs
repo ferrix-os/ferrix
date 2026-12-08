@@ -235,7 +235,8 @@ impl Key {
         ];
         let mixed = fold(base ^ first, at ^ second ^ 0x9E37_79B9_7F4A_7C15)
             .wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        (mixed >> (u64::BITS - BUCKET_BITS)) as usize
+        // `checked_shr`: with no bits (ring 0 under `retyped`) every key is bucket 0.
+        mixed.checked_shr(u64::BITS - BUCKET_BITS).unwrap_or(0) as usize
     }
 }
 
@@ -362,10 +363,36 @@ fn rouse_entry(entry: &Entry) -> bool {
 const TRUSTED_RECHECK_NANOS: u64 = 1_000_000_000;
 
 /// Bits of a key's hash that pick its bucket.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
 const BUCKET_BITS: u32 = 8;
+
+/// Ring 0's table under `kernel_memory=retyped` is one bucket over a fixed list (K16.9, ledger
+/// 10576 Q): no bits pick a bucket. Ring 0 under `retyped` is always `ferrix_load_built = "none"`
+/// (`retyped` requires `personality=user`, whose kernel holds no load); linuxd's copy of this
+/// table, `"lift"`, keeps its 256 buckets in its own arena.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+const BUCKET_BITS: u32 = 0;
 
 /// Buckets in [`TABLE`].
 pub(crate) const BUCKETS: usize = 1 << BUCKET_BITS;
+
+// CHECKS-ONLY: user/address_wait_check.rs, object/rehome_check.rs
+/// What a program sees of the self-checks' compared sequence, in order: each call's count, then
+/// the waiters left on the first word and on the second. One table for both memory models
+/// (K16.9, ledger 10576 Q2): stage 9's program-driven case and stage 6's taskless one hold it.
+#[doc(hidden)]
+pub const SEQUENCE: [u8; 15] = [
+    1, 2, 0, // a wake of one under bitset 0b10: the oldest, whose bitset is all
+    1, 1, 1, // a compared requeue of one: the next oldest moves
+    0, 1, 1, // a wake under 0b01 on the second word: its one waiter's bitset is 0b10
+    1, 0, 1, // a wake of one on the first word: the last there
+    1, 0, 0, // a wake of one on the second word: the moved waiter
+];
+
+// CHECKS-ONLY: user/address_wait_check.rs
+/// [`BUCKETS`], for the self-check: one in ring 0 under `retyped` (K16.9).
+#[doc(hidden)]
+pub const BUCKET_COUNT: usize = BUCKETS;
 
 // CHECKS-ONLY: user/address_wait_check.rs
 /// The least room a bucket keeps once it has had any: [`shrink`] goes no
@@ -378,13 +405,243 @@ pub(crate) const ROUND: usize = 32;
 
 /// Every waiter, by its key's bucket ([`Key::bucket`]), each bucket oldest
 /// first, so that a wake rouses in arrival order.
-static TABLE: [SpinLock<Vec<Entry>>; BUCKETS] = [const { SpinLock::new(Vec::new()) }; BUCKETS];
+static TABLE: [SpinLock<Bucket>; BUCKETS] = [const { SpinLock::new(Bucket::new()) }; BUCKETS];
+
+/// A bucket: a vector that grows and shrinks, outside ring 0 under `retyped`.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
+type Bucket = Vec<Entry>;
+
+/// Add `entry` at the end of `table`, in its room: answered back if there is none.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
+fn push_within(table: &mut Bucket, entry: Entry) -> Result<(), Entry> {
+    fallible::push_within(table, entry)
+}
+
+/// Where an entry is in a bucket: its index under heap.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
+type Cursor = usize;
+
+/// The oldest entry's place in `table`.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
+fn first(table: &Bucket) -> Option<Cursor> {
+    (!table.is_empty()).then_some(0)
+}
+
+/// The entry at `at`.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
+fn entry_at(table: &Bucket, at: Cursor) -> Option<&Entry> {
+    table.get(at)
+}
+
+/// The place after `at`, in arrival order.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
+fn after(table: &Bucket, at: Cursor) -> Option<Cursor> {
+    let next = at.checked_add(1)?;
+    (next < table.len()).then_some(next)
+}
+
+/// Take the entry at `at` off `table`, the ones after it moving up one, and answer it with
+/// the place of the one that followed it.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
+fn take_at(table: &mut Bucket, at: Cursor) -> (Option<Entry>, Option<Cursor>) {
+    if at >= table.len() {
+        return (None, None);
+    }
+    let taken = table.remove(at);
+    (Some(taken), (at < table.len()).then_some(at))
+}
+
+/// Waiters ring 0's one bucket holds under `retyped`: `N_waiters`, as many as the tasks its pid
+/// table holds, so the list cannot fill while waiters are tasks (ledger 10505 C4).
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+pub(crate) const FIXED_WAITERS: usize = crate::object::process::FIXED_TASKS;
+
+/// No slot: the end of a list.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+const NIL: u16 = u16::MAX;
+
+/// Ring 0's one bucket under `retyped`: a static of [`FIXED_WAITERS`] slots, the waiters in
+/// arrival order by index links inside the one locked value, and the free slots on a list of
+/// their own, so that nothing is made after boot, or at all (K16.9, L.object.339, H.MEM.33).
+/// A removal relinks two neighbours and moves no entry; a walk follows the waiters present
+/// (ledger 10576 Q1, 10693 S2).
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+#[derive(Debug)]
+struct Bucket {
+    /// The entries, each slot in use on the waiters' list, the rest on the free list.
+    slots: [Option<Entry>; FIXED_WAITERS],
+    /// A slot's next: the next younger waiter, or the next free slot.
+    next: [u16; FIXED_WAITERS],
+    /// A waiter's previous: the next older waiter.
+    prev: [u16; FIXED_WAITERS],
+    /// The oldest waiter, the youngest, the first slot given back, and the first never used.
+    head: u16,
+    tail: u16,
+    free: u16,
+    fresh: u16,
+    /// How many are in use.
+    len: usize,
+}
+
+/// Where an entry is in a bucket: its slot under `retyped`.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+type Cursor = u16;
+
+/// A link to `slot`, or [`NIL`] for none.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+const fn link(slot: Option<u16>) -> u16 {
+    match slot {
+        Some(slot) => slot,
+        None => NIL,
+    }
+}
+
+/// The slot a link names, if any.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn slot_of(link: u16) -> Option<u16> {
+    (link != NIL).then_some(link)
+}
+
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+impl Bucket {
+    /// An empty bucket, every slot never used, made by the compiler.
+    const fn new() -> Bucket {
+        const _: () = assert!(FIXED_WAITERS < NIL as usize, "a slot's number fits a link");
+        Bucket {
+            slots: [const { None }; FIXED_WAITERS],
+            next: [NIL; FIXED_WAITERS],
+            prev: [NIL; FIXED_WAITERS],
+            head: NIL,
+            tail: NIL,
+            free: NIL,
+            fresh: 0,
+            len: 0,
+        }
+    }
+
+    /// A slot to fill: one given back, else the next never used; none when all are in use.
+    fn take_free(&mut self) -> Option<u16> {
+        if let Some(slot) = slot_of(self.free) {
+            self.free = link(self.next_of(slot));
+            return Some(slot);
+        }
+        let slot = self.fresh;
+        (usize::from(slot) < FIXED_WAITERS).then(|| {
+            self.fresh = slot + 1;
+            slot
+        })
+    }
+
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn capacity(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// The link after `slot`.
+    fn next_of(&self, slot: u16) -> Option<u16> {
+        slot_of(*self.next.get(usize::from(slot))?)
+    }
+
+    /// The waiters, oldest first.
+    fn iter(&self) -> impl Iterator<Item = &Entry> {
+        core::iter::successors(slot_of(self.head), |&slot| self.next_of(slot))
+            .take(self.len)
+            .filter_map(|slot| self.slots.get(usize::from(slot))?.as_ref())
+    }
+
+    /// The waiters, in no order.
+    fn iter_mut(&mut self) -> impl Iterator<Item = &mut Entry> {
+        self.slots.iter_mut().filter_map(Option::as_mut)
+    }
+
+    /// Set `slot`'s next, or the head when `slot` is none.
+    fn set_next(&mut self, slot: Option<u16>, to: u16) {
+        match slot {
+            Some(slot) => {
+                if let Some(cell) = self.next.get_mut(usize::from(slot)) {
+                    *cell = to;
+                }
+            }
+            None => self.head = to,
+        }
+    }
+
+    /// Set `slot`'s previous, or the tail when `slot` is none.
+    fn set_prev(&mut self, slot: Option<u16>, to: u16) {
+        match slot {
+            Some(slot) => {
+                if let Some(cell) = self.prev.get_mut(usize::from(slot)) {
+                    *cell = to;
+                }
+            }
+            None => self.tail = to,
+        }
+    }
+}
+
+/// The oldest entry's place in `table`.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn first(table: &Bucket) -> Option<Cursor> {
+    slot_of(table.head)
+}
+
+/// The entry at `at`.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn entry_at(table: &Bucket, at: Cursor) -> Option<&Entry> {
+    table.slots.get(usize::from(at))?.as_ref()
+}
+
+/// The place after `at`, in arrival order.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn after(table: &Bucket, at: Cursor) -> Option<Cursor> {
+    table.next_of(at)
+}
+
+/// Add `entry` at the end of `table`, in a free slot: answered back when none is free.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn push_within(table: &mut Bucket, entry: Entry) -> Result<(), Entry> {
+    let Some(slot) = table.take_free() else {
+        return Err(entry);
+    };
+    let Some(cell) = table.slots.get_mut(usize::from(slot)) else {
+        return Err(entry);
+    };
+    *cell = Some(entry);
+    let tail = slot_of(table.tail);
+    table.set_next(Some(slot), NIL);
+    table.set_prev(Some(slot), link(tail));
+    table.set_next(tail, slot);
+    table.tail = slot;
+    table.len += 1;
+    Ok(())
+}
+
+/// Take the entry at `at` off `table`, relinking its neighbours and freeing its slot, and
+/// answer it with the place of the one that followed it. Moves no other entry.
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn take_at(table: &mut Bucket, at: Cursor) -> (Option<Entry>, Option<Cursor>) {
+    let Some(taken) = table.slots.get_mut(usize::from(at)).and_then(Option::take) else {
+        return (None, None);
+    };
+    let next = table.next_of(at);
+    let prev = table.prev.get(usize::from(at)).copied().and_then(slot_of);
+    table.set_next(prev, link(next));
+    table.set_prev(next, link(prev));
+    table.set_prev(Some(at), NIL);
+    table.set_next(Some(at), table.free);
+    table.free = at;
+    table.len -= 1;
+    (Some(taken), next)
+}
 
 /// Bucket `index` of [`TABLE`]. [`Key::bucket`] is the top [`BUCKET_BITS`]
 /// of a hash, so every index is in range and the first bucket is never
 /// answered in another's place; it is there because a lookup has to answer
 /// something.
-fn bucket_lock(index: usize) -> &'static SpinLock<Vec<Entry>> {
+fn bucket_lock(index: usize) -> &'static SpinLock<Bucket> {
     TABLE.get(index).unwrap_or(&TABLE[0])
 }
 
@@ -453,6 +710,7 @@ fn read_present_word(space: &AddressSpace, word: &Word) -> Result<Option<u32>, W
 /// # Errors
 ///
 /// [`WaitError::NoMemory`] when the vector cannot be had.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
 fn grow(index: usize, room: usize) -> Result<(), WaitError> {
     let mut fresh: Vec<Entry> =
         fallible::try_with_capacity(room).map_err(|_| WaitError::NoMemory)?;
@@ -472,6 +730,7 @@ fn grow(index: usize, room: usize) -> Result<(), WaitError> {
 
 /// Move every entry of `table` into `fresh`, in order, without allocating:
 /// the caller made sure `fresh` has the room.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
 fn move_into(table: &mut Vec<Entry>, fresh: &mut Vec<Entry>) {
     for entry in table.drain(..) {
         // Never refused: the caller checked the room. Were it, the entry
@@ -485,11 +744,13 @@ fn move_into(table: &mut Vec<Entry>, fresh: &mut Vec<Entry>) {
 /// Made under the hold that took entries out, so that a wake, a leave or a
 /// requeue that leaves the bucket within that bound takes its lock no second
 /// time; [`shrink`] makes the test again under its own.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
 fn shrink_due(table: &Vec<Entry>) -> bool {
     table.capacity() > MIN_ROOM && table.len().saturating_mul(4) < table.capacity()
 }
 
 /// [`shrink`] bucket `index` if a held lock found it [`shrink_due`].
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
 fn shrink_if(due: bool, index: usize) {
     if due {
         shrink(index);
@@ -498,6 +759,7 @@ fn shrink_if(due: bool, index: usize) {
 
 /// [`shrink_due`] for a requeue's source bucket, under its two locks: the
 /// first, the lower bucket's, unless `source_higher` and there is a second.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
 fn source_shrink_due(first: &Vec<Entry>, second: Option<&Vec<Entry>>, source_higher: bool) -> bool {
     match second {
         Some(higher) if source_higher => shrink_due(higher),
@@ -509,6 +771,7 @@ fn source_shrink_due(first: &Vec<Entry>, second: Option<&Vec<Entry>>, source_hig
 /// [`MIN_ROOM`]: a smaller vector is allocated with nothing held and swapped
 /// in under the lock if the bucket is still that empty; the larger is freed
 /// after it. Memory refused leaves the bucket as it was.
+#[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
 fn shrink(index: usize) {
     let (len, room) = {
         let table = bucket_lock(index).lock();
@@ -532,6 +795,26 @@ fn shrink(index: usize) {
     };
     drop(table);
     drop(unused);
+}
+
+/// Ring 0's list under `retyped` neither grows nor shrinks: a full one refuses, fail closed,
+/// which waiters at or under tasks never reach (ledger 10576 Q2).
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn grow(_index: usize, _room: usize) -> Result<(), WaitError> {
+    Err(WaitError::NoMemory)
+}
+
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn shrink_due(_table: &Bucket) -> bool {
+    false
+}
+
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn shrink_if(_due: bool, _index: usize) {}
+
+#[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+fn source_shrink_due(_first: &Bucket, _second: Option<&Bucket>, _source_higher: bool) -> bool {
+    false
 }
 
 /// Block until `sleeper` is woken, `interrupted` says the caller must leave,
@@ -714,7 +997,7 @@ fn list(
             slot,
         };
         // NOALLOC: the room was checked under this same hold of the lock.
-        let refused = fallible::push_within(&mut table, entry).err();
+        let refused = push_within(&mut table, entry).err();
         drop(table);
         drop(refused);
         return Ok(());
@@ -737,10 +1020,14 @@ fn leave(sleeper: &Arc<Sleeper>, slot: usize) {
         if recorded.load(Ordering::Acquire) != bucket {
             continue;
         }
-        let mine = table
-            .iter()
-            .position(|entry| Arc::ptr_eq(&entry.sleeper, sleeper) && entry.slot == slot)
-            .map(|index| table.remove(index));
+        let mut at = first(&table);
+        while let Some(here) = at
+            && entry_at(&table, here)
+                .is_some_and(|entry| !(Arc::ptr_eq(&entry.sleeper, sleeper) && entry.slot == slot))
+        {
+            at = after(&table, here);
+        }
+        let mine = at.and_then(|here| take_at(&mut table, here).0);
         let due = shrink_due(&table);
         drop(table);
         drop(mine);
@@ -783,20 +1070,25 @@ fn rouse(keys: &[Key], limit: usize, bitset: u32, with: With) -> usize {
             let mut taken: [Option<Entry>; ROUND] = core::array::from_fn(|_| None);
             let mut full = false;
             let mut table = bucket_lock(bucket).lock();
-            let mut index = 0;
+            let mut at = first(&table);
             let mut held = 0;
             while counted < limit
-                && let Some(entry) = table.get(index)
+                && let Some(here) = at
+                && let Some(entry) = entry_at(&table, here)
             {
                 if !keys.contains(&entry.key) || entry.bitset & bitset == 0 {
-                    index += 1;
+                    at = after(&table, here);
                     continue;
                 }
                 let Some(place) = taken.get_mut(held) else {
                     full = true;
                     break;
                 };
-                let entry = table.remove(index);
+                let (entry, next) = take_at(&mut table, here);
+                at = next;
+                let Some(entry) = entry else {
+                    break;
+                };
                 if with(&entry) {
                     counted += 1;
                 }
@@ -910,8 +1202,8 @@ fn still_holds(space: &AddressSpace, compare: Option<&Word>) -> Result<bool, Wai
 /// take, at most `most`, and the room the target's bucket must have if it
 /// has less (`None` when it has enough, or is the same bucket).
 fn room_needed(
-    source_table: &[Entry],
-    target_table: Option<&Vec<Entry>>,
+    source_table: &Bucket,
+    target_table: Option<&Bucket>,
     source: &Key,
     most: usize,
 ) -> (usize, Option<usize>) {
@@ -956,8 +1248,8 @@ fn make_room(
     reason = "the locked tables of one requeue"
 )]
 fn take_and_move(
-    source_table: &mut Vec<Entry>,
-    mut target_table: Option<&mut Vec<Entry>>,
+    source_table: &mut Bucket,
+    mut target_table: Option<&mut Bucket>,
     source: &Key,
     target: &Key,
     wake_count: usize,
@@ -966,18 +1258,23 @@ fn take_and_move(
     (replaced, gone): (&mut Vec<Key>, &mut Vec<Entry>),
 ) -> usize {
     let mut taken = 0_usize;
-    let mut index = 0;
-    let mut end = source_table.len();
-    while index < end {
-        let Some(entry) = source_table.get(index) else {
-            break;
-        };
+    let mut at = first(source_table);
+    // Only the entries there when it began: a move within one bucket goes to its end.
+    let mut left = source_table.len();
+    while left > 0
+        && let Some(here) = at
+        && let Some(entry) = entry_at(source_table, here)
+    {
+        left -= 1;
         if entry.key != *source || taken >= most {
-            index += 1;
+            at = after(source_table, here);
             continue;
         }
-        let mut entry = source_table.remove(index);
-        end -= 1;
+        let (entry, next) = take_at(source_table, here);
+        at = next;
+        let Some(mut entry) = entry else {
+            break;
+        };
         // A stale entry of a vector waiter already woken through another
         // word is taken off and counted neither as roused nor as moved.
         if entry.sleeper.is_woken() {
@@ -1010,7 +1307,7 @@ fn take_and_move(
             Some(table) => table,
             None => &mut *source_table,
         };
-        drop(fallible::push_within(table, entry).err());
+        drop(push_within(table, entry).err());
     }
     taken
 }
@@ -1061,8 +1358,8 @@ pub fn bucket_room(index: usize) -> (usize, usize) {
 /// (K5's review, condition 4).
 #[cfg(ferrix_checks = "on")]
 pub mod sabotage {
-    use super::{Arc, AtomicUsize, Charge, Entry, Key, MATCH_ANY, Sleeper};
-    use super::{bucket_lock, fallible, leave, rouse};
+    use super::{Arc, AtomicUsize, Charge, Entry, Key, MATCH_ANY, NOT_WOKEN, Sleeper};
+    use super::{bucket_lock, fallible, leave, push_within, rouse};
 
     /// Take up to `limit` waiters off `keys` and report them woken without
     /// rousing them: a wake with the one bug a count cannot see.
@@ -1119,23 +1416,57 @@ pub mod sabotage {
     /// `Err(())` when memory is refused.
     #[expect(clippy::result_unit_err, reason = "a check's hook: no error to name")]
     pub fn list_stale_entry(key: Key) -> Result<StaleEntry, ()> {
+        list_taskless(key, MATCH_ANY, 0, 1).map(StaleEntry)
+    }
+
+    /// A waiter with no task, listed on one word: what a wake and a requeue find
+    /// of a real one, without a program (K16.9, ledger 10576 Q2).
+    #[derive(Debug)]
+    pub struct Parked(Arc<Sleeper>);
+
+    impl Parked {
+        /// Whether a wake took it.
+        pub fn woken(&self) -> bool {
+            self.0.woken.load(core::sync::atomic::Ordering::Acquire) != NOT_WOKEN
+        }
+
+        /// Off the table, as its waiter's own leaving would take it.
+        pub fn unlist(self) {
+            leave(&self.0, 0);
+        }
+    }
+
+    /// List a [`Parked`] waiter on `key` under `bitset`. Uncharged: only a
+    /// self-check makes one.
+    ///
+    /// # Errors
+    ///
+    /// `Err(())` when memory is refused.
+    #[expect(clippy::result_unit_err, reason = "a check's hook: no error to name")]
+    pub fn park(key: Key, bitset: u32) -> Result<Parked, ()> {
+        list_taskless(key, bitset, NOT_WOKEN, 0).map(Parked)
+    }
+
+    /// A taskless sleeper whose entry for `slot` is listed on `key`.
+    fn list_taskless(key: Key, bitset: u32, woken: usize, slot: usize) -> Result<Arc<Sleeper>, ()> {
         let bucket = key.bucket();
-        let mut buckets = fallible::try_with_capacity(2).map_err(|_| ())?;
-        // NOALLOC: reserved just above.
-        let _ = fallible::push_within(&mut buckets, AtomicUsize::new(bucket));
-        let _ = fallible::push_within(&mut buckets, AtomicUsize::new(bucket));
+        let mut buckets = fallible::try_with_capacity(slot + 1).map_err(|_| ())?;
+        for _ in 0..=slot {
+            // NOALLOC: reserved just above.
+            let _ = fallible::push_within(&mut buckets, AtomicUsize::new(bucket));
+        }
         let sleeper = fallible::try_arc(Sleeper {
             task: None,
-            woken: AtomicUsize::new(0),
+            woken: AtomicUsize::new(woken),
             buckets,
             charge: Charge::none(),
         })
         .map_err(|_| ())?;
         let entry = Entry {
             key,
-            bitset: MATCH_ANY,
+            bitset,
             sleeper: Arc::clone(&sleeper),
-            slot: 1,
+            slot,
         };
         loop {
             let mut table = bucket_lock(bucket).lock();
@@ -1146,10 +1477,10 @@ pub mod sabotage {
                 continue;
             }
             // NOALLOC: the room was checked under this hold of the lock.
-            let refused = fallible::push_within(&mut table, entry).err();
+            let refused = push_within(&mut table, entry).err();
             drop(table);
             drop(refused);
-            return Ok(StaleEntry(sleeper));
+            return Ok(sleeper);
         }
     }
 }
