@@ -477,7 +477,7 @@ pub(crate) fn quiet_here() -> bool {
 /// load of the thread's watch bit.
 #[cfg(ferrix_personality = "user")]
 pub fn dispatching() -> bool {
-    sched::with_current(|task| thread::of_task(task).is_some_and(|thread| thread.is_dispatching()))
+    sched::with_current(|task| thread::of_task(task).is_some_and(Thread::is_dispatching))
         .unwrap_or(false)
 }
 
