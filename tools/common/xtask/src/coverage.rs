@@ -43,6 +43,23 @@ pub(crate) const TASKS: &[Task] = &[Task {
     run: |_, args| run(args),
 }];
 
+/// The seconds a traced gate's boot is given where `--timeout` does not say:
+/// five times a boot's default of 120. Every gate of [`SUITE`] runs under TCG
+/// with the plugin called at each block executed, and on a loaded host its
+/// boots did not reach `FERRIX-BOOT-OK` in 120 s (2026-10-15, load 30 to 60:
+/// the five `test-boot` gates, `test-net`, `test-threads` and most others, so
+/// the evidence could not be made again; ledger 1517 (3)(ii)). A traced boot
+/// is judged by what it reaches, never by how fast: no time ratchet reads it.
+const TRACED_TIMEOUT: u64 = 600;
+
+/// The `--timeout` a gate of the suite is run with: the one `coverage` was
+/// given, or [`TRACED_TIMEOUT`]. Always passed, so that the gate's own
+/// default, a boot's without the plugin, never judges a traced boot; a gate
+/// added to [`SUITE`] whose own default is longer needs this raised first.
+fn gate_timeout(given: Option<u64>) -> u64 {
+    given.unwrap_or(TRACED_TIMEOUT)
+}
+
 /// Boots started by this process with a plugin, which numbers their traces.
 static BOOTS: AtomicU32 = AtomicU32::new(0);
 
@@ -509,10 +526,12 @@ fn run_gate(
     if args.release {
         let _ = command.arg("--release");
     }
-    if args.timeout_given {
-        let _ = command.args(["--timeout", &args.timeout.to_string()]);
-    }
-    println!("\n  coverage: {arch}: {} ({})", gate.command, gate.name);
+    let timeout = gate_timeout(args.timeout_given.then_some(args.timeout));
+    let _ = command.args(["--timeout", &timeout.to_string()]);
+    println!(
+        "\n  coverage: {arch}: {} ({}), timeout {timeout}s",
+        gate.command, gate.name
+    );
     crate::cargo::run(command, &format!("{} on {arch}", gate.command))
 }
 
@@ -590,6 +609,18 @@ fn report(arch: Arch, directory: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_traced_gate_is_given_coverages_own_timeout_unless_one_is_asked() {
+        assert_eq!(gate_timeout(None), TRACED_TIMEOUT);
+        let plain = Args::parse(["test-boot".to_owned()].into_iter()).unwrap();
+        assert!(
+            TRACED_TIMEOUT > plain.timeout,
+            "a traced boot is given longer than an untraced one's default"
+        );
+        assert_eq!(gate_timeout(Some(90)), 90);
+        assert_eq!(gate_timeout(Some(1500)), 1500);
+    }
 
     #[test]
     fn the_first_boot_keeps_its_name_and_later_ones_are_numbered() {
