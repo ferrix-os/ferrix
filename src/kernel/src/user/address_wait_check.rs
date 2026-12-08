@@ -50,6 +50,9 @@ pub struct Report {
     pub refusals: u32,
     /// A wake's walk over a bucket, nanoseconds per entry it looked at.
     pub walk_ns: u64,
+    /// What [`one_sequence_is_seen_alike`] saw, step by step: the same under
+    /// `kernel_memory=heap` and `retyped` (K16.9, ledger 10576 Q2).
+    pub sequence: [u8; address_wait::SEQUENCE.len()],
 }
 
 /// Private words in the scratch region, each in the first page.
@@ -261,6 +264,7 @@ pub fn run() -> Result<Report, &'static str> {
     a_shared_word_is_one_word_by_mapping_and_by_handle(&a, &b, &c, &mut report)?;
     wakes_take_the_oldest_and_match_bitsets(&a, &mut report)?;
     a_requeue_moves_waiters_across_buckets(&a, &mut report)?;
+    report.sequence = one_sequence_is_seen_alike(&a, &mut report)?;
     a_wait_on_many_words_answers_which(&a, &mut report)?;
     a_deadline_ends_a_wait_and_never_early(&a, &mut report)?;
     an_ending_process_ends_its_wait(&mut report)?;
@@ -596,7 +600,11 @@ fn a_requeue_moves_waiters_across_buckets(
     let source_bucket = address_wait::bucket_of(&private(a, source));
     let target = (1..256_u64)
         .map(|n| WORD + 4 * n)
-        .find(|&at| address_wait::bucket_of(&private(a, at)) != source_bucket)
+        // Ring 0 under `retyped` has one bucket (K16.9): the move is then within it.
+        .find(|&at| {
+            address_wait::BUCKET_COUNT == 1
+                || address_wait::bucket_of(&private(a, at)) != source_bucket
+        })
         .ok_or("addrwait: no second word in another bucket")?;
     set(a, source, 9)?;
     let (from, to) = (private(a, source), private(a, target));
@@ -658,6 +666,76 @@ fn a_requeue_moves_waiters_across_buckets(
     }
     report.woken += 2;
     Ok(())
+}
+
+/// Case 6b: one sequence of waits, wakes, a bitset and a requeue, and what a
+/// program sees of each step, held to [`address_wait::SEQUENCE`] under both memory models: ring
+/// 0's one fixed bucket under `retyped` keeps arrival order, the bitset and the
+/// requeue as the heap's 256 do (K16.9, ledger 10576 Q2).
+///
+/// Verifies: L.object.339
+fn one_sequence_is_seen_alike(
+    a: &Side,
+    report: &mut Report,
+) -> Result<[u8; address_wait::SEQUENCE.len()], &'static str> {
+    let (first, second) = (private(a, WORD), private(a, WORD_B));
+    set(a, WORD, 7)?;
+    for (slot, bitset) in [
+        (0, u64::from(u32::MAX)),
+        (1, 0b10),
+        (2, u64::from(u32::MAX)),
+    ] {
+        let deadline = deadline_in(a, slot, PATIENCE_NANOS)?;
+        start(slot, a, nr::ADDRESS_WAIT, [WORD, 7, bitset, 0, deadline, 0])?;
+        until_listed(core::slice::from_ref(&first), slot + 1)?;
+    }
+    let steps: [(usize, [u64; 6], Option<usize>); 5] = [
+        (nr::ADDRESS_WAKE, [WORD, 1, 0b10, 0, 0, 0], Some(0)),
+        (
+            nr::ADDRESS_REQUEUE,
+            [WORD, WORD_B, 0, 1, ADDRESS_COMPARE, 7],
+            None,
+        ),
+        (nr::ADDRESS_WAKE, [WORD_B, 2, 0b01, 0, 0, 0], None),
+        (
+            nr::ADDRESS_WAKE,
+            [WORD, 1, u64::from(u32::MAX), 0, 0, 0],
+            Some(2),
+        ),
+        (
+            nr::ADDRESS_WAKE,
+            [WORD_B, 1, u64::from(u32::MAX), 0, 0, 0],
+            Some(1),
+        ),
+    ];
+    let mut seen = [0_u8; address_wait::SEQUENCE.len()];
+    for (step, (number, args, roused)) in steps.into_iter().enumerate() {
+        let count = a
+            .call(number, &args)
+            .map_err(|_| "addrwait: a step of the compared sequence was refused")?;
+        if let Some(slot) = roused
+            && answer(slot, PATIENCE_NANOS) != Some(Ok(0))
+        {
+            return Err("addrwait: the compared sequence roused another waiter than the oldest");
+        }
+        let left = [
+            address_wait::waiters_on(core::slice::from_ref(&first)),
+            address_wait::waiters_on(core::slice::from_ref(&second)),
+        ];
+        for (at, value) in [count, left[0], left[1]].into_iter().enumerate() {
+            let cell = seen
+                .get_mut(step * 3 + at)
+                .ok_or("addrwait: the compared sequence has more steps than its table")?;
+            *cell = u8::try_from(value).unwrap_or(u8::MAX);
+        }
+    }
+    if seen != address_wait::SEQUENCE {
+        return Err(
+            "addrwait: a program sees the compared sequence differently under this memory model",
+        );
+    }
+    report.woken += 3;
+    Ok(seen)
 }
 
 /// A stale entry listed on `key`: the sabotage hook's, in a kernel with its
@@ -1023,7 +1101,13 @@ fn the_calls_refuse_what_the_abi_refuses(
 /// Verifies: L.user.138, L.user.144
 #[cfg(ferrix_checks = "on")]
 fn a_walk_is_measured_and_its_room_given_back(a: &Side) -> Result<u64, &'static str> {
-    const ENTRIES: usize = 1024;
+    // Ring 0's one fixed bucket under `retyped` holds as many as its tasks (K16.9): a quarter of
+    // it, so that the boot's own waiters keep room.
+    const ENTRIES: usize = if address_wait::BUCKET_COUNT == 1 {
+        256
+    } else {
+        1024
+    };
     let bucket = address_wait::bucket_of(&private(a, WORD));
     let mut stale = alloc::vec::Vec::new();
     crate::fallible::try_reserve(&mut stale, ENTRIES)
@@ -1054,7 +1138,8 @@ fn a_walk_is_measured_and_its_room_given_back(a: &Side) -> Result<u64, &'static 
         let _ = entry.remove();
     }
     let (len, room) = address_wait::bucket_room(bucket);
-    if room > address_wait::MIN_ROOM.max(len.saturating_mul(4)) {
+    // A fixed bucket keeps its room: there is none to give back (K16.9).
+    if address_wait::BUCKET_COUNT > 1 && room > address_wait::MIN_ROOM.max(len.saturating_mul(4)) {
         return Err("addrwait: a bucket kept its room after its entries left");
     }
     Ok(took / ENTRIES as u64)

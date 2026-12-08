@@ -182,6 +182,12 @@ impl Bare {
         job: Arc<Job>,
         region: Option<Arc<Region>>,
     ) -> Result<Arc<Bare>, Refused> {
+        // Ring 0's table is fixed under `retyped` (K16.9): a process with no number would escape
+        // its limit, so none is made; the caller answers its refusal, as it does one for
+        // memory (`NO_MEMORY`, which linuxd's fork turns into `EAGAIN`, F-129).
+        #[cfg(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift")))]
+        let pid = process::allocate().ok_or(Refused::NoMemory)?;
+        #[cfg(not(all(ferrix_kernel_memory = "retyped", not(ferrix_load_built = "lift"))))]
         let pid = process::allocate().unwrap_or(0);
         let core = Process::new(space, pid, job).map_err(|_| Refused::NoMemory)?;
         if core.over_quota() {

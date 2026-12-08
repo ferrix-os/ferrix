@@ -8,7 +8,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1906,
+  "unreached": 1905,
   "files": {
     "iommu.rs": {
       "ring": "core",
@@ -1947,17 +1947,16 @@
     "object/process.rs": {
       "ring": "core",
       "lines": [
-        206,
-        241,
-        269,
-        428,
+        207,
+        242,
+        270,
         429,
-        606,
-        614,
-        1112,
-        1137,
-        1285,
-        1406
+        430,
+        607,
+        615,
+        1113,
+        1138,
+        1286
       ]
     },
     "sched/vtime.rs": {
@@ -2165,10 +2164,10 @@
     "object/quota.rs": {
       "ring": "core",
       "lines": [
-        965,
-        973,
-        1626,
-        1645
+        1007,
+        1015,
+        1668,
+        1687
       ]
     },
     "discovery/smbios.rs": {

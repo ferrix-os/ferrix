@@ -4172,6 +4172,36 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("mm::seal::charged", "mm::seal::note_payer", "mm::seal::seal_after_boot", "mm::seal::report");
             attribute :>> scope = "kernel_memory=retyped";
         }
+        requirement <'L.object.339'> ringZerosTablesAreTheirBootSize : ItemLowLevel {
+            attribute :>> statement = "In ring 0 under kernel_memory=retyped the pid table shall hold FIXED_TASKS
+                entries, the quota table FIXED_JOBS slots and the address waits' one bucket FIXED_WAITERS, as many
+                as the tasks, its waiters in arrival order by index links so that a removal moves no
+                entry, each a static that is never grown; the entry past each shall be refused, and the
+                description's max_processes shall limit the pid table to no more than it holds.";
+            attribute :>> criterion = "object::rehome_check's boot-size case: each table its size, the pid table and
+                the quota table filled through their real calls until refused, then one given back taken again;
+                the address waits' bound is unreachable while waiters are tasks. Statically, check-kernel-shape
+                holds user::address_wait::grow built under heap alone and object::process::fixed_entries under
+                retyped alone, its plants FIRED. The description above the size is refused by check-partitions
+                at build and stops the boot (FX-0980), each control FIRED. user::address_wait_check's
+                compared sequence sees the one bucket as the heap's 256 under both memory models. This case holds K16.9's three ring-0 tables (the pid
+                table, the quota table, the address waits'); its other three globals, devmgr's BINDINGS and
+                DRIVER_ENDINGS and linuxd_start's WATCHED, are named parts of K16.9 owned by B and held by
+                mm::seal::check (capacity at the report equal to capacity at the seal); devmgr's RESERVE is
+                closed apart by L.object.350 (F-128).";
+            attribute :>> parent = "H.MEM.33";
+            attribute :>> unit = ("object::process::put", "object::process::limit_processes",
+                "object::process::Live::index", "object::process::Live::get", "object::process::Live::get_mut",
+                "object::process::Live::remove", "object::process::Live::iter", "object::process::fixed_entries",
+                "object::quota::find_free",
+                "user::address_wait::push_within", "user::address_wait::take_at",
+                "user::address_wait::Bucket::iter_mut", "user::address_wait::Bucket::new",
+                "user::address_wait::Bucket::iter", "user::address_wait::Bucket::take_free",
+                "user::address_wait::Bucket::next_of", "user::address_wait::Bucket::set_next",
+                "user::address_wait::Bucket::set_prev", "user::address_wait::after",
+                "user::address_wait::entry_at", "user::address_wait::link");
+            attribute :>> scope = "kernel_memory=retyped";
+        }
         requirement <'L.object.340'> aFrameGoesBackWithNothingOnIt : ItemLowLevel {
             attribute :>> statement = "A frame a job's heap gives back shall hold none of that job's bytes.";
             attribute :>> criterion = "mm::seal::check's large allocation; its control FIRED.";
