@@ -544,6 +544,16 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
             ],
         ],
     ),
+    // The tool register against the tree: every tracked script has a row
+    // in docs/certification/TOOLS.md, a reason for none, or a place on a
+    // list of the unread that only shrinks (finding F-135).
+    (
+        "tools register",
+        &[
+            &["tools/common/check/check-tools-register.py"],
+            &["tools/common/check/check-tools-register.py", "--self-test"],
+        ],
+    ),
     // The item's requirements, each naming its parent and, at the low
     // level, the function it is about, against the `/// Verifies:` tags
     // on the checks. A check naming an id nobody defines, or a

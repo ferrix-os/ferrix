@@ -1515,6 +1515,25 @@ subcommands against TOOLS.md and fails on one with no row (or on a reviewed
 list of those that touch no evidence), and the 27 have their rows and
 classes.
 
+**2026-12-09, worked and not closed** (agent d08f, who did not write this
+finding; reviewed with its landing). Reproduced on the audit's branch: 132
+of 186 by the entry's `grep` for each file's stem. That `grep` counts a
+script as named when its stem is any word of the document (`run`, `load`,
+`model`, `tests`); by whole file name 146 of the 186 are unnamed, and 166 of
+the 206 `.py` and `.sh` files the whole tree tracks (20 are outside
+`tools/common/`). What the landing holds: `tools/common/check/check-tools-register.py`,
+a step of `cargo xtask check` and `check-docs`, puts every tracked script in
+exactly one of three places: a row of TOOLS.md that names its file, the
+`no_row` list of `tools/common/data/tools-register.json` with the reason it
+needs none, or that file's `unread` list, which only shrinks; a new script in
+none of them fails, and so does a stale entry or a row for a script the tree
+does not track. The 27 have rows, with `kernel_roots.py` and the two checks
+this night added: 30 scripts in 29 rows, five generators in §2 and 24 rows
+in §3, their classes proposed from each script's own text. `unread` holds 137
+scripts nobody has read against the question yet, so the "reviewed list of
+those that touch no evidence" is not there, and xtask's subcommands are held
+to nothing: TOOLS.md gives `xtask` one row. Both keep this finding open.
+
 ### F-136 — `max`'s kernel is built for `aarch64-unknown-none-softfloat`, and the qualified-compiler route names `aarch64-unknown-none`
 *State: open, Moderate.*
 
