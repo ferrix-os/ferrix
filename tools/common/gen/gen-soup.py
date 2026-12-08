@@ -72,7 +72,7 @@ def shipping_externals() -> dict[tuple[str, str], list[str]]:
     for package, target in SHIPPING:
         flags = ["--config", f"target.{target}.rustflags={KERNEL_CFGS}"] if package == "ferrix-kernel" else []
         result = subprocess.run(
-            ["cargo", "tree", "-p", package, "--edges", "normal",
+            ["cargo", "tree", "--locked", "-p", package, "--edges", "normal",
              "--prefix", "none", "--target", target, *flags],
             cwd=ROOT, capture_output=True, text=True,
         )
@@ -104,12 +104,24 @@ ALLOC_DECLARED = re.compile(
 )
 
 
+def metadata(*more: str) -> str:
+    """`cargo metadata`'s JSON, by the committed lock file.
+
+    `--locked`, as `cargo tree` above: the register is the lock file's, and a
+    lock that no longer matches the manifests is refused with cargo's words,
+    never rewritten by a `--check`."""
+    result = subprocess.run(
+        ["cargo", "metadata", "--locked", "--format-version", "1", *more],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"gen-soup: cargo metadata failed:\n{result.stderr.strip()}")
+    return result.stdout
+
+
 def crate_directories() -> dict[str, Path]:
     """Each workspace package's directory, by name."""
-    blob = subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--no-deps"],
-        cwd=ROOT, capture_output=True, text=True, check=True,
-    ).stdout
+    blob = metadata("--no-deps")
     return {p["name"]: Path(p["manifest_path"]).parent for p in json.loads(blob)["packages"]}
 
 
@@ -221,10 +233,7 @@ def toolchain_libraries() -> list[str]:
 
 def host_crates() -> list[dict]:
     """Every external crate in the workspace graph, with its metadata."""
-    blob = subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--all-features"],
-        cwd=ROOT, capture_output=True, text=True, check=True,
-    ).stdout
+    blob = metadata("--all-features")
     meta = json.loads(blob)
     members = set(meta["workspace_members"])
     return sorted(
