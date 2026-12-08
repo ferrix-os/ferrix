@@ -50,10 +50,24 @@ are read, which boot options are, and the kernel's own table of flags.
    each of the kernel's crates expands it, and the binary requires the four
    words equal (ledger line 3282, (K4)).
 
+4. **A derived cfg is no flag** (ledger 5714 (2); docs/microkernel/M5-LIFT.md
+   section 1). src/kernel/build.rs gives the kernel's crates a few `ferrix_`
+   cfgs that no profile sets: it works each out from the flags, the package
+   or a row's environment. `DERIVED` names every one with what it is derived
+   from, and the list must equal what the build script emits by name, so a
+   new one is a decision written here. None may be declared a flag in
+   tools/common/data/build-flags.toml or set in a profile's `[flags]`, which
+   is what would let `--set` or a profile reach it; none may be named in
+   xtask's sources, which hand rustc its `--cfg`s; and none but a row's own
+   (`ROW_CFGS`) may be named in a crate outside the kernel's. So
+   `ferrix_load_built`, which says where a crate finds the load, follows
+   from `personality` and the package alone.
+
 The first two have a planted negative control (a `ferrix_` cfg in a library; a reader
 of an undeclared option), run with `gate.sh control` over `cargo xtask
 test-flags`; the manifest rule's is a table keyed on a flag planted in a
-src/lib manifest, over `cargo xtask check`.
+src/lib manifest, over `cargo xtask check`; the fourth's is a cfg the build
+script derives that `DERIVED` does not name, over `cargo xtask test-flags`.
 
     python3 tools/common/check/check-build-flags.py
     python3 tools/common/check/check-build-flags.py --self-test
@@ -390,6 +404,69 @@ MANIFEST = ROOT / "tools" / "common" / "data" / "certification-item.json"
 COMPOSITION_ROOT = "src/kernel/src/main.rs"
 
 
+BUILD_SCRIPT = "src/kernel/build.rs"
+XTASK = "tools/common/xtask/src/"
+# Every `ferrix_` cfg the kernel's build script emits by name, and what it is
+# derived from. The flags' own cfgs are emitted in one loop, as `ferrix_{name}`,
+# and are the flag file's.
+DERIVED = {
+    "ferrix_load_built": "where a crate finds the load (ring0, none, lift): from personality and the package "
+                         "(docs/microkernel/M5-LIFT.md section 1; ledger 5714 (2))",
+    "ferrix_shape": "what a crate is built into (micro, hybrid): from personality and the package "
+                    "(docs/microkernel/M6.md)",
+    "ferrix_fast_ipc": "the IPC fast path's code: from ipc_fastpath and the target (docs/BUILD-FLAGS.md section 3)",
+    "ferrix_fast_restricted": "the restricted fast path's code: from restricted_fastpath, personality and the "
+                              "target (docs/microkernel/K1.md section 7.1)",
+    "ferrix_row_driver_kill": "a row's kill of a driver: from FERRIX_ROW_DRIVER_KILL, in linuxd's crates alone "
+                              "(docs/microkernel/M5-LIFT.md section 11, ledger 6268 L9)",
+}
+# Derived from a row's environment, and named by that row's programs too.
+ROW_CFGS = {"ferrix_row_driver_kill"}
+EMITTED_CFG = re.compile(r"rustc-cfg=(ferrix_[a-z0-9_]+)")
+
+
+def derived_problems(build_script: str, flag_file: dict, profiles: dict[str, dict],
+                     rust_files: list[tuple[str, str]], xtask_files: list[tuple[str, str]],
+                     derived: dict[str, str] | None = None) -> list[str]:
+    """Rule 4: the cfgs the build script derives are `DERIVED`'s, and none is a flag."""
+    derived = DERIVED if derived is None else derived
+    problems = []
+    emitted = set(EMITTED_CFG.findall(comments_blanked(build_script)))
+    for name in sorted(emitted - set(derived)):
+        problems.append(f"{BUILD_SCRIPT} derives the cfg `{name}`, which DERIVED does not name")
+    for name in sorted(set(derived) - emitted):
+        problems.append(f"DERIVED names `{name}`, which {BUILD_SCRIPT} does not derive")
+    flags = flag_file.get("flags", {})
+    for name in sorted(derived):
+        flag = name.removeprefix("ferrix_")
+        if flag in flags:
+            problems.append(f"build-flags.toml declares the flag `{flag}`: `{name}` is derived in {BUILD_SCRIPT}, "
+                            f"never set")
+        for profile, body in sorted(profiles.items()):
+            if flag in body.get("flags", {}):
+                problems.append(f"profiles/{profile}.toml sets `{flag}`: `{name}` is derived in {BUILD_SCRIPT}, "
+                                f"never set")
+    for rel, source in xtask_files:
+        code = comments_blanked(source)
+        for name in sorted(derived):
+            if re.search(rf"\b{name}\b", code):
+                problems.append(f"{rel}: xtask names the derived cfg `{name}`: only {BUILD_SCRIPT} gives it to rustc")
+    for rel, source in rust_files:
+        if rel.startswith(KERNEL):
+            continue
+        for line, name in cfg_names(source):
+            if name in derived and name not in ROW_CFGS:
+                problems.append(f"{rel}:{line}: names the derived cfg `{name}` outside the kernel's crates")
+    return problems
+
+
+def xtask_files() -> list[tuple[str, str]]:
+    return [
+        (path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8", errors="replace"))
+        for path in sorted((ROOT / XTASK).rglob("*.rs"))
+    ]
+
+
 def removable_flags() -> set[str]:
     import json
     with MANIFEST.open(encoding="utf-8") as handle:
@@ -703,6 +780,33 @@ def self_test() -> list[str]:
             failures.append(f"the settable rule missed: {expect}")
     if any("desktop" in p for p in found):
         failures.append(f"the settable rule refused desktop's ferrix.badframes: {found}")
+    # Rule 4: the derived cfgs.
+    script = ('fn a() { println!("cargo::rustc-cfg=ferrix_load_built=\\"{built}\\""); }\n'
+              '// println!("cargo::rustc-cfg=ferrix_in_a_comment");\n'
+              'fn b() { println!("cargo::rustc-cfg=ferrix_{name}=\\"{value}\\""); }\n')
+    one = {"ferrix_load_built": "the load's place"}
+    clean = derived_problems(script, {"flags": {"fs": {}}}, {"fast": {"flags": {"fs": "server"}}},
+                             [("src/kernel/src/k.rs", '#[cfg(ferrix_load_built = "ring0")]\nfn k() {}\n')],
+                             [("tools/common/xtask/src/cargo.rs", "// ferrix_load_built is build.rs's\n")], one)
+    if clean:
+        failures.append(f"a derived cfg emitted, listed and named only by the kernel was refused: {clean}")
+    for what, found in (
+        ("a derived cfg DERIVED does not name",
+         derived_problems(script + 'fn c() { println!("cargo::rustc-cfg=ferrix_planted"); }\n', {}, {}, [], [], one)),
+        ("a listed cfg nothing derives", derived_problems("", {}, {}, [], [], one)),
+        ("a derived cfg declared a flag", derived_problems(script, {"flags": {"load_built": {}}}, {}, [], [], one)),
+        ("a derived cfg set by a profile",
+         derived_problems(script, {}, {"max": {"flags": {"load_built": "lift"}}}, [], [], one)),
+        ("a derived cfg named by xtask",
+         derived_problems(script, {}, {}, [],
+                          [("tools/common/xtask/src/cargo.rs", 'const C: &str = "ferrix_load_built";\n')], one)),
+        ("a derived cfg named outside the kernel's crates",
+         derived_problems(script, {}, {},
+                          [("src/user/z/src/main.rs", '#[cfg(ferrix_load_built = "lift")]\nfn z() {}\n')], [], one)),
+    ):
+        if len(found) != 1:
+            failures.append(f"{what}: expected one problem, found {found}")
+
     failures += _manifest_self_test()
     return failures
 
@@ -823,6 +927,13 @@ def main() -> int:
     for path in sorted((ROOT / "tools/common/data/profiles").glob("*.toml")):
         with path.open("rb") as handle:
             profile_files[path.stem] = tomllib.load(handle)
+    derived = derived_problems((ROOT / BUILD_SCRIPT).read_text(encoding="utf-8"), flag_file, profile_files, files,
+                               xtask_files())
+    if derived:
+        print("build-flags: a derived cfg is not held as one (rule 4, ledger 5714 (2)):", file=sys.stderr)
+        for problem in derived:
+            print(f"    {problem}", file=sys.stderr)
+        status = 1
     images = image_key_problems(flag_file, profile_files)
     if images:
         print("build-flags: the profiles' image keys do not follow the flag file:", file=sys.stderr)
@@ -861,7 +972,7 @@ def main() -> int:
             f"kernel's manifests; tables keyed on a flag only where the record names them "
             f"({', '.join(sorted(given))} given to rustc); {sum(counts.values())} "
             f"boot-option reads, all of the {len(registry)} declared options; the libraries' and "
-            f"loaders' option-like literals all accounted for"
+            f"loaders' option-like literals all accounted for; {len(DERIVED)} derived cfgs, none a flag"
         )
     return status
 
