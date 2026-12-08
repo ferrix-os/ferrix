@@ -218,7 +218,7 @@ real machine fails. Keeping `snp.efi` keeps the test about the stick.
   disk is never written, so nothing is left on the machine, and
   `ferrix-postmortem.sh` (PM1) has nothing to read. The kernel's own log
   of the previous run (`docs/POSTMORTEM.md` PM3, `LASTKERNEL.TXT`) does not
-  exist yet; when it does, the loader sends it the same way. A kernel that
+  exist yet; when it does, the loader sends it the same way (since: PM3 landed, d01fbfed1, 2026-10-15, and a disk-booted loader keeps `LASTKERNEL.TXT`, d0231a388, 2026-10-24; `netreport.rs` does not send it yet). A kernel that
   panics after the handover says so on the screen only.
 * **The report is plain HTTP, with no authentication, for a LAN.**
   Anyone on the network path reads it, and it holds what the loader
@@ -231,7 +231,7 @@ real machine fails. Keeping `snp.efi` keeps the test about the stick.
   of their choosing; it keeps at most 64 KiB a report and builds no path
   from the request. A disk-booted machine sends nothing.
 * **No network once Ferrix runs on the N150.** Ferrix drives virtio-net
-  only; the box's Motorcomm YT6801 and Realtek 8852BE have no driver yet.
+  only; the box's Motorcomm YT6801 and Realtek 8852BE have no driver yet (since: the YT6801 has one, 3f4769222, 2026-10-15, `src/user/system/native/drivers/net/yt6801`; no 8852BE driver is in the tree).
   The image arrives through the firmware's driver, and nothing after
   `ExitBootServices` can use it.
 * **A machine whose disk holds `ferrix-root` is written.** The kernel
@@ -241,12 +241,12 @@ real machine fails. Keeping `snp.efi` keeps the test about the stick.
   everything else. `--kernel-option ferrix.root=tmpfs` keeps a run off the
   disk.
 * **The N150's screen is the firmware's.** Ferrix has no driver for its
-  Intel graphics. With `--kernel-option ferrix.efifb` on the image the
+  Intel graphics (since: `src/user/system/native/drivers/gpu/intel` exists, ab94b6e6b, 2026-10-18). With `--kernel-option ferrix.efifb` on the image the
   server is started with, the kernel lends the GOP framebuffer the loader
   hands over to `efifb`, and hyprix draws there at the mode the firmware
   chose (`docs/DISPLAY.md` §8, H6). Proven in QEMU only; the window is
   uncached, so expect a slow full-screen redraw at 1080p until it is made
-  write-combining.
+  write-combining (since: the lent framebuffer is write-combining, 95d9bba44, 2026-10-16).
 * **Plain HTTP, no authentication** (§3).
 * **Firmware the stick depends on**: a firmware with no UEFI network
   driver for its card, or with the stack switched off, gives `snp.efi`
@@ -256,6 +256,6 @@ real machine fails. Keeping `snp.efi` keeps the test about the stick.
 
 2026-10-15: `netboot-stick`, `netboot` and `test-netboot` built;
 `test-netboot` passes under KVM with its negative control. The same day
-(branch `netboot-pm`): the loader's boot log comes back to the server, and
+(branch `netboot-pm`; since: on develop, 6abb83759, 2026-10-15): the loader's boot log comes back to the server, and
 `test-netboot` checks it arrives and matches the guest's console. The stick has
 not yet booted the N150 (§2 is the customer's to do).
