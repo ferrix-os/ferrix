@@ -456,24 +456,32 @@ fn call_with_context(exit: &k1::Exit, abi: Abi) -> k1::Exit {
         ip: context.as_ref().map_or(0, program_counter),
     };
     let regs = context.as_ref().map(|context| regs_of(to_trap(context)));
-    match context
-        .as_ref()
-        .and_then(|context| answer_early(&args, context))
-    {
-        Some(next) => next,
-        None => match (if ferrix_lift_quiet() {
-            None
-        } else {
-            trap::filter_system_call(&args)
-        })
-        .unwrap_or_else(|| ferrix_lift_dispatch(&args, regs.as_ref()))
-        {
-            Outcome::Return(value) => {
-                dispatch_may_have_changed(abi, number);
-                back(value as u64, false)
+    // The filter is asked first, before the two calls answered here that never reach the
+    // dispatcher, as the kernel's own entry asks it (`docs/SECCOMP.md` §3.3): a filter
+    // that refuses `arch_prctl` or `rt_sigreturn` is obeyed.
+    let filtered = if ferrix_lift_quiet() {
+        None
+    } else {
+        trap::filter_system_call(&args)
+    };
+    let outcome = match filtered {
+        Some(outcome) => outcome,
+        None => {
+            if let Some(next) = context
+                .as_ref()
+                .and_then(|context| answer_early(&args, context))
+            {
+                return next;
             }
-            outcome => not_returned(outcome, context),
-        },
+            ferrix_lift_dispatch(&args, regs.as_ref())
+        }
+    };
+    match outcome {
+        Outcome::Return(value) => {
+            dispatch_may_have_changed(abi, number);
+            back(value as u64, false)
+        }
+        outcome => not_returned(outcome, context),
     }
 }
 
