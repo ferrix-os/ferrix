@@ -195,6 +195,11 @@ why = "schedule=windows' frame (docs/microkernel/K9.md §4, §5): `default` is W
 values.default = { allows = ["sc4", "present", "sc2", "none"], lands = "M3", built = "yes" }
 values.staggered = { allows = ["none"], lands = "K9 §5 (ledger 11394)", built = "yes", built_on = ["x86_64"], requires = ["schedule=windows"], outside_claims = true }
 
+[flags.user_framebuffer]
+why = "whether a personality=user kernel lends the firmware framebuffer (docs/microkernel/M6.md §2): `stub`, every profile's, builds discovery/firmware as the stub M6 cut it to (ledger 5942 M.9), so `ferrix.efifb` and the lend to the Intel GPU under `ferrix.intelgpu` (D3) find nothing to lend; `lent` builds present's lending unchanged, the kernel mapping no window of its own on the framebuffer, so a user kernel's devmgr is handed the one node and its driver serves card0. `lent` is the consultant's E1 of ledger 11453 (in the customer's stead, reversible): built only for x86-64 `max`'s development build at level none; `outside_claims` refuses it on every architecture the build's profile names in `claim_architectures`. With personality=kernel the lending is built whatever this says"
+values.stub = { allows = ["sc4", "present", "sc2", "none"], lands = "M6", built = "yes" }
+values.lent = { allows = ["none"], lands = "M6 §2 (ledger 11453)", built = "yes", built_on = ["x86_64"], requires = ["personality=user"], outside_claims = true }
+
 # ---------------------------------------------------------------------------
 # The image keys: image content, not kernel code, which every profile names in
 # its `image` table (BUILD-FLAGS.md §3.1, "Not flags"). Each value allows
