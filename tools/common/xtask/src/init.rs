@@ -580,8 +580,22 @@ pub(crate) fn carried(arch: Arch) -> Result<Vec<File>> {
 /// The command line an image that boots init carries (§8.1): init as pid
 /// 1, and `devmgr` started by it (§7.3, L12), which is outside the certified
 /// configuration and the reason those images skip the kernel's disk checks.
+///
+/// Under `personality=user` the word is left off: the kernel starts `devmgr` there
+/// whatever the line says, so the word asked for nothing a user kernel does, and it is
+/// outside `fast`'s and `max`'s permitted set (ledger 10963 S6). An image of such a
+/// profile then boots on a line its profile permits.
 pub(crate) fn command_line() -> String {
-    format!("{} {DEVMGR_OPTION}\n", qemu::init_option(PATH))
+    command_line_for(lifted())
+}
+
+/// [`command_line`], for a kernel that is `personality=user` or is not.
+fn command_line_for(user_kernel: bool) -> String {
+    if user_kernel {
+        format!("{}\n", qemu::init_option(PATH))
+    } else {
+        format!("{} {DEVMGR_OPTION}\n", qemu::init_option(PATH))
+    }
 }
 
 /// [`command_line`] for an image of `arch`: on ARMv7-A with the word every image of
@@ -3214,6 +3228,16 @@ fn judge_shutdown(after: &[String]) -> std::result::Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A user kernel's image leaves `devmgr`'s start off its line (ledger 10963 S6); a
+    /// kernel with the Linux personality in it still has pid 1 start it.
+    #[test]
+    fn a_user_kernels_line_does_not_ask_pid_1_to_start_devmgr() {
+        let user = command_line_for(true);
+        assert!(!user.contains("ferrix.devmgr"), "{user}");
+        assert_eq!(user, format!("{}\n", qemu::init_option(PATH)));
+        assert!(command_line_for(false).ends_with(" ferrix.devmgr=init\n"));
+    }
 
     fn lines(text: &[&str]) -> Vec<String> {
         text.iter().map(|line| (*line).to_owned()).collect()
