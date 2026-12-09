@@ -91,7 +91,14 @@ pub(super) fn test_firmware_screen(arch: Arch, programs: &Programs, args: &Args)
             "{arch}: the firmware-screen boot took no picture"
         )));
     };
+    // Stage 10's configuration-window check is the load's, built into ring 0 alone: a user
+    // kernel (`user_framebuffer=lent`, ledger 11453) does not run it, so says nothing of it.
+    let lifted =
+        crate::flags::this_run().is_ok_and(|flags| flags.value("personality") == Some("user"));
     for (line, what) in SAID {
+        if lifted && line == SAID[0].0 {
+            continue;
+        }
         if !said.iter().any(|said| said.contains(line)) {
             return Err(Error::new(format!(
                 "{arch}: the guest never said `{line}`, which is how it shows {what}"
