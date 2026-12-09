@@ -94,6 +94,25 @@ architecture's (src/kernel/src/arch/<isa>/) or the run's line table does not hol
 it, and *not measured* when the evidence predates the map. A host test or an
 xtask gate is not a per-architecture run and says so.
 
+The profile half (finding F-131): those columns name no profile, and the
+profiles do not hold the same checks. For each record
+docs/certification/built-checks-<profile>-<arch>.json, which
+tools/common/gen/gen-built-checks.py writes from that profile's own kernel
+image and `cargo xtask test-built-checks` holds to a build, the matrix has a
+column saying whether a requirement has a tagged in-kernel check *in the
+image*, rests on a host test or an xtask gate, is named only by in-kernel
+checks *not in the image*, or is *not asked* of that image: scoped to a flag
+value the profile does not have, or its unit another architecture's. *In the
+image* is not *ran*, and the column's header names the cargo profile of the
+image the record was read from: a debug image holds checks a release image
+does not. The gate fails on a record it cannot read, one whose name is not
+its own profile and architecture, one of a profile with no file under
+tools/common/data/profiles/, one that names no cargo profile, and one whose
+`measured_on` is not a whole stamp by coverage-report.py's reading (commit,
+tree, compiler, date, kernel profile, the image's sha256): a record that
+does not say which image it was read from gets no column. What the stamp
+says is printed, not compared: nothing here builds an image.
+
     python3 tools/common/check/check-traceability.py            # check, and write the matrix
     python3 tools/common/check/check-traceability.py --check    # check, and fail if the matrix is stale
     python3 tools/common/check/check-traceability.py --record   # rewrite the baseline
@@ -111,6 +130,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from collections import defaultdict
 from pathlib import Path
 
@@ -134,6 +154,7 @@ UNIT_RULES = ROOT / "tools" / "common" / "data" / "traceability-units.json"
 SECURITY_TARGET = CERT / "SECURITY-TARGET.md"
 SAFETY_REGISTER = ROOT / "tools" / "common" / "data" / "safety-requirements.json"
 RESERVATIONS = ROOT / "tools" / "common" / "data" / "requirement-reservations.json"
+PROFILE_DIR = ROOT / "tools" / "common" / "data" / "profiles"
 
 ARCHES = ("x86_64", "aarch64", "armv7a")
 ARCH_LABEL = {"x86_64": "x86-64", "aarch64": "AArch64", "armv7a": "ARMv7-A"}
@@ -539,6 +560,17 @@ class Units:
             self._module_files = (count, out)
         return self._module_files[1]
 
+    def file_of(self, unit: str) -> str | None:
+        """The file whose module `unit` names, or None when it names none."""
+        segments = [s for s in unit.strip().split("::") if s]
+        if segments and segments[0] == "crate":
+            segments = segments[1:]
+        modules = self.module_files()
+        for cut in range(len(segments) - 1, -1, -1):
+            if tuple(segments[:cut]) in modules:
+                return modules[tuple(segments[:cut])]
+        return None
+
     def __call__(self, unit: str) -> str | None:
         segments = [s for s in unit.strip().split("::") if s]
         if segments and segments[0] == "crate":
@@ -818,6 +850,164 @@ def coverage_evidence() -> dict[str, dict | None]:
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         out[arch] = data.get("verification")
     return out
+
+
+def coverage_profiles() -> dict[str, str | None]:
+    """The kernel profile each architecture's coverage file says it measured
+    (`measured_on`, written since 2026-12-09), None where it says none."""
+    out: dict[str, str | None] = {}
+    for arch in ARCHES:
+        path = CERT / f"coverage-{arch}.json"
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        stamp = data.get("measured_on")
+        out[arch] = stamp.get("kernel_profile") if isinstance(stamp, dict) else None
+    return out
+
+
+# --- the profile half --------------------------------------------------------
+
+
+@dataclasses.dataclass
+class Image:
+    """One record of gen-built-checks.py: the tagged in-kernel checks one
+    profile's kernel image of one architecture holds."""
+
+    profile: str
+    arch: str
+    cargo_profile: str
+    measured_on: dict
+    checks: dict[str, dict[str, list[str]]]
+    flags: dict[str, str]
+    built: dict = dataclasses.field(default_factory=dict)
+
+    @property
+    def label(self) -> str:
+        # The cargo profile is in the label: the image offered for a claim is
+        # the release one, and a debug image holds checks it does not (F-11).
+        return f"`{self.profile}` {self.cargo_profile} image, {ARCH_LABEL[self.arch]}"
+
+
+_coverage_report = None
+
+
+def stamp_problem(stamp) -> str | None:
+    """What is wrong with a record's `measured_on`, by coverage-report.py's own
+    reading of a stamp (commit, tree, compiler, date, kernel profile, the
+    image's sha256), or None for a whole one."""
+    global _coverage_report
+    if _coverage_report is None:
+        _coverage_report = _load("coverage_report", HERE.parent / "gen" / "coverage-report.py")
+    return _coverage_report.stamp_problem(stamp)
+
+
+def read_image(name: str, data: dict, flags_of) -> tuple[Image | None, list[str]]:
+    """One record as an `Image`, or what is wrong with it. `flags_of(profile)`
+    gives the profile's flag values, None when there is no such profile. A
+    record without a whole stamp is not read: the matrix's column says which
+    image it is of, or there is no column."""
+    stamp = data.get("measured_on")
+    profile = stamp.get("kernel_profile") if isinstance(stamp, dict) else None
+    arch, checks = data.get("arch"), data.get("checks")
+    if not isinstance(profile, str) or arch not in ARCHES or not isinstance(checks, dict):
+        return None, [f"{name}: no `measured_on.kernel_profile`, no `arch` of {', '.join(ARCHES)}, or no `checks`"]
+    if name != f"built-checks-{profile}-{arch}.json":
+        return None, [f"{name}: the record inside is of profile {profile} on {arch}; its name says otherwise"]
+    wrong = stamp_problem(stamp)
+    if wrong:
+        return None, [f"{name}: {wrong}: a record that does not say which image it was read from is not read"]
+    if data.get("cargo_profile") not in ("debug", "release", "coverage", "iterate"):
+        return None, [f"{name}: no `cargo_profile` of debug, release, coverage or iterate"]
+    for file, entry in checks.items():
+        if not isinstance(entry, dict) or not all(
+            isinstance(entry.get(key), list) for key in ("held", "absent")
+        ):
+            return None, [f"{name}: `checks` gives {file} no `held` and `absent` lists"]
+    flags = flags_of(profile)
+    if flags is None:
+        return None, [f"{name}: no profile {profile} in {PROFILE_DIR.relative_to(ROOT)}"]
+    built = data.get("built") if isinstance(data.get("built"), dict) else {}
+    return Image(profile, arch, data["cargo_profile"], stamp, checks, flags, built), []
+
+
+def profile_flags(profile: str) -> dict[str, str] | None:
+    path = PROFILE_DIR / f"{profile}.toml"
+    if not path.exists():
+        return None
+    return {key: str(value) for key, value in tomllib.loads(path.read_text(encoding="utf-8")).get("flags", {}).items()}
+
+
+def built_images() -> tuple[list[Image], list[str]]:
+    images: list[Image] = []
+    problems: list[str] = []
+    for path in sorted(CERT.glob("built-checks-*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as error:
+            problems.append(f"{path.name}: not JSON: {error}")
+            continue
+        image, wrong = read_image(path.name, data, profile_flags)
+        problems += wrong
+        if image is not None:
+            images.append(image)
+    return images, problems
+
+
+NOT_ASKED_SCOPE = "not asked (scope)"
+NOT_ASKED_ARCH = "not asked (architecture)"
+
+
+def asked_of(requirement: Requirement, image: Image, unit_file) -> str | None:
+    """Why `requirement` is not asked of `image`, or None when it is.
+
+    A requirement scoped to a flag value binds only a kernel built with it. A
+    low-level requirement every unit of which is in a directory built for
+    other architectures alone, or one an xtask gate holds on other
+    architectures alone (`GATE_ARCHES`), binds no image of this one."""
+    if requirement.scope:
+        flag, _, value = requirement.scope.partition("=")
+        if image.flags.get(flag) != value:
+            return NOT_ASKED_SCOPE
+    if image.arch not in GATE_ARCHES.get(requirement.id, set(ARCHES)):
+        return NOT_ASKED_ARCH
+    if requirement.level == "low" and requirement.units:
+        arches: set[str] = set()
+        for unit in requirement.units:
+            file = unit_file(unit)
+            arches |= built_for(file) if file else set(ARCHES)
+        if image.arch not in arches:
+            return NOT_ASKED_ARCH
+    return None
+
+
+def held_in(verifier: Verifier, image: Image) -> str:
+    """How one check stands in one profile's image."""
+    if verifier.kind == "host":
+        return "host test"
+    if verifier.kind == "gate":
+        return "xtask gate"
+    entry = image.checks.get(verifier.file, {})
+    if verifier.function in entry.get("held", []):
+        return "in the image"
+    if verifier.function in entry.get("absent", []):
+        return "not in the image"
+    return "not recorded"
+
+
+# A requirement's standing in an image is its best check's: one in the image
+# before one outside it, and a check the record does not cover before a
+# verifier that is no part of any image.
+IMAGE_RANK = ("in the image", "not recorded", "xtask gate", "host test", "not in the image")
+
+
+def standing(requirement: Requirement, checks: list[Verifier], image: Image, unit_file) -> str:
+    why = asked_of(requirement, image, unit_file)
+    if why:
+        return why
+    said = [held_in(verifier, image) for verifier in checks]
+    for verdict in IMAGE_RANK:
+        if verdict in said:
+            return verdict
+    return "—"
 
 
 # --- the ratchet -------------------------------------------------------------
@@ -1107,8 +1297,14 @@ def render(
     evidence: dict[str, dict | None],
     coverage: Coverage | None = None,
     rules: dict | None = None,
+    images: list[Image] | None = None,
+    standings: dict[str, list[str]] | None = None,
+    measured_profiles: dict[str, str | None] | None = None,
 ) -> str:
     coverage = coverage or Coverage([], [], [], [])
+    images = images or []
+    standings = standings or {}
+    measured_profiles = measured_profiles or {}
     rules = rules or {"complete": [], "check_code_in_product": {}}
     high = [r for r in requirements if r.level == "high"]
     low = [r for r in requirements if r.level == "low"]
@@ -1117,7 +1313,8 @@ def render(
     w("# Traceability")
     w("")
     w("<!-- Generated by tools/common/check/check-traceability.py from docs/sysml/, the")
-    w("     `/// Verifies:` tags on the checks and docs/certification/coverage-*.json.")
+    w("     `/// Verifies:` tags on the checks, docs/certification/coverage-*.json and")
+    w("     docs/certification/built-checks-*.json.")
     w("     Do not edit: run the script, which `cargo xtask check` runs with --check. -->")
     w("")
     w(
@@ -1149,6 +1346,35 @@ def render(
         + "."
     )
     w("")
+    said = ", ".join(
+        f"{ARCH_LABEL[a]} `{measured_profiles[a]}`" if measured_profiles.get(a) else f"{ARCH_LABEL[a]} not stated"
+        for a in ARCHES
+    )
+    w(
+        "**By profile.** The architecture columns are of coverage runs, and a "
+        "coverage file states the kernel profile it measured only when written "
+        f"since 2026-12-09 (`measured_on`): {said}. A check counts for a profile "
+        "only if that profile's kernel holds it, and the profiles do not hold "
+        "the same checks. For each record "
+        "`docs/certification/built-checks-<profile>-<arch>.json`, which "
+        "`tools/common/gen/gen-built-checks.py` writes from the profile's own "
+        "kernel image and `cargo xtask test-built-checks` holds to a build, there "
+        "is a column: *in the image* when the image holds an instruction of a "
+        "tagged in-kernel check that names the requirement; *not in the image* "
+        "when every check that names it is an in-kernel one the image does not "
+        "hold, so that no boot of the profile can run it; *xtask gate* or *host "
+        "test* when no in-kernel check in the image names it and such a verifier "
+        "does (which build that verifier stands for is not read here); *not "
+        "recorded* when its in-kernel check is newer than the record; *not asked "
+        "(scope)* when the requirement is scoped to a flag value the profile does "
+        "not have, and *not asked (architecture)* when its unit is another "
+        "architecture's. *In the image* is not *ran*: whether a boot of the "
+        "profile executes the check is a coverage run's to say."
+    )
+    w("")
+    if not images:
+        w("No record of a profile's image is committed yet.")
+        w("")
     w("## Summary")
     w("")
     w("| Level | Written | Named by a check | Unverified, in the baseline |")
@@ -1185,6 +1411,66 @@ def render(
         + "."
     )
     w("")
+    high_ids = {r.id for r in high}
+    tagged = {(v.file, v.function) for vs in by_id.values() for v in vs if v.kind == "kernel"}
+    for index, image in enumerate(images):
+        stamp = image.measured_on
+        held = sum(len(entry["held"]) for entry in image.checks.values())
+        absent = sum(len(entry["absent"]) for entry in image.checks.values())
+        covered = {
+            (file, name) for file, entry in image.checks.items() for name in entry["held"] + entry["absent"]
+        }
+        measured = [ARCH_LABEL[a] for a in ARCHES if measured_profiles.get(a) == image.profile]
+        changed = stamp.get("source_changed")
+        tree = (
+            "as committed"
+            if stamp.get("source_clean") is True
+            else "as committed but for " + ", ".join(f"`{path}`" for path in changed)
+            if changed
+            else "not as committed"
+        )
+        w(f"### What the {image.label} holds")
+        w("")
+        gate, directory = image.built.get("gate_tag"), image.built.get("directory")
+        where = (
+            (f"built by gate `{gate}`" if gate else "the gate row that built it not recorded")
+            + (f", in `{directory}`" if directory else ", the directory not recorded")
+        )
+        w(
+            f"Read from the {image.cargo_profile} image of commit "
+            f"`{str(stamp.get('commit', '?'))[:12]}` (sha256 `{str(stamp.get('kernel_sha256', '?'))[:16]}`..., "
+            f"{stamp.get('compiler', 'compiler not stated')}, {stamp.get('date', 'no date')}, the tree "
+            f"{tree}). The sha256 is of the one image the lists were read from, {where}; a build of "
+            "the same commit in another directory has another digest (finding F-141), and "
+            "`cargo xtask test-built-checks` compares the lists, not the digest. The image holds "
+            f"{held} of the {held + absent} functions that carried a `Verifies:` tag in a kernel check "
+            f"file then, by the widest reading (an instruction of the function or of an inlined copy), "
+            f"so {held} is an upper bound. {len(tagged - covered)} tagged in-kernel check(s) of this tree "
+            "are not in the record. "
+            + (
+                f"Coverage files that say they measured `{image.profile}`: {', '.join(measured)}."
+                if measured
+                else f"No coverage file says it measured `{image.profile}`, so none of these is shown run."
+            )
+        )
+        w("")
+        w("| Requirements | High | Low |")
+        w("|---|---:|---:|")
+        rows = (
+            ("A tagged in-kernel check is in the image", "in the image"),
+            ("No in-kernel check in the image; an xtask gate names it", "xtask gate"),
+            ("No in-kernel check in the image; a host test names it", "host test"),
+            ("Named only by in-kernel checks the image does not hold", "not in the image"),
+            ("Named by an in-kernel check the record does not cover", "not recorded"),
+            ("Named by no check (the baseline)", "—"),
+            ("Not asked of this image: scoped to a flag value the profile does not have", NOT_ASKED_SCOPE),
+            ("Not asked of this image: the unit is another architecture's", NOT_ASKED_ARCH),
+        )
+        for text, verdict in rows:
+            ids = [rid for rid, column in standings.items() if column[index] == verdict]
+            in_high = sum(1 for rid in ids if rid in high_ids)
+            w(f"| {text} | {in_high} | {len(ids) - in_high} |")
+        w("")
     if rules["check_code_in_product"]:
         w("### Check code in product files")
         w("")
@@ -1220,7 +1506,7 @@ def render(
         head = ["Id", "Statement", "Criterion", "Parent"]
         if with_unit:
             head.append("Unit")
-        head += ["Verified by"] + [ARCH_LABEL[a] for a in ARCHES]
+        head += ["Verified by"] + [ARCH_LABEL[a] for a in ARCHES] + [image.label for image in images]
         w("| " + " | ".join(head) + " |")
         w("|" + "---|" * len(head))
         for r in group:
@@ -1234,6 +1520,7 @@ def render(
                 row.append(", ".join(f"`{u}`" for u in r.units))
             row.append(named)
             row += [verdicts[r.id][a] if checks else "—" for a in ARCHES]
+            row += standings.get(r.id, ["—"] * len(images))
             w("| " + " | ".join(row) + " |")
         w("")
 
@@ -1569,6 +1856,74 @@ def self_test() -> list[str]:
     if _impl_type("<T: Copy> fmt::Debug for Table<T> where T: Sized ") != "Table":
         failures.append(f"impl type: {_impl_type('<T: Copy> fmt::Debug for Table<T> where T: Sized ')}")
 
+    whole = {
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "source_clean": True,
+        "compiler": "rustc version 1.99.1 (58cf8f9c3 2026-10-13)",
+        "date": "2026-12-09T00:00:00Z",
+        "kernel_profile": "max",
+        "kernel_sha256": "ab" * 32,
+    }
+    record = {
+        "measured_on": whole,
+        "arch": "aarch64",
+        "cargo_profile": "debug",
+        "checks": {"src/kernel/src/mm/check.rs": {"held": ["frames_read_zero"], "absent": ["dropped"]}},
+    }
+    flags_of = lambda profile: {"personality": "user", "kernel_memory": "retyped"} if profile == "max" else None  # noqa: E731
+    image, wrong = read_image("built-checks-max-aarch64.json", record, flags_of)
+    if image is None or wrong:
+        failures.append(f"image: a good record was refused: {wrong}")
+    for name, data, want in (
+        ("built-checks-present-aarch64.json", record, "its name says otherwise"),
+        ("built-checks-max-aarch64.json", {**record, "arch": "riscv"}, "no `arch`"),
+        ("built-checks-max-aarch64.json", {**record, "measured_on": None}, "no `measured_on.kernel_profile`"),
+        ("built-checks-max-aarch64.json", {**record, "checks": {"a.rs": {"held": []}}}, "no `held` and `absent`"),
+        ("built-checks-fast-aarch64.json", {**record, "measured_on": {**whole, "kernel_profile": "fast"}}, "no profile fast"),
+        ("built-checks-max-aarch64.json", {**record, "measured_on": {"kernel_profile": "max"}}, "its `measured_on` lacks commit"),
+        ("built-checks-max-aarch64.json", {**record, "measured_on": {**whole, "kernel_sha256": "5b0a"}}, "no sha256"),
+        ("built-checks-max-aarch64.json", {**record, "measured_on": {**whole, "source_clean": False}}, "named no file"),
+        ("built-checks-max-aarch64.json", {k: v for k, v in record.items() if k != "cargo_profile"}, "no `cargo_profile`"),
+    ):
+        refused, wrong = read_image(name, data, flags_of)
+        if refused is not None or not any(want in problem for problem in wrong):
+            failures.append(f"image: {name} with {want!r} wanted: got {wrong}")
+    if image is not None:
+        kernel = lambda function: Verifier("kernel", "src/kernel/src/mm/check.rs", function, 1, [])  # noqa: E731
+        host = Verifier("host", "src/lib/x/src/lib.rs", "t", 1, [])
+        gate = Verifier("gate", "tools/common/xtask/src/x.rs", "g", 1, [])
+        plain = Requirement("L.mm.1", "low", "n", "s", "c", [], ["mm::zero"], "m", 1)
+        scoped = dataclasses.replace(plain, scope="personality=kernel")
+        ours = dataclasses.replace(plain, scope="kernel_memory=retyped")
+        other = dataclasses.replace(plain, units=["arch::x86_64::trap::enter"])
+        both = dataclasses.replace(plain, units=["arch::x86_64::trap::enter", "mm::zero"])
+        high = dataclasses.replace(plain, id="H.MEM.1", level="high", units=[])
+        file_of = lambda unit: "arch/x86_64/trap.rs" if unit.startswith("arch::x86_64") else "mm.rs"  # noqa: E731
+        cases = [
+            (plain, [kernel("frames_read_zero"), host], "in the image"),
+            (plain, [kernel("dropped")], "not in the image"),
+            (plain, [kernel("dropped"), host], "host test"),
+            (plain, [kernel("dropped"), host, gate], "xtask gate"),
+            (plain, [kernel("written_since"), gate], "not recorded"),
+            (plain, [], "—"),
+            (scoped, [kernel("frames_read_zero")], NOT_ASKED_SCOPE),
+            (ours, [kernel("frames_read_zero")], "in the image"),
+            (other, [kernel("frames_read_zero")], NOT_ASKED_ARCH),
+            (both, [kernel("dropped")], "not in the image"),
+            (high, [kernel("dropped")], "not in the image"),
+        ]
+        for requirement, checks, want in cases:
+            got = standing(requirement, checks, image, file_of)
+            if got != want:
+                failures.append(
+                    f"image: {requirement.id} ({requirement.scope or 'no scope'}, {requirement.units}) with "
+                    f"{[c.function for c in checks]} stands as {got!r}, expected {want!r}"
+                )
+        gated = dataclasses.replace(plain, id="L.object.314")
+        x86 = dataclasses.replace(image, arch="armv7a")
+        if standing(gated, [gate], x86, file_of) != NOT_ASKED_ARCH:
+            failures.append("image: a gate's requirement of other architectures alone is asked of ARMv7-A")
+
     entry = {"owner": "os-1", "branch": "b1", "date": "2026-10-01", "purpose": "p"}
     reserved, problems = parse_reservations(
         {
@@ -1633,7 +1988,7 @@ def main() -> int:
             print(f"traceability: self-test: {failure}", file=sys.stderr)
         return 1
     if args.self_test:
-        print("traceability: self-test passes (model, units, tags, ratchet, reach, reservations)")
+        print("traceability: self-test passes (model, units, tags, ratchet, reach, images, reservations)")
         return 0
 
     model = load(sorted(MODEL_DIR.glob("*.sysml")), ROOT)
@@ -1676,6 +2031,12 @@ def main() -> int:
     else:
         problems += ratchet(unverified, baseline, defined)
 
+    images, wrong = built_images()
+    problems += wrong
+    standings = {
+        r.id: [standing(r, by_id.get(r.id, []), image, units.file_of) for image in images]
+        for r in requirements
+    }
     evidence = coverage_evidence()
     kernel_spans = lambda rel: functions_in(  # noqa: E731
         boundary.kernel_path(rel).read_text(encoding="utf-8", errors="replace")
@@ -1706,7 +2067,18 @@ def main() -> int:
     coverage, wrong = classify_units(units.located(), named, units.accessor, rules)
     problems += wrong
     text = render(
-        requirements, by_id, verdicts, baseline, parents_named, system, evidence, coverage, rules
+        requirements,
+        by_id,
+        verdicts,
+        baseline,
+        parents_named,
+        system,
+        evidence,
+        coverage,
+        rules,
+        images,
+        standings,
+        coverage_profiles(),
     )
 
     status = 0
@@ -1748,6 +2120,16 @@ def main() -> int:
         f"(failed only in a complete subsystem: {', '.join(rules['complete']) or 'none yet'}; "
         f"--report lists them)"
     )
+    for index, image in enumerate(images):
+        count = lambda verdict: sum(1 for column in standings.values() if column[index] == verdict)  # noqa: E731
+        print(
+            f"traceability: {image.profile} image on {image.arch} ({image.cargo_profile}, commit "
+            f"{str(image.measured_on.get('commit', '?'))[:12]}): {count('in the image')} requirement(s) with "
+            f"a tagged check in the image, {count('xtask gate') + count('host test')} on an xtask gate or a "
+            f"host test alone, {count('not in the image')} named only by in-kernel checks it does not hold, "
+            f"{count('not recorded')} by a check the record does not cover, "
+            f"{count(NOT_ASKED_SCOPE) + count(NOT_ASKED_ARCH)} not asked of it"
+        )
     if reserved_line:
         print(f"traceability: {reserved_line}")
     return status

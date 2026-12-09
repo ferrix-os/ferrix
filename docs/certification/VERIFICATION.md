@@ -142,7 +142,8 @@ argued entry closes on these figures.
 F-134). `coverage-report.py` and `decision-coverage.py` write a
 `measured_on` object into the files they write (`--json`, `--residual`): the
 commit checked out where the report ran and whether its tracked files were
-as committed, the one rustc the debug information of every measured kernel
+as committed (and which were not: in a gate's slot cargo rewrites the
+tracked `Cargo.lock`), the one rustc the debug information of every measured kernel
 names as its producer (read from the images, not from the host), the date,
 the kernel profile, and the reference kernel's sha256. The kernel profile is
 the caller's word (`--kernel-profile`); the sha256 ties it to the image,
@@ -163,6 +164,36 @@ itself builds one profile: `cargo xtask coverage` passes no
 `--kernel-profile` to the gates it runs, so they build the default,
 `present`; a measurement of another profile's image is not a matter of
 an argument today.
+
+**Which checks a profile's image holds** (2026-12-09, finding F-131). The
+coverage runs are of one kernel each, and the profiles do not hold the same
+checks: under `personality=user` the load's crates are no dependency of the
+kernel, `stages_check.rs` is not compiled (`ferrix_load_built` is `none`), and
+the linker drops every check function that nothing in the image calls.
+`tools/common/gen/gen-built-checks.py` reads one kernel image and records, for
+every function carrying a `Verifies:` tag in a kernel check file, whether the
+image holds an instruction of it, by the same line table this section's
+figures are counted from; the record
+(`built-checks-<profile>-<arch>.json`) carries the stamp above.
+`cargo xtask test-built-checks --kernel-profile <profile> --arch <arch>`
+builds the profile's kernel and fails when the committed record is not that
+image's. What it compares is the architecture, the cargo profile and the
+lists of held and absent functions; it compares neither the commit nor the
+digest, because the kernel's sha256 follows the directory it was built in
+(finding F-141) and a gate slot other than the record's builds the same
+lists under another digest. It prints the digest of the image it read and
+whether that is the record's, as a line that fails nothing. The record's
+sha256 is therefore of one image, which the record's `built` field places
+(the build directory and the gate row), and names no source state.
+TRACEABILITY.md has a column per record, headed with the profile, the cargo
+profile and the architecture; `check-traceability.py` gives a record whose
+stamp is not whole no column and fails. The column says a check is in the
+image, not that a boot ran it: for that a coverage run of the profile is
+needed, and `cargo xtask coverage` builds `present` alone. "In the image" is
+the widest reading, one statement row inside the function's lines, its own
+or an inlined copy's: it can credit a remnant of a function and cannot miss
+a check the image holds, so a count of held checks is an upper bound and a
+count of requirements with no check in the image a lower bound.
 
 ### 3.1 The suite, every architecture
 

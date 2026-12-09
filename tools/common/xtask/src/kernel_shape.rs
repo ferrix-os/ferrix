@@ -35,7 +35,56 @@ pub(crate) const TASKS: &[Task] = &[
         ],
         run: |_, args| test_kernel_symbols(args),
     },
+    Task {
+        name: "test-built-checks",
+        help_at: 969,
+        help: &[
+            "test-built-checks  Build this run's profile and hold docs/certification/built-checks-<profile>-<arch>.json to the",
+            "              image: which tagged in-kernel checks it holds (F-131). FERRIX_BUILT_CHECKS=record prints the record",
+        ],
+        run: |_, args| test_built_checks(args),
+    },
 ];
+
+/// `test-built-checks`: which functions carrying a `Verifies:` tag in a kernel check file
+/// the kernel of this run's profile holds, by the image's own line table, against the
+/// record `docs/certification/TRACEABILITY.md`'s profile column is written from (finding
+/// F-131). With `FERRIX_BUILT_CHECKS=record` the image's record is printed into the log
+/// between two marker lines, for the commit that writes the file; nothing is compared.
+fn test_built_checks(args: &Args) -> Result<()> {
+    if !crate::flags::asked_sets().is_empty() {
+        return Err(Error::new(
+            "test-built-checks holds a profile as its file sets it: no --set",
+        ));
+    }
+    let mode = match std::env::var("FERRIX_BUILT_CHECKS") {
+        Err(_) => "--check",
+        Ok(asked) if asked == "record" => "--print",
+        Ok(asked) => {
+            return Err(Error::new(format!(
+                "FERRIX_BUILT_CHECKS={asked}: `record`, or unset to hold the record"
+            )));
+        }
+    };
+    let profile = crate::flags::asked_profile();
+    for arch in args.arches()? {
+        let kernel = cargo::build_kernel(arch, args.release)?;
+        let elf = kernel.elf.display().to_string();
+        python_with(
+            "tools/common/gen/gen-built-checks.py",
+            &[
+                "--elf",
+                elf.as_str(),
+                "--kernel-profile",
+                profile.as_str(),
+                "--arch",
+                arch.name(),
+                mode,
+            ],
+        )?;
+    }
+    Ok(())
+}
 
 /// M.8: this tree's kernel, by this run's flags, against the commit `FERRIX_SYMBOLS_BASE`
 /// names, built from a worktree of its own with the same flags.

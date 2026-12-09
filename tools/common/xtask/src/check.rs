@@ -562,7 +562,10 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
     // regenerates.
     (
         "traceability",
-        &[&["tools/common/check/check-traceability.py", "--check"]],
+        &[
+            &["tools/common/check/check-traceability.py", "--check"],
+            &["tools/common/gen/gen-built-checks.py", "--self-test"],
+        ],
     ),
     // The uncovered statements, sorted into what is argued and what is a
     // gap. Regenerated from the residual the coverage run writes, so the
