@@ -1300,7 +1300,6 @@
     "object/mod.rs": 2,
     "syscall/uaccess.rs": 1,
     "object/job.rs": 3,
-    "src/kernel/extensions/personality/linux/src/syscall/memory.rs": 1,
     "arch/mod.rs": 3,
     "arch/aarch64/trap.rs": 1,
     "arch/armv7a/trap.rs": 1

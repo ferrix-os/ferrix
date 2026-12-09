@@ -13,16 +13,6 @@
   "reservations": [
     {
       "ids": [
-        "L.user.248",
-        "L.x86_64.287"
-      ],
-      "owner": "d10s",
-      "branch": "d10s/sysret-guard",
-      "date": "2026-12-09",
-      "purpose": "WINE-ON-MAX §1.6: no space maps the user half's last page (L.user.248), and every SYSRETQ to 64-bit code loads RCX only inside the user half (L.x86_64.287)"
-    },
-    {
-      "ids": [
         "L.user.230-234",
         "L.object.373"
       ],
