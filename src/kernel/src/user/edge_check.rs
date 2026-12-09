@@ -43,6 +43,7 @@ const SHARED: VmaFlags = VmaFlags {
 pub(crate) fn run() -> Result<u32, &'static str> {
     let space = AddressSpace::new().map_err(|_| "no memory for the edge checks' space")?;
     let mut refused = check_device_refusals(&space)?;
+    refused += check_the_last_page_is_refused()?;
     refused += check_mapping_refusals(&space)?;
     refused += check_a_window_keeps_its_keeper(&space)?;
     refused += check_remap_refusals(&space)?;
@@ -170,6 +171,39 @@ fn check_device_refusals(space: &AddressSpace) -> Result<u32, &'static str> {
         SpaceError::NotUserRange(USER_VIRT_END - P),
         "a device mapping reaching past the user half was taken",
     )?;
+    Ok(refused)
+}
+
+/// The user half's last page is taken by no mapping, in a space of its own (WINE-ON-MAX
+/// §1.6): an anonymous mapping there is refused, a ceiling of the user half's end stops a
+/// page short, and a search for one page from a hint of it finds another place.
+///
+/// Verifies: L.user.248
+fn check_the_last_page_is_refused() -> Result<u32, &'static str> {
+    let space = AddressSpace::new().map_err(|_| "no memory for the last page's space")?;
+    let last = opaque(USER_VIRT_END - P);
+    let mut refused = expect(
+        space.map_anonymous(last, P, VmaFlags::READ_WRITE),
+        SpaceError::BadRange,
+        "the user half's last page was mapped",
+    )?;
+    space
+        .set_ceiling(USER_VIRT_END)
+        .map_err(|_| "a ceiling of the user half's end was refused")?;
+    if space.ceiling() != USER_VIRT_END - P {
+        return Err("a ceiling of the user half's end reaches its last page");
+    }
+    refused += expect(
+        space.map_anonymous(last, P, VmaFlags::READ_WRITE),
+        SpaceError::BadRange,
+        "the user half's last page was mapped under a raised ceiling",
+    )?;
+    let placed = space
+        .map_anywhere(Some(last), P, VmaFlags::READ_WRITE)
+        .map_err(|_| "a page hinted at the user half's last page was refused outright")?;
+    if placed >= USER_VIRT_END - P {
+        return Err("a page hinted at the user half's last page was placed there");
+    }
     Ok(refused)
 }
 

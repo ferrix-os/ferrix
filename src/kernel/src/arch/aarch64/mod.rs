@@ -1718,10 +1718,6 @@ pub fn vdso_can_read_counter() -> bool {
 /// No clock program to check the vDSO with: it has no clock.
 pub const USER_VDSO_PROGRAM: &[u8] = &[];
 
-/// The top page check's program: none, since only x86-64 leaves by `SYSRET`, whose
-/// return address is the one a program's `SYSCALL` left.
-pub const USER_TOP_PAGE_PROGRAM: &[u8] = &[];
-
 /// A program for the kernel-time checks (`syscall::check`, `L.sched.80` to
 /// `L.sched.82`): `calls` `getppid` calls in a loop, then `pages` anonymous
 /// pages mapped and each touched once, a page fault each, then a spin of
