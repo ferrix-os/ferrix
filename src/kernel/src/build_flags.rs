@@ -197,7 +197,8 @@ const FLAGS: [Flag; 19 + 2 * cfg!(ferrix_personality = "user") as usize] = [
             (cfg!(ferrix_board_glue = "on"), "on"),
             (cfg!(ferrix_board_glue = "off"), "off"),
         ],
-    },    Flag {
+    },
+    Flag {
         name: "frame",
         values: &[
             (cfg!(ferrix_frame = "default"), "default"),
