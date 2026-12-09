@@ -647,12 +647,6 @@ exceptions = [
                 "x86_64",
                 "ferrix.check_refuse_process=60",
             ),
-            (
-                "test-init",
-                "max",
-                "aarch64",
-                "ferrix.init=/sbin/init ferrix.devmgr=init",
-            ),
         ] {
             let said = verdict(&table, of(profile), test, arch, line).unwrap();
             assert!(
@@ -660,6 +654,18 @@ exceptions = [
                 "{test} under {profile} on {arch}: {said:?}"
             );
         }
+        // test-init's image under a `personality=user` profile carries no
+        // `ferrix.devmgr=init` (ledger 10963 S6): the table excepts it no longer, the line
+        // xtask writes there is inside `max`'s set, and the old line would not be `max`'s row.
+        let inside = "ferrix.init=/sbin/init";
+        let said = verdict(&table, of("max"), "test-init", "aarch64", inside).unwrap();
+        assert_eq!(said, Vec::<String>::new());
+        let outside = "ferrix.init=/sbin/init ferrix.devmgr=init";
+        let said = verdict(&table, of("max"), "test-init", "aarch64", outside).unwrap();
+        assert!(
+            !said.is_empty() && said.iter().all(|said| !said.contains("excepted for")),
+            "{said:?}"
+        );
         // `present` is above level none: a row's own word that no line names refuses
         // its image, and `ferrix.unisolated` is excused under `fast` and `max` by none.
         assert!(verdict(&table, of("present"), "test-threads", "x86_64", "nokaslr").is_err());
