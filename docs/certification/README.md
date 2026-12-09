@@ -37,7 +37,7 @@ specific, measured, and mostly documents rather than code.
 * [CLAIM.md](CLAIM.md) — **PROPOSED, not decided**: what "Linux software on a kernel that can be assured" can mean, the first standard, freedom from interference for the ring-0 load, and the milestones; the customer's two decisions are open
 * [SAFETY-MANUAL.md](SAFETY-MANUAL.md) — the out-of-context argument: assumed requirements, safe state, eleven assumptions of use, element failure analysis
 * [ITEM.md](ITEM.md) — what the ratings attach to, and why it is not all of Ferrix
-* [FINDINGS.md](FINDINGS.md) — the audit register, 45 open findings and 92 closed, of 137
+* [FINDINGS.md](FINDINGS.md) — the audit register, 44 open findings and 93 closed, of 137
 * [OBJECTIVES.md](OBJECTIVES.md) — DO-178C's Annex A tables for `max` at level A's objectives: a skeleton, no row read from the standard's text yet; what the second audit (2026-12-09) read under each table's subject
 * [AUDIT.md](AUDIT.md) — the security audit of the TSF's own decisions, built and claimed (F-21b)
 * [SECURITY-TARGET.md](SECURITY-TARGET.md) — EAL5+ claim, SFRs, and where it would fail evaluation
@@ -201,7 +201,7 @@ the side-channel defences behind `ferrix_mitigations = "off"` among them.
 Low-level requirements (F-15) and requirements-to-test traceability (F-14),
 which are the spine of the standard: the gate, 198 high-level
 requirements and 1,580 low-level ones exist, 1,443 of the 1,778 named by a check and 335 in the baseline of the
-unverified, and 1,226 of the item's 6,567 product functions are named by no requirement (`check-traceability.py` on e29336d25, 2026-12-08). Tool qualification (F-17 to F-19), and a tool register that nothing holds to the tree (F-135).
+unverified, and 1,226 of the item's 6,567 product functions are named by no requirement (`check-traceability.py` on e29336d25, 2026-12-08). Tool qualification (F-17 to F-19), and a tool register that nothing held to the tree (F-135, closed 2026-12-09: a check holds every tracked script and every xtask command to a row or a reason, which says nothing of whether a class is right).
 The analysis of data coupling and control coupling that table A-7 asks at this level beside statement
 coverage (F-118). Coverage of the image that ships: the evidence is the debug and `coverage` profiles', and
 the release profile's is one x86-64 run with nothing argued (F-11, reopened). The toolchain's libraries in
