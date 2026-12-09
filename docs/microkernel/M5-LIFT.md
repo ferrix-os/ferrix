@@ -537,8 +537,8 @@ none is evidence**. Rows with a control boot run it too.
 ### The failing rows read again through `gate.sh` (2026-12-09, d08b)
 
 x86-64 KVM unless said, `--personality user --set fs=server`, ad hoc (no profile, no claim). On develop
-e29336d25 (`d08b-s1-*`) and on `d08b/debts` 0c08d5dd7 (`d08b-s9-*`, not landed). The host was loaded: no time
-is claimed.
+e29336d25 (`d08b-s1-*`, `d08b-s4-*`, `d08b-p-*`) and on `d08b/debts` 0c08d5dd7 (`d08b-s9-*`, not landed). The
+host was loaded: no time is claimed. FLIP.md has the sweep of the whole table on the same hash.
 
 | Row | develop e29336d25 | Cause, as the log says it | On `d08b/debts` |
 |---|---|---|---|
@@ -547,11 +547,29 @@ is claimed.
 | test-quarantine, test-log-budget, test-log-pstore | FAILED (`d08b-s1-quarantine`, `-log-budget`, `-log-pstore`) | nothing starts lode: init cannot make `/drivers.slice/lode.service` (that job is boot authority's), the kernel hands init no processor service token, "could not start a process (errno 22)". A design, BACKLOG | unchanged |
 | test-log-remote, test-removable | NOT RUN | lode rows; each waits out a 600 s limit for the cause above | |
 | test-usb-serial | FAILED (`d08b-s1-usb-serial`) | "serial-gate: failed: no /tmp/ttyUSB0": the driver's node does not reach the Linux side | unchanged |
-| test-clipboard | FAILED (`d08b-s1-clipboard`) | "the initramfs's unpack onto the volume stopped: entry 1557 ... could not be created: errno 5", so `/` stayed in memory and the row's root switch never came; and "vdagent: no clipboard port at \0ferrix.vport". The first is new, and `btrfsd`'s to trace | unchanged |
-| test-mce-driver | FAILED (`d08b-s1-mce-driver`) | QEMU's QMP connection closed while the row's `stop` was awaited, after "mce-victim: pid 0 va 0x7fffff6fe000". Not traced | unchanged |
-| test-postmortem | FAILED (`d08b-s1-postmortem`) | after FX-1501 and "reset in 10 s, as ferrix.panic=reset asks" the machine did not reset within 60 s. Not traced | unchanged |
+| test-clipboard | FAILED (`d08b-s1-clipboard`) | two. btrfsd was killed for memory while the system was unpacked onto the root volume ("oom pid 26 killed, 44571 pages resident, for a fault with the machine out of memory"; the unpack's "entry 1557 ... errno 5" follows the kill), so `/` stayed in memory and the row's root switch never came: the cause of the `fs=server` rows below. And "vdagent: no clipboard port at \0ferrix.vport", the cause the table above names | unchanged |
+| test-mce-driver | FAILED (`d08b-s1-mce-driver`) | QEMU's QMP connection closed while the row's `stop` was awaited, after "mce-victim: pid 0 va 0x7fffff6fe000", the serial port's last line (the row ran 114 s in all). Half traced, by reading: the victim names itself by Linux's `getpid`, which a native program does not have under a user kernel (`unwrap_or(0)`), and the row judges by `signal   pid <that>`: as written it cannot pass there whatever QEMU did. Why QEMU went is not traced | unchanged |
+| test-postmortem | FAILED 3 of 3, each at another of the row's resets (`d08b-s1-postmortem`: no loader within 60 s of "reset in 10 s, as ferrix.panic=reset asks"; `d08b-p-postmortem-draw`: none after QMP's `system_reset` of a halted panic; `d08b-p-postmortem-user2`: none after "power resetting, as ferrix.onexit=reset asks", nine boots in). `present` PASSED the whole row on the same hash the same hour (`d08b-p-postmortem-present`) | a reset of a machine a user kernel ran sometimes never reaches the loader, the kernel's own reset and QEMU's alike: nothing from firmware on the serial port after it. The panic's screen is not it: a line planted after `screen::draw` printed (`d08b-p-postmortem-draw`, a probe, not a control). Narrowed, not traced: the next step is the row asking QMP for the machine's state when no loader comes | unchanged |
 | test-powerfail | PASSED (`d08b-s1-powerfail`; and three times on 2026-11-04, `mbl-br-pf`, `mbl-bs-pf`, `mkb-pf`) | the NOT RUN above is stale | |
-| test-wine's 32-bit half, test-compositor, test-selfhost, test-gnome-apps | not read again in this pass | | |
+| test-wine | FAILED (`d08b-s4-wine`) | both halves, not the 32-bit one alone: 118 lines of "try_map_free_area mmap() error Cannot allocate memory, range 0x7fffffc20000-0x7ffffffec000" and the like, Wine asking above 0x7000_0000_0000 (K11 §2.1); then btrfsd ends, as below | unchanged |
+| test-compositor | FAILED (`d08b-s4-compositor`) | "devmgr started the driver again twice: `was started again and published` 1 of 2 times": the unbind's restart came, the stall's did not, the table's cause (read, not traced further) | unchanged |
+| test-selfhost | FAILED (`d08b-s4-selfhost`, 94 s) | btrfsd ends, as below: "Cargo ran, and `cargo xtask build` failed" | unchanged |
+| test-gnome-apps | PASSED (`d08b-s4-gnome-apps`) | "not finished" above is stale | |
+
+**Rows the table above holds as exit 0 that FAIL with `fs=server`** (the same sweep; the flip's kernels build
+`fs=server`). One cause in two forms, btrfsd's memory, which BACKLOG holds since ledger 7166 P.3 and 6933 BF.3
+without a failing row named: on a machine of 376 to 386 MiB the kernel kills it for memory while the system goes onto
+the root volume; on one of 6 or 8 GiB its heap answers no (its own bound of 512 MiB or a refused VMO, not
+read which) and an allocation that cannot fail aborts it:
+
+| Row | With `fs=server` | Without (`--personality user` alone) |
+|---|---|---|
+| test-nvme | FAILED (`d08b-s4-nvme`): "oom pid 26 killed, 46825 pages resident, for a fault with the machine out of memory", "/ stays in memory: vde could not commit the system", "btrfsd stays down: no restart left" | PASSED (`d08b-s4c-nvme-nofs`) |
+| test-disk-offline | FAILED (`d08b-s4-disk-offline`): the same kill, 47034 pages | not run |
+| test-restart blk | FAILED (`d08b-s4-restart-blk`): the same kill, 42097 pages, "vdd could not take the system: the initramfs did not unpack onto it" | not run |
+| test-wine-sync, test-wine-socket | FAILED (`d08b-s4-wine-sync`, `-wine-socket`): "[26] panic at .../alloc.rs:665: memory allocation of 4096 bytes failed", "btrfsd ended: Some(ProcessStatus { state: 1, value: 101 })", then "I/O error" for `/proton/files/bin/wine` and `wineserver`. Both also say "no answer for system call 173" and "119", F-138 on develop | not run |
+| test-dxvk | FAILED (`d08b-s4-dxvk`): the same panic of btrfsd | FAILED (`d08b-s4c-dxvk-nofs`) later and otherwise: the triangle presents, then "the window was maximized to 1024x768, but the program was told the client sizes [...]: Wine never saw the new size". Not traced |
+| test-chrome | FAILED 1 of 2 (`d08b-s4-chrome`: the browser, its zygote and its network service each "ended by signal 11 at 0x4aaaabbfa0e7, pc 0x4aaaabbfa0e7" within 30 ms, btrfsd alive; `d08b-s4c-chrome-2` PASSED). Flaky, not traced | PASSED 1 of 1 (`d08b-s4c-chrome-nofs`) |
 
 `bench-rows --release --rounds 1`, one boot on a busy host (load near 30), **a reading, not
 a baseline**; §7's targets are 1.00x and these **miss**:
@@ -627,7 +645,9 @@ sched-policy step, built for a windows kernel only: the three accepted by both c
 * **2026-12-09, on `d08b/debts` (pushed `wip/d08b-debts`, not landed, for review):** linuxd's half of Syscall
   User Dispatch (§4.5), the filter asked before the early answers (§10), a 32-bit program's two returns from a
   handler (F-138), AArch64's rollback of a trapped call (F-140), and the derived cfgs held as no flags (5714
-  (2)). `test-sud` passes under a user kernel for the first time; §12's failing rows were read through the gate.
+  (2)). `test-sud` passes under a user kernel for the first time; §12's failing rows were read through the gate,
+  and the gate table swept under `--personality user --set fs=server` on develop e29336d25 (FLIP.md): with
+  `fs=server` nine rows end at btrfsd's memory, six of them rows §12 held as passing.
 
 * **On `feature/mk-lift-land`, for landing:** one commit on K1 and K15, reviewed against
   ledger 6012 (R1-R9), 6411 (W1-W8) and 6542 (B1-B7). What follows W2-W8 is in BACKLOG, a
