@@ -1242,6 +1242,58 @@ mod tests {
         assert!(resolve(None, &set(&[("frame", "staggered")])).is_err());
     }
 
+    /// Ledger 11453 E1: `user_framebuffer=lent` builds the firmware framebuffer's lending into
+    /// a user kernel for x86-64 `max`'s development build at level none, and is refused on
+    /// `max`'s claimed AArch64, on any architecture `present` claims, with the kernel
+    /// personality, and in any profile held above level none; every profile keeps `stub`.
+    #[test]
+    fn the_user_framebuffer_lending_is_outside_every_claim() {
+        let file = FlagFile::load().unwrap();
+        let lent = file
+            .flag("user_framebuffer")
+            .and_then(|flag| flag.value("lent"))
+            .unwrap();
+        assert!(lent.outside_claims);
+        assert_eq!(lent.allows, ["none"]);
+        for profile in ["present", "desktop", "fast", "max"] {
+            let resolved = resolve_unbuilt(Some(profile), &[]).unwrap();
+            assert_eq!(
+                resolved.value("user_framebuffer"),
+                Some("stub"),
+                "{profile}"
+            );
+        }
+        let dev = resolve(Some("max"), &set(&[("user_framebuffer", "lent")])).unwrap();
+        assert_eq!(dev.level, "none");
+        assert!(built_for(&dev, "x86_64").is_ok());
+        let why = built_for(&dev, "aarch64").unwrap_err().to_string();
+        assert!(
+            why.contains("user_framebuffer=lent is outside every claim"),
+            "{why}"
+        );
+        let mut on_present = lifted();
+        on_present.push(("user_framebuffer".to_owned(), "lent".to_owned()));
+        let present = resolve(None, &on_present).unwrap();
+        for arch in ["x86_64", "aarch64"] {
+            assert!(built_for(&present, arch).is_err(), "{arch}");
+        }
+        // max held to its target, sc4: the value is refused as the profile's own.
+        let mut held = resolve_unbuilt(Some("max"), &[]).unwrap();
+        held.values
+            .iter_mut()
+            .find(|(name, _)| name == "user_framebuffer")
+            .unwrap()
+            .1 = "lent".to_owned();
+        let loaded = Profile::load("max").unwrap();
+        let why = consistent(&file, &loaded, &held).unwrap_err().to_string();
+        assert!(
+            why.contains("user_framebuffer=lent does not allow level sc4"),
+            "{why}"
+        );
+        // A kernel-personality build lends whatever the flag says: `lent` is refused there.
+        assert!(resolve(None, &set(&[("user_framebuffer", "lent")])).is_err());
+    }
+
     /// Ledger 5714 (10): `fs=lift` with `personality=user` and no claim; not without.
     #[test]
     fn fs_lift_goes_only_with_the_lift_and_carries_no_claim() {

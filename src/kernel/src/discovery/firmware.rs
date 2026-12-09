@@ -149,20 +149,27 @@ impl FirmwareFramebuffer {
     /// stopped and the kernel's hold of `phys..phys + len` taken for good:
     /// the lend's last steps, for either node.
     fn hold(phys: u64, len: u64) -> Result<(), &'static str> {
-        let (window, mapped) =
-            crate::panic::screen::window().ok_or("the kernel has no window on the framebuffer")?;
-        // The kernel's own window has been write-combining since its first
-        // map (`arch::framebuffer_flags`); it is read back, not changed, and
-        // a page of any other type refuses the lend before the console is
-        // stopped. A refusal here or below leaves nothing minted: `lend`
-        // drops its node, and the Intel GPU's lend takes its aperture back
-        // (`DeviceNode::lend_framebuffer_held`).
-        if !window_combining(window, mapped) {
-            return Err("the kernel's window on the framebuffer is not write-combining");
+        // A user kernel maps no window on the framebuffer (`map_boot_framebuffer`: no
+        // panic screen, no boot console, M6 §2): nothing of the kernel's to read back
+        // or stop, only the hold below, which keeps every mapping of the lent pages
+        // write-combining, the holder's alone (`user_framebuffer=lent`, ledger 11453 E3).
+        #[cfg(not(ferrix_personality = "user"))]
+        {
+            let (window, mapped) = crate::panic::screen::window()
+                .ok_or("the kernel has no window on the framebuffer")?;
+            // The kernel's own window has been write-combining since its first
+            // map (`arch::framebuffer_flags`); it is read back, not changed, and
+            // a page of any other type refuses the lend before the console is
+            // stopped. A refusal here or below leaves nothing minted: `lend`
+            // drops its node, and the Intel GPU's lend takes its aperture back
+            // (`DeviceNode::lend_framebuffer_held`).
+            if !window_combining(window, mapped) {
+                return Err("the kernel's window on the framebuffer is not write-combining");
+            }
+            // A driver may map the window from now on: the boot console, which
+            // draws through a slice it holds alone, stops first.
+            crate::console::screen::stop();
         }
-        // A driver may map the window from now on: the boot console, which
-        // draws through a slice it holds alone, stops first.
-        crate::console::screen::stop();
         let hold = memory_type::hold(phys, len, KERNEL_MAPPING)
             .map_err(|_| "the framebuffer's memory type could not be held")?;
         let _ = KERNEL_TYPE.call_once(|| hold);
@@ -175,6 +182,7 @@ impl FirmwareFramebuffer {
 /// kernel's root table: what the lend requires of the kernel's window on
 /// the framebuffer, and refuses it on otherwise (L.device.43). One leaf
 /// read per page of the window, under no lock but the table walk's own.
+#[cfg(not(ferrix_personality = "user"))]
 pub(crate) fn window_combining(virt: u64, len: u64) -> bool {
     let root = crate::mm::root_table();
     len != 0
