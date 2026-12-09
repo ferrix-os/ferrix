@@ -139,9 +139,13 @@ pub struct PerCpu {
     /// so that the count every call makes is no locked add on a line every
     /// processor writes.
     pub syscalls: OwnCount,
-    /// What the running task is, for its entries to read in one load:
-    /// [`KIND_RESTRICTED`], [`KIND_BARE`]. Written by this processor alone, at
-    /// every switch and flip.
+    /// What the running task is: [`KIND_RESTRICTED`], [`KIND_BARE`]. Written
+    /// by this processor alone, at every switch and flip, and read only by a
+    /// holder of this record with interrupts masked (K1's fast resume,
+    /// `sched::fast::here`). A reader that finds the record first and reads
+    /// the byte after may have moved to another processor between the two,
+    /// which is why `sched::running_restricted` and `running_bare` read the
+    /// task's own instead.
     task_kind: AtomicU8,
     /// Both Arm architectures: the top of this processor's emergency stack,
     /// what `ferrix_stack_hit` moves to when a kernel stack has overflowed,
@@ -177,16 +181,15 @@ impl PerCpu {
         self.task_kind.store(kind, Ordering::Relaxed);
     }
 
-    /// Whether the running task is in restricted mode.
+    /// Whether the running task is in restricted mode, for a reader holding
+    /// this processor's record with interrupts masked (the field's note).
     #[inline]
+    #[cfg_attr(
+        not(all(target_arch = "x86_64", ferrix_restricted_fastpath = "on")),
+        allow(dead_code, reason = "x86-64's K1 fast resume alone reads it")
+    )]
     pub(crate) fn runs_restricted(&self) -> bool {
         self.task_kind.load(Ordering::Relaxed) & KIND_RESTRICTED != 0
-    }
-
-    /// Whether the running task's process has no personality.
-    #[inline]
-    pub(crate) fn runs_bare(&self) -> bool {
-        self.task_kind.load(Ordering::Relaxed) & KIND_BARE != 0
     }
 }
 

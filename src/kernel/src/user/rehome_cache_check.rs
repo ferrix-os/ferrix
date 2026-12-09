@@ -774,7 +774,7 @@ fn check_no_heap_reclaim_in_interrupt_service() -> Result<(), &'static str> {
     if !mm::heap_may_reclaim() {
         return Err("a task with interrupts on and nothing held may not reclaim for the heap");
     }
-    if crate::irq::serviced(mm::heap_may_reclaim) {
+    if serviced_unmoved(|| crate::irq::serviced(mm::heap_may_reclaim)) {
         return Err("the kernel heap may reclaim or kill inside interrupt service");
     }
     Ok(())
@@ -901,4 +901,15 @@ fn check_a_refused_reservation_growth_reclaims() -> Result<(), &'static str> {
     mm::reservation_unbind(entry);
     drop(file);
     outcome
+}
+
+/// `irq::serviced` as interrupt service runs it, with the task held on its
+/// processor: `serviced` picks this processor's flag once, and a task moved
+/// before it cleared it would leave the flag up on the processor it left and
+/// read the new one's down (F-145's two-step, ledger 11524 W1).
+fn serviced_unmoved<R>(service: impl FnOnce() -> R) -> R {
+    crate::sched::preempt_disable();
+    let done = service();
+    crate::sched::preempt_enable();
+    done
 }
