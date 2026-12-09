@@ -51,7 +51,7 @@ register; it is the author's reading of which table a finding touches, not from 
 
 | Table | Subject (from memory) | Objectives | Evidence in the tree | Status | Open findings that bear on it |
 |---|---|---|---|---|---|
-| A-1 | Software planning process | not read from the text | not assessed | not read from the text | F-28 (no quality management system), F-132 (no item definition for `max`), F-135 (the tool register), F-17, F-18, F-19, F-136 (tools and the compiler) |
+| A-1 | Software planning process | not read from the text | not assessed | not read from the text | F-28 (no quality management system), F-132 (no item definition for `max`), F-135 (the tool register; closed 2026-12-09), F-17, F-18, F-19, F-136 (tools and the compiler) |
 | A-2 | Software development processes | not read from the text | not assessed | not read from the text | F-14, F-15, F-16 (the requirements and their trace), F-131 (the trace's profile) |
 | A-3 | Verification of the outputs of the requirements process | not read from the text | not assessed | not read from the text | F-27 (no independence) |
 | A-4 | Verification of the outputs of the design process | not read from the text | not assessed | not read from the text | F-27 |
@@ -85,7 +85,9 @@ and levels), [ITEM.md](ITEM.md) and [TOOLS.md](TOOLS.md). `present`: ITEM.md
 and the manifest define its item, held by gates. `max`: nothing defines its
 item (F-132); TOOLS.md does not name 132 of the 186 Python and shell files
 under `tools/common/`, and 27 unnamed tools write or judge evidence by the
-auditor's reading, 26 of them among the 132 (F-135); the compiler route
+auditor's reading, 26 of them among the 132 (F-135, closed 2026-12-09: a
+check now holds every tracked script, program under `tools/common/` and
+xtask command to a row or a reason); the compiler route
 names a target the kernel is not built for (F-136).
 
 **A-2, development.** Run: `check-traceability.py` reads 198 high-level and
