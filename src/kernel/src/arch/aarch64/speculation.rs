@@ -325,8 +325,17 @@ fn answers_arch_features(conduit: u8) -> bool {
 /// hardware does not already settle: workaround 1 only on a core Spectre v2
 /// affects, workaround 2 only on one without `SSBS`.
 fn ask_about_this_core(core: Core, midr_unstable: bool) -> Firmware {
+    // PLANT (d08a, the control's side commit, never for landing): firmware answers
+    // NOT_REQUIRED for ARCH_WORKAROUND_1 about every core that would be asked.
     if !ARCH_FEATURES_ANSWERED.load(Ordering::Acquire) {
-        return Firmware::default();
+        return Firmware {
+            workaround_1: if core.v2_unaffected(midr_unstable) {
+                Answer::NotSupported
+            } else {
+                Answer::NotRequired
+            },
+            workaround_2: Answer::NotSupported,
+        };
     }
     let conduit = CONDUIT.load(Ordering::Relaxed);
     let ask = |workaround| {
@@ -336,7 +345,8 @@ fn ask_about_this_core(core: Core, midr_unstable: bool) -> Firmware {
         workaround_1: if core.v2_unaffected(midr_unstable) {
             Answer::NotSupported
         } else {
-            ask(smccc::WORKAROUND_1)
+            let _ = ask(smccc::WORKAROUND_1);
+            Answer::NotRequired
         },
         workaround_2: if core.ssbs > 0 {
             Answer::NotSupported
