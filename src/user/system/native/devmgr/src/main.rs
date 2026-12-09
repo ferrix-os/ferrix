@@ -40,10 +40,10 @@ use ferrix_native_abi::nr;
 use ferrix_native_abi::rights::{Requested, Rights};
 use ferrix_native_abi::signals::Signals;
 use ferrix_native_abi::types::{
-    CHANNEL_MAX_HANDLES, DEVICE_NOT_PCI, DEVICE_TREE_BLOCKS, DEVICE_TREE_GENERIC,
-    DEVICE_VIRTIO_PCI, DeviceInfo, PROCESS_EXITED, PROCESS_KILLED, ProcessStatus, TREE_FIRMWARE_FB,
-    TREE_GS201_DWC3, TREE_STM32_GPU, TREE_STM32_HDMI, TREE_STM32_SDMMC, TREE_STM32_USBH,
-    TREE_X86_POWER,
+    CHANNEL_MAX_HANDLES, CHARDEV_CONTROL_MARK, DEVICE_NOT_PCI, DEVICE_TREE_BLOCKS,
+    DEVICE_TREE_GENERIC, DEVICE_VIRTIO_PCI, DeviceInfo, PROCESS_EXITED, PROCESS_KILLED,
+    ProcessStatus, TREE_FIRMWARE_FB, TREE_GS201_DWC3, TREE_STM32_GPU, TREE_STM32_HDMI,
+    TREE_STM32_SDMMC, TREE_STM32_USBH, TREE_X86_POWER,
 };
 use ferrix_netring::control::{
     CONTROL_RIGHTS as NET_CONTROL_RIGHTS, DEVICE_RIGHTS as NET_DEVICE_RIGHTS, MAX_MESSAGE,
@@ -2433,8 +2433,16 @@ fn start(
         return Err(());
     }
     let job = drivers.job;
+    let chardev = engine_chardev(&device, plan, info);
     if let (Plan::Engine(program), Some(worker)) = (plan, worker_image(plan, drivers)) {
-        return start_keeper(job, device, image, info, port, key, program, worker);
+        let launched = start_keeper(job, device, image, info, port, key, program, worker)?;
+        hand_chardev(&launched, chardev);
+        return Ok(launched);
+    }
+    if let Plan::Engine(program) = plan {
+        let launched = start_plain(job, device, image, info, port, key, program)?;
+        hand_chardev(&launched, chardev);
+        return Ok(launched);
     }
     match plan {
         Plan::Block(name) => start_block(job, device, image, info, name, port, key),
@@ -2450,6 +2458,50 @@ fn start(
         Plan::Power => start_plain(job, device, image, info, port, key, "power"),
         Plan::Generic(program) => start_plain(job, device, image, info, port, key, program),
     }
+}
+
+/// The Intel GPU driver's chardev control, opened here where the kernel has
+/// retired `chardev_control_create` and the chardev core is linuxd's
+/// (`docs/INTEL-GPU.md` §16), as [`start_host`] opens a USB host's input
+/// controls; `None` for any other driver, under a kernel with the core in it,
+/// or when the core would not open (said: the driver then has no render node).
+fn engine_chardev(
+    device: &Device<Kernel>,
+    plan: Plan,
+    info: &DeviceInfo,
+) -> Option<OwnedHandle<Kernel>> {
+    if !matches!(plan, Plan::Engine("intel")) || CORES.load(Ordering::Relaxed) == 0 {
+        return None;
+    }
+    match core_control(
+        device,
+        nr::CHARDEV_CONTROL_CREATE,
+        info.location,
+        Device::chardev_control,
+    ) {
+        Ok(control) => Some(control.into_owned()),
+        Err(()) => {
+            say(
+                Level::Warning,
+                format_args!(
+                    "devmgr   intel {:#010x}: linuxd's chardev core did not open; no render node",
+                    info.location
+                ),
+            );
+            None
+        }
+    }
+}
+
+/// Hand `chardev` to the driver just launched, after START, under
+/// [`CHARDEV_CONTROL_MARK`]; nothing for `None`.
+fn hand_chardev(launched: &Launched, chardev: Option<OwnedHandle<Kernel>>) {
+    let Some(control) = chardev else {
+        return;
+    };
+    let _ = launched
+        .2
+        .write_slots(CHARDEV_CONTROL_MARK, &mut [Some(control)]);
 }
 
 /// Whether DEVICES said this kernel's nodes need a bind
@@ -2478,6 +2530,24 @@ fn note_kept(keep: &Device<Kernel>, location: u32) {
         handle.store(keep.handle().0, Ordering::Relaxed);
     }
 }
+
+/// A duplicate holding `TRANSFER` alone of the handle kept for `location`
+/// ([`note_kept`]), to show a core the device by; `None` without one.
+fn shown_device(location: u32) -> Option<OwnedHandle<Kernel>> {
+    let (_, handle) = KEPT_HANDLES.iter().find(|(at, handle)| {
+        at.load(Ordering::Relaxed) == location && handle.load(Ordering::Relaxed) != 0
+    })?;
+    let kept = core::mem::ManuallyDrop::new(OwnedHandle::from_raw(
+        Kernel,
+        Handle(handle.load(Ordering::Relaxed)),
+    ));
+    kept.duplicate(Requested::Exactly(SHOWN_DEVICE_RIGHTS)).ok()
+}
+
+/// The rights of the handle a core in linuxd is shown a device by: `TRANSFER`
+/// alone, which carries it and answers `device_isolation` and
+/// `device_get_limit` (they ask for no right), and drives nothing.
+const SHOWN_DEVICE_RIGHTS: Rights = Rights::TRANSFER;
 
 /// A server accepted the driver at `location`: what a dead driver's pins kept goes
 /// back, and the kernel reads its configuration back (`device_served`, BD.1).
@@ -2710,7 +2780,19 @@ fn core_control(
         call: u32::try_from(call).map_err(|_| ())?,
         location,
     };
-    channel.write(&open.encode()).map_err(|_| ())?;
+    if call == nr::CHARDEV_CONTROL_CREATE {
+        // The chardev core asks the kernel how the device is isolated before
+        // it lets a driver publish nodes programs open (`L.object.192`,
+        // docs/INTEL-GPU.md §16): it is shown the device by a handle with
+        // `TRANSFER` alone, which answers that and drives nothing: a duplicate
+        // of the handle devmgr keeps, the one of the pair with `DUPLICATE`.
+        let shown = shown_device(location).ok_or(())?;
+        channel
+            .write_with(&open.encode(), [shown])
+            .map_err(|_| ())?;
+    } else {
+        channel.write(&open.encode()).map_err(|_| ())?;
+    }
     // A bound, so that a hung server costs this driver's start and no other's
     // (ledger 6027, CO.3): the driver is then not started, on its line.
     let deadline = ferrix_rt::linux::monotonic_nanos().map_or(Deadline::Never, |now| {

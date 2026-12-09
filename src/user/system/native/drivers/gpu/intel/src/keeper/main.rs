@@ -172,7 +172,7 @@ fn run(boot: &Channel<Kernel>) -> Result<core::convert::Infallible, Step> {
         ferrix_rt::err!("intel: the keeper has no pages for the front end's tables: {error:?}");
         Step::Serve
     })?;
-    let mut host = serve::publish(&device, info.location).map_err(|_| Step::Serve)?;
+    let mut host = serve::publish(&device, boot, info.location).map_err(|_| Step::Serve)?;
     match serve::serve(&mut host, &port, &mut frontend, &mut |_, _, _| {}) {
         Ok(never) => match never {},
         Err(stopped) => {

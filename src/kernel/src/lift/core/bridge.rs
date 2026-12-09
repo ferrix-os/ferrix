@@ -239,7 +239,7 @@ fn carry_out(local: &Endpoint, kernel: Handle, gone: &AtomicBool) {
         if gone.load(Ordering::SeqCst) {
             return;
         }
-        let message = match local.read(CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES, false) {
+        let message = match read_out(local) {
             Ok(message) => message,
             Err(crate::object::channel::ReadError::Empty) => continue,
             Err(_) => {
@@ -254,9 +254,62 @@ fn carry_out(local: &Endpoint, kernel: Handle, gone: &AtomicBool) {
             .filter_map(|(object, rights)| export(object, rights))
             .map(|handle| Some(OwnedHandle::from_raw(Kernel, handle)))
             .collect();
-        if channel.write_slots(&message.bytes, &mut handles).is_err() {
+        if !write_out(&channel, &message.bytes, &mut handles, gone) {
             return;
         }
+    }
+}
+
+/// Write one message to the driver, waiting for room while its queue is full, as the
+/// hybrid kernel's core waits for room: `false` once the driver is gone or the write
+/// is refused otherwise. Ending at a full queue lost every later message to a driver
+/// that had fallen behind (the chardev core's requests under wine-suspend's signals,
+/// docs/INTEL-GPU.md §16.6).
+fn write_out(
+    channel: &Channel<Kernel>,
+    bytes: &[u8],
+    handles: &mut [Option<OwnedHandle<Kernel>>],
+    gone: &AtomicBool,
+) -> bool {
+    loop {
+        match channel.write_slots(bytes, handles) {
+            Ok(()) => return true,
+            Err(ferrix_native::error::Error::ShouldWait) => {}
+            Err(why) => {
+                crate::println!("  bridge   a write to the driver failed: {why:?}");
+                return false;
+            }
+        }
+        if gone.load(Ordering::SeqCst) {
+            return false;
+        }
+        // Bounded: the core's letting go has to be noticed here too.
+        let until = crate::timer::now_nanos().saturating_add(LOOK_NANOS);
+        match channel.wait_one(
+            Signals::WRITABLE | Signals::PEER_CLOSED,
+            Deadline::At(until),
+        ) {
+            Ok(seen) if seen.intersects(Signals::PEER_CLOSED) => return false,
+            Ok(_) | Err(ferrix_native::error::Error::TimedOut) => {}
+            Err(_) => return false,
+        }
+    }
+}
+
+/// The core's next message for the driver. One carrying a channel's end (the
+/// chardev core's calls channel with its READY, docs/INTEL-GPU.md §16) is
+/// taken under the topology lock, as a native read takes it; it is never put
+/// back, since the end it carries is handed on as a kernel channel or dropped.
+fn read_out(
+    local: &Endpoint,
+) -> Result<crate::object::channel::ChannelMessage, crate::object::channel::ReadError> {
+    use crate::object::channel::ReadError;
+    match local.read(CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES, false) {
+        Err(ReadError::NeedsTopology) => {
+            let _topology = crate::object::TOPOLOGY.lock();
+            local.read(CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES, true)
+        }
+        other => other,
     }
 }
 

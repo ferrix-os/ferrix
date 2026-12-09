@@ -19,6 +19,7 @@
 use core::fmt;
 use ferrix_rt::log::Level;
 
+use ferrix_chardevctl::calls;
 use ferrix_chardevctl::message::{
     self, Hello, MAP_VMO, MAP_WRITE_COMBINING, MAX_NODES, Message, Op, Request, VERSION_INTERRUPTS,
 };
@@ -26,14 +27,18 @@ use ferrix_chardevctl::node::RENDER_MINOR;
 use ferrix_intel_xelp::frontend::{Backend, Frontend, Host, Installed};
 use ferrix_linux_abi::errno::Errno;
 use ferrix_native_abi::handle::Handle;
+use ferrix_native_abi::nr;
+use ferrix_native_abi::rights::Requested;
 use ferrix_native_abi::signals::Signals;
-use ferrix_native_abi::types::{DMABUF_CLOEXEC, DMABUF_WRITABLE, SYNC_CLOEXEC};
+use ferrix_native_abi::types::{
+    CHARDEV_CONTROL_MARK, DMABUF_CLOEXEC, DMABUF_WRITABLE, SYNC_CLOEXEC,
+};
 use ferrix_rt::Kernel;
 use ferrix_rt::native::channel::{Channel, ReadError};
 use ferrix_rt::native::chardev;
 use ferrix_rt::native::device::Device;
-use ferrix_rt::native::error::Error;
-use ferrix_rt::native::handle::{Deadline, Object};
+use ferrix_rt::native::error::{Error, decode};
+use ferrix_rt::native::handle::{Deadline, Object, OwnedHandle};
 use ferrix_rt::native::port::Port;
 use ferrix_rt::native::vmo::Vmo;
 
@@ -137,9 +142,168 @@ fn errno(error: Error) -> Errno {
     }
 }
 
+/// The chardev core's calls as messages on the channel READY handed over,
+/// where a user kernel has retired the native calls and the core is
+/// `linuxd`'s (`ferrix_chardevctl::calls`, `docs/INTEL-GPU.md` §16). Each
+/// is one CALL and one ANSWER, in order; a copy longer than a message is
+/// several.
+pub(crate) struct Calls {
+    channel: Channel<Kernel>,
+    /// One message, sent and then received into.
+    buffer: [u8; calls::MAX_BYTES],
+}
+
+impl Calls {
+    /// Call `number` with `registers`, the VMO it names handed with it, and
+    /// `data`; the answer's data into `answer`, which must be filled
+    /// exactly when it is not empty.
+    fn call(
+        &mut self,
+        number: usize,
+        registers: [u64; 6],
+        vmo: Option<&Vmo<Kernel>>,
+        data: &[u8],
+        answer: &mut [u8],
+    ) -> Result<usize, Error> {
+        let head = calls::Call {
+            number: u32::try_from(number).map_err(|_| Error::InvalidArgs)?,
+            registers,
+        };
+        let len =
+            calls::encode_call(&head, data, &mut self.buffer).map_err(|_| Error::InvalidArgs)?;
+        let message = self.buffer.get(..len).ok_or(Error::InvalidArgs)?;
+        match vmo {
+            // The driver keeps its own: the CALL moves a duplicate.
+            Some(vmo) => {
+                let given = vmo.as_owned().duplicate(Requested::Same)?;
+                self.channel
+                    .write_with(message, [given])
+                    .map_err(|(error, _)| error)?;
+            }
+            None => self.channel.write(message)?,
+        }
+        let _ = self
+            .channel
+            .wait_one(Signals::READABLE | Signals::PEER_CLOSED, Deadline::Never)?;
+        let got = self
+            .channel
+            .read(&mut self.buffer, &mut [])
+            .map_err(|error| match error {
+                ReadError::Failed(error) => error,
+                ReadError::TooSmall { .. } => Error::BufferTooSmall,
+            })?;
+        let (value, given) = calls::decode_answer(self.buffer.get(..got.bytes).unwrap_or(&[]))
+            .map_err(|_| Error::BadState)?;
+        let value = decode(value as isize as usize)?;
+        if !answer.is_empty() {
+            answer.copy_from_slice(given.get(..answer.len()).ok_or(Error::BadState)?);
+        }
+        Ok(value)
+    }
+
+    fn reply(&mut self, request: u64, status: i32) -> Result<usize, Error> {
+        let status = i64::from(status) as u64;
+        self.call(
+            nr::CHARDEV_REPLY,
+            [0, request, status, 0, 0, 0],
+            None,
+            &[],
+            &mut [],
+        )
+    }
+
+    fn reply_map(
+        &mut self,
+        request: u64,
+        vmo: &Vmo<Kernel>,
+        offset: u64,
+        kind: u64,
+    ) -> Result<usize, Error> {
+        let registers = [0, request, 0, calls::HANDED, offset, kind];
+        self.call(nr::CHARDEV_REPLY, registers, Some(vmo), &[], &mut [])
+    }
+
+    fn copy_in(&mut self, request: u64, client: u64, out: &mut [u8]) -> Result<(), Error> {
+        let mut done = 0;
+        for chunk in out.chunks_mut(calls::MAX_DATA) {
+            let len = chunk.len() as u64;
+            let registers = [0, request, client + done, 0, len, 0];
+            let _ = self.call(nr::CHARDEV_COPY_IN, registers, None, &[], chunk)?;
+            done += len;
+        }
+        Ok(())
+    }
+
+    fn copy_out(&mut self, request: u64, client: u64, bytes: &[u8]) -> Result<(), Error> {
+        let mut done = 0;
+        for chunk in bytes.chunks(calls::MAX_DATA) {
+            let len = chunk.len() as u64;
+            let registers = [0, request, client + done, 0, len, 0];
+            let _ = self.call(nr::CHARDEV_COPY_OUT, registers, None, chunk, &mut [])?;
+            done += len;
+        }
+        Ok(())
+    }
+
+    fn dmabuf_install(
+        &mut self,
+        request: u64,
+        vmo: &Vmo<Kernel>,
+        cookie: u64,
+        flags: u64,
+    ) -> Result<chardev::Installed, Error> {
+        use ferrix_native_abi::types::{DMABUF_MADE, DMABUF_TELL_MADE};
+        let registers = [
+            0,
+            request,
+            calls::HANDED,
+            cookie,
+            flags | DMABUF_TELL_MADE,
+            0,
+        ];
+        let answer = self.call(
+            nr::CHARDEV_DMABUF_INSTALL,
+            registers,
+            Some(vmo),
+            &[],
+            &mut [],
+        )?;
+        Ok(chardev::Installed {
+            fd: (answer & !DMABUF_MADE) as i32,
+            made: answer & DMABUF_MADE != 0,
+        })
+    }
+
+    fn resolve(&mut self, number: usize, request: u64, fd: i32) -> Result<(u64, usize), Error> {
+        let mut cookie = [0_u8; 8];
+        let registers = [0, request, fd as i64 as u64, 0, 0, 0];
+        let value = self.call(number, registers, None, &[], &mut cookie)?;
+        Ok((u64::from_ne_bytes(cookie), value))
+    }
+
+    fn dmabuf_fence(&mut self, dmabuf: u64, cookie: u64) -> Result<usize, Error> {
+        let registers = [0, dmabuf, cookie, 0, 0, 0];
+        self.call(nr::CHARDEV_DMABUF_FENCE, registers, None, &[], &mut [])
+    }
+
+    fn sync_install(&mut self, request: u64, cookie: u64, flags: u64) -> Result<i32, Error> {
+        let registers = [0, request, cookie, 0, flags, 0];
+        self.call(nr::CHARDEV_SYNC_INSTALL, registers, None, &[], &mut [])
+            .map(|fd| fd as i32)
+    }
+
+    fn sync_signal(&mut self, cookie: u64, status: i32) -> Result<usize, Error> {
+        let registers = [0, cookie, i64::from(status) as u64, 0, 0, 0];
+        self.call(nr::CHARDEV_SYNC_SIGNAL, registers, None, &[], &mut [])
+    }
+}
+
 /// The chardev core, as the front end's [`Host`].
 pub(crate) struct ChardevHost {
     control: Channel<Kernel>,
+    /// The calls channel, under a user kernel; `None` where the native
+    /// calls answer.
+    calls: Option<Calls>,
     /// The effective user id of the request being answered.
     euid: u32,
     /// The ioctl counts, when `ferrix.intelgpu.ioctlstat` asks for them.
@@ -376,7 +540,11 @@ impl<M: AsVmo> Host<M> for ChardevHost {
             stats.copies += 1;
             stats.copy_bytes += out.len() as u64;
         }
-        chardev::copy_in(&self.control, request, address, out).map_err(|_| Errno::EFAULT)
+        match self.calls.as_mut() {
+            Some(calls) => calls.copy_in(request, address, out),
+            None => chardev::copy_in(&self.control, request, address, out),
+        }
+        .map_err(|_| Errno::EFAULT)
     }
 
     fn copy_out(&mut self, request: u64, address: u64, bytes: &[u8]) -> Result<(), Errno> {
@@ -384,7 +552,11 @@ impl<M: AsVmo> Host<M> for ChardevHost {
             stats.copies += 1;
             stats.copy_bytes += bytes.len() as u64;
         }
-        chardev::copy_out(&self.control, request, address, bytes).map_err(|_| Errno::EFAULT)
+        match self.calls.as_mut() {
+            Some(calls) => calls.copy_out(request, address, bytes),
+            None => chardev::copy_out(&self.control, request, address, bytes),
+        }
+        .map_err(|_| Errno::EFAULT)
     }
 
     fn reply(&mut self, request: u64, status: i32) {
@@ -396,7 +568,10 @@ impl<M: AsVmo> Host<M> for ChardevHost {
         }
         // A request the program abandoned answers BAD_STATE (C1, ledger
         // 2352): nothing waits for it any more, and that is fine.
-        let _ = chardev::reply(&self.control, request, status, 0);
+        let _ = match self.calls.as_mut() {
+            Some(calls) => calls.reply(request, status).map(|_| ()),
+            None => chardev::reply(&self.control, request, status, 0),
+        };
     }
 
     fn reply_map(
@@ -411,7 +586,13 @@ impl<M: AsVmo> Host<M> for ChardevHost {
         } else {
             MAP_VMO
         };
-        chardev::reply_map(&self.control, request, memory.vmo(), offset, kind).map_err(errno)
+        match self.calls.as_mut() {
+            Some(calls) => calls
+                .reply_map(request, memory.vmo(), offset, kind)
+                .map(|_| ()),
+            None => chardev::reply_map(&self.control, request, memory.vmo(), offset, kind),
+        }
+        .map_err(errno)
     }
 
     fn dmabuf_install(
@@ -429,35 +610,61 @@ impl<M: AsVmo> Host<M> for ChardevHost {
         if cloexec {
             flags |= DMABUF_CLOEXEC;
         }
-        chardev::dmabuf_install(&self.control, request, memory.vmo(), cookie, flags)
-            .map(|installed| Installed {
-                fd: installed.fd,
-                made: installed.made,
-            })
-            .map_err(errno)
+        match self.calls.as_mut() {
+            Some(calls) => calls.dmabuf_install(request, memory.vmo(), cookie, flags),
+            None => chardev::dmabuf_install(&self.control, request, memory.vmo(), cookie, flags),
+        }
+        .map(|installed| Installed {
+            fd: installed.fd,
+            made: installed.made,
+        })
+        .map_err(errno)
     }
 
     fn dmabuf_resolve(&mut self, request: u64, fd: i32) -> Result<u64, Errno> {
-        chardev::dmabuf_resolve(&self.control, request, fd).map_err(errno)
+        match self.calls.as_mut() {
+            Some(calls) => calls
+                .resolve(nr::CHARDEV_DMABUF_RESOLVE, request, fd)
+                .map(|(cookie, _)| cookie),
+            None => chardev::dmabuf_resolve(&self.control, request, fd),
+        }
+        .map_err(errno)
     }
 
     fn dmabuf_fence(&mut self, dmabuf: u64, fence: u64) -> Result<(), Errno> {
-        chardev::dmabuf_fence(&self.control, dmabuf, fence, 0).map_err(errno)
+        match self.calls.as_mut() {
+            Some(calls) => calls.dmabuf_fence(dmabuf, fence).map(|_| ()),
+            None => chardev::dmabuf_fence(&self.control, dmabuf, fence, 0),
+        }
+        .map_err(errno)
     }
 
     fn sync_install(&mut self, request: u64, fence: u64, cloexec: bool) -> Result<i32, Errno> {
         let flags = if cloexec { SYNC_CLOEXEC } else { 0 };
-        chardev::sync_install(&self.control, request, fence, 0, flags).map_err(errno)
+        match self.calls.as_mut() {
+            Some(calls) => calls.sync_install(request, fence, flags),
+            None => chardev::sync_install(&self.control, request, fence, 0, flags),
+        }
+        .map_err(errno)
     }
 
     fn sync_resolve(&mut self, request: u64, fd: i32) -> Result<(u64, bool), Errno> {
-        chardev::sync_resolve(&self.control, request, fd).map_err(|_| Errno::EINVAL)
+        match self.calls.as_mut() {
+            Some(calls) => calls
+                .resolve(nr::CHARDEV_SYNC_RESOLVE, request, fd)
+                .map(|(cookie, signalled)| (cookie, signalled != 0)),
+            None => chardev::sync_resolve(&self.control, request, fd),
+        }
+        .map_err(|_| Errno::EINVAL)
     }
 
     fn sync_signal(&mut self, fence: u64, status: i32) {
         // A fence past its deadline was signalled with ETIMEDOUT by the
         // kernel already: BAD_STATE, and nothing to do.
-        let _ = chardev::sync_signal(&self.control, fence, status);
+        let _ = match self.calls.as_mut() {
+            Some(calls) => calls.sync_signal(fence, status).map(|_| ()),
+            None => chardev::sync_signal(&self.control, fence, status),
+        };
     }
 
     fn now_ns(&self) -> u64 {
@@ -479,11 +686,24 @@ impl<M: AsVmo> Host<M> for ChardevHost {
 ///
 /// [`Stopped::Control`], [`Stopped::Hello`], or [`Stopped::Refused`] with
 /// the kernel's reason said.
-pub(crate) fn publish(device: &Device<Kernel>, location: u32) -> Result<ChardevHost, Stopped> {
-    let control = device.chardev_control().map_err(|error| {
-        ferrix_rt::err!("intel: no chardev control ({error:?})");
-        Stopped::Control
-    })?;
+pub(crate) fn publish(
+    device: &Device<Kernel>,
+    boot: &Channel<Kernel>,
+    location: u32,
+) -> Result<ChardevHost, Stopped> {
+    let control = match device.chardev_control() {
+        Ok(control) => control,
+        // A user kernel has retired the call: devmgr opened the control on
+        // linuxd's core and sends it after START (§16).
+        Err(Error::Unsupported) => handed_control(boot).ok_or_else(|| {
+            ferrix_rt::err!("intel: no chardev control: the kernel has none and devmgr sent none");
+            Stopped::Control
+        })?,
+        Err(error) => {
+            ferrix_rt::err!("intel: no chardev control ({error:?})");
+            return Err(Stopped::Control);
+        }
+    };
     let mut minors = [0; MAX_NODES];
     if let Some(first) = minors.first_mut() {
         *first = RENDER_MINOR;
@@ -495,22 +715,37 @@ pub(crate) fn publish(device: &Device<Kernel>, location: u32) -> Result<ChardevH
         count: 1,
         minors,
     };
+    let unsaid = |what: &str, error: &dyn fmt::Debug| {
+        ferrix_rt::err!("intel: no READY: {what} ({error:?})");
+        Stopped::Hello
+    };
     control
         .write(Message::Hello(hello).encode().as_bytes())
-        .map_err(|_| Stopped::Hello)?;
+        .map_err(|error| unsaid("HELLO not written", &error))?;
     let _ = control
         .wait_one(Signals::READABLE | Signals::PEER_CLOSED, Deadline::Never)
-        .map_err(|_| Stopped::Hello)?;
+        .map_err(|error| unsaid("the wait failed", &error))?;
     let mut bytes = [0_u8; message::MAX_BYTES];
     let mut handles = [Handle::INVALID; 1];
     let received = control
         .read(&mut bytes, &mut handles)
-        .map_err(|_| Stopped::Hello)?;
+        .map_err(|error| unsaid("the answer not read", &error))?;
+    // Under a user kernel READY carries the calls channel (§16).
+    let calls = (received.handles == 1).then(|| Calls {
+        channel: Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[0])),
+        buffer: [0; calls::MAX_BYTES],
+    });
     match Message::decode(bytes.get(..received.bytes).unwrap_or(&[])) {
         Ok(Message::Ready(count)) => {
-            ferrix_rt::info!("intel: render node published ({count} node)");
+            let over = if calls.is_some() {
+                ", its calls on a channel"
+            } else {
+                ""
+            };
+            ferrix_rt::info!("intel: render node published ({count} node){over}");
             Ok(ChardevHost {
                 control,
+                calls,
                 euid: 0,
                 stats: None,
             })
@@ -519,8 +754,34 @@ pub(crate) fn publish(device: &Device<Kernel>, location: u32) -> Result<ChardevH
             ferrix_rt::err!("intel: render node refused: {refusal}");
             Err(Stopped::Refused)
         }
-        _ => Err(Stopped::Hello),
+        other => Err(unsaid("an answer that is no READY", &other)),
     }
+}
+
+/// How long a driver waits for devmgr's control after START.
+const HANDED_NANOS: u64 = 30_000_000_000;
+
+/// The chardev control devmgr sends after START under
+/// [`CHARDEV_CONTROL_MARK`], where the kernel has retired the call; `None`
+/// when none comes.
+fn handed_control(boot: &Channel<Kernel>) -> Option<Channel<Kernel>> {
+    let until = ferrix_rt::linux::monotonic_nanos()
+        .ok()?
+        .saturating_add(HANDED_NANOS);
+    let _ = boot
+        .wait_one(
+            Signals::READABLE | Signals::PEER_CLOSED,
+            Deadline::At(until),
+        )
+        .ok()?;
+    let mut mark = [0_u8; CHARDEV_CONTROL_MARK.len()];
+    let mut handles = [Handle::INVALID; 1];
+    let got = boot.read(&mut mark, &mut handles).ok()?;
+    let control =
+        (got.handles == 1).then(|| Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[0])));
+    (mark.as_slice() == CHARDEV_CONTROL_MARK && got.bytes == mark.len())
+        .then_some(control)
+        .flatten()
 }
 
 /// A page: what [`Placed`]'s mapping is made of.

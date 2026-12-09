@@ -431,7 +431,7 @@ fn run(boot: &Channel<Kernel>) -> Result<core::convert::Infallible, Step> {
         );
         return stay(&time);
     }
-    match serve_gpu(&device, info.location, info.device_id, done, &steps) {
+    match serve_gpu(&device, boot, info.location, info.device_id, done, &steps) {
         Ok(never) => match never {},
         Err(Step::Inherited) => Err(Step::Inherited),
         Err(step) => {
@@ -510,6 +510,7 @@ struct M1Done {
 /// [`serve`] until the kernel takes it back.
 fn serve_gpu(
     device: &Device<Kernel>,
+    boot: &Channel<Kernel>,
     location: u32,
     device_id: u16,
     done: M1Done,
@@ -612,7 +613,15 @@ fn serve_gpu(
     serving_power(&mut backend, steps, all);
     let mut frontend = place_frontend(backend, steps)?;
     let stat = steps.ioctlstat;
-    serve_nodes(device, location, firmware.plane, &port, &mut frontend, stat)
+    serve_nodes(
+        device,
+        boot,
+        location,
+        firmware.plane,
+        &port,
+        &mut frontend,
+        stat,
+    )
 }
 
 /// The front end over `backend`, built in pages of its own and never on
@@ -1306,6 +1315,7 @@ impl Probe {
 /// 00:02.0's DMA is untranslated) leaves `card0` served alone.
 fn serve_nodes<B: ferrix_intel_xelp::frontend::Backend>(
     device: &Device<Kernel>,
+    boot: &Channel<Kernel>,
     location: u32,
     plane: Option<m2::ScreenPlane>,
     port: &Port<Kernel>,
@@ -1317,7 +1327,7 @@ where
 {
     let apertures = device.info().map_or(0, |info| info.apertures);
     let mut card = display::Display::publish(device, apertures, location, plane, port);
-    let published = serve::publish(device, location);
+    let published = serve::publish(device, boot, location);
     if published.is_err()
         && let Some(card) = card.as_mut()
     {

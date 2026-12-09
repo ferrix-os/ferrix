@@ -265,3 +265,42 @@ fn an_import_request_round_trips() {
     });
     assert_eq!(Message::decode(ioctl.encode().as_bytes()), Err(Malformed));
 }
+
+#[test]
+fn a_call_and_an_answer_read_back_as_written_and_nothing_else_does() {
+    use crate::calls::{self, Call, HEAD_BYTES, MAX_DATA, Malformed};
+    let call = Call {
+        number: 0x105C,
+        registers: [0, 7, 0x7fff_0000, 0, 3, 0],
+    };
+    let mut out = [0_u8; HEAD_BYTES + 3];
+    let len = calls::encode_call(&call, b"abc", &mut out).unwrap();
+    assert_eq!(len, HEAD_BYTES + 3);
+    let (back, data) = calls::decode_call(&out).unwrap();
+    assert_eq!((back, data), (call, &b"abc"[..]));
+    // A length that is not what follows, a tag that is not a CALL, padding
+    // that is not zero, and data past the most.
+    assert_eq!(calls::decode_call(&out[..len - 1]), Err(Malformed));
+    let mut tagged = out;
+    tagged[0] ^= 1;
+    assert_eq!(calls::decode_call(&tagged), Err(Malformed));
+    let mut padded = out;
+    padded[61] = 1;
+    assert_eq!(calls::decode_call(&padded), Err(Malformed));
+    let mut big = [0_u8; calls::MAX_BYTES + 1];
+    assert_eq!(
+        calls::encode_call(&call, &[0; MAX_DATA + 1], &mut big),
+        Err(Malformed)
+    );
+    assert_eq!(calls::encode_call(&call, b"abcd", &mut out), Err(Malformed));
+
+    let mut answer = [0_u8; HEAD_BYTES + 8];
+    let len = calls::encode_answer(-22, &5_u64.to_ne_bytes(), &mut answer).unwrap();
+    let (value, data) = calls::decode_answer(&answer[..len]).unwrap();
+    assert_eq!(value, -22);
+    assert_eq!(data, &5_u64.to_ne_bytes()[..]);
+    assert_eq!(calls::decode_answer(&out[..HEAD_BYTES]), Err(Malformed));
+    let mut padded = answer;
+    padded[30] = 1;
+    assert_eq!(calls::decode_answer(&padded), Err(Malformed));
+}

@@ -211,8 +211,70 @@ impl DeviceNode {
     pub const fn reaches_memory(&self) -> bool {
         false
     }
+    /// As the kernel's (`L.object.192`, `docs/INTEL-GPU.md` §4.4 (a)): every
+    /// node may, but the Intel integrated GPU only while its domain
+    /// translates, which the kernel is asked on the handle devmgr showed
+    /// this node by ([`keep_seen`], §16). Never while none was shown.
     pub fn may_have_client_nodes(&self) -> bool {
-        false
+        if !self.intel_gpu() {
+            return true;
+        }
+        if FORCED_UNTRANSLATED.load(Ordering::Acquire) {
+            return false;
+        }
+        self.asked(|device| device.isolation()).is_some_and(|bits| {
+            bits & ferrix_native_abi::types::DEVICE_ISOLATION_DMA_TRANSLATED != 0
+        })
+    }
+    /// The Intel integrated GPU: Intel's, display class, at `00:02.0`, as the
+    /// kernel's `device::is_intel_gpu` reads it.
+    pub fn intel_gpu(&self) -> bool {
+        let forced = FORCED_INTEL_GPU.load(Ordering::Acquire);
+        if forced != 0 && forced == self.index.saturating_add(1) {
+            return true;
+        }
+        match (self.location, self.function.as_ref()) {
+            (Location::Pci(address), Some(function)) => {
+                function.vendor == 0x8086
+                    && function.class >> 16 == 0x03
+                    && address.segment() == 0
+                    && address.bus() == 0
+                    && address.device() == 2
+                    && address.function() == 0
+            }
+            _ => false,
+        }
+    }
+    /// The location word `device_info` gives, for the node's place.
+    pub fn location_word(&self) -> u32 {
+        match self.location {
+            Location::Pci(address) => {
+                (u32::from(address.segment()) << 16)
+                    | (u32::from(address.bus()) << 8)
+                    | (u32::from(address.device()) << 3)
+                    | u32::from(address.function())
+            }
+            Location::VirtioMmio(_) | Location::Tree(_) => DEVICE_NOT_PCI,
+        }
+    }
+    /// `ask` of the kernel, on the handle devmgr showed this node by; `None`
+    /// while none was shown or the kernel refused.
+    fn asked<T>(
+        &self,
+        ask: impl FnOnce(
+            &ferrix_native::device::Device<ferrix_rt::Kernel>,
+        ) -> Result<T, ferrix_native::error::Error>,
+    ) -> Option<T> {
+        let word = self.location_word();
+        let seen = SEEN.lock();
+        let (_, raw) = seen.iter().find(|(at, _)| *at == word)?;
+        let device = core::mem::ManuallyDrop::new(ferrix_native::device::Device::from_owned(
+            ferrix_native::handle::OwnedHandle::from_raw(
+                ferrix_rt::Kernel,
+                ferrix_native_abi::handle::Handle(*raw),
+            ),
+        ));
+        ask(&device).ok()
     }
     pub const fn framebuffer_mode(&self) -> Option<FramebufferMode> {
         None
@@ -262,8 +324,19 @@ impl DeviceNode {
     pub const fn pci_function(&self) -> Option<&PciFunction> {
         self.function.as_ref()
     }
+    /// What `device_info` says of it, as far as linuxd knows: its place and
+    /// identity, no blocks, apertures or vectors.
     pub fn describe(&self) -> DeviceInfo {
-        panic!("shim: device::DeviceNode::describe")
+        let function = self.function.as_ref();
+        DeviceInfo {
+            location: self.location_word(),
+            class: function.map_or(0, |function| function.class),
+            vendor_id: function.map_or(0, |function| function.vendor),
+            device_id: function.map_or(0, |function| function.device),
+            subsystem_vendor_id: function.map_or(0, |function| function.subsystem_vendor),
+            subsystem_id: function.map_or(0, |function| function.subsystem),
+            ..DeviceInfo::default()
+        }
     }
     pub fn enable_dma(&self) -> Result<(), &'static str> {
         panic!("shim: device::DeviceNode::enable_dma")
@@ -290,8 +363,10 @@ impl DeviceNode {
     pub fn breach(&self) -> Option<Breach> {
         None
     }
+    /// None: linuxd maps no device memory, so a driver's answer naming an
+    /// aperture is refused, never a panic here (`docs/INTEL-GPU.md` §16).
     pub fn apertures(&self) -> &[Aperture] {
-        panic!("shim: device::DeviceNode::apertures")
+        &[]
     }
     pub fn domain(&self) -> Result<Arc<iommu::Domain>, AllocError> {
         panic!("shim: device::DeviceNode::domain")
@@ -302,8 +377,20 @@ impl DeviceNode {
     pub fn interrupts_isolated(&self) -> bool {
         false
     }
+    /// As the kernel's: a node not marked for isolated interrupts, or one
+    /// whose interrupts are, asked of the kernel as
+    /// [`DeviceNode::may_have_client_nodes`] is.
     pub fn may_take_vectors_and_pins(&self) -> bool {
-        false
+        let marked =
+            self.asked(|device| device.limit(ferrix_native::device::Limit::IsolatedInterrupts));
+        let isolated = self.asked(|device| device.isolation());
+        match (marked, isolated) {
+            (Some(0), Some(_)) => true,
+            (Some(_), Some(bits)) => {
+                bits & ferrix_native_abi::types::DEVICE_ISOLATION_INTERRUPTS != 0
+            }
+            _ => false,
+        }
     }
     pub fn domain_made(&self) -> Option<Arc<iommu::Domain>> {
         None
@@ -370,6 +457,28 @@ pub fn set_devices(facts: impl Iterator<Item = ferrix_native_abi::lift::DeviceFa
 }
 pub fn devices() -> &'static [Arc<DeviceNode>] {
     DEVICES.get().map_or(&[], Vec::as_slice)
+}
+/// The handle devmgr showed each place by at its last CORE_OPEN: `TRANSFER`
+/// alone, which drives nothing and answers `device_isolation` and
+/// `device_get_limit` (`ferrix_devmgr_proto::CORE_OPEN`).
+static SEEN: SpinLock<Vec<(u32, u32)>> = SpinLock::new(Vec::new());
+/// Keep `handle` as the one `location` was last shown by, closing the one
+/// before it; closed at once when there is no room.
+pub fn keep_seen(location: u32, handle: u32) {
+    let mut seen = SEEN.lock();
+    if let Some(entry) = seen.iter_mut().find(|(at, _)| *at == location) {
+        let before = core::mem::replace(&mut entry.1, handle);
+        drop(seen);
+        crate::sys::handle_close(before);
+        return;
+    }
+    if seen.try_reserve(1).is_err() {
+        drop(seen);
+        crate::sys::handle_close(handle);
+        return;
+    }
+    // NOALLOC: reserved above.
+    seen.push((location, handle));
 }
 pub static FORCED_INTEL_GPU: AtomicUsize = AtomicUsize::new(0);
 pub static FORCED_UNTRANSLATED: AtomicBool = AtomicBool::new(false);
