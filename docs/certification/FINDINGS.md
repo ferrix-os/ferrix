@@ -1690,6 +1690,48 @@ file's diff does. So the "reviewed list of those that touch no evidence" is
 not there, and xtask's subcommands are held to nothing: TOOLS.md gives
 `xtask` one row. Both keep this finding open.
 
+**2026-12-09, the 140 read and xtask's commands listed; still open until
+that is on develop** (agent d08f; reviewed with its landing). The two
+things the note above left:
+
+- *The reviewed list of those that touch no evidence.* The 140 scripts on
+  `unread` were read whole, in three reading passes d08f delegated; d08f
+  read each script's head (ten rendering modules apart) and checked each
+  row's stated consumer in the tree. 105 have rows in
+  [TOOLS.md](TOOLS.md) section 3a, with the rule the classes follow; 35 are
+  on `no_row`, each with its reason; `unread` is empty and
+  `unread_at_most` is 0. Nobody ran a script for the reading. A reason is
+  its author's reading, and the review of the landing is what makes the
+  list a reviewed one.
+- *xtask's subcommands.* `tools/common/data/xtask-subcommands.txt` lists
+  the 235 commands `cargo xtask` answers. A host test of xtask fails when
+  the file and xtask's table differ (in `check`, not in `check-docs`), and
+  `check-tools-register.py` fails when a listed command has neither a row
+  in TOOLS.md section 3b nor a reason in `xtask_no_row`. 221 are in five
+  rows by kind (the gates, `check` and its parts, the reports, the
+  builders, two that write patterns), 14 have a reason. The classes are by
+  kind, from each command's help line and name: no command was read for
+  them one by one.
+
+Against "Closes when": *a check lists the tools under `tools/common/` and
+xtask's subcommands against TOOLS.md and fails on one with no row (or on a
+reviewed list of those that touch no evidence)*: the scripts since the
+landing above, the commands with this one, the list reviewed with this
+one; *the 27 have their rows and classes*: since the landing above. So the
+clauses are met in the tree this note is written in. The entry is not
+closed here: a closing is read on develop, against gate rows on develop's
+hash, as F-137's was.
+
+What the reading found and this entry does not file: three committed
+outputs held to their source by no check (the display modes' EDID tables,
+the compositor's compiled shaders, the keymap files behind
+`gen-xkb-tables.py`); two fetchers that check no digest
+(`fetch-qemu-windows.sh`, `fetch-steam-preinstall.sh`); the N150 box's
+build, which `esp-files.sh` makes from a commit with the box's desktop
+branch merged in; and `check-traceability.py` not looking at the model's
+unparsed declarations itself. Each is a row of `docs/BACKLOG.md`. None is
+in the item's rings.
+
 ### F-136 — `max`'s kernel is built for `aarch64-unknown-none-softfloat`, and the qualified-compiler route names `aarch64-unknown-none`
 *State: open, Moderate.*
 
