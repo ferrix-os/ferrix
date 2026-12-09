@@ -43,7 +43,9 @@ const SHARED: VmaFlags = VmaFlags {
 pub(crate) fn run() -> Result<u32, &'static str> {
     let space = AddressSpace::new().map_err(|_| "no memory for the edge checks' space")?;
     let mut refused = check_device_refusals(&space)?;
-    refused += check_the_last_page_is_refused()?;
+    // CONTROL BASE (d10s, not for landing): the stage 6 probe of the last page is off, so
+    // that a control taking the window away reaches stage 8's program and the guard.
+    let _ = check_the_last_page_is_refused;
     refused += check_mapping_refusals(&space)?;
     refused += check_a_window_keeps_its_keeper(&space)?;
     refused += check_remap_refusals(&space)?;
