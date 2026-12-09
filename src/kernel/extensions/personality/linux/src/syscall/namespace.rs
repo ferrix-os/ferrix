@@ -11,10 +11,10 @@
 //! (`docs/NAMESPACES.md` §2.1): the same mounts, new ones, so that what it
 //! mounts or unmounts after is its own. The UTS, IPC and cgroup namespaces
 //! are made with [`nsproxy::make`] and held in the process's proxy
-//! (`docs/NAMESPACES.md` §12). Pid and network namespaces do not exist: a
-//! program that asks for one is told no, and `EINVAL` is the no it already
-//! handles -- `CONFIG_*_NS` off is an ordinary configuration, and
-//! `unshare(1)` and container runtimes check for it.
+//! (`docs/NAMESPACES.md` §12). Pid, network and time namespaces are made by
+//! their own modules (`syscall::pidns`, `net::namespace`, `syscall::timens`)
+//! and asked for here. A flag outside the set [`sys_unshare`] names is told
+//! no, and `EINVAL` is the no a program already handles.
 //!
 //! The two `unshare` flags that are not namespaces are different. Giving up a
 //! descriptor table or a working directory shared through `clone(CLONE_FILES)`
