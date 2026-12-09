@@ -13,22 +13,33 @@ are one kernel. This reads both ELF files and says where they differ:
                      `loaded_digest`, the one definition, which the stamp of a
                      coverage file and of a built-checks record carries as
                      `kernel_loaded_sha256`;
+  the load fields    the ELF header's entry point, and every field of every
+                     program header (type, flags, offset, addresses, file
+                     and memory size, alignment): where a loader puts the
+                     bytes, how much memory each segment gets and where it
+                     starts. The digest holds none of them (ledger 11206:
+                     an entry point moved, a segment's address and memory
+                     size changed, a boundary between two segments moved by
+                     a byte all keep it);
   each section       same, different in so many bytes, or different in size,
                      and whether its bytes lie in a loaded segment;
   the rest           the file's bytes in no section (the headers, padding).
 
-It fails (exit 1) when the loaded bytes differ, and passes when they are the
-same, naming every section that differs outside them. Exit 2 for a file it
-cannot read as a little-endian ELF image.
+It fails (exit 1) when the loaded bytes or a load field differ, and passes
+when they are the same, naming every section that differs outside them. Exit
+2 for a file it cannot read as a little-endian ELF image.
 
-What it does not say. Equal loaded bytes are equal bytes in memory at load,
-given one loader; it reads no address (`p_vaddr`, `p_memsz`, the entry
-point): those are in the headers, which are "the rest", and a difference
-there is reported and does not fail. It builds nothing: which two builds it
-is given, and whether they are of one commit, is the caller's to say. It was
-run by hand on builds of `max`'s AArch64 debug kernel in the gate's four
-build directories on 2026-12-09 (finding F-141 lists them) and on nothing
-else; no gate runs it on two builds.
+What it does not say. Equal loaded bytes and load fields are equal bytes at
+equal addresses at load, given one loader that reads the program headers and
+nothing else of the file; whether Ferrix's loader or QEMU's reads more (a
+section, a symbol) nobody has read for this script. "The rest" is reported
+as one line and so many bytes: which header or which padding differs there
+it does not say. It builds nothing: which two builds it
+is given, and whether they are of one commit, is the caller's to say.
+`cargo xtask test-build-directories` is the caller that builds: one commit's
+kernel in this checkout and in a second checkout of the commit, each into a
+target directory of its own, and this script on the two. Which kernels that
+row has been run for is finding F-141's to list, not this text's.
 
     python3 tools/common/check/compare-kernel-images.py <kernel> <kernel>
     python3 tools/common/check/compare-kernel-images.py --self-test
@@ -108,6 +119,54 @@ def layout(data: bytes, name: str) -> tuple[list[tuple[int, int]], list[tuple[st
     return segments, sections
 
 
+def load_fields(data: bytes, name: str) -> tuple[int, list[list[tuple[str, int]]]]:
+    """The entry point of the ELF header, and every program header as its
+    fields by name, in the table's order: what tells a loader where the
+    segments' bytes go, how much memory each gets and where to start. Every
+    program header, of whatever type, since a loader may read any of them."""
+    if data[:4] != b"\x7fELF" or len(data) < 0x34 or data[4] not in (1, 2) or data[5] != 1:
+        raise NotAnImage(f"{name} is no little-endian ELF file")
+    try:
+        if data[4] == 2:
+            entry, phoff = struct.unpack_from("<QQ", data, 0x18)
+            phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+            layout_of, names = "<IIQQQQQQ", ("p_type", "p_flags", "p_offset", "p_vaddr", "p_paddr", "p_filesz", "p_memsz", "p_align")
+        else:
+            entry, phoff = struct.unpack_from("<II", data, 0x18)
+            phentsize, phnum = struct.unpack_from("<HH", data, 0x2A)
+            layout_of, names = "<IIIIIIII", ("p_type", "p_offset", "p_vaddr", "p_paddr", "p_filesz", "p_memsz", "p_flags", "p_align")
+        headers = [
+            list(zip(names, struct.unpack_from(layout_of, data, phoff + index * phentsize)))
+            for index in range(phnum)
+        ]
+    except struct.error:
+        raise NotAnImage(f"{name}: a header lies outside the file") from None
+    return entry, headers
+
+
+def load_differences(first: bytes, second: bytes, names: tuple[str, str]) -> tuple[list[str], list[str]]:
+    """The lines to print of the two images' entry points and program
+    headers, and what differs between them, each difference by name."""
+    (entry_a, headers_a), (entry_b, headers_b) = load_fields(first, names[0]), load_fields(second, names[1])
+    lines, differ = [], []
+    if entry_a == entry_b:
+        lines.append(f"  the entry point: same ({entry_a:#x})")
+    else:
+        lines.append(f"  the entry point: DIFFERENT ({entry_a:#x} and {entry_b:#x})")
+        differ.append("the entry point")
+    if len(headers_a) != len(headers_b):
+        lines.append(f"  the program headers: DIFFERENT in number ({len(headers_a)} and {len(headers_b)})")
+        differ.append("the number of program headers")
+    for index, (one, other) in enumerate(zip(headers_a, headers_b)):
+        for (field, a), (_, b) in zip(one, other):
+            if a != b:
+                lines.append(f"  program header {index}: {field} DIFFERENT ({a:#x} and {b:#x})")
+                differ.append(f"program header {index}'s {field}")
+    if len(headers_a) == len(headers_b) and not any(line.startswith("  program header") for line in lines):
+        lines.append(f"  the program headers: {len(headers_a)}, every field of each the same")
+    return lines, differ
+
+
 def outside(data: bytes, ranges) -> bytes:
     """The bytes of the file that lie in none of `ranges`."""
     covered = bytearray(len(data))
@@ -125,8 +184,10 @@ def differing(one: bytes, other: bytes) -> str:
 
 
 def compare(first: bytes, second: bytes, names: tuple[str, str], loaded_digest) -> tuple[list[str], bool]:
-    """What to print of the two images, and whether their loaded bytes are
-    the same. `loaded_digest(data, name)` is coverage-report.py's."""
+    """What to print of the two images, and whether they load alike: the
+    same loaded bytes, the same entry point, and every field of every
+    program header the same. `loaded_digest(data, name)` is
+    coverage-report.py's."""
     lines = []
     laid = [layout(data, name) for data, name in zip((first, second), names)]
     digests = [loaded_digest(data, name) for data, name in zip((first, second), names)]
@@ -136,6 +197,8 @@ def compare(first: bytes, second: bytes, names: tuple[str, str], loaded_digest) 
             f"sha256 {digest}, {sum(size for _, size in segments)} bytes in {len(segments)} segment(s)"
         )
     same_loaded = digests[0] == digests[1]
+    load_lines, load_differ = load_differences(first, second, names)
+    lines += load_lines
 
     def in_segment(offset: int, size: int, segments) -> bool:
         return size > 0 and any(start <= offset and offset + size <= start + length for start, length in segments)
@@ -171,15 +234,22 @@ def compare(first: bytes, second: bytes, names: tuple[str, str], loaded_digest) 
         differ_other.append("the bytes in no section or segment (headers, padding)")
     if not same_loaded:
         where = ", ".join(differ_loaded) if differ_loaded else "no section, so in a segment's bytes outside every section"
-        lines.append(f"the loaded bytes DIFFER: in {where}")
+        also = f"; and the load fields DIFFER: {', '.join(load_differ)}" if load_differ else ""
+        lines.append(f"the loaded bytes DIFFER: in {where}{also}")
+    elif load_differ:
+        lines.append(
+            f"the load fields DIFFER: {', '.join(load_differ)}; the loaded bytes are the same, and a loader "
+            "does not put them in the same place, give them the same memory or start at the same address"
+        )
     elif first == second:
         lines.append("the two files are the same bytes")
     else:
         lines.append(
-            "the loaded bytes are the same; the files differ outside them, in "
+            "the loaded bytes, the entry point and every program header are the same; the files differ "
+            "outside them, in "
             + (", ".join(differ_other) if differ_other else "the order or place of their parts alone")
         )
-    return lines, same_loaded
+    return lines, same_loaded and not load_differ
 
 
 def crafted(bits: int, text: bytes, data: bytes, strings: bytes, extra: bytes = b"") -> bytes:
@@ -222,6 +292,11 @@ def crafted(bits: int, text: bytes, data: bytes, strings: bytes, extra: bytes = 
     return head + programs + b"".join(body for _, _, _, body in bodies) + sections + extra
 
 
+def patched(image: bytes, at: int, wide: bool, value: int) -> bytes:
+    """`image` with the address-sized field at `at` set to `value`."""
+    return image[:at] + struct.pack("<Q" if wide else "<I", value) + image[at + (8 if wide else 4) :]
+
+
 def self_test(loaded_digest) -> int:
     text, data = b"the kernel's instructions", b"its data\0\1\2\3"
     here, there = b"/build/slot-2\0core\0alloc\0", b"alloc\0/build/slot-3\0core\0"
@@ -235,7 +310,7 @@ def self_test(loaded_digest) -> int:
                 "the build directory's string, and the strings in another order",
                 crafted(bits, text, data, there),
                 True,
-                "the loaded bytes are the same; the files differ outside them, in .debug_str",
+                "the loaded bytes, the entry point and every program header are the same; the files differ outside them, in .debug_str",
             ),
             (
                 "a longer string section",
@@ -259,6 +334,38 @@ def self_test(loaded_digest) -> int:
             ),
             ("a longer text", crafted(bits, text + b"!", data, here), False, "the loaded bytes DIFFER: in .text"),
         ]
+        # The load fields, which the loaded bytes' digest does not hold: each
+        # of these keeps every loaded byte and the digest (ledger 11206, C1).
+        wide = bits == 64
+        ehsize, phentsize = (64, 56) if wide else (52, 32)
+        vaddr, filesz, memsz, offset = (16, 32, 40, 8) if wide else (8, 16, 20, 4)
+        second = ehsize + phentsize
+        moved = patched(patched(base, ehsize + filesz, wide, len(text) + 1), second + offset, wide, ehsize + 2 * phentsize + len(text) + 1)
+        moved = patched(moved, second + filesz, wide, len(data) - 1)
+        plants += [
+            ("the entry point moved", patched(base, 0x18, wide, 0x2000), False, "the load fields DIFFER: the entry point;"),
+            (
+                "a segment's load address and memory size changed",
+                patched(patched(base, second + vaddr, wide, 0x5000), second + memsz, wide, 0x9000),
+                False,
+                "the load fields DIFFER: program header 1's p_vaddr, program header 1's p_memsz;",
+            ),
+            (
+                "the boundary between the two segments moved by one byte",
+                moved,
+                False,
+                "the load fields DIFFER: program header 0's p_filesz, program header 1's p_offset, program header 1's p_filesz;",
+            ),
+            (
+                "an instruction byte changed and the entry point moved",
+                patched(crafted(bits, text[:-1] + b"S", data, here), 0x18, wide, 0x2000),
+                False,
+                "the loaded bytes DIFFER: in .text; and the load fields DIFFER: the entry point",
+            ),
+        ]
+        for name, other, _, _ in plants[-4:-1]:
+            if loaded_digest(other, name) != loaded_digest(base, name):
+                failed.append(f"ELF{bits}, {name}: the plant changed the loaded bytes, so it shows nothing of the load fields")
         for name, other, same, expected in plants:
             cases += 1
             lines, equal = compare(base, other, ("first", "second"), loaded_digest)
@@ -289,7 +396,9 @@ def self_test(loaded_digest) -> int:
         return 1
     print(
         f"compare-kernel-images: self-test: {cases} crafted pairs and files judged as written, on ELF64 and "
-        "ELF32: equal loaded bytes passed with the differing sections named, differing ones FIRED"
+        "ELF32: equal loaded bytes and load fields passed with the differing sections named; differing loaded "
+        "bytes FIRED, and so did an entry point, a segment's address and memory size and a segment boundary "
+        "moved with every loaded byte kept"
     )
     return 0
 
