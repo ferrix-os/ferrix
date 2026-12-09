@@ -186,7 +186,13 @@ fn a_disk_publishes_its_partitions_numbered_from_one() {
     let many: Vec<Partition> = (0..16_u64)
         .map(|at| {
             let first = 2048 * (at + 1);
-            Partition::new(LINUX_FILESYSTEM, Guid::random([3; 16]), first, first + 2047, "p")
+            Partition::new(
+                LINUX_FILESYSTEM,
+                Guid::random([3; 16]),
+                first,
+                first + 2047,
+                "p",
+            )
         })
         .collect();
     let disk = disk_with(&write_table(SECTORS, 512, Guid::default(), &many).expect("a table"));

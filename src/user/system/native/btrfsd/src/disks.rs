@@ -25,12 +25,12 @@ use ferrix_btrfs::volume::{Device as BtrfsDevice, ReadKind};
 use ferrix_btrfs_write::Error as WriteError;
 use ferrix_devmgr_proto::{CORE_BYTES, CoreOpen, CoreOpened, CorePublished};
 use ferrix_fsproto::wire::DiskUp;
-use ferrix_partition::{Published, published, published_number};
 use ferrix_linux_abi::errno::Errno;
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::nr;
 use ferrix_native_abi::rights::Requested;
 use ferrix_native_abi::signals::Signals;
+use ferrix_partition::{Published, published, published_number};
 use ferrix_rt::Kernel;
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
@@ -353,11 +353,7 @@ impl Disks {
         let found = published(sectors, size, |sector, out| self.read(index, sector, out))
             .unwrap_or_default();
         if !found.is_empty() {
-            ferrix_rt::notice!(
-                "btrfsd   {} has {} partitions",
-                shown(&name),
-                found.len()
-            );
+            ferrix_rt::notice!("btrfsd   {} has {} partitions", shown(&name), found.len());
         }
         if let Some(entry) = self.entries.get_mut(index) {
             entry.partitions = found;
@@ -367,9 +363,6 @@ impl Disks {
     /// What `name` names: a disk by its own name, else a partition by the name
     /// `linuxd` gives it (`vda2`).
     pub(crate) fn named(&self, name: &[u8]) -> Option<Target> {
-        let disk_name = |entry: &Entry| -> &[u8] {
-            entry.name.split(|&byte| byte == 0).next().unwrap_or(&[])
-        };
         if let Some(index) = self
             .entries
             .iter()
@@ -492,6 +485,11 @@ impl ferrix_btrfs_write::WriteDevice for Volume {
     fn flush(&mut self) -> Result<(), WriteError> {
         disks().flush(self.index).map_err(|_| WriteError::Flush)
     }
+}
+
+/// A disk's name, its NUL padding off.
+fn disk_name(entry: &Entry) -> &[u8] {
+    entry.name.split(|&byte| byte == 0).next().unwrap_or(&[])
 }
 
 /// A NUL-padded name, to print.

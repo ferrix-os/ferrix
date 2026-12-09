@@ -150,7 +150,11 @@ fn volume_on(
     let index = target.index;
     let which = target.partition.map(|partition| partition.number);
     let entry = disks().entries.get(index).ok_or(Errno::ENXIO)?;
-    if let Some(mounted) = entry.mounts.iter().find(|mounted| mounted.partition == which) {
+    if let Some(mounted) = entry
+        .mounts
+        .iter()
+        .find(|mounted| mounted.partition == which)
+    {
         if mounted.writable != writable {
             return Err(Errno::EBUSY);
         }
