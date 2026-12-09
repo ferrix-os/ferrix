@@ -6,8 +6,10 @@
 CONTROL.bin holds at least the first 65536 + 512 bytes of the control
 partition; each SLOT file the first 4096 bytes of a slot partition, A first
 (the lower GPT entry). The formats are docs/AB-BOOT.md §2 and §3, and the
-rules mirror `ferrix-slots` (src/lib/proto/slots): `test-postmortem` checks
-this decoder against records and headers that crate wrote. Reads files only.
+rules mirror `ferrix-slots` (src/lib/proto/slots). Nothing checks this
+decoder against records and headers that crate wrote: no gate runs it (an
+earlier text here said `test-postmortem` did; no xtask source names this
+file, 2026-12-09). Reads files only.
 """
 
 import hashlib

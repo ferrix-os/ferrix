@@ -33,10 +33,26 @@ and this fails when
      that live on the gate host or in a component's repository, each with
      where; or an entry there is a tracked script's name after all.
 
+`cargo xtask`'s commands are held the same way, in two links. The first is
+not this script's: `tools/common/data/xtask-subcommands.txt` lists the
+commands, and a host test of xtask (`task.rs`,
+`the_register_s_list_of_commands_is_this_table_s`) fails when the file and
+xtask's table differ; that test runs in `check` and not in `check-docs`. The
+second is here. Every name of that file is in exactly one of two places: a
+row of TOOLS.md's section 3b, the name in backticks in the row's first cell,
+or `xtask_no_row` of the register with the reason it needs no row. This
+fails when
+
+  5. a listed command is in neither, or in both, or in two rows;
+  6. a row of section 3b or an entry of `xtask_no_row` names what is no
+     listed command, or an entry gives no reason, or the file names a
+     command twice.
+
 What it does not check: that a row's class or a reason is right (that is its
-review), `xtask`'s subcommands (TOOLS.md gives `xtask` one row), a tool with
-another ending or none (the commit hooks), and two scripts of one file name,
-which one row names together. And it does not hold `unread` to shrinking by
+review); that the list of commands is xtask's table (the host test above
+does, and this script reads no Rust); a tool with another ending or none
+(the commit hooks); and two scripts of one file name, which one row names
+together. And it does not hold `unread` to shrinking by
 itself: `unread_at_most` stands in the same file as the list, so one edit
 that raises both passes this check. What holds the list is the review of that
 file's diff (tools/common/data is evidence, and a change there needs one).
@@ -57,6 +73,11 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 DOCUMENT = "docs/certification/TOOLS.md"
 REGISTER = "tools/common/data/tools-register.json"
+COMMANDS = "tools/common/data/xtask-subcommands.txt"
+# The heading of TOOLS.md's section for xtask's commands: only its rows class
+# a command, since `build` or `check` in another row's first cell names none.
+COMMAND_ROWS = "## 3b."
+COMMAND = re.compile(r"`([a-z0-9][a-z0-9-]*\*?)`")
 
 SCRIPT = re.compile(r"\.(?:py|sh)$")
 # A script's file name where a document names one: a whole word, so that
@@ -166,6 +187,99 @@ def problems(scripts: list[str], document: str, register: dict) -> tuple[list[st
     return found, counted
 
 
+def listed_commands(text: str) -> list[str]:
+    """The commands of the list: one a line, `#` lines apart."""
+    return [line for line in text.splitlines() if line and not line.startswith("#")]
+
+
+def command_rows(document: str) -> list[str]:
+    """The commands section 3b's rows class: every name in backticks in a
+    row's first cell, each as often as it stands there."""
+    found: list[str] = []
+    inside = False
+    for line in document.splitlines():
+        if line.startswith("## "):
+            inside = line.startswith(COMMAND_ROWS)
+        elif inside and line.startswith("|"):
+            cells = re.split(r"(?<!\\)\|", line)
+            if len(cells) >= 3:
+                found += COMMAND.findall(cells[1])
+    return found
+
+
+def command_problems(commands: list[str], document: str, register: dict) -> tuple[list[str], str]:
+    found: list[str] = []
+    rowed = command_rows(document)
+    no_row = register.get("xtask_no_row", {})
+    known = set(commands)
+    for name in sorted(known):
+        if commands.count(name) > 1:
+            found.append(f"{COMMANDS}: lists {name} twice")
+        if rowed.count(name) > 1:
+            found.append(f"{DOCUMENT}: section 3b names `{name}` {rowed.count(name)} times: one row, one class")
+        if name in rowed and name in no_row:
+            found.append(
+                f"{REGISTER}: `xtask_no_row` lists {name}, and {DOCUMENT} section 3b has a row for "
+                "it: take the entry out"
+            )
+        elif name not in rowed and name not in no_row:
+            found.append(
+                f"cargo xtask {name}: no row in {DOCUMENT} section 3b and no entry in {REGISTER}'s "
+                "`xtask_no_row`: give the command a row with its class, or a reason if it builds "
+                "and judges nothing"
+            )
+    for name in sorted(set(rowed) - known):
+        found.append(f"{DOCUMENT}: section 3b names `{name}`, which is no command of {COMMANDS}")
+    for name, reason in sorted(no_row.items()):
+        if name not in known:
+            found.append(f"{REGISTER}: `xtask_no_row` lists {name}, which is no command of {COMMANDS}")
+        elif not isinstance(reason, str) or len(reason.split()) < 4:
+            found.append(f"{REGISTER}: `xtask_no_row` gives {name} no reason")
+    counted = (
+        f"{len(known)} xtask commands: {len(known & set(rowed))} with a row in section 3b, "
+        f"{len(known & set(no_row))} needing none"
+    )
+    return found, counted
+
+
+def command_self_test() -> tuple[int, int]:
+    """The plants of the commands' half: how many did not fire, and how many there are."""
+    commands = ["build", "run", "test-boot", "test-n150*"]
+    document = (
+        "## 3. Tools\n"
+        "| `xtask` | the driver; `run` boots | T2 |\n"
+        "## 3b. Commands\n"
+        "| Commands | What | Class |\n|---|---|---|\n"
+        "| `test-boot`, `test-n150*` | gates | T2 |\n"
+        "| `build` | builds, as `run` does not | T3 |\n"
+        "## 4. Crates\n"
+    )
+    register = {"xtask_no_row": {"run": "boots for a person, no verdict"}}
+    failed = 0
+    clean, _ = command_problems(commands, document, register)
+    if clean:
+        print(f"check-tools-register: self-test: the clean list of commands did not pass: {clean}")
+        failed += 1
+    plants = [
+        ("a new command in no row", commands + ["test-new"], document, register, "cargo xtask test-new: no row"),
+        ("a command named in another section's row alone", commands, document, {"xtask_no_row": {}}, "cargo xtask run: no row"),
+        ("a command named outside a first cell alone", commands, document.replace("| `build` | builds, as `run` does not | T3 |\n", "| the builder | `build` | T3 |\n"), register, "cargo xtask build: no row"),
+        ("a command with a row and a reason", commands, document, {"xtask_no_row": {**register["xtask_no_row"], "build": "it builds, which is no reason"}}, "take the entry out"),
+        ("a command in two rows", commands, document.replace("## 4.", "| `build` | again | T2 |\n## 4."), register, "`build` 2 times"),
+        ("a row for a command that is gone", commands[1:], document, register, "names `build`, which is no command"),
+        ("a reason for a command that is gone", commands, document, {"xtask_no_row": {**register["xtask_no_row"], "walk": "it is gone from the table"}}, "lists walk, which is no command"),
+        ("a reason left empty", commands, document, {"xtask_no_row": {"run": "none"}}, "gives run no reason"),
+        ("a command listed twice", commands + ["build"], document, register, "lists build twice"),
+        ("a stem's star dropped from its row", commands, document.replace("`test-n150*`", "`test-n150`"), register, "cargo xtask test-n150*: no row"),
+    ]
+    for name, planted_commands, planted_document, planted_register, expected in plants:
+        said, _ = command_problems(planted_commands, planted_document, planted_register)
+        if not any(expected in problem for problem in said):
+            print(f"check-tools-register: self-test: did not fire: {name} (wanted {expected!r}, got {said})")
+            failed += 1
+    return failed, len(plants)
+
+
 def self_test() -> int:
     scripts = [
         "tools/common/check/check-lift.py",
@@ -219,11 +333,13 @@ def self_test() -> int:
         if not any(expected in problem for problem in said):
             print(f"check-tools-register: self-test: did not fire: {name} (wanted {expected!r}, got {said})")
             failed += 1
+    unfired, command_plants = command_self_test()
+    failed += unfired
     if failed:
         return 1
     print(
         f"check-tools-register: self-test: the clean register passed and {len(plants)} "
-        "plants FIRED"
+        f"plants FIRED; the clean list of commands passed and {command_plants} plants FIRED"
     )
     return 0
 
@@ -248,12 +364,15 @@ def main() -> int:
             print(f"{where}\t{path}")
         return 0
     found, counted = problems(scripts, document, register)
+    commands = listed_commands((ROOT / COMMANDS).read_text(encoding="utf-8"))
+    command_found, commands_counted = command_problems(commands, document, register)
+    found += command_found
     for problem in found:
         print(problem)
     if found:
-        print(f"check-tools-register: {len(found)} problem(s); {counted}")
+        print(f"check-tools-register: {len(found)} problem(s); {counted}; {commands_counted}")
         return 1
-    print(f"check-tools-register: {counted}; every one is in exactly one place")
+    print(f"check-tools-register: {counted}; {commands_counted}; every one is in exactly one place")
     return 0
 
 

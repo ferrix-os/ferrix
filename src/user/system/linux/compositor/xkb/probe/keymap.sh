@@ -4,8 +4,11 @@
 # Needs a Linux host with libxkbcommon's development files and the XKB data
 # (xkb-data), and gcc. Writes one keymap-<layout>.txt beside this script for
 # every layout the compositor ships and one reference-<combination>.txt for
-# every multi-group combination the Rust side is tested against, which the
-# crate reads at build time and its tests read again. Record the libxkbcommon
+# every multi-group combination the Rust side is tested against. The crate
+# has no build script: `tools/common/gen/gen-xkb-tables.py` turns the keymap
+# files into the committed tables under ../src/generated (its `--check` is a
+# step of `cargo xtask check`), and the crate's tests take the reference
+# files by `include_str!`. Record the libxkbcommon
 # version the output came from in the commit that changes it; each file's
 # first line carries it.
 #
