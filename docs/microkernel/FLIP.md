@@ -168,7 +168,7 @@ what the log says unless it says "read". M5-LIFT §12 has the failing rows one b
 | `test-vfs --init ferrousli`, `test-net --init ferrousli` | PASSED (`-vfs-2`, `-net-2`) | PASSED |
 | `test-flags --no-claim`, `test-driver-model`, `test-kernel-shape` | PASSED | PASSED |
 | `test-seccomp` | PASSED | FAILED: F-140, "condition 8 ... the first argument" (`d08b-s4a-seccomp`); fixed on `d08b/debts` |
-| `test-procfs` | PASSED | FAILED: "procfs: FAILED debug: syscall: not EOPNOTSUPP where calls are not read" (`d08b-s4a-procfs`). Read: the row expects the hybrid's AArch64, which reads no blocked thread's call; linuxd reads it on every architecture (`lift/core/sched/inspect.rs`, `calls_are_visible` is `true`). The row's expectation, BACKLOG |
+| `test-procfs` | PASSED | FAILED: "procfs: FAILED debug: syscall: not EOPNOTSUPP where calls are not read" (`d08b-s4a-procfs`). Read: the row expects the hybrid's AArch64, which reads no blocked thread's call; linuxd reads it on every architecture (`lift/core/sched/inspect.rs`, `calls_are_visible` is `true`). The row's expectation: fixed on `d08b/debts` (bc1834a61, `d08b-i-procfs-a64-user` PASSED) |
 | `test-jobs`, `test-bwrap` | PASSED | NOT RUN: x86-64 only, xtask's own refusal (uutils' `sleep`; Debian's amd64 bubblewrap) |
 | `test-sysfs`, `test-input`, `test-auth`, `test-pkg`, `test-sem`, `test-pipewait`, `test-shm`, `test-msync`, `test-mce`, `test-usb`, `test-audio`, `test-video`, `test-rustc`, `test-restart --boot gpu`, `check-stack-depth`, `test-apps`, `test-settings`, `test-frames`, `test-yserver`, `test-xwindow`, `test-steamcmd`, `test-claude-code`, `test-gnome-apps`, `test-powerfail` | PASSED | NOT RUN: not queued that night |
 | `test-btrfsd`, `test-btrfsd-restart`, `test-partitions` (each `--init ferrousli`) | PASSED (`-btrfsd-2`, `-btrfsd-restart-2`, `-partitions-2`) | NOT RUN: not queued |
@@ -182,7 +182,7 @@ what the log says unless it says "read". M5-LIFT §12 has the failing rows one b
 | `test-log-remote`, `test-removable` | NOT RUN: lode's rows, the same cause, 600 s each | NOT RUN |
 | `test-usb-serial` | FAILED: "no /tmp/ttyUSB0" | NOT RUN |
 | `test-mce-driver` | FAILED: QMP closed at `stop`; and the row names its victim by a Linux pid (read) | NOT RUN |
-| `test-postmortem` | FAILED 3 of 3, each at another reset; `present` PASSED (`d08b-p-postmortem-present`) | NOT RUN |
+| `test-postmortem` | FAILED 4 of 5, each failure at a reset that never reached the loader, PASSED once; `present` PASSED (`d08b-p-postmortem-present`) | NOT RUN |
 | `test-kaslr`, `test-netboot` | FAILED by design: "the gate refused the kernel's build line", an ad-hoc build is not its profile's run. Their verdicts under a user kernel are B.8's, on `fast` and `max` | NOT RUN |
 | `test-steam-bootstrap`, `test-steam-window` | NOT RUN: the hybrid fails them the same way (M5-LIFT §12) | NOT RUN |
 
