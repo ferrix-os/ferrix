@@ -3983,17 +3983,26 @@ fn swap_address_space(previous_task: &Task, next_task: &Task) {
     }
 }
 
-/// Whether the running task is in restricted mode: one byte of the processor's
-/// record, which every switch and flip writes, so right after any migration.
+/// Whether the running task is in restricted mode: the task's own mode, which
+/// only the task writes ([`set_running_restricted`], `fast::set_mode`), read
+/// through the running-task borrow, whose pointer is one read of this
+/// processor's record (`borrow`'s module), so a task moved to another
+/// processor still reads its own mode. It read the record's byte instead, as
+/// two steps, the record found and then the byte read through it: a task
+/// moved between the two read the mode of whatever ran on the processor it
+/// had left, and a normal-mode call of `linuxd`'s was routed to the program's
+/// restricted space and its private table (`docs/microkernel/K11.md`;
+/// d10g's diagnostic of 2026-12-09, `mk-handover/d10g/STATE.md`).
 #[inline(always)]
 pub fn running_restricted() -> bool {
-    crate::smp::this_cpu().is_some_and(crate::smp::PerCpu::runs_restricted)
+    with_current(Task::is_restricted).unwrap_or(false)
 }
 
-/// Whether the running task is a thread of a process no personality holds.
+/// Whether the running task is a thread of a process no personality holds:
+/// the task's own, read as [`running_restricted`] reads its mode.
 #[inline]
 pub fn running_bare() -> bool {
-    crate::smp::this_cpu().is_some_and(crate::smp::PerCpu::runs_bare)
+    with_current(Task::is_bare).unwrap_or(false)
 }
 
 /// Whether the running task is a thread of a shared process.
