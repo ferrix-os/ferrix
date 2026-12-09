@@ -474,6 +474,39 @@ profile. That the image carries its self-checks is decided and argued, or
 the offered image is built without them and the checks' evidence is shown
 to hold for it. M7 by plan.
 
+**2026-12-09, the file counts reproduced by another reading; preparation
+only, the item definition is M7's** (agent d08f, who did not write this
+finding; reviewed with its landing). On a copy of the debug image above
+(`5b0a470c...`), by `coverage-report.py`'s line-table reader, which keeps
+a row only when its address lies in the image's loaded text:
+
+| Kernel source files of `max`'s AArch64 debug image | product | check | product files with no entry in coverage-aarch64.json |
+|---|---:|---:|---|
+| with a statement in the loaded text | 121 | 33 | 52, holding 20,833 of 95,372 source lines |
+| with a row anywhere in the line table | 125 | 47 | 54, holding 21,152 of 96,109 |
+
+A check file here is one `certification-item.json` classes as verification
+code, which makes `src/kernel/src/checks.rs` product (F-51); by the
+entry's rule, a path that contains "check" or "test", the first row reads
+120 and 34, the 34 of the table above. The entry's 126, 47 and 56 are
+close to the second row and not to the first: they count a file by any row
+of the line table, and the linker leaves the rows of a function it drops
+behind, relocated to a small offset from zero. So 4 product files and 14
+check files are named in the image's debug information and have no
+instruction in it, and the number of product files a `max` coverage run
+would have to measure and today's file does not know is 52, not 56. The
+differences between this reading and the entry's (125 against 126, 54
+against 56) were not traced; the entry's used `llvm-symbolizer`.
+`checks.rs` is counted as known here because the coverage file holds it
+under `verification`, where it was classed when the run was taken.
+
+This prepares the list an item definition would start from and decides
+nothing: which of the 121 files are item software under `max`, and whether
+the 33 check files that are in the image count with it, is the item
+definition's to say. The reading is reproduced by
+`coverage-report.py`'s `read_line_table` on the image and a count of the
+paths under the kernel's roots; no script for it is in the tree.
+
 ### F-76 — the core and the item link 25 first-party libraries no ring classifies
 *State: open, Major.*
 
