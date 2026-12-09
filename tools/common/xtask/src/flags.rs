@@ -1075,7 +1075,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((off.profile.as_str(), off.level.as_str()), ("none", "none"));
-        assert!(off.cfg_words().ends_with(" board_glue=off"));
+        assert!(off.cfg_words().ends_with(" board_glue=off frame=default"));
         assert!(off.boot_line().ends_with("; no claim"));
     }
 
