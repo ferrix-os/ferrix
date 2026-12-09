@@ -179,7 +179,13 @@ figures are counted from; the record
 builds the profile's kernel and fails when the committed record is not that
 image's. TRACEABILITY.md has a column per record. It says a check is in the
 image, not that a boot ran it: for that a coverage run of the profile is
-needed, and `cargo xtask coverage` builds `present` alone.
+needed, and `cargo xtask coverage` builds `present` alone. One record is
+committed, [built-checks-max-aarch64.json](built-checks-max-aarch64.json),
+of `max`'s AArch64 debug kernel: it holds 156 of the 761 tagged check
+functions, and 613 requirements asked of it are named only by in-kernel
+checks it does not hold (F-131's note of 2026-12-09 has the figures and
+what they are not). The row is run by hand through the gate; no step of
+`check` builds a kernel.
 
 ### 3.1 The suite, every architecture
 

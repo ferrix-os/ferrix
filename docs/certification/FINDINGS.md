@@ -1117,6 +1117,104 @@ apply to `max`'s image each have a check that does, or are argued apart by
 name; and the lists in `evidence-orphans.json` are empty or hold only ids
 `max` is not asked to meet. BACKLOG's "299" is corrected with it.
 
+**2026-12-09, the trace's half worked, not closed; the image gives a larger
+figure than the lists** (agent d08f, who did not write this finding;
+reviewed with its landing). Reproduced: `check-evidence-homes.py` reads 49
+and 458, and `nm -C` finds no symbol of `ferrix_kernel_load` or
+`ferrix_kernel_raised_checks` in the two images the audit names (copies
+with the sha256 it records).
+
+What the landing adds. `tools/common/gen/gen-built-checks.py` reads a
+profile's kernel image, by the line table of its loaded text, and records
+for every function that carries a `/// Verifies:` tag in a kernel check
+file whether the image holds an instruction of it.
+`cargo xtask test-built-checks --kernel-profile max --arch aarch64` builds
+the profile's kernel and fails when the image and the record differ. The
+record is [built-checks-max-aarch64.json](built-checks-max-aarch64.json),
+and `check-traceability.py` gives [TRACEABILITY.md](TRACEABILITY.md) a
+column for it beside the architecture columns, with a summary under "What
+the `max` image, AArch64 holds". The record is of the debug kernel built
+by gate `d08f-tp2-rec` from commit 9b23c33ee, the commit before the one
+that adds the record, in the gate's slot 2 (rustc 1.99.1). Its sha256 is
+`5b0a470c5d3abd9701371f63b82883b21884cd0e9c1251a55cd49314edda28ab`, the
+digest this entry's audit records for its debug image of e29336d25 and
+the one gate `d08a-base-flags-a64` printed for the kernel it booted:
+`git diff e29336d25` over `src/kernel` and `src/lib` is empty at this
+landing, and both were built in the same slot. Two earlier builds of the
+same sources in slots 1 and 3 had other digests (`27637b4d...`,
+`d9c1019e...`) and the same `held` and `absent` lists; why the digest
+follows the slot was not looked into (the slot's path in the debug
+information is a guess).
+
+What it reads. The image holds 156 of the 761 tagged functions in kernel
+check files. Of the 1,778 requirements:
+
+| By `max`'s AArch64 debug image | High | Low | All |
+|---|---:|---:|---:|
+| a tagged in-kernel check is in the image | 33 | 228 | 261 |
+| none in the image; an xtask gate names it | 22 | 97 | 119 |
+| none in the image; a host test names it | 21 | 223 | 244 |
+| named only by in-kernel checks the image does not hold | 66 | 547 | 613 |
+| named by no check (the baseline) | 55 | 218 | 273 |
+| not asked: scoped to `personality=kernel` | 1 | 19 | 20 |
+| not asked: the unit is another architecture's | 0 | 248 | 248 |
+
+**Two figures, and what each sees.** The lists see tags by the file they
+are in: 507 ids whose every tag in `src/kernel/src` is in a file of the two
+crates that leave with the load, 476 by every tag in the tree, 408 of
+those an AArch64 image's (above). The image sees what was linked: **613**
+requirements asked of `max`'s AArch64 kernel are named only by in-kernel
+checks it does not hold. Of the 507 on the lists the column reads 410 as
+not in the image, 65 as another architecture's, 1 as out of scope, and 31
+as an xtask gate's or a host test's (14 and 17; the 31 of the paragraph
+above). The other **203 of the 613 are on neither list**, 21 of them
+high-level: their checks sit in files that stay in the kernel's own
+crates, the build compiles them, and the linker drops them because nothing
+in a `personality=user` kernel calls them. `pub mod stages_check;`
+(`src/kernel/src/main.rs` line 100) and each call into it are under
+`#[cfg(ferrix_load_built = "ring0")]`, and `src/kernel/build.rs`
+(`load_built`) sets `none` for `personality=user`. Three of them, from
+three files, each with one caller in the tree:
+
+| Check (tags) | Its one caller | `nm -C`, debug and release |
+|---|---|---|
+| `mm::check::memory_check`, `mm/check.rs` 387 (`H.MEM.14`, `L.mm.13`) | `stages_check.rs` 21, in `check_allocators_and_traps` | 0 and 0 |
+| `user::check::run`, `user/check.rs` 57 (`L.user.101`) | `stages_check.rs` 298, in `check_user_memory` | 0 and 0 for `user::check::` |
+| `object::reserve_check::run`, `object/reserve_check.rs` 103 (`H.QUOTA.17`, `L.object.222`, `L.object.223`, `L.object.225`, `L.user.145`, `L.mm.81`) | `stages_check.rs` 1773 | 0 and 0 for `object::reserve_check::` |
+
+`nm -C <image> | grep -c stages_check` is 0 in both images. The same
+command finds what the image does hold: `mm::check::sweep_w_xor_x` once in
+each, `sched::check::` 167 times in the debug image and 73 in the release
+one. The images are the audit's, of e29336d25: debug `5b0a470c...`, the
+record's own, and release `04118449...`.
+
+What the figures are not. They are by the **debug** image. The release
+image of the same commit holds 151 of the 761, the same less five
+(`check_combining` in `device/check.rs`, `require_masked_byte_served` in
+`iommu/check.rs`, `check_arena_refusal` in `mm/seal_check.rs`,
+`an_underflow_is_refused` in `sched/preempt_check.rs`,
+`migrating_shootdown` in `smp/check.rs`); no record of a release image is
+committed, and the requirement counts were not taken for it. **In the
+image is not ran**: a function with an instruction in the loaded text may
+be called by no boot, and no coverage run of `max` exists (F-132). "An
+xtask gate names it" and "a host test names it" say that such a verifier
+carries the tag, not which build it stands for. A requirement counts once,
+by the strongest of its checks, so one in the image may also be named by
+checks that are not. `test-built-checks` is a row somebody runs through
+the gate; no step of `check` builds a kernel, so nothing fails by itself
+when a change moves a check out of the image. `check` runs the script's
+self-test, reads the record when it writes the matrix, and marks a tagged
+check the record does not know as "not recorded".
+
+Against *Closes when*, which this note leaves as written. The trace now
+states the profile and a gate derives the column from that profile's
+build, for `max` on AArch64 and for "compiles it" alone: "and a `max` boot
+runs it" is unmet. The second clause is unmet and larger than its 439 by
+the image's count: 613, of which 410 are on the lists. The third is unmet
+(49 and 458). Emptying the lists would leave the 203, which no list
+holds; the column is where they show. `docs/BACKLOG.md`'s "299" is
+corrected in this landing (458 on `raised_only`).
+
 ### F-119 — the toolchain's libraries are linked into the item, and no register counts them
 *State: open, Major.*
 
