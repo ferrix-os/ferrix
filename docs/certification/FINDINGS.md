@@ -43,14 +43,14 @@ met or met without evidence. *Minor* — a defect with no objective attached yet
 
 | | Blocking | Major | Moderate | Minor | Informational |
 |---|---:|---:|---:|---:|---:|
-| Open | 2 | 19 | 16 | 6 | 1 |
+| Open | 2 | 20 | 16 | 6 | 0 |
 
 Counted from the open entries on 2026-11-25, by the certification review of
 the audit's landing (ledger 10024, K6); the row had summed to 22 of 33 open
-before it; F-122 added, Moderate, by its filing on 2026-11-26 (ledger 10144), and taken out at its closing the same day (ledger 10178). F-128, Moderate, filed and closed in one landing on 2026-11-26 (ledger 10673, 10688), never in the row. F-129, Moderate, filed and closed in one landing on 2026-11-26 (ledger 10735, 10859), never in the row. F-130 added, Moderate, by its filing on 2026-11-26 (ledger 10906), and taken out at its closing the same day. F-131 and F-132, Major, F-133 to F-136, Moderate, and F-137, Minor, added by their filing on 2026-12-09 (ledger 11016). Blocking: F-27, F-28. Major: F-10, F-11, F-14, F-15, F-16, F-17,
+before it; F-122 added, Moderate, by its filing on 2026-11-26 (ledger 10144), and taken out at its closing the same day (ledger 10178). F-128, Moderate, filed and closed in one landing on 2026-11-26 (ledger 10673, 10688), never in the row. F-129, Moderate, filed and closed in one landing on 2026-11-26 (ledger 10735, 10859), never in the row. F-130 added, Moderate, by its filing on 2026-11-26 (ledger 10906), and taken out at its closing the same day. F-131 and F-132, Major, F-133 to F-136, Moderate, and F-137, Minor, added by their filing on 2026-12-09 (ledger 11016). F-13 moved from Informational to Major on 2026-12-09, graded for `max` as a floor (ledger 11051). Blocking: F-27, F-28. Major: F-10, F-11, F-13, F-14, F-15, F-16, F-17,
 F-56, F-76, F-84, F-85, F-86, F-87, F-88, F-89, F-95, F-118, F-119, F-131, F-132. Moderate:
 F-18, F-19, F-24, F-29, F-30, F-43, F-52, F-61, F-72, F-111, F-115, F-120, F-133, F-134, F-135, F-136.
-Minor: F-71, F-75, F-81, F-82, F-108, F-137. Informational: F-13.
+Minor: F-71, F-75, F-81, F-82, F-108, F-137. Informational: none.
 
 Blocking: F-27 and F-28 — independent assessment and a quality management
 system. Both need an organisation; neither is a defect in the code.
@@ -719,14 +719,16 @@ code -- was the tool's sentinel defect, which only 64-bit addresses met. The
 three agree within four points.
 
 ### F-13 — no decision or MC/DC coverage
-*State: open, Informational.*
+*State: open, Major.*
 
-**Informational.** Not required at DAL C. Required at DAL B and DAL A, and the
+**Major for `max`, as a floor; Informational for `present`** (graded for
+`max` on 2026-12-09, below). Not required at DAL C. Required at DAL B and DAL A, and the
 present method (basic-block granularity) cannot produce MC/DC without
 instrumenting conditions. *For `max`* (DAL A's objectives, from M7's
 evidence; the customer, 2026-11-26) it is an objective with no evidence at
-all: the severity above is `present`'s DAL C reading, and `max`'s is
-decided when the objectives are walked for it (`OBJECTIVES.md`).
+all: Informational is `present`'s DAL C reading, and whether `max`'s is
+more than Major is decided when the objectives are walked for it against
+the text (`OBJECTIVES.md`).
 
 **Measured 2026-09-27** (main at 88d9ce39, debug profile, the §3.1 suite):
 decision coverage of the item's *object code*, from the drcov traces the
@@ -764,6 +766,21 @@ what the entry's own words put at Major or above for level A. Read the
 entry as Informational for `present` and ungraded for `max`; the grading is
 put to the customer with the request for the text. Nothing has been measured
 since 2026-09-27, and no decision figure exists for `max`'s image.
+
+*Graded for `max`, 2026-12-09 (ledger 11051, its item 2 and Q2; written by
+agent d08f at this entry's next touch, as that review asks).* The
+certification consultant decided the grade that night in the customer's
+stead, and the customer may overrule it: **Major for `max`, as a floor**, by
+the register's own words and not from memory of the standard. This entry
+says that for `max` "it is an objective with no evidence at all", and the
+register's head defines Major as "a named objective is unmet". Whether it is
+more than Major is decided when the standard's text is held. Informational
+stays `present`'s reading. The register counts an entry once, under the
+highest grade it carries for any profile, as it already counts F-131 and
+F-132, which are Major on `max` alone: so this entry leaves the
+Informational column for the Major one (20 Major, no Informational). Nothing
+was measured or fixed by this grading; reversing it costs this entry's State
+line and the row.
 
 ### F-118 — no analysis of data coupling and control coupling
 *State: open, Major.*
