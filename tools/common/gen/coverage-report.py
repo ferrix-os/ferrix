@@ -97,8 +97,9 @@ part of it cannot be had:
                   the `p_filesz` bytes at `p_offset` of every `PT_LOAD`
                   program header, in program-header order, and nothing
                   else (no header, no address, no `.bss`). It was seen equal
-                  across three build directories for `max`'s AArch64 debug
-                  kernel and for nothing else. A file written from now on
+                  across the gate's four build directories on 2026-12-09
+                  for `max`'s AArch64 debug kernel and for nothing else
+                  (finding F-141 lists the builds). A file written from now on
                   carries it or is not written; a file read back may lack
                   it, having been written before.
 

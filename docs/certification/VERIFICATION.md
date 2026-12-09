@@ -154,8 +154,9 @@ built in (finding F-141). So the stamp carries a second digest beside it,
 never in its place: `kernel_loaded_sha256`, the sha256 over the `p_filesz`
 bytes at `p_offset` of every `PT_LOAD` program header of the reference
 kernel, in program-header order, and nothing else: what a loader takes from
-the file. It was seen equal across three build directories for `max`'s
-AArch64 debug kernel, and for no other kernel, profile or architecture;
+the file. It was seen equal across the gate's four build directories on
+2026-12-09 for `max`'s AArch64 debug kernel, and for no other kernel,
+profile or architecture (finding F-141 lists the builds);
 `tools/common/check/compare-kernel-images.py` is the comparison, of two
 files it is given. A
 file is not written when a part is missing: every file with the stamp is

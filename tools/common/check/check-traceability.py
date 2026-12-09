@@ -1445,9 +1445,9 @@ def render(
             "`cargo xtask test-built-checks` compares the lists, not the digest. "
             + (
                 f"The sha256 over the image's loaded bytes (its `PT_LOAD` segments' file bytes, in "
-                f"order) is `{str(stamp['kernel_loaded_sha256'])[:16]}`...; that one was seen equal "
-                "across three build directories, for this profile's AArch64 debug kernel and for "
-                "nothing else. "
+                f"order) is `{str(stamp['kernel_loaded_sha256'])[:16]}`...; a digest of this kind was "
+                "seen equal across build directories for `max`'s AArch64 debug kernel and for no "
+                "other image (finding F-141 lists the builds). "
                 if stamp.get("kernel_loaded_sha256")
                 else "The record names no digest of the image's loaded bytes. "
             )

@@ -26,8 +26,9 @@ given one loader; it reads no address (`p_vaddr`, `p_memsz`, the entry
 point): those are in the headers, which are "the rest", and a difference
 there is reported and does not fail. It builds nothing: which two builds it
 is given, and whether they are of one commit, is the caller's to say. It was
-run on three builds of `max`'s AArch64 debug kernel in three directories on
-2026-12-09 and on nothing else; no gate runs it on two builds.
+run by hand on builds of `max`'s AArch64 debug kernel in the gate's four
+build directories on 2026-12-09 (finding F-141 lists them) and on nothing
+else; no gate runs it on two builds.
 
     python3 tools/common/check/compare-kernel-images.py <kernel> <kernel>
     python3 tools/common/check/compare-kernel-images.py --self-test
