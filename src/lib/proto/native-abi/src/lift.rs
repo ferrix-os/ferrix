@@ -75,6 +75,64 @@ pub struct BootPage {
     pub wall_clock: u64,
 }
 
+/// Where in the boot page the firmware framebuffer's word is, past [`BootPage`]'s bytes
+/// and before the command line: the framebuffer the kernel lent a node of its own
+/// (`user_framebuffer=lent`, ledger 11453), [`FramebufferFact::to_word`], 0 for none, so
+/// linuxd's display core knows that node's driver may copy into it.
+pub const FRAMEBUFFER_AT: usize = COMMAND_LINE_AT - 8;
+
+/// The bytes [`BootPage::to_bytes`] writes at the page's start.
+pub const BOOT_PAGE_BYTES: usize = 88;
+
+// The framebuffer's word lies past the page's fields and ends at or before the command
+// line, whatever either is moved to (ledger 11507 D2): each "overlap" says the two do.
+const _: () = assert!(BOOT_PAGE_BYTES <= FRAMEBUFFER_AT, "overlap");
+const _: () = assert!(size_of::<BootPage>() <= FRAMEBUFFER_AT, "overlap");
+const _: () = assert!(FRAMEBUFFER_AT + 8 <= COMMAND_LINE_AT, "overlap");
+
+/// The firmware framebuffer's mode, as the kernel's node for it holds it: the one fact
+/// linuxd needs of that node, whose handle stays devmgr's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FramebufferFact {
+    /// Visible width in pixels.
+    pub width: u16,
+    /// Visible height in pixels.
+    pub height: u16,
+    /// Pixels from one line's start to the next, at most 2^24 - 1.
+    pub stride: u32,
+    /// The layout's code, at most 127.
+    pub layout: u16,
+}
+
+impl FramebufferFact {
+    /// One word: the width in bits 0 to 15, the height in 16 to 31, the stride in 32
+    /// to 55 and the layout in 56 to 62, bit 63 set. `None` past those widths.
+    #[must_use]
+    pub fn to_word(self) -> Option<u64> {
+        (self.stride < 1 << 24 && self.layout < 1 << 7).then(|| {
+            u64::from(self.width)
+                | u64::from(self.height) << 16
+                | u64::from(self.stride) << 32
+                | u64::from(self.layout) << 56
+                | 1 << 63
+        })
+    }
+
+    /// From [`Self::to_word`]; `None` for 0, no framebuffer lent.
+    #[must_use]
+    pub const fn from_word(word: u64) -> Option<FramebufferFact> {
+        if word >> 63 == 0 {
+            return None;
+        }
+        Some(FramebufferFact {
+            width: word as u16,
+            height: (word >> 16) as u16,
+            stride: ((word >> 32) & 0xff_ffff) as u32,
+            layout: ((word >> 56) & 0x7f) as u16,
+        })
+    }
+}
+
 /// Frames of linuxd's arena a program's page never takes: linuxd's own heap is
 /// on the same pool, and a section the load entered on `reserve` allocates
 /// without being able to refuse (16 MiB). The kernel counts them when it sizes
@@ -191,8 +249,8 @@ impl BootPage {
 
     /// As the kernel writes it.
     #[must_use]
-    pub fn to_bytes(&self) -> [u8; 88] {
-        let mut out = [0_u8; 88];
+    pub fn to_bytes(&self) -> [u8; BOOT_PAGE_BYTES] {
+        let mut out = [0_u8; BOOT_PAGE_BYTES];
         let words = [
             self.magic,
             u64::from(self.region) | u64::from(self.job) << 32,

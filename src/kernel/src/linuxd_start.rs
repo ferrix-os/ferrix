@@ -306,6 +306,27 @@ fn boot_page(
     })
 }
 
+/// The firmware framebuffer's node, when the kernel lent one (`user_framebuffer=lent`,
+/// ledger 11453): its mode, for linuxd's display core, which lets that node's driver copy
+/// into it. 0 when no node holds it. Named by no requirement: outside every claim
+/// (ledger 11453 E4).
+#[cfg(ferrix_user_framebuffer = "lent")]
+fn lent_framebuffer() -> u64 {
+    crate::device::devices()
+        .iter()
+        .find_map(|node| node.framebuffer_mode())
+        .and_then(|mode| {
+            ferrix_native_abi::lift::FramebufferFact {
+                width: mode.width,
+                height: mode.height,
+                stride: mode.stride,
+                layout: mode.layout,
+            }
+            .to_word()
+        })
+        .unwrap_or(0)
+}
+
 /// Write the boot page and the command line after it, and map it read-only.
 fn map_boot_page(
     region: &Region,
@@ -315,6 +336,14 @@ fn map_boot_page(
 ) -> Result<(), &'static str> {
     page.commit_and_write(0, 0, &boot.to_bytes())
         .map_err(|_| "the boot page")?;
+    // A stub build lends nothing, and the page's word stays 0 (ledger 11453).
+    #[cfg(ferrix_user_framebuffer = "lent")]
+    page.commit_and_write(
+        0,
+        ferrix_native_abi::lift::FRAMEBUFFER_AT,
+        &lent_framebuffer().to_le_bytes(),
+    )
+    .map_err(|_| "the boot page")?;
     let line = cmdline.as_bytes();
     let line = line.get(..boot.command_line_bytes as usize).unwrap_or(line);
     page.commit_and_write(0, COMMAND_LINE_AT, line)
