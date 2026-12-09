@@ -717,7 +717,7 @@ fn debug_while_blocked(
         std::thread::yield_now();
     };
     let base = format!("/proc/self/task/{tid}");
-    if !calls_visible()? {
+    if !CALLS_VISIBLE {
         return debug_without_calls(&base, tid);
     }
     // Until the thread is in its call: a bounded poll of `wchan`.
@@ -800,27 +800,18 @@ fn is_a_chain(stack: &[u8]) -> bool {
         })
 }
 
-/// Whether the kernel reads a blocked thread's call. On x86 it must: ring 0's
-/// entry frame is at a fixed place, and linuxd holds every blocked thread's
-/// call from its exit. On the Arm architectures ring 0 does not yet
-/// (`docs/DEBUG.md` §1.1: `syscall` is `EOPNOTSUPP`, `wchan` `0`), and linuxd,
-/// under `personality=user`, does as on x86. There the kernel says which by
-/// the reader's own `syscall` file, `running` or `EOPNOTSUPP` and nothing else,
-/// and each answer is then held to the whole of its own step.
-fn calls_visible() -> Result<bool, String> {
-    if cfg!(any(target_arch = "x86_64", target_arch = "x86")) {
-        return Ok(true);
-    }
-    // SAFETY: `gettid` has no arguments.
-    let own = unsafe { libc::gettid() };
-    match read_proc(&format!("/proc/self/task/{own}/syscall")) {
-        Ok(text) if text == b"running\n" => Ok(true),
-        Err(errno) if errno == libc::EOPNOTSUPP => Ok(false),
-        other => Err(format!(
-            "syscall: the reader's own read {other:?}, neither running nor EOPNOTSUPP"
-        )),
-    }
-}
+/// Whether the kernel reads a blocked thread's call, as the gate says which
+/// kernel it boots. On x86 it must: ring 0's entry frame is at a fixed place,
+/// and linuxd holds every blocked thread's call from its exit. Under
+/// `personality=user` it must on every architecture, and xtask builds this
+/// program with the `user-kernel` feature there. On the Arm architectures'
+/// ring 0 it does not yet (`docs/DEBUG.md` §1.1: `syscall` is `EOPNOTSUPP`,
+/// `wchan` `0`), and the step without calls is required.
+const CALLS_VISIBLE: bool = cfg!(any(
+    target_arch = "x86_64",
+    target_arch = "x86",
+    feature = "user-kernel"
+));
 
 /// [`debug_while_blocked`] where calls are not read: the thread's `stack`
 /// polled until it is a chain, `syscall` refused `EOPNOTSUPP`, `wchan` `0`.
