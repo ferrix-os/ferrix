@@ -15,6 +15,14 @@
  *                                  the clock is read (the negative control)
  *   rig hold [PERCENT]             hold memory until PERCENT (80) of it is in
  *                                  use, and keep it there until killed
+ *   rig spawn COUNT [LIVE] [MS] [THREADS]
+ *                                  start COUNT processes (fork and exec of
+ *                                  `rig nap MS`, or with THREADS of `rig threads
+ *                                  THREADS 0`), at most LIVE (1) at once, and say
+ *                                  the first start refused, with its errno
+ *   rig nap [MS]                   sleep MS (0) milliseconds and exit 0
+ *   rig threads N [JOIN]           start N threads that sleep 50 ms, and exit
+ *                                  with them asleep, or join them if JOIN is 1
  *   rig take MIB                   map MIB MiB of anonymous memory 16 MiB at a
  *                                  time, write every page, read every page
  *                                  back, and exit: a game's working set
@@ -44,6 +52,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -309,6 +318,97 @@ static int cmd_take(int argc, char **argv)
 	return wrong ? 1 : 0;
 }
 
+static void *threads_sleeper(void *arg)
+{
+	struct timespec pause = { 0, 50 * 1000000 };
+	(void)arg;
+	nanosleep(&pause, NULL);
+	return NULL;
+}
+
+/* rig threads N [JOIN]: start N threads that sleep 50 ms; join them if JOIN is 1,
+ * else exit with them still asleep (exit_group ends them). */
+static int cmd_threads(int argc, char **argv)
+{
+	long n = argc > 2 ? atol(argv[2]) : 4;
+	int join = argc > 3 && atoi(argv[3]) == 1;
+	pthread_t ids[64];
+	if (n < 1 || n > 64)
+		return 2;
+	for (long i = 0; i < n; i++)
+		if (pthread_create(&ids[i], NULL, threads_sleeper, NULL) != 0)
+			return 3;
+	if (join)
+		for (long i = 0; i < n; i++)
+			pthread_join(ids[i], NULL);
+	return 0;
+}
+
+static int cmd_nap(int argc, char **argv)
+{
+	long ms = argc > 2 ? atol(argv[2]) : 0;
+	struct timespec pause = { ms / 1000, (ms % 1000) * 1000000 };
+	if (ms > 0)
+		nanosleep(&pause, NULL);
+	return 0;
+}
+
+static int cmd_spawn(int argc, char **argv)
+{
+	long count = argc > 2 ? atol(argv[2]) : 0;
+	long live_most = argc > 3 ? atol(argv[3]) : 1;
+	const char *ms = argc > 4 ? argv[4] : "0";
+	/* With a fifth word, the children run `rig threads WORD 0` instead of a nap. */
+	const char *threads = argc > 5 ? argv[5] : NULL;
+	long started = 0, live = 0, failed_exec = 0, killed = 0;
+	long long total, available;
+	if (count <= 0 || live_most <= 0)
+		return 2;
+	while (started < count || live > 0) {
+		if (started < count && live < live_most) {
+			pid_t pid = fork();
+			if (pid < 0) {
+				printf("spawn: fork refused at %ld of %ld (%ld live): %s\n", started, count,
+				       live, strerror(errno));
+				return 1;
+			}
+			if (pid == 0) {
+				char *child[] = { "rig", "nap", (char *)ms, NULL };
+				char *crowd[] = { "rig", "threads", (char *)threads, "0", NULL };
+				execv("/bin/rig", threads ? crowd : child);
+				_exit(127);
+			}
+			started++;
+			live++;
+			if (started % 250 == 0) {
+				if (meminfo(&total, &available) != 0)
+					total = available = -1;
+				printf("spawn: %ld started, %ld live, MemAvailable %lld KiB\n", started, live,
+				       available);
+			}
+			continue;
+		}
+		int status;
+		pid_t done = wait(&status);
+		if (done < 0) {
+			printf("spawn: wait failed with %ld live: %s\n", live, strerror(errno));
+			return 1;
+		}
+		live--;
+		if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
+			failed_exec++;
+		else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+			killed++;
+		if (failed_exec + killed == 1 && (failed_exec || killed))
+			printf("spawn: the first child to fail ended %s %d, %ld started\n",
+			       WIFEXITED(status) ? "with" : "by signal",
+			       WIFEXITED(status) ? WEXITSTATUS(status) : WTERMSIG(status), started);
+	}
+	printf("spawn: %ld started, %ld exec refused, %ld ended otherwise\n", started, failed_exec,
+	       killed);
+	return failed_exec || killed ? 1 : 0;
+}
+
 static int cmd_write(int argc, char **argv)
 {
 	long mib = argc > 3 ? atol(argv[3]) : 1024;
@@ -417,6 +517,12 @@ int main(int argc, char **argv)
 		return cmd_hold(argc, argv);
 	if (!strcmp(c, "take"))
 		return cmd_take(argc, argv);
+	if (!strcmp(c, "spawn"))
+		return cmd_spawn(argc, argv);
+	if (!strcmp(c, "nap"))
+		return cmd_nap(argc, argv);
+	if (!strcmp(c, "threads"))
+		return cmd_threads(argc, argv);
 	if (!strcmp(c, "write"))
 		return cmd_write(argc, argv);
 	if (!strcmp(c, "launch"))
@@ -424,6 +530,6 @@ int main(int argc, char **argv)
 	if (!strcmp(c, "fake-game"))
 		return cmd_fake_game(argc, argv);
 	fprintf(stderr, "usage: rig cpus | busy S | wake [-i US] [-n N] [-d US] | hold [PCT] | "
-			"take MIB | write DIR [MIB] | launch PROGRAM ARGS... | fake-game [MS]\n");
+			"take MIB | spawn N [LIVE] [MS] [THREADS] | nap [MS] | threads N [JOIN] | write DIR [MIB] | launch PROGRAM ARGS... | fake-game [MS]\n");
 	return 2;
 }

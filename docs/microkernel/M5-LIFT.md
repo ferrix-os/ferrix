@@ -195,6 +195,17 @@ program's memory as the restricted space. Under K1 it alternates: normal mode
 (linuxd's code, shared handle table) and restricted mode (the program, private
 handle table). **Nothing crosses a thread boundary on a system call.**
 
+**A thread's handle (2026-12-09, agent d10m).** linuxd keeps one handle to each of its kernel threads, in the
+task (`thread_handle`), and closes it once the thread is gone (`reap_stacks`): the creator's from `thread_create`,
+or, where nobody made one (a process's first thread, started by `process_start`), one the thread asks for itself
+(`thread_self`, a new handle each call). Until then the new thread stored its own over the creator's, and the
+creator's was never closed: one handle leaked for every thread a program made. linuxd's handle table holds 4096
+(`object::HANDLE_LIMIT`), so after about 4000 threads every start was refused `NoHandles`, which a program hears as
+`EAGAIN`: Steam's client on the N150 under `max`, 30 s after it began, and for good (`test-steam-bootstrap` under
+`max` in QEMU, `d10m-e2-bootstrap-max`; a probe of the full table: 4054 thread handles, 25 threads live). Now the
+thread takes its own only when the creator's is not there yet, by `compare_exchange`, and closes it otherwise.
+`test-game-memory`'s churn (1000 processes of 8 threads each, ended with their threads asleep) is the row.
+
 Until K11 runs, the stub (`mk-restricted`'s branch decides how long) is K1 alone:
 one kernel process, `linuxd`, one kernel thread per Linux thread, and a restricted
 space per Linux process, by handle. The private handle table waits with it, so a
