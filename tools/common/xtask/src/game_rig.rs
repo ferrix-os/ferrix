@@ -37,9 +37,10 @@ pub(crate) const TASKS: &[Task] = &[Task {
     name: "test-game-memory",
     help_at: 655,
     help: &[
-        "test-game-memory  A game's working set: `rig take` maps 8960 MiB (Endfield's on the N150 under present)",
-        "              16 MiB at a time, writes and reads back every page, on a 16 GiB machine (x86_64; --memory,",
-        "              FERRIX_GAME_MIB to change them); with --kernel-profile max, under kernel_memory=retyped",
+        "test-game-memory  A game's working set: first `rig spawn` starts 1000 processes of 8 threads each that",
+        "              end with their threads asleep (8000 threads, a launcher's churn), then `rig take` maps 8960 MiB",
+        "              (Endfield's on the N150 under present) 16 MiB at a time, writes and reads back every page, on a",
+        "              16 GiB machine (x86_64; --memory, FERRIX_GAME_MIB to change them)",
     ],
     run: |_, args| test_game_memory(args),
 }];
@@ -55,6 +56,13 @@ const GAME_MEMORY: u32 = 16384;
 
 /// How long `test-game-memory` waits unless `--timeout` says otherwise.
 const GAME_TIMEOUT: u64 = 600;
+
+/// The churn before the take: processes, how many at once, and each one's threads,
+/// which it ends with asleep. 8000 threads in all, past linuxd's 4096 handles: a
+/// thread's handle that is never given back fills them, and from then on every start
+/// under a user kernel is refused, `EAGAIN`, as Steam's client did on the N150
+/// (2026-12-09).
+const CHURN: (u32, u32, u32) = (1000, 10, 8);
 
 /// The status the script exits with when `rig take` succeeded, and when it
 /// did not.
@@ -132,9 +140,22 @@ pub(crate) fn build_rig() -> Result<Vec<u8>> {
     std::fs::read(&out).map_err(|error| Error::new(format!("reading {}: {error}", out.display())))
 }
 
-/// The script of `test-game-memory`: the take, then the shell's own status.
+/// The script of `test-game-memory`: the churn, the take, then the shell's own status.
 fn game_script(mib: u64) -> String {
-    format!("if /bin/rig take {mib}; then exit {TAKEN}; else exit {NOT_TAKEN}; fi\n")
+    let (count, live, threads) = CHURN;
+    format!(
+        "if /bin/rig spawn {count} {live} 0 {threads} && /bin/rig take {mib}; then exit {TAKEN}; \
+         else exit {NOT_TAKEN}; fi\n"
+    )
+}
+
+/// The line `rig spawn` ends with when every one of the churn's processes started
+/// and ended as it should.
+fn churned() -> String {
+    format!(
+        "spawn: {} started, 0 exec refused, 0 ended otherwise",
+        CHURN.0
+    )
 }
 
 /// `test-game-memory`: boot a shell whose script runs `rig take`, under whatever
@@ -191,9 +212,22 @@ pub(crate) fn test_game_memory(args: &Args) -> Result<()> {
 /// every page read back, and the shell exited with [`TAKEN`].
 fn judge_take(arch: Arch, mib: u64, lines: &[String]) -> Result<()> {
     for line in lines.iter().map(|line| line.trim()) {
-        if line.starts_with("take: ") && !line.ends_with(" MiB written") {
+        let progress = line.ends_with(" MiB written") || line.contains(" live, MemAvailable ");
+        if (line.starts_with("take: ") || line.starts_with("spawn: ")) && !progress {
             println!("  {arch}: {line}");
         }
+    }
+    let churn = churned();
+    if !lines.iter().any(|line| line.trim() == churn) {
+        let last = lines
+            .iter()
+            .rev()
+            .find(|line| line.trim().starts_with("spawn: "))
+            .map_or("no line of rig spawn's", |line| line.trim());
+        return Err(Error::new(format!(
+            "{arch}: the churn's {} processes did not all start and end; last: {last}",
+            CHURN.0
+        )));
     }
     let held = mib.div_ceil(16) * 16;
     let whole = format!("take: {held} MiB held, every page written and read back, 0 wrong");
@@ -217,7 +251,10 @@ fn judge_take(arch: Arch, mib: u64, lines: &[String]) -> Result<()> {
             exited.unwrap_or("nothing")
         )));
     }
-    println!("  {arch}: test-game-memory passed: {held} MiB held, written and read back");
+    println!(
+        "  {arch}: test-game-memory passed: {} processes of {} threads started and ended, {held} MiB held, written and read back",
+        CHURN.0, CHURN.2
+    );
     Ok(())
 }
 
@@ -409,7 +446,8 @@ mod tests {
     #[test]
     fn a_take_is_judged_by_its_last_line_and_the_shells_status() {
         let whole = lines(
-            "take: 8960 MiB held, every page written and read back, 0 wrong\n\
+            "spawn: 1000 started, 0 exec refused, 0 ended otherwise\n\
+             take: 8960 MiB held, every page written and read back, 0 wrong\n\
              init     the shell exited with 16",
         );
         assert!(judge_take(Arch::X86_64, 8960, &whole).is_ok());
@@ -427,8 +465,16 @@ mod tests {
              init     the shell exited with 17",
         );
         assert!(judge_take(Arch::X86_64, 8960, &wrong).is_err());
-        let killed = lines("take: 8960 MiB held, every page written and read back, 0 wrong");
+        let killed = lines(
+            "spawn: 1000 started, 0 exec refused, 0 ended otherwise\n\
+             take: 8960 MiB held, every page written and read back, 0 wrong",
+        );
         assert!(judge_take(Arch::X86_64, 8960, &killed).is_err());
+        let refused = lines(
+            "spawn: fork refused at 503 of 1000 (9 live): Resource temporarily unavailable\n\
+             init     the shell exited with 17",
+        );
+        assert!(judge_take(Arch::X86_64, 8960, &refused).is_err());
     }
 
     #[test]
