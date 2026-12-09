@@ -95,7 +95,8 @@ ferrofetch beside it.*
   on x86-64 and AArch64, Linux's
   system calls, btrfs and the network switch run as processes (`linuxd`,
   `btrfsd`, `netd`) on kernel objects held by handle, and it runs Linux
-  programs in QEMU on both. The `max` profile builds on AArch64 alone
+  programs in QEMU on both. The `max` profile builds on AArch64, and since 2026-12-09 on x86-64 as a
+  development build outside its claim, which stays AArch64's
   ([docs/microkernel/FLIP.md](docs/microkernel/FLIP.md)).
   The build flag `linux_abi=off` leaves the Linux layer out altogether: 1.4 MB
   of code against 7.4 MB, on x86-64. Neither is the kernel the releases ship,

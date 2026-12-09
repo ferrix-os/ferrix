@@ -1,8 +1,9 @@
 # `max`: the microkernel at the top level (docs/BUILD-FLAGS.md §1): IEC
 # 61508-3 SC 4 / ISO 26262 ASIL D, carried from M7. Its true values from M0
 # (BF8). It builds on AArch64 at level none since its flip of 2026-11-26
-# (ledger 10916, 10927), held to sc4; x86-64 refuses it by `built_on`, naming
-# schedule=windows and kernel_memory=retyped (docs/microkernel/FLIP.md).
+# (ledger 10916, 10927), held to sc4, and on x86-64 since 2026-12-09 as a
+# development build: `claim_architectures` stays AArch64 alone, so no x86-64
+# image carries max's claim (docs/microkernel/FLIP.md).
 #
 # ipc_fastpath is `off` until one coverage run has measured the fast path and
 # its vulnerability-analysis entry exists (the customer's rule of 2026-10-02,

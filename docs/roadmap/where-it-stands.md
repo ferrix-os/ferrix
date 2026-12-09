@@ -27,8 +27,9 @@ document the consultant's ledger lines.
   initramfs is back, a machine too small is refused by name; the stated
   minimums are debug images' and a release image is refused at 640 MiB,
   bf9faabc4) are `built` on AArch64; `max` is held at level `none` to
-  sc4 and boots on QEMU's Neoverse N1 (ff5c00559); x86-64 refuses it by those
-  two values' `built_on`. Its three other values, `partition_speculation=exit`,
+  sc4 and boots on QEMU's Neoverse N1 (ff5c00559); x86-64 refused it by those
+  two values' `built_on` until 2026-12-09, when both were built there as a
+  development build outside `max`'s claim. Its three other values, `partition_speculation=exit`,
   `restricted_fastpath=off` and `fault_ahead=off`, are `built` on both
   architectures (5d3d39367, on rows ad hoc). No timing claim and no
   certified level: under `retyped` the kernel's own tables and the frames

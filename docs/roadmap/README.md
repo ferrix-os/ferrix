@@ -98,8 +98,8 @@ The sidebar marks each stage: ✓ done, ◐ in progress, ○ not started.
   most of its other work (K1 to K7, K10 to K17, `linuxd` booting
   Linux programs, K8, K14, `btrfsd`, M6). `fast` builds on AArch64 since
   2026-11-05 and on x86-64 since 2026-11-26; `max` builds on AArch64 since
-  2026-11-26 (level none held to sc4, no timing claim) and is refused on x86-64
-  (`docs/microkernel/FLIP.md`). The kernel's optional parts are crates under
+  2026-11-26 (level none held to sc4, no timing claim) and on x86-64 since
+  2026-12-09 as a development build outside its claim (`docs/microkernel/FLIP.md`). The kernel's optional parts are crates under
   `src/kernel/extensions/` (the crate split's S0 to S5b, 2026-11-06 to -12),
   and a kernel with none of them builds with `board_glue=off` (`docs/microkernel/CORE-WITHOUT-EXTENSIONS.md` E1 to E4; E3, E5
   and E6 are not built).

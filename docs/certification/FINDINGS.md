@@ -4756,7 +4756,7 @@ eb856ace6 and 872a1a856; `src/kernel` and `src/lib` as on develop
 | `d08f-td3-arm-rel` | `present` (the default), ARMv7-A, release | `40357178...` | `.debug_info`, `.debug_str`, `.debug_line`, `.rel.debug_line` (137 bytes), the bytes in no section |
 
 In every row the entry point and the three program headers were equal in
-every field. `max` is built for AArch64 alone; the x86-64 and ARMv7-A rows
+every field. `max` was built for AArch64 alone on 2026-12-09, before x86-64 `max` was built (ledger 11380); the x86-64 and ARMv7-A rows
 are of the default profile, `present`. A control, `d08f-td3-ctl-kernel`, changed one
 string of the kernel in the slot's checkout only (the second checkout
 holds the commit) and the row FIRED: "the loaded bytes DIFFER: in
