@@ -23,6 +23,21 @@
  *   rig nap [MS]                   sleep MS (0) milliseconds and exit 0
  *   rig threads N [JOIN]           start N threads that sleep 50 ms, and exit
  *                                  with them asleep, or join them if JOIN is 1
+ *   rig anonhog                    anonymous memory 16 MiB at a time, every page
+ *                                  written, until the OOM kill
+ *   rig shmhog [MIB] [2]           /dev/shm files of MIB (25) MiB, mapped, written
+ *                                  and kept, until refused; with 2 a child maps each too
+ *   rig sysvhog [MIB]              SysV segments of MIB (25) MiB, attached, written,
+ *                                  kept and not removed, until refused
+ *   rig mixhog [N]                 N (8) /dev/shm files of 25 MiB kept, then
+ *                                  anonymous memory until the OOM kill
+ *   rig shmmap NAME [MS]           map /dev/shm/NAME and hold it MS (forever) ms
+ *   rig shmcount                   how many files /dev/shm holds, and MemAvailable
+ *   rig alive PID                  whether process PID still lives
+ *   rig shmloop N [MIB]            N /dev/shm files made, mapped, written, unmapped
+ *                                  and unlinked: the memory must come back
+ *   rig futex N                    a shared futex word in a /dev/shm file two
+ *                                  processes map at different addresses, N wakes
  *   rig take MIB                   map MIB MiB of anonymous memory 16 MiB at a
  *                                  time, write every page, read every page
  *                                  back, and exit: a game's working set
@@ -50,6 +65,7 @@
  * Build: cc -O2 -static -o rig rig.c
  */
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -59,6 +75,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/shm.h>
+#include <sys/ipc.h>
+#include <linux/futex.h>
+#include <sys/syscall.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -344,6 +364,270 @@ static int cmd_threads(int argc, char **argv)
 	return 0;
 }
 
+/* rig shmloop N MIB: N times make a /dev/shm segment of MIB MiB, map it shared,
+ * write every page, unmap, unlink and close it: memory must come back. */
+static int cmd_shmloop(int argc, char **argv)
+{
+	long n = argc > 2 ? atol(argv[2]) : 100;
+	long mib = argc > 3 ? atol(argv[3]) : 25;
+	mkdir("/dev/shm", 01777);
+	size_t bytes = (size_t)mib << 20;
+	long long total, before = -1, after = -1;
+	char name[64];
+	meminfo(&total, &before);
+	for (long i = 0; i < n; i++) {
+		snprintf(name, sizeof name, "/rig-shm-%ld", i);
+		int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+		if (fd < 0 || ftruncate(fd, (off_t)bytes) != 0) {
+			printf("shmloop: segment %ld refused: %s\n", i, strerror(errno));
+			return 1;
+		}
+		char *p = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+		if (p == MAP_FAILED) {
+			printf("shmloop: map %ld refused: %s\n", i, strerror(errno));
+			return 1;
+		}
+		for (size_t at = 0; at < bytes; at += 4096)
+			p[at] = (char)(i | 1);
+		munmap(p, bytes);
+		shm_unlink(name);
+		close(fd);
+	}
+	meminfo(&total, &after);
+	printf("shmloop: %ld segments of %ld MiB made and dropped, MemAvailable %lld -> %lld KiB\n", n, mib,
+	       before, after);
+	return after >= 0 && before - after > (long long)mib * 1024 * 4 ? 1 : 0;
+}
+
+/* rig shmhog MIB: make /dev/shm segments of MIB MiB, map them shared, write every
+ * page and keep each one, mapped and linked, until refused: CEF's way on the N150. */
+static int cmd_shmhog(int argc, char **argv)
+{
+	long mib = argc > 2 ? atol(argv[2]) : 25;
+	size_t bytes = (size_t)mib << 20;
+	long long total, available;
+	char name[64];
+	mkdir("/dev/shm", 01777);
+	for (long i = 0;; i++) {
+		snprintf(name, sizeof name, "/rig-hog-%ld", i);
+		int fd = shm_open(name, O_RDWR | O_CREAT, 0600);
+		if (fd < 0 || ftruncate(fd, (off_t)bytes) != 0) {
+			printf("shmhog: segment %ld refused: %s\n", i, strerror(errno));
+			return 1;
+		}
+		char *p = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+		if (p == MAP_FAILED) {
+			printf("shmhog: map %ld refused: %s\n", i, strerror(errno));
+			return 1;
+		}
+		for (size_t at = 0; at < bytes; at += 4096)
+			p[at] = (char)(i | 1);
+		/* A second mapper, as a consumer would be: a child maps it too and keeps it. */
+		if (argc > 3 && fork() == 0) {
+			int cfd = shm_open(name, O_RDWR, 0600);
+			char *q = mmap(NULL, bytes, PROT_READ, MAP_SHARED, cfd, 0);
+			volatile char c = q == MAP_FAILED ? 0 : q[0];
+			(void)c;
+			pause();
+			_exit(0);
+		}
+		if (i % 8 == 0) {
+			meminfo(&total, &available);
+			printf("shmhog: %ld segments held, MemAvailable %lld KiB\n", i + 1, available);
+		}
+	}
+}
+
+/* rig sysvhog MIB: SysV segments of MIB MiB, attached and written, kept (no IPC_RMID). */
+static int cmd_sysvhog(int argc, char **argv)
+{
+	long mib = argc > 2 ? atol(argv[2]) : 25;
+	size_t bytes = (size_t)mib << 20;
+	long long total, available;
+	for (long i = 0;; i++) {
+		int id = shmget(IPC_PRIVATE, bytes, IPC_CREAT | 0600);
+		if (id < 0) {
+			printf("sysvhog: segment %ld refused: %s\n", i, strerror(errno));
+			return 1;
+		}
+		char *p = shmat(id, NULL, 0);
+		if (p == (void *)-1) {
+			printf("sysvhog: attach %ld refused: %s\n", i, strerror(errno));
+			return 1;
+		}
+		for (size_t at = 0; at < bytes; at += 4096)
+			p[at] = (char)(i | 1);
+		if (i % 8 == 0) {
+			meminfo(&total, &available);
+			printf("sysvhog: %ld segments held, MemAvailable %lld KiB\n", i + 1, available);
+		}
+	}
+}
+
+/* rig anonhog: anonymous memory 16 MiB at a time, every page written, until refused. */
+static int cmd_anonhog(void)
+{
+	long long total, available;
+	for (long i = 0;; i++) {
+		char *p = mmap(NULL, 16u << 20, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+		if (p == MAP_FAILED) {
+			printf("anonhog: map %ld refused: %s\n", i, strerror(errno));
+			return 1;
+		}
+		for (size_t at = 0; at < (16u << 20); at += 4096)
+			p[at] = (char)(i | 1);
+		if (i % 8 == 0) {
+			meminfo(&total, &available);
+			printf("anonhog: %ld MiB held, MemAvailable %lld KiB\n", (i + 1) * 16, available);
+		}
+	}
+}
+
+/* rig mixhog SEGMENTS: SEGMENTS /dev/shm files of 25 MiB, mapped, written and kept,
+ * then anonymous memory until the OOM kill: a victim whose files outlive it. */
+static int cmd_mixhog(int argc, char **argv)
+{
+	long segments = argc > 2 ? atol(argv[2]) : 8;
+	size_t bytes = (size_t)25 << 20;
+	char name[64];
+	mkdir("/dev/shm", 01777);
+	for (long i = 0; i < segments; i++) {
+		snprintf(name, sizeof name, "/rig-mix-%ld", i);
+		int fd = shm_open(name, O_RDWR | O_CREAT, 0600);
+		if (fd < 0 || ftruncate(fd, (off_t)bytes) != 0)
+			return 1;
+		char *p = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+		if (p == MAP_FAILED)
+			return 1;
+		for (size_t at = 0; at < bytes; at += 4096)
+			p[at] = (char)(i | 1);
+	}
+	printf("mixhog: %ld segments made, now anonymous memory\n", segments);
+	fflush(stdout);
+	return cmd_anonhog();
+}
+
+/* rig shmmap NAME [MS]: map /dev/shm/NAME shared and hold it MS ms, or until killed. */
+static int cmd_shmmap(int argc, char **argv)
+{
+	char path[300];
+	long ms = argc > 3 ? atol(argv[3]) : -1;
+	if (argc < 3)
+		return 2;
+	snprintf(path, sizeof path, "/%s", argv[2]);
+	int fd = shm_open(path, O_RDWR, 0600);
+	struct stat st;
+	if (fd < 0 || fstat(fd, &st) != 0) {
+		printf("shmmap: %s: %s\n", argv[2], strerror(errno));
+		return 1;
+	}
+	char *p = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_SHARED, fd, 0);
+	if (p == MAP_FAILED) {
+		printf("shmmap: %s: %s\n", argv[2], strerror(errno));
+		return 1;
+	}
+	printf("shmmap: %s mapped, %lld bytes\n", argv[2], (long long)st.st_size);
+	fflush(stdout);
+	if (ms < 0)
+		for (;;)
+			pause();
+	struct timespec pause_for = { ms / 1000, (ms % 1000) * 1000000 };
+	nanosleep(&pause_for, NULL);
+	return 0;
+}
+
+/* rig alive PID: whether process PID still lives. */
+static int cmd_alive(int argc, char **argv)
+{
+	long pid = argc > 2 ? atol(argv[2]) : 0;
+	int lives = pid > 0 && (kill((pid_t)pid, 0) == 0 || errno == EPERM);
+	printf("alive: %ld %s\n", pid, lives ? "yes" : "no");
+	return lives ? 0 : 1;
+}
+
+/* rig shmcount: how many files /dev/shm holds, and MemAvailable. */
+static int cmd_shmcount(void)
+{
+	long long total, available;
+	long count = 0;
+	DIR *dir = opendir("/dev/shm");
+	if (dir) {
+		struct dirent *entry;
+		while ((entry = readdir(dir)))
+			if (entry->d_name[0] != '.')
+				count++;
+		closedir(dir);
+	}
+	meminfo(&total, &available);
+	printf("shmcount: %ld files in /dev/shm, MemAvailable %lld KiB\n", count, available);
+	return 0;
+}
+
+static long futex_call(int *word, int op, int value, const struct timespec *timeout)
+{
+	return syscall(SYS_futex, word, op, value, timeout, NULL, 0);
+}
+
+/* rig futex N: a shared futex word in a /dev/shm segment that each process maps
+ * itself, at different addresses: the child waits N times (FUTEX_WAIT, not
+ * private) for the parent's FUTEX_WAKE; a wait that times out is a wake lost. */
+static int cmd_futex(int argc, char **argv)
+{
+	long n = argc > 2 ? atol(argv[2]) : 100;
+	const char *name = "/rig-futex";
+	mkdir("/dev/shm", 01777);
+	shm_unlink(name);
+	int fd = shm_open(name, O_RDWR | O_CREAT, 0600);
+	if (fd < 0 || ftruncate(fd, 4096) != 0)
+		return 1;
+	pid_t pid = fork();
+	if (pid == 0) {
+		/* A page first, so the child's view lands elsewhere than the parent's. */
+		void *shift = mmap(NULL, 3 * 4096, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+		(void)shift;
+		int cfd = shm_open(name, O_RDWR, 0600);
+		int *w = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, cfd, 0);
+		long lost = 0;
+		for (long i = 0; i < n; i++) {
+			struct timespec two = { 2, 0 };
+			while (__atomic_load_n(&w[0], __ATOMIC_ACQUIRE) == (int)(2 * i)) {
+				long r = futex_call(&w[0], FUTEX_WAIT, (int)(2 * i), &two);
+				if (r != 0 && errno == ETIMEDOUT) {
+					lost++;
+					break;
+				}
+			}
+			/* Ack: the child's own word, at another offset, woken the same way. */
+			__atomic_store_n(&w[16], (int)(i + 1), __ATOMIC_RELEASE);
+			futex_call(&w[16], FUTEX_WAKE, 1, NULL);
+		}
+		printf("futex: child at %p: %ld waits, %ld timed out\n", (void *)w, n, lost);
+		_exit(lost ? 1 : 0);
+	}
+	int *w = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	long lost = 0;
+	for (long i = 0; i < n; i++) {
+		struct timespec pause = { 0, 2 * 1000000 };
+		nanosleep(&pause, NULL);
+		__atomic_store_n(&w[0], (int)(2 * i + 2), __ATOMIC_RELEASE);
+		futex_call(&w[0], FUTEX_WAKE, 1, NULL);
+		struct timespec two = { 2, 0 };
+		while (__atomic_load_n(&w[16], __ATOMIC_ACQUIRE) == (int)i) {
+			long r = futex_call(&w[16], FUTEX_WAIT, (int)i, &two);
+			if (r != 0 && errno == ETIMEDOUT) {
+				lost++;
+				break;
+			}
+		}
+	}
+	int status = 0;
+	waitpid(pid, &status, 0);
+	shm_unlink(name);
+	printf("futex: parent at %p: %ld wakes, %ld acks timed out; child %s\n", (void *)w, n, lost,
+	       WIFEXITED(status) && WEXITSTATUS(status) == 0 ? "ok" : "lost wakes");
+	return lost || !WIFEXITED(status) || WEXITSTATUS(status) ? 1 : 0;
+}
+
 static int cmd_nap(int argc, char **argv)
 {
 	long ms = argc > 2 ? atol(argv[2]) : 0;
@@ -521,6 +805,24 @@ int main(int argc, char **argv)
 		return cmd_spawn(argc, argv);
 	if (!strcmp(c, "nap"))
 		return cmd_nap(argc, argv);
+	if (!strcmp(c, "shmloop"))
+		return cmd_shmloop(argc, argv);
+	if (!strcmp(c, "futex"))
+		return cmd_futex(argc, argv);
+	if (!strcmp(c, "shmhog"))
+		return cmd_shmhog(argc, argv);
+	if (!strcmp(c, "sysvhog"))
+		return cmd_sysvhog(argc, argv);
+	if (!strcmp(c, "anonhog"))
+		return cmd_anonhog();
+	if (!strcmp(c, "mixhog"))
+		return cmd_mixhog(argc, argv);
+	if (!strcmp(c, "shmcount"))
+		return cmd_shmcount();
+	if (!strcmp(c, "shmmap"))
+		return cmd_shmmap(argc, argv);
+	if (!strcmp(c, "alive"))
+		return cmd_alive(argc, argv);
 	if (!strcmp(c, "threads"))
 		return cmd_threads(argc, argv);
 	if (!strcmp(c, "write"))
@@ -530,6 +832,8 @@ int main(int argc, char **argv)
 	if (!strcmp(c, "fake-game"))
 		return cmd_fake_game(argc, argv);
 	fprintf(stderr, "usage: rig cpus | busy S | wake [-i US] [-n N] [-d US] | hold [PCT] | "
-			"take MIB | spawn N [LIVE] [MS] [THREADS] | nap [MS] | threads N [JOIN] | write DIR [MIB] | launch PROGRAM ARGS... | fake-game [MS]\n");
+			"take MIB | spawn N [LIVE] [MS] [THREADS] | nap [MS] | threads N [JOIN] | anonhog | "
+			"shmhog [MIB] [2] | sysvhog [MIB] | mixhog [N] | shmmap NAME [MS] | shmcount | alive PID | "
+			"shmloop N [MIB] | futex N | write DIR [MIB] | launch PROGRAM ARGS... | fake-game [MS]\n");
 	return 2;
 }
