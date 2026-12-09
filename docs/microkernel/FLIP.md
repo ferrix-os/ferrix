@@ -37,6 +37,22 @@ Its loader starts only a verifying slot, so each image built for it signs one le
 
 `kernel_memory=retyped` and `schedule=windows` list x86-64 in `built_on`; `max`'s claim stays AArch64's (`claim_architectures`). Ran, x86-64 KVM, `--kernel-profile max --memory 768`: `po-mx86-flags` (`test-flags`), `po-mx86-linuxd`, `po-mx86-threads` (`--smp 2`), `po-mx86-shell` PASSED on 31e1f6a62, whose kernel tree equals this landing's; `check` and `check-docs` PASSED on its tree (`po-mx86-check2`, `po-mx86-docs`). Not run, and owed before any x86-64 `max` row or figure is cited: the rest of B.8's sweep on x86-64, `test-built-checks` and `test-build-directories` for x86-64, `check-stack-depth` and `check-fatal-alloc` on the x86-64 `max` image, release builds. Whether x86-64 joins `max`'s claim is the customer's.
 
+**The N150's disk and a game's working set under `max`, x86-64 KVM (2026-12-09, agent d10m; development rows, no
+claim, D1 of the Endfield effort).** On develop 690829e1d `test-n150 --kernel-profile max` FAILED at 1, 2 and 4 GiB
+(`d10m-qctl-n150max-1g`, `-2g`, `-4g`): the system's unpack onto `vde2` stopped at entry 161 with `EIO`, btrfsd's
+channel write refused `NoMemory` because its heap had drawn the partitions' promise to its last frame (K16 §4.4,
+`d10m-probe1-n150max`). On dbb0ac585 (btrfsd gives clean pages back; the partitions' promise keeps an eighth for
+its kernel objects) the row PASSED at 1 GiB (`d10m-q-n150max-1g`), 2 GiB (`-2g`) and 4 GiB (`-4g-3`); the first two
+4 GiB runs (`-4g`, `-4g-2`, host load 17 to 25) installed, kept the marker and passed the power cycle as the others
+did, but were not judged: the `schedule=windows` check measured a stall (ledger 10800 W4). With btrfsd giving nothing back (probe
+a55620ffb, its heap past 115 MiB) the kernel's share alone carried the install (`d10m-probe2-noevict-1g` PASSED).
+`test-game-memory` (8960 MiB taken, written and read back, 16 GiB) PASSED under `max` (`d10m-q-game-max`: "take:
+8960 MiB held, every page written and read back, 0 wrong", MemTotal 12467444 KiB) once linuxd's arena became the
+size its promise gives (K16 §4.5); before, its four gibibytes ended the take at 3 GiB (`d10m-w3-game-max`). Its
+controls: the VMO bound put back to four gibibytes, "linuxd   no arena" (`d10m-qctl-vmo4g` FIRED); a take past
+the arena, killed for memory (`d10m-qctl-game-past-2`). `check`, `check-docs` and `test-boot --arch x86_64` (the
+default profile) PASSED on dbb0ac585 (`d10m-q-check`, `-docs`, `-boot-x86`).
+
 ## What refuses them after every value is `built`
 
 | What | Next step |

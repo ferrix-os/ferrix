@@ -4343,6 +4343,21 @@ nine are rows M5-LIFT §12 had held as passing under `personality=user`
 with `fs=lift`. `test-nvme` under `--personality user` alone, `fs=lift`,
 PASSED (`d08b-s4c-nvme-nofs`).
 
+**Progress, not a closing (2026-12-09, agent d10m, branch
+`d10m/max-memory` dbb0ac585).** btrfsd now gives its files' clean pages
+and clean tree nodes back once its heap passes a mark (BTRFSD.md,
+"Departures"; BACKLOG's row of 7166 P.3, its first remedy). The nine rows
+again, as d08b ran them (`d10m-f143-*`): none ends at btrfsd's memory, no
+kill and no abort, each with its passes' lines. `test-restart --boot blk`,
+`test-wine-sync`, `test-wine-socket` and `test-dxvk` PASSED. Five FAILED
+past it, read from their logs: `test-nvme`, one of the two killed drivers
+not started again; `test-disk-offline`, no `offline` within 75 s of the
+stall; `test-clipboard`, a VT-d fault from 00:09.0 the kernel did not
+provoke; `test-wine`, its 32-bit `cmd` (the Endfield effort's D4);
+`test-selfhost`, the volume's rustc 1.97.1 under a tree that asks 1.99.
+Still owed for the closing: BF.3's allocations that cannot fail, and the
+control that starves btrfsd and is answered without an abort.
+
 *Closes when:* btrfsd under `fs=server` is neither killed nor aborts in
 those nine rows; the allocations that cannot fail (6933 BF.3) are gone,
 so an allocation refused is answered `ENOMEM` on its path; and the rows

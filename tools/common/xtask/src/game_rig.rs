@@ -45,8 +45,8 @@ pub(crate) const TASKS: &[Task] = &[Task {
 }];
 
 /// What `test-game-memory` takes unless `FERRIX_GAME_MIB` says otherwise:
-/// Endfield's working set on the N150 under `present`, about 8.75 GiB
-/// (`mk-handover/d08h`, 2026-12-09).
+/// Endfield's working set on the N150 under `present`, about 8.75 GiB of a
+/// 16 GiB box, as the Endfield effort's brief gives it (2026-12-09).
 const GAME_MIB: u64 = 8960;
 
 /// `test-game-memory`'s machine unless `--memory` says otherwise: the N150's
