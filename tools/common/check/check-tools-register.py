@@ -6,8 +6,31 @@ verify the item, and finding F-19 rests on it naming them. Nothing compared it
 with the directory: on 2026-12-09 it named 40 of the 206 scripts the tree
 tracks, and 27 of the others wrote or judged evidence or product input.
 
-So every tracked script (`git ls-files`, a name ending `.py` or `.sh`, wherever
-it is) is in exactly one of three places:
+So every tracked script is in exactly one of three places. A tracked file
+(`git ls-files`) is a script here when
+
+  - its name ends `.py` or `.sh`, wherever it is; or, under `tools/common/`,
+  - its name ends `.bash` or `.ps1` (a program its interpreter runs by
+    name: bash sources it, PowerShell runs it), or `.c` (a one-file program
+    a gate compiles and runs), or `.rs` outside every Cargo package there
+    (a source a script compiles: `game/load-crate.rs`); or
+  - git records it executable, or its first two bytes are `#!`: a program
+    the host or a guest runs as it is, whatever its name.
+
+Why that reaches every program under `tools/common/`: a file is run there
+in one of three ways, and each has a mark this reads. Run by its
+interpreter named on a command line, it has that interpreter's ending;
+run as it is (exec), it needs `#!` or the executable bit, or a loader that
+copies it with a mode of its own (xtask's `include_bytes!` of the Steam
+stand-ins), and every such file carries a `#!` too; compiled first, it is
+C or Rust, and the Rust under `tools/common/` is three Cargo packages, each
+with its own row (`xtask`, whose commands are held below, `vtier` and
+`ferrix-softsign`), and one crate file outside them. What it does not
+reach: a program of another ending run by an interpreter it does not
+name (none on 2026-12-09), and the parts of a Cargo package one by one.
+Outside `tools/common/` only `.py` and `.sh` are read: there the
+executable bit is set on Rust sources by accident (`src/kernel/src/sched/`)
+and `#!` opens Rust inner attributes.
 
   a row        a table row of TOOLS.md whose first cell names it: its file
                name stands there as a whole word (`check-lift.py`, not
@@ -80,24 +103,93 @@ COMMAND_ROWS = "## 3b."
 COMMAND = re.compile(r"`([a-z0-9][a-z0-9-]*\*?)`")
 
 SCRIPT = re.compile(r"\.(?:py|sh)$")
+# Under tools/common/ a program may end otherwise (the module docstring).
+TOOLS = "tools/common/"
+PROGRAM = re.compile(r"\.(?:bash|ps1|c|rs)$")
 # A script's file name where a document names one: a whole word, so that
 # `run.sh` is not found in `twrun.sh` nor `lift` in `check-lift.py`.
 NAMED = re.compile(r"(?<![\w.-])([A-Za-z0-9_][\w.-]*\.(?:py|sh))(?![\w-])")
 
 
+def is_script(path: str, executable: bool, head: bytes, packages: set[str]) -> bool:
+    """Whether a tracked file is a script by the module docstring's rule.
+    `executable` is git's mode, `head` the file's first two bytes, and
+    `packages` the directories under tools/common/ that hold a Cargo.toml."""
+    if SCRIPT.search(path):
+        return True
+    if not path.startswith(TOOLS):
+        return False
+    if path.endswith(".rs"):
+        return not any(path.startswith(package + "/") for package in packages)
+    return bool(PROGRAM.search(path)) or executable or head == b"#!"
+
+
 def tracked_scripts() -> list[str]:
     said = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
+        ["git", "ls-files", "-s", "-z"], cwd=ROOT, check=True, capture_output=True
     ).stdout.decode("utf-8")
-    return sorted(path for path in said.split("\0") if SCRIPT.search(path))
+    entries = []
+    for entry in said.split("\0"):
+        if not entry:
+            continue
+        meta, path = entry.split("\t", 1)
+        entries.append((path, meta.split()[0] == "100755"))
+    packages = {
+        str(PurePosixPath(path).parent)
+        for path, _ in entries
+        if path.startswith(TOOLS) and PurePosixPath(path).name == "Cargo.toml"
+    }
+    found = []
+    for path, executable in entries:
+        head = b""
+        if path.startswith(TOOLS) and not SCRIPT.search(path):
+            try:
+                with open(ROOT / path, "rb") as file:
+                    head = file.read(2)
+            except OSError:
+                head = b""
+        if is_script(path, executable, head, packages):
+            found.append(path)
+    return sorted(found)
 
 
 def names_in(document: str) -> set[str]:
     return {match.group(1) for match in NAMED.finditer(document)}
 
 
+# A name in backticks in a first cell: for a program with an ending this
+# check reads under tools/common/ alone (`run.ps1`), its file name; for one
+# whose name has no ending (`lsof`, `run`), the last two parts of its path
+# (`steam/lsof`, `ferrix_direct/run`), since a bare `run` in a first cell is
+# section 3b's xtask command, not this file.
+QUOTED = re.compile(r"`([^`\s]+)`")
+
+
+def row_key(path: str) -> str:
+    """What a first cell must name for `path` to have a row."""
+    parts = PurePosixPath(path).parts
+    if "." in parts[-1]:
+        return parts[-1]
+    return "/".join(parts[-2:])
+
+
+def quoted_keys(cell: str) -> set[str]:
+    keys: set[str] = set()
+    for token in QUOTED.findall(cell):
+        parts = PurePosixPath(token).parts
+        if not parts:
+            continue
+        if "." in parts[-1]:
+            keys.add(parts[-1])
+        elif len(parts) >= 2:
+            keys.add("/".join(parts[-2:]))
+    return keys
+
+
 def rows_in(document: str) -> set[str]:
-    """The file names a table row classifies: those in a row's first cell."""
+    """The file names a table row classifies: those in a row's first cell,
+    as a whole word with a script's ending, or in backticks (a path's last
+    part counts as its file name)."""
     found: set[str] = set()
     for line in document.splitlines():
         if not line.startswith("|"):
@@ -105,6 +197,7 @@ def rows_in(document: str) -> set[str]:
         cells = re.split(r"(?<!\\)\|", line)
         if len(cells) >= 3:
             found |= names_in(cells[1])
+            found |= quoted_keys(cells[1])
     return found
 
 
@@ -128,10 +221,10 @@ def problems(scripts: list[str], document: str, register: dict) -> tuple[list[st
         for path in sorted(set(listed)):
             if path not in tracked:
                 found.append(f"{REGISTER}: `{name}` lists {path}, which is no tracked script")
-            elif PurePosixPath(path).name in rowed:
+            elif row_key(path) in rowed:
                 found.append(
                     f"{REGISTER}: `{name}` lists {path}, and {DOCUMENT} has a row for "
-                    f"{PurePosixPath(path).name}: take the entry out"
+                    f"{row_key(path)}: take the entry out"
                 )
     for path, reason in sorted(no_row.items()):
         if not isinstance(reason, str) or len(reason.split()) < 4:
@@ -139,7 +232,7 @@ def problems(scripts: list[str], document: str, register: dict) -> tuple[list[st
 
     rows = 0
     for path in scripts:
-        if PurePosixPath(path).name in rowed:
+        if row_key(path) in rowed:
             rows += 1
         elif path not in no_row and path not in unread:
             found.append(
@@ -280,6 +373,51 @@ def command_self_test() -> tuple[int, int]:
     return failed, len(plants)
 
 
+def program_self_test() -> tuple[int, int]:
+    """The rule of what is a script, and the rows of programs of other
+    endings: how many cases went wrong, and how many there are."""
+    failed, cases = 0, 0
+    packages = {"tools/common/pkg"}
+    rule = [
+        ("a new PowerShell script", "tools/common/n150/new.ps1", False, b"<#", True),
+        ("a new bash file a script sources", "tools/common/steam/new.bash", False, b"# ", True),
+        ("a new one-file C program", "tools/common/test/new.c", False, b"/*", True),
+        ("a program of no ending with #!", "tools/common/steam/new-tool", False, b"#!", True),
+        ("a program of no ending, executable", "tools/common/steam/new-tool", True, b"\x7fE", True),
+        ("a crate file outside every package", "tools/common/game/new-crate.rs", False, b"//", True),
+        ("a Python script anywhere", "src/user/x/new.py", False, b"im", True),
+        ("data under tools/common", "tools/common/data/new.json", False, b"{\n", False),
+        ("a header", "tools/common/test/new.h", False, b"/*", False),
+        ("a source of a Cargo package there", "tools/common/pkg/src/lib.rs", False, b"//", False),
+        ("a Rust source outside tools/common, executable", "src/kernel/src/new.rs", True, b"#!", False),
+    ]
+    for name, path, executable, head, wanted in rule:
+        cases += 1
+        if is_script(path, executable, head, packages) is not wanted:
+            print(f"check-tools-register: self-test: the rule of scripts is wrong for {name} ({path})")
+            failed += 1
+    register = {"no_row": {}, "unread": [], "unread_at_most": 0, "outside_the_tree": {}}
+    programs = ["tools/common/steam/lsof", "tools/common/release/desktop/run.ps1"]
+    document = "| `lsof` (`tools/common/steam/lsof`) | a stand-in | T2 |\n| `run.ps1` (`tools/common/release/desktop/`) | boots it | T3 |\n"
+    rows = [
+        ("the clean rows", document, None),
+        ("a program of no ending named bare", document.replace("(`tools/common/steam/lsof`)", ""), "tools/common/steam/lsof: no row"),
+        ("a bare `run` for a file `run`", document + "| `run` | an xtask command | T1 |\n", "tools/common/steam/ferrix_direct/run: no row"),
+        ("a .ps1 with no row", document.replace("`run.ps1`", "the Windows script"), "tools/common/release/desktop/run.ps1: no row"),
+    ]
+    for name, planted, expected in rows:
+        cases += 1
+        scripts = programs + (["tools/common/steam/ferrix_direct/run"] if "bare `run`" in name else [])
+        said, _ = problems(sorted(scripts), planted, register)
+        if expected is None and said:
+            print(f"check-tools-register: self-test: {name} did not pass: {said}")
+            failed += 1
+        elif expected is not None and not any(expected in problem for problem in said):
+            print(f"check-tools-register: self-test: did not fire: {name} (wanted {expected!r}, got {said})")
+            failed += 1
+    return failed, cases
+
+
 def self_test() -> int:
     scripts = [
         "tools/common/check/check-lift.py",
@@ -335,11 +473,14 @@ def self_test() -> int:
             failed += 1
     unfired, command_plants = command_self_test()
     failed += unfired
+    wrong, program_cases = program_self_test()
+    failed += wrong
     if failed:
         return 1
     print(
         f"check-tools-register: self-test: the clean register passed and {len(plants)} "
-        f"plants FIRED; the clean list of commands passed and {command_plants} plants FIRED"
+        f"plants FIRED; the clean list of commands passed and {command_plants} plants FIRED; "
+        f"the rule of scripts and the rows of programs of other endings held in {program_cases} cases"
     )
     return 0
 
@@ -353,7 +494,7 @@ def main() -> int:
     if "--list" in sys.argv[1:]:
         rowed = rows_in(document)
         for path in scripts:
-            if PurePosixPath(path).name in rowed:
+            if row_key(path) in rowed:
                 where = "row"
             elif path in register.get("no_row", {}):
                 where = "no_row"

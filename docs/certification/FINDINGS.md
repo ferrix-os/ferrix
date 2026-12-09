@@ -1815,6 +1815,26 @@ branch merged in. Each is a row of `docs/BACKLOG.md`; none is in the
 item's rings. One more was filed: the SysML reader drops what follows a
 string that is never closed (F-142).
 
+**2026-12-09, the check reaches programs of other endings; still open**
+(agent d08f; reviewed with its landing). The certification review would
+not close this entry on 2492bbb30 (ledger 11271): the check read only
+names ending `.py` and `.sh`, and seven tracked programs under
+`tools/common/` ended otherwise with no row (`release/desktop/run.ps1`,
+`n150/card/write-card.ps1` and `write-netboot-card.ps1`,
+`steam/_v2-entry-point`, `steam/ferrix_direct/run`, `steam/lsof`,
+`steam/logger-0.bash`). `check-tools-register.py` now reads, under
+`tools/common/`, every tracked file ending `.bash`, `.ps1` or `.c`, a
+`.rs` outside every Cargo package, and any file git records executable
+or whose first two bytes are `#!`; its docstring says why that reaches
+every program there and what it does not reach. A program of no ending is
+named in a first cell by the last two parts of its path, since a bare
+`run` there is an xtask command. Fifteen self-test cases hold the rule and
+those rows. The seven have rows, and so do the fourteen compiled programs
+and sources the rule also reached (the gates' C test programs, the game
+rig's, the board benchmarks' self-test, `load-crate.rs`); 226 of 231 have
+a row, 5 a reason. The closing is its own request once this is on
+develop's hash.
+
 ### F-136 — `max`'s kernel is built for `aarch64-unknown-none-softfloat`, and the qualified-compiler route names `aarch64-unknown-none`
 *State: open, Moderate.*
 
@@ -4939,6 +4959,14 @@ other five.
 
 What this does not say: the loader, the ring-3 programs and the disk
 image are not compared; one machine and one user; each image once.
+
+*Seen once, of one image (ledger 11281, Y2).* `present`'s x86-64 debug
+kernel was built by `d08f-td3-x86` (872a1a856) and by `d08f-td8-x86`
+(33e668713), both in gate slot 1, of the same kernel sources. Both rows'
+files repeat byte for byte: `cad35760...` over the slot's libraries, and
+`1b73f5f8...` from an empty target directory at the same path. So two
+builds from an empty target directory at one path gave one file, once,
+for that image; nothing else was compared that way.
 
 *Closes when* a gate builds one commit in two directories and compares the
 kernels; either the bytes are equal, or the difference is confined to named
