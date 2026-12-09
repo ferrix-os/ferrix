@@ -5,6 +5,12 @@
 //! `vda2`), and the installer writes one (`docs/INSTALLER.md` §5.2). Both
 //! are pure functions of bytes here, so the host tests reach them.
 //!
+//! What a disk publishes ([`published`]), what each one is called
+//! ([`published_name`], [`published_number`]) and the bound on its sectors
+//! ([`Published::on_disk`]) are here too, so that `linuxd`'s devfs and, under
+//! `fs=server`, `btrfsd` read one table the same way: `vda2` is the same run
+//! of sectors on both sides (`docs/microkernel/BTRFSD.md` §3).
+//!
 //! Reading trusts nothing: a header whose signature, size, CRC-32 or ranges
 //! are wrong is refused, and so is an entry array whose CRC-32 does not
 //! match or whose partitions leave the usable range. Only the primary table
@@ -182,6 +188,8 @@ pub enum Error {
     BadPartition,
     /// A disk too small for the table asked for.
     TooSmall,
+    /// A disk whose table would not read.
+    Unreadable,
 }
 
 impl fmt::Display for Error {
@@ -193,6 +201,7 @@ impl fmt::Display for Error {
             Error::EntriesChecksum => "a partition entry array whose checksum is wrong",
             Error::BadPartition => "a partition outside the usable sectors or over another",
             Error::TooSmall => "a disk too small for the table",
+            Error::Unreadable => "a disk whose partition table would not read",
         })
     }
 }
@@ -426,6 +435,119 @@ fn put(buffer: &mut [u8], at: usize, bytes: &[u8]) -> Result<(), Error> {
         .ok_or(Error::Malformed)?
         .copy_from_slice(bytes);
     Ok(())
+}
+
+/// Partitions a disk publishes: Linux gives a virtio disk sixteen minors,
+/// the disk's and fifteen more, so the table's first fifteen entries.
+pub const MOST_PUBLISHED: u32 = 15;
+
+/// The most bytes of an entry array [`published`] reads: 1024 entries of
+/// 128 bytes, as many as a header may say ([`parse_header`]) at the size
+/// every tool writes. A larger array is refused before it is allocated, so
+/// that a table on a disk cannot ask its reader for gigabytes.
+pub const MOST_ARRAY_BYTES: usize = 1024 * ENTRY_SIZE as usize;
+
+/// A partition as it is published: `vda2` is number 2 of `vda`, the
+/// table's entry 1, and a run of the disk's sectors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Published {
+    /// Its number, from 1: its entry's index in the table and one.
+    pub number: u32,
+    /// Its first sector on the disk.
+    pub first: u64,
+    /// How many sectors it has.
+    pub sectors: u64,
+}
+
+impl Published {
+    /// The disk's sector for `count` sectors from its own `sector`; `None`
+    /// unless the whole run is inside it.
+    #[must_use]
+    pub fn on_disk(&self, sector: u64, count: u64) -> Option<u64> {
+        match sector.checked_add(count) {
+            Some(end) if end <= self.sectors => self.first.checked_add(sector),
+            _ => None,
+        }
+    }
+}
+
+/// The partitions a disk of `sectors` sectors of `sector_size` bytes
+/// publishes, its primary table read through `read` (a sector, and the
+/// bytes to fill from it): each used entry among the first
+/// [`MOST_PUBLISHED`], in the table's order.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] when `read` fails, [`Error::Malformed`] for a
+/// sector under 512 bytes or an entry array past [`MOST_ARRAY_BYTES`], and
+/// what [`parse_header`] and [`parse_entries`] refuse.
+pub fn published<E>(
+    sectors: u64,
+    sector_size: u32,
+    mut read: impl FnMut(u64, &mut [u8]) -> Result<(), E>,
+) -> Result<Vec<Published>, Error> {
+    let size = sector_size as usize;
+    if size < 512 {
+        return Err(Error::Malformed);
+    }
+    let mut sector = vec![0_u8; size];
+    read(1, &mut sector).map_err(|_| Error::Unreadable)?;
+    let header = parse_header(&sector, sectors)?;
+    let bytes = header.entries_bytes();
+    if bytes > MOST_ARRAY_BYTES {
+        return Err(Error::Malformed);
+    }
+    let mut array = vec![0_u8; bytes.next_multiple_of(size)];
+    read(header.entries_at, &mut array).map_err(|_| Error::Unreadable)?;
+    Ok(parse_entries(&header, &array)?
+        .into_iter()
+        .filter(|(index, _)| *index < MOST_PUBLISHED)
+        .map(|(index, partition)| Published {
+            number: index + 1,
+            first: partition.first,
+            sectors: partition.sectors(),
+        })
+        .collect())
+}
+
+/// Whether a disk named `disk` publishes partitions: a name that does not
+/// end in a digit, so that its partitions' digits cannot be read as part of
+/// it.
+fn publishes(disk: &[u8]) -> bool {
+    disk.last().is_some_and(|last| !last.is_ascii_digit())
+}
+
+/// Partition `number`'s name on the disk named `disk`: `vda` and 2 are
+/// `vda2`, as Linux names a virtio disk's. `None` for a number outside
+/// 1..=[`MOST_PUBLISHED`], or a disk that publishes none.
+#[must_use]
+pub fn published_name(disk: &[u8], number: u32) -> Option<Vec<u8>> {
+    if !publishes(disk) || !(1..=MOST_PUBLISHED).contains(&number) {
+        return None;
+    }
+    let number = u8::try_from(number).ok()?;
+    let mut name = disk.to_vec();
+    if number >= 10 {
+        name.push(b'0' + number / 10);
+    }
+    name.push(b'0' + number % 10);
+    Some(name)
+}
+
+/// The number [`published_name`] gave `name` on the disk named `disk`:
+/// `Some(2)` for `vda2` of `vda`. `None` for the disk itself, another disk's
+/// name, or any other spelling of a number (`vda02`).
+#[must_use]
+pub fn published_number(disk: &[u8], name: &[u8]) -> Option<u32> {
+    let digits = name.strip_prefix(disk)?;
+    let number = match digits {
+        [one] if one.is_ascii_digit() => u32::from(one - b'0'),
+        [tens, ones] if *tens != b'0' && tens.is_ascii_digit() && ones.is_ascii_digit() => {
+            u32::from(tens - b'0') * 10 + u32::from(ones - b'0')
+        }
+        _ => return None,
+    };
+    (published_name(disk, number)?.as_slice() == name).then_some(number)
 }
 
 /// CRC-32 as the table uses it: ISO-HDLC, reflected, polynomial

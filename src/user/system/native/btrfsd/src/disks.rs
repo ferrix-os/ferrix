@@ -5,6 +5,14 @@
 //! its disk: its requests wait for the next driver, up to [`PARK_PATIENCE_NANOS`],
 //! and then answer `EIO`, the kernel core's rule. A mount keeps a disk's index, so
 //! it goes on over the next driver.
+//!
+//! A disk's GUID partitions are read once, when it first comes up and before the
+//! client is told of it, with `ferrix-partition`'s functions, the ones `linuxd`'s
+//! devfs publishes `vda1`, `vda2` with: so a name the client sends for a partition
+//! means the same sectors here as there, and the client, told only after, cannot
+//! have written the table in between. A partition is not a disk of its own here:
+//! it is a run of its disk's sectors ([`Volume`]), not told to the client, which
+//! publishes it itself.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -17,6 +25,7 @@ use ferrix_btrfs::volume::{Device as BtrfsDevice, ReadKind};
 use ferrix_btrfs_write::Error as WriteError;
 use ferrix_devmgr_proto::{CORE_BYTES, CoreOpen, CoreOpened, CorePublished};
 use ferrix_fsproto::wire::DiskUp;
+use ferrix_partition::{Published, published, published_number};
 use ferrix_linux_abi::errno::Errno;
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::nr;
@@ -59,8 +68,27 @@ pub(crate) struct Entry {
     parked_at: u64,
     pub(crate) sectors: u64,
     pub(crate) sector_size: u32,
-    pub(crate) filesystem: Option<alloc::sync::Arc<dyn ferrix_vfs::FileSystem>>,
+    /// Its GUID partitions, as `linuxd` publishes them; read once, at its first HELLO.
+    pub(crate) partitions: Vec<Published>,
+    /// Its volumes mounted: the whole disk's, or its partitions'.
+    pub(crate) mounts: Vec<Mounted>,
+}
+
+/// A volume mounted on a disk, for as long as a channel has it open.
+pub(crate) struct Mounted {
+    /// Which: a partition's number, or `None` for the whole disk.
+    pub(crate) partition: Option<u32>,
+    pub(crate) filesystem: alloc::sync::Arc<dyn ferrix_vfs::FileSystem>,
     pub(crate) writable: bool,
+}
+
+/// What a request's name names: a disk, or one of its partitions.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Target {
+    /// The disk's entry.
+    pub(crate) index: usize,
+    /// The partition, or `None` for the whole disk.
+    pub(crate) partition: Option<Published>,
 }
 
 /// Everything of the block side.
@@ -270,8 +298,8 @@ impl Disks {
                 sector_size: up.sector_size,
                 disk: Some(disk),
                 parked_at: 0,
-                filesystem: None,
-                writable: false,
+                partitions: Vec::new(),
+                mounts: Vec::new(),
             });
             // What a driver's sparse VMO cost this server: nothing (H.1).
             let holds = self
@@ -282,6 +310,9 @@ impl Disks {
                 "btrfsd   {} is up; this server holds {holds} KiB",
                 shown(&name)
             );
+            // Before the client is told of the disk, so that it cannot have written
+            // the table this reads.
+            self.read_partitions(self.entries.len().saturating_sub(1));
         }
         // Told first: `linuxd` has every disk by the time `devmgr` reports.
         self.tell();
@@ -312,11 +343,54 @@ impl Disks {
         }
     }
 
-    /// The entry named `name`.
-    pub(crate) fn named(&self, name: &[u8]) -> Option<usize> {
-        self.entries
+    /// The partitions of the disk at `index`, read off it: none for a disk with no
+    /// table, or one `ferrix-partition` refuses, as `linuxd` sees it.
+    fn read_partitions(&mut self, index: usize) {
+        let Some(entry) = self.entries.get(index) else {
+            return;
+        };
+        let (name, sectors, size) = (entry.name, entry.sectors, entry.sector_size);
+        let found = published(sectors, size, |sector, out| self.read(index, sector, out))
+            .unwrap_or_default();
+        if !found.is_empty() {
+            ferrix_rt::notice!(
+                "btrfsd   {} has {} partitions",
+                shown(&name),
+                found.len()
+            );
+        }
+        if let Some(entry) = self.entries.get_mut(index) {
+            entry.partitions = found;
+        }
+    }
+
+    /// What `name` names: a disk by its own name, else a partition by the name
+    /// `linuxd` gives it (`vda2`).
+    pub(crate) fn named(&self, name: &[u8]) -> Option<Target> {
+        let disk_name = |entry: &Entry| -> &[u8] {
+            entry.name.split(|&byte| byte == 0).next().unwrap_or(&[])
+        };
+        if let Some(index) = self
+            .entries
             .iter()
-            .position(|entry| entry.name.split(|&byte| byte == 0).next() == Some(name))
+            .position(|entry| disk_name(entry) == name)
+        {
+            return Some(Target {
+                index,
+                partition: None,
+            });
+        }
+        self.entries.iter().enumerate().find_map(|(index, entry)| {
+            let number = published_number(disk_name(entry), name)?;
+            let partition = *entry
+                .partitions
+                .iter()
+                .find(|partition| partition.number == number)?;
+            Some(Target {
+                index,
+                partition: Some(partition),
+            })
+        })
     }
 
     fn drive<R>(
@@ -403,20 +477,16 @@ impl ferrix_btrfs_write::WriteDevice for Volume {
         let end = physical.checked_add(len).ok_or(failed)?;
         let first = physical / self.sector;
         if physical.is_multiple_of(self.sector) && len.is_multiple_of(self.sector) {
-            return disks().write(self.index, first, data).map_err(|_| failed);
+            return self.write(first, data).map_err(|_| failed);
         }
         let sectors = end.div_ceil(self.sector).saturating_sub(first);
         let bytes = usize::try_from(sectors.saturating_mul(self.sector)).map_err(|_| failed)?;
         let mut bounce = vec![0_u8; bytes];
-        disks()
-            .read(self.index, first, &mut bounce)
-            .map_err(|_| failed)?;
+        self.read(first, &mut bounce).map_err(|_| failed)?;
         let skip = usize::try_from(physical - first * self.sector).map_err(|_| failed)?;
         let patch = bounce.get_mut(skip..skip + data.len()).ok_or(failed)?;
         patch.copy_from_slice(data);
-        disks()
-            .write(self.index, first, &bounce)
-            .map_err(|_| failed)
+        self.write(first, &bounce).map_err(|_| failed)
     }
 
     fn flush(&mut self) -> Result<(), WriteError> {
@@ -429,12 +499,40 @@ pub(crate) fn shown(name: &[u8]) -> &str {
     core::str::from_utf8(name.split(|&byte| byte == 0).next().unwrap_or(&[])).unwrap_or("?")
 }
 
-/// A disk as a btrfs volume reads it: bytes at physical offsets, in whole sectors.
-/// The same arithmetic as the kernel's glue, in `fs/btrfs.rs`.
+/// A disk, or one partition of it, as a btrfs volume reads it: bytes at physical
+/// offsets, in whole sectors. The same arithmetic as the kernel's glue, in
+/// `fs/btrfs.rs`; a partition's sectors are bounded and moved as `linuxd`'s
+/// `fs/partitions.rs` bounds and moves them, by [`Published::on_disk`].
 #[derive(Clone, Debug)]
 pub(crate) struct Volume {
     pub(crate) index: usize,
     pub(crate) sector: u64,
+    /// The partition it is, or `None` for the whole disk.
+    pub(crate) partition: Option<Published>,
+}
+
+impl Volume {
+    /// The disk's sector for `bytes` from the volume's own `sector`; `EINVAL` for a
+    /// run that leaves its partition.
+    fn on_disk(&self, sector: u64, bytes: usize) -> Result<u64, Errno> {
+        let Some(partition) = self.partition else {
+            return Ok(sector);
+        };
+        let count = (bytes as u64).div_ceil(self.sector.max(1));
+        partition.on_disk(sector, count).ok_or(Errno::EINVAL)
+    }
+
+    /// Read whole sectors from the volume's `sector`.
+    pub(crate) fn read(&self, sector: u64, out: &mut [u8]) -> Result<(), Errno> {
+        let at = self.on_disk(sector, out.len())?;
+        disks().read(self.index, at, out)
+    }
+
+    /// Write whole sectors at the volume's `sector`.
+    pub(crate) fn write(&self, sector: u64, bytes: &[u8]) -> Result<(), Errno> {
+        let at = self.on_disk(sector, bytes.len())?;
+        disks().write(self.index, at, bytes)
+    }
 }
 
 impl BtrfsDevice for Volume {
@@ -452,14 +550,12 @@ impl BtrfsDevice for Volume {
         let end = physical.checked_add(len).ok_or(failed)?;
         let first = physical / self.sector;
         if physical.is_multiple_of(self.sector) && len.is_multiple_of(self.sector) {
-            return disks().read(self.index, first, buf).map_err(|_| failed);
+            return self.read(first, buf).map_err(|_| failed);
         }
         let sectors = end.div_ceil(self.sector).saturating_sub(first);
         let bytes = usize::try_from(sectors.saturating_mul(self.sector)).map_err(|_| failed)?;
         let mut bounce = vec![0_u8; bytes];
-        disks()
-            .read(self.index, first, &mut bounce)
-            .map_err(|_| failed)?;
+        self.read(first, &mut bounce).map_err(|_| failed)?;
         let skip = usize::try_from(physical - first * self.sector).map_err(|_| failed)?;
         let taken = bounce.get(skip..skip + buf.len()).ok_or(failed)?;
         buf.copy_from_slice(taken);

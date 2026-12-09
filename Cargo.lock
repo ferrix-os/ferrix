@@ -244,6 +244,7 @@ dependencies = [
  "ferrix-fsproto",
  "ferrix-linux-abi",
  "ferrix-native-abi",
+ "ferrix-partition",
  "ferrix-rt",
  "ferrix-sync",
  "ferrix-vfs",

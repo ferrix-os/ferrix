@@ -151,3 +151,129 @@ fn sgdisk_agrees_where_the_host_has_it() {
     );
     assert!(printed.contains("ferrix-root"), "{printed}");
 }
+
+/// A reader over `disk`, as `published` takes one: whole sectors of 512.
+fn reader(disk: &[u8]) -> impl FnMut(u64, &mut [u8]) -> Result<(), ()> + '_ {
+    move |sector, out| {
+        let at = usize::try_from(sector * 512).map_err(|_| ())?;
+        let bytes = disk.get(at..at + out.len()).ok_or(())?;
+        out.copy_from_slice(bytes);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_disk_publishes_its_partitions_numbered_from_one() {
+    let writes =
+        write_table(SECTORS, 512, Guid::random([9; 16]), &two_partitions()).expect("a table");
+    let disk = disk_with(&writes);
+    assert_eq!(
+        published(SECTORS, 512, reader(&disk)),
+        Ok(vec![
+            Published {
+                number: 1,
+                first: 2048,
+                sectors: 2048 * 16,
+            },
+            Published {
+                number: 2,
+                first: 2048 * 17,
+                sectors: SECTORS - 2048 - 2048 * 17 + 1,
+            },
+        ])
+    );
+    // Only the first fifteen entries: a sixteenth has no minor of its own.
+    let many: Vec<Partition> = (0..16_u64)
+        .map(|at| {
+            let first = 2048 * (at + 1);
+            Partition::new(LINUX_FILESYSTEM, Guid::random([3; 16]), first, first + 2047, "p")
+        })
+        .collect();
+    let disk = disk_with(&write_table(SECTORS, 512, Guid::default(), &many).expect("a table"));
+    let numbers: Vec<u32> = published(SECTORS, 512, reader(&disk))
+        .expect("published")
+        .iter()
+        .map(|partition| partition.number)
+        .collect();
+    assert_eq!(numbers, (1..=MOST_PUBLISHED).collect::<Vec<u32>>());
+}
+
+#[test]
+fn a_table_that_will_not_read_or_asks_too_much_is_refused() {
+    let writes =
+        write_table(SECTORS, 512, Guid::random([9; 16]), &two_partitions()).expect("a table");
+    let disk = disk_with(&writes);
+    assert_eq!(
+        published(SECTORS, 512, |_, _| Err(())),
+        Err(Error::Unreadable)
+    );
+    assert_eq!(
+        published(SECTORS, 256, reader(&disk)),
+        Err(Error::Malformed)
+    );
+    assert_eq!(
+        published(SECTORS, 512, reader(&[0; 4096])),
+        Err(Error::NoTable)
+    );
+    // A header, its checksum right, whose array would be 128 MiB: refused
+    // before anything that size is allocated.
+    let mut disk = disk_with(&writes);
+    disk[512 + 84..512 + 88].copy_from_slice(&(1_u32 << 20).to_le_bytes());
+    disk[512 + 16..512 + 20].fill(0);
+    let crc = crc32(&disk[512..512 + 92]);
+    disk[512 + 16..512 + 20].copy_from_slice(&crc.to_le_bytes());
+    assert!(parse_header(&disk[512..1024], SECTORS).is_ok());
+    assert_eq!(
+        published(SECTORS, 512, reader(&disk)),
+        Err(Error::Malformed)
+    );
+}
+
+#[test]
+fn a_partitions_sectors_are_bounded() {
+    let partition = Published {
+        number: 2,
+        first: 4096,
+        sectors: 100,
+    };
+    assert_eq!(partition.on_disk(0, 1), Some(4096));
+    assert_eq!(partition.on_disk(99, 1), Some(4195));
+    assert_eq!(partition.on_disk(0, 100), Some(4096));
+    assert_eq!(partition.on_disk(0, 101), None);
+    assert_eq!(partition.on_disk(100, 1), None);
+    assert_eq!(partition.on_disk(100, 0), Some(4196));
+    assert_eq!(partition.on_disk(u64::MAX, 2), None);
+    let at_the_top = Published {
+        number: 1,
+        first: u64::MAX - 1,
+        sectors: 10,
+    };
+    assert_eq!(at_the_top.on_disk(5, 1), None);
+}
+
+#[test]
+fn a_partitions_name_is_its_disks_and_its_number() {
+    assert_eq!(published_name(b"vda", 2).as_deref(), Some(&b"vda2"[..]));
+    assert_eq!(published_name(b"vde", 15).as_deref(), Some(&b"vde15"[..]));
+    for number in [0, 16, u32::MAX] {
+        assert_eq!(published_name(b"vda", number), None, "{number}");
+    }
+    assert_eq!(published_name(b"nvme0n1", 1), None);
+    assert_eq!(published_name(b"", 1), None);
+    for number in 1..=MOST_PUBLISHED {
+        let name = published_name(b"vda", number).expect("a name");
+        assert_eq!(published_number(b"vda", &name), Some(number));
+        assert_eq!(published_number(b"vdb", &name), None);
+    }
+    for name in [
+        &b"vda"[..],
+        b"vda0",
+        b"vda02",
+        b"vda16",
+        b"vda2x",
+        b"vda123",
+        b"vd2",
+    ] {
+        assert_eq!(published_number(b"vda", name), None, "{name:?}");
+    }
+}

@@ -24,6 +24,7 @@ ferrix-devmgr-proto.workspace = true
 ferrix-fsproto.workspace = true
 ferrix-linux-abi.workspace = true
 ferrix-native-abi.workspace = true
+ferrix-partition.workspace = true
 ferrix-rt.workspace = true
 ferrix-vfs.workspace = true
 
