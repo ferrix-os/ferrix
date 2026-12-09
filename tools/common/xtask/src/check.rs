@@ -565,6 +565,7 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
         &[
             &["tools/common/check/check-traceability.py", "--check"],
             &["tools/common/gen/gen-built-checks.py", "--self-test"],
+            &["tools/common/check/compare-kernel-images.py", "--self-test"],
         ],
     ),
     // The uncovered statements, sorted into what is argued and what is a

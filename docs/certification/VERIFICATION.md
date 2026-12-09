@@ -148,7 +148,16 @@ names as its producer (read from the images, not from the host), the date,
 the kernel profile, and the reference kernel's sha256. The kernel profile is
 the caller's word (`--kernel-profile`); the sha256 ties it to the image,
 since the suite's log prints, for every boot, the profile the kernel's
-`build` line matched beside the kernel's digest (`check-boot-line.py`). A
+`build` line matched beside the kernel's digest (`check-boot-line.py`).
+That sha256 is of the whole file, and the file follows the directory it was
+built in (finding F-141). So the stamp carries a second digest beside it,
+never in its place: `kernel_loaded_sha256`, the sha256 over the `p_filesz`
+bytes at `p_offset` of every `PT_LOAD` program header of the reference
+kernel, in program-header order, and nothing else: what a loader takes from
+the file. It was seen equal across three build directories for `max`'s
+AArch64 debug kernel, and for no other kernel, profile or architecture;
+`tools/common/check/compare-kernel-images.py` is the comparison, of two
+files it is given. A
 file is not written when a part is missing: every file with the stamp is
 written by one function, which writes none for a document with no whole
 stamp. The tool's `--self-test`, a step of `cargo xtask check`, plants each
@@ -182,7 +191,9 @@ lists of held and absent functions; it compares neither the commit nor the
 digest, because the kernel's sha256 follows the directory it was built in
 (finding F-141) and a gate slot other than the record's builds the same
 lists under another digest. It prints the digest of the image it read and
-whether that is the record's, as a line that fails nothing. The record's
+whether that is the record's, as a line that fails nothing, and a second
+line for the sha256 over the image's loaded bytes and whether that is the
+record's; `FERRIX_BUILT_CHECKS=loaded` makes the second line a verdict. The record's
 sha256 is therefore of one image, which the record's `built` field places
 (the build directory and the gate row), and names no source state.
 TRACEABILITY.md has a column per record, headed with the profile, the cargo
