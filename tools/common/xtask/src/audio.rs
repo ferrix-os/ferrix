@@ -22,7 +22,9 @@
 //! `snd` driver killed twice under a running stream of silence, the stream
 //! answering `EBADFD` each time, devmgr starting the driver again
 //! (`docs/DEVMGR.md` §4), and then the same second played on the third
-//! driver's card and held to the same check.
+//! driver's card and held to the same check. NOT RUN, said so, where nothing
+//! can kill a driver (`crate::restart::kill_refused`: a user kernel with
+//! `runtime_settings=fixed`, as `max` is).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -265,20 +267,28 @@ pub(crate) fn test_audio(args: &Args) -> Result<()> {
             }
         }
 
-        let lines = boot_and_play(arch, &restart, &wav, args)?;
-        played_whole(arch, &lines, &wav)?;
-        let restarts = lines.iter().filter(|line| line.contains(RESTARTED)).count();
-        if restarts < 2 {
-            return Err(Error::new(format!(
-                "{arch}: devmgr said `{RESTARTED}` {restarts} times, not 2"
-            )));
+        if crate::restart::kill_refused() {
+            println!(
+                "  {arch}: NOT RUN under personality=user with runtime_settings=fixed: the \
+                 restart, since the driver's kill is a write to its sysfs `unbind`, which a \
+                 fixed build refuses"
+            );
+        } else {
+            let lines = boot_and_play(arch, &restart, &wav, args)?;
+            played_whole(arch, &lines, &wav)?;
+            let restarts = lines.iter().filter(|line| line.contains(RESTARTED)).count();
+            if restarts < 2 {
+                return Err(Error::new(format!(
+                    "{arch}: devmgr said `{RESTARTED}` {restarts} times, not 2"
+                )));
+            }
+            quarantined(arch, &lines)?;
+            println!(
+                "  {arch}: the sound driver was killed twice under a running stream, the \
+                 stream answered EBADFD each time, devmgr started the driver again, and the \
+                 third one's card played all {FRAMES} frames whole"
+            );
         }
-        quarantined(arch, &lines)?;
-        println!(
-            "  {arch}: the sound driver was killed twice under a running stream, the stream \
-             answered EBADFD each time, devmgr started the driver again, and the third one's \
-             card played all {FRAMES} frames whole"
-        );
         test_aplay(arch, &wav, args)?;
         test_pulsed(arch, &wav, args)?;
         test_mixed(arch, &wav, args)?;
