@@ -229,6 +229,14 @@ done
 /// [`KILL_GPU`] under `personality=user`, where a driver is no Linux process: no stall,
 /// since nothing can stop it (the row says NOT RUN), and the kills by the row's path
 /// through devmgr (M5-LIFT.md §11).
+///
+/// Each kill waits for the driver's directory to list its device as well as for the
+/// compositor to hold the card. devmgr tells the kernel a restarted driver is bound
+/// only once it has published its card, so `card0` is back, and the compositor may
+/// hold it, a moment before sysfs lists the device: a kill in that moment matched
+/// nothing, and the second restart never came (`d08b-s4-compositor`, `d10d-a-compositor-user`:
+/// `no matches found: /sys/bus/pci/drivers/gpu/0*`). Linux's own driver link, too,
+/// appears only after the probe that made the card.
 const KILL_GPU_LIFTED: &str = r#"newest() {
   most=0
   for p in /proc/[0-9]*; do
@@ -244,6 +252,10 @@ held() {
   done
   return 1
 }
+listed() {
+  for d in /sys/bus/pci/drivers/gpu/0*(N); do return 0; done
+  return 1
+}
 until held; do :; done
 until [[ -e /tmp/pattern-two.drawn ]]; do :; done
 : > /tmp/pattern-stalled.drawn
@@ -251,7 +263,7 @@ began=$EPOCHSECONDS
 until [[ -e /tmp/pattern-three.drawn ]] || (( EPOCHSECONDS - began >= 30 )); do :; done
 kill $(newest pattern)
 for round in 1 2; do
-  until held; do :; done
+  until held && listed; do :; done
   echo "killgpu: killing gpu $round"
   for d in /sys/bus/pci/drivers/gpu/0*; do echo kill:${d##*/} > /sys/bus/pci/drivers/gpu/unbind; done
   while held; do :; done
