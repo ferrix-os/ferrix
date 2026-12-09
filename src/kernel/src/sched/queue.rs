@@ -994,8 +994,9 @@ impl CpuQueue {
         }
     }
 
-    /// The task another CPU should take from this one, if any may be moved.
-    pub(crate) fn steal_candidate(&self, to: usize) -> Option<TaskId> {
+    /// The task another CPU, `to` with its queue `dest`, should take from this one, if any may be
+    /// moved.
+    pub(crate) fn steal_candidate(&self, to: usize, dest: &CpuQueue) -> Option<TaskId> {
         // `allowed` is the one that matters now that affinity is a set: a
         // task allowed on processors 0 and 1 must not be moved to 2 however
         // idle 2 is (L.sched.97; read exactly, under this queue's lock, the
@@ -1007,13 +1008,20 @@ impl CpuQueue {
             !super::pinned(task) && super::allowed(task, to) && task.state() == RUNNABLE
         };
         // Under windows at the instant asked (WT.1): steal, balance and push decide outside this
-        // queue's picks.
+        // queue's picks, and take a task of the destination's window's partition (L.sched.166,
+        // K9 §5.3's pull: under `frame=staggered` the two windows differ).
         #[cfg(ferrix_schedule = "windows")]
-        return self
-            .fair
-            .latest_where_at(crate::timer::now_nanos(), movable);
+        {
+            let now = crate::timer::now_nanos();
+            return self
+                .fair
+                .latest_for_at(dest.fair.window_at(now), now, movable);
+        }
         #[cfg(not(ferrix_schedule = "windows"))]
-        self.fair.latest_where(movable)
+        {
+            let _ = dest;
+            self.fair.latest_where(movable)
+        }
     }
 
     /// Take a queued task off this queue, for another one to run.

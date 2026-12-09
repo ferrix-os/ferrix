@@ -666,6 +666,22 @@ impl<T: Placed> Windows<T> {
         }
     }
 
+    /// What a processor whose window is `dest` may take from this class at `now` (steal, balance,
+    /// push; L.sched.166, K9 §5.3's pull, ledger 11394 K2): the latest movable waiting task of
+    /// `dest`'s partition, whatever this class's own window is, so that a processor entering its
+    /// partition-0 window takes a partition-0 task waiting where partition 1's window is open;
+    /// nothing into a gap; with no frame there, this class's own window's
+    /// ([`Windows::latest_where_at`]). Under a frame whose windows fall alike on every processor
+    /// `dest` is this class's own window, and the answer is [`Windows::latest_where_at`]'s.
+    #[must_use]
+    pub fn latest_for_at(&self, dest: Now, now: u64, movable: impl Fn(&T) -> bool) -> Option<u64> {
+        match dest {
+            Now::In(partition) => self.sets.get(usize::from(partition))?.last_where(movable),
+            Now::Gap => None,
+            Now::Merged => self.latest_where_at(now, movable),
+        }
+    }
+
     /// The run queue's `set_weight`: the weight is not read. A waiting task is re-keyed at its
     /// payload's level now (a nice that changed), behind its equals. Whether it was here.
     ///
