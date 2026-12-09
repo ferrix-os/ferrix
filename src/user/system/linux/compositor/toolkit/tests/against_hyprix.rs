@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use compositor_toolkit::tiny_skia;
 use compositor_toolkit::{
     Anchor, ChildOutput, Client, Command, Event, KeyboardInteractivity, Layer, LayerOptions,
-    ToplevelOptions,
+    ToplevelOptions, WindowState,
 };
 use hyprix::{Options, Renderer};
 
@@ -789,6 +789,87 @@ fn a_floating_dialog_takes_a_size_its_program_gives_it_later() {
         (wide, tall),
         (240, 160),
         "the dialog floats at the size it drew last, not squeezed into its first"
+    );
+}
+
+/// A floating window maximized whose program answers the maximize with a
+/// size of its own, never drawing the work area's: Wine under yserver,
+/// which acks the maximize and resizes its X window to its client size
+/// (the work area less a caption) before yserver commits at the
+/// configured size (`test-dxvk` under a user kernel, `d08b-s4c-dxvk-nofs`).
+/// The window takes that size, and the program is told it, as it is when
+/// the configured size came first. hyprix used to follow a size only after
+/// the configured one had been drawn, and kept this one squeezed into the
+/// work area.
+#[test]
+fn a_maximized_window_takes_a_size_its_program_answers_with() {
+    const CAPTION: u32 = 22;
+    let (answer, _) = with_compositor("maximize-own", 3000, |socket| {
+        let mut client = Client::connect_to(socket).map_err(|error| error.to_string())?;
+        let window = client
+            .toplevel(&ToplevelOptions {
+                title: "toolkit parent".to_owned(),
+                app_id: "toolkit-test".to_owned(),
+                size: (200, 100),
+                ..ToplevelOptions::default()
+            })
+            .map_err(|error| error.to_string())?;
+        let dialog = client
+            .toplevel(&ToplevelOptions {
+                title: "toolkit dialog".to_owned(),
+                app_id: "toolkit-test".to_owned(),
+                size: (60, 40),
+                parent: Some(window),
+                ..ToplevelOptions::default()
+            })
+            .map_err(|error| error.to_string())?;
+        // Each configure drawn at its size, the first (0x0) at the
+        // dialog's own; once it floats at that, it asks to be maximized,
+        // and the maximize is answered with the caption taken off.
+        let mut asked = false;
+        let mut maximized = None;
+        let mut told = Vec::new();
+        let _ = until(&mut client, Duration::from_secs(2), |client, event| {
+            let Event::Configure {
+                surface,
+                width,
+                height,
+            } = *event
+            else {
+                return false;
+            };
+            if surface == window {
+                fill(client, window, (0, 0, 200));
+                return false;
+            }
+            if surface != dialog {
+                return false;
+            }
+            told.push((width, height));
+            if (width, height) == (0, 0) {
+                fill_sized(client, dialog, (60, 40), (0, 200, 0));
+            } else if width > 60 && maximized.is_none() {
+                let own = (width, height.saturating_sub(CAPTION));
+                maximized = Some((width, height));
+                fill_sized(client, dialog, own, (0, 200, 0));
+            } else {
+                fill_sized(client, dialog, (width, height), (0, 200, 0));
+                if !asked {
+                    asked = true;
+                    client.set_window_state(dialog, WindowState::Maximized);
+                }
+            }
+            false
+        });
+        Ok::<_, String>((maximized, told))
+    });
+    let (maximized, told) = answer.expect("the client worked");
+    let (width, height) = maximized.expect("the dialog was maximized");
+    let own = (width, height - CAPTION);
+    assert_eq!(
+        told.last(),
+        Some(&own),
+        "the maximized window was given the size its program drew, {own:?}: told {told:?}"
     );
 }
 

@@ -3386,12 +3386,19 @@ fn fit_dialog(
 /// them squeezed into it, which is how Steam's "not responding" dialog
 /// showed as a 130x70 miniature of itself.
 ///
-/// A size is the client's own only once it has drawn the size of the last
+/// A size is the client's own once it has drawn the size of the last
 /// configure: until then, a buffer of another size is one it drew before
 /// that configure reached it (a window just put back from fullscreen, still
-/// drawing the screen's size), which is not followed. A fullscreen or tiled
-/// window keeps the rectangle the layout gives it. The window keeps its
-/// centre, as `fit_dialog` centred it.
+/// drawing the screen's size), which is not followed. It is the client's
+/// own too when the client has acked the last configure and draws neither
+/// its size nor the size it last drew at a configure, which is the old
+/// buffer such a window still shows: yserver acks a maximize, and Wine may
+/// resize its X window before yserver commits at the configured size, so
+/// the first buffer after it is already the program's own (`test-dxvk`'s
+/// maximize, 1024x746 for 1024x768, which hyprix kept squeezed into the
+/// work area whenever that commit was missed: `d08b-s4c-dxvk-nofs`). A
+/// fullscreen or tiled window keeps the rectangle the layout gives it. The
+/// window keeps its centre, as `fit_dialog` centred it.
 fn follow_own_size(
     client: &Client,
     answered: &mut BTreeMap<WindowId, (i32, i32)>,
@@ -3414,7 +3421,13 @@ fn follow_own_size(
         let _ = answered.insert(window, configured);
         return;
     }
-    if configured == (0, 0) || answered.get(&window) != Some(&configured) {
+    let last = answered.get(&window).copied();
+    let caught_up = last == Some(configured);
+    let acked = client
+        .xdg_surface(top.xdg_surface)
+        .is_some_and(|xdg| xdg.unacked.is_empty());
+    let own = acked && last.is_some_and(|last| last != drawn);
+    if configured == (0, 0) || !(caught_up || own) {
         return;
     }
     let fullscreen = state
