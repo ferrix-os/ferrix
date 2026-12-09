@@ -3081,7 +3081,7 @@ checks above is `pub` for raised checks (F3).
 | `reserve_check` | mod | bin |  |
 | `trip` | mod | item, load |  |
 | `vtime` | mod | item, load |  |
-| `windows` | mod | item |  |
+| `windows` | mod | item, bin |  |
 | `windows_check` | mod | bin |  |
 | `work` | mod | item, load, bin |  |
 | `AffinityRefusal` | re-export | item, load |  |
@@ -3341,6 +3341,7 @@ checks above is `pub` for raised checks (F3).
 | `Refused` | enum | item, load |  |
 | `assign` | fn | item |  |
 | `seal_default` | fn | item |  |
+| `SealedFrame` | struct | bin |  |
 | `Refused::says` | method | item, load |  |
 
 ### `sched::windows_check`
