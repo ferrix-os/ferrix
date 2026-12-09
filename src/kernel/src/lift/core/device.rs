@@ -184,6 +184,10 @@ pub struct DeviceNode {
     location: Location,
     function: Option<PciFunction>,
     index: usize,
+    /// The firmware framebuffer's mode, for the node the kernel lent it to
+    /// (`user_framebuffer=lent`, ledger 11453).
+    #[cfg(ferrix_user_framebuffer = "lent")]
+    mode: Option<FramebufferMode>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FramebufferMode {
@@ -198,6 +202,18 @@ impl DeviceNode {
             location,
             function: None,
             index: 0,
+            #[cfg(ferrix_user_framebuffer = "lent")]
+            mode: None,
+        }
+    }
+    /// The node the kernel lent the firmware framebuffer to, by the boot page's word
+    /// (`user_framebuffer=lent`, ledger 11453): a device tree node, as the kernel's is.
+    /// Named by no requirement: outside every claim (ledger 11453).
+    #[cfg(ferrix_user_framebuffer = "lent")]
+    pub fn lent_framebuffer(location: Location, mode: FramebufferMode) -> Self {
+        DeviceNode {
+            mode: Some(mode),
+            ..Self::empty(location)
         }
     }
     pub fn power() -> Self {
@@ -276,8 +292,14 @@ impl DeviceNode {
         ));
         ask(&device).ok()
     }
+    #[cfg(not(ferrix_user_framebuffer = "lent"))]
     pub const fn framebuffer_mode(&self) -> Option<FramebufferMode> {
         None
+    }
+    /// The lent firmware framebuffer's mode, for its node (ledger 11453).
+    #[cfg(ferrix_user_framebuffer = "lent")]
+    pub const fn framebuffer_mode(&self) -> Option<FramebufferMode> {
+        self.mode
     }
     pub fn pci(
         address: Address,
@@ -423,6 +445,30 @@ pub struct Breach {
     pub register: Register,
 }
 static DEVICES: Once<Vec<Arc<DeviceNode>>> = Once::new();
+/// The firmware framebuffer the kernel lent, from the boot page's word
+/// (`user_framebuffer=lent`, ledger 11453).
+#[cfg(ferrix_user_framebuffer = "lent")]
+static LENT_FRAMEBUFFER: Once<FramebufferMode> = Once::new();
+
+/// Take the boot page's framebuffer word (`FRAMEBUFFER_AT`): nothing for 0, no
+/// framebuffer lent. Named by no requirement: outside every claim (ledger 11453).
+#[cfg(ferrix_user_framebuffer = "lent")]
+pub fn set_lent_framebuffer(word: u64) {
+    if let Some(fact) = ferrix_native_abi::lift::FramebufferFact::from_word(word) {
+        let _ = LENT_FRAMEBUFFER.call_once(|| FramebufferMode {
+            width: fact.width,
+            height: fact.height,
+            stride: fact.stride,
+            layout: fact.layout,
+        });
+    }
+}
+
+/// The firmware framebuffer the kernel lent, if it lent one (ledger 11453).
+#[cfg(ferrix_user_framebuffer = "lent")]
+pub fn lent_framebuffer() -> Option<FramebufferMode> {
+    LENT_FRAMEBUFFER.get().copied()
+}
 /// The kernel's enumeration, from the boot page: once, at linuxd's start.
 pub fn set_devices(facts: impl Iterator<Item = ferrix_native_abi::lift::DeviceFact>) {
     let _ = DEVICES.call_once(|| {
@@ -450,6 +496,8 @@ pub fn set_devices(facts: impl Iterator<Item = ferrix_native_abi::lift::DeviceFa
                         msix_table_size: 0,
                     }),
                     index,
+                    #[cfg(ferrix_user_framebuffer = "lent")]
+                    mode: None,
                 }))
             })
             .collect()

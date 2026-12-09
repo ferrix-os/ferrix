@@ -66,10 +66,12 @@ that one event, and the design says so rather than claiming a record. Linux-pers
 `execve` of a set-id file -- are outside the TOE; the personality may submit
 them through the same interface (§4), marked as its own.
 
-The `BOOTED` record's build word has 32 bits, and under `personality=user` `FLAGS` is 20: the
-first sixteen flags fill it, and the two past them, `runtime_settings` and `board_glue`, the file's
-last, take bits 8 and 9 and bits 10 and 11 of the second word, above the profile's four and the level's
-four; a later one would take the next two. `board_glue=on` is its flag's first value, so a word of a
+The `BOOTED` record's build word has 32 bits, and under `personality=user` `FLAGS` is 22: the
+first sixteen flags fill it, and the four past them, `runtime_settings`, `board_glue`, `frame` and
+`user_framebuffer`, the file's last, take bits 8 and 9, 10 and 11, 12 and 13, and 14 and 15 of the
+second word, above the profile's four and the level's four; a later one would take the next two.
+`frame=default` and `user_framebuffer=stub` are their flags' first values, so every profile's word
+reads as it did before them. `board_glue=on` is its flag's first value, so a word of a
 build with the glue reads as it did before the flag (2026-11-13, CORE-WITHOUT-EXTENSIONS E1b). `present`'s and `desktop`'s words do not move, as they have fewer flags (ledger 7224). `fault_ahead` stands after
 `ssbd`, in the flag file's order, past every flag `present` and `desktop` read, so their flag
 word does not move (ledger 6873; 6590 had read the word moved, in the earlier order).
