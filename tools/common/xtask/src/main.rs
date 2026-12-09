@@ -181,6 +181,7 @@ mod nvme;
 mod nvrm;
 mod nvrm_link;
 mod omz;
+mod oom;
 mod orphans;
 mod parallel;
 mod paths;
@@ -634,6 +635,7 @@ const TASKS: &[&[Task]] = &[
     nvidia::TASKS,
     nvme::TASKS,
     omz::TASKS,
+    oom::TASKS,
     phone::TASKS,
     pipe_bench::TASKS,
     pkg::TASKS,

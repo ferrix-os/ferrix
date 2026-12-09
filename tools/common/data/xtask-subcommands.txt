@@ -185,6 +185,7 @@ test-netd
 test-nvme
 test-nvrm
 test-nvrm-link
+test-oom
 test-partitions
 test-pipewait
 test-pkg

@@ -1,0 +1,257 @@
+//! `cargo xtask test-oom`: a machine out of memory kills the program that filled
+//! it, gives its memory back and stays up (`docs/OOM-REAPER.md` §3; the N150
+//! under `max`, 2026-12-09, where a web helper's shared memory took the box).
+//!
+//! Four boots, each with `rig` (`tools/common/game/rig.c`) as the shell's
+//! programs: a bystander (`rig nap`, pid 2) started first, then a hog (pid 3), then
+//! what must still work after it: a take of 256 MiB where the hog's memory had to
+//! come back, twenty processes started, and the bystander alive.
+//!
+//! * `anon`: anonymous memory until the OOM kill takes the hog;
+//! * `shm-cap`: `/dev/shm` files until the tmpfs's size, half of memory, ends the
+//!   hog with `SIGBUS` and nobody is killed;
+//! * `sysv`: SysV segments, never removed, until the kill takes the hog and its
+//!   segments go with it;
+//! * `orphans`: eight `/dev/shm` files kept, then anonymous memory until the kill;
+//!   a second bystander maps one file once the hog is dead, and after the quiet
+//!   delay (`shm_orphans::QUIET_SECONDS`, five minutes) the seven others are
+//!   unlinked, said by name, and the mapped one is kept.
+
+use crate::args::Args;
+use crate::paths::Arch;
+use crate::task::Task;
+use crate::{Error, Result, cargo, fat, initramfs, native, ports, qemu, shell, zinc};
+
+/// This module's `cargo xtask` command (`crate::task`).
+pub(crate) const TASKS: &[Task] = &[Task {
+    name: "test-oom",
+    help_at: 656,
+    help: &[
+        "test-oom      A machine out of memory kills the hog, gives its memory back and stays up: four boots of",
+        "              rig hogs (anonymous memory, /dev/shm against its size, SysV segments, /dev/shm files a killed",
+        "              hog leaves, freed after five quiet minutes unless mapped), each with a bystander that must",
+        "              live and 256 MiB and twenty processes to be had after (x86_64; 2 GiB unless --memory)",
+    ],
+    run: |_, args| test_oom(args),
+}];
+
+/// The machine unless `--memory` says otherwise.
+const MEMORY: u32 = 2048;
+
+/// The status a boot's script exits with when its last step worked, and when not.
+const DONE: &str = "16";
+const NOT_DONE: &str = "17";
+
+/// One boot: its name, its hog's steps, and what its log must and must not hold.
+struct Case {
+    name: &'static str,
+    steps: &'static [&'static str],
+    /// Lines that must be there, each a substring of one log line.
+    must: &'static [&'static str],
+    /// Substrings no line may hold.
+    never: &'static [&'static str],
+    /// Seconds the boot may take.
+    timeout: u64,
+}
+
+/// The four boots.
+const CASES: &[Case] = &[
+    Case {
+        name: "anon",
+        steps: &["/bin/rig anonhog"],
+        must: &["oom      pid 3 killed"],
+        never: &["oom      pid 2 killed"],
+        timeout: 300,
+    },
+    Case {
+        name: "shm-cap",
+        steps: &["/bin/rig shmhog 25"],
+        must: &["pid 3 ended by signal 7"],
+        never: &["oom      pid"],
+        timeout: 300,
+    },
+    Case {
+        name: "sysv",
+        steps: &["/bin/rig sysvhog 25"],
+        must: &[
+            "oom      pid 3 killed",
+            "oom      pid 3's ",
+            "SysV segments removed",
+        ],
+        never: &["oom      pid 2 killed"],
+        timeout: 300,
+    },
+    Case {
+        name: "orphans",
+        steps: &[
+            "/bin/rig mixhog 8",
+            "/bin/rig shmmap rig-mix-0 &",
+            "/bin/rig nap 330000",
+            "/bin/rig shmcount",
+        ],
+        must: &[
+            "oom      pid 3 killed",
+            "shmcount: 1 files in /dev/shm",
+            "/dev/shm/rig-mix-7, 25600 KiB, made by pid 3 killed for memory: unlinked after 300 s unused",
+        ],
+        never: &[
+            "oom      pid 2 killed",
+            "/dev/shm/rig-mix-0, 25600 KiB, made by pid 3 killed for memory: unlinked",
+        ],
+        timeout: 700,
+    },
+];
+
+/// The script of `case`: the bystander, the hog, then what must work after.
+fn script(case: &Case) -> String {
+    let mut script = String::from("/bin/rig nap 1800000 &\n");
+    for step in case.steps {
+        script.push_str(step);
+        script.push('\n');
+    }
+    script.push_str("echo oom-hog-ended\n");
+    script.push_str(&format!(
+        "if /bin/rig take 256 && /bin/rig spawn 20 1 0 && /bin/rig alive 2; then exit {DONE}; \
+         else exit {NOT_DONE}; fi\n"
+    ));
+    script
+}
+
+/// Boot every case and judge each.
+///
+/// # Errors
+///
+/// When an image cannot be built, a boot fails, or a case's log is not as it says.
+pub(crate) fn test_oom(args: &Args) -> Result<()> {
+    let arch = Arch::X86_64;
+    if args.arches()?.iter().any(|&asked| asked != arch) {
+        return Err(Error::new(
+            "test-oom runs on x86-64 only: rig is built with the host's compiler",
+        ));
+    }
+    let shell =
+        zinc::built(arch)?.ok_or_else(|| Error::new("zinc could not be built for x86-64"))?;
+    let loader = cargo::build_loader(arch, args.release)?;
+    let natives = native::build(arch, args.release)?;
+    let rig = ports::File {
+        path: "bin/rig".to_owned(),
+        mode: 0o755,
+        content: ports::Content::Bytes(crate::game_rig::build_rig()?),
+    };
+    let archive = initramfs::build(None, &natives, None, &[rig])?;
+    for case in CASES {
+        let mut booted = args.clone();
+        if !booted.memory_given {
+            booted.memory = MEMORY;
+        }
+        if !booted.timeout_given {
+            booted.timeout = case.timeout;
+        }
+        let kernel = cargo::build_kernel_with_init(arch, args.release, &shell, &script(case))?;
+        let image = fat::write_image_with(arch, &loader, &kernel, &archive, None)?;
+        println!("  {arch}: test-oom {}: {} MiB", case.name, booted.memory);
+        let lines = qemu::watch_then(arch, &image, &kernel, &booted, shell::EXITED, |_| Ok(()))?;
+        judge(arch, case, &lines)?;
+    }
+    println!("  {arch}: test-oom passed: {} boots", CASES.len());
+    Ok(())
+}
+
+/// Whether `case`'s boot said every line it must, none it must not, and ended
+/// with the steps after the hog done.
+fn judge(arch: Arch, case: &Case, lines: &[String]) -> Result<()> {
+    for line in lines.iter().map(|line| line.trim()) {
+        if line.contains("oom      ")
+            || line.starts_with("shmcount: ")
+            || line.starts_with("alive: ")
+        {
+            println!("  {arch}: {}: {line}", case.name);
+        }
+    }
+    for wanted in case.must {
+        if !lines.iter().any(|line| line.contains(wanted)) {
+            return Err(Error::new(format!(
+                "{arch}: test-oom {}: no line says `{wanted}`",
+                case.name
+            )));
+        }
+    }
+    for refused in case.never {
+        if let Some(line) = lines.iter().find(|line| line.contains(refused)) {
+            return Err(Error::new(format!(
+                "{arch}: test-oom {}: a line says `{refused}`: {}",
+                case.name,
+                line.trim()
+            )));
+        }
+    }
+    let exited = lines
+        .iter()
+        .find_map(|line| line.trim().strip_prefix(shell::EXITED))
+        .map(str::trim);
+    if exited != Some(DONE) {
+        return Err(Error::new(format!(
+            "{arch}: test-oom {}: after the hog, 256 MiB, twenty processes and the bystander were \
+             not all had (the shell exited with {})",
+            case.name,
+            exited.unwrap_or("nothing")
+        )));
+    }
+    println!(
+        "  {arch}: test-oom {}: the hog ended as it should, the bystander lives, 256 MiB and twenty \
+         processes had after",
+        case.name
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines(text: &str) -> Vec<String> {
+        text.lines().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn a_case_needs_its_lines_none_of_its_refused_ones_and_the_status() {
+        let anon = &CASES[0];
+        let good = lines(
+            "  oom      pid 3 killed, 9 pages resident\n\
+             init     the shell exited with 16",
+        );
+        assert!(judge(Arch::X86_64, anon, &good).is_ok());
+        let bystander = lines(
+            "  oom      pid 3 killed, 9 pages resident\n\
+             \x20 oom      pid 2 killed, 1 pages resident\n\
+             init     the shell exited with 16",
+        );
+        assert!(judge(Arch::X86_64, anon, &bystander).is_err());
+        let after = lines(
+            "  oom      pid 3 killed, 9 pages resident\n\
+             init     the shell exited with 17",
+        );
+        assert!(judge(Arch::X86_64, anon, &after).is_err());
+        assert!(
+            judge(
+                Arch::X86_64,
+                anon,
+                &lines("init     the shell exited with 16")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn every_script_starts_the_bystander_first_and_checks_it_last() {
+        for case in CASES {
+            let script = script(case);
+            assert!(
+                script.starts_with("/bin/rig nap 1800000 &\n"),
+                "{}",
+                case.name
+            );
+            assert!(script.contains("/bin/rig alive 2"), "{}", case.name);
+        }
+    }
+}
