@@ -381,7 +381,8 @@ is Debian 13's `mesa-vulkan-drivers` (anv: `libvulkan_intel.so`,
 them, so no Mesa build is needed. GEM objects are VMOs, and their mmaps are
 `MapReply::Vmo`. Dmabufs are VMO dmabufs, so hyprix's
 `zwp_linux_dmabuf_v1` path (`compositor/hyprix/src/dmabuf.rs`) can map
-them.
+them. Under a user kernel the core is `linuxd`'s and the calls are
+messages (§16).
 
 ### 4.3 The screen
 
@@ -2518,6 +2519,172 @@ It fails on 2920d7b5c's binaries (controls in `logs/queue/`,
 `intel-stack-control-*.log`). Still true: under QEMU the real driver
 never reaches step 23; its start is judged from the binary, and on the
 box.
+
+## 16. Under a user kernel: the render node through `linuxd` (2026-12-09)
+
+Asked for by the coordinator of the Endfield-on-`max` effort (decision D3:
+the GPU belongs in `max`'s x86-64 development build). Design and build by
+d10g, not landed; where it stands is §16.6.
+
+### 16.1 Why the driver stopped
+
+A `personality=user` kernel has retired `chardev_control_create` and the
+ten calls a driver answers its requests with (`docs/MICROKERNEL.md` §3,
+*Retired calls*): the chardev core is `linuxd`'s, which serves `/dev`.
+`intel` asked the kernel for its control itself (`serve::publish`), got
+`Unsupported`, and devmgr quarantined it after three restarts
+(`d09b-intel-uapi-user`, e62618ece). The other cores were re-planned when
+`linuxd` took them (`docs/microkernel/M5-LIFT.md` §11): devmgr asks
+`linuxd` for a driver's control (`CORE_OPEN` on the cores channel) and a
+bridge carries the channel across. Two things kept the chardev core out:
+devmgr opened nothing for a GPU engine, and the core's driver calls name
+the driver's handle table and memory, which `linuxd` cannot reach, since
+the driver is a native process of devmgr's job and not `linuxd`'s. In the
+lift the core was dead besides: its device facts were shims (`create`
+refused every control, `describe` and `apertures` panicked, the HELLO was
+refused `Untranslated` for every device). `nvrm` was never re-planned
+either; the path below would serve it too, through the same messages.
+
+### 16.2 The path
+
+1. **devmgr opens the control.** For `Plan::Engine("intel")`, where the
+   kernel has no cores (`CORES` set), devmgr sends `CORE_OPEN` for
+   `CHARDEV_CONTROL_CREATE` with the device's location, and with it a
+   duplicate of the device handle holding `TRANSFER` alone, as
+   `ferrix_devmgr_proto::CORE_OPEN` has always described and never sent.
+   It hands the control to the driver after START under
+   `CHARDEV_CONTROL_MARK` (`ferrix_native_abi::types`), as a USB host's input
+   controls are handed. The driver takes it when the kernel answers
+   `Unsupported`, and only then.
+2. **`linuxd` judges as the kernel did.** The core keeps the shown handle
+   per place (`lift/core/device.rs`, `keep_seen`) and asks the kernel on it,
+   with no right needed: `device_get_limit(ISOLATED_INTERRUPTS)` and
+   `device_isolation` for the control's own rule
+   (`may_take_vectors_and_pins`), and `device_isolation`'s
+   `DMA_TRANSLATED` for §4.4 (a): the Intel integrated GPU's HELLO is
+   refused `Untranslated` while its domain does not translate, every other
+   device's is judged as before. A place devmgr never showed answers no.
+   The node is `renderD<N>` in `linuxd`'s devfs, numbered by its render
+   core.
+3. **READY hands a calls channel.** Under the lift READY carries one
+   handle: a second channel, on which each retired call is one CALL and one
+   ANSWER, in order (`ferrix_chardevctl::calls`). A CALL holds the native
+   call's number and its six registers; register 0 is not read (the
+   channel is the control's), a VMO register says `HANDED` for the one VMO
+   the CALL carries, and a register naming the driver's memory is an offset
+   into the CALL's data (what the core reads) or the ANSWER's (what it
+   writes). The ANSWER holds the word the native call returns. One thread
+   per control in `linuxd` serves them through the same functions the native
+   calls run: the core's calls take a `Driver` (`chardev/mod.rs`), whose
+   native form is today's caller and whose lifted form is the CALL
+   (`chardev/lift_calls.rs`). A copy longer than a message (64 KiB) is
+   several CALLs, each within the request's life as before.
+4. **Memory crosses as the other cores' does.** A VMO the driver answers an
+   mmap with, or makes a dmabuf of, crosses the bridge (M5-LIFT §11): its
+   pages become a local VMO's frames above `linuxd`'s arena, and a
+   program's mapping is filled from it. The driver keeps its own handle;
+   the CALL moves a duplicate.
+
+On `present` nothing of this runs: the kernel keeps the native calls, the
+core's functions are the same ones reached through the native `Driver`,
+and READY is said alone. `chardev/mod.rs` learns of the lift at three
+places: the module `lift_calls` and its `ready`, and the hybrid's `ready`
+beside them (`lift_cfg_sites` in `certification-item.json`, 1 to 4: a
+reviewed line).
+
+### 16.3 Isolation
+
+* **The GPU's DMA** is the kernel's, as in §4.4: the function's IOMMU
+  domain, and on the N150 under K2 the translated identity domain of the
+  RMRR (0x7C000000-0x803FFFFF, the GPU's stolen memory) with the driver's
+  pins added. Under a user kernel the kernel's own bind refuses an
+  untranslated GPU unless the boot says `ferrix.unisolated`
+  (`L.device.72`, §15 D8), which `max` never permits
+  (`boot-option-exceptions.toml`, `never`). `linuxd`'s HELLO rule above is
+  defence in depth and `linuxd`'s property, not the item's: under the user
+  kernel `L.object.192` is compiled out (`docs/microkernel/B5-class-c.md`).
+* **The driver toward programs** reaches what it did (V-10): a waiting
+  request's memory, while it waits, now copied by `linuxd`; dmabufs and sync
+  files are `linuxd`'s objects. It holds no handle to `linuxd`'s memory; its
+  calls channel names only its own control.
+* **`linuxd` toward the device**: none. It holds a `TRANSFER`-only handle
+  that answers two questions and drives nothing; a driver's answer naming a
+  device aperture is refused (`linuxd` maps no device memory), where the shim
+  used to panic `linuxd`.
+* **Clients toward each other**: unchanged, each VM its own PPGTT (§4.4).
+
+### 16.4 What it costs
+
+* **`present`**: no behaviour; the refactor of the core's calls onto
+  `Driver` (one more indirect call per driver call).
+* **Under a user kernel**, per driver call: a message to `linuxd` and its
+  answer through the bridge's two threads and the calls thread, where the
+  hybrid takes one system call; a copy passes through the message's bytes
+  twice. Each REQUEST also crosses the bridge, as every core's does. Not
+  measured yet: `ferrix.intelgpu.ioctlstat` on the box gives the driver's
+  side of each ioctl (§13), and nothing has timed a bridge hop on its own.
+  Against `present`'s 29.2 fps it is the number to read first on the box.
+* **Memory**: a VMO that crosses stays mapped in `linuxd`'s window for
+  `linuxd`'s life, at most 16 GiB of address space, past which a driver's
+  object cannot be made (M5-LIFT §11, a flip precondition, ledger 6268 C).
+  Mesa maps each object once, but Endfield makes and frees objects for
+  hours: risk **R-16.1**, a long run ending in `ENOMEM` on mmap, until the
+  window is unmapped at the last reference.
+
+### 16.5 Not done
+
+* **`card0`.** `DISPLAY_CONTROL_CREATE` is retired too: under a user kernel
+  the driver's copying card is not published, so on the N150 under `max`
+  the render node comes up without a screen of its own. devmgr would open
+  the display core for the engine as `start_display` does; `linuxd`'s
+  display core then needs the copying card's facts (`may_copy_lent`, a
+  shim). With the display stack's owner (d10d).
+* The real GT path (`intel`, the keeper and its worker) is built on the
+  same `serve.rs` and not yet booted under a user kernel: QEMU has no GPU
+  (§6); it waits for a box run.
+* `nvrm`'s bindings of the same messages.
+
+Two defects of the lift's own, found on the way and fixed here:
+
+* **The bridge lost a channel's end and a full queue.** `carry_out` took no
+  message that carries a channel's end (`NeedsTopology`, never met before:
+  no core had handed a driver a channel), and ended at the first write a
+  driver's full queue refused, so every later message of that core was lost.
+  It now takes such a message under the topology lock, as a native read does,
+  and waits for room (`lift/core/bridge.rs`).
+* **A return from a handler did not look at the signals** its restored mask
+  lets through (`lift/core/restricted.rs`, `sigreturn`): a signal that came
+  while the handler ran waited for the program's next call or kick, and a
+  thread that makes neither never took it. The kernel's exit looks after
+  every call; the lift now looks after `rt_sigreturn` too.
+
+### 16.6 Where it stands
+
+Branch `d10g/intel-user` (`origin/wip/d10g-intel-user`), not landed. Gates on
+QEMU, x86-64 KVM, with the fake back end; tags in `logs/queue/` of the gate
+host, the rows and their trees in `mk-handover/d10g/STATE.md`:
+
+* **Control**: `d09b-intel-uapi-user` (e62618ece, develop): FAILED, "no
+  chardev control (Unsupported)", the driver quarantined.
+* **`present`**: `test-intel-uapi` PASSED (`d10g-uapi-present-1`): the core's
+  refactor leaves the hybrid's row as it was.
+* **`--kernel-profile max`** (level none: `personality=user`, `fs=server`,
+  `kernel_memory=retyped`, `schedule=windows`): PASSED (`d10g-uapi-max-1`):
+  the node published with "its calls on a channel", `vulkaninfo` and
+  `eglinfo` on anv and iris, `vk-submit-signals` PASS, wine-suspend PASS.
+* **`--personality user`**: every part of the row the driver serves passes
+  (`d10g-uapi-user-6`, `-7`, `-10`, `-12`, `-14`: anv's `vulkaninfo` 0, the shader
+  cache 32 hits of 32 in its second program, `vk-submit-signals` PASS, iris's
+  `eglinfo` 0), and the row FAILS on wine-suspend, whose workers no render
+  node call of theirs holds up, on defects of the lift's signals and memory
+  that this branch does not fix: a signal lost to a worker in `pselect6`
+  (`-11`), and a kernel copy of `linuxd`'s own memory answering `Fault`
+  (`-10`, `-12`: "the program's context could not be read: Fault", then a
+  handler's return through a zeroed frame; `-13`: "the bridge  a write to
+  the driver failed: Fault"). The last is seen with and without the
+  `sigreturn` change (`-13` is without it). Owner: the lift's (WINE-ON-MAX).
+* **Not yet**: the real GT path under a user kernel on the N150 (a box run),
+  and `card0` (§16.5).
 
 ## Appendix A: the probe that printed the numbers
 

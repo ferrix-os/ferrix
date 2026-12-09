@@ -90,7 +90,6 @@ use core::any::Any;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use ferrix_linux_abi::errno::Errno;
-use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::status;
 use ferrix_native_abi::types::{
@@ -99,15 +98,13 @@ use ferrix_native_abi::types::{
 };
 use ferrix_vfs::{Inode, Metadata, Readiness, Result as VfsResult};
 
-use crate::object::Object;
-use crate::object::process::Host;
 use crate::sync::SpinLock;
 use crate::syscall::process::Process;
 use crate::syscall::uaccess;
 use crate::user::vmo::Vmo;
 
-use super::Control;
 use super::sync::SyncFile;
+use super::{Control, Driver};
 
 /// The most dmabufs one control has alive; the next install is
 /// `LIMIT_REACHED` (B5).
@@ -406,12 +403,12 @@ pub(super) fn import_as(client: &Arc<Process>, dmabuf: &Dmabuf, arg: u64) -> Res
 /// `chardev_dmabuf_fence(control, dmabuf, cookie, deadline_ms, flags)`: a
 /// new fence of the control's own in the slot of the control's own live
 /// dmabuf `dmabuf`, the one there before given up (K5).
-pub(crate) fn fence(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
+pub(crate) fn fence(driver: &dyn Driver, registers: &[u64; 6]) -> Result<usize, Errno> {
     let [handle, cookie, fence_cookie, asked, flags, unused] = *registers;
     if flags != 0 || unused != 0 {
         return Err(status::INVALID_ARGS);
     }
-    let control = super::control_of(caller, handle)?;
+    let control = driver.control(handle)?;
     let dmabuf = live(&control, cookie).ok_or(status::BAD_STATE)?;
     let fence = super::sync::made_watched(&control, fence_cookie, super::sync::deadline_ms(asked))?;
     let before = dmabuf.fence.lock().replace(fence);
@@ -442,13 +439,13 @@ pub(crate) fn slot(dmabuf: &Dmabuf) -> Option<Arc<SyncFile>> {
 /// `chardev_dmabuf_install(control, request, vmo, cookie, flags, size)`: a
 /// dmabuf over the whole of `vmo`, or with [`DMABUF_NAME_ONLY`] a name-only
 /// one of `size` bytes, as a new descriptor in the waiting program.
-pub(crate) fn install(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
+pub(crate) fn install(driver: &dyn Driver, registers: &[u64; 6]) -> Result<usize, Errno> {
     let [handle, id, vmo_handle, cookie, flags, size] = *registers;
     if flags & !DMABUF_FLAGS != 0 {
         return Err(status::INVALID_ARGS);
     }
     let writable = flags & DMABUF_WRITABLE != 0;
-    let control = super::control_of(caller, handle)?;
+    let control = driver.control(handle)?;
     // Every register judged before anything is looked up or held (N1).
     let backing = if flags & DMABUF_NAME_ONLY != 0 {
         // No handle, so no `WRITE` to decide a writable descriptor by
@@ -461,7 +458,7 @@ pub(crate) fn install(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, 
         if size != 0 {
             return Err(status::INVALID_ARGS);
         }
-        Backing::Vmo(handed_vmo(caller, vmo_handle, writable)?)
+        Backing::Vmo(handed_vmo(driver, vmo_handle, writable)?)
     };
     let request = super::outstanding(&control, id)?;
     super::begin_copy(&request)?;
@@ -482,24 +479,16 @@ fn name_size_valid(size: u64) -> bool {
     size != 0 && size.is_multiple_of(4096) && size <= DMABUF_NAME_MAX
 }
 
-/// The VMO `handle` names in `caller`'s table, if it may become a dmabuf:
+/// The VMO `handle` names for `driver`, if it may become a dmabuf:
 /// `READ` and `TRANSFER`, `WRITE` too for a writable one, and plain
 /// anonymous memory (the consultant's (2), B1).
-fn handed_vmo(caller: &dyn Host, handle: u64, writable: bool) -> Result<Arc<Vmo>, Errno> {
+fn handed_vmo(driver: &dyn Driver, handle: u64, writable: bool) -> Result<Arc<Vmo>, Errno> {
     let needed =
         Rights(Rights::READ.0 | Rights::TRANSFER.0 | if writable { Rights::WRITE.0 } else { 0 });
-    let vmo = caller.core().with_handles(|table| {
-        let (object, rights) = table
-            .get(Handle::from_register(handle))
-            .map_err(|_| status::BAD_HANDLE)?;
-        let Object::Vmo(vmo) = object else {
-            return Err(status::WRONG_TYPE);
-        };
-        if !rights.contains(needed) {
-            return Err(status::ACCESS_DENIED);
-        }
-        Ok(Arc::clone(vmo))
-    })?;
+    let (vmo, rights) = driver.vmo(handle)?;
+    if !rights.contains(needed) {
+        return Err(status::ACCESS_DENIED);
+    }
     if !vmo.is_anonymous() || vmo.len_pages() == 0 {
         return Err(status::INVALID_ARGS);
     }
@@ -607,9 +596,9 @@ pub(super) fn find_or_make(
 /// `chardev_dmabuf_resolve(control, request, descriptor, cookie)`: the
 /// cookie of the dmabuf the waiting program's descriptor names, written to
 /// `cookie` in the driver, if this same control made it (B3).
-pub(crate) fn resolve(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
+pub(crate) fn resolve(driver: &dyn Driver, registers: &[u64; 6]) -> Result<usize, Errno> {
     let [handle, id, descriptor, out, ..] = *registers;
-    let control = super::control_of(caller, handle)?;
+    let control = driver.control(handle)?;
     let request = super::outstanding(&control, id)?;
     super::begin_copy(&request)?;
     let found = crate::syscall::fd::file(&request.client, crate::syscall::fd::arg(descriptor))
@@ -619,8 +608,7 @@ pub(crate) fn resolve(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, 
         .map(|dmabuf| dmabuf.cookie());
     super::copy_done(&request);
     let cookie = found.ok_or(status::BAD_HANDLE)?;
-    uaccess::copy_to_user(caller.core().own_space(), out, &cookie.to_ne_bytes())
-        .map_err(|_| status::FAULT)?;
+    driver.write(out, &cookie.to_ne_bytes())?;
     Ok(0)
 }
 

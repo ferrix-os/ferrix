@@ -121,7 +121,7 @@ const DEVMGR: &str = include_str!("../../../../user/system/native/devmgr/src/mai
 /// and its control channel, for either ring; and the Intel GPU keeper's job
 /// and its worker's image (`docs/INTEL-GPU.md` §12.3), neither with
 /// `SET_LIMIT` (checked below).
-const NARROWED: [&str; 9] = [
+const NARROWED: [&str; 10] = [
     // What netd is given (`docs/microkernel/M8.md` §2): no device among them.
     "Requested::Exactly(Rights::CHANNEL)",
     "Requested::Exactly(Rights(",
@@ -133,6 +133,9 @@ const NARROWED: [&str; 9] = [
     "Requested::Exactly(NET_CONTROL_RIGHTS)",
     "Requested::Exactly(KEEPER_JOB_RIGHTS)",
     "Requested::Exactly(WORKER_IMAGE_RIGHTS)",
+    // The device as linuxd's chardev core is shown it under a user kernel: TRANSFER
+    // alone, which drives nothing (docs/INTEL-GPU.md §16).
+    "Requested::Exactly(SHOWN_DEVICE_RIGHTS)",
 ];
 
 /// Each `fn` in `source`, by name, with its body up to the next `fn`.
@@ -177,6 +180,10 @@ fn every_launch_path_narrows_the_device_to_a_drivers_rights() {
                 .unwrap_or_default()
         );
     }
+    assert!(
+        DEVMGR.contains("const SHOWN_DEVICE_RIGHTS: Rights = Rights::TRANSFER;"),
+        "the device a core is shown by holds TRANSFER alone"
+    );
     for keeper in ["const KEEPER_JOB_RIGHTS", "const WORKER_IMAGE_RIGHTS"] {
         let at = DEVMGR
             .find(keeper)

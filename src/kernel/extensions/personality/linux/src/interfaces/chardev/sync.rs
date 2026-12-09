@@ -47,13 +47,12 @@ use ferrix_native_abi::types::{
 use ferrix_vfs::{Inode, Metadata, Readiness, Result as VfsResult};
 
 use crate::fs;
-use crate::object::process::Host;
 use crate::sched::{self, Task, WaitQueue};
 use crate::sync::SpinLock;
 use crate::syscall::process::Process;
 use crate::syscall::uaccess;
 
-use super::Control;
+use super::{Control, Driver};
 
 /// The most unsignalled fences one control has; the next install is
 /// `LIMIT_REACHED` (S7).
@@ -318,12 +317,12 @@ fn put(out: &mut [u8], at: usize, bytes: &[u8]) {
 
 /// `chardev_sync_install(control, request, cookie, deadline_ms, flags)`: a
 /// fence as a new descriptor in the waiting program.
-pub(crate) fn install(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
+pub(crate) fn install(driver: &dyn Driver, registers: &[u64; 6]) -> Result<usize, Errno> {
     let [handle, id, cookie, asked, flags, unused] = *registers;
     if flags & !SYNC_FLAGS != 0 || unused != 0 {
         return Err(status::INVALID_ARGS);
     }
-    let control = super::control_of(caller, handle)?;
+    let control = driver.control(handle)?;
     let request = super::outstanding(&control, id)?;
     super::begin_copy(&request)?;
     let installed = install_for(&control, &request.client, cookie, deadline_ms(asked), flags);
@@ -449,7 +448,7 @@ pub(super) fn make(control: &Arc<Control>, cookie: u64, ms: u64) -> Result<Arc<S
 
 /// `chardev_sync_signal(control, cookie, status)`: signal the control's
 /// fence `cookie` with 0 or a negative errno, once (S2).
-pub(crate) fn signal(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
+pub(crate) fn signal(driver: &dyn Driver, registers: &[u64; 6]) -> Result<usize, Errno> {
     let [handle, cookie, code, unused @ ..] = *registers;
     if unused.iter().any(|&register| register != 0) {
         return Err(status::INVALID_ARGS);
@@ -467,7 +466,7 @@ pub(crate) fn signal(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, E
         reason = "checked to -4095..=0 above"
     )]
     let code = code as i32;
-    let control = super::control_of(caller, handle)?;
+    let control = driver.control(handle)?;
     let fence = take(&control, |held, _| held == cookie).ok_or(status::BAD_STATE)?;
     let did = fence.signal(code);
     // The fence's drop may take the table's lock: dropped unlocked.
@@ -502,9 +501,9 @@ fn take(control: &Control, which: impl Fn(u64, *const SyncFile) -> bool) -> Opti
 /// first acquire of a DRI3 swapchain image failed `VK_ERROR_UNKNOWN`. It
 /// names no driver, no claim and nothing to wait for. Any other control's
 /// fence, live or of a control that has gone, is still refused.
-pub(crate) fn resolve(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
+pub(crate) fn resolve(driver: &dyn Driver, registers: &[u64; 6]) -> Result<usize, Errno> {
     let [handle, id, descriptor, out, ..] = *registers;
-    let control = super::control_of(caller, handle)?;
+    let control = driver.control(handle)?;
     let request = super::outstanding(&control, id)?;
     super::begin_copy(&request)?;
     let found = crate::syscall::fd::file(&request.client, crate::syscall::fd::arg(descriptor))
@@ -520,8 +519,7 @@ pub(crate) fn resolve(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, 
     } else {
         return Err(status::BAD_HANDLE);
     };
-    uaccess::copy_to_user(caller.core().own_space(), out, &cookie.to_ne_bytes())
-        .map_err(|_| status::FAULT)?;
+    driver.write(out, &cookie.to_ne_bytes())?;
     Ok(usize::from(signalled))
 }
 

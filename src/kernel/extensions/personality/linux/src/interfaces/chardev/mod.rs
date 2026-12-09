@@ -105,6 +105,12 @@ use crate::user::vmo::Vmo;
 pub mod check;
 pub(crate) mod dmabuf;
 pub(crate) mod file;
+/// Under a user kernel, READY with the calls channel, and its server
+/// (`docs/INTEL-GPU.md` §16): where this core differs there.
+#[cfg(ferrix_load_built = "lift")]
+mod lift_calls;
+#[cfg(ferrix_load_built = "lift")]
+use lift_calls::ready;
 pub(crate) mod sync;
 
 /// The most requests one control has outstanding; the next is `EBUSY`.
@@ -282,16 +288,36 @@ impl Control {
 /// [`Full`] when the item has no room for a registration.
 pub fn install() -> Result<(), Full> {
     native::serve(NativeCall::ChardevControlCreate, control_create)?;
-    native::serve(NativeCall::ChardevReply, reply)?;
-    native::serve(NativeCall::ChardevCopyIn, copy_in)?;
-    native::serve(NativeCall::ChardevCopyOut, copy_out)?;
-    native::serve(NativeCall::ChardevFile, file_of)?;
-    native::serve(NativeCall::ChardevDmabufInstall, dmabuf::install)?;
-    native::serve(NativeCall::ChardevDmabufResolve, dmabuf::resolve)?;
-    native::serve(NativeCall::ChardevSyncInstall, sync::install)?;
-    native::serve(NativeCall::ChardevSyncSignal, sync::signal)?;
-    native::serve(NativeCall::ChardevSyncResolve, sync::resolve)?;
-    native::serve(NativeCall::ChardevDmabufFence, dmabuf::fence)?;
+    native::serve(NativeCall::ChardevReply, |caller, registers| {
+        reply(&Native(caller), registers)
+    })?;
+    native::serve(NativeCall::ChardevCopyIn, |caller, registers| {
+        copy(&Native(caller), registers, Way::In)
+    })?;
+    native::serve(NativeCall::ChardevCopyOut, |caller, registers| {
+        copy(&Native(caller), registers, Way::Out)
+    })?;
+    native::serve(NativeCall::ChardevFile, |caller, registers| {
+        file_of(&Native(caller), registers)
+    })?;
+    native::serve(NativeCall::ChardevDmabufInstall, |caller, registers| {
+        dmabuf::install(&Native(caller), registers)
+    })?;
+    native::serve(NativeCall::ChardevDmabufResolve, |caller, registers| {
+        dmabuf::resolve(&Native(caller), registers)
+    })?;
+    native::serve(NativeCall::ChardevSyncInstall, |caller, registers| {
+        sync::install(&Native(caller), registers)
+    })?;
+    native::serve(NativeCall::ChardevSyncSignal, |caller, registers| {
+        sync::signal(&Native(caller), registers)
+    })?;
+    native::serve(NativeCall::ChardevSyncResolve, |caller, registers| {
+        sync::resolve(&Native(caller), registers)
+    })?;
+    native::serve(NativeCall::ChardevDmabufFence, |caller, registers| {
+        dmabuf::fence(&Native(caller), registers)
+    })?;
     native::register_server(&SERVER)
 }
 
@@ -483,6 +509,14 @@ fn receive(control: &Endpoint, deadline: u64) -> Option<ChannelMessage> {
     }
 }
 
+/// Say READY for `count` nodes on `control`; `false` if it could not be
+/// said. Under a user kernel `lift_calls::ready`, which hands the calls
+/// channel with it.
+#[cfg(not(ferrix_load_built = "lift"))]
+fn ready(control: &Arc<Control>, count: u8) -> bool {
+    send(&control.kernel_end, &Message::Ready(count))
+}
+
 fn send(control: &Endpoint, message: &Message) -> bool {
     let bytes = message.encode().as_bytes().to_vec();
     control
@@ -514,7 +548,7 @@ fn take_up(control: &Arc<Control>) -> Option<Publication> {
     match published {
         Ok(publication) => {
             let count = u8::try_from(publication.count).unwrap_or(0);
-            if !send(&control.kernel_end, &Message::Ready(count)) {
+            if !ready(control, count) {
                 unpublish(control, &publication);
                 return None;
             }
@@ -1057,6 +1091,51 @@ fn control_of(caller: &dyn Host, handle: u64) -> Result<Arc<Control>, Errno> {
         .ok_or(status::WRONG_TYPE)
 }
 
+/// Who makes a driver call, and how the core reaches what the call names in
+/// it: its control, a VMO it hands over, and its own memory. A native
+/// call's caller is [`Native`]; under a user kernel, which has retired the
+/// calls, a CALL on the control's calls channel is the lift's
+/// (`docs/INTEL-GPU.md` §16). The calls' rules are the same for both.
+pub(crate) trait Driver {
+    /// The control `handle` names: one whose driver end is the caller's.
+    fn control(&self, handle: u64) -> Result<Arc<Control>, Errno>;
+    /// The VMO `handle` names, and the rights it is held with.
+    fn vmo(&self, handle: u64) -> Result<(Arc<Vmo>, Rights), Errno>;
+    /// Fill `out` from the driver's memory at `at`.
+    fn read(&self, at: u64, out: &mut [u8]) -> Result<(), Errno>;
+    /// Write `bytes` into the driver's memory at `at`.
+    fn write(&self, at: u64, bytes: &[u8]) -> Result<(), Errno>;
+}
+
+/// A native call's caller: its handle table and its own address space.
+struct Native<'a>(&'a dyn Host);
+
+impl Driver for Native<'_> {
+    fn control(&self, handle: u64) -> Result<Arc<Control>, Errno> {
+        control_of(self.0, handle)
+    }
+
+    fn vmo(&self, handle: u64) -> Result<(Arc<Vmo>, Rights), Errno> {
+        self.0.core().with_handles(|table| {
+            let (object, rights) = table
+                .get(Handle::from_register(handle))
+                .map_err(|_| status::BAD_HANDLE)?;
+            match object {
+                Object::Vmo(vmo) => Ok((Arc::clone(vmo), rights)),
+                _ => Err(status::WRONG_TYPE),
+            }
+        })
+    }
+
+    fn read(&self, at: u64, out: &mut [u8]) -> Result<(), Errno> {
+        uaccess::copy_from_user(self.0.core().own_space(), at, out).map_err(|_| status::FAULT)
+    }
+
+    fn write(&self, at: u64, bytes: &[u8]) -> Result<(), Errno> {
+        uaccess::copy_to_user(self.0.core().own_space(), at, bytes).map_err(|_| status::FAULT)
+    }
+}
+
 /// The outstanding request `id` of `control`.
 fn outstanding(control: &Control, id: u64) -> Result<Arc<Request>, Errno> {
     let state = control.state.lock();
@@ -1068,9 +1147,9 @@ fn outstanding(control: &Control, id: u64) -> Result<Arc<Request>, Errno> {
 }
 
 /// `chardev_reply(control, request, status, value)` (N7).
-fn reply(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
+fn reply(driver: &dyn Driver, registers: &[u64; 6]) -> Result<usize, Errno> {
     let [handle, id, status_word, value, a4, a5] = *registers;
-    let control = control_of(caller, handle)?;
+    let control = driver.control(handle)?;
     let request = {
         let mut state = control.state.lock();
         let at = state
@@ -1095,7 +1174,7 @@ fn reply(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
                 .filter(|value| i32::try_from(*value).is_ok())
                 .map(Answer::Value)
                 .ok_or(Errno::EIO),
-            Op::Mmap => map_reply(caller, &control, &request, value as u64, a4, a5)
+            Op::Mmap => map_reply(driver, &control, &request, value as u64, a4, a5)
                 .map(Answer::Map)
                 .ok_or(Errno::EIO),
             // An import is answered with its status alone (K5).
@@ -1116,7 +1195,7 @@ fn reply(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
 /// Check an mmap's answer: `value` a VMO handle with `a4` its byte offset,
 /// or a physical address, by `a5`'s kind (M1–M3).
 fn map_reply(
-    caller: &dyn Host,
+    driver: &dyn Driver,
     control: &Control,
     request: &Request,
     value: u64,
@@ -1137,18 +1216,15 @@ fn map_reply(
             if !a4.is_multiple_of(PAGE) {
                 return None;
             }
-            let vmo = caller.core().with_handles(|table| {
-                let (object, rights) = table.get(Handle::from_register(value)).ok()?;
-                let Object::Vmo(vmo) = object else {
-                    return None;
-                };
-                let needed = if write {
-                    Rights::READ.0 | Rights::WRITE.0
-                } else {
-                    Rights::READ.0
-                };
-                rights.contains(Rights(needed)).then(|| Arc::clone(vmo))
-            })?;
+            let (vmo, rights) = driver.vmo(value).ok()?;
+            let needed = if write {
+                Rights::READ.0 | Rights::WRITE.0
+            } else {
+                Rights::READ.0
+            };
+            if !rights.contains(Rights(needed)) {
+                return None;
+            }
             if a4.checked_add(len)? > vmo.len_bytes() {
                 return None;
             }
@@ -1182,9 +1258,9 @@ fn map_reply(
 
 /// `chardev_file(control, request, descriptor)`: the identity of the file
 /// the waiting program's descriptor names, if it is one of this control's.
-fn file_of(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
+fn file_of(driver: &dyn Driver, registers: &[u64; 6]) -> Result<usize, Errno> {
     let [handle, id, descriptor, ..] = *registers;
-    let control = control_of(caller, handle)?;
+    let control = driver.control(handle)?;
     let request = outstanding(&control, id)?;
     {
         let inner = request.inner.lock();
@@ -1210,26 +1286,18 @@ enum Way {
     Out,
 }
 
-/// `chardev_copy_in(control, request, client, buffer, length)`.
-fn copy_in(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
-    copy(caller, registers, Way::In)
-}
-
-/// `chardev_copy_out(control, request, client, buffer, length)`.
-fn copy_out(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
-    copy(caller, registers, Way::Out)
-}
-
-fn copy(caller: &dyn Host, registers: &[u64; 6], way: Way) -> Result<usize, Errno> {
+/// `chardev_copy_in(control, request, client, buffer, length)` with
+/// [`Way::In`], `chardev_copy_out` with [`Way::Out`].
+fn copy(driver: &dyn Driver, registers: &[u64; 6], way: Way) -> Result<usize, Errno> {
     let [handle, id, client_at, buffer, length, _] = *registers;
     let length = usize::try_from(length).map_err(|_| status::INVALID_ARGS)?;
     if length > MAX_COPY {
         return Err(status::INVALID_ARGS);
     }
-    let control = control_of(caller, handle)?;
+    let control = driver.control(handle)?;
     let request = outstanding(&control, id)?;
     begin_copy(&request)?;
-    let moved = copy_chunks(caller, &request, way, client_at, buffer, length);
+    let moved = copy_chunks(driver, &request, way, client_at, buffer, length);
     copy_done(&request);
     moved.map(|()| 0)
 }
@@ -1264,7 +1332,7 @@ fn copy_done(request: &Request) {
 /// Move `length` bytes chunk by chunk, re-checking between chunks that the
 /// request is alive and unanswered.
 fn copy_chunks(
-    caller: &dyn Host,
+    driver: &dyn Driver,
     request: &Request,
     way: Way,
     client_at: u64,
@@ -1276,7 +1344,6 @@ fn copy_chunks(
         .try_reserve_exact(CHUNK.min(length))
         .map_err(|_| status::NO_MEMORY)?;
     bounce.resize(CHUNK.min(length), 0);
-    let driver = caller.core().own_space();
     let client = request.client.space();
     let mut done = 0;
     while done < length {
@@ -1294,10 +1361,10 @@ fn copy_chunks(
         match way {
             Way::In => {
                 uaccess::copy_from_user(client, from_client, slice).map_err(|_| status::FAULT)?;
-                uaccess::copy_to_user(driver, in_driver, slice).map_err(|_| status::FAULT)?;
+                driver.write(in_driver, slice)?;
             }
             Way::Out => {
-                uaccess::copy_from_user(driver, in_driver, slice).map_err(|_| status::FAULT)?;
+                driver.read(in_driver, slice)?;
                 uaccess::copy_to_user(client, from_client, slice).map_err(|_| status::FAULT)?;
             }
         }
