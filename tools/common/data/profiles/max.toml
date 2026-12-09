@@ -67,6 +67,13 @@ board_glue = "on"
 "ferrix.panic" = ["halt"]
 "ferrix.vtd" = ["on"]
 "ferrix.amdvi" = ["on"]
+# The Intel integrated GPU driven (L.device.44; docs/INTEL-GPU.md §16), for the
+# Endfield development build on the N150 (the coordinator's D3, 2026-12-09): a
+# word x86-64 alone reads, in no configuration max's claim is made of
+# (claim_architectures is AArch64's alone). Without its unit translating, a user
+# kernel's bind refuses the GPU (L.device.72) and ferrix.unisolated stays on
+# `never`, so the word drives nothing untranslated.
+"ferrix.intelgpu" = true
 console = ["*"]
 
 # The build settings that change code without a cfg (BF4), compared with the
