@@ -823,6 +823,21 @@ impl Job {
         self.set_reservation_as(bytes, quota::Maker::Call)
     }
 
+    /// Keep `bytes` of the reservation the kernel made it from its programs'
+    /// frames: what the kernel objects its jobs make draw on once their pages
+    /// have drawn the rest (`L.mm.79`, `docs/microkernel/K16.md` §4.4).
+    ///
+    /// # Errors
+    ///
+    /// [`quota::ReserveError::Rule`] for a job with no reservation of its own
+    /// that the kernel made, and for the tree's root.
+    pub fn keep_for_kernel_objects(&self, bytes: u64) -> Result<(), quota::ReserveError> {
+        self.quota
+            .as_ref()
+            .ok_or(quota::ReserveError::Rule)?
+            .keep_for_objects(bytes)
+    }
+
     /// Make its reservation `bytes` for `by`, with one reclaim of a shortfall.
     fn set_reservation_as(&self, bytes: u64, by: quota::Maker) -> Result<(), quota::ReserveError> {
         let quota = self.quota.as_ref().ok_or(quota::ReserveError::Rule)?;

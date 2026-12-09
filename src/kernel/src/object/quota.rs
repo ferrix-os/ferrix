@@ -1399,6 +1399,27 @@ impl Quota {
         Ok(())
     }
 
+    /// Keep `bytes` of its job's own reservation, one the kernel made, from
+    /// its programs' frames, for the kernel objects its jobs make
+    /// (`L.mm.79`, `docs/microkernel/K16.md` §4.4).
+    ///
+    /// # Errors
+    ///
+    /// [`ReserveError::Rule`] for a job that reserves none of its own, or one
+    /// a call made: the share is the kernel's to set, as its promise is.
+    pub(crate) fn keep_for_objects(&self, bytes: u64) -> Result<(), ReserveError> {
+        let slot = slot(self.index).ok_or(ReserveError::Rule)?;
+        let _rules = RESERVING.lock();
+        if !slot.reserves.load(Ordering::Acquire) || !slot.kernel_made.load(Ordering::Acquire) {
+            return Err(ReserveError::Rule);
+        }
+        crate::mm::reservation_keep(
+            slot.reservation.load(Ordering::Acquire),
+            bytes / FRAME_BYTES,
+        );
+        Ok(())
+    }
+
     /// Count a reservation refused for want of free memory.
     fn refused(&self, refused: crate::mm::Refused) -> ReserveError {
         let crate::mm::Refused::Short(short) = refused else {

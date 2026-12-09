@@ -1135,17 +1135,24 @@ package FerrixMemoryRequirements {
         }
         requirement <'L.mm.79'> aReservationsFramesAreDrawn : ItemLowLevel {
             attribute :>> statement = "A program's frames for a job whose
-                reservation is bound and has drawn + n <= size, in task context,
-                shall be given while n frames are free, tagged with the
-                reservation, drawn raised by n and O lowered by n, in the hold
-                that takes them; in interrupt context none shall be drawn.";
+                reservation is bound and has drawn + n <= size - kept, kept being
+                the share the kernel keeps of it for its own heap (none unless
+                the kernel set one), and the reservation's heap pages while
+                drawn + n <= size, in task context, shall be given while n frames
+                are free, tagged with the reservation, drawn raised by n and O
+                lowered by n, in the hold that takes them; in interrupt context
+                none shall be drawn.";
             attribute :>> criterion = "At stage 2, below both floors, 64 frames
                 drawn from a 64-frame reservation are each given and tagged, O
-                falling one for one to 0, and the 65th is refused; at stage 9 a
+                falling one for one to 0, and the 65th is refused; with 8 of the
+                64 kept, a program draws 56 and its 57th is refused while the
+                heap's page supply draws the 8 and its 9th is refused; at stage 9 a
                 reserved job's 16 frames are tagged, the 17th is not, and a frame
                 taken while an interrupt is serviced is not.";
             attribute :>> parent = "H.QUOTA.15";
             attribute :>> unit = ("mm::reservation::drawn", "mm::reservation::room",
+                "mm::reservation::keep", "mm::reservation_keep",
+                "object::job::Job::keep_for_kernel_objects", "object::quota::Quota::keep_for_objects",
                 "mm::reservation_for", "irq::in_interrupt", "irq::serviced",
                 "irq::servicing", "irq::dispatch", "trap::service_interrupts");
         }

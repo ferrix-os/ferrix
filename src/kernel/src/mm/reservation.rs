@@ -32,6 +32,18 @@
 //! room may take any free frame; a program's frame otherwise is refused below
 //! the watermark plus `O`; the kernel's own below `O`. With no reservation
 //! `O` is 0 and every route is as it was before K12.
+//!
+//! # The kernel's share
+//!
+//! A reservation's own heap (`Floor::Drawn`, the kernel objects its jobs make)
+//! draws on it and on nothing else, while a program's frames go on past it as
+//! plain frames. So a program that drew the whole promise would leave its own
+//! kernel objects none, though the machine had frames for its pages: a file
+//! server whose writes filled its partitions' promise could no longer send a
+//! message (`docs/microkernel/K16.md` §4.4). An entry may keep a share,
+//! [`keep`]: a program's frames draw on it only up to its size less that share,
+//! and the heap's on the whole. The share is part of the promise, outstanding
+//! until the heap draws it. None unless the kernel set one.
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 
@@ -51,6 +63,9 @@ struct Slot {
     size: AtomicU64,
     /// Frames held now that were drawn from it.
     drawn: AtomicU64,
+    /// Frames of it a program's frames do not draw: kept for its own heap,
+    /// the kernel objects its jobs make ([`keep`]).
+    kept: AtomicU64,
     /// Whether a job's quota slot owns it. An entry that is not bound and
     /// still has frames drawn is draining: nothing is promised by it, and it
     /// is reused only once the last of them is freed.
@@ -62,6 +77,7 @@ impl Slot {
         Slot {
             size: AtomicU64::new(0),
             drawn: AtomicU64::new(0),
+            kept: AtomicU64::new(0),
             bound: AtomicBool::new(false),
         }
     }
@@ -171,14 +187,16 @@ pub(crate) enum Taking {
 /// Under the frame allocator's lock.
 ///
 /// * `L.mm.79`: a program's frames drawn from an entry with `drawn + n <=
-///   size` are given while `n` are free;
+///   size - kept` are given while `n` are free, and the entry's heap pages
+///   with `drawn + n <= size`;
 /// * `L.mm.77`: a program's frames otherwise only if `free − n >= W + O`;
 /// * `L.mm.78`: the kernel's own only if `free − n >= O`.
 #[inline]
 pub(super) fn take(floor: Floor, free: u64, n: u64, watermark: u64) -> Option<Taking> {
     let outstanding = outstanding();
     let (taking, least) = match floor {
-        Floor::Program(entry) | Floor::Drawn(entry) if room(entry, n) => (Taking::Drawn(entry), 0),
+        Floor::Program(entry) if room(entry, n, true) => (Taking::Drawn(entry), 0),
+        Floor::Drawn(entry) if room(entry, n, false) => (Taking::Drawn(entry), 0),
         Floor::Drawn(_) => return None,
         Floor::Program(_) => (Taking::Plain, watermark.saturating_add(outstanding)),
         Floor::Kernel => (Taking::Plain, outstanding),
@@ -187,17 +205,33 @@ pub(super) fn take(floor: Floor, free: u64, n: u64, watermark: u64) -> Option<Ta
 }
 
 /// Whether `entry` is bound and `n` more frames drawn from it stay within
-/// its size.
+/// its size, less the share it keeps for its heap when they are a program's.
 #[inline]
-fn room(entry: Entry, n: u64) -> bool {
+fn room(entry: Entry, n: u64, program: bool) -> bool {
     slot(entry).is_some_and(|slot| {
+        let size = slot.size.load(Ordering::Relaxed);
+        let most = if program {
+            size.saturating_sub(slot.kept.load(Ordering::Relaxed))
+        } else {
+            size
+        };
         slot.bound.load(Ordering::Relaxed)
             && slot
                 .drawn
                 .load(Ordering::Relaxed)
                 .checked_add(n)
-                .is_some_and(|then| then <= slot.size.load(Ordering::Relaxed))
+                .is_some_and(|then| then <= most)
     })
+}
+
+/// Keep `frames` of `entry` from a program's frames, for the kernel objects
+/// its jobs make (`L.mm.79`, `docs/microkernel/K16.md` §4.4): the promise is
+/// unchanged, only who may draw its last frames. Under the frame allocator's
+/// lock. Nothing for an entry not bound.
+pub(super) fn keep(entry: Entry, frames: u64) {
+    if let Some(slot) = slot(entry).filter(|slot| slot.bound.load(Ordering::Relaxed)) {
+        slot.kept.store(frames, Ordering::Relaxed);
+    }
 }
 
 /// Count `n` frames from `first`, just taken as [`Taking::Drawn`] of
@@ -267,6 +301,7 @@ pub(super) fn bind() -> Option<Entry> {
     })?;
     let slot = SLOTS.get(at)?;
     slot.size.store(0, Ordering::Relaxed);
+    slot.kept.store(0, Ordering::Relaxed);
     slot.bound.store(true, Ordering::Relaxed);
     let _ = BOUND.fetch_add(1, Ordering::Relaxed);
     Entry::try_from(at + 1).ok()
