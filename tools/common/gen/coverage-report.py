@@ -60,12 +60,50 @@ statements a test executed.
 `cargo xtask coverage` runs the suite and calls this with `--floor`, the
 ratchet: the certified item's share may not fall below the figure recorded for
 the architecture in `docs/certification/coverage-floor.json`.
+
+What a written file says it was measured on
+-------------------------------------------
+
+A figure with no commit beside it cannot be measured again, and coverage of
+one kernel profile is not another's (finding F-134). So `--json` and
+`--residual` write a `measured_on` object, and nothing is written when a
+part of it cannot be had:
+
+  commit          `git rev-parse HEAD` where this ran: the tree the suite was
+                  built from, when the report is run where the suite ran.
+  source_clean    whether `git status` showed no tracked file changed there,
+                  docs/certification left out (the evidence itself is written
+                  into it).
+  compiler        the one `rustc version ...` the debug information of every
+                  kernel the traces ran names as a producer. It is read from
+                  the images, never from the host's toolchain.
+  date            when the file was written, UTC.
+  kernel_profile  `--kernel-profile`: the file in tools/common/data/profiles/
+                  the kernels were built from, or `none` for an ad-hoc build.
+                  It is the caller's word. What ties it to the image is
+                  kernel_sha256 and the suite's own log, where
+                  check-boot-line.py prints the profile a boot matched beside
+                  that digest.
+  kernel_sha256   the reference kernel's, `--elf`.
+
+Every file with the stamp is written by `write_measured`, here and in
+decision-coverage.py, and that function writes nothing when the document it
+is given has no whole stamp. `--self-test` plants each missing part and
+requires the refusal; gives `write_measured` documents with no stamp and with
+a broken one and requires that no file appears; and reads this script's and
+decision-coverage.py's own source, failing when a file is written anywhere
+but through `write_measured` (decision-coverage.py's `--branches` work list
+apart, which is no evidence file) or when a document handed to it has no
+`measured_on` key.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import bisect
+import datetime
+import hashlib
 import importlib.util
 import json
 import posixpath
@@ -73,6 +111,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -351,6 +390,306 @@ def one_profile(elves) -> str:
     return profiles.pop()
 
 
+PROFILE_DIR = ROOT / "tools" / "common" / "data" / "profiles"
+# rustc as a DWARF producer names itself: `clang LLVM (rustc version 1.99.1
+# (58cf8f9c3 2026-10-13))`.
+PRODUCER = re.compile(rb"rustc version [0-9][0-9A-Za-z.+-]* \([0-9a-f]{7,40} [0-9]{4}-[0-9]{2}-[0-9]{2}\)")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+STAMP_KEYS = ("commit", "source_clean", "compiler", "date", "kernel_profile", "kernel_sha256")
+
+
+class NotStamped(Exception):
+    """Why a coverage file cannot say what it was measured on."""
+
+
+def section_bytes(elf: Path, name: str) -> bytes:
+    """The bytes of section `name` in `elf`, empty when it has none."""
+    output = subprocess.run(
+        ["readelf", "-SW", str(elf)], capture_output=True, text=True, check=True
+    ).stdout
+    for line in output.splitlines():
+        # `  [ 9] .debug_str  PROGBITS  0000000000000000 1a2b3c 0d4e5f 01 MS 0 0 1`
+        parts = line.replace("[", " ").replace("]", " ").split()
+        if len(parts) > 5 and parts[1] == name:
+            offset, size = int(parts[4], 16), int(parts[5], 16)
+            with elf.open("rb") as image:
+                image.seek(offset)
+                return image.read(size)
+    return b""
+
+
+def compilers_of(elf: Path) -> set[str]:
+    """Every rustc the image's debug information names as a producer."""
+    return {found.decode("ascii") for found in PRODUCER.findall(section_bytes(elf, ".debug_str"))}
+
+
+def kernel_profiles() -> set[str]:
+    """The names a kernel profile can have: the profile files, and `none`."""
+    return {path.stem for path in PROFILE_DIR.glob("*.toml")} | {"none"}
+
+
+def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, digest) -> dict:
+    """The `measured_on` object, or `NotStamped` naming the part that is missing."""
+    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+        raise NotStamped("no commit: `git rev-parse HEAD` gave none where this ran")
+    if not isinstance(source_clean, bool):
+        raise NotStamped("`git status` did not say whether the tree was as committed")
+    if len(compilers) != 1:
+        raise NotStamped(
+            "the kernels' debug information names "
+            + (", ".join(sorted(compilers)) if compilers else "no rustc")
+            + " as producer, and exactly one compiler is wanted"
+        )
+    if not kernel_profile:
+        raise NotStamped(
+            "no --kernel-profile: say which profile of tools/common/data/profiles/ the "
+            "kernels were built from (`none` for an ad-hoc build)"
+        )
+    if kernel_profile not in profiles:
+        raise NotStamped(
+            f"--kernel-profile {kernel_profile}: the profiles are {', '.join(sorted(profiles))}"
+        )
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise NotStamped("no sha256 of the reference kernel")
+    if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", date):
+        raise NotStamped("no date")
+    return {
+        "commit": commit,
+        "source_clean": source_clean,
+        "compiler": next(iter(compilers)),
+        "date": date,
+        "kernel_profile": kernel_profile,
+        "kernel_sha256": digest,
+    }
+
+
+def stamp_problem(written) -> str | None:
+    """What is wrong with a `measured_on` object as a file would carry it, or
+    None for a whole one."""
+    if not isinstance(written, dict):
+        return "it has no `measured_on` object"
+    missing = [key for key in STAMP_KEYS if key not in written]
+    if missing:
+        return "its `measured_on` lacks " + ", ".join(missing)
+    try:
+        stamp(
+            written["commit"],
+            written["source_clean"],
+            {written["compiler"]} if isinstance(written["compiler"], str) and PRODUCER.fullmatch(written["compiler"].encode()) else set(),
+            written["date"],
+            written["kernel_profile"],
+            {written["kernel_profile"]} if isinstance(written["kernel_profile"], str) else set(),
+            written["kernel_sha256"],
+        )
+    except NotStamped as why:
+        return f"its `measured_on` is not whole: {why}"
+    return None
+
+
+def write_measured(path: Path, document: dict, render=None) -> None:
+    """Write `document` to `path`, or exit: the one place a file that states
+    what it was measured on is written, and it writes none without a whole
+    stamp. `render` turns the document into the file's text; JSON, indented by
+    two, when not given."""
+    problem = stamp_problem(document.get("measured_on"))
+    if problem:
+        raise SystemExit(
+            f"coverage: not written: {path}: {problem}. A coverage file names the commit, the "
+            "compiler, the date and the kernel profile it was measured on, or it is not written (F-134)."
+        )
+    path.write_text(render(document) if render else json.dumps(document, indent=2) + "\n")
+
+
+# Where a file may be written, per script: the function, and the receiver of the
+# call as the source has it. Everything else that writes a file fails the
+# self-test. decision-coverage.py's `--branches` is a work list of branches to
+# look at, written beside the evidence and never committed as it.
+WRITERS = {
+    "coverage-report.py": {("write_measured", "path")},
+    "decision-coverage.py": {("main", "args.branches")},
+}
+WRITES = ("write_text", "write_bytes", "dump", "writelines")
+
+
+def unstamped_writes(name: str, source: str) -> list[str]:
+    """Each place in `source` that writes a file other than through
+    `write_measured`, or hands `write_measured` a document with no
+    `measured_on` key. `name` is the script's file name, for `WRITERS`."""
+    found: list[str] = []
+    tree = ast.parse(source)
+    for function in [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]:
+        if function.name == "self_test":
+            continue  # it hands the writer broken documents, in a scratch directory
+        for node in ast.walk(function):
+            if not isinstance(node, ast.Call):
+                continue
+            called = node.func
+            if isinstance(called, ast.Attribute) and called.attr in WRITES:
+                receiver = ast.unparse(called.value)
+                if (function.name, receiver) not in WRITERS.get(name, set()):
+                    found.append(f"{name}: {function.name} writes a file by {receiver}.{called.attr}, not through write_measured")
+            elif isinstance(called, ast.Name) and called.id == "open":
+                mode = [ast.unparse(a) for a in node.args[1:2]] + [ast.unparse(k.value) for k in node.keywords if k.arg == "mode"]
+                if any(letter in text for text in mode for letter in "wax+"):
+                    found.append(f"{name}: {function.name} opens a file for writing, not through write_measured")
+            elif (isinstance(called, ast.Name) and called.id == "write_measured") or (
+                isinstance(called, ast.Attribute) and called.attr == "write_measured"
+            ):
+                document = node.args[1] if len(node.args) > 1 else None
+                keys = (
+                    [key.value for key in document.keys if isinstance(key, ast.Constant)]
+                    if isinstance(document, ast.Dict)
+                    else []
+                )
+                if "measured_on" not in keys:
+                    found.append(f"{name}: {function.name} hands write_measured a document with no `measured_on` key")
+    return found
+
+
+def measured_on(reference: Path, elves, kernel_profile: str | None) -> dict:
+    """What a file written now says it was measured on, or exit saying which
+    part is missing: an unstamped figure is not written."""
+
+    def git(*arguments: str) -> str | None:
+        ran = subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True, text=True)
+        return ran.stdout if ran.returncode == 0 else None
+
+    commit = git("rev-parse", "HEAD")
+    status = git("status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)docs/certification")
+    compilers: set[str] = set()
+    for elf in {Path(elf).resolve() for elf in [reference, *elves]}:
+        compilers |= compilers_of(elf)
+    try:
+        return stamp(
+            commit.strip() if commit else None,
+            None if status is None else not status.strip(),
+            compilers,
+            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            kernel_profile,
+            kernel_profiles(),
+            hashlib.sha256(Path(reference).read_bytes()).hexdigest(),
+        )
+    except NotStamped as why:
+        raise SystemExit(
+            f"coverage: not written: {why}. A coverage file names the commit, the compiler, "
+            "the date and the kernel profile it was measured on, or it is not written (F-134)."
+        ) from None
+
+
+def self_test() -> int:
+    """The stamp's refusals, planted: each missing part refuses, and the whole stamp passes."""
+    good = {
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "source_clean": True,
+        "compilers": {"rustc version 1.99.1 (58cf8f9c3 2026-10-13)"},
+        "date": "2026-12-09T00:00:00Z",
+        "kernel_profile": "present",
+        "profiles": {"present", "max", "none"},
+        "digest": "ab" * 32,
+    }
+    failed = 0
+    whole = stamp(**good)
+    if tuple(whole) != STAMP_KEYS or whole["compiler"] != "rustc version 1.99.1 (58cf8f9c3 2026-10-13)":
+        print(f"coverage-report: self-test: the whole stamp is not as documented: {whole}")
+        failed += 1
+    producers = PRODUCER.findall(
+        b"\0clang LLVM (rustc version 1.99.1 (58cf8f9c3 2026-10-13))\0GNU AS 2.44\0"
+        b"clang LLVM (rustc version 1.95.0 (59807616e 2026-04-14))\0rustc version unknown\0"
+    )
+    if len(producers) != 2:
+        print(f"coverage-report: self-test: two producers planted, read {producers}")
+        failed += 1
+    plants = [
+        ("no commit", {"commit": None}, "no commit"),
+        ("a short commit", {"commit": "0123456"}, "no commit"),
+        ("a tree git said nothing of", {"source_clean": None}, "git status"),
+        ("no compiler in the images", {"compilers": set()}, "no rustc"),
+        ("two compilers", {"compilers": good["compilers"] | {"rustc version 1.95.0 (59807616e 2026-04-14)"}}, "exactly one"),
+        ("no kernel profile", {"kernel_profile": None}, "no --kernel-profile"),
+        ("a profile there is no file of", {"kernel_profile": "fastest"}, "the profiles are"),
+        ("no digest", {"digest": ""}, "no sha256"),
+        ("no date", {"date": "today"}, "no date"),
+    ]
+    for name, change, expected in plants:
+        try:
+            stamp(**{**good, **change})
+        except NotStamped as why:
+            if expected in str(why):
+                continue
+            print(f"coverage-report: self-test: {name}: refused for another reason: {why}")
+        else:
+            print(f"coverage-report: self-test: {name}: a stamp was written")
+        failed += 1
+
+    # The writer: a document with no whole stamp leaves no file behind.
+    documents = [
+        ("a document with no stamp", {"arch": "aarch64"}),
+        ("a stamp that is null", {"measured_on": None}),
+        ("a stamp with no kernel profile", {"measured_on": {k: v for k, v in whole.items() if k != "kernel_profile"}}),
+        ("a stamp with a short commit", {"measured_on": {**whole, "commit": "0123456"}}),
+        ("a stamp with no compiler in it", {"measured_on": {**whole, "compiler": "rustc"}}),
+    ]
+    with tempfile.TemporaryDirectory() as scratch:
+        for name, document in documents:
+            target = Path(scratch) / "refused.json"
+            try:
+                write_measured(target, document)
+            except SystemExit as why:
+                if "not written" in str(why) and not target.exists():
+                    continue
+                print(f"coverage-report: self-test: {name}: refused, and a file or another reason: {why}")
+            else:
+                print(f"coverage-report: self-test: {name}: was written")
+            failed += 1
+        target = Path(scratch) / "written.json"
+        write_measured(target, {"arch": "aarch64", "measured_on": whole})
+        if json.loads(target.read_text()).get("measured_on") != whole:
+            print("coverage-report: self-test: a stamped document was not written as given")
+            failed += 1
+
+    # The source: nothing here or in decision-coverage.py writes a file but
+    # through the writer, and each document handed to it has the key.
+    here = Path(__file__).resolve().parent
+    writers = 0
+    for script in ("coverage-report.py", "decision-coverage.py"):
+        source = (here / script).read_text(encoding="utf-8")
+        for problem in unstamped_writes(script, source):
+            print(f"coverage-report: self-test: {problem}")
+            failed += 1
+        writers += sum(
+            1
+            for function in ast.walk(ast.parse(source))
+            if isinstance(function, ast.FunctionDef) and function.name != "self_test"
+            for node in ast.walk(function)
+            if isinstance(node, ast.Call) and ast.unparse(node.func).split(".")[-1] == "write_measured"
+        )
+    if writers != 3:
+        print(f"coverage-report: self-test: {writers} calls of write_measured found; three files are written")
+        failed += 1
+    crafted = [
+        ("a direct write", "def main():\n    args.json.write_text(text)\n", "writes a file by args.json.write_text"),
+        ("a dump", "def main():\n    json.dump(document, handle)\n", "writes a file by json.dump"),
+        ("an open for writing", "def main():\n    open(path, 'w')\n", "opens a file for writing"),
+        ("a document with no key", "def main():\n    write_measured(path, {'arch': arch})\n", "no `measured_on` key"),
+        ("a document built elsewhere", "def main():\n    cov.write_measured(path, document)\n", "no `measured_on` key"),
+    ]
+    for name, source, expected in crafted:
+        if not any(expected in problem for problem in unstamped_writes("coverage-report.py", source)):
+            print(f"coverage-report: self-test: did not fire: {name}")
+            failed += 1
+    if unstamped_writes("coverage-report.py", "def main():\n    write_measured(path, {'measured_on': on})\n    open(path)\n"):
+        print("coverage-report: self-test: a stamped write and a read were refused")
+        failed += 1
+    if failed:
+        return 1
+    print(
+        f"coverage-report: self-test: the whole stamp passed and {len(plants)} plants were REFUSED; the "
+        f"writer left no file for {len(documents)} unstamped documents; {writers} writes in two scripts "
+        f"go through it and {len(crafted)} crafted ones FIRED"
+    )
+    return 0
+
+
 def format_lines(numbers) -> str:
     """`1-3, 7`: the form carry-coverage.py reads and writes."""
     numbers = sorted(set(numbers))
@@ -364,6 +703,8 @@ def format_lines(numbers) -> str:
     return ", ".join(parts)
 
 def main() -> int:
+    if "--self-test" in sys.argv[1:]:
+        return self_test()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--drcov",
@@ -403,6 +744,12 @@ def main() -> int:
         "--arch",
         help="the architecture measured, recorded in --json and --residual",
     )
+    parser.add_argument(
+        "--kernel-profile",
+        help="the profile in tools/common/data/profiles/ the kernels were built "
+        "from (`none` for an ad-hoc build), recorded in --json and --residual, "
+        "which are not written without it",
+    )
     args = parser.parse_args()
     if args.floor is not None:
         args.min_item = read_floor(args.floor, args.arch)
@@ -417,6 +764,13 @@ def main() -> int:
     for trace in args.drcov:
         by_elf[kernel_of(trace, args.elf)].append(trace)
     profile = one_profile([args.elf, *by_elf])
+    # Before the long work, so that a file that could not be written is
+    # refused at once and not after the suite's traces were read.
+    written_on = (
+        measured_on(args.elf, by_elf, args.kernel_profile)
+        if args.json or args.residual
+        else None
+    )
 
     # The union across traces: a statement reached by any test in the suite is
     # a covered statement, which is how every coverage tool aggregates a run.
@@ -511,45 +865,41 @@ def main() -> int:
         print(f"  certified item  {item_hit} / {item_total}  {share:.1f}%")
 
     if args.json:
-        args.json.write_text(
-            json.dumps(
-                {
-                    "arch": args.arch,
-                    "profile": profile,
-                    "traces": len(args.drcov),
-                    "blocks_executed": blocks_executed,
-                    "blocks_in_image": blocks_in_image,
-                    "rings": {k: dict(v) for k, v in totals.items()},
-                    "files": per_file,
-                    "verification": dict(sorted(verification.items())),
-                },
-                indent=2,
-            )
-            + "\n"
+        write_measured(
+            args.json,
+            {
+                "arch": args.arch,
+                "profile": profile,
+                "measured_on": written_on,
+                "traces": len(args.drcov),
+                "blocks_executed": blocks_executed,
+                "blocks_in_image": blocks_in_image,
+                "rings": {k: dict(v) for k, v in totals.items()},
+                "files": per_file,
+                "verification": dict(sorted(verification.items())),
+            },
         )
         print(f"coverage: per-file detail in {args.json}")
 
     if args.residual:
         inside = {k: v for k, v in residual.items() if v["ring"] in ("core", "item")}
         count = sum(len(v["lines"]) for v in inside.values())
-        args.residual.write_text(
-            json.dumps(
-                {
-                    "//": [
-                        "Every statement in the certified item that the measured",
-                        "runs did not reach. DO-178C table A-7 wants each either",
-                        "covered by a requirements-based test or justified as",
-                        "unreachable defensive code; this is the list that work",
-                        "starts from. A percentage cannot be argued with.",
-                    ],
-                    "arch": args.arch,
-                    "profile": profile,
-                    "unreached": count,
-                    "files": dict(sorted(inside.items(), key=lambda kv: -len(kv[1]["lines"]))),
-                },
-                indent=2,
-            )
-            + "\n"
+        write_measured(
+            args.residual,
+            {
+                "//": [
+                    "Every statement in the certified item that the measured",
+                    "runs did not reach. DO-178C table A-7 wants each either",
+                    "covered by a requirements-based test or justified as",
+                    "unreachable defensive code; this is the list that work",
+                    "starts from. A percentage cannot be argued with.",
+                ],
+                "arch": args.arch,
+                "profile": profile,
+                "measured_on": written_on,
+                "unreached": count,
+                "files": dict(sorted(inside.items(), key=lambda kv: -len(kv[1]["lines"]))),
+            },
         )
         print(f"coverage: {count} unreached statements listed in {args.residual}")
 

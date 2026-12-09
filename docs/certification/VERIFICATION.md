@@ -138,6 +138,32 @@ generated COVERAGE-RESIDUAL.md and COVERAGE-WORKLIST.md was taken from
 row owes `cargo xtask coverage` on 1.99.1; until it runs, no finding or
 argued entry closes on these figures.
 
+**What a coverage file says it was measured on** (2026-12-09, finding
+F-134). `coverage-report.py` and `decision-coverage.py` write a
+`measured_on` object into the files they write (`--json`, `--residual`): the
+commit checked out where the report ran and whether its tracked files were
+as committed, the one rustc the debug information of every measured kernel
+names as its producer (read from the images, not from the host), the date,
+the kernel profile, and the reference kernel's sha256. The kernel profile is
+the caller's word (`--kernel-profile`); the sha256 ties it to the image,
+since the suite's log prints, for every boot, the profile the kernel's
+`build` line matched beside the kernel's digest (`check-boot-line.py`). A
+file is not written when a part is missing: every file with the stamp is
+written by one function, which writes none for a document with no whole
+stamp. The tool's `--self-test`, a step of `cargo xtask check`, plants each
+missing part, gives that function documents with no stamp or a broken one,
+and reads the two scripts' source for a file written any other way; it runs
+no report, and that a real run's three files carry the stamp was shown by
+hand on 2026-12-09 (TOOLS.md, TOR-3). **None of the
+files committed here carries it yet**: each was written before the tool
+recorded it, and what they were measured on is the paragraph above and
+this section's prose. COVERAGE-RESIDUAL.md says so under each
+architecture, and will give the stamp once a file has one. The suite
+itself builds one profile: `cargo xtask coverage` passes no
+`--kernel-profile` to the gates it runs, so they build the default,
+`present`; a measurement of another profile's image is not a matter of
+an argument today.
+
 ### 3.1 The suite, every architecture
 
 The union of every boot gate that exercises the item and passes under the

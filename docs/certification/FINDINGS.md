@@ -4236,6 +4236,35 @@ names the commit, compiler, date and kernel profile it was measured on,
 with `coverage-report.py` refusing to write one that does not. Where the
 copy goes is the customer's, as F-120's is.
 
+**2026-12-09, the coverage half worked, not closed** (agent d08f, who did
+not write this finding; reviewed with its landing). Reproduced: the three
+`coverage-<arch>.json` hold `arch`, `profile`, `traces`,
+`blocks_executed`, `blocks_in_image`, `rings`, `files` and `verification`
+and nothing of the run; the residual and decision files likewise.
+`coverage-report.py` now writes a `measured_on` object into every file it
+writes, and `decision-coverage.py` through the same function: commit,
+whether the tree was as committed, the one rustc the measured kernels'
+debug information names, date, kernel profile (`--kernel-profile`, the
+caller's word) and the reference kernel's sha256; it writes nothing when a
+part is missing. What holds that: every stamped file is written by one
+function, `write_measured`, which refuses a document with no whole stamp,
+and `--self-test`, a step of `check`, plants the stamp's nine omissions,
+gives that function five unstamped or broken documents and requires that no
+file appears, and reads both scripts' source for a file written any other
+way or a document handed over without the key (the landing's review found
+that the first self-test exercised the stamp alone and passed with the
+stamp taken out of `main`, ledger 11094 D1; the same edit fails it now).
+The self-test runs no report. Run by hand on `max`'s AArch64 debug kernel
+of e29336d25 with a made-up trace of one block, none of it in the image, both scripts stamped all three
+files with rustc 1.99.1 and the digest the audit recorded
+(5b0a470c...); nothing run by `check` repeats that. **No committed coverage file has the stamp**: they were
+measured before it, and a stamp written now would be a guess.
+COVERAGE-RESIDUAL.md says so under each architecture. So the coverage
+clause of *Closes when* is met for files written from now on and unmet
+for the files in the tree until `cargo xtask coverage` runs again (it is
+owed on rustc 1.99.1 already, VERIFICATION.md §3). Not touched: the
+gate's scripts and the logs' copy, which wait as the entry says.
+
 ### F-137 — this register's counts are held by nothing, and the README has disagreed with it at both audits
 *State: open, Minor.*
 
