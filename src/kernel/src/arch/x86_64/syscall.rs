@@ -35,7 +35,7 @@
 //! saved `CS`, and never on a path that cannot have come from user mode.
 
 use core::mem::offset_of;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use ferrix_sched::MAX_CPUS;
 
@@ -490,6 +490,24 @@ const _: () = assert!(
 /// `regs->ip` against `TASK_SIZE_MAX` before its `SYSRET` (`do_syscall_64`) as well as
 /// keeping the page out.
 static SYSRET_TURNED: AtomicU64 = AtomicU64::new(0);
+
+/// Whether [`say_turned_once`] has spoken in this boot.
+static TURNED_SAID: AtomicBool = AtomicBool::new(false);
+
+/// Say, once per boot, that `SYSRET`'s guard has turned a return address: called from a
+/// program's fault at zero, where a turned one lands first. The guard firing in a landed
+/// kernel means the first line, no space mapping the user half's last page or a writer of
+/// RCX checking it, failed somewhere (ledger 11422), so the count is said and not only
+/// kept. A null call in a program that was never turned says nothing.
+pub(super) fn say_turned_once() {
+    let turned = SYSRET_TURNED.load(Ordering::Relaxed);
+    if turned != 0 && !TURNED_SAID.swap(true, Ordering::Relaxed) {
+        crate::console::println!(
+            "  sysret   {turned} return address(es) outside the user half sent to zero by \
+             SYSRET's guard (L.x86_64.287): a first line failed (L.user.248, a writer of RCX)"
+        );
+    }
+}
 
 /// [`SYSRET_TURNED`]'s count, for the top page check (`fs::mmap_check`).
 pub(crate) fn sysret_turned() -> u64 {
