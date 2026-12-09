@@ -1,27 +1,27 @@
 {
  "about": "Which functions carrying a `/// Verifies:` tag in a kernel check file this profile's kernel image holds an instruction of, by the image's own line table. Written by tools/common/gen/gen-built-checks.py; held by `cargo xtask test-built-checks`. `held` is not `ran`: that is a coverage run's to say (finding F-131). `held` is the widest reading: an instruction of the function or of an inlined copy, so it can credit a remnant and cannot miss a check the image holds. `measured_on.kernel_sha256` is the digest of the one image these lists were read from, which `built` places: the gate row that built it and the directory it was built in. It names no source state: the same commit built in another directory has another digest (finding F-141). The check compares `arch`, `cargo_profile` and the lists of `checks`, never the commit or the digest.",
  "measured_on": {
-  "commit": "0accec6879ee469443eef9b985a5187a50e33bfd",
+  "commit": "a21648ad401ca53eb3218a1032c082d2e8cd587a",
   "source_clean": false,
   "compiler": "rustc version 1.99.1 (58cf8f9c3 2026-10-13)",
-  "date": "2026-12-09T00:52:34Z",
+  "date": "2026-12-09T01:57:04Z",
   "kernel_profile": "max",
-  "kernel_sha256": "27637b4d6efe4fe682a60bebcd71819537d399b2c9a6059a5a97797a26d03e50",
+  "kernel_sha256": "1588cbb0fdb463d61f4bc0cf33e4aa0dcec3eb7828c3314f434a3c53c54289ff",
   "source_changed": [
    "Cargo.lock"
   ]
  },
  "built": {
-  "gate_tag": "d08f-t2-rec",
-  "directory": "/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/os7c-n4"
+  "gate_tag": "d08a-k9-built-record",
+  "directory": "/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/gate-slot-4"
  },
  "cargo_profile": "debug",
  "arch": "aarch64",
  "counts": {
   "files": 133,
-  "functions": 761,
-  "held": 156,
-  "absent": 605
+  "functions": 764,
+  "held": 158,
+  "absent": 606
  },
  "checks": {
   "src/kernel/extensions/personality/linux/src/fs/btrfs_powerfail.rs": {
@@ -986,9 +986,11 @@
     "check_exit_reports_once_ended",
     "check_limits_and_usage",
     "check_may_start_in",
+    "check_one_sequence_is_seen_alike",
     "check_oom_counts",
     "check_sealed_tree",
     "check_the_kernel_charge",
+    "check_the_tables_are_their_boot_size",
     "check_the_weight"
    ],
    "absent": []
@@ -1293,6 +1295,7 @@
     "a_walk_is_measured_and_its_room_given_back",
     "a_word_is_faulted_in_only_when_its_page_is_not_there",
     "an_ending_process_ends_its_wait",
+    "one_sequence_is_seen_alike",
     "the_calls_refuse_what_the_abi_refuses",
     "wakes_take_the_oldest_and_match_bitsets"
    ]
