@@ -932,18 +932,20 @@ mod tests {
     }
 
     #[test]
-    fn desktop_fast_and_max_build_and_max_only_on_aarch64() {
+    fn desktop_fast_and_max_build_and_max_on_both_64_bit_architectures() {
         assert_eq!(resolve(Some("desktop"), &[]).unwrap().level, "none");
         // `fast` since its flip (ledger 7363), at no claim until M7 writes its level.
         assert_eq!(resolve(Some("fast"), &[]).unwrap().level, "none");
-        // `max` since its flip (ledger 10916), at no claim, on AArch64 alone: x86-64 is
-        // refused by name, by the two values built there for no claim of `max`'s.
+        // `max` since its flip (ledger 10916), at no claim. It builds on AArch64 and on
+        // x86-64; its claim stays AArch64's alone (`claim_architectures`), so x86-64 is a
+        // development build. ARMv7-A is refused by name: neither value has code there.
         let max = resolve(Some("max"), &[]).unwrap();
         assert_eq!(max.level, "none");
         assert!(built_for(&max, "aarch64").is_ok());
-        let why = built_for(&max, "x86_64").unwrap_err().to_string();
+        assert!(built_for(&max, "x86_64").is_ok());
+        let why = built_for(&max, "armv7a").unwrap_err().to_string();
         assert!(
-            why.contains("not built for x86_64")
+            why.contains("not built for armv7a")
                 && why.contains("kernel_memory=retyped")
                 && why.contains("schedule=windows"),
             "{why}"
