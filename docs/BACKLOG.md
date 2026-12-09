@@ -376,6 +376,9 @@ certified item's `core` or `item` ring.
 |---|---|
 | **Ten item landings on 2026-09-30 moved `main` outside the landing lock** (1384e6e6, the discovery series, 318987db, bce1fc14, 8f7801de); the lock log does not show what landed on the Windows checkout. [more](backlog/audit.md#va-008) | the product owner |
 | **37 code and xtask landings since 2026-09-30 name no gate in their message**, among them ferrousli's loader stack; those loader landings are the next audit. `cargo mutants` ran on four crates at 79826d1c: 23 missed of 491, untriaged; nine item crates not run. [more](backlog/audit.md#va-009) | open (the auditor's seat is empty) |
+| **Owed (2026-12-09, d08f, ledger 11094 Q1): the gate host's Arm QEMU is not identified.** `/usr/local/bin/qemu-system-aarch64` and `-arm` report `9.2.4 (v9.2.4-dirty)`; the tree, commit and local changes that built them are recorded nowhere, and every AArch64 and ARMv7-A row executes the item on them. Record the three in TOOLS.md §3, or rebuild from a named commit. F-19 points here. | coordinator (the host's QEMU) |
+| **Owed (2026-12-09, d08f, ledger 11094 Q2): `gen-cpuinfo-names.py --check` runs in no step.** It needs a Linux source tree (`--linux`), so nothing holds `src/lib/fs/common/procfs/src/cpuinfo/names.rs` to its generator (TOOLS.md §2 says so). Either a step is given a tree and runs it, or the file is declared held by review. | open |
+| **Owed (2026-12-09, d08f, ledger 11094 Q2): TOOLS.md's step-cache row names 17 cached audits; `check.rs`'s `AUDITS` has 36 steps, 34 of them cached (`AUDITS_UNCACHED` holds two).** Name them from the array, or hold the row's list to it by a check, so it cannot fall behind again. | open |
 
 ## The path to the goal, in order
 
