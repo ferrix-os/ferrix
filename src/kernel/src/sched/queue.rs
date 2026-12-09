@@ -994,8 +994,9 @@ impl CpuQueue {
         }
     }
 
-    /// The task another CPU should take from this one, if any may be moved.
-    pub(crate) fn steal_candidate(&self, to: usize) -> Option<TaskId> {
+    /// The task another CPU, `to` with its queue `dest`, should take from this one, if any may be
+    /// moved.
+    pub(crate) fn steal_candidate(&self, to: usize, dest: &CpuQueue) -> Option<TaskId> {
         // `allowed` is the one that matters now that affinity is a set: a
         // task allowed on processors 0 and 1 must not be moved to 2 however
         // idle 2 is (L.sched.97; read exactly, under this queue's lock, the
@@ -1006,13 +1007,22 @@ impl CpuQueue {
         let movable = |task: &Arc<Task>| {
             !super::pinned(task) && super::allowed(task, to) && task.state() == RUNNABLE
         };
-        // Under windows at the instant asked (WT.1): steal, balance and push decide outside this
-        // queue's picks.
-        #[cfg(ferrix_schedule = "windows")]
-        return self
-            .fair
-            .latest_where_at(crate::timer::now_nanos(), movable);
-        #[cfg(not(ferrix_schedule = "windows"))]
+        self.latest_for(dest, movable)
+    }
+
+    /// Under windows at the instant asked (WT.1): steal, balance and push decide outside this
+    /// queue's picks, and take a task of the destination's window's partition (L.sched.166,
+    /// K9 §5.3's pull: under `frame=staggered` the two windows differ).
+    #[cfg(ferrix_schedule = "windows")]
+    fn latest_for(&self, dest: &CpuQueue, movable: impl Fn(&Arc<Task>) -> bool) -> Option<TaskId> {
+        let now = crate::timer::now_nanos();
+        self.fair
+            .latest_for_at(dest.fair.window_at(now), now, movable)
+    }
+
+    /// The fair class's latest movable task; the destination is not read.
+    #[cfg(not(ferrix_schedule = "windows"))]
+    fn latest_for(&self, _dest: &CpuQueue, movable: impl Fn(&Arc<Task>) -> bool) -> Option<TaskId> {
         self.fair.latest_where(movable)
     }
 
