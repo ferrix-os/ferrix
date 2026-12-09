@@ -265,7 +265,12 @@ kill $(newest pattern)
 for round in 1 2; do
   until held && listed; do :; done
   echo "killgpu: killing gpu $round"
-  for d in /sys/bus/pci/drivers/gpu/0*; do echo kill:${d##*/} > /sys/bus/pci/drivers/gpu/unbind; done
+  for d in /sys/bus/pci/drivers/gpu/0*; do
+    if ! echo kill:${d##*/} > /sys/bus/pci/drivers/gpu/unbind; then
+      echo "killgpu: the kill of ${d##*/} was refused"
+      exit 1
+    fi
+  done
   while held; do :; done
 done
 "#;
@@ -320,10 +325,26 @@ const RESTART_PATIENCE: Duration = Duration::from_secs(150);
 /// after the second kill (see [`back_after_the_last_kill`]), and it neither
 /// failed nor ended. And on the screen: after that return, every pixel of
 /// the first boot's tiled picture, drawn on the third driver's card.
+///
+/// Under a user kernel the kill is a write to the driver's sysfs `unbind`, a run-time
+/// setting: a `runtime_settings=fixed` build (`max`) answers it `EPERM` (BUILD-FLAGS.md),
+/// so nothing can kill the driver there and the boot is NOT RUN, said so.
 pub(super) fn test_driver_restart(arch: Arch, programs: &Programs, args: &Args) -> Result<()> {
     crate::restart::lifted_row();
-    let lifted =
-        crate::flags::this_run().is_ok_and(|flags| flags.value("personality") == Some("user"));
+    let flags = crate::flags::this_run();
+    let lifted = flags
+        .as_ref()
+        .is_ok_and(|flags| flags.value("personality") == Some("user"));
+    let fixed = flags
+        .as_ref()
+        .is_ok_and(|flags| flags.value("runtime_settings") == Some("fixed"));
+    if lifted && fixed {
+        println!(
+            "  {arch}: NOT RUN under personality=user with runtime_settings=fixed: the restarts, \
+             since the driver's kill is a write to its sysfs `unbind`, which a fixed build refuses"
+        );
+        return Ok(());
+    }
     if lifted {
         println!(
             "  {arch}: NOT RUN under personality=user: the stall, since nothing can stop a driver"
