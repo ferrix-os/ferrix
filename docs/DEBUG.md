@@ -65,7 +65,11 @@ already in memory.
   debug step read `syscall_2735960` and `restart_syscall` from a frame
   assumed to be at the top. So `syscall` answers `EOPNOTSUPP` there and
   `wchan` reads `0`, rather than print a wrong call. The fix is in the cold
-  user-entry paths (BACKLOG p2-140).
+  user-entry paths (BACKLOG p2-140). Under `personality=user` none of this
+  applies: linuxd holds a blocked thread's call from the restricted exit that
+  brought it there, on every architecture (`lift/core/sched/inspect.rs`), and
+  answers `syscall` and `wchan` as x86-64's ring 0 does. `test-procfs` takes
+  the kernel's word for which, from the reader's own `syscall` file.
 * **The chain (all three).** A task that is not running was switched away
   from by `ferrix_switch`, which leaves its stack pointer in
   `Task::stack_pointer`. The frame pointer and the return address sit at a
