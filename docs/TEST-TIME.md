@@ -1174,7 +1174,10 @@ that far, for the host, not the build: at loads of 30 to 60 its x86-64 boots
 ran past the default 120 s under drcov, and the Arm boots could not load
 the plugin at all (`libdrcov.so` is built for QEMU 10.2.1's plugin API 5,
 the `qemu-system-aarch64` and `-arm` on PATH are 9.2.4 with API 4). The
-next full measurement needs a 10.2 Arm QEMU and `--timeout`. Until then the
+next full measurement needs a 10.2 Arm QEMU and `--timeout` (both there
+since 2026-12-09: `coverage` gives its gates 600 s, and `FERRIX_QEMU` names
+the 10.2.1 Arm emulators, `docs/backlog/red.md` red-007 and red-008; the
+measurement itself is not made again). Until then the
 build it will measure is the one main's gates booted: its `.text` is main's
 dev kernel's ELF, byte for byte.
 

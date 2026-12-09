@@ -46,11 +46,15 @@ Done; removed from the backlog on 2026-10-16.
 
 ### red-007
 
+Done; removed from the backlog on 2026-12-09 (d08c). QEMU 10.2.1's Arm system emulators are built on nazuna with TCG plugins, in the tree the plugin was built in (`~/.local/share/ferrix/qemu-build/qemu-10.2.1/build-arm`; links and a README in `~/.local/share/ferrix/qemu-arm-10.2.1/bin`). They are not on PATH: every other Arm gate keeps `/usr/local/bin`'s 9.2.4, and whether 10.2.1 becomes the host's Arm QEMU is the coordinator's. Coverage names them: `FERRIX_QEMU=$HOME/.local/share/ferrix/qemu-arm-10.2.1/bin FERRIX_DRCOV=$HOME/.local/share/ferrix/qemu-build/qemu-10.2.1/build/contrib/plugins/libdrcov.so cargo xtask coverage --arch all --init <busybox>` (the plugin's path below, under `qemu-nazuna-build`, is not on the host). Seen, one traced `test-boot --accel tcg` an architecture on 3fb3443cd, the traces kept outside the tree: `d08c-cov-a64-base`, PATH's emulator, FAILED on "plugin requires API version 5, but this QEMU supports only up to version 4"; `d08c-cov-a64` PASSED (81 s, a 2.1 MB trace); `d08c-cov-v7` (`--smp 2`) PASSED (73 s). Not done: the evidence is not made again; that run is whoever next measures.
+
 | Item | Owner |
 |---|---|
 | **Open (2026-10-15, bs-a).** ARM coverage cannot run on nazuna, so the AArch64 and ARMv7-A debug coverage evidence (`coverage-aarch64.json`, `coverage-armv7a.json` and their residual and argued files) cannot be regenerated there until this is fixed: `FERRIX_DRCOV`'s `libdrcov.so` (`~/.local/share/ferrix/qemu-nazuna-build/qemu-10.2.1/build/contrib/plugins/`) is built for QEMU 10.2.1's plugin API 5, and the `qemu-system-aarch64` and `qemu-system-arm` on PATH (`/usr/local/bin`) are 9.2.4, plugin API 4: every Arm boot of `cargo xtask coverage` stops at once with "plugin requires API version 5, but this QEMU supports only up to version 4" (`~/ferrix-logs/bs-a/cov-all.log`). Fix: build the Arm system emulators in the 10.2.1 tree and run coverage with them first on PATH, or build the plugin in a 9.2.4 tree. Certification consultant, ledger line 1517 (3)(i). | coordinator (the host's QEMU) |
 
 ### red-008
+
+Done; removed from the backlog on 2026-12-09 (d08c). `coverage` gives each gate of its suite 600 s unless `--timeout` is given, and always passes the figure, so a gate's own default never judges a traced boot (`coverage.rs`, `TRACED_TIMEOUT`; a host test holds it, `d08c-cov-check` on 3fb3443cd). Seen on that hash, a traced `test-boot --arch x86_64 --accel tcg`: `d08c-cov-x86` with `--timeout 600` reached `FERRIX-BOOT-OK` at 146.50 s, load 47.2, past the 120 s it was given before; `d08c-cov-x86-120`, the default, passed at 115.07 s at load 17.8. A whole `cargo xtask coverage` was not run.
 
 | Item | Owner |
 |---|---|
