@@ -2305,7 +2305,8 @@ fn first_processes(view: &BootView<'_>) {
     #[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]
     boot_authority::set_frame_check(|| match sched::windows_check::after_seal() {
         Ok(()) => println!(
-            "  windows  sealed: 10 ms, partition 0 for 1 ms and 1 for 9 on each processor; every refusal after the seal held"
+            "  windows  sealed: {}; every refusal after the seal held",
+            sched::windows::SealedFrame
         ),
         Err(why) => fatal!(
             catalog::SCHEDULE_WINDOWS,
