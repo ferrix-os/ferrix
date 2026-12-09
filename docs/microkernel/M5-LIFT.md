@@ -266,6 +266,14 @@ The load's own code in each case, on the kernel's files by position:
 * **Time**: the load's clock calls, answered in linuxd from the counter.
 * **Native calls from a program** (§2.4): straight to the kernel from restricted
   mode, on the private table, never through linuxd.
+* **Syscall User Dispatch**: a thread whose dispatch is on enters with K1's
+  `ENTER_ALL_CALLS_EXIT`, so a native-range number is shown to the dispatch like any
+  other (ledger 6268 Q2 (a)). The option is asked at each entry and holds across
+  `RESUME`, so `prctl` goes back by an entry. A native-range number the dispatch lets
+  through is answered by linuxd if it is one of its own (`PORT_FD`, `JOB_FOR_CGROUP`,
+  `PROCESS_GIVE`) and `ENOSYS` otherwise: linuxd cannot make the kernel's answer for
+  it (BACKLOG, the lift's debts). A seccomp filter has no such entry yet, so a filtered
+  process's native calls are not shown to its filter (the same row).
 
 ## 5. What it needs, by row
 
@@ -392,7 +400,8 @@ change, sent to the consultant with milestone 2's commit:
   brought back for the page cache.
 * **Linuxd's start**: a boot page rather than a bootstrap channel, handles in the
   shared table (§6). `arch_prctl` and `rt_sigreturn` are answered in the restricted
-  loop before dispatch, as the kernel's entry answers them.
+  loop before dispatch, as the kernel's entry answers them, and after the filter has
+  been asked (`SECCOMP.md` §3.3, SR3).
 
 ### Linuxd's own calls (5714 (15))
 
@@ -525,6 +534,25 @@ none is evidence**. Rows with a control boot run it too.
 | **NOT RUN** | test-powerfail, and every row resting on a kernel boot check: no check until B5's re-homing. A flip precondition (L10) |
 | **`present`** | `test-boot` FAILS stage 9, FX-0925, on the K1 this branch merged; `feature/mk-restricted`'s newer K1 is said to fix it. The landing takes K1 from there and runs it before joining a batch |
 
+### The failing rows read again through `gate.sh` (2026-12-09, d08b)
+
+x86-64 KVM unless said, `--personality user --set fs=server`, ad hoc (no profile, no claim). On develop
+e29336d25 (`d08b-s1-*`) and on `d08b/debts` 0c08d5dd7 (`d08b-s9-*`, not landed). The host was loaded: no time
+is claimed.
+
+| Row | develop e29336d25 | Cause, as the log says it | On `d08b/debts` |
+|---|---|---|---|
+| test-sud | FAILED (`d08b-s1-sud`) | three, one behind the other: linuxd never asked K1 for "all calls exit"; the `nt` step's page at 0x7ff000000000, above 0x7000_0000_0000 where a lifted program's addresses end (K11 §2.1); a 32-bit program's `sigreturn` and `rt_sigreturn` had no answer (F-138) | PASSED (`d08b-s9-sud-user`; `restricted_fastpath=on` `d08b-s9-sud-fastpath`) |
+| test-seccomp, AArch64 TCG | FAILED (`d08b-s1-seccomp-a64-base`); never run there before | a trapped call left its number in `x0`, x86-64's rule (F-140) | PASSED (`d08b-s9-seccomp-a64`) |
+| test-quarantine, test-log-budget, test-log-pstore | FAILED (`d08b-s1-quarantine`, `-log-budget`, `-log-pstore`) | nothing starts lode: init cannot make `/drivers.slice/lode.service` (that job is boot authority's), the kernel hands init no processor service token, "could not start a process (errno 22)". A design, BACKLOG | unchanged |
+| test-log-remote, test-removable | NOT RUN | lode rows; each waits out a 600 s limit for the cause above | |
+| test-usb-serial | FAILED (`d08b-s1-usb-serial`) | "serial-gate: failed: no /tmp/ttyUSB0": the driver's node does not reach the Linux side | unchanged |
+| test-clipboard | FAILED (`d08b-s1-clipboard`) | "the initramfs's unpack onto the volume stopped: entry 1557 ... could not be created: errno 5", so `/` stayed in memory and the row's root switch never came; and "vdagent: no clipboard port at \0ferrix.vport". The first is new, and `btrfsd`'s to trace | unchanged |
+| test-mce-driver | FAILED (`d08b-s1-mce-driver`) | QEMU's QMP connection closed while the row's `stop` was awaited, after "mce-victim: pid 0 va 0x7fffff6fe000". Not traced | unchanged |
+| test-postmortem | FAILED (`d08b-s1-postmortem`) | after FX-1501 and "reset in 10 s, as ferrix.panic=reset asks" the machine did not reset within 60 s. Not traced | unchanged |
+| test-powerfail | PASSED (`d08b-s1-powerfail`; and three times on 2026-11-04, `mbl-br-pf`, `mbl-bs-pf`, `mkb-pf`) | the NOT RUN above is stale | |
+| test-wine's 32-bit half, test-compositor, test-selfhost, test-gnome-apps | not read again in this pass | | |
+
 `bench-rows --release --rounds 1`, one boot on a busy host (load near 30), **a reading, not
 a baseline**; §7's targets are 1.00x and these **miss**:
 
@@ -595,6 +623,11 @@ sched-policy step, built for a windows kernel only: the three accepted by both c
 `EPERM` by both, and 200 calls of a nice -20 program answered by linuxd beside a nice -20 spinner on every processor.
 
 ## Where it stands
+
+* **2026-12-09, on `d08b/debts` (pushed `wip/d08b-debts`, not landed, for review):** linuxd's half of Syscall
+  User Dispatch (§4.5), the filter asked before the early answers (§10), a 32-bit program's two returns from a
+  handler (F-138), AArch64's rollback of a trapped call (F-140), and the derived cfgs held as no flags (5714
+  (2)). `test-sud` passes under a user kernel for the first time; §12's failing rows were read through the gate.
 
 * **On `feature/mk-lift-land`, for landing:** one commit on K1 and K15, reviewed against
   ledger 6012 (R1-R9), 6411 (W1-W8) and 6542 (B1-B7). What follows W2-W8 is in BACKLOG, a

@@ -51,7 +51,7 @@ Its loader starts only a verifying slot, so each image built for it signs one le
 |---|---|---|
 | BACKLOG 259 | `restricted_fastpath=on`: Z2-Z4, K1 fast path review, 6093 | `built` of `on` |
 | BACKLOG 339 | check-stack-depth on the user kernel | the profile builds (LV.5): done 2026-11-26, both architectures, read ad hoc (ledger 10274) |
-| BACKLOG 343, 344 | `KERNEL_JOBS`, `DEBUG_WRITE` | M5's flip |
+| BACKLOG, the lift's debts; BACKLOG 416 | `KERNEL_JOBS`: its row left BACKLOG on 2026-11-05 with no closing line; the forget at `Job::drop` and the kill's printed refusal are in `lift/core/sys.rs` (read 2026-12-09, d08b), the control for the forget is owed (6542, item 7). `DEBUG_WRITE`: the budget is built (L.device.84-85), to be read against 6542's R9 | M5's flip |
 | BACKLOG 415 | K14's certified list has no writer | the profile builds (LV.3) |
 | BACKLOG 423 | netd's network row, N.7 | netd entering a profile, M5's flip |
 | BACKLOG 426 | `Load(Copy(Fault))` under retyped: traced, the arena's sizing, which stays open (ledger 10111) | `built` of `retyped` (R.2 by cause; the sizing R.5) |
@@ -147,6 +147,13 @@ A row added to the sweep enters this table first; one outside the set is named w
 Not owed for `built` (B.8) but each is a row in the sweep, by name, with cause: test-sud, test-wine's 32-bit half,
 test-compositor, test-clipboard, test-usb-serial, test-quarantine, test-log-budget, test-log-pstore,
 test-log-remote, test-removable, test-mce-driver, test-postmortem, test-selfhost, test-gnome-apps, test-powerfail.
+
+Read through `gate.sh` on 2026-12-09 (d08b; develop e29336d25, x86-64 KVM, `--personality user --set fs=server`
+ad hoc; M5-LIFT §12 has the table with each tag and cause): test-powerfail PASSES and leaves this list. test-sud
+FAILS on develop and PASSES on `d08b/debts` (not landed). test-quarantine, test-log-budget, test-log-pstore FAIL
+for want of lode, with test-log-remote and test-removable NOT RUN for the same cause; test-usb-serial,
+test-clipboard, test-mce-driver, test-postmortem FAIL, the last two not traced. A row this list did not hold:
+test-seccomp on AArch64 FAILS on develop (F-140, fixed on the same branch).
 
 ## Complexity owed
 
