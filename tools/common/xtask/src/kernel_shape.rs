@@ -293,7 +293,8 @@ fn test_built_checks(args: &Args) -> Result<()> {
 }
 
 /// M.8: this tree's kernel, by this run's flags, against the commit `FERRIX_SYMBOLS_BASE`
-/// names, built from a worktree of its own with the same flags.
+/// names, built from a worktree of its own with the same flags; under `personality=user`
+/// linuxd too, the kernel's crates built again (ledger 11507 D1).
 fn test_kernel_symbols(args: &Args) -> Result<()> {
     let base = std::env::var("FERRIX_SYMBOLS_BASE")
         .map_err(|_| Error::new("test-kernel-symbols needs FERRIX_SYMBOLS_BASE=<rev>"))?;
@@ -341,6 +342,23 @@ fn test_kernel_symbols(args: &Args) -> Result<()> {
             &[then.as_str(), head.as_str()],
         )?;
         println!("  {arch}: the kernel's symbols and sizes are {base}'s");
+        if crate::flags::this_run()?.value("personality") == Some("user") {
+            let program = native::LINUXD;
+            let linuxd =
+                cargo::build_native(arch, args.release, program.package, program.binary, &target)?;
+            let tail = linuxd
+                .strip_prefix(&target)
+                .map_err(|error| Error::new(error.to_string()))?;
+            let (head, then) = (
+                linuxd.display().to_string(),
+                base_target.join(tail).display().to_string(),
+            );
+            python_with(
+                "tools/common/check/compare-kernel-symbols.py",
+                &[then.as_str(), head.as_str()],
+            )?;
+            println!("  {arch}: linuxd's symbols and sizes are {base}'s");
+        }
     }
     let _ = std::process::Command::new("git")
         .args(["worktree", "remove", "--force"])
