@@ -58,26 +58,16 @@ pub(crate) enum Wine {
 
 impl Wine {
     /// The lines that name the loader and the server, and Proton's
-    /// environment (what its `proton` script sets for Wine).
-    pub(crate) fn prelude(self) -> &'static str {
+    /// environment (what its `proton` script sets for Wine), with
+    /// [`PROTON_USER_KERNEL`] after them when this run's kernel is
+    /// `personality=user`.
+    pub(crate) fn prelude(self) -> String {
         match self {
             Wine::Debian => {
                 "WINE=/usr/lib/wine/wine64\nexport WINESERVER=/usr/lib/wine/wineserver64\n"
+                    .to_owned()
             }
-            // Proton's fonts go into the prefix's Fonts before wineboot,
-            // as its script's `create_fonts_symlinks` puts them: linked
-            // after, Tahoma is missing from DirectWrite's system set and
-            // QtWebEngine ends on a null typeface (docs/WINE.md §10).
-            Wine::Proton => {
-                "WINE=/proton/files/bin/wine\nexport WINESERVER=/proton/files/bin/wineserver\n\
-                 export LD_LIBRARY_PATH=/proton/files/lib/x86_64-linux-gnu:/proton/files/lib/i386-linux-gnu\n\
-                 export WINEDLLPATH=/proton/files/lib/vkd3d:/proton/files/lib/wine\n\
-                 mkdir -p /tmp/wine/prefix/drive_c/windows/Fonts\n\
-                 for f in /proton/files/share/fonts/*.tt[fc] /proton/files/share/wine/fonts/*.tt[fc] \
-                 /data/usr/share/fonts/truetype/open-sans/*.ttf; do\n\
-                 \x20   ln -sf \"$f\" /tmp/wine/prefix/drive_c/windows/Fonts/\n\
-                 done\n"
-            }
+            Wine::Proton => format!("{PROTON_PRELUDE}{}", proton_user_kernel(user_kernel())),
         }
     }
 
@@ -88,6 +78,40 @@ impl Wine {
             Wine::Proton => "endfield-launcher-proton",
         }
     }
+}
+
+/// Proton's own lines of [`Wine::prelude`]. Proton's fonts go into the
+/// prefix's Fonts before wineboot, as its script's `create_fonts_symlinks`
+/// puts them: linked after, Tahoma is missing from DirectWrite's system set
+/// and QtWebEngine ends on a null typeface (docs/WINE.md §10).
+const PROTON_PRELUDE: &str = "WINE=/proton/files/bin/wine\nexport WINESERVER=/proton/files/bin/wineserver\n\
+     export LD_LIBRARY_PATH=/proton/files/lib/x86_64-linux-gnu:/proton/files/lib/i386-linux-gnu\n\
+     export WINEDLLPATH=/proton/files/lib/vkd3d:/proton/files/lib/wine\n\
+     mkdir -p /tmp/wine/prefix/drive_c/windows/Fonts\n\
+     for f in /proton/files/share/fonts/*.tt[fc] /proton/files/share/wine/fonts/*.tt[fc] \
+     /data/usr/share/fonts/truetype/open-sans/*.ttf; do\n\
+     \x20   ln -sf \"$f\" /tmp/wine/prefix/drive_c/windows/Fonts/\n\
+     done\n";
+
+/// Proton's environment under a user kernel (docs/microkernel/WINE-ON-MAX.md
+/// §3, step 2): K11's `SHARED_BASE` ends a program's addresses at
+/// 0x7000_0000_0000, and Proton's own setting caps Wine's non-fixed
+/// allocations exactly there, so a top-down allocation starts below the
+/// ceiling instead of failing into it (`map_free_area couldn't map free
+/// area`). `present` keeps Proton's default: the line goes in only under
+/// `personality=user`.
+pub(crate) const PROTON_USER_KERNEL: &str = "export PROTON_LIMIT_ADDRESS_SPACE=1\n";
+
+/// [`PROTON_USER_KERNEL`] when `user` (the run's kernel is
+/// `personality=user`), else nothing.
+pub(crate) fn proton_user_kernel(user: bool) -> &'static str {
+    if user { PROTON_USER_KERNEL } else { "" }
+}
+
+/// Whether this run's kernel is `personality=user` (`--personality user`,
+/// or a profile that carries it).
+pub(crate) fn user_kernel() -> bool {
+    crate::flags::this_run().is_ok_and(|flags| flags.value("personality") == Some("user"))
 }
 
 /// Proton's paths the boot links into the volume: Proton itself, glibc's

@@ -15,8 +15,13 @@
 //! under a server it started itself, whose processor time it reads from
 //! `/proc` around each run. It passes when, with fsync, the server said it
 //! took fsync and a traced run of each width shows Proton's own fsync
-//! wakes (`Woken up by handle`); without it, neither; and every run handed
-//! its turns over to the end. It prints the figures either way.
+//! wakes (`Woken up by handle`); without it, neither; every run handed
+//! its turns over to the end; and Wine's `err` channel for `virtual` never
+//! said its allocator found no room. Under `personality=user` that last is
+//! the row of Proton's address cap (docs/microkernel/WINE-ON-MAX.md §3,
+//! step 2): the prelude exports `PROTON_LIMIT_ADDRESS_SPACE=1` there, since
+//! K11's ceiling ends a program's addresses at 0x7000_0000_0000. It prints
+//! the figures either way.
 //!
 //! It needs no network, and attaches a volume, so it runs on demand as
 //! `test-wine` does.
@@ -33,7 +38,8 @@ pub(crate) const TASKS: &[Task] = &[Task {
     help: &[
         "test-wine-sync  Attach the volume tools/common/fetch/fetch-proton.sh makes, and require GE-Proton's Wine to take",
         "              fsync (futex_waitv) with WINEFSYNC=1 and its 64-bit and 32-bit waits to go through it; prints the",
-        "              bench's turn times and wineserver's processor time with fsync off and on (docs/WINE.md §11)",
+        "              bench's turn times and wineserver's processor time with fsync off and on; fails on any line of Wine's",
+        "              allocator finding no room (Proton's address cap under --personality user; docs/WINE.md §11)",
     ],
     run: |_, args| test_wine_sync(args),
 }];
@@ -57,6 +63,17 @@ const FSYNC_UP: &str = "fsync: up and running.";
 /// own is woken through an fsync word.
 const FSYNC_WAKE: &str = "Woken up by handle";
 
+/// What Wine's `err` channel for `virtual` prints when its allocator finds
+/// no room for a view (Wine 11's `virtual.c`, `map_free_area` and
+/// `try_map_free_area`): under a user kernel, a non-fixed allocation tried
+/// at or above the address ceiling (docs/microkernel/WINE-ON-MAX.md §1.3).
+/// The script runs with `err+virtual` and counts both in everything Wine
+/// printed (wineboot's log and every bench run's).
+const VIRTUAL_ERRORS: [&str; 2] = ["couldn't map free area", "try_map_free_area mmap() error"];
+
+/// What the script puts before the count of [`VIRTUAL_ERRORS`] lines.
+const VIRTUAL_COUNT: &str = "sync: virtual errors ";
+
 /// What the script prints last, whatever happened.
 const END: &str = "sync: end";
 
@@ -70,7 +87,7 @@ const END: &str = "sync: end";
 /// runs; the two seconds before the first let it make its socket, so that
 /// the first client does not start a server of its own.
 const SCRIPT: &str = r#"export PATH=/bin:/data/usr/bin HOME=/tmp/wine XDG_RUNTIME_DIR=/tmp
-export WINEPREFIX=/tmp/wine/prefix WINEDEBUG=-all
+export WINEPREFIX=/tmp/wine/prefix WINEDEBUG=-all,err+virtual
 unset DISPLAY WAYLAND_DISPLAY
 mkdir -p /tmp/wine
 $WINE wineboot -i > /tmp/wine/wineboot.log 2>&1
@@ -86,6 +103,7 @@ for mode in off on; do
         before=$(ticks $server)
         $WINE /etc/syncbench$bits.exe ROUNDS > /tmp/wine/bench.txt 2>&1
         status=$?
+        cat /tmp/wine/bench.txt >> /tmp/wine/benches.log
         after=$(ticks $server)
         sed "s/^/sync: $mode $bits: /" /tmp/wine/bench.txt
         echo "sync: $mode $bits: exited $status, wineserver ticks $((after - before))"
@@ -97,6 +115,9 @@ for mode in off on; do
     wait $server
     sed "s/^/sync: $mode: server: /" /tmp/wine/server-$mode.log
 done
+grep -h -e "VIRTUAL_A" -e "VIRTUAL_B" /tmp/wine/wineboot.log /tmp/wine/benches.log > /tmp/wine/virtual.txt
+echo "sync: VIRTUAL_COUNT $(grep -c . /tmp/wine/virtual.txt)"
+head -n 3 /tmp/wine/virtual.txt | sed "s/^/sync: virtual: /"
 echo "sync: end"
 "#;
 
@@ -212,9 +233,39 @@ fn server_took_fsync(lines: &[String], mode: &str) -> bool {
     })
 }
 
+/// The count of [`VIRTUAL_ERRORS`] lines the script printed, if it did.
+fn virtual_errors(lines: &[String]) -> Option<u64> {
+    lines.iter().find_map(|line| {
+        line.split_once(VIRTUAL_COUNT)
+            .and_then(|(_, count)| count.trim().parse().ok())
+    })
+}
+
 /// The four runs, judged: fsync taken with `on` and only then, every run
-/// complete. Answers the figures, one line each.
+/// complete, and no line of Wine's allocator failing to find room
+/// ([`VIRTUAL_ERRORS`]). Answers the figures, one line each.
 fn judge(arch: Arch, lines: &[String]) -> Result<Vec<String>> {
+    match virtual_errors(lines) {
+        Some(0) => {}
+        Some(count) => {
+            let first = lines
+                .iter()
+                .find_map(|line| {
+                    line.split_once("sync: virtual: ")
+                        .map(|(_, said)| said.trim())
+                })
+                .unwrap_or("?");
+            return Err(Error::new(format!(
+                "{arch}: Wine's allocator found no room {count} times (`{}` or `{}`), first: {first}",
+                VIRTUAL_ERRORS[0], VIRTUAL_ERRORS[1]
+            )));
+        }
+        None => {
+            return Err(Error::new(format!(
+                "{arch}: the script never counted Wine's `virtual` errors (`{VIRTUAL_COUNT}`)"
+            )));
+        }
+    }
     if !server_took_fsync(lines, "on") {
         return Err(Error::new(format!(
             "{arch}: wineserver did not take fsync with WINEFSYNC=1: it never said `{FSYNC_UP}` \
@@ -304,7 +355,11 @@ pub(crate) fn test_wine_sync(args: &Args) -> Result<()> {
     let script = format!(
         "{}{}",
         crate::compositor::endfield::Wine::Proton.prelude(),
-        SCRIPT.replace("ROUNDS", &ROUNDS.to_string())
+        SCRIPT
+            .replace("ROUNDS", &ROUNDS.to_string())
+            .replace("VIRTUAL_A", VIRTUAL_ERRORS[0])
+            .replace("VIRTUAL_B", VIRTUAL_ERRORS[1])
+            .replace("sync: VIRTUAL_COUNT ", VIRTUAL_COUNT)
     );
     files.push(crate::ports::File {
         path: RUN_PATH.to_owned(),
@@ -353,6 +408,14 @@ pub(crate) fn test_wine_sync(args: &Args) -> Result<()> {
     for figure in judge(arch, &lines)? {
         println!("  {arch}: {figure}");
     }
+    println!(
+        "  {arch}: Wine's allocator always found room (Proton's address cap {})",
+        if crate::compositor::endfield::user_kernel() {
+            "on: personality=user"
+        } else {
+            "off"
+        }
+    );
     println!("  {arch}: Proton's Wine took fsync on Ferrix, from its 64-bit and 32-bit sides");
     Ok(())
 }
@@ -383,7 +446,8 @@ mod tests {
             }
         }
         lines.push(format!("  9.5 | sync: on: server: {FSYNC_UP}"));
-        lines.push(format!("  9.6 | {END}"));
+        lines.push(format!("  9.6 | {VIRTUAL_COUNT}0"));
+        lines.push(format!("  9.7 | {END}"));
         lines
     }
 
@@ -447,5 +511,44 @@ mod tests {
         for (bits, _, path) in BENCHES {
             assert_eq!(path, format!("etc/syncbench{bits}.exe"));
         }
+        assert!(SCRIPT.contains("WINEDEBUG=-all,err+virtual\n"));
+        assert!(SCRIPT.contains("grep -h -e \"VIRTUAL_A\" -e \"VIRTUAL_B\""));
+        assert!(SCRIPT.contains("echo \"sync: VIRTUAL_COUNT $(grep -c . /tmp/wine/virtual.txt)\""));
+        assert!(VIRTUAL_COUNT.starts_with("sync: "));
+    }
+
+    /// A run whose Wine printed an allocator failure fails by its line (the
+    /// negative control under a user kernel without Proton's address cap);
+    /// a run that never printed the count fails too.
+    #[test]
+    fn an_allocator_failure_fails() {
+        let mut lines: Vec<String> = passing()
+            .into_iter()
+            .map(|line| line.replace(&format!("{VIRTUAL_COUNT}0"), &format!("{VIRTUAL_COUNT}2")))
+            .collect();
+        lines.push(
+            "  9.8 | sync: virtual: 0024:err:virtual:map_free_area couldn't map free area in range \
+             0x100200000-0x7fffffff0000, size 0x3cc000"
+                .to_owned(),
+        );
+        let error = judge(Arch::X86_64, &lines).err().map(|e| e.to_string());
+        assert!(error.is_some_and(|e| e.contains("found no room 2 times")
+            && e.contains("first: 0024:err:virtual:map_free_area")));
+
+        let lines: Vec<String> = passing()
+            .into_iter()
+            .filter(|line| !line.contains(VIRTUAL_COUNT))
+            .collect();
+        let error = judge(Arch::X86_64, &lines).err().map(|e| e.to_string());
+        assert!(error.is_some_and(|e| e.contains("never counted")));
+    }
+
+    /// Proton's address cap goes into the prelude under a user kernel alone.
+    #[test]
+    fn proton_caps_addresses_under_a_user_kernel_only() {
+        use crate::compositor::endfield::{PROTON_USER_KERNEL, proton_user_kernel};
+        assert_eq!(PROTON_USER_KERNEL, "export PROTON_LIMIT_ADDRESS_SPACE=1\n");
+        assert_eq!(proton_user_kernel(true), PROTON_USER_KERNEL);
+        assert_eq!(proton_user_kernel(false), "");
     }
 }

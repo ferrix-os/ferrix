@@ -1011,6 +1011,18 @@ from each width, without it neither, and every run handed every turn over.
 Its negative control runs it on a kernel that answers 449 with `ENOSYS`:
 the server never takes fsync and the gate says so.
 
+**Under a user kernel** (`personality=user`, 2026-12-09) the gate is also
+the row of Proton's address cap (`microkernel/WINE-ON-MAX.md` §3, step 2):
+K11's ceiling ends a program's addresses at 0x7000_0000_0000, and Proton's
+own `PROTON_LIMIT_ADDRESS_SPACE=1` caps Wine's non-fixed allocations there,
+so a top-down allocation starts below the ceiling instead of failing into
+it. Every Proton script of the gates (`Wine::prelude`) exports it under
+`personality=user` only; `present` keeps Proton's default. The script runs
+with `WINEDEBUG=-all,err+virtual` and the gate fails on any line of Wine's
+allocator finding no room (`map_free_area couldn't map free area`,
+`try_map_free_area mmap() error`) in wineboot's or a bench's output, under
+every personality. Its control drops the line from the prelude.
+
 On nazuna under KVM, 2026-10-15, two runs (a first by hand, then the
 gate pool's `es-sync`; wineserver's time is its user and system time from
 `/proc` over the run, process starts included):
