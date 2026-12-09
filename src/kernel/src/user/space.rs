@@ -803,7 +803,7 @@ pub const PROGRAM_TOP: u64 = SHARED_BASE;
 /// `arch/x86/include/asm/page_64.h`); the way out holds a second line
 /// (`L.x86_64.287`, before each `SYSRET`). The layout is unchanged: a program's stack
 /// already ends below the page, and the loaders' places are reckoned from `PROGRAM_TOP`.
-pub const MAP_TOP: u64 = if PROGRAM_TOP < USER_VIRT_END - PAGE_SIZE {
+pub const MAP_TOP: u64 = if true {
     PROGRAM_TOP
 } else {
     USER_VIRT_END - PAGE_SIZE
