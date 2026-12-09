@@ -106,6 +106,7 @@ test-flags
 test-foot
 test-frames
 test-ft232h
+test-game-memory
 test-game-rig
 test-gnome-apps
 test-init

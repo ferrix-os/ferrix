@@ -27,8 +27,39 @@
 
 use crate::args::Args;
 use crate::paths::Arch;
+use crate::task::Task;
 use crate::{Error, Result, cargo, fat, initramfs, native, ports, qemu, rustc, shell, zinc};
 use std::process::Command;
+
+/// This module's own `cargo xtask` command (`crate::task`); `test-game-rig`'s is
+/// `crate::rustc`'s, since it boots the rustc volume.
+pub(crate) const TASKS: &[Task] = &[Task {
+    name: "test-game-memory",
+    help_at: 655,
+    help: &[
+        "test-game-memory  A game's working set: `rig take` maps 8960 MiB (Endfield's on the N150 under present)",
+        "              16 MiB at a time, writes and reads back every page, on a 16 GiB machine (x86_64; --memory,",
+        "              FERRIX_GAME_MIB to change them); with --kernel-profile max, under kernel_memory=retyped",
+    ],
+    run: |_, args| test_game_memory(args),
+}];
+
+/// What `test-game-memory` takes unless `FERRIX_GAME_MIB` says otherwise:
+/// Endfield's working set on the N150 under `present`, about 8.75 GiB
+/// (`mk-handover/d08h`, 2026-12-09).
+const GAME_MIB: u64 = 8960;
+
+/// `test-game-memory`'s machine unless `--memory` says otherwise: the N150's
+/// 16 GiB.
+const GAME_MEMORY: u32 = 16384;
+
+/// How long `test-game-memory` waits unless `--timeout` says otherwise.
+const GAME_TIMEOUT: u64 = 600;
+
+/// The status the script exits with when `rig take` succeeded, and when it
+/// did not.
+const TAKEN: &str = "16";
+const NOT_TAKEN: &str = "17";
 
 /// The script the shell runs: `measure.sh`, as the Linux guest runs it,
 /// with the compiler on the volume and the writer's file on its disk.
@@ -99,6 +130,95 @@ pub(crate) fn build_rig() -> Result<Vec<u8>> {
         )));
     }
     std::fs::read(&out).map_err(|error| Error::new(format!("reading {}: {error}", out.display())))
+}
+
+/// The script of `test-game-memory`: the take, then the shell's own status.
+fn game_script(mib: u64) -> String {
+    format!("if /bin/rig take {mib}; then exit {TAKEN}; else exit {NOT_TAKEN}; fi\n")
+}
+
+/// `test-game-memory`: boot a shell whose script runs `rig take`, under whatever
+/// profile the arguments name, and require every page taken, written and read
+/// back, and the shell to say so.
+///
+/// # Errors
+///
+/// When the image cannot be built, the boot fails, or the take does not end
+/// with every page read back.
+pub(crate) fn test_game_memory(args: &Args) -> Result<()> {
+    let arch = Arch::X86_64;
+    if args.arches()?.iter().any(|&asked| asked != arch) {
+        return Err(Error::new(
+            "test-game-memory runs on x86-64 only: rig is built with the host's compiler",
+        ));
+    }
+    let mib = match std::env::var("FERRIX_GAME_MIB") {
+        Ok(given) => given
+            .parse::<u64>()
+            .ok()
+            .filter(|&mib| mib > 0)
+            .ok_or_else(|| Error::new(format!("FERRIX_GAME_MIB={given}: not a size in MiB")))?,
+        Err(_) => GAME_MIB,
+    };
+    let mut args = args.clone();
+    if !args.memory_given {
+        args.memory = GAME_MEMORY;
+    }
+    if !args.timeout_given {
+        args.timeout = GAME_TIMEOUT;
+    }
+    let shell =
+        zinc::built(arch)?.ok_or_else(|| Error::new("zinc could not be built for x86-64"))?;
+    let loader = cargo::build_loader(arch, args.release)?;
+    let kernel = cargo::build_kernel_with_init(arch, args.release, &shell, &game_script(mib))?;
+    let natives = native::build(arch, args.release)?;
+    let rig = ports::File {
+        path: "bin/rig".to_owned(),
+        mode: 0o755,
+        content: ports::Content::Bytes(build_rig()?),
+    };
+    let archive = initramfs::build(None, &natives, None, &[rig])?;
+    let image = fat::write_image_with(arch, &loader, &kernel, &archive, None)?;
+    println!(
+        "  {arch}: a game's working set, {mib} MiB, on {} MiB (timeout {}s)",
+        args.memory, args.timeout
+    );
+    let lines = qemu::watch_then(arch, &image, &kernel, &args, shell::EXITED, |_| Ok(()))?;
+    judge_take(arch, mib, &lines)
+}
+
+/// Whether `rig take` held all of `mib` (rounded up to its 16 MiB chunks) with
+/// every page read back, and the shell exited with [`TAKEN`].
+fn judge_take(arch: Arch, mib: u64, lines: &[String]) -> Result<()> {
+    for line in lines.iter().map(|line| line.trim()) {
+        if line.starts_with("take: ") && !line.ends_with(" MiB written") {
+            println!("  {arch}: {line}");
+        }
+    }
+    let held = mib.div_ceil(16) * 16;
+    let whole = format!("take: {held} MiB held, every page written and read back, 0 wrong");
+    let exited = lines
+        .iter()
+        .find_map(|line| line.trim().strip_prefix(shell::EXITED))
+        .map(str::trim);
+    if !lines.iter().any(|line| line.trim() == whole) {
+        let last = lines
+            .iter()
+            .rev()
+            .find(|line| line.trim().starts_with("take: "))
+            .map_or("no line of rig's", |line| line.trim());
+        return Err(Error::new(format!(
+            "{arch}: the game's {held} MiB were not all held and read back; last: {last}"
+        )));
+    }
+    if exited != Some(TAKEN) {
+        return Err(Error::new(format!(
+            "{arch}: the shell did not exit with {TAKEN} after the take (exited with {})",
+            exited.unwrap_or("nothing")
+        )));
+    }
+    println!("  {arch}: test-game-memory passed: {held} MiB held, written and read back");
+    Ok(())
 }
 
 /// The rig's binary and scripts, and the links the compiler needs.
@@ -284,6 +404,31 @@ mod tests {
             clock_line(&lines("  clock    HPET at 100.000 MHz")),
             Some("HPET at 100.000 MHz")
         );
+    }
+
+    #[test]
+    fn a_take_is_judged_by_its_last_line_and_the_shells_status() {
+        let whole = lines(
+            "take: 8960 MiB held, every page written and read back, 0 wrong\n\
+             init     the shell exited with 16",
+        );
+        assert!(judge_take(Arch::X86_64, 8960, &whole).is_ok());
+        assert!(
+            judge_take(Arch::X86_64, 8950, &whole).is_ok(),
+            "rounded to 16 MiB"
+        );
+        let short = lines(
+            "take: 1024 MiB written\n\
+             init     the shell exited with 17",
+        );
+        assert!(judge_take(Arch::X86_64, 8960, &short).is_err());
+        let wrong = lines(
+            "take: 8960 MiB held, every page written and read back, 3 wrong\n\
+             init     the shell exited with 17",
+        );
+        assert!(judge_take(Arch::X86_64, 8960, &wrong).is_err());
+        let killed = lines("take: 8960 MiB held, every page written and read back, 0 wrong");
+        assert!(judge_take(Arch::X86_64, 8960, &killed).is_err());
     }
 
     #[test]

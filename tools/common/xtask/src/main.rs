@@ -649,6 +649,7 @@ const TASKS: &[&[Task]] = &[
     compare::TASKS,
     rows_bench::TASKS,
     rustc::TASKS,
+    game_rig::TASKS,
     seam::TASKS,
     seat::TASKS,
     reserve::TASKS,

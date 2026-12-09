@@ -82,7 +82,7 @@ extern "C" fn ferrix_rt_start(boot: usize) -> ! {
     });
     sys::debug_write(b"  linuxd   up\n");
     syscall::linux::plain_calls::note_the_plain_calls();
-    if HEAP.init().is_err() {
+    if HEAP.init(page.memory_frames).is_err() {
         sys::debug_write(b"  linuxd   no heap\n");
         ferrix_rt::exit(3);
     }
@@ -107,16 +107,23 @@ extern "C" fn on_its_stack() -> ! {
     sched::exit_leaving()
 }
 
-/// The arena (`mm`): one VMO, and a handle that may map it executable.
+/// The arena (`mm`): one VMO, and a handle that may map it executable. It is
+/// the size the kernel gave the boot page, `memory_frames`, so a program may use
+/// what the partition was promised (`docs/microkernel/K16.md` §4.1, §4.5).
 fn arena() -> Result<(), &'static str> {
-    const ARENA_BYTES: usize = 4 << 30;
     // With room above it, for the pages of VMOs drivers hand over (`bridge`).
     const ARENA_AT: usize = 0x7400_0000_0000;
-    let writable = vmo::create(Kernel, ARENA_BYTES).map_err(|_| "  linuxd   no arena\n")?;
+    // SAFETY: the boot page, as in `ferrix_rt_start`.
+    let page = unsafe { &*(BOOT.load(Ordering::Acquire) as *const BootPage) };
+    let arena_bytes = usize::try_from(page.memory_frames)
+        .ok()
+        .and_then(|frames| frames.checked_mul(4096))
+        .ok_or("  linuxd   an arena past the address space\n")?;
+    let writable = vmo::create(Kernel, arena_bytes).map_err(|_| "  linuxd   no arena\n")?;
     let at = writable
         .map(
             Some(ARENA_AT),
-            ARENA_BYTES,
+            arena_bytes,
             ferrix_native::pending::Protection::ReadWrite,
             0,
         )
@@ -158,8 +165,6 @@ fn arena() -> Result<(), &'static str> {
         reason = "kept mapped for the program's life: its handle stays open"
     )]
     core::mem::forget(executable);
-    // SAFETY: the boot page, as in `ferrix_rt_start`.
-    let page = unsafe { &*(BOOT.load(Ordering::Acquire) as *const BootPage) };
     mm::init(at as u64, page.memory_frames);
     HEAP.frames_ready();
     Ok(())

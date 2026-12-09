@@ -19,8 +19,17 @@ use ferrix_paging::{MapFlags, Mapper, PhysAddr, PhysMem, Released, VirtAddr};
 
 use crate::fallible;
 
-/// Frames in the arena. Untouched pages cost nothing.
-const ARENA_FRAMES: u64 = (4_u64 << 30) / PAGE_SIZE;
+/// Frames in the arena: what the kernel sized it to (the boot page's
+/// `memory_frames`), set once by [`init`]. Untouched pages cost nothing. It was
+/// four gibibytes whatever the machine, which held every Linux program of a user
+/// kernel together to that: a game's working set did not fit
+/// (`docs/microkernel/K16.md` §4.5).
+static ARENA_FRAMES: AtomicU64 = AtomicU64::new(0);
+
+/// The arena's frames, as [`init`] set them.
+fn arena_frames() -> u64 {
+    ARENA_FRAMES.load(Ordering::Acquire)
+}
 
 static ARENA_AT: AtomicU64 = AtomicU64::new(0);
 static MANAGED: AtomicU64 = AtomicU64::new(0);
@@ -30,11 +39,12 @@ fn with_frames<T>(body: impl FnOnce(&mut Frames<'static>) -> T) -> Option<T> {
     FRAMES.lock().as_mut().map(body)
 }
 
-/// Make the arena: before anything takes a frame. `at` is where its VMO is
-/// mapped, `table` memory for the frame records.
+/// Make the arena: before anything takes a frame. `at` is where its VMO of
+/// `frames` pages is mapped; the frame records are taken from the heap.
 pub fn init(at: u64, frames: u64) {
     ARENA_AT.store(at, Ordering::Release);
-    let frames = frames.min(ARENA_FRAMES);
+    ARENA_FRAMES.store(frames, Ordering::Release);
+    FOREIGN_NEXT.store(frames, Ordering::Release);
     let entries = Frames::entries_needed(1, frames);
     let layout = core::alloc::Layout::array::<PageEntry>(entries).expect("the frame table's size");
     // SAFETY: not zero sized; the table lives as long as linuxd.
@@ -164,7 +174,7 @@ pub fn held_frames() -> u64 {
 pub fn frame_of(address: usize) -> Option<Frame> {
     let at = ARENA_AT.load(Ordering::Acquire) as usize;
     let frame = (address.checked_sub(at)? as u64) / PAGE_SIZE;
-    (frame < ARENA_FRAMES).then_some(frame)
+    (frame < arena_frames()).then_some(frame)
 }
 pub fn allocate_frames(order: u8) -> Option<Frame> {
     with_frames(|frames| frames.allocate(order)).flatten()
@@ -204,12 +214,13 @@ pub fn deallocate_frames(frame: Frame, order: u8) {
 }
 /// A foreign page: one of a VMO a driver made, mapped above the arena so that
 /// `direct_map` reaches it (`crate::bridge`). It is its VMO's; no count here.
-pub const fn is_foreign(frame: Frame) -> bool {
-    frame >= ARENA_FRAMES
+pub fn is_foreign(frame: Frame) -> bool {
+    frame >= arena_frames()
 }
 /// How much of linuxd's address space foreign windows may ever take.
 const FOREIGN_FRAMES: u64 = (16_u64 << 30) / PAGE_SIZE;
-static FOREIGN_NEXT: AtomicU64 = AtomicU64::new(ARENA_FRAMES);
+/// The next foreign frame: from the arena's end, set by [`init`].
+static FOREIGN_NEXT: AtomicU64 = AtomicU64::new(0);
 /// Room for `pages` foreign pages: answers the first frame, and where it maps.
 ///
 /// `None` past [`FOREIGN_FRAMES`]: windows are not given back yet (M5-LIFT.md §11),
@@ -218,7 +229,7 @@ pub fn foreign_window(pages: u64) -> Option<(Frame, u64)> {
     let frame = FOREIGN_NEXT
         .try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
             let end = next.checked_add(pages)?;
-            (end <= ARENA_FRAMES + FOREIGN_FRAMES).then_some(end)
+            (next >= arena_frames() && end <= arena_frames() + FOREIGN_FRAMES).then_some(end)
         })
         .ok()?;
     Some((frame, direct_map(frame * PAGE_SIZE)))
@@ -326,7 +337,7 @@ pub fn direct_map(phys: u64) -> u64 {
     ARENA_AT.load(Ordering::Relaxed) + phys
 }
 pub fn direct_map_ram(phys: u64) -> Option<u64> {
-    (phys < ARENA_FRAMES * PAGE_SIZE).then(|| direct_map(phys))
+    (phys < arena_frames() * PAGE_SIZE).then(|| direct_map(phys))
 }
 pub fn zero_frame(frame: Frame) {
     // SAFETY: an arena page the caller holds.
