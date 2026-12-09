@@ -95,6 +95,8 @@ macro_rules! build_flag_word {
             cfg!(ferrix_board_glue = "off"),
             cfg!(ferrix_frame = "default"),
             cfg!(ferrix_frame = "staggered"),
+            cfg!(ferrix_user_framebuffer = "stub"),
+            cfg!(ferrix_user_framebuffer = "lent"),
         ]
     };
 }

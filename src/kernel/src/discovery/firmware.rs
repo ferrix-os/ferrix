@@ -148,6 +148,7 @@ impl FirmwareFramebuffer {
     /// The kernel's window read back write-combining, the boot console
     /// stopped and the kernel's hold of `phys..phys + len` taken for good:
     /// the lend's last steps, for either node.
+    #[cfg(not(ferrix_personality = "user"))]
     fn hold(phys: u64, len: u64) -> Result<(), &'static str> {
         let (window, mapped) =
             crate::panic::screen::window().ok_or("the kernel has no window on the framebuffer")?;
@@ -168,6 +169,20 @@ impl FirmwareFramebuffer {
         let _ = KERNEL_TYPE.call_once(|| hold);
         Ok(())
     }
+
+    /// [`Self::hold`] in a user kernel (`user_framebuffer=lent`): the kernel maps no
+    /// window on the framebuffer there (`map_boot_framebuffer`: no panic screen, no boot
+    /// console, M6 §2), so there is nothing of its own to read back or stop, only the
+    /// hold of `phys..phys + len` as write-combining, taken for good, which keeps every
+    /// mapping of the lent pages to that type, the holder's alone. Named by no
+    /// requirement: outside every claim (ledger 11453 E4).
+    #[cfg(ferrix_personality = "user")]
+    fn hold(phys: u64, len: u64) -> Result<(), &'static str> {
+        let hold = memory_type::hold(phys, len, KERNEL_MAPPING)
+            .map_err(|_| "the framebuffer's memory type could not be held")?;
+        let _ = KERNEL_TYPE.call_once(|| hold);
+        Ok(())
+    }
 }
 
 /// Whether every page of the kernel's `virt..virt + len` reads back mapped
@@ -175,6 +190,7 @@ impl FirmwareFramebuffer {
 /// kernel's root table: what the lend requires of the kernel's window on
 /// the framebuffer, and refuses it on otherwise (L.device.43). One leaf
 /// read per page of the window, under no lock but the table walk's own.
+#[cfg(not(ferrix_personality = "user"))]
 pub(crate) fn window_combining(virt: u64, len: u64) -> bool {
     let root = crate::mm::root_table();
     len != 0

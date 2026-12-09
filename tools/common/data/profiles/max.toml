@@ -59,6 +59,7 @@ linux_abi = "on"
 runtime_settings = "fixed"
 board_glue = "on"
 frame = "default"
+user_framebuffer = "stub"
 
 [boot_options]
 "ferrix.checks" = ["run"]
