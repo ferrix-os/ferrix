@@ -63,9 +63,9 @@ register; it is the author's reading of which table a finding touches, not from 
 | A-10 | Certification liaison | not read from the text | not assessed | not read from the text | F-132 (nothing names the software a claim on `max` would be made of) |
 
 F-119 (the toolchain's libraries in the item) bears on several tables and is
-not assigned to one here; neither is F-133 (the safety manual states a stop
-`max` does not perform), which is a defect of a document and of no table
-the author can name from memory. Which tables carry which objectives at level A, and
+not assigned to one here; neither was F-133 (the safety manual stated a stop
+`max` did not perform; closed 2026-12-09, ledger 11350, when the stop was
+built), a defect of a document and of no table the author can name from memory. Which tables carry which objectives at level A, and
 which of those the standard asks to be met with independence, is part of what
 the text must be read for; this file asserts neither.
 

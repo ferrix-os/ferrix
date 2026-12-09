@@ -37,7 +37,7 @@ specific, measured, and mostly documents rather than code.
 * [CLAIM.md](CLAIM.md) — **PROPOSED, not decided**: what "Linux software on a kernel that can be assured" can mean, the first standard, freedom from interference for the ring-0 load, and the milestones; the customer's two decisions are open
 * [SAFETY-MANUAL.md](SAFETY-MANUAL.md) — the out-of-context argument: assumed requirements, safe state, eleven assumptions of use, element failure analysis
 * [ITEM.md](ITEM.md) — what the ratings attach to, and why it is not all of Ferrix
-* [FINDINGS.md](FINDINGS.md) — the audit register, 46 open findings and 95 closed, of 141
+* [FINDINGS.md](FINDINGS.md) — the audit register, 45 open findings and 96 closed, of 141
 * [OBJECTIVES.md](OBJECTIVES.md) — DO-178C's Annex A tables for `max` at level A's objectives: a skeleton, no row read from the standard's text yet; what the second audit (2026-12-09) read under each table's subject
 * [AUDIT.md](AUDIT.md) — the security audit of the TSF's own decisions, built and claimed (F-21b)
 * [SECURITY-TARGET.md](SECURITY-TARGET.md) — EAL5+ claim, SFRs, and where it would fail evaluation
@@ -222,8 +222,8 @@ own gate built and booted `max`'s AArch64 release image, the debug image it read
 verified on, and by the `Verifies:` tags in kernel source 507 ids, 439 of them an AArch64 image's, rest only on
 checks `max`'s kernel does not compile; 31 of them are also tagged in xtask or a library, so 476 and 408 by
 every tag in the tree (F-131); no register defines `max`'s item, and the AArch64 coverage evidence holds nothing for 56 of the 126
-product source files with code in its kernel (F-132); the safety manual states a stop on an uncovered core that
-no code performs (F-133); and the kernel's AArch64 target is not the one the qualified-compiler route names
+product source files with code in its kernel (F-132); the safety manual's stop on an uncovered core is
+now in code (F-133, closed 2026-12-09, ledger 11350); and the kernel's AArch64 target is not the one the qualified-compiler route names
 (F-136). None of this is a verdict on `max`: that is M7's, against the text.
 
 *Honest gap:* this is the furthest of the four, because DO-178C wants a
