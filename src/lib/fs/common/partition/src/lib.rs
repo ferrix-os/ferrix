@@ -190,6 +190,8 @@ pub enum Error {
     TooSmall,
     /// A disk whose table would not read.
     Unreadable,
+    /// No memory for the table's bytes or its partitions.
+    NoMemory,
 }
 
 impl fmt::Display for Error {
@@ -202,6 +204,7 @@ impl fmt::Display for Error {
             Error::BadPartition => "a partition outside the usable sectors or over another",
             Error::TooSmall => "a disk too small for the table",
             Error::Unreadable => "a disk whose partition table would not read",
+            Error::NoMemory => "no memory to read a partition table into",
         })
     }
 }
@@ -479,8 +482,9 @@ impl Published {
 /// # Errors
 ///
 /// [`Error::Unreadable`] when `read` fails, [`Error::Malformed`] for a
-/// sector under 512 bytes or an entry array past [`MOST_ARRAY_BYTES`], and
-/// what [`parse_header`] and [`parse_entries`] refuse.
+/// sector under 512 bytes or an entry array past [`MOST_ARRAY_BYTES`],
+/// [`Error::NoMemory`] when its buffers cannot be had, and what
+/// [`parse_header`] and [`parse_entries`] refuse.
 pub fn published<E>(
     sectors: u64,
     sector_size: u32,
@@ -490,24 +494,40 @@ pub fn published<E>(
     if size < 512 {
         return Err(Error::Malformed);
     }
-    let mut sector = vec![0_u8; size];
+    let mut sector = zeroed(size)?;
     read(1, &mut sector).map_err(|_| Error::Unreadable)?;
     let header = parse_header(&sector, sectors)?;
     let bytes = header.entries_bytes();
     if bytes > MOST_ARRAY_BYTES {
         return Err(Error::Malformed);
     }
-    let mut array = vec![0_u8; bytes.next_multiple_of(size)];
+    let mut array = zeroed(bytes.next_multiple_of(size))?;
     read(header.entries_at, &mut array).map_err(|_| Error::Unreadable)?;
-    Ok(parse_entries(&header, &array)?
-        .into_iter()
-        .filter(|(index, _)| *index < MOST_PUBLISHED)
-        .map(|(index, partition)| Published {
-            number: index + 1,
-            first: partition.first,
-            sectors: partition.sectors(),
-        })
-        .collect())
+    let entries = parse_entries(&header, &array)?;
+    let mut found = Vec::new();
+    found
+        .try_reserve_exact(entries.len())
+        .map_err(|_| Error::NoMemory)?;
+    for (index, partition) in entries {
+        if index < MOST_PUBLISHED {
+            // NOALLOC: within the capacity reserved just above, one per entry.
+            found.push(Published {
+                number: index + 1,
+                first: partition.first,
+                sectors: partition.sectors(),
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// `len` zero bytes; [`Error::NoMemory`] when they cannot be had.
+fn zeroed(len: usize) -> Result<Vec<u8>, Error> {
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(len).map_err(|_| Error::NoMemory)?;
+    // NOALLOC: within the capacity reserved just above.
+    bytes.resize(len, 0);
+    Ok(bytes)
 }
 
 /// Whether a disk named `disk` publishes partitions: a name that does not
@@ -526,17 +546,24 @@ pub fn published_name(disk: &[u8], number: u32) -> Option<Vec<u8>> {
         return None;
     }
     let number = u8::try_from(number).ok()?;
-    let mut name = disk.to_vec();
+    let mut name = Vec::new();
+    name.try_reserve_exact(disk.len().checked_add(2)?).ok()?;
+    // NOALLOC: within the capacity reserved just above, as are the digits.
+    name.extend_from_slice(disk);
     if number >= 10 {
+        // NOALLOC: within the capacity reserved above.
         name.push(b'0' + number / 10);
     }
+    // NOALLOC: within the capacity reserved above.
     name.push(b'0' + number % 10);
     Some(name)
 }
 
 /// The number [`published_name`] gave `name` on the disk named `disk`:
 /// `Some(2)` for `vda2` of `vda`. `None` for the disk itself, another disk's
-/// name, or any other spelling of a number (`vda02`).
+/// name, or any other spelling of a number (`vda02`). Its inverse, without
+/// allocating: the decimal digits as `published_name` writes them, no
+/// leading zero, and a number it gives.
 #[must_use]
 pub fn published_number(disk: &[u8], name: &[u8]) -> Option<u32> {
     let digits = name.strip_prefix(disk)?;
@@ -547,7 +574,7 @@ pub fn published_number(disk: &[u8], name: &[u8]) -> Option<u32> {
         }
         _ => return None,
     };
-    (published_name(disk, number)?.as_slice() == name).then_some(number)
+    (publishes(disk) && (1..=MOST_PUBLISHED).contains(&number)).then_some(number)
 }
 
 /// CRC-32 as the table uses it: ISO-HDLC, reflected, polynomial
