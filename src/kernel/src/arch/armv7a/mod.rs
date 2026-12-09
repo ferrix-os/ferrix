@@ -1723,6 +1723,10 @@ pub fn sigpage_code() -> Option<&'static [u8]> {
 /// No program to check a vDSO with, since there is none.
 pub const USER_VDSO_PROGRAM: &[u8] = &[];
 
+/// The top page check's program: none, since only x86-64 leaves by `SYSRET`, whose
+/// return address is the one a program's `SYSCALL` left.
+pub const USER_TOP_PAGE_PROGRAM: &[u8] = &[];
+
 /// What user mode may read of the generic timer, on every processor: see
 /// [`check::check_user_counter`]. After every processor is online.
 ///
