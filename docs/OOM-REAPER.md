@@ -379,3 +379,54 @@ other teardown work to the reaper; a dedicated emptier keeps out of its way
 (C8). The resident-counts work in `user/space.rs` and `user/vmo.rs`:
 this design adds one atomic and its accessors to `AddressSpace` and nothing
 else; whichever lands second rebases.
+
+## 3. A machine out of memory: what the kill takes and what it gives back (2026-12-09, agent d10m)
+
+**What failed.** On the N150 under `max`, Steam's web helper filled `/dev/shm` with 436 segments of 25 MiB, kept
+mapped and linked, and the box went dark. The kill was not missing; it freed nothing. Shown in QEMU under `max` at
+2 GiB and 16 GiB (`d10m-o2-shm2-max2`, `-max16`), with a hog whose children map its segments too: the hog was
+killed, its segments stayed linked in `/dev/shm`, and every fault after it took the next process, four a second
+(46 kills at 2 GiB, 466 at 16 GiB), until on the box the desktop session and the ssh connection were gone. SysV
+segments kept without `IPC_RMID` behave the same; a hog of anonymous memory was killed and its memory came back
+(`d10m-o1-*`). Linux behaves the same for both kinds of shared memory: `oom_badness` counts a victim's shmem pages,
+a kill does not unlink a tmpfs file or remove a SysV segment, and its default answers are `size=` on `/dev/shm` and
+`systemd-logind`'s `RemoveIPC=` at logout.
+
+**What the kill does now** (the customer's decision of 2026-12-09):
+
+* **A tmpfs holds its `size=`** (P1), half of memory as Linux's default, for `/tmp`, `/dev/shm` and every
+  `mount -t tmpfs`: each file's pages count against the filesystem's `PageBudget` (`user::rss`), and past it a write
+  answers `ENOSPC` and a fault through a mapping `SIGBUS` (`VmoError::Full`). The namespace's root and memfd files
+  hold no size, as Linux's internal shmem mount has none. The web helper's leak now ends at the cap with `SIGBUS` in
+  the web helper, and the other half of memory is the box's.
+* **The victim is chosen by what its death gives back** (P3): each object it maps counts its committed pages divided
+  among the spaces that map it (`AddressSpace::freeable_pages`), as a proportional set size; a page another live
+  process maps counts once in all.
+* **`oom_score_adj` is weighed** (P5): a thousandth of memory a point, as `oom_badness` adds it, and -1000 is never
+  chosen. Lowering it is root's (`EACCES` otherwise, as Linux asks `CAP_SYS_RESOURCE`), so a hog cannot take itself
+  off the list; init writes a unit's `OOMScoreAdjust=` before its program runs, and the desktop image's root units, the
+  ssh server and the network's DHCP client (`session.rs`), carry -1000, so a box that ran out stays reachable. pid 1 stays out as before, and linuxd, the drivers and the file server
+  are native jobs no Linux kill chooses from.
+* **A kill whose memory did not come back stops the cascade** (P4): within five seconds of a machine-wide kill that
+  has not given back half the pages its victim was to, no second one is made; the fault fails in its own process
+  (`oom      no second kill: ...`). Without it the box went dark as above.
+* **What the victim's death lets go of** (P2, `Host::killed_for_memory`):
+  * its SysV segments are removed as `IPC_RMID` removes them: one no process attaches goes at once, one still
+    attached at its last detach (Linux's `kernel.shm_rmid_forced`, applied to an OOM victim alone);
+  * its `/dev/shm` files are freed after a quiet delay: once no space maps one, its times and its holders are noted;
+    any mapping, read, write or open after that keeps it; after `QUIET_SECONDS` (300, the customer's five minutes)
+    with no use it is unlinked, with a line naming it, its size and its maker (`fs::shm_orphans`). Only an OOM
+    victim's files, not every dead maker's: a file a program leaves on purpose for the next is POSIX's to keep, and
+    only a kill for memory says its maker's memory must come back. The delay is the room the customer gave a
+    survivor to take the file over. It is a constant: a run-time knob would be one of the setting entries a `max`
+    image builds without (`runtime_settings = fixed`), and a boot option one of the boot-option table's, neither
+    taken now.
+* **Each kill says why**: `oom      pid N killed, R pages resident, P points (its freeable pages and oom_score_adj
+  A), ...`, and what it let go of.
+
+**A stated difference from Linux** (also in `docs/microkernel/M5-LIFT.md`'s list of linuxd's differences, and true
+of `present`'s kernel too, since the personality is one source): an OOM victim's SysV segments are removed, and its
+`/dev/shm` files are unlinked after five quiet minutes; Linux keeps both until someone removes them.
+
+**Rows:** `test-oom` (four boots under the profile asked: anonymous, `/dev/shm` against its size, SysV, the orphans;
+each with a bystander that must live and 256 MiB and twenty processes to be had after), on `max` and on `present`.

@@ -320,6 +320,53 @@ fn unmasked_chunk(
     (pages, to)
 }
 
+/// The pages a filesystem's objects may hold together: a tmpfs's `size=`
+/// (`docs/OOM-REAPER.md` §3). Counted by every object's [`Frames`] as pages come
+/// and go, and asked by the paths that commit a page before they take a frame:
+/// past it a write answers `ENOSPC` and a fault through a mapping `SIGBUS`, as
+/// Linux's shmem does past `size=`. The count is exact; the test before a commit
+/// is not taken with the other objects' locks, so two commits at once may pass
+/// it by a page each.
+#[derive(Debug)]
+pub struct PageBudget {
+    /// The most pages.
+    most: u64,
+    /// The pages held now.
+    used: AtomicU64,
+}
+
+impl PageBudget {
+    /// A budget of `most` pages, none held.
+    pub const fn new(most: u64) -> PageBudget {
+        PageBudget {
+            most,
+            used: AtomicU64::new(0),
+        }
+    }
+
+    /// Whether one more page would pass it.
+    pub fn full(&self) -> bool {
+        self.used.load(Ordering::Acquire) >= self.most
+    }
+
+    /// Its size and what is held, in pages: what `statfs` reports.
+    pub fn usage(&self) -> (u64, u64) {
+        (self.most, self.used.load(Ordering::Acquire))
+    }
+
+    fn up(&self, pages: u64) {
+        let _ = self.used.fetch_add(pages, Ordering::AcqRel);
+    }
+
+    fn down(&self, pages: u64) {
+        let _ = self
+            .used
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |used| {
+                Some(used.saturating_sub(pages))
+            });
+    }
+}
+
 /// An object's page set, and every view of it: the one type the set changes
 /// through, so that no change can leave a count behind. Read through
 /// [`Deref`] as the map it is.
@@ -331,6 +378,8 @@ pub(crate) struct Frames {
     pub(super) views: Vec<View>,
     /// A shadow's link to its file's view.
     link: Option<ShadowLink>,
+    /// The filesystem's budget its pages count against, if it has one.
+    budget: Option<Arc<PageBudget>>,
 }
 
 impl Deref for Frames {
@@ -348,6 +397,7 @@ impl Frames {
             map,
             views: Vec::new(),
             link: None,
+            budget: None,
         }
     }
 
@@ -357,11 +407,33 @@ impl Frames {
     }
 
     /// Page `index` came (`up`) or went: each view's count moves by its
-    /// weight there.
+    /// weight there, and the budget's by one.
     fn counted(&self, index: u64, up: bool) {
         for view in &self.views {
             view.rss.shift(view.kind, view.weight(index), up);
         }
+        if let Some(budget) = &self.budget {
+            if up {
+                budget.up(1);
+            } else {
+                budget.down(1);
+            }
+        }
+    }
+
+    /// Count the pages against `budget` from now on, those held already
+    /// included.
+    pub(crate) fn set_budget(&mut self, budget: Arc<PageBudget>) {
+        if let Some(old) = self.budget.take() {
+            old.down(self.map.len() as u64);
+        }
+        budget.up(self.map.len() as u64);
+        self.budget = Some(budget);
+    }
+
+    /// Whether the budget, if any, has no room for another page.
+    pub(crate) fn budget_full(&self) -> bool {
+        self.budget.as_ref().is_some_and(|budget| budget.full())
     }
 
     /// `map.insert(index, frame)` inside a section the caller has entered,
@@ -445,6 +517,9 @@ impl Frames {
     /// Every page out, counted, and back to the caller. Allocates nothing.
     pub(crate) fn take_all(&mut self) -> BTreeMap<u64, Frame> {
         let map = core::mem::take(&mut self.map);
+        if let Some(budget) = &self.budget {
+            budget.down(map.len() as u64);
+        }
         for &index in map.keys() {
             for view in &self.views {
                 view.rss.take(view.kind, view.weight(index));
@@ -466,6 +541,10 @@ impl Frames {
                 "kept resident counts: an object was dropped with {} views of it left",
                 self.views.len()
             );
+        }
+        // Its pages leave the filesystem's budget with it.
+        if let Some(budget) = self.budget.take() {
+            budget.down(self.map.len() as u64);
         }
         // Under no pages lock: the object is going, and nothing else reaches
         // it. Its file's view is normally gone first, with the space.

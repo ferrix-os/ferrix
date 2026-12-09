@@ -96,10 +96,10 @@ pub struct Process {
     /// state lock, because `umask` is a swap and nothing reads it together
     /// with anything else.
     umask: AtomicU32,
-    /// `/proc/<pid>/oom_score_adj`: how much sooner, from -1000 to 1000, an
-    /// out-of-memory killer should pick it. There is no such killer yet, so
-    /// the value is kept and reported and changes nothing; Chrome sets one
-    /// for each renderer and says so in its log when it cannot.
+    /// `/proc/<pid>/oom_score_adj`: how much sooner, from -1000 to 1000, the
+    /// OOM kill picks it, -1000 never (`object::oom`'s points,
+    /// `docs/OOM-REAPER.md` §3); Chrome sets one for each renderer, and init a
+    /// unit's `OOMScoreAdjust=`.
     oom_score_adj: AtomicI32,
     /// What it was started as, which only `/proc` reads.
     identity: SpinLock<Identity>,
@@ -2575,6 +2575,25 @@ impl Host for Process {
 
     fn wait_interrupted(&self) -> bool {
         self.signal_pending()
+    }
+
+    fn oom_score_adj(&self) -> i32 {
+        Process::oom_score_adj(self)
+    }
+
+    /// Its SysV segments removed (`shm::killed_for_memory`), and its `/dev/shm`
+    /// files left to the orphan reaper (`fs::shm_orphans`), with a line saying
+    /// what.
+    fn killed_for_memory(&self) {
+        let pid = self.pid();
+        let (segments, pages) = super::shm::killed_for_memory(&self.nsproxy().ipc, pid);
+        if segments > 0 {
+            crate::console::println!(
+                "  oom      pid {pid}'s {segments} SysV segments removed, {pages} pages: freed \
+                 once nothing attaches them"
+            );
+        }
+        crate::fs::shm_orphans::creator_killed(pid);
     }
 
     fn release_owed(&self) {

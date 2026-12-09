@@ -544,6 +544,19 @@ pub(crate) fn chdir(path: &CStr) -> io::Result<()> {
     check(unsafe { libc::chdir(path.as_ptr()) }).map(drop)
 }
 
+/// Open `path` for writing and write `bytes` to it whole, in one `write`: what a
+/// `/proc` file takes. Allocates nothing, for a child between `fork` and `execve`.
+pub(crate) fn write_whole(path: &CStr, bytes: &[u8]) -> io::Result<()> {
+    // SAFETY: `path` is NUL-terminated.
+    let fd = check(unsafe { libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC) })?;
+    // SAFETY: `bytes` is readable for its length.
+    let written = unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
+    let error = (written < 0).then(io::Error::last_os_error);
+    // SAFETY: `fd` was opened here.
+    let _ = unsafe { libc::close(fd) };
+    error.map_or(Ok(()), Err)
+}
+
 /// Become `uid`, `gid` and `groups`, in the order that leaves no way back.
 pub(crate) fn become_user(uid: u32, gid: u32, groups: &[u32]) -> io::Result<()> {
     // SAFETY: `groups` is readable for its length.
