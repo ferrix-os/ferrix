@@ -32,6 +32,9 @@
 //! * **futex-signal**: a timed `FUTEX_WAIT` a handled `SIGUSR1` interrupts
 //!   ends `EINTR` at once, under `SA_RESTART` too, as on Linux
 //!   ([`futex_signal`]);
+//! * **handler-return**: a signal that came while its handler ran, blocked
+//!   then, is delivered at the handler's return with no further call
+//!   ([`futex_signal::check_handler_return`]);
 //! * **futex-stop**: one stopped and continued, with no handler, resumes to
 //!   its own deadline and ends `ETIMEDOUT`;
 //! * **cpu-number**: on x86-64, `RDTSCP` names the processor `getcpu` names
@@ -660,6 +663,10 @@ fn main() {
     println!("threads: futex-signal");
     futex_signal::check_futex_signal(fail);
     println!("threads: futex-signal ok");
+
+    println!("threads: handler-return");
+    futex_signal::check_handler_return(fail);
+    println!("threads: handler-return ok");
 
     println!("threads: futex-stop");
     futex_signal::check_futex_stop(fail);

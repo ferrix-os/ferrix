@@ -589,7 +589,17 @@ fn sigreturn(context: &Context, rt: bool) -> Option<k1::Exit> {
     let mut frame = to_trap(&after);
     user.store_trap(&mut frame);
     from_trap(&frame, &mut after);
-    Some(again_enter(&after))
+    // The mask the frame restored may let through a signal that came while the handler
+    // ran, blocked then: it is looked at now, on the way back, as the kernel's exit
+    // looks after every call. Entered without the look, it waited for the program's
+    // next call or kick, and a thread that makes none never took it (wine-suspend's
+    // spin worker, docs/INTEL-GPU.md §16.6).
+    if !ferrix_lift_attention() {
+        return Some(again_enter(&after));
+    }
+    *task.pending.lock() = Some(after);
+    task.pending_up.store(true, Ordering::Relaxed);
+    Some(back_unusual(0, true, true))
 }
 
 /// A fault: the shadow may hold what the kernel's cache lacks (M5-LIFT.md §3);
