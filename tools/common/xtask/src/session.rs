@@ -154,7 +154,9 @@ pub(crate) fn for_session(config: &str, ports: &mut Vec<File>, host: Option<&str
 }
 
 /// A unit of `graphical.target` running `command` as root, before the
-/// compositor's, and the link that makes the target want it.
+/// compositor's, and the link that makes the target want it. Kept out of the OOM
+/// kill (`OOMScoreAdjust=-1000`, `docs/OOM-REAPER.md` §3): what keeps a box that ran
+/// out of memory reachable, the ssh server and the network's address.
 fn unit(name: &str, kind: &str, description: &str, command: &str) -> [File; 2] {
     let text = format!(
         "# Root's part of the desktop, which its session runs as {USER} \
@@ -166,6 +168,7 @@ fn unit(name: &str, kind: &str, description: &str, command: &str) -> [File; 2] {
          [Service]\n\
          Type={kind}\n\
          ExecStart={command}\n\
+         OOMScoreAdjust=-1000\n\
          StandardOutput=console\n\
          StandardError=console\n"
     );

@@ -91,7 +91,7 @@ fn copy_answer(refusal: SpaceError) -> UserError {
         | SpaceError::NotMapped(_)
         | SpaceError::Refused(_)
         | SpaceError::Backing(
-            VmoError::OutOfRange { .. } | VmoError::Poisoned(_) | VmoError::Sealed,
+            VmoError::OutOfRange { .. } | VmoError::Poisoned(_) | VmoError::Sealed | VmoError::Full,
         )
         | SpaceError::PastEnd(_)
         | SpaceError::Unreadable(_)
@@ -125,6 +125,7 @@ fn check_a_copy_says_why(space: &AddressSpace) -> Result<u32, &'static str> {
         }),
         SpaceError::Backing(VmoError::Poisoned(at / P)),
         SpaceError::Backing(VmoError::Sealed),
+        SpaceError::Backing(VmoError::Full),
         SpaceError::PastEnd(at),
         SpaceError::Unreadable(at),
         SpaceError::OtherMemoryType,

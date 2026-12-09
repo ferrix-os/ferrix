@@ -279,6 +279,9 @@ pub struct Service {
     pub supplementary_groups: Vec<String>,
     /// `WorkingDirectory=`.
     pub working_directory: Option<WorkingDirectory>,
+    /// `OOMScoreAdjust=`, -1000 to 1000: written to the process's
+    /// `oom_score_adj` before its program runs; -1000 keeps it from the OOM kill.
+    pub oom_score_adjust: Option<i32>,
     /// `Environment=`, in order; a later assignment to a name wins.
     pub environment: Vec<(String, String)>,
     /// `EnvironmentFile=`: paths, and whether a missing one is fine (`-`).
@@ -333,6 +336,7 @@ impl Default for Service {
             group: None,
             supplementary_groups: Vec::new(),
             working_directory: None,
+            oom_score_adjust: None,
             environment: Vec::new(),
             environment_files: Vec::new(),
             standard_input: Input::Null,
@@ -547,8 +551,15 @@ const RUN_KEYS: [(&str, Setter<Service>); 17] = [
 ];
 
 /// The keys for what a service's processes run as and with.
-const CONTEXT_KEYS: [(&str, Setter<Service>); 16] = [
+const CONTEXT_KEYS: [(&str, Setter<Service>); 17] = [
     ("User", |s, a, _| s.user = keys::string(a)),
+    ("OOMScoreAdjust", |s, a, w| {
+        let adjust = keys::parsed(a, w, |text| match text.trim().parse::<i32>() {
+            Ok(value) if (-1000..=1000).contains(&value) => Ok(value),
+            _ => Err("not a number from -1000 to 1000"),
+        });
+        s.oom_score_adjust = adjust.or(s.oom_score_adjust);
+    }),
     ("Group", |s, a, _| s.group = keys::string(a)),
     ("SupplementaryGroups", |s, a, _| {
         keys::words(&mut s.supplementary_groups, a);

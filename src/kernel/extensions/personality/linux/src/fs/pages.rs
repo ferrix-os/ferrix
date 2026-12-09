@@ -59,7 +59,7 @@ use ferrix_vfs::{Errno, Result};
 use crate::mm;
 use crate::object::quota::{self, Counter};
 use crate::sync::SpinLock;
-use crate::user::vmo::{Filler, Vmo, VmoError};
+use crate::user::vmo::{Filler, PageBudget, Vmo, VmoError};
 
 /// The largest a tmpfs file may grow: one tebibyte.
 ///
@@ -113,12 +113,87 @@ impl Storage for VmoStorage {
     /// Free is the machine's rather than this filesystem's own remainder,
     /// because every tmpfs draws on the one allocator and nothing charges a
     /// page to the instance that committed it: `df` sees what a write could
-    /// actually get. Nothing enforces the half yet -- a write fails when
-    /// frames run out, not at the size reported -- which is the part Linux's
-    /// `size=` adds and this does not.
+    /// actually get. This store holds no size (the namespace's root, memfd files,
+    /// a disk's cache); [`SizedStorage`] is a tmpfs's with its `size=` held.
     fn capacity(&self) -> (u64, u64) {
         let total = mm::managed_frames() / 2;
         (total, mm::free_frames().min(total))
+    }
+}
+
+/// A tmpfs's store with its `size=` held (`docs/OOM-REAPER.md` §3): every file's
+/// pages count against one [`PageBudget`], half of memory as Linux's default, and
+/// past it a write answers `ENOSPC` and a fault through a mapping `SIGBUS`. `/tmp`,
+/// `/dev/shm` and `mount -t tmpfs` take one; the namespace's root and the memfd
+/// files do not, as Linux's internal shmem mount has no `size=` either.
+#[derive(Debug)]
+pub(crate) struct SizedStorage {
+    budget: Arc<PageBudget>,
+    /// `/dev/shm`'s: each file it makes is listed with its maker, for the
+    /// orphan reaper (`fs::shm_orphans`).
+    lists_makers: bool,
+}
+
+impl SizedStorage {
+    /// Half of memory, Linux's default for a tmpfs mounted without `size=`.
+    ///
+    /// # Errors
+    ///
+    /// `ENOMEM` with no room for its budget.
+    pub(crate) fn half_of_memory() -> Result<SizedStorage> {
+        let budget = crate::fallible::try_arc(PageBudget::new(mm::managed_frames() / 2))
+            .map_err(|_| Errno::ENOMEM)?;
+        Ok(SizedStorage {
+            budget,
+            lists_makers: false,
+        })
+    }
+
+    /// [`SizedStorage::half_of_memory`], each file listed with its maker: `/dev/shm`'s.
+    ///
+    /// # Errors
+    ///
+    /// As [`SizedStorage::half_of_memory`].
+    pub(crate) fn shm() -> Result<SizedStorage> {
+        Ok(SizedStorage {
+            lists_makers: true,
+            ..SizedStorage::half_of_memory()?
+        })
+    }
+
+    /// A new file's store, counted against the size and listed if this lists.
+    fn sized(&self, pages: VmoPages) -> Result<Box<dyn Pages>> {
+        pages.vmo.set_budget(Arc::clone(&self.budget));
+        if self.lists_makers {
+            super::shm_orphans::made(&pages.vmo);
+        }
+        let boxed: Box<dyn Pages> = ferrix_fallible::try_box(pages).map_err(|_| Errno::ENOMEM)?;
+        Ok(boxed)
+    }
+}
+
+impl Storage for SizedStorage {
+    fn allocate(&self) -> Result<Box<dyn Pages>> {
+        self.sized(VmoPages::new(None)?)
+    }
+
+    fn allocate_with(&self, source: Arc<dyn PageSource>) -> Result<Box<dyn Pages>> {
+        self.sized(VmoPages::new(Some(source))?)
+    }
+
+    fn max_file_size(&self) -> u64 {
+        MAX_FILE_SIZE
+    }
+
+    /// As [`VmoStorage`]'s.
+    fn parker(&self) -> &dyn ferrix_sync::Parker {
+        &crate::sync::SchedParker
+    }
+
+    /// Its size, and what is left of it, or of the machine if that is less.
+    fn capacity(&self) -> (u64, u64) {
+        let (most, used) = self.budget.usage();
+        (most, most.saturating_sub(used).min(mm::free_frames()))
     }
 }
 
@@ -237,6 +312,8 @@ fn refused(error: VmoError) -> Errno {
         VmoError::Poisoned(_) => Errno::EIO,
         // A file's object is never sealed.
         VmoError::Sealed => Errno::EIO,
+        // The filesystem's `size=` is reached, as Linux's shmem answers.
+        VmoError::Full => Errno::ENOSPC,
     }
 }
 

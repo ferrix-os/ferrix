@@ -669,6 +669,15 @@ control without the setting fired, docs/WINE.md §11). A Windows program's own r
 refused: Endfield's census on `present` found only Chromium's reservations at random placement hints there, which a
 refusal sends lower (expected, to be shown on the first `max` run).
 
+### What an OOM kill gives back (`docs/OOM-REAPER.md` §3; the customer's decision of 2026-12-09)
+
+A difference from Linux under every kernel the personality runs in, linuxd included: **an OOM kill's victim's SysV
+segments are removed** (as `IPC_RMID`, gone at their last detach; Linux's `kernel.shm_rmid_forced` for that victim
+alone), and **its `/dev/shm` files are unlinked after five minutes with no use** (no mapping, read, write or open
+after its death; `fs::shm_orphans::QUIET_SECONDS`), each said in a line with its name, size and maker. Linux keeps
+both until a program or `systemd-logind`'s `RemoveIPC=` removes them. And as Linux does by default, `/dev/shm`, `/tmp`
+and a `mount -t tmpfs` hold half of memory (`size=`), `SIGBUS` to a fault past it and `ENOSPC` to a write.
+
 ## Where it stands
 
 * **2026-12-09, on `d08b/debts` (pushed `wip/d08b-debts`, not landed, for review):** linuxd's half of Syscall

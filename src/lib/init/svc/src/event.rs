@@ -421,6 +421,8 @@ pub struct SpawnSpec {
     pub supplementary_groups: Vec<String>,
     /// `WorkingDirectory=`.
     pub working_directory: Option<WorkingDirectory>,
+    /// `OOMScoreAdjust=`.
+    pub oom_score_adjust: Option<i32>,
     /// The environment: `Environment=` in order, then what the manager
     /// adds (`MAINPID`), a later name winning.
     pub environment: Vec<(String, String)>,

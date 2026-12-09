@@ -143,6 +143,24 @@ fn later_assignments_win_and_empty_ones_reset() {
 }
 
 #[test]
+fn oom_score_adjust_is_a_number_from_minus_1000_to_1000() {
+    let (s, warnings) = service("[Service]\nExecStart=/a\nOOMScoreAdjust=-1000\n");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(s.oom_score_adjust, Some(-1000));
+    let (s, warnings) =
+        service("[Service]\nExecStart=/a\nOOMScoreAdjust=300\nOOMScoreAdjust=-1001\n");
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].starts_with("Failed to parse OOMScoreAdjust= value '-1001'"));
+    assert_eq!(
+        s.oom_score_adjust,
+        Some(300),
+        "a bad value keeps the one before"
+    );
+    let (s, _) = service("[Service]\nExecStart=/a\n");
+    assert_eq!(s.oom_score_adjust, None);
+}
+
+#[test]
 fn bad_values_warn_and_keep_the_previous_value() {
     let (s, warnings) = service(
         "[Service]\nExecStart=/a\nRestart=sometimes\nRestartSec=soon\nKillSignal=SIGNOPE\n\

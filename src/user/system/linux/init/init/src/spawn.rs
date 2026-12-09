@@ -163,6 +163,8 @@ pub(crate) struct Prepared {
     tty: Option<(CString, bool)>,
     streams: [Stream; 3],
     directory: Option<(CString, bool)>,
+    /// `OOMScoreAdjust=`, written as the decimal `/proc/self/oom_score_adj` takes.
+    oom_score_adjust: Option<CString>,
     user: Option<Ids>,
     /// For `Type=notify`: the descriptor its readiness pipe goes on
     /// (`NotifyFd=`, 3 when the unit names none).
@@ -363,6 +365,10 @@ pub(crate) fn prepare(
         tty,
         streams: [stdin, stdout, stderr],
         directory,
+        oom_score_adjust: spec
+            .oom_score_adjust
+            .map(|adjust| c_string(&adjust.to_string()))
+            .transpose()?,
         user: user_ids,
         notify,
         sandbox,
@@ -846,6 +852,11 @@ fn child(
         && !*missing_ok
     {
         fail(Step::Chdir, error);
+    }
+    // While still root: lowering it is root's (`OOMScoreAdjust=`). A refusal is
+    // the unit's to see in its log, not a reason not to run.
+    if let Some(adjust) = &prepared.oom_score_adjust {
+        let _ = sys::write_whole(c"/proc/self/oom_score_adj", adjust.as_bytes());
     }
     if let Some((uid, gid, groups)) = &prepared.user
         && let Err(error) = sys::become_user(*uid, *gid, groups)

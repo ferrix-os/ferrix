@@ -2419,6 +2419,8 @@ fn vmo_error(error: VmoError) -> Errno {
         // Only `Vmo::read_present` answers it, which no native call reaches.
         VmoError::Poisoned(_) => status::FAULT,
         VmoError::Sealed => status::BAD_STATE,
+        // Only a filesystem's object has a budget, and no native call reaches one.
+        VmoError::Full => status::NO_MEMORY,
     }
 }
 
