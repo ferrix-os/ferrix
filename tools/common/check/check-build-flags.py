@@ -164,7 +164,8 @@ def flag_cfg_problems(rust_files: list[tuple[str, str]], flags: set[str]) -> lis
         if rel.startswith(KERNEL):
             continue
         for line, name in cfg_names(source):
-            if rel.startswith("src/user/system/native/linuxd/") and name == "ferrix_runtime_settings":
+            if rel.startswith("src/user/system/native/linuxd/") and name in (
+                    "ferrix_runtime_settings", "ferrix_user_framebuffer"):
                 # linuxd is the second composition root of one source, its crates
                 # the kernel's built again (docs/microkernel/M5-LIFT.md §1).
                 continue

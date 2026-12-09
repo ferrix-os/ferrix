@@ -214,6 +214,20 @@ fn served(_argument: usize) {
         let bytes = unsafe { &*start.cast::<[u8; ferrix_native_abi::lift::DeviceFact::BYTES]>() };
         ferrix_native_abi::lift::DeviceFact::from_bytes(bytes)
     }));
+    // The firmware framebuffer the kernel lent, in a `user_framebuffer=lent` build alone
+    // (ledger 11453).
+    #[cfg(ferrix_user_framebuffer = "lent")]
+    {
+        // SAFETY: inside the boot page, which the kernel mapped here and stays: the word
+        // the kernel wrote at its place (`FRAMEBUFFER_AT`).
+        let framebuffer = unsafe {
+            &*core::ptr::from_ref(page)
+                .cast::<u8>()
+                .wrapping_add(ferrix_native_abi::lift::FRAMEBUFFER_AT)
+                .cast::<[u8; 8]>()
+        };
+        ferrix_kernel_core::device::set_lent_framebuffer(u64::from_le_bytes(*framebuffer));
+    }
     restricted::set_dispatch(syscall::dispatch_with::<syscall::linux::Linux>);
     restricted::set_quiet(syscall::seccomp::quiet);
     ferrix_kernel_core::trap::set_quiet_syscall_filter(syscall::seccomp::check);

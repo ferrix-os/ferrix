@@ -1658,7 +1658,7 @@ checks above is `pub` for raised checks (F3).
 | `Failure::what` | field | item, load |  |
 | `FramebufferMode::height` | field | item, load, bin |  |
 | `FramebufferMode::layout` | field | item, load |  |
-| `FramebufferMode::stride` | field | load, bin |  |
+| `FramebufferMode::stride` | field | item, load, bin |  |
 | `FramebufferMode::width` | field | item, load, bin |  |
 | `MappedConfig::read16` | method | item, load |  |
 | `MintedBar::address` | field | item, load | pub for raised checks; type unobtainable from product API |

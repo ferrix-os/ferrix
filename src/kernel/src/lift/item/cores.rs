@@ -92,6 +92,20 @@ fn location_from(raw: u32) -> Option<device::Location> {
 /// One node per place, so a core's claims compare as they do in the kernel.
 fn node_at(raw: u32) -> Option<Arc<DeviceNode>> {
     let mut nodes = NODES.lock();
+    // The device tree node's word names the firmware framebuffer's node, when the kernel
+    // lent one (`user_framebuffer=lent`, ledger 11453): its driver copies into it.
+    #[cfg(ferrix_user_framebuffer = "lent")]
+    if raw == ferrix_native_abi::types::DEVICE_NOT_PCI
+        && let Some(mode) = device::lent_framebuffer()
+    {
+        let location = device::Location::Tree(u64::from(raw));
+        if let Some(known) = nodes.iter().find(|node| node.location() == location) {
+            return Some(Arc::clone(known));
+        }
+        let node = Arc::new(DeviceNode::lent_framebuffer(location, mode));
+        nodes.push(Arc::clone(&node));
+        return Some(node);
+    }
     let location = location_from(raw)?;
     if let Some(known) = device::devices()
         .iter()
