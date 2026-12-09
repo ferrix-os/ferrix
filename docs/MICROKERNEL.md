@@ -651,14 +651,26 @@ processor class for timing) named wherever the claim is given in full.
 **The toolchain falls short of SIL 4 today** (research, 2026-10-13, sources at
 the end of this document; F-17): Ferrocene 26.05 (Rust 1.95)
 is qualified for ISO 26262 ASIL D, IEC 61508 SIL 3 (it "supports" SIL 4) and
-IEC 62304 Class C, and offers no DO-178C (DO-330) qualification; it "supports customer certification efforts toward" DO-178C DAL C, below the DAL A objectives the plan needs. Ferrocene's certified `core` subset is at IEC 61508 SIL 2 / ISO 26262 ASIL B only, and the signed qualification material comes with the Enterprise plan, not the €25-a-month Individual plan. Of the kernel's
-targets it qualifies `aarch64-unknown-none` only: `x86_64-unknown-none` and
-`armv7a-none-eabi` are not offered. A SIL 4 qualification of the compiler
-for the reference platform's target, and a route for the other two targets,
-are items for the vendor (F-17) before any SIL 4 claim. Consequences:
+IEC 62304 Class C, and offers no DO-178C (DO-330) qualification; it "supports customer certification efforts toward" DO-178C DAL C, below the DAL A objectives the plan needs. Ferrocene's certified `core` subset is at IEC 61508 SIL 2 / ISO 26262 ASIL B only, and the signed qualification material comes with the Enterprise plan, not the €25-a-month Individual plan. Its target
+list for 1.95 qualifies `aarch64-unknown-none`, cross-compiled from
+`x86_64-unknown-linux-gnu`, and that is not the target the AArch64 kernel is
+built for: the kernel is built for `aarch64-unknown-none-softfloat`, which
+keeps compiled kernel code out of the floating-point registers and which
+the list does not name at any level. `x86_64-unknown-none` and
+`armv7a-none-eabi` are not in it either. So by that list (branch
+`release/1.95`, read on 2026-12-08 and again on 2026-12-09; finding F-136
+gives the file and its sha256) the vendor qualifies none of the kernel's
+three targets today, and nothing stands in the soft-float target's place:
+the kernel is built by upstream rustc 1.99.1, which is unqualified (F-17).
+Whether the vendor qualifies the soft-float target, or the kernel is built
+for the qualified one with its floating-point use shown absent on the image,
+is open (F-136). That, a SIL 4 qualification of the compiler for the
+reference platform's target, and a route for the other two targets are
+items for the vendor (F-17) before any SIL 4 claim. Consequences:
 
 * **The compiler that builds the certified kernel is Ferrocene's**, on the
-  reference platform's target. Today Ferrocene is at Rust 1.95 (26.05; 26.08, with Rust 1.96 to 1.97, is in preparation), the tree
+  reference platform's target, once that target is one the vendor qualifies
+  (F-136). Today Ferrocene is at Rust 1.95 (26.05; 26.08, with Rust 1.96 to 1.97, is in preparation), the tree
   pins 1.99.1 and Verus pins 1.98.1. From M0, CI builds `core` and `item`
   with Ferrocene's compiler, so no language feature newer than it creeps in;
   until the customer's subscription brings that binary, `cargo xtask check`

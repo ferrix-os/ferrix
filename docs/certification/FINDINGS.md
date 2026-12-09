@@ -1581,6 +1581,32 @@ target is outside the qualified list and what stands in its place, or the
 kernel is built for a qualified target with its floating-point use shown
 absent by a check on the image.
 
+**2026-12-09, the plan's sentence corrected, not closed** (agent d08f, who did
+not write this finding; reviewed with its landing). Reproduced: the file
+fetched again on 2026-12-09 has the sha256 above; it holds no
+`aarch64-unknown-none-softfloat`, no `x86_64-unknown-none` and no
+`armv7a-none-eabi`, its qualified table lists `aarch64-unknown-none`, and its
+only soft-float AArch64 entries are the two ARMv8-R ones under "Experimental
+Targets"; `Arch::kernel_target` (`tools/common/xtask/src/paths.rs`) names
+`aarch64-unknown-none-softfloat`. `docs/MICROKERNEL.md` §6.5 no longer says
+the vendor qualifies one of the kernel's targets: it says the list qualifies
+`aarch64-unknown-none`, that the kernel is built for the soft-float target
+the list does not name, that by the list none of the three targets is
+qualified today, and that nothing stands in the target's place (upstream
+rustc builds the kernel, F-17). [TOOLS.md](TOOLS.md) §1 said
+"`armv7a-none-eabi` and the three UEFI targets are the ones expected to fall
+outside it", which read as if the x86-64 and AArch64 kernel targets were
+inside (the landing's review, ledger 11094 E1); it now says what the list
+holds, the list naming no UEFI target either. That is the first half of
+this entry's second route. The second half is not met, by the review's
+ruling and not only by this note's reading: "nothing stands in its place" is
+the finding restated, not answered, and choosing between the vendor's
+statement and a build for the qualified target is not this note's to make.
+`docs/microkernel/RESEARCH-CHECK.md`'s row "`aarch64-unknown-none`
+qualified: confirmed, with condition" is left as the dated research record
+it is; it is true of the list and does not say the kernel is built for that
+target.
+
 ---
 
 ## E. Safety and security analysis

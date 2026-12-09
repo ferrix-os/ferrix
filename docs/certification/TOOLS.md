@@ -32,9 +32,17 @@ cheap.
 The concrete route is **Ferrocene**, a qualified Rust toolchain with evidence
 packages for IEC 62304 Class C, IEC 61508 SIL 4 and ISO 26262 ASIL D. Adopting
 it means pinning a Ferrocene-released `rustc` in place of 1.99.1 and checking
-the qualified target list. `armv7a-none-eabi` and the three UEFI targets are
-the ones expected to fall outside it, and the reference configuration would
-have to say so.
+the qualified target list. By the vendor's list for its 1.95 release (read
+on 2026-12-08 and 2026-12-09; finding F-136 gives the file and its sha256)
+every target the kernel and the loader are built for falls outside it: its
+qualified table has `aarch64-unknown-none`, and the AArch64 kernel is built
+for `aarch64-unknown-none-softfloat`, which the list does not name at any
+level; `x86_64-unknown-none` and `armv7a-none-eabi` are not in it either, and
+it names no UEFI target. (Until 2026-12-09 this paragraph said
+`armv7a-none-eabi` and the three UEFI targets were "the ones expected to
+fall outside it", which read as if the other two kernel targets were
+inside.) The reference configuration would have to say so, and what stands
+in the qualified target's place is not decided (F-136).
 
 **Ferrocene's language level is held already** (2026-10-14, M0 E):
 `cargo xtask check` type-checks the kernel and the item's library crates for
