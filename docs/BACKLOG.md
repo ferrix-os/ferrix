@@ -798,15 +798,24 @@ log path and commit; a new sighting is added to its row the day it is seen.
   `system_reset` of a halted panic (`d08b-p-postmortem-draw`), the kernel's own at init's exit
   (`d08b-p-postmortem-user2`, nine boots in); nothing from firmware on the serial port after any. `present`
   PASSED the row on the same hash (`d08b-p-postmortem-present`). Since QEMU's own reset fails too, the kernel's
-  reset code is not it; what a user kernel leaves in the machine is the lead (unread). Next: on "the loader did
-  not start again" the row asks QMP for the machine's state and registers and says them.
+  reset code is not it; what a user kernel leaves in the machine is the lead (unread). It is not every time: a
+  probe that asked QMP for the state and registers 5, 10 and 15 s after the first reset found boot 2's kernel
+  running (`status running`, CS64 at the kernel's addresses, idle in `hlt`), and the whole row PASSED that run
+  (`d08b-p-reset-state`); the plain row after it got through twelve boots and their resets and FAILED at its
+  last case, the event log's power-cycle case ("boot 2 never started after boot 1's panic reset the machine",
+  `d08b-p-postmortem-idle`, the kernel's last line "reset in 10 s"). 4 of 5 runs under a user kernel, each at
+  one reset of a dozen, a different one each time. Next: the probe at the failing moment, which takes the row's
+  own wait (the reset that does not come) to ask QMP, not a pause after one that did.
 * **`test-mce-driver` names its victim by a Linux pid** (open, d08b, 2026-12-09; read, half traced). The victim
   asks Linux's `getpid` (`mce-victim/src/main.rs`, `unwrap_or(0)`), which a native program does not have under a
   user kernel: "mce-victim: pid 0", and the row judges by `signal   pid 0`. The row's own failure came earlier,
   QEMU's QMP connection closing while `stop` was awaited (`d08b-s1-mce-driver`), not traced. Next: the victim
   says the id the kernel prints for it, then the run again.
-* **`test-procfs` on AArch64 under `personality=user` expects the hybrid's answer** (open, d08b, 2026-12-09; read,
-  one row). "procfs: FAILED debug: syscall: not EOPNOTSUPP where calls are not read" (`d08b-s4a-procfs`, develop
+* ~~**`test-procfs` on AArch64 under `personality=user` expects the hybrid's answer**~~ **fixed on `d08b/debts`
+  2026-12-09** (bc1834a61): on Arm the row reads its own thread's `syscall` file and holds each answer to its
+  own step. PASSED on AArch64 TCG under a user kernel and under `present`, and on x86-64 KVM under a user kernel
+  (`d08b-i-procfs-a64-user`, `-a64-present`, `-x86-user`); control, the probe made to say "not visible", FIRED
+  "procfs: FAILED debug: syscall: not EOPNOTSUPP where calls are not read" (`d08b-c-procfs-probe`). Was: "procfs: FAILED debug: syscall: not EOPNOTSUPP where calls are not read" (`d08b-s4a-procfs`, develop
   e29336d25, TCG). The row takes `CALLS_VISIBLE` from the target architecture (`src/tests/procfs/src/main.rs`):
   ring 0 reads no blocked thread's call on Arm (`docs/DEBUG.md` §1.1). linuxd holds every blocked thread's call
   from its restricted exit and answers the file on every architecture (`lift/core/sched/inspect.rs`,
