@@ -3826,6 +3826,8 @@ struct Pattern {
     failing: AtomicBool,
     /// Claim this many pages were filled, whatever was.
     claim: ferrix_sync::SpinLock<Option<usize>>,
+    /// Say every page it filled may be dropped and filled again.
+    reclaimable: AtomicBool,
 }
 
 impl Pattern {
@@ -3835,6 +3837,10 @@ impl Pattern {
 }
 
 impl PageSource for Pattern {
+    fn reclaimable(&self) -> bool {
+        self.reclaimable.load(Ordering::Relaxed)
+    }
+
     fn fill_range(&self, first: u64, pages: &mut [&mut [u8]]) -> Result<usize, Errno> {
         self.asked.lock().push((first, pages.len()));
         if self.failing.load(Ordering::Relaxed) {
@@ -3860,6 +3866,62 @@ impl PageSource for Pattern {
 
 fn over(source: &Arc<Pattern>) -> HeapPages {
     HeapPages::with_source(Arc::clone(source) as Arc<dyn PageSource>)
+}
+
+#[test]
+fn clean_pages_are_given_back_and_filled_again() {
+    let source = Arc::new(Pattern::default());
+    let pages = over(&source);
+    let mut buf = vec![0_u8; 4 * PAGE];
+    pages.read(0, &mut buf).unwrap();
+    assert_eq!(
+        pages.drop_clean(),
+        0,
+        "a source that cannot fill again lost pages"
+    );
+    assert_eq!(pages.committed_bytes(), 4 * PAGE_SIZE);
+    source.reclaimable.store(true, Ordering::Relaxed);
+    assert_eq!(pages.drop_clean(), 4);
+    assert_eq!(pages.committed_bytes(), 0, "clean pages were kept");
+    pages.read(0, &mut buf).unwrap();
+    assert!(buf == pattern(0, 4 * PAGE), "a page given back read wrong");
+    assert_eq!(source.asked(), [(0, 4), (0, 4)]);
+    let unsourced = HeapPages::default();
+    unsourced.write(0, b"kept").unwrap();
+    assert_eq!(
+        unsourced.drop_clean(),
+        0,
+        "a store with no source gave a page back"
+    );
+}
+
+#[test]
+fn a_page_the_cut_lies_under_is_kept_until_the_source_takes_the_cut() {
+    let source = Arc::new(Pattern::default());
+    source.reclaimable.store(true, Ordering::Relaxed);
+    let pages = over(&source);
+    let mut buf = vec![0_u8; 3 * PAGE];
+    pages.read(0, &mut buf).unwrap();
+    let cut = PAGE_SIZE + 100;
+    pages.discard_from(cut);
+    pages.write(2 * PAGE_SIZE + 1, b"z").unwrap();
+    // Page 0 is wholly the source's; page 1 holds the cut, page 2 lies past it.
+    assert_eq!(pages.drop_clean(), 1);
+    assert_eq!(pages.committed_bytes(), 2 * PAGE_SIZE);
+    let mut page = vec![0_u8; PAGE];
+    pages.read(PAGE_SIZE, &mut page).unwrap();
+    let mut expected = pattern(PAGE_SIZE, PAGE);
+    expected[100..].fill(0);
+    assert!(page == expected, "a page holding the cut lost its zeros");
+    // The source took the cut: it holds the file as cut, so every page is its again.
+    pages.source_cut();
+    assert_eq!(pages.drop_clean(), 2);
+    assert_eq!(pages.committed_bytes(), 0);
+    pages.read(3 * PAGE_SIZE, &mut page).unwrap();
+    assert!(
+        page == pattern(3 * PAGE_SIZE, PAGE),
+        "a page past an answered cut was not the source's"
+    );
 }
 
 #[test]

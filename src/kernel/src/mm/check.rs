@@ -2428,6 +2428,52 @@ fn a_retired_drawn_frame_leaves_its_reservation(
     Ok(())
 }
 
+/// Frames of the floors check's reservation kept for its heap.
+const KEPT: u64 = 8;
+
+/// With [`KEPT`] of the promise kept for the reservation's own heap, a program's
+/// frames draw [`PROMISED`] less that and the next is not drawn, refused below both
+/// floors; the heap's page supply then draws the kept frames, and the next of its is
+/// refused too (`L.mm.79`, `docs/microkernel/K16.md` §4.4). Everything goes back and
+/// the share is taken off again, the promise whole.
+fn the_kernels_share_is_kept_from_programs(
+    entry: mm::Reservation,
+    before: u64,
+) -> Result<(), &'static str> {
+    mm::reservation_keep(entry, KEPT);
+    let mut drawn = Chain::new();
+    let outcome = (|| {
+        for _ in 0..PROMISED - KEPT {
+            let frame = super::take_frames(0, super::reservation::Floor::Program(entry))
+                .ok_or("a program's frame was refused with its share of the promise left")?;
+            drawn.push(frame);
+        }
+        if let Some(frame) = super::take_frames(0, super::reservation::Floor::Program(entry)) {
+            drawn.push(frame);
+            return Err("a program's frame drew the share kept for its reservation's heap");
+        }
+        for _ in 0..KEPT {
+            let frame = super::take_frames(0, super::reservation::Floor::Drawn(entry))
+                .ok_or("the heap's page was refused the share kept for it")?;
+            drawn.push(frame);
+        }
+        if let Some(frame) = super::take_frames(0, super::reservation::Floor::Drawn(entry)) {
+            drawn.push(frame);
+            return Err("the heap's page was drawn past its reservation's size");
+        }
+        Ok(())
+    })();
+    while let Some(frame) = drawn.pop() {
+        mm::deallocate_frames(frame, 0);
+    }
+    mm::reservation_keep(entry, 0);
+    outcome?;
+    if super::reservation::outstanding() != before + PROMISED {
+        return Err("the promise did not come back from the kept share's case");
+    }
+    Ok(())
+}
+
 /// The scrubber takes no frame a reservation has promised: with the free
 /// count past twice the watermark and under that beyond the promise, a batch
 /// stops (ledger 5841 R3).
@@ -2466,8 +2512,9 @@ fn the_scrubber_leaves_a_promise_alone() -> Result<(), &'static str> {
 /// beyond the promise; the kernel's own frames then until refused, which must
 /// be at the promise itself. Frames drawn from the reservation are then given
 /// below both, each tagged with it and the promise falling one for one to
-/// nothing, and the next is refused; there, the free count under the
-/// watermark and the promise, a shrink to below what is drawn and back is
+/// nothing, and the next is refused (first with a share kept for the
+/// reservation's heap, which a program's frames leave and the heap's draw);
+/// there, the free count under the watermark and the promise, a shrink to below what is drawn and back is
 /// admitted with the promise unchanged. Everything goes back: every tag clear,
 /// the promise whole again, then gone with the reservation, and the window
 /// closed on the count it opened at.
@@ -2475,7 +2522,8 @@ fn the_scrubber_leaves_a_promise_alone() -> Result<(), &'static str> {
 /// Its negative controls: the program's floor without the promise (a program
 /// takes a promised frame), the kernel's floor removed (a kernel frame is
 /// taken from the promise), admission without its test, a free that
-/// credits nothing back, and a shrink tested as a growth (W1-b).
+/// credits nothing back, a shrink tested as a growth (W1-b), and a program's
+/// frame let draw the kept share (K16 §4.4).
 ///
 /// Verifies: H.QUOTA.15
 /// Verifies: H.QUOTA.16
@@ -2605,6 +2653,7 @@ fn reservation_floors(
     // Drawn from the reservation: given below both, each tagged, the promise
     // falling one for one.
     a_retired_drawn_frame_leaves_its_reservation(entry, before)?;
+    the_kernels_share_is_kept_from_programs(entry, before)?;
     let mut first = None;
     for left in (0..PROMISED).rev() {
         let frame = super::take_frames(0, super::reservation::Floor::Program(entry))

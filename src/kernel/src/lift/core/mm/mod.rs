@@ -111,6 +111,7 @@ pub fn reservation_resize(entry: Reservation, frames: u64) -> Result<(), Refused
     Err(Refused::Unbound)
 }
 pub fn reservation_unbind(entry: Reservation) {}
+pub fn reservation_keep(entry: Reservation, frames: u64) {}
 pub fn reservation_grow(entry: Reservation, frames: u64) -> Result<(), Refused> {
     Err(Refused::Unbound)
 }

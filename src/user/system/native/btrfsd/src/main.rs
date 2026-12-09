@@ -13,6 +13,7 @@
 
 extern crate alloc;
 
+mod cache;
 mod disks;
 mod heap;
 mod pass;
@@ -38,7 +39,6 @@ use ferrix_rt::native::space::Space;
 use ferrix_rt::native::vmo::Vmo;
 use ferrix_rt::{Bootstrap, Kernel};
 use ferrix_sync::SpinParker;
-use ferrix_vfs::tmpfs::HeapStorage;
 use ferrix_vfs::{Clock, Timespec};
 
 use crate::disks::{Mounted, Target, disks, install, now};
@@ -172,23 +172,32 @@ fn volume_on(
         sector: u64::from(entry.sector_size),
         partition: target.partition,
     };
-    let mounted: Arc<dyn ferrix_vfs::FileSystem> = if writable {
-        RwBtrfs::mount(
+    let (mounted, writer): (Arc<dyn ferrix_vfs::FileSystem>, _) = if writable {
+        let writer = RwBtrfs::mount(
             device,
             dev_no,
-            Arc::new(HeapStorage::new(MAX_FILE_SIZE)),
+            Arc::new(cache::CacheStorage::new(MAX_FILE_SIZE)),
             Arc::clone(clock) as Arc<dyn Clock>,
             &SpinParker,
             say_btrfs,
-        )?
+        )?;
+        (
+            Arc::clone(&writer) as Arc<dyn ferrix_vfs::FileSystem>,
+            Some(writer),
+        )
     } else {
-        Btrfs::mount(device, dev_no, Arc::new(pass::PassStorage))?
+        (
+            Btrfs::mount(device, dev_no, Arc::new(pass::PassStorage))?
+                as Arc<dyn ferrix_vfs::FileSystem>,
+            None,
+        )
     };
     if let Some(entry) = disks().entries.get_mut(index) {
         entry.mounts.push(Mounted {
             partition: which,
             filesystem: Arc::clone(&mounted),
             writable,
+            writer,
         });
     }
     Ok(mounted)
@@ -534,5 +543,6 @@ fn main(bootstrap: Bootstrap) -> i32 {
         }
         disks().serve_pending();
         disks().notice_ends();
+        cache::look();
     }
 }

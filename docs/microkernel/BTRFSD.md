@@ -13,8 +13,13 @@ the document set for that item is M7's. BOOT-AUTHORITY starts it (`.ferrix/parti
 * `linuxd` makes each volume's channel and gives the server its end. This began as a way round a `Fault` whose cause was then found and fixed: K11's
   `copy_to_user_through` lacked `route` on its `Present` arm. It stays, since the server has no need to make it.
 * One thread, one partition per instance (BD.4's second choice). So requests are served in turn, a pool is not used, and the protocol has no `id`.
-* `linuxd` writes through to the server at each `write`, and keeps the page cache too; the server keeps a writable file's pages on its heap until the file is forgotten. Nothing
-  evicts them but that, so a large write's memory is bounded only by the heap's reservation (512 MiB), past which writes answer `ENOMEM`. That is below what the kernel's store does.
+* `linuxd` writes through to the server at each `write`, and keeps the page cache too; the server keeps a writable file's pages on its heap, `HeapPages` over the
+  volume, each store listed (`src/cache.rs`). **Clean pages are given back (F-143, 2026-12-09):** after each request, once what the heap has handed out passes a
+  mark (48 MiB, then 16 MiB above what the last pass left), every store gives back the pages the volume says it holds as they are (`PageSource::reclaim_clean`:
+  not dirty, not held still by a write or a writeback), and each writable volume its clean tree nodes down towards 48 MiB. Each pass is a line ("btrfsd   heap at
+  ... KiB: gave back N clean pages ..."). Before that a page went only when its file was forgotten, and installing a system onto a root volume held the whole system
+  on the heap: on the N150's disk under `max` its pages drew the partitions' whole promise and the next message found no frame (K16 §4.4). A dirty page stays until
+  its writeback; past the heap's bound (512 MiB) a write answers `ENOMEM`, and an allocation that cannot fail still aborts the server (BF.3, open).
 * No decommit call exists on a native VMO (BD.2, H.7 name one), so "the driver decommits under a live request" has no test: what a driver can do is die or stop,
   which `test-btrfsd-restart` holds. Its control is therefore death with the hold in place.
 * `test-rustc` and `test-powerfail` (8 cuts, 6 leaving a log the next mount replayed; `btrfs check` clean before and after each) pass under `fs=server`, on x86_64 under KVM. So does the fuzz target `fsproto_wire` for a minute's run.

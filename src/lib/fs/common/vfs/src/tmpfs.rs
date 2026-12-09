@@ -391,7 +391,18 @@ impl Storage for HeapStorage {
 /// lowers it and nothing raises it, so a file truncated and grown again reads
 /// zeros past the cut, whenever the page is next filled. The bound is checked
 /// when a fill is kept, under the lock, so a fill that raced a truncation is
-/// cut back too.
+/// cut back too. Once the source has taken every cut made
+/// ([`Pages::source_cut`]), it holds the file as cut, and the bound goes back
+/// past every offset.
+///
+/// # Giving clean pages back
+///
+/// [`HeapPages::drop_clean`] gives back the pages its source says it holds as
+/// they are ([`PageSource::reclaim_clean`]): a process that serves a volume
+/// and keeps its files' pages on its heap (`btrfsd`) would otherwise hold
+/// every page it wrote or read until the file is forgotten (finding F-143).
+/// A page the bound cuts is kept: filled again, it would read zeros where the
+/// source may hold what was written past the cut.
 #[derive(Debug, Default)]
 pub struct HeapPages {
     heap: SpinLock<Heap>,
@@ -403,6 +414,9 @@ struct Heap {
     pages: BTreeMap<u64, Box<[u8]>>,
     /// Bytes from here on are not the source's; see [`HeapPages`].
     sourced_below: u64,
+    /// Cuts made ([`Pages::discard_from`]) that the source has not yet said
+    /// it took ([`Pages::source_cut`]).
+    cuts: u64,
 }
 
 impl Default for Heap {
@@ -410,6 +424,7 @@ impl Default for Heap {
         Heap {
             pages: BTreeMap::new(),
             sourced_below: u64::MAX,
+            cuts: 0,
         }
     }
 }
@@ -431,6 +446,15 @@ fn zeroed_page() -> Box<[u8]> {
 }
 
 impl Heap {
+    /// Whether page `index` lies wholly below the bound: filled again, it
+    /// would read as the source holds it, every byte.
+    fn wholly_sourced(&self, index: u64) -> bool {
+        index
+            .checked_add(1)
+            .and_then(|end| end.checked_mul(PAGE_SIZE))
+            .is_some_and(|end| end <= self.sourced_below)
+    }
+
     /// Whether page `index`, if not held, would be the source's to fill.
     fn sourced(&self, index: u64) -> bool {
         index
@@ -551,6 +575,48 @@ impl HeapPages {
         filled.truncate(got);
         Ok(filled)
     }
+
+    /// Give back the pages the source says it holds as this store does
+    /// ([`PageSource::reclaim_clean`]), but any the bound cuts; answers how
+    /// many went. None for a store with no source, or one whose source cannot
+    /// fill them again; none when there is no room to list them.
+    ///
+    /// The caller holds no spin lock: the source takes its own.
+    pub fn drop_clean(&self) -> u64 {
+        let Some(source) = self.source.as_deref() else {
+            return 0;
+        };
+        if !source.reclaimable() {
+            return 0;
+        }
+        let mut pages = Vec::new();
+        {
+            let heap = self.heap.lock();
+            if pages.try_reserve_exact(heap.pages.len()).is_err() {
+                return 0;
+            }
+            // NOALLOC: into the capacity reserved fallibly just above.
+            pages.extend(
+                heap.pages
+                    .keys()
+                    .copied()
+                    .filter(|&index| heap.wholly_sourced(index)),
+            );
+        }
+        if pages.is_empty() {
+            return 0;
+        }
+        source.reclaim_clean(&mut pages, &mut |clean| {
+            let mut heap = self.heap.lock();
+            let mut gone = 0;
+            for index in clean {
+                if heap.wholly_sourced(*index) && heap.pages.remove(index).is_some() {
+                    gone += 1;
+                }
+            }
+            gone
+        })
+    }
 }
 
 impl Pages for HeapPages {
@@ -590,6 +656,7 @@ impl Pages for HeapPages {
         let released = {
             let mut heap = self.heap.lock();
             heap.sourced_below = heap.sourced_below.min(offset);
+            heap.cuts = heap.cuts.saturating_add(1);
             let released = heap.pages.split_off(&offset.div_ceil(PAGE_SIZE));
             let within = (offset % PAGE_SIZE) as usize;
             if within != 0
@@ -601,6 +668,16 @@ impl Pages for HeapPages {
             released
         };
         drop(released);
+    }
+
+    /// Every cut answered, the source holds the file as cut: what is not
+    /// held is its to fill again, past the cut as well.
+    fn source_cut(&self) {
+        let mut heap = self.heap.lock();
+        heap.cuts = heap.cuts.saturating_sub(1);
+        if heap.cuts == 0 {
+            heap.sourced_below = u64::MAX;
+        }
     }
 
     fn committed_bytes(&self) -> u64 {

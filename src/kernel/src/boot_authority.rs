@@ -392,6 +392,12 @@ struct Served {
 
 /// The manager's and its partitions' promise, one entry (K12's one level), each partition's
 /// job drawing on it by inheritance; a file server keeps its heap there too (§1, K16 §4).
+///
+/// An eighth of it is kept from their programs' frames for the kernel objects their jobs
+/// make, the same eighth linuxd's arena leaves inside its promise (K16 §4.1, §4.4): a file
+/// server's heap is bounded by its own figure, not by this promise, and once its pages had
+/// drawn the whole entry its next channel message found no frame (d09a's probe, the N150's
+/// root under `max`).
 #[cfg(ferrix_kernel_memory = "retyped")]
 fn promise_for_partitions(job: &job::Job, parsed: &Description<'_>) -> Result<(), &'static str> {
     const MANAGER_OWN: u64 = 16 << 20;
@@ -405,7 +411,9 @@ fn promise_for_partitions(job: &job::Job, parsed: &Description<'_>) -> Result<()
         }
     }
     job.set_kernel_reservation(bytes)
-        .map_err(|_| "no promise for the partitions")
+        .map_err(|_| "no promise for the partitions")?;
+    job.keep_for_kernel_objects(bytes / 8)
+        .map_err(|_| "no share of the partitions' promise kept for their kernel objects")
 }
 
 /// What the manager's first message carries, onto `transfers`, in the order of its row:
