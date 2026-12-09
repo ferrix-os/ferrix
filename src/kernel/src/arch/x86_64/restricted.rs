@@ -828,17 +828,23 @@ const unsafe fn window_space<'a>(at: *mut AddressSpace) -> &'a AddressSpace {
 /// A stop on this processor with its mark up, at the panic handler's first line: a joiner would
 /// otherwise wait on a dead holder (ledger 6998, X4). No lock, and it waits on nothing.
 #[cfg(ferrix_restricted_window = "on")]
+///
+/// The record, the mark and the shut with interrupts masked: a panic in
+/// preemptible code that moved between finding the record and reading the
+/// mark would shut the window another thread holds on the processor it had
+/// left (F-145's two-step, ledger 11524 W1).
 pub(crate) fn window_release_for_stop() {
-    let Some(cpu) = crate::smp::this_cpu() else {
-        return;
-    };
-    // SAFETY: (CONTEXT) a processor's logical number is below `MAX_CPUS`.
-    let at = unsafe { WINDOW_OPEN.get_unchecked(cpu.logical) }
-        .load(core::sync::atomic::Ordering::Relaxed);
-    if !at.is_null() {
-        // SAFETY: (CONTEXT) the mark is up, on the thread that raised it.
-        window_shut(unsafe { window_space(at) }, cpu.logical);
+    let saved = <super::Irq as ferrix_sync::IrqControl>::disable();
+    if let Some(cpu) = crate::smp::this_cpu() {
+        // SAFETY: (CONTEXT) a processor's logical number is below `MAX_CPUS`.
+        let at = unsafe { WINDOW_OPEN.get_unchecked(cpu.logical) }
+            .load(core::sync::atomic::Ordering::Relaxed);
+        if !at.is_null() {
+            // SAFETY: (CONTEXT) the mark is up, on the thread that raised it.
+            window_shut(unsafe { window_space(at) }, cpu.logical);
+        }
     }
+    <super::Irq as ferrix_sync::IrqControl>::restore(saved);
 }
 
 /// The stub's `SYSCALL`: close, count the trip and go straight back into the program.

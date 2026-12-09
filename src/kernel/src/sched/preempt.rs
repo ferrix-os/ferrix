@@ -405,7 +405,22 @@ fn decide_deferred() {
     let Some(cpu) = super::this_cpu() else {
         return;
     };
-    if super::resched_asked(cpu) && arch::interrupts_enabled() && super::take_resched(cpu) {
+    // A first look with nothing masked, so the common release costs two loads.
+    // One made just after a move reads the processor left behind and may miss a
+    // request here; but the move was this processor's own decision, which
+    // consumed what was asked of it before, so what it misses was asked after,
+    // and that asking interrupt's exit makes it.
+    if !super::resched_asked(cpu) || !arch::interrupts_enabled() {
+        return;
+    }
+    // The take with interrupts masked, on the processor this is running on at
+    // that moment: one read first and taken after would take the request of a
+    // processor this task had left, whose exit then finds nothing (F-145's
+    // two-step).
+    let saved = <arch::Irq as IrqControl>::disable();
+    let take = super::this_cpu().is_some_and(super::take_resched);
+    <arch::Irq as IrqControl>::restore(saved);
+    if take {
         super::schedule();
     }
 }

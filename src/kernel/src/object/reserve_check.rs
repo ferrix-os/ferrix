@@ -343,7 +343,7 @@ fn draws(entry: mm::Reservation, held: &mut alloc::vec::Vec<u64>) -> Result<(), 
     }
     let back = held.swap_remove(0);
     let _ = mm::release_frame(back);
-    let interrupted = crate::irq::serviced(mm::allocate_user_frame)
+    let interrupted = serviced_unmoved(|| crate::irq::serviced(mm::allocate_user_frame))
         .ok_or("a frame in interrupt context was refused")?;
     held.push(interrupted);
     if mm::drawn_from(interrupted) != mm::NO_RESERVATION {
@@ -384,8 +384,9 @@ fn check_the_heap(reserved: &Arc<Job>, sibling: &Arc<Job>) -> Result<u64, &'stat
     for object in &mut mine {
         *object = crate::fallible::try_with_capacity(OBJECT_BYTES).ok();
     }
-    let interrupted: Option<alloc::vec::Vec<u8>> =
-        crate::irq::serviced(|| crate::fallible::try_with_capacity(OBJECT_BYTES).ok());
+    let interrupted: Option<alloc::vec::Vec<u8>> = serviced_unmoved(|| {
+        crate::irq::serviced(|| crate::fallible::try_with_capacity(OBJECT_BYTES).ok())
+    });
     crate::sched::set_current_group(sibling.quota_index());
     for object in &mut theirs {
         *object = crate::fallible::try_with_capacity(OBJECT_BYTES).ok();
@@ -512,8 +513,9 @@ fn check_the_heap_scope() -> Result<(), &'static str> {
             }
         }
         mm::refuse_shared_heap_for(0);
-        let interrupted: Option<Vec<u8>> =
-            crate::irq::serviced(|| crate::fallible::try_with_capacity(64).ok());
+        let interrupted: Option<Vec<u8>> = serviced_unmoved(|| {
+            crate::irq::serviced(|| crate::fallible::try_with_capacity(64).ok())
+        });
         let suspended = {
             let _paused = mm::heap_scope_suspended().ok_or("the heap scope was not suspended")?;
             crate::fallible::try_with_capacity::<u8>(64).ok()
@@ -559,4 +561,15 @@ fn check_the_heap_scope() -> Result<(), &'static str> {
     mm::refuse_shared_heap_for(0);
     mm::reservation_unbind(entry);
     outcome
+}
+
+/// `irq::serviced` as interrupt service runs it, with the task held on its
+/// processor: `serviced` picks this processor's flag once, and a task moved
+/// before it cleared it would leave the flag up on the processor it left and
+/// read the new one's down (F-145's two-step, ledger 11524 W1).
+fn serviced_unmoved<R>(service: impl FnOnce() -> R) -> R {
+    crate::sched::preempt_disable();
+    let done = service();
+    crate::sched::preempt_enable();
+    done
 }
