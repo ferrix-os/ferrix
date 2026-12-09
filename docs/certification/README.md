@@ -37,7 +37,7 @@ specific, measured, and mostly documents rather than code.
 * [CLAIM.md](CLAIM.md) — **PROPOSED, not decided**: what "Linux software on a kernel that can be assured" can mean, the first standard, freedom from interference for the ring-0 load, and the milestones; the customer's two decisions are open
 * [SAFETY-MANUAL.md](SAFETY-MANUAL.md) — the out-of-context argument: assumed requirements, safe state, eleven assumptions of use, element failure analysis
 * [ITEM.md](ITEM.md) — what the ratings attach to, and why it is not all of Ferrix
-* [FINDINGS.md](FINDINGS.md) — the audit register, 44 open findings and 91 closed, of 135
+* [FINDINGS.md](FINDINGS.md) — the audit register, 45 open findings and 91 closed, of 136
 * [OBJECTIVES.md](OBJECTIVES.md) — DO-178C's Annex A tables for `max` at level A's objectives: a skeleton, no row read from the standard's text yet; what the second audit (2026-12-09) read under each table's subject
 * [AUDIT.md](AUDIT.md) — the security audit of the TSF's own decisions, built and claimed (F-21b)
 * [SECURITY-TARGET.md](SECURITY-TARGET.md) — EAL5+ claim, SFRs, and where it would fail evaluation
@@ -136,7 +136,10 @@ EAL5 wants a semiformally designed and tested TOE: `ADV_FSP.4`, `ADV_TDS.3`,
 notation already in use — `docs/sysml/`, 5,890 lines of SysML v2 across twelve
 packages, with a gate that fails the build when the model and the generated
 document disagree. Well-structured internals supported by eleven gates.
-Reproducible byte-identical builds. A complete implementation representation,
+Reproducible byte-identical builds within one build directory, as far as
+was seen: the same kernel sources built in another directory give another
+file, equal in its loaded segments and different in its debug sections
+(F-141, open). A complete implementation representation,
 since the item is 100% first-party source.
 
 *Written since this audit began:* [SECURITY-TARGET.md](SECURITY-TARGET.md),

@@ -193,7 +193,14 @@ needed, and `cargo xtask coverage` builds `present` alone. "In the image" is
 the widest reading, one statement row inside the function's lines, its own
 or an inlined copy's: it can credit a remnant of a function and cannot miss
 a check the image holds, so a count of held checks is an upper bound and a
-count of requirements with no check in the image a lower bound.
+count of requirements with no check in the image a lower bound. One record
+is committed, [built-checks-max-aarch64.json](built-checks-max-aarch64.json),
+of `max`'s AArch64 debug kernel as one gate slot built it: it holds at most
+156 of the 761 tagged check functions, and at least 613 requirements asked
+of it are named only by in-kernel checks it does not hold (F-131's note of
+2026-12-09 has the figures and what they are not; the image offered for a
+claim is the release one, which has no record). The row is run by hand
+through the gate; no step of `check` builds a kernel.
 
 ### 3.1 The suite, every architecture
 

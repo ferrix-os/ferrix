@@ -1,0 +1,1462 @@
+{
+ "about": "Which functions carrying a `/// Verifies:` tag in a kernel check file this profile's kernel image holds an instruction of, by the image's own line table. Written by tools/common/gen/gen-built-checks.py; held by `cargo xtask test-built-checks`. `held` is not `ran`: that is a coverage run's to say (finding F-131). `held` is the widest reading: an instruction of the function or of an inlined copy, so it can credit a remnant and cannot miss a check the image holds. `measured_on.kernel_sha256` is the digest of the one image these lists were read from, which `built` places: the gate row that built it and the directory it was built in. It names no source state: the same commit built in another directory has another digest (finding F-141). The check compares `arch`, `cargo_profile` and the lists of `checks`, never the commit or the digest.",
+ "measured_on": {
+  "commit": "0accec6879ee469443eef9b985a5187a50e33bfd",
+  "source_clean": false,
+  "compiler": "rustc version 1.99.1 (58cf8f9c3 2026-10-13)",
+  "date": "2026-12-09T00:52:34Z",
+  "kernel_profile": "max",
+  "kernel_sha256": "27637b4d6efe4fe682a60bebcd71819537d399b2c9a6059a5a97797a26d03e50",
+  "source_changed": [
+   "Cargo.lock"
+  ]
+ },
+ "built": {
+  "gate_tag": "d08f-t2-rec",
+  "directory": "/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/os7c-n4"
+ },
+ "cargo_profile": "debug",
+ "arch": "aarch64",
+ "counts": {
+  "files": 133,
+  "functions": 761,
+  "held": 156,
+  "absent": 605
+ },
+ "checks": {
+  "src/kernel/extensions/personality/linux/src/fs/btrfs_powerfail.rs": {
+   "held": [],
+   "absent": [
+    "pass_mapped"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/clean_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/mapped_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/poison_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/reclaim_check.rs": {
+   "held": [],
+   "absent": [
+    "cut_then_reclaimed",
+    "kept_cache_counts",
+    "kept_through_a_reclaim",
+    "reclaim_beside_a_mapping",
+    "reclaim_written",
+    "resident_of_a_disk_file",
+    "write_reclaims_at_max"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/reserve_check.rs": {
+   "held": [],
+   "absent": [
+    "mounted"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/controllers_check.rs": {
+   "held": [],
+   "absent": [
+    "check_the_files"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/cpu_check.rs": {
+   "held": [],
+   "absent": [
+    "burst_carried",
+    "idle_weight",
+    "killed_throttled",
+    "pending",
+    "quota_comes_late",
+    "throttling"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/delegation_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_removed_cgroup"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/freeze_check.rs": {
+   "held": [],
+   "absent": [
+    "born_and_moved",
+    "freeze_a_program"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/io_check.rs": {
+   "held": [],
+   "absent": [
+    "after_its_job_went"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/native_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_native_child_is_shown",
+    "check_empty"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/oom_check.rs": {
+   "held": [],
+   "absent": [
+    "check_the_kill",
+    "run_watched"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/reclaim_check.rs": {
+   "held": [],
+   "absent": [
+    "dentries",
+    "high",
+    "hot_and_cold",
+    "on_demand",
+    "tables_and_pages"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/sealed_check.rs": {
+   "held": [],
+   "absent": [
+    "check_clones",
+    "check_moves",
+    "check_process_create",
+    "make"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_store_goes_back_to_its_source",
+    "check_devmgr_reads_past_a_heap_block",
+    "check_tmpfs_stores_pages",
+    "fault_in_from_source"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/kmem_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/memfd_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_protected_read_only_mapping_stays_read_only",
+    "check_a_read_only_mapping_stays_read_only",
+    "check_protect_keeps_a_mapping_shared",
+    "check_the_write_seal"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/mmap_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_fork_keeps_private_copies_apart",
+    "check_a_private_mapping_copies",
+    "check_a_program_writes_privately",
+    "check_a_truncation_reaches_the_mapping",
+    "check_msync_and_maps",
+    "check_the_loader_mapping_pattern",
+    "check_the_mapping_is_the_file",
+    "read_maps"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/procfs/check.rs": {
+   "held": [],
+   "absent": [
+    "check_region_totals",
+    "check_resident"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/release_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/sysfs/check.rs": {
+   "held": [],
+   "absent": [
+    "check_drivers_sealed"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/fs/timens_check.rs": {
+   "held": [],
+   "absent": [
+    "vdso_views"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/interfaces/block_ring/check.rs": {
+   "held": [],
+   "absent": [
+    "described",
+    "refusals",
+    "round",
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/interfaces/block_ring/offline_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/interfaces/chardev/check.rs": {
+   "held": [],
+   "absent": [
+    "coherent_syscalls",
+    "combining_maps",
+    "dmabufs",
+    "render_only"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/syscall/check.rs": {
+   "held": [],
+   "absent": [
+    "a_shared_futex_crosses_a_fork",
+    "check_a_copy_on_write_page_is_copied_for_the_side_that_writes",
+    "check_a_forked_child_is_waited_for",
+    "check_a_handler_runs_and_returns",
+    "check_a_poisoned_xsave_header_comes_back_safely",
+    "check_a_program_is_handed_its_start_argument",
+    "check_a_program_runs_in_user_mode",
+    "check_a_reaped_pid_finds_nothing",
+    "check_a_replacing_thread_ends_spinning_ones",
+    "check_a_shared_mapping_is_shared_across_fork",
+    "check_a_signal_reaches_the_thread_that_can_take_it",
+    "check_a_stop_stops_every_thread_and_a_continue_restarts_their_calls",
+    "check_a_write_after_mprotect_read_only_faults",
+    "check_an_automatic_reap_finds_nothing",
+    "check_an_end_is_never_refused",
+    "check_an_unknown_number_is_enosys",
+    "check_exceptions_are_kernel_time",
+    "check_execve_replaces_the_program",
+    "check_mprotect_takes_write_away",
+    "check_mremap_moves_the_contents_and_shrinks_in_place",
+    "check_nothing_is_mapped_near_page_zero",
+    "check_process_create_reads_an_image_past_a_heap_block",
+    "check_switches_are_counted",
+    "check_system_calls_are_kernel_time",
+    "check_the_loader_refuses_what_it_cannot_run",
+    "check_the_right_table_was_compiled_in",
+    "check_two_programs_take_turns_on_one_processor",
+    "check_user_time_is_not_kernel_time",
+    "run_thread_times",
+    "stop_and_continue"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/syscall/deliver/check.rs": {
+   "held": [],
+   "absent": [
+    "check_the_delivery_cap"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/syscall/init_calls_check.rs": {
+   "held": [],
+   "absent": [
+    "check_an_end_closes_it",
+    "check_execve_seals_and_keeps",
+    "give_and_take",
+    "process_statuses"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/syscall/seccomp_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/syscall/sem_check.rs": {
+   "held": [],
+   "absent": [
+    "per_job",
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/syscall/shm_check.rs": {
+   "held": [],
+   "absent": [
+    "per_job",
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/src/syscall/vdso_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_program_reads_the_clock_through_it",
+    "check_the_mapping",
+    "check_the_placement",
+    "check_the_trampoline",
+    "check_the_vdso"
+   ]
+  },
+  "src/kernel/src/arch/aarch64/asid/check.rs": {
+   "held": [],
+   "absent": [
+    "check_slot_rule"
+   ]
+  },
+  "src/kernel/src/arch/aarch64/check.rs": {
+   "held": [
+    "check_console_values",
+    "check_described_version",
+    "check_masking",
+    "check_refusals",
+    "check_restart_rewind",
+    "check_stack_entry",
+    "check_trap_decoding",
+    "check_trng"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/arch/aarch64/speculation/check.rs": {
+   "held": [],
+   "absent": [
+    "check",
+    "check_firmware_answers",
+    "check_midr_records",
+    "check_moving_midr",
+    "check_part_tables"
+   ]
+  },
+  "src/kernel/src/arch/aarch64/trap/check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/arch/arm_common/smt/check.rs": {
+   "held": [
+    "check_arm_smt"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/arch/armv7a/check.rs": {
+   "held": [],
+   "absent": [
+    "check_chosen",
+    "check_stack_entry",
+    "check_user_counter"
+   ]
+  },
+  "src/kernel/src/arch/armv7a/rehome_check.rs": {
+   "held": [],
+   "absent": [
+    "check_the_token_and_the_rollback"
+   ]
+  },
+  "src/kernel/src/arch/armv7a/switch/check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_changed_register_leaks_nowhere",
+    "check_a_fork_child_inherits_tpidrurw",
+    "check_a_handover_scrubs",
+    "check_a_thread_pointer_comes_back",
+    "check_a_vfp_user_moves_between_processors",
+    "check_an_execed_image_starts_from_zero",
+    "check_bring_up_scrubs",
+    "check_execve_starts_without_vfp",
+    "check_pl0_reads_are_undefined",
+    "check_programs_trade_their_thread_registers",
+    "check_programs_without_vfp_move_nothing",
+    "check_sigill_names_its_instruction",
+    "check_the_first_use",
+    "check_the_record_while_en_is_clear",
+    "check_the_three_numbers",
+    "check_unsaved_reads_as_reset",
+    "run_vector_case"
+   ]
+  },
+  "src/kernel/src/arch/speculation_check.rs": {
+   "held": [],
+   "absent": [
+    "check",
+    "check_clamp"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/apic/check.rs": {
+   "held": [],
+   "absent": [
+    "require_every_processor"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/clock/check.rs": {
+   "held": [],
+   "absent": [
+    "counter_matches_machine",
+    "cpuid_rates",
+    "pvclock_rates",
+    "reason_only_for_the_hpet",
+    "sources_decided",
+    "time_page_given_back",
+    "time_page_read_whole"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/cpu/check.rs": {
+   "held": [],
+   "absent": [
+    "check_hwp_processors",
+    "check_preference_read",
+    "checked_write",
+    "nothing_counted_without_hwp",
+    "preferences_chosen",
+    "requests_composed"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/cpu/stage4_check.rs": {
+   "held": [],
+   "absent": [
+    "check_machine_check_enabled",
+    "check_x87_controls"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/framebuffer/check.rs": {
+   "held": [],
+   "absent": [
+    "check_framebuffer_window"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/gdt/check.rs": {
+   "held": [],
+   "absent": [
+    "require_tables_noted",
+    "run"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/mce/check.rs": {
+   "held": [],
+   "absent": [
+    "actions",
+    "addresses",
+    "amd_actions",
+    "amd_addresses",
+    "amd_classes",
+    "classes",
+    "cmci_claims",
+    "cmci_kicks",
+    "cmci_storms",
+    "copies",
+    "copy_actions",
+    "slots",
+    "smca_values",
+    "unseen",
+    "vendors"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/msrlog/check.rs": {
+   "held": [],
+   "absent": [
+    "checked_read",
+    "decoded",
+    "periods_chosen"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/paranoid/check.rs": {
+   "held": [],
+   "absent": [
+    "check_breakpoints_do_not_nest",
+    "check_nmi",
+    "check_nmi_in_a_program",
+    "check_system_call_window",
+    "run",
+    "run_with_window_breakpoints"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/pcid/check.rs": {
+   "held": [],
+   "absent": [
+    "check_slot_rule"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/powerctl/check.rs": {
+   "held": [],
+   "absent": [
+    "backstopped",
+    "claimed",
+    "compared",
+    "decided",
+    "exits",
+    "guarded",
+    "interleaved",
+    "latched",
+    "leased",
+    "lifecycle",
+    "measured",
+    "rated",
+    "restores_interleaved",
+    "verified"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/rehome_check.rs": {
+   "held": [],
+   "absent": [
+    "check_an_image_of_another_machine",
+    "check_the_rollback"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/smp/check.rs": {
+   "held": [],
+   "absent": [
+    "check_smt"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/speculation/check.rs": {
+   "held": [],
+   "absent": [
+    "bhi_decisions",
+    "eraps_never_beside_pcids",
+    "exposure_decisions",
+    "rfds_decisions",
+    "vector_leak_decisions"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/switch/check.rs": {
+   "held": [],
+   "absent": [
+    "check_32_and_64_bit_programs_keep_their_selectors",
+    "check_a_cleared_base_comes_back_and_leaks_nowhere",
+    "check_a_null_fs_gs_with_rpl_is_loaded_over",
+    "check_a_null_selector_with_rpl_is_loaded_over",
+    "check_fs_gs_bases_after_a_based_descriptor",
+    "check_i386_fs_gs_beside_a_64_bit_program",
+    "check_no_program_writes_a_base",
+    "check_null_ds_faults_in_compatibility_mode",
+    "check_null_fs_gs_fault_in_compatibility_mode",
+    "check_null_fs_gs_fault_on_an_application_processor",
+    "check_pkru_is_never_reset",
+    "check_programs_trade_their_fs_bases",
+    "check_programs_trade_their_gs_bases",
+    "check_the_fs_gs_skips_are_taken",
+    "check_the_skip_is_taken",
+    "check_the_three_numbers",
+    "check_unsaved_reads_as_initial",
+    "check_user_ds_in_fs_gs_is_loaded_over",
+    "check_user_ds_is_loaded_over",
+    "check_xinuse_tells_nothing",
+    "run_inherit",
+    "run_sending_vector_case",
+    "run_sysret_ss",
+    "run_vector_case"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/syscall/check.rs": {
+   "held": [],
+   "absent": [
+    "run",
+    "run_decode",
+    "tsc_aux"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/trap/check.rs": {
+   "held": [],
+   "absent": [
+    "check_arch_prctl_reads",
+    "check_arch_prctl_refusals",
+    "check_breakpoint",
+    "check_compat",
+    "check_fault_context",
+    "check_forged_64_bit_frames",
+    "check_forged_frames",
+    "check_overflow",
+    "check_signals_and_fork",
+    "check_thread_areas",
+    "check_wow64",
+    "run"
+   ]
+  },
+  "src/kernel/src/arch/x86_64/trap/gate_check.rs": {
+   "held": [],
+   "absent": [
+    "check_user_gates"
+   ]
+  },
+  "src/kernel/src/audit/check.rs": {
+   "held": [
+    "budgets",
+    "crowded",
+    "fairness",
+    "kernel_store",
+    "pinned",
+    "routing",
+    "start_and_wrap"
+   ],
+   "absent": [
+    "booted"
+   ]
+  },
+  "src/kernel/src/console/log_check.rs": {
+   "held": [
+    "check_pstore_placement"
+   ],
+   "absent": [
+    "a_record_is_a_line_of_its_own",
+    "console_records",
+    "grown_rings_keep_what_they_held",
+    "lines_begin_and_are_found",
+    "lines_whole_while_written",
+    "priorities_logged",
+    "run",
+    "sizes_asked",
+    "two_writers",
+    "wrap_overrun_and_partial"
+   ]
+  },
+  "src/kernel/src/device/check.rs": {
+   "held": [
+    "check_combining",
+    "check_decoding_refusals",
+    "check_dma_switch",
+    "check_exclusive",
+    "check_forged",
+    "check_framebuffer",
+    "check_held_off",
+    "check_input_functions",
+    "check_intel_gpu_yield",
+    "check_iommu_held",
+    "check_lending",
+    "check_lending_exact",
+    "check_lending_intel",
+    "check_lending_refusals",
+    "check_msi",
+    "check_msix",
+    "check_node",
+    "check_widening"
+   ],
+   "absent": [
+    "check_binding_follows_profile"
+   ]
+  },
+  "src/kernel/src/device/config_check.rs": {
+   "held": [],
+   "absent": [
+    "apertures",
+    "breach",
+    "combining",
+    "kernel_owned",
+    "lent",
+    "malformed",
+    "race",
+    "reads",
+    "spanning",
+    "writable"
+   ]
+  },
+  "src/kernel/src/device/generic_check.rs": {
+   "held": [
+    "check_made_up",
+    "check_published",
+    "check_sealed",
+    "check_unread_closure"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/discovery/first_image_check.rs": {
+   "held": [],
+   "absent": [
+    "a_good_image",
+    "run",
+    "what_cannot_run_is_refused",
+    "write_and_execute_are_refused"
+   ]
+  },
+  "src/kernel/src/discovery/smbios_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/init_check.rs": {
+   "held": [],
+   "absent": [
+    "check"
+   ]
+  },
+  "src/kernel/src/iommu/amdvi_check.rs": {
+   "held": [
+    "check_edu"
+   ],
+   "absent": [
+    "check_tables"
+   ]
+  },
+  "src/kernel/src/iommu/blocks_check.rs": {
+   "held": [],
+   "absent": [
+    "check_runs"
+   ]
+  },
+  "src/kernel/src/iommu/check.rs": {
+   "held": [
+    "check_attach_refused",
+    "check_fault_events_masked",
+    "check_firmware_left_on",
+    "require_masked_byte_served"
+   ],
+   "absent": [
+    "check_dma_faults",
+    "check_stray_deliveries",
+    "run"
+   ]
+  },
+  "src/kernel/src/iommu/domain_check.rs": {
+   "held": [],
+   "absent": [
+    "check_cleaning",
+    "check_completion_errors",
+    "check_console_line",
+    "check_domains",
+    "check_entry_never_rewritten",
+    "check_exempt_pin",
+    "check_isolation_before_pin",
+    "check_isolation_mark",
+    "check_no_dma",
+    "check_no_route_unplaced",
+    "check_queue",
+    "check_rmrr_frames",
+    "check_rmrr_identity",
+    "pin_and_unpin"
+   ]
+  },
+  "src/kernel/src/mm/check.rs": {
+   "held": [
+    "check_pstore_never_free",
+    "check_sealed_image",
+    "sweep_w_xor_x"
+   ],
+   "absent": [
+    "check_a_large_block_goes_back_with_the_section",
+    "check_device_windows",
+    "check_frame_zero_is_never_managed",
+    "check_frames",
+    "check_heap",
+    "check_heap_caches",
+    "check_kept_out",
+    "check_no_device_window_over_the_image",
+    "check_no_device_window_wraps",
+    "check_only_ram_has_a_checked_alias",
+    "check_retired",
+    "check_scrubber",
+    "check_stacks",
+    "check_the_heap_killer_draws_outside_a_section",
+    "check_the_reservation_floors",
+    "check_the_watermark",
+    "check_vmap",
+    "check_vmap_contents",
+    "check_vmap_guards",
+    "check_vmap_protection",
+    "frames_hammer",
+    "give_back_case",
+    "injected_refusal_is_not_retried",
+    "memory_check",
+    "refusal_drains_every_cache",
+    "reserve_refusals_drain_every_cache"
+   ]
+  },
+  "src/kernel/src/mm/large_check.rs": {
+   "held": [],
+   "absent": [
+    "an_allocation_purges_when_asked",
+    "an_unbind_asks",
+    "cases",
+    "measure",
+    "reaper_purges",
+    "refused_frees",
+    "run",
+    "scoped"
+   ]
+  },
+  "src/kernel/src/mm/seal_check.rs": {
+   "held": [
+    "check",
+    "check_arena_refusal",
+    "check_linuxd_promise"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/object/alloc_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_close_without_queue_room_drops_in_place",
+    "check_a_library_insert_runs_in_a_section",
+    "check_a_section_completes_on_the_reserve",
+    "check_a_teardown_needs_no_memory",
+    "give_up",
+    "round",
+    "run"
+   ]
+  },
+  "src/kernel/src/object/authority_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/object/blocks_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/object/channel/check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/object/check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_bound_interrupt_reaches_its_port",
+    "check_a_closed_peer_frees_what_was_queued",
+    "check_a_cycle_of_channels_is_refused",
+    "check_a_device_gives_exactly_its_own_memory",
+    "check_a_full_channel_says_wait",
+    "check_a_job_counts_its_members",
+    "check_a_job_kill_takes_down_a_process_tree",
+    "check_a_line_is_held_back_where_it_must_be",
+    "check_a_long_chain_of_jobs_is_freed_without_recursion",
+    "check_a_message_carries_a_handle_across",
+    "check_a_pending_interrupt_is_queued_when_bound",
+    "check_a_pin_gives_a_device_exactly_its_pages",
+    "check_a_port_hears_a_process_end",
+    "check_a_port_wait_is_woken_by_a_message",
+    "check_a_read_that_does_not_fit_takes_nothing",
+    "check_a_refused_send_keeps_its_handles",
+    "check_a_vmo_maps_as_shared_memory",
+    "check_a_wait_is_woken_by_what_it_waits_for",
+    "check_an_endpoint_is_read_into_pages_shared_by_fork",
+    "check_an_endpoint_survives_a_bad_buffer",
+    "check_an_interrupt_is_held_until_acknowledged",
+    "check_an_interrupt_wakes_its_waiter",
+    "check_an_unstarted_child_ends_with_its_handles",
+    "check_messages_before_the_close_are_read_first",
+    "check_port_refusals",
+    "check_ports",
+    "check_the_two_kills",
+    "check_two_programs_talk_over_a_channel",
+    "check_vmo_map_needs_its_rights",
+    "check_write_combining",
+    "one_memory_type_per_page"
+   ]
+  },
+  "src/kernel/src/object/device_copy_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/object/domain_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/object/edge_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_change_fires_only_what_wants_it",
+    "check_a_cycle_walk_meets_one_end_twice",
+    "check_a_job_records_what_cgroupfs_sets",
+    "check_a_packet_is_put_back",
+    "check_pids_wrap_past_one_still_held",
+    "check_subtree_control"
+   ]
+  },
+  "src/kernel/src/object/exception_check.rs": {
+   "held": [],
+   "absent": [
+    "faults",
+    "poison_and_its_supervisors",
+    "run"
+   ]
+  },
+  "src/kernel/src/object/fast_path_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_filtered_call",
+    "check_a_parked_caller_woken_by",
+    "check_a_queued_write_takes_the_park",
+    "check_a_spinner_keeps_its_share",
+    "check_an_echo_on_another_processor",
+    "check_an_end_before_the_park",
+    "check_an_end_in_the_last_looks_window",
+    "check_the_direct_switch_job_loads",
+    "check_the_direct_switch_weights",
+    "check_the_last_reference",
+    "check_the_reply_words",
+    "check_the_task_names_its_core",
+    "check_two_readers_of_one_end",
+    "run"
+   ]
+  },
+  "src/kernel/src/object/grant_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/object/level_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/object/pager_check.rs": {
+   "held": [],
+   "absent": [
+    "case_a_supplied",
+    "case_b_shared_within_a_job",
+    "case_c_failed",
+    "case_d_timed_out",
+    "case_e_closed",
+    "case_f_killed",
+    "case_g_copies",
+    "case_h_trap_dirty",
+    "case_i_write_back",
+    "case_j_supply_refused",
+    "case_k_no_pager",
+    "case_l_one_job_failed",
+    "case_m_present_skipped",
+    "case_n_decoding",
+    "case_o_the_faulting_job_pays",
+    "rebind_a_keeper",
+    "rebind_across_a_restart",
+    "rebind_charges_stay",
+    "rebind_nothing_waits_for_ever",
+    "run",
+    "second_cycle_across_a_restart"
+   ]
+  },
+  "src/kernel/src/object/pin/check.rs": {
+   "held": [],
+   "absent": [
+    "check_dead_close",
+    "check_failed_invalidation",
+    "check_give_back",
+    "check_intel_gpu_budget",
+    "check_limit",
+    "check_live_close",
+    "check_release",
+    "check_retired_unread",
+    "check_set_limit",
+    "check_twice"
+   ]
+  },
+  "src/kernel/src/object/quota_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_fork_bomb_meets_its_limit",
+    "check_a_move_settles_the_pending_charge",
+    "check_an_ended_victim_is_emptied",
+    "check_an_unstarted_victim_is_released_by_the_emptier",
+    "check_memory",
+    "check_no_machine_kill_yet",
+    "check_objects",
+    "check_the_counters",
+    "check_the_emptier",
+    "check_the_machine_wide_kill",
+    "check_the_processor",
+    "check_the_weight",
+    "run"
+   ]
+  },
+  "src/kernel/src/object/rehome_check.rs": {
+   "held": [
+    "check_a_bootstrap_is_given_once",
+    "check_a_burst_is_carried",
+    "check_a_busy_child_stays",
+    "check_a_reaped_pid_finds_nothing",
+    "check_a_removed_job_takes_nothing",
+    "check_a_seal_holds",
+    "check_a_slot_says_its_job_went",
+    "check_a_table_is_charged_as_a_table",
+    "check_an_idle_job_weighs_little",
+    "check_empty",
+    "check_exit_reports_once_ended",
+    "check_limits_and_usage",
+    "check_may_start_in",
+    "check_oom_counts",
+    "check_sealed_tree",
+    "check_the_kernel_charge",
+    "check_the_weight"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/object/reserve_check.rs": {
+   "held": [],
+   "absent": [
+    "a_kernel_promise_is_not_changed_by_a_call",
+    "check_a_reserved_give_back",
+    "check_the_heap_scope",
+    "run"
+   ]
+  },
+  "src/kernel/src/object/sealing_check.rs": {
+   "held": [],
+   "absent": [
+    "region_of_a_measured_job",
+    "run"
+   ]
+  },
+  "src/kernel/src/object/sender_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/object/space_check.rs": {
+   "held": [],
+   "absent": [
+    "a_space_handle_stops_a_raise",
+    "an_ended_processs_space_charges_its_owner",
+    "protection_zero",
+    "run"
+   ]
+  },
+  "src/kernel/src/object/ticket_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_reserved_client",
+    "check_adopted_charges",
+    "check_everything_came_back",
+    "check_refused_adoptions",
+    "check_the_bound",
+    "check_the_end",
+    "check_the_issuer",
+    "run"
+   ]
+  },
+  "src/kernel/src/object/timer_check.rs": {
+   "held": [],
+   "absent": [
+    "arms_leave_a_processor_going_out_of_service",
+    "check_a_cancelled_timer_stays_quiet",
+    "check_a_closed_timer_never_fires",
+    "check_a_deadline_past_four_seconds_arrives_whole",
+    "check_a_full_batch_loses_nothing",
+    "check_a_past_deadline_fires_in_the_call",
+    "check_a_superseded_arm_in_flight_signals_nothing",
+    "check_a_timer_fires_at_its_deadline",
+    "check_an_early_wake_takes_out_only_its_own_entry",
+    "check_timers_are_charged_to_their_job",
+    "check_timers_in_one_window_fire_together",
+    "check_what_timer_calls_refuse"
+   ]
+  },
+  "src/kernel/src/object/write_read_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_port_wait_is_ended_by_a_kill",
+    "check_a_sync_wake_keeps_a_pinned_reader",
+    "check_a_sync_wake_moves_the_reader",
+    "run"
+   ]
+  },
+  "src/kernel/src/sched/affinity_check.rs": {
+   "held": [
+    "run"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/sched/borrow_check.rs": {
+   "held": [
+    "installed",
+    "run"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/sched/check.rs": {
+   "held": [
+    "a_blocking_look_ends_in_its_switch",
+    "a_drained_waiter_survives_its_last_look",
+    "a_running_processor_is_not_idle_across_switches",
+    "a_waiter_drained_as_it_is_listed_is_woken",
+    "a_wakee_is_pulled_onto_its_wakers_processor",
+    "a_woken_task_is_placed_on_an_idle_processor",
+    "check_a_last_drop_where_sleeping_is_forbidden",
+    "check_an_early_expiry_does_not_lose_the_next",
+    "made_runnable_here_runs_without_another_interrupt",
+    "many_tasks",
+    "poison_record",
+    "sleeping",
+    "the_dead_are_freed_with_no_processor_idle"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/sched/deadline_check.rs": {
+   "held": [
+    "run"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/sched/inspect_check.rs": {
+   "held": [],
+   "absent": [
+    "a_device_window_reads_as_nothing",
+    "a_freed_stack_reads_as_nothing",
+    "chain_is_the_tasks_own"
+   ]
+  },
+  "src/kernel/src/sched/mark_check.rs": {
+   "held": [
+    "a_mark_hooked_before_a_wake_is_told",
+    "a_mark_is_listed_once",
+    "marks_are_told"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/sched/preempt_check.rs": {
+   "held": [
+    "a_failed_try_leaves_the_count",
+    "an_underflow_is_refused",
+    "may_block_reads_its_own_count",
+    "the_count_survives_preemption_and_moves"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/sched/rehome_check.rs": {
+   "held": [
+    "check_switches_are_counted"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/sched/reserve_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/sched/slice_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/sched/windows_check.rs": {
+   "held": [
+    "after_seal",
+    "jobs",
+    "refusals",
+    "run"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/sched/work/check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/service_check.rs": {
+   "held": [],
+   "absent": [
+    "a_claim_is_refused_while_its_driver_lives",
+    "a_claim_or_a_number_without_memory_is_refused",
+    "a_device_failure_names_its_node",
+    "a_dropped_domain_gives_its_stream_back",
+    "a_number_given_back_is_the_next_taken",
+    "a_shared_node_waits_for_every_claim",
+    "a_wait_ends_with_its_release_or_its_patience",
+    "faults_and_domains_read_as_recorded",
+    "run",
+    "the_last_line_is_kept_for_a_failure_report"
+   ]
+  },
+  "src/kernel/src/smp/check.rs": {
+   "held": [
+    "emergency_stacks",
+    "everywhere",
+    "grace",
+    "late_answer",
+    "migrating_shootdown",
+    "page_sets",
+    "parked_reported",
+    "shootdown",
+    "tables_wait_for_their_shootdown",
+    "unlink_and_shoot"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/stages_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_skipped_arm",
+    "check_breakpoint",
+    "timer_check"
+   ]
+  },
+  "src/kernel/src/syscall/bare_side_check.rs": {
+   "held": [],
+   "absent": [
+    "a_fault_is_resolved",
+    "a_job_says_who_is_frozen",
+    "a_limit_ends_its_own",
+    "a_program_has_its_argument_and_its_calls_theirs",
+    "a_quota_cuts_a_program_alone",
+    "a_shared_store_reaches_the_other_side",
+    "a_store_copies_for_the_side_that_writes",
+    "a_throttled_program_leaves_for_its_end",
+    "a_write_after_protect_faults",
+    "an_end_reaches_every_thread",
+    "calls_and_faults_are_kernel_time",
+    "over_its_mark_a_job_gives_back",
+    "user_time_is_not_kernel_time"
+   ]
+  },
+  "src/kernel/src/syscall/build_check.rs": {
+   "held": [],
+   "absent": [
+    "a_guard",
+    "a_kept_handle_raises_no_ids",
+    "an_empty_space_only_ends_the_child",
+    "it_enters_where_it_is_told",
+    "made_measured",
+    "making",
+    "no_pager_and_the_image_rights",
+    "run",
+    "running_is_judged"
+   ]
+  },
+  "src/kernel/src/syscall/native_check.rs": {
+   "held": [],
+   "absent": [
+    "a_clock_asked_for_badly_is_refused",
+    "a_full_table_refuses_and_loses_nothing",
+    "a_kernel_promise_is_not_changed_through_the_call",
+    "a_log_reader_its_binding_does_not_allow_is_refused",
+    "a_processor_leaves_service_through_its_token_alone",
+    "a_reservation_needs_reserve",
+    "a_send_that_would_walk_too_far_is_refused",
+    "an_idle_job_refuses_a_weight",
+    "memory_is_scrubbed_through_its_token_alone",
+    "the_audit_record_is_read_by_its_handle_alone"
+   ]
+  },
+  "src/kernel/src/syscall/region_check.rs": {
+   "held": [
+    "a_creator_at_its_task_limit_makes_nothing",
+    "a_region_process_past_its_jobs_task_limit_is_refused",
+    "fault_ends_the_region",
+    "run",
+    "the_old_calls_are_gone"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/syscall/rehome_check.rs": {
+   "held": [
+    "check_an_unknown_number_is_enosys",
+    "check_described",
+    "check_drivers_sealed",
+    "check_job_create",
+    "check_one_promise",
+    "check_one_slice",
+    "check_quiesce"
+   ],
+   "absent": [
+    "check_a_combining_object"
+   ]
+  },
+  "src/kernel/src/syscall/unmap_check.rs": {
+   "held": [],
+   "absent": [
+    "check_an_unmap_waits_for_a_copy_holding_its_page"
+   ]
+  },
+  "src/kernel/src/trap/rehome_check.rs": {
+   "held": [
+    "check_a_trap_verdict",
+    "check_the_filter_slot"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/user/address_wait_check.rs": {
+   "held": [],
+   "absent": [
+    "a_deadline_ends_a_wait_and_never_early",
+    "a_requeue_moves_waiters_across_buckets",
+    "a_shared_word_is_one_word_by_mapping_and_by_handle",
+    "a_wait_beyond_its_jobs_limit_is_refused",
+    "a_wait_is_woken_and_a_changed_word_refused",
+    "a_wait_on_many_words_answers_which",
+    "a_wake_racing_a_block_is_never_lost",
+    "a_walk_is_measured_and_its_room_given_back",
+    "a_word_is_faulted_in_only_when_its_page_is_not_there",
+    "an_ending_process_ends_its_wait",
+    "the_calls_refuse_what_the_abi_refuses",
+    "wakes_take_the_oldest_and_match_bitsets"
+   ]
+  },
+  "src/kernel/src/user/alloc_check.rs": {
+   "held": [],
+   "absent": [
+    "end_a_space",
+    "run"
+   ]
+  },
+  "src/kernel/src/user/anon_merge_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/user/cache_kept_check.rs": {
+   "held": [],
+   "absent": [
+    "a_read_walks_nothing",
+    "a_settle_adds_here",
+    "run",
+    "shares_follow_changes"
+   ]
+  },
+  "src/kernel/src/user/check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_committed_page_is_zeroed",
+    "check_a_device_range_that_wraps_is_refused",
+    "check_a_fault_outside_every_region_is_a_segfault",
+    "check_a_held_page_keeps_its_frame",
+    "check_a_page_made_writable_after_fork_is_copied",
+    "check_a_read_of_an_inaccessible_region_is_refused",
+    "check_a_region_outside_the_user_half_is_refused",
+    "check_a_shared_page_survives_one_drop",
+    "check_a_shared_region_survives_fork_as_one_object",
+    "check_a_sole_holders_write_reuses_the_page",
+    "check_a_sole_holders_write_to_an_unmapped_page_maps_it",
+    "check_a_space_emptied_at_its_end_with_every_allocation_refused",
+    "check_a_space_switched_back_to_sees_its_shootdowns",
+    "check_a_write_to_a_read_only_region_is_refused",
+    "check_an_empty_space_maps_nothing",
+    "check_commit_is_idempotent",
+    "check_fork_shares_pages_and_a_write_copies_one",
+    "check_only_what_is_touched_is_paid_for",
+    "check_out_of_range_is_refused",
+    "check_pages_arrive_on_demand_and_go_back",
+    "check_replacing_a_page_releases_the_old_one",
+    "check_reservation_is_lazy",
+    "check_the_kernel_image_is_no_device_memory",
+    "check_the_processor_walks_an_installed_space",
+    "check_two_tasks_keep_their_own_address_spaces",
+    "hold_pages_through_everything",
+    "run",
+    "walk_through_installed"
+   ]
+  },
+  "src/kernel/src/user/dirty_check.rs": {
+   "held": [],
+   "absent": [
+    "a_write_back",
+    "a_write_is_seen",
+    "reclaim_takes_clean_pages",
+    "run"
+   ]
+  },
+  "src/kernel/src/user/edge_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_copy_says_why",
+    "check_a_held_page_does_not_move",
+    "check_a_region_grows_where_it_is",
+    "check_a_shared_page_is_copied_before_a_write",
+    "check_a_shared_region_does_not_grow_over_itself",
+    "check_device_refusals",
+    "check_frame_runs_and_splits",
+    "check_kernel_arena_refusals",
+    "check_mapping_refusals",
+    "check_object_refusals",
+    "check_remap_refusals",
+    "window_over"
+   ]
+  },
+  "src/kernel/src/user/madvise_check.rs": {
+   "held": [],
+   "absent": [
+    "check_a_fork_keeps_its_copy",
+    "check_a_hole_in_shared_memory",
+    "check_anonymous_memory",
+    "check_file_mappings",
+    "check_refusals"
+   ]
+  },
+  "src/kernel/src/user/rehome_cache_check.rs": {
+   "held": [
+    "check_a_mapping_made_at_the_take",
+    "check_a_poisoned_page_is_dropped",
+    "check_a_poisoned_read",
+    "check_a_reclaim_goes_round",
+    "check_a_refused_heap_allocation_reclaims",
+    "check_a_refused_reservation_growth_reclaims",
+    "check_a_written_page_stays",
+    "check_no_heap_reclaim_in_interrupt_service",
+    "check_read_present_answers_poison",
+    "check_reclaim_asked",
+    "check_reclaim_is_scoped",
+    "check_resident",
+    "check_the_shrinker",
+    "check_totals"
+   ],
+   "absent": []
+  },
+  "src/kernel/src/user/rehome_check.rs": {
+   "held": [
+    "check_a_cut_file_refuses_past_its_end",
+    "check_a_disk_file_counts_as_a_file",
+    "check_a_fault_fills_from_the_source",
+    "check_a_file_grown_back_shows_zeros",
+    "check_a_fill_reclaimed_is_filled_again",
+    "check_a_fork_keeps_private_copies_apart",
+    "check_a_move_reaches_the_pages",
+    "check_a_private_mapping_keeps_its_copies",
+    "check_a_shared_mapping_is_the_file",
+    "check_a_write_only_region_reads",
+    "check_adopt_and_release",
+    "check_commit_and_write",
+    "check_decommit_from",
+    "check_is_anonymous",
+    "check_protect_keeps_shared",
+    "check_protect_refuses_an_unwritable_mapping",
+    "check_protect_takes_translations_out",
+    "check_remap",
+    "check_shared_object_at",
+    "check_the_floor",
+    "check_the_loader_pattern",
+    "check_the_may_write_count"
+   ],
+   "absent": [
+    "check_make_combining"
+   ]
+  },
+  "src/kernel/src/user/rmap_check.rs": {
+   "held": [],
+   "absent": [
+    "check",
+    "decommit_under_both",
+    "hold_under_both",
+    "protect_under_child",
+    "replace_under_both"
+   ]
+  },
+  "src/kernel/src/user/rss_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  },
+  "src/kernel/src/user/rss_kept_check.rs": {
+   "held": [],
+   "absent": [
+    "run"
+   ]
+  }
+ }
+}
