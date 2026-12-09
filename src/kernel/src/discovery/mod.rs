@@ -40,12 +40,14 @@ pub(crate) mod first_image;
 pub mod first_image_check;
 pub use ferrix_kernel_core::discovery::fdt;
 pub use ferrix_kernel_core::discovery::finder;
-#[cfg(not(ferrix_personality = "user"))]
+#[cfg(any(not(ferrix_personality = "user"), ferrix_user_framebuffer = "lent"))]
 pub mod firmware;
 /// The firmware framebuffer in a `personality=user` kernel: nothing lent
 /// (`docs/microkernel/M6.md` §2, ledger 5942 M.9). `ferrix.efifb` is a word no
-/// profile with this shape permits, so what it lends is not built.
-#[cfg(ferrix_personality = "user")]
+/// profile with this shape permits, so what it lends is not built: the stub of
+/// every claim build. `user_framebuffer=lent`, outside every claim, builds the
+/// lending itself for x86-64 `max`'s development build (ledger 11453 E1).
+#[cfg(all(ferrix_personality = "user", not(ferrix_user_framebuffer = "lent")))]
 pub mod firmware {
     use ferrix_bootinfo::BootView;
 

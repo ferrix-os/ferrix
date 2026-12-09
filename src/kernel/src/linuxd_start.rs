@@ -303,7 +303,36 @@ fn boot_page(
         console: give(region, Object::Console, const { LINUXD.of(Held::Console) })?,
         memory_frames,
         wall_clock,
+        framebuffer: lent_framebuffer(),
     })
+}
+
+/// The firmware framebuffer's node, when the kernel lent one (`user_framebuffer=lent`,
+/// ledger 11453): its mode, for linuxd's display core, which lets that node's driver copy
+/// into it. 0 when no node holds it. Named by no requirement: outside every claim
+/// (ledger 11453 E4).
+#[cfg(ferrix_user_framebuffer = "lent")]
+fn lent_framebuffer() -> u64 {
+    crate::device::devices()
+        .iter()
+        .find_map(|node| node.framebuffer_mode())
+        .and_then(|mode| {
+            ferrix_native_abi::lift::FramebufferFact {
+                width: mode.width,
+                height: mode.height,
+                stride: mode.stride,
+                layout: mode.layout,
+            }
+            .to_word()
+        })
+        .unwrap_or(0)
+}
+
+/// No framebuffer is lent in a build with the stub (`user_framebuffer=stub`), every
+/// build a claim counts.
+#[cfg(not(ferrix_user_framebuffer = "lent"))]
+const fn lent_framebuffer() -> u64 {
+    0
 }
 
 /// Write the boot page and the command line after it, and map it read-only.

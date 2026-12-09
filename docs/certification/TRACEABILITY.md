@@ -24,8 +24,8 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 
 | Product functions | Count |
 |---|---:|
-| Named by a low-level requirement | 3622 |
-| Accessors, covered by the requirement they serve | 1600 |
+| Named by a low-level requirement | 3623 |
+| Accessors, covered by the requirement they serve | 1602 |
 | Check code in a product file | 133 |
 | Named by none | 1244 |
 

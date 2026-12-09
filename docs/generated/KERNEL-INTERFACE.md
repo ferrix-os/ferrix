@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3149 declarations in the core's files, 218 in the item's; 281 checks-only.
+3150 declarations in the core's files, 218 in the item's; 281 checks-only.
 
 ## ferrix-kernel-core
 
@@ -1657,7 +1657,7 @@ checks above is `pub` for raised checks (F3).
 | `Failure::what` | field | item, load |  |
 | `FramebufferMode::height` | field | item, load, bin |  |
 | `FramebufferMode::layout` | field | item, load |  |
-| `FramebufferMode::stride` | field | load, bin |  |
+| `FramebufferMode::stride` | field | item, load, bin |  |
 | `FramebufferMode::width` | field | item, load, bin |  |
 | `MappedConfig::read16` | method | item, load |  |
 | `MintedBar::address` | field | item, load | pub for raised checks; type unobtainable from product API |
