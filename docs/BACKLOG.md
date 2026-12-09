@@ -811,8 +811,9 @@ log path and commit; a new sighting is added to its row the day it is seen.
   QEMU's QMP connection closing while `stop` was awaited (`d08b-s1-mce-driver`), not traced. Next: the victim
   says the id the kernel prints for it, then the run again.
 * ~~**`test-procfs` on AArch64 under `personality=user` expects the hybrid's answer**~~ **fixed on `d08b/debts`
-  2026-12-09** (bc1834a61): on Arm the row reads its own thread's `syscall` file and holds each answer to its
-  own step. PASSED on AArch64 TCG under a user kernel and under `present`, and on x86-64 KVM under a user kernel
+  2026-12-09** (bc1834a61, landed in 5db661c9f, ledger 11295): on Arm the row read its own thread's `syscall`
+  file and held each answer to its own step; since G2 of that entry xtask tells the program which kernel it boots
+  (the `user-kernel` feature, from the run's flags) and a user kernel must show the call on every architecture. PASSED on AArch64 TCG under a user kernel and under `present`, and on x86-64 KVM under a user kernel
   (`d08b-i-procfs-a64-user`, `-a64-present`, `-x86-user`); control, the probe made to say "not visible", FIRED
   "procfs: FAILED debug: syscall: not EOPNOTSUPP where calls are not read" (`d08b-c-procfs-probe`). Was: "procfs: FAILED debug: syscall: not EOPNOTSUPP where calls are not read" (`d08b-s4a-procfs`, develop
   e29336d25, TCG). The row takes `CALLS_VISIBLE` from the target architecture (`src/tests/procfs/src/main.rs`):

@@ -33,6 +33,9 @@ use crate::paths;
 use crate::sem::{boot, build_test, says, status};
 use crate::{Error, Result};
 
+/// The program's feature for a user kernel (`src/tests/procfs/Cargo.toml`).
+const USER_KERNEL: &str = "user-kernel";
+
 /// The lines a working run prints, in order.
 const STEPS: &[&str] = &[
     "procfs: tcp ok",
@@ -72,16 +75,26 @@ const NEGATIVE: &[(&str, &str, &str)] = &[
 ///
 /// Verifies: L.sched.86, H.SCHED.15
 pub(crate) fn test_procfs(args: &Args) -> Result<()> {
+    // A user kernel reads a blocked thread's call on every architecture: the
+    // program is told so, and requires it (ledger 11295 G2).
+    let user = crate::flags::this_run()?.value("personality") == Some("user");
+    let told = |feature: Option<&str>| match (feature, user) {
+        (None, false) => None,
+        (None, true) => Some(USER_KERNEL.to_owned()),
+        (Some(feature), false) => Some(feature.to_owned()),
+        (Some(feature), true) => Some(format!("{feature},{USER_KERNEL}")),
+    };
     for arch in args.arches()? {
         let log = paths::build_dir(arch).join("serial.log");
 
         // Every build before the first boot, so a plan run, which stops at
         // the first boot, records the negative controls too.
-        let program = build_test("procfs", arch, None, args.i686)?;
+        let program = build_test("procfs", arch, told(None).as_deref(), args.i686)?;
         let negatives = NEGATIVE
             .iter()
             .map(|&(feature, failure, passed)| {
-                let program = build_test("procfs", arch, Some(feature), args.i686)?;
+                let program =
+                    build_test("procfs", arch, told(Some(feature)).as_deref(), args.i686)?;
                 Ok((feature, failure, passed, program))
             })
             .collect::<Result<Vec<_>>>()?;
