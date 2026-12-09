@@ -102,6 +102,43 @@ mod tests {
         assert_eq!(names.len(), all, "two tasks share a name");
     }
 
+    /// `tools/common/data/xtask-subcommands.txt` is the list of commands the
+    /// tool register's check reads (finding F-135), because that check is a
+    /// script and cannot read this table. Held here to the table, name for
+    /// name: a command added, renamed or removed without its line fails.
+    #[test]
+    fn the_register_s_list_of_commands_is_this_table_s() {
+        let listed: Vec<&str> = include_str!("../../data/xtask-subcommands.txt")
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        let mut names: Vec<&str> = crate::TASKS
+            .iter()
+            .flat_map(|table| table.iter())
+            .map(|task| task.name)
+            .collect();
+        names.sort_unstable();
+        let unlisted: Vec<&str> = names
+            .iter()
+            .copied()
+            .filter(|name| !listed.contains(name))
+            .collect();
+        let gone: Vec<&str> = listed
+            .iter()
+            .copied()
+            .filter(|name| !names.contains(name))
+            .collect();
+        assert!(
+            unlisted.is_empty() && gone.is_empty(),
+            "tools/common/data/xtask-subcommands.txt is not the table of commands: not listed \
+             {unlisted:?}; listed and no command {gone:?}"
+        );
+        assert_eq!(
+            listed, names,
+            "the list is not in the table's sorted order, or names one twice"
+        );
+    }
+
     #[test]
     fn a_task_s_help_starts_with_its_name_and_has_a_place_of_its_own() {
         let mut places = Vec::new();
