@@ -314,6 +314,30 @@ def loaded_line(recorded: dict, found: dict) -> tuple[str, bool]:
     ), False
 
 
+def closing(problems: list[str], other_build: bool, summary: str, record: str) -> tuple[list[str], bool]:
+    """What `--check` prints last, and whether it fails. `problems` are the
+    differences between the record and the image; `other_build` is
+    `--same-loaded` having found other loaded bytes than the record's. The two
+    get different advice: a record that differs from the image is written
+    again, and a build that is not the record's is no fault of the record."""
+    lines = list(problems)
+    if other_build:
+        lines.append("--same-loaded: the loaded bytes of this image are not the record's")
+    if problems:
+        lines.append(
+            f"{len(problems)} difference(s): {record} is not this image's; write it again from this build "
+            "and regenerate TRACEABILITY.md"
+        )
+    elif other_build:
+        lines.append(
+            f"{summary}; the lists are {record}'s, and this build is not the build the record was read "
+            "from: --same-loaded asked that, and the row fails on it. The record is not shown stale by this"
+        )
+    else:
+        lines.append(f"{summary}; {record} says the same")
+    return lines, bool(problems) or other_build
+
+
 def self_test() -> int:
     table = {
         "/build/kernel/core/../src/mm/check.rs": {12: [0x1000], 40: [0x1040]},
@@ -402,13 +426,27 @@ def self_test() -> int:
         loaded_lines += 1
         if expected not in said or "have sha256 " + "ab" * 32 not in said or equal is not same:
             failed.append(f"the loaded bytes' line for {name}: {said} ({equal})")
+    closings = 0
+    for name, problems, other_build, fails, wanted, unwanted in (
+        ("a record that is the image's", [], False, False, "says the same", "write it again"),
+        ("a list that differs", ["a.rs::f: the record says held, this image absent"], False, True, "write it again", "not shown stale"),
+        ("another build with the record's lists", [], True, True, "The record is not shown stale by this", "write it again"),
+        ("another build whose lists differ too", ["a.rs::f: the record says held, this image absent"], True, True, "write it again", "not shown stale"),
+    ):
+        said, failing = closing(problems, other_build, "profile max", "the-record.json")
+        closings += 1
+        if failing is not fails or wanted not in said[-1] or unwanted in " ".join(said):
+            failed.append(f"the closing lines for {name}: {said} ({failing})")
+        if other_build and not any(line.startswith("--same-loaded: the loaded bytes of this image") for line in said):
+            failed.append(f"the closing lines for {name} do not say what --same-loaded found: {said}")
     for failure in failed:
         print(f"built-checks: self-test: {failure}")
     if failed:
         return 1
     print(
         f"built-checks: self-test: the planted image sorted as written, {len(plants) + 2} plants FIRED, "
-        f"the image's line was right {lines} times and the loaded bytes' line {loaded_lines} times"
+        f"the image's line was right {lines} times, the loaded bytes' line {loaded_lines} times and the "
+        f"closing lines {closings} times"
     )
     return 0
 
@@ -465,18 +503,10 @@ def main() -> int:
         problems = differences(recorded, found)
         if unstamped:
             problems.append(f"the record does not say which image it was read from: {unstamped}")
-        if args.same_loaded and not same_loaded:
-            problems.append("--same-loaded: the loaded bytes of this image are not the record's")
-        for problem in problems:
-            print(f"built-checks: {problem}")
-        if problems:
-            print(
-                f"built-checks: {len(problems)} difference(s): {path.relative_to(ROOT)} is not this "
-                "image's; write it again from this build and regenerate TRACEABILITY.md"
-            )
-            return 1
-        print(f"built-checks: {summary}; {path.relative_to(ROOT)} says the same")
-        return 0
+        lines, failed = closing(problems, args.same_loaded and not same_loaded, summary, str(path.relative_to(ROOT)))
+        for said in lines:
+            print(f"built-checks: {said}")
+        return 1 if failed else 0
     path.write_text(text, encoding="utf-8")
     print(f"built-checks: {summary}; wrote {path.relative_to(ROOT)}")
     return 0

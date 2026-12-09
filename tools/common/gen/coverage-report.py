@@ -455,14 +455,19 @@ def loaded_digest(data: bytes, elf: str) -> str:
     says. `elf` names the image in the refusal."""
     if data[:4] != b"\x7fELF" or len(data) < 0x34 or data[4] not in (1, 2) or data[5] != 1:
         raise NotStamped(f"{elf} is no little-endian ELF file, so it has no loaded bytes to hash")
-    if data[4] == 2:
-        (phoff,) = struct.unpack_from("<Q", data, 0x20)
-        phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
-        header, fields = "<IIQQQQ", (0, 2, 5)  # p_type, p_offset, p_filesz
-    else:
-        (phoff,) = struct.unpack_from("<I", data, 0x1C)
-        phentsize, phnum = struct.unpack_from("<HH", data, 0x2A)
-        header, fields = "<IIIII", (0, 1, 4)
+    try:
+        if data[4] == 2:
+            (phoff,) = struct.unpack_from("<Q", data, 0x20)
+            phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+            header, fields = "<IIQQQQ", (0, 2, 5)  # p_type, p_offset, p_filesz
+        else:
+            (phoff,) = struct.unpack_from("<I", data, 0x1C)
+            phentsize, phnum = struct.unpack_from("<HH", data, 0x2A)
+            header, fields = "<IIIII", (0, 1, 4)
+    except struct.error:
+        # An ELF64 file of 52 to 57 bytes passes the length asked above and
+        # is shorter than its own header (ledger 11206, X3).
+        raise NotStamped(f"{elf} is shorter than its ELF header, so it has no loaded bytes to hash") from None
     digest, segments = hashlib.sha256(), 0
     for index in range(phnum):
         at = phoff + index * phentsize
@@ -728,6 +733,7 @@ def loaded_self_test() -> int:
             ("a file cut short", plain[: len(plain) - 4], "runs past the end"),
             ("no loadable segment", crafted_elf(bits, []), "no loadable segment"),
             ("big-endian", plain[:5] + b"\2" + plain[6:], "no little-endian ELF"),
+            ("a file that ends inside its header", plain[:0x35], "shorter than its ELF header" if bits == 64 else "lies outside the file"),
         ]
         for name, image, expected in refusals:
             if expected not in str(digest_of(image)):
@@ -876,7 +882,7 @@ def self_test() -> int:
         f"coverage-report: self-test: the whole stamp passed and {len(plants)} plants were REFUSED; the "
         f"writer left no file for {len(documents)} unstamped documents; {writers} writes in two scripts "
         f"go through it and {len(crafted)} crafted ones FIRED; the loaded bytes' digest was right on "
-        "crafted ELF64 and ELF32 images and refused seven that have none"
+        "crafted ELF64 and ELF32 images and refused nine that have none"
     )
     return 0
 
