@@ -41,6 +41,12 @@ on 2026-10-05, are filed below.)
 *Major* — a named objective is unmet. *Moderate* — an objective is partially
 met or met without evidence. *Minor* — a defect with no objective attached yet.
 
+**Counting.** The row below counts an open finding once, under the highest
+grade it carries for any profile; an entry graded differently by profile
+says so in its own text (the certification review's ruling, ledger 11094:
+F-13 is Informational for `present` and counted Major for `max`, as F-131
+and F-132 are Major on `max` alone).
+
 | | Blocking | Major | Moderate | Minor | Informational |
 |---|---:|---:|---:|---:|---:|
 | Open | 2 | 20 | 17 | 5 | 0 |
@@ -1618,6 +1624,15 @@ The finding stands on that residual.
 *Second audit, 2026-12-09 (agent d08e).* "Every gate" above is no longer
 true of TOOLS.md: F-135 names 27 tools without a row, and no check that
 would notice one.
+
+*2026-12-09 (agent d08f, at the certification review's request, ledger
+11094 Q1).* One tool TOOLS.md classes is not identified at all: the gate
+host's AArch64 and ARMv7-A QEMU report `9.2.4 (v9.2.4-dirty)`, and the
+tree, the commit and the local changes that built them are recorded
+nowhere. TOOLS.md §3 says so since that day; recording them is a row of
+`docs/BACKLOG.md` ("the gate host's Arm QEMU is not identified"), owned by
+the coordinator. Nothing was measured for this note beyond the version
+line every gate log prints.
 
 ### F-135 — TOOLS.md's classification is held to the tree by nothing: 27 tools that write or judge evidence are not named in it
 *State: open, Moderate.*
