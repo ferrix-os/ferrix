@@ -9,22 +9,23 @@
 //! missing or damaged has no partitions, which is what a kernel looking for
 //! its root should see. A table written later is seen by the next boot;
 //! `BLKRRPART` does not read it again yet.
+//!
+//! Which entries a disk publishes, their names and their bounds are
+//! `ferrix-partition`'s ([`published`], [`published_name`],
+//! [`Published::on_disk`]): under `fs=server`, `btrfsd` reads the same table
+//! with the same functions, before it tells this side of the disk, so that
+//! `vda2` names the same sectors there as here.
 
 use alloc::sync::Arc;
-use alloc::vec;
 use alloc::vec::Vec;
 
-use ferrix_partition::{parse_entries, parse_header};
+use ferrix_partition::{MOST_PUBLISHED, Published, published, published_name};
 use ferrix_vfs::Errno;
 
 use crate::console::println;
 use crate::fs::block::BlockDevice;
 use crate::fs::devfs::{self, BlockRegistration};
 use crate::sync::SpinLock;
-
-/// Partitions a disk may have published: Linux gives a virtio disk sixteen
-/// minors, the disk's and fifteen more.
-const MOST: u32 = 15;
 
 /// The registrations, kept for as long as the machine runs.
 static PUBLISHED: SpinLock<Vec<BlockRegistration>> = SpinLock::new(Vec::new());
@@ -34,10 +35,8 @@ static PUBLISHED: SpinLock<Vec<BlockRegistration>> = SpinLock::new(Vec::new());
 struct Partition {
     /// The whole disk.
     disk: Arc<dyn BlockDevice>,
-    /// Its first sector on the disk.
-    start: u64,
-    /// How many sectors it has.
-    sectors: u64,
+    /// Its number and its run of the disk's sectors.
+    published: Published,
 }
 
 impl Partition {
@@ -45,10 +44,7 @@ impl Partition {
     fn on_disk(&self, sector: u64, bytes: usize) -> Result<u64, Errno> {
         let size = u64::from(self.disk.sector_size()).max(1);
         let count = (bytes as u64).div_ceil(size);
-        match sector.checked_add(count) {
-            Some(end) if end <= self.sectors => Ok(self.start + sector),
-            _ => Err(Errno::EIO),
-        }
+        self.published.on_disk(sector, count).ok_or(Errno::EIO)
     }
 }
 
@@ -58,7 +54,7 @@ impl BlockDevice for Partition {
     }
 
     fn sectors(&self) -> u64 {
-        self.sectors
+        self.published.sectors
     }
 
     fn sector_size(&self) -> u32 {
@@ -88,22 +84,26 @@ pub(crate) fn scan() {
         return;
     }
     for disk in devfs::disks() {
-        // A whole disk's minor is a multiple of sixteen, and its name ends
-        // in a letter.
-        if disk.minor % (MOST + 1) != 0 || disk.name.last().is_none_or(u8::is_ascii_digit) {
+        // A whole disk's minor is a multiple of sixteen, and its name does
+        // not end in a digit (`published_name` refuses one that does).
+        if disk.minor % (MOST_PUBLISHED + 1) != 0 || published_name(&disk.name, 1).is_none() {
             continue;
         }
-        let Ok(found) = partitions(disk.device.as_ref()) else {
+        let device = disk.device.as_ref();
+        let Ok(found) = published(device.sectors(), device.sector_size(), |sector, out| {
+            device.read(sector, out)
+        }) else {
             continue;
         };
-        for (index, start, sectors) in found {
-            let number = index + 1;
-            let mut name = disk.name.clone();
-            name.extend_from_slice(alloc::format!("{number}").as_bytes());
+        for partition in found {
+            let number = partition.number;
+            let sectors = partition.sectors;
+            let Some(name) = published_name(&disk.name, number) else {
+                continue;
+            };
             let partition = Arc::new(Partition {
                 disk: Arc::clone(&disk.device),
-                start,
-                sectors,
+                published: partition,
             });
             match devfs::register_block(&name, disk.major, disk.minor + number, partition) {
                 Ok(registration) => {
@@ -121,24 +121,4 @@ pub(crate) fn scan() {
             }
         }
     }
-}
-
-/// A disk's partitions: each one's index in the table, first sector and
-/// size, for the first [`MOST`] entries.
-fn partitions(disk: &dyn BlockDevice) -> Result<Vec<(u32, u64, u64)>, Errno> {
-    let size = disk.sector_size() as usize;
-    if size < 512 {
-        return Err(Errno::EINVAL);
-    }
-    let mut sector = vec![0_u8; size];
-    disk.read(1, &mut sector)?;
-    let header = parse_header(&sector, disk.sectors()).map_err(|_| Errno::EINVAL)?;
-    let mut array = vec![0_u8; header.entries_bytes().next_multiple_of(size)];
-    disk.read(header.entries_at, &mut array)?;
-    let entries = parse_entries(&header, &array).map_err(|_| Errno::EINVAL)?;
-    Ok(entries
-        .into_iter()
-        .filter(|(index, _)| *index < MOST)
-        .map(|(index, partition)| (index, partition.first, partition.sectors()))
-        .collect())
 }

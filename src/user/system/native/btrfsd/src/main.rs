@@ -41,7 +41,7 @@ use ferrix_sync::SpinParker;
 use ferrix_vfs::tmpfs::HeapStorage;
 use ferrix_vfs::{Clock, Timespec};
 
-use crate::disks::{disks, install, now};
+use crate::disks::{Mounted, Target, disks, install, now};
 
 ferrix_rt::entry!(main);
 
@@ -86,6 +86,8 @@ fn slot_of(vmo: Vmo<Kernel>) -> Result<SharedSlot, Errno> {
 
 struct Open {
     disk: usize,
+    /// The partition's number, or `None` for the whole disk.
+    partition: Option<u32>,
     channel: Channel<Kernel>,
     volume: Volume,
     slot: SharedSlot,
@@ -133,24 +135,42 @@ fn say_btrfs(why: core::fmt::Arguments<'_>) {
     ferrix_rt::notice!("btrfs    {why}");
 }
 
-/// The volume on the disk at `index`, mounted once whoever asks again, and as
-/// asked: one disk is never two volumes in one process, a writer and a reader.
+/// The volume `target` names, mounted once whoever asks again, and as asked: one
+/// volume is never two in one process, a writer and a reader. A disk's mounts are
+/// keyed by which of its volumes: the whole disk's, or a partition's. Partitions
+/// never share a sector (`ferrix-partition` refuses a table where two do), but
+/// the whole disk shares every partition's: a mount of the one while the other is
+/// mounted is refused, `EBUSY`.
 fn volume_on(
-    index: usize,
+    target: Target,
     dev_no: u64,
     writable: bool,
     clock: &Arc<WallClock>,
 ) -> Result<Arc<dyn ferrix_vfs::FileSystem>, Errno> {
+    let index = target.index;
+    let which = target.partition.map(|partition| partition.number);
     let entry = disks().entries.get(index).ok_or(Errno::ENXIO)?;
-    if let Some(mounted) = entry.filesystem.as_ref() {
-        if entry.writable != writable {
+    if let Some(mounted) = entry
+        .mounts
+        .iter()
+        .find(|mounted| mounted.partition == which)
+    {
+        if mounted.writable != writable {
             return Err(Errno::EBUSY);
         }
-        return Ok(Arc::clone(mounted));
+        return Ok(Arc::clone(&mounted.filesystem));
+    }
+    if entry
+        .mounts
+        .iter()
+        .any(|mounted| mounted.partition.is_none() || which.is_none())
+    {
+        return Err(Errno::EBUSY);
     }
     let device = disks::Volume {
         index,
         sector: u64::from(entry.sector_size),
+        partition: target.partition,
     };
     let mounted: Arc<dyn ferrix_vfs::FileSystem> = if writable {
         RwBtrfs::mount(
@@ -165,8 +185,11 @@ fn volume_on(
         Btrfs::mount(device, dev_no, Arc::new(pass::PassStorage))?
     };
     if let Some(entry) = disks().entries.get_mut(index) {
-        entry.filesystem = Some(Arc::clone(&mounted));
-        entry.writable = writable;
+        entry.mounts.push(Mounted {
+            partition: which,
+            filesystem: Arc::clone(&mounted),
+            writable,
+        });
     }
     Ok(mounted)
 }
@@ -228,7 +251,15 @@ impl Client {
         request: &Request<'_>,
         mut handles: Vec<OwnedHandle<Kernel>>,
     ) -> Result<Answer, Errno> {
-        let index = disks().named(request.name).ok_or(Errno::ENXIO)?;
+        let target = disks().named(request.name).ok_or(Errno::ENXIO)?;
+        let index = target.index;
+        let size = u64::from(disks().entries.get(index).ok_or(Errno::ENXIO)?.sector_size);
+        // The disk, or the partition the name is: its sectors, bounded.
+        let volume = disks::Volume {
+            index,
+            sector: size,
+            partition: target.partition,
+        };
         match request.op {
             Op::Open => {
                 if handles.len() != 2 {
@@ -244,8 +275,9 @@ impl Client {
                     Channel::from_owned(handles.pop().ok_or(Errno::EINVAL)?);
                 let vmo = handles.pop().ok_or(Errno::EINVAL)?;
                 let slot = slot_of(Vmo::from_owned(vmo))?;
-                let volume = Volume::new(volume_on(index, request.b, request.a == 1, &self.clock)?);
-                let answer = volume.root_answer();
+                let served =
+                    Volume::new(volume_on(target, request.b, request.a == 1, &self.clock)?);
+                let answer = served.root_answer();
                 if free == self.open.len() {
                     self.open.push(None);
                 }
@@ -262,20 +294,22 @@ impl Client {
                 if let Some(place) = self.open.get_mut(free) {
                     *place = Some(Open {
                         disk: index,
+                        partition: target.partition.map(|partition| partition.number),
                         channel: near,
-                        volume,
+                        volume: served,
                         slot,
                     });
                 }
                 Ok(answer)
             }
             Op::Label => {
-                // The superblock's, as `fs::btrfs::label` reads it.
-                const SECTOR_OF_SUPERBLOCK: u64 = 0x1_0000 / 512;
+                // The superblock's, as `fs::btrfs::label` reads it, on the disk or
+                // in the partition.
+                const SUPERBLOCK: u64 = 0x1_0000;
                 const MAGIC: core::ops::Range<usize> = 0x40..0x48;
                 const LABEL: core::ops::Range<usize> = 0x12b..0x22b;
                 let mut block = vec![0_u8; 4096];
-                disks().read(index, SECTOR_OF_SUPERBLOCK, &mut block)?;
+                volume.read(SUPERBLOCK / size.max(1), &mut block)?;
                 if block.get(MAGIC) != Some(&b"_BHRfS_M"[..]) {
                     return Ok(Answer::value(0));
                 }
@@ -292,7 +326,6 @@ impl Client {
                 Ok(Answer::value(len as u64))
             }
             Op::BlockRead | Op::BlockWrite => {
-                let size = u64::from(disks().entries.get(index).ok_or(Errno::ENXIO)?.sector_size);
                 let bytes = request
                     .b
                     .checked_mul(size)
@@ -302,7 +335,7 @@ impl Client {
                 let room = self.scratch.get_mut(..bytes).ok_or(Errno::EINVAL)?;
                 let slot = self.slot.as_mut().ok_or(Errno::EINVAL)?;
                 if request.op == Op::BlockRead {
-                    disks().read(index, request.a, room)?;
+                    volume.read(request.a, room)?;
                     if !slot.write(0, room) {
                         return Err(Errno::EIO);
                     }
@@ -310,7 +343,7 @@ impl Client {
                     if !slot.read(0, room) {
                         return Err(Errno::EIO);
                     }
-                    disks().write(index, request.a, room)?;
+                    volume.write(request.a, room)?;
                 }
                 Ok(Answer::OK)
             }
@@ -391,14 +424,19 @@ impl Client {
                 )
                 .is_ok();
         if !armed {
-            let disk = open.disk;
+            let (disk, partition) = (open.disk, open.partition);
             *place = None;
-            // The last channel of a disk: the volume goes with it, committed by the
+            // The last channel of a volume: it goes with it, committed by the
             // client's unmount, so nothing of it outlives the mount.
-            let others = self.open.iter().flatten().any(|other| other.disk == disk);
+            let others = self
+                .open
+                .iter()
+                .flatten()
+                .any(|other| other.disk == disk && other.partition == partition);
             if !others && let Some(entry) = disks().entries.get_mut(disk) {
-                entry.filesystem = None;
-                entry.writable = false;
+                entry
+                    .mounts
+                    .retain(|mounted| mounted.partition != partition);
             }
         }
     }
