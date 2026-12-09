@@ -1,7 +1,9 @@
 {
   "about": [
     "The tool register's hold on the tree (finding F-135), read by",
-    "tools/common/check/check-tools-register.py. Every tracked .py and .sh has",
+    "tools/common/check/check-tools-register.py. Every tracked script (a .py or",
+    ".sh anywhere; under tools/common/ also a program of another ending, by the",
+    "rule in that script's docstring) has",
     "a row in docs/certification/TOOLS.md (its file name in a row's first",
     "cell), or is on `no_row` here with the reason it needs no row (it was",
     "read; it writes and judges neither the product nor its evidence), or is",

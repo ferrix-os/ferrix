@@ -153,6 +153,7 @@ fn test_build_directories(args: &Args) -> Result<()> {
             }
         }
     }
+    lockfiles(&tree);
     if !differed.is_empty() {
         let kept = leave(false);
         return Err(Error::new(format!(
@@ -162,6 +163,46 @@ fn test_build_directories(args: &Args) -> Result<()> {
     }
     let _ = leave(true);
     Ok(())
+}
+
+/// Says what the second checkout holds after its build, beside the first's: its own
+/// `git status`, and whether the two `Cargo.lock` files are the same bytes. In a gate
+/// slot cargo rewrites the tracked `Cargo.lock` (ledger 11281, Y3), so the first tree
+/// differs from its commit there; this shows whether the second build saw the same
+/// lock file. It prints and fails nothing.
+fn lockfiles(tree: &std::path::Path) {
+    let status = std::process::Command::new("git")
+        .args(["status", "--porcelain", "--untracked-files=no"])
+        .current_dir(tree)
+        .output();
+    match status {
+        Ok(output) if output.status.success() => {
+            let said = String::from_utf8_lossy(&output.stdout);
+            let files: Vec<&str> = said.lines().map(str::trim).collect();
+            if files.is_empty() {
+                println!(
+                    "  build-directories: the second checkout is as committed after its build"
+                );
+            } else {
+                println!(
+                    "  build-directories: the second checkout differs from the commit after its build ({})",
+                    files.join(", ")
+                );
+            }
+        }
+        _ => println!("  build-directories: the second checkout's git status could not be read"),
+    }
+    let first = std::fs::read(paths::workspace_root().join("Cargo.lock"));
+    let second = std::fs::read(tree.join("Cargo.lock"));
+    match (first, second) {
+        (Ok(first), Ok(second)) if first == second => {
+            println!("  build-directories: Cargo.lock is the same bytes in both directories");
+        }
+        (Ok(_), Ok(_)) => {
+            println!("  build-directories: Cargo.lock DIFFERS between the two directories");
+        }
+        _ => println!("  build-directories: a Cargo.lock could not be read"),
+    }
 }
 
 /// What git prints for `arguments`, run in this checkout; its own words when it fails.
