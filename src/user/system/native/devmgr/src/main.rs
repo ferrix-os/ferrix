@@ -1296,6 +1296,9 @@ fn receive(channel: &Channel<Kernel>) -> Result<Given, Step> {
 /// The port key the kernel's channel is watched under while a driver starts:
 /// above every driver's, which is its index.
 const KEY_KERNEL: u64 = u64::MAX;
+/// The servers' core channels' key (`arm_block_core`), apart from [`KEY_KERNEL`] so a wait
+/// knows which of the two it may watch again: one registration on each at a time.
+const KEY_CORES: u64 = u64::MAX - 3;
 
 /// Wait for the kernel's PUBLISHED for the device at `location`, or for its
 /// driver, watched on `port` under `key`, to exit first: a driver refused
@@ -1323,6 +1326,12 @@ fn await_published(
     let mut deaths = [None::<u64>; MAX_DEVICES];
     let mut held = 0_usize;
     let mut exited = false;
+    // One registration on the kernel's channel and one on the servers' at a time, each
+    // made again only when its packet came: registering both at every turn, as each
+    // other packet made one, piled them up until the port refused one more
+    // (`port::MAX_OBSERVERS`), and a driver that had published was given up as not
+    // (efifb on the N150's desktop under max, d10d-fb7-n150-desktop-max-lent).
+    let (mut kernel_armed, mut cores_armed) = (false, false);
     let published = loop {
         if block_core_published(location) {
             tell_served(location);
@@ -1348,24 +1357,36 @@ fn await_published(
             Err(ReadError::Failed(Error::ShouldWait)) => {}
             Err(_) => break false,
         }
-        if channel
-            .wait_async(port, Signals::READABLE | Signals::PEER_CLOSED, KEY_KERNEL)
-            .is_err()
-        {
-            break false;
+        if !kernel_armed {
+            if channel
+                .wait_async(port, Signals::READABLE | Signals::PEER_CLOSED, KEY_KERNEL)
+                .is_err()
+            {
+                break false;
+            }
+            kernel_armed = true;
         }
-        arm_block_core(port);
+        if !cores_armed {
+            arm_block_core(port);
+            cores_armed = true;
+        }
         let Ok(packet) = port.wait(deadline) else {
             // The deadline passed, or the port failed: not published.
             break false;
         };
+        if packet.key == KEY_KERNEL {
+            kernel_armed = false;
+            continue;
+        }
+        if packet.key == KEY_CORES {
+            cores_armed = false;
+            continue;
+        }
         if packet.key == key {
             exited = true;
             continue;
         }
-        if packet.key != KEY_KERNEL
-            && let Some(slot) = deaths.get_mut(held)
-        {
+        if let Some(slot) = deaths.get_mut(held) {
             *slot = Some(packet.key);
             held += 1;
         }
@@ -1430,6 +1451,11 @@ fn serve(
         if key == KEY_KERNEL {
             take_requests(channel, inbox);
             let _ = channel.wait_async(port, Signals::READABLE | Signals::PEER_CLOSED, KEY_KERNEL);
+            continue;
+        }
+        // A servers' core channel a wait for a driver watched: what it said was that
+        // wait's, and nothing here watches it again.
+        if key == KEY_CORES {
             continue;
         }
         if key == KEY_UPDATE {
@@ -2661,7 +2687,7 @@ fn arm_block_core(port: &Port<Kernel>) {
         let channel = core::mem::ManuallyDrop::new(Channel::<Kernel>::from_owned(
             OwnedHandle::from_raw(Kernel, Handle(core)),
         ));
-        let _ = channel.wait_async(port, Signals::READABLE | Signals::PEER_CLOSED, KEY_KERNEL);
+        let _ = channel.wait_async(port, Signals::READABLE | Signals::PEER_CLOSED, KEY_CORES);
     }
 }
 
