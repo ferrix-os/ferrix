@@ -17,8 +17,6 @@ use crate::object::job::Job;
 
 /// The default frame's major frame: 10 ms on each processor in service.
 pub(crate) const MAJOR_NS: u64 = 10_000_000;
-/// Partition 0's window in it: the kernel's threads, 1 ms.
-pub(crate) const KERNEL_NS: u64 = 1_000_000;
 /// The partition every first job is made in.
 pub const FIRST: u8 = 1;
 
@@ -225,30 +223,49 @@ pub(crate) fn every_row_installed() -> bool {
         .all(|cpu| on_queue(cpu, |queue| queue.fair.part().is_some()) == Some(true))
 }
 
-/// The kernel's default frame (WN.2): partition 0 from 0 to 1 ms and partition 1 to 10 ms on
-/// every processor in service, sealed.
+/// Partition 0's window in the staggered frame: the seal's floor (L.sched.159).
+pub(crate) const STAGGERED_KERNEL_NS: u64 = 500_000;
+
+/// The kernel's default frame (WN.2), PROBE (d10w, K9 §5.3, not reviewed): on the k-th of n
+/// processors in service, partition 0 from k * 10 ms / n for [`STAGGERED_KERNEL_NS`], partition 1
+/// before and after it, sealed. So at every instant n - 1 of n processors serve partition 1.
 ///
 /// # Errors
 ///
 /// As [`set_window`] and [`seal`].
 pub fn seal_default() -> Result<(), Refused> {
-    for cpu in (0..crate::smp::count().min(FRAME_CPUS)).filter(|&cpu| in_service(cpu)) {
+    let cpus = || (0..crate::smp::count().min(FRAME_CPUS)).filter(|&cpu| in_service(cpu));
+    let n = u64::try_from(cpus().count()).unwrap_or(1).max(1);
+    for (k, cpu) in cpus().enumerate() {
+        let start = MAJOR_NS / n * u64::try_from(k).unwrap_or(0);
+        if start > 0 {
+            set_window(
+                &BOOT,
+                cpu,
+                Window {
+                    partition: FIRST,
+                    offset_ns: 0,
+                    length_ns: start,
+                },
+            )?;
+        }
         set_window(
             &BOOT,
             cpu,
             Window {
                 partition: 0,
-                offset_ns: 0,
-                length_ns: KERNEL_NS,
+                offset_ns: start,
+                length_ns: STAGGERED_KERNEL_NS,
             },
         )?;
+        let after = start + STAGGERED_KERNEL_NS;
         set_window(
             &BOOT,
             cpu,
             Window {
                 partition: FIRST,
-                offset_ns: KERNEL_NS,
-                length_ns: MAJOR_NS - KERNEL_NS,
+                offset_ns: after,
+                length_ns: MAJOR_NS - after,
             },
         )?;
     }
