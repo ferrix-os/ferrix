@@ -1007,21 +1007,23 @@ impl CpuQueue {
         let movable = |task: &Arc<Task>| {
             !super::pinned(task) && super::allowed(task, to) && task.state() == RUNNABLE
         };
-        // Under windows at the instant asked (WT.1): steal, balance and push decide outside this
-        // queue's picks, and take a task of the destination's window's partition (L.sched.166,
-        // K9 §5.3's pull: under `frame=staggered` the two windows differ).
-        #[cfg(ferrix_schedule = "windows")]
-        {
-            let now = crate::timer::now_nanos();
-            return self
-                .fair
-                .latest_for_at(dest.fair.window_at(now), now, movable);
-        }
-        #[cfg(not(ferrix_schedule = "windows"))]
-        {
-            let _ = dest;
-            self.fair.latest_where(movable)
-        }
+        self.latest_for(dest, movable)
+    }
+
+    /// Under windows at the instant asked (WT.1): steal, balance and push decide outside this
+    /// queue's picks, and take a task of the destination's window's partition (L.sched.166,
+    /// K9 §5.3's pull: under `frame=staggered` the two windows differ).
+    #[cfg(ferrix_schedule = "windows")]
+    fn latest_for(&self, dest: &CpuQueue, movable: impl Fn(&Arc<Task>) -> bool) -> Option<TaskId> {
+        let now = crate::timer::now_nanos();
+        self.fair
+            .latest_for_at(dest.fair.window_at(now), now, movable)
+    }
+
+    /// The fair class's latest movable task; the destination is not read.
+    #[cfg(not(ferrix_schedule = "windows"))]
+    fn latest_for(&self, _dest: &CpuQueue, movable: impl Fn(&Arc<Task>) -> bool) -> Option<TaskId> {
+        self.fair.latest_where(movable)
     }
 
     /// Take a queued task off this queue, for another one to run.

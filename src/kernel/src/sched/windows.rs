@@ -339,7 +339,7 @@ pub struct SealedFrame;
 fn write_ms(out: &mut core::fmt::Formatter<'_>, ns: u64) -> core::fmt::Result {
     let whole = ns / 1_000_000;
     let tenths = (ns % 1_000_000) / 100_000;
-    if ns % 100_000 != 0 {
+    if !ns.is_multiple_of(100_000) {
         write!(out, "{}.{:06}", whole, ns % 1_000_000)
     } else if tenths == 0 {
         write!(out, "{whole}")
