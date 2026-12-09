@@ -45,7 +45,168 @@ pub(crate) const TASKS: &[Task] = &[
         ],
         run: |_, args| test_built_checks(args),
     },
+    Task {
+        name: "test-build-directories",
+        help_at: 971,
+        help: &[
+            "test-build-directories  Build this commit's kernel here and in a second checkout in another directory, and compare",
+            "              the two images: fails when a loadable segment's bytes, the entry point or a program header",
+            "              differ, and says what else differs (F-141)",
+        ],
+        run: |_, args| test_build_directories(args),
+    },
 ];
+
+/// What marks the second directory's half of `test-build-directories`: with it set, the
+/// command builds the kernel and compares nothing.
+const SECOND_DIRECTORY: &str = "FERRIX_BUILD_DIRECTORIES_SECOND";
+
+/// With this set, a second build that differed or did not build is left where it was made.
+const KEEP_SECOND: &str = "FERRIX_BUILD_DIRECTORIES_KEEP";
+
+/// `test-build-directories`: one commit's kernel built in two directories, and the two
+/// images compared (finding F-141).
+///
+/// The first build is this checkout's, into this run's target directory. The second is of
+/// a checkout of `HEAD` that git makes under `<target>/build-directories/`, into a target
+/// directory of its own beside it, by this same command run there with the same profile,
+/// `--set`s and `--release`: so the source directory and the target directory both differ,
+/// which is what differs between two gate slots. `compare-kernel-images.py` then reads
+/// both images. The row fails when the file bytes of a loadable segment (`PT_LOAD`), the
+/// ELF header's entry point or a field of a program header differ; what differs outside
+/// them is printed and fails nothing.
+///
+/// The second checkout is the commit as committed. Where this tree differs from its commit
+/// the files are named, and the comparison is then of this tree against the commit: a
+/// change planted here and not there is what a control of this row does. The second build
+/// is removed when the row ends; with `FERRIX_BUILD_DIRECTORIES_KEEP` set, one that
+/// differed or did not build is kept for reading (`test-kernel-symbols` removes its own
+/// always, and BACKLOG has the row that regrets it).
+fn test_build_directories(args: &Args) -> Result<()> {
+    if std::env::var_os(SECOND_DIRECTORY).is_some() {
+        for arch in args.arches()? {
+            let _ = cargo::build_kernel(arch, args.release)?;
+        }
+        return Ok(());
+    }
+    let target = paths::target_dir();
+    let second = target.join("build-directories");
+    let (tree, second_target) = (second.join("a-second-checkout"), second.join("target"));
+    let tree_text = tree.display().to_string();
+    let _ = git_text(&["worktree", "remove", "--force", &tree_text]);
+    let _ = std::fs::remove_dir_all(&second);
+    let commit = git_text(&["rev-parse", "HEAD"])?;
+    let changed = git_text(&["status", "--porcelain", "--untracked-files=no"])?;
+    let _ = git_text(&[
+        "worktree", "add", "--detach", "--force", &tree_text, &commit,
+    ])?;
+    println!(
+        "  build-directories: commit {commit}; the first directory is {}, the second {tree_text}",
+        paths::workspace_root().display()
+    );
+    if changed.is_empty() {
+        println!("  build-directories: this tree is as committed, so both hold the commit");
+    } else {
+        let files: Vec<&str> = changed.lines().map(str::trim).collect();
+        println!(
+            "  build-directories: this tree differs from its commit ({}); the second directory holds the commit",
+            files.join(", ")
+        );
+    }
+    // The second build is some gigabytes: it goes when the row ends, unless the row
+    // failed and the caller asked to read it.
+    let leave = |passed: bool| -> String {
+        if !passed && std::env::var_os(KEEP_SECOND).is_some() {
+            return format!("the second build is kept in {}", second.display());
+        }
+        let _ = git_text(&["worktree", "remove", "--force", &tree_text]);
+        let _ = std::fs::remove_dir_all(&second);
+        format!("the second build is removed; {KEEP_SECOND}=1 keeps it for reading")
+    };
+    let mut differed = Vec::new();
+    for arch in args.arches()? {
+        let kernel = cargo::build_kernel(arch, args.release)?;
+        let tail = kernel
+            .elf
+            .strip_prefix(&target)
+            .map_err(|error| Error::new(error.to_string()))?;
+        if !second_build(args, arch, &tree, &second_target)? {
+            let kept = leave(false);
+            return Err(Error::new(format!(
+                "build-directories: the second directory did not build for {arch}; {kept}"
+            )));
+        }
+        let (here, there) = (
+            kernel.elf.display().to_string(),
+            second_target.join(tail).display().to_string(),
+        );
+        match python_with(
+            "tools/common/check/compare-kernel-images.py",
+            &[here.as_str(), there.as_str()],
+        ) {
+            Ok(()) => println!(
+                "  {arch}: the two directories' kernels have the same loadable segments, entry point and program headers"
+            ),
+            Err(error) => {
+                println!("  {arch}: compare-kernel-images did not pass: {error}");
+                differed.push(arch.name());
+            }
+        }
+    }
+    if !differed.is_empty() {
+        let kept = leave(false);
+        return Err(Error::new(format!(
+            "build-directories: the two directories' kernels were not shown the same for {}; {kept}",
+            differed.join(", ")
+        )));
+    }
+    let _ = leave(true);
+    Ok(())
+}
+
+/// What git prints for `arguments`, run in this checkout; its own words when it fails.
+fn git_text(arguments: &[&str]) -> Result<String> {
+    let output = std::process::Command::new("git")
+        .args(arguments)
+        .current_dir(paths::workspace_root())
+        .output()
+        .map_err(|error| Error::new(error.to_string()))?;
+    if !output.status.success() {
+        return Err(Error::new(format!(
+            "git {}: {}",
+            arguments.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim_end()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .trim_end()
+        .to_owned())
+}
+
+/// The second directory's half of `test-build-directories`: this command, in the checkout
+/// `tree`, with this run's profile, `--set`s and `--release`, into `target`. Whether it built.
+fn second_build(
+    args: &Args,
+    arch: paths::Arch,
+    tree: &std::path::Path,
+    target: &std::path::Path,
+) -> Result<bool> {
+    let built = std::process::Command::new("cargo")
+        .args(["xtask", "test-build-directories", "--arch", arch.name()])
+        .args(["--kernel-profile", &crate::flags::asked_profile()])
+        .args(args.release.then_some("--release"))
+        .args(
+            args.sets
+                .iter()
+                .flat_map(|(flag, value)| ["--set".to_owned(), format!("{flag}={value}")]),
+        )
+        .current_dir(tree)
+        .env("CARGO_TARGET_DIR", target)
+        .env(SECOND_DIRECTORY, "1")
+        .status()
+        .map_err(|error| Error::new(error.to_string()))?;
+    Ok(built.success())
+}
 
 /// `test-built-checks`: which functions carrying a `Verifies:` tag in a kernel check file
 /// the kernel of this run's profile holds, by the image's own line table, against the
