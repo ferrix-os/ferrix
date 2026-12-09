@@ -21,6 +21,9 @@
 //! | Escape in an Allow-only prompt makes nothing | T10: settingsd applies after a Cancel |
 //! | a program off the list is refused with no prompt | T3: settingsd's list check skipped |
 //! | Ctrl+Alt+Delete with no prompt up is the compositor's | |
+//!
+//! NOT RUN, said so, in an image without the settings writer
+//! (`settings_writer = "absent"`, as `max`'s), which carries no prompt to ask for.
 
 use std::time::{Duration, Instant};
 
@@ -140,6 +143,16 @@ pub(super) fn test_settings_prompt(arch: Arch, programs: &Programs, args: &Args)
         mode,
         content: crate::ports::Content::Bytes(text.as_bytes().to_vec()),
     };
+    // An image without the settings writer (`settings_writer = "absent"`, as `max`'s)
+    // carries neither settingsd nor the trusted prompt in hyprix and sessiond
+    // (docs/SETTINGS-WRITER.md §12.8): nothing here to ask for.
+    if !crate::settingsd::writer()? {
+        println!(
+            "  {arch}: NOT RUN with settings_writer = \"absent\": the trusted prompt, since the \
+             image carries no settings writer"
+        );
+        return Ok(());
+    }
     let mut ports = super::hyprlock::hyprlock_files(arch, Some(("ferrix", PASSWORD)))?;
     let settings = crate::settingsd::carried(arch)?;
     if settings.is_empty() {
