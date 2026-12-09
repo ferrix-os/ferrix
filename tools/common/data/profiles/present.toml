@@ -45,6 +45,7 @@ linux_abi = "on"
 runtime_settings = "live"
 board_glue = "on"
 frame = "default"
+user_framebuffer = "stub"
 
 # The boot options this configuration permits, by value (BF4). `*` is any one
 # word; a flag option is permitted as `true`. Anything not named is outside

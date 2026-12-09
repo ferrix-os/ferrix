@@ -7,6 +7,7 @@ use alloc::sync::Arc;
 use ferrix_bootinfo::PAGE_SIZE;
 use ferrix_native_abi::lift::{
     BOOT_MAGIC, BootPage, COMMAND_LINE_AT, COMMAND_LINE_MOST, DEVICES_AT, DEVICES_MOST, DeviceFact,
+    FRAMEBUFFER_AT,
 };
 use ferrix_native_abi::restricted::SHARED_BASE;
 use ferrix_native_abi::rights::Rights;
@@ -306,6 +307,34 @@ fn boot_page(
     })
 }
 
+/// The firmware framebuffer's node, when the kernel lent one (`user_framebuffer=lent`,
+/// ledger 11453): its mode, for linuxd's display core, which lets that node's driver copy
+/// into it. 0 when no node holds it. Named by no requirement: outside every claim
+/// (ledger 11453 E4).
+#[cfg(ferrix_user_framebuffer = "lent")]
+fn lent_framebuffer() -> u64 {
+    crate::device::devices()
+        .iter()
+        .find_map(|node| node.framebuffer_mode())
+        .and_then(|mode| {
+            ferrix_native_abi::lift::FramebufferFact {
+                width: mode.width,
+                height: mode.height,
+                stride: mode.stride,
+                layout: mode.layout,
+            }
+            .to_word()
+        })
+        .unwrap_or(0)
+}
+
+/// No framebuffer is lent in a build with the stub (`user_framebuffer=stub`), every
+/// build a claim counts.
+#[cfg(not(ferrix_user_framebuffer = "lent"))]
+const fn lent_framebuffer() -> u64 {
+    0
+}
+
 /// Write the boot page and the command line after it, and map it read-only.
 fn map_boot_page(
     region: &Region,
@@ -314,6 +343,8 @@ fn map_boot_page(
     cmdline: &str,
 ) -> Result<(), &'static str> {
     page.commit_and_write(0, 0, &boot.to_bytes())
+        .map_err(|_| "the boot page")?;
+    page.commit_and_write(0, FRAMEBUFFER_AT, &lent_framebuffer().to_le_bytes())
         .map_err(|_| "the boot page")?;
     let line = cmdline.as_bytes();
     let line = line.get(..boot.command_line_bytes as usize).unwrap_or(line);
