@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Which tagged in-kernel checks one profile's kernel image holds (finding F-131).
+
+docs/certification/TRACEABILITY.md says which check names a requirement, and
+per architecture whether a coverage run reached the check. It named no
+profile. A check counts for a profile only if that profile's kernel holds it,
+and the profiles do not hold the same checks: under `personality=user` the
+load's crates are no dependency of the kernel, and the linker drops every
+check function nothing in the image calls.
+
+This reads one kernel image and says, for every function of a kernel check
+file that carries a `/// Verifies:` tag (check-traceability.py's own list),
+whether the image holds an instruction of it: a statement row of the image's
+line table (DWARF `.debug_line`, read as coverage-report.py reads it, rows
+outside the loaded text left out) that lies inside the function's lines.
+
+  held     at least one instruction of the function is in the image, its own
+           or an inlined copy's;
+  absent   none is: the function was not compiled into this image or the
+           linker dropped it, and no boot of the image can run it.
+
+It writes docs/certification/built-checks-<profile>-<arch>.json:
+
+  measured_on    the commit, whether the tree was as committed, the compiler
+                 the image's debug information names, the date, the kernel
+                 profile and the image's sha256 (coverage-report.py's stamp,
+                 refused the same way when a part is missing);
+  cargo_profile  debug, release, ... from the image's path;
+  arch           from the image's ELF header;
+  checks         per check file, the tagged functions `held` and `absent`.
+
+What it does not say. `held` is not "ran": whether a boot of the profile
+executes the check is a coverage run's to say, and a record is no coverage
+run. The kernel profile is the caller's word (`cargo xtask
+test-built-checks` passes the profile it built with); the image does not name
+it in a form this reads. A function is matched by file, name and first line
+in the tree the script runs in, so the image must be that tree's build: the
+stamp says whether the tree was as committed, and `--check` is how a gate
+holds the record to a build of its own commit. Two functions of one name in
+one file are recorded under that name once, `held` if either is.
+
+    python3 tools/common/gen/gen-built-checks.py --elf <kernel> --kernel-profile max           # write the record
+    python3 tools/common/gen/gen-built-checks.py --elf <kernel> --kernel-profile max --print   # print it, between two marker lines
+    python3 tools/common/gen/gen-built-checks.py --elf <kernel> --kernel-profile max --check   # fail if the record is not this image's
+    python3 tools/common/gen/gen-built-checks.py --self-test
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import posixpath
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+CERT = ROOT / "docs" / "certification"
+MARK_BEGIN = "built-checks: record begins"
+MARK_END = "built-checks: record ends"
+# `readelf -h`'s name for the machine, and the architecture as xtask names it.
+MACHINES = {"AArch64": "aarch64", "Advanced Micro Devices X86-64": "x86_64", "ARM": "armv7a"}
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def record_path(profile: str, arch: str) -> Path:
+    return CERT / f"built-checks-{profile}-{arch}.json"
+
+
+def arch_of(elf: Path) -> str:
+    """The architecture the image is for, from its ELF header."""
+    said = subprocess.run(["readelf", "-h", str(elf)], capture_output=True, text=True, check=True).stdout
+    for line in said.splitlines():
+        name, _, value = line.partition(":")
+        if name.strip() == "Machine":
+            machine = value.strip()
+            if machine in MACHINES:
+                return MACHINES[machine]
+            raise SystemExit(f"built-checks: {elf}: an image for {machine}, which is no kernel architecture")
+    raise SystemExit(f"built-checks: {elf}: readelf names no machine")
+
+
+def lines_by_file(table: dict, roots, is_ours) -> dict[str, set[int]]:
+    """The image's statement lines per kernel source file, the file named from
+    the repository's root. The line table names a kernel file through its
+    crate's directory (the core's `mm.rs` as `<kernel>/core/../src/mm.rs`),
+    under whatever directory the build ran in. `roots` are the kernel's
+    source roots (kernel_roots.roots()); `is_ours(path)` says whether the
+    tree has the file, so that a library's file under a directory of the same
+    name is not taken for one."""
+    out: dict[str, set[int]] = {}
+    for path, lines in table.items():
+        path = posixpath.normpath(path)
+        for root in roots:
+            at = path.find(root + "/")
+            if at >= 0 and (at == 0 or path[at - 1] == "/") and is_ours(path[at:]):
+                out.setdefault(path[at:], set()).update(lines)
+                break
+    return out
+
+
+def sort_checks(tagged, lines: dict[str, set[int]], spans) -> dict[str, dict[str, list[str]]]:
+    """`tagged` is `(file, function, fn line)` for every tagged kernel check;
+    `spans(file)` gives `(name, first line, last line, owner)` for the file's
+    functions. Returns `{file: {"held": [...], "absent": [...]}}`."""
+    held: dict[str, set[str]] = {}
+    seen: dict[str, set[str]] = {}
+    for file, function, line in tagged:
+        seen.setdefault(file, set()).add(function)
+        present = lines.get(file, set())
+        for name, first, last, _ in spans(file):
+            if name == function and first == line:
+                if any(first <= number <= last for number in present):
+                    held.setdefault(file, set()).add(function)
+                break
+    return {
+        file: {
+            "held": sorted(held.get(file, set())),
+            "absent": sorted(names - held.get(file, set())),
+        }
+        for file, names in sorted(seen.items())
+    }
+
+
+def counted(checks: dict) -> dict[str, int]:
+    held = sum(len(entry["held"]) for entry in checks.values())
+    absent = sum(len(entry["absent"]) for entry in checks.values())
+    return {"files": len(checks), "functions": held + absent, "held": held, "absent": absent}
+
+
+def differences(recorded: dict, found: dict) -> list[str]:
+    """What a record says of an image that the image does not bear out."""
+    problems = []
+    for key in ("arch", "cargo_profile"):
+        if recorded.get(key) != found.get(key):
+            problems.append(f"the record is of {key} {recorded.get(key)}, this image of {found.get(key)}")
+    was, now = recorded.get("checks", {}), found.get("checks", {})
+
+    def state(checks: dict, file: str, function: str) -> str:
+        entry = checks.get(file, {})
+        if function in entry.get("held", []):
+            return "held"
+        if function in entry.get("absent", []):
+            return "absent"
+        return "not a tagged check"
+
+    for file in sorted(set(was) | set(now)):
+        names = set()
+        for checks in (was, now):
+            entry = checks.get(file, {})
+            names.update(entry.get("held", []))
+            names.update(entry.get("absent", []))
+        for function in sorted(names):
+            before, after = state(was, file, function), state(now, file, function)
+            if before != after:
+                problems.append(f"{file}::{function}: the record says {before}, this image {after}")
+    return problems
+
+
+def derive(elf: Path, profile: str | None, cov, trace, kernel_roots) -> dict:
+    """The record of `elf`, stamped, or exit saying what is missing."""
+    arch = arch_of(elf)
+    cargo_profile = cov.profile_of(elf)
+    try:
+        stamp = cov.gathered(elf, [elf], profile)
+    except cov.NotStamped as why:
+        raise SystemExit(
+            f"built-checks: not written: {why}. A record names the commit, the compiler, the "
+            "date and the kernel profile of the image it was read from, or it is not written."
+        ) from None
+    verifiers, problems = trace.all_verifiers()
+    if problems:
+        raise SystemExit("built-checks: check-traceability.py finds the tags wrong:\n  " + "\n  ".join(problems))
+    tagged = sorted({(v.file, v.function, v.line) for v in verifiers if v.kind == "kernel"})
+    cache: dict[str, list] = {}
+
+    def spans(file: str):
+        if file not in cache:
+            cache[file] = trace.functions_in((ROOT / file).read_text(encoding="utf-8", errors="replace"))
+        return cache[file]
+
+    lines = lines_by_file(cov.read_line_table(elf), kernel_roots.roots(), lambda file: (ROOT / file).is_file())
+    checks = sort_checks(tagged, lines, spans)
+    return {
+        "about": (
+            "Which functions carrying a `/// Verifies:` tag in a kernel check file this profile's "
+            "kernel image holds an instruction of, by the image's own line table. Written by "
+            "tools/common/gen/gen-built-checks.py; held by `cargo xtask test-built-checks`. `held` "
+            "is not `ran`: that is a coverage run's to say (finding F-131)."
+        ),
+        "measured_on": stamp,
+        "cargo_profile": cargo_profile,
+        "arch": arch,
+        "counts": counted(checks),
+        "checks": checks,
+    }
+
+
+def self_test() -> int:
+    table = {
+        "/build/kernel/core/../src/mm/check.rs": {12: [0x1000], 40: [0x1040]},
+        "kernel/parts/linux/src/fs/check.rs": {7: [0x2000]},
+        "/rustc/abc/library/kernel/src/mod.rs": {12: [0x3000]},
+        "/build/notkernel/src/x.rs": {1: [0x4000]},
+    }
+    ours = {"kernel/src/mm/check.rs", "kernel/parts/linux/src/fs/check.rs"}
+    lines = lines_by_file(table, ["kernel/src", "kernel/parts/linux/src"], lambda file: file in ours)
+    failed = []
+    if set(lines) != ours:
+        failed.append(f"the line table's files were read as {sorted(lines)}")
+    functions = {
+        "kernel/src/mm/check.rs": [("zeroed", 10, 20, ""), ("sealed", 30, 35, ""), ("inlined", 38, 44, "")],
+        "kernel/src/object/check.rs": [("quota", 5, 9, "")],
+        "kernel/parts/linux/src/fs/check.rs": [("mounted", 1, 9, ""), ("mounted", 20, 29, "")],
+    }
+    tagged = [
+        ("kernel/src/mm/check.rs", "zeroed", 10),
+        ("kernel/src/mm/check.rs", "sealed", 30),
+        ("kernel/src/mm/check.rs", "inlined", 38),
+        ("kernel/src/object/check.rs", "quota", 5),
+        ("kernel/parts/linux/src/fs/check.rs", "mounted", 20),
+    ]
+    checks = sort_checks(tagged, lines, lambda file: functions[file])
+    wanted = {
+        "kernel/parts/linux/src/fs/check.rs": {"held": [], "absent": ["mounted"]},
+        "kernel/src/mm/check.rs": {"held": ["inlined", "zeroed"], "absent": ["sealed"]},
+        "kernel/src/object/check.rs": {"held": [], "absent": ["quota"]},
+    }
+    if checks != wanted:
+        failed.append(f"the checks were sorted as {checks}")
+    if counted(wanted) != {"files": 3, "functions": 5, "held": 2, "absent": 3}:
+        failed.append(f"counted as {counted(wanted)}")
+    record = {"arch": "aarch64", "cargo_profile": "debug", "checks": wanted}
+    if differences(record, record):
+        failed.append("a record differs from itself")
+    plants = [
+        ("a check the image lost", {"kernel/src/mm/check.rs": {"held": ["inlined"], "absent": ["sealed", "zeroed"]}}, "zeroed: the record says held, this image absent"),
+        ("a check the image gained", {"kernel/src/object/check.rs": {"held": ["quota"], "absent": []}}, "quota: the record says absent, this image held"),
+        ("a check tagged since", {"kernel/src/object/check.rs": {"held": [], "absent": ["quota", "newer"]}}, "newer: the record says not a tagged check, this image absent"),
+        ("a check file gone", {"kernel/src/object/check.rs": {"held": [], "absent": []}}, "quota: the record says absent, this image not a tagged check"),
+    ]
+    for name, change, expected in plants:
+        found = {"arch": "aarch64", "cargo_profile": "debug", "checks": {**wanted, **change}}
+        said = differences(record, found)
+        if not any(expected in line for line in said):
+            failed.append(f"did not fire: {name} (wanted {expected!r}, got {said})")
+    for name, found, expected in (
+        ("another architecture's image", {**record, "arch": "x86_64"}, "the record is of arch aarch64, this image of x86_64"),
+        ("a release image", {**record, "cargo_profile": "release"}, "the record is of cargo_profile debug, this image of release"),
+    ):
+        said = differences(record, found)
+        if not any(expected in line for line in said):
+            failed.append(f"did not fire: {name} (wanted {expected!r}, got {said})")
+    for failure in failed:
+        print(f"built-checks: self-test: {failure}")
+    if failed:
+        return 1
+    print(f"built-checks: self-test: the planted image sorted as written and {len(plants) + 2} plants FIRED")
+    return 0
+
+
+def main() -> int:
+    if "--self-test" in sys.argv[1:]:
+        return self_test()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--elf", type=Path, required=True, help="the kernel image, where cargo wrote it")
+    parser.add_argument("--kernel-profile", help="the profile of tools/common/data/profiles/ it was built from")
+    parser.add_argument("--arch", help="the architecture the caller built for; refused if the image is another's")
+    parser.add_argument("--check", action="store_true", help="fail if the committed record is not this image's")
+    parser.add_argument("--print", action="store_true", help="print the record between two marker lines")
+    args = parser.parse_args()
+
+    cov = _load("coverage_report", HERE / "coverage-report.py")
+    sys.path.insert(0, str(ROOT / "tools" / "common" / "check"))
+    trace = _load("check_traceability", ROOT / "tools" / "common" / "check" / "check-traceability.py")
+    import kernel_roots  # tools/common/check, on the path since the line above
+
+    found = derive(args.elf, args.kernel_profile, cov, trace, kernel_roots)
+    if args.arch and args.arch != found["arch"]:
+        raise SystemExit(f"built-checks: {args.elf} is an image for {found['arch']}, not for {args.arch}")
+    profile = found["measured_on"]["kernel_profile"]
+    path = record_path(profile, found["arch"])
+    counts = found["counts"]
+    summary = (
+        f"profile {profile}, {found['arch']}, {found['cargo_profile']}: {counts['held']} of "
+        f"{counts['functions']} tagged in-kernel checks held, {counts['absent']} absent"
+    )
+    text = json.dumps(found, indent=1, ensure_ascii=False) + "\n"
+    if args.print:
+        print(MARK_BEGIN)
+        print(text, end="")
+        print(MARK_END)
+        print(f"built-checks: {summary}; printed, nothing written")
+        return 0
+    if args.check:
+        if not path.exists():
+            print(f"built-checks: no {path.relative_to(ROOT)}: no record of {profile} on {found['arch']} to hold")
+            return 1
+        problems = differences(json.loads(path.read_text(encoding="utf-8")), found)
+        for problem in problems:
+            print(f"built-checks: {problem}")
+        if problems:
+            print(
+                f"built-checks: {len(problems)} difference(s): {path.relative_to(ROOT)} is not this "
+                "image's; write it again from this build and regenerate TRACEABILITY.md"
+            )
+            return 1
+        print(f"built-checks: {summary}; {path.relative_to(ROOT)} says the same")
+        return 0
+    path.write_text(text, encoding="utf-8")
+    print(f"built-checks: {summary}; wrote {path.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

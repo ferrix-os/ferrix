@@ -4306,7 +4306,12 @@ COVERAGE-RESIDUAL.md says so under each architecture. So the coverage
 clause of *Closes when* is met for files written from now on and unmet
 for the files in the tree until `cargo xtask coverage` runs again (it is
 owed on rustc 1.99.1 already, VERIFICATION.md §3). Not touched: the
-gate's scripts and the logs' copy, which wait as the entry says.
+gate's scripts and the logs' copy, which wait as the entry says. *Added
+with F-131's landing the same day:* a stamp whose tree was not as committed
+names the files that differed (`source_changed`), because in a gate's slot
+cargo rewrites the tracked `Cargo.lock` and every stamp taken there would
+otherwise say "changed" without saying what; eleven planted omissions now,
+and six documents the writer refuses.
 
 ### F-137 — this register's counts are held by nothing, and the README has disagreed with it at both audits
 *State: open, Minor.*

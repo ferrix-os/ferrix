@@ -73,7 +73,10 @@ part of it cannot be had:
                   built from, when the report is run where the suite ran.
   source_clean    whether `git status` showed no tracked file changed there,
                   docs/certification left out (the evidence itself is written
-                  into it).
+                  into it). When it is false, `source_changed` lists the
+                  files: in a gate's slot cargo rewrites the tracked
+                  Cargo.lock, and a reader must be able to tell that from a
+                  changed source file.
   compiler        the one `rustc version ...` the debug information of every
                   kernel the traces ran names as a producer. It is read from
                   the images, never from the host's toolchain.
@@ -428,12 +431,14 @@ def kernel_profiles() -> set[str]:
     return {path.stem for path in PROFILE_DIR.glob("*.toml")} | {"none"}
 
 
-def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, digest) -> dict:
+def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, digest, changed=()) -> dict:
     """The `measured_on` object, or `NotStamped` naming the part that is missing."""
     if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
         raise NotStamped("no commit: `git rev-parse HEAD` gave none where this ran")
     if not isinstance(source_clean, bool):
         raise NotStamped("`git status` did not say whether the tree was as committed")
+    if source_clean == bool(changed):
+        raise NotStamped("`git status` said the tree was changed and named no file, or the reverse")
     if len(compilers) != 1:
         raise NotStamped(
             "the kernels' debug information names "
@@ -453,7 +458,7 @@ def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, diges
         raise NotStamped("no sha256 of the reference kernel")
     if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", date):
         raise NotStamped("no date")
-    return {
+    written = {
         "commit": commit,
         "source_clean": source_clean,
         "compiler": next(iter(compilers)),
@@ -461,6 +466,9 @@ def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, diges
         "kernel_profile": kernel_profile,
         "kernel_sha256": digest,
     }
+    if not source_clean:
+        written["source_changed"] = sorted(changed)
+    return written
 
 
 def stamp_problem(written) -> str | None:
@@ -480,6 +488,7 @@ def stamp_problem(written) -> str | None:
             written["kernel_profile"],
             {written["kernel_profile"]} if isinstance(written["kernel_profile"], str) else set(),
             written["kernel_sha256"],
+            written.get("source_changed", ()),
         )
     except NotStamped as why:
         return f"its `measured_on` is not whole: {why}"
@@ -546,9 +555,10 @@ def unstamped_writes(name: str, source: str) -> list[str]:
     return found
 
 
-def measured_on(reference: Path, elves, kernel_profile: str | None) -> dict:
-    """What a file written now says it was measured on, or exit saying which
-    part is missing: an unstamped figure is not written."""
+def gathered(reference: Path, elves, kernel_profile: str | None) -> dict:
+    """The stamp of a file written now from `reference` and `elves`, read from
+    the tree and the images, or `NotStamped`. gen-built-checks.py stamps its
+    record with it too."""
 
     def git(*arguments: str) -> str | None:
         ran = subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True, text=True)
@@ -559,16 +569,25 @@ def measured_on(reference: Path, elves, kernel_profile: str | None) -> dict:
     compilers: set[str] = set()
     for elf in {Path(elf).resolve() for elf in [reference, *elves]}:
         compilers |= compilers_of(elf)
+    # `XY path`, or `XY old -> new` for a rename: the path as it is now.
+    changed = [line[3:].split(" -> ")[-1] for line in (status or "").splitlines() if line.strip()]
+    return stamp(
+        commit.strip() if commit else None,
+        None if status is None else not changed,
+        compilers,
+        datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        kernel_profile,
+        kernel_profiles(),
+        hashlib.sha256(Path(reference).read_bytes()).hexdigest(),
+        changed,
+    )
+
+
+def measured_on(reference: Path, elves, kernel_profile: str | None) -> dict:
+    """What a file written now says it was measured on, or exit saying which
+    part is missing: an unstamped figure is not written."""
     try:
-        return stamp(
-            commit.strip() if commit else None,
-            None if status is None else not status.strip(),
-            compilers,
-            datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            kernel_profile,
-            kernel_profiles(),
-            hashlib.sha256(Path(reference).read_bytes()).hexdigest(),
-        )
+        return gathered(reference, elves, kernel_profile)
     except NotStamped as why:
         raise SystemExit(
             f"coverage: not written: {why}. A coverage file names the commit, the compiler, "
@@ -599,8 +618,14 @@ def self_test() -> int:
     if len(producers) != 2:
         print(f"coverage-report: self-test: two producers planted, read {producers}")
         failed += 1
+    dirty = stamp(**{**good, "source_clean": False, "changed": ["src/kernel/src/mm.rs", "Cargo.lock"]})
+    if tuple(dirty) != (*STAMP_KEYS, "source_changed") or dirty["source_changed"] != ["Cargo.lock", "src/kernel/src/mm.rs"]:
+        print(f"coverage-report: self-test: a changed tree's stamp does not name its files: {dirty}")
+        failed += 1
     plants = [
         ("no commit", {"commit": None}, "no commit"),
+        ("a changed tree with no file named", {"source_clean": False}, "named no file"),
+        ("a clean tree with a file named", {"changed": ["Cargo.lock"]}, "named no file"),
         ("a short commit", {"commit": "0123456"}, "no commit"),
         ("a tree git said nothing of", {"source_clean": None}, "git status"),
         ("no compiler in the images", {"compilers": set()}, "no rustc"),
@@ -628,6 +653,7 @@ def self_test() -> int:
         ("a stamp with no kernel profile", {"measured_on": {k: v for k, v in whole.items() if k != "kernel_profile"}}),
         ("a stamp with a short commit", {"measured_on": {**whole, "commit": "0123456"}}),
         ("a stamp with no compiler in it", {"measured_on": {**whole, "compiler": "rustc"}}),
+        ("a stamp of a changed tree naming no file", {"measured_on": {**whole, "source_clean": False}}),
     ]
     with tempfile.TemporaryDirectory() as scratch:
         for name, document in documents:
@@ -645,6 +671,10 @@ def self_test() -> int:
         write_measured(target, {"arch": "aarch64", "measured_on": whole})
         if json.loads(target.read_text()).get("measured_on") != whole:
             print("coverage-report: self-test: a stamped document was not written as given")
+            failed += 1
+        write_measured(target, {"arch": "aarch64", "measured_on": dirty})
+        if json.loads(target.read_text()).get("measured_on") != dirty:
+            print("coverage-report: self-test: a changed tree's stamped document was not written as given")
             failed += 1
 
     # The source: nothing here or in decision-coverage.py writes a file but

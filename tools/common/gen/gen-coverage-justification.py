@@ -298,7 +298,11 @@ def measured_on(residual: dict) -> str:
             "was measured on: it was written before `coverage-report.py` recorded "
             "them (finding F-134).*"
         )
-    tree = "as committed" if stamp["source_clean"] else "**with local changes**"
+    tree = (
+        "as committed"
+        if stamp["source_clean"]
+        else "**with local changes** to " + ", ".join(f"`{path}`" for path in stamp.get("source_changed", []))
+    )
     return (
         f"Measured on commit `{stamp['commit']}` (the tree {tree}), kernel profile "
         f"`{stamp['kernel_profile']}`, {stamp['compiler']}, written {stamp['date']}; "
