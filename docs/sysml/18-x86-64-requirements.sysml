@@ -4194,6 +4194,21 @@ package FerrixX8664Requirements {
             attribute :>> parent = "H.BOOT.7";
             attribute :>> unit = "arch::x86_64::reset";
         }
+        requirement <'L.x86_64.287'> sysretNeverLoadsANonUserAddress : ItemLowLevel {
+            attribute :>> statement = "Every way out to ring 3 by SYSRETQ (the system
+                call stub's, ferrix_resume_user's and ferrix_enter_user's) shall load
+                RCX with zero in place of an address at or past USER_VIRT_END, before
+                RSP is the program's, and count it.";
+            attribute :>> criterion = "Each of the three sites holds
+                FERRIX_SYSRET_TARGET between its last pop of RCX and its load of the
+                program's RSP (by inspection). With the user half's last page made
+                mappable, stage 8's mmap check fails by name with the guard's count
+                risen: the program's SYSCALL from that page's last two bytes came back
+                at zero, in ring 3. With the guard removed as well, on an AMD host the
+                program's own #GP at 0x800000000000 is its end, the count unchanged.";
+            attribute :>> parent = "H.TRAP.6";
+            attribute :>> unit = ("arch::x86_64::syscall::sysret_turned");
+        }
         requirement <'L.x86_64.277'> aWindowOpensAlone : ItemLowLevel {
             attribute :>> statement = "Under restricted_window a stub shall run only on a processor alone in its
                 space's set, read after its flag is up, and a processor joining the space shall write no root until

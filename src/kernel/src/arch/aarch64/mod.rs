@@ -1722,6 +1722,12 @@ pub const USER_VDSO_PROGRAM: &[u8] = &[];
 /// return address is the one a program's `SYSCALL` left.
 pub const USER_TOP_PAGE_PROGRAM: &[u8] = &[];
 
+/// How many returns to user mode were sent to zero for a return address outside the
+/// user half: none, since only x86-64's `SYSRET` needs the guard (`L.x86_64.287`).
+pub fn sysret_turned() -> u64 {
+    0
+}
+
 /// A program for the kernel-time checks (`syscall::check`, `L.sched.80` to
 /// `L.sched.82`): `calls` `getppid` calls in a loop, then `pages` anonymous
 /// pages mapped and each touched once, a page fault each, then a spin of

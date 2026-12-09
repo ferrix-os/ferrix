@@ -491,18 +491,14 @@ fn place_all<S: Syscall>(
     Ok(())
 }
 
-/// The stack, and a guard either side of it.
+/// The stack, and a guard below it. Above it is the user half's last page, which the
+/// kernel lets no mapping take (WINE-ON-MAX §1.6), so the space itself is the guard there.
 fn place_stack<S: Syscall>(space: &Space<S>) -> Result<u64, Refused> {
     let low = STACK_TOP - NATIVE_STACK_SIZE;
     let _ = space.allocate(
         Some(word(low)?),
         word(NATIVE_STACK_SIZE)?,
         Access::ReadWrite,
-    )?;
-    let _ = space.allocate(
-        Some(word(STACK_TOP)?),
-        word(USER_VIRT_END - STACK_TOP)?,
-        Access::None,
     )?;
     let _ = space.allocate(
         Some(word(low - NATIVE_STACK_GUARD)?),

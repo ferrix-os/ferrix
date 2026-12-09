@@ -149,12 +149,12 @@ pub fn sys_mmap(process: &Process, request: &MmapRequest) -> Result<usize, Errno
     } = request;
     let mut vma = protection(prot)?;
     let len = pages_for(len)?;
-    // Linux's answer past its task size, for what is linuxd's above PROGRAM_TOP here.
-    // (EEXIST for a no-replace would be as true, and Wine, which goes on past it, then
-    // walks 16 TiB of address space 64 KiB at a time.)
-    #[cfg(ferrix_load_built = "lift")]
+    // Linux's answer past its task size (`mm/mmap.c`, `__get_unmapped_area`), for the
+    // user half's last page, which no space maps (`L.user.248`), and for what is linuxd's
+    // above PROGRAM_TOP. (EEXIST for a no-replace would be as true there, and Wine, which
+    // goes on past it, then walks 16 TiB of address space 64 KiB at a time.)
     if flags & (MAP_FIXED | MAP_FIXED_NOREPLACE) != 0
-        && addr.saturating_add(len) > crate::user::space::PROGRAM_TOP
+        && addr.saturating_add(len) > crate::user::space::MAP_TOP
     {
         return Err(Errno::ENOMEM);
     }

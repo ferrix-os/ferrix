@@ -245,6 +245,7 @@ const fn reg(handle: Handle) -> u64 {
 /// Verifies: `L.x86_64.272`, `L.x86_64.273`, `L.x86_64.274`, `L.x86_64.275`, `L.x86_64.282`
 /// Verifies: L.user.180, L.user.181, L.user.182, L.user.183, L.user.184
 /// Verifies: L.aarch64.70, L.aarch64.71, L.aarch64.72, L.aarch64.73, L.aarch64.74
+/// Verifies: L.user.248
 ///
 /// # Errors
 ///
@@ -289,6 +290,16 @@ fn run() -> Result<Report, &'static str> {
     }
     if restricted.ceiling() != ferrix_native_abi::restricted::SHARED_BASE {
         return Err("a restricted space's ceiling is not the region's floor");
+    }
+    // Nor does a region's space reach the user half's last page, where linuxd's own
+    // `SYSCALL` would leave a return address that is not canonical (`L.user.248`).
+    let last = ferrix_bootinfo::USER_VIRT_END - ferrix_bootinfo::PAGE_SIZE;
+    if shared.ceiling() > last
+        || shared
+            .map_anonymous(last, ferrix_bootinfo::PAGE_SIZE, ferrix_vma::VmaFlags::NONE)
+            .is_ok()
+    {
+        return Err("a region's space reaches the user half's last page");
     }
 
     let entry = load_program(&side, region_space)?;

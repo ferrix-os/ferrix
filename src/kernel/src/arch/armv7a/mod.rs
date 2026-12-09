@@ -1727,6 +1727,12 @@ pub const USER_VDSO_PROGRAM: &[u8] = &[];
 /// return address is the one a program's `SYSCALL` left.
 pub const USER_TOP_PAGE_PROGRAM: &[u8] = &[];
 
+/// How many returns to user mode were sent to zero for a return address outside the
+/// user half: none, since only x86-64's `SYSRET` needs the guard (`L.x86_64.287`).
+pub fn sysret_turned() -> u64 {
+    0
+}
+
 /// What user mode may read of the generic timer, on every processor: see
 /// [`check::check_user_counter`]. After every processor is online.
 ///

@@ -207,7 +207,7 @@ fn no_executable_private_memory_is_ever_asked_for() {
 }
 
 #[test]
-fn the_stack_and_its_guards_are_where_the_constants_say() {
+fn the_stack_and_its_guard_are_where_the_constants_say() {
     let kernel = Kernel::default();
     let image = image_of(&kernel, program());
     let _built = build(&job(&kernel), &image, "program", NATIVE_ELF_MACHINE).expect("it builds");
@@ -219,8 +219,9 @@ fn the_stack_and_its_guards_are_where_the_constants_say() {
     let size = NATIVE_STACK_SIZE as usize;
     let guard = NATIVE_STACK_GUARD as usize;
     assert!(allocated.contains(&(top - size, size, RW)));
-    assert!(allocated.contains(&(top, USER_VIRT_END as usize - top, MAP_NONE as usize)));
     assert!(allocated.contains(&(top - size - guard, guard, MAP_NONE as usize)));
+    // Nothing above the stack: the user half's last page is the kernel's to keep empty.
+    assert!(allocated.iter().all(|&(at, len, _)| at + len <= top), "{allocated:?}");
 }
 
 #[test]

@@ -190,6 +190,21 @@ core::arch::global_asm!(
 .endif
 .endm
 
+// RCX, the RIP `SYSRET` loads, kept in the user half: see `SYSRET_TURNED`.
+.macro FERRIX_SYSRET_TARGET
+    pushq %rax
+    movq %rcx, %rax
+    shrq ${user_bits}, %rax
+    popq %rax
+    jnz 7f
+8:
+.pushsection .text.ferrix_unusual,"ax"
+7:  xorl %ecx, %ecx
+    lock incq {turned}(%rip)
+    jmp 8b
+.popsection
+.endm
+
 // Off the user stack and into a `SyscallFrame`, with every register the
 // program chose cleared: the first half of both system call entries below.
 .macro FERRIX_SYSCALL_SAVE
@@ -307,6 +322,7 @@ ferrix_syscall_common:
     popq %rax
     popq %r11             // user rflags, back where SYSRET wants it
     popq %rcx             // user rip, back where SYSRET wants it
+    FERRIX_SYSRET_TARGET
     popq %rsp             // user stack, straight into RSP
 
     FERRIX_CLEAR_BUFFERS
@@ -352,6 +368,7 @@ ferrix_enter_user:
     // `SYSRET` takes the address from RCX and the flags from R11, which is
     // exactly the shape of a return from a system call that never happened.
     movq %rdi, %rcx
+    FERRIX_SYSRET_TARGET
     movq %rsi, %rsp
     // Interrupts open in ring 3: a program is a scheduled task, carrying its
     // own address space, thread pointer and entry stack, so a tick there is an
@@ -427,6 +444,7 @@ ferrix_resume_user:
     popq %rax
     popq %r11
     popq %rcx
+    FERRIX_SYSRET_TARGET
     popq %rsp
     FERRIX_CLEAR_BUFFERS
     swapgs
@@ -439,8 +457,44 @@ ferrix_resume_user:
     bhb_outer = const super::speculation::BHB_LOOP_OUTER,
     bhb_inner = const super::speculation::BHB_LOOP_INNER,
     enosys = const ferrix_errno::Errno::ENOSYS.0,
+    user_bits = const ferrix_bootinfo::USER_VIRT_END.trailing_zeros(),
+    turned = sym SYSRET_TURNED,
     options(att_syntax)
 );
+
+const _: () = assert!(
+    ferrix_bootinfo::USER_VIRT_END.is_power_of_two(),
+    "FERRIX_SYSRET_TARGET tells a user address by the bits above the user half's"
+);
+
+/// How many times a way out to ring 3 by `SYSRET` found RCX outside the user half and
+/// sent the program to zero instead: `FERRIX_SYSRET_TARGET`, at each of the three
+/// `sysretq`s that return to 64-bit code (`L.x86_64.287`, WINE-ON-MAX §1.6).
+///
+/// On Intel, `SYSRET` raises `#GP(0)` for an RCX that is not canonical before CPL
+/// becomes 3 (SDM Vol. 2B 253667-093US, SYSRET, Operation and 64-Bit Mode Exceptions),
+/// and here the program's RSP is already loaded and vector 13 has no IST stack: the
+/// processor would push its frame where the program pointed RSP, in ring 0, with the
+/// program's `GS` (CVE-2012-0217's class). An address at or past `USER_VIRT_END`
+/// becomes zero, which no space maps (`MMAP_MIN_ADDR`), so the program faults in ring 3
+/// instead, as Linux's way, by `IRET`, ends in its `SIGSEGV`. Not `IRETQ` here: it
+/// faults in ring 0 on such an address too, and this kernel's trap return holds no fixup
+/// for it. The macro runs before RSP is the program's, on the kernel's stack, where its
+/// push and pop cannot fault; RAX is as it was, and the flags come from R11 on the way
+/// out.
+///
+/// Zero on a kernel that keeps every return address in the user half: the processor's
+/// own, since no space maps the user half's last page (`user::space::MAP_TOP`), and
+/// every one the kernel writes (an entry point, a signal handler, a restricted context),
+/// each checked where it is taken. This is the line behind those, as Linux checks
+/// `regs->ip` against `TASK_SIZE_MAX` before its `SYSRET` (`do_syscall_64`) as well as
+/// keeping the page out.
+static SYSRET_TURNED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [`SYSRET_TURNED`]'s count, for the top page check (`fs::mmap_check`).
+pub fn sysret_turned() -> u64 {
+    SYSRET_TURNED.load(core::sync::atomic::Ordering::Relaxed)
+}
 
 /// Where the `CSTAR` entry point is: the stub that refuses a `SYSCALL` from
 /// compatibility mode.

@@ -608,6 +608,8 @@ pub const USER_RMAP_PROGRAM: &[u8] = &[
     0xe7, 0x00, 0x00, 0x00, 0x0f, 0x05, 0x0f, 0x0b,
 ];
 
+pub use syscall::sysret_turned;
+
 /// The top page check's program (`fs::mmap_check`, WINE-ON-MAX §1.6): asks for the user
 /// half's last page, which no mapping may take, and if it is given, runs a `SYSCALL`
 /// from that page's last two bytes, whose return address `RCX` is then
