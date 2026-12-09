@@ -717,7 +717,7 @@ fn debug_while_blocked(
         std::thread::yield_now();
     };
     let base = format!("/proc/self/task/{tid}");
-    if !CALLS_VISIBLE {
+    if !calls_visible()? {
         return debug_without_calls(&base, tid);
     }
     // Until the thread is in its call: a bounded poll of `wchan`.
@@ -800,10 +800,27 @@ fn is_a_chain(stack: &[u8]) -> bool {
         })
 }
 
-/// Whether the kernel reads a blocked thread's call on this architecture:
-/// x86-64's entry frame is at a fixed place, the Arm architectures' not yet
-/// (`docs/DEBUG.md` §1.1), where `syscall` is `EOPNOTSUPP` and `wchan` `0`.
-const CALLS_VISIBLE: bool = cfg!(any(target_arch = "x86_64", target_arch = "x86"));
+/// Whether the kernel reads a blocked thread's call. On x86 it must: ring 0's
+/// entry frame is at a fixed place, and linuxd holds every blocked thread's
+/// call from its exit. On the Arm architectures ring 0 does not yet
+/// (`docs/DEBUG.md` §1.1: `syscall` is `EOPNOTSUPP`, `wchan` `0`), and linuxd,
+/// under `personality=user`, does as on x86. There the kernel says which by
+/// the reader's own `syscall` file, `running` or `EOPNOTSUPP` and nothing else,
+/// and each answer is then held to the whole of its own step.
+fn calls_visible() -> Result<bool, String> {
+    if cfg!(any(target_arch = "x86_64", target_arch = "x86")) {
+        return Ok(true);
+    }
+    // SAFETY: `gettid` has no arguments.
+    let own = unsafe { libc::gettid() };
+    match read_proc(&format!("/proc/self/task/{own}/syscall")) {
+        Ok(text) if text == b"running\n" => Ok(true),
+        Err(errno) if errno == libc::EOPNOTSUPP => Ok(false),
+        other => Err(format!(
+            "syscall: the reader's own read {other:?}, neither running nor EOPNOTSUPP"
+        )),
+    }
+}
 
 /// [`debug_while_blocked`] where calls are not read: the thread's `stack`
 /// polled until it is a chain, `syscall` refused `EOPNOTSUPP`, `wchan` `0`.
