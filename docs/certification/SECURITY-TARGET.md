@@ -42,7 +42,7 @@ and `WriteDevice` traits the kernel's block layer answers, up to `Volume` and
 `WriteVolume`.
 
 **Outside the TOE**, running on it without being trusted by it: the VFS, the
-btrfs glue on it (`ferrix-btrfs-vfs` and `src/kernel/src/fs/btrfs*.rs`: the
+btrfs glue on it (`ferrix-btrfs-vfs` and `src/kernel/extensions/personality/linux/src/fs/btrfs*.rs`: the
 page cache, the commit interval, what `fsync` commits), procfs, sysfs and
 tmpfs; the TCP/IP stack; the Linux system-call personality,
 from its dispatcher to its `mmap`, `futex`, rlimits and POSIX threads; the
