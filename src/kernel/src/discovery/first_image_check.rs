@@ -157,7 +157,8 @@ fn a_good_image(report: &mut Report) -> Result<(), &'static str> {
     }
     report.leaves = sweep.leaves;
     report.executable = sweep.executable;
-    // The stack and its guards, read back from the space's own regions.
+    // The stack and its guard, read back from the space's own regions; above it, the
+    // user half's last page, which nothing maps and no mapping may take (L.user.248).
     let top = (USER_VIRT_END - PAGE_SIZE) & !15;
     let low = top - NATIVE_STACK_SIZE;
     let (mut stack, mut above, mut below) = (false, false, false);
@@ -166,12 +167,18 @@ fn a_good_image(report: &mut Report) -> Result<(), &'static str> {
             let write = region.flags.write;
             let none = !region.flags.read && !write;
             stack |= region.start == low && region.end == top && write;
-            above |= region.start == top && region.end == USER_VIRT_END && none;
+            above |= region.end > top;
             below |= region.start == low - NATIVE_STACK_GUARD && region.end == low && none;
         }
     });
-    if at.stack != top || !stack || !above || !below {
+    if at.stack != top || !stack || above || !below {
         return Err("first image self-check failed: the stack or a guard is not where it belongs");
+    }
+    if made
+        .map_anonymous(top, USER_VIRT_END - top, ferrix_vma::VmaFlags::NONE)
+        .is_ok()
+    {
+        return Err("first image self-check failed: the user half's last page was mapped");
     }
     Ok(())
 }

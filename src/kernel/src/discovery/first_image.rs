@@ -220,11 +220,12 @@ fn elf_bytes<'a>(image: &'a [u8], segment: &Segment) -> Result<&'a [u8], Refused
         .ok_or(Refused::Malformed(ElfError::SegmentOutOfBounds))
 }
 
-/// The stack and its guards, where the library places a child's.
+/// The stack and its guard, where the library places a child's. Above it is the user
+/// half's last page, which no mapping may take (`user::space::MAP_TOP`), so the space
+/// itself is the guard there.
 fn place_stack(space: &AddressSpace) -> Result<u64, Refused> {
     let low = STACK_TOP - NATIVE_STACK_SIZE;
     let _ = space.map_anonymous(low, NATIVE_STACK_SIZE, VmaFlags::READ_WRITE)?;
-    let _ = space.map_anonymous(STACK_TOP, USER_VIRT_END - STACK_TOP, VmaFlags::NONE)?;
     let _ = space.map_anonymous(low - NATIVE_STACK_GUARD, NATIVE_STACK_GUARD, VmaFlags::NONE)?;
     Ok(STACK_TOP)
 }

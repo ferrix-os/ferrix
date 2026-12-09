@@ -464,10 +464,16 @@ pub(crate) fn load_into(
     // decoration: the first busybox run's first `mmap` landed at
     // 0x7FFFFFFFF000, the page this leaves unmapped above the stack, because
     // the free-space search runs top-down and that page was the highest hole.
-    let above = space
-        .map_anonymous(top, load::user_end(loaded.abi) - top, VmaFlags::NONE)
-        .map_err(ExecError::Space)?;
-    space.keep_apart(above);
+    // Above a 64-bit program's stack that page is the user half's last, which
+    // no mapping may take (`user::space::MAP_TOP`, L.user.248): the space is
+    // the guard there, and only a 32-bit program's gets a region.
+    let end = load::user_end(loaded.abi).min(space.ceiling());
+    if top < end {
+        let above = space
+            .map_anonymous(top, end - top, VmaFlags::NONE)
+            .map_err(ExecError::Space)?;
+        space.keep_apart(above);
+    }
     if let Some(guard_low) = low.checked_sub(STACK_GUARD) {
         let below = space
             .map_anonymous(guard_low, STACK_GUARD, VmaFlags::NONE)
