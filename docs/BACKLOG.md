@@ -696,17 +696,84 @@ log path and commit; a new sighting is added to its row the day it is seen.
 * L.init.2 is not the kernel's under this shape; `job::root().new_child()` becomes the
   `linux` job; `ferrix_vfs::initramfs` in an item file gives way to a `ferrix-cpio` walk;
   `first_image::load_at` joins L.user.205's list; `linuxd_start.rs` enters the manifest (R8).
+  Read on develop e29336d25, 2026-12-09 (d08b; by reading, no row): the item's files walk the archive with
+  `ferrix_cpio::file_named` (`boot_authority.rs`, `linuxd_start.rs`), and one `ferrix_vfs::initramfs::file_named`
+  is left, in the shim (`lift/item/discovery/devmgr.rs`); `linuxd_start.rs` and `boot_authority.rs` are in
+  `certification-item.json`, with `first_image::load_at` in its `first_image_load` list. Left: L.user.205's
+  text, which still names `discovery/devmgr.rs` and the check files alone, and L.init.2's scope.
 * Flip preconditions, each failing until met: kernel charging and visible separation or a
   rewritten ST (R3); a driver's handles without `TRANSFER`, and foreign windows unmapped at
   last reference (6268, C); the rows with no check until B5 (L10); §7's rows.
-* K1 gains "all calls exit", set when Syscall User Dispatch is on (6268, Q2), and folds the
-  copy-miss rewind with its controls (6326, P1 to P6).
+* ~~K1 gains "all calls exit", set when Syscall User Dispatch is on (6268, Q2)~~ **linuxd's half built
+  2026-12-09** (d08b, branch `d08b/debts`; K1's half was ledger 6483): a thread whose dispatch is on enters with
+  `ENTER_ALL_CALLS_EXIT`, asked again at every entry, `prctl` going back by an entry. `test-sud` under
+  `--personality user --set fs=server`, x86-64 KVM, on 0c08d5dd7: PASSED, both halves (`d08b-s9-sud-user`), and
+  with `restricted_fastpath=on` (`d08b-s9-sud-fastpath`), where develop e29336d25 said "FAILED special: a call
+  from outside the range under BLOCK was not dispatched" (`d08b-s1-sud`); `present` PASSED
+  (`d08b-s9-sud-present`). Three causes stood behind one another: the option never asked; the `nt` step's page
+  at 0x7ff000000000, above where a lifted program's addresses end (the row below); and F-138. Controls FIRED:
+  the option never asked (`d08b-c-sud-option`, "FAILED special"), and `prctl` answered by `RESUME`
+  (`d08b-c-sud-prctl`: the step's new case, the first native-range call after dispatch is turned on). The
+  copy-miss rewind's fold with its controls (6326, P1 to P6) is unchanged here.
+* ~~A seccomp filter was asked after `arch_prctl` and `rt_sigreturn` had been answered, under
+  `personality=user`~~ **fixed on `d08b/debts` 2026-12-09** (d08b; found reading the loop, SECCOMP.md §3.3, SR3):
+  linuxd's loop answered the two before it asked the filter, so a filter refusing either was not obeyed. The
+  filter is asked first now. `test-seccomp`'s errno step filters `arch_prctl` on x86-64 (`ERRNO`, then
+  `ARCH_SET_GS` must answer it): PASSED under a user kernel and on `present` (`d08b-s9-seccomp-user`,
+  `d08b-s9-seccomp-present`); control FIRED (`d08b-c-filter-order`, "a filtered arch_prctl was answered before
+  its filter was asked").
+* ~~**F-138: under `personality=user` no 32-bit program could return from a signal handler**~~ **fixed on
+  `d08b/debts` 2026-12-09** (d08b; the id reserved in `mk-allot.md`, its FINDINGS.md entry owed with the
+  consultant's word). linuxd's loop left every call of a 32-bit program to the dispatcher, which has no row for
+  `sigreturn` (119) or `rt_sigreturn` (173): "linuxd: no answer for system call 173 (Some(RtSigreturn))", then
+  SIGSEGV at the handler's return. Since the lift's first commit (fa0ead524); no row ran a 32-bit handler under a
+  user kernel until `test-sud` got as far as its i386 half (`d08b-s5-sud-user`, 6814c1b1f). Both are answered in
+  the loop now, after the filter. `test-sud`'s i386 half makes both (`d08b-s9-sud-user`); controls FIRED:
+  `d08b-c-compat-rt` ("no answer for system call 173"), `d08b-c-compat-plain` ("... 119").
+* ~~**F-140: under `personality=user` on AArch64 a trapped call's handler read the call's number as its first
+  argument**~~ **fixed on `d08b/debts` 2026-12-09** (d08b; the id reserved in `mk-allot.md`, its FINDINGS.md
+  entry owed with the consultant's word). The shim's `filter_system_call` answered a filter's TRAP with the number
+  in the result register on every architecture, x86-64's rule; on AArch64 `x0` is the first argument
+  (SECCOMP.md §3.6), which Chromium's `SIGSYS` handler reads back. `test-seccomp --arch aarch64 --personality user
+  --set fs=server` on develop e29336d25: "FAILED emulate: the SIGSYS handler found its context wrong: condition
+  8" (`d08b-s1-seccomp-a64-base`); no row had run it on AArch64 under a user kernel through the gate, though
+  `fast` and `max` are built there. The shim asks the architecture's `syscall_rollback_value` now, as the
+  kernel's entry does: PASSED (`d08b-s9-seccomp-a64`), control FIRED (`d08b-c-rollback-a64`, "condition 8").
+* **A native-range number that a filter or Syscall User Dispatch lets through, under `personality=user`** (open,
+  d08b, 2026-12-09; a design for the consultant, F-139 held for it in `mk-allot.md`). Two halves of one gap, read
+  and not shown by a row. (1) K1 answers a native-range number from restricted mode without leaving it, so a
+  seccomp-filtered process's native calls are never shown to its filter (SECCOMP.md SR2, SR3); `test-seccomp` has
+  no native-range case. (2) A dispatching thread's native calls all exit now, and one its dispatch lets through
+  answers `ENOSYS` unless it is linuxd's own (`PORT_FD`, `JOB_FOR_CGROUP`, `PROCESS_GIVE`): closed, and wrong for a
+  program that mixes the two ABIs under dispatch. Both want one thing of K1: an entry that answers the call the
+  context holds and then goes on, so that linuxd can judge a native call and hand it back. Not built; before
+  M5's flip unless the consultant says otherwise.
+* **Where a program's addresses end under `personality=user`: 0x7000_0000_0000** (open, d08b, 2026-12-09; nobody's
+  yet). K11 §2.1 gives linuxd's region the 16 TiB above, by design. What meets it: `test-wine`'s 32-bit half
+  (M5-LIFT §12: Wine allocates top down from 0x7fffffff0000) and `test-sud`'s `nt` step, which mapped a page where
+  a Windows image was seen, 0x7ff000000000, and now takes it 16 TiB lower when its stack says the program is
+  lifted. Whether Wine is to be told the lower top or the region moved is a design nobody has written.
+* **lode under `personality=user`: nothing starts it, and init holds no token to give it** (open, d08b,
+  2026-12-09; a design, BOOT-AUTHORITY §3 has no row for it). `test-quarantine`, `test-log-budget` and, by the
+  same lines, the other lode rows of M5-LIFT §12 FAIL on develop e29336d25 under `--personality user --set
+  fs=server` (`d08b-s1-quarantine`, `d08b-s1-log-budget`): "init making the cgroup /drivers.slice/lode.service:
+  No such file or directory" (linuxd's cgroup tree has no `drivers.slice`: that job is boot authority's),
+  "lode.service: no processor service token: the kernel gave init no processor service token" (the hybrid's
+  `init.rs` writes `FXCS` and `FXMS` into pid 1's bootstrap channel; BOOT-AUTHORITY §3's row for linuxd carries
+  neither), and "could not start a process (errno 22)".
 * `cgroup.kill` and a cgroup's removal `JOB_KILL` its flat kernel job (6326, P8). A native
   image in a flat child under a measured, sealed `linux` job goes into R4's agreement.
 * Owed through `gate.sh`: the row kill's absence from every profile's image;
   `THREAD_AFFINITY`'s refusal; the bootstrap move's three refusals; 3257 (2)'s control;
   a boot check of the ENOSYS on present and desktop (5714 (15)).
-* `check-build-flags.py` names `ferrix_load_built` as derived, with a control (5714 (2)).
+* ~~`check-build-flags.py` names `ferrix_load_built` as derived, with a control (5714 (2))~~ **built
+  2026-12-09** (d08b, `d08b/debts`): rule 4 of the check holds the build script's derived cfgs to a list
+  (`ferrix_load_built`, `ferrix_shape`, `ferrix_fast_ipc`, `ferrix_fast_restricted`, `ferrix_row_driver_kill`):
+  each emitted is listed and each listed emitted, none is a flag of `build-flags.toml` or set by a profile, xtask
+  names none, and none but the row's is named outside the kernel's crates. Six planted refusals in its
+  self-test; `test-flags` PASSED (`d08b-s9-flags`), and a cfg planted in `build.rs` FIRED
+  (`d08b-c-derived-cfg-2`; the first run stopped on `test-flags`' boot-time ratchet before the check ran). `check-lift.py`'s older rule only looked for the
+  text `ferrix_load_built` in the flag file, where a flag would be spelt `load_built`.
 * The traceability tag scan reads `lift/`, so that L.object.310-313 and H.OBJ.30 leave the
   baseline for `lift/core/calls_check.rs` and the rows (6542, item 1).
 * Before any claim: `native/lift.rs::call` split by call, complexity 69, and
