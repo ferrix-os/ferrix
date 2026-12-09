@@ -326,19 +326,12 @@ const RESTART_PATIENCE: Duration = Duration::from_secs(150);
 /// failed nor ended. And on the screen: after that return, every pixel of
 /// the first boot's tiled picture, drawn on the third driver's card.
 ///
-/// Under a user kernel the kill is a write to the driver's sysfs `unbind`, a run-time
-/// setting: a `runtime_settings=fixed` build (`max`) answers it `EPERM` (BUILD-FLAGS.md),
-/// so nothing can kill the driver there and the boot is NOT RUN, said so.
+/// NOT RUN, said so, where nothing can kill the driver ([`crate::restart::kill_refused`]).
 pub(super) fn test_driver_restart(arch: Arch, programs: &Programs, args: &Args) -> Result<()> {
     crate::restart::lifted_row();
-    let flags = crate::flags::this_run();
-    let lifted = flags
-        .as_ref()
-        .is_ok_and(|flags| flags.value("personality") == Some("user"));
-    let fixed = flags
-        .as_ref()
-        .is_ok_and(|flags| flags.value("runtime_settings") == Some("fixed"));
-    if lifted && fixed {
+    let lifted =
+        crate::flags::this_run().is_ok_and(|flags| flags.value("personality") == Some("user"));
+    if crate::restart::kill_refused() {
         println!(
             "  {arch}: NOT RUN under personality=user with runtime_settings=fixed: the restarts, \
              since the driver's kill is a write to its sysfs `unbind`, which a fixed build refuses"

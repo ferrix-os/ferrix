@@ -110,6 +110,16 @@ fn lifted() -> bool {
     crate::flags::this_run().is_ok_and(|flags| flags.value("personality") == Some("user"))
 }
 
+/// Whether nothing can kill a driver in this run: under a user kernel a row's kill is a
+/// write to the driver's sysfs `unbind`, a run-time setting, which a
+/// `runtime_settings=fixed` build (`max`) answers `EPERM` (docs/BUILD-FLAGS.md). A row's
+/// restart boot is NOT RUN there, and says so.
+pub(crate) fn kill_refused() -> bool {
+    lifted()
+        && crate::flags::this_run()
+            .is_ok_and(|flags| flags.value("runtime_settings") == Some("fixed"))
+}
+
 /// What the pid search prints before each pid. Typed with a quote in the
 /// middle, so the echo of the typed line never matches it.
 const PID_TAG: &str = "restart-gate-pid=";
