@@ -56,8 +56,9 @@ document the consultant's ledger lines.
   changed through a call (86e776415, F-128); a refused start of a Linux
   program's process or thread reaches its caller (2b0fa5b0f, F-129);
   `process_create_shared` refuses a region's process past its job's task
-  limit (39ebe5128, F-130). `docs/certification/FINDINGS.md` counts the
-  register at 37 open and 91 closed, of 128.
+  limit (39ebe5128, F-130). `docs/certification/FINDINGS.md` counted the
+  register at 37 open and 91 closed, of 128, then; its head has today's
+  counts, which a check derives from the entries since 2026-12-09 (F-137).
 * **The lift's smaller steps**: `uaccess` answers a copy refused for want of
   a frame `NoMemory`, not `Fault` (537f0931c); `job::root()` only reads
   (393a3e61d); `test-driver-model` runs on a `personality=user` kernel on
