@@ -23,8 +23,9 @@ It writes docs/certification/built-checks-<profile>-<arch>.json:
 
   measured_on    the commit, whether the tree was as committed, the compiler
                  the image's debug information names, the date, the kernel
-                 profile and the image's sha256 (coverage-report.py's stamp,
-                 refused the same way when a part is missing);
+                 profile, the image's sha256 and the sha256 over its loaded
+                 bytes (coverage-report.py's stamp, refused the same way
+                 when a part is missing);
   built          where that one image was built: the directory its
                  compilation units name (`DW_AT_comp_dir`), and the gate row
                  (gate.sh's tag) when this script ran in that directory;
@@ -41,6 +42,22 @@ prints the digest of the image it read and whether that is the record's, as
 a line and never as a failure, and it refuses a record whose `measured_on`
 is not whole.
 
+The second digest (`measured_on.kernel_loaded_sha256`, coverage-report.py's
+`loaded_digest`) is over the file bytes of the image's loadable segments: the
+`p_filesz` bytes of each `PT_LOAD` program header, in program-header order.
+No address, memory size, entry point or segment boundary is in it, so two
+images of one such digest hold the same segment bytes and are not shown to
+load alike.
+It was seen equal across the gate's four build directories on 2026-12-09 for
+`max`'s AArch64 debug kernel, and for nothing else (finding F-141 lists the
+builds). `--check` prints it and whether it is the
+record's, as a second line that fails nothing: between two commits it
+differs whenever the kernel does, which is no fault of a record of the
+lists. `--same-loaded` makes that line a verdict, for a row that asks
+whether a build's loadable segments hold the record's bytes: it fails when
+those bytes differ or the record names no such digest, and compares nothing
+else of the two images.
+
 What it does not say. `held` is not "ran": whether a boot of the profile
 executes the check is a coverage run's to say, and a record is no coverage
 run. `held` is the widest reading: one statement row inside the function's
@@ -56,6 +73,7 @@ one file are recorded under that name once, `held` if either is.
     python3 tools/common/gen/gen-built-checks.py --elf <kernel> --kernel-profile max           # write the record
     python3 tools/common/gen/gen-built-checks.py --elf <kernel> --kernel-profile max --print   # print it, between two marker lines
     python3 tools/common/gen/gen-built-checks.py --elf <kernel> --kernel-profile max --check   # fail if the record is not this image's
+    python3 tools/common/gen/gen-built-checks.py --elf <kernel> --kernel-profile max --check --same-loaded   # and if its loaded bytes are not
     python3 tools/common/gen/gen-built-checks.py --self-test
 """
 
@@ -219,9 +237,15 @@ def derive(elf: Path, profile: str | None, cov, trace, kernel_roots) -> dict:
             "remnant and cannot miss a check the image holds. `measured_on.kernel_sha256` is the "
             "digest of the one image these lists were read from, which `built` places: the gate "
             "row that built it and the directory it was built in. It names no source state: the "
-            "same commit built in another directory has another digest (finding F-141). The check "
-            "compares `arch`, `cargo_profile` and the lists of `checks`, never the commit or the "
-            "digest."
+            "same commit built in another directory has another digest (finding F-141). "
+            "`measured_on.kernel_loaded_sha256` is the sha256 over the file bytes of that image's "
+            "loadable segments: the `p_filesz` bytes of each PT_LOAD program header, in "
+            "program-header order, and no address, memory size, entry point or segment boundary. "
+            "A digest of this kind was seen equal across the gate's four build directories "
+            "on 2026-12-09, for `max`'s AArch64 debug kernel and for no other image (finding "
+            "F-141 lists the builds). The check compares `arch`, `cargo_profile` and the lists "
+            "of `checks`, never the commit or a digest; it prints both digests, and fails on the "
+            "loaded one only when asked (`--same-loaded`)."
         ),
         "measured_on": stamp,
         "built": built_where(build_directories(units)),
@@ -268,6 +292,26 @@ def image_line(recorded: dict, found: dict) -> str:
             "digest follows the build directory (finding F-141); the lists are what is compared"
         )
     return f"the image read has sha256 {now}, built in {where}: {same}"
+
+
+def loaded_line(recorded: dict, found: dict) -> tuple[str, bool]:
+    """The image's loaded bytes against the record's: the line `--check`
+    prints, and whether they are the same bytes. A record of before the
+    digest names none, and nothing is then said to be the same."""
+    was = (recorded.get("measured_on") or {}).get("kernel_loaded_sha256")
+    now = found["measured_on"]["kernel_loaded_sha256"]
+    head = f"the image's loaded bytes (its PT_LOAD segments' file bytes, in order) have sha256 {now}"
+    if not was:
+        return f"{head}; the record names no such digest, so they are compared with nothing", False
+    if was == now:
+        return (
+            f"{head}, the record's: the file bytes of this image's loadable segments are the "
+            "record's; no address, memory size, entry point or segment boundary was compared"
+        ), True
+    return (
+        f"{head}, not the record's ({was}): this is not the record's kernel byte for byte; "
+        "the lists are what is compared"
+    ), False
 
 
 def self_test() -> int:
@@ -346,13 +390,25 @@ def self_test() -> int:
         lines += 1
         if expected not in said or "sha256 " + "ab" * 32 + ", built in /slot" not in said:
             failed.append(f"the image's line for {name}: {said}")
+    loaded = lambda digest: {"measured_on": {"kernel_loaded_sha256": digest}}  # noqa: E731
+    loaded_lines = 0
+    for name, recorded, expected, same in (
+        ("the record's own loaded bytes", loaded("ab" * 32), ", the record's: the file bytes of this image's loadable segments are the record's; no address,", True),
+        ("other loaded bytes", loaded("cd" * 32), "not the record's (" + "cd" * 32 + ")", False),
+        ("a record of before the digest", {"measured_on": {"kernel_sha256": "ab" * 32}}, "the record names no such digest", False),
+        ("a record with no stamp", {}, "the record names no such digest", False),
+    ):
+        said, equal = loaded_line(recorded, loaded("ab" * 32))
+        loaded_lines += 1
+        if expected not in said or "have sha256 " + "ab" * 32 not in said or equal is not same:
+            failed.append(f"the loaded bytes' line for {name}: {said} ({equal})")
     for failure in failed:
         print(f"built-checks: self-test: {failure}")
     if failed:
         return 1
     print(
-        f"built-checks: self-test: the planted image sorted as written, {len(plants) + 2} plants FIRED "
-        f"and the image's line was right {lines} times"
+        f"built-checks: self-test: the planted image sorted as written, {len(plants) + 2} plants FIRED, "
+        f"the image's line was right {lines} times and the loaded bytes' line {loaded_lines} times"
     )
     return 0
 
@@ -365,8 +421,15 @@ def main() -> int:
     parser.add_argument("--kernel-profile", help="the profile of tools/common/data/profiles/ it was built from")
     parser.add_argument("--arch", help="the architecture the caller built for; refused if the image is another's")
     parser.add_argument("--check", action="store_true", help="fail if the committed record is not this image's")
+    parser.add_argument(
+        "--same-loaded",
+        action="store_true",
+        help="with --check: fail too when the image's loaded bytes are not the record's",
+    )
     parser.add_argument("--print", action="store_true", help="print the record between two marker lines")
     args = parser.parse_args()
+    if args.same_loaded and not args.check:
+        parser.error("--same-loaded asks a question of --check; without it nothing is compared")
 
     cov = _load("coverage_report", HERE / "coverage-report.py")
     sys.path.insert(0, str(ROOT / "tools" / "common" / "check"))
@@ -396,10 +459,14 @@ def main() -> int:
             return 1
         recorded = json.loads(path.read_text(encoding="utf-8"))
         print(f"built-checks: {image_line(recorded, found)}")
+        line, same_loaded = loaded_line(recorded, found)
+        print(f"built-checks: {line}")
         unstamped = cov.stamp_problem(recorded.get("measured_on"))
         problems = differences(recorded, found)
         if unstamped:
             problems.append(f"the record does not say which image it was read from: {unstamped}")
+        if args.same_loaded and not same_loaded:
+            problems.append("--same-loaded: the loaded bytes of this image are not the record's")
         for problem in problems:
             print(f"built-checks: {problem}")
         if problems:

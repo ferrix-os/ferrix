@@ -87,7 +87,22 @@ part of it cannot be had:
                   kernel_sha256 and the suite's own log, where
                   check-boot-line.py prints the profile a boot matched beside
                   that digest.
-  kernel_sha256   the reference kernel's, `--elf`.
+  kernel_sha256   the reference kernel's, `--elf`: of the whole file. It
+                  names one build in one directory and no source state: the
+                  same sources built elsewhere give another file (finding
+                  F-141 says where the files that were compared differ).
+  kernel_loaded_sha256
+                  beside it since 2026-12-09, never in its place: the sha256
+                  over the file bytes of that file's loadable segments: the
+                  `p_filesz` bytes at `p_offset` of every `PT_LOAD` program
+                  header, in program-header order, and nothing else (no
+                  header, so no address, memory size, entry point or
+                  segment boundary; no `.bss`). It was seen equal
+                  across the gate's four build directories on 2026-12-09
+                  for `max`'s AArch64 debug kernel and for nothing else
+                  (finding F-141 lists the builds). A file written from now on
+                  carries it or is not written; a file read back may lack
+                  it, having been written before.
 
 Every file with the stamp is written by `write_measured`, here and in
 decision-coverage.py, and that function writes nothing when the document it
@@ -399,6 +414,10 @@ PROFILE_DIR = ROOT / "tools" / "common" / "data" / "profiles"
 PRODUCER = re.compile(rb"rustc version [0-9][0-9A-Za-z.+-]* \([0-9a-f]{7,40} [0-9]{4}-[0-9]{2}-[0-9]{2}\)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 STAMP_KEYS = ("commit", "source_clean", "compiler", "date", "kernel_profile", "kernel_sha256")
+# Beside `kernel_sha256` since 2026-12-09 (finding F-141). A stamp written
+# before that day lacks it and is still whole when read; one written now has it.
+LOADED_KEY = "kernel_loaded_sha256"
+PT_LOAD = 1
 
 
 class NotStamped(Exception):
@@ -421,6 +440,47 @@ def section_bytes(elf: Path, name: str) -> bytes:
     return b""
 
 
+def loaded_sha256(elf: Path) -> str:
+    """`loaded_digest` of the file `elf`."""
+    return loaded_digest(Path(elf).read_bytes(), str(elf))
+
+
+def loaded_digest(data: bytes, elf: str) -> str:
+    """The sha256 over the file bytes of an ELF image's loadable segments:
+    the `p_filesz` bytes at `p_offset` of each `PT_LOAD` program header, in
+    program-header order. Nothing else goes in: no header, so no address,
+    memory size, entry point or segment boundary, and no section a segment
+    does not hold. `NotStamped` for a file that is no
+    little-endian ELF, has no such segment, or is shorter than a segment
+    says. `elf` names the image in the refusal."""
+    if data[:4] != b"\x7fELF" or len(data) < 0x34 or data[4] not in (1, 2) or data[5] != 1:
+        raise NotStamped(f"{elf} is no little-endian ELF file, so it has no loaded bytes to hash")
+    if data[4] == 2:
+        (phoff,) = struct.unpack_from("<Q", data, 0x20)
+        phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+        header, fields = "<IIQQQQ", (0, 2, 5)  # p_type, p_offset, p_filesz
+    else:
+        (phoff,) = struct.unpack_from("<I", data, 0x1C)
+        phentsize, phnum = struct.unpack_from("<HH", data, 0x2A)
+        header, fields = "<IIIII", (0, 1, 4)
+    digest, segments = hashlib.sha256(), 0
+    for index in range(phnum):
+        at = phoff + index * phentsize
+        if at + struct.calcsize(header) > len(data):
+            raise NotStamped(f"{elf}: program header {index} lies outside the file")
+        entry = struct.unpack_from(header, data, at)
+        kind, offset, size = (entry[field] for field in fields)
+        if kind != PT_LOAD:
+            continue
+        if offset + size > len(data):
+            raise NotStamped(f"{elf}: loadable segment {index} runs past the end of the file")
+        digest.update(data[offset : offset + size])
+        segments += 1
+    if not segments:
+        raise NotStamped(f"{elf} has no loadable segment, so no loaded bytes to hash")
+    return digest.hexdigest()
+
+
 def compilers_of(elf: Path) -> set[str]:
     """Every rustc the image's debug information names as a producer."""
     return {found.decode("ascii") for found in PRODUCER.findall(section_bytes(elf, ".debug_str"))}
@@ -431,8 +491,10 @@ def kernel_profiles() -> set[str]:
     return {path.stem for path in PROFILE_DIR.glob("*.toml")} | {"none"}
 
 
-def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, digest, changed=()) -> dict:
-    """The `measured_on` object, or `NotStamped` naming the part that is missing."""
+def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, digest, changed=(), loaded=None) -> dict:
+    """The `measured_on` object, or `NotStamped` naming the part that is missing.
+    `loaded` is the digest of the loaded bytes (`loaded_sha256`); None leaves
+    the field out, which only a stamp read back from an older file does."""
     if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
         raise NotStamped("no commit: `git rev-parse HEAD` gave none where this ran")
     if not isinstance(source_clean, bool):
@@ -458,6 +520,8 @@ def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, diges
         raise NotStamped("no sha256 of the reference kernel")
     if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", date):
         raise NotStamped("no date")
+    if loaded is not None and (not isinstance(loaded, str) or not re.fullmatch(r"[0-9a-f]{64}", loaded)):
+        raise NotStamped("the sha256 of the reference kernel's loaded bytes is not one")
     written = {
         "commit": commit,
         "source_clean": source_clean,
@@ -466,17 +530,21 @@ def stamp(commit, source_clean, compilers, date, kernel_profile, profiles, diges
         "kernel_profile": kernel_profile,
         "kernel_sha256": digest,
     }
+    if loaded is not None:
+        written[LOADED_KEY] = loaded
     if not source_clean:
         written["source_changed"] = sorted(changed)
     return written
 
 
-def stamp_problem(written) -> str | None:
+def stamp_problem(written, written_now: bool = False) -> str | None:
     """What is wrong with a `measured_on` object as a file would carry it, or
-    None for a whole one."""
+    None for a whole one. A stamp read back may lack the loaded bytes' digest
+    (it was written before 2026-12-09); one about to be written
+    (`written_now`) may not."""
     if not isinstance(written, dict):
         return "it has no `measured_on` object"
-    missing = [key for key in STAMP_KEYS if key not in written]
+    missing = [key for key in (*STAMP_KEYS, *((LOADED_KEY,) if written_now else ())) if key not in written]
     if missing:
         return "its `measured_on` lacks " + ", ".join(missing)
     try:
@@ -489,6 +557,8 @@ def stamp_problem(written) -> str | None:
             {written["kernel_profile"]} if isinstance(written["kernel_profile"], str) else set(),
             written["kernel_sha256"],
             written.get("source_changed", ()),
+            # A key that is there and null is a broken stamp, not an old one.
+            "" if LOADED_KEY in written and written[LOADED_KEY] is None else written.get(LOADED_KEY),
         )
     except NotStamped as why:
         return f"its `measured_on` is not whole: {why}"
@@ -500,11 +570,12 @@ def write_measured(path: Path, document: dict, render=None) -> None:
     what it was measured on is written, and it writes none without a whole
     stamp. `render` turns the document into the file's text; JSON, indented by
     two, when not given."""
-    problem = stamp_problem(document.get("measured_on"))
+    problem = stamp_problem(document.get("measured_on"), written_now=True)
     if problem:
         raise SystemExit(
             f"coverage: not written: {path}: {problem}. A coverage file names the commit, the "
-            "compiler, the date and the kernel profile it was measured on, or it is not written (F-134)."
+            "compiler, the date, the kernel profile and the kernel's two digests it was measured "
+            "on, or it is not written (F-134, F-141)."
         )
     path.write_text(render(document) if render else json.dumps(document, indent=2) + "\n")
 
@@ -580,6 +651,7 @@ def gathered(reference: Path, elves, kernel_profile: str | None) -> dict:
         kernel_profiles(),
         hashlib.sha256(Path(reference).read_bytes()).hexdigest(),
         changed,
+        loaded_sha256(Path(reference)),
     )
 
 
@@ -595,6 +667,78 @@ def measured_on(reference: Path, elves, kernel_profile: str | None) -> dict:
         ) from None
 
 
+def crafted_elf(bits: int, segments, extra: bytes = b"", note: bool = True) -> bytes:
+    """A little-endian ELF file of `bits` with one PT_LOAD per item of
+    `segments` (its file bytes), a PT_NOTE between them when `note`, and
+    `extra` after everything, in no segment."""
+    wide = bits == 64
+    ehsize, phentsize = (64, 56) if wide else (52, 32)
+    kinds = []
+    for index, body in enumerate(segments):
+        kinds.append((PT_LOAD, body))
+        if note and index == 0:
+            kinds.append((4, b"note"))
+    at = ehsize + phentsize * len(kinds)
+    headers, bodies = b"", b""
+    for kind, body in kinds:
+        if wide:
+            headers += struct.pack("<IIQQQQQQ", kind, 5, at, 0x1000, 0x1000, len(body), len(body) + 16, 0x1000)
+        else:
+            headers += struct.pack("<IIIIIIII", kind, at, 0x1000, 0x1000, len(body), len(body) + 16, 5, 0x1000)
+        bodies += body
+        at += len(body)
+    ident = b"\x7fELF" + bytes([2 if wide else 1, 1, 1]) + bytes(9)
+    if wide:
+        head = ident + struct.pack("<HHIQQQIHHHHHH", 2, 183, 1, 0x1000, ehsize, 0, 0, ehsize, phentsize, len(kinds), 0, 0, 0)
+    else:
+        head = ident + struct.pack("<HHIIIIIHHHHHH", 2, 40, 1, 0x1000, ehsize, 0, 0, ehsize, phentsize, len(kinds), 0, 0, 0)
+    return head + headers + bodies + extra
+
+
+def loaded_self_test() -> int:
+    """`loaded_digest` on crafted images: it is the digest of the PT_LOAD
+    file bytes in order, moves with them alone, and refuses what has none."""
+    first, second = b"text of the kernel", b"data\0\1\2"
+    wanted = hashlib.sha256(first + second).hexdigest()
+    failed = 0
+
+    def digest_of(image: bytes):
+        try:
+            return loaded_digest(image, "the crafted image")
+        except NotStamped as why:
+            return why
+
+    for bits in (64, 32):
+        plain = crafted_elf(bits, [first, second])
+        cases = [
+            ("the two segments in order", plain, wanted),
+            ("other bytes outside every segment", crafted_elf(bits, [first, second], extra=b"/build/elsewhere"), wanted),
+            ("no note between them", crafted_elf(bits, [first, second], note=False), wanted),
+            ("the segments the other way round", crafted_elf(bits, [second, first]), hashlib.sha256(second + first).hexdigest()),
+            ("one byte of a segment changed", crafted_elf(bits, [first, second[:-1] + b"\3"]), hashlib.sha256(first + second[:-1] + b"\3").hexdigest()),
+        ]
+        for name, image, expected in cases:
+            if digest_of(image) != expected:
+                print(f"coverage-report: self-test: loaded bytes, ELF{bits}, {name}: read {digest_of(image)}")
+                failed += 1
+        if digest_of(crafted_elf(bits, [first, second])) == digest_of(crafted_elf(bits, [first, second[:-1] + b"\3"])):
+            print(f"coverage-report: self-test: loaded bytes, ELF{bits}: a changed segment kept its digest")
+            failed += 1
+        refusals = [
+            ("a file cut short", plain[: len(plain) - 4], "runs past the end"),
+            ("no loadable segment", crafted_elf(bits, []), "no loadable segment"),
+            ("big-endian", plain[:5] + b"\2" + plain[6:], "no little-endian ELF"),
+        ]
+        for name, image, expected in refusals:
+            if expected not in str(digest_of(image)):
+                print(f"coverage-report: self-test: loaded bytes, ELF{bits}, {name}: not refused: {digest_of(image)}")
+                failed += 1
+    if "no little-endian ELF" not in str(digest_of(b"not an image at all, only text that is long enough to hold a header")):
+        print("coverage-report: self-test: loaded bytes: a text file was hashed")
+        failed += 1
+    return failed
+
+
 def self_test() -> int:
     """The stamp's refusals, planted: each missing part refuses, and the whole stamp passes."""
     good = {
@@ -605,10 +749,11 @@ def self_test() -> int:
         "kernel_profile": "present",
         "profiles": {"present", "max", "none"},
         "digest": "ab" * 32,
+        "loaded": "cd" * 32,
     }
     failed = 0
     whole = stamp(**good)
-    if tuple(whole) != STAMP_KEYS or whole["compiler"] != "rustc version 1.99.1 (58cf8f9c3 2026-10-13)":
+    if tuple(whole) != (*STAMP_KEYS, LOADED_KEY) or whole["compiler"] != "rustc version 1.99.1 (58cf8f9c3 2026-10-13)":
         print(f"coverage-report: self-test: the whole stamp is not as documented: {whole}")
         failed += 1
     producers = PRODUCER.findall(
@@ -619,7 +764,7 @@ def self_test() -> int:
         print(f"coverage-report: self-test: two producers planted, read {producers}")
         failed += 1
     dirty = stamp(**{**good, "source_clean": False, "changed": ["src/kernel/src/mm.rs", "Cargo.lock"]})
-    if tuple(dirty) != (*STAMP_KEYS, "source_changed") or dirty["source_changed"] != ["Cargo.lock", "src/kernel/src/mm.rs"]:
+    if tuple(dirty) != (*STAMP_KEYS, LOADED_KEY, "source_changed") or dirty["source_changed"] != ["Cargo.lock", "src/kernel/src/mm.rs"]:
         print(f"coverage-report: self-test: a changed tree's stamp does not name its files: {dirty}")
         failed += 1
     plants = [
@@ -634,7 +779,21 @@ def self_test() -> int:
         ("a profile there is no file of", {"kernel_profile": "fastest"}, "the profiles are"),
         ("no digest", {"digest": ""}, "no sha256"),
         ("no date", {"date": "today"}, "no date"),
+        ("a loaded digest that is none", {"loaded": "1efbab51"}, "loaded bytes is not one"),
     ]
+    # A stamp of before the loaded bytes' digest: whole when read back, and
+    # not what a file written now may carry. A null in its place is broken.
+    older = stamp(**{**good, "loaded": None})
+    if tuple(older) != STAMP_KEYS or stamp_problem(older) is not None:
+        print(f"coverage-report: self-test: a stamp without the loaded digest is not read as whole: {stamp_problem(older)}")
+        failed += 1
+    if "lacks kernel_loaded_sha256" not in (stamp_problem(older, written_now=True) or ""):
+        print("coverage-report: self-test: a stamp without the loaded digest could be written now")
+        failed += 1
+    if "loaded bytes is not one" not in (stamp_problem({**whole, LOADED_KEY: None}) or ""):
+        print("coverage-report: self-test: a null loaded digest was read as whole")
+        failed += 1
+    failed += loaded_self_test()
     for name, change, expected in plants:
         try:
             stamp(**{**good, **change})
@@ -654,6 +813,7 @@ def self_test() -> int:
         ("a stamp with a short commit", {"measured_on": {**whole, "commit": "0123456"}}),
         ("a stamp with no compiler in it", {"measured_on": {**whole, "compiler": "rustc"}}),
         ("a stamp of a changed tree naming no file", {"measured_on": {**whole, "source_clean": False}}),
+        ("a stamp without the loaded bytes' digest", {"measured_on": older}),
     ]
     with tempfile.TemporaryDirectory() as scratch:
         for name, document in documents:
@@ -715,7 +875,8 @@ def self_test() -> int:
     print(
         f"coverage-report: self-test: the whole stamp passed and {len(plants)} plants were REFUSED; the "
         f"writer left no file for {len(documents)} unstamped documents; {writers} writes in two scripts "
-        f"go through it and {len(crafted)} crafted ones FIRED"
+        f"go through it and {len(crafted)} crafted ones FIRED; the loaded bytes' digest was right on "
+        "crafted ELF64 and ELF32 images and refused seven that have none"
     )
     return 0
 

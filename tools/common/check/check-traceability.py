@@ -1442,7 +1442,16 @@ def render(
             f"{stamp.get('compiler', 'compiler not stated')}, {stamp.get('date', 'no date')}, the tree "
             f"{tree}). The sha256 is of the one image the lists were read from, {where}; a build of "
             "the same commit in another directory has another digest (finding F-141), and "
-            "`cargo xtask test-built-checks` compares the lists, not the digest. The image holds "
+            "`cargo xtask test-built-checks` compares the lists, not the digest. "
+            + (
+                f"The sha256 over the image's loaded bytes (its `PT_LOAD` segments' file bytes, in "
+                f"order) is `{str(stamp['kernel_loaded_sha256'])[:16]}`...; a digest of this kind was "
+                "seen equal across build directories for `max`'s AArch64 debug kernel and for no "
+                "other image (finding F-141 lists the builds). "
+                if stamp.get("kernel_loaded_sha256")
+                else "The record names no digest of the image's loaded bytes. "
+            )
+            + "The image holds "
             f"{held} of the {held + absent} functions that carried a `Verifies:` tag in a kernel check "
             f"file then, by the widest reading (an instruction of the function or of an inlined copy), "
             f"so {held} is an upper bound. {len(tagged - covered)} tagged in-kernel check(s) of this tree "
