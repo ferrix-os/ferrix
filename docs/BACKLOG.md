@@ -728,16 +728,17 @@ log path and commit; a new sighting is added to its row the day it is seen.
   `d08b-s9-seccomp-present`); control FIRED (`d08b-c-filter-order`, "a filtered arch_prctl was answered before
   its filter was asked").
 * ~~**F-138: under `personality=user` no 32-bit program could return from a signal handler**~~ **fixed on
-  `d08b/debts` 2026-12-09** (d08b; the id reserved in `mk-allot.md`, its FINDINGS.md entry owed with the
-  consultant's word). linuxd's loop left every call of a 32-bit program to the dispatcher, which has no row for
+  `d08b/debts` 2026-12-09** (d08b; the id reserved in `mk-allot.md`, its FINDINGS.md entry filed closed on the
+  same branch, not yet reviewed). linuxd's loop left every call of a 32-bit program to the dispatcher, which has no row for
   `sigreturn` (119) or `rt_sigreturn` (173): "linuxd: no answer for system call 173 (Some(RtSigreturn))", then
   SIGSEGV at the handler's return. Since the lift's first commit (fa0ead524); no row ran a 32-bit handler under a
   user kernel until `test-sud` got as far as its i386 half (`d08b-s5-sud-user`, 6814c1b1f). Both are answered in
   the loop now, after the filter. `test-sud`'s i386 half makes both (`d08b-s9-sud-user`); controls FIRED:
-  `d08b-c-compat-rt` ("no answer for system call 173"), `d08b-c-compat-plain` ("... 119").
+  `d08b-c-compat-rt` ("no answer for system call 173"), `d08b-c-compat-plain` ("... 119"). Wine's rows on
+  develop say the same two lines (`d08b-s4-wine-sync`, `d08b-s4-wine-socket`), behind btrfsd's memory, below.
 * ~~**F-140: under `personality=user` on AArch64 a trapped call's handler read the call's number as its first
   argument**~~ **fixed on `d08b/debts` 2026-12-09** (d08b; the id reserved in `mk-allot.md`, its FINDINGS.md
-  entry owed with the consultant's word). The shim's `filter_system_call` answered a filter's TRAP with the number
+  entry filed closed on the same branch, not yet reviewed). The shim's `filter_system_call` answered a filter's TRAP with the number
   in the result register on every architecture, x86-64's rule; on AArch64 `x0` is the first argument
   (SECCOMP.md §3.6), which Chromium's `SIGSYS` handler reads back. `test-seccomp --arch aarch64 --personality user
   --set fs=server` on develop e29336d25: "FAILED emulate: the SIGSYS handler found its context wrong: condition
@@ -758,6 +759,9 @@ log path and commit; a new sighting is added to its row the day it is seen.
   (M5-LIFT §12: Wine allocates top down from 0x7fffffff0000) and `test-sud`'s `nt` step, which mapped a page where
   a Windows image was seen, 0x7ff000000000, and now takes it 16 TiB lower when its stack says the program is
   lifted. Whether Wine is to be told the lower top or the region moved is a design nobody has written.
+  `test-wine` on develop e29336d25 under `--personality user --set fs=server` (`d08b-s4-wine`): 118 lines of
+  "try_map_free_area mmap() error Cannot allocate memory, range 0x7fff...", from 64-bit Wine too, not the 32-bit
+  half alone as §12 had it.
 * **lode under `personality=user`: nothing starts it, and init holds no token to give it** (open, d08b,
   2026-12-09; a design, BOOT-AUTHORITY §3 has no row for it). `test-quarantine`, `test-log-budget` and, by the
   same lines, the other lode rows of M5-LIFT §12 FAIL on develop e29336d25 under `--personality user --set
@@ -766,6 +770,57 @@ log path and commit; a new sighting is added to its row the day it is seen.
   "lode.service: no processor service token: the kernel gave init no processor service token" (the hybrid's
   `init.rs` writes `FXCS` and `FXMS` into pid 1's bootstrap channel; BOOT-AUTHORITY §3's row for linuxd carries
   neither), and "could not start a process (errno 22)".
+* **`fs=server`: btrfsd's memory ends nine rows, six of which M5-LIFT §12 holds as passing** (open, d08b,
+  2026-12-09; the cause is the row "fs=server's btrfsd keeps a written file's pages until forgotten" above,
+  ledger 7166 P.3, and the allocation that aborts it, 6933 BF.3: these are its failing rows, which it did not
+  have). Develop e29336d25, x86-64 KVM, `--personality user --set fs=server`. On machines of 376 to 386 MiB, killed for
+  memory while the system is unpacked or committed onto the root volume ("oom pid 26 killed, 46825 pages
+  resident, for a fault with the machine out of memory", then "/ stays in memory", "btrfsd stays down: no restart
+  left"): `test-nvme`, `test-disk-offline`, `test-restart blk`, `test-clipboard` (`d08b-s4-nvme`,
+  `-disk-offline`, `-restart-blk`, `d08b-s1-clipboard`). On machines of 6 and 8 GiB, aborted
+  by an allocation that cannot fail, its heap having answered no (`heap.rs`: its own bound of 512 MiB,
+  `MOST_BYTES`, or a refused `vmo::create`; which of the two was not read from the runs) ("[26] panic at
+  .../alloc.rs:665: memory allocation of 4096 bytes failed", "btrfsd ended: ... value: 101"): `test-wine`,
+  `test-wine-sync`, `test-wine-socket`, `test-dxvk`, `test-selfhost` (`d08b-s4-wine`, `-wine-sync`,
+  `-wine-socket`, `-dxvk`, `-selfhost`). `test-nvme` under `--personality user` alone PASSED
+  (`d08b-s4c-nvme-nofs`). Before M5's flip, as that row says; the sweep of FLIP.md is how it is seen to be gone.
+* **`test-chrome` under `fs=server` failed 1 of 2** (open, d08b, 2026-12-09; flaky, not traced). The browser, its
+  zygote and its network service each "ended by signal 11 at 0x4aaaabbfa0e7, pc 0x4aaaabbfa0e7" within 30 ms,
+  btrfsd alive (`d08b-s4-chrome`); the next run PASSED (`d08b-s4c-chrome-2`), and one without `fs=server` PASSED
+  (`d08b-s4c-chrome-nofs`). Next: the row run ten times each way, and Chrome's own "Received signal" line, which
+  the serial port cut, kept whole.
+* **A reset of a machine a user kernel ran sometimes never reaches the loader** (open, d08b, 2026-12-09; narrowed,
+  not traced). `test-postmortem --personality user --set fs=server` FAILED 3 of 3 on develop e29336d25, each at
+  another of its dozen resets: the kernel's own ten seconds after a panic (`d08b-s1-postmortem`), QMP's
+  `system_reset` of a halted panic (`d08b-p-postmortem-draw`), the kernel's own at init's exit
+  (`d08b-p-postmortem-user2`, nine boots in); nothing from firmware on the serial port after any. `present`
+  PASSED the row on the same hash (`d08b-p-postmortem-present`). Since QEMU's own reset fails too, the kernel's
+  reset code is not it; what a user kernel leaves in the machine is the lead (unread). Next: on "the loader did
+  not start again" the row asks QMP for the machine's state and registers and says them.
+* **`test-mce-driver` names its victim by a Linux pid** (open, d08b, 2026-12-09; read, half traced). The victim
+  asks Linux's `getpid` (`mce-victim/src/main.rs`, `unwrap_or(0)`), which a native program does not have under a
+  user kernel: "mce-victim: pid 0", and the row judges by `signal   pid 0`. The row's own failure came earlier,
+  QEMU's QMP connection closing while `stop` was awaited (`d08b-s1-mce-driver`), not traced. Next: the victim
+  says the id the kernel prints for it, then the run again.
+* **`test-procfs` on AArch64 under `personality=user` expects the hybrid's answer** (open, d08b, 2026-12-09; read,
+  one row). "procfs: FAILED debug: syscall: not EOPNOTSUPP where calls are not read" (`d08b-s4a-procfs`, develop
+  e29336d25, TCG). The row takes `CALLS_VISIBLE` from the target architecture (`src/tests/procfs/src/main.rs`):
+  ring 0 reads no blocked thread's call on Arm (`docs/DEBUG.md` §1.1). linuxd holds every blocked thread's call
+  from its restricted exit and answers the file on every architecture (`lift/core/sched/inspect.rs`,
+  `calls_are_visible`). The row is to ask what the kernel reads, not which processor it runs on, and DEBUG.md
+  to say the user kernel's answer; no sweep had run the row on AArch64 under a user kernel.
+* **`test-netd`'s two-partition boot does not end under `personality=user`** (open, d08b, 2026-12-09; 3 of 3, not
+  traced). Develop e29336d25, x86-64 KVM, with `fs=server` twice and without once (`d08b-s4-netd-2`,
+  `d08b-s4-netd-3`, `d08b-s4d-netd-nofs`). The row's first three boots hold ("netd died and was started again, and
+  pings came back"). In the fourth the second partition does all of its part ("the second came back after netd's
+  deaths, status 0") and its linuxd ends at 10 s; the first partition, which is to say "netd-row: the first still
+  runs" after thirty sleeps of 5 s, says nothing more until the row's limit. `test-partitions`, where the first
+  outlives the second, PASSED the same night (`d08b-s4-partitions-2`). The row last PASSED through the gate on
+  2026-11-05 (`mbl-g15e-netd`, a7dfdc4ed) and is in neither B.8 sweep. Next: the first partition's loop made to
+  say each round, to see where it stops.
+* **`test-dxvk` under `--personality user` alone** (open, d08b, 2026-12-09; not traced): the triangle presents, then
+  "the window was maximized to 1024x768, but the program was told the client sizes [...] (WM_SIZE): Wine never
+  saw the new size" (`d08b-s4c-dxvk-nofs`). Not run on `present` that night.
 * `cgroup.kill` and a cgroup's removal `JOB_KILL` its flat kernel job (6326, P8). A native
   image in a flat child under a measured, sealed `linux` job goes into R4's agreement.
 * Owed through `gate.sh`: the row kill's absence from every profile's image;
