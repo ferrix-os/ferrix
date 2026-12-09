@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3152 declarations in the core's files, 218 in the item's; 282 checks-only.
+3159 declarations in the core's files, 218 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3731,6 +3731,15 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `run` | fn | item (checks) | checks-only |
 
+### `user::rss`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `PageBudget` | struct | load |  |
+| `PageBudget::full` | method | item, load |  |
+| `PageBudget::new` | method | item, load, bin |  |
+| `PageBudget::usage` | method | item, load, bin |  |
+
 ### `user::rss_check`
 
 | Item | Kind | Named by | Note |
@@ -3891,6 +3900,7 @@ checks above is `pub` for raised checks (F3).
 | `inject_read_poison` | fn | load (checks) | checks-only |
 | `reclaim_hook_armed_by` | fn | bin |  |
 | `server_held_pages` | fn | item |  |
+| `PageBudget` | re-export | load |  |
 | `SEAL_PREEMPT_COUNT` | static | load (checks) | checks-only |
 | `BlockHook` | struct | load (checks) | checks-only |
 | `Held` | struct | item, load |  |
@@ -3938,6 +3948,7 @@ checks above is `pub` for raised checks (F3).
 | `Vmo::make_coherent` | method | item, load |  |
 | `Vmo::make_combining` | method | item, load |  |
 | `Vmo::mapper_count` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `Vmo::mapping_spaces` | method | load |  |
 | `Vmo::may_map_at` | method | item |  |
 | `Vmo::new_anonymous` | method | item, load |  |
 | `Vmo::new_filled` | method | item, load |  |
@@ -3951,6 +3962,7 @@ checks above is `pub` for raised checks (F3).
 | `Vmo::read_present` | method | item, load |  |
 | `Vmo::replace` | method | item, load |  |
 | `Vmo::seal` | method | item, load |  |
+| `Vmo::set_budget` | method | item, load |  |
 | `Vmo::set_creator_level` | method | item |  |
 | `Vmo::set_file_len` | method | load |  |
 | `Vmo::set_pager_level` | method | item |  |

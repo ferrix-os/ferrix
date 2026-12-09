@@ -799,13 +799,22 @@ pub(super) fn oom_score_adj(process: &Process) -> Result<Vec<u8>> {
 
 /// A write to `/proc/<pid>/oom_score_adj`: a decimal from -1000 to 1000,
 /// with the newline `echo` gives it, or `EINVAL`, as `oom_score_adj_write`
-/// answers.
+/// answers. Since the OOM kill weighs it (`docs/OOM-REAPER.md` §3), lowering it
+/// is root's, as Linux asks `CAP_SYS_RESOURCE` for a value under the lowest the
+/// process has had: `EACCES` otherwise, so a hog cannot take itself off the list.
 pub(super) fn set_oom_score_adj(process: &Process, data: &[u8]) -> Result<usize> {
     let value = core::str::from_utf8(data)
         .ok()
         .and_then(|text| text.trim().parse::<i32>().ok())
         .filter(|value| (-1000..=1000).contains(value))
         .ok_or(Errno::EINVAL)?;
+    if value < process.oom_score_adj() {
+        let privileged =
+            userns::acting().is_none_or(|writer| writer.with_credentials(|ids| ids.privileged()));
+        if !privileged {
+            return Err(Errno::EACCES);
+        }
+    }
     process.set_oom_score_adj(value);
     Ok(data.len())
 }

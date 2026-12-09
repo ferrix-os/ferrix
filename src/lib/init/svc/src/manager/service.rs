@@ -428,6 +428,7 @@ impl Manager {
             group_name: service.group.clone(),
             supplementary_groups: service.supplementary_groups.clone(),
             working_directory: service.working_directory.clone(),
+            oom_score_adjust: service.oom_score_adjust,
             environment,
             environment_files: service.environment_files.clone(),
             stdin: service.standard_input.clone(),

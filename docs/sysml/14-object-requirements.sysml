@@ -1695,13 +1695,17 @@ package FerrixObjectRequirements {
                 while that gave back any, at most MACHINE_RECLAIMS (16) times for
                 one fault; once a reclaim gave back nothing or those are spent, it
                 shall end, with the kill's status, the live process with the most
-                resident pages anywhere, never pid 1, count the kill in that
-                process's job and above and an OOM in none, and retry; it shall
-                wait for a victim still ending, make no second machine-wide kill
-                within KILL_GRACE_NANOS (250 ms) of one, kill nobody for a
-                refusal the allocation check injected, and fail as it would
-                without the OOM kill after MOST_ANSWERS (1024) answers to one
-                fault.";
+                points anywhere -- the pages of each object it maps divided among
+                the spaces that map it, plus its oom_score_adj as thousandths of
+                the machine's pages, at least one -- never pid 1 and never one at
+                oom_score_adj -1000, count the kill in that process's job and
+                above and an OOM in none, tell its personality it was killed for
+                memory, and retry; it shall wait for a victim still ending, make no
+                second machine-wide kill within KILL_GRACE_NANOS (250 ms) of one,
+                nor within CASCADE_NANOS (5 s) of one whose free frames have not
+                risen by half its victim's points, kill nobody for a refusal the
+                allocation check injected, and fail as it would without the OOM
+                kill after MOST_ANSWERS (1024) answers to one fault.";
             attribute :>> criterion = "Stage 5's quota check, over three processes
                 of its own in two jobs with 8, 32 and 1 pages resident and no limit
                 set: with the injection armed nobody is killed; a fault's 1024th
@@ -1717,7 +1721,9 @@ package FerrixObjectRequirements {
                 "object::oom::machine_out_of_memory", "object::oom::machine_answer",
                 "object::oom::machine_out_of_memory_among", "object::oom::kill_in",
                 "object::oom::kill_victim", "object::oom::ended", "object::oom::survey",
-                "object::oom::in_grace",
+                "object::oom::in_grace", "object::oom::points",
+                "object::oom::last_kill_gave_nothing",
+                "user::space::AddressSpace::freeable_pages", "user::vmo::Vmo::mapping_spaces",
                 "object::oom::machine_want",
                 "fallible::injecting_here");
         }

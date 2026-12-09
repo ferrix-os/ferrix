@@ -84,6 +84,7 @@ use crate::mm;
 use crate::object::pager::PagerLink;
 use crate::object::quota::{Charge, Resource};
 use crate::smp::{self, TlbPages};
+pub use crate::user::rss::PageBudget;
 use crate::user::rss::{Frames, Rss, View, ViewKey};
 use crate::user::space::AddressSpace;
 
@@ -107,6 +108,10 @@ pub enum VmoError {
     /// The object is sealed (`docs/microkernel/K14.md` §2): its pages and its
     /// length never change again.
     Sealed,
+    /// Its filesystem holds as many pages as its size allows (a tmpfs's
+    /// `size=`, [`PageBudget`]): `ENOSPC` to a write, `SIGBUS`
+    /// to a fault.
+    Full,
 }
 
 /// The frame plus one whose next read [`Vmo::read_present`] answers as
@@ -242,6 +247,7 @@ impl fmt::Display for VmoError {
                 write!(f, "a read of frame {frame:#x} consumed poison")
             }
             VmoError::Sealed => f.write_str("the object is sealed"),
+            VmoError::Full => f.write_str("its filesystem is full"),
         }
     }
 }
@@ -1157,6 +1163,23 @@ impl Vmo {
         true
     }
 
+    /// How many address spaces map it, each counted once (`object::oom`'s share
+    /// of its pages a kill would free, `docs/OOM-REAPER.md` §3).
+    pub fn mapping_spaces(&self) -> u64 {
+        let mappers = self.mappers.lock();
+        let mut spaces = 0_u64;
+        for (at, mapper) in mappers.iter().enumerate() {
+            let first = mappers
+                .iter()
+                .take(at)
+                .all(|earlier| !Weak::ptr_eq(&earlier.space, &mapper.space));
+            if first {
+                spaces += 1;
+            }
+        }
+        spaces
+    }
+
     /// Whether every user mapping of the object is write-combining.
     pub fn is_combining(&self) -> bool {
         self.combining.load(Ordering::Acquire)
@@ -1599,6 +1622,9 @@ impl Vmo {
         if pages.sealed {
             return Err(VmoError::Sealed);
         }
+        if pages.frames.budget_full() {
+            return Err(VmoError::Full);
+        }
 
         // Room to record the page before the frame is taken, so a refusal
         // leaves nothing to give back.
@@ -1777,6 +1803,13 @@ impl Vmo {
         self.shared_may_write.load(Ordering::SeqCst) > 0
     }
 
+    /// Count this object's pages against `budget`, a filesystem's size, from
+    /// now on: past it a commit is refused [`VmoError::Full`].
+    pub fn set_budget(&self, budget: Arc<PageBudget>) {
+        // SEAL: read
+        self.pages.lock().frames.set_budget(budget);
+    }
+
     /// [`Vmo::commit`] for a fault through a file mapping: `None`, committing
     /// nothing, for a page wholly past the end of the file, which is the
     /// fault Linux answers with `SIGBUS`.
@@ -1809,6 +1842,9 @@ impl Vmo {
         }
         if self.sourced(index) {
             return Ok(Commit::Unfilled);
+        }
+        if pages.frames.budget_full() {
+            return Err(VmoError::Full);
         }
 
         let held = crate::fallible::reserve().map_err(|_| VmoError::OutOfMemory)?;
@@ -2083,6 +2119,7 @@ impl Vmo {
         }
         let frame = match pages.frames.get(&index) {
             Some(&frame) => frame,
+            None if pages.frames.budget_full() => return Err(VmoError::Full),
             None => {
                 let held = crate::fallible::reserve().map_err(|_| VmoError::OutOfMemory)?;
                 let frame = mm::allocate_user_frame().ok_or(VmoError::OutOfMemory)?;

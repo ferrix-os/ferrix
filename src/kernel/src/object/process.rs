@@ -964,6 +964,19 @@ pub trait Host: Any + Send + Sync + fmt::Debug {
     /// what it holds, as the personality decides.
     fn thread_gone(&self, ended: bool);
 
+    /// `oom_score_adj`, -1000 to 1000: how much sooner the OOM kill takes it, as a
+    /// thousandth of memory a point; -1000 never (`docs/OOM-REAPER.md` §3). None
+    /// unless the personality keeps one.
+    fn oom_score_adj(&self) -> i32 {
+        0
+    }
+
+    /// It was killed for memory: the personality lets go of what such a death
+    /// should (`docs/OOM-REAPER.md` §3: its System V segments left unattached, its
+    /// `/dev/shm` files after a quiet delay). Nothing unless the personality says
+    /// so; called after the kill, holding no lock.
+    fn killed_for_memory(&self) {}
+
     /// Whether a wait on its behalf should end early: it is ending, or the
     /// personality has something for the waiting thread -- a signal, say --
     /// that no wait may sleep through. What a wait in the item checks beside

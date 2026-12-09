@@ -1816,14 +1816,25 @@ fn copy_or_zero(file: &Vmo, index: u64, frame: Frame) -> Result<(), SpaceError> 
 fn commit_page(vmo: &Vmo, index: u64, file: bool, address: u64) -> Result<Frame, SpaceError> {
     // A pager-backed object's absent page is its pager's, never zeros: it is
     // committed as a file's is, and its absence sends the fault round again.
+    let backing = |error| full_is_past_end(error, address);
     if file || vmo.is_pager_backed() {
-        match vmo.commit_within(index).map_err(SpaceError::Backing)? {
+        match vmo.commit_within(index).map_err(backing)? {
             Commit::Frame(frame) => Ok(frame),
             Commit::PastEnd => Err(SpaceError::PastEnd(address)),
             Commit::Unfilled => Err(SpaceError::Evicted),
         }
     } else {
-        vmo.commit(index).map_err(SpaceError::Backing)
+        vmo.commit(index).map_err(backing)
+    }
+}
+
+/// An object's refusal at `address`, where a page its filesystem's size has no room
+/// for is the program's `SIGBUS`, as a page past the end is (a tmpfs's `size=`,
+/// [`VmoError::Full`], `docs/OOM-REAPER.md` §3).
+fn full_is_past_end(error: VmoError, address: u64) -> SpaceError {
+    match error {
+        VmoError::Full => SpaceError::PastEnd(address),
+        error => SpaceError::Backing(error),
     }
 }
 
@@ -2868,7 +2879,9 @@ impl AddressSpace {
         (id, index): (u64, u64),
         page: u64,
     ) -> Result<(), SpaceError> {
-        let shared = vmo.commit(index).map_err(SpaceError::Backing)?;
+        let shared = vmo
+            .commit(index)
+            .map_err(|error| full_is_past_end(error, page))?;
 
         // The one real decision. A page nobody else holds any more needs
         // no copy: the other side has already copied it, or unmapped, or
@@ -6803,6 +6816,29 @@ impl AddressSpace {
             },
         });
         visit(&mut regions)
+    }
+
+    /// What its owner's death would give back, in pages (`object::oom`'s choice,
+    /// `docs/OOM-REAPER.md` §3): each object's committed pages divided among the
+    /// spaces that map it, so a page another live process also maps counts once in
+    /// all, as Linux's proportional set size does.
+    ///
+    /// # Errors
+    ///
+    /// [`fallible::AllocError`] with no room for the list of its objects.
+    pub(crate) fn freeable_pages(&self) -> Result<u64, fallible::AllocError> {
+        // The objects listed under the space's lock, their mappers asked after it,
+        // so the survey holds no space's lock longer than a list takes.
+        let mut objects = {
+            let inner = self.inner.lock();
+            fallible::try_collect(inner.objects.values().map(Arc::clone))?
+        };
+        ferrix_fallible::sort_flat_by_key(&mut objects, Arc::as_ptr);
+        objects.dedup_by_key(|vmo| Arc::as_ptr(vmo));
+        Ok(objects
+            .iter()
+            .map(|vmo| vmo.committed() as u64 / vmo.mapping_spaces().max(1))
+            .sum())
     }
 
     /// Pages the objects this space maps have committed: its resident set.

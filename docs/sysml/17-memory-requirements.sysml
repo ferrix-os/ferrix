@@ -3149,7 +3149,9 @@ package FerrixMemoryRequirements {
         }
         requirement <'L.user.92'> aTruncationReachesBothKindsOfFileMapping : ItemLowLevel {
             attribute :>> statement = "A page of a file mapping wholly past the file's
-                end shall be refused, shared or private, and a
+                end shall be refused, shared or private, and so shall a page its
+                filesystem's size has no room for (a tmpfs's size=), each the
+                program's SIGBUS; and a
                 truncation shall take a private mapping's copies past the cut, so the
                 file grown back shows zeros there.";
             attribute :>> criterion = "A file of 2 pages and 100 bytes, mapped 4 pages
@@ -3157,7 +3159,7 @@ package FerrixMemoryRequirements {
                 to 3 are refused in each mapping, 3 of 3 and 3 of 3; grown back to 2
                 pages, page 1 reads 0 in both. And with kernel objects alone, on every profile, the `core mem` line (user/rehome_check.rs::check_a_cut_file_refuses_past_its_end, user/rehome_check.rs::check_a_file_grown_back_shows_zeros).";
             attribute :>> parent = ("H.MEM.1", "H.MEM.6");
-            attribute :>> unit = ("user::space::commit_page",
+            attribute :>> unit = ("user::space::commit_page", "user::space::full_is_past_end",
                 "user::space::AddressSpace::fault_private_file",
                 "user::space::AddressSpace::forget_runs", "user::space::cut_shadow");
         }
@@ -3454,7 +3456,10 @@ package FerrixMemoryRequirements {
         requirement <'L.user.236'> theKeptCountsAreTheRecount : ItemLowLevel {
             attribute :>> statement = "A space's kept RssAnon, RssFile and RssShmem
                 shall each equal L.user.171's count whenever no operation changing
-                its regions or the pages of an object it maps is in progress.";
+                its regions or the pages of an object it maps is in progress; and an
+                object's pages count against its filesystem's budget (a tmpfs's
+                size=) through the same funnel, the pages it held already counted
+                when the budget is set.";
             attribute :>> criterion = "With kernel objects alone, on every profile
                 (the `core rss` line), the kept counts equal a recount after a first
                 touch of eight pages, an mprotect split and merge, an unmap of a
@@ -3499,6 +3504,7 @@ package FerrixMemoryRequirements {
                 "user::rss::ShadowLink::mask",
                 "user::rss::ShadowLink::unmask",
                 "user::rss::Frames::counted",
+                "user::rss::Frames::set_budget",
                 "user::rss::Frames::insert_held",
                 "user::rss::Frames::try_insert",
                 "user::rss::Frames::replace",

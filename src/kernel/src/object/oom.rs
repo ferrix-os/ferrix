@@ -167,6 +167,41 @@ static LAST_MACHINE_KILL: AtomicU64 = AtomicU64::new(0);
 /// list of the living, as Linux's OOM reaper is given before it gives up.
 const KILL_GRACE_NANOS: u64 = 250_000_000;
 
+/// How long after a machine-wide kill whose memory did not come back no other is
+/// made (`docs/OOM-REAPER.md` §3): before it, a victim whose memory was a linked
+/// shared segment's freed nothing, and every fault after took the next process, a
+/// bystander with memory of its own, four a second until the box's shell and ssh
+/// were gone (the N150, 2026-12-09; `d10m-o2-shm2-max16`, 466 kills).
+const CASCADE_NANOS: u64 = 5_000_000_000;
+
+/// The free frames when the last machine-wide kill was made, and the pages its
+/// victim was to give back.
+static LAST_KILL_FREE: AtomicU64 = AtomicU64::new(0);
+static LAST_KILL_POINTS: AtomicU64 = AtomicU64::new(0);
+
+/// Whether the last machine-wide kill, made less than [`CASCADE_NANOS`] ago, has
+/// not given back half the pages its victim was to: said once a kill.
+fn last_kill_gave_nothing() -> bool {
+    static SAID_FOR: AtomicU64 = AtomicU64::new(0);
+    let last = LAST_MACHINE_KILL.load(Ordering::Relaxed);
+    if last == 0 || crate::timer::now_nanos().saturating_sub(last) >= CASCADE_NANOS {
+        return false;
+    }
+    let before = LAST_KILL_FREE.load(Ordering::Relaxed);
+    let owed = LAST_KILL_POINTS.load(Ordering::Relaxed) / 2;
+    let free = crate::mm::free_frames();
+    if free >= before.saturating_add(owed) {
+        return false;
+    }
+    if SAID_FOR.swap(last, Ordering::Relaxed) != last {
+        println!(
+            "  oom      no second kill: the last victim's memory did not come back ({free}              frames free, {before} at its kill, {owed} owed); a fault fails in its own process              for {} s",
+            CASCADE_NANOS / 1_000_000_000
+        );
+    }
+    true
+}
+
 /// Whether a machine-wide kill was made less than [`KILL_GRACE_NANOS`] ago.
 fn in_grace() -> bool {
     let last = LAST_MACHINE_KILL.load(Ordering::Relaxed);
@@ -586,6 +621,13 @@ fn kill_in(
     if matches!(scope_of, Scope::Machine | Scope::Kernel) && in_grace() {
         return (Answer::Retry, true);
     }
+    // A machine-wide kill whose memory did not come back, as a victim's linked
+    // shared memory does not: no bystander is taken for it within
+    // [`CASCADE_NANOS`]; the fault fails in its own process instead
+    // (`docs/OOM-REAPER.md` §3).
+    if matches!(scope_of, Scope::Machine | Scope::Kernel) && last_kill_gave_nothing() {
+        return (Answer::Refused, false);
+    }
     // The last victim chosen for the kernel's heap still holds its space:
     // its memory is not back yet, and another kill would take a second
     // process for the room the first will give -- one 0.8 s after the first
@@ -601,15 +643,30 @@ fn kill_in(
     if matches!(scope_of, Scope::Job(_)) {
         scope.count_oom(false);
     }
-    let Some((resident, victim)) = looked.victim else {
+    let Some((points, victim)) = looked.victim else {
         return (Answer::Refused, false);
     };
-    kill_victim(scope_of, &scope, victim, resident);
+    kill_victim(scope_of, &scope, victim, points);
     if space.is_some_and(|space| core::ptr::eq(Arc::as_ptr(victim.core().own_space()), space)) {
         (Answer::Victim, false)
     } else {
         (Answer::Retry, false)
     }
+}
+
+/// `oom_score_adj`'s value that keeps a process from every OOM kill, as Linux's
+/// `OOM_SCORE_ADJ_MIN`.
+const NEVER: i32 = -1000;
+
+/// A living process's claim to be the victim: the pages its death gives back
+/// ([`AddressSpace::freeable_pages`]) and its `oom_score_adj` as thousandths of the
+/// machine's memory, at least one, as Linux's `oom_badness` adds `oom_score_adj *
+/// totalpages / 1000` to the pages it counts.
+fn points(core: &process::Process, adjust: i32) -> u64 {
+    let freeable = core.own_space().freeable_pages().unwrap_or(0);
+    let total = crate::mm::managed_frames();
+    let weighed = i128::from(freeable) + i128::from(adjust) * i128::from(total) / 1000;
+    u64::try_from(weighed.max(1)).unwrap_or(u64::MAX)
 }
 
 /// What [`survey`] found in a scope.
@@ -618,8 +675,8 @@ struct Survey<'a> {
     /// the machine scope only whether any process was: a machine-wide OOM is
     /// counted in no job.
     scope: Option<Arc<Job>>,
-    /// The living process with the most resident pages, never pid 1, and
-    /// its count.
+    /// The living process with the most points ([`points`]), never pid 1 nor one
+    /// at -1000, and its points.
     victim: Option<(u64, &'a Arc<dyn Host>)>,
     /// Whether an ended process in scope still holds memory.
     ending: bool,
@@ -656,13 +713,19 @@ fn survey<'a>(
             continue;
         };
         let _ = looked.scope.get_or_insert(within);
-        let resident = core.own_space().resident_pages().unwrap_or(0);
         if !core.is_terminated() {
-            if core.pid() > 1 && looked.victim.is_none_or(|(most, _)| resident > most) {
-                looked.victim = Some((resident, host));
+            // Chosen by what its death gives back, its `oom_score_adj` weighed in, and
+            // never one at -1000 (`docs/OOM-REAPER.md` §3).
+            let adjust = host.oom_score_adj();
+            if core.pid() > 1 && adjust > NEVER {
+                let points = points(core, adjust);
+                if looked.victim.is_none_or(|(most, _)| points > most) {
+                    looked.victim = Some((points, host));
+                }
             }
             continue;
         }
+        let resident = core.own_space().resident_pages().unwrap_or(0);
         if ours(host) && !living {
             // Its own process, already ending: nothing to wait for.
             return Err((Answer::Victim, false));
@@ -1064,8 +1127,10 @@ pub fn releases_handed() -> (u64, u64) {
 /// Kill `victim`, with `resident` pages, chosen in `scope` for `scope_of`:
 /// say so, audit it, count it in its job and above and in [`KILLS`], and
 /// start the grace after a machine-wide kill.
-fn kill_victim(scope_of: Scope, scope: &Job, victim: &Arc<dyn Host>, resident: u64) {
+fn kill_victim(scope_of: Scope, scope: &Job, victim: &Arc<dyn Host>, points: u64) {
     let core = victim.core();
+    let resident = core.own_space().resident_pages().unwrap_or(0);
+    let free_before = crate::mm::free_frames();
     let limited = match scope_of {
         Scope::Job(_) => {
             println!(
@@ -1077,9 +1142,10 @@ fn kill_victim(scope_of: Scope, scope: &Job, victim: &Arc<dyn Host>, resident: u
         }
         Scope::Machine => {
             println!(
-                "  oom      pid {} killed, {resident} pages resident, for a fault with the \
-                 machine out of memory",
-                core.pid()
+                "  oom      pid {} killed, {resident} pages resident, {points} points (its \
+                 freeable pages and oom_score_adj {}), for a fault with the machine out of memory",
+                core.pid(),
+                victim.oom_score_adj()
             );
             0
         }
@@ -1126,6 +1192,11 @@ fn kill_victim(scope_of: Scope, scope: &Job, victim: &Arc<dyn Host>, resident: u
     core.job().count_oom(true);
     let _ = KILLS.fetch_add(1, Ordering::Relaxed);
     if matches!(scope_of, Scope::Machine | Scope::Kernel) {
+        LAST_KILL_FREE.store(free_before, Ordering::Relaxed);
+        LAST_KILL_POINTS.store(points.min(resident), Ordering::Relaxed);
         LAST_MACHINE_KILL.store(crate::timer::now_nanos().max(1), Ordering::Relaxed);
     }
+    // What such a death lets go of besides its own memory: its SysV segments left
+    // unattached, its `/dev/shm` files after a quiet delay (the personality's).
+    victim.killed_for_memory();
 }

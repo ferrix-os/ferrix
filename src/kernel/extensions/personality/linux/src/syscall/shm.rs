@@ -1029,6 +1029,52 @@ fn remove(caller: &Caller, id: i32) -> Result<usize, Errno> {
     Ok(0)
 }
 
+/// What an OOM kill of process `pid` in `ns` does to the segments it made
+/// (`docs/OOM-REAPER.md` §3, the customer's decision of 2026-12-09): each is
+/// removed as `IPC_RMID` removes it, so that one no process attaches goes now and
+/// one still attached goes at its last detach. Linux's `kernel.shm_rmid_forced`,
+/// applied to an OOM victim alone: without it a dead hog's segments held their
+/// memory and the kill freed nothing. Answers the segments and pages removed.
+pub(crate) fn killed_for_memory(ns: &IpcNamespace, pid: u32) -> (usize, u64) {
+    let made: Vec<Arc<Segment>> = {
+        let table = ns.shm.lock();
+        let mut made = Vec::new();
+        for segment in table.slots.iter().filter_map(|slot| slot.segment.as_ref()) {
+            if segment.state.lock().cpid == pid && !segment.removed.load(Ordering::Acquire) {
+                // FALLIBLE: a segment not listed for want of memory stays, as without
+                // the kill's rule.
+                if made.try_reserve(1).is_err() {
+                    break;
+                }
+                // NOALLOC: into the room reserved fallibly just above.
+                made.push(Arc::clone(segment));
+            }
+        }
+        made
+    };
+    let mut pages = 0;
+    for segment in &made {
+        let now = {
+            let mut state = segment.state.lock();
+            if state.gone {
+                continue;
+            }
+            state.removed = true;
+            segment.removed.store(true, Ordering::Release);
+            let now = nattch(&state) == 0;
+            if now {
+                state.gone = true;
+            }
+            now
+        };
+        pages += segment.pages;
+        if now {
+            take_out(segment);
+        }
+    }
+    (made.len(), pages)
+}
+
 /// `SHM_LOCK` and `SHM_UNLOCK`: recorded for `IPC_STAT`, and nothing else --
 /// no page here is ever swapped out.
 fn lock(caller: &Caller, id: i32, locked: bool) -> Result<usize, Errno> {

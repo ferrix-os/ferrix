@@ -119,6 +119,7 @@ pub(crate) mod pty_check;
 pub mod release_check;
 pub mod root_disk;
 pub(crate) mod seam;
+pub(crate) mod shm_orphans;
 pub(crate) mod signalfd;
 #[cfg(not(ferrix_load_built = "lift"))]
 pub mod signalfd_check;
@@ -419,7 +420,8 @@ pub(crate) fn new_tmpfs() -> Result<Arc<Tmpfs>, Errno> {
     Tmpfs::new(
         anonymous_device(),
         clock(),
-        Arc::new(pages::VmoStorage),
+        crate::fallible::try_arc(pages::SizedStorage::half_of_memory()?)
+            .map_err(|_| Errno::ENOMEM)?,
         0o755,
     )
 }
@@ -434,6 +436,32 @@ pub(crate) fn kernel_tmpfs() -> Arc<Tmpfs> {
         Arc::new(pages::VmoStorage),
         0o755,
     )
+}
+
+/// [`kernel_tmpfs`] with Linux's default `size=`, half of memory, held: `/tmp` and
+/// `/dev/shm` as boot mounts them (`docs/OOM-REAPER.md` §3).
+pub(crate) fn kernel_tmpfs_sized() -> Arc<Tmpfs> {
+    sized_tmpfs(pages::SizedStorage::half_of_memory())
+}
+
+/// A kernel tmpfs over `storage`, or with no size when there was no memory for
+/// one: at boot, where the namespace's own root is made the same way.
+fn sized_tmpfs(storage: Result<pages::SizedStorage, Errno>) -> Arc<Tmpfs> {
+    let storage: Arc<dyn ferrix_vfs::tmpfs::Storage> = match storage
+        .and_then(|storage| crate::fallible::try_arc(storage).map_err(|_| Errno::ENOMEM))
+    {
+        Ok(storage) => storage,
+        // FATAL-ALLOC: boot only: /tmp and /dev/shm are mounted at boot, as the
+        // root's tmpfs, whose storage is made the same way.
+        Err(_) => Arc::new(pages::VmoStorage),
+    };
+    Tmpfs::for_kernel(anonymous_device(), clock(), storage, 0o755)
+}
+
+/// `/dev/shm`'s tmpfs: [`kernel_tmpfs_sized`], each file listed with its maker for
+/// the OOM kill's orphan reaper ([`shm_orphans`]).
+pub(crate) fn kernel_shm() -> Arc<Tmpfs> {
+    sized_tmpfs(pages::SizedStorage::shm())
 }
 
 /// The most [`read_file`] will read: 64 MiB.
@@ -765,7 +793,9 @@ pub fn init(view: &BootView<'_>) -> Result<Report, InitError> {
     let tmp = ns
         .resolve(&ctx, None, b"/tmp", true)
         .map_err(InitError::Tmp)?;
-    let _ = ns.mount(kernel_tmpfs(), &tmp).map_err(InitError::Tmp)?;
+    let _ = ns
+        .mount(kernel_tmpfs_sized(), &tmp)
+        .map_err(InitError::Tmp)?;
     let mounted = ns
         .resolve(&ctx, None, b"/tmp", true)
         .map_err(InitError::Tmp)?;
@@ -792,7 +822,7 @@ pub fn init(view: &BootView<'_>) -> Result<Report, InitError> {
         .resolve(&ctx, None, b"/dev/shm", true)
         .map_err(|errno| InitError::Mount("/dev/shm", errno))?;
     let _ = ns
-        .mount(kernel_tmpfs(), &shm)
+        .mount(kernel_shm(), &shm)
         .map_err(|errno| InitError::Mount("/dev/shm", errno))?;
     let mounted = ns
         .resolve(&ctx, None, b"/dev/shm", true)

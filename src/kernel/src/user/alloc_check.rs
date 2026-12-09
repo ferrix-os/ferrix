@@ -78,6 +78,7 @@ fn object<T>(result: Result<T, VmoError>, what: &'static str) -> Result<T, Refus
         VmoError::OutOfRange { .. } => Refusal::Wrong(what),
         VmoError::Sealed => Refusal::Wrong("the check seals nothing"),
         VmoError::Poisoned(_) => Refusal::Wrong("a read the check never makes consumed poison"),
+        VmoError::Full => Refusal::Wrong("the check's objects have no filesystem's size"),
     })
 }
 
