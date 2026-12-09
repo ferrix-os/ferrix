@@ -1004,8 +1004,9 @@ fn publish_devices(view: &BootView<'_>) -> (device::Report, device::Reserved) {
     let mut tree = tree::VirtioMmio::new(view);
     let mut boards = board::Boards::new(view);
     // Last, so that the framebuffer it lends never takes an aperture from a
-    // device: it adds a node only under `ferrix.efifb`.
-    #[cfg(not(ferrix_personality = "user"))]
+    // device: it adds a node only under `ferrix.efifb`. In a user kernel only
+    // with `user_framebuffer=lent`, outside every claim (ledger 11453 E1).
+    #[cfg(any(not(ferrix_personality = "user"), ferrix_user_framebuffer = "lent"))]
     let mut framebuffer = firmware::FirmwareFramebuffer::new(view);
     // The power node, only under `ferrix.powerctl` on a processor the power
     // core's table names (`L.device.51`): no aperture, so its place is
@@ -1026,8 +1027,10 @@ fn publish_devices(view: &BootView<'_>) -> (device::Report, device::Reserved) {
         &mut framebuffer,
         &mut power,
     ];
-    #[cfg(ferrix_personality = "user")]
+    #[cfg(all(ferrix_personality = "user", not(ferrix_user_framebuffer = "lent")))]
     let mut finders: [&mut dyn Finder; 3] = [&mut pci, &mut tree, &mut boards];
+    #[cfg(all(ferrix_personality = "user", ferrix_user_framebuffer = "lent"))]
+    let mut finders: [&mut dyn Finder; 4] = [&mut pci, &mut tree, &mut boards, &mut framebuffer];
     let report = match device::publish::<Discovery>(&mut finders, &reserved) {
         Ok(report) => report,
         // A failed walk halts the boot under its own entry, as it always has.
