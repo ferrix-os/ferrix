@@ -558,7 +558,7 @@ host was loaded: no time is claimed. FLIP.md has the sweep of the whole table on
 
 **Rows the table above holds as exit 0 that FAIL with `fs=server`** (the same sweep; the flip's kernels build
 `fs=server`). One cause in two forms, btrfsd's memory, which BACKLOG holds since ledger 7166 P.3 and 6933 BF.3
-without a failing row named: on a machine of 376 to 386 MiB the kernel kills it for memory while the system goes onto
+without a failing row named, and the register as F-143 since ledger 11295 (`max` sets `fs=server`): on a machine of 376 to 386 MiB the kernel kills it for memory while the system goes onto
 the root volume; on one of 6 or 8 GiB its heap answers no (its own bound of 512 MiB or a refused VMO, not
 read which) and an allocation that cannot fail aborts it:
 
