@@ -66,7 +66,7 @@ Its loader starts only a verifying slot, so each image built for it signs one le
 | BACKLOG 558 | the release minimums under `retyped` (10735 M3); R5's one release boot in its place | M5's flip: moved by the consultant (ledger 10916) |
 | BACKLOG 559 | item 3: `max`'s stop on an uncovered processor, in code (10848; text aa6bb4a6e) | M5's flip: moved by the consultant (ledger 10916), the rows on `neoverse-n1` |
 | BACKLOG 560 | item 4: a row's boot options against its profile, by a checker (LV.5, 10522 (C)) | M5's flip: moved by the consultant (ledger 10916), the hand table below in its place; the checker built 2026-12-09 (`boot_options.rs`, `boot-option-exceptions.toml`), what it does not read in BACKLOG's row |
-| BACKLOG 561 | `test-init` on a command line `max` permits (10963 S6) | M5's flip |
+| BACKLOG 561 | `test-init` on a command line `max` permits (10963 S6) | M5's flip. Done 2026-12-09: a `personality=user` image's line carries no `ferrix.devmgr=init` (`d08a-tiL-*`) |
 | BACKLOG 562 | the scheduler tree's stack bound from a fixed task count, not memory (10983 D4) | M5's flip, with K16.9 |
 | BACKLOG 551 | R3 charging, `TRANSFER`, rows with no check, §7's rows | M5's flip |
 | BACKLOG 569 | `fault_ahead`'s A7 controls | `built` of `on` (B.6): done 2026-11-26, on develop on both architectures (ledger 10259, `n27c-fa-*`) |
@@ -127,7 +127,7 @@ item 4's checker is what would read it.
 | `test-linuxd` | none (`main.rs` `test_linuxd`) | inside | |
 | `test-shell` | first boot none; second boot `ferrix.init=/etc/shell-test` | inside | |
 | `test-threads --smp 2`: T8's five, its three burst boots, x86-64 KVM's ad hoc row | none (`threads.rs`) | inside | |
-| `test-init` | `ferrix.init=/sbin/init ferrix.devmgr=init` (`init.rs` `command_line`) | `ferrix.init`: inside. **`ferrix.devmgr=init`: outside** (the registry's `values = ["kernel", "init"]`, `until = "M5"`; `max` permits neither) | devmgr started by pid 1, not by the kernel as a `max` image's own boot starts it; init's images skip the kernel's disk checks for it (`init.rs`). A row of `max`'s build values, not of a `max` image's own boot (ledger 10963 S6); `test-shell` on `max`'s own line shows devmgr started by the kernel ("devmgr   started: its channels go to linuxd", no `ferrix.devmgr`). A `test-init` on a line `max` permits is owed before M5's flip (BACKLOG 561) |
+| `test-init` | `ferrix.init=/sbin/init` (`init.rs` `command_line`; since 2026-12-09 a `personality=user` image carries no `ferrix.devmgr=init`, ledger 10963 S6) | inside | nothing: the row boots on a line `max` permits, devmgr started by the kernel ("devmgr   started: its channels go to linuxd"), `d08a-tiL-init-max-a64`. At the flip's sweep (B.8 below) the image still carried `ferrix.devmgr=init`, outside `max`'s set, and that row was one of `max`'s build values, not of a `max` image's own boot. The stages that need pid 1 to start devmgr print NOT RUN under `personality=user`, as before |
 | `test-btrfsd-restart --init busybox` | none (`kernel_shape.rs`: busybox is the kernel's init, no `ferrix.init`) | inside | |
 | `test-partitions --init busybox` | none (`kernel_shape.rs`); a further partition's `ferrix.partition=1` is the kernel's line to that partition's linuxd, no boot option | inside | |
 | `test-container` | none (`sem.rs` `boot`) | inside | |
@@ -143,8 +143,9 @@ writes (`FERRIX/CMDLINE.TXT`, then `FERRIX/DEFAULTS.TXT`) against the run's prof
 reason and what the row then does not show; any other word outside the set refuses the image where the profile's level
 is above `none` (`present`, today), and at level `none` (`max`, `fast`, `desktop`) is printed with "this row is not
 <profile>'s row"; a word on the table's `never` list (`ferrix.unisolated`, `ferrix.vtd`, `ferrix.amdvi` under `fast`
-and `max`) is excused by no line. So the hand table's one outlier reads in `test-init`'s log under `max` as "boot
-option ferrix.devmgr=init: outside max's permitted set, excepted for test-init on aarch64 (...)", and a `max` row
+and `max`) is excused by no line. The hand table has no outlier left under `max`: `test-init`'s image carries no
+`ferrix.devmgr=init` under `personality=user` (ledger 10963 S6), and the two lines that excepted it under `fast` and
+`max` are gone from the table; `present`'s lines stay. A `max` row
 with a word nobody reviewed says it is not `max`'s row; a sweep reads FAILS for such a row, never PASSED (M4), by its
 log's line. `check-build-flags.py` holds the table to its rules, and that `fast` and `max` permit no test-only word
 (10906). What the checker does not read, so that the hand table's column "as the kernel prints it" still stands
