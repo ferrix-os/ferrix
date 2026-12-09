@@ -409,12 +409,19 @@ column for it beside the architecture columns, headed "`max` debug image,
 AArch64", with a summary under "What the `max` debug image, AArch64
 holds".
 
-Which image. The record is of the debug kernel built by gate `d08f-t2-rec`
+Which image. The record says so itself (`measured_on`, `built`), and
+TRACEABILITY.md repeats it; read it there, since the record is written
+again whenever its form changes. As it landed (d47e2ee55) it was of the
+debug kernel built by gate `d08f-t2-rec`
 from commit 0accec687, the commit before the one that adds the record, in
 the gate's slot 1 (`/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/os7c-n4`,
-which the record's `built` field carries; rustc 1.99.1). Its sha256 is
+which the record's `built` field carried; rustc 1.99.1), sha256
 `27637b4d6efe4fe682a60bebcd71819537d399b2c9a6059a5a97797a26d03e50`.
-That digest is of this one image and names no source state: the kernel's
+It was written again on 2026-12-09, from another gate build of the same
+kernel sources, to carry the digest over the image's loaded bytes (F-141's
+note of that day): the lists are the same, 156 held of 761, and the file's
+digest is another, since the slot was.
+A file digest is of one image and names no source state: the kernel's
 digest follows the directory it was built in (F-141, filed with this
 landing, has the table of six builds and what differs). The audit's debug
 image of e29336d25 (`5b0a470c...`, the one gate `d08a-base-flags-a64`
@@ -472,8 +479,8 @@ command finds what the image does hold: `mm::check::sweep_w_xor_x` once in
 each, `sched::check::` 167 times in the debug image and 73 in the release
 one. Those counts are from the audit's two images of e29336d25: debug
 `5b0a470c...`, built in the gate's slot 2, and release `04118449...`, built
-in slot 4. Neither is the record's image, which is the slot-1 build
-`27637b4d...` of the same kernel sources; on a copy of that one the same
+in slot 4. Neither is the image the record was of when it landed, the
+slot-1 build `27637b4d...` of the same kernel sources; on a copy of that one the same
 commands give the same counts as on the audit's debug image (0 for
 `stages_check` and for the three checks, 1 and 167 for the two controls;
 taken 2026-12-09, after the record landed).
@@ -4548,10 +4555,11 @@ section, by `readelf -S` and the bytes:
 
 - every section of the three loaded segments is byte-equal in all three
   (`.text`, `.rodata`, `.rela.dyn`, `.dynsym`, `.dynstr`, `.hash`,
-  `.gnu.hash`, `.dynamic`, `.data`), and so are the headers and padding
-  outside every section; the sha256 over the three `PT_LOAD` segments'
-  file bytes is `1efbab5145caf4c23738d48bfd7a7b5a3716879f5793ceaa344bc8aaabe8a030`
-  in each;
+  `.gnu.hash`, `.dynamic`, `.data`); the sha256 over the three `PT_LOAD`
+  segments' file bytes is `1efbab5145caf4c23738d48bfd7a7b5a3716879f5793ceaa344bc8aaabe8a030`
+  in each. The headers and padding outside every section are byte-equal
+  between slots 2 and 3 and differ for slot 1 (corrected 2026-12-09, note
+  below);
 - `.debug_str` differs. It holds 34,883 strings in each image, the same
   but for one, the build directory (`DW_AT_comp_dir` of 601 of the 648
   compilation units; the other 47 are the toolchain's, `/rustc/58cf8f9c...`),
@@ -4597,10 +4605,117 @@ image 4,124 times. Whether anything that boots
 reads a byte outside the loaded segments. The comparison was made by hand,
 once, on three files; no gate makes it.
 
+**2026-12-09, a digest over the loaded bytes, beside the file's; the entry
+stays open and its grade stands** (agent d08f, who filed it; reviewed with
+its landing). What the tree now holds:
+
+- a second digest in every stamp, `measured_on.kernel_loaded_sha256`: the
+  sha256 over the `p_filesz` bytes at `p_offset` of every `PT_LOAD` program
+  header, in program-header order, and nothing else
+  (`coverage-report.py`'s `loaded_digest`): no address, memory size, entry
+  point or segment boundary is in it, so two images of one such digest
+  hold the same segment bytes and are not thereby shown to load alike
+  (ledger 11206, C1: three plants of the review's that move the entry
+  point, a segment's address and memory size, or a boundary between two
+  segments keep the digest). It stands beside
+  `kernel_sha256` and replaces it nowhere. The committed coverage files
+  have no such field until their next run; none was added by hand;
+- the comparison above as a script, `tools/common/check/compare-kernel-images.py`,
+  with a self-test that is a step of `check` and `check-docs`. It is given
+  two files; it builds nothing;
+- `cargo xtask test-built-checks` prints both digests of the image it
+  built and whether the loaded one is the record's, as a line; with
+  `FERRIX_BUILT_CHECKS=loaded` that line is a verdict, and a row that
+  PASSED so says equal file bytes of the loadable segments and no more.
+
+A fourth directory. Three gate rows printed the record while this landing
+was made: two on drafts of it, in no landed history, and the third on the
+commit before the one that writes this note, which is the record in the
+tree. The first built in slot 4, where none of the three compared images
+came from; the second in slot 3, and its file digest is the one slot 3
+gave before; the third in slot 4 again, with slot 4's file digest again:
+
+| Gate row | Commit | Slot | sha256 of the debug kernel | sha256 over its loaded bytes, by the tool in the row |
+|---|---|---|---|---|
+| `d08f-ld-rec` | a1aa6f84a | 4 (`gate-slot-4`) | `eaa82ca7a82aec0ba29394fd657e285235d3a21381f44f0be1b936760bfdeec9` | `1efbab5145caf4c23738d48bfd7a7b5a3716879f5793ceaa344bc8aaabe8a030` |
+| `d08f-ld-rec2` | 070a09a43 | 3 (`gate-slot-3`) | `d9c1019e1e071bcbbb5268d61c2a2935de6941dbec4e580f2fea5f9223744301` | `1efbab5145caf4c23738d48bfd7a7b5a3716879f5793ceaa344bc8aaabe8a030` |
+| `d08f-ld5-rec` | 631060bfb | 4 | `eaa82ca7...` | `1efbab51...a030` |
+
+All three compiled the kernel's five crates over their slot's libraries,
+as the rows above did. So the loaded bytes' digest is one in the gate's four build
+directories, and the file's digest is four. A copy of slot 4's image
+(`eaa82ca7...`) was compared by hand with the script against the three
+copies: the loaded bytes are the same each time; against slot 2's it
+differs in `.debug_info` (20,389 bytes) and `.debug_str` (1,137,338) and
+not in `.symtab`; against slot 3's in `.debug_info` (41,418), `.debug_str`
+(2,072,556) and `.symtab` (628); against slot 1's in those three and in
+the bytes outside every section. So the 628 mapping symbols do not move
+between every two directories, and which sections differ is not one list.
+
+A correction to this entry. It said the headers and padding outside every
+section were byte-equal in all three images. That holds between slots 2
+and 3 (and 4). Slot 1's directory has a shorter name, and against each of
+the other three its image differs outside the sections in exactly this:
+its `.debug_str` is four bytes shorter (5,418,346 against 5,418,350), so
+`.debug_line` begins four bytes lower; the two entries of the section
+header table for those sections differ in that size and that offset and in
+nothing else; and six bytes of padding stand before `.symtab` where the
+others have two. The four files have one length, 18,673,496 bytes. The
+script prints all of that for a slot-1 pair as one line, "(in no section
+or segment) DIFFERENT, and in size (9513 and 9517 bytes)", which does not
+show it. The sentence above is corrected. None of those bytes is in a
+loaded segment.
+
+What is equal in all four, which the script does not read: the ELF header,
+byte for byte (64 bytes; one entry point, `0xffffffff80000000`; one
+program header offset and one section header offset), and the whole
+program header table (three `PT_LOAD` entries; offset, virtual and
+physical address, file size, memory size, flags and alignment of each).
+The section header table is byte-equal between slots 2, 3 and 4. Read
+twice, apart: by the review's own reader (ledger 11206) and by d08f with
+Python's `struct` over the four copies; neither reader is in the tree, and
+no gate repeats the reading.
+
+Read against "Closes when", clause by clause. *A gate builds one commit
+in two directories and compares the kernels:* not met. A gate row builds
+in one slot; `FERRIX_BUILT_CHECKS=loaded` compares that build's loaded
+bytes with the committed record's, which another row built, in whichever
+slots the pool handed the two, of two commits. Nothing in the row asks for
+two directories, and the four above are four because the pool happened to
+hand them out. *The difference is confined to named sections outside the
+loaded segments:* as first written, not so: it is not confined to sections
+(the correction above), though it is outside the loaded segments. As the
+review re-read the clause on 2026-12-09 (ledger 11206; the sentence stands
+under "Closes when" below), it holds for this one image in these four
+directories, by hand: every place that differs is outside the loaded
+segments and is named above, and the ELF header and the program headers
+are equal. No tool in the tree compares the entry point or a program
+header's fields (11206, X1, owed). *The stamp's digest is taken over what does
+not differ:* the stamp carries such a digest; the digest a boot row prints,
+and the one every earlier record and audit names a kernel by, is still the
+file's. *The second difference is named:* above.
+
+What this does not say. Everything "what was not checked" lists stands:
+the release image, x86-64 and ARMv7-A, every profile but `max`, the
+loader, the ring-3 programs, the disk image, a build from an empty target
+directory, another machine or user. For each of them nobody has looked
+whether the loaded bytes repeat.
+
 *Closes when* a gate builds one commit in two directories and compares the
 kernels; either the bytes are equal, or the difference is confined to named
 sections outside the loaded segments, the stamp's digest is taken over what
 does not differ, and the second difference is named.
+
+*The second clause as read since 2026-12-09* (the certification review's
+reading, ledger 11206, made in the customer's stead that night and on the
+customer's list; the words above are kept as they were set in ledger
+11139): the difference is confined to bytes outside every loaded segment;
+every place that differs is named (a section, an entry of the section
+header table, padding between sections); and the ELF header's entry point
+and every field of every program header are equal. The last part is new
+and stricter: equal loaded bytes at another address, with another memory
+size or another entry point, are not one kernel. The first clause, the
+third and the fourth are as they were; the first is not met.
 
 ### F-30 — no field history
 *State: open, Moderate.*

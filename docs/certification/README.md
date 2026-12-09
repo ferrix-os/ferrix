@@ -139,8 +139,10 @@ document disagree. Well-structured internals supported by eleven gates.
 Reproducible byte-identical builds within one build directory, as far as
 was seen, which is the kernel's own crates rebuilt over one target
 directory's libraries, never a build from an empty one: the same kernel
-sources built in another directory give another file, equal in its loaded
-segments and different in its debug sections; the loader, the programs and
+sources built in another directory give another file, equal in the file
+bytes of its loadable segments and different outside them (debug sections,
+the symbol table and, for one of the four directories compared, two
+section headers and padding); the loader, the programs and
 the disk image were not compared (F-141, open). A complete implementation representation,
 since the item is 100% first-party source.
 
