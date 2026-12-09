@@ -568,7 +568,7 @@ log path and commit; a new sighting is added to its row the day it is seen.
 | **Open (2026-11-07).** `test-container`'s x86-64 boot: `FERRIX-PANIC stage 5 self-check failed: a task's last drop with interrupts masked gave back its address space where it ran`, `r199f-container` on 76664b444; the rerun passed. Seen before on 1.97.1 (mk-boot-time2, 2026-11-05, local only). Seen again on r6-vmalloc's 0f24f81be (2026-11-09). Possibly the case's own race with a reaper on another processor. [more](backlog/flakes.md#fl-110) | open | 5 |
 | **Open (2026-11-09, r6-vmalloc).** `test-btrfs-pressure`'s x86-64 boot: `FERRIX-PANIC stage 8 /dev and /proc self-check failed: a name /proc listed cannot be walked to`, `r6c-press` on beca80825; the rerun passed. [more](backlog/flakes.md#fl-112) | open | 8 |
 | **Open (2026-11-12, mk-crates7).** `test-linuxd --arch aarch64 --kernel-profile fast`: `FERRIX-PANIC edf self-check failed: edf: the earlier deadline did not get its 40%` (FX-0970), `mkc7b-linuxd` on f61696e91 at host load 27; the rerun passed. [more](backlog/flakes.md#fl-113) | open | 5 |
-| **Open (2026-11-12, splash).** `test-mce-restart-off --arch x86_64 --accel tcg --kernel-profile desktop`: `FERRIX-PANIC large-request self-check failed: a purge in task context did not empty the lazy list` at 39.62 s, batch 20261112T174459Z on c7a7bcc95; the rerun passed. [more](backlog/flakes.md#fl-114) | open | 9 |
+| **Open (2026-11-12, splash).** `test-mce-restart-off --arch x86_64 --accel tcg --kernel-profile desktop`: `FERRIX-PANIC large-request self-check failed: a purge in task context did not empty the lazy list` at 39.62 s, batch 20261112T174459Z on c7a7bcc95; the rerun passed. Second sighting 2026-12-09: `test-flags --arch x86_64 --accel kvm` (`present`) on dba780789, at load 35 (`d08b-h-flags`); the rerun passed (`d08b-h-flags-2`). [more](backlog/flakes.md#fl-114) | open | 9 |
 | **Open (2026-12-09, d08c; first sighting, under a TCG plugin).** A traced `test-boot --arch x86_64 --accel tcg --timeout 600` (`FERRIX_QEMU_PLUGIN` = libdrcov) panicked at 100.38 s: `FERRIX-PANIC allocation failure self-check failed: the drain did not give the cache's objects back to the heap` (`mm/check.rs`, after "heap caches: 5 of 5 single-processor attempts disturbed"), `d08c-cov4-x86` on 41464598b (coverage's timeout and backlog rows; the kernel is develop's, unchanged since 7728ca1fa), host load 14 to 20. The same command passed twice on that kernel (`d08c-cov-x86`, `d08c-cov-x86-120` on 3fb3443cd). The check reads the machine-wide heap count around a refill and a drain, which another processor's allocation moves; under the plugin the boot ran 54 s to 100 s between two lines. Not traced further. Log `~/.local/share/ferrix/logs/queue/d08c-cov4-x86.log`, sha256 de85fe9c574894d5 (first 16 digits). | unowned | 9 |
 | **Open (2026-11-06, rustc 1.99.1).** The compositor's `hyprix --test flips`: three input-latency tests over their medians once in a local `cargo xtask check` at load ~47, passed twice alone at load ~42. [more](backlog/flakes.md#fl-103) | open | check |
 | **Stage 9's allocation-failure check: "a section closed without using its large block kept it"** (ram-release-r1, 2026-10-30): `test-boot --arch x86_64 --accel tcg` stopped at 37.5 s, before anything of the branch runs, on 8d4b089d6; passed on the rerun. `check_a_large_block_goes_back_with_the_section` (`mm/check.rs`) compares the machine-wide free frames around a section, which another processor's allocation moves, as the heap caches' one-processor check did (16d8d2526). Log: `~/.local/share/ferrix/logs/queue/r1b-boot-tcg.first-failure.log`. **Mitigated 2026-10-30 (ferrix-clip, branch `bugfix/large-block-check`; consultant ledger 5133, L3):** a disturbed attempt is made again, at most five times, and the stage 9 line `reserve  a large block back with its section: N of 5 attempts disturbed` says how many were and why. The cause, another processor's pages, is argued, not shown: a row log whose line reads a nonzero count is noted here, and three in a week reopen this row as a suspected `leave()` defect. Noted: `mcc8-r14` (2026-10-30, `test-mce-copy` row, 1 of 5 disturbed, passed); `cm4-s03` (2026-10-31, `test-boot --arch x86_64 --accel tcg` on mce-cmci 425cb9154, **5 of 5 disturbed, the boot stopped**), two in a week. **Again 2026-11-12 (ef-30fps, the Intel stack fix's batch): 5 of 5 disturbed, the boot stopped** at 36.36 s (FX-0902), `test-boot --arch x86_64 --accel tcg` on 00c59557b (develop a9751d012 plus the Intel driver's stack fix, which changes no kernel code), host load 11.8: `~/.local/share/ferrix/logs/queue/batch-20261112T215111Z-9.log` (sha256 7af5e49b39088004...), serial beside it; the rerun on the same hash passed with 0 of 5 disturbed at load 29.4 (`batch-20261112T215111Z-c-2.log`, 7858928f2928b845...). Three noted in two weeks, two of them stops: not the week's three, and not run down. | ferrix-clip | 9 |
@@ -730,8 +730,8 @@ log path and commit; a new sighting is added to its row the day it is seen.
   `d08b-s9-seccomp-present`); control FIRED (`d08b-c-filter-order`, "a filtered arch_prctl was answered before
   its filter was asked").
 * ~~**F-138: under `personality=user` no 32-bit program could return from a signal handler**~~ **fixed on
-  `d08b/debts` 2026-12-09** (d08b; the id reserved in `mk-allot.md`, its FINDINGS.md entry filed closed on the
-  same branch, not yet reviewed). linuxd's loop left every call of a 32-bit program to the dispatcher, which has no row for
+  `d08b/debts` 2026-12-09** (d08b; the id reserved in `mk-allot.md`, its FINDINGS.md entry filed closed; landed in
+  5db661c9f, ledger 11295). linuxd's loop left every call of a 32-bit program to the dispatcher, which has no row for
   `sigreturn` (119) or `rt_sigreturn` (173): "linuxd: no answer for system call 173 (Some(RtSigreturn))", then
   SIGSEGV at the handler's return. Since the lift's first commit (fa0ead524); no row ran a 32-bit handler under a
   user kernel until `test-sud` got as far as its i386 half (`d08b-s5-sud-user`, 6814c1b1f). Both are answered in
@@ -740,7 +740,7 @@ log path and commit; a new sighting is added to its row the day it is seen.
   develop say the same two lines (`d08b-s4-wine-sync`, `d08b-s4-wine-socket`), behind btrfsd's memory, below.
 * ~~**F-140: under `personality=user` on AArch64 a trapped call's handler read the call's number as its first
   argument**~~ **fixed on `d08b/debts` 2026-12-09** (d08b; the id reserved in `mk-allot.md`, its FINDINGS.md
-  entry filed closed on the same branch, not yet reviewed). The shim's `filter_system_call` answered a filter's TRAP with the number
+  entry filed closed; landed in 5db661c9f, ledger 11295). The shim's `filter_system_call` answered a filter's TRAP with the number
   in the result register on every architecture, x86-64's rule; on AArch64 `x0` is the first argument
   (SECCOMP.md §3.6), which Chromium's `SIGSYS` handler reads back. `test-seccomp --arch aarch64 --personality user
   --set fs=server` on develop e29336d25: "FAILED emulate: the SIGSYS handler found its context wrong: condition
@@ -748,7 +748,8 @@ log path and commit; a new sighting is added to its row the day it is seen.
   `fast` and `max` are built there. The shim asks the architecture's `syscall_rollback_value` now, as the
   kernel's entry does: PASSED (`d08b-s9-seccomp-a64`), control FIRED (`d08b-c-rollback-a64`, "condition 8").
 * **A native-range number that a filter or Syscall User Dispatch lets through, under `personality=user`** (open,
-  d08b, 2026-12-09; a design for the consultant, F-139 held for it in `mk-allot.md`). Two halves of one gap, read
+  d08b, 2026-12-09; **F-139**, filed open, Moderate, at ledger 11295 G3; the remedy's design waits for the
+  customer to name its owner). Two halves of one gap, read
   and not shown by a row. (1) K1 answers a native-range number from restricted mode without leaving it, so a
   seccomp-filtered process's native calls are never shown to its filter (SECCOMP.md SR2, SR3); `test-seccomp` has
   no native-range case. (2) A dispatching thread's native calls all exit now, and one its dispatch lets through
@@ -773,7 +774,7 @@ log path and commit; a new sighting is added to its row the day it is seen.
   `init.rs` writes `FXCS` and `FXMS` into pid 1's bootstrap channel; BOOT-AUTHORITY §3's row for linuxd carries
   neither), and "could not start a process (errno 22)".
 * **`fs=server`: btrfsd's memory ends nine rows, six of which M5-LIFT §12 holds as passing** (open, d08b,
-  2026-12-09; the cause is the row "fs=server's btrfsd keeps a written file's pages until forgotten" above,
+  2026-12-09; **F-143**, filed open, Moderate, at ledger 11295 G1: `max` sets `fs=server`; the cause is the row "fs=server's btrfsd keeps a written file's pages until forgotten" above,
   ledger 7166 P.3, and the allocation that aborts it, 6933 BF.3: these are its failing rows, which it did not
   have). Develop e29336d25, x86-64 KVM, `--personality user --set fs=server`. On machines of 376 to 386 MiB, killed for
   memory while the system is unpacked or committed onto the root volume ("oom pid 26 killed, 46825 pages
@@ -821,15 +822,14 @@ log path and commit; a new sighting is added to its row the day it is seen.
   from its restricted exit and answers the file on every architecture (`lift/core/sched/inspect.rs`,
   `calls_are_visible`). The row is to ask what the kernel reads, not which processor it runs on, and DEBUG.md
   to say the user kernel's answer; no sweep had run the row on AArch64 under a user kernel.
-* **`test-netd`'s two-partition boot does not end under `personality=user`** (open, d08b, 2026-12-09; 3 of 3, not
-  traced). Develop e29336d25, x86-64 KVM, with `fs=server` twice and without once (`d08b-s4-netd-2`,
-  `d08b-s4-netd-3`, `d08b-s4d-netd-nofs`). The row's first three boots hold ("netd died and was started again, and
-  pings came back"). In the fourth the second partition does all of its part ("the second came back after netd's
-  deaths, status 0") and its linuxd ends at 10 s; the first partition, which is to say "netd-row: the first still
-  runs" after thirty sleeps of 5 s, says nothing more until the row's limit. `test-partitions`, where the first
-  outlives the second, PASSED the same night (`d08b-s4-partitions-2`). The row last PASSED through the gate on
-  2026-11-05 (`mbl-g15e-netd`, a7dfdc4ed) and is in neither B.8 sweep. Next: the first partition's loop made to
-  say each round, to see where it stops.
+* ~~**`test-netd`'s two-partition boot does not end under `personality=user`**~~ **the command, not the kernel**
+  (d08b, 2026-12-09). Three runs FAILED "the row did not end" (`d08b-s4-netd-2`, `-netd-3`, `d08b-s4d-netd-nofs`)
+  because they took the default `--timeout` of 120 s, and the row's first partition keeps its interface for
+  thirty rounds of 5 s before it says "the first still runs" (157 s into its boot): a probe printing each round
+  ran on time to round 23 at 120 s (`d08b-p-netd-rounds`). With `--timeout 500`, as the row's passing runs of
+  2026-11-05 had it (`mbl-g15e-netd`), it PASSED under `--personality user --set fs=server` on 5db661c9f
+  (`d08b-m-netd`). The row's own default time is shorter than its script; whether xtask should raise it for this
+  row is a small change nobody asked for yet.
 * **`test-dxvk` under `--personality user` alone** (open, d08b, 2026-12-09; not traced): the triangle presents, then
   "the window was maximized to 1024x768, but the program was told the client sizes [...] (WM_SIZE): Wine never
   saw the new size" (`d08b-s4c-dxvk-nofs`). Not run on `present` that night.
