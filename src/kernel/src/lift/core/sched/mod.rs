@@ -185,8 +185,23 @@ fn new_task(
 /// A new thread's first Rust frame, on its own stack.
 extern "C" fn thread_main(_argument: usize) -> ! {
     if let Some(task) = current() {
-        task.thread_handle
-            .store(crate::sys::thread_self(), Ordering::Release);
+        // One handle to its own kernel thread, closed by `reap_stacks` once the thread is
+        // gone: the creator's from `thread_create` when it put it there first (`start_on`),
+        // else one asked for here. `thread_self` opens a new handle each call, and storing
+        // it over the creator's left that one open for good: one leaked a thread, so a
+        // program that made threads (Steam's client) filled linuxd's 4096 handles and
+        // every start after was refused, EAGAIN, under a user kernel (d10m, 2026-12-09).
+        if task.thread_handle.load(Ordering::Acquire) == 0 {
+            let own = crate::sys::thread_self();
+            if own != 0
+                && task
+                    .thread_handle
+                    .compare_exchange(0, own, Ordering::AcqRel, Ordering::Acquire)
+                    .is_err()
+            {
+                crate::sys::handle_close(own);
+            }
+        }
         // Set before the kernel thread was there to take it.
         affinity::apply_own(&task);
         let entry = task.entry;
