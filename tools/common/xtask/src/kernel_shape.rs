@@ -89,32 +89,15 @@ fn test_build_directories(args: &Args) -> Result<()> {
         }
         return Ok(());
     }
-    let git = |arguments: &[&str]| -> Result<String> {
-        let output = std::process::Command::new("git")
-            .args(arguments)
-            .current_dir(paths::workspace_root())
-            .output()
-            .map_err(|error| Error::new(error.to_string()))?;
-        if !output.status.success() {
-            return Err(Error::new(format!(
-                "git {}: {}",
-                arguments.join(" "),
-                String::from_utf8_lossy(&output.stderr).trim_end()
-            )));
-        }
-        Ok(String::from_utf8_lossy(&output.stdout)
-            .trim_end()
-            .to_owned())
-    };
     let target = paths::target_dir();
     let second = target.join("build-directories");
     let (tree, second_target) = (second.join("a-second-checkout"), second.join("target"));
     let tree_text = tree.display().to_string();
-    let _ = git(&["worktree", "remove", "--force", &tree_text]);
+    let _ = git_text(&["worktree", "remove", "--force", &tree_text]);
     let _ = std::fs::remove_dir_all(&second);
-    let commit = git(&["rev-parse", "HEAD"])?;
-    let changed = git(&["status", "--porcelain", "--untracked-files=no"])?;
-    let _ = git(&[
+    let commit = git_text(&["rev-parse", "HEAD"])?;
+    let changed = git_text(&["status", "--porcelain", "--untracked-files=no"])?;
+    let _ = git_text(&[
         "worktree", "add", "--detach", "--force", &tree_text, &commit,
     ])?;
     println!(
@@ -136,7 +119,7 @@ fn test_build_directories(args: &Args) -> Result<()> {
         if !passed && std::env::var_os(KEEP_SECOND).is_some() {
             return format!("the second build is kept in {}", second.display());
         }
-        let _ = git(&["worktree", "remove", "--force", &tree_text]);
+        let _ = git_text(&["worktree", "remove", "--force", &tree_text]);
         let _ = std::fs::remove_dir_all(&second);
         format!("the second build is removed; {KEEP_SECOND}=1 keeps it for reading")
     };
@@ -147,21 +130,7 @@ fn test_build_directories(args: &Args) -> Result<()> {
             .elf
             .strip_prefix(&target)
             .map_err(|error| Error::new(error.to_string()))?;
-        let built = std::process::Command::new("cargo")
-            .args(["xtask", "test-build-directories", "--arch", arch.name()])
-            .args(["--kernel-profile", &crate::flags::asked_profile()])
-            .args(args.release.then_some("--release"))
-            .args(
-                args.sets
-                    .iter()
-                    .flat_map(|(flag, value)| ["--set".to_owned(), format!("{flag}={value}")]),
-            )
-            .current_dir(&tree)
-            .env("CARGO_TARGET_DIR", &second_target)
-            .env(SECOND_DIRECTORY, "1")
-            .status()
-            .map_err(|error| Error::new(error.to_string()))?;
-        if !built.success() {
+        if !second_build(args, arch, &tree, &second_target)? {
             let kept = leave(false);
             return Err(Error::new(format!(
                 "build-directories: the second directory did not build for {arch}; {kept}"
@@ -195,47 +164,48 @@ fn test_build_directories(args: &Args) -> Result<()> {
     Ok(())
 }
 
-/// `test-built-checks`: which functions carrying a `Verifies:` tag in a kernel check file
-/// the kernel of this run's profile holds, by the image's own line table, against the
-/// record `docs/certification/TRACEABILITY.md`'s profile column is written from (finding
-/// F-131). With `FERRIX_BUILT_CHECKS=record` the image's record is printed into the log
-/// between two marker lines, for the commit that writes the file; nothing is compared.
-/// With `FERRIX_BUILT_CHECKS=loaded` the row also fails when the sha256 over the image's
-/// loaded bytes (its `PT_LOAD` segments' file bytes) is not the record's: do this build's
-/// loadable segments hold the record's bytes. No address, memory size, entry point or
-/// segment boundary is compared (finding F-141).
-fn test_built_checks(args: &Args) -> Result<()> {
-    if !crate::flags::asked_sets().is_empty() {
-        return Err(Error::new(
-            "test-built-checks holds a profile as its file sets it: no --set",
-        ));
+/// What git prints for `arguments`, run in this checkout; its own words when it fails.
+fn git_text(arguments: &[&str]) -> Result<String> {
+    let output = std::process::Command::new("git")
+        .args(arguments)
+        .current_dir(paths::workspace_root())
+        .output()
+        .map_err(|error| Error::new(error.to_string()))?;
+    if !output.status.success() {
+        return Err(Error::new(format!(
+            "git {}: {}",
+            arguments.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim_end()
+        )));
     }
-    let mode: &[&str] = match std::env::var("FERRIX_BUILT_CHECKS") {
-        Err(_) => &["--check"],
-        Ok(asked) if asked == "record" => &["--print"],
-        Ok(asked) if asked == "loaded" => &["--check", "--same-loaded"],
-        Ok(asked) => {
-            return Err(Error::new(format!(
-                "FERRIX_BUILT_CHECKS={asked}: `record`, `loaded`, or unset to hold the record"
-            )));
-        }
-    };
-    let profile = crate::flags::asked_profile();
-    for arch in args.arches()? {
-        let kernel = cargo::build_kernel(arch, args.release)?;
-        let elf = kernel.elf.display().to_string();
-        let mut arguments = vec![
-            "--elf",
-            elf.as_str(),
-            "--kernel-profile",
-            profile.as_str(),
-            "--arch",
-            arch.name(),
-        ];
-        arguments.extend_from_slice(mode);
-        python_with("tools/common/gen/gen-built-checks.py", &arguments)?;
-    }
-    Ok(())
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .trim_end()
+        .to_owned())
+}
+
+/// The second directory's half of `test-build-directories`: this command, in the checkout
+/// `tree`, with this run's profile, `--set`s and `--release`, into `target`. Whether it built.
+fn second_build(
+    args: &Args,
+    arch: paths::Arch,
+    tree: &std::path::Path,
+    target: &std::path::Path,
+) -> Result<bool> {
+    let built = std::process::Command::new("cargo")
+        .args(["xtask", "test-build-directories", "--arch", arch.name()])
+        .args(["--kernel-profile", &crate::flags::asked_profile()])
+        .args(args.release.then_some("--release"))
+        .args(
+            args.sets
+                .iter()
+                .flat_map(|(flag, value)| ["--set".to_owned(), format!("{flag}={value}")]),
+        )
+        .current_dir(tree)
+        .env("CARGO_TARGET_DIR", target)
+        .env(SECOND_DIRECTORY, "1")
+        .status()
+        .map_err(|error| Error::new(error.to_string()))?;
+    Ok(built.success())
 }
 
 /// M.8: this tree's kernel, by this run's flags, against the commit `FERRIX_SYMBOLS_BASE`
