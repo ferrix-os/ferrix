@@ -17,7 +17,8 @@ use crate::object::job::Job;
 
 /// The default frame's major frame: 10 ms on each processor in service.
 pub(crate) const MAJOR_NS: u64 = 10_000_000;
-/// Partition 0's window in it: the kernel's threads, 1 ms.
+/// Partition 0's window in it: the kernel's threads, 1 ms (WN.2's frame, `frame=default`).
+#[cfg(not(ferrix_frame = "staggered"))]
 pub(crate) const KERNEL_NS: u64 = 1_000_000;
 /// The partition every first job is made in.
 pub const FIRST: u8 = 1;
@@ -198,6 +199,8 @@ pub(crate) fn seal(major_ns: u64) -> Result<(), Refused> {
     }
     let epoch = crate::timer::now_nanos().saturating_add(1_000_000);
     check_rows(&BOOT, major_ns)?;
+    EPOCH.store(epoch, Ordering::Release);
+    MAJOR.store(major_ns, Ordering::Release);
     if SEALED
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
@@ -225,16 +228,32 @@ pub(crate) fn every_row_installed() -> bool {
         .all(|cpu| on_queue(cpu, |queue| queue.fair.part().is_some()) == Some(true))
 }
 
-/// The kernel's default frame (WN.2): partition 0 from 0 to 1 ms and partition 1 to 10 ms on
-/// every processor in service, sealed.
+/// The kernel's frame, sealed: WN.2's under `frame=default`, partition 0 from 0 to 1 ms and
+/// partition 1 to 10 ms on every processor in service; under `frame=staggered` (x86-64 `max`'s
+/// development build alone, ledger 11394 K1), [`fill_staggered`]'s.
 ///
 /// # Errors
 ///
 /// As [`set_window`] and [`seal`].
 pub fn seal_default() -> Result<(), Refused> {
-    for cpu in (0..crate::smp::count().min(FRAME_CPUS)).filter(|&cpu| in_service(cpu)) {
+    #[cfg(ferrix_frame = "staggered")]
+    fill_staggered(&BOOT)?;
+    #[cfg(not(ferrix_frame = "staggered"))]
+    fill_default(&BOOT)?;
+    seal(MAJOR_NS)
+}
+
+/// The processors in service, in order, below [`FRAME_CPUS`].
+fn in_service_cpus() -> impl Iterator<Item = usize> {
+    (0..crate::smp::count().min(FRAME_CPUS)).filter(|&cpu| in_service(cpu))
+}
+
+/// WN.2's frame into `plan`.
+#[cfg(not(ferrix_frame = "staggered"))]
+fn fill_default(plan: &Plan) -> Result<(), Refused> {
+    for cpu in in_service_cpus() {
         set_window(
-            &BOOT,
+            plan,
             cpu,
             Window {
                 partition: 0,
@@ -243,7 +262,7 @@ pub fn seal_default() -> Result<(), Refused> {
             },
         )?;
         set_window(
-            &BOOT,
+            plan,
             cpu,
             Window {
                 partition: FIRST,
@@ -252,7 +271,131 @@ pub fn seal_default() -> Result<(), Refused> {
             },
         )?;
     }
-    seal(MAJOR_NS)
+    Ok(())
+}
+
+/// Where the staggered frame puts partition 0 on the `k`-th of `n` processors in service: from
+/// `k * MAJOR_NS / n` for [`frame::FLOOR_NS`] (K9 §5.3).
+#[cfg(ferrix_frame = "staggered")]
+pub(crate) const fn staggered_start(k: u64, n: u64) -> u64 {
+    if n == 0 { 0 } else { MAJOR_NS / n * k }
+}
+
+/// K9 §5.3's frame into `plan` (`frame=staggered`, ledger 11394 K1): on the `k`-th of `n`
+/// processors in service partition 0 from [`staggered_start`] for the seal's floor, partition 1
+/// before and after it, so that `n - 1` of `n` processors serve partition 1 at every instant.
+/// The body the seal and the boot check share.
+///
+/// # Errors
+///
+/// As [`set_window`].
+#[cfg(ferrix_frame = "staggered")]
+pub(crate) fn fill_staggered(plan: &Plan) -> Result<(), Refused> {
+    let n = u64::try_from(in_service_cpus().count()).unwrap_or(1);
+    for (k, cpu) in in_service_cpus().enumerate() {
+        let start = staggered_start(u64::try_from(k).unwrap_or(0), n);
+        let after = start + frame::FLOOR_NS;
+        if start > 0 {
+            set_window(
+                plan,
+                cpu,
+                Window {
+                    partition: FIRST,
+                    offset_ns: 0,
+                    length_ns: start,
+                },
+            )?;
+        }
+        set_window(
+            plan,
+            cpu,
+            Window {
+                partition: 0,
+                offset_ns: start,
+                length_ns: frame::FLOOR_NS,
+            },
+        )?;
+        set_window(
+            plan,
+            cpu,
+            Window {
+                partition: FIRST,
+                offset_ns: after,
+                length_ns: MAJOR_NS - after,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// The sealed frame, as the seal's boot line says it, read from the boot's plan (ledger 11394
+/// K3): `10 ms, partition 0 for 1 ms and 1 for 9 on each processor` when every processor in
+/// service has one row, else `10 ms, by processor: 0: 0 0-0.5, 1 0.5-10; 1: ...` (ms).
+pub(crate) fn sealed_words() -> alloc::string::String {
+    use core::fmt::Write;
+    let rows = BOOT.rows.lock();
+    let mut out = alloc::string::String::new();
+    let ms = |out: &mut alloc::string::String, ns: u64| {
+        let whole = ns / 1_000_000;
+        let tenths = (ns % 1_000_000) / 100_000;
+        if ns % 100_000 != 0 {
+            let _ = write!(out, "{}.{:06}", whole, ns % 1_000_000);
+        } else if tenths == 0 {
+            let _ = write!(out, "{whole}");
+        } else {
+            let _ = write!(out, "{whole}.{tenths}");
+        }
+    };
+    ms(&mut out, MAJOR.load(Ordering::Relaxed));
+    out.push_str(" ms, ");
+    let mut cpus = in_service_cpus();
+    let first = cpus.next().and_then(|cpu| rows.get(cpu).copied());
+    let uniform = in_service_cpus().all(|cpu| rows.get(cpu).copied() == first);
+    if let (true, Some(row)) = (uniform, first) {
+        for (at, window) in row.windows().enumerate() {
+            let _ = write!(
+                out,
+                "{}{} for ",
+                if at == 0 { "partition " } else { " and " },
+                window.partition
+            );
+            ms(&mut out, window.length_ns);
+            if at == 0 {
+                out.push_str(" ms");
+            }
+        }
+        out.push_str(" on each processor");
+    } else {
+        out.push_str("by processor:");
+        for (at, cpu) in in_service_cpus().enumerate() {
+            let _ = write!(out, "{} {cpu}:", if at == 0 { "" } else { ";" });
+            if let Some(row) = rows.get(cpu) {
+                for (w, window) in row.windows().enumerate() {
+                    let _ = write!(
+                        out,
+                        "{} {} ",
+                        if w == 0 { "" } else { "," },
+                        window.partition
+                    );
+                    ms(&mut out, window.offset_ns);
+                    out.push('-');
+                    ms(&mut out, window.offset_ns + window.length_ns);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The sealed frame's epoch and major frame, for the boot check's timing (K9 §5).
+static EPOCH: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static MAJOR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Where `now` falls in the sealed frame, in ns from its start; `None` before the seal.
+pub(crate) fn phase_at(now: u64) -> Option<u64> {
+    let major = MAJOR.load(Ordering::Acquire);
+    let epoch = EPOCH.load(Ordering::Acquire);
+    (sealed() && major > 0).then(|| now.saturating_sub(epoch) % major)
 }
 
 /// Install a check's own sealed `plan` on `cpu`, before the boot's seal (WN.7).

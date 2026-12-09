@@ -1728,5 +1728,193 @@ pub fn after_seal() -> Result<(), &'static str> {
         Refused::Sealed,
         "windows: a job took a partition the sealed frame does not name",
     )?;
+    #[cfg(ferrix_frame = "staggered")]
+    staggered::run()?;
     Ok(())
+}
+
+/// `frame=staggered`'s cases, after the boot's seal (K9 §5.3, ledger 11394 K2, K3): the seal's
+/// refusals of L.sched.159 hold for the staggered frame's own rows, through the body the seal
+/// calls; and a partition-0 task waiting on a processor in partition 1's window is pulled by a
+/// processor in its partition-0 window, through the steal the idle loop runs.
+#[cfg(ferrix_frame = "staggered")]
+mod staggered {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    use ferrix_sched_windows::frame::{FLOOR_NS, Refusal, Window};
+
+    use super::super::windows::{self, Refused};
+    use super::super::{domain_cpus, in_service, sleep_for, spawn_on, this_cpu, wait_until_gone};
+    use super::{SCRATCH, US, expect};
+
+    /// Attempts at the pull; it passes when one was pulled, and says how many.
+    const ATTEMPTS: usize = 20;
+
+    /// The processor each attempt's task ran on, and when, by attempt; `u64::MAX` for not yet.
+    static RAN_ON: [AtomicU64; ATTEMPTS] = [const { AtomicU64::new(u64::MAX) }; ATTEMPTS];
+    static RAN_AT: [AtomicU64; ATTEMPTS] = [const { AtomicU64::new(0) }; ATTEMPTS];
+
+    /// The pulled task: where and when it first ran.
+    fn pulled(attempt: usize) {
+        let at = crate::timer::now_nanos();
+        let cpu = this_cpu().map_or(u64::MAX - 1, |cpu| {
+            u64::try_from(cpu).unwrap_or(u64::MAX - 1)
+        });
+        if let (Some(on), Some(when)) = (RAN_ON.get(attempt), RAN_AT.get(attempt)) {
+            when.store(at, Ordering::Relaxed);
+            on.store(cpu, Ordering::Release);
+        }
+    }
+
+    /// The processors in service, in order, and how many.
+    fn cpus() -> ([usize; 64], usize) {
+        let mut list = [0; 64];
+        let mut n = 0;
+        for cpu in (0..crate::smp::count().min(64)).filter(|&cpu| in_service(cpu)) {
+            if let Some(slot) = list.get_mut(n) {
+                *slot = cpu;
+                n += 1;
+            }
+        }
+        (list, n)
+    }
+
+    /// L.sched.159 for the staggered frame (K3): its own rows seal; the same rows with one
+    /// processor's partition-0 window 100 us short of the floor, or with none, are refused by name.
+    fn seal_refusals() -> Result<(), &'static str> {
+        SCRATCH.clear();
+        windows::fill_staggered(&SCRATCH).map_err(|_| "windows: the staggered rows did not set")?;
+        windows::check_seal(&SCRATCH, windows::MAJOR_NS)
+            .map_err(|_| "windows: the staggered frame's own rows did not seal")?;
+        let (list, n) = cpus();
+        let last = *list
+            .get(n.saturating_sub(1))
+            .ok_or("windows: no processor")?;
+        let k = u64::try_from(n.saturating_sub(1)).unwrap_or(0);
+        let start = windows::staggered_start(k, u64::try_from(n).unwrap_or(1));
+        for zero in [Some(FLOOR_NS - 100 * US), None] {
+            SCRATCH.clear();
+            // Every other processor its staggered row; the last its partition 1 alone, with a
+            // short partition-0 window or none.
+            for &cpu in list.iter().take(n.saturating_sub(1)) {
+                let row_k = list.iter().position(|&other| other == cpu).unwrap_or(0);
+                let s = windows::staggered_start(
+                    u64::try_from(row_k).unwrap_or(0),
+                    u64::try_from(n).unwrap_or(1),
+                );
+                set(cpu, 1, 0, s)?;
+                set(cpu, 0, s, FLOOR_NS)?;
+                set(cpu, 1, s + FLOOR_NS, windows::MAJOR_NS - s - FLOOR_NS)?;
+            }
+            match zero {
+                Some(short) => {
+                    set(last, 1, 0, start)?;
+                    set(last, 0, start, short)?;
+                    set(last, 1, start + short, windows::MAJOR_NS - start - short)?;
+                }
+                None => set(last, 1, 0, windows::MAJOR_NS)?,
+            }
+            expect(
+                windows::check_seal(&SCRATCH, windows::MAJOR_NS),
+                Refused::Frame(Refusal::NoPartitionZero),
+                "windows: a staggered frame with a processor short of its partition-0 floor sealed",
+            )?;
+        }
+        SCRATCH.clear();
+        Ok(())
+    }
+
+    /// One window into the scratch frame; a zero length is no window.
+    fn set(cpu: usize, partition: u8, offset_ns: u64, length_ns: u64) -> Result<(), &'static str> {
+        if length_ns == 0 {
+            return Ok(());
+        }
+        windows::set_window(
+            &SCRATCH,
+            cpu,
+            Window {
+                partition,
+                offset_ns,
+                length_ns,
+            },
+        )
+        .map_err(|_| "windows: a staggered case's window was refused")
+    }
+
+    /// K2: from this partition-0 thread, in its processor's partition-0 window, start a
+    /// partition-0 task on the processor whose partition-0 window comes last (the one before
+    /// this one's), which is in partition 1's window then; it is pulled when it first runs on
+    /// another processor before that processor's next partition-0 window. Returns how many of
+    /// [`ATTEMPTS`] were pulled, the worst and the best wait from the start to the first run.
+    fn pull() -> Result<(usize, u64, u64), &'static str> {
+        let (list, n) = cpus();
+        let anywhere = *domain_cpus().ok_or("windows: no domain")?;
+        let major = windows::MAJOR_NS;
+        let (mut got, mut worst, mut best) = (0, 0, u64::MAX);
+        for attempt in 0..ATTEMPTS {
+            let here = this_cpu().ok_or("windows: no processor")?;
+            let k = list
+                .iter()
+                .take(n)
+                .position(|&cpu| cpu == here)
+                .unwrap_or(0);
+            let victim_k = (k + n - 1) % n;
+            let victim = *list.get(victim_k).ok_or("windows: no processor")?;
+            let start = crate::timer::now_nanos();
+            let phase = windows::phase_at(start).ok_or("windows: no sealed frame")?;
+            let victim_zero = windows::staggered_start(
+                u64::try_from(victim_k).unwrap_or(0),
+                u64::try_from(n).unwrap_or(1),
+            );
+            // The victim's next partition-0 window, absolute.
+            let victim_next = start + (victim_zero + major - phase) % major;
+            let task = spawn_on(
+                "win-pull",
+                pulled,
+                attempt,
+                ferrix_sched::NICE_0_WEIGHT,
+                victim,
+                anywhere,
+            )
+            .map_err(|_| "windows: no thread for the pull")?;
+            wait_until_gone(&task, 20 * major)?;
+            let on = RAN_ON
+                .get(attempt)
+                .map_or(u64::MAX, |on| on.load(Ordering::Acquire));
+            let at = RAN_AT
+                .get(attempt)
+                .map_or(0, |at| at.load(Ordering::Relaxed));
+            if Some(on) != u64::try_from(victim).ok() && on < u64::MAX - 1 && at < victim_next {
+                got += 1;
+                let waited = at.saturating_sub(start);
+                worst = worst.max(waited);
+                best = best.min(waited);
+            }
+            // Into a later frame's window, so the attempts do not fall alike.
+            sleep_for(major + major / 7);
+        }
+        Ok((got, worst, best))
+    }
+
+    /// Both cases; the pull's line.
+    pub(super) fn run() -> Result<(), &'static str> {
+        seal_refusals()?;
+        let (_, n) = cpus();
+        if n < 2 {
+            crate::println!("  windows  staggered: the pull NOT RUN: one processor in service");
+            return Ok(());
+        }
+        let (got, worst, best) = pull()?;
+        if got == 0 {
+            return Err(
+                "windows: no partition-0 task was pulled from a processor in partition 1's window",
+            );
+        }
+        crate::println!(
+            "  windows  staggered: L.sched.159 held for its rows; a partition-0 task pulled from a processor in partition 1's window by one in its partition-0 window in {got} of {ATTEMPTS} attempts, from its start to its first run {} to {} us",
+            best / 1_000,
+            worst / 1_000
+        );
+        Ok(())
+    }
 }

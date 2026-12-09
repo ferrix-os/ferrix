@@ -365,6 +365,31 @@ fn steal_sees_the_window_alone() {
     assert_eq!(class.latest_where(|_| true), None);
 }
 
+/// K9 §5.3's pull (ledger 11394 K2): a processor whose window is partition 0's takes a
+/// partition-0 task from a class whose own window is partition 1's, and a partition-1 one only
+/// into partition 1's window; nothing into a gap; a destination with no frame reads the source's
+/// window, as [`Windows::latest_where_at`]. Its control is `steal_sees_the_window_alone`: the
+/// source's own window offers the partition-1 task alone.
+///
+/// Verifies: L.sched.166
+#[test]
+fn a_pull_takes_the_destinations_partition() {
+    let mut class = two_window_class();
+    add(&mut class, Task(10, 5, 1));
+    add(&mut class, Task(30, 5, 0));
+    class.note_time(ms(2));
+    assert_eq!(class.latest_where_at(ms(2), |_| true), Some(10));
+    assert_eq!(class.latest_for_at(Now::In(0), ms(2), |_| true), Some(30));
+    assert_eq!(class.latest_for_at(Now::In(1), ms(2), |_| true), Some(10));
+    assert_eq!(class.latest_for_at(Now::In(2), ms(2), |_| true), None);
+    assert_eq!(class.latest_for_at(Now::Gap, ms(2), |_| true), None);
+    assert_eq!(class.latest_for_at(Now::Merged, ms(2), |_| true), Some(10));
+    assert_eq!(
+        class.latest_for_at(Now::In(0), ms(2), |task| task.0 != 30),
+        None
+    );
+}
+
 #[test]
 fn before_the_seal_every_set_is_one_by_level() {
     let mut class = Windows::new(CONFIG).expect("class");
