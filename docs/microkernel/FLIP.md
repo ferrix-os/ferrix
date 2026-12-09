@@ -155,6 +155,43 @@ for want of lode, with test-log-remote and test-removable NOT RUN for the same c
 test-clipboard, test-mce-driver, test-postmortem FAIL, the last two not traced. A row this list did not hold:
 test-seccomp on AArch64 FAILS on develop (F-140, fixed on the same branch).
 
+### The gate table under `--personality user --set fs=server`, one hash (2026-12-09, d08b)
+
+Develop e29336d25, an ad-hoc build (no profile, no claim, no leaf of `fast` or `max` spent), through `gate.sh`
+without a pinned slot; x86-64 on KVM (`d08b-s4-*`, `d08b-s1-*`), AArch64 on TCG (`d08b-s4a-*`). The host's load
+was 6 to 47: no time is claimed, and `test-flags` ran with `--no-claim`. Every row has a verdict; a cause is
+what the log says unless it says "read". M5-LIFT §12 has the failing rows one by one, BACKLOG the open ones.
+
+| Row | x86-64 KVM | AArch64 TCG |
+|---|---|---|
+| `test-linuxd`, `test-shell`, `test-threads --smp 2`, `test-init`, `test-seat`, `test-btrfs`, `test-container`, `test-first-processes`, `test-pty`, `test-stall` | PASSED | PASSED |
+| `test-vfs --init ferrousli`, `test-net --init ferrousli` | PASSED (`-vfs-2`, `-net-2`) | PASSED |
+| `test-flags --no-claim`, `test-driver-model`, `test-kernel-shape` | PASSED | PASSED |
+| `test-seccomp` | PASSED | FAILED: F-140, "condition 8 ... the first argument" (`d08b-s4a-seccomp`); fixed on `d08b/debts` |
+| `test-procfs` | PASSED | FAILED: "procfs: FAILED debug: syscall: not EOPNOTSUPP where calls are not read" (`d08b-s4a-procfs`). Read: the row expects the hybrid's AArch64, which reads no blocked thread's call; linuxd reads it on every architecture (`lift/core/sched/inspect.rs`, `calls_are_visible` is `true`). The row's expectation, BACKLOG |
+| `test-jobs`, `test-bwrap` | PASSED | NOT RUN: x86-64 only, xtask's own refusal (uutils' `sleep`; Debian's amd64 bubblewrap) |
+| `test-sysfs`, `test-input`, `test-auth`, `test-pkg`, `test-sem`, `test-pipewait`, `test-shm`, `test-msync`, `test-mce`, `test-usb`, `test-audio`, `test-video`, `test-rustc`, `test-restart --boot gpu`, `check-stack-depth`, `test-apps`, `test-settings`, `test-frames`, `test-yserver`, `test-xwindow`, `test-steamcmd`, `test-claude-code`, `test-gnome-apps`, `test-powerfail` | PASSED | NOT RUN: not queued that night |
+| `test-btrfsd`, `test-btrfsd-restart`, `test-partitions` (each `--init ferrousli`) | PASSED (`-btrfsd-2`, `-btrfsd-restart-2`, `-partitions-2`) | NOT RUN: not queued |
+| `test-netd --init ferrousli` | FAILED 3 of 3, two with `fs=server` and one without (`d08b-s4-netd-2`, `-netd-3`, `d08b-s4d-netd-nofs`): its first three boots hold (the two costs, netd's death and restart); in the two-partition boot "the row did not end", the first partition never says "the first still runs" after the second's linuxd has ended at 10 s. Not traced | NOT RUN: not queued |
+| `test-nvme`, `test-disk-offline`, `test-restart --boot blk`, `test-clipboard` | FAILED: btrfsd killed for memory while the system goes onto the root volume (`test-nvme` PASSED without `fs=server`, `d08b-s4c-nvme-nofs`); `test-clipboard` also "vdagent: no clipboard port" | NOT RUN |
+| `test-wine`, `test-wine-sync`, `test-wine-socket`, `test-dxvk`, `test-selfhost` | FAILED: btrfsd aborted by a failed allocation. `test-wine` also asks for addresses above 0x7000_0000_0000 (K11 §2.1), the two Wine rows beside it also F-138, and `test-dxvk` FAILED without `fs=server` too, otherwise (`d08b-s4c-dxvk-nofs`) | NOT RUN |
+| `test-chrome` | FAILED 1 of 2 (`d08b-s4-chrome`, three processes ended by signal 11 at one address; `d08b-s4c-chrome-2` PASSED); PASSED 1 of 1 without `fs=server`. Flaky, not traced | NOT RUN |
+| `test-compositor` | FAILED: the driver's second restart, the stall's, did not come | NOT RUN |
+| `test-sud` | FAILED (`d08b-s1-sud`); PASSED on `d08b/debts` | NOT RUN: x86-64 only (the row ignores `--arch`) |
+| `test-quarantine`, `test-log-budget`, `test-log-pstore` | FAILED: nothing starts lode | NOT RUN |
+| `test-log-remote`, `test-removable` | NOT RUN: lode's rows, the same cause, 600 s each | NOT RUN |
+| `test-usb-serial` | FAILED: "no /tmp/ttyUSB0" | NOT RUN |
+| `test-mce-driver` | FAILED: QMP closed at `stop`; and the row names its victim by a Linux pid (read) | NOT RUN |
+| `test-postmortem` | FAILED 3 of 3, each at another reset; `present` PASSED (`d08b-p-postmortem-present`) | NOT RUN |
+| `test-kaslr`, `test-netboot` | FAILED by design: "the gate refused the kernel's build line", an ad-hoc build is not its profile's run. Their verdicts under a user kernel are B.8's, on `fast` and `max` | NOT RUN |
+| `test-steam-bootstrap`, `test-steam-window` | NOT RUN: the hybrid fails them the same way (M5-LIFT §12) | NOT RUN |
+
+The first runs of the six `--init` rows named the init `busybox`, which xtask reads as a path ("no program at
+busybox for x86_64", `d08b-s4-vfs` and its kin, and `d08b-s4-btrfsd` with none): the command, not the hash; run
+again as named. What the sweep adds to B.8's two: with `fs=server`, nine rows end at btrfsd's memory, six of them
+rows M5-LIFT §12 held as passing; `test-chrome` is flaky there; `test-netd`'s two-partition boot does not end;
+two AArch64 rows fail that no sweep had run.
+
 ## Complexity owed
 
 `restricted::run`, +3 from AArch64's per-architecture helpers, joins 6923 (6)'s row of the worst three (ledger 7126 L1.8).
