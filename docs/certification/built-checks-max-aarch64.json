@@ -1,26 +1,23 @@
 {
  "about": "Which functions carrying a `/// Verifies:` tag in a kernel check file this profile's kernel image holds an instruction of, by the image's own line table. Written by tools/common/gen/gen-built-checks.py; held by `cargo xtask test-built-checks`. `held` is not `ran`: that is a coverage run's to say (finding F-131). `held` is the widest reading: an instruction of the function or of an inlined copy, so it can credit a remnant and cannot miss a check the image holds. `measured_on.kernel_sha256` is the digest of the one image these lists were read from, which `built` places: the gate row that built it and the directory it was built in. It names no source state: the same commit built in another directory has another digest (finding F-141). The check compares `arch`, `cargo_profile` and the lists of `checks`, never the commit or the digest.",
  "measured_on": {
-  "commit": "0accec6879ee469443eef9b985a5187a50e33bfd",
-  "source_clean": false,
+  "commit": "14e94a3a4d3d26c28604baab1317c132cbf1f40f",
+  "source_clean": true,
   "compiler": "rustc version 1.99.1 (58cf8f9c3 2026-10-13)",
-  "date": "2026-12-09T00:52:34Z",
+  "date": "2026-12-09T01:58:25Z",
   "kernel_profile": "max",
-  "kernel_sha256": "27637b4d6efe4fe682a60bebcd71819537d399b2c9a6059a5a97797a26d03e50",
-  "source_changed": [
-   "Cargo.lock"
-  ]
+  "kernel_sha256": "790119c8e4f6b7932df9ba7d8e0a14e72bd8e96aa86a0ff8c10fbe58b0afc105"
  },
  "built": {
-  "gate_tag": "d08f-t2-rec",
-  "directory": "/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/os7c-n4"
+  "gate_tag": "d08a-ms7-record2",
+  "directory": "/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/gate-slot-4"
  },
  "cargo_profile": "debug",
  "arch": "aarch64",
  "counts": {
   "files": 133,
-  "functions": 761,
-  "held": 156,
+  "functions": 762,
+  "held": 157,
   "absent": 605
  },
  "checks": {
@@ -321,7 +318,9 @@
    "absent": []
   },
   "src/kernel/src/arch/aarch64/speculation/check.rs": {
-   "held": [],
+   "held": [
+    "check_exit_cover"
+   ],
    "absent": [
     "check",
     "check_firmware_answers",
