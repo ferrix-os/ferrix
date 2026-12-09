@@ -3007,7 +3007,7 @@ fn move_one_off(me: usize, to: usize) -> Moved {
         (&mut *second_queue, &mut *first_queue)
     };
     let moved = if let Some((task, state)) = mine_queue
-        .steal_candidate(to)
+        .steal_candidate(to, theirs_queue)
         .and_then(|id| mine_queue.release(id))
     {
         move_onto(&task, Some(state), to, theirs_queue);
@@ -4416,7 +4416,16 @@ fn steal_from(me: usize, victim: usize) -> bool {
     // halted processor takes the host, or a deep idle state, longer than an
     // idle processor's look at the other queues.
     let keeps_its_last = theirs_queue.is_running_idle() && theirs_queue.waiting() <= 1;
-    let moved = match theirs_queue.steal_candidate(me).filter(|_| !keeps_its_last) {
+    // Under windows a victim keeps it only if its own window may run something now: one idle in
+    // partition 1's window with a partition-0 task queued is not about to run it (K9 §5.3's
+    // pull, ledger 11394 K2). Under a frame alike on every processor the stealer's window is
+    // the victim's, and the rule reads as before.
+    #[cfg(ferrix_schedule = "windows")]
+    let keeps_its_last = keeps_its_last && theirs_queue.fair.runnable_at(crate::timer::now_nanos());
+    let moved = match theirs_queue
+        .steal_candidate(me, mine_queue)
+        .filter(|_| !keeps_its_last)
+    {
         Some(id) => match theirs_queue.release(id) {
             Some((task, state)) => {
                 move_onto(&task, Some(state), me, mine_queue);

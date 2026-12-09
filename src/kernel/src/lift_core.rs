@@ -81,6 +81,8 @@ macro_rules! build_flag_word {
             cfg!(ferrix_runtime_settings = "live"),
             cfg!(ferrix_board_glue = "on"),
             cfg!(ferrix_board_glue = "off"),
+            cfg!(ferrix_frame = "default"),
+            cfg!(ferrix_frame = "staggered"),
         ]
     };
 }
