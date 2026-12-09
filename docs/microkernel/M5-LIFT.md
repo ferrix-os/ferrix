@@ -640,6 +640,24 @@ levels, and one spinning program would then stop devmgr, the drivers, btrfsd and
 sched-policy step, built for a windows kernel only: the three accepted by both calls and read back, the three refused
 `EPERM` by both, and 200 calls of a nice -20 program answered by linuxd beside a nice -20 spinner on every processor.
 
+### A program's addresses under a user kernel (K11 §2.1, L.user.181; WINE-ON-MAX §3 step 2)
+
+A Linux program under linuxd runs in a restricted space whose ceiling is `SHARED_BASE` (`restricted::SHARED_BASE`,
+`0x7000_0000_0000` on x86-64, and on AArch64 the same), set as the space is bound and never raised (L.user.181, K11
+§2.1): **a program's addresses end at `0x7000_0000_0000`, where Linux's end at `0x8000_0000_0000`**, so its `mmap`
+window is 112 TiB rather than 128. linuxd places a request with no address below the ceiling and tells the program its
+top through auxv and the stack; a request fixed at or above the ceiling answers `ENOMEM`, where Linux would map it. A
+program that probes the top by a fixed request there (Wine's `get_host_addr_space_limit`) finds it refused, not a
+limit lower down.
+
+For Windows programs under Proton this is taken as decision D2 of the max/Endfield effort (2026-12-09, reversible):
+Proton's own `PROTON_LIMIT_ADDRESS_SPACE=1` caps Wine's allocations that name no address at the ceiling, so Wine's
+top-down placement starts below it instead of failing into it (`map_free_area couldn't map free area`). Every Proton
+gate script exports it under `personality=user` alone (`Wine::prelude`; `test-wine-sync` fails on any such line, its
+control without the setting fired, docs/WINE.md §11). A Windows program's own request fixed above the ceiling is still
+refused: Endfield's census on `present` found only Chromium's reservations at random placement hints there, which a
+refusal sends lower (expected, to be shown on the first `max` run).
+
 ## Where it stands
 
 * **2026-12-09, on `d08b/debts` (pushed `wip/d08b-debts`, not landed, for review):** linuxd's half of Syscall
