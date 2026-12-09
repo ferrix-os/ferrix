@@ -1648,6 +1648,15 @@ fn check_combining<P: Policy>(aperture: &super::Aperture) -> Result<(), &'static
     {
         return Err("a processor's PAT is not the table with entry 1 write-combining");
     }
+    // A user kernel (`user_framebuffer=lent`) maps no window on the framebuffer
+    // (`map_boot_framebuffer`): the lent pages are mapped by their holder alone, and the
+    // hold keeps them write-combining (ledger 11453 E3).
+    if cfg!(ferrix_personality = "user") {
+        return match crate::panic::screen::window() {
+            None => Ok(()),
+            Some(_) => Err("a user kernel holds a window on the lent framebuffer"),
+        };
+    }
     let (window, mapped) =
         crate::panic::screen::window().ok_or("the kernel has no window on the lent framebuffer")?;
     let root = crate::mm::root_table();

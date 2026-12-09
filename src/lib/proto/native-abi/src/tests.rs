@@ -661,3 +661,33 @@ fn continue_goes_back_in_after_a_kick_or_a_fault_at_a_user_address() {
     assert!(!may_continue(true, fault, END, END));
     assert!(!may_continue(true, fault, 0xFFFF_8000_0000_0000, END));
 }
+
+/// The boot page's framebuffer word (ledger 11453): a mode goes there and back whole, 0
+/// says none was lent, and a mode past the word's widths is not written.
+#[test]
+fn the_lent_framebuffer_goes_through_linuxds_boot_page_whole() {
+    use crate::lift::{BootPage, FramebufferFact};
+    let mode = FramebufferFact {
+        width: 1920,
+        height: 1200,
+        stride: 1920,
+        layout: 1,
+    };
+    let word = mode.to_word().expect("fits");
+    assert_eq!(FramebufferFact::from_word(word), Some(mode));
+    assert_eq!(FramebufferFact::from_word(0), None);
+    assert_eq!(BootPage::EMPTY.framebuffer, 0);
+    assert_eq!(
+        FramebufferFact {
+            stride: 1 << 24,
+            ..mode
+        }
+        .to_word(),
+        None
+    );
+    let page = BootPage {
+        framebuffer: word,
+        ..BootPage::EMPTY
+    };
+    assert_eq!(page.to_bytes()[88..96], word.to_le_bytes());
+}

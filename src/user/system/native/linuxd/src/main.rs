@@ -214,6 +214,7 @@ fn served(_argument: usize) {
         let bytes = unsafe { &*start.cast::<[u8; ferrix_native_abi::lift::DeviceFact::BYTES]>() };
         ferrix_native_abi::lift::DeviceFact::from_bytes(bytes)
     }));
+    ferrix_kernel_core::device::set_lent_framebuffer(page.framebuffer);
     restricted::set_dispatch(syscall::dispatch_with::<syscall::linux::Linux>);
     restricted::set_quiet(syscall::seccomp::quiet);
     ferrix_kernel_core::trap::set_quiet_syscall_filter(syscall::seccomp::check);
