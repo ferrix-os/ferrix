@@ -348,6 +348,37 @@ fn write_ms(out: &mut core::fmt::Formatter<'_>, ns: u64) -> core::fmt::Result {
     }
 }
 
+/// One row alike on every processor: `partition 0 for 1 ms and 1 for 9 on each processor`.
+fn write_uniform(out: &mut core::fmt::Formatter<'_>, row: &Row) -> core::fmt::Result {
+    for (at, window) in row.windows().enumerate() {
+        let (before, after) = if at == 0 {
+            ("partition ", " ms")
+        } else {
+            (" and ", "")
+        };
+        write!(out, "{before}{} for ", window.partition)?;
+        write_ms(out, window.length_ns)?;
+        out.write_str(after)?;
+    }
+    out.write_str(" on each processor")
+}
+
+/// One processor's row: ` 1 0-2.5, 0 2.5-3, 1 3-10`.
+fn write_row(out: &mut core::fmt::Formatter<'_>, row: &Row) -> core::fmt::Result {
+    for (at, window) in row.windows().enumerate() {
+        write!(
+            out,
+            "{} {} ",
+            if at == 0 { "" } else { "," },
+            window.partition
+        )?;
+        write_ms(out, window.offset_ns)?;
+        out.write_str("-")?;
+        write_ms(out, window.offset_ns + window.length_ns)?;
+    }
+    Ok(())
+}
+
 impl core::fmt::Display for SealedFrame {
     fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // The boot's plan never changes after its seal; its lock is held for the line alone.
@@ -359,33 +390,13 @@ impl core::fmt::Display for SealedFrame {
             .and_then(|cpu| rows.get(cpu).copied());
         let uniform = in_service_cpus().all(|cpu| rows.get(cpu).copied() == first);
         if let (true, Some(row)) = (uniform, first) {
-            for (at, window) in row.windows().enumerate() {
-                if at == 0 {
-                    write!(out, "partition {} for ", window.partition)?;
-                    write_ms(out, window.length_ns)?;
-                    out.write_str(" ms")?;
-                } else {
-                    write!(out, " and {} for ", window.partition)?;
-                    write_ms(out, window.length_ns)?;
-                }
-            }
-            return out.write_str(" on each processor");
+            return write_uniform(out, &row);
         }
         out.write_str("by processor:")?;
         for (at, cpu) in in_service_cpus().enumerate() {
             write!(out, "{} {cpu}:", if at == 0 { "" } else { ";" })?;
             if let Some(row) = rows.get(cpu) {
-                for (w, window) in row.windows().enumerate() {
-                    write!(
-                        out,
-                        "{} {} ",
-                        if w == 0 { "" } else { "," },
-                        window.partition
-                    )?;
-                    write_ms(out, window.offset_ns)?;
-                    out.write_str("-")?;
-                    write_ms(out, window.offset_ns + window.length_ns)?;
-                }
+                write_row(out, row)?;
             }
         }
         Ok(())

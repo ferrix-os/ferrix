@@ -27,7 +27,7 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | Named by a low-level requirement | 3618 |
 | Accessors, covered by the requirement they serve | 1598 |
 | Check code in a product file | 133 |
-| Named by none | 1241 |
+| Named by none | 1243 |
 
 Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
 
