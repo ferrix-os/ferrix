@@ -20,7 +20,7 @@
 //! said its allocator found no room. Under `personality=user` that last is
 //! the row of Proton's address cap (docs/microkernel/WINE-ON-MAX.md §3,
 //! step 2): the prelude exports `PROTON_LIMIT_ADDRESS_SPACE=1` there, since
-//! K11's ceiling ends a program's addresses at 0x7000_0000_0000. It prints
+//! K11's ceiling ends a program's addresses at `0x7000_0000_0000`. It prints
 //! the figures either way.
 //!
 //! It needs no network, and attaches a volume, so it runs on demand as

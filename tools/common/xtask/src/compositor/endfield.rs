@@ -83,7 +83,7 @@ impl Wine {
 /// Proton's own lines of [`Wine::prelude`]. Proton's fonts go into the
 /// prefix's Fonts before wineboot, as its script's `create_fonts_symlinks`
 /// puts them: linked after, Tahoma is missing from DirectWrite's system set
-/// and QtWebEngine ends on a null typeface (docs/WINE.md §10).
+/// and `QtWebEngine` ends on a null typeface (docs/WINE.md §10).
 const PROTON_PRELUDE: &str = "WINE=/proton/files/bin/wine\nexport WINESERVER=/proton/files/bin/wineserver\n\
      export LD_LIBRARY_PATH=/proton/files/lib/x86_64-linux-gnu:/proton/files/lib/i386-linux-gnu\n\
      export WINEDLLPATH=/proton/files/lib/vkd3d:/proton/files/lib/wine\n\
@@ -95,7 +95,7 @@ const PROTON_PRELUDE: &str = "WINE=/proton/files/bin/wine\nexport WINESERVER=/pr
 
 /// Proton's environment under a user kernel (docs/microkernel/WINE-ON-MAX.md
 /// §3, step 2): K11's `SHARED_BASE` ends a program's addresses at
-/// 0x7000_0000_0000, and Proton's own setting caps Wine's non-fixed
+/// `0x7000_0000_0000`, and Proton's own setting caps Wine's non-fixed
 /// allocations exactly there, so a top-down allocation starts below the
 /// ceiling instead of failing into it (`map_free_area couldn't map free
 /// area`). `present` keeps Proton's default: the line goes in only under
