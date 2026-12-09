@@ -303,10 +303,15 @@ def measured_on(residual: dict) -> str:
         if stamp["source_clean"]
         else "**with local changes** to " + ", ".join(f"`{path}`" for path in stamp.get("source_changed", []))
     )
+    loaded = (
+        f", its loaded bytes' sha256 `{stamp['kernel_loaded_sha256']}`"
+        if stamp.get("kernel_loaded_sha256")
+        else ""
+    )
     return (
         f"Measured on commit `{stamp['commit']}` (the tree {tree}), kernel profile "
         f"`{stamp['kernel_profile']}`, {stamp['compiler']}, written {stamp['date']}; "
-        f"reference kernel sha256 `{stamp['kernel_sha256']}`. Lines carried since by "
+        f"reference kernel sha256 `{stamp['kernel_sha256']}`{loaded}. Lines carried since by "
         "`carry-coverage.py` are not re-measured."
     )
 

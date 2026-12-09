@@ -40,7 +40,8 @@ pub(crate) const TASKS: &[Task] = &[
         help_at: 969,
         help: &[
             "test-built-checks  Build this run's profile and hold docs/certification/built-checks-<profile>-<arch>.json to the",
-            "              image: which tagged in-kernel checks it holds (F-131). FERRIX_BUILT_CHECKS=record prints the record",
+            "              image: which tagged in-kernel checks it holds (F-131). FERRIX_BUILT_CHECKS=record prints the record;",
+            "              =loaded also fails when the image's loaded bytes are not the record's (F-141)",
         ],
         run: |_, args| test_built_checks(args),
     },
@@ -51,18 +52,22 @@ pub(crate) const TASKS: &[Task] = &[
 /// record `docs/certification/TRACEABILITY.md`'s profile column is written from (finding
 /// F-131). With `FERRIX_BUILT_CHECKS=record` the image's record is printed into the log
 /// between two marker lines, for the commit that writes the file; nothing is compared.
+/// With `FERRIX_BUILT_CHECKS=loaded` the row also fails when the sha256 over the image's
+/// loaded bytes (its `PT_LOAD` segments' file bytes) is not the record's: is this build
+/// the record's kernel, byte for byte (finding F-141).
 fn test_built_checks(args: &Args) -> Result<()> {
     if !crate::flags::asked_sets().is_empty() {
         return Err(Error::new(
             "test-built-checks holds a profile as its file sets it: no --set",
         ));
     }
-    let mode = match std::env::var("FERRIX_BUILT_CHECKS") {
-        Err(_) => "--check",
-        Ok(asked) if asked == "record" => "--print",
+    let mode: &[&str] = match std::env::var("FERRIX_BUILT_CHECKS") {
+        Err(_) => &["--check"],
+        Ok(asked) if asked == "record" => &["--print"],
+        Ok(asked) if asked == "loaded" => &["--check", "--same-loaded"],
         Ok(asked) => {
             return Err(Error::new(format!(
-                "FERRIX_BUILT_CHECKS={asked}: `record`, or unset to hold the record"
+                "FERRIX_BUILT_CHECKS={asked}: `record`, `loaded`, or unset to hold the record"
             )));
         }
     };
@@ -70,18 +75,16 @@ fn test_built_checks(args: &Args) -> Result<()> {
     for arch in args.arches()? {
         let kernel = cargo::build_kernel(arch, args.release)?;
         let elf = kernel.elf.display().to_string();
-        python_with(
-            "tools/common/gen/gen-built-checks.py",
-            &[
-                "--elf",
-                elf.as_str(),
-                "--kernel-profile",
-                profile.as_str(),
-                "--arch",
-                arch.name(),
-                mode,
-            ],
-        )?;
+        let mut arguments = vec![
+            "--elf",
+            elf.as_str(),
+            "--kernel-profile",
+            profile.as_str(),
+            "--arch",
+            arch.name(),
+        ];
+        arguments.extend_from_slice(mode);
+        python_with("tools/common/gen/gen-built-checks.py", &arguments)?;
     }
     Ok(())
 }
