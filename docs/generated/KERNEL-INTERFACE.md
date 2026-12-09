@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3149 declarations in the core's files, 218 in the item's; 281 checks-only.
+3151 declarations in the core's files, 218 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -87,6 +87,7 @@ checks above is `pub` for raised checks (F3).
 | `start_machine_check_log` | fn | bin |  |
 | `start_msr_log` | fn | bin |  |
 | `thread_core` | fn | load |  |
+| `top_page_check` | fn | load (checks) | checks-only |
 | `user_combining` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `user_extended_state` | fn | load |  |
 | `window_counts` | fn | item (checks) | checks-only |
@@ -3748,6 +3749,7 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
+| `MAP_TOP` | const | load |  |
 | `MAX_IMAGES` | const | item |  |
 | `MMAP_MIN_ADDR` | const | load |  |
 | `PROGRAM_TOP` | const | load |  |

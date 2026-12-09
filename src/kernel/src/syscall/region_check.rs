@@ -290,6 +290,7 @@ fn run() -> Result<Report, &'static str> {
     if restricted.ceiling() != ferrix_native_abi::restricted::SHARED_BASE {
         return Err("a restricted space's ceiling is not the region's floor");
     }
+    region_keeps_off_the_last_page(&shared)?;
 
     let entry = load_program(&side, region_space)?;
 
@@ -599,6 +600,22 @@ fn refusals(side: &Side, job: Handle) -> Result<(), &'static str> {
     )?;
     if side.call(nr::REGION_CREATE, &[reg(weak), OUT_AT]).is_ok() {
         return Err("region_create without MANAGE on the job was not refused");
+    }
+    Ok(())
+}
+
+/// A region's space does not reach the user half's last page, where linuxd's own
+/// `SYSCALL` would leave a return address that is not canonical.
+///
+/// Verifies: L.user.248
+fn region_keeps_off_the_last_page(shared: &AddressSpace) -> Result<(), &'static str> {
+    let last = ferrix_bootinfo::USER_VIRT_END - PAGE_SIZE;
+    if shared.ceiling() > last
+        || shared
+            .map_anonymous(last, PAGE_SIZE, ferrix_vma::VmaFlags::NONE)
+            .is_ok()
+    {
+        return Err("a region's space reaches the user half's last page");
     }
     Ok(())
 }

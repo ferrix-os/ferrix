@@ -50,6 +50,21 @@ pub use speculation::{
 };
 pub use speculation_check::check as check_speculation;
 
+// CHECKS-ONLY: fs/mmap_check.rs
+/// The top page check's program, and how many returns to user mode `SYSRET`'s guard has
+/// sent to zero so far (`L.x86_64.287`): x86-64's alone, where `SYSRET` takes a
+/// program's return address; elsewhere no program and zero.
+pub fn top_page_check() -> (&'static [u8], u64) {
+    #[cfg(target_arch = "x86_64")]
+    let answer = (
+        x86_64::USER_TOP_PAGE_PROGRAM,
+        x86_64::syscall::sysret_turned(),
+    );
+    #[cfg(not(target_arch = "x86_64"))]
+    let answer = (&[][..], 0);
+    answer
+}
+
 // CHECKS-ONLY: syscall/bare_side_check.rs
 /// The programs of `syscall::bare_side_check`: its work program, its spinner, and the
 /// arguments case's where there is one.

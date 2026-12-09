@@ -794,6 +794,21 @@ pub const PROGRAM_TOP: u64 = USER_VIRT_END;
 #[cfg(ferrix_load_built = "lift")]
 pub const PROGRAM_TOP: u64 = SHARED_BASE;
 
+/// One past the highest page a mapping may take in a program's space: [`PROGRAM_TOP`],
+/// but never the user half's last page, which no space maps (`L.user.248`, WINE-ON-MAX
+/// §1.6). A `SYSCALL` in that page's last two bytes would leave `RCX` at
+/// [`USER_VIRT_END`], not canonical, and on Intel `SYSRET` raises `#GP` on such an `RCX`
+/// while still in ring 0, after the program's stack pointer is loaded (SDM Vol. 2B,
+/// SYSRET). Linux keeps the same page out for the same reason (`task_size_max`,
+/// `arch/x86/include/asm/page_64.h`); the way out holds a second line
+/// (`L.x86_64.287`, before each `SYSRET`). The layout is unchanged: a program's stack
+/// already ends below the page, and the loaders' places are reckoned from `PROGRAM_TOP`.
+pub const MAP_TOP: u64 = if PROGRAM_TOP < USER_VIRT_END - PAGE_SIZE {
+    PROGRAM_TOP
+} else {
+    USER_VIRT_END - PAGE_SIZE
+};
+
 /// One past a region's last root slot: [`USER_VIRT_END`]'s, less the window's where the
 /// build has one (`restricted_window`, K11 §2.1).
 #[cfg(not(ferrix_restricted_window = "on"))]
@@ -833,12 +848,14 @@ macro_rules! master_flags {
     }};
 }
 
-/// One past a region's last byte: as far as any user address goes without a window.
+/// One past a region's last byte: as far as any user address goes without a window, less
+/// the user half's last page, which no space maps ([`MAP_TOP`]).
 #[cfg(not(ferrix_restricted_window = "on"))]
-const REGION_END: u64 = USER_VIRT_END;
-/// One past a region's last byte: below the window's slot.
+const REGION_END: u64 = USER_VIRT_END - PAGE_SIZE;
+/// One past a region's last byte: below the window's slot, less a page as without one, so
+/// that a region's top is the same shape in both builds.
 #[cfg(ferrix_restricted_window = "on")]
-const REGION_END: u64 = (END_SHARED_SLOT as u64) << ROOT_SLOT_SHIFT;
+const REGION_END: u64 = ((END_SHARED_SLOT as u64) << ROOT_SLOT_SHIFT) - PAGE_SIZE;
 /// The root slots of a region. Empty on ARMv7-A, which has none, whose user half ends
 /// below [`SHARED_BASE`].
 #[allow(
@@ -868,7 +885,7 @@ impl AddressSpace {
         // before it ran would have nowhere to go.
         arch::prepare_user_root(root * PAGE_SIZE);
 
-        let map = ferrix_vma::AddressSpace::new(MMAP_MIN_ADDR, PROGRAM_TOP).map_err(|_| {
+        let map = ferrix_vma::AddressSpace::new(MMAP_MIN_ADDR, MAP_TOP).map_err(|_| {
             // The window is a compile-time constant of the layout, so this is
             // unreachable in practice; reported rather than panicked because a
             // kernel has no supervisor to restart it.
@@ -908,6 +925,9 @@ impl AddressSpace {
     /// (`docs/I386.md` §3.4). `mmap`'s search and every fixed mapping stop
     /// there.
     ///
+    /// An `end` of the user half's own end stops at [`MAP_TOP`]: the half's last page is
+    /// never mapped (`L.user.248`).
+    ///
     /// # Errors
     ///
     /// [`SpaceError::BadRange`] for an `end` that is not a page boundary
@@ -921,7 +941,7 @@ impl AddressSpace {
         self.inner
             .lock()
             .map
-            .set_high(end)
+            .set_high(end.min(MAP_TOP))
             .map_err(|_| SpaceError::BadRange)
     }
 
@@ -1152,7 +1172,8 @@ impl AddressSpace {
         }
     }
 
-    /// A new region's space: empty, its window `[SHARED_BASE, USER_VIRT_END)`,
+    /// A new region's space: empty, its window `[SHARED_BASE, USER_VIRT_END)` less the
+    /// user half's last page ([`MAP_TOP`]),
     /// and with the tables under every root slot of that window made now, so
     /// that a normal root copies its entries once and never again
     /// (`docs/microkernel/K11.md` §3).

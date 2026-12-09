@@ -147,6 +147,7 @@ pub struct Report {
 /// Run it twice, measured on the second: the first grows the heap to where it
 /// stays.
 pub fn run() -> Result<Report, &'static str> {
+    check_the_last_page_is_never_mapped()?;
     let process =
         process::new_for_check().map_err(|_| "could not make a process for the mmap check")?;
     let _warm = check_once(&process)?;
@@ -181,6 +182,51 @@ pub fn run() -> Result<Report, &'static str> {
         maps_bytes,
         leaked,
     })
+}
+
+/// The user half's last page, which no mapping may take (WINE-ON-MAX §1.6), asked for
+/// from user mode by `USER_TOP_PAGE_PROGRAM`: `MAP_FIXED` there is refused `ENOMEM`, as
+/// Linux refuses an address past its task size (`mm/mmap.c`, `__get_unmapped_area`), and
+/// a hint of it is placed elsewhere. Given the page, the program runs a `SYSCALL` from
+/// its last two bytes, whose return address is not canonical: on Intel `SYSRET` would
+/// fault in ring 0 on the program's stack, but its guard sends the program to zero
+/// (`L.x86_64.287`), which the sentence names when it counted one.
+///
+/// Verifies: L.user.248
+fn check_the_last_page_is_never_mapped() -> Result<(), &'static str> {
+    let (program, turned) = arch::top_page_check();
+    if program.is_empty() {
+        return Ok(());
+    }
+    let image = image::build_with(
+        class_of_this_build(),
+        arch::ARCH.elf_machine(),
+        image::Shape::Good,
+        program,
+    );
+    let status = crate::syscall::exec::run(
+        &image,
+        &[b"/top-page"],
+        &[],
+        [0x5a; ferrix_ustack::RANDOM_BYTES],
+    )
+    .map_err(|_| "the top page program could not be started")?;
+    let guarded = arch::top_page_check().1 != turned;
+    match status {
+        0 if guarded => Err("SYSRET's guard turned a return address, nothing at the top"),
+        0 => Ok(()),
+        100 => Err("a hint of the user half's last page was refused outright"),
+        101 => Err("a hint of the user half's last page was placed there"),
+        139 if guarded => Err(
+            "the user half's last page was mapped, and SYSRET's guard sent the return from a \
+             system call at its last two bytes to zero",
+        ),
+        139 => Err(
+            "the user half's last page was mapped, and a system call from its last two bytes \
+             ended its program with SIGSEGV",
+        ),
+        _ => Err("a fixed mapping of the user half's last page was not refused ENOMEM"),
+    }
 }
 
 /// A byte of the file's contents, by its offset.
