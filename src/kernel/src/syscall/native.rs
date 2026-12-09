@@ -104,12 +104,21 @@ use crate::user::address_wait::{self as waits, Key, Place, WaitError, Word};
 use crate::user::space::{Access, AddressSpace, Ceiling, ProtectRefused, SpaceError};
 use crate::user::vmo::{PageState, PagedWrite, SealRefusal, SupplyError, Vmo, VmoError};
 
-/// The largest VMO a program may create, in pages: four gibibytes.
-///
-/// A reservation costs nothing until it is written, so this bounds what one
-/// call can promise rather than what it costs. It is also what a 32-bit
-/// caller's size register can express, so the limit is the same everywhere.
+/// The least of [`most_vmo_pages`]: four gibibytes, what a 32-bit caller's
+/// size register can express.
 const MAX_VMO_PAGES: u64 = 1 << 20;
+
+/// The largest VMO a program may create, in pages: the machine's memory, and
+/// never less than four gibibytes ([`MAX_VMO_PAGES`]).
+///
+/// A VMO costs nothing until it is written, each page charged to whoever
+/// commits it, so this bounds what one call names rather than what it costs.
+/// Four gibibytes alone held linuxd's arena, and so every Linux program of a
+/// user kernel together, to four gibibytes on any machine: a game's working
+/// set did not fit (`docs/microkernel/K16.md` §4.5).
+fn most_vmo_pages() -> u64 {
+    MAX_VMO_PAGES.max(crate::mm::managed_frames())
+}
 
 /// A handle's width in a user buffer.
 const HANDLE_BYTES: usize = size_of::<u32>();
@@ -1914,7 +1923,7 @@ fn read_u64(process: &Process, at: u64) -> Result<u64, Errno> {
 /// `vmo_create`.
 fn vmo_create(process: &Process, bytes: u64) -> Result<usize, Errno> {
     let pages = bytes.div_ceil(PAGE_SIZE);
-    if pages > MAX_VMO_PAGES {
+    if pages > most_vmo_pages() {
         return Err(status::NO_MEMORY);
     }
     let vmo = Vmo::new_anonymous(pages).map_err(|_| status::NO_MEMORY)?;
@@ -2205,7 +2214,7 @@ fn pager_create_vmo(process: &Process, pager: Handle, spec_at: u64) -> Result<us
     if options & !(PAGER_VMO_TRAP_DIRTY | PAGER_VMO_NO_COPY_WAIT) != 0 || pages == 0 {
         return Err(status::INVALID_ARGS);
     }
-    if pages > MAX_VMO_PAGES {
+    if pages > most_vmo_pages() {
         return Err(status::NO_MEMORY);
     }
     let link = pager
