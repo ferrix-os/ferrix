@@ -102,6 +102,9 @@ pub(crate) struct FlagValue {
     pub(crate) requires: Vec<(String, String)>,
     /// `flag=value`s it conflicts with.
     pub(crate) conflicts: Vec<(String, String)>,
+    /// Refused on every architecture the build's profile claims, an ad-hoc build of it
+    /// included (`outside_claims`, ledger 11394 K1); such a value allows `none` alone.
+    pub(crate) outside_claims: bool,
 }
 
 /// One flag.
@@ -191,6 +194,12 @@ fn flag(name: &str, table: &Value, levels: &[String]) -> Result<Flag> {
         let pairs = |key: &str| -> Result<Vec<(String, String)>> {
             strings(key).iter().map(|pair| assignment(pair)).collect()
         };
+        let outside_claims = matches!(entry.get("outside_claims"), Some(Value::Bool(true)));
+        if outside_claims && allows != ["none"] {
+            return Err(what(&format!(
+                "{value} is `outside_claims` and so allows `none` alone"
+            )));
+        }
         values.push(FlagValue {
             name: value.clone(),
             allows,
@@ -207,6 +216,7 @@ fn flag(name: &str, table: &Value, levels: &[String]) -> Result<Flag> {
                 .map(str::to_owned),
             requires: pairs("requires")?,
             conflicts: pairs("conflicts")?,
+            outside_claims,
         });
     }
     if values.len() < 2 {
@@ -289,6 +299,8 @@ pub(crate) struct Profile {
     /// The boot options it permits (`[boot_options]`), each with its values: `*`
     /// for any one word, `true` for a bare word (`crate::boot_options`).
     pub(crate) boot_options: Vec<(String, Vec<String>)>,
+    /// The architectures its claim names (`claim_architectures`).
+    pub(crate) claim_architectures: Vec<String>,
 }
 
 impl Profile {
@@ -374,6 +386,10 @@ impl Profile {
             };
             boot_options.push((option.clone(), values));
         }
+        let claim_architectures = root
+            .get("claim_architectures")
+            .and_then(Value::strings)
+            .unwrap_or_default();
         Ok(Profile {
             name: name.to_owned(),
             level,
@@ -383,6 +399,7 @@ impl Profile {
             image,
             qemu_cpu,
             boot_options,
+            claim_architectures,
         })
     }
 }
@@ -673,10 +690,11 @@ fn buildable(resolved: &Resolved) -> Result<()> {
 ///
 /// Names each value and the architecture.
 pub(crate) fn built_for(resolved: &Resolved, arch: &str) -> Result<()> {
+    let file = FlagFile::load()?;
+    outside_claims_for(&file, resolved, arch)?;
     if resolved.judged == "none" {
         return Ok(());
     }
-    let file = FlagFile::load()?;
     let mut refused = Vec::new();
     for (flag, value) in &resolved.values {
         let declared = file.flag(flag).and_then(|declared| declared.value(value));
@@ -694,6 +712,37 @@ pub(crate) fn built_for(resolved: &Resolved, arch: &str) -> Result<()> {
         resolved.profile,
         refused.join(", ")
     )))
+}
+
+/// A value `outside_claims` names is refused on every architecture of `resolved`'s profile's
+/// `claim_architectures`, an ad-hoc build of that profile included (ledger 11394 K1): so the
+/// staggered frame builds for x86-64 `max`, whose claim is AArch64's, and for no claimed
+/// architecture of any profile.
+fn outside_claims_for(file: &FlagFile, resolved: &Resolved, arch: &str) -> Result<()> {
+    let marked: Vec<String> = resolved
+        .values
+        .iter()
+        .filter(|(flag, value)| {
+            file.flag(flag)
+                .and_then(|declared| declared.value(value))
+                .is_some_and(|declared| declared.outside_claims)
+        })
+        .map(|(flag, value)| format!("{flag}={value}"))
+        .collect();
+    if marked.is_empty() {
+        return Ok(());
+    }
+    let claimed = Profile::load(&resolved.base)?.claim_architectures;
+    if claimed.iter().any(|claim| claim == arch) {
+        return Err(Error::new(format!(
+            "{} is outside every claim and {arch} is in profile {}'s claim_architectures \
+             ({}): refused (ledger 11394 K1)",
+            marked.join(", "),
+            resolved.base,
+            claimed.join(", ")
+        )));
+    }
+    Ok(())
 }
 
 /// `--kernel-profile`, if given, and every `--set`.
@@ -1026,7 +1075,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((off.profile.as_str(), off.level.as_str()), ("none", "none"));
-        assert!(off.cfg_words().ends_with(" board_glue=off"));
+        assert!(off.cfg_words().ends_with(" board_glue=off frame=default"));
         assert!(off.boot_line().ends_with("; no claim"));
     }
 
@@ -1145,6 +1194,52 @@ mod tests {
         assert!(built_for(&resolved, "aarch64").is_ok());
         let ad_hoc = resolve_unbuilt(None, &lifted()).unwrap();
         assert!(built_for(&ad_hoc, "armv7a").is_ok());
+    }
+
+    /// Ledger 11394 K1: `frame=staggered` builds for x86-64 `max`, an ad-hoc build at level
+    /// none, and is refused on `max`'s claimed AArch64, on any architecture `present` claims,
+    /// and in any profile held above level none; `max` itself keeps `frame=default`.
+    #[test]
+    fn the_staggered_frame_is_outside_every_claim() {
+        let file = FlagFile::load().unwrap();
+        let staggered = file
+            .flag("frame")
+            .and_then(|flag| flag.value("staggered"))
+            .unwrap();
+        assert!(staggered.outside_claims);
+        assert_eq!(staggered.allows, ["none"]);
+        let max = resolve(Some("max"), &[]).unwrap();
+        assert_eq!(max.value("frame"), Some("default"));
+        let dev = resolve(Some("max"), &set(&[("frame", "staggered")])).unwrap();
+        assert_eq!(dev.level, "none");
+        assert!(built_for(&dev, "x86_64").is_ok());
+        let why = built_for(&dev, "aarch64").unwrap_err().to_string();
+        assert!(
+            why.contains("frame=staggered is outside every claim"),
+            "{why}"
+        );
+        let mut on_present = lifted();
+        on_present.push(("schedule".to_owned(), "windows".to_owned()));
+        on_present.push(("frame".to_owned(), "staggered".to_owned()));
+        let present = resolve(None, &on_present).unwrap();
+        for arch in ["x86_64", "aarch64"] {
+            assert!(built_for(&present, arch).is_err(), "{arch}");
+        }
+        // max held to its target, sc4: the value is refused as the profile's own.
+        let mut held = resolve_unbuilt(Some("max"), &[]).unwrap();
+        held.values
+            .iter_mut()
+            .find(|(name, _)| name == "frame")
+            .unwrap()
+            .1 = "staggered".to_owned();
+        let loaded = Profile::load("max").unwrap();
+        let why = consistent(&file, &loaded, &held).unwrap_err().to_string();
+        assert!(
+            why.contains("frame=staggered does not allow level sc4"),
+            "{why}"
+        );
+        // Without schedule=windows there is no frame to stagger.
+        assert!(resolve(None, &set(&[("frame", "staggered")])).is_err());
     }
 
     /// Ledger 5714 (10): `fs=lift` with `personality=user` and no claim; not without.

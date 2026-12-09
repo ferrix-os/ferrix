@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3151 declarations in the core's files, 218 in the item's; 282 checks-only.
+3152 declarations in the core's files, 218 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3082,7 +3082,7 @@ checks above is `pub` for raised checks (F3).
 | `reserve_check` | mod | bin |  |
 | `trip` | mod | item, load |  |
 | `vtime` | mod | item, load |  |
-| `windows` | mod | item |  |
+| `windows` | mod | item, bin |  |
 | `windows_check` | mod | bin |  |
 | `work` | mod | item, load, bin |  |
 | `AffinityRefusal` | re-export | item, load |  |
@@ -3342,6 +3342,7 @@ checks above is `pub` for raised checks (F3).
 | `Refused` | enum | item, load |  |
 | `assign` | fn | item |  |
 | `seal_default` | fn | item |  |
+| `SealedFrame` | struct | bin |  |
 | `Refused::says` | method | item, load |  |
 
 ### `sched::windows_check`

@@ -401,6 +401,7 @@ mod tests {
                 ("ferrix.init", &["*"]),
                 ("ferrix.fbcon", &["true"]),
             ]),
+            claim_architectures: Vec::new(),
         }
     }
 

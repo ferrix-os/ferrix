@@ -833,6 +833,10 @@ const USER_BOOT_LINES: &[(Option<(&str, &str)>, &str)] = &[
         "  windows  two partitions' windows of 2 and 3 ms",
     ),
     (Some(("schedule", "windows")), "  windows  sealed: 10 ms"),
+    (
+        Some(("frame", "staggered")),
+        "  windows  staggered: L.sched.159 held for its rows; a partition-0 task pulled",
+    ),
     (None, "  generic  "),
     (None, "  devices  "),
     (None, "  reserved "),
@@ -898,6 +902,28 @@ fn seal_order_problem(lines: &[String]) -> Option<String> {
     })
 }
 
+/// What the seal's line says of each frame (ledger 11394 K3): the kernel reads it from the
+/// sealed plan, so a frame the run did not select reads otherwise.
+const DEFAULT_FRAME_SAID: &str =
+    "sealed: 10 ms, partition 0 for 1 ms and 1 for 9 on each processor;";
+const STAGGERED_FRAME_SAID: &str = "sealed: 10 ms, by processor: ";
+
+/// The seal's line under `schedule=windows` names the frame `frame` selected; a boot with no
+/// seal line is left to [`USER_BOOT_LINES`].
+fn frame_problem(lines: &[String], frame: Option<&str>) -> Option<String> {
+    let line = lines.iter().find(|line| line.contains(SEAL_LINE))?;
+    let (named, want) = match frame {
+        Some("staggered") => ("staggered", STAGGERED_FRAME_SAID),
+        _ => ("default", DEFAULT_FRAME_SAID),
+    };
+    (!line.contains(want)).then(|| {
+        format!(
+            "the seal's line does not name frame={named}'s frame (`{want}`): `{}`",
+            line.trim()
+        )
+    })
+}
+
 /// The first of [`USER_BOOT_LINES`] a boot lacks, or the reference's marker it printed.
 fn user_boot_problem(lines: &[String], flags: Option<&crate::flags::Resolved>) -> Option<String> {
     if lines.iter().any(|line| line.contains(SUCCESS_MARKER)) {
@@ -916,6 +942,11 @@ fn user_boot_problem(lines: &[String], flags: Option<&crate::flags::Resolved>) -
     }
     if flags.is_some_and(|flags| flags.value("schedule") == Some("windows"))
         && let Some(problem) = seal_order_problem(lines)
+    {
+        return Some(problem);
+    }
+    if flags.is_some_and(|flags| flags.value("schedule") == Some("windows"))
+        && let Some(problem) = frame_problem(lines, flags.and_then(|flags| flags.value("frame")))
     {
         return Some(problem);
     }
@@ -6221,6 +6252,24 @@ mod tests {
             "  devmgr   4 started, 0 failed",
         ]);
         assert_eq!(devmgr_problem(&boot), None);
+    }
+
+    /// Ledger 11394 K3: the seal's line names the frame the run selected, read from the plan.
+    #[test]
+    fn the_seal_line_names_the_frame_selected() {
+        let default = lines(&[
+            "  windows  sealed: 10 ms, partition 0 for 1 ms and 1 for 9 on each processor; every refusal after the seal held",
+        ]);
+        let staggered = lines(&[
+            "  windows  sealed: 10 ms, by processor: 0: 0 0-0.5, 1 0.5-10; 1: 1 0-5, 0 5-5.5, 1 5.5-10; every refusal after the seal held",
+        ]);
+        assert_eq!(super::frame_problem(&default, Some("default")), None);
+        assert_eq!(super::frame_problem(&default, None), None);
+        assert_eq!(super::frame_problem(&staggered, Some("staggered")), None);
+        let why = super::frame_problem(&default, Some("staggered")).unwrap();
+        assert!(why.contains("frame=staggered"), "{why}");
+        assert!(super::frame_problem(&staggered, Some("default")).is_some());
+        assert_eq!(super::frame_problem(&lines(&[]), Some("staggered")), None);
     }
 
     #[test]
