@@ -178,3 +178,72 @@ pub(crate) fn check_futex_stop(fail: fn(&str) -> !) {
         fail("a stopped and continued timed FUTEX_WAIT did not resume to its own deadline");
     }
 }
+
+/// How many times [`on_usr2`] ran.
+static DELIVERED: AtomicU32 = AtomicU32::new(0);
+
+/// `SIGUSR2`'s handler for **handler-return**: the first run sends its own
+/// thread a second `SIGUSR2`, which waits, blocked by this handler's mask,
+/// until the handler returns.
+extern "C" fn on_usr2(_: libc::c_int) {
+    if DELIVERED.fetch_add(1, Ordering::SeqCst) == 0 {
+        // SAFETY: getpid, gettid and tgkill of this very thread.
+        let _ = unsafe {
+            libc::syscall(
+                libc::SYS_tgkill,
+                libc::getpid(),
+                libc::syscall(libc::SYS_gettid),
+                libc::SIGUSR2,
+            )
+        };
+    }
+}
+
+/// The most turns **handler-return** spins for the second delivery, with no
+/// system call: far more than a delivery at the handler's return needs.
+const SPINS: u64 = 50_000_000;
+
+/// The **handler-return** step: a signal that comes while its own handler
+/// runs, blocked by the handler's mask, is delivered when the handler
+/// returns, with no further call from the thread, as Linux's exit looks at
+/// the signals after `rt_sigreturn`. The handler sends its thread a second
+/// `SIGUSR2` from inside; the thread then spins, making no system call, until
+/// the handler has run twice or [`SPINS`] turns have passed, and only then
+/// says anything (a write is a call, which would deliver it). Under a user
+/// kernel whose `linuxd` entered the program after `rt_sigreturn` without
+/// looking, the second signal waited for a call or a kick that never came
+/// (wine-suspend's spin worker, `docs/INTEL-GPU.md` §16).
+pub(crate) fn check_handler_return(fail: fn(&str) -> !) {
+    // SAFETY: a zeroed `sigaction` is valid; the handler is a plain function,
+    // and with no `SA_NODEFER` the signal is blocked while it runs.
+    let installed = unsafe {
+        let mut action: libc::sigaction = core::mem::zeroed();
+        action.sa_sigaction = on_usr2 as *const () as usize;
+        libc::sigaction(libc::SIGUSR2, &raw const action, core::ptr::null_mut()) == 0
+    };
+    if !installed {
+        fail("sigaction(SIGUSR2)");
+    }
+    // SAFETY: getpid, gettid and tgkill of this very thread.
+    let sent = unsafe {
+        libc::syscall(
+            libc::SYS_tgkill,
+            libc::getpid(),
+            libc::syscall(libc::SYS_gettid),
+            libc::SIGUSR2,
+        )
+    };
+    if sent != 0 {
+        fail("tgkill(SIGUSR2)");
+    }
+    let mut spins = 0_u64;
+    while DELIVERED.load(Ordering::SeqCst) < 2 && spins < SPINS {
+        core::hint::spin_loop();
+        spins += 1;
+    }
+    let delivered = DELIVERED.load(Ordering::SeqCst);
+    println!("threads: handler-return: handled {delivered} times, {spins} turns spun");
+    if delivered < 2 {
+        fail("a signal that came while its handler ran was not delivered at the handler's return");
+    }
+}

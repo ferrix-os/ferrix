@@ -63,6 +63,7 @@ const STEPS: &[&str] = &[
     "threads: munmap-race ok",
     "threads: setuid ok",
     "threads: futex-signal ok",
+    "threads: handler-return ok",
     "threads: futex-stop ok",
     "threads: cpu-number ok",
     "threads: slice-request ok",
