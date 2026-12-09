@@ -2254,6 +2254,26 @@ package FerrixMemoryRequirements {
                 "user::space::AddressSpace::map_file",
                 "user::space::AddressSpace::protect");
         }
+        requirement <'L.user.248'> theLastUserPageIsNeverMapped : ItemLowLevel {
+            attribute :>> statement = "No address space shall map the user half's last
+                page: every space's window shall end at MAP_TOP, at most USER_VIRT_END
+                less a page, set_ceiling shall stop there, a region's space shall end
+                there too, and a Linux program's fixed mmap reaching past it shall be
+                refused ENOMEM.";
+            attribute :>> criterion = "Boot checks: a space's anonymous mapping of the
+                last page is BadRange, before and after set_ceiling(USER_VIRT_END),
+                whose ceiling is USER_VIRT_END less a page, and a hint of it is placed
+                below (stage 6, edge checks); a region's space ends below the page and
+                refuses it (the `region` line, personality=user); the first image maps
+                nothing above its stack and the page is refused (the `build` line);
+                on x86-64 a Linux program's MAP_FIXED of the page is ENOMEM and a hint
+                of it lands elsewhere (stage 8's mmap check). With the window's top
+                put back at USER_VIRT_END the mmap check fails by name.";
+            attribute :>> parent = "H.TRAP.6";
+            attribute :>> unit = ("user::space::AddressSpace::new",
+                "user::space::AddressSpace::set_ceiling",
+                "user::space::AddressSpace::new_region");
+        }
 
         // --- Faults ---
 
@@ -4027,8 +4047,8 @@ package FerrixMemoryRequirements {
         }
 
         requirement <'L.user.203'> theFirstStackIsPlaced : ItemLowLevel {
-            attribute :>> statement = "first_image::load shall place the stack and its guards where ferrix-native-abi's constants say, as the loader library does.";
-            attribute :>> criterion = "The three regions read back at their addresses and permissions (the `build` line); a compile-time assertion against exec.rs's constants.";
+            attribute :>> statement = "first_image::load shall place the stack and the guard below it where ferrix-native-abi's constants say, as the loader library does, and map nothing above the stack.";
+            attribute :>> criterion = "The two regions read back at their addresses and permissions, none above the stack's top, and a mapping of the page above refused (the `build` line); a compile-time assertion against exec.rs's constants.";
             attribute :>> parent = "H.MEM.27";
             attribute :>> unit = ("discovery::first_image::place_stack");
         }
