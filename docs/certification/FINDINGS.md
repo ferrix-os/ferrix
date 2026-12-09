@@ -1515,6 +1515,35 @@ subcommands against TOOLS.md and fails on one with no row (or on a reviewed
 list of those that touch no evidence), and the 27 have their rows and
 classes.
 
+**2026-12-09, worked and not closed** (agent d08f, who did not write this
+finding; reviewed with its landing). Reproduced on the audit's branch: 132
+of 186 by the entry's `grep` for each file's stem. That `grep` counts a
+script as named when its stem is any word of the document (`run`, `load`,
+`model`, `tests`); by whole file name 146 of the 186 are unnamed, and 166 of
+the 206 `.py` and `.sh` files the whole tree tracks (20 are outside
+`tools/common/`). What the landing holds: `tools/common/check/check-tools-register.py`,
+a step of `cargo xtask check` and `check-docs`, puts every tracked script in
+exactly one of three places: a row of TOOLS.md, its file name in the row's
+first cell (a mention in another tool's row or in a sentence is no row and
+gives no class), the `no_row` list of `tools/common/data/tools-register.json`
+with the reason it needs none, or that file's `unread` list; a new script in
+none of them fails, and so does a stale entry or a name of a script the tree
+does not track. The 27 have rows, with `kernel_roots.py`, the two checks
+this night added, and `check-fallible-alloc.py` and `check-ferrocene-rust.py`,
+which TOOLS.md had named only inside other rows and in §1's prose (found by
+the landing's review, ledger 11094 B1): 32 scripts in 31 rows, five
+generators in §2 and 26 rows in §3, their classes proposed from each
+script's own text and confirmed by that review as a classification, which
+qualifies nothing. 68 of the 208 tracked scripts have a row. `unread` holds
+the other 140, which nobody has read against the question yet, three of
+them named in TOOLS.md's prose (`fetch-qemu-linux.sh`, `m5-shim-map.py`,
+`mount-semantics.py`) and three of them steps of `check`: it is no list of
+scripts that touch no evidence, and the check does not hold it to shrinking
+by itself, since its count stands in the same file; the review of that
+file's diff does. So the "reviewed list of those that touch no evidence" is
+not there, and xtask's subcommands are held to nothing: TOOLS.md gives
+`xtask` one row. Both keep this finding open.
+
 ### F-136 — `max`'s kernel is built for `aarch64-unknown-none-softfloat`, and the qualified-compiler route names `aarch64-unknown-none`
 *State: open, Moderate.*
 
