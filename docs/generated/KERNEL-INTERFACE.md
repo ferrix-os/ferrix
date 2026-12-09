@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3148 declarations in the core's files, 218 in the item's; 281 checks-only.
+3149 declarations in the core's files, 218 in the item's; 281 checks-only.
 
 ## ferrix-kernel-core
 
@@ -2051,7 +2051,7 @@ checks above is `pub` for raised checks (F3).
 | `initrd_span` | fn | load (checks) | checks-only |
 | `is_retired` | fn | load (checks) | checks-only |
 | `keep_initrd` | fn | item, load |  |
-| `managed_frames` | fn | load, bin |  |
+| `managed_frames` | fn | item, load, bin |  |
 | `outstanding_promise` | fn | load (checks) | checks-only |
 | `print_frame_delta` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `program_floor` | fn | load |  |
@@ -2105,7 +2105,7 @@ checks above is `pub` for raised checks (F3).
 | `Reclaimed::total` | method | load, bin |  |
 | `Stats::free_frames` | field | item, load, bin |  |
 | `Stats::left_out_as_bad` | field | bin |  |
-| `Stats::managed_frames` | field | load, bin |  |
+| `Stats::managed_frames` | field | item, load, bin |  |
 | `Stats::page_array_at` | field | bin |  |
 | `Stats::page_array_bytes` | field | bin |  |
 
@@ -2430,6 +2430,7 @@ checks above is `pub` for raised checks (F3).
 | `Job::is_populated` | method | load |  |
 | `Job::is_removed` | method | load |  |
 | `Job::is_root` | method | item, load |  |
+| `Job::keep_for_kernel_objects` | method | item |  |
 | `Job::kill` | method | item, load |  |
 | `Job::kill_members` | method | load |  |
 | `Job::level` | method | item, load |  |

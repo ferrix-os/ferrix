@@ -14,9 +14,26 @@ use ferrix_native::vmo;
 use ferrix_rt::Kernel;
 
 const PAGE: usize = 4096;
-/// What is mapped for the time before the arena. Untouched pages cost a table
-/// entry at most; the frame table is the largest thing in it.
-const EARLY_BYTES: usize = 64 << 20;
+/// What is mapped for the time before the arena, beside the arena's frame
+/// table ([`early_bytes`]). Untouched pages cost a table entry at most.
+const EARLY_BYTES: usize = 48 << 20;
+
+/// The early mapping for an arena of `frames`: [`EARLY_BYTES`] and the frame
+/// table, sixteen bytes a frame, the largest thing in it. Before the arena a
+/// block is a power of two of pages aligned to its own size ([`Lists::early`]),
+/// so the table takes the next power of two and up to as much again to reach its
+/// alignment. It was 64 MiB for an arena that never passed four gibibytes, a
+/// table of 16 MiB.
+fn early_bytes(frames: u64) -> usize {
+    usize::try_from(frames)
+        .ok()
+        .and_then(|frames| frames.checked_mul(core::mem::size_of::<ferrix_frame::PageEntry>()))
+        .and_then(usize::checked_next_power_of_two)
+        .and_then(|table| table.checked_mul(2))
+        .and_then(|table| table.checked_add(EARLY_BYTES))
+        .unwrap_or(EARLY_BYTES)
+        .max(64 << 20)
+}
 const CHUNK_ORDER: u8 = 4;
 const CHUNK_BYTES: usize = PAGE << CHUNK_ORDER;
 
@@ -92,16 +109,18 @@ impl Heap {
         }
     }
 
-    /// Map the early memory: before the first allocation.
-    pub fn init(&self) -> Result<(), ferrix_native::error::Error> {
-        let memory = vmo::create(Kernel, EARLY_BYTES).map_err(|why| {
+    /// Map the early memory, for an arena of `arena_frames`: before the first
+    /// allocation.
+    pub fn init(&self, arena_frames: u64) -> Result<(), ferrix_native::error::Error> {
+        let early = early_bytes(arena_frames);
+        let memory = vmo::create(Kernel, early).map_err(|why| {
             crate::println!("linuxd: the heap's VMO: {why:?}");
             why
         })?;
         let at = memory
             .map(
                 None,
-                EARLY_BYTES,
+                early,
                 ferrix_native::pending::Protection::ReadWrite,
                 0,
             )
@@ -114,7 +133,7 @@ impl Heap {
         // SAFETY: under the lock.
         let lists = unsafe { &mut *self.lists.get() };
         lists.early_next = at;
-        lists.early_end = at + EARLY_BYTES;
+        lists.early_end = at + early;
         self.unlock();
         Ok(())
     }

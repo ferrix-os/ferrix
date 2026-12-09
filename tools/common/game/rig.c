@@ -15,6 +15,9 @@
  *                                  the clock is read (the negative control)
  *   rig hold [PERCENT]             hold memory until PERCENT (80) of it is in
  *                                  use, and keep it there until killed
+ *   rig take MIB                   map MIB MiB of anonymous memory 16 MiB at a
+ *                                  time, write every page, read every page
+ *                                  back, and exit: a game's working set
  *   rig write DIRECTORY [MIB]      stream MIB (1024) MiB to DIRECTORY/rig-write.bin,
  *                                  fsync, start again, until killed
  *   rig launch PROGRAM [ARGS...]   M6: run PROGRAM and report, from just
@@ -260,6 +263,52 @@ static int cmd_hold(int argc, char **argv)
 	}
 }
 
+/* The byte page `page` of chunk `chunk` is written with: never zero, and
+ * different from its neighbours', so a page lost or swapped reads wrong. */
+static int take_byte(long chunk, size_t page)
+{
+	return (int)(((unsigned long)chunk * 4099u + page) % 255u) + 1;
+}
+
+static int cmd_take(int argc, char **argv)
+{
+	long mib = argc > 2 ? atol(argv[2]) : 0;
+	const size_t chunk = 16u << 20;
+	long chunks, done, wrong = 0;
+	char **held;
+	long long total, available;
+	if (mib <= 0)
+		return 2;
+	chunks = (mib + 15) / 16;
+	held = calloc((size_t)chunks, sizeof *held);
+	if (!held)
+		return 1;
+	for (done = 0; done < chunks; done++) {
+		char *p = mmap(NULL, chunk, PROT_READ | PROT_WRITE,
+			       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+		if (p == MAP_FAILED) {
+			printf("take: refused at %ld MiB of %ld: %s\n", done * 16, chunks * 16,
+			       strerror(errno));
+			return 1;
+		}
+		for (size_t i = 0; i < chunk; i += 4096)
+			memset(p + i, take_byte(done, i >> 12), 4096);
+		held[done] = p;
+		if ((done + 1) % 64 == 0)
+			printf("take: %ld MiB written\n", (done + 1) * 16);
+	}
+	for (done = 0; done < chunks; done++)
+		for (size_t i = 0; i < chunk; i += 4096)
+			if (held[done][i] != (char)take_byte(done, i >> 12) ||
+			    held[done][i + 4095] != (char)take_byte(done, i >> 12))
+				wrong++;
+	if (meminfo(&total, &available) == 0)
+		printf("take: MemTotal %lld KiB, MemAvailable %lld KiB\n", total, available);
+	printf("take: %ld MiB held, every page written and read back, %ld wrong\n",
+	       chunks * 16, wrong);
+	return wrong ? 1 : 0;
+}
+
 static int cmd_write(int argc, char **argv)
 {
 	long mib = argc > 3 ? atol(argv[3]) : 1024;
@@ -366,6 +415,8 @@ int main(int argc, char **argv)
 		return cmd_wake(argc, argv);
 	if (!strcmp(c, "hold"))
 		return cmd_hold(argc, argv);
+	if (!strcmp(c, "take"))
+		return cmd_take(argc, argv);
 	if (!strcmp(c, "write"))
 		return cmd_write(argc, argv);
 	if (!strcmp(c, "launch"))
@@ -373,6 +424,6 @@ int main(int argc, char **argv)
 	if (!strcmp(c, "fake-game"))
 		return cmd_fake_game(argc, argv);
 	fprintf(stderr, "usage: rig cpus | busy S | wake [-i US] [-n N] [-d US] | hold [PCT] | "
-			"write DIR [MIB] | launch PROGRAM ARGS... | fake-game [MS]\n");
+			"take MIB | write DIR [MIB] | launch PROGRAM ARGS... | fake-game [MS]\n");
 	return 2;
 }
