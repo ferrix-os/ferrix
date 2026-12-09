@@ -4889,6 +4889,57 @@ loader, the ring-3 programs, the disk image, a build from an empty target
 directory, another machine or user. For each of them nobody has looked
 whether the loaded bytes repeat.
 
+**2026-12-09, later: a gate row builds one commit in two directories;
+the entry stays open and its grade stands** (agent d08f, who filed it;
+reviewed with its landing). `cargo xtask test-build-directories` builds
+the run's kernel in the gate slot's checkout, over the slot's target
+directory, and again in a second checkout of the commit that git makes
+under the target directory, into a target directory of its own that the
+row empties first; then `compare-kernel-images.py` reads the two images.
+The script now also compares the ELF header's entry point and every field
+of every program header (ledger 11206, X1), and the row fails when one of
+those or a loadable segment's bytes differ. So each row compares a build
+over one directory's libraries with a build from an empty target
+directory, in a source directory of another name and length.
+
+Its first runs, on drafts of the landing in no landed history (commits
+eb856ace6 and 872a1a856; `src/kernel` and `src/lib` as on develop
+28d0d70f2), each PASSED:
+
+| Gate row | Image | Loadable segments' file bytes, sha256 | What differs between the two files |
+|---|---|---|---|
+| `d08f-td1-a64` | `max`, AArch64, debug | `1efbab51...a030`, the record's | `.debug_info` (31,329 bytes), `.debug_str` (16 bytes longer), 7 bytes in no section |
+| `d08f-td1-a64-rel` | `max`, AArch64, release | `eff757d7...77a0` | `.debug_info`, `.debug_str`, `.debug_line`, `.symtab` (7 bytes), 8 bytes in no section |
+| `d08f-td3-x86` | `present` (the default), x86-64, debug | `be383e36...b2ec` | `.debug_info`, `.debug_str`, the bytes in no section (another length) |
+| `d08f-td3-x86-rel` | `present` (the default), x86-64, release | `7f1bfd2c...20fe` | `.debug_info`, `.debug_str`, `.debug_line`, the bytes in no section |
+| `d08f-td3-arm` | `present` (the default), ARMv7-A, debug | `76727794...b17a` | `.debug_info`, `.debug_str`, the bytes in no section |
+| `d08f-td3-arm-rel` | `present` (the default), ARMv7-A, release | `40357178...` | `.debug_info`, `.debug_str`, `.debug_line`, `.rel.debug_line` (137 bytes), the bytes in no section |
+
+In every row the entry point and the three program headers were equal in
+every field. `max` is built for AArch64 alone; the x86-64 and ARMv7-A rows
+are of the default profile, `present`. A control, `d08f-td3-ctl-kernel`, changed one
+string of the kernel in the slot's checkout only (the second checkout
+holds the commit) and the row FIRED: "the loaded bytes DIFFER: in
+.rodata".
+
+Read against "Closes when". *A gate builds one commit in two directories
+and compares the kernels:* the row does, for the six images above, once
+each, on drafts; it is met on develop only when the row is there and has
+run on develop's hash, and no gate list holds it as a standing row yet.
+*The difference is confined to bytes outside every loaded segment, every
+place named, the entry point and every program header equal* (the
+reading of ledger 11206): confined and equal in all six; named by section
+in all six, and not named where it lies in no section: the script prints
+those bytes as one line and a count, and which section header or padding
+differs it does not say. *The stamp's digest is taken over what does not
+differ:* the stamp carries such a digest beside the file's; a boot row
+still prints the file's. *The second difference is named:* the string
+section's layout, for the AArch64 debug image (above); not read for the
+other five.
+
+What this does not say: the loader, the ring-3 programs and the disk
+image are not compared; one machine and one user; each image once.
+
 *Closes when* a gate builds one commit in two directories and compares the
 kernels; either the bytes are equal, or the difference is confined to named
 sections outside the loaded segments, the stamp's digest is taken over what
