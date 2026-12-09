@@ -328,63 +328,68 @@ pub(crate) fn fill_staggered(plan: &Plan) -> Result<(), Refused> {
     Ok(())
 }
 
-/// The sealed frame, as the seal's boot line says it, read from the boot's plan (ledger 11394
-/// K3): `10 ms, partition 0 for 1 ms and 1 for 9 on each processor` when every processor in
-/// service has one row, else `10 ms, by processor: 0: 0 0-0.5, 1 0.5-10; 1: ...` (ms).
-pub(crate) fn sealed_words() -> alloc::string::String {
-    use core::fmt::Write;
-    let rows = BOOT.rows.lock();
-    let mut out = alloc::string::String::new();
-    let ms = |out: &mut alloc::string::String, ns: u64| {
-        let whole = ns / 1_000_000;
-        let tenths = (ns % 1_000_000) / 100_000;
-        if ns % 100_000 != 0 {
-            let _ = write!(out, "{}.{:06}", whole, ns % 1_000_000);
-        } else if tenths == 0 {
-            let _ = write!(out, "{whole}");
-        } else {
-            let _ = write!(out, "{whole}.{tenths}");
-        }
-    };
-    ms(&mut out, MAJOR.load(Ordering::Relaxed));
-    out.push_str(" ms, ");
-    let mut cpus = in_service_cpus();
-    let first = cpus.next().and_then(|cpu| rows.get(cpu).copied());
-    let uniform = in_service_cpus().all(|cpu| rows.get(cpu).copied() == first);
-    if let (true, Some(row)) = (uniform, first) {
-        for (at, window) in row.windows().enumerate() {
-            let _ = write!(
-                out,
-                "{}{} for ",
-                if at == 0 { "partition " } else { " and " },
-                window.partition
-            );
-            ms(&mut out, window.length_ns);
-            if at == 0 {
-                out.push_str(" ms");
-            }
-        }
-        out.push_str(" on each processor");
+/// The sealed frame, as the seal's boot line says it, read from the boot's plan as it is printed
+/// (ledger 11394 K3; no allocation): `10 ms, partition 0 for 1 ms and 1 for 9 on each processor`
+/// when every processor in service has one row, else `10 ms, by processor: 0: 0 0-0.5, 1 0.5-10;
+/// 1: ...` (ms).
+#[derive(Clone, Copy, Debug)]
+pub struct SealedFrame;
+
+/// `ns` in milliseconds: whole, tenths, or to the nanosecond.
+fn write_ms(out: &mut core::fmt::Formatter<'_>, ns: u64) -> core::fmt::Result {
+    let whole = ns / 1_000_000;
+    let tenths = (ns % 1_000_000) / 100_000;
+    if ns % 100_000 != 0 {
+        write!(out, "{}.{:06}", whole, ns % 1_000_000)
+    } else if tenths == 0 {
+        write!(out, "{whole}")
     } else {
-        out.push_str("by processor:");
+        write!(out, "{whole}.{tenths}")
+    }
+}
+
+impl core::fmt::Display for SealedFrame {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // The boot's plan never changes after its seal; its lock is held for the line alone.
+        let rows = BOOT.rows.lock();
+        write_ms(out, MAJOR.load(Ordering::Relaxed))?;
+        out.write_str(" ms, ")?;
+        let first = in_service_cpus()
+            .next()
+            .and_then(|cpu| rows.get(cpu).copied());
+        let uniform = in_service_cpus().all(|cpu| rows.get(cpu).copied() == first);
+        if let (true, Some(row)) = (uniform, first) {
+            for (at, window) in row.windows().enumerate() {
+                if at == 0 {
+                    write!(out, "partition {} for ", window.partition)?;
+                    write_ms(out, window.length_ns)?;
+                    out.write_str(" ms")?;
+                } else {
+                    write!(out, " and {} for ", window.partition)?;
+                    write_ms(out, window.length_ns)?;
+                }
+            }
+            return out.write_str(" on each processor");
+        }
+        out.write_str("by processor:")?;
         for (at, cpu) in in_service_cpus().enumerate() {
-            let _ = write!(out, "{} {cpu}:", if at == 0 { "" } else { ";" });
+            write!(out, "{} {cpu}:", if at == 0 { "" } else { ";" })?;
             if let Some(row) = rows.get(cpu) {
                 for (w, window) in row.windows().enumerate() {
-                    let _ = write!(
+                    write!(
                         out,
                         "{} {} ",
                         if w == 0 { "" } else { "," },
                         window.partition
-                    );
-                    ms(&mut out, window.offset_ns);
-                    out.push('-');
-                    ms(&mut out, window.offset_ns + window.length_ns);
+                    )?;
+                    write_ms(out, window.offset_ns)?;
+                    out.write_str("-")?;
+                    write_ms(out, window.offset_ns + window.length_ns)?;
                 }
             }
         }
+        Ok(())
     }
-    out
 }
 
 /// The sealed frame's epoch and major frame, for the boot check's timing (K9 §5).

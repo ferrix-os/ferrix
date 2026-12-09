@@ -2306,7 +2306,7 @@ fn first_processes(view: &BootView<'_>) {
     boot_authority::set_frame_check(|| match sched::windows_check::after_seal() {
         Ok(()) => println!(
             "  windows  sealed: {}; every refusal after the seal held",
-            sched::windows::sealed_words()
+            sched::windows::SealedFrame
         ),
         Err(why) => fatal!(
             catalog::SCHEDULE_WINDOWS,
