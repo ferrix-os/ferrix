@@ -147,6 +147,7 @@ pub struct Report {
 /// Run it twice, measured on the second: the first grows the heap to where it
 /// stays.
 pub fn run() -> Result<Report, &'static str> {
+    check_the_last_page_is_never_mapped()?;
     let process =
         process::new_for_check().map_err(|_| "could not make a process for the mmap check")?;
     let _warm = check_once(&process)?;
@@ -181,6 +182,41 @@ pub fn run() -> Result<Report, &'static str> {
         maps_bytes,
         leaked,
     })
+}
+
+/// The user half's last page, which no mapping may take (WINE-ON-MAX §1.6), asked for
+/// from user mode by `USER_TOP_PAGE_PROGRAM`: `MAP_FIXED` there is refused `ENOMEM`, as
+/// Linux refuses an address past its task size (`mm/mmap.c`, `__get_unmapped_area`), and
+/// a hint of it is placed elsewhere. Given the page, the program runs a `SYSCALL` from
+/// its last two bytes, whose return address is not canonical: on Intel the kernel's own
+/// `SYSRET` faults in ring 0 on the program's stack; elsewhere the program faults.
+fn check_the_last_page_is_never_mapped() -> Result<(), &'static str> {
+    if arch::USER_TOP_PAGE_PROGRAM.is_empty() {
+        return Ok(());
+    }
+    let image = image::build_with(
+        class_of_this_build(),
+        arch::ARCH.elf_machine(),
+        image::Shape::Good,
+        arch::USER_TOP_PAGE_PROGRAM,
+    );
+    let status = crate::syscall::exec::run(
+        &image,
+        &[b"/top-page"],
+        &[],
+        [0x5a; ferrix_ustack::RANDOM_BYTES],
+    )
+    .map_err(|_| "the top page program could not be started")?;
+    match status {
+        0 => Ok(()),
+        100 => Err("a hint of the user half's last page was refused outright"),
+        101 => Err("a hint of the user half's last page was placed there"),
+        139 => Err(
+            "the user half's last page was mapped, and a system call from its last two bytes \
+             ended its program with SIGSEGV",
+        ),
+        _ => Err("a fixed mapping of the user half's last page was not refused ENOMEM"),
+    }
 }
 
 /// A byte of the file's contents, by its offset.

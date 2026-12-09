@@ -639,13 +639,19 @@ pub use x86_64::{restore_signal_frame, setup_signal_frame};
 #[cfg(target_arch = "aarch64")]
 pub use aarch64::USER_RMAP_PROGRAM;
 #[cfg(target_arch = "aarch64")]
+pub use aarch64::USER_TOP_PAGE_PROGRAM;
+#[cfg(target_arch = "aarch64")]
 pub(crate) use aarch64::{flush_tlb_page, publish_tables, send_ipi_to};
 #[cfg(target_arch = "arm")]
 pub use armv7a::USER_RMAP_PROGRAM;
 #[cfg(target_arch = "arm")]
+pub use armv7a::USER_TOP_PAGE_PROGRAM;
+#[cfg(target_arch = "arm")]
 pub(crate) use armv7a::{flush_tlb_page, publish_tables, send_ipi_to};
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::USER_RMAP_PROGRAM;
+#[cfg(target_arch = "x86_64")]
+pub use x86_64::USER_TOP_PAGE_PROGRAM;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::{flush_tlb_page, publish_tables, send_ipi_to};
 
