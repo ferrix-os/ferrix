@@ -137,9 +137,11 @@ notation already in use — `docs/sysml/`, 5,890 lines of SysML v2 across twelve
 packages, with a gate that fails the build when the model and the generated
 document disagree. Well-structured internals supported by eleven gates.
 Reproducible byte-identical builds within one build directory, as far as
-was seen: the same kernel sources built in another directory give another
-file, equal in its loaded segments and different in its debug sections
-(F-141, open). A complete implementation representation,
+was seen, which is the kernel's own crates rebuilt over one target
+directory's libraries, never a build from an empty one: the same kernel
+sources built in another directory give another file, equal in its loaded
+segments and different in its debug sections; the loader, the programs and
+the disk image were not compared (F-141, open). A complete implementation representation,
 since the item is 100% first-party source.
 
 *Written since this audit began:* [SECURITY-TARGET.md](SECURITY-TARGET.md),

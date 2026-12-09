@@ -470,8 +470,13 @@ three files, each with one caller in the tree:
 `nm -C <image> | grep -c stages_check` is 0 in both images. The same
 command finds what the image does hold: `mm::check::sweep_w_xor_x` once in
 each, `sched::check::` 167 times in the debug image and 73 in the release
-one. The images are the audit's, of e29336d25: debug `5b0a470c...`, the
-record's own, and release `04118449...`.
+one. Those counts are from the audit's two images of e29336d25: debug
+`5b0a470c...`, built in the gate's slot 2, and release `04118449...`, built
+in slot 4. Neither is the record's image, which is the slot-1 build
+`27637b4d...` of the same kernel sources; on a copy of that one the same
+commands give the same counts as on the audit's debug image (0 for
+`stages_check` and for the three checks, 1 and 167 for the two controls;
+taken 2026-12-09, after the record landed).
 
 What the figures are not. They are by the **debug** image, and the image
 offered for a claim is the release one (F-11: coverage measures the debug
@@ -4524,7 +4529,15 @@ sha256 per slot:
 | `d08f-t2-rec` | 0accec687 | 1 | `27637b4d...` |
 
 Within a slot the digest repeats, across commits and across two hours;
-between slots it never does. The first commit is the audit's; the next
+between slots it never does. What those builds were limits what "repeats"
+says: the audit's row compiled 187 crates in slot 2; each of the four
+record rows after it compiled only the kernel's five crates
+(`ferrix-kernel`, `ferrix-kernel-core`, `ferrix-kernel-item` and the two
+board crates) and linked the libraries already in its slot's target
+directory; the row `d08f-tp2-held` compiled nothing. So the digest is seen
+to repeat for a rebuild of the kernel's own crates over one target
+directory's libraries, and no build from an empty target directory was
+compared with another, in one directory or in two. The first commit is the audit's; the next
 four are drafts of F-131's landing, in no landed history; the last is the
 commit before the one that files this entry.
 
@@ -4572,8 +4585,11 @@ DO-178C asks that the executable object code can be regenerated
 consistently from what is under configuration management (table A-8;
 from memory, not checked against the text).
 
-What was not checked. The release image, the one offered for a claim (one
+What was not checked. Anything but the kernel: the UEFI loader, the
+ring-3 programs and the disk image a gate boots were not compared between
+directories at all. The release image, the one offered for a claim (one
 copy was at hand, of slot 4; it names its build directory the same way).
+A build from an empty target directory (above).
 x86-64 and ARMv7-A. A profile other than `max`. Two machines, or two
 users, where a path the three slots share would differ too: the
 toolchain's install directory under the builder's home is in the debug
