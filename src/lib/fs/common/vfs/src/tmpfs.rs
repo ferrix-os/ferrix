@@ -581,7 +581,11 @@ impl HeapPages {
     /// many went. None for a store with no source, or one whose source cannot
     /// fill them again; none when there is no room to list them.
     ///
-    /// The caller holds no spin lock: the source takes its own.
+    /// The caller holds no spin lock: the source takes its own. It is called
+    /// only with no request in flight in its process: `btrfsd`'s one serve
+    /// loop, between requests (`cache::look`). A second caller from a thread
+    /// that writes is not to be added without a case showing that a write
+    /// racing a drop loses nothing (ledger 11407 M3).
     pub fn drop_clean(&self) -> u64 {
         let Some(source) = self.source.as_deref() else {
             return 0;
