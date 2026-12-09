@@ -48,6 +48,8 @@ const MACHINE_CHECK: usize = 18;
 /// `#GP`: a general protection fault, which `rdmsr` of a register the
 /// processor does not implement raises.
 const GENERAL_PROTECTION: u64 = 13;
+/// `#PF`: a page fault.
+const PAGE_FAULT: u64 = 14;
 
 /// The register state at the point a trap was taken.
 ///
@@ -570,6 +572,11 @@ extern "C" fn ferrix_trap_entry(frame: &mut TrapFrame) {
     {
         frame.rip = resume;
         return;
+    }
+    // A program `SYSRET`'s guard sent to zero faults here first, fetching at zero in ring 3
+    // (`L.x86_64.287`): said once per boot, so that a count above zero is seen.
+    if frame.vector == PAGE_FAULT && frame.rip == 0 && frame.came_from_user() {
+        super::syscall::say_turned_once();
     }
     crate::trap::dispatch(frame);
 }
