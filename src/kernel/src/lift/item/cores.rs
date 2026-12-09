@@ -165,11 +165,17 @@ fn serve_cores(handle: usize) {
         let Ok(got) = channel.read(&mut bytes, &mut handles) else {
             return;
         };
-        // What devmgr told us the device is by: nothing is done with it.
+        let decoded = CoreOpen::decode(bytes.get(..got.bytes).unwrap_or(&[]));
+        // What devmgr told us the device is by, `TRANSFER` alone: kept for the
+        // kernel's word on how it is isolated (`device::keep_seen`, INTEL-GPU.md
+        // §16), and nothing else is done with it.
         if got.handles > 0 {
-            crate::sys::handle_close(handles[0].0);
+            match decoded {
+                Some(open) => device::keep_seen(open.location, handles[0].0),
+                None => crate::sys::handle_close(handles[0].0),
+            }
         }
-        let Some(open) = CoreOpen::decode(bytes.get(..got.bytes).unwrap_or(&[])) else {
+        let Some(open) = decoded else {
             continue;
         };
         while OPENING.swap(true, Ordering::Acquire) {

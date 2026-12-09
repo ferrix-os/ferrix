@@ -1283,7 +1283,7 @@
     "src/kernel/extensions/personality/linux/src/fs/procfs.rs": 1,
     "src/kernel/extensions/personality/linux/src/fs/sysfs.rs": 1,
     "src/kernel/extensions/personality/linux/src/interfaces/block_ring/mod.rs": 8,
-    "src/kernel/extensions/personality/linux/src/interfaces/chardev/mod.rs": 1,
+    "src/kernel/extensions/personality/linux/src/interfaces/chardev/mod.rs": 4,
     "src/kernel/extensions/personality/linux/src/interfaces/display/mod.rs": 1,
     "src/kernel/extensions/device/logctl/src/interfaces/logctl/mod.rs": 1,
     "src/kernel/extensions/device/net-ring/src/interfaces/net_ring/mod.rs": 1,
