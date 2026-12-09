@@ -80,6 +80,9 @@ pub(crate) struct Mounted {
     pub(crate) partition: Option<u32>,
     pub(crate) filesystem: alloc::sync::Arc<dyn ferrix_vfs::FileSystem>,
     pub(crate) writable: bool,
+    /// The same volume as its writer, whose clean tree nodes the cache's pass
+    /// gives back (`crate::cache`); `None` for a reader.
+    pub(crate) writer: Option<alloc::sync::Arc<ferrix_btrfs_vfs::rw::RwBtrfs<Volume>>>,
 }
 
 /// What a request's name names: a disk, or one of its partitions.

@@ -4,6 +4,8 @@
 //! used again, so the memory a mount settles at is what it keeps. The whole is
 //! bounded by [`MOST_BYTES`]: past it an allocation fails, and the file system
 //! answers `ENOMEM` on the paths that ask fallibly; a `Vec` or `Box` that does not abort this process, which takes its partition's files until reboot (`restarts = 0`): BACKLOG, ledger 6933 BF.3.
+//! What is handed out and not yet back is counted ([`in_use`]): past a mark the
+//! files' clean pages are given back (`crate::cache`, finding F-143).
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
@@ -29,6 +31,8 @@ struct State {
     next: usize,
     end: usize,
     mapped: usize,
+    /// Bytes handed out and not given back, by class size.
+    used: usize,
 }
 
 struct Heap(UnsafeCell<State>);
@@ -42,7 +46,15 @@ static HEAP: Heap = Heap(UnsafeCell::new(State {
     next: 0,
     end: 0,
     mapped: 0,
+    used: 0,
 }));
+
+/// The bytes the heap has handed out and not had back, each counted at its
+/// class's size: what the server holds, not what it has mapped.
+pub(crate) fn in_use() -> usize {
+    // SAFETY: one thread; a read of a word no reference is writing now.
+    unsafe { (*HEAP.0.get()).used }
+}
 
 fn class_of(size: usize) -> Option<(usize, usize)> {
     let rounded = size.max(SMALLEST).checked_next_power_of_two()?;
@@ -118,7 +130,13 @@ unsafe impl GlobalAlloc for Heap {
         // SAFETY: one thread; no other reference to the state lives now.
         let state = unsafe { &mut *self.0.get() };
         match class_of(size) {
-            Some((class, class_size)) => state.take(class, class_size),
+            Some((class, class_size)) => {
+                let taken = state.take(class, class_size);
+                if !taken.is_null() {
+                    state.used = state.used.saturating_add(class_size);
+                }
+                taken
+            }
             None => ptr::null_mut(),
         }
     }
@@ -127,8 +145,9 @@ unsafe impl GlobalAlloc for Heap {
         let size = layout.size().max(layout.align());
         // SAFETY: one thread; no other reference to the state lives now.
         let state = unsafe { &mut *self.0.get() };
-        if let Some((class, _)) = class_of(size) {
+        if let Some((class, class_size)) = class_of(size) {
             state.release(class, object);
+            state.used = state.used.saturating_sub(class_size);
         }
     }
 }

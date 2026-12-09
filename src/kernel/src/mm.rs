@@ -806,6 +806,13 @@ pub fn reservation_resize(entry: Reservation, frames: u64) -> Result<(), Refused
         .unwrap_or(Err(Refused::Unbound))
 }
 
+/// Keep `frames` of `entry` from a program's frames, for the kernel objects
+/// its jobs make (`L.mm.79`, `docs/microkernel/K16.md` §4.4). The promise is
+/// unchanged; nothing for an entry not bound.
+pub(crate) fn reservation_keep(entry: Reservation, frames: u64) {
+    let _ = with_frames(|_| reservation::keep(entry, frames));
+}
+
 /// Unbind `entry` as its job's slot goes: it promises nothing more, and
 /// drains as its frames are freed (`L.object.225`).
 pub fn reservation_unbind(entry: Reservation) {
