@@ -1,28 +1,28 @@
 {
  "about": "Which functions carrying a `/// Verifies:` tag in a kernel check file this profile's kernel image holds an instruction of, by the image's own line table. Written by tools/common/gen/gen-built-checks.py; held by `cargo xtask test-built-checks`. `held` is not `ran`: that is a coverage run's to say (finding F-131). `held` is the widest reading: an instruction of the function or of an inlined copy, so it can credit a remnant and cannot miss a check the image holds. `measured_on.kernel_sha256` is the digest of the one image these lists were read from, which `built` places: the gate row that built it and the directory it was built in. It names no source state: the same commit built in another directory has another digest (finding F-141). `measured_on.kernel_loaded_sha256` is the sha256 over the file bytes of that image's loadable segments: the `p_filesz` bytes of each PT_LOAD program header, in program-header order, and no address, memory size, entry point or segment boundary. A digest of this kind was seen equal across the gate's four build directories on 2026-12-09, for `max`'s AArch64 debug kernel and for no other image (finding F-141 lists the builds). The check compares `arch`, `cargo_profile` and the lists of `checks`, never the commit or a digest; it prints both digests, and fails on the loaded one only when asked (`--same-loaded`).",
  "measured_on": {
-  "commit": "631060bfb55bbd7c1a09494cb366160d2da7d936",
+  "commit": "99960fac7424c2104ca3c372b4044fcbce785ce8",
   "source_clean": false,
   "compiler": "rustc version 1.99.1 (58cf8f9c3 2026-10-13)",
-  "date": "2026-12-09T01:56:44Z",
+  "date": "2026-12-09T06:05:26Z",
   "kernel_profile": "max",
-  "kernel_sha256": "eaa82ca7a82aec0ba29394fd657e285235d3a21381f44f0be1b936760bfdeec9",
-  "kernel_loaded_sha256": "1efbab5145caf4c23738d48bfd7a7b5a3716879f5793ceaa344bc8aaabe8a030",
+  "kernel_sha256": "1588cbb0fdb463d61f4bc0cf33e4aa0dcec3eb7828c3314f434a3c53c54289ff",
+  "kernel_loaded_sha256": "0d98de2b329b02b049f900cdb076ff0872dc0c758cbe96ef61780bcf67609751",
   "source_changed": [
    "Cargo.lock"
   ]
  },
  "built": {
-  "gate_tag": "d08f-ld5-rec",
+  "gate_tag": "d08a-k9-rec2",
   "directory": "/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/gate-slot-4"
  },
  "cargo_profile": "debug",
  "arch": "aarch64",
  "counts": {
   "files": 133,
-  "functions": 761,
-  "held": 156,
-  "absent": 605
+  "functions": 764,
+  "held": 158,
+  "absent": 606
  },
  "checks": {
   "src/kernel/extensions/personality/linux/src/fs/btrfs_powerfail.rs": {
@@ -987,9 +987,11 @@
     "check_exit_reports_once_ended",
     "check_limits_and_usage",
     "check_may_start_in",
+    "check_one_sequence_is_seen_alike",
     "check_oom_counts",
     "check_sealed_tree",
     "check_the_kernel_charge",
+    "check_the_tables_are_their_boot_size",
     "check_the_weight"
    ],
    "absent": []
@@ -1294,6 +1296,7 @@
     "a_walk_is_measured_and_its_room_given_back",
     "a_word_is_faulted_in_only_when_its_page_is_not_there",
     "an_ending_process_ends_its_wait",
+    "one_sequence_is_seen_alike",
     "the_calls_refuse_what_the_abi_refuses",
     "wakes_take_the_oldest_and_match_bitsets"
    ]
