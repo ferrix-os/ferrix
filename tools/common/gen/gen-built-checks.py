@@ -45,8 +45,9 @@ is not whole.
 The second digest (`measured_on.kernel_loaded_sha256`, coverage-report.py's
 `loaded_digest`) is over the bytes a loader takes from the image: the
 `p_filesz` bytes of each `PT_LOAD` program header, in program-header order.
-It was seen equal across three build directories for `max`'s AArch64 debug
-kernel, and for nothing else. `--check` prints it and whether it is the
+It was seen equal across the gate's four build directories on 2026-12-09 for
+`max`'s AArch64 debug kernel, and for nothing else (finding F-141 lists the
+builds). `--check` prints it and whether it is the
 record's, as a second line that fails nothing: between two commits it
 differs whenever the kernel does, which is no fault of a record of the
 lists. `--same-loaded` makes that line a verdict, for a row that asks
@@ -235,8 +236,9 @@ def derive(elf: Path, profile: str | None, cov, trace, kernel_roots) -> dict:
             "same commit built in another directory has another digest (finding F-141). "
             "`measured_on.kernel_loaded_sha256` is the sha256 over the bytes a loader takes from "
             "that image: the `p_filesz` bytes of each PT_LOAD program header, in program-header "
-            "order. It was seen equal across three build directories for `max`'s AArch64 debug "
-            "kernel and for nothing else. The check compares `arch`, `cargo_profile` and the lists "
+            "order. A digest of this kind was seen equal across the gate's four build directories "
+            "on 2026-12-09, for `max`'s AArch64 debug kernel and for no other image (finding "
+            "F-141 lists the builds). The check compares `arch`, `cargo_profile` and the lists "
             "of `checks`, never the commit or a digest; it prints both digests, and fails on the "
             "loaded one only when asked (`--same-loaded`)."
         ),
