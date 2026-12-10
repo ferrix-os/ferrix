@@ -1125,6 +1125,9 @@ dependencies = [
 [[package]]
 name = "ferrix-netswitch"
 version = "0.3.1"
+dependencies = [
+ "ferrix-netwire",
+]
 
 [[package]]
 name = "ferrix-nettcp"
