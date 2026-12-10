@@ -390,7 +390,7 @@ mod tests {
 
     #[test]
     fn assembly_is_found_where_it_is_written_and_only_there() {
-        let line = format!("    unsafe {{ {} }}", call("core::arch::asm", "(\"nop\")"));
+        let line = format!("    let _ = {};", call("core::arch::asm", "(\"nop\")"));
         let text = format!("fn f() {{\n{line}\n}}\n");
         assert_eq!(assembly_line(&text), Some((2, line.as_str())));
         assert!(assembly_line(&call("global_asm", "(\"\");")).is_some());
