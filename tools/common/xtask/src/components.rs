@@ -309,6 +309,80 @@ pub(crate) fn state(component: &Component) -> Result<State> {
     Ok(State::Own { head, dirty })
 }
 
+/// The component checked out at `path`, from the manifest.
+fn at_path(path: &str) -> Result<Component> {
+    manifest()?
+        .into_iter()
+        .find(|component| component.path == path && component.commit.is_some())
+        .ok_or_else(|| Error::new(format!("{MANIFEST} pins no component at {path}")))
+}
+
+/// The commit the component at `path` is checked out at, and whether that is
+/// its pin, for a run's log.
+///
+/// # Errors
+///
+/// When no pinned component is there, or git cannot read it.
+pub(crate) fn head_of(path: &str) -> Result<String> {
+    let component = at_path(path)?;
+    let head = git(&checkout(&component), &["rev-parse", "HEAD"])?;
+    let pin = component.commit.as_deref().unwrap_or_default();
+    Ok(if head == pin {
+        format!("{head}, its pin")
+    } else {
+        format!("{head}, not its pin {}", short(pin))
+    })
+}
+
+/// Check the component at `path` out at `commit`, a full hash its
+/// repository has, for this run: `test-app --apps-commit`, which gates an
+/// app's pushed commit with no pin here. A checkout with uncommitted changes
+/// is refused, not moved. The next command finds the checkout off its pin
+/// and leaves it as somebody's work; a gate slot drops it before its next run
+/// (`gate.sh`'s components step), and clones the pin again.
+///
+/// # Errors
+///
+/// A hash that is not 40 hex digits, a checkout with uncommitted changes, a
+/// commit the repository does not have, or a git command that fails.
+pub(crate) fn check_out_at(path: &str, commit: &str) -> Result<()> {
+    if commit.len() != 40 || !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(Error::new(format!(
+            "`{commit}` is not a full commit hash, 40 hex digits"
+        )));
+    }
+    let component = at_path(path)?;
+    if let State::Own { dirty: true, .. } = state(&component)? {
+        return Err(Error::new(format!(
+            "{}: the checkout at {path} has uncommitted changes; commit or remove them \
+             before running it at another commit",
+            component.name
+        )));
+    }
+    let dir = checkout(&component);
+    if !has_commit(&dir, commit) {
+        // A commit fetched by its hash: what a branch of the repository
+        // holds, pushed, and nothing that is only on somebody's disk.
+        let _ = git(&dir, &["fetch", "--quiet", "origin", commit]);
+    }
+    if !has_commit(&dir, commit) {
+        return Err(Error::new(format!(
+            "{}: {} has no commit {commit}; push it first",
+            component.name, component.repo
+        )));
+    }
+    let before = git(&dir, &["rev-parse", "HEAD"])?;
+    let _ = git(&dir, &["checkout", "--quiet", "--detach", commit])?;
+    println!(
+        "components: {} moved from {} to {} for this run (the pin is {})",
+        component.name,
+        short(&before),
+        short(commit),
+        short(component.commit.as_deref().unwrap_or_default())
+    );
+    Ok(())
+}
+
 /// Whether `git status --porcelain` says only that tracked files are gone.
 ///
 /// That is what a checkout of this tree from before a component moved out,

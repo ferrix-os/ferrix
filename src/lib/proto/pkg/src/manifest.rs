@@ -238,6 +238,41 @@ pub struct Smoke {
     pub expect: String,
 }
 
+/// One of `[[test]]`: a QEMU row of the app's own, run by name with `cargo
+/// xtask test-app --app NAME --test NAME` (`docs/APPS.md` §3.3). The guest
+/// runs a command line; the row passes when it exits 0, every `expect` is
+/// in a line of the boot after the row started (or of the host script's
+/// output), and the host script, when there is one, exits 0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Test {
+    /// Its name, unique in the app: lower-case letters, digits and `-`.
+    pub name: String,
+    /// What the guest's shell runs: a command line, or several.
+    pub guest: String,
+    /// Text each of which a line of the boot, or of the host script's
+    /// output, must hold. At least one.
+    pub expect: Vec<String>,
+    /// The kernel profiles the row is for, by their names in
+    /// `tools/common/data/profiles/`. At least one.
+    pub profiles: Vec<String>,
+    /// The architectures it runs on; empty is every one the package is
+    /// built for.
+    pub arches: Vec<String>,
+    /// The guest's memory in MiB, unless `--memory` says otherwise.
+    pub memory: Option<u32>,
+    /// Seconds the row may take, unless `--timeout` says otherwise.
+    pub timeout: Option<u64>,
+    /// A script in the app's folder that the host runs once the guest
+    /// command has ended, while the guest is still up: `bash <host>`.
+    pub host: Option<String>,
+    /// The guest's TCP ports the host script reaches, each through a port
+    /// on the host's loopback that the row chooses.
+    pub forward: Vec<u16>,
+}
+
+/// The most `[[test]]` rows one app has.
+pub const MOST_TESTS: usize = 64;
+
 /// The whole of an `app.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recipe {
@@ -253,6 +288,8 @@ pub struct Recipe {
     pub host_tests: bool,
     /// `[[smoke]]`.
     pub smoke: Vec<Smoke>,
+    /// `[[test]]`.
+    pub tests: Vec<Test>,
 }
 
 /// Read an `app.toml`.
@@ -303,6 +340,33 @@ pub fn recipe(text: &str) -> Result<Recipe, Error> {
             })
         })
         .collect::<Result<Vec<_>, Error>>()?;
+    let tests = document
+        .array("test")
+        .map(read_test)
+        .collect::<Result<Vec<_>, Error>>()?;
+    if tests.len() > MOST_TESTS {
+        return refuse(format!(
+            "[[test]]: {} rows, and an app has at most {MOST_TESTS}",
+            tests.len()
+        ));
+    }
+    let mut names: Vec<&str> = Vec::new();
+    for test in &tests {
+        if names.contains(&test.name.as_str()) {
+            return refuse(format!("[[test]] name: `{}` twice", test.name));
+        }
+        if let Some(arch) = test
+            .arches
+            .iter()
+            .find(|arch| !package.arches.contains(arch))
+        {
+            return refuse(format!(
+                "[[test]] `{}` arches: `{arch}` is not one the package is built for",
+                test.name
+            ));
+        }
+        names.push(&test.name);
+    }
     Ok(Recipe {
         package,
         files,
@@ -310,6 +374,7 @@ pub fn recipe(text: &str) -> Result<Recipe, Error> {
         default,
         host_tests,
         smoke,
+        tests,
     })
 }
 
@@ -319,7 +384,7 @@ fn known_tables(document: &Document) -> Result<(), Error> {
         let known = match (table.name.as_str(), table.array) {
             ("", false) => table.entries.is_empty(),
             ("package" | "build" | "image" | "check", false)
-            | ("package.files" | "smoke", true) => true,
+            | ("package.files" | "smoke" | "test", true) => true,
             _ => false,
         };
         if !known {
@@ -477,6 +542,109 @@ fn read_file(table: &Table) -> Result<FileSpec, Error> {
         to,
         mode,
     })
+}
+
+/// One of `[[test]]`.
+fn read_test(table: &Table) -> Result<Test, Error> {
+    known_keys(
+        table,
+        &[
+            "name", "guest", "expect", "profiles", "arches", "memory", "timeout", "host", "forward",
+        ],
+    )?;
+    let name = string(table, "name")?;
+    if !is_name(&name) {
+        return refuse(format!(
+            "[[test]] name: `{name}` is not lower-case letters, digits and `-`, from a letter"
+        ));
+    }
+    let guest = string(table, "guest")?;
+    if guest.trim().is_empty() {
+        return refuse(format!("[[test]] `{name}` guest: a command line"));
+    }
+    let expect = array(table, "expect")?;
+    if expect.is_empty() || expect.iter().any(|line| line.trim().is_empty()) {
+        return refuse(format!(
+            "[[test]] `{name}` expect: at least one line, none of them empty"
+        ));
+    }
+    let profiles = array(table, "profiles")?;
+    if profiles.is_empty() || profiles.iter().any(|profile| !is_name(profile)) {
+        return refuse(format!(
+            "[[test]] `{name}` profiles: at least one profile's name, such as `max`"
+        ));
+    }
+    let arches = match table.get("arches") {
+        None => Vec::new(),
+        Some(_) => array(table, "arches")?,
+    };
+    if let Some(unknown) = arches.iter().find(|arch| !ARCHES.contains(&arch.as_str())) {
+        return refuse(format!(
+            "[[test]] `{name}` arches: `{unknown}` is not one of {ARCHES:?}"
+        ));
+    }
+    let memory = optional_number(table, "memory", 64, 65_536)?
+        .map(|mib| u32::try_from(mib).unwrap_or(u32::MAX));
+    let timeout = optional_number(table, "timeout", 1, 7_200)?;
+    let host = optional_string(table, "host")?;
+    if let Some(path) = &host
+        && !is_safe_path(path)
+    {
+        return refuse(format!(
+            "[[test]] `{name}` host: `{path}` is not a path in the app's folder without `.`, `..` or a leading `/`"
+        ));
+    }
+    let forward = match table.get("forward") {
+        None => Vec::new(),
+        Some(_) => array(table, "forward")?
+            .iter()
+            .map(|text| {
+                text.parse::<u16>()
+                    .ok()
+                    .filter(|port| *port != 0 && port.to_string() == *text)
+                    .ok_or_else(|| {
+                        Error(format!(
+                            "[[test]] `{name}` forward: `{text}` is not a TCP port, 1 to 65535"
+                        ))
+                    })
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+    };
+    if !forward.is_empty() && host.is_none() {
+        return refuse(format!(
+            "[[test]] `{name}` forward: only a row with a `host` script reaches the guest's ports"
+        ));
+    }
+    Ok(Test {
+        name,
+        guest,
+        expect,
+        profiles,
+        arches,
+        memory,
+        timeout,
+        host,
+        forward,
+    })
+}
+
+/// The number `key`, written as a string of decimal digits as every number
+/// of an `app.toml` is, within `least..=most`, if it is there.
+fn optional_number(table: &Table, key: &str, least: u64, most: u64) -> Result<Option<u64>, Error> {
+    let Some(text) = optional_string(table, key)? else {
+        return Ok(None);
+    };
+    text.parse::<u64>()
+        .ok()
+        .filter(|_| text.bytes().all(|byte| byte.is_ascii_digit()))
+        .filter(|number| (least..=most).contains(number))
+        .map(Some)
+        .ok_or_else(|| {
+            Error(format!(
+                "[{}] {key}: `{text}` is not a number from {least} to {most}",
+                table.name
+            ))
+        })
 }
 
 /// No two of `paths` are the same.
