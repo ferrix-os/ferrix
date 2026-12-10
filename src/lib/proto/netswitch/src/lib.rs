@@ -15,6 +15,11 @@
 
 #![no_std]
 
+pub mod dhcp;
+#[cfg(test)]
+mod dhcp_tests;
+pub mod lease;
+
 /// The most partitions.
 pub const MAX_PORTS: usize = 8;
 /// The least a frame can be and name two MACs.
