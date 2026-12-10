@@ -31,6 +31,33 @@
 //!        16  path      64 bytes, NUL-padded: the tree node's whole path
 //!        80  compatible 32 bytes, NUL-padded
 //! ```
+//!
+//! **Version 2** (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a; ledger 11563 D1-D5):
+//! the same, with a longer header, a service part after each partition, and a links table.
+//! A version-1 file is read exactly as before; a version-2 file is read by version 2's
+//! rules; any other version is refused by name ([`Malformed::Version`]).
+//!
+//! ```text
+//! header, 32 bytes:  magic "FXPD", version u16 = 2, count u16,
+//!                    max_processes u32, ready_millis u32, links u16, reserved: zero to 32
+//! count partitions, PARTITION_BYTES_2 each: a version-1 partition, then
+//!   1064 app         32 bytes, NUL-padded: the app whose service the row is a unit of
+//!   1096 limit_bytes u64  its job's memory limit
+//!   1104 handed      u32  how many of the next MAX_HANDED are in use
+//!   1108 reserved    u32  zero
+//!   1112 MAX_HANDED handed images, HANDED_BYTES each: path 64 bytes NUL-padded, digest 32
+//!   every byte of the service part zero in a row that is not ROLE_SERVICE
+//! links LINK_BYTES each:
+//!   0  from u16, 2 to u16 (row indexes), 4 kind u32, 8 name 32 bytes NUL-padded,
+//!   40 payload, PAYLOAD_BYTES, by kind; what a kind does not use is zero:
+//!      LINK_CHANNEL: none                  between two units of one app
+//!      LINK_NET:     tcp_count u8 <= 16, udp_count u8 <= 16, range_count u8 <= 4, reserved u8,
+//!                    tcp[16] u16, udp[16] u16, ranges[4] {protocol u8, reserved u8, first u16,
+//!                    last u16}: a unit's own network link, `to` = `from`
+//!                    (NATIVE-SERVICES-NET.md §2's `FXSP` fields)
+//!      LINK_FILES:   label 64 bytes NUL-padded, dir 128 bytes NUL-padded, mode u32: a unit's
+//!                    grant on the file server, `to` its ROLE_FILES row (BTRFSD-GRANTS.md §4)
+//! ```
 
 #![no_std]
 
@@ -40,8 +67,55 @@ mod tests;
 
 /// The file's first four bytes.
 pub const MAGIC: [u8; 4] = *b"FXPD";
-/// The one version.
+/// The first version: no services, no links.
 pub const VERSION: u16 = 1;
+/// The version with services and links (NS-4a).
+pub const VERSION_2: u16 = 2;
+/// Bytes of version 2's header.
+pub const HEADER_BYTES_2: usize = 32;
+/// The most images one service row is handed besides its own.
+pub const MAX_HANDED: usize = 4;
+/// Bytes of a handed image: its path, then its digest.
+pub const HANDED_BYTES: usize = 64 + 32;
+/// Bytes of version 2's service part of a partition.
+pub const SERVICE_BYTES: usize = HANDED_AT + MAX_HANDED * HANDED_BYTES;
+/// Where the handed images start in the service part.
+const HANDED_AT: usize = 48;
+/// Bytes of a partition in version 2.
+pub const PARTITION_BYTES_2: usize = PARTITION_BYTES + SERVICE_BYTES;
+/// The most links a description names.
+pub const MAX_LINKS: usize = 32;
+/// Bytes of a link.
+pub const LINK_BYTES: usize = 256;
+/// Bytes of a link's payload.
+pub const PAYLOAD_BYTES: usize = LINK_BYTES - PAYLOAD_AT;
+/// Where a link's payload starts.
+const PAYLOAD_AT: usize = 40;
+/// A channel between two units of one app, made by the manager at each start of it.
+pub const LINK_CHANNEL: u32 = 1;
+/// A unit's network link: the kernel's pair, one end to `netd`.
+pub const LINK_NET: u32 = 2;
+/// A unit's grant on the file server.
+pub const LINK_FILES: u32 = 3;
+/// A grant's mode: read-only.
+pub const MODE_READ_ONLY: u32 = 1;
+/// A grant's mode: read-write.
+pub const MODE_READ_WRITE: u32 = 2;
+/// The most ports of one protocol a `net` link declares.
+pub const MAX_PORTS: usize = 16;
+/// The most port ranges a `net` link declares.
+pub const MAX_RANGES: usize = 4;
+/// TCP's protocol number, as a range names it.
+pub const PROTOCOL_TCP: u8 = 6;
+/// UDP's.
+pub const PROTOCOL_UDP: u8 = 17;
+/// The most one service row's promise or limit may be, in bytes.
+pub const SERVICE_MOST_BYTES: u64 = 1 << 30;
+/// The most every service row's promise together may be, in bytes: the description's
+/// bound, under the platform policy's own cap (NS-5a).
+pub const SERVICES_MOST_BYTES: u64 = 2 << 30;
+/// The most times a service may be started again.
+pub const MOST_RESTARTS: u32 = 1000;
 /// Bytes of the header.
 pub const HEADER_BYTES: usize = 16;
 /// The most partitions a description names.
@@ -54,8 +128,9 @@ pub const DEVICE_BYTES: usize = 112;
 pub const PARTITION_BYTES: usize = DEVICES_AT + MAX_DEVICES * DEVICE_BYTES;
 /// Where a partition's devices start.
 const DEVICES_AT: usize = 168;
-/// The largest file.
-pub const MAX_BYTES: usize = HEADER_BYTES + MAX_PARTITIONS * PARTITION_BYTES;
+/// The largest file, of either version.
+pub const MAX_BYTES: usize =
+    HEADER_BYTES_2 + MAX_PARTITIONS * PARTITION_BYTES_2 + MAX_LINKS * LINK_BYTES;
 /// A partition with nothing more to be given.
 pub const ROLE_PLAIN: u32 = 0;
 /// A file server (`docs/microkernel/BTRFSD.md`): its start carries the block
@@ -65,6 +140,9 @@ pub const ROLE_FILES: u32 = 1;
 /// it starts the first `linuxd`, with no cores, no file server and no console. Its
 /// `reserve_pages` is its memory, in frames.
 pub const ROLE_LINUX: u32 = 2;
+/// A unit of a native service (`docs/microkernel/NATIVE-SERVICES.md` §2): started by the
+/// manager, in a job of its own, restarted with the rest of its service. Version 2 only.
+pub const ROLE_SERVICE: u32 = 3;
 /// A PCI function.
 pub const KIND_PCI: u32 = 1;
 /// A device-tree node.
@@ -99,6 +177,10 @@ pub enum Malformed {
     Text,
     /// A role this version does not have, or a second file server.
     Role,
+    /// A service row's part out of its bounds, or a part where no service is.
+    Service,
+    /// A link out of its bounds: a kind, a row or a payload.
+    Link,
 }
 
 fn word(bytes: &[u8], at: usize) -> u32 {
@@ -106,6 +188,13 @@ fn word(bytes: &[u8], at: usize) -> u32 {
         .get(at..at + 4)
         .and_then(|four| <[u8; 4]>::try_from(four).ok())
         .map_or(0, u32::from_le_bytes)
+}
+
+fn half(bytes: &[u8], at: usize) -> u16 {
+    bytes
+        .get(at..at + 2)
+        .and_then(|two| <[u8; 2]>::try_from(two).ok())
+        .map_or(0, u16::from_le_bytes)
 }
 
 fn long(bytes: &[u8], at: usize) -> u64 {
@@ -122,11 +211,41 @@ fn text(field: &[u8]) -> Option<&[u8]> {
     padding.iter().all(|&byte| byte == 0).then_some(name)
 }
 
+/// Whether every byte of `bytes` is zero.
+fn zero(bytes: &[u8]) -> bool {
+    bytes.iter().all(|&byte| byte == 0)
+}
+
+/// How long a file whose first bytes are `header` is, by its version, count and links: what
+/// a reader that holds more than the file (a VMO's whole pages) cuts it to. `None` for a
+/// header too short, of another magic or version, or past the bounds.
+#[must_use]
+pub fn length_of(header: &[u8]) -> Option<usize> {
+    if header.get(..4) != Some(&MAGIC[..]) {
+        return None;
+    }
+    let count = usize::from(half(header, 6));
+    if count > MAX_PARTITIONS {
+        return None;
+    }
+    match half(header, 4) {
+        VERSION if header.len() >= HEADER_BYTES => Some(HEADER_BYTES + count * PARTITION_BYTES),
+        VERSION_2 if header.len() >= HEADER_BYTES_2 => {
+            let links = usize::from(half(header, 16));
+            (links <= MAX_LINKS)
+                .then_some(HEADER_BYTES_2 + count * PARTITION_BYTES_2 + links * LINK_BYTES)
+        }
+        _ => None,
+    }
+}
+
 /// A description, checked whole.
 #[derive(Clone, Copy, Debug)]
 pub struct Description<'a> {
     bytes: &'a [u8],
+    version: u16,
     count: usize,
+    links: usize,
     max_processes: u32,
     ready_millis: u32,
 }
@@ -142,28 +261,46 @@ impl<'a> Description<'a> {
         if header.get(..4) != Some(&MAGIC[..]) {
             return Err(Malformed::Magic);
         }
-        if word(header, 4) & 0xFFFF != u32::from(VERSION) {
+        let version = half(header, 4);
+        if version != VERSION && version != VERSION_2 {
             return Err(Malformed::Version);
         }
-        let count = (word(header, 4) >> 16) as usize;
+        let count = usize::from(half(header, 6));
         if count > MAX_PARTITIONS {
             return Err(Malformed::TooMany);
         }
-        if bytes.len() != HEADER_BYTES + count * PARTITION_BYTES {
+        let links = if version == VERSION_2 {
+            let header = bytes.get(..HEADER_BYTES_2).ok_or(Malformed::Length)?;
+            if !zero(header.get(18..HEADER_BYTES_2).unwrap_or(&[1])) {
+                return Err(Malformed::Reserved);
+            }
+            let links = usize::from(half(header, 16));
+            if links > MAX_LINKS {
+                return Err(Malformed::TooMany);
+            }
+            links
+        } else {
+            0
+        };
+        if Some(bytes.len()) != length_of(bytes) {
             return Err(Malformed::Length);
         }
         let description = Description {
             bytes,
+            version,
             count,
+            links,
             max_processes: word(header, 8),
             ready_millis: word(header, 12),
         };
         let mut servers = 0;
         for index in 0..count {
             let partition = description.partition(index).ok_or(Malformed::Length)?;
-            partition.check()?;
+            partition.check(version)?;
             servers += u32::from(partition.role() == ROLE_FILES);
         }
+        description.check_services()?;
+        description.check_links()?;
         if servers > 1 {
             return Err(Malformed::Role);
         }
@@ -180,7 +317,17 @@ impl<'a> Description<'a> {
             .partitions()
             .map(|partition| partition.devices().count())
             .sum();
-        if MANAGER_FIXED_HANDLES + 2 * servers as usize + count + devices > MANAGER_MOST_HANDLES {
+        let handed: usize = description
+            .partitions()
+            .map(|partition| partition.handed().count())
+            .sum();
+        let nets = description
+            .links()
+            .filter(|link| link.kind() == LINK_NET)
+            .count();
+        if MANAGER_FIXED_HANDLES + 2 * servers as usize + count + handed + nets + devices
+            > MANAGER_MOST_HANDLES
+        {
             return Err(Malformed::TooMany);
         }
         // Nothing gives a further partition more than its memory, and it must say that.
@@ -197,6 +344,150 @@ impl<'a> Description<'a> {
     #[must_use]
     pub const fn count(&self) -> usize {
         self.count
+    }
+
+    /// Its version: [`VERSION`] or [`VERSION_2`].
+    #[must_use]
+    pub const fn version(&self) -> u16 {
+        self.version
+    }
+
+    /// Bytes of one of its partitions.
+    const fn stride(&self) -> usize {
+        if self.version == VERSION_2 {
+            PARTITION_BYTES_2
+        } else {
+            PARTITION_BYTES
+        }
+    }
+
+    /// Bytes of its header.
+    const fn header(&self) -> usize {
+        if self.version == VERSION_2 {
+            HEADER_BYTES_2
+        } else {
+            HEADER_BYTES
+        }
+    }
+
+    /// Link `index`.
+    #[must_use]
+    pub fn link(&self, index: usize) -> Option<Link<'a>> {
+        if index >= self.links {
+            return None;
+        }
+        let at = self.header() + self.count * self.stride() + index * LINK_BYTES;
+        self.bytes
+            .get(at..at + LINK_BYTES)
+            .map(|bytes| Link { bytes })
+    }
+
+    /// Every link: none in version 1.
+    pub fn links(&self) -> impl Iterator<Item = Link<'a>> + use<'a> {
+        let description = *self;
+        (0..self.links).filter_map(move |index| description.link(index))
+    }
+
+    /// The rows of the app whose unit row `index` is, `index` among them: one service.
+    pub fn service_of(&self, index: usize) -> impl Iterator<Item = usize> + use<'a> {
+        let description = *self;
+        let app = self
+            .partition(index)
+            .filter(|row| row.role() == ROLE_SERVICE)
+            .map(|row| row.app());
+        (0..self.count).filter(move |&other| {
+            app.is_some_and(|app| {
+                description
+                    .partition(other)
+                    .is_some_and(|row| row.role() == ROLE_SERVICE && row.app() == app)
+            })
+        })
+    }
+
+    /// D3, D5 (ledger 11563): the rows of one app agree on their restart rule, since the
+    /// whole service restarts (11581 R1); the promises of every service row are bounded.
+    fn check_services(&self) -> Result<(), Malformed> {
+        let mut promised: u64 = 0;
+        for (index, row) in self.partitions().enumerate() {
+            if row.role() != ROLE_SERVICE {
+                continue;
+            }
+            let bytes = row
+                .reserve_pages()
+                .checked_mul(PAGE_BYTES)
+                .ok_or(Malformed::Service)?;
+            promised = promised.checked_add(bytes).ok_or(Malformed::Service)?;
+            for other in self.service_of(index) {
+                let same = self
+                    .partition(other)
+                    .is_some_and(|other| other.restarts() == row.restarts());
+                if !same {
+                    return Err(Malformed::Service);
+                }
+            }
+        }
+        if promised > SERVICES_MOST_BYTES {
+            return Err(Malformed::Service);
+        }
+        Ok(())
+    }
+
+    /// D2, D3: each link's kind, rows and payload, and no two that would collide.
+    fn check_links(&self) -> Result<(), Malformed> {
+        for (index, link) in self.links().enumerate() {
+            let from = self
+                .partition(usize::from(link.from()))
+                .ok_or(Malformed::Link)?;
+            let to = self
+                .partition(usize::from(link.to()))
+                .ok_or(Malformed::Link)?;
+            if text(link.bytes.get(8..PAYLOAD_AT).unwrap_or(&[])).is_none() {
+                return Err(Malformed::Text);
+            }
+            if from.role() != ROLE_SERVICE || link.name().is_empty() {
+                return Err(Malformed::Link);
+            }
+            match link.kind() {
+                LINK_CHANNEL => {
+                    if link.from() == link.to()
+                        || to.role() != ROLE_SERVICE
+                        || to.app() != from.app()
+                        || !zero(link.payload())
+                    {
+                        return Err(Malformed::Link);
+                    }
+                }
+                LINK_NET => {
+                    if link.from() != link.to() {
+                        return Err(Malformed::Link);
+                    }
+                    link.check_ports()?;
+                }
+                LINK_FILES => {
+                    if to.role() != ROLE_FILES {
+                        return Err(Malformed::Link);
+                    }
+                    link.check_grant()?;
+                }
+                _ => return Err(Malformed::Link),
+            }
+            // No two links of one row by one name; one network link a unit; one grant a label.
+            for other in self.links().take(index) {
+                let same_name = other.from() == link.from() && other.name() == link.name();
+                let two_nets = link.kind() == LINK_NET
+                    && other.kind() == LINK_NET
+                    && other.from() == link.from();
+                let one_label = link.kind() == LINK_FILES
+                    && other.kind() == LINK_FILES
+                    && other.grant_label() == link.grant_label();
+                let shared_port =
+                    link.kind() == LINK_NET && other.kind() == LINK_NET && link.ports_meet(&other);
+                if same_name || two_nets || one_label || shared_port {
+                    return Err(Malformed::Link);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The boot's bound on processes; 0 for the kernel's default (K16.9).
@@ -218,9 +509,9 @@ impl<'a> Description<'a> {
         if index >= self.count {
             return None;
         }
-        let at = HEADER_BYTES + index * PARTITION_BYTES;
+        let at = self.header() + index * self.stride();
         self.bytes
-            .get(at..at + PARTITION_BYTES)
+            .get(at..at + self.stride())
             .map(|bytes| Partition { bytes })
     }
 
@@ -237,8 +528,56 @@ pub struct Partition<'a> {
     bytes: &'a [u8],
 }
 
+/// A page, for a promise in pages.
+const PAGE_BYTES: u64 = 4096;
+
 impl<'a> Partition<'a> {
-    fn check(&self) -> Result<(), Malformed> {
+    fn check(&self, version: u16) -> Result<(), Malformed> {
+        self.check_common()?;
+        if version != VERSION_2 {
+            return if matches!(self.role(), ROLE_PLAIN | ROLE_FILES | ROLE_LINUX) {
+                Ok(())
+            } else {
+                Err(Malformed::Role)
+            };
+        }
+        let part = self.bytes.get(PARTITION_BYTES..).unwrap_or(&[]);
+        if self.role() != ROLE_SERVICE {
+            return if zero(part) {
+                Ok(())
+            } else {
+                Err(Malformed::Service)
+            };
+        }
+        let handed = word(part, 40) as usize;
+        let limit = self.limit_bytes();
+        let promised = self.reserve_pages().checked_mul(PAGE_BYTES);
+        if text(part.get(..32).unwrap_or(&[])).is_none() {
+            return Err(Malformed::Text);
+        }
+        if self.app().is_empty()
+            || self.devices().next().is_some()
+            || handed > MAX_HANDED
+            || word(part, 44) != 0
+            || limit == 0
+            || limit > SERVICE_MOST_BYTES
+            || promised.is_none_or(|promised| promised > limit)
+            || self.restarts() > MOST_RESTARTS
+        {
+            return Err(Malformed::Service);
+        }
+        for index in 0..MAX_HANDED {
+            let at = HANDED_AT + index * HANDED_BYTES;
+            let one = part.get(at..at + HANDED_BYTES).unwrap_or(&[]);
+            let path = text(one.get(..64).unwrap_or(&[])).ok_or(Malformed::Text)?;
+            if (index < handed && path.is_empty()) || (index >= handed && !zero(one)) {
+                return Err(Malformed::Service);
+            }
+        }
+        Ok(())
+    }
+
+    fn check_common(&self) -> Result<(), Malformed> {
         if text(self.bytes.get(..32).unwrap_or(&[])).is_none()
             || text(self.bytes.get(64..128).unwrap_or(&[])).is_none()
         {
@@ -247,7 +586,10 @@ impl<'a> Partition<'a> {
         if word(self.bytes, 156) as usize > MAX_DEVICES {
             return Err(Malformed::Devices);
         }
-        if !matches!(self.role(), ROLE_PLAIN | ROLE_FILES | ROLE_LINUX) {
+        if !matches!(
+            self.role(),
+            ROLE_PLAIN | ROLE_FILES | ROLE_LINUX | ROLE_SERVICE
+        ) {
             return Err(Malformed::Role);
         }
         if word(self.bytes, 164) != 0 {
@@ -313,10 +655,41 @@ impl<'a> Partition<'a> {
         word(self.bytes, 152)
     }
 
-    /// What it is to the others: [`ROLE_PLAIN`] or [`ROLE_FILES`].
+    /// What it is to the others: [`ROLE_PLAIN`], [`ROLE_FILES`], [`ROLE_LINUX`] or
+    /// [`ROLE_SERVICE`].
     #[must_use]
     pub fn role(&self) -> u32 {
         word(self.bytes, 160)
+    }
+
+    /// The service part, empty in version 1.
+    fn part(&self) -> &'a [u8] {
+        self.bytes.get(PARTITION_BYTES..).unwrap_or(&[])
+    }
+
+    /// The app whose service it is a unit of; empty but for a service row.
+    #[must_use]
+    pub fn app(&self) -> &'a [u8] {
+        text(self.part().get(..32).unwrap_or(&[])).unwrap_or(&[])
+    }
+
+    /// Its job's memory limit, in bytes; zero but for a service row.
+    #[must_use]
+    pub fn limit_bytes(&self) -> u64 {
+        long(self.part(), 32)
+    }
+
+    /// The images it is handed besides its own: each one's path and digest.
+    pub fn handed(&self) -> impl Iterator<Item = (&'a [u8], [u8; 32])> + use<'a> {
+        let part = self.part();
+        let count = (word(part, 40) as usize).min(MAX_HANDED);
+        (0..count).filter_map(move |index| {
+            let at = HANDED_AT + index * HANDED_BYTES;
+            let one = part.get(at..at + HANDED_BYTES)?;
+            let path = text(one.get(..64)?)?;
+            let digest = <[u8; 32]>::try_from(one.get(64..96)?).ok()?;
+            Some((path, digest))
+        })
     }
 
     /// Its devices.
@@ -375,3 +748,209 @@ impl<'a> Device<'a> {
         text(self.bytes.get(80..112).unwrap_or(&[])).unwrap_or(&[])
     }
 }
+
+/// One link of a version-2 description.
+#[derive(Clone, Copy, Debug)]
+pub struct Link<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> Link<'a> {
+    /// The row it starts from.
+    #[must_use]
+    pub fn from(&self) -> u16 {
+        half(self.bytes, 0)
+    }
+
+    /// The row it goes to.
+    #[must_use]
+    pub fn to(&self) -> u16 {
+        half(self.bytes, 2)
+    }
+
+    /// [`LINK_CHANNEL`], [`LINK_NET`] or [`LINK_FILES`].
+    #[must_use]
+    pub fn kind(&self) -> u32 {
+        word(self.bytes, 4)
+    }
+
+    /// Its name, unique among its `from` row's links.
+    #[must_use]
+    pub fn name(&self) -> &'a [u8] {
+        text(self.bytes.get(8..PAYLOAD_AT).unwrap_or(&[])).unwrap_or(&[])
+    }
+
+    /// Its payload, whole.
+    #[must_use]
+    pub fn payload(&self) -> &'a [u8] {
+        self.bytes.get(PAYLOAD_AT..).unwrap_or(&[])
+    }
+
+    /// A `net` link's TCP ports.
+    pub fn tcp_ports(&self) -> impl Iterator<Item = u16> + use<'a> {
+        self.ports(0, 4)
+    }
+
+    /// A `net` link's UDP ports.
+    pub fn udp_ports(&self) -> impl Iterator<Item = u16> + use<'a> {
+        self.ports(1, 4 + 2 * MAX_PORTS)
+    }
+
+    fn ports(&self, count_at: usize, at: usize) -> impl Iterator<Item = u16> + use<'a> {
+        let payload = self.payload();
+        let count = usize::from(payload.get(count_at).copied().unwrap_or(0)).min(MAX_PORTS);
+        (0..count).map(move |index| half(payload, at + 2 * index))
+    }
+
+    /// A `net` link's ranges: protocol, first and last port.
+    pub fn ranges(&self) -> impl Iterator<Item = (u8, u16, u16)> + use<'a> {
+        let payload = self.payload();
+        let count = usize::from(payload.get(2).copied().unwrap_or(0)).min(MAX_RANGES);
+        (0..count).map(move |index| {
+            let at = RANGES_AT + 6 * index;
+            (
+                payload.get(at).copied().unwrap_or(0),
+                half(payload, at + 2),
+                half(payload, at + 4),
+            )
+        })
+    }
+
+    /// Every port this `net` link declares, of `protocol`, as inclusive spans.
+    fn spans(&self, protocol: u8) -> impl Iterator<Item = (u16, u16)> + use<'a> {
+        let tcp = self
+            .tcp_ports()
+            .filter(move |_| protocol == PROTOCOL_TCP)
+            .map(|port| (port, port));
+        let udp = self
+            .udp_ports()
+            .filter(move |_| protocol == PROTOCOL_UDP)
+            .map(|port| (port, port));
+        let ranges = self
+            .ranges()
+            .filter(move |&(of, _, _)| of == protocol)
+            .map(|(_, first, last)| (first, last));
+        tcp.chain(udp).chain(ranges)
+    }
+
+    /// Whether this `net` link and `other` declare a port in common.
+    fn ports_meet(&self, other: &Link<'_>) -> bool {
+        [PROTOCOL_TCP, PROTOCOL_UDP].iter().any(|&protocol| {
+            self.spans(protocol).any(|(first, last)| {
+                other
+                    .spans(protocol)
+                    .any(|(other_first, other_last)| first <= other_last && other_first <= last)
+            })
+        })
+    }
+
+    /// A `net` link's payload (NATIVE-SERVICES-NET.md §2): counts in bounds, used slots
+    /// non-zero and unused ones zero, ranges ordered and of a known protocol, no port
+    /// that is DHCP's or DHCPv6's or in `linuxd`'s ephemeral range, nothing within itself
+    /// twice, and the rest zero.
+    fn check_ports(&self) -> Result<(), Malformed> {
+        let payload = self.payload();
+        let count = |at: usize| usize::from(payload.get(at).copied().unwrap_or(u8::MAX));
+        let (tcp, udp, ranges) = (count(0), count(1), count(2));
+        if tcp > MAX_PORTS || udp > MAX_PORTS || ranges > MAX_RANGES || count(3) != 0 {
+            return Err(Malformed::Link);
+        }
+        for (used, at) in [(tcp, 4), (udp, 4 + 2 * MAX_PORTS)] {
+            for index in 0..MAX_PORTS {
+                let port = half(payload, at + 2 * index);
+                if (index < used) != (port != 0) {
+                    return Err(Malformed::Link);
+                }
+            }
+        }
+        for index in 0..MAX_RANGES {
+            let at = RANGES_AT + 6 * index;
+            let entry = payload.get(at..at + 6).unwrap_or(&[1]);
+            if index >= ranges {
+                if !zero(entry) {
+                    return Err(Malformed::Link);
+                }
+                continue;
+            }
+            let (protocol, reserved) = (entry.first().copied(), entry.get(1).copied());
+            let (first, last) = (half(entry, 2), half(entry, 4));
+            if !matches!(protocol, Some(PROTOCOL_TCP | PROTOCOL_UDP))
+                || reserved != Some(0)
+                || first == 0
+                || first > last
+            {
+                return Err(Malformed::Link);
+            }
+        }
+        if !zero(payload.get(RANGES_AT + 6 * MAX_RANGES..).unwrap_or(&[1])) {
+            return Err(Malformed::Link);
+        }
+        for protocol in [PROTOCOL_TCP, PROTOCOL_UDP] {
+            let spans = || self.spans(protocol);
+            for (index, (first, last)) in spans().enumerate() {
+                let reserved = |port: u16| {
+                    matches!(port, 67 | 68 | 546 | 547)
+                        || (EPHEMERAL_FIRST..=EPHEMERAL_LAST).contains(&port)
+                };
+                if (first..=last).any(reserved) {
+                    return Err(Malformed::Link);
+                }
+                if spans()
+                    .take(index)
+                    .any(|(other_first, other_last)| first <= other_last && other_first <= last)
+                {
+                    return Err(Malformed::Link);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A `files` link's label, empty for another kind.
+    #[must_use]
+    pub fn grant_label(&self) -> &'a [u8] {
+        if self.kind() != LINK_FILES {
+            return &[];
+        }
+        text(self.payload().get(..64).unwrap_or(&[])).unwrap_or(&[])
+    }
+
+    /// A `files` link's directory.
+    #[must_use]
+    pub fn grant_dir(&self) -> &'a [u8] {
+        text(self.payload().get(64..192).unwrap_or(&[])).unwrap_or(&[])
+    }
+
+    /// A `files` link's mode: [`MODE_READ_ONLY`] or [`MODE_READ_WRITE`].
+    #[must_use]
+    pub fn grant_mode(&self) -> u32 {
+        word(self.payload(), 192)
+    }
+
+    /// A `files` link's payload: a label, a relative directory without `.` or `..`, a
+    /// known mode, the rest zero.
+    fn check_grant(&self) -> Result<(), Malformed> {
+        let payload = self.payload();
+        let label = text(payload.get(..64).unwrap_or(&[])).ok_or(Malformed::Text)?;
+        let dir = text(payload.get(64..192).unwrap_or(&[])).ok_or(Malformed::Text)?;
+        let relative = !dir.is_empty()
+            && dir
+                .split(|&byte| byte == b'/')
+                .all(|part| !part.is_empty() && part != b"." && part != b"..");
+        if label.is_empty()
+            || !relative
+            || !matches!(self.grant_mode(), MODE_READ_ONLY | MODE_READ_WRITE)
+            || !zero(payload.get(196..).unwrap_or(&[1]))
+        {
+            return Err(Malformed::Link);
+        }
+        Ok(())
+    }
+}
+
+/// Where a `net` link's ranges start in its payload.
+const RANGES_AT: usize = 4 + 4 * MAX_PORTS;
+/// `linuxd`'s ephemeral range, which no declared port may meet (NATIVE-SERVICES-NET.md §4).
+pub const EPHEMERAL_FIRST: u16 = 32_768;
+/// Its last port.
+pub const EPHEMERAL_LAST: u16 = 60_999;

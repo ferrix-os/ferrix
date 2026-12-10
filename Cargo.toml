@@ -155,6 +155,7 @@ members = [
     "src/user/system/native/partmgr",
     "src/user/system/native/tpmd",
     "src/user/system/native/partition-hello",
+    "src/user/system/native/service-probe",
 
     # Native user-space programs, built for the kernel's own targets and put
     # in the initramfs. Like the kernel they cannot be built or tested for the
