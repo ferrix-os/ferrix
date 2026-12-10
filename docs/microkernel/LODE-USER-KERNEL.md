@@ -212,10 +212,31 @@ uploader is a later option.
 
 ## 11. Where it stands
 
-Design only (2026-12-10, d11a, branch `wip/d11a-native-services`). Not reviewed. Owed before code:
-the consultant's design review of §2-§9 (an item change: the description's parser, `first_rows.rs`,
-the manager, the kernel log object and call), ids reserved on `develop` (`requirement-reservations.json`)
-and a native number from the PO's block for `KERNEL_LOG_READ`, and the customer's approval (ND-4 of
-NATIVE-SERVICES.md §12). Not checked: `lode`'s sources beyond `serve.rs`'s head, `sys.rs`'s head
-and a search for CONNECT and OFFER (§5a's reading may miss a native path elsewhere); the cost of
-the kernel ring's reader under load.
+* **Reviewed as a design: ledger 11563**, NS-1 (this document's §2-§10) **OK IF N1-N5** and NS-2 (§7)
+  **OK IF K1-K4**; the finding of §2 accepted; ND-4 ruled (the manager starts `lode`; the customer
+  may overrule). The conditions, before code:
+  * N1: BOOT-AUTHORITY.md's §3 rows (`LINUXD`, `DEVMGR`, `MANAGER`, new `LOG`), §4's death row and
+    §5's description changes written in BOOT-AUTHORITY itself, with requirement ids reserved on
+    `develop`.
+  * N2: `lode` is QM; an assumption of use states that nothing the claim relies on (K15's audit
+    records included) is shown by `lode`'s store alone.
+  * N3: `lode`'s 64 MiB promise counted by `promise_for_partitions`, with K16 §4.4's eighth (ledger
+    11407) restated with it.
+  * N4: attribution by the kernel's attested sender (K6); the holder's `unit` a claim beside it,
+    never the identity.
+  * N5: §10's rows and controls before the item code lands.
+  * K1: `KernelLog`'s rights `READ` alone, in the `LOG` row alone, refused anywhere else by
+    `check-partitions.py`, `check-first-rows.py` and a boot check.
+  * K2: the lock-free read's consistency stated and checked: a read racing the writer returns the
+    bytes the ring held at those places or reports `lost`, never unflagged bytes of a later lap; a
+    boot case with a racing writer, and a control.
+  * K3: what the ring holds under `max` read and stated; kernel addresses cut from lines before a QM
+    reader sees them.
+  * K4: ids and a native number before code; the requirements of §7 each with a negative control.
+* **Scheduled after the MVP** (the customer, 2026-12-11: "things like lode should be in a later
+  step"; NATIVE-SERVICES.md §11.2). Until then a native service logs through the debug log, bounded
+  per service (NATIVE-SERVICES.md §8, NS-12, ledger 11576 M1).
+* Design only (2026-12-10/11, d11a, branch `wip/d11a-native-services-2`). Not approved by the
+  customer. Not checked: `lode`'s sources beyond `serve.rs`'s head, `sys.rs`'s head and a search for
+  CONNECT and OFFER (§5a's reading may miss a native path elsewhere); the cost of the kernel ring's
+  reader under load.

@@ -1,7 +1,10 @@
 # Native services: what the platform gives an app that runs as a native service under `max`
 
-**Design for the customer's approval and the certification consultant's review, 2026-12-10
-(agent d11a). Docs only: nothing is built, no id is reserved.** Read against `develop` 3042e1065:
+**Design, 2026-12-10/11 (agent d11a). Docs only: nothing is built, no id is reserved.
+Reviewed as a design: ledger 11563 (NS-1 OK IF N1-N5, NS-2 OK IF K1-K4, NS-4 OK IF D1-D5, NS-5 OK
+IF T1-T4, NS-7 OK IF B1-B4; ND-3, ND-4, ND-5, ND-9 ruled), and 11576 on the MVP cut (M1-M3); §11
+lists each condition against its item. Not approved by the customer.** The customer's order
+(2026-12-11): an MVP first, the rest after (§11). Read against `develop` 3042e1065:
 BOOT-AUTHORITY, BTRFSD (BD.3, BD.6), K9 §4, K12, K14, K15, K16, M8 §2, `docs/APPS.md`,
 `docs/NET-RING.md`, `docs/LOGGING.md` §11, `src/kernel/src/{boot_authority.rs,first_rows.rs,
 random.rs,console/log.rs}`, `src/lib/proto/partition-desc`, `src/user/system/native/{partmgr,netd,
@@ -213,8 +216,10 @@ The app asks; the image grants. A manifest is the app author's word, and the app
 another repository: so nothing in a manifest reaches a description unless the image's build input
 allows it. By default, an image grants a service what it asks within the policy (§4.3), and a
 deployment that wants less (no port 80, a read-only grant where the app asked read-write, a smaller
-promise) says so in a grants file. Whether a grants file is **required** for an image that carries
-a claim is ND-3.
+promise) says so in a grants file. **For an image that carries a claim the grants file is
+required** (ledger 11563 T3, ruling ND-3): the grant is then in this repository's reviewed build
+input, not in the app's manifest alone. For images that carry no claim (every image today) it stays
+optional.
 
 ### 4.3 The platform policy
 
@@ -325,7 +330,17 @@ WN.10). NS-8:
 ## 8. Logging, entropy, the clock
 
 * **Logging**: every unit gets a `lode` door; `lode` itself must first start under a user kernel
-  ([LODE-USER-KERNEL.md](LODE-USER-KERNEL.md), NS-1), with the kernel log's reader (NS-2).
+  ([LODE-USER-KERNEL.md](LODE-USER-KERNEL.md), NS-1), with the kernel log's reader (NS-2). **Until
+  then (the MVP, §11.1)** a unit logs through the debug log's `WRITE` handle (BOOT-AUTHORITY §3),
+  which writes into the kernel's own ring (`console/log.rs`): 128 KiB (`CAPACITY`, 1 << 17), where
+  a byte is kept "until byte n + N replaces it", the oldest overwritten first, and whose per-process
+  budget today is 1 MiB a second (`DebugBudget::BYTES_A_SECOND`, `object/process.rs`): one process
+  can overwrite the whole ring eight times a second. So the MVP's form (NS-12, ledger 11576 M1)
+  bounds a service's writes by its row: a budget per service job tree (every process of the
+  service's jobs shares it, so children cannot multiply it), in bytes a second with a small burst,
+  from the description and capped by the policy (proposed: 2 KiB a second and a 16 KiB burst per
+  service, and all services together at most an eighth of the ring per second), with a row in which
+  a flooding service leaves the kernel's own lines readable and a control that removes the bound.
 * **Entropy** (NS-3): `random.rs` answers reads on a machine with no credited seed and says so only
   at boot. A process that makes long-lived keys must be able to refuse there: a seeded flag on
   `RANDOM_FILL`'s answer, or a call that reads it. Kernel, review.
@@ -378,50 +393,96 @@ kernel profile, with no named row here:
   and run by the fuzz warden's nightly campaigns beside `src/tests/fuzz`'s targets, its corpora
   kept out of both repositories (AGENTS.md, the warden's rules).
 
-## 11. The work, as items
+## 11. The work, as items: an MVP first, the rest after
 
-| # | What | Review | Points (guesses) |
+The customer (2026-12-11): an MVP first, "things like lode should be in a later step". The MVP
+is the smallest set that lets **one native service app** serve on the network under `max` on
+x86-64 (QEMU, then the N150), measured, isolated, granted by the image and checked. Every item keeps
+the no-app rule. The consultant's conditions are not optional in a lite form (11576: 11563's
+rulings on NS-4 and NS-5 "are what the MVP's minimal forms owe").
+
+### 11.1 The MVP
+
+| # | What the MVP's form does | What waits | Conditions owed before code | Review | Points (guesses) |
+|---|---|---|---|---|---|
+| NS-4a | description version 2 with `ROLE_SERVICE`; per row: handed images (sealed, digests in the row), a promise, a restart rule; links of kind `channel` and `net` within one app; the `SERVICE` role table; the manager starts service rows measured. **A unit's death restarts the whole service** (its jobs killed, every unit started again by the rule), so no link end is kept across a restart | kept link ends, `files` and `log` links, levels and windows in rows | **11563 D1-D5**: an explicit version, version 1 still parsed exactly as today or refused by name; every field and the links table bounded in the format, each bound a refusal of the kernel's parser and of the checker's own, `partition_desc.rs` fuzzed on version 2; links join rows that exist, of one app only; `SERVICE` = Job `JOB` (with `RESERVE` only within its row's promise), DebugLog `WRITE`, Image `IMAGE_RIGHTS`, Channel `CHANNEL`, nothing else, refused otherwise by the checker; service promises counted by `promise_for_partitions` and their sum capped by the policy. BOOT-AUTHORITY's §3-§5 rows for `SERVICE`, ids reserved | consultant (item) | 10 |
+| NS-5a | the manifest's MVP subset (`[[service.unit]]`, `[[service.image]]` including **data images**: sealed, non-executable, read-only, `[[service.port]]` with fixed ranges, `[[service.link]]`, `promise`, `restart`); the generator; the rendered description; the policy file; `check-partitions.py` version 2 | grants (`[[service.grant]]`), ephemeral ranges assigned by the build, levels and windows, deployment grants files for images that carry no claim | **11563 T1-T4**: the checker parses the built bytes with its own code, each refusal with a FIRED control, the build fails without it, TOOLS.md's row; `service-policy.toml` to the consultant on its first landing and every change; a grants file required for a claim image (none is built in the MVP: every MVP image is level none); a pin bump that changes a manifest carries the rendered description's difference. **11576 M2**: a data image (the content bundle) is a handed image under D4, its digest in the row, sealed, compared by the unit or the manager; the checker refuses one whose digest is not its file's | consultant (tool and data); PO | 8 |
+| NS-6a | steering of declared ports and **declared fixed port ranges** (no ranges assigned by the build): `netd` in images that grant a port, the service port and steering table, ICMP errors about steered ports, ARP/NDP replies copied, `netswitch`'s tests and widened fuzz target; the machine's address static in the image's build input (ND-1b) | ranges assigned by the build, the address learnt by `netd` | **11576 M3**: the kernel's `net` pair for a unit, and `linuxd`'s refusal of steered ports with disjoint ephemeral ranges, come to the consultant **as a design of their own before their code**, with "one MAC, one address" and disjoint ranges written as requirements. The generator refuses a declared range that overlaps `linuxd`'s ephemeral range (whose bounds `linuxd`'s design states) | `netd`'s and `linuxd`'s owners; consultant (kernel half, its own design first) | 12 |
+| NS-12 | the debug log as a service's log until `lode`: a per-service write budget from the row (§8) | `lode` doors (NS-1) | **11576 M1**: the ring's overwrite rule stated (§8); each service's writes bounded by its row; a row in which a flooding service leaves the kernel's lines readable, with a control | consultant (kernel, item) | 4 |
+| NS-13 | **a key store for a service's secrets** (ND-10): the MVP's one secret is a TLS private key the operator supplies. It cannot go into the initramfs: `linuxd` holds the whole initramfs as a read-only VMO and BOOT-AUTHORITY BA.7 states that "nothing in the initramfs VMO it holds is a secret". Proposed: NS-7's first slice: `btrfsd` serves a second client by one **read-write grant** from the description, with the wall at its root, on a volume `linuxd` does not mount | read-only grants, `NARROW`, several grants per unit (NS-7b) | **11563 B1-B4**, as far as this slice reaches: node numbers bound to their channel (B1); the hard-link rule (B2); per-client bounds with a flooding row (B3, F-143's lesson); BD.3's mount rows and these properties as requirements (B4) | `btrfsd`'s owner; consultant (`fs=server` item) | 10 |
+| NS-9a | the apps rules the MVP's crates need: path dependencies on this tree's `src/lib` crates; an app's vendored `third_party/` skipped by the `asm!`, unsafe and panic audits and held to its own `deny.toml`; host tests of every crate in an app's workspace | the SOUP section (NS-9b) | none of the consultant's | PO | 4 |
+| NS-10a | app tests, minimal: `[[test]]` with `guest`, `expect`, `memory`, `profiles`, an optional `host` script; `cargo xtask test-app --app NAME --test NAME`; `gate.sh run ... test-app ...`. No row in this repository names an app: the app's tests are run by name from the command line, and an app's landing cites their tags | app controls by patch, the host-tool registry, the generic gate-table row, fuzz discovery (NS-10b) | none of the consultant's | PO | 5 |
+| | **MVP, platform** | | | | **53** |
+
+**Not in the MVP, and why it can wait:**
+
+* **NS-3** (the seeded flag): the MVP generates no long-lived key (the operator supplies it), so the
+  generator's state matters for ephemeral TLS secrets only; the MVP runs where the processor or the
+  firmware seeds the generator (KVM on the gate host passes RDRAND/RDSEED; the N150 has them and
+  `EFI_RNG_PROTOCOL`, *from memory*), stated as an assumption of use. NS-3 before any service makes
+  long-lived keys or runs on a board without a seed.
+* **NS-11** (the clock): the MVP validates nobody's certificate (no client certificates, no TLS to
+  upstreams, no ACME), so it needs the wall clock only for `Date` headers, log times and a warning
+  when the supplied certificate nears its end, all of which the RTC's time from boot serves (RFC 9110
+  §6.6.1 asks for `Date` from a server with a clock, which the RTC is).
+* **NS-8** (levels by manifest): the MVP's units run at the manager's default level for service rows,
+  one fixed value in the policy (proposed 8), and the starvation of partition 1's Linux programs by
+  a busy service is stated.
+
+### 11.2 After the MVP, in order
+
+| # | What | Conditions | Points (guesses) |
 |---|---|---|---|
-| NS-1 | `lode` under a user kernel: the `log` row, doors held across restarts, `lode-relay`, `lode`'s native front and store (LODE-USER-KERNEL.md) | consultant (item) | 35 |
-| NS-2 | the kernel log's reader: `KernelLog`, `KERNEL_LOG_READ` (LODE-USER-KERNEL §7) | consultant (kernel, item) | 6 |
-| NS-3 | the random generator's seeded state, readable | consultant (kernel) | 3 |
-| NS-4 | description version 2: `ROLE_SERVICE`, `ROLE_LOG`, the links table, `first_rows.rs`'s `SERVICE` table, the manager's starts, links and kept ends, `promise_for_partitions` (§3.4) | consultant (item) | 15 |
-| NS-5 | the manifest schema, xtask's generator and rendering, grants files, the platform policy, `check-partitions.py`'s version 2 with its controls (§3, §4) | consultant (tool and data); PO | 12 |
-| NS-6 | steering declared ports: `netd` in images that grant ports, the service port and steering table, the kernel's `net` pair, `linuxd`'s refusal and disjoint ranges (§5) | `netd`'s and `linuxd`'s owners; consultant for the kernel half | 15 |
-| NS-7 | `btrfsd` by grant: more clients, grants from the description, read-only, the wall, `NARROW` (§6) | `btrfsd`'s owner; consultant (`fs=server` item) | 15 |
-| NS-8 | a level by manifest now; a window by manifest when the frame can be split (§7) | consultant | 5 now; the window with K9's row |
-| NS-9 | the apps rules for native-service apps: path dependencies, vendored `third_party/`, workspace host tests, the SOUP section (§9) | PO | 6 |
-| NS-10 | app tests: `[[test]]`, `test-app`, `gate.sh` support, app controls, the host-tool registry, the generic gate-table row, apps' fuzz targets found by discovery (§10) | PO | 10 |
-| NS-11 | a clock under `max`: a native time service with the one right to set the clock, after ND-6 | customer, then consultant | 10 |
-| | **Total** | | **132** |
+| NS-1 | `lode` under a user kernel (LODE-USER-KERNEL.md), then service units get `lode` doors in place of NS-12 | **11563 N1-N5**: BOOT-AUTHORITY's §3/§4/§5 rows written there with ids before code; `lode` QM with an assumption of use; its 64 MiB counted with K16 §4.4's eighth restated; attribution by K6, the unit name a claim; §10's rows and controls before the item code | 35 |
+| NS-2 | the kernel log's reader | **11563 K1-K4**: `READ` only, in the `LOG` row only, refused elsewhere by both checkers and a boot check; a racing-writer case and control for the lock-free read; kernel addresses cut from lines a QM reader sees; ids and a native number before code | 6 |
+| NS-3 | the seeded flag | a review at code | 3 |
+| NS-7b | `btrfsd` by grant, the rest: read-only grants, `NARROW`, several grants per unit, content from `btrfsd` instead of data images | **11563 B1-B4** | 8 |
+| NS-4b | kept link ends across one unit's restart; `files` and `log` links; levels and windows in rows | D1-D5 still | 5 |
+| NS-5b | grants, assigned ranges, levels, windows in the manifest; deployment grants files | T1-T4 still | 4 |
+| NS-6b | ranges assigned by the build; the address learnt by `netd` | M3's design | 3 |
+| NS-8 | a level by manifest; `"own"` windows **refused by the generator** until the description can split the frame (11563, ruling ND-5; K9's open row, a design to the consultant then) | | 5 |
+| NS-9b | the SOUP section for apps' outside crates | | 2 |
+| NS-10b | app controls by patch, the host-tool registry, the generic gate-table row run on each pin bump, apps' fuzz targets by discovery | | 5 |
+| NS-11 | a clock under `max` (ND-6) | the customer, then a design | 10 |
+| | **After the MVP, platform** | | **86** |
 
-Order: NS-1 and NS-2 first (the customer's order: `lode` before anything that logs through it),
-then NS-4 and NS-5 together (format, generator, checker), then NS-6, NS-7 and NS-8, then NS-9 and
-NS-10 before the first app's service lands, NS-3 before any app makes long-lived keys, NS-11 before
-any app needs a trustworthy clock.
+The MVP and the rest total 139 points (the first plan's 132, plus NS-12's 4 and the split's
+overheads of 3; NS-13 is NS-7's first slice).
+## 12. Decisions
 
-## 12. Decisions for the customer
+Ruled by the consultant (ledger 11563): **ND-3** a grants file is required for an image that carries
+a claim; **ND-4** the partition manager starts `lode` (the customer may overrule); **ND-5** `"own"`
+windows refused by the generator until the frame can be split; **ND-9** a native service is QM
+(whether one may ever carry a claim of its own is the customer's).
+
+The customer's, **needed before the MVP's code**:
 
 | # | Question | Options | Proposed |
 |---|---|---|---|
-| ND-1 | How a native service reaches the network | **steered ports** through `netd`, one MAC and address (§5); a service owning `eth0` (the Linux partition then gets only `int0`); a second MAC and address (reverses "one machine outside") | **steered ports** |
-| ND-1b | Where a service learns the machine's address | static in the image's build input; learnt by `netd` from the Linux side | static first, learnt later |
-| ND-2 | Where the manifest lives | `[service]` tables in `app.toml`; a `service.toml` beside it | **`app.toml`** |
-| ND-3 | Who grants | the manifest within the policy, a grants file optional; a grants file **required** for an image under a claim | **optional now, required under a claim** |
-| ND-4 | Who starts `lode` under a user kernel | the partition manager, from a `log` row (LODE-USER-KERNEL §3); the kernel as a fourth first process | **the manager** |
-| ND-5 | A service's own time window | always shared; `"own"` once the frame can be split by the description | **`"own"` allowed then** |
-| ND-6 | A clock under `max` | RTC only; a native time service with the one right to set it | **a time service** |
-| ND-7 | Outside crates in an app | vendored in the app, audited by the app's own `deny.toml` and §9's checks; none | **vendored in the app** |
-| ND-8 | A system-wide native socket server | later, when two native services want the network; never (each service runs its own stack on its ring) | **later** |
-| ND-9 | Can a native service ever carry a certification claim | no, QM always; yes, as an item of its own with its own evidence | **QM** for now |
+| ND-1 | How a native service reaches the network | steered ports through `netd`, one MAC and address (§5); a service owning `eth0`; a second MAC and address (reverses "one machine outside") | **steered ports** |
+| ND-1b | The machine's address for a service | static in the image's build input; learnt by `netd` | **static** (the MVP) |
+| ND-2 | Where the manifest lives | `[service]` tables in `app.toml`; a `service.toml` | **`app.toml`** |
+| ND-7 | Outside crates in an app | vendored in the app, held by its own `deny.toml` and NS-9a's checks; none | **vendored** |
+| ND-10 | Where a service's secret (a supplied private key) lives in the MVP | NS-13, a `btrfsd` read-write grant on a volume `linuxd` does not mount; a separate boot archive for service secrets that the kernel gives the manager only (a loader and boot-authority change in the item); the main initramfs, which BA.7 states holds no secret (a test image only, never a deployment) | **NS-13** |
+
+The customer's, **later**:
+
+| # | Question | Proposed |
+|---|---|---|
+| ND-6 | A clock under `max`: RTC only, or a native time service with the one right to set it | a time service, before any service validates certificates |
+| ND-8 | A system-wide native socket server | later, when two native services want the network |
 
 ## 13. Where it stands
 
-* 2026-12-10: this design and [LODE-USER-KERNEL.md](LODE-USER-KERNEL.md), branch
-  `wip/d11a-native-services`. It supersedes this tree's earlier design branch of d11a, which is left in place.
-  Not reviewed, not approved, no ids or native numbers reserved.
-* Owed before code: the consultant's design review of NS-1, NS-2, NS-4, NS-5 and (with `btrfsd`'s
-  owner) NS-7; the customer's answers to §12.
+* 2026-12-10: the first version, branch `wip/d11a-native-services` 8430e30f8, reviewed as a design:
+  **ledger 11563**, NS-1 OK IF N1-N5, NS-2 OK IF K1-K4, NS-4 OK IF D1-D5, NS-5 OK IF T1-T4, NS-7 OK IF
+  B1-B4, the principle accepted, ND-3, ND-4, ND-5 and ND-9 ruled.
+* 2026-12-11: this version, branch `wip/d11a-native-services-2`: the MVP cut (§11), **ledger 11576**
+  M1 (NS-12), M2 (data images under D4, T1), M3 (NS-6's kernel half as its own design first) folded
+  in; ND-10 added. The re-cut itself is not yet read by the consultant (11576: "the revised branch,
+  when sent, is read against 11563 and these three"). Not approved by the customer.
+* Owed before the MVP's code: the customer's ND-1, ND-1b, ND-2, ND-7, ND-10; NS-6a's kernel half as
+  its own design to the consultant (M3); the conditions of §11.1's column, ids reserved.
 * Not checked: whether K9 can set a level per job at start; `netd`'s cost per frame with a steering
-  table; whether `ferrix-pkg`'s manifest reader needs anything beyond its subset for §3.2 (every
-  value above is a string, a boolean or an array of strings).
+  table; whether `ferrix-pkg`'s manifest reader needs anything beyond its subset for §3.2;
+  `linuxd`'s ephemeral range's bounds; that the N150 seeds the generator (from memory).
