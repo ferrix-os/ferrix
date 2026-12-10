@@ -2204,3 +2204,7 @@ customer's decisions of 2026-10-24; a product package key is not, and is
    (`UPDATES.md` §5);
 6. `check` and `test-pkg --arch all` `run: PASSED` on 26805f1e0 (tags
    `pkgc-check`, `pkgc-pkg`), and `check-docs` on the branch's tip.
+
+2026-12-11: S5's TCG2 part, the loader measuring the kernel, the command line, the boot
+description and the partition manager into PCR 9 for a native service's TPM-sealed secret, is
+designed in [microkernel/TPM-SEALED-KEYS.md](microkernel/TPM-SEALED-KEYS.md) §3 (not reviewed).
