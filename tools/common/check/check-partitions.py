@@ -4,14 +4,30 @@
 T2 / TQL-5, and separate code from the generator (not F-27's independence): it
 parses the file itself, reading the images from ROOT, and refuses a digest that is
 not its image's, a device named twice, a reservation past the board's memory, and any
-malformed field. Usage: check-partitions.py FILE ROOT [--memory-pages N].
+malformed field. Version 2 (docs/microkernel/NATIVE-SERVICES.md §3.4, NS-4a, ledger
+11563 D1-D5) adds service rows and links: each bound of the format is a refusal here
+as it is of the kernel's parser, a handed image whose digest is not its file's is
+refused, links join rows that exist and of one app, and a service row holds no device.
+Usage: check-partitions.py FILE ROOT [--memory-pages N] | --self-test.
 """
 import argparse
 import hashlib
+import os
 import struct
+import subprocess
 import sys
+import tempfile
 
 HEADER, PARTITION, DEVICE, DEVICES = 16, 168 + 8 * 112, 112, 8
+HEADER_2, HANDED, HANDED_AT = 32, 96, 48
+SERVICE_PART = HANDED_AT + 4 * HANDED
+PARTITION_2 = PARTITION + SERVICE_PART
+LINK, MAX_LINKS, MAX_HANDED = 256, 32, 4
+ROLE_FILES, ROLE_LINUX, ROLE_SERVICE = 1, 2, 3
+CHANNEL, NET, FILES = 1, 2, 3
+SERVICE_MOST, SERVICES_MOST, MOST_RESTARTS = 1 << 30, 2 << 30, 1000
+RESERVED_PORTS = {67, 68, 546, 547}
+EPHEMERAL = (32768, 60999)
 
 
 def text(field: bytes, what: str, problems: list[str]) -> str:
@@ -22,42 +38,230 @@ def text(field: bytes, what: str, problems: list[str]) -> str:
     return field[:end].decode(errors="replace")
 
 
+def digest_of(root: str, path: str, what: str, problems: list[str]) -> bytes | None:
+    try:
+        with open(f"{root}/{path}", "rb") as handle:
+            data = handle.read()
+    except OSError as error:
+        problems.append(f"{what}: {path}: {error}")
+        return None
+    padded = data + bytes(-len(data) % 4096)
+    if not padded:
+        padded = bytes(4096)
+    return hashlib.sha256(struct.pack("<Q", len(padded)) + padded).digest()
+
+
+def service(data: bytes, at: int, name: str, role: int, root: str, problems: list[str]) -> dict:
+    """A version-2 row's service part: zero but for a service row, bounded in one."""
+    part = data[at + PARTITION : at + PARTITION_2]
+    if role != ROLE_SERVICE:
+        if part.strip(b"\0"):
+            problems.append(f"{name}: a service part in a row that is no service")
+        return {}
+    app = text(part[:32], f"{name}'s app", problems)
+    limit, handed, reserved = struct.unpack_from("<QII", part, 32)
+    pages = struct.unpack_from("<Q", data, at + 128)[0]
+    restarts, used = struct.unpack_from("<II", data, at + 152)
+    if not app:
+        problems.append(f"{name}: a service row of no app")
+    if used:
+        problems.append(f"{name}: a service row with {used} devices")
+    if reserved:
+        problems.append(f"{name}: its service part's reserved word is {reserved}")
+    if not 0 < limit <= SERVICE_MOST:
+        problems.append(f"{name}: a limit of {limit} bytes")
+    if pages * 4096 > limit:
+        problems.append(f"{name}: a promise of {pages} pages past its limit of {limit} bytes")
+    if restarts > MOST_RESTARTS:
+        problems.append(f"{name}: {restarts} restarts")
+    if handed > MAX_HANDED:
+        problems.append(f"{name}: {handed} handed images")
+        handed = MAX_HANDED
+    for slot in range(4):
+        one = part[HANDED_AT + slot * HANDED : HANDED_AT + (slot + 1) * HANDED]
+        if slot >= handed:
+            if one.strip(b"\0"):
+                problems.append(f"{name}: handed image {slot} past its count")
+            continue
+        path = text(one[:64], f"{name}'s handed image {slot}", problems)
+        if not path:
+            problems.append(f"{name}: handed image {slot} has no path")
+            continue
+        real = digest_of(root, path, f"{name}'s handed image", problems)
+        if real is not None and real != one[64:96]:
+            problems.append(f"{name}: its handed image {path}'s digest is not the file's")
+    return {"app": app, "restarts": restarts, "promise": pages * 4096, "handed": handed}
+
+
+def spans(payload: bytes, protocol: int) -> list[tuple[int, int]]:
+    tcp, udp, ranges = payload[0], payload[1], payload[2]
+    out = []
+    if protocol == 6:
+        out += [(port, port) for port in struct.unpack_from(f"<{min(tcp, 16)}H", payload, 4)]
+    else:
+        out += [(port, port) for port in struct.unpack_from(f"<{min(udp, 16)}H", payload, 36)]
+    for slot in range(min(ranges, 4)):
+        kind, _, first, last = struct.unpack_from("<BBHH", payload, 68 + 6 * slot)
+        if kind == protocol:
+            out.append((first, last))
+    return out
+
+
+def ports(payload: bytes, name: str, problems: list[str]) -> None:
+    tcp, udp, ranges, reserved = payload[0], payload[1], payload[2], payload[3]
+    if tcp > 16 or udp > 16 or ranges > 4 or reserved:
+        problems.append(f"link {name}: counts {tcp}, {udp}, {ranges}, {reserved} past the format's")
+        return
+    for used, at in ((tcp, 4), (udp, 36)):
+        for slot, port in enumerate(struct.unpack_from("<16H", payload, at)):
+            if (slot < used) != (port != 0):
+                problems.append(f"link {name}: port slot {slot} is {port} with {used} in use")
+    for slot in range(4):
+        entry = payload[68 + 6 * slot : 74 + 6 * slot]
+        if slot >= ranges:
+            if entry.strip(b"\0"):
+                problems.append(f"link {name}: range {slot} past its count")
+            continue
+        kind, zero, first, last = struct.unpack("<BBHH", entry)
+        if kind not in (6, 17) or zero or first == 0 or first > last:
+            problems.append(f"link {name}: range {slot} is {kind}, {first}-{last}")
+    if payload[92:].strip(b"\0"):
+        problems.append(f"link {name}: bytes past its ports")
+    for protocol in (6, 17):
+        seen: list[tuple[int, int]] = []
+        for first, last in spans(payload, protocol):
+            if any(first <= port <= last for port in RESERVED_PORTS) or (
+                first <= EPHEMERAL[1] and EPHEMERAL[0] <= last
+            ):
+                problems.append(f"link {name}: {first}-{last} meets a port no service may have")
+            if any(first <= b and a <= last for a, b in seen):
+                problems.append(f"link {name}: {first}-{last} declared twice")
+            seen.append((first, last))
+
+
+def grant(payload: bytes, name: str, problems: list[str]) -> str:
+    label = text(payload[:64], f"link {name}'s label", problems)
+    directory = text(payload[64:192], f"link {name}'s directory", problems)
+    mode = struct.unpack_from("<I", payload, 192)[0]
+    if not label:
+        problems.append(f"link {name}: a grant of no label")
+    parts = directory.split("/")
+    if not directory or any(part in ("", ".", "..") for part in parts):
+        problems.append(f"link {name}: the directory {directory!r} is not relative and inside")
+    if mode not in (1, 2):
+        problems.append(f"link {name}: mode {mode}")
+    if payload[196:].strip(b"\0"):
+        problems.append(f"link {name}: bytes past its grant")
+    return label
+
+
+def links(data: bytes, at: int, count: int, rows: list[dict], problems: list[str]) -> int:
+    """The links table; answers how many `net` links, each a channel the manager holds."""
+    nets = 0
+    seen_names: set[tuple[int, str]] = set()
+    netted: set[int] = set()
+    labels: set[str] = set()
+    declared: list[tuple[str, bytes]] = []
+    for index in range(count):
+        record = data[at + index * LINK : at + (index + 1) * LINK]
+        source, target, kind = struct.unpack_from("<HHI", record)
+        name = text(record[8:40], f"link {index}'s name", problems) or f"#{index}"
+        payload = record[40:]
+        if source >= len(rows) or target >= len(rows):
+            problems.append(f"link {name}: joins a row that is not there")
+            continue
+        if rows[source]["role"] != ROLE_SERVICE:
+            problems.append(f"link {name}: from a row that is no service unit")
+        if (source, name) in seen_names:
+            problems.append(f"link {name}: twice from one row")
+        seen_names.add((source, name))
+        if kind == CHANNEL:
+            if source == target or rows[target]["role"] != ROLE_SERVICE:
+                problems.append(f"link {name}: a channel not between two units")
+            elif rows[target].get("app") != rows[source].get("app"):
+                problems.append(f"link {name}: a channel across apps")
+            if payload.strip(b"\0"):
+                problems.append(f"link {name}: a channel with a payload")
+        elif kind == NET:
+            nets += 1
+            if source != target:
+                problems.append(f"link {name}: a network link to another row")
+            if source in netted:
+                problems.append(f"link {name}: a second network link of one unit")
+            netted.add(source)
+            ports(payload, name, problems)
+            for other_name, other in declared:
+                for protocol in (6, 17):
+                    if any(
+                        a <= d and c <= b
+                        for a, b in spans(payload, protocol)
+                        for c, d in spans(other, protocol)
+                    ):
+                        problems.append(f"link {name}: a port link {other_name} declares too")
+            declared.append((name, payload))
+        elif kind == FILES:
+            if rows[target]["role"] != ROLE_FILES:
+                problems.append(f"link {name}: a grant not on the file server")
+            label = grant(payload, name, problems)
+            if label in labels:
+                problems.append(f"link {name}: the label {label} granted twice")
+            labels.add(label)
+        else:
+            problems.append(f"link {name}: kind {kind}")
+    return nets
+
+
 def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
     problems: list[str] = []
     if len(data) < HEADER or data[:4] != b"FXPD":
         return ["no FXPD header"]
     version, count, _processes, _ready_millis = struct.unpack_from("<HHII", data, 4)
-    if version != 1:
-        problems.append(f"version {version}")
+    if version not in (1, 2):
+        return [f"version {version}"]
     if count > 16:
-        problems.append(f"{count} partitions")
-    if len(data) != HEADER + count * PARTITION:
-        return problems + [f"{len(data)} bytes for {count} partitions"]
+        return [f"{count} partitions"]
+    header, stride, link_count = HEADER, PARTITION, 0
+    if version == 2:
+        if len(data) < HEADER_2:
+            return ["a version-2 header cut short"]
+        link_count = struct.unpack_from("<H", data, 16)[0]
+        if data[18:HEADER_2].strip(b"\0"):
+            problems.append("the header's reserved bytes are not zero")
+        if link_count > MAX_LINKS:
+            return problems + [f"{link_count} links"]
+        header, stride = HEADER_2, PARTITION_2
+    if len(data) != header + count * stride + link_count * LINK:
+        return problems + [f"{len(data)} bytes for {count} partitions and {link_count} links"]
     seen: set[tuple] = set()
     reserve = 0
     servers = 0
     held = 0
+    handed = 0
+    rows: list[dict] = []
     for index in range(count):
-        at = HEADER + index * PARTITION
+        at = header + index * stride
         name = text(data[at : at + 32], f"partition {index}'s name", problems)
         digest = data[at + 32 : at + 64]
         image = text(data[at + 64 : at + 128], f"{name}'s image", problems)
         pages, _budget, _window, _restarts, used = struct.unpack_from("<QQQII", data, at + 128)
+        role, reserved = struct.unpack_from("<II", data, at + 160)
+        if role not in ((0, 1, 2, 3) if version == 2 else (0, 1, 2)):
+            problems.append(f"{name}: role {role}")
+        if reserved:
+            problems.append(f"{name}: its reserved word is {reserved}")
         reserve += pages
-        try:
-            with open(f"{root}/{image}", "rb") as handle:
-                bytes_of = handle.read()
-        except OSError as error:
-            problems.append(f"{name}: {image}: {error}")
-        else:
-            padded = bytes_of + bytes(-len(bytes_of) % 4096)
-            real = hashlib.sha256(struct.pack("<Q", len(padded)) + padded).digest()
-            if real != digest:
-                problems.append(f"{name}: its digest is not {image}'s")
+        real = digest_of(root, image, name, problems)
+        if real is not None and real != digest:
+            problems.append(f"{name}: its digest is not {image}'s")
+        row = {"role": role}
+        if version == 2:
+            row.update(service(data, at, name, role, root, problems))
+            handed += row.get("handed", 0)
+        rows.append(row)
         if used > DEVICES:
             problems.append(f"{name}: {used} devices")
             continue
-        servers += struct.unpack_from("<I", data, at + 160)[0] == 1
+        servers += role == ROLE_FILES
         held += used
         for slot in range(used):
             place = at + 168 + slot * DEVICE
@@ -71,16 +275,150 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
                 problems.append(f"{name}: device {slot} is named twice")
             seen.add(key)
             _ = ids
+    apps: dict[str, int] = {}
+    promised = 0
+    for row in rows:
+        if row["role"] != ROLE_SERVICE:
+            continue
+        promised += row["promise"]
+        if apps.setdefault(row["app"], row["restarts"]) != row["restarts"]:
+            problems.append(f"service {row['app']}: its rows' restart rules differ")
+    if promised > SERVICES_MOST:
+        problems.append(f"services promised {promised} bytes, past {SERVICES_MOST}")
+    nets = links(data, header + count * stride, link_count, rows, problems) if version == 2 else 0
+    if servers > 1:
+        problems.append(f"{servers} file servers")
     if servers and held:
         problems.append("a file server beside a safety device: no volume is bound yet")
-    if 3 + 2 * servers + count + held > 64:
-        problems.append(f"{count} images and {held} devices: more than the manager's first message holds")
+    if 3 + 2 * servers + count + handed + nets + held > 64:
+        problems.append(f"{count} images, {handed} handed and {held} devices: more than the manager's first message holds")
     if memory_pages is not None and reserve > memory_pages:
         problems.append(f"{reserve} pages reserved of {memory_pages}")
     return problems
 
 
+# A version-2 description for the self-test, written by the generator (separate code):
+# its file server, two units of `example` with a channel, a network link and a grant.
+SAMPLE = """
+[[partition]]
+name = "btrfsd"
+image = "sbin/btrfsd"
+role = "files"
+
+[[partition]]
+name = "front"
+image = "sbin/front"
+role = "service"
+app = "example"
+reserve_pages = 4
+limit_bytes = 1048576
+restarts = 2
+handed = ["lib/work"]
+
+[[partition]]
+name = "vault"
+image = "sbin/vault"
+role = "service"
+app = "example"
+reserve_pages = 4
+limit_bytes = 1048576
+restarts = 2
+
+[[link]]
+from = "front"
+to = "vault"
+kind = "channel"
+name = "vault"
+
+[[link]]
+from = "front"
+kind = "net"
+name = "net"
+tcp = [443]
+ranges = [{ protocol = "tcp", first = 61000, last = 61099 }]
+
+[[link]]
+from = "vault"
+to = "btrfsd"
+kind = "files"
+name = "store"
+label = "ferrix-secrets"
+dir = "services/example"
+mode = "rw"
+"""
+
+def put(data: bytearray, at: int, value: bytes) -> None:
+    data[at : at + len(value)] = value
+
+
+# Each a change to the sample's bytes and the words its refusal must hold: every bound of
+# version 2 this checker holds, each one shown to refuse (ledger 11563 D2, T1).
+ROW1 = HEADER_2 + PARTITION_2
+PART1 = ROW1 + PARTITION
+LINKS = HEADER_2 + 3 * PARTITION_2
+PLANTS = [
+    ("version 3", lambda d: put(d, 4, b"\x03\x00"), "version 3"),
+    ("header reserved", lambda d: d.__setitem__(20, 1), "reserved bytes"),
+    ("33 links", lambda d: put(d, 16, b"\x21\x00"), "33 links"),
+    ("no app", lambda d: put(d, PART1, bytes(32)), "no app"),
+    ("no limit", lambda d: put(d, PART1 + 32, bytes(8)), "a limit of 0"),
+    ("promise past limit", lambda d: d.__setitem__(ROW1 + 129, 1), "past its limit"),
+    ("five handed", lambda d: d.__setitem__(PART1 + 40, 5), "5 handed"),
+    ("handed digest", lambda d: d.__setitem__(PART1 + HANDED_AT + 64, d[PART1 + HANDED_AT + 64] ^ 1), "handed image lib/work's digest"),
+    ("restarts differ", lambda d: d.__setitem__(ROW1 + PARTITION_2 + 152, 7), "restart rules differ"),
+    ("service part on the server", lambda d: d.__setitem__(HEADER_2 + PARTITION, 1), "no service"),
+    ("a unit with a device", lambda d: d.__setitem__(ROW1 + 156, 1), "service row with 1 devices"),
+    ("link to nowhere", lambda d: d.__setitem__(LINKS + 2, 9), "not there"),
+    ("link from the server", lambda d: put(d, LINKS, b"\x00\x00"), "no service unit"),
+    ("odd kind", lambda d: d.__setitem__(LINKS + 4, 9), "kind 9"),
+    ("channel payload", lambda d: d.__setitem__(LINKS + 100, 1), "a channel with a payload"),
+    ("channel across apps", lambda d: d.__setitem__(ROW1 + PARTITION_2 + PARTITION, ord("E")), "across apps"),
+    ("net elsewhere", lambda d: d.__setitem__(LINKS + LINK + 2, 2), "to another row"),
+    ("seventeen ports", lambda d: d.__setitem__(LINKS + LINK + 40, 17), "past the format's"),
+    ("dhcp port", lambda d: put(d, LINKS + LINK + 44, struct.pack("<H", 67)), "no service may have"),
+    ("ephemeral range", lambda d: put(d, LINKS + LINK + 110, struct.pack("<H", 33000)), "no service may have"),
+    ("range backwards", lambda d: put(d, LINKS + LINK + 110, struct.pack("<H", 62000)), "range 0"),
+    ("grant to a unit", lambda d: d.__setitem__(LINKS + 2 * LINK + 2, 1), "not on the file server"),
+    ("grant upward", lambda d: put(d, LINKS + 2 * LINK + 104, b"services/../etc\0"), "not relative"),
+    ("grant mode", lambda d: d.__setitem__(LINKS + 2 * LINK + 232, 9), "mode 9"),
+    ("cut short", lambda d: d.__delitem__(slice(-1, None)), "bytes for 3 partitions"),
+]
+
+
+def self_test() -> int:
+    here = os.path.dirname(os.path.abspath(__file__))
+    generator = os.path.join(here, "..", "gen", "gen-partitions.py")
+    with tempfile.TemporaryDirectory(prefix="check-partitions-") as root:
+        for path, content in (("sbin/btrfsd", b"server"), ("sbin/front", b"front"), ("sbin/vault", b"vault"), ("lib/work", b"work")):
+            os.makedirs(os.path.dirname(f"{root}/{path}"), exist_ok=True)
+            with open(f"{root}/{path}", "wb") as handle:
+                handle.write(content)
+        with open(f"{root}/p.toml", "w", encoding="utf-8") as handle:
+            handle.write(SAMPLE)
+        subprocess.run([sys.executable, generator, f"{root}/p.toml", root, f"{root}/out"], check=True)
+        with open(f"{root}/out", "rb") as handle:
+            good = handle.read()
+        problems = judge(good, root, None)
+        if problems:
+            print(f"check-partitions: self-test: the generator's sample is refused: {problems}")
+            return 1
+        failed = 0
+        for what, change, words in PLANTS:
+            planted = bytearray(good)
+            change(planted)
+            problems = judge(bytes(planted), root, None)
+            if not any(words in problem for problem in problems):
+                print(f"check-partitions: self-test: {what} was not refused as {words!r}: {problems}")
+                failed += 1
+        if failed:
+            return 1
+        print(f"check-partitions: self-test passed: the generator's version-2 sample is accepted and {len(PLANTS)} plants are refused")
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--self-test"]:
+        return self_test()
     parser = argparse.ArgumentParser()
     parser.add_argument("file")
     parser.add_argument("root")
