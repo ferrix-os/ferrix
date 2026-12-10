@@ -415,7 +415,7 @@ any app needs a trustworthy clock.
 ## 13. Where it stands
 
 * 2026-12-10: this design and [LODE-USER-KERNEL.md](LODE-USER-KERNEL.md), branch
-  `wip/d11a-native-services`. It supersedes `wip/d11a-ferrgate-design` here, which is left in place.
+  `wip/d11a-native-services`. It supersedes this tree's earlier design branch of d11a, which is left in place.
   Not reviewed, not approved, no ids or native numbers reserved.
 * Owed before code: the consultant's design review of NS-1, NS-2, NS-4, NS-5 and (with `btrfsd`'s
   owner) NS-7; the customer's answers to §12.
