@@ -82,6 +82,15 @@ host-tests = true               # the crate's lib target, tested on the host
 [[smoke]]
 run = "example --version"       # a command line, run in the guest
 expect = "example 0.1.0"        # a line of its output starts with this
+
+[[test]]                        # a QEMU row of the app's own (§3.3)
+name = "serves"
+guest = "example --serve 80 &"  # what the guest's shell runs
+expect = ["example: listening"] # each in a line of the boot or the host script
+profiles = ["max"]              # the kernel profiles it is for
+memory = "2048"                 # MiB, unless --memory says otherwise
+host = "tests/serves.sh"        # optional: run on the host while the guest is up
+forward = ["80"]                # guest TCP ports the host script reaches
 ```
 
 `[package]` is what travels: it goes into the built package and into the
@@ -145,6 +154,49 @@ An app never has to grow the SDK to make a system call.
 `ferrix_rt::linux::numbers` is the running architecture's table of them, from
 `ferrix-linux-abi`. The app spells the calls it makes in its own folder.
 
+### 3.3 An app's own QEMU rows: `[[test]]`
+
+An app's tests live in its folder and run through the same gate as this
+tree's rows, and no row of this tree names one (the native services' design, NS-10a). A
+`[[test]]` is one row:
+
+| Key | Meaning |
+|---|---|
+| `name` | its name, unique in the app; at most 64 rows an app |
+| `guest` | what the guest's shell runs: a command line, or several |
+| `expect` | text each of which a line must hold: a line the boot printed after the row started, or a line of the host script's output |
+| `profiles` | the kernel profiles it is for (`max`, `present`); a run under another is refused |
+| `arches` | optional; the architectures it runs on, by default its package's |
+| `memory`, `timeout` | optional; MiB and seconds, as strings, unless `--memory` and `--timeout` say otherwise |
+| `host` | optional; a script in the folder that the host runs with `bash` once the guest command has ended, while the guest stays up |
+| `forward` | optional, with `host`: the guest's TCP ports the script reaches, each through a free port on the host's loopback, named in `APP_TEST_PORT_<guest port>` |
+
+```
+cargo xtask test-app --app NAME --test NAME [--kernel-profile P] [--arch A] [--apps-commit SHA]
+gate.sh run <hash> <tag> test-app --app NAME --test NAME --kernel-profile max --apps-commit SHA
+```
+
+The image is `test-apps`' -- zinc as the first program, the app's package
+and those it depends on installed -- with ferrousli's busybox beside them
+when one is installed (a row with a `host` script needs it: the guest waits
+with its `sleep`). The shell prints `app-test: started <app> <test>`, runs
+`guest`, and prints `app-test: guest exit <status>`. The row passes when
+that status is 0, the host script (if any) exits 0, and every `expect` is
+seen. The host script runs in the app's folder with `APP_TEST_DIR`,
+`APP_TEST_ARCH`, `APP_TEST_HOST` (the loopback) and the ports.
+
+`--apps-commit SHA` checks the apps checkout out at that pushed commit for
+the run, instead of the pin, and says so; a gate slot drops the checkout
+before its next run and clones the pin again. So an app's work is gated on
+the hash of this tree it is meant for, with no branch here that pins it,
+and its landing cites the rows' tags. A checkout with uncommitted changes is
+refused rather than moved. Without `--apps-commit` the row runs at whatever
+the checkout is at, and the log says whether that is the pin.
+
+Not yet (NS-10b): a row's own controls by patch, a registry of host tools,
+one gate-table row that runs every app's rows on each pin bump, and an
+app's fuzz targets found by discovery.
+
 ## 4. The rules
 
 1. **An app changes only its folder.** Adding one is adding a folder;
@@ -185,6 +237,7 @@ sshdt, test-badapple's player.
 | `cargo xtask build`, `test-boot` | installs only the ones `--app` names; an image with a program as init, and the tests' images, also carry the script apps already built (`apps::ported`), as they carried the ports |
 | `cargo xtask build-apps` | builds its package, a script's too, in dependency order |
 | `cargo xtask test-apps` | one boot that runs every `[[smoke]]` line and wants each `expect` |
+| `cargo xtask test-app --app NAME --test NAME` | one of its `[[test]]` rows, under a profile the row names (§3.3) |
 | `cargo xtask new-app --app NAME [--abi linux]` | writes a new app's folder, which passes the rows above as it is |
 
 `--app NAME` adds an app that is not `default`; `--no-apps` leaves them all

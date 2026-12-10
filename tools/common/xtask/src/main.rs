@@ -491,6 +491,9 @@ OPTIONS:
                                          give it once for each app
     --no-apps                            run, run-compositor: carry no apps, not even the default ones
     --abi <native|linux>                 new-app: the ABI the new app's program speaks [default: native]
+    --test <NAME>                        test-app: the [[test]] row of --app to run (docs/APPS.md section 3.3)
+    --apps-commit <SHA>                  test-app: check the apps repository out at this pushed commit, not
+                                         its pin, so an app's commit is gated with no pin branch here
     --miri                               check: add CI's Miri steps (needs nightly and miri)
     --jobs <N>                           miri: crates interpreted at once, by default one per core up to 8
     --reset-root                         run, run-compositor: start the btrfs root over from a fresh install,
