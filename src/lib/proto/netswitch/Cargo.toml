@@ -1,11 +1,16 @@
 [package]
 name = "ferrix-netswitch"
-description = "netd's forwarding: which partitions and the wire a frame goes to, by MAC, with no learning (docs/microkernel/M8.md §2)"
+description = "netd's forwarding: which partitions and the wire a frame goes to, by MAC, with no learning (docs/microkernel/M8.md §2); and the Linux side's DHCP lease, followed from the frames (docs/microkernel/NATIVE-SERVICES-NET.md §5)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+# The Ethernet, IPv4 and UDP around a DHCP message, read with their checksums by the
+# stack's own wire formats (docs/microkernel/NATIVE-SERVICES-NET.md §5).
+ferrix-netwire.workspace = true
 
 [lints]
 workspace = true
