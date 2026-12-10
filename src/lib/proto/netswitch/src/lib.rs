@@ -19,6 +19,9 @@ pub mod dhcp;
 #[cfg(test)]
 mod dhcp_tests;
 pub mod lease;
+pub mod steer;
+#[cfg(test)]
+mod steer_tests;
 
 /// The most partitions.
 pub const MAX_PORTS: usize = 8;
