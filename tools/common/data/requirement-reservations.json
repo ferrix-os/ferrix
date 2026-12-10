@@ -12,6 +12,13 @@
   ],
   "reservations": [
     {
+      "ids": ["H.DEV.14", "L.object.378-387"],
+      "owner": "d11p",
+      "branch": "d11p/ns4a-services",
+      "date": "2026-12-11",
+      "purpose": "NS-4a of docs/microkernel/NATIVE-SERVICES.md, native services' rows (ledger 11563 D1-D5, 11581 R1): H.DEV.14 a service holds exactly its row and links and restarts whole; L.object.378 the description's version 2 (version 1 read as before, another refused); 379 every field and the links table bounded, refused by the parser; 380 links join rows that exist, of one app, each kind to its kind of row; 381 a unit holds exactly the SERVICE row; 382 services' promises counted in the partitions' promise and bounded; 383 a unit's image and handed images sealed and the row's digests; 384 a unit's death ends every job of its service before any unit starts again; 385 restarts counted per service, a spent service stays down and is said; 386 channel links made fresh at each start; 387 the manager keeps the file server's start channel"
+    },
+    {
       "ids": [
         "L.user.230-234",
         "L.object.373"
