@@ -33,8 +33,6 @@ pub const MAX_DNS: usize = 4;
 const MAGIC: [u8; 4] = [0x63, 0x82, 0x53, 0x63];
 /// Bytes before the options.
 const FIXED: usize = 240;
-/// The IPv4 EtherType.
-const ETHERTYPE_IPV4: u16 = 0x0800;
 
 /// The message types (option 53) the lease follows.
 pub mod kind {
@@ -114,8 +112,8 @@ pub struct Message {
 /// Read the DHCP message a frame carries, with what is around it, or `None`.
 #[must_use]
 pub fn read_frame(frame: &[u8]) -> Option<(Around, Message)> {
-    let (ethernet, payload) = ethernet::Header::parse(frame).ok()?;
-    if ethernet.vlan.is_some() || ethernet.ethertype != ETHERTYPE_IPV4 {
+    let (link, payload) = ethernet::Header::parse(frame).ok()?;
+    if link.vlan.is_some() || link.ethertype != ethernet::ethertype::IPV4 {
         return None;
     }
     let packet = ipv4::Header::parse(payload).ok()?;
@@ -139,7 +137,7 @@ pub fn read_frame(frame: &[u8]) -> Option<(Around, Message)> {
     };
     let message = read_message(datagram.payload)?;
     let around = Around {
-        source_mac: ethernet.source,
+        source_mac: link.source,
         source: header.source,
         destination: header.destination,
         to_server,
