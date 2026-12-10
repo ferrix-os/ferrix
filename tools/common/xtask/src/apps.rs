@@ -10,6 +10,7 @@
 //! too (`docs/APPS.md` §4, rule 1).
 
 mod new;
+mod test_app;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,6 +38,15 @@ pub(crate) const TASKS: &[Task] = &[
             "              check's line",
         ],
         run: |_, args| test_apps(args),
+    },
+    Task {
+        name: "test-app",
+        help_at: 1165,
+        help: &[
+            "test-app      Run one [[test]] row of an app's app.toml: --app NAME --test NAME, under the",
+            "              profile it names; --apps-commit SHA runs it at a pushed apps commit, not the pin",
+        ],
+        run: |_, args| test_app::test_app(args),
     },
     Task {
         name: "apps",

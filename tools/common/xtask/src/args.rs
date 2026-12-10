@@ -71,6 +71,13 @@ pub(crate) struct Args {
     pub(crate) apps: Vec<String>,
     /// `--no-apps`: no apps at all.
     pub(crate) no_apps: bool,
+    /// `--test`: the `[[test]]` row of `--app` that `test-app` runs
+    /// (`docs/APPS.md` §3.3).
+    pub(crate) app_test: Option<String>,
+    /// `--apps-commit`: the apps repository's commit `test-app` checks out
+    /// and runs at, instead of the one `components.toml` pins, so that an
+    /// app's pushed commit is gated without a branch here that pins it.
+    pub(crate) apps_commit: Option<String>,
     /// `--abi`: the ABI `new-app` writes an app for.
     pub(crate) abi: Option<String>,
     /// `--miri`: add CI's Miri steps to `check`.
@@ -791,12 +798,15 @@ impl Args {
     }
 
     /// `--adbd`, `--app` and `--no-apps`: more programs the image carries,
-    /// or fewer; and `--abi`, the kind of app `new-app` writes.
+    /// or fewer; `--abi`, the kind of app `new-app` writes; and `--test`
+    /// and `--apps-commit`, the app's row `test-app` runs and where.
     fn carry_more(&mut self, flag: &str, items: &mut impl Iterator<Item = String>) -> Result<()> {
         match flag {
             "--adbd" => self.adbd = true,
             "--app" => self.apps.push(value(items, flag)?),
             "--abi" => self.abi = Some(value(items, flag)?),
+            "--test" => self.app_test = Some(value(items, flag)?),
+            "--apps-commit" => self.apps_commit = Some(value(items, flag)?),
             _ => self.no_apps = true,
         }
         Ok(())
@@ -984,7 +994,9 @@ impl Args {
                 "--ferrousli" => args.ferrousli = true,
                 "--zinc" => args.zinc = true,
                 "--statd" | "--installer" => args.carry(&item),
-                "--adbd" | "--app" | "--no-apps" | "--abi" => args.carry_more(&item, &mut items)?,
+                "--adbd" | "--app" | "--no-apps" | "--abi" | "--test" | "--apps-commit" => {
+                    args.carry_more(&item, &mut items)?;
+                }
                 "--miri" => args.miri = true,
                 "--reset" => args.reset = true,
                 "--compositor" => args.compositor = true,

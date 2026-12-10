@@ -53,6 +53,23 @@ expect = "OS: Ferrix"
 [[smoke]]
 run = "ferrofetch --version"
 expect = "ferrofetch \"0.1\""
+
+[[test]]
+name = "serves"
+guest = "ferrofetch --serve 80 &"
+expect = ["listening on 80", "200 OK"]
+profiles = ["max", "present"]
+arches = ["x86_64"]
+memory = "2048"
+timeout = "300"
+host = "tests/serves.sh"
+forward = ["80", "443"]
+
+[[test]]
+name = "version"
+guest = "ferrofetch --version"
+expect = ["ferrofetch 0.1"]
+profiles = ["present"]
 "#;
 
 #[test]
@@ -81,6 +98,138 @@ fn a_manifest_with_every_table_reads() {
     assert!(recipe.host_tests);
     assert_eq!(recipe.smoke.len(), 2);
     assert_eq!(recipe.smoke[1].expect, "ferrofetch \"0.1\"");
+    assert_eq!(recipe.tests.len(), 2);
+    let serves = &recipe.tests[0];
+    assert_eq!(serves.name, "serves");
+    assert_eq!(serves.guest, "ferrofetch --serve 80 &");
+    assert_eq!(serves.expect, ["listening on 80", "200 OK"]);
+    assert_eq!(serves.profiles, ["max", "present"]);
+    assert_eq!(serves.arches, ["x86_64"]);
+    assert_eq!(serves.memory, Some(2048));
+    assert_eq!(serves.timeout, Some(300));
+    assert_eq!(serves.host.as_deref(), Some("tests/serves.sh"));
+    assert_eq!(serves.forward, [80, 443]);
+    let version = &recipe.tests[1];
+    assert!(version.arches.is_empty(), "every arch the package has");
+    assert_eq!((version.memory, version.timeout), (None, None));
+    assert!(version.host.is_none() && version.forward.is_empty());
+}
+
+#[test]
+fn a_test_row_is_read_strictly() {
+    refused("name = \"serves\"", "name = \"Serves\"", "lower-case");
+    refused("name = \"version\"", "name = \"serves\"", "`serves` twice");
+    refused(
+        "guest = \"ferrofetch --version\"",
+        "guest = \" \"",
+        "a command line",
+    );
+    refused(
+        "expect = [\"ferrofetch 0.1\"]",
+        "expect = []",
+        "at least one line",
+    );
+    refused(
+        "expect = [\"ferrofetch 0.1\"]",
+        "expect = [\"ferrofetch 0.1\", \"\"]",
+        "none of them empty",
+    );
+    refused(
+        "profiles = [\"present\"]",
+        "profiles = []",
+        "at least one profile",
+    );
+    refused(
+        "profiles = [\"present\"]",
+        "profiles = [\"Max\"]",
+        "profile's name",
+    );
+    refused(
+        "arches = [\"x86_64\"]\nmemory",
+        "arches = [\"riscv64\"]\nmemory",
+        "`riscv64` is not one of",
+    );
+    refused(
+        "memory = \"2048\"",
+        "memory = \"2 GiB\"",
+        "not a number from 64",
+    );
+    refused(
+        "memory = \"2048\"",
+        "memory = \"32\"",
+        "not a number from 64",
+    );
+    refused(
+        "timeout = \"300\"",
+        "timeout = \"0\"",
+        "not a number from 1",
+    );
+    refused(
+        "timeout = \"300\"",
+        "timeout = \"+300\"",
+        "not a number from 1",
+    );
+    refused(
+        "host = \"tests/serves.sh\"",
+        "host = \"../serves.sh\"",
+        "path in the app's folder",
+    );
+    refused(
+        "forward = [\"80\", \"443\"]",
+        "forward = [\"0\"]",
+        "not a TCP port",
+    );
+    refused(
+        "forward = [\"80\", \"443\"]",
+        "forward = [\"65536\"]",
+        "not a TCP port",
+    );
+    refused(
+        "forward = [\"80\", \"443\"]",
+        "forward = [\"080\"]",
+        "not a TCP port",
+    );
+    refused(
+        "host = \"tests/serves.sh\"\n",
+        "",
+        "only a row with a `host` script",
+    );
+    refused(
+        "[[test]]\nname = \"version\"",
+        "[[test]]\nname = \"version\"\nkernel = \"x\"",
+        "no key `kernel`",
+    );
+    refused(
+        "[[test]]\nname = \"version\"",
+        "[[tests]]\nname = \"version\"",
+        "`tests` is not a table",
+    );
+}
+
+#[test]
+fn a_test_runs_only_where_its_package_is_built() {
+    let text = APP.replacen(
+        "arches = [\"x86_64\", \"aarch64\", \"armv7a\",]",
+        "arches = [\"aarch64\"]",
+        1,
+    );
+    let error = manifest::recipe(&text).expect_err("x86_64 is not the package's");
+    assert!(
+        error.0.contains("not one the package is built for"),
+        "{error}"
+    );
+}
+
+#[test]
+fn an_app_has_a_bounded_number_of_tests() {
+    let mut text = String::from(APP);
+    for index in 0..manifest::MOST_TESTS {
+        text.push_str(&format!(
+            "\n[[test]]\nname = \"t{index}\"\nguest = \"true\"\nexpect = [\"x\"]\nprofiles = [\"max\"]\n"
+        ));
+    }
+    let error = manifest::recipe(&text).expect_err("too many rows");
+    assert!(error.0.contains("at most 64"), "{error}");
 }
 
 #[test]
@@ -105,6 +254,7 @@ mode = "755"
     assert!(recipe.default, "an app is in the images unless it says not");
     assert!(!recipe.host_tests);
     assert!(recipe.smoke.is_empty());
+    assert!(recipe.tests.is_empty());
 }
 
 /// `APP` with `from` replaced by `to`, which must be refused with a message
