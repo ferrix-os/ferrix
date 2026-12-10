@@ -136,7 +136,7 @@ fn own_files(dir: &Path) -> Result<Vec<PathBuf>> {
                 if !skipped {
                     pending.push(path);
                 }
-            } else if kind.is_file() {
+            } else if !kind.is_symlink() {
                 files.push(path);
             }
         }

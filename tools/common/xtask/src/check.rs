@@ -2124,11 +2124,11 @@ fn apps(counts: &mut Counts) -> Result<()> {
 /// One app's formatting, clippy and tests.
 fn app_steps(app: &crate::apps::App, dir: &std::path::Path) -> Result<()> {
     let name = &app.recipe.package.name;
-    step(&format!("app {name}: formatting"), || {
-        crate::apps::formatting(app, dir)
-    })?;
     step(&format!("app {name}: its folder's rules"), || {
         crate::apps::rules::hold(app)
+    })?;
+    step(&format!("app {name}: formatting"), || {
+        crate::apps::formatting(app, dir)
     })?;
     step(&format!("app {name}: clippy and tests (host)"), || {
         crate::apps::host(app, dir)
