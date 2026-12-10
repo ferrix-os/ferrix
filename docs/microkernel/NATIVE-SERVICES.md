@@ -374,6 +374,9 @@ kernel profile, with no named row here:
 * **Host tools**: `tools/common/data/host-tools.toml`, a registry of pinned host-side test tools
   (an ACME test CA, HTTP conformance suites, headless browsers, ...), each with its version and
   digest, which the gate host provides and a test asks for by name.
+* **Fuzzing**: an app's `fuzz/` folder, a cargo-fuzz workspace of its own, is found by discovery
+  and run by the fuzz warden's nightly campaigns beside `src/tests/fuzz`'s targets, its corpora
+  kept out of both repositories (AGENTS.md, the warden's rules).
 
 ## 11. The work, as items
 
@@ -388,7 +391,7 @@ kernel profile, with no named row here:
 | NS-7 | `btrfsd` by grant: more clients, grants from the description, read-only, the wall, `NARROW` (§6) | `btrfsd`'s owner; consultant (`fs=server` item) | 15 |
 | NS-8 | a level by manifest now; a window by manifest when the frame can be split (§7) | consultant | 5 now; the window with K9's row |
 | NS-9 | the apps rules for native-service apps: path dependencies, vendored `third_party/`, workspace host tests, the SOUP section (§9) | PO | 6 |
-| NS-10 | app tests: `[[test]]`, `test-app`, `gate.sh` support, app controls, the host-tool registry, the generic gate-table row (§10) | PO | 10 |
+| NS-10 | app tests: `[[test]]`, `test-app`, `gate.sh` support, app controls, the host-tool registry, the generic gate-table row, apps' fuzz targets found by discovery (§10) | PO | 10 |
 | NS-11 | a clock under `max`: a native time service with the one right to set the clock, after ND-6 | customer, then consultant | 10 |
 | | **Total** | | **132** |
 
