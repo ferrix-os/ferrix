@@ -6,6 +6,8 @@ the document set for that item is M7's. BOOT-AUTHORITY starts it (`.ferrix/parti
 
 **Where it stands:** ledger 6027 **OK IF BD.1-BD.12** and CO.1-CO.6, 6052 **OK IF H.1-H.7**, 6803 BL.1-BL.4. In this landing, dark: `fs=server` requires `personality=user`, which no profile builds. Rows on x86_64 alone, under KVM and through `gate.sh`: `test-btrfsd`, `test-btrfsd-restart`, `test-btrfs`, `test-powerfail`, `test-rustc`, each `--set fs=server`. **`built = "yes"` for `fs=server` is true on x86_64 alone**: aarch64 is a BACKLOG row. BD.8 is answered by the customer, 2026-11-04: `btrfsd`'s heap in `max` is its justified deviation, no heap only in `max_plus`. The manifest's entries for `ferrix-fsproto` and `ferrix-blkclient` say no kernel links them; they are `btrfsd`'s item at M7, and F-23's gate holds from here; no claim stands on them before M7 (BD.7).
 
+**A second client, by grant (design, 2026-12-11, not reviewed):** [BTRFSD-GRANTS.md](BTRFSD-GRANTS.md), NS-7's first slice: one read-write grant to one native service unit, on a secrets volume whose disk is withheld from `linuxd`, with per-client bounds (ledger 11563 B1-B4, 11581 R2, R3).
+
 **Departures from what was reviewed, for the diff check:**
 * `CORE_OPEN` carries no device handle, since mk-lift's change: the server is told a location alone. So CO.1 falls away, and CO.2's check is the word against what
   the driver's HELLO says.
