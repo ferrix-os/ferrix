@@ -73,6 +73,7 @@ symbolize
 test-ab-boot
 test-ab-boot-signed
 test-adb
+test-app
 test-apps
 test-audio
 test-auth
