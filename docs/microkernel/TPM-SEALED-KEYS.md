@@ -1,0 +1,310 @@
+# A native service's secret, sealed to the TPM
+
+**Design, 2026-12-11 (agent d11k). Docs only: nothing is built, no id is reserved. Not reviewed.**
+It replaces NATIVE-SERVICES.md's NS-13 (a `btrfsd` grant on a withheld volume, ledger 11609, now
+parked as `park/d11k-key-store`) as ND-10's answer in the MVP. The customer, 2026-12-11: option (e),
+TPM sealing, in the MVP; the secret unsealed at the service's start into the key holder's memory
+and used there in software, a key kept inside the TPM being a later option only; and **the loader
+measures the kernel and the boot description into a PCR in the MVP**, the seal's policy including
+it. Read against `develop` 37ce7c037: SIGNING.md §7.2 and §12 Q9, AB-BOOT.md, BOOT-AUTHORITY.md §2,
+§3, §5, §8, K6, `src/boot/common/uefi` (`main.rs`, `slots.rs`), `src/kernel/src/{random.rs,
+discovery/,device.rs,boot_authority.rs}`, `devmgr`, `partmgr`; the N150's Linux records
+(`n150-linux/box-2026-10-16/`: `dmesg.txt`, `iomem.txt`, `dmidecode.txt`).
+
+## 1. What it gives, and against whom
+
+A native service's long-lived secret (the MVP's: one TLS P-256 private key) is kept **sealed by the
+machine's TPM 2.0**: the TPM releases it only on a boot whose loader, kernel, command line, boot
+description and partition manager are the ones it was sealed under, and only to the platform's TPM
+service, which hands it only to the one unit the description links to it.
+
+* **Against a program under `linuxd`, root included** (11581 R2's adversary): it has no path to the
+  TPM in this boot (§4), and a boot it prepares (another kernel, a description that hands it the
+  TPM, another loader) does not unseal (§3).
+* **Against a stolen disk**: nothing on any disk is the secret. The sealed object lives in the TPM's
+  own non-volatile memory (§6). Whoever holds the disk *and* the machine and boots the very same
+  image gets what that image's services get, as for any measured boot.
+* **Not against**: the firmware (it is the root of what it measures, PCR 0-2 are left out of the
+  policy, §3), a physical attack on the TPM or the bus (Intel PTT is inside the chipset; a discrete
+  TPM's bus can be read), or the key holder's own compromise while it runs (it holds the key in its
+  memory; a key kept in the TPM is §8's later option).
+
+## 2. What is there today, as read
+
+* **No TPM code runs after the firmware.** SIGNING.md's S5 (the loader's NV floors through
+  `EFI_TCG2_PROTOCOL.SubmitCommand`) is designed, not built: "the loader holds no TPM code"
+  (AB-BOOT.md). No kernel or native driver speaks to a TPM; the kernel's device finders are PCI, the
+  device tree, the firmware framebuffer, power control and boards (`discovery/`), with no ACPI
+  device; `device::Location` is `Pci`, `VirtioMmio` or `Tree`.
+* **What the firmware measures stops at the loader.** The firmware measures itself, its
+  configuration and each EFI application it starts (PCR 0-7); the loader then extends nothing. On
+  the gate host, OVMF (`/usr/share/OVMF/OVMF_CODE_4M.fd`) with QEMU's `tpm-crb` and `swtpm` 0.10.1
+  sent 26 `TPM2_PCR_Extend`s, a `Startup` and a `SelfTest` in 20 s of a diskless boot (swtpm's
+  command log, `d11k-scratch/d11k-ovmf-tpm-commands.txt`): the QEMU rows have a measuring firmware.
+* **`max` boots unsigned files.** `slot_signing = "off"` and `max` is updated by a fresh install
+  (SIGNING.md §10.1, §12 Q9), so nothing but a measurement can tell this boot's kernel from another.
+  A root Linux program can write the ESP: that is the attack a firmware-only policy lets through.
+* **The N150 has a firmware TPM.** `dmidecode`: "TPM Device, Vendor ID INTC, Specification Version
+  2.0, Firmware Revision 600.18" (Intel PTT); the ACPI `TPM2` table (AMI, 0x4C bytes); `iomem`:
+  `fed40000-fed44fff : MSFT0101:00`, the CRB interface's five localities; a TPM event log and final
+  log in the EFI configuration table. No TPM command has been sent to it from Ferrix.
+* **Randomness** (`random.rs`): the loader's 32 bytes of `EFI_RNG_PROTOCOL`, the processor's
+  `RDSEED`/`RDRAND`, and timing; the seeded state is said only at boot (NS-3 open).
+
+## 3. Measurement and the seal's policy
+
+**The loader measures, into PCR 9, before it starts the kernel** (SIGNING's S5, its TCG2 part):
+four events, `EV_IPL`, each through `EFI_TCG2_PROTOCOL.HashLogExtendEvent` over a 32-byte SHA-256
+digest the loader computed of the bytes **it hands over** (the copies it loaded, as H.SIGN.7 has it
+for a slot), in this order:
+
+| # | Event | Why it is needed |
+|---|---|---|
+| 1 | the kernel image | the kernel enforces every boundary of §4 |
+| 2 | the command line, as handed over | a boot option can change what the kernel does (`max` narrows them, but the policy should not rest on that list) |
+| 3 | the boot description, `etc/ferrix/partitions` in the initramfs | it decides who gets the TPM's device and links (§4), and carries the digest of every row's image, so the TPM service's and the key holder's images are covered through it (K14 compares them at start) |
+| 4 | the partition manager's image, `/sbin/partmgr` | it is a first process, so its digest is in no row, and it is what hands the TPM out |
+
+The initramfs is **not** measured whole: `linuxd`, `devmgr`, the drivers and the Linux userland
+cannot reach the TPM whatever they are (§4), and leaving them out keeps a certificate or a
+userland change from breaking the seal. A file the description does not name by digest is outside
+the policy by construction. Which files the loader takes from the archive, and the event list, are
+one pure function in `ferrix-boot-policy` (item, host-tested), the loader keeping the protocol
+binding; the archive is read by `ferrix-cpio`, already the kernel's. A loader that finds no
+TCG2 protocol, or a call that fails, says so on its boot line and starts the kernel: PCR 9 is then
+not what any seal names, so nothing unseals (fail closed by the policy, not by the loader).
+
+**Cost.** One SHA-256 pass over the kernel, the description (at most 17,040 bytes in version 1, `MAX_BYTES`) and the
+manager (the slot path already hashes the kernel), a walk of the cpio headers to find two files,
+and four TCG2 calls. Not measured: the row of §9 prints the loader's ticks for it, as `slots.rs`
+prints its verify time, and the N150's figure is read on the box before it is cited.
+
+**The policy**: `TPM2_PolicyPCR` over the SHA-256 bank's **PCR 4** (the firmware's measurement of
+each boot application: our loader, and nothing started before it), **PCR 7** (Secure Boot's state
+and keys) and **PCR 9** (above). The sealed object has no auth value, `userWithAuth` clear (the
+policy alone authorises), `noDA` set (a failed policy is not a dictionary attack), `fixedTPM`,
+`fixedParent`. PCR 0-2 (firmware code and settings) are left out so that a firmware update does not
+lose the key: the firmware is the root of the measurement either way. On swtpm the whole of it runs
+as designed: an object sealed to PCR 4, 7, 9 came back on a `Load`, `StartAuthSession`,
+`PolicyPCR`, `Unseal`, and after one extend of PCR 9 the same sequence answered `0x99d`
+(`TPM_RC_POLICY_FAIL`) (§10, measured).
+
+**A mismatch** (any of the three changed): the TPM service answers the holder "not released: this
+boot's PCR 4, 7, 9 are not the seal's", says it on the debug log with the three values, and the
+holder does not serve. Nothing is deleted.
+
+**A legitimate update** changes PCR 9 (a new kernel, description or manager) or PCR 4 (a new
+loader). `max` is updated by a fresh install today, so in the MVP **an update is a re-provisioning**
+(§6): the operator asks for it with a marker (§6), the holder gets a new key, and the operator a new
+certificate. A seal that survives updates needs the build to sign each image's expected PCR 9 with
+an operator-held key and the TPM to check it (`TPM2_PolicyAuthorize`, the old seal's policy reading
+"PCR 4 and 7 as at provisioning, and a PCR 9 the update key approved"): §8, after the MVP.
+
+**What the policy does not do**: stop other software of *this* boot. Everything that runs after
+the loader in a boot that matches can unseal, if it reaches the TPM. That is §4's job, and §9's
+control shows it: with the TPM handed to a Linux program in a matching boot, the program reads the
+secret.
+
+## 4. The TPM service, and that nothing else reaches the TPM
+
+**The device.** A new kernel finder reads the ACPI `TPM2` table: start method 7 (CRB) only in the
+MVP (the N150's PTT and QEMU's `tpm-crb`); its control area's address, and the command and response
+buffers the control area names, each checked to lie in one page-aligned range of at most 0x5000
+bytes from the table's base (the five localities), outside RAM and outside every other node's
+apertures, or no node (QEMU's `tpm-crb` keeps both buffers inside its region; whether the N150's
+PTT does is read from its `TPM2` table and control area on the box, Linux's `iomem` showing the
+region alone). It makes one device node, `Location::Tpm(base)`, with that MMIO aperture,
+no interrupt (the service polls) and no DMA (CRB moves bytes through MMIO, so the node needs no
+domain). The description names it as a device of a new kind, `KIND_TPM`, by its base.
+
+**Who gets it.** The description's TPM row, role `ROLE_TPM` (at most one), names that device. So
+BOOT-AUTHORITY §2's filter, which is the kernel's, leaves it out of `devmgr`'s DEVICES, and the
+manager hands it to the TPM service alone, with `MANAGE` (to map the aperture) and nothing to bind.
+A description with no TPM row hands nobody the node and the service does not run: then nothing
+seals or unseals, the holder's start says so. `check-partitions.py` refuses a `KIND_TPM` device in
+any row but the TPM row, and a second TPM row.
+
+**The service** (`tpmd`, `src/user/system/native/tpmd`, no heap): the CRB transport (locality 0
+requested and relinquished per command, `start`, a bounded poll, `cancel` past the bound), and a
+fixed subset of TPM 2.0 commands it marshals itself: `GetCapability` (`TPMA_PERMANENT`),
+`CreatePrimary` (an ECC P-256 storage key, the owner hierarchy's, made again at each start from its
+fixed template), `StartAuthSession` (policy and trial), `PolicyPCR`, `PolicyGetDigest`, `Create`,
+`Load`, `Unseal`, `EvictControl`, `ReadPublic`, `PCR_Read`, `GetRandom`, `FlushContext`. Every
+response is parsed bounded and refused on any size or tag it does not expect (fuzzed). It sends no
+command a holder names: there is **no pass-through**.
+
+**Its clients.** A new link kind, `tpm`, from one service unit's row to the TPM row, carrying a
+**slot** (0-7): the persistent handle the slot's sealed object lives at (§6). The manager makes the
+pair at each start of the unit (NS-4a's whole-service restart, R1) and gives `tpmd` its end with the
+unit's job id, as 11609 E1 has it for `btrfsd`'s grants: `tpmd` takes link ends only from the
+manager's end of its start channel, attested by K6 as the manager's job, and answers on a link only
+messages K6 attests a process of that unit's job wrote (`EACCES` otherwise, said). The unit's end
+has no `DUPLICATE`. The checker refuses two `tpm` links naming one slot.
+
+**The protocol** (fixed little-endian records, one in flight per link):
+
+| Request | Answer |
+|---|---|
+| `STATE(slot)` | `empty`, `sealed`, or `sealed, not released` (a mismatch), with PCR 4, 7, 9's values |
+| `UNSEAL(slot)` | the sealed bytes (at most 128, TPM 2.0's `MAX_SYM_DATA`), or `not released` |
+| `SEAL(slot, bytes)` | sealed to this boot's PCR 4, 7, 9 and made persistent; refused if the slot holds an object, unless the replace marker of §6 is present for it |
+| `RANDOM(n ≤ 64)` | `TPM2_GetRandom`'s bytes |
+
+**No path for anything else** (11581 R2's wording, for the TPM): no Linux program, `linuxd`
+included, and no unit without a `tpm` link, can send the TPM a command: the node never reaches
+`devmgr` (the kernel's filter), so no driver and no chardev core sees it; `linuxd` holds no device
+handle with a right beyond `TRANSFER` and no physical mapping (its `Region` is K11's shared address
+range, not memory it names); its MMIO is mapped only by `tpmd`'s handle; `tpmd`'s channels are the
+manager's and the `tpm` links'. Before `ExitBootServices` the firmware and the loader use it; after,
+`tpmd` alone.
+
+**Its ring**: `tpmd` is QM, as `netd` is (M8 N.6): no safety function depends on it, and an
+assumption of use says so. What R2's claim rests on is the item's: the finder, the node, the
+kernel's filter, `first_rows.rs`'s `TPM` row (`DeviceKept` with `MANAGE`, `DebugLog` `WRITE`,
+`Channel` `CHANNEL`, nothing else), the description's kind and role in both parsers (D2), and the
+checker's refusals. The loader's measurement is SIGNING's: its decisions in `ferrix-boot-policy`.
+
+## 5. The key holder's side: a narrow key source
+
+The holder is the app's (it is QM, NATIVE-SERVICES §2), the platform gives it a small client crate
+for the protocol above. What the holder sees, to pass to its owner:
+
+* **At start**: `STATE(slot)`. `sealed` → `UNSEAL(slot)` → at most 128 bytes, zeroised when
+  dropped: the holder's `KeySource` reads one name and gets these bytes. A PKCS#8 P-256 key with
+  its optional public key is about 138 bytes, over the TPM's 128, so the sealed payload is **PKCS#8
+  without the public key** (`ECPrivateKey` with no `publicKey`, 67 bytes) or the 32-byte scalar;
+  the holder derives the public point. `sealed, not released` → it serves nothing and says so.
+  `empty` → provisioning (§6).
+* **Signing** stays in the holder, in software, behind the request it already has: the TLS process
+  sends a transcript hash, the holder builds the CertificateVerify content and signs. No key byte
+  goes back. The TPM is touched once a start, never per handshake.
+* **Randomness for a long-lived key**: `RANDOM(32)` from the TPM, hashed with 32 bytes of
+  `RANDOM_FILL`, then reduced to a scalar by rejection (§7).
+
+## 6. Provisioning, and where the sealed object lives
+
+**The sealed object lives in the TPM**, made persistent (`TPM2_EvictControl`) at slot *s*'s handle
+in the owner hierarchy's persistent range (a fixed base plus *s*, read against TCG's handle registry
+before code, clear of `0x81000001` and the endorsement range). So nothing sealed is on any disk, and
+nothing needs writing back after provisioning. It is not secret anyway: a sealed object opens only
+inside this TPM under the policy, and the same design could keep it as a public file. A TPM clear
+(not done by Ferrix; at the machine, or by the owner) deletes it: the next start finds `empty`.
+
+**Generated on the machine** (the MVP's way): on a start that finds the slot `empty`, the holder
+draws the scalar (§5, §7), `SEAL`s it, and writes a PKCS#10 request for it (its `csr` purpose) as
+PEM on the debug log, refusing to serve until it has a certificate. The plaintext exists only in
+the holder's memory and the TPM. The operator has the request signed and puts the chain into the
+image as a **public data file**: a file of the initramfs the description names *without a digest*,
+handed to the unit read-only and not executable, which the checker allows only for a row's
+`public` files. It is outside PCR 9 (§3), so adding it keeps the seal; it is no secret, and the
+holder checks that the leaf's public key is its key before it serves, so a wrong one costs only
+service.
+
+**Brought by the operator** (after the MVP, §8): the operator wraps an existing key offline to this
+TPM's storage key (TPM 2.0's import format, a host tool of ours), with a PCR policy computed from
+the values `STATE` printed; the wrapped blob is a public data file; `tpmd` imports it once. The
+plaintext never reaches the machine.
+
+**Replacing a key** (after an update, §3, or by choice): a public data file
+`replace-sealed-<slot>` makes `SEAL` replace the slot's object. Anyone who can write the image can
+put it there: it costs the key (service), never its secret, and the holder says when it replaced
+one.
+
+**The TPM's owner authorisation** must be empty (the factory state) or SIGNING §7.2's S5 owner policy, which
+allows `CreatePrimary` and `EvictControl` through `TPM2_PolicyCommandCode`, a session `tpmd` then
+satisfies; `tpmd` reads `TPMA_PERMANENT` and, with an owner
+authorisation it does not have, refuses to seal and says so. It changes no hierarchy's
+authorisation and defines no NV index in the MVP. `TPM2_Clear` is never sent.
+
+## 7. Randomness, and NS-3
+
+The MVP now **generates a long-lived key on the device**, which 11581 accepted the MVP would not
+("no long-lived key generated, so NS-3 waits"). The design keeps NS-3 waiting by not resting that
+key on the kernel's generator: its scalar is SHA-256 of 32 bytes of `TPM2_GetRandom` and 32 of
+`RANDOM_FILL`, so it is as strong as the stronger of the two. The TPM's generator is its own DRBG
+seeded from its own entropy source (TPM 2.0 Part 1, its RNG module); on a firmware TPM that source
+is the platform's, stated as an assumption of use, not measured. Ephemeral TLS secrets still come
+from `RANDOM_FILL`, under the RDRAND/RDSEED assumption 11581 accepted. Later, and cheaply: the
+loader could put 32 bytes of `TPM2_GetRandom` beside `EFI_RNG_PROTOCOL`'s in the seed it hands over,
+credited, which narrows NS-3 on every TPM machine; not needed for the MVP.
+
+## 8. Not in the MVP
+
+| Item | Why it waits | Points (guesses) |
+|---|---|---|
+| Seals that survive updates (`PolicyAuthorize`, an operator update key, the build signs each image's PCR 9) | `max` is updated by a fresh install; re-provisioning is the MVP's update | 6 |
+| An operator's own key, imported (`TPM2_Import`, the host wrapping tool) | the MVP generates its key | 5 |
+| The key kept in the TPM, signing per handshake | the customer's later option; costs a TPM round trip per handshake on a TPM whose speed on the N150 is unmeasured (§10) | 5 |
+| TIS interface, AArch64 (`max`'s claim architecture; QEMU `virt` has `tpm-tis-device`) | the MVP is x86-64 | 4 |
+| The loader's TPM seed for `random.rs` | §7 | 2 |
+
+## 9. Rows, cases and controls
+
+QEMU rows with `swtpm` (one TPM state directory per row, made fresh, so a seal of one row is never
+another's) and OVMF, which measures (§2); `--kernel-profile max`, x86-64 KVM.
+
+| What | Expected | Control |
+|---|---|---|
+| **The measurement**: `tpmd` prints PCR 9; xtask computes it from the image's kernel, command line, description and manager | equal; the loader's line with its ticks | a loader that skips the description's event: not equal (*FIRED*) |
+| **R2 for the TPM**: a root Linux program finds no `/dev/tpm0`, `/dev/tpmrm0` or `/sys/class/tpm`; makes `c 10 224` and opens it; reads `0xfed40000` through `/dev/mem`; each refused or absent | no TPM command reaches swtpm but `tpmd`'s (swtpm's command count against `tpmd`'s) | a test image whose description has no TPM row and whose `devmgr` carries a test pass-through chardev driver for the node (test images only): the program unseals the holder's slot in the same boot (*FIRED*: the policy alone does not stop it, §3) |
+| **One holder**: another app's unit holds no `tpm` end (its handle table); the holder's child in another job sends `UNSEAL`, answered `EACCES`; the checker refuses two links to one slot | each | K6's check removed: the child gets the bytes (*FIRED*); each checker refusal removed |
+| **Provisioning, then use**: boot 1 finds `empty`, seals, prints a request; the row signs it with a test CA, adds the chain as a public file; boot 2 unseals and serves a TLS handshake whose key matches | both boots' lines | the public file's leaf for another key: the holder refuses to serve |
+| **Mismatch**: boot 3 with one byte of the description changed (a test row's name) | `not released`, the three PCRs said, nothing deleted | the policy's PCR 9 left out: boot 3 unseals (*FIRED*) |
+| **Replace**: boot 4 with `replace-sealed-0` | a new key sealed, said | |
+| Unchanged | `test-boot` (default), `test-first-processes`, `test-n150 --kernel-profile max` | |
+
+The N150 (the customer allows TPM tests on it, `TPM2_Clear` excepted; each box run with the
+coordinator's OK and its plan): the measurement row, provisioning and mismatch, and the times of
+§10 read on its PTT. Its TPM state is the machine's: the plan names the slot handle written.
+
+## 10. Measured on swtpm, for the choice the customer made
+
+`d11k-scratch/d11k-tpmbench.py` (raw TPM 2.0 commands over swtpm's socket, no tools), on the gate
+host, swtpm 0.10.1, host load 16.66 at the run (`d11k-tpmbench-1.txt`):
+
+| Operation | Median | n |
+|---|---|---|
+| `TPM2_Sign`, ECDSA P-256, SHA-256 | 0.367 ms | 200 |
+| `Load`, `StartAuthSession`, `PolicyPCR`, `Unseal` (a start's unseal) | 0.079 ms | 50 |
+| `CreatePrimary`, ECC P-256 | 0.356 ms | 10 |
+| `GetRandom`, 32 bytes | 0.011 ms | 200 |
+| software ECDSA P-256 sign (OpenSSL through Python's `cryptography`), same host | 0.019 ms | 2000 |
+
+swtpm is libtpms, the TPM reference code, on the host's processor: these say what the commands cost there,
+nothing about a firmware TPM. **The N150's PTT is unmeasured**; it runs in the chipset's own
+engine, and its figures are read on the box (§9) before anything cites them. A key kept in the TPM
+would put that unmeasured figure, and a policy session, into every handshake; unsealing once per
+start puts it into the start alone.
+
+## 11. Points, against NS-13's 10
+
+| Piece | Points (guesses) |
+|---|---|
+| The loader's measurement (TCG2 binding, the event list in `ferrix-boot-policy`, every boot path, its line) | 4 |
+| The kernel's `TPM2` finder, `Location::Tpm`, `KIND_TPM`, `ROLE_TPM`, the filter, `first_rows.rs`'s row, both parsers, the checker | 5 |
+| `tpmd`: CRB, the command subset, bounded parsing, host tests against recorded transcripts, a fuzz target | 8 |
+| The `tpm` link with NS-4a (the manager's part, K6 checks) and the client crate | 3 |
+| Public data files (no digest, read-only, `public` rows only, the checker) | 2 |
+| xtask: swtpm-backed rows, the PCR 9 computation, the rows and controls of §9 | 5 |
+| Requirements, ids, BOOT-AUTHORITY and SIGNING edits | 2 |
+| **MVP** | **29** |
+
+So the MVP's key storage costs about 19 points more than NS-13's 10. Of the parked
+BTRFSD-GRANTS (ledger 11609, OK IF E1-E6): the withholding of secrets volumes, zero-on-free and the
+per-client bounds are NS-7b's whenever `btrfsd` serves a second client (a content volume, a
+service's own data); none is needed for this design, and the TPM path reuses its E1 (link ends only
+from the manager's attested channel) and G.5 (K6 per message) unchanged.
+
+## 12. Questions
+
+* **Q1** (consultant): the measured set of §3 (kernel, command line, description, manager; not the
+  initramfs whole), and PCR 0-2 left out of the policy.
+* **Q2** (consultant): `tpmd` QM, with the item holding the finder, filter, row and checker.
+* **Q3** (product owner): public data files as the MVP's way to bring a certificate without
+  changing PCR 9.
+* **Q4** (customer, through the product owner): an update means a new key and a new certificate in
+  the MVP; `PolicyAuthorize` (6 points) after it.
+
+## 13. Where it stands
+
+* 2026-12-11: this note, for review before any code (branch `wip/d11k-tpm-sealed-keys`).
