@@ -358,6 +358,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "netswitch_dhcp"
+path = "fuzz_targets/netswitch_dhcp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "partition_desc"
 path = "fuzz_targets/partition_desc.rs"
 test = false
