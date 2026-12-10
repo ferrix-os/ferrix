@@ -77,7 +77,7 @@ kind = "cargo"                  # cargo | script
 default = true                  # in every image a person runs (§5)
 
 [check]
-host-tests = true               # the crate's lib target, tested on the host
+host-tests = true               # every crate's lib target, tested on the host
 
 [[smoke]]
 run = "example --version"       # a command line, run in the guest
@@ -145,9 +145,39 @@ it.
 ### 3.2 What an app may depend on
 
 A native app links the runtime, `src/user/system/native/rt` -- the SDK -- by a
-relative path. That path is the one reference an app makes outside its
-folder, and apps never refer to each other's folders. A Linux app needs
-nothing of the tree.
+relative path, and this tree's `src/lib` crates by relative path as it
+needs them (the native ABI, the net ring, the TCP/IP stack, the process
+builder, the file protocol; NS-9a of `docs/microkernel/NATIVE-SERVICES.md`,
+as `lode-viewer` reaches `ferrix-lode-core`). Apps never refer to each
+other's folders. A Linux app needs nothing of the tree.
+
+**Outside crates are vendored** (the customer's ND-7, 2026-12-11): an app
+that links crates from outside this tree keeps them in its own
+`third_party/`, as `cargo vendor third_party` writes them, and builds from
+there and from nothing fetched. `cargo xtask check` holds such an app to
+this, by discovery (`apps/rules.rs`), naming no app:
+
+* its `.cargo/config.toml` puts `third_party` in crates.io's place
+  (`[source.crates-io] replace-with`, and `directory = "third_party"`), and
+  its cargo commands run with `CARGO_NET_OFFLINE=true`;
+* every directory in `third_party/` is a vendored crate whose
+  `.cargo-checksum.json` lists each of its files, with each file's SHA-256
+  what the list says;
+* no vendored crate's build script runs a compiler or another program: one
+  whose build dependencies name `cc`, `cmake`, `bindgen`, `nasm-rs`,
+  `autotools`, `pkg-config`, `vcpkg`, `cxx-build`, `autocfg`,
+  `version_check` or `rustc_version`, or whose build script names
+  `Command::new` or `process::Command`, is refused;
+* it keeps its own `deny.toml`, and `cargo deny --offline check bans
+  licenses sources` passes in its folder (advisories need a fetched
+  database: the apps repository's CI checks them);
+* rule 2's ban on assembly (§4) reads the app's own sources and not
+  `third_party/`: vendored code is somebody else's, held by the checks
+  above and its `deny.toml`.
+
+This tree's root workspace, `deny.toml` and `docs/certification/SOUP.md` §1
+are unchanged by an app's vendored crates: they are outside the item. A
+section of SOUP.md listing them is NS-9b, later.
 
 An app never has to grow the SDK to make a system call.
 `ferrix_rt::linux::call` makes any Linux call by number, and
@@ -205,7 +235,9 @@ app's fuzz targets found by discovery.
    here, and in the apps repository, by that path or a sibling's
    `../<name>/`.
 2. **No `asm!` in an app.** The assembly allow-list and the unsafe and panic
-   audits are the system's, and they never learn an app's name. An app's
+   audits are the system's, and they never learn an app's name; `check`
+   refuses `asm!`, `global_asm!`, `naked_asm!` and assembly files in an
+   app's own sources, outside `third_party/` (§3.2). An app's
    `unsafe` is its system calls, each with a `SAFETY:` comment, which the
    app lints below require.
 3. **The lints are xtask's.** An app's manifest carries no lint table: xtask
@@ -232,7 +264,7 @@ sshdt, test-badapple's player.
 | Command | For each app |
 |---|---|
 | `cargo xtask apps` | lists it, and checks its manifest |
-| `cargo xtask check` | formatting (`bash -n` for a script); clippy on the host's lib target and the programs' targets; the host tests; rule 1 |
+| `cargo xtask check` | formatting (`bash -n` for a script); rule 2 and the vendored crates' rules (§3.2); clippy on the lib targets of every crate of its workspace and on the programs' targets; the host tests of every crate of its workspace; rule 1 |
 | `cargo xtask run`, `run-compositor` | builds the `default` ones for the architecture and installs their packages into the image; under `--everything`, every app |
 | `cargo xtask build`, `test-boot` | installs only the ones `--app` names; an image with a program as init, and the tests' images, also carry the script apps already built (`apps::ported`), as they carried the ports |
 | `cargo xtask build-apps` | builds its package, a script's too, in dependency order |

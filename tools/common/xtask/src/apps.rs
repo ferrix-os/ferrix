@@ -10,6 +10,7 @@
 //! too (`docs/APPS.md` §4, rule 1).
 
 mod new;
+pub(crate) mod rules;
 mod test_app;
 
 use std::fs;
@@ -131,6 +132,19 @@ pub(crate) struct App {
 impl App {
     fn name(&self) -> &str {
         &self.recipe.package.name
+    }
+
+    /// Whether it vendors outside crates in `third_party/`, and so builds
+    /// offline from them (`docs/APPS.md` §3.2).
+    fn vendors(&self) -> bool {
+        self.dir.join(rules::VENDORED).is_dir()
+    }
+
+    /// `CARGO_NET_OFFLINE`'s value for its cargo commands: `true` for an
+    /// app that vendors, so a dependency missing from `third_party/` is an
+    /// error rather than a fetch.
+    fn net_offline(&self) -> &'static str {
+        if self.vendors() { "true" } else { "false" }
     }
 
     fn builds_for(&self, arch: Arch) -> bool {
@@ -559,6 +573,7 @@ fn cargo_linux(
             .args(["build", "--release", "--target", target])
             .args(selection)
             .env("CARGO_TARGET_DIR", &target_dir)
+            .env("CARGO_NET_OFFLINE", app.net_offline())
             // For zinc's reason: RUSTFLAGS replaces the flags every config file up
             // the tree would otherwise merge in.
             .env("RUSTFLAGS", linux_rustflags(arch))
@@ -739,7 +754,8 @@ fn build(app: &App, arch: Arch, release: bool) -> Result<Option<Built>> {
                 &app.dir,
             )
             .args(["build", "--bins", "--target", target])
-            .env("CARGO_TARGET_DIR", &target_dir);
+            .env("CARGO_TARGET_DIR", &target_dir)
+            .env("CARGO_NET_OFFLINE", app.net_offline());
             if release {
                 build = build.args(["--release"]);
             }
@@ -969,7 +985,8 @@ fn cargo_in(app: &App, dir: &Path, arguments: &[&str]) -> Command {
     let _ = command
         .current_dir(&app.dir)
         .args(arguments)
-        .env("CARGO_TARGET_DIR", dir);
+        .env("CARGO_TARGET_DIR", dir)
+        .env("CARGO_NET_OFFLINE", app.net_offline());
     command
 }
 
@@ -1265,14 +1282,15 @@ pub(crate) fn formatting(app: &App, dir: &Path) -> Result<()> {
     )
 }
 
-/// The host's clippy and tests over `app`'s lib target, when its manifest
-/// asks for them, built in `dir` ([`check_dirs`]).
+/// The host's clippy and tests over the lib targets of every crate of
+/// `app`'s workspace (`docs/APPS.md` §3.2), when its manifest asks for
+/// them, built in `dir` ([`check_dirs`]).
 pub(crate) fn host(app: &App, dir: &Path) -> Result<()> {
     if !app.recipe.host_tests {
         println!("  {} has no host tests", app.name());
         return Ok(());
     }
-    let mut clippy = vec!["clippy", "--lib", "--tests", "--"];
+    let mut clippy = vec!["clippy", "--workspace", "--lib", "--tests", "--"];
     clippy.extend(LINTS);
     cargo::run(
         cargo_in(app, dir, &clippy),
@@ -1280,7 +1298,7 @@ pub(crate) fn host(app: &App, dir: &Path) -> Result<()> {
     )?;
     // The lib's tests and the integration tests beside it in `tests/`.
     cargo::run(
-        cargo_in(app, dir, &["test", "--lib", "--tests"]),
+        cargo_in(app, dir, &["test", "--workspace", "--lib", "--tests"]),
         &format!("{}: cargo test", app.name()),
     )
 }

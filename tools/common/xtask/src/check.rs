@@ -2127,6 +2127,9 @@ fn app_steps(app: &crate::apps::App, dir: &std::path::Path) -> Result<()> {
     step(&format!("app {name}: formatting"), || {
         crate::apps::formatting(app, dir)
     })?;
+    step(&format!("app {name}: its folder's rules"), || {
+        crate::apps::rules::hold(app)
+    })?;
     step(&format!("app {name}: clippy and tests (host)"), || {
         crate::apps::host(app, dir)
     })?;
