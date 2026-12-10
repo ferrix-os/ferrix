@@ -1,0 +1,13 @@
+[package]
+name = "ferrix-tpm2"
+description = "The TPM 2.0 commands a native TPM service sends to seal and unseal a service's secret under a PCR policy: marshalled and parsed here, bounded, over any transport (docs/microkernel/TPM-SEALED-KEYS.md §4)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

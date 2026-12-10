@@ -1445,6 +1445,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrix-tpm2"
+version = "0.3.1"
+
+[[package]]
+name = "ferrix-tpmlink"
+version = "0.3.1"
+
+[[package]]
 name = "ferrix-usb-device"
 version = "0.1.0"
 

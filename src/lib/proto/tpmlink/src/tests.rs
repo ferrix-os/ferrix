@@ -1,0 +1,157 @@
+//! Each record both ways, and each refusal.
+
+extern crate std;
+
+use std::vec::Vec;
+
+use super::{
+    ANSWER_MOST, Answer, FLAG_REPLACE, HEADER, LinkError, RANDOM_MOST, REQUEST_MOST, Request,
+    SECRET_MOST, STATE_BYTES, StateBody, Status,
+};
+
+fn encoded(request: &Request<'_>) -> Vec<u8> {
+    let mut out = [0_u8; REQUEST_MOST];
+    let length = request.encode(&mut out).unwrap();
+    out[..length].to_vec()
+}
+
+#[test]
+fn every_request_comes_back_as_it_went() {
+    let secret = [0x42_u8; 67];
+    for request in [
+        Request::State { slot: 0 },
+        Request::Unseal { slot: 7 },
+        Request::Seal {
+            slot: 3,
+            replace: false,
+            secret: &secret,
+        },
+        Request::Seal {
+            slot: 3,
+            replace: true,
+            secret: &secret[..SECRET_MOST.min(secret.len())],
+        },
+        Request::Random { count: 64 },
+    ] {
+        let bytes = encoded(&request);
+        assert_eq!(Request::decode(&bytes), Ok(request));
+    }
+}
+
+#[test]
+fn a_seal_says_its_length_and_its_flag() {
+    let bytes = encoded(&Request::Seal {
+        slot: 1,
+        replace: true,
+        secret: &[9, 8, 7],
+    });
+    assert_eq!(&bytes, &[3, 1, 3, 0, FLAG_REPLACE, 0, 0, 0, 9, 8, 7]);
+}
+
+#[test]
+fn bounds_are_refused_both_ways() {
+    let mut out = [0_u8; REQUEST_MOST + 8];
+    let long = [0_u8; SECRET_MOST + 1];
+    let too_long = Request::Seal {
+        slot: 0,
+        replace: false,
+        secret: &long,
+    };
+    assert_eq!(too_long.encode(&mut out), Err(LinkError::OutOfBounds));
+    let random = Request::Random {
+        count: u16::try_from(RANDOM_MOST + 1).unwrap(),
+    };
+    assert_eq!(random.encode(&mut out), Err(LinkError::OutOfBounds));
+    assert_eq!(
+        Request::State { slot: 8 }.encode(&mut out),
+        Err(LinkError::OutOfBounds)
+    );
+    // The same, as bytes a unit wrote by hand.
+    let mut seal = std::vec![3_u8, 0, 129, 0, 0, 0, 0, 0];
+    seal.resize(HEADER + 129, 0);
+    assert_eq!(Request::decode(&seal), Err(LinkError::OutOfBounds));
+    assert_eq!(
+        Request::decode(&[1, 8, 0, 0, 0, 0, 0, 0]),
+        Err(LinkError::OutOfBounds)
+    );
+    assert_eq!(
+        Request::decode(&[4, 0, 65, 0, 0, 0, 0, 0]),
+        Err(LinkError::OutOfBounds)
+    );
+}
+
+#[test]
+fn a_malformed_request_is_refused() {
+    // Too short; an unknown op; a reserved byte set; a payload where none
+    // belongs; a length that is not the payload's; an unknown flag.
+    for bytes in [
+        &[1_u8, 0, 0, 0][..],
+        &[9, 0, 0, 0, 0, 0, 0, 0],
+        &[1, 0, 0, 0, 0, 0, 1, 0],
+        &[2, 0, 1, 0, 0, 0, 0, 0, 5],
+        &[3, 0, 4, 0, 0, 0, 0, 0, 1, 2],
+        &[3, 0, 1, 0, 2, 0, 0, 0, 1],
+        &[1, 0, 0, 0, FLAG_REPLACE, 0, 0, 0],
+        &[4, 2, 8, 0, 0, 0, 0, 0],
+    ] {
+        assert_eq!(
+            Request::decode(bytes),
+            Err(LinkError::Malformed),
+            "{bytes:?}"
+        );
+    }
+}
+
+#[test]
+fn answers_come_back_and_only_a_done_one_carries_bytes() {
+    let mut out = [0_u8; ANSWER_MOST];
+    let state = StateBody {
+        sealed: true,
+        pcrs: [[4; 32], [7; 32], [9; 32]],
+    }
+    .encode();
+    let done = Answer {
+        status: Status::Done,
+        payload: &state,
+    };
+    let length = done.encode(&mut out).unwrap();
+    let back = Answer::decode(&out[..length]).unwrap();
+    assert_eq!(back, done);
+    assert_eq!(StateBody::decode(back.payload).unwrap().pcrs[2], [9; 32]);
+    for status in [
+        Status::Empty,
+        Status::NotReleased,
+        Status::Occupied,
+        Status::Refused,
+        Status::Failed,
+        Status::OwnerAuthSet,
+    ] {
+        let length = Answer::bare(status).encode(&mut out).unwrap();
+        assert_eq!(Answer::decode(&out[..length]), Ok(Answer::bare(status)));
+    }
+    let refused = Answer {
+        status: Status::NotReleased,
+        payload: &[1],
+    };
+    assert_eq!(refused.encode(&mut out), Err(LinkError::Malformed));
+    assert_eq!(
+        Answer::decode(&[2, 0, 1, 0, 0, 0, 0, 0, 1]),
+        Err(LinkError::Malformed)
+    );
+    assert_eq!(
+        Answer::decode(&[7, 0, 0, 0, 0, 0, 0, 0]),
+        Err(LinkError::Malformed)
+    );
+}
+
+#[test]
+fn a_state_body_is_exactly_its_size_and_its_flag_a_bool() {
+    let mut bytes = [0_u8; STATE_BYTES];
+    assert!(StateBody::decode(&bytes).is_ok_and(|body| !body.sealed));
+    bytes[0] = 2;
+    assert_eq!(StateBody::decode(&bytes), Err(LinkError::Malformed));
+    assert_eq!(
+        StateBody::decode(&bytes[..STATE_BYTES - 1]),
+        Err(LinkError::Malformed)
+    );
+}

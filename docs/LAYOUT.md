@@ -113,6 +113,7 @@ every virtio driver shares.
 | `usb/` | `usb-host`, `usb-device`, `dwc3` | `usbhid`, `usbdev` |
 | `sound/` | `virtio-snd` | `virtio-snd` |
 | `console/` | `virtio-console`, `vdagent` | `vport` |
+| `security/` | `tpm2` (the TPM 2.0 command subset a TPM service sends, `docs/microkernel/TPM-SEALED-KEYS.md`) | none: its process, `tpmd`, is a platform service the partition manager starts (`src/user/system/native/tpmd`, not built yet) |
 | `test/` | none | `seconds` (`testseconds`, `cargo xtask test-driver-model`'s driver, docs/DRIVER-MODEL.md §8), `model-examples` (the driver model page's two examples, linted, never in an image) |
 
 `display/` puts pixels on a screen (`displayctl`), `gpu/` renders

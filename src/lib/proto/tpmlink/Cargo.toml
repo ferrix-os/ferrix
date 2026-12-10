@@ -1,0 +1,13 @@
+[package]
+name = "ferrix-tpmlink"
+description = "What a service unit asks the TPM service on its tpm link, and the answers: fixed-width records, bounded (docs/microkernel/TPM-SEALED-KEYS.md §4, §5)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
