@@ -11,12 +11,16 @@
 #![no_std]
 #![no_main]
 
+mod services;
+
 use ferrix_native_abi::first::{FIRST_BYTES, FIRST_FIXED_HANDLES, READY_MAGIC, decode};
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::rights::{Requested, Rights};
 use ferrix_native_abi::signals::Signals;
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
-use ferrix_partition_desc::{Description, MAX_BYTES, MAX_PARTITIONS, ROLE_FILES, ROLE_LINUX};
+use ferrix_partition_desc::{
+    Description, MAX_BYTES, MAX_HANDED, MAX_PARTITIONS, ROLE_FILES, ROLE_LINUX, ROLE_SERVICE,
+};
 use ferrix_process_builder::build;
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::device::Device;
@@ -49,18 +53,26 @@ struct Running {
     job: Job<Kernel>,
     image: Vmo<Kernel>,
     process: Option<Process<Kernel>>,
+    /// A file server's start channel, its last start's, kept rather than closed: the way
+    /// a grant reaches it (BTRFSD-GRANTS.md §4, L.object.387).
+    start_channel: Option<Channel<Kernel>>,
 }
 
 /// The description's bytes: the most a file can be, static, since there is no heap.
 static mut DESCRIPTION: [u8; MAX_BYTES] = [0; MAX_BYTES];
 
-fn say(what: core::fmt::Arguments<'_>) {
+pub(crate) fn say(what: core::fmt::Arguments<'_>) {
     ferrix_rt::notice!("partmgr  {}", what);
 }
 
-fn text(bytes: &[u8]) -> &str {
+pub(crate) fn text(bytes: &[u8]) -> &str {
     core::str::from_utf8(bytes).unwrap_or("?")
 }
+
+/// What a file server's start channel carries after its start: nothing yet. The grants
+/// of `files` links are written here at each start of their service (BTRFSD-GRANTS.md §4,
+/// d11k's slice), on the channel [`Running::start_channel`] keeps.
+fn after_server_start(_channel: &Channel<Kernel>) {}
 
 /// Start `running`'s partition. Each check is of the kernel's own record, never of
 /// anything the image says of itself.
@@ -121,6 +133,14 @@ fn start(
                 .map_err(|_| "no job handle for it")?;
             near.write_with(b"PARTITON", [given, cores, files, space.into_owned(), job])
                 .map_err(|_| "its start could not be written")?;
+            let process = built
+                .run(far.into_owned())
+                .map_err(|_| "it could not be started")?;
+            running.process = Some(process);
+            // Kept: the file server's one channel from the manager (L.object.387).
+            after_server_start(&near);
+            running.start_channel = Some(near);
+            return Ok(());
         }
         None => near
             .write_with(b"PARTITON", [given])
@@ -176,16 +196,16 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     description_vmo
         .read(file, 0)
         .map_err(|_| Step::Description)?;
-    // The kernel parsed it to filter devices; this reads it again for itself.
-    let length = {
-        let mut first = [0_u8; 2];
-        first.copy_from_slice(file.get(6..8).ok_or(Step::Description)?);
-        ferrix_partition_desc::HEADER_BYTES
-            + usize::from(u16::from_le_bytes(first)) * ferrix_partition_desc::PARTITION_BYTES
-    };
+    // The kernel parsed it to filter devices; this reads it again for itself, cut to the
+    // length its header says, of either version.
+    let length = ferrix_partition_desc::length_of(file).ok_or(Step::Description)?;
     let description = Description::parse(file.get(..length).ok_or(Step::Description)?)
         .map_err(|_| Step::Description)?;
-    if description.count() != images || description.count() > MAX_PARTITIONS {
+    let handed_count: usize = description
+        .partitions()
+        .map(|partition| partition.handed().count())
+        .sum();
+    if description.count() + handed_count != images || description.count() > MAX_PARTITIONS {
         return Err(Step::Description);
     }
     // A file server's two channels come last, for it alone (BTRFSD §2).
@@ -201,11 +221,23 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     });
     let port = port::create(Kernel).map_err(|_| Step::Port)?;
     let mut running: [Option<Running>; MAX_PARTITIONS] = [const { None }; MAX_PARTITIONS];
+    let mut units = services::Services::new();
     let mut next_device = FIRST_FIXED_HANDLES + images;
+    let mut next_handed = FIRST_FIXED_HANDLES + description.count();
     for (index, partition) in description.partitions().enumerate() {
         let image = Vmo::from_owned(handle(FIRST_FIXED_HANDLES + index));
         // A further Linux partition is the kernel's to start; it has no device here.
         if partition.role() == ROLE_LINUX {
+            continue;
+        }
+        // A service's unit is started with the rest of its service, after every other row.
+        if partition.role() == ROLE_SERVICE {
+            let mut handed: [Option<Vmo<Kernel>>; MAX_HANDED] = [const { None }; MAX_HANDED];
+            for slot in handed.iter_mut().take(partition.handed().count()) {
+                *slot = Some(Vmo::from_owned(handle(next_handed)));
+                next_handed += 1;
+            }
+            units.add(&description, index, image, handed);
             continue;
         }
         let mut name = [0_u8; 32];
@@ -236,6 +268,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
             job: child,
             image,
             process: None,
+            start_channel: None,
         };
         let gifts = if partition.role() == ROLE_FILES {
             server_ends.take()
@@ -257,6 +290,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
             *slot = Some(entry);
         }
     }
+    units.start_all(&description, &job, &port, log);
     let mut ready = [0_u8; 8];
     ready[..4].copy_from_slice(&READY_MAGIC.to_le_bytes());
     channel.write(&ready).map_err(|_| Step::Ready)?;
@@ -265,6 +299,10 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     // Supervision: one port, an end or an exception at a time.
     loop {
         let packet = port.wait(Deadline::Never).map_err(|_| Step::Wait)?;
+        if packet.key & services::UNIT_KEY != 0 {
+            units.ended(&description, packet.key, &job, &port, log);
+            continue;
+        }
         let Some(Some(entry)) = running.get_mut(packet.key as usize) else {
             continue;
         };

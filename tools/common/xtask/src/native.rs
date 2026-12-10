@@ -303,6 +303,13 @@ pub(crate) const BLK_VICTIM: Program = Program {
     directory: DRIVERS,
 };
 
+/// A test image of a native service's unit: only `test-services`' archive.
+pub(crate) const SERVICE_PROBE: Program = Program {
+    package: "ferrix-service-probe",
+    binary: "service-probe",
+    directory: DIRECTORY,
+};
+
 /// A test image of a safety partition: only `test-first-processes`' archive.
 pub(crate) const PARTITION_HELLO: Program = Program {
     package: "ferrix-partition-hello",

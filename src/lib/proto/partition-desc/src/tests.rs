@@ -136,3 +136,334 @@ fn every_length_short_of_a_whole_file_is_refused_without_a_panic() {
         assert!(Description::parse(&whole[..length]).is_err(), "{length}");
     }
 }
+
+/// A version-2 file: a file server's row, then two units of the app `example`
+/// (`front` handed one image, `vault`), each promised 4 pages within a 1 MiB limit and
+/// started again up to 3 times, and `links` link records.
+fn file_2(links: &[[u8; LINK_BYTES]]) -> Vec<u8> {
+    let count = 3_usize;
+    let mut bytes = vec![0_u8; HEADER_BYTES_2 + count * PARTITION_BYTES_2];
+    bytes[..4].copy_from_slice(&MAGIC);
+    bytes[4..6].copy_from_slice(&VERSION_2.to_le_bytes());
+    bytes[6..8].copy_from_slice(&3_u16.to_le_bytes());
+    bytes[16..18].copy_from_slice(&u16::try_from(links.len()).expect("few").to_le_bytes());
+    for (index, name) in [&b"btrfsd"[..], b"front", b"vault"].iter().enumerate() {
+        let at = row_at(index);
+        bytes[at..at + name.len()].copy_from_slice(name);
+        if index == 0 {
+            bytes[at + 160] = 1;
+            continue;
+        }
+        bytes[at + 128] = 4;
+        bytes[at + 152] = 3;
+        bytes[at + 160] = 3;
+        let part = at + PARTITION_BYTES;
+        bytes[part..part + 7].copy_from_slice(b"example");
+        bytes[part + 32..part + 40].copy_from_slice(&(1_u64 << 20).to_le_bytes());
+    }
+    let part = row_at(1) + PARTITION_BYTES;
+    bytes[part + 40] = 1;
+    bytes[part + 48..part + 56].copy_from_slice(b"lib/work");
+    bytes[part + 48 + 64] = 0xCD;
+    for link in links {
+        bytes.extend_from_slice(link);
+    }
+    bytes
+}
+
+fn row_at(index: usize) -> usize {
+    HEADER_BYTES_2 + index * PARTITION_BYTES_2
+}
+
+fn link(from: u16, to: u16, kind: u32, name: &[u8]) -> [u8; LINK_BYTES] {
+    let mut bytes = [0_u8; LINK_BYTES];
+    bytes[0..2].copy_from_slice(&from.to_le_bytes());
+    bytes[2..4].copy_from_slice(&to.to_le_bytes());
+    bytes[4..8].copy_from_slice(&kind.to_le_bytes());
+    bytes[8..8 + name.len()].copy_from_slice(name);
+    bytes
+}
+
+/// A `net` link from row `row` declaring TCP `tcp` and the TCP range `range`.
+fn net(row: u16, tcp: u16, range: (u16, u16)) -> [u8; LINK_BYTES] {
+    let mut bytes = link(row, row, LINK_NET, b"net");
+    bytes[40] = 1;
+    bytes[42] = 1;
+    bytes[44..46].copy_from_slice(&tcp.to_le_bytes());
+    let ranges = 40 + 4 + 4 * MAX_PORTS;
+    bytes[ranges] = PROTOCOL_TCP;
+    bytes[ranges + 2..ranges + 4].copy_from_slice(&range.0.to_le_bytes());
+    bytes[ranges + 4..ranges + 6].copy_from_slice(&range.1.to_le_bytes());
+    bytes
+}
+
+fn grant(row: u16, label: &[u8], dir: &[u8], mode: u32) -> [u8; LINK_BYTES] {
+    let mut bytes = link(row, 0, LINK_FILES, b"store");
+    bytes[40..40 + label.len()].copy_from_slice(label);
+    bytes[104..104 + dir.len()].copy_from_slice(dir);
+    bytes[232..236].copy_from_slice(&mode.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn a_version_2_file_reads_back() {
+    let bytes = file_2(&[
+        link(1, 2, LINK_CHANNEL, b"vault"),
+        net(1, 443, (61_000, 61_099)),
+        grant(2, b"ferrix-secrets", b"services/example", MODE_READ_WRITE),
+    ]);
+    assert_eq!(length_of(&bytes), Some(bytes.len()));
+    let description = Description::parse(&bytes).expect("parses");
+    assert_eq!(description.version(), VERSION_2);
+    assert_eq!(description.count(), 3);
+    let front = description.partition(1).expect("there");
+    assert_eq!(front.role(), ROLE_SERVICE);
+    assert_eq!(front.app(), b"example");
+    assert_eq!(front.limit_bytes(), 1 << 20);
+    let handed: Vec<_> = front.handed().collect();
+    assert_eq!(handed.len(), 1);
+    assert_eq!(handed[0].0, b"lib/work");
+    assert_eq!(handed[0].1[0], 0xCD);
+    assert_eq!(description.service_of(2).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(
+        description.service_of(0).count(),
+        0,
+        "a file server is no service"
+    );
+    let links: Vec<_> = description.links().collect();
+    assert_eq!(links.len(), 3);
+    assert_eq!(
+        (links[0].from(), links[0].to(), links[0].kind()),
+        (1, 2, LINK_CHANNEL)
+    );
+    assert_eq!(links[0].name(), b"vault");
+    assert_eq!(links[1].tcp_ports().collect::<Vec<_>>(), [443]);
+    assert_eq!(
+        links[1].ranges().collect::<Vec<_>>(),
+        [(PROTOCOL_TCP, 61_000, 61_099)]
+    );
+    assert_eq!(links[2].grant_label(), b"ferrix-secrets");
+    assert_eq!(links[2].grant_dir(), b"services/example");
+    assert_eq!(links[2].grant_mode(), MODE_READ_WRITE);
+}
+
+#[test]
+fn version_1_has_no_service_and_another_version_is_refused_by_name() {
+    let mut bytes = file(1);
+    bytes[HEADER_BYTES + 160] = 3;
+    assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Role));
+    let mut bytes = file_2(&[]);
+    bytes[4] = 3;
+    assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Version));
+    assert_eq!(length_of(&bytes), None);
+}
+
+/// `file_2(links)` with `change` made, which must be refused as `why`.
+fn refused(links: &[[u8; LINK_BYTES]], change: impl Fn(&mut Vec<u8>), why: Malformed) {
+    let mut bytes = file_2(links);
+    change(&mut bytes);
+    assert_eq!(Description::parse(&bytes).err(), Some(why));
+}
+
+#[test]
+fn every_bound_of_a_service_row_is_a_refusal() {
+    let unit = row_at(1);
+    let part = unit + PARTITION_BYTES;
+    refused(&[], |bytes| bytes[18] = 1, Malformed::Reserved);
+    refused(&[], |bytes| bytes[16] = 33, Malformed::TooMany);
+    refused(&[], |bytes| bytes[part] = 0, Malformed::Service);
+    refused(
+        &[],
+        |bytes| bytes[part + 32..part + 40].fill(0),
+        Malformed::Service,
+    );
+    refused(
+        &[],
+        |bytes| {
+            bytes[part + 32..part + 40].copy_from_slice(&(SERVICE_MOST_BYTES + 1).to_le_bytes())
+        },
+        Malformed::Service,
+    );
+    refused(&[], |bytes| bytes[unit + 129] = 1, Malformed::Service);
+    refused(&[], |bytes| bytes[part + 40] = 5, Malformed::Service);
+    refused(&[], |bytes| bytes[part + 40] = 2, Malformed::Service);
+    refused(&[], |bytes| bytes[part + 44] = 1, Malformed::Service);
+    refused(
+        &[],
+        |bytes| bytes[part + 48 + 2 * HANDED_BYTES] = b'x',
+        Malformed::Service,
+    );
+    refused(&[], |bytes| bytes[row_at(2) + 152] = 2, Malformed::Service);
+    refused(
+        &[],
+        |bytes| bytes[unit + 152..unit + 156].copy_from_slice(&(MOST_RESTARTS + 1).to_le_bytes()),
+        Malformed::Service,
+    );
+    refused(
+        &[],
+        |bytes| bytes[row_at(0) + PARTITION_BYTES] = b'x',
+        Malformed::Service,
+    );
+    refused(
+        &[],
+        |bytes| {
+            bytes[unit + 156] = 1;
+            bytes[unit + 168] = 1;
+        },
+        Malformed::Service,
+    );
+    refused(
+        &[],
+        |bytes| bytes[part..part + 32].fill(b'n'),
+        Malformed::Text,
+    );
+}
+
+#[test]
+fn the_services_promises_together_are_bounded() {
+    let mut bytes = file_2(&[]);
+    for index in [1, 2] {
+        let at = row_at(index);
+        let pages = SERVICE_MOST_BYTES / 4096;
+        bytes[at + 128..at + 136].copy_from_slice(&pages.to_le_bytes());
+        let part = at + PARTITION_BYTES;
+        bytes[part + 32..part + 40].copy_from_slice(&SERVICE_MOST_BYTES.to_le_bytes());
+    }
+    assert!(
+        Description::parse(&bytes).is_ok(),
+        "two at the most each: the sum's bound"
+    );
+    let at = HEADER_BYTES_2;
+    bytes[at..at + 6].copy_from_slice(b"third\0");
+    bytes[at + 160] = 3;
+    bytes[at + 128..at + 136].copy_from_slice(&1_u64.to_le_bytes());
+    bytes[at + 152] = 3;
+    let part = at + PARTITION_BYTES;
+    bytes[part..part + 7].copy_from_slice(b"example");
+    bytes[part + 32..part + 40].copy_from_slice(&(1_u64 << 20).to_le_bytes());
+    assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Service));
+}
+
+#[test]
+fn every_bound_of_a_link_is_a_refusal() {
+    let channel = link(1, 2, LINK_CHANNEL, b"vault");
+    let mut to_itself = channel;
+    to_itself[2] = 1;
+    let mut to_nothing = channel;
+    to_nothing[2] = 9;
+    let mut from_the_server = channel;
+    from_the_server[0] = 0;
+    let mut unnamed = channel;
+    unnamed[8..13].fill(0);
+    let mut odd_kind = channel;
+    odd_kind[4] = 9;
+    let mut with_payload = channel;
+    with_payload[100] = 1;
+    let mut name_unended = channel;
+    name_unended[8..40].fill(b'n');
+    for bad in [
+        to_itself,
+        to_nothing,
+        from_the_server,
+        unnamed,
+        odd_kind,
+        with_payload,
+    ] {
+        refused(&[bad], |_| {}, Malformed::Link);
+    }
+    refused(&[name_unended], |_| {}, Malformed::Text);
+    refused(&[channel, channel], |_| {}, Malformed::Link);
+    // Another app's unit.
+    refused(
+        &[channel],
+        |bytes| bytes[row_at(2) + PARTITION_BYTES] = b'E',
+        Malformed::Link,
+    );
+}
+
+#[test]
+fn a_net_link_declares_only_what_it_may() {
+    let good = net(1, 443, (61_000, 61_099));
+    assert!(Description::parse(&file_2(&[good])).is_ok());
+    let mut elsewhere = good;
+    elsewhere[2] = 2;
+    let mut too_many = good;
+    too_many[40] = 17;
+    let mut unused_slot = good;
+    unused_slot[46] = 1;
+    let mut zero_port = good;
+    zero_port[44..46].fill(0);
+    let mut backwards = good;
+    let ranges = 40 + 4 + 4 * MAX_PORTS;
+    backwards[ranges + 2..ranges + 4].copy_from_slice(&62_000_u16.to_le_bytes());
+    let mut odd_protocol = good;
+    odd_protocol[ranges] = 1;
+    let mut tail = good;
+    tail[ranges + 6 * MAX_RANGES] = 1;
+    for bad in [
+        elsewhere,
+        too_many,
+        unused_slot,
+        zero_port,
+        backwards,
+        odd_protocol,
+        tail,
+    ] {
+        refused(&[bad], |_| {}, Malformed::Link);
+    }
+    for (port, range) in [
+        (67, (61_000, 61_099)),
+        (547, (61_000, 61_099)),
+        (443, (60_990, 61_010)),
+    ] {
+        refused(&[net(1, port, range)], |_| {}, Malformed::Link);
+    }
+    refused(&[net(1, 61_050, (61_000, 61_099))], |_| {}, Malformed::Link);
+    refused(
+        &[good, net(2, 443, (62_000, 62_001))],
+        |_| {},
+        Malformed::Link,
+    );
+    refused(
+        &[good, net(1, 80, (62_000, 62_001))],
+        |_| {},
+        Malformed::Link,
+    );
+    assert!(Description::parse(&file_2(&[good, net(2, 80, (62_000, 62_001))])).is_ok());
+}
+
+#[test]
+fn a_grant_names_a_label_a_directory_inside_and_a_mode() {
+    let good = grant(2, b"ferrix-secrets", b"services/example", MODE_READ_WRITE);
+    assert!(Description::parse(&file_2(&[good])).is_ok());
+    for bad in [
+        grant(2, b"", b"services/example", MODE_READ_WRITE),
+        grant(2, b"ferrix-secrets", b"", MODE_READ_WRITE),
+        grant(2, b"ferrix-secrets", b"services/../etc", MODE_READ_WRITE),
+        grant(2, b"ferrix-secrets", b"/services", MODE_READ_WRITE),
+        grant(2, b"ferrix-secrets", b"services/./x", MODE_READ_WRITE),
+        grant(2, b"ferrix-secrets", b"services/example", 7),
+    ] {
+        refused(&[bad], |_| {}, Malformed::Link);
+    }
+    let mut to_a_unit = good;
+    to_a_unit[2] = 1;
+    refused(&[to_a_unit], |_| {}, Malformed::Link);
+    let mut tail = good;
+    tail[240] = 1;
+    refused(&[tail], |_| {}, Malformed::Link);
+    let mut other = grant(1, b"ferrix-secrets", b"services/other", MODE_READ_WRITE);
+    other[8..13].copy_from_slice(b"other");
+    refused(&[good, other], |_| {}, Malformed::Link);
+}
+
+#[test]
+fn every_length_short_of_a_version_2_file_is_refused_without_a_panic() {
+    let whole = file_2(&[
+        link(1, 2, LINK_CHANNEL, b"vault"),
+        net(1, 443, (61_000, 61_099)),
+    ]);
+    for length in 0..whole.len() {
+        assert!(Description::parse(&whole[..length]).is_err(), "{length}");
+    }
+}
