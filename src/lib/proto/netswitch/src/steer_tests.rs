@@ -231,8 +231,10 @@ fn declarations_are_bounded_and_disjoint() {
     dhcp.udp[0] = 68;
     dhcp.udp_count = 1;
     assert_eq!(table.declare(2, dhcp), Err(Refused::Overlap));
-    let mut too_many = Declared::default();
-    too_many.tcp_count = MAX_UNIT_PORTS + 1;
+    let too_many = Declared {
+        tcp_count: MAX_UNIT_PORTS + 1,
+        ..Declared::default()
+    };
     assert_eq!(table.declare(2, too_many), Err(Refused::Bounds));
     let mut backwards = Declared::default();
     backwards.ranges[0] = Some((Protocol::Tcp, 9, 8));
