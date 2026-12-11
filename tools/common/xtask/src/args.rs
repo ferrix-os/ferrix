@@ -8,6 +8,19 @@
 use crate::paths::Arch;
 use crate::{Error, Result};
 
+/// `tpm-approve`'s options.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Approve {
+    /// The epoch the approval names.
+    pub(crate) epoch: Option<String>,
+    /// The update key's PEM file, read by `openssl` alone.
+    pub(crate) key: Option<String>,
+    /// The slot.
+    pub(crate) slot: Option<String>,
+    /// Where the approval is written.
+    pub(crate) out: Option<String>,
+}
+
 /// Parsed command line.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Args {
@@ -516,6 +529,9 @@ pub(crate) struct Args {
     /// `--from <WHERE>`: where `wallpapers` finds pictures to convert, a
     /// directory of this machine's or `host:directory`.
     pub(crate) from: Option<String>,
+    /// `tpm-approve`'s `--epoch <E>`, `--key <PEM>`, `--slot <N>` and `--out
+    /// <FILE>` (`docs/microkernel/TPM-SEALED-KEYS.md` §14).
+    pub(crate) approve: Approve,
     /// `--listen <ADDRESS:PORT|PORT>`: where `netboot` serves. No address
     /// is a default: given a port, or nothing, it is this host's own on its
     /// default route (`crate::netboot`).
@@ -1066,6 +1082,15 @@ impl Args {
                 flag @ ("--wallpaper" | "--theme") => args.look(flag, value(&mut items, flag)?),
                 "--edid" => args.edid = Some(value(&mut items, "--edid")?),
                 "--from" => args.from = Some(value(&mut items, "--from")?),
+                flag @ ("--epoch" | "--key" | "--slot" | "--out") => {
+                    let given = Some(value(&mut items, flag)?);
+                    match flag {
+                        "--epoch" => args.approve.epoch = given,
+                        "--key" => args.approve.key = given,
+                        "--slot" => args.approve.slot = given,
+                        _ => args.approve.out = given,
+                    }
+                }
                 flag if BARE_METAL_FLAGS.contains(&flag) => args.bare_metal(flag, &mut items)?,
                 "--plan" | "--volume" => args.selfhost(&item, &mut items)?,
                 "--size" => args.size = Some(dimensions(&value(&mut items, "--size")?, "--size")?),

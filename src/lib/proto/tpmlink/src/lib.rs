@@ -1,6 +1,9 @@
 //! A service unit's `tpm` link to the TPM service
-//! (`docs/microkernel/TPM-SEALED-KEYS.md` §4, §5): the four requests a unit
-//! may make about its own slot, and their answers. Nothing here names a TPM
+//! (`docs/microkernel/TPM-SEALED-KEYS.md` §4, §5, §14): the requests a unit
+//! may make about its own slot, and their answers. A seal under an update
+//! key (§14, NS-14) carries the key's public point; its unseal carries the
+//! operator's approval, which only the TPM judges; the epoch is raised by
+//! the holder's request, on the operator's public marker. Nothing here names a TPM
 //! command: the service sends only the fixed sequences of `ferrix-tpm2`, so a
 //! unit cannot make it send anything else.
 //!
@@ -29,10 +32,15 @@ pub const RANDOM_MOST: usize = 64;
 pub const STATE_PCRS: usize = 3;
 /// A SHA-256 value's bytes.
 pub const DIGEST: usize = 32;
-/// A [`StateBody`]'s bytes.
-pub const STATE_BYTES: usize = 1 + STATE_PCRS * DIGEST;
-/// The most bytes of a request.
-pub const REQUEST_MOST: usize = HEADER + SECRET_MOST;
+/// A [`StateBody`]'s bytes: the flag, the PCRs, the epoch counter's value.
+pub const STATE_BYTES: usize = 1 + STATE_PCRS * DIGEST + 8;
+/// An update key's public point's bytes: P-256's x, then y, big-endian.
+pub const KEY_BYTES: usize = 64;
+/// An approval's bytes (`ferrix_tpm2::policy::APPROVAL_BYTES`), carried
+/// whole and never read here.
+pub const APPROVAL_BYTES: usize = 184;
+/// The most bytes of a request: a seal under an update key.
+pub const REQUEST_MOST: usize = HEADER + KEY_BYTES + SECRET_MOST;
 /// The most bytes of an answer's payload: a secret or a [`StateBody`].
 pub const PAYLOAD_MOST: usize = if STATE_BYTES > SECRET_MOST {
     STATE_BYTES
@@ -45,6 +53,8 @@ pub const ANSWER_MOST: usize = HEADER + PAYLOAD_MOST;
 pub const SLOTS: u8 = 8;
 /// [`Request::Seal`]'s flag: replace what the slot holds.
 pub const FLAG_REPLACE: u8 = 1;
+/// [`Request::Seal`]'s flag: the payload begins with an update key.
+pub const FLAG_UPDATE_KEY: u8 = 2;
 
 /// Why bytes are not a request or an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +69,7 @@ const OP_STATE: u8 = 1;
 const OP_UNSEAL: u8 = 2;
 const OP_SEAL: u8 = 3;
 const OP_RANDOM: u8 = 4;
+const OP_RAISE_EPOCH: u8 = 5;
 
 /// What a unit asks about its slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,20 +79,36 @@ pub enum Request<'a> {
         /// The slot.
         slot: u8,
     },
-    /// The slot's secret, if this boot's PCRs are the seal's.
+    /// The slot's secret, if this boot's PCRs are the seal's, or, for a seal
+    /// under an update key, if the TPM takes `approval`.
     Unseal {
         /// The slot.
         slot: u8,
+        /// The operator's approval, exactly [`APPROVAL_BYTES`], for a seal
+        /// under an update key.
+        approval: Option<&'a [u8]>,
     },
-    /// `secret` sealed to this boot's PCRs in the slot.
+    /// `secret` sealed to this boot's PCRs in the slot, or under `update_key`.
     Seal {
         /// The slot.
         slot: u8,
         /// Whether to replace an object the slot holds (the unit's public
         /// `replace-sealed-<slot>` file is there).
         replace: bool,
+        /// The update key's public point, exactly [`KEY_BYTES`]: seal under it
+        /// and PCR 4 and 7 instead of PCR 4, 7 and 9 (§14).
+        update_key: Option<&'a [u8]>,
         /// The secret, at most [`SECRET_MOST`] bytes.
         secret: &'a [u8],
+    },
+    /// The epoch counter raised to `to`, if it is one below: done at once if
+    /// it is there already, refused if it is further below (§14; the holder
+    /// asks it on the operator's public `raise-epoch-<slot>` marker).
+    RaiseEpoch {
+        /// The slot whose holder asks.
+        slot: u8,
+        /// The epoch wanted.
+        to: u64,
     },
     /// Random bytes from the TPM.
     Random {
@@ -110,36 +137,78 @@ fn put(out: &mut [u8], header: [u8; HEADER], payload: &[u8]) -> Result<usize, Li
     Ok(total)
 }
 
+/// Write `header` and the payload's `parts`, in order, into `out`: the
+/// message's length.
+fn put_parts(out: &mut [u8], header: [u8; HEADER], parts: &[&[u8]]) -> Result<usize, LinkError> {
+    let mut at = HEADER;
+    for part in parts {
+        let end = at.checked_add(part.len()).ok_or(LinkError::OutOfBounds)?;
+        out.get_mut(at..end)
+            .ok_or(LinkError::OutOfBounds)?
+            .copy_from_slice(part);
+        at = end;
+    }
+    out.get_mut(..HEADER)
+        .ok_or(LinkError::OutOfBounds)?
+        .copy_from_slice(&header);
+    Ok(at)
+}
+
 impl<'a> Request<'a> {
     /// Its bytes in `out`: how many.
     pub fn encode(&self, out: &mut [u8]) -> Result<usize, LinkError> {
-        let (op, slot, flags, payload, length) = match *self {
-            Request::State { slot } => (OP_STATE, slot, 0, &[][..], 0),
-            Request::Unseal { slot } => (OP_UNSEAL, slot, 0, &[][..], 0),
+        let epoch;
+        let (op, slot, flags, payload): (u8, u8, u8, [&[u8]; 2]) = match *self {
+            Request::State { slot } => (OP_STATE, slot, 0, [&[], &[]]),
+            Request::Unseal { slot, approval } => {
+                let approval = approval.unwrap_or_default();
+                if !approval.is_empty() && approval.len() != APPROVAL_BYTES {
+                    return Err(LinkError::Malformed);
+                }
+                (OP_UNSEAL, slot, 0, [approval, &[]])
+            }
             Request::Seal {
                 slot,
                 replace,
+                update_key,
                 secret,
             } => {
                 if secret.len() > SECRET_MOST {
                     return Err(LinkError::OutOfBounds);
                 }
-                let length = u16::try_from(secret.len()).map_err(|_| LinkError::OutOfBounds)?;
-                let flags = if replace { FLAG_REPLACE } else { 0 };
-                (OP_SEAL, slot, flags, secret, length)
+                let mut flags = if replace { FLAG_REPLACE } else { 0 };
+                if let Some(key) = update_key {
+                    if key.len() != KEY_BYTES {
+                        return Err(LinkError::Malformed);
+                    }
+                    flags |= FLAG_UPDATE_KEY;
+                }
+                (
+                    OP_SEAL,
+                    slot,
+                    flags,
+                    [update_key.unwrap_or_default(), secret],
+                )
             }
             Request::Random { count } => {
                 if usize::from(count) > RANDOM_MOST {
                     return Err(LinkError::OutOfBounds);
                 }
-                (OP_RANDOM, 0, 0, &[][..], count)
+                let [low, high] = count.to_le_bytes();
+                return put_parts(out, [OP_RANDOM, 0, low, high, 0, 0, 0, 0], &[]);
+            }
+            Request::RaiseEpoch { slot, to } => {
+                epoch = to.to_le_bytes();
+                (OP_RAISE_EPOCH, slot, 0, [&epoch[..], &[]])
             }
         };
         if slot >= SLOTS {
             return Err(LinkError::OutOfBounds);
         }
+        let total = payload.iter().map(|part| part.len()).sum::<usize>();
+        let length = u16::try_from(total).map_err(|_| LinkError::OutOfBounds)?;
         let [low, high] = length.to_le_bytes();
-        put(out, [op, slot, low, high, flags, 0, 0, 0], payload)
+        put_parts(out, [op, slot, low, high, flags, 0, 0, 0], &payload)
     }
 
     /// The request `bytes` are, checked whole.
@@ -156,20 +225,44 @@ impl<'a> Request<'a> {
             return Err(LinkError::OutOfBounds);
         }
         let no_payload = length == 0 && payload.is_empty() && flags == 0;
+        let whole = length == payload.len() && flags == 0;
         match op {
             OP_STATE if no_payload => Ok(Request::State { slot }),
-            OP_UNSEAL if no_payload => Ok(Request::Unseal { slot }),
+            OP_UNSEAL if no_payload => Ok(Request::Unseal {
+                slot,
+                approval: None,
+            }),
+            OP_UNSEAL if whole && length == APPROVAL_BYTES => Ok(Request::Unseal {
+                slot,
+                approval: Some(payload),
+            }),
             OP_SEAL => {
-                if length > SECRET_MOST {
+                let keyed = flags & FLAG_UPDATE_KEY != 0;
+                let key_length = if keyed { KEY_BYTES } else { 0 };
+                if length > SECRET_MOST + key_length {
                     return Err(LinkError::OutOfBounds);
                 }
-                if length != payload.len() || flags & !FLAG_REPLACE != 0 {
+                if length != payload.len()
+                    || length < key_length
+                    || flags & !(FLAG_REPLACE | FLAG_UPDATE_KEY) != 0
+                {
                     return Err(LinkError::Malformed);
                 }
+                let (key, secret) = payload
+                    .split_at_checked(key_length)
+                    .ok_or(LinkError::Malformed)?;
                 Ok(Request::Seal {
                     slot,
-                    replace: flags == FLAG_REPLACE,
-                    secret: payload,
+                    replace: flags & FLAG_REPLACE != 0,
+                    update_key: keyed.then_some(key),
+                    secret,
+                })
+            }
+            OP_RAISE_EPOCH if whole && length == 8 => {
+                let eight = <[u8; 8]>::try_from(payload).map_err(|_| LinkError::Malformed)?;
+                Ok(Request::RaiseEpoch {
+                    slot,
+                    to: u64::from_le_bytes(eight),
                 })
             }
             OP_RANDOM => {
@@ -291,6 +384,8 @@ pub struct StateBody {
     pub sealed: bool,
     /// PCR 4, 7 and 9, SHA-256.
     pub pcrs: [[u8; DIGEST]; STATE_PCRS],
+    /// The epoch counter's value: 0 when it is not defined (§14).
+    pub epoch: u64,
 }
 
 impl StateBody {
@@ -298,7 +393,9 @@ impl StateBody {
     #[must_use]
     pub fn encode(&self) -> [u8; STATE_BYTES] {
         let mut out = [0; STATE_BYTES];
-        let (flag, values) = out.split_at_mut(1);
+        let (flag, rest) = out.split_at_mut(1);
+        let (values, epoch) = rest.split_at_mut(STATE_PCRS * DIGEST);
+        epoch.copy_from_slice(&self.epoch.to_le_bytes());
         if let Some(first) = flag.first_mut() {
             *first = u8::from(self.sealed);
         }
@@ -318,7 +415,12 @@ impl StateBody {
         if bytes.len() != STATE_BYTES {
             return Err(LinkError::Malformed);
         }
-        let (flag, values) = bytes.split_first().ok_or(LinkError::Malformed)?;
+        let (flag, rest) = bytes.split_first().ok_or(LinkError::Malformed)?;
+        let (values, epoch) = rest
+            .split_at_checked(STATE_PCRS * DIGEST)
+            .ok_or(LinkError::Malformed)?;
+        let epoch =
+            u64::from_le_bytes(<[u8; 8]>::try_from(epoch).map_err(|_| LinkError::Malformed)?);
         let sealed = match *flag {
             0 => false,
             1 => true,
@@ -328,7 +430,11 @@ impl StateBody {
         for (slot, value) in pcrs.iter_mut().zip(values.as_chunks::<DIGEST>().0) {
             *slot = *value;
         }
-        Ok(StateBody { sealed, pcrs })
+        Ok(StateBody {
+            sealed,
+            pcrs,
+            epoch,
+        })
     }
 }
 

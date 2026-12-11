@@ -15,6 +15,13 @@
 //! any other job is refused by name. On a link, only messages K6 says a process
 //! of the grant's job wrote are answered; every other is refused and said.
 //!
+//! A seal under an operator's update key (§14, NS-14) names PCR 4 and 7 and the
+//! key, not PCR 9: it is released by the operator's approval of this boot's PCR 9
+//! at an epoch the TPM's counter bounds, which the holder passes along in its
+//! `UNSEAL`. Every check of an approval is the TPM's; this service holds no
+//! signature code. The epoch counter is defined at the first seal under a key,
+//! and raised one step at a time when the holder asks.
+//!
 //! One thread; one request a link a turn, so that no unit holds the TPM from
 //! another. No heap.
 
@@ -34,11 +41,18 @@ use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
 use ferrix_rt::native::port::{self, Port};
 use ferrix_rt::{Bootstrap, Kernel};
 use ferrix_tpm2::crb::{Clock, Crb, Registers};
-use ferrix_tpm2::{DIGEST, Error, SEAL_PCRS, Tpm};
+use ferrix_tpm2::policy::{self, APPROVAL_BYTES};
+use ferrix_tpm2::{Approval, COUNTER_INDEX, DIGEST, Error, Point, SEAL_PCRS, Tpm};
 use ferrix_tpmlink::{
-    ANSWER_MOST, Answer, GRANT_BYTES, Grant, PAYLOAD_MOST, REQUEST_MOST, Request, SECRET_MOST,
-    SLOTS, STATE_PCRS, StateBody, Status,
+    ANSWER_MOST, Answer, GRANT_BYTES, Grant, KEY_BYTES, PAYLOAD_MOST, REQUEST_MOST, Request,
+    SECRET_MOST, SLOTS, STATE_PCRS, StateBody, Status,
 };
+
+// The link carries the approval whole, in the format the TPM's crate reads.
+const _: () = assert!(
+    ferrix_tpmlink::APPROVAL_BYTES == APPROVAL_BYTES,
+    "the link carries an approval whole"
+);
 
 ferrix_rt::entry!(main);
 
@@ -341,19 +355,36 @@ fn answer(
 ) -> (Status, usize) {
     let handle = SLOT_BASE + u32::from(slot);
     let asked = match *request {
-        Request::State { slot: asked } | Request::Unseal { slot: asked } => Some(asked),
-        Request::Seal { slot: asked, .. } => Some(asked),
+        Request::State { slot: asked }
+        | Request::Unseal { slot: asked, .. }
+        | Request::Seal { slot: asked, .. }
+        | Request::RaiseEpoch { slot: asked, .. } => Some(asked),
         Request::Random { .. } => None,
     };
     if asked.is_some_and(|asked| asked != slot) {
         return (Status::Refused, 0);
     }
+    let approved = matches!(
+        *request,
+        Request::Unseal {
+            approval: Some(_),
+            ..
+        }
+    );
     let done = match *request {
         Request::State { .. } => state(tpm, handle, payload),
-        Request::Unseal { .. } => tpm.unseal(handle, SEAL_PCRS, payload),
+        Request::Unseal { approval: None, .. } => tpm.unseal(handle, SEAL_PCRS, payload),
+        Request::Unseal {
+            approval: Some(approval),
+            ..
+        } => unseal_approved(tpm, handle, slot, approval, payload),
         Request::Seal {
-            replace, secret, ..
-        } => seal(tpm, handle, replace, secret).map(|()| 0),
+            replace,
+            update_key,
+            secret,
+            ..
+        } => seal(tpm, (handle, slot), replace, update_key, secret).map(|()| 0),
+        Request::RaiseEpoch { to, .. } => raise_epoch(tpm, slot, to).map(|()| 0),
         Request::Random { count } => {
             let count = usize::from(count);
             payload
@@ -367,6 +398,13 @@ fn answer(
         Ok(length) => (Status::Done, length),
         Err(Error::NotReleased) => {
             say_pcrs(tpm, slot);
+            (Status::NotReleased, 0)
+        }
+        Err(Error::Malformed) if approved => (Status::NotReleased, 0),
+        Err(Error::Withheld(step)) => {
+            ferrix_rt::notice!(
+                "tpmd     slot {slot}: not released: the TPM refused the approval at {step:?}; nothing deleted"
+            );
             (Status::NotReleased, 0)
         }
         Err(Error::Absent) => (Status::Empty, 0),
@@ -385,16 +423,43 @@ fn state(tpm: &mut Service, handle: u32, payload: &mut [u8]) -> Result<usize, Er
     let sealed = tpm.present(handle)?;
     let mut pcrs = [[0_u8; DIGEST]; STATE_PCRS];
     let _ = tpm.pcrs(SEAL_PCRS, &mut pcrs)?;
-    let body = StateBody { sealed, pcrs }.encode();
+    let epoch = tpm.counter()?.unwrap_or(0);
+    let body = StateBody {
+        sealed,
+        pcrs,
+        epoch,
+    }
+    .encode();
     let room = payload.get_mut(..body.len()).ok_or(Error::TooLong)?;
     room.copy_from_slice(&body);
     Ok(body.len())
 }
 
-/// [`Request::Seal`]: the slot's object replaced first when asked.
-fn seal(tpm: &mut Service, handle: u32, replace: bool, secret: &[u8]) -> Result<(), Error> {
+/// [`Request::Seal`]: the slot's object replaced first when asked; under the
+/// update key when one is given, the epoch counter defined first if it is not.
+fn seal(
+    tpm: &mut Service,
+    (handle, slot): (u32, u8),
+    replace: bool,
+    update_key: Option<&[u8]>,
+    secret: &[u8],
+) -> Result<(), Error> {
     if secret.len() > SECRET_MOST {
         return Err(Error::TooLong);
+    }
+    let key = match update_key {
+        Some(bytes) => Some(point(bytes).ok_or(Error::Refused)?),
+        None => None,
+    };
+    let reference = policy::slot_policy_ref(slot).ok_or(Error::Refused)?;
+    if key.is_some() {
+        let had = tpm.counter()?;
+        let epoch = tpm.ensure_counter()?;
+        if had.is_none_or(|count| count == 0) {
+            ferrix_rt::notice!(
+                "tpmd     the epoch counter defined at {COUNTER_INDEX:#010x}, at epoch {epoch}"
+            );
+        }
     }
     if replace && tpm.present(handle)? {
         tpm.evict(handle)?;
@@ -403,7 +468,66 @@ fn seal(tpm: &mut Service, handle: u32, replace: bool, secret: &[u8]) -> Result<
             handle
         );
     }
-    tpm.seal(handle, secret, SEAL_PCRS)
+    match key {
+        Some(key) => {
+            tpm.seal_authorized(handle, secret, &key, &reference)?;
+            ferrix_rt::notice!(
+                "tpmd     slot {slot}: sealed under the update key, PCR 4 and 7, policyRef {}",
+                core::str::from_utf8(&reference).unwrap_or("?")
+            );
+            Ok(())
+        }
+        None => tpm.seal(handle, secret, SEAL_PCRS),
+    }
+}
+
+/// An update key's point from its [`KEY_BYTES`].
+fn point(bytes: &[u8]) -> Option<Point> {
+    if bytes.len() != KEY_BYTES {
+        return None;
+    }
+    let (x, y) = bytes.split_at(KEY_BYTES / 2);
+    Some(Point {
+        x: x.try_into().ok()?,
+        y: y.try_into().ok()?,
+    })
+}
+
+/// [`Request::Unseal`] with an approval: passed to the TPM as it came. One
+/// that is not an approval's bytes is not released, nothing deleted.
+fn unseal_approved(
+    tpm: &mut Service,
+    handle: u32,
+    slot: u8,
+    approval: &[u8],
+    out: &mut [u8],
+) -> Result<usize, Error> {
+    let reference = policy::slot_policy_ref(slot).ok_or(Error::Refused)?;
+    let Ok(approval) = Approval::decode(approval) else {
+        ferrix_rt::notice!("tpmd     slot {slot}: not released: the approval is malformed");
+        return Err(Error::Malformed);
+    };
+    tpm.unseal_authorized(handle, &approval, &reference, out)
+}
+
+/// [`Request::RaiseEpoch`]: the counter at `to` already, or raised one step to
+/// it; further is refused, so that a marker withdraws one epoch at a time.
+fn raise_epoch(tpm: &mut Service, slot: u8, to: u64) -> Result<(), Error> {
+    let now = tpm.counter()?.ok_or(Error::Absent)?;
+    if now >= to {
+        return Ok(());
+    }
+    if now.checked_add(1) != Some(to) {
+        ferrix_rt::notice!(
+            "tpmd     slot {slot}: the epoch is {now}, and {to} is more than one step: refused"
+        );
+        return Err(Error::Refused);
+    }
+    let raised = tpm.increment_counter()?;
+    ferrix_rt::notice!(
+        "tpmd     slot {slot}: the epoch raised from {now} to {raised}, as asked: older approvals are withdrawn"
+    );
+    Ok(())
 }
 
 /// A mismatch said with this boot's PCR 4, 7 and 9, for the operator.

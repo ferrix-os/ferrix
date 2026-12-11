@@ -275,11 +275,13 @@ fn loader_env_for(name: &str, level: &str) -> Result<Vec<(&'static str, String)>
 }
 
 /// Refuse an image whose loader or uncompressed initramfs holds a
-/// development key, when this build is a claimed profile's: called where
+/// development key, or whose initramfs holds a TPM update test key's point
+/// (`crate::tpm_approve`), when this build is a claimed profile's: called where
 /// each image's parts are final (`fat::write_image_carrying`, `flash`).
 pub(crate) fn refuse_in_image(loader: &[u8], initramfs: &[u8]) -> Result<()> {
     refuse_development_anchors("the UEFI loader", loader)?;
-    refuse_development_anchors("the initramfs", initramfs)
+    refuse_development_anchors("the initramfs", initramfs)?;
+    crate::tpm_approve::refuse_test_keys("the initramfs", initramfs)
 }
 
 /// Where the loader's trust-policy blocks are (`tools/common/gen/gen-anchors.py`).
