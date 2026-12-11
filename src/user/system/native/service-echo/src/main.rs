@@ -267,38 +267,9 @@ fn serve(
     prefix: u8,
     router: [u8; 4],
 ) -> i32 {
-    let mut stack = Stack::new(Config::default());
-    let index = stack.add_interface(Interface::ethernet(2, b"eth0", ring.mac, ring.mtu));
-    let own = IpAddress::V4(Ipv4::new(address));
-    if stack
-        .add_address(
-            index,
-            Address {
-                cidr: IpCidr::new(own, prefix),
-                peer: None,
-            },
-        )
-        .is_err()
-        || stack.set_up(index, true).is_err()
-    {
-        ferrix_rt::notice!("service-echo  FAILED: its interface would not come up");
+    let Some((mut stack, index, listener)) = stack_on(&ring, address, prefix, router) else {
         return 7;
-    }
-    if router != [0; 4] {
-        stack.routes_mut().add(Route {
-            destination: IpCidr::new(IpAddress::V4(Ipv4::new([0; 4])), 0),
-            gateway: Some(IpAddress::V4(Ipv4::new(router))),
-            interface: index,
-            metric: 0,
-            origin: Origin::Static,
-        });
-    }
-    let listener = stack.open_tcp(Family::V4);
-    let any = Endpoint::new(IpAddress::V4(Ipv4::new([0; 4])), ECHO_PORT);
-    if stack.bind(listener, any).is_err() || stack.listen(listener, MOST).is_err() {
-        ferrix_rt::notice!("service-echo  FAILED: TCP {ECHO_PORT} would not listen");
-        return 8;
-    }
+    };
     let mut frame = vec![0_u8; ring.slot_bytes];
     let mut open: [Option<SocketId>; MOST] = [None; MOST];
     let mut done = [Completed {
@@ -372,6 +343,49 @@ fn serve(
         let _ = port.wait(Deadline::At(now().saturating_add(10_000_000)));
         ring.side.woke(&mut ring.ring);
     }
+}
+
+/// The stack: one interface, the ring's, with the lease's address and its router as the
+/// default route, and TCP 7 listening. Answers it, the interface's index and the listener.
+fn stack_on(
+    ring: &Ring,
+    address: [u8; 4],
+    prefix: u8,
+    router: [u8; 4],
+) -> Option<(Stack, u32, SocketId)> {
+    let mut stack = Stack::new(Config::default());
+    let index = stack.add_interface(Interface::ethernet(2, b"eth0", ring.mac, ring.mtu));
+    let own = IpAddress::V4(Ipv4::new(address));
+    if stack
+        .add_address(
+            index,
+            Address {
+                cidr: IpCidr::new(own, prefix),
+                peer: None,
+            },
+        )
+        .is_err()
+        || stack.set_up(index, true).is_err()
+    {
+        ferrix_rt::notice!("service-echo  FAILED: its interface would not come up");
+        return None;
+    }
+    if router != [0; 4] {
+        stack.routes_mut().add(Route {
+            destination: IpCidr::new(IpAddress::V4(Ipv4::new([0; 4])), 0),
+            gateway: Some(IpAddress::V4(Ipv4::new(router))),
+            interface: index,
+            metric: 0,
+            origin: Origin::Static,
+        });
+    }
+    let listener = stack.open_tcp(Family::V4);
+    let any = Endpoint::new(IpAddress::V4(Ipv4::new([0; 4])), ECHO_PORT);
+    if stack.bind(listener, any).is_err() || stack.listen(listener, MOST).is_err() {
+        ferrix_rt::notice!("service-echo  FAILED: TCP {ECHO_PORT} would not listen");
+        return None;
+    }
+    Some((stack, index, listener))
 }
 
 /// Take what connections arrived, and send each what it was sent.

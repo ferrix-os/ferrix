@@ -417,10 +417,6 @@ impl Netd {
     /// `mac` and `name`, and taken once the other side says `Ready`: a partition's core's,
     /// or a native service unit's (NATIVE-SERVICES-NET.md §2). Its control channel then
     /// wakes `key` on this side's port.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one ring's making, each step refusing in its place"
-    )]
     fn offer_ring(
         &self,
         control: Channel<Kernel>,
@@ -590,14 +586,14 @@ impl Netd {
             if !wire.data.copy_out(one.slot as usize * slot_bytes, room) {
                 continue;
             }
-            self.from_wire(length);
+            self.wire_frame(length);
         }
         true
     }
 
     /// A frame from the wire, `length` bytes of [`Netd::frame`]: the lease follower reads it
     /// (§5), then the steering table sends it to a unit, to `eth0`, or to both (§3).
-    fn from_wire(&mut self, length: usize) {
+    fn wire_frame(&mut self, length: usize) {
         let frame = self.frame.get(..length).unwrap_or(&[]);
         let event = self
             .follower
@@ -783,7 +779,7 @@ impl Netd {
             let lease = self
                 .follower
                 .as_ref()
-                .and_then(|follower| follower.lease())
+                .and_then(ferrix_netswitch::lease::Follower::lease)
                 .map(|lease| lease.address);
             let frame = self.frame.get(..length).unwrap_or(&[]);
             let allowed = self
@@ -872,7 +868,10 @@ impl Netd {
             ferrix_rt::notice!(
                 "netd     unit {unit} started: a fresh ring, the old one's frames dropped"
             );
-            let lease = self.follower.as_ref().and_then(|follower| follower.lease());
+            let lease = self
+                .follower
+                .as_ref()
+                .and_then(ferrix_netswitch::lease::Follower::lease);
             if let (Some(lease), Some(port)) = (lease, self.units.get(unit)) {
                 tell_unit(unit, &port.control, Some(lease));
             }
