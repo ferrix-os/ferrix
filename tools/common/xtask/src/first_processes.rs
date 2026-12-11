@@ -216,6 +216,33 @@ fn judge_in_hook(
     Ok(())
 }
 
+/// NET.5's kernel half (L.object.399): a declared port inside `linuxd`'s ephemeral range,
+/// planted in the built bytes past the generator and the checker, stops the boot as a
+/// malformed description.
+fn planted_overlap(
+    arch: paths::Arch,
+    args: &Args,
+    root: &std::path::Path,
+    rows: &str,
+    (natives, more): (&[native::Built], Vec<crate::ports::File>),
+    (loader, kernel): (&std::path::Path, &cargo::Kernel),
+) -> Result<()> {
+    let mut planted = described(root, rows)?;
+    if let crate::ports::Content::Bytes(bytes) = &mut planted.content {
+        let at = bytes.len() - 256 + 44;
+        if let Some(port) = bytes.get_mut(at..at + 2) {
+            port.copy_from_slice(&33_000_u16.to_le_bytes());
+        }
+    }
+    let mut bad = vec![planted];
+    bad.extend(more);
+    let initramfs = initramfs::build(None, natives, None, &bad)?;
+    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+    qemu::test_description_stops(arch, &image, kernel, args, "the description is malformed")?;
+    println!("{arch}: test-services --net: a declared port in linuxd's range stops the boot");
+    Ok(())
+}
+
 /// The service `--net` adds: one unit of app `echo`, with a network link declaring TCP 7
 /// and the range 61,000-61,099 (NATIVE-SERVICES-NET.md §7).
 const ECHO_ROWS: &str = "\n[[partition]]\nname = \"echo\"\nimage = \"sbin/service-echo\"\nrole = \"service\"\n\
@@ -404,31 +431,15 @@ fn test_services(args: &Args) -> Result<()> {
             "service probe stays down",
             |watching| judge_in_hook(watching, arch, echo_port),
         )?;
-        // NET.5's kernel half (L.object.399): a declared port inside linuxd's ephemeral
-        // range, planted in the built bytes past the generator and the checker, stops the
-        // boot as a malformed description.
         if net {
-            let mut planted = described(&root, &rows)?;
-            if let crate::ports::Content::Bytes(bytes) = &mut planted.content {
-                let at = bytes.len() - 256 + 44;
-                if let Some(port) = bytes.get_mut(at..at + 2) {
-                    port.copy_from_slice(&33_000_u16.to_le_bytes());
-                }
-            }
-            let mut bad = vec![planted];
-            bad.extend(more);
-            let initramfs = initramfs::build(None, &natives, None, &bad)?;
-            let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
-            qemu::test_description_stops(
+            planted_overlap(
                 arch,
-                &image,
-                &kernel,
                 &args,
-                "the description is malformed",
+                &root,
+                &rows,
+                (&natives, more),
+                (&loader, &kernel),
             )?;
-            println!(
-                "{arch}: test-services --net: a declared port in linuxd's range stops the boot"
-            );
         }
     }
     Ok(())
