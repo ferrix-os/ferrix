@@ -97,6 +97,10 @@ log, the audit reader, the processor service token or the memory scrub token; ra
 steered ports); a volume or directory the policy does not allow; `RESERVE` beyond its own promise;
 a level above the policy's.
 
+[NATIVE-SERVICES-PEERS.md](NATIVE-SERVICES-PEERS.md) proposes narrowing the cross-app part of this list to
+a named endpoint one app offers, another asks for and the image grants (reviewed: ledger 12217,
+OK IF P1-P9; not in force until its code lands).
+
 ### 3.3 Example
 
 The hypothetical app `example`, a native service of two units: `front` serves TCP 443 and UDP 443
