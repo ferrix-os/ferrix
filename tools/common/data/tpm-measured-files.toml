@@ -207,6 +207,14 @@ why = "boot_authority::read_file, the reader devmgr's start goes through: devmgr
 
 [[call]]
 file = "src/kernel/src/boot_authority.rs"
+function = "push_handed"
+argument = "path"
+count = 1
+class = "digest"
+why = "a unit's handed file by its row's path (NS-4a): an image or data file the manager compares with the row's digest before it starts the unit; a public file (HANDED_PUBLIC) is named without one, handed read-only and never executed, parsed by no item code (11632 T5), and checked by its holder"
+
+[[call]]
+file = "src/kernel/src/boot_authority.rs"
 function = "sealed_file"
 argument = "path"
 count = 1
