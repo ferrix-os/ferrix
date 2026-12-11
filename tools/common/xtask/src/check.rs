@@ -325,7 +325,10 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
     // ledger 11563 D2).
     (
         "the partitions description's checker",
-        &[&["tools/common/check/check-partitions.py", "--self-test"]],
+        &[
+            &["tools/common/check/check-partitions.py", "--self-test"],
+            &["tools/common/gen/gen-partitions.py", "--self-test"],
+        ],
     ),
     // An apps pin bump cites every service rendering it changes, by blob and rows'
     // digest, naming no app (NATIVE-SERVICES-MANIFEST.md §6, T4, TOR-7).
