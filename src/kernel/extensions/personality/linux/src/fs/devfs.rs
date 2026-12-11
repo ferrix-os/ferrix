@@ -982,6 +982,13 @@ impl Inode for Node {
     }
 
     fn is_stream(&self) -> bool {
+        // `/dev/tpm-test` is a page: its `pread` and `pwrite` name a place in it.
+        if self
+            .device()
+            .is_some_and(|device| device.behaviour == Behaviour::TpmTest)
+        {
+            return false;
+        }
         !matches!(
             self.place,
             Place::Root
