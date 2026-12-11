@@ -3445,7 +3445,11 @@ fn a_tpm_page_another_window_overlaps_is_refused() {
         (0xFED4_0FFF, 0xFED4_1800),
         (0xC000_0000, 0xFF00_0000),
     ] {
-        assert_eq!(table.crb_page([taken]), Err(tpm2::Refused::Overlaps), "{taken:x?}");
+        assert_eq!(
+            table.crb_page([taken]),
+            Err(tpm2::Refused::Overlaps),
+            "{taken:x?}"
+        );
     }
     let other = tpm2_table(8, 0xFED4_0040);
     let other = tpm2::Tpm2::parse(Table::parse(&other).unwrap()).unwrap();
