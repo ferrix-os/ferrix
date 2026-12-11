@@ -95,6 +95,20 @@ package FerrixSigningRequirements {
                 S1-S3, S10, N1-N3 and R1, each with a control.";
             attribute :>> parent = "ASR-7";
         }
+        // docs/microkernel/TPM-SEALED-KEYS.md section 3 (ledger 11632 T2, T3).
+        requirement <'H.SIGN.8'> loaderMeasuresWhatItHandsOver : ItemHighLevel {
+            attribute :>> statement = "Before it starts the kernel, the UEFI loader shall extend
+                PCR 9, through firmware's TCG2 protocol, with ferrix-boot-policy's four events
+                over what it hands over: the kernel file it read, the command line exactly as the
+                kernel is handed it, and the archive's boot description and partition manager;
+                finding no TCG2 protocol, or a call failing, it shall say so and start the kernel,
+                so that no seal over PCR 9 is released.";
+            attribute :>> criterion = "Host: L.bootpolicy.13-17's tests. Boot: test-tpm-holder,
+                the loader's line of four events and the PCR 9 tpmd reads equal to xtask's own
+                computation from the image's files (tpm_pcr); control: the description's event
+                left out of the list, the PCR differs.";
+            attribute :>> parent = "ASR-7";
+        }
     }
 
     package SigVerify {
@@ -377,6 +391,36 @@ package FerrixSigningRequirements {
             attribute :>> unit = ("ferrix_boot_policy::decide",
                 "ferrix_boot_policy::byte",
                 "ferrix_boot_policy::le16");
+        }
+        requirement <'L.bootpolicy.13'> fourEventsInOrder : ItemLowLevel {
+            attribute :>> statement = "measurements shall give four EV_IPL events for PCR 9, in this order and with their own texts: the kernel, the command line, the boot description, the partition manager, each digest the SHA-256 of its item.";
+            attribute :>> criterion = "Host test: the texts, the order and the four digests (four_events_in_order_kernel_command_line_description_manager).";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
+        }
+        requirement <'L.bootpolicy.14'> theCommandLineByteForByte : ItemLowLevel {
+            attribute :>> statement = "measurements shall measure the command line it is given byte for byte, nothing trimmed or joined (11632 T2): the loader gives it the bytes the kernel is handed.";
+            attribute :>> criterion = "Host test: a trailing space changes the command line's event and no other.";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
+        }
+        requirement <'L.bootpolicy.15'> onlyTwoFilesOfTheArchive : ItemLowLevel {
+            attribute :>> statement = "measurements shall take from the archive only etc/ferrix/partitions and sbin/partmgr, by name as ferrix-cpio's file_named reads them for the kernel, so that no other file of the initramfs changes an event (11632 T3).";
+            attribute :>> criterion = "Host test: another file changed or the order changed leaves every event; either of the two changed changes its own alone.";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
+        }
+        requirement <'L.bootpolicy.16'> aMissingFileIsNoBytes : ItemLowLevel {
+            attribute :>> statement = "measurements shall measure a file the archive does not hold, and both files when there is no archive, as no bytes.";
+            attribute :>> criterion = "Host test: no archive, and an archive without the manager.";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
+        }
+        requirement <'L.bootpolicy.17'> everyArchiveAnswers : ItemLowLevel {
+            attribute :>> statement = "measurements shall answer every archive, whole, truncated or damaged, and never panic.";
+            attribute :>> criterion = "Host test: 300 damaged archives, whole and truncated; the panic audit.";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
         }
     }
 

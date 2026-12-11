@@ -15,7 +15,7 @@ use crate::uefi::protocols::{
     BLOCK_IO_GUID, BlockIo, DEVICE_PATH_GUID, FILE_MODE_CREATE, FILE_MODE_READ, FILE_MODE_WRITE,
     FILE_POSITION_END, FileProtocol, GRAPHICS_OUTPUT_GUID, GraphicsOutput, IPXE_DOWNLOAD_GUID,
     IpxeDownload, LOADED_IMAGE_GUID, LoadedImage, RNG_GUID, Rng, SIMPLE_FILE_SYSTEM_GUID,
-    SimpleFileSystem,
+    SimpleFileSystem, TCG2_EVENT_HEAD, TCG2_EVENT_HEADER_SIZE, TCG2_GUID, Tcg2,
 };
 use crate::uefi::tables::{
     AllocateType, BootServices, MemoryDescriptor, MemoryType, SystemTable, Time,
@@ -1079,6 +1079,72 @@ impl Services {
         // firmware's default algorithm.
         let status = unsafe { get_rng(rng, ptr::null(), seed.len(), seed.as_mut_ptr()) };
         (!status.is_error()).then_some(seed)
+    }
+
+    /// Measure `events` into their PCR through firmware's `EFI_TCG2_PROTOCOL`
+    /// (TPM-SEALED-KEYS.md section 3, H.SIGN.8): each event's data to hash is
+    /// its 32-byte digest, its type `EV_IPL`. How many were measured, or why
+    /// none or not all were: no protocol, or the call that failed.
+    pub(crate) fn measure(
+        &self,
+        events: &[ferrix_boot_policy::Measurement],
+    ) -> core::result::Result<usize, (usize, &'static str, Status)> {
+        let mut interface: *mut c_void = ptr::null_mut();
+        // SAFETY: `locate_protocol` writes an interface pointer into a live
+        // local; boot services are live.
+        let status = unsafe {
+            (self.boot().locate_protocol)(&TCG2_GUID, ptr::null_mut(), &raw mut interface)
+        };
+        if status.is_error() || interface.is_null() {
+            return Err((0, "no TCG2 protocol", status));
+        }
+        let tcg2 = interface.cast::<Tcg2>();
+        // SAFETY: firmware returned a live `EFI_TCG2_PROTOCOL`.
+        let extend = unsafe { (*tcg2).hash_log_extend_event };
+        for (done, event) in events.iter().enumerate() {
+            let mut record = [0_u8; TCG2_EVENT_HEAD + 32];
+            let length = TCG2_EVENT_HEAD.saturating_add(event.text.len());
+            let (Some(data), Ok(size)) = (record.get_mut(..length), u32::try_from(length)) else {
+                return Err((
+                    done,
+                    "an event's text past its record",
+                    Status::BUFFER_TOO_SMALL,
+                ));
+            };
+            let (head, text) = data.split_at_mut(TCG2_EVENT_HEAD);
+            let fields = [
+                &size.to_le_bytes()[..],
+                &TCG2_EVENT_HEADER_SIZE.to_le_bytes(),
+                &1_u16.to_le_bytes(),
+                &ferrix_boot_policy::MEASURED_PCR.to_le_bytes(),
+                &ferrix_boot_policy::EV_IPL.to_le_bytes(),
+            ];
+            let mut at = 0_usize;
+            for field in fields {
+                let end = at.saturating_add(field.len());
+                if let Some(place) = head.get_mut(at..end) {
+                    place.copy_from_slice(field);
+                }
+                at = end;
+            }
+            text.copy_from_slice(event.text);
+            // SAFETY: `extend` reads `digest`'s 32 bytes, identity mapped while
+            // boot services run, and the packed event record in `record`, a
+            // live local whose `Size` field is its length.
+            let status = unsafe {
+                extend(
+                    tcg2,
+                    0,
+                    event.digest.as_ptr() as u64,
+                    event.digest.len() as u64,
+                    record.as_ptr(),
+                )
+            };
+            if status.is_error() {
+                return Err((done, "HashLogExtendEvent failed", status));
+            }
+        }
+        Ok(events.len())
     }
 
     /// Look up a configuration table by GUID.

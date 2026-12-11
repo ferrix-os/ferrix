@@ -369,3 +369,17 @@ from the manager's attested channel) and G.5 (K6 per message) unchanged.
   command line's bytes) and T3 (the initramfs files, and the check that holds the list) are written
   in §3 and owed in code before the loader's and the kernel's code. Ids are reserved before item
   code.
+* 2026-12-11: the item's half (the kernel's node and filter, the manager's TPM row and grants) on
+  `develop` at 4fe02eea9, ledger 11680; its first row, `test-tpm-node` (the node at the control
+  area's page, kept from `devmgr`, mapped by `tpmd`).
+* §9's one-holder row is `test-tpm-holder`: an app's `[[service.tpm]]` is rendered by the
+  manifest's generator (the TPM row first, and a `tpm` link named `tpm<slot>`), its unit seals
+  and unseals its slot, its child in a job of its own is refused by `tpmd`, and another app's
+  unit holds no `tpm` end; control: `tpmd`'s job check removed, the child gets the slot's bytes.
+  The checker's refusal of two links to one slot is its self-test's plant.
+* The loader's events (H.SIGN.8, L.bootpolicy.13-17): `ferrix-boot-policy`'s `measurements`
+  gives the four events, the loader extends PCR 9 with them through `HashLogExtendEvent` just
+  before it hands over and says so on its boot line (or says why not, and starts the kernel).
+  The measurement row is folded into `test-tpm-holder`: the PCR 9 `tpmd` reads equals `tpm_pcr`'s
+  own computation from the image's kernel and archive. Owed: R2 and its pass-through control,
+  provisioning, mismatch and replace.
