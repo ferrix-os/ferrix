@@ -338,6 +338,9 @@ fn judge_net(arch: paths::Arch, lines: &[String], answer: &str) -> Result<()> {
         "unit 0's frame dropped: Arp",
         "unit 0's frame dropped: Port",
         "unit 0's frame dropped: Kind",
+        // NET.4: the unit's own declaration after the kernel's refused.
+        "service-echo  its own declaration of TCP 8 sent: true",
+        "netd     unit 0's message refused: DeclaredAgain",
     ]
     .map(str::to_owned);
     // NET.8: the unit's second start took a fresh ring, and was served from it.
