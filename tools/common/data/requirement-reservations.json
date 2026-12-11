@@ -12,6 +12,13 @@
   ],
   "reservations": [
     {
+      "ids": ["L.object.413"],
+      "owner": "d11p",
+      "branch": "d11p/f147-ends",
+      "date": "2026-12-11",
+      "purpose": "F-147's remedy (the certification review's ledger 11820): the kernel's word to devmgr with netd's further ends says, attested, how many of them from the first are partitions' cores, the rest units' network ends, so that no netd, a restarted one included, takes a unit's end for a partition's"
+    },
+    {
       "ids": ["L.object.405-412"],
       "owner": "retired",
       "branch": "d11t/ns5a-manifest",
