@@ -228,6 +228,7 @@ test-steamcmd
 test-sud
 test-sysfs
 test-threads
+test-tpm-boots
 test-tpm-holder
 test-tpm-node
 test-unity
