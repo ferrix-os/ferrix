@@ -1092,7 +1092,8 @@ fn check_decoding_refusals<P: Policy>() -> Result<(), &'static str> {
 /// the box: `fed20000-fed7ffff : Reserved`, `fed40000-fed44fff : MSFT0101:00`). Minted: that
 /// page, its one window. Refused: a page of the same reserved range outside the TCG's TPM
 /// window; the window's page inside a RAM-kind range; the window's page over a kernel
-/// window; a page straddling the reserved range's end. Another node's aperture is the
+/// window, or over one of exactly the reserved range's bounds (lent by position, 11914 A1); a
+/// page straddling the reserved range's end. Another node's aperture is the
 /// finder's refusal (`ferrix_acpi::tpm2`'s host test, 11680 A1).
 ///
 /// Verifies: L.device.90
@@ -1120,6 +1121,12 @@ fn check_tpm_page() -> Result<(), &'static str> {
         Reserved::synthetic_firmware(&[FIRMWARE], &[(PAGE, 0x400)]).map_err(|_| "no memory")?;
     if DeviceNode::tpm_crb(CONTROL, &window).is_ok() {
         return Err("a TPM window page over a kernel window was accepted");
+    }
+    let same = Reserved::synthetic_firmware(&[FIRMWARE], &[FIRMWARE]).map_err(|_| "no memory")?;
+    if DeviceNode::tpm_crb(CONTROL, &same).is_ok() {
+        return Err(
+            "a TPM window page over a kernel window of the reserved range's bounds was accepted",
+        );
     }
     let short =
         Reserved::synthetic_firmware(&[(0xfed2_0000, 0x2_0800)], &[]).map_err(|_| "no memory")?;
