@@ -397,7 +397,10 @@ fn net_side(arch: paths::Arch, args: &Args) -> Result<(cargo::Kernel, Vec<crate:
 const STARTS: u32 = 3;
 
 /// `cargo xtask test-services --kernel-profile max`: a native service's rows
-/// (`docs/microkernel/NATIVE-SERVICES.md` §11.1, NS-4a; ledger 11563 D4, 11581 R1).
+/// (`docs/microkernel/NATIVE-SERVICES.md` §11.1, NS-4a; ledger 11563 D4, 11581 R1), and with
+/// `--net` a unit's network pair (NATIVE-SERVICES-NET.md §7, NS-6a).
+///
+/// Verifies: L.object.390, L.object.396, L.object.397, L.object.398, L.object.399
 fn test_services(args: &Args) -> Result<()> {
     boot_services(
         args,

@@ -4168,6 +4168,135 @@ package FerrixObjectRequirements {
             attribute :>> parent = "H.DEV.12";
             attribute :>> unit = ("boot_authority::node_of", "boot_authority::start_manager");
         }
+        requirement <'L.object.324'> theFirstProcessesLogByHandle : ItemLowLevel {
+            attribute :>> statement = "Under personality=user, DEBUG_WRITE shall need a handle of
+                the debug log with WRITE, take at most one line's bound a call and be held to the
+                writer's budget, and no Linux program shall hold such a handle: the LINUX row of
+                the first processes' tables names none.";
+            attribute :>> criterion = "The handle and the budget are L.device.84's and 85's checks
+                (test-first-processes, native_check); the LINUX row is held by first_rows on
+                every personality=user boot and by check-first-rows.py against BOOT-AUTHORITY
+                section 3. Ledger 11750 N1a: item code, not the manager's.";
+            attribute :>> parent = "H.DEV.13";
+            attribute :>> unit = ("syscall::native::lift::call", "first_rows::Rows::judge");
+        }
+        requirement <'L.object.325'> theDescriptionIsReadWithinItsBounds : ItemLowLevel {
+            attribute :>> statement = "ferrix_partition_desc shall accept a well-formed description
+                and refuse a bad magic, a count past the file and a truncated file, never reading
+                past the file's end; the kernel shall stop the boot on a refusal.";
+            attribute :>> criterion = "ferrix-partition-desc's host tests and its fuzz target
+                partition_desc; test-first-processes' truncated file stopping the boot
+                (L.object.323's). Ledger 11750 N1a.";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("ferrix_partition_desc::Description::parse",
+                "ferrix_partition_desc::length_of");
+        }
+        // docs/microkernel/NATIVE-SERVICES.md section 3.4, NS-4a (ledger 11563 D1-D5, 11581 R1;
+        // 11750 N1a): the description's half, item code. L.object.389 and 391-395 are the
+        // manager's and wait on F-132.
+        requirement <'L.object.386'> aDescriptionSaysItsVersion : ItemLowLevel {
+            attribute :>> statement = "A description shall say its version: version 1 read exactly
+                as before, version 2 by its own rules, and any other refused as Version.";
+            attribute :>> criterion = "ferrix-partition-desc's host tests of both versions and of
+                a third; the fuzz target partition_desc.";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("ferrix_partition_desc::Description::parse",
+                "ferrix_partition_desc::Partition::check");
+        }
+        requirement <'L.object.387'> everyFieldOfVersion2IsBounded : ItemLowLevel {
+            attribute :>> statement = "Every field and count of a version-2 description shall be
+                bounded and each bound refused by the parser: the header, each service part, its
+                handed files, the links table, a net link's ports, a files link's grant and the
+                tpm link.";
+            attribute :>> criterion = "ferrix-partition-desc's host tests, one per bound; the fuzz
+                target partition_desc; check-partitions.py --self-test's plants, each refused.";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("ferrix_partition_desc::Partition::check_common",
+                "ferrix_partition_desc::check_handed", "ferrix_partition_desc::Link::check_ports",
+                "ferrix_partition_desc::Description::check_services");
+        }
+        requirement <'L.object.388'> aLinkJoinsRowsThatExist : ItemLowLevel {
+            attribute :>> statement = "A link shall join rows that exist and are of its kind: a
+                channel two units of one app, a net link a unit to itself, a files link a unit to
+                the file server, a tpm link a unit to the TPM row; one name a row, one net link a
+                unit, one holder a grant label or a TPM slot.";
+            attribute :>> criterion = "ferrix-partition-desc's host test
+                every_bound_of_a_link_is_a_refusal and its neighbours; the checker's plants.
+                Control: the app rule removed: the host test FAILED (d11p-c2-388).";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("ferrix_partition_desc::Description::check_links",
+                "ferrix_partition_desc::check_kind");
+        }
+        requirement <'L.object.390'> theServicesPromisesAreBounded : ItemLowLevel {
+            attribute :>> statement = "The services' promises shall be bounded by the parser, each
+                at most SERVICE_MOST_BYTES and within its row's limit and all together at most
+                SERVICES_MOST_BYTES, and counted by the kernel in the partitions' promise.";
+            attribute :>> criterion = "ferrix-partition-desc's host test
+                the_services_promises_together_are_bounded; test-services' boot. Control: the sum's
+                bound removed: the host test FAILED (d11p-c2-390).";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("ferrix_partition_desc::Description::check_services",
+                "boot_authority::promise_for_partitions");
+        }
+        // docs/microkernel/NATIVE-SERVICES-NET.md sections 2, 4 and 6, NS-6a's item half (ledger
+        // 11596 P1, P2, Q4; 11750). The FXSP's encoder and reader (ferrix_native_abi::declared)
+        // and the reserved table's writer (ferrix_native_abi::lift::reserved_table) are in a
+        // library no ring classifies yet: F-76.
+        requirement <'L.object.396'> aUnitsNetworkPairIsTheKernels : ItemLowLevel {
+            attribute :>> statement = "For each net link of the description the kernel shall make
+                one channel pair at boot, hand one end to netd through devmgr and the other to the
+                manager, which hands each start of the unit a duplicate without DUPLICATE
+                (SERVICE's Network row, UNIT_NET_RIGHTS), and shall stop the boot rather than make
+                more ends for netd than devmgr keeps (NETD_FURTHER_ENDS).";
+            attribute :>> criterion = "test-services --kernel-profile max --net --init ferrousli:
+                the kernel's line counting the pairs, the echo unit served on its end at both of its
+                starts. Control: the manager hands no end: the unit says it has none
+                (d11p-n-396-end).";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("boot_authority::push_unit_nets",
+                "boot_authority::manager_transfers");
+        }
+        requirement <'L.object.397'> aUnitsFirstMessageIsTheKernelsDeclaration : ItemLowLevel {
+            attribute :>> statement = "The first message on netd's end of a unit's pair shall be
+                the kernel's FXSP, encoded from the description's net link alone and within its
+                bounds, its attested sender the kernel; the kernel shall read it back, hold it to
+                those bytes and that sender, and put it back before the end is handed on, or stop
+                the boot.";
+            attribute :>> criterion = "The boot check on every personality=user boot with a net
+                link; test-services --net: netd's line naming the kernel's declaration, and netd's
+                refusal of the unit's own later FXSP; ferrix-native-abi's declared host tests;
+                ferrix-netswitch's unit tests; the fuzz target native_declared. Controls: the
+                declaration written differs from the one read back: the boot stops
+                (d11p-n-397-fxsp); netd's writer rule removed:
+                only_the_kernels_first_message_declares FAILED (d11p-s2-writer-2).";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("boot_authority::the_first_is_the_kernels",
+                "boot_authority::push_unit_nets");
+        }
+        requirement <'L.object.398'> linuxdIsToldTheUnitsPorts : ItemLowLevel {
+            attribute :>> statement = "Every port and range the description's net links declare
+                shall be written by the kernel, as spans, into the first linuxd's BootPage at
+                RESERVED_AT before linuxd runs, at most RESERVED_MOST (20) spans, the boot stopped
+                past them.";
+            attribute :>> criterion = "test-services --net: the kernel's and linuxd's counts, and
+                linuxd's binds of 7 and 61,050 refused. Control: the table not written: linuxd
+                says nothing (d11p-n-398-table).";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("boot_authority::push_unit_nets", "linuxd_start::set_reserved",
+                "linuxd_start::write_reserved");
+        }
+        requirement <'L.object.399'> anOverlappingPortStopsTheBoot : ItemLowLevel {
+            attribute :>> statement = "A description whose net links declare a port twice, one
+                inside linuxd's ephemeral range 32,768-60,999, or one of 67, 68, 546 and 547 shall
+                be refused by the parser and stop the boot as malformed.";
+            attribute :>> criterion = "ferrix-partition-desc's host test
+                a_net_link_declares_only_what_it_may; test-services --net's planted boot (TCP
+                33,000) stopping with 'the description is malformed'. Control: the parser's range
+                rule removed: the host test FAILED (d11p-n-net5-parser).";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("ferrix_partition_desc::Link::check_ports",
+                "boot_authority::start_manager");
+        }
         requirement <'L.object.326'> theManagersDeathStopsTheMachine : ItemLowLevel {
             attribute :>> statement = "The manager's end, a clean exit included, shall stop the machine with
                 FX-0954.";
