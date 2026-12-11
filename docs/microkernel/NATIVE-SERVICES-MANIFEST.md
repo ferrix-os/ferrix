@@ -222,16 +222,36 @@ follows. This is the coordinator's ruling, which the consultant is asked to acce
 * **For a claim image** (none in the MVP), the difference between the two blobs is what the data
   review reads before the bump lands (T4's second half).
 
-## 7. The bridge it replaces
+## 7. Test service files, and the bridge they replace (ledger 11776, OK IF D1-D5)
 
-d11f's `rows` key (a `[[test]]` row names a file in gen-partitions.py's form) stays until the apps
-component's pin carries `[service]` tables in its place. Then one change removes it:
+An app's tests need units and configuration its deployment does not have: a test client on fg-net's
+wire in netd's place, a test key holder, a test upstream, a test's own configuration. So a `[[test]]`
+row may name `service = "tests/NAME.service.toml"`: a file in the app's folder of `[service]` tables
+in the manifest's own form (§2) and nothing else. It stands for the app's `[service]` in that row's
+image alone, and goes through the same reader, generator, policy and checker.
+
+* **D1**: only `test-app` reads a test's service file. Its rows go into the image under their own
+  mark (`.xtask/service-rows-test.toml`), and every other image build refuses a description made
+  from it (`crate::services::judge_marks`). The control removes the refusal: the host test
+  `a_tests_rows_are_test_apps_alone` FAILED. TOR-6 says so.
+* **D2**: an app's `services.txt`, its check in `cargo xtask check`, and `services-bump.py` read the
+  app's `[service]` alone, never a test's file. TOR-7 says so.
+* **D3**: there is no test-only policy. A test's rows are judged against
+  `tools/common/data/service-policy.toml` as any are.
+* **D4**: nothing new in the format, the kernel, its parser, `first_rows.rs` or the manager. A
+  test's "wire" is a `channel` link between two units of the test's app. A new link kind, or a test
+  unit holding a `netd` or kernel-pair end, is an item change with its own review.
+* **D5**: test images are level `none` only. Once NS-5b allows rows under `--claim`, a test's rows
+  are refused there anyway:
+  * by the generator (`judge_marks`, the same host test);
+  * by the checker (`--from-test` with `--claim`, a plant of its self-test).
+
+A row names `rows` or `service`, never both, and an app with `[service]` names no `rows`. d11f's
+`rows` key (a file in gen-partitions.py's form) stays until the tests that use it have moved to
+test service files. Then one change removes it:
 * `ferrix-pkg` refuses `rows`, named as gone;
-* `test_app::described_rows` is replaced by §3's step;
+* `test_app::described_rows` goes;
 * APPS.md §3.3 says so.
-
-Until then, a `[[test]]` row with `rows` in an app that also has `[service]` is refused, so one
-image never has two sources of rows.
 
 ## 8. Requirements, rows and controls (11725 P3)
 
