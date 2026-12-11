@@ -165,6 +165,7 @@ fn free_port() -> Result<u16> {
 /// The script the shell runs: the row's start, its guest command, how that
 /// ended, and then either the shell's own end or, for a row with a host
 /// script, a wait the host's end cuts short.
+#[cfg(test)]
 pub(super) fn script(app: &str, test: &Test) -> String {
     script_with(app, test, false)
 }
@@ -331,6 +332,45 @@ fn network_rows(app: &App, test: &Test, mark: Option<&crate::ports::File>) -> Re
     Ok(in_rows || in_mark)
 }
 
+/// ferrousli's busybox beside the row, if one is installed; a row with a host script needs it.
+fn busybox_beside(arch: Arch, name: &str, test: &Test) -> Result<Option<std::path::PathBuf>> {
+    let busybox = busybox::installed_program(arch);
+    match &busybox {
+        Some(path) => println!(
+            "  {arch}: ferrousli's busybox beside the row: {}",
+            path.display()
+        ),
+        None if test.host.is_some() => {
+            return Err(Error::new(format!(
+                "{arch}: {name}'s row {} has a host script, and the guest waits for it with \
+                 busybox's sleep: `cargo xtask busybox --arch {arch}`",
+                test.name
+            )));
+        }
+        None => println!("  {arch}: no busybox installed; the row has zinc and its packages"),
+    }
+    Ok(busybox)
+}
+
+/// `args`, and `files`, for an image that gives a native service a port when `net`:
+/// `netd` among the native programs, `dhcpc` carried, and the gateway.
+fn with_network(
+    net: bool,
+    arch: Arch,
+    args: &Args,
+    files: &mut Vec<crate::ports::File>,
+) -> Result<Args> {
+    let mut networked = args.clone();
+    if net {
+        println!("  {arch}: the rows give a native service a port: netd, dhcpc and the gateway");
+        // SAFETY: xtask is one thread here, before the native build that reads it.
+        unsafe { std::env::set_var("FERRIX_TEST_NETD", "1") };
+        files.extend(crate::dhcp::carried(arch)?);
+        networked.net = true;
+    }
+    Ok(networked)
+}
+
 /// Build the image for `test` on `arch`, boot it, and judge it.
 fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<()> {
     let name = app.name();
@@ -362,31 +402,10 @@ fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<
             "zinc is not built for {arch}, and test-app runs the row in it"
         ))
     })?;
-    let busybox = busybox::installed_program(arch);
-    match &busybox {
-        Some(path) => println!(
-            "  {arch}: ferrousli's busybox beside the row: {}",
-            path.display()
-        ),
-        None if test.host.is_some() => {
-            return Err(Error::new(format!(
-                "{arch}: {name}'s row {} has a host script, and the guest waits for it with \
-                 busybox's sleep: `cargo xtask busybox --arch {arch}`",
-                test.name
-            )));
-        }
-        None => println!("  {arch}: no busybox installed; the row has zinc and its packages"),
-    }
+    let busybox = busybox_beside(arch, name, test)?;
     let mark = service_mark(app, test, &carried)?;
     let net = network_rows(app, test, mark.as_ref())?;
-    let mut networked = args.clone();
-    if net {
-        println!("  {arch}: the rows give a native service a port: netd, dhcpc and the gateway");
-        // SAFETY: xtask is one thread here, before the native build that reads it.
-        unsafe { std::env::set_var("FERRIX_TEST_NETD", "1") };
-        files.extend(crate::dhcp::carried(arch)?);
-        networked.net = true;
-    }
+    let networked = with_network(net, arch, args, &mut files)?;
     let args = &networked;
     let loader = cargo::build_loader(arch, args.release)?;
     let kernel =
