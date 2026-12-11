@@ -87,6 +87,27 @@ pub(crate) fn run_with(
     }
 }
 
+/// Every port and range native service units declare, as the boot page holds them
+/// (NATIVE-SERVICES-NET.md §2 step 3, §4, L.object.398): set by the boot authority before
+/// `linuxd` starts, from the description alone.
+static RESERVED: ferrix_sync::Once<[u8; ferrix_native_abi::lift::RESERVED_BYTES]> =
+    ferrix_sync::Once::new();
+
+/// Hand in [`RESERVED`], once, before [`run_with`].
+pub(crate) fn set_reserved(table: [u8; ferrix_native_abi::lift::RESERVED_BYTES]) {
+    let _ = RESERVED.call_once(|| table);
+}
+
+/// The reserved ports into the boot page, at their offset; none written leaves the table
+/// empty (its count zero, as the page is made).
+fn write_reserved(page: &Arc<Vmo>) -> Result<(), &'static str> {
+    if let Some(table) = RESERVED.get() {
+        page.commit_and_write(0, ferrix_native_abi::lift::RESERVED_AT, table)
+            .map_err(|_| "the boot page")?;
+    }
+    Ok(())
+}
+
 /// What the enumeration read, for linuxd's sysfs: no handle, no address.
 fn write_devices(page: &Arc<Vmo>) -> Result<u32, &'static str> {
     let mut written = 0_u32;
@@ -319,6 +340,7 @@ fn map_boot_page(
     let line = line.get(..boot.command_line_bytes as usize).unwrap_or(line);
     page.commit_and_write(0, COMMAND_LINE_AT, line)
         .map_err(|_| "the boot page")?;
+    write_reserved(page)?;
     let _ = region
         .space()
         .map_object(

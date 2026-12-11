@@ -14,11 +14,11 @@
 
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::rights::{
-    IMAGE_RIGHTS, Requested, Rights, UNIT_DATA_RIGHTS, UNIT_LOG_RIGHTS,
+    IMAGE_RIGHTS, Requested, Rights, UNIT_DATA_RIGHTS, UNIT_LOG_RIGHTS, UNIT_NET_RIGHTS,
 };
 use ferrix_native_abi::signals::Signals;
 use ferrix_partition_desc::{
-    Description, HANDED_PUBLIC, LINK_CHANNEL, LINK_TPM, MAX_HANDED, MAX_PARTITIONS,
+    Description, HANDED_PUBLIC, LINK_CHANNEL, LINK_NET, LINK_TPM, MAX_HANDED, MAX_PARTITIONS,
 };
 use ferrix_process_builder::build;
 use ferrix_rt::Kernel;
@@ -58,6 +58,8 @@ const UNIT_LOG: Rights = UNIT_LOG_RIGHTS;
 const UNIT_IMAGE: Rights = IMAGE_RIGHTS;
 /// A data file or public file: read and mapped, never executed or written.
 const UNIT_DATA: Rights = UNIT_DATA_RIGHTS;
+/// A unit's network end: a channel's rights but `DUPLICATE`.
+const UNIT_NET: Rights = UNIT_NET_RIGHTS;
 
 /// A handed file as the manager keeps it: its VMO, the row's digest, its flags.
 type Handed = (Vmo<Kernel>, [u8; 32], u32);
@@ -77,6 +79,9 @@ pub(crate) struct Unit {
     /// Its share of its service's rate on the debug log, bytes a second (NS-12): the row's
     /// rate split evenly over the service's units, so that together they write no more.
     log_rate: u64,
+    /// Its end of the kernel's network pair, if its row has a `net` link: the one end kept
+    /// across starts (11596 Q2), a duplicate without `DUPLICATE` given to each.
+    net: Option<(Channel<Kernel>, [u8; 32])>,
     /// This start's job and process.
     job: Option<Job<Kernel>>,
     process: Option<Process<Kernel>>,
@@ -138,6 +143,7 @@ impl Services {
         row: usize,
         image: Vmo<Kernel>,
         handed: [Option<Vmo<Kernel>>; MAX_HANDED],
+        net: Option<Channel<Kernel>>,
     ) {
         let Some(partition) = description.partition(row) else {
             return;
@@ -163,6 +169,7 @@ impl Services {
                     let units = description.service_of(row).count().max(1) as u64;
                     (u64::from(partition.log_rate()) / units).max(1)
                 },
+                net: net.map(|end| (end, net_name(description, row))),
                 job: None,
                 process: None,
             });
@@ -349,7 +356,16 @@ impl Services {
             let Some(Some(unit)) = self.units.get_mut(row) else {
                 continue;
             };
-            let unit_ends = ends.get_mut(row).map(core::mem::take).unwrap_or_default();
+            let mut unit_ends = ends.get_mut(row).map(core::mem::take).unwrap_or_default();
+            // Its network end: a duplicate of the kept one, without DUPLICATE (side 2).
+            if let Some((end, name)) = &unit.net
+                && let Some(slot) = unit_ends.iter_mut().find(|slot| slot.is_none())
+            {
+                match end.as_owned().duplicate(Requested::Exactly(UNIT_NET)) {
+                    Ok(given) => *slot = Some((given, *name, 2)),
+                    Err(_) => say(format_args!("service: no network end for a unit")),
+                }
+            }
             match start_unit(unit, generation, parent, port, log, unit_ends) {
                 Ok(()) => say(format_args!(
                     "service unit {} started (start {generation}), its images' digests checked",
@@ -614,4 +630,18 @@ fn head(message: &mut [u8; MESSAGE], generation: u32, handed: u8, ends: u8) {
     if let Some(place) = message.get_mut(..HEAD) {
         place.copy_from_slice(&bytes);
     }
+}
+
+/// The name of row `row`'s `net` link, for its start message.
+fn net_name(description: &Description<'_>, row: usize) -> [u8; 32] {
+    let mut name = [0_u8; 32];
+    if let Some(link) = description
+        .links()
+        .find(|link| link.kind() == LINK_NET && usize::from(link.from()) == row)
+    {
+        for (slot, byte) in name.iter_mut().zip(link.name()) {
+            *slot = *byte;
+        }
+    }
+    name
 }

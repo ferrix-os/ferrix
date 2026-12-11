@@ -19,8 +19,8 @@ use ferrix_native_abi::rights::{Requested, Rights, TPM_DEVICE_RIGHTS, UNIT_LOG_R
 use ferrix_native_abi::signals::Signals;
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 use ferrix_partition_desc::{
-    Description, KIND_TPM, MAX_BYTES, MAX_HANDED, MAX_PARTITIONS, ROLE_FILES, ROLE_LINUX,
-    ROLE_SERVICE, ROLE_TPM,
+    Description, KIND_TPM, LINK_NET, MAX_BYTES, MAX_HANDED, MAX_PARTITIONS, ROLE_FILES,
+    ROLE_LINUX, ROLE_SERVICE, ROLE_TPM,
 };
 use ferrix_process_builder::build;
 use ferrix_rt::native::channel::{self, Channel};
@@ -260,7 +260,13 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     let serves = description
         .partitions()
         .any(|partition| partition.role() == ROLE_FILES);
-    if got.handles != FIRST_FIXED_HANDLES + images + devices + if serves { 2 } else { 0 } {
+    // Then each unit's network pair's end, in the links' order (NATIVE-SERVICES-NET.md §2).
+    let nets = description
+        .links()
+        .filter(|link| link.kind() == LINK_NET)
+        .count();
+    let after_server = FIRST_FIXED_HANDLES + images + devices + if serves { 2 } else { 0 };
+    if got.handles != after_server + nets {
         return Err(Step::Message);
     }
     let mut server_ends = serves.then(|| {
@@ -285,7 +291,13 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
                 *slot = Some(Vmo::from_owned(handle(next_handed)));
                 next_handed += 1;
             }
-            units.add(&description, index, image, handed);
+            // Its network end, the kernel's pair's, kept for every start (11596 Q2).
+            let net = description
+                .links()
+                .filter(|link| link.kind() == LINK_NET)
+                .position(|link| usize::from(link.from()) == index)
+                .map(|at| Channel::from_owned(handle(after_server + at)));
+            units.add(&description, index, image, handed, net);
             continue;
         }
         let mut name = [0_u8; 32];

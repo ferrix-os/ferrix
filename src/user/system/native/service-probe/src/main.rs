@@ -89,13 +89,15 @@ fn main(bootstrap: Bootstrap) -> i32 {
     }
     let mut front: Option<Channel<Kernel>> = None;
     let mut back: Option<Channel<Kernel>> = None;
+    let mut network: Option<Channel<Kernel>> = None;
     for index in 0..ends {
         let side = bytes.get(HEAD + index * END + 32).copied().unwrap_or(2);
         let end = Channel::from_owned(take(2 + handed + index));
-        if side == 0 {
-            front = Some(end);
-        } else {
-            back = Some(end);
+        // 0 a link's `from` end, 1 its `to`, 2 the unit's network end (NS-6a), kept unused.
+        match side {
+            0 => front = Some(end),
+            1 => back = Some(end),
+            _ => network = Some(end),
         }
     }
     let role = match (&front, &back) {
@@ -103,6 +105,9 @@ fn main(bootstrap: Bootstrap) -> i32 {
         (None, Some(_)) => "back",
         (None, None) => "flood",
     };
+    if network.is_some() {
+        ferrix_rt::notice!("service-probe  {role} start {generation}: holds its network end");
+    }
     if holds_row && job_works && log_alone && images_sealed {
         ferrix_rt::notice!(
             "service-probe  {role} start {generation}: holds its job, the log alone, {handed} sealed images and {ends} channels: the SERVICE row"
