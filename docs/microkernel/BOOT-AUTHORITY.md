@@ -213,6 +213,26 @@ process holds exactly its row, and none the root job.*
 | L.object.327 | the `linux` job killed on `linuxd`'s death | the same | removed: its text |
 | L.object.328 | the `drivers` job killed and every node quiesced on devmgr's death, bounded | the same | removed: its text |
 
+**Native services (NS-4a; ledger 11563 D1-D5, 11581 R1).** **H.DEV.15**: *a native service's unit
+holds exactly what its description row and links give it, and a unit's death ends its whole service
+before any unit of it starts again.* The ids are reserved (`requirement-reservations.json`); like
+L.object.324-325 they are written in the model once the manager's place in the item's manifest is
+settled (`partmgr` is in no ring of `certification-item.json` today, so a requirement whose unit is
+the manager's cannot name it), and until then this table is their statement.
+
+| Id | Rule | Check | Control |
+|---|---|---|---|
+| L.object.386 | a description's version is explicit: version 1 is read exactly as before, version 2 by its own rules, any other refused as `Version` | `ferrix-partition-desc` host tests (`version_1_has_no_service...`); the fuzz target | the version test removed: a version-3 file parses |
+| L.object.387 | every field and count of version 2 is bounded and each bound refused by the parser: header, service part, handed files, links, ports, grants, the TPM link | host tests, one per bound; the fuzz target `partition_desc`; `check-partitions.py --self-test` plants each, apart | each bound removed: its host test fails |
+| L.object.388 | a link joins rows that exist: `channel` two units of one app, `net` a unit to itself, `files` a unit to the file server, `tpm` a unit to the TPM row; one name a row, one network link a unit, one holder a grant label or a TPM slot, no port declared twice | host tests; the checker's plants | each rule removed: its host test fails |
+| L.object.389 | a unit holds exactly `SERVICE`'s handles (§3): its job, the log without `DUPLICATE`, its handed files with their rights, its channel ends | `test-services`: each unit checks its own start and says so, at each start | a handle more, or the log given `DUPLICATE`: the unit's line FAILED |
+| L.object.390 | the services' promises together are bounded by the parser, and counted in the partitions' promise | host test (`the_services_promises_together_are_bounded`); `promise_for_partitions` | the sum's bound removed: the host test fails |
+| L.object.391 | a unit's image and each handed file are sealed by the kernel and their digests compared with the row's by the manager before it starts the unit; a public data file has no digest, is compared with none, and is handed read-only and not executable | `test-services` (an image and a public file handed); host tests of the handed flags; the checker | a digest changed: the unit is not started |
+| L.object.392 | a unit's end ends every job of its service, and no unit of it starts again until each is empty | `test-services`: no line of an earlier start after a later one began, three times | the end skipped (`d11p-ns4a-ctl-r1-*`): FIRED, "R1: back start 0 was alive after start 1 began" |
+| L.object.393 | restarts are counted per service against its rows' one rule; a spent service, or one whose jobs would not empty, stays down and says so | `test-services`: three starts, then "stays down: no restart left" | the count removed: a fourth start |
+| L.object.394 | each start of a service makes its `channel` links anew, so no end of an earlier start is in a new unit's reach | `test-services`: the front's question answered by its own start, each start | the old channel kept: answered by an earlier start |
+| L.object.395 | the manager keeps its end of the file server's start channel, where a grant goes (BTRFSD-GRANTS.md §4) | `test-btrfsd` unchanged; the grant's own rows (NS-13) | -- |
+
 ## 8. The partition manager
 
 `src/user/system/native/partmgr`: `no_std` on `ferrix-rt` with no heap (a static arena sized by
