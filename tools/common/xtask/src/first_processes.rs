@@ -210,15 +210,25 @@ fn test_services(args: &Args) -> Result<()> {
         let carried = [described(&root, &format!("{server}{SERVICE_ROWS}"))?];
         let initramfs = initramfs::build(None, &natives, None, &carried)?;
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
-        let lines = qemu::watch_then(
+        // Judged in the hook, on every line to here, so that the verdict on the service is
+        // given whatever the boot's own checks say after it.
+        let _lines = qemu::watch_then(
             arch,
             &image,
             &kernel,
             &args,
             "service probe stays down",
-            |watching| watching.read_what_was_said(std::time::Duration::from_secs(1)),
+            |watching| {
+                watching.read_what_was_said(std::time::Duration::from_secs(1))?;
+                let lines: Vec<String> = watching
+                    .lines()
+                    .iter()
+                    .chain(watching.after())
+                    .cloned()
+                    .collect();
+                judge_services(arch, &lines)
+            },
         )?;
-        judge_services(arch, &lines)?;
     }
     Ok(())
 }
@@ -293,8 +303,7 @@ fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
         );
         return Ok(());
     }
-    Err(Error::new(format!(
-        "{arch}: test-services: {}",
-        missing.join("; ")
-    )))
+    let verdict = format!("{arch}: test-services: {}", missing.join("; "));
+    println!("{verdict}");
+    Err(Error::new(verdict))
 }
