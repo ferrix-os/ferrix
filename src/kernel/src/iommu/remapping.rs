@@ -93,6 +93,45 @@ pub struct LiveLine {
     /// Loop `byte` back through the port to its own receiver, the port's
     /// transmit side quiet: for checks R5 and G3's service once.
     pub loop_back: fn(byte: u8),
+    /// `Some` where no port answers on the line to carry a looped-back
+    /// byte, with what the look found: checks G3 and R5 then say they did
+    /// not run, and why (F-149).
+    pub silent: fn() -> Option<NoPort>,
+}
+
+/// What a look at the console's port found where none answers: the
+/// scratch register's two writes and what read back, and the line status
+/// and data registers read raw, said by checks G3 and R5 in their lines
+/// that they did not run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoPort {
+    /// The port's I/O address.
+    pub(crate) port: u16,
+    /// What was written to its scratch register, one after the other.
+    pub(crate) wrote: [u8; 2],
+    /// What the scratch register read back after each.
+    pub(crate) read: [u8; 2],
+    /// The line status register, read raw.
+    pub(crate) line_status: u8,
+    /// The data register, read raw.
+    pub(crate) data: u8,
+}
+
+impl core::fmt::Display for NoPort {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            out,
+            "no 16550 answers at {:#x}: its scratch register was written {:#04x} and {:#04x} and \
+             read back {:#04x} and {:#04x}; line status {:#04x}, data {:#04x}",
+            self.port,
+            self.wrote[0],
+            self.wrote[1],
+            self.read[0],
+            self.read[1],
+            self.line_status,
+            self.data
+        )
+    }
 }
 
 /// The form an I/O APIC entry names its interrupt remapping entry in.

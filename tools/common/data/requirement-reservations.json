@@ -12,13 +12,6 @@
   ],
   "reservations": [
     {
-      "ids": ["L.x86_64.288"],
-      "owner": "d11w",
-      "branch": "d11w/g3-no-com1",
-      "date": "2026-12-11",
-      "purpose": "F-149 (ledger 11888-11899, remedy (a)): before configuring COM1 the kernel looks for a port (scratch register written 0x5A and 0xA5 and read back, line status and data read raw) and the boot says it; where none answers, checks G3 and R5 of L.x86_64.130 say NOT RUN and why, never pass; a QEMU row with no serial port shows it, with its control"
-    },
-    {
       "ids": ["L.object.405-412"],
       "owner": "retired",
       "branch": "d11t/ns5a-manifest",

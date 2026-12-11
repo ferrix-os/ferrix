@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3161 declarations in the core's files, 221 in the item's; 282 checks-only.
+3163 declarations in the core's files, 221 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -1969,7 +1969,9 @@ checks above is `pub` for raised checks (F3).
 | `stray_deliveries` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `FORCED_UNISOLATED` | static | load (checks) | checks-only |
 | `LiveLine` | struct | - |  |
+| `NoPort` | struct | - |  |
 | `LiveLine::loop_back` | field | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `LiveLine::silent` | field | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 
 ### `iommu::vtd`
 
