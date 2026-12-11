@@ -183,14 +183,28 @@ const MASKED_BYTE: u8 = 0xF5;
 /// Whether [`plant_masked_byte`] planted one.
 static PLANTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// Whether [`plant_masked_byte`] found no port to plant one in, so that
+/// [`require_masked_byte_served`] says G3 did not run.
+static NO_PORT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// G3, at bring-up, while the console's line is masked for its conversion,
 /// unless the boot was told to skip its checks: loop a byte back into the
 /// port, whose edge the I/O APIC drops, so that only the service once after
 /// the conversion can read it ([`require_masked_byte_served`]). The receive
 /// path is armed for it first, so that it keeps the byte for the check
 /// rather than handing it to the console's reader.
+///
+/// Where no port answers on the line (`LiveLine::silent`), no byte can be
+/// looped back: nothing is planted, and [`require_masked_byte_served`] says
+/// so (F-149).
+///
+/// Verifies: `L.x86_64.288`
 pub(crate) fn plant_masked_byte(line: &super::LiveLine) {
     if !crate::boot_checks::run() {
+        return;
+    }
+    if (line.silent)().is_some() {
+        NO_PORT.store(true, core::sync::atomic::Ordering::Relaxed);
         return;
     }
     crate::console::input::arm_check_byte(MASKED_BYTE);
@@ -205,10 +219,24 @@ pub(crate) fn plant_masked_byte(line: &super::LiveLine) {
 /// The service reads the port whether or not the loopback raised an
 /// interrupt, so this holds on a UART that raises none in loopback too.
 ///
+/// Where [`plant_masked_byte`] found no port, it says plainly that G3 did
+/// not run and why, with what the look at the port read, rather than
+/// passing.
+///
 /// Halts rather than returning, as every other stage's check does.
 ///
-/// Verifies: `L.x86_64.130`
+/// Verifies: `L.x86_64.130`, `L.x86_64.288`
 pub(crate) fn require_masked_byte_served() {
+    if NO_PORT.swap(false, core::sync::atomic::Ordering::Relaxed) {
+        let silent = super::remapping::live_line().and_then(|line| (line.silent)());
+        if let Some(silent) = silent {
+            println!(
+                "  iommu    G3 NOT RUN: {silent}; no port can carry the byte it loops back while \
+                 the console's line is masked"
+            );
+        }
+        return;
+    }
     if !PLANTED.swap(false, core::sync::atomic::Ordering::Relaxed) {
         return;
     }
