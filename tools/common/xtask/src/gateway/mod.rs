@@ -81,6 +81,7 @@
 
 mod dhcp;
 mod icmp;
+mod record;
 mod tcp;
 mod udp;
 
@@ -532,6 +533,7 @@ impl Core {
 
     /// Dispatch one frame from the guest.
     fn on_frame(&mut self, frame: &[u8]) -> Result<()> {
+        record::frame(true, frame);
         let (header, payload) = ethernet::Header::parse(frame)?;
         note_source(header.source);
         if header.source != ethernet::BROADCAST {
@@ -740,6 +742,7 @@ impl Core {
         put(&mut frame, at, payload)?;
         let len = (at + payload.len()).max(MIN_FRAME);
         let bytes = frame.get(..len).ok_or(ferrix_netwire::Error::NoSpace)?;
+        record::frame(false, bytes);
         // A send that fails is a guest that has gone: QEMU has exited. That is
         // not this thread's to report, and should not stop it serving whatever
         // is still open. With no guest address yet there is nobody to send to,

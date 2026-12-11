@@ -319,7 +319,19 @@ NATIVE-SERVICES §11.1 now prices NS-6a.
   beside the NS-4a probe, rather than under `src/tests`): the lease taken, the host's TCP 7 answered by
   the unit through the gateway, `linuxd`'s binds of 7 and 61,050 refused, six planted frames dropped,
   the unit restarted on a fresh ring and answering again, and a declared port planted inside
-  32,768-60,999 stopping the boot. Owed: §5.3's recorded exchanges (the host tests use built ones);
-  the image build's refusal of `dhcpc -q` where a port is granted; a restarted `netd`, which finds
+  32,768-60,999 stopping the boot. Owed: the image build's refusal of `dhcpc -q` where a port is granted; a restarted `netd`, which finds
   no `FXSP` left on its units' ends; NET.8's queued-frame control; step 5 (a raw socket from port 7)
   and the outbound ports of step 2.
+* 2026-12-11, ledger 11750's S2 and S3 (agent d11p). **S2**: `netd`'s first-message rule is
+  `ferrix-netswitch`'s `unit::first` and `unit::later`, host-tested and fuzzed (`native_declared`): a
+  process's first message is never a declaration (its end is a partition's), the kernel's out of
+  bounds is refused, and a later `FXSP` is refused; the row's echo unit writes its own `FXSP` and
+  `netd` says it refused it. `netd` reads a unit's oversized or handle-carrying message whole and
+  refuses it, so that nothing is left queued in front of the unit's next `UNIT_HELLO`. **S3**: §5.3's
+  recordings: SELECTING, RENEWING and REBINDING recorded from `test-services --net` with `dhcpc` as
+  the client and xtask's gateway as the server, its lease cut to 4 s and its first renewal left
+  unanswered (`tools/common/xtask/src/gateway/record.rs`'s three knobs), in
+  `src/lib/proto/netswitch/src/recorded/`, each a host test (`recorded_tests.rs`); INIT-REBOOT, DECLINE
+  and RELEASE built as RFC 2131's Table 5 lays them out (`dhcp_tests.rs`); each a seed of
+  `netswitch_dhcp`, whose records now carry a two-byte length (a DHCP frame is 342 bytes). The
+  recorded server is xtask's gateway, not QEMU's user network (§7's rows run through the gateway).
