@@ -19,13 +19,32 @@ use crate::{Error, Result};
 /// which checks the ELF against `src/boot/common/uefi/linker/armv7a.ld`'s contract, so a
 /// loader that breaks it fails the build rather than the boot.
 pub(crate) fn build_loader(arch: Arch, release: bool) -> Result<PathBuf> {
+    build_loader_in(arch, release, None)
+}
+
+/// [`build_loader`] into `target_dir` when given (`CARGO_TARGET_DIR`), else the run's own:
+/// what `loader-repro` builds twice to compare.
+pub(crate) fn build_loader_in(
+    arch: Arch,
+    release: bool,
+    target_dir: Option<&Path>,
+) -> Result<PathBuf> {
     let name = if arch.loader_is_elf() {
         "ferrix-boot"
     } else {
         "ferrix-boot.efi"
     };
-    let made = output(arch.loader_target(), release, name);
+    let made = match target_dir {
+        Some(dir) => dir
+            .join(arch.loader_target())
+            .join(if release { "release" } else { "debug" })
+            .join(name),
+        None => output(arch.loader_target(), release, name),
+    };
     let mut loader = build("ferrix-boot", arch.loader_target(), release)?;
+    if let Some(dir) = target_dir {
+        loader = loader.env("CARGO_TARGET_DIR", dir);
+    }
     for (key, value) in crate::signing::loader_env()? {
         loader = loader.env(key, value);
     }

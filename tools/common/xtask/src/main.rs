@@ -158,6 +158,7 @@ mod jobs;
 mod kaslr;
 mod kernel_shape;
 mod keyboard;
+mod loader_repro;
 mod lode;
 mod lode_budget;
 mod lode_net;
@@ -666,6 +667,7 @@ const TASKS: &[&[Task]] = &[
     serial::TASKS,
     settingsd::TASKS,
     shader_cache::TASKS,
+    loader_repro::TASKS,
     slot_image::TASKS,
     stall::TASKS,
     steamcmd::TASKS,
