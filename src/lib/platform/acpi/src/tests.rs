@@ -3426,3 +3426,28 @@ fn a_short_tpm2_table_is_rejected() {
         Some(AcpiError::BadSignature(HPET_SIGNATURE))
     );
 }
+
+/// Verifies: L.device.89
+#[test]
+fn a_tpm_page_another_window_overlaps_is_refused() {
+    let bytes = tpm2_table(tpm2::START_CRB, 0xFED4_0040);
+    let table = tpm2::Tpm2::parse(Table::parse(&bytes).unwrap()).unwrap();
+    assert_eq!(table.crb_page([]), Ok(0xFED4_0000));
+    // Windows beside the page, ending at its first byte or starting past its last.
+    assert_eq!(
+        table.crb_page([(0xFED3_F000, 0xFED4_0000), (0xFED4_1000, 0xFED4_2000)]),
+        Ok(0xFED4_0000)
+    );
+    // A BAR inside it, one straddling its start or its end, a framebuffer over it.
+    for taken in [
+        (0xFED4_0800, 0xFED4_0900),
+        (0xFED3_F800, 0xFED4_0001),
+        (0xFED4_0FFF, 0xFED4_1800),
+        (0xC000_0000, 0xFF00_0000),
+    ] {
+        assert_eq!(table.crb_page([taken]), Err(tpm2::Refused::Overlaps), "{taken:x?}");
+    }
+    let other = tpm2_table(8, 0xFED4_0040);
+    let other = tpm2::Tpm2::parse(Table::parse(&other).unwrap()).unwrap();
+    assert_eq!(other.crb_page([]), Err(tpm2::Refused::NotCrb));
+}

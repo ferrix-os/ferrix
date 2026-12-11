@@ -1600,11 +1600,13 @@ impl DeviceNode {
     /// more (ledger 11632 T4: the smallest range holding the control area;
     /// the buffers its holder finds outside it are refused there), mapped
     /// uncached; no vector, no configuration space, nothing that reaches
-    /// memory. Refused for a control area at zero or whose page overlaps
-    /// memory the kernel uses.
-    pub fn tpm_crb(control_area: u64, reserved: &Reserved) -> Result<Self, &'static str> {
+    /// memory. `page` is the control area's page, which the finder found
+    /// overlapping no other node's window (`ferrix_acpi::tpm2::Tpm2::crb_page`,
+    /// ledger 11680 A1). Refused at zero or where the page overlaps memory the
+    /// kernel uses.
+    pub fn tpm_crb(page: u64, reserved: &Reserved) -> Result<Self, &'static str> {
         const PAGE: u64 = 0x1000;
-        let base = control_area & !(PAGE - 1);
+        let base = page & !(PAGE - 1);
         if base == 0 {
             return Err("its control area is at zero");
         }

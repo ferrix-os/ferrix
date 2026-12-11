@@ -237,6 +237,7 @@ mod test_disk;
 mod test_runs;
 mod threads;
 mod tpm_pcr;
+mod tpm_rows;
 mod uboot_env;
 mod uefi_vars;
 mod usb_serial;
@@ -667,6 +668,7 @@ const TASKS: &[&[Task]] = &[
     symbolize::TASKS,
     sysfs::TASKS,
     tpm_pcr::TASKS,
+    tpm_rows::TASKS,
     usb_serial::TASKS,
     uutils::TASKS,
     wallpaper::TASKS,

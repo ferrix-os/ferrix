@@ -32,9 +32,9 @@ enum Read {
 /// The TPM's finder.
 #[derive(Debug)]
 pub struct Tpm {
-    /// The table's start method and, for the CRB interface alone, its control
-    /// area: if the machine has a table that parses (`ferrix_acpi::tpm2`).
-    table: Option<(u32, Option<u64>)>,
+    /// The machine's description, kept for `find`: its TPM2 table is read
+    /// there, against the windows the earlier finders' nodes hold.
+    machine: Description,
     /// What came of it.
     read: Read,
     /// Whether adding the node ran out of memory.
@@ -42,18 +42,10 @@ pub struct Tpm {
 }
 
 impl Tpm {
-    /// Read `view`'s machine's `TPM2` table, once, at stage 10.
+    /// The finder for `view`'s machine: its description, opened once at stage 10.
     pub fn new(view: &BootView<'_>) -> Self {
-        let table = match description::of(view) {
-            Description::Acpi(firmware) => firmware
-                .acpi()
-                .tpm2()
-                .ok()
-                .map(|table| (table.start_method, table.crb_control_area())),
-            _ => None,
-        };
         Tpm {
-            table,
+            machine: description::of(view),
             read: Read::None,
             out_of_memory: false,
         }
@@ -66,22 +58,35 @@ impl Finder for Tpm {
     }
 
     fn find(&mut self, cx: &mut Context<'_>, nodes: &mut Vec<DeviceNode>) -> Result<(), Failed> {
-        let Some((start_method, crb)) = self.table else {
+        let Description::Acpi(firmware) = &self.machine else {
             return Ok(());
         };
-        let Some(control_area) = crb else {
-            self.read = Read::Refused(start_method, "not the CRB interface alone");
+        let Ok(table) = firmware.acpi().tpm2() else {
             return Ok(());
         };
-        match DeviceNode::tpm_crb(control_area, cx.reserved) {
+        // Every window an earlier finder's node holds: the TPM's page may overlap none
+        // (ledger 11680 A1), and this finder runs last.
+        let taken = nodes.iter().flat_map(|node| {
+            (0..)
+                .map_while(|index| node.aperture_info(index))
+                .map(|info| (info.phys, info.phys.saturating_add(info.len)))
+        });
+        let page = match table.crb_page(taken) {
+            Ok(page) => page,
+            Err(why) => {
+                self.read = Read::Refused(table.start_method, why.says());
+                return Ok(());
+            }
+        };
+        match DeviceNode::tpm_crb(page, cx.reserved) {
             Ok(node) => {
                 fallible::try_push(nodes, node).map_err(|_| {
                     self.out_of_memory = true;
                     Failed
                 })?;
-                self.read = Read::Crb(control_area);
+                self.read = Read::Crb(table.control_area);
             }
-            Err(why) => self.read = Read::Refused(start_method, why),
+            Err(why) => self.read = Read::Refused(table.start_method, why),
         }
         Ok(())
     }

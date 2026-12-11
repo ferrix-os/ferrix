@@ -3849,6 +3849,7 @@ fn qemu_command(
                 let _ = command.args(["-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]);
             }
             attach_intel_gpu_standin(&mut command, args);
+            attach_tpm(&mut command, args);
             x86_heads(&mut command, args);
             // The image on the first port of q35's AHCI controller, where a
             // bare `-drive` puts it, spelled out only to give it `bootindex`.
@@ -3991,6 +3992,21 @@ fn intel_iommu(args: &Args) -> &'static str {
 fn attach_intel_gpu_standin(command: &mut Command, args: &Args) {
     if args.intel_gpu_standin {
         let _ = command.args(["-device", crate::intel_uapi::STANDIN]);
+    }
+}
+
+/// A CRB TPM 2.0 behind `swtpm`'s control socket, for the TPM rows
+/// (`Args::tpm_ctrl`): QEMU's `tpm-crb` at 0xFED40000 and its ACPI `TPM2` table.
+fn attach_tpm(command: &mut Command, args: &Args) {
+    if let Some(ctrl) = &args.tpm_ctrl {
+        let _ = command.args([
+            "-chardev",
+            &format!("socket,id=chrtpm,path={ctrl}"),
+            "-tpmdev",
+            "emulator,id=tpm0,chardev=chrtpm",
+            "-device",
+            "tpm-crb,tpmdev=tpm0",
+        ]);
     }
 }
 

@@ -29,7 +29,7 @@ pub(crate) const TASKS: &[Task] = &[
 ];
 
 /// The file `SERVER_ROW` describes, generated and judged against the images.
-fn described(root: &std::path::Path, row: &str) -> Result<crate::ports::File> {
+pub(crate) fn described(root: &std::path::Path, row: &str) -> Result<crate::ports::File> {
     let toml = root.join("partitions.toml");
     std::fs::write(&toml, row).map_err(|e| Error::new(e.to_string()))?;
     let out = root.join("partitions");
