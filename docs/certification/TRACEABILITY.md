@@ -18,16 +18,16 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
 | High (`H.*`) | 202 | 146 | 56 |
-| Low (`L.*`) | 1608 | 1326 | 282 |
+| Low (`L.*`) | 1609 | 1327 | 282 |
 
-3651 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
+3652 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
 | Product functions | Count |
 |---|---:|
-| Named by a low-level requirement | 3660 |
+| Named by a low-level requirement | 3661 |
 | Accessors, covered by the requirement they serve | 1625 |
 | Check code in a product file | 133 |
-| Named by none | 1260 |
+| Named by none | 1259 |
 
 Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
 
@@ -38,7 +38,7 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
 | Requirements | High | Low |
 |---|---:|---:|
 | A tagged in-kernel check is in the image | 33 | 230 |
-| No in-kernel check in the image; an xtask gate names it | 25 | 109 |
+| No in-kernel check in the image; an xtask gate names it | 25 | 110 |
 | No in-kernel check in the image; a host test names it | 21 | 235 |
 | Named only by in-kernel checks the image does not hold | 66 | 547 |
 | Named by an in-kernel check the record does not cover | 0 | 0 |
@@ -1002,6 +1002,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.object.397` | The first message on netd's end of a unit's pair shall be the kernel's FXSP, encoded from the description's net link alone and within its bounds, its attested sender the kernel; the kernel shall read it back, hold it to those bytes and that sender, and put it back before the end is handed on, or stop the boot. | The boot check on every personality=user boot with a net link; test-services --net: netd's line naming the kernel's declaration, and netd's refusal of the unit's own later FXSP; ferrix-native-abi's declared host tests; ferrix-netswitch's unit tests; the fuzz target native_declared. Controls: the declaration written differs from the one read back: the boot stops (d11p-n-397-fxsp); netd's writer rule removed: only_the_kernels_first_message_declares FAILED (d11p-s2-writer-2). | H.DEV.12 | `boot_authority::the_first_is_the_kernels`, `boot_authority::push_unit_nets` | `src/lib/proto/netswitch/src/unit.rs::only_the_kernels_first_message_declares`, `tools/common/xtask/src/first_processes.rs::test_services` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.object.398` | Every port and range the description's net links declare shall be written by the kernel, as spans, into the first linuxd's BootPage at RESERVED_AT before linuxd runs, at most RESERVED_MOST (20) spans, the boot stopped past them. | test-services --net: the kernel's and linuxd's counts, and linuxd's binds of 7 and 61,050 refused. Control: the table not written: linuxd says nothing (d11p-n-398-table). | H.DEV.12 | `boot_authority::push_unit_nets`, `linuxd_start::set_reserved`, `linuxd_start::write_reserved` | `tools/common/xtask/src/first_processes.rs::test_services` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.object.399` | A description whose net links declare a port twice, one inside linuxd's ephemeral range 32,768-60,999, or one of 67, 68, 546 and 547 shall be refused by the parser and stop the boot as malformed. | ferrix-partition-desc's host test a_net_link_declares_only_what_it_may; test-services --net's planted boot (TCP 33,000) stopping with 'the description is malformed'. Control: the parser's range rule removed: the host test FAILED (d11p-n-net5-parser). | H.DEV.12 | `ferrix_partition_desc::Link::check_ports`, `boot_authority::start_manager` | `src/lib/proto/partition-desc/src/tests.rs::a_net_link_declares_only_what_it_may`, `tools/common/xtask/src/first_processes.rs::test_services` | xtask gate | xtask gate | xtask gate | xtask gate |
+| `L.object.413` | With netd's further ends the kernel shall tell devmgr, as its own message (Sender::KERNEL), how many of them from the first are partitions' cores, counted before any unit's network end is pushed after them; a word it cannot form shall be the zero word, which devmgr refuses, keeping no end. | ferrix-native-abi's host test the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest; test-services --net: the unit served at boot, and netd started again refusing the unit's end and serving no more partitions than the first (d11p-f147-row-7). Control: the kernel's count planted as every end (each said a partition's): the unit is served as no unit and the row FAILED (d11p-l1-ctl). | H.DEV.12 | `boot_authority::run`, `boot_authority::push_unit_nets`, `discovery::devmgr::start_detached` | `src/lib/proto/native-abi/src/tests.rs::the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest`, `tools/common/xtask/src/first_processes.rs::test_services` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.object.326` | The manager's end, a clean exit included, shall stop the machine with FX-0954. | test-first-processes: an image ending at once in its place. | H.DEV.13 | `boot_authority::watch_manager` | `tools/common/xtask/src/qemu.rs::test_first_process_dies` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.object.328` | devmgr's end shall kill the drivers' job and quiesce every device not a safety partition's; a dead driver's pins stay quarantined. | test-first-processes: an image ending at once in devmgr's place, and the kernel's line. | H.DEV.13 | `discovery::devmgr::watch_detached` | `tools/common/xtask/src/qemu.rs::test_first_process_dies` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.object.334` | A first process's pages shall be made by the kernel from the bytes of its sealed image, no other copy, and that image's digest recorded on its measured space: the one exception to executable only from sealed. | test-first-processes boots the manager and devmgr so measured; review of boot_authority::load_sealed, its one caller each. | H.DEV.13 | `boot_authority::load_sealed` | `tools/common/xtask/src/qemu.rs::test_first_processes` | xtask gate | xtask gate | xtask gate | xtask gate |
@@ -3945,6 +3946,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `src/lib/proto/devmgr-proto/src/requirements_tests.rs::the_table_is_found_in_32_and_64_bit_images` | host | H.DEV.7 |
 | `src/lib/proto/devmgr-proto/src/tests.rs::the_unisolated_flag_round_trips_and_an_unknown_bit_gives_no_opt_out` | host | L.device.58 |
 | `src/lib/proto/native-abi/src/tests.rs::every_native_call_has_a_row_from_restricted_mode` | host | L.trap.29 |
+| `src/lib/proto/native-abi/src/tests.rs::the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest` | host | L.object.413 |
 | `src/lib/proto/native-abi/src/tests.rs::timers_have_their_numbers_rights_and_a_whole_spec` | host | L.object.214 |
 | `src/lib/proto/native/src/tests.rs::a_device_reports_an_aperture_whole_and_reaches_its_configuration_window` | host | L.device.24 |
 | `src/lib/proto/netswitch/src/unit.rs::only_the_kernels_first_message_declares` | host | L.object.397 |
@@ -4004,7 +4006,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `tools/common/xtask/src/driver_model.rs::test_driver_model` | gate | H.DEV.7, L.device.64 |
 | `tools/common/xtask/src/driver_model.rs::test_driver_model` | gate | L.device.88 |
 | `tools/common/xtask/src/exit_regions.rs::test` | gate | L.user.247 |
-| `tools/common/xtask/src/first_processes.rs::test_services` | gate | L.object.390, L.object.396, L.object.397, L.object.398, L.object.399 |
+| `tools/common/xtask/src/first_processes.rs::test_services` | gate | L.object.390, L.object.396, L.object.397, L.object.398, L.object.399, L.object.413 |
 | `tools/common/xtask/src/first_processes.rs::test_services_flood` | gate | H.DEV.16 |
 | `tools/common/xtask/src/first_processes.rs::test_services_flood` | gate | L.object.401, L.object.402, L.object.403, L.object.404 |
 | `tools/common/xtask/src/first_processes.rs::test_services_manifest` | gate | H.DEV.17 |

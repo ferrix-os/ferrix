@@ -358,6 +358,7 @@ pub(crate) fn build_one(
     target_dir: &Path,
     program: &Program,
 ) -> Result<Built> {
+    refuse_netd_hooks(program.binary, |name| std::env::var_os(name).is_some())?;
     let path = cargo::build_native(arch, release, program.package, program.binary, target_dir)?;
     let bytes = std::fs::read(&path)
         .map_err(|error| Error::new(format!("reading {}: {error}", path.display())))?;
@@ -434,6 +435,47 @@ fn refuse_armed(binary: &str, bytes: &[u8]) -> Result<()> {
     }
     Ok(())
 }
+
+/// `netd`'s test hooks, each compiled in from the environment (`option_env!`): a `netd` built
+/// with one ends by itself after so many turns. Only the rows that kill it set them, and those
+/// set `FERRIX_TEST_NETD` too, which is what carries a test `netd` into their images: a hook
+/// without it, left in the environment, say, is refused before `netd` is built (F-147's case,
+/// ledger 11874 L3).
+pub(crate) const NETD_HOOKS: [&str; 2] = [
+    "FERRIX_TEST_NETD_DIES_AFTER",
+    "FERRIX_TEST_NETD_UNIT_DIES_AFTER",
+];
+
+/// Refuse to build `netd` with a hook of [`NETD_HOOKS`] set and `FERRIX_TEST_NETD` not, `set`
+/// saying which variables the environment holds.
+///
+/// # Errors
+///
+/// The hook, named.
+fn refuse_netd_hooks(binary: &str, set: impl Fn(&str) -> bool) -> Result<()> {
+    if binary != "netd" || set("FERRIX_TEST_NETD") {
+        return Ok(());
+    }
+    match NETD_HOOKS.iter().find(|hook| set(hook)) {
+        Some(hook) => Err(Error::new(format!(
+            "{hook} is set and FERRIX_TEST_NETD is not: only the rows that kill netd build it so"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The test programs: each carried only by the rows its doc names, built by [`build_one`] there,
+/// and in no image [`build`] makes (ledger 11874 L3 for `service-echo`, which answers a
+/// `CORE_OPEN` no unit should be sent).
+#[cfg(test)]
+pub(crate) const TEST_PROGRAMS: [&Program; 6] = [
+    &SERVICE_ECHO,
+    &SERVICE_PROBE,
+    &TPM_PROBE,
+    &PARTITION_HELLO,
+    &BLK_VICTIM,
+    &TEST_DRIVER,
+];
 
 /// `testseconds`, `test-driver-model`'s driver of a node the kernel has
 /// never named (`docs/DRIVER-MODEL.md` §8). Not in [`PROGRAMS`]: only that
@@ -710,6 +752,42 @@ mod tests {
         assert!(refuse_armed("net", &armed).is_err());
         assert!(refuse_armed("net", b"\x7fELF plain").is_ok());
         assert!(refuse_armed("gpu", &armed).is_ok());
+    }
+
+    /// No test program is in the image every build makes, and `netd` with a test hook is
+    /// refused unless the row asked for a test `netd` (ledger 11874 L3).
+    #[test]
+    fn test_programs_and_netd_hooks_stay_out_of_other_images() {
+        for test in TEST_PROGRAMS {
+            assert!(
+                PROGRAMS.iter().all(|program| program.binary != test.binary),
+                "{} is a test program and in PROGRAMS",
+                test.binary
+            );
+            assert!(
+                [
+                    LINUXD.binary,
+                    PARTMGR.binary,
+                    TPMD.binary,
+                    BTRFSD.binary,
+                    NETD.binary
+                ]
+                .iter()
+                .all(|binary| *binary != test.binary)
+            );
+        }
+        let only = |names: &'static [&'static str]| move |name: &str| names.contains(&name);
+        assert!(refuse_netd_hooks("netd", only(&["FERRIX_TEST_NETD_UNIT_DIES_AFTER"])).is_err());
+        assert!(refuse_netd_hooks("netd", only(&["FERRIX_TEST_NETD_DIES_AFTER"])).is_err());
+        assert!(
+            refuse_netd_hooks(
+                "netd",
+                only(&["FERRIX_TEST_NETD", "FERRIX_TEST_NETD_UNIT_DIES_AFTER"])
+            )
+            .is_ok()
+        );
+        assert!(refuse_netd_hooks("netd", only(&[])).is_ok());
+        assert!(refuse_netd_hooks("net", only(&["FERRIX_TEST_NETD_DIES_AFTER"])).is_ok());
     }
 
     /// The target directory of the tests' own, so the build running them is

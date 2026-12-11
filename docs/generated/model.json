@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "b1693bdd0d065a0e8c3a64e09df1e58f1f42f70559ea5322bb6b40aed4be27d1",
+  "digest": "0995d6130e1cc90ee97948733c69958ba270e025b281d03333564e7895e9d371",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -113,7 +113,7 @@
   ],
   "summary": {
     "packages": 168,
-    "elements": 10783,
+    "elements": 10788,
     "maturity": {
       "implemented": 296,
       "inProgress": 23,
@@ -47682,6 +47682,63 @@
               ]
             },
             {
+              "name": "theKernelSaysWhichNetdEndsArePartitions",
+              "qualifiedName": "FerrixObjectRequirements::Pagers::theKernelSaysWhichNetdEndsArePartitions",
+              "kind": "requirement",
+              "shortName": "L.object.413",
+              "type": "ItemLowLevel",
+              "source": {
+                "file": "docs/sysml/14-object-requirements.sysml",
+                "line": 4301
+              },
+              "children": [
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixObjectRequirements::Pagers::theKernelSaysWhichNetdEndsArePartitions",
+                  "kind": "attribute",
+                  "redefines": "statement",
+                  "value": "\"With netd's further ends the kernel shall tell devmgr, as its own message (Sender::KERNEL), how many of them from the first are partitions' cores, counted before any unit's network end is pushed after them; a word it cannot form shall be the zero word, which devmgr refuses, keeping no end.\"",
+                  "source": {
+                    "file": "docs/sysml/14-object-requirements.sysml",
+                    "line": 4305
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixObjectRequirements::Pagers::theKernelSaysWhichNetdEndsArePartitions",
+                  "kind": "attribute",
+                  "redefines": "criterion",
+                  "value": "\"ferrix-native-abi's host test the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest; test-services --net: the unit served at boot, and netd started again refusing the unit's end and serving no more partitions than the first (d11p-f147-row-7). Control: the kernel's count planted as every end (each said a partition's): the unit is served as no unit and the row FAILED (d11p-l1-ctl).\"",
+                  "source": {
+                    "file": "docs/sysml/14-object-requirements.sysml",
+                    "line": 4311
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixObjectRequirements::Pagers::theKernelSaysWhichNetdEndsArePartitions",
+                  "kind": "attribute",
+                  "redefines": "parent",
+                  "value": "\"H.DEV.12\"",
+                  "source": {
+                    "file": "docs/sysml/14-object-requirements.sysml",
+                    "line": 4312
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixObjectRequirements::Pagers::theKernelSaysWhichNetdEndsArePartitions",
+                  "kind": "attribute",
+                  "redefines": "unit",
+                  "value": "(\"boot_authority::run\", \"boot_authority::push_unit_nets\", \"discovery::devmgr::start_detached\")",
+                  "source": {
+                    "file": "docs/sysml/14-object-requirements.sysml",
+                    "line": 4314
+                  }
+                }
+              ]
+            },
+            {
               "name": "theManagersDeathStopsTheMachine",
               "qualifiedName": "FerrixObjectRequirements::Pagers::theManagersDeathStopsTheMachine",
               "kind": "requirement",
@@ -47689,7 +47746,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4300
+                "line": 4316
               },
               "children": [
                 {
@@ -47700,7 +47757,7 @@
                   "value": "\"The manager's end, a clean exit included, shall stop the machine with FX-0954.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4302
+                    "line": 4318
                   }
                 },
                 {
@@ -47711,7 +47768,7 @@
                   "value": "\"test-first-processes: an image ending at once in its place.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4303
+                    "line": 4319
                   }
                 },
                 {
@@ -47722,7 +47779,7 @@
                   "value": "\"H.DEV.13\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4304
+                    "line": 4320
                   }
                 },
                 {
@@ -47733,7 +47790,7 @@
                   "value": "\"boot_authority::watch_manager\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4305
+                    "line": 4321
                   }
                 }
               ]
@@ -47746,7 +47803,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4307
+                "line": 4323
               },
               "children": [
                 {
@@ -47757,7 +47814,7 @@
                   "value": "\"devmgr's end shall kill the drivers' job and quiesce every device not a safety partition's; a dead driver's pins stay quarantined.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4309
+                    "line": 4325
                   }
                 },
                 {
@@ -47768,7 +47825,7 @@
                   "value": "\"test-first-processes: an image ending at once in devmgr's place, and the kernel's line.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4311
+                    "line": 4327
                   }
                 },
                 {
@@ -47779,7 +47836,7 @@
                   "value": "\"H.DEV.13\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4312
+                    "line": 4328
                   }
                 },
                 {
@@ -47790,7 +47847,7 @@
                   "value": "\"discovery::devmgr::watch_detached\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4313
+                    "line": 4329
                   }
                 }
               ]
@@ -47803,7 +47860,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4315
+                "line": 4331
               },
               "children": [
                 {
@@ -47814,7 +47871,7 @@
                   "value": "\"A first process's pages shall be made by the kernel from the bytes of its sealed image, no other copy, and that image's digest recorded on its measured space: the one exception to executable only from sealed.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4318
+                    "line": 4334
                   }
                 },
                 {
@@ -47825,7 +47882,7 @@
                   "value": "\"test-first-processes boots the manager and devmgr so measured; review of boot_authority::load_sealed, its one caller each.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4320
+                    "line": 4336
                   }
                 },
                 {
@@ -47836,7 +47893,7 @@
                   "value": "\"H.DEV.13\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4321
+                    "line": 4337
                   }
                 },
                 {
@@ -47847,7 +47904,7 @@
                   "value": "\"boot_authority::load_sealed\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4322
+                    "line": 4338
                   }
                 }
               ]
@@ -47860,7 +47917,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4324
+                "line": 4340
               },
               "children": [
                 {
@@ -47871,7 +47928,7 @@
                   "value": "\"ferrix_cpio::file_named shall answer the regular file of a safe name, inside the archive's bounds, stop at the first malformed header, allocate nothing and write nothing: ring 0's one parser of the archive under personality=user.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4327
+                    "line": 4343
                   }
                 },
                 {
@@ -47882,7 +47939,7 @@
                   "value": "\"ferrix-cpio's host tests of it, its fuzz target, and a refused archive's boot in test-first-processes.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4329
+                    "line": 4345
                   }
                 },
                 {
@@ -47893,7 +47950,7 @@
                   "value": "\"H.DEV.13\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4330
+                    "line": 4346
                   }
                 },
                 {
@@ -47904,7 +47961,7 @@
                   "value": "\"ferrix_cpio::file_named\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4331
+                    "line": 4347
                   }
                 }
               ]
@@ -47917,7 +47974,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4333
+                "line": 4349
               },
               "children": [
                 {
@@ -47928,7 +47985,7 @@
                   "value": "\"linuxd's end shall kill what remains of its partition's job.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4334
+                    "line": 4350
                   }
                 },
                 {
@@ -47939,7 +47996,7 @@
                   "value": "\"test-partitions: a partition's linuxd dying, its line with the count.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4335
+                    "line": 4351
                   }
                 },
                 {
@@ -47950,7 +48007,7 @@
                   "value": "\"H.DEV.13\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4336
+                    "line": 4352
                   }
                 },
                 {
@@ -47961,7 +48018,7 @@
                   "value": "(\"linuxd_start::start\", \"linuxd_start::start_further\")",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4337
+                    "line": 4353
                   }
                 }
               ]
@@ -47974,7 +48031,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4339
+                "line": 4355
               },
               "children": [
                 {
@@ -47985,7 +48042,7 @@
                   "value": "\"After the seal a request charged to a job with no promise shall be refused.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4340
+                    "line": 4356
                   }
                 },
                 {
@@ -47996,7 +48053,7 @@
                   "value": "\"mm::seal::check's plant, on a job of its own; its control FIRED.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4341
+                    "line": 4357
                   }
                 },
                 {
@@ -48007,7 +48064,7 @@
                   "value": "\"H.MEM.32\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4342
+                    "line": 4358
                   }
                 },
                 {
@@ -48018,7 +48075,7 @@
                   "value": "(\"mm::seal::route\", \"mm::seal::note_shared\")",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4343
+                    "line": 4359
                   }
                 },
                 {
@@ -48029,7 +48086,7 @@
                   "value": "\"kernel_memory=retyped\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4344
+                    "line": 4360
                   }
                 }
               ]
@@ -48042,7 +48099,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4346
+                "line": 4362
               },
               "children": [
                 {
@@ -48053,7 +48110,7 @@
                   "value": "\"An object shall be on a page of the promise of the job it is charged to.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4347
+                    "line": 4363
                   }
                 },
                 {
@@ -48064,7 +48121,7 @@
                   "value": "\"mm::seal::check, against the job's draws_from; its control FIRED.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4348
+                    "line": 4364
                   }
                 },
                 {
@@ -48075,7 +48132,7 @@
                   "value": "\"H.MEM.32\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4349
+                    "line": 4365
                   }
                 },
                 {
@@ -48086,7 +48143,7 @@
                   "value": "\"mm::heap_drawn_from\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4350
+                    "line": 4366
                   }
                 },
                 {
@@ -48097,7 +48154,7 @@
                   "value": "\"kernel_memory=retyped\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4351
+                    "line": 4367
                   }
                 }
               ]
@@ -48110,7 +48167,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4353
+                "line": 4369
               },
               "children": [
                 {
@@ -48121,7 +48178,7 @@
                   "value": "\"A task with no job and no ticket shall draw on the pool, whichever job the processor last ran, and nothing shall be served in an interrupt.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4355
+                    "line": 4371
                   }
                 },
                 {
@@ -48132,7 +48189,7 @@
                   "value": "\"mm::seal::check with the processor's group forced to another job's; its control FIRED.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4356
+                    "line": 4372
                   }
                 },
                 {
@@ -48143,7 +48200,7 @@
                   "value": "\"H.MEM.32\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4357
+                    "line": 4373
                   }
                 },
                 {
@@ -48154,7 +48211,7 @@
                   "value": "(\"mm::seal::charged\", \"mm::seal::note_payer\", \"mm::seal::seal_after_boot\", \"mm::seal::report\")",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4358
+                    "line": 4374
                   }
                 },
                 {
@@ -48165,7 +48222,7 @@
                   "value": "\"kernel_memory=retyped\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4359
+                    "line": 4375
                   }
                 }
               ]
@@ -48178,7 +48235,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4361
+                "line": 4377
               },
               "children": [
                 {
@@ -48189,7 +48246,7 @@
                   "value": "\"A frame a job's heap gives back shall hold none of that job's bytes.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4362
+                    "line": 4378
                   }
                 },
                 {
@@ -48200,7 +48257,7 @@
                   "value": "\"mm::seal::check's large allocation; its control FIRED.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4363
+                    "line": 4379
                   }
                 },
                 {
@@ -48211,7 +48268,7 @@
                   "value": "\"H.MEM.32\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4364
+                    "line": 4380
                   }
                 },
                 {
@@ -48222,7 +48279,7 @@
                   "value": "\"mm::ReservedPages::deallocate_pages\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4365
+                    "line": 4381
                   }
                 },
                 {
@@ -48233,7 +48290,7 @@
                   "value": "\"kernel_memory=retyped\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4366
+                    "line": 4382
                   }
                 }
               ]
@@ -48246,7 +48303,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4368
+                "line": 4384
               },
               "children": [
                 {
@@ -48257,7 +48314,7 @@
                   "value": "\"A copy into a program's memory whose page could not be faulted in for want of a frame shall answer NoMemory, and one to an address its space never mapped shall answer Fault.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4370
+                    "line": 4386
                   }
                 },
                 {
@@ -48268,7 +48325,7 @@
                   "value": "\"user::edge_check's copy case: every variant of SpaceError and of VmoError answers as the check's copy_answer, which names each with no wildcard, says: NoMemory for want of a frame and Fault otherwise; and a copy to an address never mapped reads Fault; object::quota_check's memory case: a copy as a task of a job at its memory limit, into the first page refused, reads NoMemory.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4374
+                    "line": 4390
                   }
                 },
                 {
@@ -48279,7 +48336,7 @@
                   "value": "\"H.QUOTA.2\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4375
+                    "line": 4391
                   }
                 },
                 {
@@ -48290,7 +48347,7 @@
                   "value": "\"syscall::uaccess::UserError::from\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4376
+                    "line": 4392
                   }
                 }
               ]
@@ -48303,7 +48360,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4378
+                "line": 4394
               },
               "children": [
                 {
@@ -48314,7 +48371,7 @@
                   "value": "\"linuxd's arena shall be sized from a promise taken after the initramfs is given back, as large as the reservation's admission allows then.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4380
+                    "line": 4396
                   }
                 },
                 {
@@ -48325,7 +48382,7 @@
                   "value": "\"mm::seal_check::check_linuxd_promise on every checked retyped boot: the initramfs was not held at the promise, the admission refuses the promise 256 frames more (the check's resolution: frames another processor gives back between the promise and the check can widen what it admits by less than that, so it judges \"not less\"), and the arena is seven eighths of the entry; its control, the promise taken again above the initramfs's return, FIRED.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4385
+                    "line": 4401
                   }
                 },
                 {
@@ -48336,7 +48393,7 @@
                   "value": "\"H.MEM.32\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4386
+                    "line": 4402
                   }
                 },
                 {
@@ -48347,7 +48404,7 @@
                   "value": "(\"linuxd_start::size_the_arena\", \"linuxd_start::region_for\")",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4387
+                    "line": 4403
                   }
                 },
                 {
@@ -48358,7 +48415,7 @@
                   "value": "\"kernel_memory=retyped\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4388
+                    "line": 4404
                   }
                 }
               ]
@@ -48371,7 +48428,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4390
+                "line": 4406
               },
               "children": [
                 {
@@ -48382,7 +48439,7 @@
                   "value": "\"devmgr shall be started in drivers.slice, the one job a boot makes of that name, on the kernel's path and on a user kernel's.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4392
+                    "line": 4408
                   }
                 },
                 {
@@ -48393,7 +48450,7 @@
                   "value": "\"syscall::rehome_check::check_one_slice, asked by devmgr_job on every checked boot that starts devmgr: the job is drivers.slice; its control, the kept slice not answered, FIRED on a user kernel on x86_64 KVM and AArch64 TCG (n27b-s2-ctl-x86, n27b-s2-ctl-a64).\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4395
+                    "line": 4411
                   }
                 },
                 {
@@ -48404,7 +48461,7 @@
                   "value": "\"H.OBJ.22\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4396
+                    "line": 4412
                   }
                 },
                 {
@@ -48415,7 +48472,7 @@
                   "value": "(\"discovery::devmgr::drivers_job\", \"discovery::devmgr::devmgr_job\")",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4397
+                    "line": 4413
                   }
                 }
               ]
@@ -48428,7 +48485,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4399
+                "line": 4415
               },
               "children": [
                 {
@@ -48439,7 +48496,7 @@
                   "value": "\"A machine whose linuxd arena would not hold linuxd's root and its programs shall be refused before linuxd runs, with FX-0955 and a line that says the machine is too small for kernel_memory=retyped.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4402
+                    "line": 4418
                   }
                 },
                 {
@@ -48450,7 +48507,7 @@
                   "value": "\"mm::seal_check::check_arena_refusal: an arena one frame under what the root and programs need is refused and one of exactly that is not; and a machine one step under the stated minimum reads the line and ends with FX-0955, on x86_64 and AArch64 (docs/microkernel/K16.md §4.1).\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4405
+                    "line": 4421
                   }
                 },
                 {
@@ -48461,7 +48518,7 @@
                   "value": "\"H.MEM.32\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4406
+                    "line": 4422
                   }
                 },
                 {
@@ -48472,7 +48529,7 @@
                   "value": "\"mm::seal::arena_refused\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4407
+                    "line": 4423
                   }
                 },
                 {
@@ -48483,7 +48540,7 @@
                   "value": "\"kernel_memory=retyped\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4408
+                    "line": 4424
                   }
                 }
               ]
@@ -48496,7 +48553,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4410
+                "line": 4426
               },
               "children": [
                 {
@@ -48507,7 +48564,7 @@
                   "value": "\"Under kernel_memory=retyped the drivers shall hold one promise, their slice's.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4411
+                    "line": 4427
                   }
                 },
                 {
@@ -48518,7 +48575,7 @@
                   "value": "\"syscall::rehome_check::check_one_promise, asked by devmgr_job on every checked retyped boot: drivers_job made one promise; its control, a second promise made, FIRED.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4413
+                    "line": 4429
                   }
                 },
                 {
@@ -48529,7 +48586,7 @@
                   "value": "\"H.MEM.32\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4414
+                    "line": 4430
                   }
                 },
                 {
@@ -48540,7 +48597,7 @@
                   "value": "\"discovery::devmgr::drivers_job\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4415
+                    "line": 4431
                   }
                 },
                 {
@@ -48551,7 +48608,7 @@
                   "value": "\"kernel_memory=retyped\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4416
+                    "line": 4432
                   }
                 }
               ]
@@ -48564,7 +48621,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/14-object-requirements.sysml",
-                "line": 4418
+                "line": 4434
               },
               "children": [
                 {
@@ -48575,7 +48632,7 @@
                   "value": "\"A reservation the kernel made at boot shall not be changed through a call.\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4419
+                    "line": 4435
                   }
                 },
                 {
@@ -48586,7 +48643,7 @@
                   "value": "\"Every checked boot: object::reserve_check, a reservation the kernel made refused a call's growth and shrinking as a rule, its size unmoved; syscall::native_check, job_set_limit with JOB_RESERVE through a handle with RESERVE refused BAD_STATE to grow and to shrink a job the kernel reserved, its size read back unmoved, while a reservation made through the call is still grown and shrunk by it. Its control, the mark's test removed, FIRED (F-128).\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4424
+                    "line": 4440
                   }
                 },
                 {
@@ -48597,7 +48654,7 @@
                   "value": "\"H.QUOTA.17\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4425
+                    "line": 4441
                   }
                 },
                 {
@@ -48608,7 +48665,7 @@
                   "value": "(\"object::quota::Quota::set_reservation\", \"object::job::Job::set_reservation_by_call\", \"object::job::Job::set_reservation_as\", \"syscall::native::job_reserve\")",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4427
+                    "line": 4443
                   }
                 },
                 {
@@ -48619,7 +48676,7 @@
                   "type": "ItemLowLevel",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4428
+                    "line": 4444
                   },
                   "children": [
                     {
@@ -48630,7 +48687,7 @@
                       "value": "\"Under kernel_memory=retyped the frames held outside every promise shall be counted exactly, by class and payer; the kernel's share of them shall be bounded, at the seal and after it; and a job's share shall be held by its quota.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4431
+                        "line": 4447
                       }
                     },
                     {
@@ -48641,7 +48698,7 @@
                       "value": "\"Three parts (ledger 10639 F10). Held now, the first: at the seal on every retyped boot mm::seal's walk of every frame record, a block's tail with its head, equals the allocator's frames in use less those drawn from every entry, or the boot stops (FX-0981), and a frame charged to no class of the list stops it (FX-0983); mm::seal_check reads that it ran and agreed; controls: a frame hidden from the walk, and a class taken off the list, FIRED. Not yet held: the kernel's share bounded (a ceiling at the seal per architecture and shape, a refusal at the allocation after it, FX-0982) and a job's share held by its quota: the hard check's, after K16.9's fixed tables.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4438
+                        "line": 4454
                       }
                     },
                     {
@@ -48652,7 +48709,7 @@
                       "value": "\"H.MEM.32\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4439
+                        "line": 4455
                       }
                     },
                     {
@@ -48663,7 +48720,7 @@
                       "value": "(\"mm::seal::count_at_the_seal\", \"mm::seal::walk_outside\", \"mm::seal::count_owned\", \"mm::seal::judge\", \"mm::seal::say\", \"mm::seal::report\", \"mm::seal::report_period\")",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4441
+                        "line": 4457
                       }
                     },
                     {
@@ -48674,7 +48731,7 @@
                       "value": "\"kernel_memory=retyped\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4442
+                        "line": 4458
                       }
                     }
                   ]
@@ -48687,7 +48744,7 @@
                   "type": "ItemLowLevel",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4444
+                    "line": 4460
                   },
                   "children": [
                     {
@@ -48698,7 +48755,7 @@
                       "value": "\"A further Linux partition shall be started in a job and a region of its own with the FURTHER row alone: no console, no cores, no devmgr channel, and its end shall kill its job and nothing else.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4446
+                        "line": 4462
                       }
                     },
                     {
@@ -48709,7 +48766,7 @@
                       "value": "\"test-partitions: a second partition runs programs and ends, and one that dies at once, the first going on; Rows::judge at its start; the first's end ends the machine, shown.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4448
+                        "line": 4464
                       }
                     },
                     {
@@ -48720,7 +48777,7 @@
                       "value": "\"H.DEV.13\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4449
+                        "line": 4465
                       }
                     },
                     {
@@ -48731,7 +48788,7 @@
                       "value": "\"linuxd_start::start_further\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4450
+                        "line": 4466
                       }
                     }
                   ]
@@ -48744,7 +48801,7 @@
                   "type": "ItemLowLevel",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4452
+                    "line": 4468
                   },
                   "children": [
                     {
@@ -48755,7 +48812,7 @@
                       "value": "\"With more than one Linux partition, each shall be a speculation domain of its own.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4453
+                        "line": 4469
                       }
                     },
                     {
@@ -48766,7 +48823,7 @@
                       "value": "\"test-partitions reads two distinct non-zero domains from the kernel's lines; n10 FIRED.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4454
+                        "line": 4470
                       }
                     },
                     {
@@ -48777,7 +48834,7 @@
                       "value": "\"H.DEV.13\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4455
+                        "line": 4471
                       }
                     },
                     {
@@ -48788,7 +48845,7 @@
                       "value": "\"linuxd_start::start\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4456
+                        "line": 4472
                       }
                     }
                   ]
@@ -48801,7 +48858,7 @@
                   "type": "ItemLowLevel",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4458
+                    "line": 4474
                   },
                   "children": [
                     {
@@ -48812,7 +48869,7 @@
                       "value": "\"A kernel-heap charge refused at a job's memory limit, made for the running task's own job where it may block and not inside a reclaim, shall first reclaim clean cache charged to the job whose limit is full or beneath it and then be tried once more. In linuxd (the lift) such a charge shall be refused without a reclaim, as before: the lift's may_block answers yes whatever is held, so the charge could not tell a context holding a spin lock from one holding none.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4465
+                        "line": 4481
                       }
                     },
                     {
@@ -48823,7 +48880,7 @@
                       "value": "\"test-container's heap-reclaim step: at memory.max beside the cgroup's file cache, 128 opens of memory.events held and a read given, pgscan moving, and the file's own mapping reading as before once its pages were taken down and filled again; with the reclaim taken out the step fails on its refusal sentence (mki3f-c1, FIRED).\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4470
+                        "line": 4486
                       }
                     },
                     {
@@ -48834,7 +48891,7 @@
                       "value": "\"H.QUOTA.7\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4471
+                        "line": 4487
                       }
                     },
                     {
@@ -48845,7 +48902,7 @@
                       "value": "(\"object::quota::KernelHeap::charge\", \"object::oom::reclaim_within\", \"sched::heap_charge_may_reclaim\")",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4473
+                        "line": 4489
                       }
                     }
                   ]
@@ -48858,7 +48915,7 @@
                   "type": "ItemLowLevel",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4475
+                    "line": 4491
                   },
                   "children": [
                     {
@@ -48869,7 +48926,7 @@
                       "value": "\"A reclaim begun inside a reclaim of the same task shall stop the machine (FX-0973).\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4477
+                        "line": 4493
                       }
                     },
                     {
@@ -48880,7 +48937,7 @@
                       "value": "\"With KernelHeap's guard taken out and a refused charge planted at the head of the reclaim, test-container stops as FX-0973, 'a reclaim began inside a reclaim' (mki3f-c2, FIRED).\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4480
+                        "line": 4496
                       }
                     },
                     {
@@ -48891,7 +48948,7 @@
                       "value": "\"H.QUOTA.7\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4481
+                        "line": 4497
                       }
                     },
                     {
@@ -48902,7 +48959,7 @@
                       "value": "\"user::cache::reclaim\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4482
+                        "line": 4498
                       }
                     }
                   ]
@@ -48915,7 +48972,7 @@
                   "type": "ItemLowLevel",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4484
+                    "line": 4500
                   },
                   "children": [
                     {
@@ -48926,7 +48983,7 @@
                       "value": "\"A version-2 description shall be refused by the kernel's parser when a TPM device is in a row whose role is not TPM, a TPM row holds another device or none, or more than one row is a TPM row.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4487
+                        "line": 4503
                       }
                     },
                     {
@@ -48937,7 +48994,7 @@
                       "value": "\"ferrix-partition-desc's host test that the TPM row alone holds the TPM, and check-partitions.py's plants (the node elsewhere, two TPM rows), each refused by its own parser.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4490
+                        "line": 4506
                       }
                     },
                     {
@@ -48948,7 +49005,7 @@
                       "value": "\"H.DEV.14\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4491
+                        "line": 4507
                       }
                     },
                     {
@@ -48959,7 +49016,7 @@
                       "value": "(\"ferrix_partition_desc::Partition::check\", \"ferrix_partition_desc::Description::parse\")",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4492
+                        "line": 4508
                       }
                     }
                   ]
@@ -48972,7 +49029,7 @@
                   "type": "ItemLowLevel",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
-                    "line": 4494
+                    "line": 4510
                   },
                   "children": [
                     {
@@ -48983,7 +49040,7 @@
                       "value": "\"A TPM device's record shall name no place, every location field zero, the parsers refusing any other, and the kernel shall hand the manager the one TPM node stage 10 made from the TPM2 table, stopping the boot where there is none.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4498
+                        "line": 4514
                       }
                     },
                     {
@@ -48994,7 +49051,7 @@
                       "value": "\"ferrix-partition-desc's host test the_tpms_record_names_no_place, and check-partitions.py's plant 'a place named'. The kernel's half: section 9's rows. Control: the parser's check removed, and the host test fails.\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4501
+                        "line": 4517
                       }
                     },
                     {
@@ -49005,7 +49062,7 @@
                       "value": "\"H.DEV.14\"",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4502
+                        "line": 4518
                       }
                     },
                     {
@@ -49016,7 +49073,7 @@
                       "value": "( \"boot_authority::tpm_node\", \"ferrix_partition_desc::Device::check\", \"ferrix_partition_desc::Device::names_a_place\" )",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4507
+                        "line": 4523
                       }
                     }
                   ]

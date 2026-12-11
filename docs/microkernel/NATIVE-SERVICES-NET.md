@@ -353,15 +353,14 @@ NATIVE-SERVICES §11.1 now prices NS-6a.
   until it is handed on):
   * **The image build's refusal of `dhcpc -q`** where a port is granted: built (the dated entry
     below, d11p).
-  * **A restarted `netd`** (F-147, Major, ledger 11820): the kernel writes each unit's `FXSP` once,
-    at boot, and the first `netd` reads it. A `netd` started again finds none on a unit's end, keeps
-    it as a partition's and writes `CORE_OPEN` on it; a unit that answers is given a partition port
-    on `int0`, outside the steering table, which breaks NET.3. `devmgr` keeps the ends for a next
-    `netd` (ledger 6226 N.5) but no declaration with them. The remedy, its own item piece and
-    review: `devmgr`'s kernel-written start message carries an attested count of the further ends
-    that are partitions' (ahead of the units' in the kernel's order), and `netd` takes an end past
-    it only with a kernel `FXSP`, never as a partition's; the units stay unserved until the machine
-    boots again, the accepted MVP limit. Owner: d11p.
+  * **A restarted `netd`** (F-147, opened Major by ledger 11820, closed by ledger 11874): the
+    kernel writes each unit's `FXSP` once, at boot, and the first `netd` reads it. A `netd` started
+    again used to keep a unit's end as a partition's and write `CORE_OPEN` on it. Now the kernel's
+    word to `devmgr` with the further ends says how many are partitions' (L.object.413), `devmgr`
+    tags each `PART` or `UNIT`, and `netd` takes a `UNIT` end only with the kernel's `FXSP`,
+    otherwise as nothing: the units stay unserved after a `netd` restart until the machine boots
+    again, the accepted MVP limit. The declaration as an immutable property of the endpoint is the
+    later item change.
   * **NET.8's queued-frame control**: a frame queued on the old ring never reaching the new unit;
     owner d11p, a `netd` host harness or a row step that holds a frame across the restart.
   * **§7 step 5** (a raw-socket Linux program sending from port 7 reaches nothing) **and step 2's

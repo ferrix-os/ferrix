@@ -89,15 +89,21 @@ pub fn run(view: &ferrix_bootinfo::BootView<'_>) {
             ends.block_cores,
             ends.files,
             ends.further,
-            ends.netd_ends,
+            (ends.netd_ends, ends.netd_partition_ends),
             ends.reserved,
         ),
-        None => (None, None, Vec::new(), Vec::new(), None),
+        None => (None, None, Vec::new(), (Vec::new(), 0), None),
     };
     if let Some(table) = reserved {
         crate::linuxd_start::set_reserved(table);
     }
-    let detached = match devmgr::start_detached(block_cores, netd_ends) {
+    // The kernel's word with netd's further ends: how many, from the first, are partitions'
+    // cores, the rest units' (F-147). A count past the most cannot be, the ends being held
+    // to it; were it, the zero word that stood for it would make devmgr keep none.
+    let (ends, partitions) = netd_ends;
+    let said =
+        ferrix_native_abi::declared::further_ends(partitions.min(ends.len())).unwrap_or_default();
+    let detached = match devmgr::start_detached(block_cores, (ends, said)) {
         Ok(Some(detached)) => {
             println!("  devmgr   started: its channels go to linuxd");
             Some(detached)
@@ -419,6 +425,10 @@ struct Served {
     /// `netd`'s end of each further partition's cores, then of each unit's network
     /// pair (NATIVE-SERVICES-NET.md §2), its `FXSP` queued first.
     netd_ends: Vec<Arc<Endpoint>>,
+    /// How many of `netd_ends`, from the first, are partitions' cores; the rest are
+    /// units' (F-147): said to `devmgr` by the kernel, so that no `netd` takes a unit's
+    /// end for a partition's.
+    netd_partition_ends: usize,
     /// Every port and range the units declare, as `linuxd`'s boot page holds them (§4).
     reserved: Option<[u8; ferrix_native_abi::lift::RESERVED_BYTES]>,
 }
@@ -549,6 +559,7 @@ fn manager_transfers(
         files: None,
         further: Vec::new(),
         netd_ends: Vec::new(),
+        netd_partition_ends: 0,
         reserved: None,
     };
     for partition in parsed
@@ -602,6 +613,8 @@ fn push_unit_nets(
     served: &mut Served,
 ) -> Result<(), &'static str> {
     use ferrix_native_abi::declared;
+    // Every partition's end is already pushed: the units' come after them (F-147).
+    served.netd_partition_ends = served.netd_ends.len();
     for link in parsed.links().filter(|link| link.kind() == LINK_NET) {
         let ports = link
             .payload()
