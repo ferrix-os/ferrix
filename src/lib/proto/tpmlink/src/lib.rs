@@ -296,8 +296,13 @@ impl StateBody {
         if let Some(first) = flag.first_mut() {
             *first = u8::from(self.sealed);
         }
-        for (place, value) in values.chunks_exact_mut(DIGEST).zip(self.pcrs.iter()) {
-            place.copy_from_slice(value);
+        for (place, value) in values
+            .as_chunks_mut::<DIGEST>()
+            .0
+            .iter_mut()
+            .zip(&self.pcrs)
+        {
+            *place = *value;
         }
         out
     }
@@ -314,8 +319,8 @@ impl StateBody {
             _ => return Err(LinkError::Malformed),
         };
         let mut pcrs = [[0; DIGEST]; STATE_PCRS];
-        for (slot, value) in pcrs.iter_mut().zip(values.chunks_exact(DIGEST)) {
-            slot.copy_from_slice(value);
+        for (slot, value) in pcrs.iter_mut().zip(values.as_chunks::<DIGEST>().0) {
+            *slot = *value;
         }
         Ok(StateBody { sealed, pcrs })
     }
