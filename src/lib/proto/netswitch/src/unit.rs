@@ -185,6 +185,7 @@ mod tests {
         declared::encode(3, &ports)
     }
 
+    /// Verifies: L.object.397
     #[test]
     fn only_the_kernels_first_message_declares() {
         let bytes = declaration();
