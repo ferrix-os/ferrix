@@ -177,6 +177,9 @@ enum Behaviour {
     /// the node is never the object. Listed and found only under
     /// `ferrix.watchdog=on` (`docs/POSTMORTEM.md` §6.11).
     Watchdog,
+    /// `/dev/tpm-test`: R2's pass-through control's one TPM page (`fs::tpm_test`),
+    /// listed and found only in that control's run, never in a landed tree.
+    TpmTest,
 }
 
 /// One node.
@@ -195,7 +198,7 @@ struct Device {
 }
 
 /// Every character node in `/dev`, in the order a listing reports it.
-static DEVICES: [Device; 11] = [
+static DEVICES: [Device; 12] = [
     Device {
         name: b"null",
         major: 1,
@@ -273,12 +276,23 @@ static DEVICES: [Device; 11] = [
         permissions: 0o600,
         behaviour: Behaviour::Watchdog,
     },
+    Device {
+        name: b"tpm-test",
+        major: fs::tpm_test::MAJOR,
+        minor: fs::tpm_test::MINOR,
+        permissions: 0o600,
+        behaviour: Behaviour::TpmTest,
+    },
 ];
 
 /// Whether `device` is in `/dev` on this boot: every node but
 /// `/dev/watchdog`, which is there only while the watchdog is served.
 fn present(device: &Device) -> bool {
-    device.behaviour != Behaviour::Watchdog || crate::watchdog::served()
+    match device.behaviour {
+        Behaviour::Watchdog => crate::watchdog::served(),
+        Behaviour::TpmTest => fs::tpm_test::present(),
+        _ => true,
+    }
 }
 
 /// The nodes present on this boot from the table's index `first` on, each
@@ -968,6 +982,13 @@ impl Inode for Node {
     }
 
     fn is_stream(&self) -> bool {
+        // `/dev/tpm-test` is a page: its `pread` and `pwrite` name a place in it.
+        if self
+            .device()
+            .is_some_and(|device| device.behaviour == Behaviour::TpmTest)
+        {
+            return false;
+        }
         !matches!(
             self.place,
             Place::Root
@@ -1099,6 +1120,15 @@ impl Inode for Node {
             let file: Arc<dyn Inode> = fs::watchdog::WatchdogFile::open()?;
             return Ok(Some(file));
         }
+        // `/dev/tpm-test` is its own object, and only while it has its page: by its
+        // number through `mknod` too (`fs::tpm_test`).
+        if self
+            .device()
+            .is_some_and(|device| device.behaviour == Behaviour::TpmTest)
+        {
+            fs::tpm_test::open()?;
+            return Ok(None);
+        }
         // An open of `/dev/ferrix-crashes` is the armed reader itself.
         if self
             .device()
@@ -1158,6 +1188,7 @@ impl Inode for Node {
             Behaviour::Ptmx | Behaviour::Kmsg | Behaviour::Crashes | Behaviour::Watchdog => {
                 Err(Errno::ENXIO)
             }
+            Behaviour::TpmTest => fs::tpm_test::read(offset, buf),
         }
     }
 
@@ -1182,6 +1213,9 @@ impl Inode for Node {
             }
             Behaviour::Ptmx | Behaviour::Kmsg | Behaviour::Crashes | Behaviour::Watchdog => {
                 Err(Errno::ENXIO)
+            }
+            Behaviour::TpmTest => {
+                fs::tpm_test::write(offset, data).map(|written| (written, offset))
             }
         }
     }

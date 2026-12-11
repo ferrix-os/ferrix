@@ -1,0 +1,57 @@
+[package]
+name = "tpm-r2-unseal-test"
+description = "R2's pass-through control's root Linux program: unseals TPM slot 0 through /dev/tpm-test with ferrix-tpm2's own commands, or says why it cannot (TPM-SEALED-KEYS.md section 9, ledger 12038 A2)"
+version = "0.1.0"
+edition = "2024"
+# Matches Ferrix's rust-toolchain.toml, which rustup finds from here.
+rust-version = "1.99"
+license = "MIT"
+publish = false
+
+# A workspace of its own, not a member of Ferrix's, for the reason zinc and the
+# compositor are: it is a Linux user program built with std, and the Ferrix
+# workspace's dependency policy is written for a kernel.
+[workspace]
+
+[[bin]]
+name = "tpm-r2-unseal-test"
+path = "src/main.rs"
+
+[dependencies]
+ferrix-tpm2 = { path = "../../lib/drivers/security/tpm2" }
+ferrix-sha256 = { path = "../../lib/crypto/sha256" }
+
+# ---------------------------------------------------------------------------
+# Lints
+#
+# The Ferrix discipline, as `seccomp-test` keeps it: every failure is a line on the
+# console and a status, never a panic. No `unsafe`: the TPM is reached through
+# std's positioned reads and writes of /dev/tpm-test.
+# ---------------------------------------------------------------------------
+[lints.rust]
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unused_results = "deny"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+allow_attributes_without_reason = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+[profile.release]
+overflow-checks = true
+panic = "abort"
+strip = true
