@@ -387,10 +387,13 @@ impl Connection {
     }
 
     /// Whether a read would answer at once: there are bytes, or there will
-    /// never be any.
+    /// never be any. A connection still in its handshake is neither: bytes may
+    /// yet come, as Linux's `tcp_poll` reports nothing for `SYN_SENT`.
     #[must_use]
     pub fn is_readable(&self) -> bool {
-        !self.recv.is_empty() || self.fin_received || !self.state.can_receive()
+        !self.recv.is_empty()
+            || self.fin_received
+            || !(self.state.can_receive() || self.state.is_opening())
     }
 
     /// Whether a write would take at least one byte.
