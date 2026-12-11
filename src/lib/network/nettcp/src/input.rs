@@ -103,10 +103,15 @@ impl Connection {
             if !segment.header.flags.contains(Flags::RST) {
                 self.ack_immediately = true;
             }
-            if self.state == State::TimeWait {
+            if self.state == State::TimeWait
+                && segment.header.flags.contains(Flags::FIN)
+                && !segment.header.flags.contains(Flags::SYN)
+            {
                 // A `FIN` sent again because this end's answer was lost. The
                 // answer goes out again and the wait starts over, which is
-                // what the wait is for.
+                // what the wait is for (RFC 9293 3.10.7.4). Nothing else
+                // restarts it: an old duplicate is answered and the wait
+                // runs on.
                 self.start_linger(now);
             }
             return Progress::default();
