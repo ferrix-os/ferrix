@@ -157,7 +157,7 @@ fn test_tpm_node(args: &Args) -> Result<()> {
     place(&root, &natives)?;
     let carried = [first_processes::described(
         &root,
-        &format!("{}{TPM_ROW}", server_row(&flags)),
+        &format!("{}{TPM_ROW}", server_row(flags)),
     )?];
     let initramfs = initramfs::build(None, &natives, None, &carried)?;
     let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
@@ -254,7 +254,7 @@ fn test_tpm_holder(args: &Args) -> Result<()> {
     place(&root, &natives)?;
     let carried = [first_processes::described(
         &root,
-        &format!("{}{rows}", server_row(&flags)),
+        &format!("{}{rows}", server_row(flags)),
     )?];
     let initramfs = initramfs::build(None, &natives, None, &carried)?;
     let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
