@@ -1460,6 +1460,18 @@ name = "ferrix-tpm2"
 version = "0.3.1"
 
 [[package]]
+name = "ferrix-tpmd"
+version = "0.3.1"
+dependencies = [
+ "ferrix-blkring",
+ "ferrix-driver",
+ "ferrix-native-abi",
+ "ferrix-rt",
+ "ferrix-tpm2",
+ "ferrix-tpmlink",
+]
+
+[[package]]
 name = "ferrix-tpmlink"
 version = "0.3.1"
 

@@ -33,8 +33,14 @@ pub const DIGEST: usize = 32;
 pub const STATE_BYTES: usize = 1 + STATE_PCRS * DIGEST;
 /// The most bytes of a request.
 pub const REQUEST_MOST: usize = HEADER + SECRET_MOST;
+/// The most bytes of an answer's payload: a secret or a [`StateBody`].
+pub const PAYLOAD_MOST: usize = if STATE_BYTES > SECRET_MOST {
+    STATE_BYTES
+} else {
+    SECRET_MOST
+};
 /// The most bytes of an answer.
-pub const ANSWER_MOST: usize = HEADER + STATE_BYTES;
+pub const ANSWER_MOST: usize = HEADER + PAYLOAD_MOST;
 /// How many slots a description may name: 0 to 7.
 pub const SLOTS: u8 = 8;
 /// [`Request::Seal`]'s flag: replace what the slot holds.
@@ -240,7 +246,7 @@ impl<'a> Answer<'a> {
 
     /// Its bytes in `out`: how many.
     pub fn encode(&self, out: &mut [u8]) -> Result<usize, LinkError> {
-        if self.payload.len() > STATE_BYTES.max(SECRET_MOST) {
+        if self.payload.len() > PAYLOAD_MOST {
             return Err(LinkError::OutOfBounds);
         }
         if self.status != Status::Done && !self.payload.is_empty() {
@@ -266,7 +272,7 @@ impl<'a> Answer<'a> {
         }
         let status = Status::of(status).ok_or(LinkError::Malformed)?;
         let length = usize::from(u16_at(bytes, 2).ok_or(LinkError::Malformed)?);
-        if length > STATE_BYTES.max(SECRET_MOST) {
+        if length > PAYLOAD_MOST {
             return Err(LinkError::OutOfBounds);
         }
         if length != payload.len() || (status != Status::Done && length != 0) {
@@ -323,5 +329,82 @@ impl StateBody {
             *slot = *value;
         }
         Ok(StateBody { sealed, pcrs })
+    }
+}
+
+/// What the partition manager writes to the TPM service, on the service's
+/// start channel, with the far end of a unit's `tpm` link: the link, the slot
+/// and mode the description gives it, and the job of the unit that holds the
+/// near end, whose messages alone the service answers on it (K6; ledger 11609
+/// E1's shape, 11632). The service takes it only from the manager's job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Grant {
+    /// The link's index in the description's links table.
+    pub link: u16,
+    /// The slot, below [`SLOTS`].
+    pub slot: u8,
+    /// The mode: [`MODE_SEAL_AND_UNSEAL`], the MVP's only one.
+    pub mode: u8,
+    /// The holding unit's job id, as `OBJECT_ID` answers it.
+    pub job: u64,
+}
+
+/// A [`Grant`]'s first four bytes.
+pub const GRANT_MAGIC: [u8; 4] = *b"TPMG";
+/// A [`Grant`]'s bytes.
+pub const GRANT_BYTES: usize = 16;
+/// The `tpm` link's one mode in the MVP: seal and unseal.
+pub const MODE_SEAL_AND_UNSEAL: u8 = 1;
+
+impl Grant {
+    /// Its bytes: magic, link, slot, mode, job, little-endian.
+    #[must_use]
+    pub fn encode(&self) -> [u8; GRANT_BYTES] {
+        let [m0, m1, m2, m3] = GRANT_MAGIC;
+        let [l0, l1] = self.link.to_le_bytes();
+        let [j0, j1, j2, j3, j4, j5, j6, j7] = self.job.to_le_bytes();
+        [
+            m0, m1, m2, m3, l0, l1, self.slot, self.mode, j0, j1, j2, j3, j4, j5, j6, j7,
+        ]
+    }
+
+    /// The grant `bytes` are: exactly [`GRANT_BYTES`], the magic, a slot
+    /// below [`SLOTS`], the one mode, and a job that is not zero (the kernel's).
+    pub fn decode(bytes: &[u8]) -> Result<Grant, LinkError> {
+        let whole = <[u8; GRANT_BYTES]>::try_from(bytes).map_err(|_| LinkError::Malformed)?;
+        let [
+            m0,
+            m1,
+            m2,
+            m3,
+            l0,
+            l1,
+            slot,
+            mode,
+            j0,
+            j1,
+            j2,
+            j3,
+            j4,
+            j5,
+            j6,
+            j7,
+        ] = whole;
+        if [m0, m1, m2, m3] != GRANT_MAGIC || mode != MODE_SEAL_AND_UNSEAL {
+            return Err(LinkError::Malformed);
+        }
+        if slot >= SLOTS {
+            return Err(LinkError::OutOfBounds);
+        }
+        let job = u64::from_le_bytes([j0, j1, j2, j3, j4, j5, j6, j7]);
+        if job == 0 {
+            return Err(LinkError::Malformed);
+        }
+        Ok(Grant {
+            link: u16::from_le_bytes([l0, l1]),
+            slot,
+            mode,
+            job,
+        })
     }
 }

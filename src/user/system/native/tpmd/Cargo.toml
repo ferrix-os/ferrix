@@ -1,0 +1,25 @@
+[package]
+name = "ferrix-tpmd"
+description = "The TPM service: the one holder of the TPM's CRB interface, sealing and unsealing each linked unit's secret in its slot (docs/microkernel/TPM-SEALED-KEYS.md §4)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "tpmd"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+ferrix-blkring.workspace = true
+ferrix-driver.workspace = true
+ferrix-native-abi.workspace = true
+ferrix-rt.workspace = true
+ferrix-tpm2.workspace = true
+ferrix-tpmlink.workspace = true
+
+[lints]
+workspace = true
