@@ -214,6 +214,7 @@ mod sem;
 mod serial;
 mod session;
 mod settingsd;
+mod services;
 mod sha256;
 mod shader_cache;
 mod shell;

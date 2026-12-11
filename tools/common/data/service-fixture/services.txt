@@ -1,0 +1,10 @@
+# The partitions description, rendered by check-partitions.py from the bytes it accepted.
+
+platform btrfsd: role files, image sbin/btrfsd
+
+service fixture: restarts 0, debug-log rate 1024 bytes a second
+  unit fixture-front: image sbin/service-probe, promise 1048576 bytes, limit 16777216 bytes
+    handed image sbin/partition-hello
+    handed data usr/share/fixture/bundle
+    channel peer: to fixture-back
+  unit fixture-back: image sbin/service-probe, promise 1048576 bytes, limit 16777216 bytes

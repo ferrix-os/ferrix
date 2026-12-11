@@ -1,11 +1,14 @@
 # Native services' manifest: an app's `[service]` becomes rows, judged against the platform's policy
 
-**Design, 2026-12-11 (agent d11t). Docs only, not reviewed.** This is NS-5a of
+**Design, 2026-12-11 (agent d11t). Reviewed as a design: ledger 11725, OK IF P1-P3, folded in
+below (Q1-Q4 answered yes; P3 moved the rules out of the item's family). Built on
+`d11t/ns5a-manifest`.** This is NS-5a of
 [NATIVE-SERVICES.md](NATIVE-SERVICES.md) §11.1. It covers the manifest's MVP subset, the generator,
 the platform policy file, `check-partitions.py`'s policy, and the rendered description. It carries
 ledger 11563's T1-T4 and 11576's M2 into a form that can be built; D1-D5 are NS-4a's, already on
-`develop`. The ids are reserved (`wip/d11t-ns5a-reserve`, H.DEV.17 and L.object.405-412). This
-document comes to the consultant before any code.
+`develop`. H.DEV.17 is its one requirement; its rules are tools' operational requirements,
+TOR-5 to TOR-7 of `docs/certification/TOOLS.md` §6 (P3), and L.object.405-412, reserved first,
+are retired unused.
 
 No app is named. "An app" is any folder of the apps component with a `[service]` table. This
 repository's own rows use a test fixture of `service-probe` units (§8).
@@ -49,7 +52,7 @@ What stays out (NATIVE-SERVICES §11.1; NS-5b):
 The generator refuses each of these keys by name until NS-5b, so an app that asks for one learns it
 is not built, instead of having it ignored.
 
-## 2. The manifest subset (`app.toml`; L.object.405)
+## 2. The manifest subset (`app.toml`; a QM check)
 
 Read by `ferrix-pkg`'s own reader (strings, booleans, arrays of strings; `[[service.unit]]` is an
 array of tables named with a dot, as `[[package.files]]` already is). Every key is known, or the
@@ -70,12 +73,12 @@ manifest is refused. Every number is a string with its unit, parsed by the schem
 | | `protocol` | `"tcp"` or `"udp"` |
 | | `port` *or* `ports` | one port (`"443"`) or one fixed range (`"61000-61099"`), declared, not assigned: a unit's ephemeral range for its own outbound connections is such a range (NATIVE-SERVICES-NET §4) |
 | `[[service.link]]` | `from`, `to`, `name` | a `channel` between two units of this app, the name unique in the app |
-| `[[service.tpm]]` | `unit`, `slot` | NS-13's `tpm` link: the unit is the TPM service's client for one sealed slot, 0-7 (TPM-SEALED-KEYS §4). **Proposed for the MVP** (see §9, Q1) |
+| `[[service.tpm]]` | `unit`, `slot` | NS-13's `tpm` link: the unit is the TPM service's client for one sealed slot, 0-7 (TPM-SEALED-KEYS §4); in NS-5a (11725 Q1). The generator refuses one in an image with no TPM row, until NS-13 builds that row |
 
 The table's `[[test]]` rows (NATIVE-SERVICES §10) are unchanged. Their `rows` key (0173e540e) is
 the bridge this replaces (§7).
 
-## 3. The generator (uncertified; L.object.406, L.object.412)
+## 3. The generator (uncertified; TOR-6)
 
 `tools/common/xtask/src/services.rs`, one generic step, run for every image whose profile has
 `personality=user`:
@@ -105,7 +108,7 @@ It names no app; it reads the carried apps' manifests by discovery (`apps.rs`).
 
    The generator applies no policy of its own beyond these. **The checker is the judge**, and the
    generator may be wrong.
-3. **Claims (T3, L.object.412).** An image whose profile carries a claim (BUILD-FLAGS rule 5: a
+3. **Claims (T3; TOR-5.3, TOR-6).** An image whose profile carries a claim (BUILD-FLAGS rule 5: a
    named profile at a level other than `none`) gets no service row until NS-5b's grants file exists.
    The generator refuses there, and so does the checker (§5, given `--claim` by the step that knows
    the profile). Every MVP image is level `none`.
@@ -113,11 +116,9 @@ It names no app; it reads the carried apps' manifests by discovery (`apps.rs`).
    `test_app::described_rows` does today. It runs `gen-partitions.py TOML ROOT OUT`, then
    `check-partitions.py OUT ROOT --policy tools/common/data/service-policy.toml --render
    build/<arch>/description.txt`. The result goes into the initramfs as `etc/ferrix/partitions`.
-   **The build fails if the checker refuses or does not run (L.object.409)**: the step has no path
+   **The build fails if the checker refuses or does not run (TOR-6)**: the step has no path
    that writes the file into the image without the checker's exit 0. Its control removes the call
    (§8).
-
-`--no-services` leaves every service out of an image, as `--no-apps` leaves the apps out.
 
 ## 4. The platform policy (`tools/common/data/service-policy.toml`; T2)
 
@@ -130,7 +131,11 @@ checker.
 [ports]
 # Declared ports and ranges a service may be given. Never: 0, DHCP's 67-68 and 546-547, linuxd's
 # ephemeral range 32768-60999 (the format's and the kernel's refusals, NATIVE-SERVICES-NET §4).
-allowed = ["1-32767", "61000-65535"]
+allowed = ["1-66", "69-545", "548-32767", "61000-65535"]
+# The ports the platform's own Linux side serves (11725 P2): never a service's. The checker's
+# self-test reads them from the image build's own sources (init's socket units, adbd's default
+# port) and wants each one here.
+linux-serves = ["22", "2200", "5555", "7777", "7778"]
 
 [budget]
 unit-promise = "1GiB"      # the format's SERVICE_MOST
@@ -157,7 +162,7 @@ slots = ["0-7"]
 The MVP's values are the format's own maxima, except restarts, units, links and services, which
 the policy narrows. Narrowing is the policy's purpose, and a deployment cannot widen it.
 
-## 5. The checker (`check-partitions.py`; T1, M2; L.object.407, 408, 410)
+## 5. The checker (`check-partitions.py`; T1, M2; TOR-5)
 
 It keeps its own parser and its NS-4a refusals. It reads the policy with the standard library's
 `tomllib`: no import from the generator or the kernel's parser (T1). On the built bytes it newly
@@ -175,7 +180,7 @@ refuses:
 * **M2**: a data image whose digest is not its file's. This is already a refusal (NS-4a,
   `handed`); it gains a plant of its own here, the bundle case by name.
 
-**Rendering (L.object.410).** `--render FILE` writes, from the bytes it judged and only when it
+**Rendering (TOR-5.2).** `--render FILE` writes, from the bytes it judged and only when it
 accepts them, one table per service:
 * its units: row name, image path and digest, promise, limit, restart rule, log rate;
 * its handed images: kind, path, digest;
@@ -195,11 +200,15 @@ The main repository knows no app (the customer's separation). So T4's evidence i
 follows. This is the coordinator's ruling, which the consultant is asked to accept or overrule.
 
 * **In the apps repository**: each app with a `[service]` keeps `services.txt` in its folder. It is
-  the checker's rendering (§5) of that app's rows alone, as the generator makes them in an image
-  that carries that app alone at `max`. It is generated by `cargo xtask services-render --app NAME`
-  (the same `gen-partitions.py` and `check-partitions.py --render`), committed with the manifest,
-  and kept current by a rule of the apps component's checks (`check-apps`: regenerate and compare).
-  A manifest change without its rendering fails that repository's checks.
+  the checker's rendering (§5) of that app's rows alone, judged against the policy, digests left
+  out (over a placeholder of each installed file, so it changes only when the rows do).
+  `cargo xtask check` regenerates it (`app NAME: its service rows' rendering is current`) and
+  fails on a missing or stale one, naming the regenerated file to copy. A manifest change without
+  its rendering fails the checks.
+* **P1 (ledger 11725)**: a per-app rendering stands for the app's rows only while nothing in a row
+  depends on the image's other apps, which holds while every port and range is declared by the
+  app (the MVP). Once NS-5b assigns anything (ephemeral ranges, remapped grants), T4's evidence
+  becomes the image's own rendering, `build/.../description.txt`, not the app's.
 * **In this repository**: a pin bump of the apps component that changes any app's `services.txt`
   carries one line per changed rendering in its commit message:
   `Services: <blob> <rows>`, where `<blob>` is the git blob hash of the new `services.txt` and
@@ -209,7 +218,7 @@ follows. This is the coordinator's ruling, which the consultant is asked to acce
   * `tools/common/release/services-bump.py origin/develop..HEAD`, run at landing beside
     `cert-verdict.py`, regenerates every carried app's rendering at the old and the new pin. It
     wants exactly those lines for the renderings that changed, each blob present at the new pin and
-    equal to the regeneration. It is refused otherwise (L.object.411).
+    equal to the regeneration. It is refused otherwise (TOR-7).
 * **For a claim image** (none in the MVP), the difference between the two blobs is what the data
   review reads before the bump lands (T4's second half).
 
@@ -224,37 +233,39 @@ component's pin carries `[service]` tables in its place. Then one change removes
 Until then, a `[[test]]` row with `rows` in an app that also has `[service]` is refused, so one
 image never has two sources of rows.
 
-## 8. Rows and controls
+## 8. Requirements, rows and controls (11725 P3)
 
-| Id | Rule | Check | Control |
-|---|---|---|---|
-| H.DEV.17 | no service row reaches a measured boot unless the platform's policy allows it, judged on the built bytes by a checker apart from the generator | L.object.405-412 | theirs |
-| L.object.405 | an app's `[service]` tables are read strictly and bounded (§2) | `ferrix-pkg` host tests, one per refusal | each refusal removed: its test FAILED |
-| L.object.406 | the generator writes an image's service rows from the carried apps' manifests, platform rows first, refusing §3's conflicts | xtask host tests on fixture manifests; `test-services-manifest` (below) | a conflict let through: the test FAILED |
-| L.object.407 | a data image is handed sealed and read-only with its digest in the row, and the checker refuses one whose digest is not its file's (M2) | the checker's plant; `test-services-manifest`'s unit reads its data image sealed and unwritable | the plant's refusal removed |
-| L.object.408 | the checker refuses, on the built bytes, any row past the policy (§5) | `--self-test`'s plants, one per refusal, in `check` | each refusal removed: its plant not refused, `check` FAILED |
-| L.object.409 | every build that puts a description in an image runs the checker on those bytes and fails on its refusal | `test-services-manifest --plant` (a fixture manifest past the policy): the build FAILED by the checker's line | the checker's call removed: the build passed (`gate.sh control --expect-host`) |
-| L.object.410 | the checker renders the description it judged, and only one it accepts | the rendering of `test-services-manifest`'s image compared with a committed fixture rendering | a refused description rendered: the comparison FAILED |
-| L.object.411 | an apps pin bump that changes an app's rendered rows cites its blob and rows digest, naming no app | `services-bump.py --self-test` on two fixture pins | a bump without its line accepted |
-| L.object.412 | an image that carries a claim gets no service row without a grants file | the generator's and the checker's `--claim` refusals, a plant each | each removed |
+H.DEV.17, no service row reaches a measured boot unless the platform's policy allows it, judged on
+the built bytes by a checker separate from the generator, traces to TOOLS.md §6's tool operational
+requirements:
+* **TOR-5**, `check-partitions.py`: §5's policy refusals (5.1), the rendering (5.2), the claim's
+  refusal (5.3), the data image's digest (5.4);
+* **TOR-6**, the image build's description step (§3, 4.);
+* **TOR-7**, `services-bump.py` (§6).
+
+The manifest's reader (§2) and the generator (§3, 1.-2.) are QM checks under no id: `ferrix-pkg`'s
+host tests (`a_service_is_read_strictly`, a case per refusal) and xtask's (`crate::services`). The
+data image's item half is L.object.391 (NS-4a).
 
 **`test-services-manifest --kernel-profile max`** (a new gate) uses a fixture app of this
-repository's: `tools/common/data/service-fixture/app.toml`. It has three `service-probe` units, a
-channel link, a port and a range, an executable and a data image handed sealed, and a log rate. It
-is built as an app (not in the apps component, so no app is named). The row boots the generated
-description and judges the units' lines, as `test-services` does. It also wants:
-* each handed image's digest compared by the unit;
-* the data image unwritable and not mappable executable;
-* the rendering equal to the committed one.
+repository's: `tools/common/data/service-fixture/app.toml`. It has two `service-probe` units, a
+channel link, and an executable and a data image handed sealed to one. It is never an image's.
+The row:
+* generates the rows, judges them against the policy, and boots them;
+* judges the units' lines (each holds its row, its handed images sealed);
+* compares the checker's rendering, digests left out, with the committed
+  `tools/common/data/service-fixture/services.txt`.
 
-## 9. Questions for the consultant
+The fixture declares no port: a `net` link stops the boot until NS-6a builds the pair. Ports are
+the checker's plants and the generator's host tests until then.
 
-* **Q1.** `[[service.tpm]]` in NS-5a: NS-13's key holder needs its `tpm` link from a manifest
-  before the end-to-end service row can drop the bridge. It is two keys, and the format and checker
-  already hold it. Proposed in; otherwise it waits for NS-13's own change to the schema.
-* **Q2.** T4 as §6 shapes it: rendered rows in the apps repository, the main repository citing blob
-  and digest only.
-* **Q3.** The policy's MVP values (§4), and whether `restart.most` 16 and `services` 8 are the right
-  narrowing.
-* **Q4.** The checker's rendering as the one text a reader reads (L.object.410), and so rendered by
-  the qualified tool, not the generator.
+Control (TOR-6): the fixture's `restart` past the policy's 16. The manifest reads it, the
+generator writes it, the checker refuses it, and the build FAILED by the checker's line.
+
+## 9. The consultant's answers (ledger 11725)
+
+* Q1, `[[service.tpm]]` in NS-5a: yes (§2).
+* Q2, T4 shaped as §6 has it: the coordinator's ruling kept.
+* Q3, the policy's MVP values: accepted.
+* Q4, the checker renders: yes (§5).
+* P1-P3 are folded in (§6, §4, §8).

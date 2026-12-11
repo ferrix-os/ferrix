@@ -297,6 +297,8 @@ pub struct Recipe {
     pub smoke: Vec<Smoke>,
     /// `[[test]]`.
     pub tests: Vec<Test>,
+    /// `[service]` and its arrays: the app as a native service (NS-5a).
+    pub service: Option<crate::service::Service>,
 }
 
 /// Read an `app.toml`.
@@ -374,6 +376,15 @@ pub fn recipe(text: &str) -> Result<Recipe, Error> {
         }
         names.push(&test.name);
     }
+    let service = crate::service::read(&document, &package.name, &files)?;
+    if service.is_some()
+        && let Some(test) = tests.iter().find(|test| test.rows.is_some())
+    {
+        return refuse(format!(
+            "[[test]] `{}` rows: an app with [service] has its rows made from it, not named (NATIVE-SERVICES-MANIFEST.md §7)",
+            test.name
+        ));
+    }
     Ok(Recipe {
         package,
         files,
@@ -382,6 +393,7 @@ pub fn recipe(text: &str) -> Result<Recipe, Error> {
         host_tests,
         smoke,
         tests,
+        service,
     })
 }
 
@@ -392,7 +404,7 @@ fn known_tables(document: &Document) -> Result<(), Error> {
             ("", false) => table.entries.is_empty(),
             ("package" | "build" | "image" | "check", false)
             | ("package.files" | "smoke" | "test", true) => true,
-            _ => false,
+            (name, array) => crate::service::is_table(name, array) || name == "service.grant",
         };
         if !known {
             return refuse(format!(

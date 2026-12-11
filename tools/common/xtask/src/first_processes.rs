@@ -44,9 +44,19 @@ pub(crate) const TASKS: &[Task] = &[
         ],
         run: |_, args| test_services_share(args),
     },
+    Task {
+        name: "test-services-manifest",
+        help_at: 1226,
+        help: &[
+            "test-services-manifest  A native service from an app.toml's [service] under a personality=user profile (max):",
+            "              the generator's rows, judged against the platform's policy and rendered, boot and hold (NS-5a)",
+        ],
+        run: |_, args| test_services_manifest(args),
+    },
 ];
 
-/// The file `SERVER_ROW` describes, generated and judged against the images.
+/// The file `row` describes, generated and judged against the images and the platform's
+/// policy for native services (NS-5a).
 pub(crate) fn described(root: &std::path::Path, row: &str) -> Result<crate::ports::File> {
     let toml = root.join("partitions.toml");
     std::fs::write(&toml, row).map_err(|e| Error::new(e.to_string()))?;
@@ -62,7 +72,12 @@ pub(crate) fn described(root: &std::path::Path, row: &str) -> Result<crate::port
     )?;
     python_with(
         "tools/common/check/check-partitions.py",
-        &[out_text.as_str(), root_text.as_str()],
+        &[
+            out_text.as_str(),
+            root_text.as_str(),
+            "--policy",
+            crate::services::POLICY,
+        ],
     )?;
     Ok(crate::ports::File {
         path: "etc/ferrix/partitions".to_owned(),
@@ -299,6 +314,100 @@ fn judge_share(arch: paths::Arch, lines: &[String]) -> Result<()> {
     )
 }
 
+/// The fixture `test-services-manifest` reads: an app.toml of this repository's own test
+/// program, so that no app is named (NATIVE-SERVICES-MANIFEST.md §8).
+const FIXTURE: &str = "tools/common/data/service-fixture";
+
+/// `cargo xtask test-services-manifest --kernel-profile max`: the fixture's `[service]`
+/// through the generator (`crate::services`), `gen-partitions.py` and `check-partitions.py`
+/// with the platform's policy, booted: each unit holds its row, its handed executable and
+/// data image sealed; and the checker's rendering of the description, digests left out, is
+/// the committed one (NS-5a, ledger 11725).
+///
+/// Verifies: H.DEV.17
+fn test_services_manifest(args: &Args) -> Result<()> {
+    let folder = crate::paths::workspace_root().join(FIXTURE);
+    let text = std::fs::read_to_string(folder.join("app.toml"))
+        .map_err(|error| Error::new(format!("{FIXTURE}/app.toml: {error}")))?;
+    let recipe = ferrix_pkg::manifest::recipe(&text)
+        .map_err(|error| Error::new(format!("{FIXTURE}/app.toml: {error}")))?;
+    let rows = crate::services::rows(&[&recipe])?
+        .ok_or_else(|| Error::new(format!("{FIXTURE}/app.toml has no [service]")))?;
+    let bundle = std::fs::read(folder.join("share/bundle"))
+        .map_err(|error| Error::new(format!("{FIXTURE}/share/bundle: {error}")))?;
+    let extra = [crate::ports::File {
+        path: "usr/share/fixture/bundle".to_owned(),
+        mode: 0o644,
+        content: crate::ports::Content::Bytes(bundle),
+    }];
+    boot_services_with(
+        args,
+        "test-services-manifest",
+        &rows,
+        &extra,
+        "service fixture stays down",
+        std::time::Duration::from_secs(1),
+        judge_manifest,
+    )?;
+    let root = paths::target_dir().join("services");
+    let rendered = root.join("services.txt");
+    let (description, root_text, rendered_text) = (
+        root.join("partitions").display().to_string(),
+        root.display().to_string(),
+        rendered.display().to_string(),
+    );
+    python_with(
+        "tools/common/check/check-partitions.py",
+        &[
+            description.as_str(),
+            root_text.as_str(),
+            "--policy",
+            crate::services::POLICY,
+            "--render",
+            rendered_text.as_str(),
+            "--no-digests",
+        ],
+    )?;
+    let want = std::fs::read_to_string(folder.join("services.txt")).unwrap_or_default();
+    let got = std::fs::read_to_string(&rendered).map_err(|e| Error::new(e.to_string()))?;
+    if got != want {
+        let verdict = format!(
+            "test-services-manifest: the rendering ({rendered_text}) is not {FIXTURE}/services.txt"
+        );
+        println!("{verdict}\n{got}");
+        return Err(Error::new(verdict));
+    }
+    println!("test-services-manifest: the rendering is {FIXTURE}/services.txt");
+    Ok(())
+}
+
+/// The manifest row's verdict: each unit's first start holds its row, the front its two
+/// handed images (an executable and a data image) sealed, and the service stays down.
+fn judge_manifest(arch: paths::Arch, lines: &[String]) -> Result<()> {
+    let mut missing: Vec<String> = Vec::new();
+    for wanted in [
+        "service-probe  front start 0: holds its job, the log alone, 2 sealed images and 1 channels: the SERVICE row",
+        "service-probe  back start 0: holds its job, the log alone, 0 sealed images and 1 channels: the SERVICE row",
+        "service fixture stays down",
+    ] {
+        if !lines.iter().any(|line| line.contains(wanted)) {
+            missing.push(wanted.to_owned());
+        }
+    }
+    if let Some(line) = lines
+        .iter()
+        .find(|line| line.contains("service-probe  FAILED"))
+    {
+        missing.push(format!("a unit's own check: {}", line.trim()));
+    }
+    verdict(
+        arch,
+        "test-services-manifest",
+        &missing,
+        "the fixture's [service] became rows the policy allows, and each unit holds its row",
+    )
+}
+
 /// Boot `rows` as the description's services under a personality=user profile, and judge
 /// the boot's lines with `judge` once one holds `until` and the boot has said what it says
 /// in `settle` more.
@@ -306,6 +415,19 @@ fn boot_services(
     args: &Args,
     row: &str,
     rows: &str,
+    until: &str,
+    settle: std::time::Duration,
+    judge: fn(paths::Arch, &[String]) -> Result<()>,
+) -> Result<()> {
+    boot_services_with(args, row, rows, &[], until, settle, judge)
+}
+
+/// [`boot_services`], with `extra` files in the image beside the rows' images.
+fn boot_services_with(
+    args: &Args,
+    row: &str,
+    rows: &str,
+    extra: &[crate::ports::File],
     until: &str,
     settle: std::time::Duration,
     judge: fn(paths::Arch, &[String]) -> Result<()>,
@@ -343,7 +465,15 @@ fn boot_services(
         } else {
             ""
         };
-        let carried = [described(&root, &format!("{server}{rows}"))?];
+        for file in extra {
+            if let crate::ports::Content::Bytes(bytes) = &file.content {
+                crate::services::write_under(&root, &file.path, bytes)?;
+            }
+        }
+        let carried: Vec<crate::ports::File> = [described(&root, &format!("{server}{rows}"))?]
+            .into_iter()
+            .chain(extra.iter().cloned())
+            .collect();
         let initramfs = initramfs::build(None, &natives, None, &carried)?;
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
         // Judged in the hook, on every line to here, so that the verdict on the service is
