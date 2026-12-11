@@ -333,7 +333,7 @@ NATIVE-SERVICES §11.1 now prices NS-6a.
   beside the NS-4a probe, rather than under `src/tests`): the lease taken, the host's TCP 7 answered by
   the unit through the gateway, `linuxd`'s binds of 7 and 61,050 refused, six planted frames dropped,
   the unit restarted on a fresh ring and answering again, and a declared port planted inside
-  32,768-60,999 stopping the boot. Owed: the image build's refusal of `dhcpc -q` where a port is granted; a restarted `netd`, which finds
+  32,768-60,999 stopping the boot. Owed: a restarted `netd`, which finds
   no `FXSP` left on its units' ends; NET.8's queued-frame control; step 5 (a raw socket from port 7)
   and the outbound ports of step 2.
 * 2026-12-11, ledger 11750's S2 and S3 (agent d11p). **S2**: `netd`'s first-message rule is
@@ -349,3 +349,8 @@ NATIVE-SERVICES §11.1 now prices NS-6a.
   and RELEASE built as RFC 2131's Table 5 lays them out (`dhcp_tests.rs`); each a seed of
   `netswitch_dhcp`, whose records now carry a two-byte length (a DHCP frame is 342 bytes). The
   recorded server is xtask's gateway, not QEMU's user network (§7's rows run through the gateway).
+* 2026-12-11, §5.1's image-build refusal (agent d11p, ledger 11750 A3): xtask's
+  `dhcp::hold_the_lease` refuses an image whose description has a `net` link and whose network
+  start-up runs `dhcpc` or `udhcpc` with `-q` (alone, among short options, or `--quit`), where
+  `test-services --net` and an app's row with service rows (`test-app`) build one; host tests
+  `a_client_that_quits_is_refused_where_a_port_is_granted` and `a_client_that_holds_its_lease_is_taken`.
