@@ -12,7 +12,7 @@
   ],
   "reservations": [
     {
-      "ids": ["H.DEV.16", "L.object.400-404"],
+      "ids": ["L.object.400"],
       "owner": "d11t",
       "branch": "d11t/ns12-debug-budget",
       "date": "2026-12-11",

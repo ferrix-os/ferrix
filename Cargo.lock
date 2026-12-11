@@ -1175,6 +1175,9 @@ version = "0.1.0"
 [[package]]
 name = "ferrix-partition-desc"
 version = "0.3.1"
+dependencies = [
+ "ferrix-native-abi",
+]
 
 [[package]]
 name = "ferrix-partition-hello"
