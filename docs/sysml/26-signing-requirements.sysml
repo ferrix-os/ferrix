@@ -421,10 +421,11 @@ package FerrixSigningRequirements {
             attribute :>> unit = "ferrix_boot_policy::measure::measurements";
         }
         requirement <'L.bootpolicy.17'> aFailedExtendIsCapped : ItemLowLevel {
-            attribute :>> statement = "extend_all shall extend the four events in order and, at the first that fails, extend the fixed cap event once and no more; an extend whose log is full counts as extended; its outcome shall let the kernel start unless no extend succeeded at all, the cap's included (ledger 11803 M1).";
-            attribute :>> criterion = "Host tests: four done or log-full, no cap, starts; the first and the cap failing, does not start; the first failing and the cap done, starts; a later failure capped once, the rest left out, starts with the cap failed too; the cap's digest none of the events'.";
+            attribute :>> statement = "extend_all shall extend the four events in order and, at the first that fails, extend the fixed cap event once and no more; an extend whose log is full counts as extended; its outcome shall let the kernel start unless no extend succeeded at all, the cap's included (ledger 11803 M1). measure_with shall make the events, and so compute a digest, only when firmware offers the protocol.";
+            attribute :>> criterion = "Host tests: four done or log-full, no cap, starts; the first and the cap failing, does not start; the first failing and the cap done, starts; a later failure capped once, the rest left out, starts with the cap failed too; the cap's digest none of the events'; no protocol, no event made and nothing extended.";
             attribute :>> parent = "H.SIGN.8";
             attribute :>> unit = ("ferrix_boot_policy::measure::extend_all",
+                "ferrix_boot_policy::measure::measure_with",
                 "ferrix_boot_policy::measure::cap",
                 "ferrix_boot_policy::measure::Outcome::starts");
         }

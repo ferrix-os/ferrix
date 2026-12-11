@@ -1081,41 +1081,16 @@ impl Services {
         (!status.is_error()).then_some(seed)
     }
 
-    /// Measure `events` into PCR 9 through firmware's `EFI_TCG2_PROTOCOL`
-    /// (TPM-SEALED-KEYS.md section 3, H.SIGN.8), by `ferrix-boot-policy`'s
-    /// `extend_all`: each event's data to hash is its 32-byte digest, its type
-    /// `EV_IPL`; at the first that fails, the cap event (ledger 11803 M1).
-    /// `None` when firmware offers no protocol; else the outcome and the status
-    /// of the first extend that failed, if one did.
-    pub(crate) fn measure(
-        &self,
-        events: &[ferrix_boot_policy::Measurement; ferrix_boot_policy::EVENTS],
-    ) -> Option<(ferrix_boot_policy::Outcome, Option<Status>)> {
+    /// Firmware's `EFI_TCG2_PROTOCOL`, or `None` when it offers none: what the
+    /// loader measures PCR 9 through (TPM-SEALED-KEYS.md section 3, H.SIGN.8).
+    pub(crate) fn tcg2(&self) -> Option<*mut Tcg2> {
         let mut interface: *mut c_void = ptr::null_mut();
         // SAFETY: `locate_protocol` writes an interface pointer into a live
         // local; boot services are live.
         let status = unsafe {
             (self.boot().locate_protocol)(&TCG2_GUID, ptr::null_mut(), &raw mut interface)
         };
-        if status.is_error() || interface.is_null() {
-            return None;
-        }
-        let tcg2 = interface.cast::<Tcg2>();
-        let mut failure: Option<Status> = None;
-        let outcome = ferrix_boot_policy::extend_all(events, |event| {
-            let status = extend_pcr9(tcg2, event);
-            if status == Status::VOLUME_FULL {
-                ferrix_boot_policy::Extended::LogFull
-            } else if status.is_error() {
-                if failure.is_none() {
-                    failure = Some(status);
-                }
-                ferrix_boot_policy::Extended::Failed
-            } else {
-                ferrix_boot_policy::Extended::Done
-            }
-        });
-        Some((outcome, failure))
+        (!status.is_error() && !interface.is_null()).then(|| interface.cast::<Tcg2>())
     }
 
     /// Look up a configuration table by GUID.
@@ -1336,8 +1311,8 @@ fn widen(path: &str, out: &mut [u16; MAX_PATH]) -> Result<()> {
 }
 
 /// One `HashLogExtendEvent` of `event` into PCR 9 as `EV_IPL`, through `tcg2`, a
-/// live `EFI_TCG2_PROTOCOL`: its status.
-fn extend_pcr9(tcg2: *mut Tcg2, event: &ferrix_boot_policy::Measurement) -> Status {
+/// live `EFI_TCG2_PROTOCOL` ([`Services::tcg2`]): its status.
+pub(crate) fn extend_pcr9(tcg2: *mut Tcg2, event: &ferrix_boot_policy::Measurement) -> Status {
     let mut record = [0_u8; TCG2_EVENT_HEAD + 32];
     let length = TCG2_EVENT_HEAD.saturating_add(event.text.len());
     let (Some(data), Ok(size)) = (record.get_mut(..length), u32::try_from(length)) else {

@@ -19,7 +19,7 @@ use ferrix_softsign::token::{CKA_VALUE, CKM_HSS, ObjectHandle, SoftToken, Token}
 use crate::{
     BLOCK_LEN, BlockField, Build, ENTRIES_AT, ENTRY_LEN, EV_IPL, EVENTS, Extended, MAX_ANCHORS,
     MEASURED_PCR, Mode, Outcome, Refusal, Rescue, Signed, cap, decide, encode_block, extend_all,
-    generic_family, measurements, parse_block, rescue,
+    generic_family, measure_with, measurements, parse_block, rescue,
 };
 
 type Sig = ferrix_sigverify::Refusal;
@@ -794,4 +794,43 @@ fn a_later_failure_is_capped_once_and_the_rest_left_out() {
     let events = measurements(b"kernel", b"line", None);
     assert!(events.iter().all(|event| event.digest != cap().digest));
     assert_eq!(cap().text, b"ferrix measurement failed");
+}
+
+/// Verifies: L.bootpolicy.17
+/// No protocol: the events are never made, so no digest is computed and nothing extended;
+/// a protocol: the events are made once and extended as `extend_all` does.
+#[test]
+fn no_protocol_computes_no_digest() {
+    let mut made = 0_u32;
+    let mut extended = 0_u32;
+    let outcome = measure_with(
+        None::<()>,
+        || {
+            made += 1;
+            measurements(b"kernel", b"line", None)
+        },
+        |(), _| {
+            extended += 1;
+            Extended::Done
+        },
+    );
+    assert_eq!((outcome, made, extended), (None, 0, 0));
+    let outcome = measure_with(
+        Some(()),
+        || {
+            made += 1;
+            measurements(b"kernel", b"line", None)
+        },
+        |(), _| {
+            extended += 1;
+            Extended::Done
+        },
+    );
+    assert_eq!((outcome, made, extended), (Some(Outcome::Whole), 1, 4));
+    let failing = measure_with(
+        Some(()),
+        || measurements(b"kernel", b"line", None),
+        |(), _| Extended::Failed,
+    );
+    assert_eq!(failing, Some(Outcome::Unmeasured));
 }

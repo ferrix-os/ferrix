@@ -518,24 +518,41 @@ fn measure_handed_over(
     initrd: Option<(Allocation, u64)>,
 ) -> Result<()> {
     let began = arch::counter();
-    // SAFETY: `file` is the loader's own allocation, firmware filled
-    // `file_len` of its bytes, and it is not freed until the kernel runs.
-    let file = unsafe {
-        core::slice::from_raw_parts(kernel.file.address as *const u8, kernel.file_len as usize)
+    let mut failure: Option<uefi::Status> = None;
+    // The four digests are computed only once firmware's protocol is found: a
+    // machine without a TPM pays for no hash pass.
+    let events = || {
+        // SAFETY: `file` is the loader's own allocation, firmware filled
+        // `file_len` of its bytes, and it is not freed until the kernel runs.
+        let file = unsafe {
+            core::slice::from_raw_parts(kernel.file.address as *const u8, kernel.file_len as usize)
+        };
+        // SAFETY: as for `file`: the initramfs copy handed to the kernel.
+        let archive = initrd.map(|(copy, len)| unsafe {
+            core::slice::from_raw_parts(copy.address as *const u8, len as usize)
+        });
+        ferrix_boot_policy::measurements(file, cmdline_bytes(info_area, cmdline_len), archive)
     };
-    // SAFETY: as for `file`: the initramfs copy handed to the kernel.
-    let archive = initrd.map(|(copy, len)| unsafe {
-        core::slice::from_raw_parts(copy.address as *const u8, len as usize)
+    let outcome = ferrix_boot_policy::measure_with(services.tcg2(), events, |tcg2, event| {
+        let status = services::extend_pcr9(*tcg2, event);
+        if status == uefi::Status::VOLUME_FULL {
+            ferrix_boot_policy::Extended::LogFull
+        } else if status.is_error() {
+            if failure.is_none() {
+                failure = Some(status);
+            }
+            ferrix_boot_policy::Extended::Failed
+        } else {
+            ferrix_boot_policy::Extended::Done
+        }
     });
-    let events =
-        ferrix_boot_policy::measurements(file, cmdline_bytes(info_area, cmdline_len), archive);
-    match services.measure(&events) {
+    match outcome.map(|outcome| (outcome, failure)) {
         None => println!(
             "  tpm      PCR 9 not measured: no TCG2 protocol; the kernel starts, and no seal is released"
         ),
         Some((ferrix_boot_policy::Outcome::Whole, _)) => println!(
             "  tpm      PCR 9: {} events measured (kernel, command line, description, manager) in {} counter ticks",
-            events.len(),
+            ferrix_boot_policy::EVENTS,
             arch::counter().wrapping_sub(began)
         ),
         Some((ferrix_boot_policy::Outcome::Partial { failed, capped }, status)) => println!(
