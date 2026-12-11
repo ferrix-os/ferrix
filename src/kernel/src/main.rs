@@ -1026,8 +1026,12 @@ fn publish_devices(view: &BootView<'_>) -> (device::Report, device::Reserved) {
         &mut framebuffer,
         &mut power,
     ];
+    // A TPM's node, under `personality=user` alone: no aperture of a device's
+    // is near its page, so its place is immaterial (TPM-SEALED-KEYS.md §4).
     #[cfg(ferrix_personality = "user")]
-    let mut finders: [&mut dyn Finder; 3] = [&mut pci, &mut tree, &mut boards];
+    let mut tpm = discovery::tpm::Tpm::new(view);
+    #[cfg(ferrix_personality = "user")]
+    let mut finders: [&mut dyn Finder; 4] = [&mut pci, &mut tree, &mut boards, &mut tpm];
     let report = match device::publish::<Discovery>(&mut finders, &reserved) {
         Ok(report) => report,
         // A failed walk halts the boot under its own entry, as it always has.

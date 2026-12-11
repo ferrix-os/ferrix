@@ -39,6 +39,7 @@
 
 use ferrix_acpi::dmar::{Dmar, Structure};
 use ferrix_acpi::iort::{Iort, NODE_HEADER_LEN};
+use ferrix_acpi::tpm2::{START_CRB, TPM2_MIN_LEN, Tpm2};
 use ferrix_acpi::{
     Acpi, Fadt, Gtdt, Hpet, MADT_HEADER_LEN, MCFG_ENTRY_LEN, MCFG_HEADER_LEN, Madt, MadtEntry,
     Mcfg, RSDP_SIGNATURE, RSDP_V1_LEN, RootKind, RootTable, Rsdp, SDT_HEADER_LEN, Table, Tables,
@@ -60,8 +61,8 @@ impl Tables for Memory<'_> {
 }
 
 /// The signatures worth reading as a table wherever they appear.
-const SIGNATURES: [&[u8; 4]; 9] = [
-    b"APIC", b"FACP", b"GTDT", b"HPET", b"MCFG", b"DMAR", b"IORT", b"XSDT", b"RSDT",
+const SIGNATURES: [&[u8; 4]; 10] = [
+    b"APIC", b"FACP", b"GTDT", b"HPET", b"MCFG", b"DMAR", b"IORT", b"XSDT", b"RSDT", b"TPM2",
 ];
 
 /// The most tables one input is read as, so a buffer full of signatures does
@@ -91,6 +92,24 @@ fn inside(outer: &[u8], inner: &[u8]) -> bool {
 }
 
 /// Property 1 for any table, then whichever decoder its signature selects.
+/// A TPM2 table (TPM-SEALED-KEYS.md section 4): decoded exactly when it holds the
+/// start method, its fields the little-endian values at 36, 40 and 48, and a control
+/// area answered only for start method 7 and a non-zero address.
+fn check_tpm2(table: Table<'_>) {
+    let bytes = table.bytes();
+    match Tpm2::parse(table) {
+        Ok(tpm) => {
+            assert!(bytes.len() >= TPM2_MIN_LEN);
+            assert_eq!(tpm.platform_class, u16_at(bytes, 36));
+            assert_eq!(tpm.control_area, u64_at(bytes, 40));
+            assert_eq!(tpm.start_method, u32_at(bytes, 48));
+            let crb = tpm.start_method == START_CRB && tpm.control_area != 0;
+            assert_eq!(tpm.crb_control_area(), crb.then_some(tpm.control_area));
+        }
+        Err(_) => assert!(bytes.len() < TPM2_MIN_LEN, "a whole TPM2 table refused"),
+    }
+}
+
 fn check_table(memory: &[u8], table: Table<'_>) {
     let bytes = table.bytes();
     assert_eq!(
@@ -115,6 +134,7 @@ fn check_table(memory: &[u8], table: Table<'_>) {
         b"IORT" => check_iort(table),
         b"XSDT" => check_root(table, RootKind::Xsdt),
         b"RSDT" => check_root(table, RootKind::Rsdt),
+        b"TPM2" => check_tpm2(table),
         b"HPET" => {
             if let Ok(hpet) = Hpet::parse(table) {
                 assert!(hpet.comparators() <= 32);
@@ -461,7 +481,7 @@ fn check_from_rsdp(data: &[u8], memory: &Memory<'_>) {
             acpi.hpet(),
             acpi.mcfg(),
         );
-        let _ = (acpi.dmar(), acpi.iort());
+        let _ = (acpi.dmar(), acpi.iort(), acpi.tpm2());
     }
 }
 
