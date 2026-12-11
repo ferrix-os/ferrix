@@ -122,6 +122,7 @@ comes from M8 (N.9). What a role is given today (the prose table above says what
 | `SERVICE` | `Image` | `IMAGE_RIGHTS` |
 | `SERVICE` | `Data` | `UNIT_DATA_RIGHTS` |
 | `SERVICE` | `Channel` | `Rights::CHANNEL` |
+| `SERVICE` | `Network` | `UNIT_NET_RIGHTS` |
 
 **`SERVICE`** (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a; ledger 11563 D4) is what the
 manager, not the kernel, hands each start of a native service's unit: a measured job of its own
