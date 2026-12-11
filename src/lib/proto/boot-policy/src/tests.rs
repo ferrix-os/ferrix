@@ -593,7 +593,7 @@ fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
             0,
             0,
             0,
-            name.len() + 1,
+            name.len().saturating_add(1),
             0,
         ];
         out.extend_from_slice(b"070701");
