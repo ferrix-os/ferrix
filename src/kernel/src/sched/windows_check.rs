@@ -1574,6 +1574,7 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         TR_N.store(0, Ordering::Relaxed);
         LAST_HALT.store(0, Ordering::Relaxed);
         TRACE.store(true, Ordering::Release);
+        let state_before = (woken.state(), woken.is_queued());
         super::wake(&woken);
         // WU.4: the attempt counts only when the wake's own stamp, not the look's, lies inside
         // [0, 1) ms of the frame, partition 0's window.
@@ -1625,6 +1626,14 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         let end = window_start + 2 * MS;
         let fail = |why: &'static str| {
             print_attempt(ran, window_start, end, epoch, (woke, looks, quiet));
+            print_trace(epoch, window_start, ran.max(window_start));
+            crate::println!(
+                "  windows  DIAG the task before the wake: state {} queued {}; attempt kicked {} unkicked {}",
+                state_before.0,
+                state_before.1,
+                windows::kicked() - kicked_before,
+                windows::unkicked() - before
+            );
             Err(why)
         };
         if ran == 0 {
