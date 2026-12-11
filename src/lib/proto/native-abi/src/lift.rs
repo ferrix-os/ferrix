@@ -95,7 +95,7 @@ pub const RESERVED_BYTES: usize = COMMAND_LINE_AT - RESERVED_AT;
 
 // The page's fixed part ends before the reserved table.
 const _: () = assert!(
-    core::mem::size_of::<BootPage>() <= RESERVED_AT,
+    size_of::<BootPage>() <= RESERVED_AT,
     "the boot page's fields reach the reserved table"
 );
 

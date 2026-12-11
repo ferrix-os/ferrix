@@ -36,11 +36,8 @@ pub const UDP: u8 = 17;
 #[must_use]
 pub fn encode(row: u16, ports: &[u8; PORTS_BYTES]) -> [u8; BYTES] {
     let mut out = [0_u8; BYTES];
-    let head = MAGIC
-        .iter()
-        .chain(&VERSION.to_le_bytes())
-        .chain(&row.to_le_bytes())
-        .chain(ports.iter());
+    let (version, row) = (VERSION.to_le_bytes(), row.to_le_bytes());
+    let head = MAGIC.iter().chain(&version).chain(&row).chain(ports.iter());
     for (slot, byte) in out.iter_mut().zip(head) {
         *slot = *byte;
     }
