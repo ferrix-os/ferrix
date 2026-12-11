@@ -68,8 +68,8 @@
     },
     "boot_authority.rs": {
       "bucket": "boot",
-      "what": "the first processes' descriptions, lists and images",
-      "sites": 19
+      "what": "the first processes' descriptions, lists and images, and the images service units are handed",
+      "sites": 20
     },
     "claim.rs": {
       "bucket": "boot",
