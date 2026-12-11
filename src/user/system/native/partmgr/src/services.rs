@@ -295,7 +295,7 @@ impl Services {
         };
         let generation = service.generation;
         // Each unit's ends, made anew for this start (L.object.386).
-        let mut ends: [[Option<(OwnedHandle<Kernel>, [u8; 32], u8)>; MOST_ENDS]; MAX_PARTITIONS] =
+        let mut ends: [Ends; MAX_PARTITIONS] =
             [const { [const { None }; MOST_ENDS] }; MAX_PARTITIONS];
         for link in description.links() {
             let (from, to) = (usize::from(link.from()), usize::from(link.to()));
@@ -337,7 +337,7 @@ impl Services {
 
 /// Put an end in `row`'s list, or close it if the list is full.
 fn place(
-    ends: &mut [[Option<(OwnedHandle<Kernel>, [u8; 32], u8)>; MOST_ENDS]; MAX_PARTITIONS],
+    ends: &mut [Ends; MAX_PARTITIONS],
     row: usize,
     end: OwnedHandle<Kernel>,
     name: [u8; 32],
@@ -355,6 +355,12 @@ fn place(
     }
 }
 
+/// A channel end for a unit: the end, its link's name, and 0 for the link's `from` side
+/// or 1 for its `to`.
+type End = (OwnedHandle<Kernel>, [u8; 32], u8);
+/// A unit's ends for one start.
+type Ends = [Option<End>; MOST_ENDS];
+
 /// The monotonic clock, in nanoseconds; 0 if it cannot be read.
 fn now() -> u64 {
     ferrix_rt::native::lift_calls::clock_read(Kernel, 0).unwrap_or(0)
@@ -369,7 +375,7 @@ fn start_unit(
     parent: &Job<Kernel>,
     port: &Port<Kernel>,
     log: Handle,
-    ends: [Option<(OwnedHandle<Kernel>, [u8; 32], u8)>; MOST_ENDS],
+    ends: Ends,
 ) -> Result<(), &'static str> {
     let mut digest = [0_u8; 32];
     unit.image
