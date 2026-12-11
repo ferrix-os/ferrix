@@ -61,7 +61,7 @@
     },
     "boot_authority.rs::manager_transfers": {
       "complexity": 27,
-      "lines": 85,
+      "lines": 86,
       "recursive": false
     },
     "boot_authority.rs::try_start_manager": {

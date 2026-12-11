@@ -4297,6 +4297,22 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("ferrix_partition_desc::Link::check_ports",
                 "boot_authority::start_manager");
         }
+        // F-147's remedy (ledger 11820, 11874): the item half alone.
+        requirement <'L.object.413'> theKernelSaysWhichNetdEndsArePartitions : ItemLowLevel {
+            attribute :>> statement = "With netd's further ends the kernel shall tell devmgr, as its
+                own message (Sender::KERNEL), how many of them from the first are partitions'
+                cores, counted before any unit's network end is pushed after them; a word it
+                cannot form shall be the zero word, which devmgr refuses, keeping no end.";
+            attribute :>> criterion = "ferrix-native-abi's host test
+                the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest;
+                test-services --net: the unit served at boot, and netd started again refusing the
+                unit's end and serving no more partitions than the first (d11p-f147-row-7).
+                Control: the kernel's count planted as every end (each said a partition's): the
+                unit is served as no unit and the row FAILED (d11p-l1-ctl).";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("boot_authority::run", "boot_authority::push_unit_nets",
+                "discovery::devmgr::start_detached");
+        }
         requirement <'L.object.326'> theManagersDeathStopsTheMachine : ItemLowLevel {
             attribute :>> statement = "The manager's end, a clean exit included, shall stop the machine with
                 FX-0954.";
