@@ -24,6 +24,12 @@ use ferrix_slots::slot::{HEADER_LEN, MANIFEST_LEN, SlotError, SlotHeader, VERSIO
 #[cfg(test)]
 mod tests;
 
+mod measure;
+pub use measure::{
+    DESCRIPTION_PATH, EV_IPL, EVENTS, Extended, MANAGER_PATH, MEASURED_PCR, Measurement, Outcome,
+    cap, extend_all, measurements,
+};
+
 /// The trust-policy block's length.
 pub const BLOCK_LEN: usize = 512;
 /// The most anchors the block holds.

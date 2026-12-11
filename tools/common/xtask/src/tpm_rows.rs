@@ -16,15 +16,30 @@ use crate::task::Task;
 use crate::{Error, Result, cargo, fat, first_processes, initramfs, native, qemu};
 
 /// The tasks.
-pub(crate) const TASKS: &[Task] = &[Task {
-    name: "test-tpm-node",
-    help_at: 1227,
-    help: &[
-        "test-tpm-node  x86-64 under --kernel-profile max with tpm-crb and swtpm: the TPM2 table's node, kept from devmgr,",
-        "              handed by the manager to the TPM row, whose service maps it (docs/microkernel/TPM-SEALED-KEYS.md §9)",
-    ],
-    run: |_, args| test_tpm_node(args),
-}];
+pub(crate) const TASKS: &[Task] = &[
+    Task {
+        name: "test-tpm-node",
+        help_at: 1227,
+        help: &[
+            "test-tpm-node  x86-64 under --kernel-profile max with tpm-crb and swtpm: the TPM2 table's node, kept from devmgr,",
+            "              handed by the manager to the TPM row, whose service maps it (docs/microkernel/TPM-SEALED-KEYS.md §9)",
+        ],
+        run: |_, args| test_tpm_node(args),
+    },
+    Task {
+        name: "test-tpm-holder",
+        help_at: 1228,
+        help: &[
+            "test-tpm-holder  x86-64 under --kernel-profile max with tpm-crb and swtpm: an app's [[service.tpm]] unit seals and",
+            "              unseals its slot, its child in another job is refused, another app's unit holds no tpm end (§9)",
+        ],
+        run: |_, args| test_tpm_holder(args),
+    },
+];
+
+/// The one-holder row's two apps (`tools/common/data/tpm-fixture`): `holder`, whose unit
+/// holds slot 0, and `other`, whose unit holds none.
+const FIXTURE: &str = "tools/common/data/tpm-fixture";
 
 /// The TPM row, and the file server's before it under `fs=server`.
 const TPM_ROW: &str = "[[partition]]\nname = \"tpmd\"\nimage = \"sbin/tpmd\"\nrole = \"tpm\"\nrestarts = 0\n\
@@ -93,24 +108,28 @@ impl Drop for Swtpm {
     }
 }
 
-/// The natives a TPM row's archive carries: the image's own, and the TPM service.
-fn natives_with_tpmd(arch: Arch, args: &Args) -> Result<Vec<native::Built>> {
+/// The natives a TPM row's archive carries: the image's own, the TPM service among them
+/// (`native::build` under `personality=user`), and the TPM client's test image.
+fn natives_with_probe(arch: Arch, args: &Args) -> Result<Vec<native::Built>> {
     let mut natives = native::build(arch, args.release)?;
+    if !natives.iter().any(|built| built.name == "tpmd") {
+        return Err(Error::new("a personality=user build without tpmd"));
+    }
     natives.push(native::build_one(
         arch,
         args.release,
         &paths::target_dir(),
-        &native::TPMD,
+        &native::TPM_PROBE,
     )?);
     Ok(natives)
 }
 
-/// Write `natives`' `tpmd` (and `btrfsd` under `fs=server`) under `root/sbin`, for the
-/// description's generator to digest.
+/// Write `natives`' `tpmd` and `tpm-probe` (and `btrfsd` under `fs=server`) under
+/// `root/sbin`, for the description's generator to digest.
 fn place(root: &Path, natives: &[native::Built]) -> Result<()> {
     let sbin = root.join("sbin");
     std::fs::create_dir_all(&sbin).map_err(|e| Error::new(e.to_string()))?;
-    for name in ["tpmd", "btrfsd"] {
+    for name in ["tpmd", "tpm-probe", "btrfsd"] {
         if let Some(built) = natives.iter().find(|built| built.name == name) {
             std::fs::write(sbin.join(name), &built.bytes).map_err(|e| Error::new(e.to_string()))?;
         }
@@ -118,7 +137,10 @@ fn place(root: &Path, natives: &[native::Built]) -> Result<()> {
     Ok(())
 }
 
-/// `cargo xtask test-tpm-node --kernel-profile max` (ledger 11680 R1).
+/// `cargo xtask test-tpm-node --kernel-profile max` (ledger 11680 R1): the finder's node at
+/// the control area's page, which `tpmd` maps and reads `TPMA_PERMANENT` through.
+///
+/// Verifies: L.device.90
 fn test_tpm_node(args: &Args) -> Result<()> {
     let flags = crate::flags::this_run()?;
     if flags.value("personality") != Some("user") {
@@ -133,17 +155,12 @@ fn test_tpm_node(args: &Args) -> Result<()> {
     }
     let loader = cargo::build_loader(arch, args.release)?;
     let kernel = cargo::build_kernel(arch, args.release)?;
-    let natives = natives_with_tpmd(arch, &args)?;
+    let natives = natives_with_probe(arch, &args)?;
     let root = paths::target_dir().join("tpm-node");
     place(&root, &natives)?;
-    let server = if flags.value("fs") == Some("server") {
-        "[[partition]]\nname = \"btrfsd\"\nimage = \"sbin/btrfsd\"\nrole = \"files\"\nrestarts = 0\n\n"
-    } else {
-        ""
-    };
     let carried = [first_processes::described(
         &root,
-        &format!("{server}{TPM_ROW}"),
+        &format!("{}{TPM_ROW}", server_row(flags)),
     )?];
     let initramfs = initramfs::build(None, &natives, None, &carried)?;
     let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
@@ -191,4 +208,128 @@ fn judge_node(lines: &[String]) -> Result<()> {
     } else {
         Err(Error::new(format!("test-tpm-node: not said: {missing:?}")))
     }
+}
+
+/// The file server's row under `fs=server`, first as every such image has it.
+fn server_row(flags: &crate::flags::Resolved) -> &'static str {
+    if flags.value("fs") == Some("server") {
+        "[[partition]]\nname = \"btrfsd\"\nimage = \"sbin/btrfsd\"\nrole = \"files\"\nrestarts = 0\n\n"
+    } else {
+        ""
+    }
+}
+
+/// A fixture app's recipe.
+fn fixture(name: &str) -> Result<ferrix_pkg::manifest::Recipe> {
+    let path = paths::workspace_root()
+        .join(FIXTURE)
+        .join(name)
+        .join("app.toml");
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| Error::new(format!("{}: {error}", path.display())))?;
+    ferrix_pkg::manifest::recipe(&text)
+        .map_err(|error| Error::new(format!("{}: {error}", path.display())))
+}
+
+/// `cargo xtask test-tpm-holder --kernel-profile max` (§9's one-holder row): two apps'
+/// rows made by `services::rows` from their manifests, so the TPM row and the `tpm` link
+/// are the generator's, as an app's are. The loader's measurement row is folded in: the
+/// PCR 9 `tpmd` reads is the one `tpm_pcr` works out from the image's files.
+///
+/// Verifies: H.SIGN.8
+fn test_tpm_holder(args: &Args) -> Result<()> {
+    let flags = crate::flags::this_run()?;
+    if flags.value("personality") != Some("user") {
+        return Err(Error::new(
+            "test-tpm-holder is for a personality=user profile: --kernel-profile max",
+        ));
+    }
+    let arch = Arch::X86_64;
+    let mut args = args.clone();
+    if !args.memory_given {
+        args.memory = 1024;
+    }
+    let (holder, other) = (fixture("holder")?, fixture("other")?);
+    let rows = crate::services::rows(&[&holder, &other])?
+        .ok_or_else(|| Error::new("the TPM fixture has no [service]"))?;
+    let loader = cargo::build_loader(arch, args.release)?;
+    let kernel = cargo::build_kernel(arch, args.release)?;
+    let natives = natives_with_probe(arch, &args)?;
+    let root = paths::target_dir().join("tpm-holder");
+    let _ = std::fs::remove_dir_all(&root);
+    place(&root, &natives)?;
+    let carried = [first_processes::described(
+        &root,
+        &format!("{}{rows}", server_row(flags)),
+    )?];
+    let initramfs = initramfs::build(None, &natives, None, &carried)?;
+    fat::keep_parts(true);
+    let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+    let pcr9 = expected_pcr9(arch)?;
+    let swtpm = Swtpm::start("holder")?;
+    args.tpm_ctrl = Some(swtpm.ctrl());
+    let _lines = qemu::watch_then(arch, &image, &kernel, &args, "in another job", |watching| {
+        watching.read_what_was_said(Duration::from_secs(1))?;
+        let lines: Vec<String> = watching
+            .lines()
+            .iter()
+            .chain(watching.after())
+            .cloned()
+            .collect();
+        judge_holder(&lines, &pcr9)
+    })?;
+    drop(swtpm);
+    println!("test-tpm-holder: PASSED");
+    Ok(())
+}
+
+/// The one-holder row's verdict: the holder's slot sealed and unsealed through its link, its
+/// child in a job of its own refused by `tpmd` (K6), and the other app's unit given no
+/// `tpm` end (L.object.382, 383).
+fn judge_holder(lines: &[String], pcr9: &str) -> Result<()> {
+    let measured = format!("tpm-probe  holder: PCR 9 {pcr9}");
+    let wanted = [
+        "tpm      PCR 9: 4 events measured (kernel, command line, description, manager)",
+        measured.as_str(),
+        "tpm-probe  holder: slot 0 empty",
+        "tpm-probe  holder: slot 0 sealed 32 random bytes",
+        "tpm-probe  holder: slot 0 unsealed, the bytes sealed",
+        "tpmd     slot 0: a request from job",
+        "tpm-probe  child in another job: UNSEAL answered status 4, no bytes",
+        "tpm-probe  other: holds 0 channel ends, and no tpm end among them",
+    ];
+    if let Some(failed) = lines.iter().find(|line| line.contains("tpm-probe  FAILED")) {
+        return Err(Error::new(format!("test-tpm-holder: {failed}")));
+    }
+    let missing: Vec<&str> = wanted
+        .iter()
+        .copied()
+        .filter(|want| !lines.iter().any(|line| line.contains(want)))
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::new(format!(
+            "test-tpm-holder: not said: {missing:?}"
+        )))
+    }
+}
+
+/// The PCR 9 the loader leaves for the image just written, worked out apart from the
+/// loader (`tpm_pcr`) from the image's own kernel and archive, kept beside it: the
+/// image carries no command line, so the loader hands over none.
+fn expected_pcr9(arch: Arch) -> Result<String> {
+    let parts = fat::parts_dir(arch);
+    let read = |name: &str| {
+        std::fs::read(parts.join(name)).map_err(|error| Error::new(format!("{name}: {error}")))
+    };
+    let (kernel, archive) = (read("KERNEL.ELF")?, read("INITRD.IMG")?);
+    let file = |name: &str| ferrix_cpio::file_named(&archive, name.as_bytes()).unwrap_or(&[]);
+    let pcr = crate::tpm_pcr::pcr9(
+        &kernel,
+        &crate::tpm_pcr::loader_command_line(None, None),
+        file(crate::tpm_pcr::DESCRIPTION),
+        file(crate::tpm_pcr::MANAGER),
+    );
+    Ok(pcr.iter().map(|byte| format!("{byte:02x}")).collect())
 }

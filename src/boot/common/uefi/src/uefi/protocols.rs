@@ -57,6 +57,42 @@ pub(crate) struct Rng {
 }
 
 // ---------------------------------------------------------------------------
+// TCG2 — what the loader measures into PCR 9 (TPM-SEALED-KEYS.md section 3)
+// ---------------------------------------------------------------------------
+
+/// Identifies [`Tcg2`].
+pub(crate) const TCG2_GUID: Guid = Guid::new(
+    0x607f_766c,
+    0x7455,
+    0x42be,
+    [0x93, 0x0b, 0xe4, 0xd7, 0x6d, 0xb2, 0x72, 0x0f],
+);
+
+/// `EFI_TCG2_PROTOCOL`: firmware's binding to the TPM. OVMF offers it when
+/// QEMU has a TPM; a machine without a TPM, or with it off, offers none.
+#[repr(C)]
+pub(crate) struct Tcg2 {
+    get_capability: usize,
+    get_event_log: usize,
+    /// Hashes `data_to_hash_len` bytes at `data_to_hash` into every active
+    /// bank of the PCR the event names, and logs the event.
+    pub(crate) hash_log_extend_event: unsafe extern "efiapi" fn(
+        this: *mut Tcg2,
+        flags: u64,
+        data_to_hash: u64,
+        data_to_hash_len: u64,
+        event: *const u8,
+    ) -> Status,
+}
+
+/// `EFI_TCG2_EVENT`'s fixed part: `Size` (`u32`), then the header's
+/// `HeaderSize` (`u32`), `HeaderVersion` (`u16`), `PCRIndex` (`u32`) and
+/// `EventType` (`u32`), packed; the event's data follows.
+pub(crate) const TCG2_EVENT_HEAD: usize = 18;
+/// `EFI_TCG2_EVENT_HEADER`'s bytes, its `HeaderSize`.
+pub(crate) const TCG2_EVENT_HEADER_SIZE: u32 = 14;
+
+// ---------------------------------------------------------------------------
 // Loaded image — how the loader finds the volume it was loaded from
 // ---------------------------------------------------------------------------
 

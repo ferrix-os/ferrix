@@ -15,7 +15,7 @@ use crate::uefi::protocols::{
     BLOCK_IO_GUID, BlockIo, DEVICE_PATH_GUID, FILE_MODE_CREATE, FILE_MODE_READ, FILE_MODE_WRITE,
     FILE_POSITION_END, FileProtocol, GRAPHICS_OUTPUT_GUID, GraphicsOutput, IPXE_DOWNLOAD_GUID,
     IpxeDownload, LOADED_IMAGE_GUID, LoadedImage, RNG_GUID, Rng, SIMPLE_FILE_SYSTEM_GUID,
-    SimpleFileSystem,
+    SimpleFileSystem, TCG2_EVENT_HEAD, TCG2_EVENT_HEADER_SIZE, TCG2_GUID, Tcg2,
 };
 use crate::uefi::tables::{
     AllocateType, BootServices, MemoryDescriptor, MemoryType, SystemTable, Time,
@@ -1081,6 +1081,43 @@ impl Services {
         (!status.is_error()).then_some(seed)
     }
 
+    /// Measure `events` into PCR 9 through firmware's `EFI_TCG2_PROTOCOL`
+    /// (TPM-SEALED-KEYS.md section 3, H.SIGN.8), by `ferrix-boot-policy`'s
+    /// `extend_all`: each event's data to hash is its 32-byte digest, its type
+    /// `EV_IPL`; at the first that fails, the cap event (ledger 11803 M1).
+    /// `None` when firmware offers no protocol; else the outcome and the status
+    /// of the first extend that failed, if one did.
+    pub(crate) fn measure(
+        &self,
+        events: &[ferrix_boot_policy::Measurement; ferrix_boot_policy::EVENTS],
+    ) -> Option<(ferrix_boot_policy::Outcome, Option<Status>)> {
+        let mut interface: *mut c_void = ptr::null_mut();
+        // SAFETY: `locate_protocol` writes an interface pointer into a live
+        // local; boot services are live.
+        let status = unsafe {
+            (self.boot().locate_protocol)(&TCG2_GUID, ptr::null_mut(), &raw mut interface)
+        };
+        if status.is_error() || interface.is_null() {
+            return None;
+        }
+        let tcg2 = interface.cast::<Tcg2>();
+        let mut failure: Option<Status> = None;
+        let outcome = ferrix_boot_policy::extend_all(events, |event| {
+            let status = extend_pcr9(tcg2, event);
+            if status == Status::VOLUME_FULL {
+                ferrix_boot_policy::Extended::LogFull
+            } else if status.is_error() {
+                if failure.is_none() {
+                    failure = Some(status);
+                }
+                ferrix_boot_policy::Extended::Failed
+            } else {
+                ferrix_boot_policy::Extended::Done
+            }
+        });
+        Some((outcome, failure))
+    }
+
     /// Look up a configuration table by GUID.
     pub(crate) fn configuration_table(&self, guid: &Guid) -> Option<u64> {
         let count = self.table().number_of_table_entries;
@@ -1296,4 +1333,45 @@ fn widen(path: &str, out: &mut [u16; MAX_PATH]) -> Result<()> {
     };
     *slot = 0;
     Ok(())
+}
+
+/// One `HashLogExtendEvent` of `event` into PCR 9 as `EV_IPL`, through `tcg2`, a
+/// live `EFI_TCG2_PROTOCOL`: its status.
+fn extend_pcr9(tcg2: *mut Tcg2, event: &ferrix_boot_policy::Measurement) -> Status {
+    let mut record = [0_u8; TCG2_EVENT_HEAD + 32];
+    let length = TCG2_EVENT_HEAD.saturating_add(event.text.len());
+    let (Some(data), Ok(size)) = (record.get_mut(..length), u32::try_from(length)) else {
+        return Status::BUFFER_TOO_SMALL;
+    };
+    let (head, text) = data.split_at_mut(TCG2_EVENT_HEAD);
+    let fields = [
+        &size.to_le_bytes()[..],
+        &TCG2_EVENT_HEADER_SIZE.to_le_bytes(),
+        &1_u16.to_le_bytes(),
+        &ferrix_boot_policy::MEASURED_PCR.to_le_bytes(),
+        &ferrix_boot_policy::EV_IPL.to_le_bytes(),
+    ];
+    let mut at = 0_usize;
+    for field in fields {
+        let end = at.saturating_add(field.len());
+        if let Some(place) = head.get_mut(at..end) {
+            place.copy_from_slice(field);
+        }
+        at = end;
+    }
+    text.copy_from_slice(event.text);
+    // SAFETY: the caller's `tcg2` is firmware's live protocol.
+    let extend = unsafe { (*tcg2).hash_log_extend_event };
+    // SAFETY: `extend` reads `digest`'s 32 bytes, identity mapped while boot
+    // services run, and the packed event record in `record`, a live local
+    // whose `Size` field is its length.
+    unsafe {
+        extend(
+            tcg2,
+            0,
+            event.digest.as_ptr() as u64,
+            event.digest.len() as u64,
+            record.as_ptr(),
+        )
+    }
 }

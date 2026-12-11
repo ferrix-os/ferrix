@@ -1,0 +1,23 @@
+[package]
+name = "ferrix-tpm-probe"
+description = "A test image of a TPM service's client unit: seals and unseals its slot, hands its link to a child in another job, and says each. It never ships in a product image."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "tpm-probe"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+ferrix-rt.workspace = true
+ferrix-native-abi.workspace = true
+ferrix-process-builder.workspace = true
+ferrix-tpmlink.workspace = true
+
+[lints]
+workspace = true

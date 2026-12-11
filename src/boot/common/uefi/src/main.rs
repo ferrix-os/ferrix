@@ -271,6 +271,7 @@ fn boot(image: Handle, system_table: *mut SystemTable) -> Result<Infallible> {
     // The last line the boot log holds; a netbooted loader sends it now,
     // while firmware (and iPXE) can still be called. What iPXE allocates for
     // that is in the final map, which is fetched below.
+    measure_handed_over(&services, &kernel, (info_area, cmdline_len), initrd)?;
     println!("  handing over to the kernel");
     netreport::send_boot_log(&services);
 
@@ -485,16 +486,74 @@ fn cmdline_of((info_area, cmdline_len, _): &(Allocation, u64, slots::Choice)) ->
 
 /// The `cmdline_len` bytes of command line in `info_area`.
 fn cmdline_in(info_area: Allocation, cmdline_len: u64) -> &'static str {
+    core::str::from_utf8(cmdline_bytes(info_area, cmdline_len)).unwrap_or("")
+}
+
+/// The command line's bytes in the boot information area, exactly as the
+/// kernel is handed them.
+fn cmdline_bytes(info_area: Allocation, cmdline_len: u64) -> &'static [u8] {
     // SAFETY: `load_cmdline` or the slot wrote `cmdline_len` bytes there,
     // inside the loader's own allocation, which lives until the kernel is
     // entered, and nothing writes them again.
-    let cmdline = unsafe {
+    unsafe {
         core::slice::from_raw_parts(
             (info_area.address + CMDLINE_OFFSET) as *const u8,
             cmdline_len as usize,
         )
+    }
+}
+
+/// Measure into PCR 9 what the kernel is handed (TPM-SEALED-KEYS.md section 3,
+/// H.SIGN.8): `ferrix-boot-policy`'s four events over the kernel file as read,
+/// the command line as handed over, and the archive's description and manager.
+/// Called after the last write to the command line. Without a TCG2 protocol it
+/// says so and the kernel starts: PCR 9 is then not what any seal names. With
+/// one, an event that fails is followed by the cap event (ledger 11803 M1), and
+/// when no extend at all succeeded the boot stops here: PCR 9 would be at its
+/// reset value, from which a later program could replay the four digests.
+fn measure_handed_over(
+    services: &Services,
+    kernel: &StagedKernel,
+    (info_area, cmdline_len): (Allocation, u64),
+    initrd: Option<(Allocation, u64)>,
+) -> Result<()> {
+    let began = arch::counter();
+    // SAFETY: `file` is the loader's own allocation, firmware filled
+    // `file_len` of its bytes, and it is not freed until the kernel runs.
+    let file = unsafe {
+        core::slice::from_raw_parts(kernel.file.address as *const u8, kernel.file_len as usize)
     };
-    core::str::from_utf8(cmdline).unwrap_or("")
+    // SAFETY: as for `file`: the initramfs copy handed to the kernel.
+    let archive = initrd.map(|(copy, len)| unsafe {
+        core::slice::from_raw_parts(copy.address as *const u8, len as usize)
+    });
+    let events =
+        ferrix_boot_policy::measurements(file, cmdline_bytes(info_area, cmdline_len), archive);
+    match services.measure(&events) {
+        None => println!(
+            "  tpm      PCR 9 not measured: no TCG2 protocol; the kernel starts, and no seal is released"
+        ),
+        Some((ferrix_boot_policy::Outcome::Whole, _)) => println!(
+            "  tpm      PCR 9: {} events measured (kernel, command line, description, manager) in {} counter ticks",
+            events.len(),
+            arch::counter().wrapping_sub(began)
+        ),
+        Some((ferrix_boot_policy::Outcome::Partial { failed, capped }, status)) => println!(
+            "  tpm      PCR 9 not measured whole: event {failed} failed ({status:?}), {}; the kernel starts, and no seal is released",
+            if capped {
+                "capped"
+            } else {
+                "the cap failed too"
+            }
+        ),
+        Some((ferrix_boot_policy::Outcome::Unmeasured, status)) => {
+            println!("  tpm      no extend of PCR 9 succeeded ({status:?}), the cap's included");
+            return Err(BootError::plain(
+                "no extend of PCR 9 succeeded: PCR 9 is at its reset value, so the boot stops",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Read the kernel, decide where it and the other moving regions go, and copy

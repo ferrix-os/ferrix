@@ -17,8 +17,9 @@ use ferrix_softsign::manifest::{Body, assemble};
 use ferrix_softsign::token::{CKA_VALUE, CKM_HSS, ObjectHandle, SoftToken, Token};
 
 use crate::{
-    BLOCK_LEN, BlockField, Build, ENTRIES_AT, ENTRY_LEN, MAX_ANCHORS, Mode, Refusal, Rescue,
-    Signed, decide, encode_block, generic_family, parse_block, rescue,
+    BLOCK_LEN, BlockField, Build, ENTRIES_AT, ENTRY_LEN, EV_IPL, EVENTS, Extended, MAX_ANCHORS,
+    MEASURED_PCR, Mode, Outcome, Refusal, Rescue, Signed, cap, decide, encode_block, extend_all,
+    generic_family, measurements, parse_block, rescue,
 };
 
 type Sig = ferrix_sigverify::Refusal;
@@ -574,4 +575,223 @@ fn the_generated_blocks_parse_as_named() {
             "{name}"
         );
     }
+}
+
+/// A newc archive of `files`, as the image's initramfs is laid out.
+fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut entry = |name: &str, mode: usize, data: &[u8]| {
+        let fields = [
+            1,
+            mode,
+            0,
+            0,
+            1,
+            0,
+            data.len(),
+            0,
+            0,
+            0,
+            0,
+            name.len().saturating_add(1),
+            0,
+        ];
+        out.extend_from_slice(b"070701");
+        for field in fields {
+            out.extend_from_slice(std::format!("{field:08X}").as_bytes());
+        }
+        out.extend_from_slice(name.as_bytes());
+        out.push(0);
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+        out.extend_from_slice(data);
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+    };
+    for (name, data) in files {
+        entry(name, 0o100_644, data);
+    }
+    entry("TRAILER!!!", 0, &[]);
+    out
+}
+
+/// The archive's two measured files and one that is not.
+fn measured_archive(description: &[u8], manager: &[u8], other: &[u8]) -> Vec<u8> {
+    archive(&[
+        ("sbin/devmgr", other),
+        ("etc/ferrix/partitions", description),
+        ("sbin/partmgr", manager),
+    ])
+}
+
+/// Verifies: L.bootpolicy.13
+/// Four events, in order: the kernel, the command line, the description, the
+/// manager, each with its own text, into PCR 9 as `EV_IPL`.
+#[test]
+fn four_events_in_order_kernel_command_line_description_manager() {
+    let image = measured_archive(b"description", b"manager", b"devmgr");
+    let events = measurements(b"kernel", b"console=ttyS0", Some(&image));
+    let texts: Vec<&[u8]> = events.iter().map(|event| event.text).collect();
+    assert_eq!(
+        texts,
+        [
+            b"ferrix kernel".as_slice(),
+            b"ferrix command line",
+            b"ferrix boot description",
+            b"ferrix partition manager"
+        ]
+    );
+    let digests: Vec<[u8; 32]> = events.iter().map(|event| event.digest).collect();
+    let items: [&[u8]; 4] = [b"kernel", b"console=ttyS0", b"description", b"manager"];
+    assert_eq!(digests, items.map(ferrix_sha256::digest));
+    assert_eq!((MEASURED_PCR, EV_IPL, EVENTS), (9, 0x0D, 4));
+}
+
+/// Verifies: L.bootpolicy.14
+/// Each digest is the SHA-256 of exactly the bytes given: one byte more of the
+/// command line, a trailing space, changes its event and no other (11632 T2).
+#[test]
+fn the_command_line_is_measured_byte_for_byte() {
+    let image = measured_archive(b"d", b"m", b"o");
+    let plain = measurements(b"k", b"quiet", Some(&image));
+    let spaced = measurements(b"k", b"quiet ", Some(&image));
+    assert_ne!(plain[1], spaced[1]);
+    for at in [0, 2, 3] {
+        assert_eq!(plain[at], spaced[at]);
+    }
+}
+
+/// Verifies: L.bootpolicy.15
+/// Only the description and the manager are taken from the archive, by name:
+/// another file changed, added or moved changes no event (11632 T3); either
+/// of the two changed changes its own.
+#[test]
+fn only_the_description_and_the_manager_are_read_from_the_archive() {
+    let first = measurements(b"k", b"c", Some(&measured_archive(b"d", b"m", b"one")));
+    let other = measurements(b"k", b"c", Some(&measured_archive(b"d", b"m", b"two")));
+    assert_eq!(first, other);
+    let moved = archive(&[
+        ("sbin/partmgr", b"m"),
+        ("usr/bin/zsh", b"z"),
+        ("etc/ferrix/partitions", b"d"),
+    ]);
+    assert_eq!(first, measurements(b"k", b"c", Some(&moved)));
+    let description = measurements(b"k", b"c", Some(&measured_archive(b"D", b"m", b"one")));
+    assert_ne!(first[2], description[2]);
+    assert_eq!(first[3], description[3]);
+    let manager = measurements(b"k", b"c", Some(&measured_archive(b"d", b"M", b"one")));
+    assert_ne!(first[3], manager[3]);
+    assert_eq!(first[2], manager[2]);
+}
+
+/// Verifies: L.bootpolicy.16
+/// A file the archive does not hold, or no archive, is measured as no bytes.
+#[test]
+fn a_missing_file_or_archive_is_measured_as_no_bytes() {
+    let empty = ferrix_sha256::digest(b"");
+    let none = measurements(b"k", b"c", None);
+    assert_eq!((none[2].digest, none[3].digest), (empty, empty));
+    let lacking = archive(&[("etc/ferrix/partitions", b"d")]);
+    let events = measurements(b"k", b"c", Some(&lacking));
+    assert_eq!(events[2].digest, ferrix_sha256::digest(b"d"));
+    assert_eq!(events[3].digest, empty);
+}
+
+/// Verifies: L.bootpolicy.16
+/// Every archive answers, whole, truncated or damaged at any byte, without a
+/// panic: 300 of them.
+#[test]
+fn every_archive_answers() {
+    let image = measured_archive(b"description", b"manager", b"devmgr");
+    let mut state: u32 = 0x1234_5678;
+    for round in 0..300_usize {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let mut damaged = image.clone();
+        let at = (state as usize) % damaged.len();
+        damaged[at] ^= (state >> 24) as u8 | 1;
+        let cut = if round % 2 == 0 { damaged.len() } else { at };
+        let _ = measurements(b"k", b"c", Some(&damaged[..cut]));
+    }
+}
+
+/// The four events of a fixed image, and a recorder of what was extended, each
+/// answered by `answer` in turn.
+fn run_extends(answers: &[Extended]) -> (Outcome, Vec<[u8; 32]>) {
+    let events = measurements(b"kernel", b"line", None);
+    let mut extended = Vec::new();
+    let mut next = answers.iter();
+    let outcome = extend_all(&events, |event| {
+        extended.push(event.digest);
+        next.next().copied().unwrap_or(Extended::Done)
+    });
+    (outcome, extended)
+}
+
+/// Verifies: L.bootpolicy.17
+/// Every extend done, or done with the log full: the four events, no cap, and
+/// the kernel starts.
+#[test]
+fn four_extends_done_start_the_kernel_with_no_cap() {
+    let events = measurements(b"kernel", b"line", None).map(|event| event.digest);
+    let (outcome, extended) = run_extends(&[]);
+    assert_eq!(
+        (outcome, extended.as_slice()),
+        (Outcome::Whole, events.as_slice())
+    );
+    let (outcome, extended) = run_extends(&[Extended::LogFull; 4]);
+    assert_eq!((outcome, extended.len()), (Outcome::Whole, 4));
+    assert!(outcome.starts());
+}
+
+/// Verifies: L.bootpolicy.17
+/// The first extend failing and the cap's too: PCR 9 is at its reset value, and the
+/// kernel does not start (ledger 11803 M1); the cap extended instead: it starts.
+#[test]
+fn no_extend_at_all_stops_the_boot_and_a_cap_alone_does_not() {
+    let (outcome, extended) = run_extends(&[Extended::Failed, Extended::Failed]);
+    assert_eq!(outcome, Outcome::Unmeasured);
+    assert!(!outcome.starts());
+    assert_eq!(extended.len(), 2);
+    assert_eq!(extended[1], cap().digest);
+    let (outcome, extended) = run_extends(&[Extended::Failed, Extended::Done]);
+    assert_eq!(
+        outcome,
+        Outcome::Partial {
+            failed: 0,
+            capped: true
+        }
+    );
+    assert!(outcome.starts());
+    assert_eq!(extended.last(), Some(&cap().digest));
+}
+
+/// Verifies: L.bootpolicy.17
+/// A later event failing: the cap is extended once after it and nothing more, and the
+/// kernel starts whether the cap took or not (PCR 9 has moved off its reset value).
+#[test]
+fn a_later_failure_is_capped_once_and_the_rest_left_out() {
+    let (outcome, extended) = run_extends(&[Extended::Done, Extended::Done, Extended::Failed]);
+    assert_eq!(
+        outcome,
+        Outcome::Partial {
+            failed: 2,
+            capped: true
+        }
+    );
+    assert_eq!(extended.len(), 4);
+    assert_eq!(extended[3], cap().digest);
+    let (outcome, _) = run_extends(&[Extended::Done, Extended::Failed, Extended::Failed]);
+    assert_eq!(
+        outcome,
+        Outcome::Partial {
+            failed: 1,
+            capped: false
+        }
+    );
+    assert!(outcome.starts());
+    let events = measurements(b"kernel", b"line", None);
+    assert!(events.iter().all(|event| event.digest != cap().digest));
+    assert_eq!(cap().text, b"ferrix measurement failed");
 }

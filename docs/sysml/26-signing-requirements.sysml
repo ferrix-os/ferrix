@@ -95,6 +95,24 @@ package FerrixSigningRequirements {
                 S1-S3, S10, N1-N3 and R1, each with a control.";
             attribute :>> parent = "ASR-7";
         }
+        // docs/microkernel/TPM-SEALED-KEYS.md section 3 (ledger 11632 T2, T3).
+        requirement <'H.SIGN.8'> loaderMeasuresWhatItHandsOver : ItemHighLevel {
+            attribute :>> statement = "Before it starts the kernel, the UEFI loader shall extend
+                PCR 9, through firmware's TCG2 protocol, with ferrix-boot-policy's four events
+                over what it hands over: the kernel file it read, the command line exactly as the
+                kernel is handed it, and the archive's boot description and partition manager.
+                Finding no TCG2 protocol it shall say so and start the kernel; an event failing,
+                it shall extend a fixed cap event and start the kernel, unless no extend at all
+                succeeded, when it shall say so and not start the kernel (ledger 11803 M1): PCR 9
+                left at its reset value could be brought to a seal's by replaying the four
+                public digests.";
+            attribute :>> criterion = "Host: L.bootpolicy.13-17's tests. Boot: test-tpm-holder,
+                the loader's line of four events and the PCR 9 tpmd reads equal to xtask's own
+                computation from the image's files (tpm_pcr); controls: the description's event
+                left out of the list, the PCR differs; every extend made to fail, the boot stops
+                with the loader's line.";
+            attribute :>> parent = "ASR-7";
+        }
     }
 
     package SigVerify {
@@ -377,6 +395,38 @@ package FerrixSigningRequirements {
             attribute :>> unit = ("ferrix_boot_policy::decide",
                 "ferrix_boot_policy::byte",
                 "ferrix_boot_policy::le16");
+        }
+        requirement <'L.bootpolicy.13'> fourEventsInOrder : ItemLowLevel {
+            attribute :>> statement = "measurements shall give four EV_IPL events for PCR 9, in this order and with their own texts: the kernel, the command line, the boot description, the partition manager, each digest the SHA-256 of its item.";
+            attribute :>> criterion = "Host test: the texts, the order and the four digests (four_events_in_order_kernel_command_line_description_manager).";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
+        }
+        requirement <'L.bootpolicy.14'> theCommandLineByteForByte : ItemLowLevel {
+            attribute :>> statement = "measurements shall measure the command line it is given byte for byte, nothing trimmed or joined (11632 T2): the loader gives it the bytes the kernel is handed.";
+            attribute :>> criterion = "Host test: a trailing space changes the command line's event and no other.";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
+        }
+        requirement <'L.bootpolicy.15'> onlyTwoFilesOfTheArchive : ItemLowLevel {
+            attribute :>> statement = "measurements shall take from the archive only etc/ferrix/partitions and sbin/partmgr, by name as ferrix-cpio's file_named reads them for the kernel, so that no other file of the initramfs changes an event (11632 T3).";
+            attribute :>> criterion = "Host test: another file changed or the order changed leaves every event; either of the two changed changes its own alone.";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
+        }
+        requirement <'L.bootpolicy.16'> aMissingFileIsNoBytes : ItemLowLevel {
+            attribute :>> statement = "measurements shall measure a file the archive does not hold, and both files when there is no archive, as no bytes, and shall answer every archive, whole, truncated or damaged, without a panic.";
+            attribute :>> criterion = "Host tests: no archive, and an archive without the manager; 300 damaged archives, whole and truncated; the panic audit.";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
+        }
+        requirement <'L.bootpolicy.17'> aFailedExtendIsCapped : ItemLowLevel {
+            attribute :>> statement = "extend_all shall extend the four events in order and, at the first that fails, extend the fixed cap event once and no more; an extend whose log is full counts as extended; its outcome shall let the kernel start unless no extend succeeded at all, the cap's included (ledger 11803 M1).";
+            attribute :>> criterion = "Host tests: four done or log-full, no cap, starts; the first and the cap failing, does not start; the first failing and the cap done, starts; a later failure capped once, the rest left out, starts with the cap failed too; the cap's digest none of the events'.";
+            attribute :>> parent = "H.SIGN.8";
+            attribute :>> unit = ("ferrix_boot_policy::measure::extend_all",
+                "ferrix_boot_policy::measure::cap",
+                "ferrix_boot_policy::measure::Outcome::starts");
         }
     }
 

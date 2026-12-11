@@ -8,6 +8,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+ferrix-cpio.workspace = true
+ferrix-sha256.workspace = true
 ferrix-sigverify.workspace = true
 ferrix-slots.workspace = true
 

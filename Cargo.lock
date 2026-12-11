@@ -186,6 +186,8 @@ dependencies = [
 name = "ferrix-boot-policy"
 version = "0.1.0"
 dependencies = [
+ "ferrix-cpio",
+ "ferrix-sha256",
  "ferrix-sigverify",
  "ferrix-slots",
  "ferrix-softsign",
@@ -1454,6 +1456,16 @@ dependencies = [
  "ferrix-driver",
  "ferrix-platform",
  "ferrix-rt",
+]
+
+[[package]]
+name = "ferrix-tpm-probe"
+version = "0.3.1"
+dependencies = [
+ "ferrix-native-abi",
+ "ferrix-process-builder",
+ "ferrix-rt",
+ "ferrix-tpmlink",
 ]
 
 [[package]]
