@@ -261,7 +261,7 @@ pub struct Job {
     /// Its tree's rate on the debug log, when it is a service's job (NS-12, L.object.401-402):
     /// none until the partition manager sets it.
     #[cfg(ferrix_personality = "user")]
-    debug_rate: crate::object::process::DebugRate,
+    debug_rate: process::DebugRate,
 }
 
 /// Whose audit budget a new job's refusals are charged to: decided by
@@ -504,7 +504,7 @@ impl Job {
             declared: false,
             supervisor: Supervisor::new(),
             #[cfg(ferrix_personality = "user")]
-            debug_rate: crate::object::process::DebugRate::new(),
+            debug_rate: process::DebugRate::new(),
         })
     }
 
@@ -1050,7 +1050,7 @@ impl Job {
 
     /// Its tree's rate on the debug log (NS-12): none until the partition manager sets it.
     #[cfg(ferrix_personality = "user")]
-    pub fn debug_rate(&self) -> &crate::object::process::DebugRate {
+    pub fn debug_rate(&self) -> &process::DebugRate {
         &self.debug_rate
     }
 
