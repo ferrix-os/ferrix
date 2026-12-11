@@ -3,13 +3,16 @@
 //! One of the two device drivers inside the kernel — see `crate::console` for
 //! why it is here at all rather than in userspace.
 
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::cpu;
 
 /// COM1. Fixed by convention since the IBM PC and still where firmware puts the
 /// debug console, which is what `-serial stdio` connects to.
 const COM1: u16 = 0x3F8;
+
+/// [`COM1`], for the lines that name the port.
+pub(crate) const BASE: u16 = COM1;
 
 /// Transmit and receive buffer, and the low half of the divisor when the
 /// divisor latch is open.
@@ -24,6 +27,15 @@ const LINE_CONTROL: u16 = COM1 + 3;
 const MODEM_CONTROL: u16 = COM1 + 4;
 /// Line status.
 const LINE_STATUS: u16 = COM1 + 5;
+/// Scratch: a register with no function, which holds what is written to it.
+/// A 16450 or a 16550 has one; nothing at all answers an I/O read of an
+/// address no device decodes but all ones.
+const SCRATCH: u16 = COM1 + 7;
+
+/// What [`probe`] writes to [`SCRATCH`], one after the other: every bit set
+/// once and clear once, so that neither a bus that floats high nor one that
+/// reads low takes either for a port.
+const SCRATCH_PATTERNS: [u8; 2] = [0x5A, 0xA5];
 
 /// `LINE_CONTROL`: open the divisor latch.
 const DIVISOR_LATCH: u8 = 0x80;
@@ -41,11 +53,75 @@ const TRANSMIT_EMPTY: u8 = 1 << 5;
 /// Divisor for 115200 baud from the 1.8432 MHz clock.
 const DIVISOR: u16 = 1;
 
-/// Configure the port.
+/// What [`probe`] read, kept for [`presence`]: the two scratch reads in bits
+/// 15:0, the line status in 23:16 and the data register in 31:24, as
+/// firmware left them. All ones until [`probe`] has run, which reads as no
+/// port.
+static PROBED: AtomicU32 = AtomicU32::new(u32::MAX);
+
+/// What a look at COM1 found: whether a port answers there, and the raw
+/// reads that say so, for the boot line that says it and for the checks
+/// that need a port to carry a byte (G3, R5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Presence {
+    /// What [`SCRATCH`] read back after each of [`SCRATCH_PATTERNS`].
+    pub(crate) read: [u8; 2],
+    /// The line status register as firmware left it.
+    pub(crate) line_status: u8,
+    /// The data register as firmware left it.
+    pub(crate) data: u8,
+}
+
+impl Presence {
+    /// What was written to the scratch register.
+    pub(crate) const WROTE: [u8; 2] = SCRATCH_PATTERNS;
+
+    /// Whether a port answers at COM1: the scratch register gave back both
+    /// patterns.
+    pub(crate) fn answers(&self) -> bool {
+        self.read == SCRATCH_PATTERNS
+    }
+}
+
+/// Look for a port at COM1 before configuring it: write each of
+/// [`SCRATCH_PATTERNS`] to the scratch register and read it back, and read
+/// the line status and data registers raw. An address nothing decodes reads
+/// all ones, so an absent port has both data-ready and transmitter-empty set
+/// and gives 0xFF as data (F-149: the N150 has no COM1).
+fn probe() {
+    let mut read = [0_u8; 2];
+    for (slot, pattern) in read.iter_mut().zip(SCRATCH_PATTERNS) {
+        write_register(SCRATCH, pattern);
+        *slot = read_register(SCRATCH);
+    }
+    let line_status = read_register(LINE_STATUS);
+    let data = read_register(DATA);
+    PROBED.store(
+        u32::from(read[0])
+            | u32::from(read[1]) << 8
+            | u32::from(line_status) << 16
+            | u32::from(data) << 24,
+        Ordering::Relaxed,
+    );
+}
+
+/// What [`init`]'s look at COM1 found.
+pub(crate) fn presence() -> Presence {
+    let [first, second, line_status, data] = PROBED.load(Ordering::Relaxed).to_le_bytes();
+    Presence {
+        read: [first, second],
+        line_status,
+        data,
+    }
+}
+
+/// Configure the port, after looking whether one answers ([`probe`]).
 ///
 /// Firmware has usually done this already, but "usually" is not a property to
-/// build a panic handler on.
+/// build a panic handler on. An absent port is configured all the same: the
+/// writes go nowhere, and every wait on the port is bounded.
 pub(crate) fn init() {
+    probe();
     // Interrupts off: there is no interrupt controller yet, and a panic must be
     // able to print without one. `enable_receive_interrupt` turns receive on
     // once the I/O APIC routes the line.
@@ -247,7 +323,14 @@ pub(crate) fn drain() {
 /// installed and during a panic, which is why [`init`] leaves the port's
 /// interrupts off; and called from that interrupt once `console::input` has
 /// routed it, to empty the port into the receive ring.
+///
+/// Nothing where [`probe`] found no port: an address nothing decodes says
+/// data is ready and gives 0xFF every time, and those bytes are not input
+/// (F-149: on the N150 they filled the console's ring and were echoed).
 pub(crate) fn read_byte() -> Option<u8> {
+    if !presence().answers() {
+        return None;
+    }
     if read_register(LINE_STATUS) & DATA_READY == 0 {
         return None;
     }

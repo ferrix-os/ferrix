@@ -3973,6 +3973,32 @@ package FerrixX8664Requirements {
                 "iommu::remapping::require_no_compatibility_vector",
                 "iommu::remapping::console_vectors");
         }
+        requirement <'L.x86_64.288'> theConsolePortIsLookedFor : ItemLowLevel {
+            attribute :>> statement = "Before it configures COM1, the kernel shall look
+                for a port there: its scratch register written 0x5A and 0xA5 and read
+                back after each, and its line status and data registers read raw. The
+                boot shall say whether a 16550 answers, with what was read. Where none
+                answers, checks G3 and R5 of L.x86_64.130, which loop a byte through the
+                port, shall not run, and each shall say in its line that it did not run
+                and why, with what the look read; neither shall pass silently. No byte
+                shall be read from a port that does not answer and taken as input.";
+            attribute :>> criterion = "test-boot on x86-64 (KVM): the console's line says a
+                16550 answers and G3 and R5 run as L.x86_64.130 asks. test-no-com1: a
+                q35 under KVM with no serial port, its log read from the pstore region
+                over QMP, says no 16550 answers (scratch read back 0xff), G3 NOT RUN and
+                R5 NOT RUN with those reads, no 0xFF byte echoed into the log, the
+                console's line converted, and the boot reaching FERRIX-BOOT-OK.
+                Controls: the look said to have found a port, the same boot stops on
+                G3 with FX-1012, as the N150 did (F-149); the receive path left
+                reading a port that does not answer, its 0xFF bytes reach the log.";
+            attribute :>> parent = ("H.DMA.9", "H.IRQ.1");
+            attribute :>> unit = ("arch::x86_64::console::probe",
+                "arch::x86_64::console::presence",
+                "arch::x86_64::console::Presence::answers",
+                "arch::x86_64::console::read_byte",
+                "arch::x86_64::say_console_port", "arch::x86_64::console_silent",
+                "iommu::remapping::NoPort::fmt");
+        }
         requirement <'L.x86_64.131'> x2apicIsLeftOnEveryProcessor : ItemLowLevel {
             attribute :>> statement = "Every processor, the boot processor in
                 apic::init and each application processor first in
