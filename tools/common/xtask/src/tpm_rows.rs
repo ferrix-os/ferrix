@@ -350,3 +350,66 @@ fn expected_pcr9(arch: Arch) -> Result<String> {
     );
     Ok(pcr.iter().map(|byte| format!("{byte:02x}")).collect())
 }
+
+/// The line swtpm logs, at log level 20, for each command it reads from QEMU.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "R2's row, next (ledger 11847 P3)")
+)]
+const SWTPM_COMMAND: &str = "SWTPM_IO_Read: length";
+
+/// How many commands an swtpm log at level 20 holds: one [`SWTPM_COMMAND`] line each.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "R2's row, next (ledger 11847 P3)")
+)]
+fn swtpm_commands(log: &str) -> usize {
+    log.lines()
+        .filter(|line| line.contains(SWTPM_COMMAND))
+        .count()
+}
+
+/// §9's R2 count (ledger 11847 P3): the commands the TPM received after the kernel's first
+/// line, `at_end` less `at_kernel` (firmware's and the loader's, done before it), are exactly
+/// the ones `tpmd` says it started: none came from anything else.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "R2's row, next (ledger 11847 P3)")
+)]
+fn judge_count(at_kernel: usize, at_end: usize, tpmd: usize) -> Result<()> {
+    let after = at_end.checked_sub(at_kernel).ok_or_else(|| {
+        Error::new(format!(
+            "R2: swtpm's count fell, {at_kernel} at the kernel's start and {at_end} at the end"
+        ))
+    })?;
+    if after == tpmd {
+        Ok(())
+    } else {
+        Err(Error::new(format!(
+            "R2: the TPM received {after} commands after the kernel started and tpmd says it started {tpmd}"
+        )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One command line each, whatever else the log holds.
+    #[test]
+    fn swtpm_commands_are_its_read_lines() {
+        let log = " SWTPM_IO_Read: length 12\n 80 01 00 00 00 0C\n    IsEnEnabled(0x17b = 'GetRandom'): 1\n SWTPM_IO_Read: length 22\n";
+        assert_eq!(swtpm_commands(log), 2);
+        assert_eq!(swtpm_commands(""), 0);
+    }
+
+    /// Equal passes; one command more at the TPM than tpmd started, or one fewer, fails;
+    /// a count that fell fails.
+    #[test]
+    fn the_count_judge_wants_tpmds_commands_alone() {
+        assert!(judge_count(40, 52, 12).is_ok());
+        assert!(judge_count(40, 53, 12).is_err());
+        assert!(judge_count(40, 51, 12).is_err());
+        assert!(judge_count(40, 39, 0).is_err());
+    }
+}
