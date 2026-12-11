@@ -73,6 +73,7 @@ _Generated from docs/sysml/. Every element carries the maturity keyword the mode
   - [S23 — Stage 23 endfield](#s23-stage-23-endfield)
   - [S24 — Stage 24 game path](#s24-stage-24-game-path)
   - [S25 — Stage 25 yoru](#s25-stage-25-yoru)
+  - [SST — Stage native std](#sst-stage-native-std)
   - [S20 — Stage 20 self hosting](#s20-stage-20-self-hosting)
   - [Ordering](#ordering)
 - [Assurance](#assurance)
@@ -123,14 +124,14 @@ This is generated from the SysML v2 model in `docs/sysml/`, which is itself an i
 | `FerrixInitRequirements` | `25-init-requirements.sysml` | What init does with what an image gives it to start as pid 1, as `ItemLowLevel` requirements in the pilot's format (part 13 defines it, part 14 is the pilot). Since 2026-10-04 the program init starts when nothing is named, the script for its `sh -c` and the list of commands are not compiled into the kernel: an image carries them in its initramfs under `.ferrix/init/`, and `fs::init` reads them where the archive is and hands them to `init::set_inputs` (docs/certification/ITEM.md section 2). The certification consultant's OK IF of 2026-10-04 (ledger lines 328 and 332) asked for these rows and their parent, H.BOOT.15 in part 13; that `ferrix-vfs`'s unpacker, in no ring, creates none of the inputs is SAFETY-MANUAL AoU-24 rather than a row (line 333), and L.init.4, reserved for it, is not written. |
 | `FerrixSigningRequirements` | `26-signing-requirements.sysml` | docs/SIGNING.md is the design (the certification consultant's OK IF at ledger lines 3667 and 3738; the customer's decisions at 3731). Slice S1 builds the verify-only crate `ferrix-sigverify` (src/lib/crypto/sigverify) and the hash it rests on, `ferrix-sha256` (src/lib/crypto/sha256), both in the item ring (certification-item.json's crates). What the UEFI loader, init's configuration verifier and devmgr do with the verifier's answer is theirs, and gets ids in their own slices (S4, S8, S9). |
 
-27 files, 168 packages, 10793 elements, 220 relations. Model digest `584da3a15d4306b9`.
+27 files, 168 packages, 10797 elements, 220 relations. Model digest `71374d18077aba5d`.
 
 | Maturity | Elements | Meaning |
 | --- | ---: | --- |
 | `#implemented` | 296 | The code exists and the QEMU boot test exercises it on every architecture it applies to. |
 | `#inProgress` | 23 | The owning stage has started; part of the element runs. |
 | `#writtenAhead` | 1 | A src/lib/ crate exists and passes its host tests, but nothing in src/kernel/ calls it yet. |
-| `#planned` | 24 | Only the design exists, in docs/ARCHITECTURE.md. Nothing stands in for it. |
+| `#planned` | 25 | Only the design exists, in docs/ARCHITECTURE.md. Nothing stands in for it. |
 | `@deferred` | 20 | Work a finished stage explicitly left behind, carrying the reason that stage gave. |
 
 An element carries its own keyword or none; a keyword is never inherited from a parent, so a `#planned` field inside an `#implemented` part still reads as planned.
@@ -3152,7 +3153,8 @@ flowchart TB
   n27_FerrixRoadmap_stage23Endfield["S23  Stage 23 endfield<br>InProgress · about 205 points as a first guess, step 5 unknown"]
   n28_FerrixRoadmap_stage24GamePath["S24  Stage 24 game path<br>InProgress · about 68 points before the game domain, about 190 with it and the later rows"]
   n29_FerrixRoadmap_stage25Yoru["S25  Stage 25 yoru<br>InProgress · 63 points estimated, about 27 built; the Files app unsized"]
-  n30_FerrixRoadmap_stage20SelfHosting["S20  Stage 20 self hosting<br>InProgress · longer"]
+  n30_FerrixRoadmap_stageNativeStd["SST  Stage native std<br>Planned · about 30 points, a first guess; the toolchain route unsized"]
+  n31_FerrixRoadmap_stage20SelfHosting["S20  Stage 20 self hosting<br>InProgress · longer"]
   n0_FerrixRoadmap_stage0Foundation -. "depends on" .-> n1_FerrixRoadmap_stage1Boot
   n1_FerrixRoadmap_stage1Boot -. "depends on" .-> n2_FerrixRoadmap_stage2Memory
   n2_FerrixRoadmap_stage2Memory -. "depends on" .-> n3_FerrixRoadmap_stage3TrapsInterruptsTime
@@ -3184,7 +3186,7 @@ flowchart TB
   n8_FerrixRoadmap_stage7LinuxAbi -. "depends on" .-> n22_FerrixRoadmap_stage17DisplayAndInput
   n22_FerrixRoadmap_stage17DisplayAndInput -. "depends on" .-> n23_FerrixRoadmap_stage18Compositor
   n23_FerrixRoadmap_stage18Compositor -. "depends on" .-> n24_FerrixRoadmap_stage19HyprlandFidelity
-  n21_FerrixRoadmap_stage16Rustc -. "depends on" .-> n30_FerrixRoadmap_stage20SelfHosting
+  n21_FerrixRoadmap_stage16Rustc -. "depends on" .-> n31_FerrixRoadmap_stage20SelfHosting
   n24_FerrixRoadmap_stage19HyprlandFidelity -. "depends on" .-> n25_FerrixRoadmap_stage21BareMetalGpu
   n14_FerrixRoadmap_stageDynamicLinking -. "depends on" .-> n25_FerrixRoadmap_stage21BareMetalGpu
   n24_FerrixRoadmap_stage19HyprlandFidelity -. "depends on" .-> n26_FerrixRoadmap_stage22Steam
@@ -3201,8 +3203,8 @@ flowchart TB
   classDef inProgress fill:#dae5f0,stroke:#2a5f8f,color:#16191d
   classDef planned fill:#e4e7ea,stroke:#6a737e,color:#16191d
   class n0_FerrixRoadmap_stage0Foundation,n1_FerrixRoadmap_stage1Boot,n2_FerrixRoadmap_stage2Memory,n3_FerrixRoadmap_stage3TrapsInterruptsTime,n4_FerrixRoadmap_stage4Smp,n5_FerrixRoadmap_armv7aPort,n6_FerrixRoadmap_stage5Scheduler,n7_FerrixRoadmap_stage6UserMode,n8_FerrixRoadmap_stage7LinuxAbi,n9_FerrixRoadmap_stage8Vfs,n10_FerrixRoadmap_stage9NativeAbi,n11_FerrixRoadmap_stage10UserspaceDrivers,n12_FerrixRoadmap_stage11BtrfsRead,n13_FerrixRoadmap_stageNetworking,n14_FerrixRoadmap_stageDynamicLinking,n15_FerrixRoadmap_stageSysfs,n17_FerrixRoadmap_stage12BtrfsWrite,n18_FerrixRoadmap_stage13Isolation,n21_FerrixRoadmap_stage16Rustc,n22_FerrixRoadmap_stage17DisplayAndInput,n23_FerrixRoadmap_stage18Compositor implemented
-  class n16_FerrixRoadmap_stageChrome,n20_FerrixRoadmap_stage15Userland,n24_FerrixRoadmap_stage19HyprlandFidelity,n25_FerrixRoadmap_stage21BareMetalGpu,n26_FerrixRoadmap_stage22Steam,n27_FerrixRoadmap_stage23Endfield,n28_FerrixRoadmap_stage24GamePath,n29_FerrixRoadmap_stage25Yoru,n30_FerrixRoadmap_stage20SelfHosting inProgress
-  class n19_FerrixRoadmap_stage14RealTime planned
+  class n16_FerrixRoadmap_stageChrome,n20_FerrixRoadmap_stage15Userland,n24_FerrixRoadmap_stage19HyprlandFidelity,n25_FerrixRoadmap_stage21BareMetalGpu,n26_FerrixRoadmap_stage22Steam,n27_FerrixRoadmap_stage23Endfield,n28_FerrixRoadmap_stage24GamePath,n29_FerrixRoadmap_stage25Yoru,n31_FerrixRoadmap_stage20SelfHosting inProgress
+  class n19_FerrixRoadmap_stage14RealTime,n30_FerrixRoadmap_stageNativeStd planned
 ```
 
 **Figure 17 — The roadmap, stage by stage.** An arrow points from a stage to the stage it unblocks. The two stages with a second arrow into them are the ones that need more than their predecessor. [SVG](diagrams/roadmap-stages.svg) Source: `10-roadmap.sysml`.
@@ -3239,6 +3241,7 @@ flowchart TB
 | `S23` | 23 | Stage 23 endfield | InProgress | about 205 points as a first guess, step 5 unknown | `#inProgress` |
 | `S24` | 24 | Stage 24 game path | InProgress | about 68 points before the game domain, about 190 with it and the later rows | `#inProgress` |
 | `S25` | 25 | Stage 25 yoru | InProgress | 63 points estimated, about 27 built; the Files app unsized | `#inProgress` |
+| `SST` | 25 | Stage native std | Planned | about 30 points, a first guess; the toolchain route unsized | `#planned` |
 | `S20` | 20 | Stage 20 self hosting | InProgress | longer | `#inProgress` |
 
 Sizes are order-of-magnitude and not a schedule.
@@ -3540,6 +3543,12 @@ The game path: a fullscreen game faster on Ferrix than on a stock Linux desktop 
 The customer's design "Yoru WM" as the desktop's look and shell on hyprix (docs/DESKTOP.md section 6, 2026-10-24; docs/roadmap/stage-25-yoru.md). Kernel lines: 0. Built, each with a test-compositor boot: Y1, the tokens (boot yoru); Y2, the dock, and its stash (yoru-dock, stash); the launcher in Yoru's look, Y3's first half (yoru-launcher); Y4, the widget sidebars, whose weather and quick settings tabs say "not kept yet" (sidebars); the wallpaper picker of Y7 (walls); Settings showing what hyprix has in force; Nocturne for GTK 3 and 4 with portald; and Chrome's GTK volumes (chrome-yoru, chrome-save). Still to do: the palette (Y3, 5 points), snapping as the design has it (Y5, 13), the helpers (Y6, 8), the accent from the wallpaper and parallax (Y7), lock, notifications and the switcher in the tokens, and sounds (Y8, 5), the weather and quick settings of Y4, Y1's square bottom corners and undrawn animations, Y2's FX mark, tooltips and Bar layout, and a Files app as a follow-up. Exit: every slice of section 6.3 landed with its boot. Not met.
 
 **Allocated to: **`ferrix.userland`
+
+### SST — Stage native std
+
+**Planned**  ·  size about 30 points, a first guess; the toolchain route unsized  ·  `#planned`
+
+Placed after the microkernel's M0 without a number of its own, asked for by the customer on 2026-12-12 (docs/roadmap/native-std.md). A native program is no_std and no_main and names its entry with ferrix_rt::entry!; this adds target_os = "ferrix" to std's sys layer, most of it the unsupported stubs, with the entry, the system allocator, exit and abort, standard error and output, random bytes, Instant, thread-locals and std::os::ferrix real, panic=abort first. The pinned stable toolchain gets that std either from a toolchain of Ferrix's own or from an upstream target; the customer chooses. std is for programs outside the certified item; its kernel pieces go to the consultant's review. Exit: one native program outside the item, with a plain fn main() and std, built by the pinned toolchain without nightly features, boots and passes its gate on x86-64. Not started.
 
 ### S20 — Stage 20 self hosting
 
@@ -4000,6 +4009,7 @@ flowchart LR
 | `S23` | `stage23Endfield` | — | — | `#inProgress` |
 | `S24` | `stage24GamePath` | — | — | `#inProgress` |
 | `S25` | `stage25Yoru` | `allocate` | — | `#inProgress` |
+| `SST` | `stageNativeStd` | — | — | `#planned` |
 | `S20` | `stage20SelfHosting` | — | — | `#inProgress` |
 | `D.fuzz` | `fuzzTargetsOwed` | — | — | `#planned` |
 | `D.miri` | `miriOwed` | — | — | `#planned` |
@@ -5880,7 +5890,7 @@ Every diagram in this document, drawn from the model by tools/common/gen/sysml/d
 | 14 | Driver bootstrap | 8 nodes, 7 edges | `08-drivers.sysml` | [ferrix-drivers-driver-bootstrap.svg](diagrams/ferrix-drivers-driver-bootstrap.svg) |
 | 15 | Filesystem and its subtypes | 7 nodes, 6 edges | `09-storage.sysml` | [ferrix-storage-filesystem.svg](diagrams/ferrix-storage-filesystem.svg) |
 | 16 | The crate graph | 56 nodes, 114 edges | `02-structure.sysml` | [crate-dependencies.svg](diagrams/crate-dependencies.svg) |
-| 17 | The roadmap, stage by stage | 31 nodes, 44 edges | `10-roadmap.sysml` | [roadmap-stages.svg](diagrams/roadmap-stages.svg) |
+| 17 | The roadmap, stage by stage | 32 nodes, 44 edges | `10-roadmap.sysml` | [roadmap-stages.svg](diagrams/roadmap-stages.svg) |
 | 18 | The gates and the rules they uphold | 16 nodes, 10 edges | `11-assurance.sysml` | [gates-and-rules.svg](diagrams/gates-and-rules.svg) |
 | 19 | Stages and the parts that answer them | 47 nodes, 32 edges | `10-roadmap.sysml` | [stages-and-parts.svg](diagrams/stages-and-parts.svg) |
 | 20 | The boot tests and the stages they verify | 16 nodes, 21 edges | `10-roadmap.sysml` | [tests-and-stages.svg](diagrams/tests-and-stages.svg) |

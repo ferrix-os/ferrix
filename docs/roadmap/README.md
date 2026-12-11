@@ -191,8 +191,10 @@ them; what is red, parked and waiting is in
 
 **Not started**
 
-- Nothing is wholly unstarted; stage 14's `HardRt` and exit test are the
-  nearest.
+- Stage 14's `HardRt` and exit test are the nearest to it among the stages.
+- [Rust's `std` for native programs](native-std.md) (2026-12-12): a plain
+  `fn main()` and `std` for programs outside `linuxd`, waiting on the
+  customer's choice of toolchain route.
 
 **Under way, but outside the list above:** stage 21, NVIDIA's own driver on the
 RTX 3060 (`docs/NVIDIA.md`): N0, the kernel prerequisites, and N1, the GSP
@@ -266,6 +268,7 @@ single file across.
 | 24 | [The game path](stage-24-game-path.md) | ◐ in progress | ≈ 68 points before the game domain, about 190 with it and the later rows |
 | 25 | [Yoru, the main UI](stage-25-yoru.md) | ◐ in progress | 63 points estimated; about 30 built |
 |  | [Microkernel M0 — the build flags, the baselines, the checks](microkernel-m0.md) | ◐ in progress | ≈ 45–60 points |
+|  | [Rust's `std` for native programs](native-std.md) | ○ not started | ≈ 30 points, a first guess; the toolchain route unsized |
 |  | [Written ahead of their stage](written-ahead.md) |  |  |
 |  | [Continuously, from stage 1](continuously.md) |  |  |
 

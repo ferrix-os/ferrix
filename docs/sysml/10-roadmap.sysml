@@ -919,6 +919,27 @@ package FerrixRoadmap {
              * met. */
     }
 
+    #planned requirement <'SST'> stageNativeStd : Stage {
+        attribute :>> number = 25;
+        attribute :>> status = StageStatus::Planned;
+        attribute :>> size = "about 30 points, a first guess; the toolchain route unsized";
+        doc /* Placed after the microkernel's M0 without a number of its own,
+             * asked for by the customer on 2026-12-12
+             * (docs/roadmap/native-std.md). A native program is no_std and
+             * no_main and names its entry with ferrix_rt::entry!; this adds
+             * target_os = "ferrix" to std's sys layer, most of it the
+             * unsupported stubs, with the entry, the system allocator, exit
+             * and abort, standard error and output, random bytes, Instant,
+             * thread-locals and std::os::ferrix real, panic=abort first. The
+             * pinned stable toolchain gets that std either from a toolchain
+             * of Ferrix's own or from an upstream target; the customer
+             * chooses. std is for programs outside the certified item; its
+             * kernel pieces go to the consultant's review. Exit: one native
+             * program outside the item, with a plain fn main() and std,
+             * built by the pinned toolchain without nightly features, boots
+             * and passes its gate on x86-64. Not started. */
+    }
+
     #inProgress requirement <'S20'> stage20SelfHosting : Stage {
         attribute :>> number = 20;
         attribute :>> status = StageStatus::InProgress;

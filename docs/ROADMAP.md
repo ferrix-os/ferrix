@@ -146,6 +146,10 @@ Now [`docs/roadmap/stage-25-yoru.md`](roadmap/stage-25-yoru.md).
 
 Now [`docs/roadmap/microkernel-m0.md`](roadmap/microkernel-m0.md).
 
+## Rust's `std` for native programs  ·  *≈ 30 points, a first guess; the toolchain route unsized*
+
+Now [`docs/roadmap/native-std.md`](roadmap/native-std.md).
+
 ## Written ahead of their stage
 
 Now [`docs/roadmap/written-ahead.md`](roadmap/written-ahead.md).
