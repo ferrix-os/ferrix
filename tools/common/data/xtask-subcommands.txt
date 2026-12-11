@@ -212,6 +212,7 @@ test-seccomp-selftest
 test-selfhost
 test-sem
 test-services
+test-services-flood
 test-settings
 test-shader-cache
 test-shell

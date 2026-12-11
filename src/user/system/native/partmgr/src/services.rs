@@ -71,6 +71,9 @@ pub(crate) struct Unit {
     handed: [Option<Handed>; MAX_HANDED],
     /// Its job's memory limit.
     limit: u64,
+    /// Its share of its service's rate on the debug log, bytes a second (NS-12): the row's
+    /// rate split evenly over the service's units, so that together they write no more.
+    log_rate: u64,
     /// This start's job and process.
     job: Option<Job<Kernel>>,
     process: Option<Process<Kernel>>,
@@ -153,6 +156,10 @@ impl Services {
                 image,
                 handed: kept,
                 limit: partition.limit_bytes(),
+                log_rate: {
+                    let units = description.service_of(row).count().max(1) as u64;
+                    (u64::from(partition.log_rate()) / units).max(1)
+                },
                 job: None,
                 process: None,
             });
@@ -405,6 +412,10 @@ fn start_unit(
         .map_err(|_| "no job for it")?;
     job.set_limit(Resource::Memory, unit.limit)
         .map_err(|_| "its job's limit could not be set")?;
+    // Before the unit runs: its tree's rate on the debug log, which no process of it can
+    // raise (NS-12, L.object.401).
+    job.set_debug_rate(unit.log_rate)
+        .map_err(|_| "its job's debug-log rate could not be set")?;
     let name = unit.shown();
     let built = build(&job, &unit.image, name, ferrix_rt::ELF_MACHINE)
         .map_err(|_| "it could not be built")?;

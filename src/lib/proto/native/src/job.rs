@@ -91,6 +91,24 @@ impl<S: Syscall> Job<S> {
         )
     }
 
+    /// `job_set_limit` of `JOB_DEBUG_RATE`: this job tree's rate on the debug log, bytes a
+    /// second (`docs/microkernel/NATIVE-SERVICES.md` §8, NS-12). Set once, then only
+    /// lowered.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGS` for zero or past the kernel's most, `BAD_STATE` for a raise.
+    pub fn set_debug_rate(&self, rate: u64) -> Result<(), Error> {
+        let bytes = rate.to_ne_bytes();
+        decode_unit(
+            Call::new(nr::JOB_SET_LIMIT)
+                .value(register(self.handle()))
+                .value(types::JOB_DEBUG_RATE as usize)
+                .input(&bytes)
+                .make(self.syscall()),
+        )
+    }
+
     /// `job_get_quota`: what this job holds of `resource`, its limit, and how
     /// many charges the limit has refused.
     ///

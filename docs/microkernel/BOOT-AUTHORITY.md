@@ -233,6 +233,28 @@ the manager's cannot name it), and until then this table is their statement.
 | L.object.394 | each start of a service makes its `channel` links anew, so no end of an earlier start is in a new unit's reach | `test-services`: the front's question answered by its own start, each start | owed: the old channel kept: answered by an earlier start |
 | L.object.395 | the manager keeps its end of the file server's start channel, where a grant goes (BTRFSD-GRANTS.md §4) | `test-btrfsd` unchanged; the grant's own rows (NS-13) | -- |
 
+**A service's debug-log budget (NS-12; ledger 11576 M1, 11583).** **H.DEV.16**: *no native
+service can make the kernel's own lines unreadable through the debug log.* The ring is 128 KiB
+(`console/log.rs`, `CAPACITY`), its oldest bytes overwritten first; a process outside any service
+keeps its own 1 MiB a second (BA.6). A service's processes are held to its row instead: its row's
+rate in bytes a second (`log_rate`, 1,024 by default, at most 2,048), split evenly over its units'
+jobs by the manager and set on each job before its unit runs (`job_set_limit` of
+`JOB_DEBUG_RATE`), with a burst of eight seconds of it; every process of a unit's job tree writes
+from that job's bucket, so children cannot multiply it; and every service's write is also taken
+from one kernel-wide share of an eighth of the ring a second (16 KiB, with a 16 KiB burst), so all
+services together cannot overwrite the ring in under eight seconds whatever their rows say. A
+refused write answers `SHOULD_WAIT`, as BA.6's does. The ids are reserved
+(`requirement-reservations.json`); as for NS-4a's, this table is their statement until the
+manager's place in the item's manifest is settled.
+
+| Id | Rule | Check | Control |
+|---|---|---|---|
+| L.object.400 | a service row carries its debug-log rate (zero: the default); past 2,048 bytes a second, rows of one service disagreeing, or every service's rate together past 16,384 is refused by the parser and the checker | `ferrix-partition-desc` host tests (`a_services_debug_log_rate_is_its_rows_its_apps_and_bounded`, `every_services_debug_log_rate_together_is_at_most_an_eighth_of_the_ring`, the description's most equal to the kernel's); `check-partitions.py --self-test`'s two plants | the checker's plants, each refused, in `check` |
+| L.object.401 | the manager sets each unit's job's rate from its row, split over the service's units, before the unit runs; the kernel takes a job's rate once and then only lower, never zero or past 2,048 | `test-services-flood`: the unit held to it | owed: the raise allowed: a unit raises its own job's rate |
+| L.object.402 | `DEBUG_WRITE` from a process charges the nearest job of its line with a rate, so every process of a unit's job tree shares it | `test-services-flood`: the flooder's bytes within its rate and burst, in the kernel's two seconds and its own three | the service path removed (the process's own 1 MiB a second instead): FIRED as L.object.404's |
+| L.object.403 | every write charged to a service's job is also taken from one kernel-wide share of an eighth of the ring a second | `test-services-flood` (one service below the share); the share's arithmetic in `object/process.rs` | owed: a description of nine services at the most each, the share removed |
+| L.object.404 | a service flooding the debug log leaves the kernel's own lines readable: under `checks=on` the kernel says a marker line at a process's first refused write and, two seconds later, whether the marker is still within the ring | `test-services-flood --kernel-profile max`: "the kernel's marker is still readable", and the flooder's counts within its bound | the service path removed: the marker overwritten, the row FAILED |
+
 ## 8. The partition manager
 
 `src/user/system/native/partmgr`: `no_std` on `ferrix-rt` with no heap (a static arena sized by

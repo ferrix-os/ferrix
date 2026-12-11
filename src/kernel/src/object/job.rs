@@ -258,6 +258,10 @@ pub struct Job {
     /// channel attached to it, if any, which hears the faults of every
     /// process in it and in the jobs inside it.
     supervisor: Supervisor,
+    /// Its tree's rate on the debug log, when it is a service's job (NS-12, L.object.401-402):
+    /// none until the partition manager sets it.
+    #[cfg(ferrix_personality = "user")]
+    debug_rate: crate::object::process::DebugRate,
 }
 
 /// Whose audit budget a new job's refusals are charged to: decided by
@@ -499,6 +503,8 @@ impl Job {
             level: ferrix_native_abi::types::JOB_LEVEL_TOP,
             declared: false,
             supervisor: Supervisor::new(),
+            #[cfg(ferrix_personality = "user")]
+            debug_rate: crate::object::process::DebugRate::new(),
         })
     }
 
@@ -1040,6 +1046,12 @@ impl Job {
             .as_ref()
             .map(|quota| quota.set_idle(idle))
             .is_some()
+    }
+
+    /// Its tree's rate on the debug log (NS-12): none until the partition manager sets it.
+    #[cfg(ferrix_personality = "user")]
+    pub fn debug_rate(&self) -> &crate::object::process::DebugRate {
+        &self.debug_rate
     }
 
     /// Set its `cpu.weight`. Whether it could be: the tree's root has none, and under

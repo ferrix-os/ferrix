@@ -26,6 +26,15 @@ pub(crate) const TASKS: &[Task] = &[
         ],
         run: |_, args| test_services(args),
     },
+    Task {
+        name: "test-services-flood",
+        help_at: 1224,
+        help: &[
+            "test-services-flood  A native service floods the debug log under a personality=user profile (max): its row's",
+            "              rate holds it, and the kernel's marker line is still in the ring after it (NS-12)",
+        ],
+        run: |_, args| test_services_flood(args),
+    },
 ];
 
 /// The file `SERVER_ROW` describes, generated and judged against the images.
@@ -175,11 +184,50 @@ const STARTS: u32 = 3;
 /// `cargo xtask test-services --kernel-profile max`: a native service's rows
 /// (`docs/microkernel/NATIVE-SERVICES.md` §11.1, NS-4a; ledger 11563 D4, 11581 R1).
 fn test_services(args: &Args) -> Result<()> {
+    boot_services(
+        args,
+        "test-services",
+        SERVICE_ROWS,
+        "service probe stays down",
+        judge_services,
+    )
+}
+
+/// The service `test-services-flood` boots: one unit of the app `flood`, no link, its
+/// row's debug-log rate the default (NS-12).
+const FLOOD_ROWS: &str = "[[partition]]\nname = \"flood\"\nimage = \"sbin/service-probe\"\nrole = \"service\"\n\
+app = \"flood\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
+
+/// The flooding service's rate on the debug log: its row's default, bytes a second.
+const FLOOD_RATE: u64 = 1024;
+
+/// `cargo xtask test-services-flood --kernel-profile max`: a service writes to the debug
+/// log as fast as it can, and its row's rate holds it while the kernel's own lines stay
+/// readable (NS-12, ledger 11576 M1, L.object.404).
+fn test_services_flood(args: &Args) -> Result<()> {
+    boot_services(
+        args,
+        "test-services-flood",
+        FLOOD_ROWS,
+        "bytes taken and",
+        judge_flood,
+    )
+}
+
+/// Boot `rows` as the description's services under a personality=user profile, and judge
+/// the boot's lines with `judge` once one holds `until`.
+fn boot_services(
+    args: &Args,
+    row: &str,
+    rows: &str,
+    until: &str,
+    judge: fn(paths::Arch, &[String]) -> Result<()>,
+) -> Result<()> {
     let flags = crate::flags::this_run()?;
     if flags.value("personality") != Some("user") {
-        return Err(Error::new(
-            "test-services is for a personality=user profile: --kernel-profile max",
-        ));
+        return Err(Error::new(format!(
+            "{row} is for a personality=user profile: --kernel-profile max"
+        )));
     }
     let mut args = args.clone();
     if !args.memory_given {
@@ -208,30 +256,91 @@ fn test_services(args: &Args) -> Result<()> {
         } else {
             ""
         };
-        let carried = [described(&root, &format!("{server}{SERVICE_ROWS}"))?];
+        let carried = [described(&root, &format!("{server}{rows}"))?];
         let initramfs = initramfs::build(None, &natives, None, &carried)?;
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
         // Judged in the hook, on every line to here, so that the verdict on the service is
         // given whatever the boot's own checks say after it.
-        let _lines = qemu::watch_then(
-            arch,
-            &image,
-            &kernel,
-            &args,
-            "service probe stays down",
-            |watching| {
-                watching.read_what_was_said(std::time::Duration::from_secs(1))?;
-                let lines: Vec<String> = watching
-                    .lines()
-                    .iter()
-                    .chain(watching.after())
-                    .cloned()
-                    .collect();
-                judge_services(arch, &lines)
-            },
-        )?;
+        let _lines = qemu::watch_then(arch, &image, &kernel, &args, until, |watching| {
+            watching.read_what_was_said(std::time::Duration::from_secs(1))?;
+            let lines: Vec<String> = watching
+                .lines()
+                .iter()
+                .chain(watching.after())
+                .cloned()
+                .collect();
+            judge(arch, &lines)
+        })?;
     }
     Ok(())
+}
+
+/// The flood row's verdict: the unit held its row; the kernel's flood check said its marker
+/// is still readable, and what the unit wrote in the check's two seconds and its own three
+/// is within its rate and burst (eight seconds of it), a line of slack each.
+fn judge_flood(arch: paths::Arch, lines: &[String]) -> Result<()> {
+    const LINE: u64 = 84;
+    let mut missing: Vec<String> = Vec::new();
+    let held = "service-probe  flood start 0: holds its job, the log alone, 0 sealed images and 0 channels: the SERVICE row";
+    if !lines.iter().any(|line| line.contains(held)) {
+        missing.push(held.to_owned());
+    }
+    let number_after = |line: &str, word: &str| -> Option<u64> {
+        line.split_once(word)?
+            .1
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()
+    };
+    match lines
+        .iter()
+        .find(|line| line.contains("debug-log  flood check: process"))
+    {
+        None => missing.push("the kernel's flood check".to_owned()),
+        Some(line) => {
+            if !line.contains("the kernel's marker is still readable") {
+                missing.push(format!(
+                    "the kernel's marker readable, not: {}",
+                    line.trim()
+                ));
+            }
+            let wrote = number_after(line, " wrote ").unwrap_or(u64::MAX);
+            let most = 2 * FLOOD_RATE + 8 * FLOOD_RATE + LINE;
+            if wrote > most {
+                missing.push(format!(
+                    "at most {most} bytes in the check's 2 s, not {wrote}"
+                ));
+            }
+        }
+    }
+    match lines.iter().find(|line| {
+        line.contains("service-probe  flood start 0: ") && line.contains("bytes taken")
+    }) {
+        None => missing.push("the unit's own count".to_owned()),
+        Some(line) => {
+            let taken = number_after(line, "start 0: ").unwrap_or(u64::MAX);
+            let most = 3 * FLOOD_RATE + 8 * FLOOD_RATE + LINE;
+            if taken > most {
+                missing.push(format!("at most {most} bytes taken in 3 s, not {taken}"));
+            }
+        }
+    }
+    if let Some(line) = lines
+        .iter()
+        .find(|line| line.contains("service-probe  FAILED"))
+    {
+        missing.push(format!("a unit's own check: {}", line.trim()));
+    }
+    if missing.is_empty() {
+        println!(
+            "{arch}: test-services-flood: the flooding service held to its rate, the kernel's marker still readable"
+        );
+        return Ok(());
+    }
+    let verdict = format!("{arch}: test-services-flood: {}", missing.join("; "));
+    println!("{verdict}");
+    Err(Error::new(verdict))
 }
 
 /// The row's verdict on its lines: every start's units each holding the SERVICE row, the
