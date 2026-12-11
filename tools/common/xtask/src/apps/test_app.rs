@@ -29,6 +29,12 @@
 //! row's own image: no image a person runs carries a service row until the
 //! per-service debug-log bound (NS-12) lands and an app's `[service]` table
 //! becomes rows (NS-5a).
+//!
+//! A row whose rows, or whose services' rows, give a native service a port (a
+//! `net` link, NATIVE-SERVICES-NET.md) gets the platform's network as
+//! `test-services --net` has it, whatever the app: `netd` among the native
+//! programs, `dhcpc` carried and started on `eth0` without `-q` before the row's
+//! command, and the gateway.
 
 use std::io::{BufRead, BufReader};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
@@ -159,11 +165,26 @@ fn free_port() -> Result<u16> {
 /// The script the shell runs: the row's start, its guest command, how that
 /// ended, and then either the shell's own end or, for a row with a host
 /// script, a wait the host's end cuts short.
+#[cfg(test)]
 pub(super) fn script(app: &str, test: &Test) -> String {
+    script_with(app, test, false)
+}
+
+/// The Linux side's network start-up for an image whose rows give a native service a port
+/// (`docs/microkernel/NATIVE-SERVICES-NET.md` §5.1, §7): `eth0` up and its DHCP client
+/// running without `-q`, so that it holds and renews the machine's one lease, which `netd`
+/// follows and tells the units; a few seconds for the lease before the row's command.
+const NET_START: &str = "ip link set eth0 up\ndhcpc -i eth0 -t 5 -T 2 &\nsleep 5\n";
+
+/// [`script`], with [`NET_START`] first when `net`.
+fn script_with(app: &str, test: &Test, net: bool) -> String {
     let mut script = format!(
         "PATH=/bin:/sbin:/usr/bin\nexport PATH\nw={WORD}\necho \"$w{STARTED} {app} {}\"\n",
         test.name
     );
+    if net {
+        script.push_str(NET_START);
+    }
     script.push_str(test.guest.trim_end());
     script.push_str(&format!("\ns=$?\necho \"$w{GUEST_EXIT}$s\"\n"));
     if test.host.is_some() {
@@ -275,6 +296,81 @@ fn swtpm_for(
     Ok((Some(swtpm), booted))
 }
 
+/// Whether rows in `gen-partitions.py`'s form give a native service a port: a `[[link]]`
+/// whose `kind` is `net`, however it is spaced.
+fn grants_a_port(rows: &str) -> bool {
+    rows.lines().any(|line| {
+        let tight: String = line
+            .split('#')
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        tight == "kind=\"net\""
+    })
+}
+
+/// Whether the row's image gives a native service a port: its `rows` file or its services'
+/// rows (an app's `[service]`, or the row's test service file) hold a `net` link. Such an
+/// image gets the platform's network as `test-services --net` has it: `netd`, the Linux
+/// side's DHCP client and its start-up, and the gateway.
+fn network_rows(app: &App, test: &Test, mark: Option<&crate::ports::File>) -> Result<bool> {
+    let in_rows = match &test.rows {
+        Some(rows) => {
+            let path = app.dir.join(rows);
+            let text = std::fs::read_to_string(&path)
+                .map_err(|error| Error::new(format!("{}: {error}", path.display())))?;
+            grants_a_port(&text)
+        }
+        None => false,
+    };
+    let in_mark = mark.is_some_and(|file| {
+        matches!(&file.content, crate::ports::Content::Bytes(bytes)
+            if grants_a_port(&String::from_utf8_lossy(bytes)))
+    });
+    Ok(in_rows || in_mark)
+}
+
+/// ferrousli's busybox beside the row, if one is installed; a row with a host script needs it.
+fn busybox_beside(arch: Arch, name: &str, test: &Test) -> Result<Option<std::path::PathBuf>> {
+    let busybox = busybox::installed_program(arch);
+    match &busybox {
+        Some(path) => println!(
+            "  {arch}: ferrousli's busybox beside the row: {}",
+            path.display()
+        ),
+        None if test.host.is_some() => {
+            return Err(Error::new(format!(
+                "{arch}: {name}'s row {} has a host script, and the guest waits for it with \
+                 busybox's sleep: `cargo xtask busybox --arch {arch}`",
+                test.name
+            )));
+        }
+        None => println!("  {arch}: no busybox installed; the row has zinc and its packages"),
+    }
+    Ok(busybox)
+}
+
+/// `args`, and `files`, for an image that gives a native service a port when `net`:
+/// `netd` among the native programs, `dhcpc` carried, and the gateway.
+fn with_network(
+    net: bool,
+    arch: Arch,
+    args: &Args,
+    files: &mut Vec<crate::ports::File>,
+) -> Result<Args> {
+    let mut networked = args.clone();
+    if net {
+        println!("  {arch}: the rows give a native service a port: netd, dhcpc and the gateway");
+        // SAFETY: xtask is one thread here, before the native build that reads it.
+        unsafe { std::env::set_var("FERRIX_TEST_NETD", "1") };
+        files.extend(crate::dhcp::carried(arch)?);
+        networked.net = true;
+    }
+    Ok(networked)
+}
+
 /// Build the image for `test` on `arch`, boot it, and judge it.
 fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<()> {
     let name = app.name();
@@ -306,28 +402,19 @@ fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<
             "zinc is not built for {arch}, and test-app runs the row in it"
         ))
     })?;
-    let busybox = busybox::installed_program(arch);
-    match &busybox {
-        Some(path) => println!(
-            "  {arch}: ferrousli's busybox beside the row: {}",
-            path.display()
-        ),
-        None if test.host.is_some() => {
-            return Err(Error::new(format!(
-                "{arch}: {name}'s row {} has a host script, and the guest waits for it with \
-                 busybox's sleep: `cargo xtask busybox --arch {arch}`",
-                test.name
-            )));
-        }
-        None => println!("  {arch}: no busybox installed; the row has zinc and its packages"),
-    }
+    let busybox = busybox_beside(arch, name, test)?;
+    let mark = service_mark(app, test, &carried)?;
+    let net = network_rows(app, test, mark.as_ref())?;
+    let networked = with_network(net, arch, args, &mut files)?;
+    let args = &networked;
     let loader = cargo::build_loader(arch, args.release)?;
-    let kernel = cargo::build_kernel_with_init(arch, args.release, &program, &script(name, test))?;
+    let kernel =
+        cargo::build_kernel_with_init(arch, args.release, &program, &script_with(name, test, net))?;
     let natives = native::build(arch, args.release)?;
     if let Some(rows) = &test.rows {
         files.push(described_rows(app, rows, &files, &natives)?);
     }
-    files.extend(service_mark(app, test, &carried)?);
+    files.extend(mark);
     let archive = initramfs::build(busybox.as_deref(), &natives, None, &files)?;
     let image = fat::write_image_with(
         arch,
@@ -527,7 +614,7 @@ pub(super) fn judge(
 
 #[cfg(test)]
 mod tests {
-    use super::{judge, script};
+    use super::{NET_START, grants_a_port, judge, script, script_with};
     use crate::paths::Arch;
     use ferrix_pkg::manifest::Test;
 
@@ -639,5 +726,29 @@ mod tests {
             Some("0"),
             "the row never started",
         );
+    }
+
+    #[test]
+    fn rows_with_a_net_link_get_the_network_start_up_first() {
+        assert!(grants_a_port(
+            "[[link]]\nfrom = \"zed-one\"\nkind = \"net\"\nname = \"net\"\ntcp = [443]\n"
+        ));
+        assert!(grants_a_port(
+            "[[link]]\nkind=\"net\" # spaced as it may be\n"
+        ));
+        assert!(!grants_a_port(
+            "[[link]]\nkind = \"channel\"\nname = \"net\"\n"
+        ));
+        assert!(!grants_a_port("# kind = \"net\" said in a comment\n"));
+        let networked = script_with("example", &row(None), true);
+        let started = networked.find(NET_START).expect("the start-up");
+        let command = networked
+            .find("example --serve")
+            .expect("the row's command");
+        assert!(
+            started < command,
+            "the lease is asked for before the row's command"
+        );
+        assert!(!script("example", &row(None)).contains("dhcpc"));
     }
 }
