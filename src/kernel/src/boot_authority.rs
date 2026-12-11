@@ -84,10 +84,19 @@ pub fn run(view: &ferrix_bootinfo::BootView<'_>) {
         check();
     }
     let served = start_manager();
-    let (block_cores, files, further, netd_ends) = match served {
-        Some(ends) => (ends.block_cores, ends.files, ends.further, ends.netd_ends),
-        None => (None, None, Vec::new(), Vec::new()),
+    let (block_cores, files, further, netd_ends, reserved) = match served {
+        Some(ends) => (
+            ends.block_cores,
+            ends.files,
+            ends.further,
+            ends.netd_ends,
+            ends.reserved,
+        ),
+        None => (None, None, Vec::new(), Vec::new(), None),
     };
+    if let Some(table) = reserved {
+        crate::linuxd_start::set_reserved(table);
+    }
     let detached = match devmgr::start_detached(block_cores, netd_ends) {
         Ok(Some(detached)) => {
             println!("  devmgr   started: its channels go to linuxd");
@@ -407,8 +416,11 @@ struct Served {
     files: Option<Arc<Endpoint>>,
     /// Further Linux partitions: each one's image in the archive and its memory.
     further: Vec<crate::linuxd_start::Further>,
-    /// `netd`'s end of each further partition's cores.
+    /// `netd`'s end of each further partition's cores, then of each unit's network
+    /// pair (NATIVE-SERVICES-NET.md §2), its `FXSP` queued first.
     netd_ends: Vec<Arc<Endpoint>>,
+    /// Every port and range the units declare, as `linuxd`'s boot page holds them (§4).
+    reserved: Option<[u8; ferrix_native_abi::lift::RESERVED_BYTES]>,
 }
 
 /// The manager's and its partitions' promise, one entry (K12's one level), each partition's
@@ -537,6 +549,7 @@ fn manager_transfers(
         files: None,
         further: Vec::new(),
         netd_ends: Vec::new(),
+        reserved: None,
     };
     for partition in parsed
         .partitions()
@@ -574,7 +587,92 @@ fn manager_transfers(
         served.block_cores = Some(block_cores);
         served.files = Some(files);
     }
+    push_unit_nets(parsed, transfers, &mut served)?;
     Ok((images, devices, served))
+}
+
+/// Each unit's network pair (NATIVE-SERVICES-NET.md §2, L.object.396-398), in the links'
+/// order after a file server's channels: one end onto `transfers` for the manager, which
+/// keeps it for the unit; the other for `netd`, with the `FXSP` the kernel reads from the
+/// description written on the pair first, and held to be the kernel's before it is handed
+/// on (NET.4's item half); and every declared port for `linuxd`'s boot page.
+fn push_unit_nets(
+    parsed: &Description<'_>,
+    transfers: &mut Vec<(Object, Rights)>,
+    served: &mut Served,
+) -> Result<(), &'static str> {
+    use ferrix_native_abi::declared;
+    for link in parsed.links().filter(|link| link.kind() == LINK_NET) {
+        let ports = link
+            .payload()
+            .get(..declared::PORTS_BYTES)
+            .and_then(|ports| <[u8; declared::PORTS_BYTES]>::try_from(ports).ok())
+            .ok_or("a network link's ports")?;
+        let message = declared::encode(link.from(), &ports);
+        let (unit_end, netd_end) =
+            Endpoint::pair().map_err(|_| "no memory for a unit's network pair")?;
+        let body = fallible::try_to_vec(&message).map_err(|_| "no memory")?;
+        unit_end
+            .write(Sender::KERNEL, body, 0, || Ok::<_, Infallible>(Vec::new()))
+            .map_err(|_| "a unit's declaration could not be written")?;
+        the_first_is_the_kernels(&netd_end, &message)?;
+        // devmgr keeps at most seven ends for netd, further partitions' and units' together
+        // (its `FURTHER_MOST`, netd's ports less the first): past them one would be lost.
+        if served.netd_ends.len() >= NETD_ENDS_MOST {
+            return Err("more partitions' and units' network ends than devmgr keeps for netd");
+        }
+        fallible::try_push(&mut served.netd_ends, netd_end).map_err(|_| "no memory")?;
+        fallible::push_within(
+            transfers,
+            (
+                Object::Channel(unit_end),
+                const { MANAGER.of(Held::Channel) },
+            ),
+        )
+        .map_err(|_| TOO_MANY)?;
+    }
+    let spans = parsed
+        .links()
+        .filter(|link| link.kind() == LINK_NET)
+        .flat_map(|link| {
+            let tcp = link.tcp_ports().map(|port| (declared::TCP, port, port));
+            let udp = link.udp_ports().map(|port| (declared::UDP, port, port));
+            tcp.chain(udp).chain(link.ranges())
+        });
+    let table = ferrix_native_abi::lift::reserved_table(spans)
+        .ok_or("more declared ports than linuxd's boot page holds")?;
+    let pairs = parsed
+        .links()
+        .filter(|link| link.kind() == LINK_NET)
+        .count();
+    if pairs != 0 {
+        println!(
+            "  partmgr  {pairs} units' network pairs made, each declaration the kernel's; {} ports and ranges reserved for linuxd",
+            ferrix_native_abi::lift::reserved_spans(&table).count()
+        );
+    }
+    served.reserved = Some(table);
+    Ok(())
+}
+
+/// The most ends `devmgr` keeps for `netd` (its `FURTHER_MOST`).
+const NETD_ENDS_MOST: usize = 7;
+
+/// NET.4's item half (L.object.397): the first message `netd` will read on `end` is
+/// `message`, its attested sender the kernel; read, held to that, and put back.
+fn the_first_is_the_kernels(end: &Endpoint, message: &[u8]) -> Result<(), &'static str> {
+    let first = end
+        .read(CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES, false)
+        .map_err(|_| "a unit's pair holds no declaration")?;
+    let kernels = first.sender.process() == 0 && first.sender.job() == 0;
+    let same = first.bytes == message && first.handles.is_empty();
+    end.unread(first)
+        .map_err(|_| "a unit's declaration could not be put back")?;
+    if kernels && same {
+        Ok(())
+    } else {
+        Err("a unit's pair's first message is not the kernel's declaration")
+    }
 }
 
 fn try_start_manager() -> Result<Option<Served>, &'static str> {
@@ -590,12 +688,6 @@ fn try_start_manager() -> Result<Option<Served>, &'static str> {
     .flatten()
     .ok_or("the description could not be read")?;
     let parsed = Description::parse(&bytes).map_err(|_| "the description is malformed")?;
-    // A unit's network link is the kernel's pair to `netd` (NATIVE-SERVICES-NET.md §2),
-    // NS-6a's: until it is built, a description that asks for one is refused, never
-    // started without it.
-    if parsed.links().any(|link| link.kind() == LINK_NET) {
-        return Err("a unit's network link: this kernel makes no unit's pair to netd yet");
-    }
     let mut transfers = Vec::new();
     fallible::try_reserve(&mut transfers, CHANNEL_MAX_HANDLES).map_err(|_| "no memory")?;
     let job = job::root()
