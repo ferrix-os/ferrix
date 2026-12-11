@@ -237,7 +237,11 @@ fn build(request: &Request, answer: u8) -> Vec<u8> {
     reply.extend_from_slice(&[option::KIND, 1, answer]);
     push(&mut reply, option::SERVER, &GATEWAY_IP.octets());
     if answer != kind::NAK {
-        push(&mut reply, option::LEASE, &LEASE_SECONDS.to_be_bytes());
+        push(
+            &mut reply,
+            option::LEASE,
+            &super::record::lease_seconds(LEASE_SECONDS).to_be_bytes(),
+        );
         push(&mut reply, option::NETMASK, &NETMASK.octets());
         push(&mut reply, option::ROUTER, &GATEWAY_IP.octets());
         push(&mut reply, option::DNS, &DNS_IP.octets());
