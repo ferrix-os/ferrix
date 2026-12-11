@@ -140,7 +140,8 @@ no unit's handles, so it is held from two sides: `check-first-rows.py` holds it 
 
 **`TPM`** (`docs/microkernel/TPM-SEALED-KEYS.md` §4; ledger 11632) is what the manager hands the
 description's one TPM row, the TPM service: the debug log with `UNIT_LOG_RIGHTS`, the TPM's node with
-`TPM_DEVICE_RIGHTS` (`MANAGE` alone: to map its one window, never moved, duplicated or bound), and
+`TPM_DEVICE_RIGHTS` (`MANAGE | TRANSFER`: to map its one window, moved only as it was given, never
+duplicated or bound), and
 one channel end for each unit's `tpm` link, at most eight, and nothing else: no job, no image. The
 kernel hands the manager the TPM's node among its kept devices (`KEPT_DEVICE_RIGHTS`); the manager
 binds no domain for it (it reaches no memory) and gives each start of the row a duplicate. The
@@ -247,7 +248,7 @@ the model.
 | L.object.393 | restarts are counted per service against its rows' one rule; a spent service, or one whose jobs would not empty, stays down and says so | `test-services`: three starts, then "stays down: no restart left" | owed: the count removed: a fourth start |
 | L.object.394 | each start of a service makes its `channel` links anew, so no end of an earlier start is in a new unit's reach | `test-services`: the front's question answered by its own start, each start | owed: the old channel kept: answered by an earlier start |
 | L.object.395 | the manager keeps its end of the file server's start channel, where a grant goes (BTRFSD-GRANTS.md §4) | `test-btrfsd` unchanged; the grant's own rows (NS-13) | -- |
-| L.object.380 | the manager hands the TPM row the debug log without `DUPLICATE`, the TPM's node with `MANAGE` alone, and nothing else but one channel end a `tpm` link, at most eight (the `TPM` row of §3) | `check-first-rows.py`; TPM-SEALED-KEYS §9's rows: `tpmd`'s start | owed with §9's rows |
+| L.object.380 | the manager hands the TPM row the debug log without `DUPLICATE`, the TPM's node with `MANAGE` and `TRANSFER` alone, and nothing else but one channel end a `tpm` link, at most eight (the `TPM` row of §3) | `check-first-rows.py`; TPM-SEALED-KEYS §9's rows: `tpmd`'s start | owed with §9's rows |
 | L.object.381 | the manager keeps the TPM row's start channel of each start, and starts the row again by its rule with its node again | §9's rows: a grant reaches `tpmd` after its start | owed |
 | L.object.382 | at each start of a service the manager makes each `tpm` link of its units a new channel, hands the unit its end among its channel ends, and writes the other to the TPM row's start channel with the link's index, slot, mode and the id of the unit's job (`ferrix-tpmlink`'s `Grant`), or closes it where no TPM row runs | `ferrix-tpmlink`'s host test of the grant's bytes; §9's one-holder rows | owed: the job id left out: the holder refused by `tpmd` |
 | L.object.383 | the manager makes a `tpm` link's channel only for the link's `from` unit, in its own service's start, and no channel to the TPM row for any other row | §9's one-holder row: another app's unit holds no `tpm` end | owed |

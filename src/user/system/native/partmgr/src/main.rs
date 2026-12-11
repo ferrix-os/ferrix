@@ -83,7 +83,7 @@ fn after_server_start(_channel: &Channel<Kernel>) {}
 const TPM_START: &[u8; 8] = b"TPMDSTRT";
 
 /// What the TPM row's start channel carries first: [`TPM_START`] with the debug log and
-/// a duplicate of the TPM's node with `MANAGE` alone (the TPM row of BOOT-AUTHORITY §3,
+/// a duplicate of the TPM's node with `MANAGE | TRANSFER` (the TPM row of BOOT-AUTHORITY §3,
 /// L.object.380). The channel is kept: each unit's `tpm` link reaches the service on it as
 /// a grant (`services::grant_tpm`), which the service takes from this job alone (K6).
 fn start_tpm(
