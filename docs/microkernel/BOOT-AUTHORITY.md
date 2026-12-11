@@ -96,6 +96,8 @@ comes from M8 (N.9). What a role is given today (the prose table above says what
 | `MANAGER` | `DebugLog` | `LOG_TO_PASS_ON` |
 | `MANAGER` | `Description` | `Rights(Rights::READ.0 | Rights::MAP.0 | Rights::TRANSFER.0)` |
 | `MANAGER` | `Image` | `IMAGE_RIGHTS` |
+| `MANAGER` | `Handed` | `HANDED_IMAGE_RIGHTS` |
+| `MANAGER` | `Data` | `HANDED_DATA_RIGHTS` |
 | `MANAGER` | `DeviceKept` | `KEPT_DEVICE_RIGHTS` |
 | `MANAGER` | `Channel` | `Rights::CHANNEL` |
 | `DEVMGR` | `Job` | `DRIVERS_JOB` |
@@ -115,6 +117,25 @@ comes from M8 (N.9). What a role is given today (the prose table above says what
 | `FURTHER` | `Region` | `Rights::REGION` |
 | `FURTHER` | `Archive` | `ARCHIVE` |
 | `FURTHER` | `Channel` | `Rights::CHANNEL` |
+| `SERVICE` | `Job` | `Rights::JOB` |
+| `SERVICE` | `DebugLog` | `UNIT_LOG_RIGHTS` |
+| `SERVICE` | `Image` | `IMAGE_RIGHTS` |
+| `SERVICE` | `Data` | `UNIT_DATA_RIGHTS` |
+| `SERVICE` | `Channel` | `Rights::CHANNEL` |
+
+**`SERVICE`** (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a; ledger 11563 D4) is what the
+manager, not the kernel, hands each start of a native service's unit: a measured job of its own
+(`JOB`, no `RESERVE`: its frames come from the partitions' promise, its row's limit set on the job),
+the debug log with `UNIT_LOG_RIGHTS` (`WRITE | TRANSFER`: never duplicated), each image its row hands
+it with `IMAGE_RIGHTS` and each data or public data file with `UNIT_DATA_RIGHTS` (`READ | MAP |
+TRANSFER`: never written or executed; a public file is named without a digest, ledger 11632 T5),
+four handed files at most, and an end of each of its row's `channel` links (at most 32), and
+nothing else: no device, no root job, no other app's channel. The kernel hands the manager each handed
+image as `Handed` (`HANDED_IMAGE_RIGHTS`: `IMAGE_RIGHTS` and `DUPLICATE`) and each data or public file
+as `Data` (`HANDED_DATA_RIGHTS`: `READ | MAP | TRANSFER | DUPLICATE`, never `EXECUTE`, ledger 11656 H1),
+so that the manager keeps it and gives each start a duplicate. The table is in `first_rows.rs` as the others are; the kernel judges
+no unit's handles, so it is held from two sides: `check-first-rows.py` holds it to this table, and
+`test-services`' units check their own start against it.
 
 `DRIVERS_JOB` is `Rights::JOB`, with `RESERVE` under `kernel_memory=retyped` alone, for the jobs `devmgr` makes (K16 §4). Nothing but free memory bounds what a compromised `devmgr` promises, and it starts before `linuxd` takes its own: a QM denial on QM, no claim, K16.9.
 
@@ -129,6 +150,7 @@ secret, stated.
 | partition manager | safe state: the kernel's panic path, `FX-0954`, stated as the safe state in an AoU; a clean exit takes the same path (BA.8) | the supervisor of the safety partitions is gone, and K4's channels with it; nothing else may hold their authority |
 | devmgr | its `drivers` job is killed. T0's quiesce is devmgr's own act, so the kernel does it: `disable_dma` per node, pin quarantine with no HELLO coming, bounded (BA.8). **No restart until K13**, a BACKLOG row: a line, and `linuxd` sees the channel close and its disk gone, answering `EIO` | the reference configuration "does not move to a devmgr the kernel does not start"; a kernel-driven restart is K13's row |
 | `linuxd` | `linux` job killed (its programs with it, K13's row), the `onexit` policy decides (M5-LIFT §6.4) | §3's K13: a `linuxd` that dies takes its partition's programs with it |
+| a native service's unit | nothing: the manager's watch. It kills every job of the unit's service and waits until each is empty, and only then, by the rows' one restart rule, starts every unit again, each `channel` link made anew; a service with no restart left, or a job that would not empty, stays down, said on the debug log (NS-4a, ledger 11581 R1) | a unit restarted beside what is left of its last start could reach a handle of it; the whole service is the unit of restart |
 
 The watch is a kernel task on each process's exit, with a stated stack, charged to nothing, and writes
 one audit record each (`FIRST_PROCESS_ENDED`).
@@ -138,6 +160,18 @@ asks for; a first process has no creator, so the kernel makes its pages anonymou
 and the digest on its record is that VMO's.
 
 ## 5. The description, and who checks it
+
+**Version 2** (NS-4a, `docs/microkernel/NATIVE-SERVICES.md` §3.4, ledger 11563 D1-D5): a
+32-byte header with a links count, each partition followed by a service part (the app, the job's
+limit, up to 4 handed images with their digests, zero in a row that is no service), and a links
+table (`channel` between two units of one app, `net` a unit's own network link with its declared
+ports, `files` a unit's grant on the file server), each record 256 bytes, at most 32. Role
+`ROLE_SERVICE` (3) is version 2's alone. A version-1 file is read exactly as before, and any other
+version is refused by name. Every field and count of version 2 is bounded in
+`ferrix-partition-desc`'s parser, each bound a refusal, the same bounds held apart by
+`check-partitions.py` (its `--self-test` plants one breach of each, in `check`); the fuzz target
+`partition_desc` holds version 2's properties. Until NS-6a builds the kernel's pair, a description
+with a `net` link stops the boot rather than start a unit without it.
 
 **`etc/ferrix/partitions`**: magic `FXPD`, version, count, then per partition: name (32), image digest
 (32), image path (64), reservation in pages, budget and window (K9, zero until it lands), restart rule
@@ -181,6 +215,26 @@ process holds exactly its row, and none the root job.*
 | L.object.327 | the `linux` job killed on `linuxd`'s death | the same | removed: its text |
 | L.object.328 | the `drivers` job killed and every node quiesced on devmgr's death, bounded | the same | removed: its text |
 
+**Native services (NS-4a; ledger 11563 D1-D5, 11581 R1).** **H.DEV.15**: *a native service's unit
+holds exactly what its description row and links give it, and a unit's death ends its whole service
+before any unit of it starts again.* The ids are reserved (`requirement-reservations.json`); like
+L.object.324-325 they are written in the model once the manager's place in the item's manifest is
+settled (`partmgr` is in no ring of `certification-item.json` today, so a requirement whose unit is
+the manager's cannot name it), and until then this table is their statement.
+
+| Id | Rule | Check | Control |
+|---|---|---|---|
+| L.object.386 | a description's version is explicit: version 1 is read exactly as before, version 2 by its own rules, any other refused as `Version` | `ferrix-partition-desc` host tests (`version_1_has_no_service...`); the fuzz target | owed: the version test removed: a version-3 file parses |
+| L.object.387 | every field and count of version 2 is bounded and each bound refused by the parser: header, service part, handed files, links, ports, grants, the TPM link | host tests, one per bound; the fuzz target `partition_desc`; `check-partitions.py --self-test` plants each, apart | the checker's 33 plants, each refused, in `check`; each parser bound's own control owed |
+| L.object.388 | a link joins rows that exist: `channel` two units of one app, `net` a unit to itself, `files` a unit to the file server, `tpm` a unit to the TPM row; one name a row, one network link a unit, one holder a grant label or a TPM slot, no port declared twice | host tests; the checker's plants | owed |
+| L.object.389 | a unit holds exactly `SERVICE`'s handles (§3): its job, the log without `DUPLICATE`, its handed files with their rights, its channel ends | `test-services`: each unit checks its own start and says so, at each start | owed: a handle more, or the log given `DUPLICATE`: the unit's line FAILED |
+| L.object.390 | the services' promises together are bounded by the parser, and counted in the partitions' promise | host test (`the_services_promises_together_are_bounded`); `promise_for_partitions` | owed |
+| L.object.391 | a unit's image and each handed file are sealed by the kernel and their digests compared with the row's by the manager before it starts the unit; a public data file has no digest, is compared with none, and is handed read-only and not executable | `test-services` (an image and a public file handed); host tests of the handed flags; the checker | owed: a digest changed: the unit is not started |
+| L.object.392 | a unit's end ends every job of its service, and no unit of it starts again until each is empty | `test-services`: no line of an earlier start after a later one began, three times | the end skipped (`d11p-ns4a-ctl-r1-*`): FIRED, "R1: back start 0 was alive after start 1 began" |
+| L.object.393 | restarts are counted per service against its rows' one rule; a spent service, or one whose jobs would not empty, stays down and says so | `test-services`: three starts, then "stays down: no restart left" | owed: the count removed: a fourth start |
+| L.object.394 | each start of a service makes its `channel` links anew, so no end of an earlier start is in a new unit's reach | `test-services`: the front's question answered by its own start, each start | owed: the old channel kept: answered by an earlier start |
+| L.object.395 | the manager keeps its end of the file server's start channel, where a grant goes (BTRFSD-GRANTS.md §4) | `test-btrfsd` unchanged; the grant's own rows (NS-13) | -- |
+
 ## 8. The partition manager
 
 `src/user/system/native/partmgr`: `no_std` on `ferrix-rt` with no heap (a static arena sized by
@@ -191,8 +245,14 @@ For each partition, in the description's order: re-read its digest from the desc
 its sealed image and compare; make a child job (measured, K17's level when it lands); `PROCESS_MAKE`,
 build, `PROCESS_RUN`; `PROCESS_IMAGES` and compare to exactly that digest; attach K4's exception channel;
 hand its devices, each bound first (`device_bind_domain`; **an untranslated safety device is admitted only if its driver passes K14's grant**,
-`dma_none` being D6 in disguise and removed, BA.10); and its reservation. Then READY to the kernel. Then a loop on
-one port: an exception or an exit, by the partition's restart rule: restart up to n, or leave down. It
+`dma_none` being D6 in disguise and removed, BA.10); and its reservation. Then the native services (NS-4a): every
+`ROLE_SERVICE` row, a service an app, in the order of each service's first row, each unit's image
+and handed images compared with the row's digests, each in a measured job of its own with its row's
+limit, `SERVICE`'s handles (§3) and its `channel` links' ends made for this start. Then READY to the
+kernel. Then a loop on
+one port: an exception or an exit, by the partition's restart rule: restart up to n, or leave down;
+a unit's end ends its whole service first (§4). It keeps its end of the file server's start channel,
+where a grant goes (BTRFSD-GRANTS.md §4). It
 says each thing on the debug log. It holds no secret; it speaks no protocol to Linux or to devmgr at all,
 which is what keeps it small (AoU: *no safety partition calls an uncertified server*).
 
