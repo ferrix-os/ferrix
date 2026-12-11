@@ -1298,6 +1298,8 @@ fn idle_loop() -> ! {
             arch::enable_interrupts();
             let _ = reap_batch(true);
         } else {
+            #[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]
+            windows_check::note_halt();
             arch::wait_for_work();
             set_idle(cpu, false);
         }

@@ -122,6 +122,82 @@ fn on_held() -> bool {
     crate::smp::this_cpu().is_some_and(|cpu| cpu.logical == HELD.load(Ordering::Acquire))
 }
 
+/// DIAG (F-148): the held processor's picks during one WN.4 attempt.
+static TRACE: AtomicBool = AtomicBool::new(false);
+const TR: usize = 64;
+static TR_AT: [AtomicU64; TR] = [const { AtomicU64::new(0) }; TR];
+static TR_ASKED: [AtomicU64; TR] = [const { AtomicU64::new(0) }; TR];
+static TR_HALT: [AtomicU64; TR] = [const { AtomicU64::new(0) }; TR];
+static TR_WHO: [AtomicU64; TR] = [const { AtomicU64::new(0) }; TR];
+static TR_N: AtomicUsize = AtomicUsize::new(0);
+static TR_TASK: AtomicU64 = AtomicU64::new(u64::MAX);
+static LAST_HALT: AtomicU64 = AtomicU64::new(0);
+
+/// DIAG (F-148): the held processor is about to halt.
+pub(crate) fn note_halt() {
+    if TRACE.load(Ordering::Relaxed) && on_held() {
+        LAST_HALT.store(crate::timer::now_nanos(), Ordering::Relaxed);
+    }
+}
+
+fn trace_pick(class: &super::queue::Tier<Arc<Task>>) {
+    if !TRACE.load(Ordering::Relaxed) {
+        return;
+    }
+    let n = TR_N.fetch_add(1, Ordering::Relaxed);
+    let (Some(at), Some(asked), Some(halt), Some(who)) =
+        (TR_AT.get(n), TR_ASKED.get(n), TR_HALT.get(n), TR_WHO.get(n))
+    else {
+        return;
+    };
+    at.store(class.now(), Ordering::Relaxed);
+    asked.store(crate::timer::requested_here(), Ordering::Relaxed);
+    halt.store(LAST_HALT.load(Ordering::Relaxed), Ordering::Relaxed);
+    who.store(
+        match class.current() {
+            None => 0,
+            Some(task) if task.id == TR_TASK.load(Ordering::Relaxed) => 2,
+            Some(_) => 1,
+        },
+        Ordering::Relaxed,
+    );
+}
+
+fn print_trace(epoch: u64, from: u64, to: u64) {
+    let rel = |t: u64| t.wrapping_sub(epoch) as i64;
+    let mut line = alloc::string::String::new();
+    let n = TR_N.load(Ordering::Acquire);
+    for at in 0..n.min(TR) {
+        use core::fmt::Write;
+        let get = |ring: &[AtomicU64; TR]| ring.get(at).map_or(0, |v| v.load(Ordering::Relaxed));
+        let who = match get(&TR_WHO) {
+            0 => "idle",
+            2 => "wn4",
+            _ => "other",
+        };
+        let _ = write!(
+            line,
+            " {}/{}/{}:{who}",
+            rel(get(&TR_AT)),
+            rel(get(&TR_ASKED)),
+            rel(get(&TR_HALT))
+        );
+        if line.len() > 150 {
+            crate::println!("  windows  DIAG picks pick/asked/halted{line}");
+            line.clear();
+        }
+    }
+    crate::println!("  windows  DIAG picks pick/asked/halted{line} ({n} picks)");
+    let first = from.saturating_sub(epoch) / MAJOR;
+    let last = to.saturating_sub(epoch) / MAJOR;
+    let mut frames = alloc::string::String::new();
+    for frame in first..=last {
+        use core::fmt::Write;
+        let _ = write!(frames, " {frame}:{}", u8::from(picked_in_two(frame)));
+    }
+    crate::println!("  windows  DIAG picked in partition 2's window by frame{frames}");
+}
+
 fn wrong_arm(ask: u64, want: u64) {
     if WRONG_ARMS.fetch_add(1, Ordering::Relaxed) == 0 {
         WRONG_ASK.store(ask, Ordering::Relaxed);
@@ -274,6 +350,7 @@ pub(crate) fn note_pick(class: &super::queue::Tier<Arc<Task>>) {
         return;
     }
     record_pick(class);
+    trace_pick(class);
     // WR.3 (ledger 7648): which frames had a pick inside partition 2's window.
     let epoch = EPOCH.load(Ordering::Acquire);
     if let Some(since) = class.now().checked_sub(epoch)
@@ -884,7 +961,7 @@ fn judge_arms(arms: u64) -> Result<(), &'static str> {
 }
 
 /// The WN.4 case's attempts, one a frame.
-const TRIES: usize = 50;
+const TRIES: usize = 200;
 /// How far before its aim WN.4's sleep ends, the rest spun (ledger 10823 D5).
 const AIM_SPIN: u64 = 2 * MS;
 /// The latest phase in the frame at which WN.4's look is used: 0.2 ms before partition 2's window.
@@ -1466,6 +1543,8 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
     // attempt makes no wake and is counted.
     let mut halted = None;
     let mut missed = (0_u64, 0_u64, 0_u64, 0_u64);
+    TR_TASK.store(woken.id, Ordering::Relaxed);
+    let (mut d_judged, mut d_late, mut d_worst, mut d_printed) = (0_u64, 0_u64, 0_u64, 0_u64);
     for _ in 0..TRIES {
         let now = crate::timer::now_nanos();
         let phase = now.saturating_sub(epoch) % MAJOR;
@@ -1492,6 +1571,9 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         WOKEN_AT.store(0, Ordering::Release);
         let before = windows::unkicked();
         let kicked_before = windows::kicked();
+        TR_N.store(0, Ordering::Relaxed);
+        LAST_HALT.store(0, Ordering::Relaxed);
+        TRACE.store(true, Ordering::Release);
         super::wake(&woken);
         // WU.4: the attempt counts only when the wake's own stamp, not the look's, lies inside
         // [0, 1) ms of the frame, partition 0's window.
@@ -1532,6 +1614,7 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
             super::sleep_for(MS);
         }
         let ran = WOKEN_AT.load(Ordering::Acquire);
+        TRACE.store(false, Ordering::Release);
         // WR.4 (ledger 7648): a wake in the last 100 us before the window leaves no time to look,
         // so it is not an attempt; its stamp was waited for above, so the next starts clean.
         if looks == 0 {
@@ -1553,6 +1636,26 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         }
         // Past its window's end: on x86-64, whose timer is honest, never (WU.3); on AArch64 by
         // ledger 7645 WS.2, which corrects 7614 WU.3's "in its frame".
+        if ran != 0 && ran >= window_start {
+            d_judged += 1;
+            d_worst = d_worst.max(ran - window_start);
+        }
+        if ran >= end && crate::arch::WINDOW_TIMER_HONEST {
+            d_late += 1;
+            print_attempt(ran, window_start, end, epoch, (woke, looks, quiet));
+            print_trace(epoch, window_start, ran);
+            continue;
+        }
+        if ran >= window_start + MS && d_printed < 8 {
+            d_printed += 1;
+            crate::println!(
+                "  windows  DIAG slow attempt: woken {} ns, ran {} ns, window {} ns",
+                woke.saturating_sub(epoch),
+                ran.saturating_sub(epoch),
+                window_start.saturating_sub(epoch)
+            );
+            print_trace(epoch, window_start, ran);
+        }
         if ran >= end {
             if crate::arch::WINDOW_TIMER_HONEST {
                 return fail("windows: a task woken in partition 0's window ran outside its own");
@@ -1578,7 +1681,12 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
             );
         }
         halted = Some((ran - window_start, quiet));
-        break;
+    }
+    crate::println!(
+        "  windows  DIAG WN.4: {d_judged} attempts ran, {d_late} past their window, worst {d_worst} ns after the window's start; missed {missed:?}"
+    );
+    if d_late != 0 {
+        return Err("windows: a task woken in partition 0's window ran outside its own");
     }
     // WZ.7 (a), as ledger 10823 D5 amends it: an attempt whose wake landed inside [0, 1) ms of
     // the frame is judged; with none in `TRIES` the case neither passes nor fails, it prints the
