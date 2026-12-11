@@ -544,18 +544,26 @@ const CONVERTED_BYTE: u8 = 0xF6;
 /// or stale KVM route would deliver on. `None` where no line was converted.
 /// Only a delivery on the retired vector fails: a UART that raises no
 /// interrupt in loopback (a PC's 16550 loops OUT2 internally) leaves nothing
-/// to observe, and the line says so (condition 2 of the C6 review).
+/// to observe, and the line says so (condition 2 of the C6 review). Where
+/// no port answers on the line, no byte can be looped back: the line says
+/// R5 did not run and why, with what the look at the port read (F-149).
 ///
 /// # Errors
 ///
 /// A delivery came on the retired vector.
 ///
-/// Verifies: `L.x86_64.130`, H.DMA.9, L.iommu.93
+/// Verifies: `L.x86_64.130`, H.DMA.9, L.iommu.93, `L.x86_64.288`
 fn check_console_line() -> Result<Option<alloc::string::String>, &'static str> {
     let (Some((old, new)), Some(line)) = (super::console_vectors(), super::remapping::live_line())
     else {
         return Ok(None);
     };
+    if let Some(silent) = (line.silent)() {
+        return Ok(Some(alloc::format!(
+            "R5 NOT RUN: {silent}; no port can loop a byte back to arrive on vector {new:#x}, \
+             and G3 did not run either"
+        )));
+    }
     let retired = super::stray_deliveries().1;
     // The receive path keeps the byte for this check rather than putting it
     // in the ring, where the `console` thread could take and echo it first.
