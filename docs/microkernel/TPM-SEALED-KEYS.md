@@ -324,37 +324,44 @@ another's) and OVMF, which measures (§2); `--kernel-profile max`, x86-64 KVM.
 | What | Expected | Control |
 |---|---|---|
 | **The measurement**: `tpmd` prints PCR 9; xtask computes it from the image's kernel, command line, description and manager | equal; the loader's line with its ticks | a loader that skips the description's event: not equal (*FIRED*) |
-| **R2 for the TPM**: a root Linux program finds no `/dev/tpm0`, `/dev/tpmrm0` or `/sys/class/tpm`; makes `c 10 224` and opens it; reads `0xfed40000` through `/dev/mem`; each refused or absent | no TPM command reaches swtpm but `tpmd`'s (swtpm's command count against `tpmd`'s) | a test image whose description has no TPM row and whose `devmgr` carries a test pass-through chardev driver for the node (test images only): the program unseals the holder's slot in the same boot (*FIRED*: the policy alone does not stop it, §3) |
+| **R2 for the TPM**: a root Linux program finds no `/dev/tpm0`, `/dev/tpmrm0` or `/sys/class/tpm`; makes `c 10 224` and opens it; reads `0xfed40000` through `/dev/mem`; each refused or absent | no TPM command reaches swtpm but `tpmd`'s (swtpm's command count against `tpmd`'s) | the same image with a route to the TPM's page for the Linux side (`/dev/tpm-test`, the control's run only): the program unseals the holder's slot in the same boot (*FIRED*: the policy alone does not stop it, §3) |
 | **One holder**: another app's unit holds no `tpm` end (its handle table); the holder's child in another job sends `UNSEAL`, answered `EACCES`; the checker refuses two links to one slot | each | K6's check removed: the child gets the bytes (*FIRED*); each checker refusal removed |
 | **Provisioning, then use**: boot 1 finds `empty`, seals, prints a request; the row signs it with a test CA, adds the chain as a public file; boot 2 unseals and serves a TLS handshake whose key matches | both boots' lines | the public file's leaf for another key: the holder refuses to serve |
 | **Mismatch**: boot 3 with one byte of the description changed (a test row's name) | `not released`, the three PCRs said, nothing deleted | the policy's PCR 9 left out: boot 3 unseals (*FIRED*) |
 | **Replace**: boot 4 with `replace-sealed-0` | a new key sealed, said | |
 | Unchanged | `test-boot` (default), `test-first-processes`, `test-n150 --kernel-profile max` | |
 
-**R2's pass-through control (ledger 11847, OK IF P1-P5).** What it shows: §3's policy does not
-stop software of a matching boot that reaches the TPM; R2's refusals are what hold. So the control
-makes the Linux side reach the TPM and unseal the holder's slot in the same boot, and R2's row must
-then fail.
+**R2's pass-through control (ledger 11847, OK IF P1-P5; amended by 12038 A1-A3 and B1-B4,
+12057 C1-C3).** What it shows: §3's policy does not stop software of a matching boot that reaches
+the TPM; R2's refusals are what hold. So the control gives the Linux side a route to the TPM,
+unseals the holder's slot in the same boot, and R2's row must then fail. `devmgr` still never gets
+the node: the route is the Linux personality's own.
 
-* *The one plant, and the node held twice (P1).* The kernel keeps a TPM node from `devmgr` twice
-  over: `devices_given` leaves out every node the manager holds (`held_by_manager`, and the TPM
-  row's node is one) and every TPM node (`!node.is_tpm()`, L.device.91). The control is a
-  `gate.sh control` whose one plant turns that filter's line into `!held_by_manager(node) ||
-  node.is_tpm()`: `devmgr` is then given the TPM's node while the manager keeps it for the TPM row,
-  and no other held device. The description keeps its TPM row, so the holder seals as in R2. The
-  kernel hands a node's handle to each holder it names; if the first run shows it will not give
-  the node twice, the plant also edits the check that refuses it, and this note names it. The
-  plant exists only in the control's run (its diff is in the gate's log).
-* *The test driver.* `tpm-passthrough`, a `devmgr` driver of the `TREE_TPM_CRB` binding: it maps
-  locality 0's page and publishes one character device, `/dev/tpm-test`, that passes a whole TPM
-  command in and its response out, one at a time (P2), on locality 0. It knows no command.
-* *The Linux side, and when (P2).* A root test program, built by xtask like the other guest
-  test programs, sends through `/dev/tpm-test` the sequence `tpmd` sends for an unseal of slot 0
-  (`StartAuthSession`, `PolicyPCR` over 4, 7 and 9, `Unseal` of 0x8100FF00), with `ferrix-tpm2`'s
-  command builders, and says the first bytes of the secret's SHA-256. The row types it at the
-  shell only after the holder's seal and its child's answer are said, so `tpmd` is idle and
-  nothing else uses locality 0 while it runs. The control's expected text is that program's line
-  saying its digest is equal to the holder's, and nothing else.
+* *What linuxd holds (B1).* Under `personality=user` the devfs is `linuxd`'s, a ring-3 process
+  whose table is `linuxd_start::boot_page`'s alone, held to `first_rows::LINUXD` at the kernel's
+  hand: no device kind at all. Devices reach it as facts and as `devmgr` drivers' channels.
+* *The plant, whole (12057 C1, C2; 11860 S1-S3's form).* A never-landed side commit holds the
+  item's two hunks: `LINUXD` gains a `DeviceKept` row (`MANAGE`, at most 1), and `boot_page` gives
+  the TPM's node into `BootPage::tpm_test`, while the manager keeps its own handle for the TPM
+  row. `check-first-rows.py` fails on that commit (the design's row has no such kind). The gate's
+  one plant, on that commit, is `R2_PASSTHROUGH: bool = false` to `true` in
+  `fs::tpm_test`; a host test of xtask (`the_landed_r2_passthrough_is_false`) fails on it, so no
+  planted tree lands. The record names the side commit, its parent and the plant.
+* *The node.* `/dev/tpm-test` (c 10 240, root's, 0600): `pread`/`pwrite` of one aligned 32-bit
+  word at an offset inside the TPM's one page, made by `linuxd` on its own uncached mapping of the
+  node's aperture 0 (`io_mapping_create`); any other offset, length or alignment is `EINVAL`, and
+  there is no `mmap`. It exists only when `R2_PASSTHROUGH` is true and the boot page names a
+  handle (`lift::tpm_test_published`, host test
+  `tpm_test_is_never_published_while_the_constant_is_false`); otherwise its name and its number
+  are `ENOENT`. The landed kernel writes 0 in the field.
+* *The Linux side, and when (P2).* `tpm-r2-unseal` (`src/tests/tpm-r2-unseal`), a static root
+  program, drives CRB on locality 0 through the node with `ferrix-tpm2`'s own `Crb` and `Tpm`,
+  sending what `tpmd` sends for an unseal of slot 0 (`StartAuthSession`, `PolicyPCR` over 4, 7 and
+  9, `Unseal` of 0x8100FF00), and says one line: the secret's SHA-256's first bytes, or why it was
+  refused. The row types it at the shell as R2's `passthrough` ask, after the holder's seal and
+  its child's answer, so `tpmd` is idle. In the real run it can only be refused ("no node") and
+  must exit non-zero. The control's expected text is the digest judge's line, that the program's
+  digest equals the holder's, and nothing else.
 * *The same judges in both runs (P3).* R2 and its control share one judge: the Linux side's
   refusals, the digest comparison, and the count. The count: swtpm logs one `SWTPM_IO_Read` line
   per command at log level 20; the row counts them when the kernel's first line is said (the
@@ -362,13 +369,11 @@ then fail.
   and again at the end, and the difference must equal `tpmd`'s last "commands started at the TPM
   so far" line. Host tests of the count judge: equal passes, one more or one fewer fails
   (`tpm_rows`' `the_count_judge_wants_tpmds_commands_alone`).
-* *Never in a profile's image (P4).* As `TEST_DRIVER` is held (`native::refuse_test_driver`):
-  `native::refuse_updater`, which every initramfs build calls, refuses a set of natives that
-  carries `tpm-passthrough`, and a driver `MANIFEST` naming it, unless a flag allows it. No
-  argument and no environment variable sets the flag: only a source edit inside the control's
-  plant does, so it shows in the gate's diff. A host test of xtask shows a natives set and a
-  `MANIFEST` naming the driver refused without it.
-* *Test code, and what it verifies (P5).* The driver and the program are test code: outside the
+* *Never in a profile's image (A3).* Every initramfs build calls
+  `tpm_rows::refuse_unseal_program`, which refuses `bin/tpm-r2-unseal`, or any file holding the
+  program's unsealed line, unless `test-tpm-r2` is building the image; nothing else sets the
+  allowance. Host test: `the_unseal_program_is_refused_outside_its_row`.
+* *Test code, and what it verifies (P5).* The node and the program are test code: outside the
   item, outside the coverage evidence and outside every profile's lists. R2's row and its control
   name L.device.91 and ledger 11581 R2, and the row carries `Verifies: L.device.91`.
 

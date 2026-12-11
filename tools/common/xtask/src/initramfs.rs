@@ -1171,6 +1171,8 @@ fn build_with_shell(
     // drvupdated goes into test-restart --update's images and no other, and
     // testseconds into test-driver-model's.
     native::refuse_updater(natives)?;
+    // tpm-r2-unseal into test-tpm-r2's images and no other (ledger 12038 A3).
+    crate::tpm_rows::refuse_unseal_program(ports)?;
     refuse_too_many_drivers(natives)?;
     let mut archive = Newc::new();
     archive.directory(".", 0o755)?;
