@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3152 declarations in the core's files, 218 in the item's; 282 checks-only.
+3158 declarations in the core's files, 218 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -2416,6 +2416,7 @@ checks above is `pub` for raised checks (F3).
 | `Job::cpu_idle` | method | item, load |  |
 | `Job::cpu_times` | method | item, load |  |
 | `Job::cpu_weight` | method | item, load |  |
+| `Job::debug_rate` | method | item |  |
 | `Job::descendants` | method | load |  |
 | `Job::display_name` | method | load |  |
 | `Job::domain` | method | item, load |  |
@@ -2640,10 +2641,12 @@ checks above is `pub` for raised checks (F3).
 | `live` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `name` | fn | load |  |
 | `numbers_naming` | fn | load |  |
+| `rated_job` | fn | item |  |
 | `release` | fn | load |  |
 | `release_naming` | fn | load |  |
 | `unlist` | fn | load |  |
 | `Control` | struct | load |  |
+| `DebugRate` | struct | item |  |
 | `Exit` | struct | item, load |  |
 | `Process` | struct | item, load |  |
 | `ProcessRef` | struct | item, load |  |
@@ -2656,6 +2659,9 @@ checks above is `pub` for raised checks (F3).
 | `Control::is_unstarted` | method | item |  |
 | `Control::process` | method | item, load |  |
 | `Control::started` | method | item, load, bin |  |
+| `DebugRate::new` | method | item, load, bin |  |
+| `DebugRate::rate` | method | item, load |  |
+| `DebugRate::set` | method | item, load |  |
 | `Exit::close` | method | item, load |  |
 | `Exit::for_check` | method | item, load |  |
 | `Exit::id` | method | item, load, bin |  |
