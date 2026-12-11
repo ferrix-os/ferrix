@@ -389,6 +389,21 @@ fn net_side(arch: paths::Arch, args: &Args) -> Result<(cargo::Kernel, Vec<crate:
         content: crate::ports::Content::Bytes(bytes.clone()),
     }));
     more.extend(crate::dhcp::carried(arch)?);
+    // d11u's box step 0 (never landed): sshdt on port 22 with the box's keys, a dmesg, and a
+    // script that stays up, so the N150 box is reached over ssh rather than by plug cycles.
+    if std::env::var_os("D11U_BOX_STEP0").is_some() {
+        let (ssh, exec) = crate::ssh::test_server(arch)?;
+        more.extend(ssh);
+        more.extend(crate::dmesg::carried(arch)?);
+        let script = format!(
+            "{exec} -b 0.0.0.0 -p 22 &\nip link set eth0 up\ndhcpc -i eth0 -t 5 -T 2 &\nsleep 5\n\
+             timeout 2 nc -l -p 7; echo \"net-row: bind 7 status $?\"\n\
+             timeout 2 nc -l -p 61050; echo \"net-row: bind 61050 status $?\"\n\
+             while :; do sleep 3600; done\n"
+        );
+        let kernel = cargo::build_kernel_with_init(arch, args.release, &busybox, &script)?;
+        return Ok((kernel, more));
+    }
     let kernel = cargo::build_kernel_with_init(arch, args.release, &busybox, NET_SCRIPT)?;
     Ok((kernel, more))
 }
