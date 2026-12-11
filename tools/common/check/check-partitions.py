@@ -830,15 +830,84 @@ def self_test() -> int:
                 handle.write(content)
         failed = planted(SAMPLE, PLANTS, root, "services") + planted(TPM_SAMPLE, TPM_PLANTS, root, "tpm")
         failed += policy_plants(root)
+        failed += rendering_plants(root)
         if failed:
             return 1
         count = len(PLANTS) + len(TPM_PLANTS)
         policed_count = len(POLICY_PLANTS) + 2
         print(
             f"check-partitions: self-test passed: the generator's version-2 samples are accepted and {count} plants are refused; "
-            f"the policy accepts them, holds the Linux side's ports, and {policed_count} policy plants are refused"
+            f"the policy accepts them, holds the Linux side's ports, and {policed_count} policy plants are refused; "
+            "a refused description is not rendered, and a rendering is of the bytes judged"
         )
     return 0
+
+
+def judged_and_rendered(
+    data: bytes, root: str, memory_pages: int | None, policy_path: str | None, claim: bool,
+    render_path: str | None, digests: bool,
+) -> list[str]:
+    """Every refusal of `data`, with the policy and the claim; and only when there is none, its
+    rendering written to `render_path` (TOR-5.2: a refused description is never rendered)."""
+    read: dict = {}
+    problems = judge(data, root, memory_pages, read)
+    if policy_path:
+        policy = read_policy(policy_path, problems)
+        if policy:
+            problems += policed(read, policy, claim)
+    elif claim and any(row["role"] == ROLE_SERVICE for row in read.get("rows", [])):
+        problems.append("an image that carries a claim has service rows and no grants file")
+    if render_path and not problems:
+        with open(render_path, "w", encoding="utf-8") as handle:
+            handle.write(render(read, digests))
+    return problems
+
+
+def rendering_plants(root: str) -> int:
+    """TOR-5.2's control in the self-test (11737 U1): the generator's sample rendered once
+    accepted, and of its own bytes (a changed limit and port render changed); neither a refused
+    description (a digest planted wrong) nor one past the policy (under a claim) rendered at
+    all."""
+    with open(f"{root}/services", "rb") as handle:
+        good = handle.read()
+    failed = 0
+    out = f"{root}/rendered.txt"
+    if judged_and_rendered(good, root, None, POLICY, False, out, True) or not os.path.isfile(out):
+        print("check-partitions: self-test: the accepted sample was not rendered")
+        failed += 1
+    with open(out, encoding="utf-8") as handle:
+        first = handle.read()
+    # The rendering is of the bytes judged (11737 U1): the same description with the second
+    # unit's limit and the first unit's port changed, both still accepted, renders those values
+    # and not the sample's.
+    other = bytearray(good)
+    put(other, ROW1 + PARTITION_2 + PARTITION + 32, struct.pack("<Q", 2 << 20))
+    put(other, LINKS + LINK + 44, struct.pack("<H", 8443))
+    if judged_and_rendered(bytes(other), root, None, POLICY, False, out, True):
+        print("check-partitions: self-test: the changed sample was refused")
+        failed += 1
+    with open(out, encoding="utf-8") as handle:
+        second = handle.read()
+    wanted = (
+        "unit vault: image sbin/vault" in second
+        and "limit 2097152 bytes" in second
+        and "net net: tcp 8443, 61000-61099" in second
+        and "net net: tcp 443, 61000-61099" in first
+        and "limit 2097152 bytes" not in first
+    )
+    if not wanted:
+        print("check-partitions: self-test: the rendering is not of the bytes judged")
+        failed += 1
+    bad = bytearray(good)
+    bad[PART1 + HANDED_AT + 64] ^= 1
+    for what, data, claim in (("a refused description", bytes(bad), False), ("a claim image's rows", good, True)):
+        if os.path.exists(out):
+            os.remove(out)
+        problems = judged_and_rendered(data, root, None, POLICY, claim, out, True)
+        if not problems or os.path.exists(out):
+            print(f"check-partitions: self-test: {what} was rendered (problems {problems})")
+            failed += 1
+    return failed
 
 
 def main() -> int:
@@ -855,21 +924,13 @@ def main() -> int:
     args = parser.parse_args()
     with open(args.file, "rb") as handle:
         data = handle.read()
-    read: dict = {}
-    problems = judge(data, args.root, args.memory_pages, read)
-    if args.policy:
-        policy = read_policy(args.policy, problems)
-        if policy:
-            problems += policed(read, policy, args.claim)
-    elif args.claim and any(row["role"] == ROLE_SERVICE for row in read.get("rows", [])):
-        problems.append("an image that carries a claim has service rows and no grants file")
+    problems = judged_and_rendered(
+        data, args.root, args.memory_pages, args.policy, args.claim, args.render, not args.no_digests
+    )
     for problem in problems:
         print(f"check-partitions: {problem}")
     if problems:
         return 1
-    if args.render:
-        with open(args.render, "w", encoding="utf-8") as handle:
-            handle.write(render(read, not args.no_digests))
     print("check-partitions: the description is what its images say" + (", within the policy" if args.policy else ""))
     return 0
 
