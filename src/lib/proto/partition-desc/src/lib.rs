@@ -330,11 +330,12 @@ impl<'a> Description<'a> {
             return Err(Malformed::Role);
         }
         // Until a volume is bound by the description (BTRFSD.md, BD.3), no file server
-        // beside a safety device: every disk devmgr opens would be its.
+        // beside a safety device: every disk devmgr opens would be its. The TPM's node is
+        // no disk and no safety partition's (TPM-SEALED-KEYS.md §4).
         if servers != 0
             && description
                 .partitions()
-                .any(|partition| partition.devices().next().is_some())
+                .any(|partition| partition.devices().any(|device| device.kind() != KIND_TPM))
         {
             return Err(Malformed::Role);
         }

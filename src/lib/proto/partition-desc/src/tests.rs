@@ -613,3 +613,24 @@ fn the_tpms_record_names_no_place() {
         );
     }
 }
+
+/// Verifies: L.object.378
+#[test]
+fn a_file_server_beside_the_tpm_is_taken_and_beside_a_safety_device_is_not() {
+    // Row 0 the TPM's, row 1 a unit with its link, row 2 made the file server.
+    let mut beside = with_tpm(&[tpm(1, 3, 1)]);
+    let server = row_at(2);
+    beside[server + PARTITION_BYTES..server + PARTITION_2_END].fill(0);
+    beside[server + 128] = 0;
+    beside[server + 160] = 1;
+    assert_eq!(
+        Description::parse(&beside).err(),
+        None,
+        "the TPM's node is no disk"
+    );
+    // The same file server with a PCI device in its own row: refused, as before.
+    let mut safety = beside.clone();
+    safety[server + 156] = 1;
+    safety[server + 168] = 1;
+    assert_eq!(Description::parse(&safety).err(), Some(Malformed::Role));
+}

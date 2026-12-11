@@ -292,6 +292,9 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
                 problems.append(f"{name}: device {slot} needs a certified driver: this kernel has no grant")
             if kind not in ((1, 2, 3) if version == 2 else (1, 2)) or flags & ~1:
                 problems.append(f"{name}: device {slot} of kind {kind}, flags {flags}")
+            # The TPM's node is no disk and no safety partition's: it does not stand
+            # against a file server (TPM-SEALED-KEYS.md section 4).
+            held -= kind == KIND_TPM
             if (kind == KIND_TPM) != (role == ROLE_TPM):
                 problems.append(f"{name}: a TPM's node outside the TPM row, or another device in it")
             # The TPM's record names no place: the ACPI TPM2 table says where the one
