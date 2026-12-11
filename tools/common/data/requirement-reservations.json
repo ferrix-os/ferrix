@@ -13,6 +13,19 @@
   "reservations": [
     {
       "ids": [
+        "H.DEV.14",
+        "H.SIGN.8",
+        "L.device.89-92",
+        "L.object.378-385",
+        "L.bootpolicy.13-17"
+      ],
+      "owner": "d11k",
+      "branch": "d11k/tpm-sealed-keys",
+      "date": "2026-12-11",
+      "purpose": "docs/microkernel/TPM-SEALED-KEYS.md (ledger 11632, OK IF T1-T6), the item's half of a TPM-sealed service secret: H.DEV.14 only the TPM service reaches the TPM, H.SIGN.8 the loader measures what it hands over into PCR 9; L.device.89-92 the ACPI TPM2 table's CRB finder, Location::Tpm, the aperture as locality 0's smallest range (T4), a refused node; L.object.378-385 KIND_TPM and ROLE_TPM in both parsers, the kernel's filter keeping the node from devmgr, first_rows.rs's TPM row, the checker's refusals, public data files (T5), the tpm link's record and its one holder per slot, link ends only from the manager's attested channel; L.bootpolicy.13-17 the four events in order over the copies handed over, the command line's exact bytes (T2), the classed initramfs files and their check (T3), a missing or failing TCG2 said and the kernel started"
+    },
+    {
+      "ids": [
         "L.user.230-234",
         "L.object.373"
       ],
