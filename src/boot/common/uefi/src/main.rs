@@ -518,7 +518,7 @@ fn measure_handed_over(
     initrd: Option<(Allocation, u64)>,
 ) -> Result<()> {
     let began = arch::counter();
-    let mut failure: Option<uefi::Status> = None;
+    let mut failure: Option<Status> = None;
     // The four digests are computed only once firmware's protocol is found: a
     // machine without a TPM pays for no hash pass.
     let events = || {
@@ -535,7 +535,7 @@ fn measure_handed_over(
     };
     let outcome = ferrix_boot_policy::measure_with(services.tcg2(), events, |tcg2, event| {
         let status = services::extend_pcr9(*tcg2, event);
-        if status == uefi::Status::VOLUME_FULL {
+        if status == Status::VOLUME_FULL {
             ferrix_boot_policy::Extended::LogFull
         } else if status.is_error() {
             if failure.is_none() {
