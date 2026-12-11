@@ -1171,8 +1171,11 @@ fn a_service_is_read_strictly() {
 #[test]
 fn a_tests_service_file_is_read_as_an_apps() {
     let recipe = manifest::recipe(SERVICE_APP).unwrap();
-    let start = SERVICE_APP.find("[service]").unwrap();
-    let file = &SERVICE_APP[start..];
+    let file = SERVICE_APP
+        .split_once("[service]")
+        .map(|(_, rest)| format!("[service]{rest}"))
+        .unwrap();
+    let file = file.as_str();
     let service = crate::service::read_test_file(file, "probe", &recipe.files).unwrap();
     assert_eq!(service.units.len(), 2);
     let error = crate::service::read_test_file(
