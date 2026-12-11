@@ -1860,7 +1860,7 @@ package FerrixObjectRequirements {
                 tree writes from one bucket of that rate with eight seconds of burst; a process
                 in no such job keeps its own budget (L.device.85).";
             attribute :>> criterion = "test-services-flood: the flooder's bytes within its rate and
-                burst, in the kernel's two seconds and its own three. Control: the service path
+                burst, in the kernel's two and a half seconds and its own three. Control: the service path
                 removed, the process's own budget instead: the marker overwritten.";
             attribute :>> parent = "H.DEV.16";
             attribute :>> unit = ("object::process::rated_job", "object::process::DebugRate::take",
@@ -1878,8 +1878,9 @@ package FerrixObjectRequirements {
         }
         requirement <'L.object.404'> aFloodLeavesTheKernelsLinesReadable : ItemLowLevel {
             attribute :>> statement = "Under checks=on the kernel shall say a marker line at a
-                process's first refused debug-log write and, two seconds later, whether the
-                marker is still within the ring and what the process wrote meanwhile.";
+                process's first refused debug-log write, or once a process in a job with a rate
+                has written 8 KiB, and, two and a half seconds later, whether the marker is
+                still within the ring and what the process wrote meanwhile.";
             attribute :>> criterion = "test-services-flood --kernel-profile max: the marker still
                 readable. Control: the service path removed: the marker overwritten, the row
                 FAILED.";
