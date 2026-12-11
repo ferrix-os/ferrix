@@ -838,9 +838,9 @@ pub(crate) fn named_by_description(archive: &[u8]) -> std::collections::BTreeSet
         String::from_utf8_lossy(bytes.get(..end).unwrap_or_default()).into_owned()
     };
     for partition in description.partitions() {
-        named.insert(text(partition.image()));
+        let _new = named.insert(text(partition.image()));
         for (path, _, _) in partition.handed() {
-            named.insert(text(path));
+            let _new = named.insert(text(path));
         }
     }
     named
