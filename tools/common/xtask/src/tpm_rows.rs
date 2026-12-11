@@ -18,7 +18,7 @@ use crate::{Error, Result, cargo, fat, first_processes, initramfs, native, qemu}
 /// The tasks.
 pub(crate) const TASKS: &[Task] = &[Task {
     name: "test-tpm-node",
-    help_at: 1224,
+    help_at: 1226,
     help: &[
         "test-tpm-node  x86-64 under --kernel-profile max with tpm-crb and swtpm: the TPM2 table's node, kept from devmgr,",
         "              handed by the manager to the TPM row, whose service maps it (docs/microkernel/TPM-SEALED-KEYS.md §9)",
