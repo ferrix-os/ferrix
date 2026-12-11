@@ -463,10 +463,9 @@ impl Reserved {
                 reserved.add(region.base, region.len);
             }
             if region.kind == MemKind::Reserved && region.len > 0 {
+                let range = (region.base, region.base.saturating_add(region.len));
                 // FATAL-ALLOC: boot only: stage 10 builds the device registry once, before any program runs.
-                reserved
-                    .firmware
-                    .push((region.base, region.base.saturating_add(region.len)));
+                reserved.firmware.push(range);
             }
         }
         reserved.map = (first, reserved.ranges.len());
