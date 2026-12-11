@@ -1141,6 +1141,11 @@ fn side_workspaces_at_once(root: &std::path::Path, jobs: usize) -> Result<()> {
                 &format!("app {name}: nothing outside its folder names it"),
                 || crate::apps::stays_in_its_folder(app),
             )?;
+            // Never a unit either: it reads the policy and the checker (NS-5a, T4).
+            step(
+                &format!("app {name}: its service rows' rendering is current"),
+                || crate::services::rendering_current(name, &app.dir, &app.recipe),
+            )?;
         }
     }
     let lanes = side_lanes(root, &apps, &dirs);
@@ -2140,7 +2145,7 @@ fn apps(counts: &mut Counts) -> Result<()> {
         // Outside the step cache: it reads the policy and the checker too (NS-5a, T4).
         step(
             &format!("app {name}: its service rows' rendering is current"),
-            || crate::services::rendering_current(name, dir, &app.recipe),
+            || crate::services::rendering_current(name, &app.dir, &app.recipe),
         )?;
         counts.add(step_cache::unit(
             &format!("app:{name}"),
