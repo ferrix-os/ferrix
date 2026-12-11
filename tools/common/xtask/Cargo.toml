@@ -26,6 +26,8 @@ ferrix-netwire.workspace = true
 # to strip the card's copy of its programs, and the tests read every archive
 # with the code that will unpack it rather than with a second opinion.
 ferrix-cpio.workspace = true
+# The TPM policy digests an approval signs (tpm-approve, the NS-14 row).
+ferrix-tpm2.workspace = true
 # adb's message format, for `test-adb`'s check that a forward reaches the
 # guest: it speaks one CNXN through it with the bytes adbd itself decodes.
 ferrix-adb.workspace = true

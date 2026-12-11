@@ -53,6 +53,16 @@ pub(crate) const TASKS: &[Task] = &[
         ],
         run: |_, args| test_tpm_holder(args),
     },
+    Task {
+        name: "test-tpm-update",
+        help_at: 1231,
+        help: &[
+            "test-tpm-update  x86-64 under --kernel-profile max, seven boots on one swtpm: a slot sealed under the test",
+            "              update key, unsealed by image B's approval, refused for A's, another key's, another slot's and an",
+            "              old epoch after one raise, unsealed by the new epoch's approval (TPM-SEALED-KEYS.md §14, NS-14)",
+        ],
+        run: |_, args| test_tpm_update(args),
+    },
 ];
 
 /// The one-holder row's two apps (`tools/common/data/tpm-fixture`): `holder`, whose unit
@@ -376,6 +386,11 @@ const IMAGES_LINE: &str = "ferrix.panic=halt";
 /// loader (`tpm_pcr`) from the image's own kernel and archive, kept beside it, and the
 /// command line `tpm_pcr` joins from the row's `CMDLINE.TXT` and `DEFAULTS.TXT`.
 fn expected_pcr9(arch: Arch) -> Result<String> {
+    expected_pcr9_bytes(arch).map(|pcr| crate::tpm_approve::hex(&pcr))
+}
+
+/// [`expected_pcr9`]'s bytes.
+fn expected_pcr9_bytes(arch: Arch) -> Result<[u8; 32]> {
     let parts = fat::parts_dir(arch);
     let read = |name: &str| {
         std::fs::read(parts.join(name)).map_err(|error| Error::new(format!("{name}: {error}")))
@@ -391,7 +406,7 @@ fn expected_pcr9(arch: Arch) -> Result<String> {
         file(crate::tpm_pcr::DESCRIPTION),
         file(crate::tpm_pcr::MANAGER),
     );
-    Ok(pcr.iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(pcr)
 }
 
 /// The line swtpm logs, at log level 20, for each command it reads from QEMU.
@@ -663,8 +678,13 @@ fn said_digest(lines: &[String], after: &str) -> Option<String> {
 
 /// One boot's verdict: no holder line FAILED, and every line of `wanted` said.
 fn judge_boot(boot: u32, lines: &[String], wanted: &[&str]) -> Result<()> {
+    judge_row_boot("test-tpm-boots", boot, lines, wanted)
+}
+
+/// [`judge_boot`] for `row`.
+fn judge_row_boot(row: &str, boot: u32, lines: &[String], wanted: &[&str]) -> Result<()> {
     if let Some(failed) = lines.iter().find(|line| line.contains("tpm-probe  FAILED")) {
-        return Err(Error::new(format!("test-tpm-boots: boot {boot}: {failed}")));
+        return Err(Error::new(format!("{row}: boot {boot}: {failed}")));
     }
     let missing: Vec<&str> = wanted
         .iter()
@@ -672,11 +692,11 @@ fn judge_boot(boot: u32, lines: &[String], wanted: &[&str]) -> Result<()> {
         .filter(|want| !lines.iter().any(|line| line.contains(want)))
         .collect();
     if missing.is_empty() {
-        println!("test-tpm-boots: boot {boot}: as it should be");
+        println!("{row}: boot {boot}: as it should be");
         Ok(())
     } else {
         Err(Error::new(format!(
-            "test-tpm-boots: boot {boot}: not said: {missing:?}"
+            "{row}: boot {boot}: not said: {missing:?}"
         )))
     }
 }
@@ -787,6 +807,293 @@ fn test_tpm_boots(args: &Args) -> Result<()> {
         ));
     }
     println!("test-tpm-boots: PASSED");
+    Ok(())
+}
+
+/// A file the holder is handed, under its app's share directory in the archive.
+fn holder_file(name: &str, bytes: Vec<u8>) -> crate::ports::File {
+    crate::ports::File {
+        path: format!("usr/share/holder/{name}"),
+        mode: 0o644,
+        content: crate::ports::Content::Bytes(bytes),
+    }
+}
+
+/// The image of the fixture app `name` with `extra` files handed to its holder,
+/// written with the holder row's command line, and the PCR 9 it boots to.
+fn update_image(
+    arch: Arch,
+    parts: &Parts,
+    name: &str,
+    extra: &[crate::ports::File],
+) -> Result<(PathBuf, [u8; 32])> {
+    let flags = crate::flags::this_run()?;
+    let recipe = fixture(name)?;
+    let rows = crate::services::rows(&[&recipe])?
+        .ok_or_else(|| Error::new("the TPM fixture has no [service]"))?;
+    let root = paths::target_dir().join("tpm-update");
+    let _ = std::fs::remove_dir_all(&root);
+    place(&root, &parts.natives)?;
+    for file in extra {
+        if let crate::ports::Content::Bytes(bytes) = &file.content {
+            crate::services::write_under(&root, &file.path, bytes)?;
+        }
+    }
+    let carried: Vec<crate::ports::File> = [first_processes::described(
+        &root,
+        &format!("{}{rows}", server_row(flags)),
+    )?]
+    .into_iter()
+    .chain(extra.iter().cloned())
+    .collect();
+    let initramfs = initramfs::build(None, &parts.natives, None, &carried)?;
+    fat::keep_parts(true);
+    let image = fat::write_image_carrying(
+        arch,
+        &parts.loader,
+        &parts.kernel,
+        &initramfs,
+        Some(OWNERS_LINE),
+        Some(IMAGES_LINE),
+    )?;
+    Ok((image, expected_pcr9_bytes(arch)?))
+}
+
+/// The image of `name` handed the update key, `raise` if given, and the approval
+/// `approve` makes of the image's own PCR 9: written once with a stand-in approval to
+/// learn its PCR 9, then with the approval, whose bytes leave PCR 9 as it was (T5).
+fn approved_image(
+    arch: Arch,
+    parts: &Parts,
+    (name, key, raise): (&str, &[u8], Option<u64>),
+    approve: impl Fn(&[u8; 32]) -> Result<ferrix_tpm2::Approval>,
+) -> Result<(PathBuf, [u8; 32])> {
+    let mut extra = vec![holder_file("update-key", key.to_vec())];
+    if let Some(to) = raise {
+        extra.push(holder_file(
+            "raise-epoch-0",
+            format!("ferrix raise-epoch {to}\n").into_bytes(),
+        ));
+    }
+    let stand_in = holder_file(
+        "approve-slot-0",
+        vec![0; ferrix_tpm2::policy::APPROVAL_BYTES],
+    );
+    let (_, pcr9) = update_image(arch, parts, name, &[extra.clone(), vec![stand_in]].concat())?;
+    let approval = approve(&pcr9)?;
+    extra.push(holder_file("approve-slot-0", approval.encode().to_vec()));
+    let (image, again) = update_image(arch, parts, name, &extra)?;
+    if again != pcr9 {
+        return Err(Error::new(
+            "test-tpm-update: the approval's bytes changed PCR 9: a public file is measured",
+        ));
+    }
+    Ok((image, pcr9))
+}
+
+/// Boot `image` with `swtpm`: the lines said to the holder's child's answer, and a
+/// second after.
+fn boot_image(
+    arch: Arch,
+    args: &Args,
+    parts: &Parts,
+    image: &Path,
+    swtpm: &Swtpm,
+) -> Result<Vec<String>> {
+    let mut args = args.clone();
+    args.tpm_ctrl = Some(swtpm.ctrl());
+    let mut said = Vec::new();
+    let _lines = qemu::watch_then(
+        arch,
+        image,
+        &parts.kernel,
+        &args,
+        "in another job",
+        |watching| {
+            watching.read_what_was_said(Duration::from_secs(1))?;
+            said = watching
+                .lines()
+                .iter()
+                .chain(watching.after())
+                .cloned()
+                .collect();
+            Ok(())
+        },
+    )?;
+    Ok(said)
+}
+
+/// The number a line says after `after`, e.g. `at epoch `.
+fn said_number(lines: &[String], after: &str) -> Option<u64> {
+    lines.iter().find_map(|line| {
+        let rest = line.get(line.find(after)? + after.len()..)?;
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().ok()
+    })
+}
+
+/// `cargo xtask test-tpm-update --kernel-profile max` (TPM-SEALED-KEYS.md section 14,
+/// NS-14; ledger 11984 D5): seven boots on one swtpm, as a machine's TPM is.
+///
+/// 1. Image A, its holder handed the test update key: `tpmd` defines the epoch counter
+///    and increments it once (epoch E), the holder seals 32 random bytes under the key.
+/// 2. Image B (another description), handed B's approval at E: the same secret unseals.
+/// 3. B handed A's approval: not released (at `PolicyAuthorize`), the object kept.
+/// 4. B handed an approval of B signed by the other test key: not released (at `Unseal`).
+/// 5. B handed an approval of B for slot 1: not released (at `VerifySignature`).
+/// 6. B with the operator's raise marker to E+1, and its approval at E: the epoch
+///    raised, then not released (at `PolicyNV`), the object kept.
+/// 7. The same with its approval at E+1: the same secret unseals.
+///
+/// The test keys are refused under any claimed profile; `max` is at level none.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one row's seven boots in order, each judged on the one before"
+)]
+fn test_tpm_update(args: &Args) -> Result<()> {
+    const ROW: &str = "test-tpm-update";
+    let flags = crate::flags::this_run()?;
+    if flags.value("personality") != Some("user") {
+        return Err(Error::new(
+            "test-tpm-update is for a personality=user profile: --kernel-profile max",
+        ));
+    }
+    let arch = Arch::X86_64;
+    let mut args = args.clone();
+    if !args.memory_given {
+        args.memory = 1024;
+    }
+    let root = paths::workspace_root();
+    let (key, other) = (
+        root.join(crate::tpm_approve::TEST_KEY),
+        root.join(crate::tpm_approve::TEST_OTHER_KEY),
+    );
+    let key_file = crate::tpm_approve::key_file(&crate::tpm_approve::public_point(&key)?);
+    let parts = Parts {
+        loader: cargo::build_loader(arch, args.release)?,
+        kernel: cargo::build_kernel(arch, args.release)?,
+        natives: natives_with_probe(arch, &args)?,
+    };
+    let approve = crate::tpm_approve::approve;
+    let held = "the slot still holds its object";
+
+    let (image, a_pcr9) = update_image(
+        arch,
+        &parts,
+        "update-a",
+        &[holder_file("update-key", key_file.clone())],
+    )?;
+    let swtpm = Swtpm::start_with("update", true, true)?;
+    let lines = boot_image(arch, &args, &parts, &image, &swtpm)?;
+    drop(swtpm);
+    let sealed = "tpm-probe  holder: slot 0 sealed under the update key: 32 random bytes, sha256 ";
+    judge_row_boot(
+        ROW,
+        1,
+        &lines,
+        &[
+            "tpm-probe  holder: slot 0 empty, epoch 0",
+            "tpmd     the epoch counter defined at 0x0180ff00, at epoch ",
+            "tpmd     slot 0: sealed under the update key, PCR 4 and 7, policyRef ferrix ns14 slot 0",
+            sealed,
+            "tpm-probe  holder: slot 0: no approval handed, no unseal",
+            "tpm-probe  child in another job: UNSEAL answered status 4, no bytes",
+        ],
+    )?;
+    let epoch = said_number(&lines, "at epoch ")
+        .ok_or_else(|| Error::new(format!("{ROW}: boot 1: no epoch said")))?;
+    let secret = said_digest(&lines, sealed)
+        .ok_or_else(|| Error::new(format!("{ROW}: boot 1: no secret's digest said")))?;
+    println!(
+        "{ROW}: epoch {epoch}, image A's PCR 9 {}",
+        crate::tpm_approve::hex(&a_pcr9)
+    );
+
+    let boot = |number: u32, image: &Path, wanted: &[&str]| {
+        let swtpm = Swtpm::start_with("update", false, number < 7)?;
+        let lines = boot_image(arch, &args, &parts, image, &swtpm)?;
+        drop(swtpm);
+        judge_row_boot(ROW, number, &lines, wanted)
+    };
+    let b = ("update-b", key_file.as_slice(), None);
+    let (image, b_pcr9) = approved_image(arch, &parts, b, |image_b_pcr9| {
+        approve(&key, 0, epoch, image_b_pcr9)
+    })?;
+    println!(
+        "{ROW}: image B's PCR 9 {}",
+        crate::tpm_approve::hex(&b_pcr9)
+    );
+    if b_pcr9 == a_pcr9 {
+        return Err(Error::new(format!("{ROW}: images A and B have one PCR 9")));
+    }
+    let unsealed = format!(
+        "tpm-probe  holder: slot 0 unsealed with its approval of epoch {epoch}, an earlier boot's seal, sha256 {secret}"
+    );
+    boot(
+        2,
+        &image,
+        &[
+            &format!("tpm-probe  holder: slot 0 holds an object, epoch {epoch}"),
+            &unsealed,
+        ],
+    )?;
+
+    let refused = format!(
+        "tpm-probe  holder: slot 0 not released with its approval of epoch {epoch}; {held}"
+    );
+    let (image, _) = approved_image(arch, &parts, b, |_| approve(&key, 0, epoch, &a_pcr9))?;
+    boot(
+        3,
+        &image,
+        &[
+            &refused,
+            "tpmd     slot 0: not released: the TPM refused the approval at Authorize",
+        ],
+    )?;
+    let (image, _) = approved_image(arch, &parts, b, |pcr9| approve(&other, 0, epoch, pcr9))?;
+    boot(
+        4,
+        &image,
+        &[
+            &refused,
+            "tpmd     slot 0: not released: the TPM refused the approval at Unseal",
+        ],
+    )?;
+    let (image, _) = approved_image(arch, &parts, b, |pcr9| approve(&key, 1, epoch, pcr9))?;
+    boot(
+        5,
+        &image,
+        &[
+            &refused,
+            "tpmd     slot 0: not released: the TPM refused the approval at Signature",
+        ],
+    )?;
+
+    let next = epoch + 1;
+    let raised = ("update-b-raise", key_file.as_slice(), Some(next));
+    let (image, _) = approved_image(arch, &parts, raised, |pcr9| approve(&key, 0, epoch, pcr9))?;
+    boot(
+        6,
+        &image,
+        &[
+            &format!("tpm-probe  holder: the epoch raised to {next}"),
+            &format!("tpmd     slot 0: the epoch raised from {epoch} to {next}, as asked"),
+            &refused,
+            "tpmd     slot 0: not released: the TPM refused the approval at Epoch",
+        ],
+    )?;
+    let (image, _) = approved_image(arch, &parts, raised, |pcr9| approve(&key, 0, next, pcr9))?;
+    boot(
+        7,
+        &image,
+        &[
+            &format!("tpm-probe  holder: slot 0 holds an object, epoch {next}"),
+            &format!(
+                "tpm-probe  holder: slot 0 unsealed with its approval of epoch {next}, an earlier boot's seal, sha256 {secret}"
+            ),
+        ],
+    )?;
+    println!("{ROW}: PASSED");
     Ok(())
 }
 
