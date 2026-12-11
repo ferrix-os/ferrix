@@ -32,6 +32,8 @@ use ferrix_netring::driver::DriverSide;
 use ferrix_netring::kernel::{Completed, KernelSide};
 use ferrix_netring::layout::{Op, Status, Submission};
 use ferrix_netring::{RingMemory, Wait};
+use ferrix_netswitch::lease::Event as LeaseEvent;
+use ferrix_netswitch::steer::{Dropped, FromWire};
 use ferrix_netswitch::{Route, Switch};
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
@@ -56,6 +58,15 @@ const KEY_CORES: u64 = 16;
 const KEY_PENDING: u64 = 17;
 const KEY_WIRE_CONTROL: u64 = 18;
 const KEY_PARTITION_CONTROL: u64 = 32;
+/// A native service unit's channel, past this by its index.
+const KEY_UNIT: u64 = 64;
+/// The most units, as the steering table holds them.
+const MAX_UNITS: u64 = ferrix_netswitch::steer::MAX_UNITS as u64;
+/// A unit's interface's name.
+const UNIT_NAME: &[u8] = b"eth0";
+/// How many dropped frames are said, the rest only counted.
+const SAID_DROPS: u64 = 16;
+const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
 /// A bump over mapped VMOs: this program allocates at its start and at a driver's, a
 /// fixed amount each, and frees nothing it would use again but through its reuse below.
@@ -155,6 +166,9 @@ struct Partition {
     slot_bytes: usize,
     /// Kept: the mappings are this ring's for the partition's life.
     _vmos: [Vmo<Kernel>; 2],
+    /// Where they are mapped here, and how long: a unit's ring is unmapped when a new
+    /// start of the unit asks for a fresh one (NET.8).
+    mapped: [(usize, usize); 2],
 }
 
 struct Netd {
@@ -173,7 +187,11 @@ struct Netd {
     /// The wire's first offer: what each partition is offered.
     interface: Option<Hello>,
     /// Each native service unit: its end of the kernel's pair and what the kernel declared.
-    units: Vec<Unit>,
+    units: Vec<UnitPort>,
+    /// The Linux side's DHCP lease, as `netd` follows it from the frames (§5).
+    follower: Option<ferrix_netswitch::lease::Follower>,
+    /// Frames dropped by the steering table's rules.
+    drops: u64,
     /// The steering table, from the units' declarations alone, once the wire's MAC is known.
     steering: Option<ferrix_netswitch::steer::Steering>,
 }
@@ -312,7 +330,8 @@ impl Netd {
     /// The steering table from each unit's declaration, the kernel's, and nothing else.
     fn declare_units(&mut self, wire: [u8; 6]) {
         let mut steering = ferrix_netswitch::steer::Steering::new(wire);
-        for (index, (_, declared)) in self.units.iter().enumerate() {
+        for (index, unit) in self.units.iter().enumerate() {
+            let declared = &unit.declared;
             match steering.declare(index, steered(declared)) {
                 Ok(()) => ferrix_rt::notice!(
                     "netd     unit {} (row {}) declared by the kernel: {} TCP, {} UDP, {} ranges",
@@ -328,6 +347,14 @@ impl Netd {
             }
         }
         self.steering = Some(steering);
+        self.follower = Some(ferrix_netswitch::lease::Follower::new(wire));
+        // Each unit's UNIT_HELLO, already queued or still to come.
+        let wake = Signals::READABLE | Signals::PEER_CLOSED;
+        for (index, unit) in self.units.iter().enumerate() {
+            let _ = unit
+                .control
+                .wait_async(&self.port, wake, KEY_UNIT + index as u64);
+        }
     }
 
     /// Each partition's ring, made as a driver makes one, opened as `devmgr` opens one.
@@ -349,10 +376,6 @@ impl Netd {
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one ring's making, each step refusing in its place"
-    )]
     fn open_partition(&self, index: usize, hello: &Hello, switch: &Switch) -> Option<Partition> {
         // Port 0 is the first partition's uplink, ports 1 up the internal link's, its
         // own first (`ferrix_netswitch`): a partition's cores by its index on that link.
@@ -376,7 +399,36 @@ impl Netd {
         }
         let control: Channel<Kernel> =
             Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[0]));
+        let name = if index == 0 {
+            hello.interface.name()
+        } else {
+            INTERNAL_NAME
+        };
+        self.offer_ring(
+            control,
+            hello,
+            switch.mac(index)?,
+            name,
+            KEY_PARTITION_CONTROL + index as u64,
+        )
+    }
 
+    /// A ring made here, as a driver makes one, offered on `control` with an interface of
+    /// `mac` and `name`, and taken once the other side says `Ready`: a partition's core's,
+    /// or a native service unit's (NATIVE-SERVICES-NET.md §2). Its control channel then
+    /// wakes `key` on this side's port.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one ring's making, each step refusing in its place"
+    )]
+    fn offer_ring(
+        &self,
+        control: Channel<Kernel>,
+        hello: &Hello,
+        mac: [u8; 6],
+        name: &[u8],
+        key: u64,
+    ) -> Option<Partition> {
         // This partition's memory: made here, charged here, bounded by the wire's own
         // ring: as many entries, as many bytes a slot.
         let slot_bytes = hello.slot_bytes as usize;
@@ -397,17 +449,7 @@ impl Netd {
         let mut ring = Memory(ring);
         let side =
             DriverSide::create(&mut ring, ring_bytes, hello.entries, hello.slot_bytes).ok()?;
-        let mac = switch.mac(index)?;
-        let interface = Interface::new(
-            if index == 0 {
-                hello.interface.name()
-            } else {
-                INTERNAL_NAME
-            },
-            mac,
-            hello.interface.mtu,
-            hello.interface.flags,
-        );
+        let interface = Interface::new(name, mac, hello.interface.mtu, hello.interface.flags);
         let offer = Message::Hello(Hello {
             version: hello.version,
             entries: hello.entries,
@@ -447,11 +489,7 @@ impl Netd {
             return None;
         }
         let bell = Port::from_owned(OwnedHandle::from_raw(Kernel, ready[0]));
-        let _ = control.wait_async(
-            &self.port,
-            Signals::READABLE | Signals::PEER_CLOSED,
-            KEY_PARTITION_CONTROL + index as u64,
-        );
+        let _ = control.wait_async(&self.port, Signals::READABLE | Signals::PEER_CLOSED, key);
         Some(Partition {
             control,
             side,
@@ -461,6 +499,7 @@ impl Netd {
             empty: Vec::with_capacity(hello.entries as usize),
             slot_bytes,
             _vmos: [ring_vmo, data_vmo],
+            mapped: [(ring_at, ring_bytes), (data_at, data_bytes)],
         })
     }
 
@@ -551,12 +590,39 @@ impl Netd {
             if !wire.data.copy_out(one.slot as usize * slot_bytes, room) {
                 continue;
             }
-            let Some(route) = self.switch.as_ref().map(|switch| switch.from_wire(room)) else {
-                continue;
-            };
-            self.deliver(route, length);
+            self.from_wire(length);
         }
         true
+    }
+
+    /// A frame from the wire, `length` bytes of [`Netd::frame`]: the lease follower reads it
+    /// (§5), then the steering table sends it to a unit, to `eth0`, or to both (§3).
+    fn from_wire(&mut self, length: usize) {
+        let frame = self.frame.get(..length).unwrap_or(&[]);
+        let event = self
+            .follower
+            .as_mut()
+            .map(|follower| follower.from_wire(frame, now() / NANOS_PER_SECOND));
+        let target = self
+            .steering
+            .as_ref()
+            .map_or(FromWire::Eth0, |steering| steering.from_wire(frame));
+        if let Some(event) = event {
+            self.lease_event(event);
+        }
+        if let FromWire::Unit(unit) = target {
+            self.deliver_unit(unit, length);
+            return;
+        }
+        let frame = self.frame.get(..length).unwrap_or(&[]);
+        if let Some(route) = self.switch.as_ref().map(|switch| switch.from_wire(frame)) {
+            self.deliver(route, length);
+        }
+        if target == FromWire::Eth0AndEveryUnit {
+            for unit in 0..self.units.len() {
+                self.deliver_unit(unit, length);
+            }
+        }
     }
 
     /// One partition's turn, up to the budget.
@@ -603,21 +669,216 @@ impl Netd {
             else {
                 continue;
             };
-            if route.wire
-                && let Some(wire) = self.wire.as_mut()
-                && let Some(slot) = wire.side.free_slot()
-                && wire.data.copy_in(
-                    slot as usize * wire.slot_bytes,
-                    self.frame.get(..length).unwrap_or(&[]),
-                )
-            {
-                let _ = wire
-                    .side
-                    .submit(&mut wire.ring, slot, Op::Transmit, length as u32);
+            if route.wire && self.eth0_may_send(length) {
+                self.transmit(length);
             }
             self.deliver(route, length);
         }
         true
+    }
+
+    /// Whether a frame of the Linux side's uplink may go to the wire: never from a unit's
+    /// port (§3's last row, NET.3); and its DHCP messages are the lease follower's (§5).
+    fn eth0_may_send(&mut self, length: usize) -> bool {
+        let frame = self.frame.get(..length).unwrap_or(&[]);
+        let event = self
+            .follower
+            .as_mut()
+            .map(|follower| follower.from_client(frame));
+        let allowed = match self.steering.as_ref() {
+            Some(steering) => steering.from_eth0(frame),
+            None => Ok(()),
+        };
+        if let Some(event) = event {
+            self.lease_event(event);
+        }
+        match allowed {
+            Ok(()) => true,
+            Err(why) => {
+                self.dropped(None, why);
+                false
+            }
+        }
+    }
+
+    /// `length` bytes of [`Netd::frame`] onto the wire, if its ring has a slot.
+    fn transmit(&mut self, length: usize) {
+        if let Some(wire) = self.wire.as_mut()
+            && let Some(slot) = wire.side.free_slot()
+            && wire.data.copy_in(
+                slot as usize * wire.slot_bytes,
+                self.frame.get(..length).unwrap_or(&[]),
+            )
+        {
+            let _ = wire
+                .side
+                .submit(&mut wire.ring, slot, Op::Transmit, length as u32);
+        }
+    }
+
+    /// A frame dropped, counted and, the first few, said.
+    fn dropped(&mut self, unit: Option<usize>, why: Dropped) {
+        self.drops = self.drops.saturating_add(1);
+        if self.drops <= SAID_DROPS {
+            match unit {
+                Some(unit) => ferrix_rt::notice!("netd     unit {unit}'s frame dropped: {why:?}"),
+                None => ferrix_rt::notice!("netd     eth0's frame dropped: {why:?}"),
+            }
+        }
+    }
+
+    /// `frame`, `length` bytes of it, to unit `unit`'s ring, if it has one with room.
+    fn deliver_unit(&mut self, unit: usize, length: usize) {
+        let frame = self.frame.get(..length).unwrap_or(&[]);
+        let Some(ring) = self.units.get_mut(unit).and_then(|unit| unit.ring.as_mut()) else {
+            return;
+        };
+        if length > ring.slot_bytes {
+            return;
+        }
+        let Some(slot) = ring.empty.pop() else {
+            return;
+        };
+        if ring.data.copy_in(slot as usize * ring.slot_bytes, frame) {
+            let _ = ring
+                .side
+                .complete(&mut ring.ring, slot, length as u32, Status::Ok);
+        }
+    }
+
+    /// One unit's turn, up to the budget: its frames to the wire, each held to the
+    /// steering table's rules with the lease held now (§3, NET.1-NET.3).
+    fn turn_unit(&mut self, unit: usize) -> bool {
+        let mut taken = [Submission {
+            slot: 0,
+            length: 0,
+            op: Op::Receive,
+        }; BUDGET];
+        let Some(ring) = self.units.get_mut(unit).and_then(|unit| unit.ring.as_mut()) else {
+            return true;
+        };
+        let Ok(consumed) = ring.side.take(&mut ring.ring, &mut taken) else {
+            return false;
+        };
+        for one in taken.iter().take(consumed.taken) {
+            let Some(ring) = self.units.get_mut(unit).and_then(|unit| unit.ring.as_mut()) else {
+                return true;
+            };
+            if one.op == Op::Receive {
+                ring.empty.push(one.slot);
+                continue;
+            }
+            let slot_bytes = ring.slot_bytes;
+            let length = (one.length as usize).min(slot_bytes);
+            let Some(room) = self.frame.get_mut(..length) else {
+                continue;
+            };
+            let copied = ring.data.copy_out(one.slot as usize * slot_bytes, room);
+            let _ = ring
+                .side
+                .complete(&mut ring.ring, one.slot, length as u32, Status::Ok);
+            if !copied {
+                continue;
+            }
+            let lease = self
+                .follower
+                .as_ref()
+                .and_then(|follower| follower.lease())
+                .map(|lease| lease.address);
+            let frame = self.frame.get(..length).unwrap_or(&[]);
+            let allowed = self
+                .steering
+                .as_ref()
+                .map_or(Err(Dropped::NoLease), |steering| {
+                    steering.from_unit(unit, frame, lease)
+                });
+            match allowed {
+                Ok(()) => self.transmit(length),
+                Err(why) => self.dropped(Some(unit), why),
+            }
+        }
+        true
+    }
+
+    /// What the lease follower saw, told to every unit with a ring (§5): `ADDRESS`, or
+    /// `ADDRESS_GONE`, or both for an address that changed.
+    fn lease_event(&self, event: LeaseEvent) {
+        match event {
+            LeaseEvent::Bound(lease)
+            | LeaseEvent::Renewed {
+                lease, news: true, ..
+            } => self.tell_units(Some(lease)),
+            LeaseEvent::Changed { now: lease, .. } => {
+                self.tell_units(None);
+                self.tell_units(Some(lease));
+            }
+            LeaseEvent::Gone(_) => self.tell_units(None),
+            LeaseEvent::Renewed { .. } | LeaseEvent::Nothing | LeaseEvent::Ignored => {}
+        }
+    }
+
+    /// `ADDRESS` for `lease`, or `ADDRESS_GONE` for none, to every unit with a ring.
+    fn tell_units(&self, lease: Option<ferrix_netswitch::lease::Lease>) {
+        for (index, unit) in self.units.iter().enumerate() {
+            if unit.ring.is_some() {
+                tell_unit(index, &unit.control, lease);
+            }
+        }
+    }
+
+    /// A unit's message: `UNIT_HELLO` is a start, which gets a fresh ring, the old one's
+    /// memory unmapped and its frames dropped with it (NET.8), and the lease if one stands.
+    fn serve_unit(&mut self, unit: usize) {
+        let Some(port) = self.units.get(unit) else {
+            return;
+        };
+        let mut bytes = [0_u8; MAX_MESSAGE];
+        let mut none = [Handle::INVALID; 0];
+        let said = match port.control.read(&mut bytes, &mut none) {
+            Ok(got) => ferrix_netswitch::unit::Said::parse(bytes.get(..got.bytes).unwrap_or(&[])),
+            Err(_) => None,
+        };
+        let wake = Signals::READABLE | Signals::PEER_CLOSED;
+        let _ = port
+            .control
+            .wait_async(&self.port, wake, KEY_UNIT + unit as u64);
+        if said != Some(ferrix_netswitch::unit::Said::Hello) {
+            return;
+        }
+        if let Some(old) = self.units.get_mut(unit).and_then(|port| port.ring.take()) {
+            for (at, bytes) in old.mapped {
+                let _ = self.space.unmap(at, bytes);
+            }
+        }
+        let (Some(hello), Some(port)) = (self.interface, self.units.get(unit)) else {
+            return;
+        };
+        let Ok(control) = port.control.as_owned().duplicate(Requested::Same) else {
+            return;
+        };
+        let mac = hello.interface.mac;
+        let ring = self.offer_ring(
+            Channel::from_owned(control),
+            &hello,
+            mac,
+            UNIT_NAME,
+            KEY_UNIT + unit as u64,
+        );
+        let fresh = ring.is_some();
+        if let Some(port) = self.units.get_mut(unit) {
+            port.ring = ring;
+        }
+        if fresh {
+            ferrix_rt::notice!(
+                "netd     unit {unit} started: a fresh ring, the old one's frames dropped"
+            );
+            let lease = self.follower.as_ref().and_then(|follower| follower.lease());
+            if let (Some(lease), Some(port)) = (lease, self.units.get(unit)) {
+                tell_unit(unit, &port.control, Some(lease));
+            }
+        } else {
+            ferrix_rt::notice!("netd     unit {unit} took no ring");
+        }
     }
 
     fn publish_all(&mut self) {
@@ -626,7 +887,11 @@ impl Netd {
         {
             let _ = wire.bell.queue(bell.key(), bell.packet().data);
         }
-        for partition in &mut self.partitions {
+        for partition in self
+            .partitions
+            .iter_mut()
+            .chain(self.units.iter_mut().filter_map(|unit| unit.ring.as_mut()))
+        {
             if let Some(bell) = partition.side.publish(&mut partition.ring) {
                 let _ = partition.bell.queue(bell.key(), bell.packet().data);
             }
@@ -644,7 +909,11 @@ impl Netd {
         {
             pending = true;
         }
-        for partition in &mut self.partitions {
+        for partition in self
+            .partitions
+            .iter_mut()
+            .chain(self.units.iter_mut().filter_map(|unit| unit.ring.as_mut()))
+        {
             if matches!(
                 partition.side.prepare_to_sleep(&mut partition.ring),
                 Ok(Wait::Pending(_))
@@ -659,7 +928,11 @@ impl Netd {
         if let Some(wire) = self.wire.as_mut() {
             wire.side.woke(&mut wire.ring);
         }
-        for partition in &mut self.partitions {
+        for partition in self
+            .partitions
+            .iter_mut()
+            .chain(self.units.iter_mut().filter_map(|unit| unit.ring.as_mut()))
+        {
             partition.side.woke(&mut partition.ring);
         }
     }
@@ -710,6 +983,18 @@ impl Netd {
                     ferrix_rt::notice!("netd     partition {index}'s ring broke");
                 }
             }
+            for unit in 0..self.units.len() {
+                if !self.turn_unit(unit) {
+                    ferrix_rt::notice!("netd     unit {unit}'s ring broke");
+                }
+            }
+            if let Some(event) = self
+                .follower
+                .as_mut()
+                .map(|follower| follower.tick(now() / NANOS_PER_SECOND))
+            {
+                self.lease_event(event);
+            }
             self.publish_all();
             if live && self.must_go_on() {
                 continue;
@@ -726,6 +1011,9 @@ impl Netd {
                     }
                     KEY_PENDING => self.take_up(),
                     KEY_WIRE_CONTROL => self.serve_wire_control(),
+                    key if (KEY_UNIT..KEY_UNIT + MAX_UNITS).contains(&key) => {
+                        self.serve_unit((key - KEY_UNIT) as usize);
+                    }
                     _ => {}
                 },
                 Err(_) => {
@@ -806,6 +1094,8 @@ fn main(bootstrap: Bootstrap) -> i32 {
         interface: None,
         units,
         steering: None,
+        follower: None,
+        drops: 0,
     };
     ferrix_rt::notice!(
         "netd     up: {} partitions, {} service units",
@@ -815,13 +1105,38 @@ fn main(bootstrap: Bootstrap) -> i32 {
     netd.run()
 }
 
-/// A native service unit: its end of the kernel's pair and what the kernel declared.
-type Unit = (Channel<Kernel>, ferrix_native_abi::declared::Declared);
+/// A native service unit: its end of the kernel's pair, what the kernel declared, and its
+/// ring, made at each of its starts.
+struct UnitPort {
+    control: Channel<Kernel>,
+    declared: ferrix_native_abi::declared::Declared,
+    ring: Option<Partition>,
+}
+
+/// `ADDRESS` for `lease`, or `ADDRESS_GONE`, on unit `unit`'s channel.
+fn tell_unit(
+    unit: usize,
+    control: &Channel<Kernel>,
+    lease: Option<ferrix_netswitch::lease::Lease>,
+) {
+    use ferrix_netswitch::unit::Said;
+    let said = match lease {
+        Some(lease) => Said::Address {
+            address: lease.address,
+            prefix: lease.prefix,
+            router: lease.router.unwrap_or([0; 4]),
+        },
+        None => Said::Gone,
+    };
+    if control.write(&said.encode()).is_err() {
+        ferrix_rt::notice!("netd     unit {unit} could not be told its address");
+    }
+}
 
 /// `ends` apart: those whose first message is a kernel-written `FXSP` are units', with what
 /// it declares; the rest, which hold no message yet, partitions' cores. An `FXSP` some
 /// process wrote, or one out of its bounds, is refused and said, and its end kept by no one.
-fn units_apart(ends: Vec<Channel<Kernel>>) -> (Vec<Channel<Kernel>>, Vec<Unit>) {
+fn units_apart(ends: Vec<Channel<Kernel>>) -> (Vec<Channel<Kernel>>, Vec<UnitPort>) {
     let mut partitions = Vec::with_capacity(ends.len());
     let mut units = Vec::new();
     for (index, end) in ends.into_iter().enumerate() {
@@ -842,7 +1157,11 @@ fn units_apart(ends: Vec<Channel<Kernel>>) -> (Vec<Channel<Kernel>>, Vec<Unit>) 
                     })
                     .flatten();
                 match declared {
-                    Some(declared) => units.push((end, declared)),
+                    Some(declared) => units.push(UnitPort {
+                        control: end,
+                        declared,
+                        ring: None,
+                    }),
                     None => ferrix_rt::notice!(
                         "netd     a declaration not the kernel's, or out of its bounds: refused"
                     ),
