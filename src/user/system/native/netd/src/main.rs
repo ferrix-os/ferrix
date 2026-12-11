@@ -172,6 +172,10 @@ struct Netd {
     frame: Vec<u8>,
     /// The wire's first offer: what each partition is offered.
     interface: Option<Hello>,
+    /// Each native service unit: its end of the kernel's pair and what the kernel declared.
+    units: Vec<(Channel<Kernel>, ferrix_native_abi::declared::Declared)>,
+    /// The steering table, from the units' declarations alone, once the wire's MAC is known.
+    steering: Option<ferrix_netswitch::steer::Steering>,
 }
 
 impl Netd {
@@ -226,6 +230,7 @@ impl Netd {
                         port_count(self.partition_cores.len()),
                     ));
                     self.open_partitions();
+                    self.declare_units(mac_of_wire);
                 }
                 self.tell_link(true);
             }
@@ -304,6 +309,27 @@ impl Netd {
 }
 
 impl Netd {
+    /// The steering table from each unit's declaration, the kernel's, and nothing else.
+    fn declare_units(&mut self, wire: [u8; 6]) {
+        let mut steering = ferrix_netswitch::steer::Steering::new(wire);
+        for (index, (_, declared)) in self.units.iter().enumerate() {
+            match steering.declare(index, steered(declared)) {
+                Ok(()) => ferrix_rt::notice!(
+                    "netd     unit {} (row {}) declared by the kernel: {} TCP, {} UDP, {} ranges",
+                    index,
+                    declared.row(),
+                    declared.tcp().count(),
+                    declared.udp().count(),
+                    declared.ranges().count()
+                ),
+                Err(why) => {
+                    ferrix_rt::notice!("netd     unit {index}'s declaration refused: {why:?}");
+                }
+            }
+        }
+        self.steering = Some(steering);
+    }
+
     /// Each partition's ring, made as a driver makes one, opened as `devmgr` opens one.
     fn open_partitions(&mut self) {
         let Some(hello) = self.interface else {
@@ -763,6 +789,10 @@ fn main(bootstrap: Bootstrap) -> i32 {
             _ => break,
         }
     }
+    // Each native service unit's pair, made by the kernel, its `FXSP` the first message
+    // (NATIVE-SERVICES-NET.md §2, NET.4): told from a partition's cores by that message,
+    // read attested and taken only as the kernel's; a partition's cores hold none.
+    let (partition_cores, units) = units_apart(partition_cores);
     let mut netd = Netd {
         port,
         cores: Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[0])),
@@ -774,7 +804,78 @@ fn main(bootstrap: Bootstrap) -> i32 {
         switch: None,
         frame: Vec::new(),
         interface: None,
+        units,
+        steering: None,
     };
-    ferrix_rt::notice!("netd     up: {} partitions", netd.partition_cores.len());
+    ferrix_rt::notice!(
+        "netd     up: {} partitions, {} service units",
+        netd.partition_cores.len(),
+        netd.units.len()
+    );
     netd.run()
+}
+
+/// `ends` apart: those whose first message is a kernel-written `FXSP` are units', with what
+/// it declares; the rest, which hold no message yet, partitions' cores. An `FXSP` some
+/// process wrote, or one out of its bounds, is refused and said, and its end kept by no one.
+fn units_apart(
+    ends: Vec<Channel<Kernel>>,
+) -> (
+    Vec<Channel<Kernel>>,
+    Vec<(Channel<Kernel>, ferrix_native_abi::declared::Declared)>,
+) {
+    let mut partitions = Vec::with_capacity(ends.len());
+    let mut units = Vec::new();
+    for (index, end) in ends.into_iter().enumerate() {
+        // The first partition's cores are linuxd's, and hold no declaration.
+        if index == 0 {
+            partitions.push(end);
+            continue;
+        }
+        let mut bytes = [0_u8; ferrix_native_abi::declared::BYTES + 1];
+        let mut none = [Handle::INVALID; 0];
+        match end.read_attested(&mut bytes, &mut none) {
+            Ok((got, writer)) => {
+                let declared = (writer.process == 0 && writer.job == 0)
+                    .then(|| {
+                        ferrix_native_abi::declared::Declared::parse(
+                            bytes.get(..got.bytes).unwrap_or(&[]),
+                        )
+                    })
+                    .flatten();
+                match declared {
+                    Some(declared) => units.push((end, declared)),
+                    None => ferrix_rt::notice!(
+                        "netd     a declaration not the kernel's, or out of its bounds: refused"
+                    ),
+                }
+            }
+            Err(_) => partitions.push(end),
+        }
+    }
+    (partitions, units)
+}
+
+/// A kernel-written declaration as the steering table takes it.
+fn steered(declared: &ferrix_native_abi::declared::Declared) -> ferrix_netswitch::steer::Declared {
+    use ferrix_netswitch::steer::{Declared, Protocol};
+    let mut out = Declared::default();
+    for (slot, port) in out.tcp.iter_mut().zip(declared.tcp()) {
+        *slot = port;
+        out.tcp_count += 1;
+    }
+    for (slot, port) in out.udp.iter_mut().zip(declared.udp()) {
+        *slot = port;
+        out.udp_count += 1;
+    }
+    for (slot, (protocol, first, last)) in out.ranges.iter_mut().zip(declared.ranges()) {
+        let protocol = if protocol == ferrix_native_abi::declared::TCP {
+            Protocol::Tcp
+        } else {
+            Protocol::Udp
+        };
+        *slot = Some((protocol, first, last));
+        out.range_count += 1;
+    }
+    out
 }
