@@ -182,6 +182,7 @@ fn judge_net(arch: paths::Arch, lines: &[String]) -> Result<()> {
     let mut wanted = vec![
         "partmgr  1 units' network pairs made, each declaration the kernel's; 2 ports and ranges reserved for linuxd".to_owned(),
         "netd     unit 0 (row 1) declared by the kernel: 1 TCP, 0 UDP, 1 ranges".to_owned(),
+        "linuxd   2 ports and ranges reserved for native services".to_owned(),
     ];
     wanted.extend(
         (0..STARTS)
