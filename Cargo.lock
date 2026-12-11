@@ -1126,6 +1126,7 @@ dependencies = [
 name = "ferrix-netswitch"
 version = "0.3.1"
 dependencies = [
+ "ferrix-native-abi",
  "ferrix-netwire",
 ]
 
@@ -1927,6 +1928,7 @@ dependencies = [
  "ferrix-native-abi",
  "ferrix-netwire",
  "ferrix-partition",
+ "ferrix-partition-desc",
  "ferrix-pkg",
  "ferrix-slots",
  "ferrix-usb-serial",
