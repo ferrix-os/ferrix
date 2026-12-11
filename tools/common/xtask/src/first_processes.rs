@@ -708,7 +708,7 @@ fn boot_services_with(
         // d11u's box step 0 (never landed): the good `--net` image kept for the N150 box,
         // before `planted_overlap` writes its broken one over `ferrix.img`.
         if net && std::env::var_os("D11U_BOX_STEP0").is_some() {
-            std::fs::copy(&image, paths::build_dir(arch).join("box-step0.img"))
+            let _bytes = std::fs::copy(&image, paths::build_dir(arch).join("box-step0.img"))
                 .map_err(|e| Error::new(e.to_string()))?;
         }
         // Judged in the hook, on every line to here, so that the verdict on the service is
