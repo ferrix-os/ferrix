@@ -565,7 +565,7 @@ impl Reserved {
     /// platform MMIO there `Reserved` (an N150's `fed20000-fed7ffff`, its PTT at
     /// `0xfed40040`); elsewhere a reserved range may be RAM (the ME's, stolen graphics,
     /// SMRAM), and a CRB's page outside the window is lent nothing.
-    pub(crate) fn tpm_lent(&self, page: u64) -> Option<(u64, u64)> {
+    pub fn tpm_lent(&self, page: u64) -> Option<(u64, u64)> {
         let end = page.checked_add(PAGE_SIZE)?;
         if page < TPM_WINDOW.0 || end > TPM_WINDOW.1 {
             return None;
