@@ -60,13 +60,13 @@
       "recursive": false
     },
     "boot_authority.rs::manager_transfers": {
-      "complexity": 26,
-      "lines": 83,
+      "complexity": 27,
+      "lines": 85,
       "recursive": false
     },
     "boot_authority.rs::try_start_manager": {
-      "complexity": 27,
-      "lines": 63,
+      "complexity": 26,
+      "lines": 61,
       "recursive": false
     },
     "device.rs::publish": {

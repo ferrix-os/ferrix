@@ -22,6 +22,7 @@ pub mod lease;
 pub mod steer;
 #[cfg(test)]
 mod steer_tests;
+pub mod unit;
 
 /// The most partitions.
 pub const MAX_PORTS: usize = 8;
