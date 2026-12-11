@@ -2549,6 +2549,9 @@ fn job_call(call: NativeCall, caller: &dyn Host, a: &[u64; 6]) -> Result<usize, 
     match call {
         NativeCall::JobCreate => job_create(process, handle(first), second),
         NativeCall::JobKill => job_kill(process, handle(first)),
+        NativeCall::JobSetLimit if second == types::JOB_DEBUG_RATE => {
+            job_debug_rate(process, handle(first), third)
+        }
         NativeCall::JobSetLimit => job_set_limit(process, handle(first), second, third),
         NativeCall::JobGetQuota => job_get_quota(process, handle(first), second, third),
         #[cfg(not(ferrix_personality = "user"))]
@@ -2744,9 +2747,6 @@ fn limited(resource: u64) -> Result<Limited, Errno> {
 /// [`Rights::MANAGE`], so a delegated cgroup's own limits stay its
 /// delegator's (`docs/CGROUPS.md` §5).
 fn job_set_limit(process: &Process, job: Handle, resource: u64, at: u64) -> Result<usize, Errno> {
-    if resource == types::JOB_DEBUG_RATE {
-        return job_debug_rate(process, job, at);
-    }
     let limited = limited(resource)?;
     if let Limited::Reserve = limited {
         return job_reserve(process, job, at);
