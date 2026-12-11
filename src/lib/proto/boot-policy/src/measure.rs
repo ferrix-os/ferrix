@@ -138,3 +138,15 @@ pub fn extend_all(
     }
     Outcome::Whole
 }
+
+/// Measure through `protocol`, firmware's TCG2 binding, when there is one: `events` makes the
+/// four events and is called only then, so a machine with no TPM computes no digest; the
+/// events are extended by [`extend_all`] through `extend`. `None` when there is no protocol.
+pub fn measure_with<P>(
+    protocol: Option<P>,
+    events: impl FnOnce() -> [Measurement; EVENTS],
+    mut extend: impl FnMut(&P, &Measurement) -> Extended,
+) -> Option<Outcome> {
+    let protocol = protocol?;
+    Some(extend_all(&events(), |event| extend(&protocol, event)))
+}

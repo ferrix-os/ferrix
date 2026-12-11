@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "32b5e7effa554185255d95f532ce97c922197dc8ea14ed423cbfac883203dbcf",
+  "digest": "25c33ac9575015e296d867ff0f310a9e034cc54ef24ffafec8e1dea63f7cdd36",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -122222,7 +122222,7 @@
                   "qualifiedName": "FerrixSigningRequirements::BootPolicy::aFailedExtendIsCapped",
                   "kind": "attribute",
                   "redefines": "statement",
-                  "value": "\"extend_all shall extend the four events in order and, at the first that fails, extend the fixed cap event once and no more; an extend whose log is full counts as extended; its outcome shall let the kernel start unless no extend succeeded at all, the cap's included (ledger 11803 M1).\"",
+                  "value": "\"extend_all shall extend the four events in order and, at the first that fails, extend the fixed cap event once and no more; an extend whose log is full counts as extended; its outcome shall let the kernel start unless no extend succeeded at all, the cap's included (ledger 11803 M1). measure_with shall make the events, and so compute a digest, only when firmware offers the protocol.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
                     "line": 424
@@ -122233,7 +122233,7 @@
                   "qualifiedName": "FerrixSigningRequirements::BootPolicy::aFailedExtendIsCapped",
                   "kind": "attribute",
                   "redefines": "criterion",
-                  "value": "\"Host tests: four done or log-full, no cap, starts; the first and the cap failing, does not start; the first failing and the cap done, starts; a later failure capped once, the rest left out, starts with the cap failed too; the cap's digest none of the events'.\"",
+                  "value": "\"Host tests: four done or log-full, no cap, starts; the first and the cap failing, does not start; the first failing and the cap done, starts; a later failure capped once, the rest left out, starts with the cap failed too; the cap's digest none of the events'; no protocol, no event made and nothing extended.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
                     "line": 425
@@ -122255,10 +122255,10 @@
                   "qualifiedName": "FerrixSigningRequirements::BootPolicy::aFailedExtendIsCapped",
                   "kind": "attribute",
                   "redefines": "unit",
-                  "value": "(\"ferrix_boot_policy::measure::extend_all\", \"ferrix_boot_policy::measure::cap\", \"ferrix_boot_policy::measure::Outcome::starts\")",
+                  "value": "(\"ferrix_boot_policy::measure::extend_all\", \"ferrix_boot_policy::measure::measure_with\", \"ferrix_boot_policy::measure::cap\", \"ferrix_boot_policy::measure::Outcome::starts\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 429
+                    "line": 430
                   }
                 }
               ]
@@ -122272,7 +122272,7 @@
           "doc": "ferrix-slots, in the item since slice S4 (docs/AB-BOOT.md sections 2-4; docs/SIGNING.md section 5.3).",
           "source": {
             "file": "docs/sysml/26-signing-requirements.sysml",
-            "line": 433
+            "line": 434
           },
           "children": [
             {
@@ -122283,7 +122283,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 437
+                "line": 438
               },
               "children": [
                 {
@@ -122294,7 +122294,7 @@
                   "value": "\"crc32 and crc32c shall give the standard check values.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 438
+                    "line": 439
                   }
                 },
                 {
@@ -122305,7 +122305,7 @@
                   "value": "\"Host test: both over 123456789.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 439
+                    "line": 440
                   }
                 },
                 {
@@ -122316,7 +122316,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 440
+                    "line": 441
                   }
                 },
                 {
@@ -122327,7 +122327,7 @@
                   "value": "\"ferrix_slots::crc::reflected\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 441
+                    "line": 442
                   }
                 }
               ]
@@ -122340,7 +122340,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 443
+                "line": 444
               },
               "children": [
                 {
@@ -122351,7 +122351,7 @@
                   "value": "\"Record::decode shall return what Record::encode wrote, and refuse a copy whose magic, version, length, CRC, reserved bytes or fields are wrong or inconsistent.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 444
+                    "line": 445
                   }
                 },
                 {
@@ -122362,7 +122362,7 @@
                   "value": "\"Host tests: a round trip; every bad field refused.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 445
+                    "line": 446
                   }
                 },
                 {
@@ -122373,7 +122373,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 446
+                    "line": 447
                   }
                 },
                 {
@@ -122384,7 +122384,7 @@
                   "value": "(\"ferrix_slots::record::Record::encode\", \"ferrix_slots::record::Record::decode\", \"ferrix_slots::record::Record::is_consistent\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 449
+                    "line": 450
                   }
                 }
               ]
@@ -122397,7 +122397,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 451
+                "line": 452
               },
               "children": [
                 {
@@ -122408,7 +122408,7 @@
                   "value": "\"select shall take the valid copy with the higher sequence, copy 0 on a tie, and write_copy the copy that does not hold it, so that a torn write leaves the old record or the new.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 452
+                    "line": 453
                   }
                 },
                 {
@@ -122419,7 +122419,7 @@
                   "value": "\"Host tests: every pair of valid, torn and zero copies; a write torn at every byte.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 453
+                    "line": 454
                   }
                 },
                 {
@@ -122430,7 +122430,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 454
+                    "line": 455
                   }
                 },
                 {
@@ -122441,7 +122441,7 @@
                   "value": "(\"ferrix_slots::record::select\", \"ferrix_slots::record::write_copy\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 456
+                    "line": 457
                   }
                 }
               ]
@@ -122454,7 +122454,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 458
+                "line": 459
               },
               "children": [
                 {
@@ -122465,7 +122465,7 @@
                   "value": "\"after_try, armed, disarmed and marked_good shall make the records AB-BOOT section 3 names, and refuse the transitions it does not.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 459
+                    "line": 460
                   }
                 },
                 {
@@ -122476,7 +122476,7 @@
                   "value": "\"Host test: each transition and its refusals.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 460
+                    "line": 461
                   }
                 },
                 {
@@ -122487,7 +122487,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 461
+                    "line": 462
                   }
                 },
                 {
@@ -122498,7 +122498,7 @@
                   "value": "(\"ferrix_slots::record::Record::after_try\", \"ferrix_slots::record::Record::armed\", \"ferrix_slots::record::Record::disarmed\", \"ferrix_slots::record::Record::marked_good\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 465
+                    "line": 466
                   }
                 }
               ]
@@ -122511,7 +122511,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 467
+                "line": 468
               },
               "children": [
                 {
@@ -122522,7 +122522,7 @@
                   "value": "\"write_record shall count a record written only once it is flushed and read back equal, and read_current shall read both copies in whole usable blocks.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 468
+                    "line": 469
                   }
                 },
                 {
@@ -122533,7 +122533,7 @@
                   "value": "\"Host test: a device that fails each step.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 469
+                    "line": 470
                   }
                 },
                 {
@@ -122544,7 +122544,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 470
+                    "line": 471
                   }
                 },
                 {
@@ -122555,7 +122555,7 @@
                   "value": "(\"ferrix_slots::record::write_record\", \"ferrix_slots::record::read_current\", \"ferrix_slots::record::usable_block\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 473
+                    "line": 474
                   }
                 }
               ]
@@ -122568,7 +122568,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 475
+                "line": 476
               },
               "children": [
                 {
@@ -122579,7 +122579,7 @@
                   "value": "\"plan shall give AB-BOOT section 4's attempts for every record state.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 476
+                    "line": 477
                   }
                 },
                 {
@@ -122590,7 +122590,7 @@
                   "value": "\"Host test: exhaustively over the record's states.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 477
+                    "line": 478
                   }
                 },
                 {
@@ -122601,7 +122601,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 478
+                    "line": 479
                   }
                 },
                 {
@@ -122612,7 +122612,7 @@
                   "value": "(\"ferrix_slots::plan::plan\", \"ferrix_slots::plan::Kind::from_word\", \"ferrix_slots::plan::Kind::word\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 481
+                    "line": 482
                   }
                 }
               ]
@@ -122625,7 +122625,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 483
+                "line": 484
               },
               "children": [
                 {
@@ -122636,7 +122636,7 @@
                   "value": "\"record_block shall name only blocks inside the control partition, or none.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 484
+                    "line": 485
                   }
                 },
                 {
@@ -122647,7 +122647,7 @@
                   "value": "\"Host test: every copy and block size, and one past the end.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 485
+                    "line": 486
                   }
                 },
                 {
@@ -122658,7 +122658,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 486
+                    "line": 487
                   }
                 },
                 {
@@ -122669,7 +122669,7 @@
                   "value": "\"ferrix_slots::plan::record_block\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 487
+                    "line": 488
                   }
                 }
               ]
@@ -122682,7 +122682,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 489
+                "line": 490
               },
               "children": [
                 {
@@ -122693,7 +122693,7 @@
                   "value": "\"The loader's words shall be written whole or not at all, and parse_words shall read them back first-match, a missing ferrix.slot.sig as none and a malformed one as no words.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 490
+                    "line": 491
                   }
                 },
                 {
@@ -122704,7 +122704,7 @@
                   "value": "\"Host tests: written, refused for want of room, read back, forged after the loader's.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 491
+                    "line": 492
                   }
                 },
                 {
@@ -122715,7 +122715,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 492
+                    "line": 493
                   }
                 },
                 {
@@ -122726,7 +122726,7 @@
                   "value": "(\"ferrix_slots::plan::LoaderWords::fmt\", \"ferrix_slots::plan::parse_words\", \"ferrix_slots::plan::write_words\", \"ferrix_slots::plan::Cursor::write_str\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 496
+                    "line": 497
                   }
                 }
               ]
@@ -122739,7 +122739,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 498
+                "line": 499
               },
               "children": [
                 {
@@ -122750,7 +122750,7 @@
                   "value": "\"compose shall write the loader's words then the slot's trimmed line, or nothing when it is not UTF-8 or does not fit.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 499
+                    "line": 500
                   }
                 },
                 {
@@ -122761,7 +122761,7 @@
                   "value": "\"Host tests: exact room, one byte short, not UTF-8; the longest line fits the boot info.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 500
+                    "line": 501
                   }
                 },
                 {
@@ -122772,7 +122772,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 501
+                    "line": 502
                   }
                 },
                 {
@@ -122783,7 +122783,7 @@
                   "value": "\"ferrix_slots::plan::compose\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 502
+                    "line": 503
                   }
                 }
               ]
@@ -122796,7 +122796,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 504
+                "line": 505
               },
               "children": [
                 {
@@ -122807,7 +122807,7 @@
                   "value": "\"SlotHeader::decode shall return the header SlotHeader::encode wrote for lay_out's blobs, and Blob::matches shall hold only for a blob's own bytes.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 505
+                    "line": 506
                   }
                 },
                 {
@@ -122818,7 +122818,7 @@
                   "value": "\"Host test: a slot round trips and verifies; a flipped or short blob does not match.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 506
+                    "line": 507
                   }
                 },
                 {
@@ -122829,7 +122829,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 507
+                    "line": 508
                   }
                 },
                 {
@@ -122840,7 +122840,7 @@
                   "value": "(\"ferrix_slots::slot::SlotHeader::lay_out\", \"ferrix_slots::slot::SlotHeader::encode\", \"ferrix_slots::slot::Blob::matches\", \"ferrix_slots::slot::SlotHeader::label_text\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 511
+                    "line": 512
                   }
                 }
               ]
@@ -122853,7 +122853,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 513
+                "line": 514
               },
               "children": [
                 {
@@ -122864,7 +122864,7 @@
                   "value": "\"SlotHeader::decode shall refuse a short page, another magic, version, length or count, a broken seal, non-zero reserved bytes, a misplaced, overlapping or outside blob, no kernel and a command line past 2048 bytes.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 514
+                    "line": 515
                   }
                 },
                 {
@@ -122875,7 +122875,7 @@
                   "value": "\"Host test: each, and every seventh bit of the header.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 515
+                    "line": 516
                   }
                 },
                 {
@@ -122886,7 +122886,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 516
+                    "line": 517
                   }
                 },
                 {
@@ -122897,7 +122897,7 @@
                   "value": "(\"ferrix_slots::slot::SlotHeader::decode\", \"ferrix_slots::slot::SlotHeader::check_placement\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 518
+                    "line": 519
                   }
                 }
               ]
@@ -122910,7 +122910,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 520
+                "line": 521
               },
               "children": [
                 {
@@ -122921,7 +122921,7 @@
                   "value": "\"A version-2 header shall hold its blobs at or after 8192 and a zero generation, refused otherwise, and seal shall return the SHA-256 of its bytes 0..4064.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 521
+                    "line": 522
                   }
                 },
                 {
@@ -122932,7 +122932,7 @@
                   "value": "\"Host tests: a version-2 layout, its seal, a generation and a blob in the manifest block refused.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 522
+                    "line": 523
                   }
                 },
                 {
@@ -122943,7 +122943,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 523
+                    "line": 524
                   }
                 },
                 {
@@ -122954,7 +122954,7 @@
                   "value": "\"ferrix_slots::slot::SlotHeader::seal\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 524
+                    "line": 525
                   }
                 }
               ]
@@ -122967,7 +122967,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 526
+                "line": 527
               },
               "children": [
                 {
@@ -122978,7 +122978,7 @@
                   "value": "\"find shall locate exactly one control partition and two slots by type GUID, A the lower entry, and the event-log partition alone.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 527
+                    "line": 528
                   }
                 },
                 {
@@ -122989,7 +122989,7 @@
                   "value": "\"Host tests: the layout found by type; the event log found alone and checked.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 528
+                    "line": 529
                   }
                 },
                 {
@@ -123000,7 +123000,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 529
+                    "line": 530
                   }
                 },
                 {
@@ -123011,7 +123011,7 @@
                   "value": "(\"ferrix_slots::gpt::find\", \"ferrix_slots::gpt::find_one\", \"ferrix_slots::gpt::entry_part\", \"ferrix_slots::gpt::Layout::slot\", \"ferrix_slots::gpt::guid\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 534
+                    "line": 535
                   }
                 }
               ]
@@ -123024,7 +123024,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 536
+                "line": 537
               },
               "children": [
                 {
@@ -123035,7 +123035,7 @@
                   "value": "\"parse_header and find shall refuse a header or array whose signature, CRC, sizes or counts are wrong, and a Ferrix partition outside the usable blocks or overlapping another entry.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 537
+                    "line": 538
                   }
                 },
                 {
@@ -123046,7 +123046,7 @@
                   "value": "\"Host tests: hostile tables; outside the usable blocks; a damaged array.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 538
+                    "line": 539
                   }
                 },
                 {
@@ -123057,7 +123057,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 539
+                    "line": 540
                   }
                 },
                 {
@@ -123068,7 +123068,7 @@
                   "value": "\"ferrix_slots::gpt::parse_header\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 540
+                    "line": 541
                   }
                 }
               ]
@@ -123081,7 +123081,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 542
+                "line": 543
               },
               "children": [
                 {
@@ -123092,7 +123092,7 @@
                   "value": "\"parse_guid and GuidText shall read and write a GUID in its usual text form, either case read.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 543
+                    "line": 544
                   }
                 },
                 {
@@ -123103,7 +123103,7 @@
                   "value": "\"Host test: a disk GUID read back in upper and lower case.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 544
+                    "line": 545
                   }
                 },
                 {
@@ -123114,7 +123114,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 545
+                    "line": 546
                   }
                 },
                 {
@@ -123125,7 +123125,7 @@
                   "value": "(\"ferrix_slots::gpt::parse_guid\", \"ferrix_slots::gpt::GuidText::fmt\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 547
+                    "line": 548
                   }
                 }
               ]
@@ -123138,7 +123138,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/26-signing-requirements.sysml",
-                "line": 549
+                "line": 550
               },
               "children": [
                 {
@@ -123149,7 +123149,7 @@
                   "value": "\"A slot's code and letter shall map both ways, and the little-endian field readers and writer shall read and write the bytes the formats name.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 550
+                    "line": 551
                   }
                 },
                 {
@@ -123160,7 +123160,7 @@
                   "value": "\"Host tests: through the record and header round trips.\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 551
+                    "line": 552
                   }
                 },
                 {
@@ -123171,7 +123171,7 @@
                   "value": "\"H.SIGN.7\"",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 552
+                    "line": 553
                   }
                 },
                 {
@@ -123182,7 +123182,7 @@
                   "value": "(\"ferrix_slots::Slot::code\", \"ferrix_slots::Slot::from_code\", \"ferrix_slots::Slot::other\", \"ferrix_slots::Slot::letter\", \"ferrix_slots::Slot::from_letter\", \"ferrix_slots::le16\", \"ferrix_slots::le32\", \"ferrix_slots::le64\", \"ferrix_slots::put\")",
                   "source": {
                     "file": "docs/sysml/26-signing-requirements.sysml",
-                    "line": 561
+                    "line": 562
                   }
                 }
               ]

@@ -106,7 +106,7 @@ registers or `tpmd`'s or the holder's memory by DMA (`max` never takes `ferrix.u
 R2 row and its control are that dependence's evidence. Which files the loader takes from the archive, and the event list, are
 one pure function in `ferrix-boot-policy` (item, host-tested), the loader keeping the protocol
 binding; the archive is read by `ferrix-cpio`, already the kernel's. A loader that finds no
-TCG2 protocol says so on its boot line and starts the kernel. One that finds it extends the
+TCG2 protocol computes no digest (`measure_with`), says so on its boot line and starts the kernel. One that finds it extends the
 events in order, and at the first that fails extends a fixed cap event (`ferrix-boot-policy`'s
 `cap`, `extend_all`; ledger 11803 M1) and starts the kernel: at least one extend has moved PCR 9
 off its reset value, and an extend is one-way, so no later program can bring it to a seal's value.

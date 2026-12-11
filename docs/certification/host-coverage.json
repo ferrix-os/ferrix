@@ -65,7 +65,7 @@
       "branch_outcomes_hit": 23,
       "lines": 122,
       "lines_hit": 121,
-      "sha256": "3069904e89dcdd0d7307981f2975554cfe91caab608d640f8f21032585df46f9",
+      "sha256": "4b7849c4ab3125826c9ef470bbe69f94005d37522af3a69b22e01d14d51d5a65",
       "unreached_branches": [
         "263:24:false"
       ],
@@ -76,9 +76,9 @@
     "src/lib/proto/boot-policy/src/measure.rs": {
       "branch_outcomes": 6,
       "branch_outcomes_hit": 6,
-      "lines": 35,
-      "lines_hit": 35,
-      "sha256": "4f1d3b5f1441a25833f87562c356830d2db3b3626db46fd8079fc7105c9d644f",
+      "lines": 39,
+      "lines_hit": 39,
+      "sha256": "42a962abbf6b19d3a0be22c1d9310a7a165c03b2e7f49f32241e0bb1ede217ac",
       "unreached_branches": [],
       "unreached_lines": []
     },
@@ -162,7 +162,7 @@
     "src/lib/crypto/sha256/src/tests.rs": "8db0286bd1e576a1d460d6aca9ed35b935c20c943eeed3f6fa6cf27a5aecbf0c",
     "src/lib/crypto/sigverify/src/tests.rs": "91b639ab6cc164d550f689835d496532a2dfe4b790019f62a585a150799e514c",
     "src/lib/crypto/sigverify/src/vectors.rs": "fb9b27c7d898819c8bb7780e51830ba451b306bb917b4fde6ed62a2ac7ac3147",
-    "src/lib/proto/boot-policy/src/tests.rs": "6bcbb77f7e0c9f2cdcf6bb91dca33b817e116268c454cb51f4504b4f90145c51",
+    "src/lib/proto/boot-policy/src/tests.rs": "e0cf562fad2bab1b2e75403b85626fe00b14e92683e37f054e0048f57fa8e5eb",
     "src/lib/proto/slots/src/tests.rs": "b1b87d239c120f341a3b8f281f6e2582878d3a062cd687f5c96e268543a2eead",
     "tools/common/release/softsign/src/ci.rs": "ff064745be4a8b14b08fa963f19854aa463939b04bb1ef02914e3af1acf65769",
     "tools/common/release/softsign/src/lib.rs": "4b073f34b2d7bb8036e0fbec98c3d60ccc6cedb45c9a433acae66f4d85833a4d",
