@@ -965,6 +965,31 @@ package FerrixRoadmap {
              * under max. Not started. */
     }
 
+    #planned requirement <'SNU'> stageNativeUpstreams : Stage {
+        attribute :>> number = 25;
+        attribute :>> status = StageStatus::Planned;
+        attribute :>> size = "about 38 points, a first guess; the cross-app link's design first";
+        doc /* Placed after Large files for native services without a number
+             * of its own, chosen by the customer on 2026-12-12 over proxying
+             * to HTTP servers on the network
+             * (docs/roadmap/native-upstreams.md). A native web app on the
+             * same machine answers the apps component's web server over a
+             * channel the description creates. NATIVE-SERVICES.md section
+             * 3.2 refuses a link to another app's unit today; this narrows
+             * that rule to a named endpoint one app offers and another asks
+             * for, granted by the image, with the description's format (an
+             * item crate), the generator, the checker and the manager
+             * changed, and the web server's plaintext destinations fixed by
+             * the measured description (ledger 12100 B1), its design to the
+             * consultant's review first. The protocol and the web server's
+             * side live in the apps component, with a library for the app.
+             * Exit: a native web app in an app of its own answers the web
+             * server over a granted link under max on x86-64; an ungranted
+             * app cannot reach it and an ungranted link is refused by the
+             * generator and the checker apart, each with a control; the app
+             * restarts without the web server's restart. Not started. */
+    }
+
     #inProgress requirement <'S20'> stage20SelfHosting : Stage {
         attribute :>> number = 20;
         attribute :>> status = StageStatus::InProgress;

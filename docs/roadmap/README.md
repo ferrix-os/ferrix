@@ -198,6 +198,9 @@ them; what is red, parked and waiting is in
 - [Large files for native services](large-files.md) (2026-12-12): a native
   service serving files from a `btrfsd` grant instead of in-memory data images,
   on NS-7b's design.
+- [Native web apps behind a native web server](native-upstreams.md)
+  (2026-12-12): dynamic content from a native app over a granted link between
+  two apps' services, which the platform refuses today.
 
 **Under way, but outside the list above:** stage 21, NVIDIA's own driver on the
 RTX 3060 (`docs/NVIDIA.md`): N0, the kernel prerequisites, and N1, the GSP
@@ -273,6 +276,7 @@ single file across.
 |  | [Microkernel M0 — the build flags, the baselines, the checks](microkernel-m0.md) | ◐ in progress | ≈ 45–60 points |
 |  | [Rust's `std` for native programs](native-std.md) | ○ not started | ≈ 30 points, a first guess; the toolchain route unsized |
 |  | [Large files for native services](large-files.md) | ○ not started | ≈ 40 points, a first guess; NS-7b's 18 of them designed |
+|  | [Native web apps behind a native web server](native-upstreams.md) | ○ not started | ≈ 38 points, a first guess; the cross-app link's design first |
 |  | [Written ahead of their stage](written-ahead.md) |  |  |
 |  | [Continuously, from stage 1](continuously.md) |  |  |
 

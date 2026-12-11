@@ -154,6 +154,10 @@ Now [`docs/roadmap/native-std.md`](roadmap/native-std.md).
 
 Now [`docs/roadmap/large-files.md`](roadmap/large-files.md).
 
+## Native web apps behind a native web server  ·  *≈ 38 points, a first guess; the cross-app link's design first*
+
+Now [`docs/roadmap/native-upstreams.md`](roadmap/native-upstreams.md).
+
 ## Written ahead of their stage
 
 Now [`docs/roadmap/written-ahead.md`](roadmap/written-ahead.md).
