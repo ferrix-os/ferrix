@@ -94,7 +94,7 @@
     "device.rs": {
       "bucket": "boot",
       "what": "the registry; domain() and bind_domain are per device at devmgr's call: job, devmgr's",
-      "sites": 27
+      "sites": 31
     },
     "discovery/board.rs": {
       "bucket": "boot",

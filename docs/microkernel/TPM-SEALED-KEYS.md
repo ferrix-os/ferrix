@@ -169,8 +169,17 @@ to it alone, by name. It makes one device node with that MMIO aperture, no inter
 polls) and no DMA (CRB moves bytes through MMIO, so the node needs no domain). As built
 (`discovery/tpm.rs`, `DeviceNode::tpm_crb`): the node is at `Location::Tree(base)` with the binding
 `TREE_TPM_CRB`, as the firmware framebuffer's and the power node are, not a location kind of its
-own; its window is locality 0's page alone, and `tpmd`'s CRB transport refuses a buffer outside it;
-`devmgr` is never given it, held or not (L.device.91). The description names it as a device of a
+own; its window is locality 0's page alone (T4's one-page rule stands), and `tpmd`'s CRB transport
+refuses a buffer outside it; `devmgr` is never given it, held or not (L.device.91). The page is
+refused where it overlaps memory the kernel uses, with one exemption for this node alone (ledger
+11901): inside the TCG PC Client's fixed TPM window, `0xFED40000`-`0xFED44FFF`, a memory-map range
+of the reserved kind that holds the page whole is lent to it, because firmware marks platform MMIO
+there `Reserved` (the N150's `fed20000-fed7ffff`, its PTT at `0xfed40040`). A CRB page outside the
+window is lent nothing, since a reserved range may be RAM elsewhere (the ME's, stolen graphics,
+SMRAM); any other range the page overlaps still refuses it (RAM and every other memory-map kind,
+the kernel's device windows, the IOMMU units, the console, ECAM, the framebuffer), and another
+node's aperture is the finder's refusal (11680 A1). When the exemption is used the boot says so,
+with the page, the range and its kind. The description names it as a device of a
 new kind, `KIND_TPM`, its record's location fields all zero: there is one TPM, and the table says
 where it is.
 
