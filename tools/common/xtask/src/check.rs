@@ -320,6 +320,13 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
             &["tools/common/check/check-no-dev-keys.py", "--self-test"],
         ],
     ),
+    // The partitions description's checker against the generator's version 2,
+    // and each bound it holds refusing a plant (NATIVE-SERVICES.md §3.4, NS-4a,
+    // ledger 11563 D2).
+    (
+        "the partitions description's checker",
+        &[&["tools/common/check/check-partitions.py", "--self-test"]],
+    ),
     // What a commit must say to name a review, and that a review still to
     // come names none (ledger 6846 C1); the ledger's append-only commit, which
     // must refuse every planted change (F-120); the frame check's and the depth
