@@ -738,7 +738,7 @@ fn boot_services_with(
     Ok(())
 }
 
-/// F-147's case (ledger 11820): the same image with `netd` built to end after twenty
+/// F-147's case (ledger 11820): the same image with `netd` built to end after three
 /// turns, so that `devmgr` starts it again. The restarted `netd` finds no `FXSP`
 /// on the unit's end and must take it for nothing, never for a partition's: it says it
 /// refused the end, and no `CORE_OPEN` reaches the unit, which would answer one (and
@@ -752,7 +752,7 @@ fn restarted_netd(
 ) -> Result<()> {
     // SAFETY: xtask is one thread here; the variable is gone again before anything else
     // is built.
-    unsafe { std::env::set_var("FERRIX_TEST_NETD_DIES_AFTER", "20") };
+    unsafe { std::env::set_var("FERRIX_TEST_NETD_DIES_AFTER", "3") };
     let rebuilt = native::build(arch, args.release);
     // SAFETY: as above.
     unsafe { std::env::remove_var("FERRIX_TEST_NETD_DIES_AFTER") };
