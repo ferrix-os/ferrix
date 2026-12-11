@@ -228,7 +228,7 @@ fn judge_in_hook(
         let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
         let _ = watching.read_more(until, |after| {
             let count = |text: &str| after.iter().filter(|line| line.contains(text)).count();
-            count("service-echo  up at") >= 2 && count("net-row: bind") >= 2
+            count("service-echo  up at") >= 2 && count("net-row: probe status") >= 1
         })?;
         let again = echo_through(host);
         println!("  {arch}: the host's TCP 7 after the unit's restart: {again}");
@@ -291,7 +291,8 @@ ranges = [{ protocol = \"tcp\", first = 61000, last = 61099 }]\n";
 /// without `-q`, so that it holds and renews the machine's one lease.
 const NET_SCRIPT: &str = "ip link set eth0 up\ndhcpc -i eth0 -t 5 -T 2 &\nsleep 5\n\
 timeout 2 nc -l -p 7; echo \"net-row: bind 7 status $?\"\n\
-timeout 2 nc -l -p 61050; echo \"net-row: bind 61050 status $?\"\nsleep 600\nexit 9\n";
+timeout 2 nc -l -p 61050; echo \"net-row: bind 61050 status $?\"\n\
+/bin/netprobe; echo \"net-row: probe status $?\"\nsleep 600\nexit 9\n";
 
 /// What the guest's TCP 7 answers, through the gateway's forward at `host`.
 fn echo_through(host: u16) -> String {
@@ -338,11 +339,31 @@ fn judge_net(arch: paths::Arch, lines: &[String], answer: &str) -> Result<()> {
         "unit 0's frame dropped: Arp",
         "unit 0's frame dropped: Port",
         "unit 0's frame dropped: Kind",
+        // §7 step 5, NET.3's fourth rule: a raw segment from the unit's port, dropped from
+        // eth0; step 2's ports are held below.
+        "net-row: raw from TCP 7 sent: 20 bytes",
+        "netd     eth0's frame dropped: UnitsPort",
+        "net-row: probe status 0",
         // NET.4: the unit's own declaration after the kernel's refused.
         "service-echo  its own declaration of TCP 8 sent: true",
         "netd     unit 0's message refused: DeclaredAgain",
     ]
     .map(str::to_owned);
+    // §7 step 2: the Linux side's own connections take ports in its ephemeral range.
+    for protocol in ["udp", "tcp"] {
+        let said = format!("net-row: outbound {protocol} port ");
+        let port = lines.iter().find_map(|line| {
+            line.split_once(&said)
+                .and_then(|(_, rest)| rest.trim().parse::<u16>().ok())
+        });
+        match port {
+            Some(port) if (32_768..=60_999).contains(&port) => {}
+            Some(port) => missing.push(format!(
+                "{protocol} outbound port {port} outside 32768-60999"
+            )),
+            None => missing.push(format!("lacks `{said}N`")),
+        }
+    }
     // NET.8: the unit's second start took a fresh ring, and was served from it.
     for (text, most) in [
         ("netd     unit 0 started: a fresh ring", 2),
@@ -389,6 +410,15 @@ fn net_side(arch: paths::Arch, args: &Args) -> Result<(cargo::Kernel, Vec<crate:
         content: crate::ports::Content::Bytes(bytes.clone()),
     }));
     more.extend(crate::dhcp::carried(arch)?);
+    // §7 steps 2 and 5: the Linux side's own ports, and a raw segment from the unit's.
+    let probe = crate::sem::build_test("netprobe", arch, None, false)?;
+    more.push(crate::ports::File {
+        path: "bin/netprobe".to_owned(),
+        mode: 0o755,
+        content: crate::ports::Content::Bytes(
+            std::fs::read(&probe).map_err(|e| Error::new(e.to_string()))?,
+        ),
+    });
     let kernel = cargo::build_kernel_with_init(arch, args.release, &busybox, NET_SCRIPT)?;
     Ok((kernel, more))
 }
