@@ -539,7 +539,8 @@ fn tpm(row: u16, slot: u8, mode: u8) -> [u8; LINK_BYTES] {
 
 #[test]
 fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
-    let description = Description::parse(&with_tpm(&[tpm(1, 3, 1)])).expect("parses");
+    let bytes = with_tpm(&[tpm(1, 3, 1)]);
+    let description = Description::parse(&bytes).expect("parses");
     let link = description.links().next().expect("one");
     assert_eq!((link.kind(), link.tpm_slot()), (LINK_TPM, Some(3)));
     assert_eq!(description.partition(0).expect("there").role(), ROLE_TPM);
