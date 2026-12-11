@@ -322,6 +322,33 @@ another's) and OVMF, which measures (§2); `--kernel-profile max`, x86-64 KVM.
 | **Replace**: boot 4 with `replace-sealed-0` | a new key sealed, said | |
 | Unchanged | `test-boot` (default), `test-first-processes`, `test-n150 --kernel-profile max` | |
 
+**R2's pass-through control (design, before code; for the consultant).** What it shows: §3's
+policy does not stop software of a matching boot that reaches the TPM; R2's refusals are what
+hold. So the control makes the Linux side reach the TPM and unseal the holder's slot in the
+same boot, and R2's row must then fail.
+
+* *The one plant.* The kernel keeps every TPM node from `devmgr`, held or not (L.device.91,
+  `devices_given`'s `!node.is_tpm()`). The control is a `gate.sh control` whose plant removes that
+  term, so `devmgr` is given the node; nothing else in the item changes, and the plant exists only
+  in the control's run (its diff is in the gate's log). The description keeps its TPM row, so the
+  holder seals as in R2.
+* *The test driver.* `tpm-passthrough`, a `devmgr` driver of the `TREE_TPM_CRB` binding: it maps
+  locality 0's page and publishes one character device that passes a whole TPM command in and
+  its response out, one at a time, as `/dev/tpm-test`. It knows no command. It lives with the
+  other test drivers, in no `PROGRAMS` list and no profile's driver `MANIFEST`.
+* *The Linux side.* A root test program, built by xtask like the other guest test programs, sends
+  through `/dev/tpm-test` the sequence `tpmd` sends for an unseal of slot 0 (`StartAuthSession`,
+  `PolicyPCR` over 4, 7 and 9, `Unseal` of 0x8100FF00), with `ferrix-tpm2`'s command builders, and
+  says the first bytes of the secret's SHA-256. The row compares them with the holder's: equal,
+  R2 fails (*FIRED*).
+* *Never in a profile's image, and how a check holds it.* As `TEST_DRIVER` is held
+  (`native::refuse_test_driver`, test-driver-model's driver): `native::refuse_updater`, which
+  every initramfs build calls, refuses a set of natives that carries `tpm-passthrough` unless the
+  run is R2's control, which alone sets the flag that allows it; the flag is set nowhere else, and
+  a host test of xtask shows a natives set with the driver refused without it. The driver's name
+  in a `MANIFEST` without the flag is refused by the same check. The control's plant cannot reach
+  a product image at all: it is a gate's edit, undone after the run.
+
 The N150 (the customer allows TPM tests on it, `TPM2_Clear` excepted; each box run with the
 coordinator's OK and its plan): the measurement row, provisioning and mismatch, and the times of
 §10 read on its PTT. Its TPM state is the machine's (11632 T6): each run's plan names the
