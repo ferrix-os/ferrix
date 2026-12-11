@@ -245,6 +245,16 @@ fn service_mark(app: &App, test: &Test, carried: &[App]) -> Result<Option<crate:
     crate::services::marked_for_test(&recipes, app.name(), &service)
 }
 
+/// Whether the image's files carry service rows that begin with the TPM row: the rows mark an
+/// image build leaves for its initramfs, an app's or a test's.
+fn carries_tpm_row(files: &[crate::ports::File]) -> bool {
+    files.iter().any(|file| {
+        (file.path == crate::services::MARK || file.path == crate::services::TEST_MARK)
+            && matches!(&file.content, crate::ports::Content::Bytes(bytes)
+                if bytes.starts_with(crate::services::TPM_ROW.as_bytes()))
+    })
+}
+
 /// Build the image for `test` on `arch`, boot it, and judge it.
 fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<()> {
     let name = app.name();
@@ -306,6 +316,23 @@ fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<
         &archive,
         crate::image_cmdline(args).as_deref(),
     )?;
+    // An image whose description has the TPM row (an app's `[[service.tpm]]`) boots with a
+    // TPM: tpm-crb and an swtpm of the row's own, its state fresh, as the TPM rows do
+    // (docs/microkernel/TPM-SEALED-KEYS.md section 9).
+    let swtpm = if carries_tpm_row(&files) && arch == Arch::X86_64 {
+        Some(crate::tpm_rows::Swtpm::start(&format!(
+            "app-{name}-{}",
+            test.name
+        ))?)
+    } else {
+        None
+    };
+    let mut booted = args.clone();
+    booted.tpm_ctrl = swtpm.as_ref().map(crate::tpm_rows::Swtpm::ctrl);
+    let args = &booted;
+    if swtpm.is_some() {
+        println!("  {arch}: the description has the TPM row: tpm-crb and a fresh swtpm");
+    }
     println!(
         "  {arch}: {name}'s row {} under {} with {} MiB (timeout {}s)",
         test.name,
