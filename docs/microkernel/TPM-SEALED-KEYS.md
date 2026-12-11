@@ -483,21 +483,24 @@ policyRef, keyName, ticket)`, which succeeds only when the session's digest is t
 PCR 9, of another slot or (U2) another epoch, or PCR 4 or 7 changed: the TPM refuses, `tpmd`
 answers `NotReleased`, says which step refused, and nothing is deleted.
 
-**Rollback (U2, the customer's choice; both written).** (a) *An epoch the TPM enforces*:
+**Rollback (U2: the customer chose (a), 2026-12-11; the N150's one NV index is allowed for it).**
+(a) *An epoch the TPM enforces*:
 `policyRef` names the epoch, and the object's policy also holds `TPM2_PolicyNV` over a
 monotonic NV counter (an index `tpmd` defines at provisioning, of the owner hierarchy's
 available range): an approval is for one epoch, and raising the counter withdraws every image
 approved before it. It costs an NV index per machine (§9's "no NV index defined" on the N150
-then changes, with the operator's OK) and one more command per unseal. (b) *A stated residual*:
+then changes, with the customer's OK) and one more command per unseal. (b), not taken, *a stated residual*:
 no revocation; every image the key ever approved for this slot unseals on that machine, a
 downgrade included; a misused key means re-provisioning under a new one.
 
 **The update key (U3).** ECDSA P-256 with SHA-256 (the TPM verifies that; it cannot verify a
-post-quantum or hybrid signature, so PQ is not on offer here). It lives off the build host, CI,
+post-quantum or hybrid signature; the customer accepts P-256 for now, and post-quantum approvals
+are a future item). It lives off the build host, CI,
 every repository and every device; images carry only its public point. The MVP's rows use a
 named **test key**, committed with the rows and refused under any claim: `tpm-approve` and the
 image build refuse its public point in a profile that carries a claim (as the development slot
-anchor is, `signing-anchors`). The operator's key is made by `openssl` on an offline host;
+anchor is, `signing-anchors`). The release key is held offline on nazuna under `~/.local/share/ferrix` (outside any repository),
+a hardware token later (the customer, 2026-12-11). It is made by `openssl`;
 `tpm-approve` calls `openssl` to sign, so the private key never enters xtask's memory.
 
 **Moving the N150 (U5).** Its slot was sealed under §3's PolicyPCR; it moves by **re-provisioning
