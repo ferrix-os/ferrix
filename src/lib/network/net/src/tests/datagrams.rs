@@ -479,3 +479,53 @@ fn a_bound_socket_s_datagram_to_the_unspecified_address_goes_to_its_own_address_
     let frame = wire.one.poll_transmit(now).expect("a frame for the wire");
     assert!(!wire.one.is_loopback(frame.interface));
 }
+
+/// NET.6 (NATIVE-SERVICES-NET.md §4): a native service unit's port is refused to every
+/// socket of the stack, by name and by an implicit choice; with nothing reserved, as under
+/// `present`, the same bind is taken.
+#[test]
+fn a_reserved_port_is_never_this_stacks() {
+    let mut host = Alone::new();
+    let free = host.stack.open_udp(Family::V4);
+    host.stack
+        .bind(free, at(Ipv4::UNSPECIFIED, 443))
+        .expect("nothing reserved: taken");
+    let mut host = Alone::new();
+    host.stack
+        .reserve_ports([(17_u8, 443_u16, 443_u16), (6, 7, 7), (17, 32_768, 60_999)].into_iter())
+        .expect("it fits");
+    let named = host.stack.open_udp(Family::V4);
+    assert_eq!(
+        host.stack.bind(named, at(Ipv4::UNSPECIFIED, 443)),
+        Err(Error::AddressInUse),
+        "UDP 443 is a unit's"
+    );
+    assert_eq!(
+        host.stack.bind(named, at(Ipv4::LOOPBACK, 443)),
+        Err(Error::AddressInUse),
+        "on any address"
+    );
+    host.stack
+        .bind(named, at(Ipv4::UNSPECIFIED, 7))
+        .expect("TCP 7 is reserved, UDP 7 is not");
+    let chosen = host.stack.open_udp(Family::V4);
+    assert_eq!(
+        host.stack.bind(chosen, at(Ipv4::UNSPECIFIED, 0)),
+        Err(Error::AddressInUse),
+        "the whole ephemeral range reserved: no port is chosen from it"
+    );
+}
+
+/// NET.6's TCP half: a reserved TCP port is refused to a stream socket.
+#[test]
+fn a_reserved_tcp_port_is_refused_to_a_stream() {
+    let mut host = Alone::new();
+    host.stack
+        .reserve_ports([(6_u8, 7_u16, 7_u16)].into_iter())
+        .expect("it fits");
+    let stream = host.stack.open_tcp(Family::V4);
+    assert_eq!(
+        host.stack.bind(stream, at(Ipv4::UNSPECIFIED, 7)),
+        Err(Error::AddressInUse)
+    );
+}
