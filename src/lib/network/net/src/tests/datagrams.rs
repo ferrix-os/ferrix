@@ -492,7 +492,7 @@ fn a_reserved_port_is_never_this_stacks() {
         .expect("nothing reserved: taken");
     let mut host = Alone::new();
     host.stack
-        .reserve([(17_u8, 443_u16, 443_u16), (6, 7, 7), (17, 32_768, 60_999)].into_iter())
+        .reserve_ports([(17_u8, 443_u16, 443_u16), (6, 7, 7), (17, 32_768, 60_999)].into_iter())
         .expect("it fits");
     let named = host.stack.open_udp(Family::V4);
     assert_eq!(
@@ -521,7 +521,7 @@ fn a_reserved_port_is_never_this_stacks() {
 fn a_reserved_tcp_port_is_refused_to_a_stream() {
     let mut host = Alone::new();
     host.stack
-        .reserve([(6_u8, 7_u16, 7_u16)].into_iter())
+        .reserve_ports([(6_u8, 7_u16, 7_u16)].into_iter())
         .expect("it fits");
     let stream = host.stack.open_tcp(Family::V4);
     assert_eq!(

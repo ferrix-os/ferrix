@@ -177,10 +177,14 @@ impl Stack {
     /// # Errors
     ///
     /// [`Error::NoMemory`] for a list that does not fit.
-    pub fn reserve(&mut self, spans: impl Iterator<Item = (u8, u16, u16)>) -> Result<(), Error> {
+    pub fn reserve_ports(
+        &mut self,
+        spans: impl Iterator<Item = (u8, u16, u16)>,
+    ) -> Result<(), Error> {
         let mut reserved = Vec::new();
         for span in spans {
             reserved.try_reserve(1).map_err(|_| Error::NoMemory)?;
+            // NOALLOC: the room is made by try_reserve just above.
             reserved.push(span);
         }
         self.reserved = reserved;
