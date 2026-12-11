@@ -725,6 +725,18 @@ verified by its host tests. The requirement's units are the kernel's glue
 `links_disagree`); those functions' units, coverage and traceability come
 with this finding's close.
 
+*Note, 2026-12-11 (d11p, ledger 11750 A1):* NS-6a's item half rests on
+code in `ferrix-native-abi`, one of these libraries: `declared::encode`
+and `declared::Declared::parse` (`src/lib/proto/native-abi/src/declared.rs`,
+the `FXSP` the kernel writes as a unit's pair's first message and reads
+back, L.object.397) and `lift::reserved_table` (`lift.rs`, the spans the
+kernel writes into `linuxd`'s boot page, L.object.398), verified by their
+host tests and the fuzz target `native_declared`. The requirements' units
+are the kernel's glue (`boot_authority::push_unit_nets`,
+`boot_authority::the_first_is_the_kernels`, `linuxd_start::write_reserved`);
+those functions' units, coverage and traceability come with this finding's
+close.
+
 *Closes when* every one of them is classified in a ring, or moved out of
 the core's and the item's dependencies, and `unclassified_deps` is gone --
 classifying is the customer's decision, since it decides what the item
