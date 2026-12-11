@@ -460,13 +460,23 @@
       "recursive": false
     },
     "src/lib/proto/partition-desc/src/lib.rs::check": {
-      "complexity": 21,
+      "complexity": 17,
       "lines": 35,
       "recursive": false
     },
+    "src/lib/proto/partition-desc/src/lib.rs::check_common": {
+      "complexity": 15,
+      "lines": 21,
+      "recursive": false
+    },
+    "src/lib/proto/partition-desc/src/lib.rs::check_kind": {
+      "complexity": 18,
+      "lines": 24,
+      "recursive": false
+    },
     "src/lib/proto/partition-desc/src/lib.rs::check_links": {
-      "complexity": 31,
-      "lines": 36,
+      "complexity": 23,
+      "lines": 24,
       "recursive": false
     },
     "src/lib/proto/partition-desc/src/lib.rs::check_ports": {
@@ -475,8 +485,8 @@
       "recursive": false
     },
     "src/lib/proto/partition-desc/src/lib.rs::parse": {
-      "complexity": 22,
-      "lines": 64,
+      "complexity": 23,
+      "lines": 68,
       "recursive": false
     },
     "src/lib/proto/slots/src/gpt.rs::find": {

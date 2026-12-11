@@ -19,12 +19,14 @@ import sys
 import tempfile
 
 HEADER, PARTITION, DEVICE, DEVICES = 16, 168 + 8 * 112, 112, 8
-HEADER_2, HANDED, HANDED_AT = 32, 96, 48
+HEADER_2, HANDED, HANDED_AT = 32, 104, 48
 SERVICE_PART = HANDED_AT + 4 * HANDED
 PARTITION_2 = PARTITION + SERVICE_PART
 LINK, MAX_LINKS, MAX_HANDED = 256, 32, 4
-ROLE_FILES, ROLE_LINUX, ROLE_SERVICE = 1, 2, 3
-CHANNEL, NET, FILES = 1, 2, 3
+ROLE_FILES, ROLE_LINUX, ROLE_SERVICE, ROLE_TPM = 1, 2, 3, 5
+CHANNEL, NET, FILES, TPM = 1, 2, 3, 4
+KIND_TPM = 3
+HANDED_DATA, HANDED_PUBLIC = 1, 2
 SERVICE_MOST, SERVICES_MOST, MOST_RESTARTS = 1 << 30, 2 << 30, 1000
 RESERVED_PORTS = {67, 68, 546, 547}
 EPHEMERAL = (32768, 60999)
@@ -84,8 +86,19 @@ def service(data: bytes, at: int, name: str, role: int, root: str, problems: lis
                 problems.append(f"{name}: handed image {slot} past its count")
             continue
         path = text(one[:64], f"{name}'s handed image {slot}", problems)
+        flags, zero = struct.unpack_from("<II", one, 96)
         if not path:
             problems.append(f"{name}: handed image {slot} has no path")
+            continue
+        if flags not in (0, HANDED_DATA, HANDED_PUBLIC) or zero:
+            problems.append(f"{name}: handed file {path} of flags {flags}, reserved {zero}")
+            continue
+        if flags == HANDED_PUBLIC:
+            # A public data file (11632 T5): named without a digest, never compared.
+            if one[64:96].strip(b"\0"):
+                problems.append(f"{name}: the public file {path} carries a digest")
+            if not os.path.isfile(f"{root}/{path}"):
+                problems.append(f"{name}: the public file {path} is not in the image")
             continue
         real = digest_of(root, path, f"{name}'s handed image", problems)
         if real is not None and real != one[64:96]:
@@ -160,7 +173,7 @@ def links(data: bytes, at: int, count: int, rows: list[dict], problems: list[str
     nets = 0
     seen_names: set[tuple[int, str]] = set()
     netted: set[int] = set()
-    labels: set[str] = set()
+    labels: set = set()
     declared: list[tuple[str, bytes]] = []
     for index in range(count):
         record = data[at + index * LINK : at + (index + 1) * LINK]
@@ -199,6 +212,15 @@ def links(data: bytes, at: int, count: int, rows: list[dict], problems: list[str
                     ):
                         problems.append(f"link {name}: a port link {other_name} declares too")
             declared.append((name, payload))
+        elif kind == TPM:
+            slot, mode = payload[0], payload[1]
+            if rows[target]["role"] != ROLE_TPM:
+                problems.append(f"link {name}: a TPM link not to the TPM row")
+            if slot > 7 or mode != 1 or payload[2:].strip(b"\0"):
+                problems.append(f"link {name}: TPM slot {slot}, mode {mode}")
+            if ("slot", slot) in labels:
+                problems.append(f"link {name}: TPM slot {slot} held twice")
+            labels.add(("slot", slot))
         elif kind == FILES:
             if rows[target]["role"] != ROLE_FILES:
                 problems.append(f"link {name}: a grant not on the file server")
@@ -245,7 +267,7 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
         image = text(data[at + 64 : at + 128], f"{name}'s image", problems)
         pages, _budget, _window, _restarts, used = struct.unpack_from("<QQQII", data, at + 128)
         role, reserved = struct.unpack_from("<II", data, at + 160)
-        if role not in ((0, 1, 2, 3) if version == 2 else (0, 1, 2)):
+        if role not in ((0, 1, 2, 3, 5) if version == 2 else (0, 1, 2)):
             problems.append(f"{name}: role {role}")
         if reserved:
             problems.append(f"{name}: its reserved word is {reserved}")
@@ -253,7 +275,7 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
         real = digest_of(root, image, name, problems)
         if real is not None and real != digest:
             problems.append(f"{name}: its digest is not {image}'s")
-        row = {"role": role}
+        row = {"role": role, "devices": used}
         if version == 2:
             row.update(service(data, at, name, role, root, problems))
             handed += row.get("handed", 0)
@@ -268,8 +290,10 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
             kind, flags, bdf, ids = struct.unpack_from("<IIII", data, place)
             if flags & 1:
                 problems.append(f"{name}: device {slot} needs a certified driver: this kernel has no grant")
-            if kind not in (1, 2) or flags & ~1:
+            if kind not in ((1, 2, 3) if version == 2 else (1, 2)) or flags & ~1:
                 problems.append(f"{name}: device {slot} of kind {kind}, flags {flags}")
+            if (kind == KIND_TPM) != (role == ROLE_TPM):
+                problems.append(f"{name}: a TPM's node outside the TPM row, or another device in it")
             key = (kind, bdf, data[place + 16 : place + 80])
             if key in seen:
                 problems.append(f"{name}: device {slot} is named twice")
@@ -288,6 +312,12 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
     nets = links(data, header + count * stride, link_count, rows, problems) if version == 2 else 0
     if servers > 1:
         problems.append(f"{servers} file servers")
+    tpms = sum(row["role"] == ROLE_TPM for row in rows)
+    if tpms > 1:
+        problems.append(f"{tpms} TPM rows")
+    for row in rows:
+        if row["role"] == ROLE_TPM and not row.get("devices"):
+            problems.append("a TPM row without the TPM's node")
     if servers and held:
         problems.append("a file server beside a safety device: no volume is bound yet")
     if 3 + 2 * servers + count + handed + nets + held > 64:
@@ -313,7 +343,7 @@ app = "example"
 reserve_pages = 4
 limit_bytes = 1048576
 restarts = 2
-handed = ["lib/work"]
+handed = ["lib/work", { path = "share/table", kind = "data" }, { path = "etc/chain.pem", kind = "public" }]
 
 [[partition]]
 name = "vault"
@@ -364,6 +394,9 @@ PLANTS = [
     ("no limit", lambda d: put(d, PART1 + 32, bytes(8)), "a limit of 0"),
     ("promise past limit", lambda d: d.__setitem__(ROW1 + 129, 1), "past its limit"),
     ("five handed", lambda d: d.__setitem__(PART1 + 40, 5), "5 handed"),
+    ("public with a digest", lambda d: d.__setitem__(PART1 + HANDED_AT + 2 * HANDED + 64, 1), "carries a digest"),
+    ("data with odd flags", lambda d: d.__setitem__(PART1 + HANDED_AT + HANDED + 96, 7), "of flags 7"),
+    ("data's digest", lambda d: d.__setitem__(PART1 + HANDED_AT + HANDED + 64, d[PART1 + HANDED_AT + HANDED + 64] ^ 1), "share/table's digest"),
     ("handed digest", lambda d: d.__setitem__(PART1 + HANDED_AT + 64, d[PART1 + HANDED_AT + 64] ^ 1), "handed image lib/work's digest"),
     ("restarts differ", lambda d: d.__setitem__(ROW1 + PARTITION_2 + 152, 7), "restart rules differ"),
     ("service part on the server", lambda d: d.__setitem__(HEADER_2 + PARTITION, 1), "no service"),
@@ -385,34 +418,83 @@ PLANTS = [
 ]
 
 
-def self_test() -> int:
+# The TPM's row and two holders' links (TPM-SEALED-KEYS.md §4), for the TPM plants.
+TPM_SAMPLE = """
+[[partition]]
+name = "tpmd"
+image = "sbin/tpmd"
+role = "tpm"
+[[partition.devices]]
+kind = "tpm"
+bdf = 1
+
+[[partition]]
+name = "front"
+image = "sbin/front"
+role = "service"
+app = "example"
+reserve_pages = 4
+limit_bytes = 1048576
+
+[[link]]
+from = "front"
+to = "tpmd"
+kind = "tpm"
+name = "key"
+slot = 3
+
+[[link]]
+from = "front"
+to = "tpmd"
+kind = "tpm"
+name = "other"
+slot = 4
+"""
+TPM_LINKS = HEADER_2 + 2 * PARTITION_2
+TPM_PLANTS = [
+    ("slot 8", lambda d: d.__setitem__(TPM_LINKS + 40, 8), "TPM slot 8"),
+    ("mode 0", lambda d: d.__setitem__(TPM_LINKS + 41, 0), "mode 0"),
+    ("one slot twice", lambda d: d.__setitem__(TPM_LINKS + LINK + 40, 3), "TPM slot 3 held twice"),
+    ("the node elsewhere", lambda d: d.__setitem__(HEADER_2 + 160, 0), "outside the TPM row"),
+    ("to a unit", lambda d: d.__setitem__(TPM_LINKS + 2, 1), "not to the TPM row"),
+]
+
+
+def planted(sample: str, plants: list, root: str, name: str) -> int:
+    """Generate `sample`, want it accepted, and each of `plants` refused; answers failures."""
     here = os.path.dirname(os.path.abspath(__file__))
     generator = os.path.join(here, "..", "gen", "gen-partitions.py")
+    with open(f"{root}/{name}.toml", "w", encoding="utf-8") as handle:
+        handle.write(sample)
+    subprocess.run([sys.executable, generator, f"{root}/{name}.toml", root, f"{root}/{name}"], check=True)
+    with open(f"{root}/{name}", "rb") as handle:
+        good = handle.read()
+    problems = judge(good, root, None)
+    if problems:
+        print(f"check-partitions: self-test: the generator's {name} sample is refused: {problems}")
+        return 1
+    failed = 0
+    for what, change, words in plants:
+        data = bytearray(good)
+        change(data)
+        problems = judge(bytes(data), root, None)
+        if not any(words in problem for problem in problems):
+            print(f"check-partitions: self-test: {what} was not refused as {words!r}: {problems}")
+            failed += 1
+    return failed
+
+
+def self_test() -> int:
     with tempfile.TemporaryDirectory(prefix="check-partitions-") as root:
-        for path, content in (("sbin/btrfsd", b"server"), ("sbin/front", b"front"), ("sbin/vault", b"vault"), ("lib/work", b"work")):
+        for path, content in (("sbin/btrfsd", b"server"), ("sbin/front", b"front"), ("sbin/vault", b"vault"), ("lib/work", b"work"), ("share/table", b"table"), ("etc/chain.pem", b"chain"), ("sbin/tpmd", b"tpmd")):
             os.makedirs(os.path.dirname(f"{root}/{path}"), exist_ok=True)
             with open(f"{root}/{path}", "wb") as handle:
                 handle.write(content)
-        with open(f"{root}/p.toml", "w", encoding="utf-8") as handle:
-            handle.write(SAMPLE)
-        subprocess.run([sys.executable, generator, f"{root}/p.toml", root, f"{root}/out"], check=True)
-        with open(f"{root}/out", "rb") as handle:
-            good = handle.read()
-        problems = judge(good, root, None)
-        if problems:
-            print(f"check-partitions: self-test: the generator's sample is refused: {problems}")
-            return 1
-        failed = 0
-        for what, change, words in PLANTS:
-            planted = bytearray(good)
-            change(planted)
-            problems = judge(bytes(planted), root, None)
-            if not any(words in problem for problem in problems):
-                print(f"check-partitions: self-test: {what} was not refused as {words!r}: {problems}")
-                failed += 1
+        failed = planted(SAMPLE, PLANTS, root, "services") + planted(TPM_SAMPLE, TPM_PLANTS, root, "tpm")
         if failed:
             return 1
-        print(f"check-partitions: self-test passed: the generator's version-2 sample is accepted and {len(PLANTS)} plants are refused")
+        count = len(PLANTS) + len(TPM_PLANTS)
+        print(f"check-partitions: self-test passed: the generator's version-2 samples are accepted and {count} plants are refused")
     return 0
 
 

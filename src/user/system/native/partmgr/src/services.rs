@@ -13,9 +13,11 @@
 //! Its handles, in order: its job, the debug log, the handed images, the channel ends.
 
 use ferrix_native_abi::handle::Handle;
-use ferrix_native_abi::rights::{IMAGE_RIGHTS, Requested, Rights, UNIT_LOG_RIGHTS};
+use ferrix_native_abi::rights::{
+    IMAGE_RIGHTS, Requested, Rights, UNIT_DATA_RIGHTS, UNIT_LOG_RIGHTS,
+};
 use ferrix_native_abi::signals::Signals;
-use ferrix_partition_desc::{Description, LINK_CHANNEL, MAX_HANDED, MAX_PARTITIONS};
+use ferrix_partition_desc::{Description, HANDED_PUBLIC, LINK_CHANNEL, MAX_HANDED, MAX_PARTITIONS};
 use ferrix_process_builder::build;
 use ferrix_rt::Kernel;
 use ferrix_rt::native::channel;
@@ -51,6 +53,8 @@ const EMPTY_PATIENCE: u64 = 5_000_000_000;
 const UNIT_JOB: Rights = Rights::JOB;
 const UNIT_LOG: Rights = UNIT_LOG_RIGHTS;
 const UNIT_IMAGE: Rights = IMAGE_RIGHTS;
+/// A data file or public file: read and mapped, never executed or written.
+const UNIT_DATA: Rights = UNIT_DATA_RIGHTS;
 
 /// What the manager keeps of one unit.
 pub(crate) struct Unit {
@@ -60,8 +64,8 @@ pub(crate) struct Unit {
     digest: [u8; 32],
     /// Its own image, sealed, built from at each start.
     image: Vmo<Kernel>,
-    /// Its handed images, as the manager holds them, with each one's digest.
-    handed: [Option<(Vmo<Kernel>, [u8; 32])>; MAX_HANDED],
+    /// Its handed files, as the manager holds them, with each one's digest and flags.
+    handed: [Option<(Vmo<Kernel>, [u8; 32], u32)>; MAX_HANDED],
     /// Its job's memory limit.
     limit: u64,
     /// This start's job and process.
@@ -133,9 +137,11 @@ impl Services {
         for (slot, byte) in name.iter_mut().zip(partition.name()) {
             *slot = *byte;
         }
-        let mut kept: [Option<(Vmo<Kernel>, [u8; 32])>; MAX_HANDED] = [const { None }; MAX_HANDED];
-        for ((slot, vmo), (_, digest)) in kept.iter_mut().zip(handed).zip(partition.handed()) {
-            *slot = vmo.map(|vmo| (vmo, digest));
+        let mut kept: [Option<(Vmo<Kernel>, [u8; 32], u32)>; MAX_HANDED] =
+            [const { None }; MAX_HANDED];
+        for ((slot, vmo), (_, digest, flags)) in kept.iter_mut().zip(handed).zip(partition.handed())
+        {
+            *slot = vmo.map(|vmo| (vmo, digest, flags));
         }
         if let Some(place) = self.units.get_mut(row) {
             *place = Some(Unit {
@@ -384,10 +390,11 @@ fn start_unit(
     if digest != unit.digest {
         return Err("its image's digest is not the description's");
     }
-    for (vmo, wanted) in unit.handed.iter().flatten() {
+    for (vmo, wanted, flags) in unit.handed.iter().flatten() {
         vmo.digest(&mut digest)
             .map_err(|_| "a handed image has no digest: it is not sealed")?;
-        if digest != *wanted {
+        // A public file is named without a digest, and none is compared (11632 T5).
+        if *flags != HANDED_PUBLIC && digest != *wanted {
             return Err("a handed image's digest is not the description's");
         }
     }
@@ -428,12 +435,13 @@ fn start_unit(
             .map_err(|_| "no debug log for it")?,
     );
     let mut handed = 0_u8;
-    for (vmo, _) in unit.handed.iter().flatten() {
+    for (vmo, _, flags) in unit.handed.iter().flatten() {
+        let rights = if *flags == 0 { UNIT_IMAGE } else { UNIT_DATA };
         give(
             &mut handles,
             &mut next,
             vmo.as_owned()
-                .duplicate(Requested::Exactly(UNIT_IMAGE))
+                .duplicate(Requested::Exactly(rights))
                 .map_err(|_| "no handed image for it")?,
         );
         handed += 1;

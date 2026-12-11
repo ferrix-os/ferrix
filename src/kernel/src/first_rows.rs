@@ -6,7 +6,9 @@
 //! `check-first-rows.py` reads these tables against the design's and these call sites
 //! against these tables. No row holds the root job: there is no such kind.
 
-use ferrix_native_abi::rights::{HANDED_IMAGE_RIGHTS, IMAGE_RIGHTS, Rights, UNIT_LOG_RIGHTS};
+use ferrix_native_abi::rights::{
+    HANDED_IMAGE_RIGHTS, IMAGE_RIGHTS, Rights, UNIT_DATA_RIGHTS, UNIT_LOG_RIGHTS,
+};
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 
 use crate::discovery::devmgr::{GIVEN_DEVICE_RIGHTS, KEPT_DEVICE_RIGHTS};
@@ -34,6 +36,9 @@ pub(crate) enum Held {
     /// An image a service unit is handed, sealed, which its holder hands on at each
     /// start (NS-4a).
     Handed,
+    /// A data file or public data file a service unit is handed: read-only, never
+    /// executed (NS-4a).
+    Data,
     /// A device as a driver is given it.
     DeviceGiven,
     /// A device as its keeper holds it.
@@ -71,7 +76,10 @@ fn is_of(object: &Object, held: Held) -> bool {
         (Object::DebugLog, Held::DebugLog)
         | (Object::Channel(_), Held::Channel)
         | (Object::Device(_), Held::DeviceGiven | Held::DeviceKept)
-        | (Object::Vmo(_), Held::Description | Held::Image | Held::Handed | Held::Archive)
+        | (
+            Object::Vmo(_),
+            Held::Description | Held::Image | Held::Handed | Held::Data | Held::Archive,
+        )
         | (Object::Console, Held::Console)
         | (Object::Region(_), Held::Region) => true,
         _ => false,
@@ -226,6 +234,11 @@ pub(crate) const SERVICE: Rows = Rows(&[
     Row {
         held: Held::Image,
         rights: IMAGE_RIGHTS,
+        most: 4,
+    },
+    Row {
+        held: Held::Data,
+        rights: UNIT_DATA_RIGHTS,
         most: 4,
     },
     Row {
