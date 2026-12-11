@@ -342,3 +342,8 @@ pub const UNIT_DATA_RIGHTS: Rights = Rights(Rights::READ.0 | Rights::MAP.0 | Rig
 /// What the partition manager holds of a data file or public data file a unit is handed
 /// (NS-4a, ledger 11656 H1): [`UNIT_DATA_RIGHTS`] and `DUPLICATE`, never `EXECUTE`.
 pub const HANDED_DATA_RIGHTS: Rights = Rights(UNIT_DATA_RIGHTS.0 | Rights::DUPLICATE.0);
+
+/// A unit's end of the kernel's network pair as the unit holds it
+/// (NATIVE-SERVICES-NET.md §2): a channel's rights but `DUPLICATE`, so the end the
+/// manager keeps across starts is the only one there is to keep.
+pub const UNIT_NET_RIGHTS: Rights = Rights(Rights::CHANNEL.0 & !Rights::DUPLICATE.0);
