@@ -12,11 +12,23 @@
 #               inside linuxd, which cannot reach the TPM's node, tpmd or a
 #               holder whatever the file holds (§4; T1: every DMA-capable
 #               device in a domain of its own)
+#               ("isolated" for the TPM's argument only: it says nothing of
+#               the file's other effects, which other evidence answers;
+#               ledger 11645)
 #   check     - a path a check build plants or reads for its own case
 #
-# The archive's files no literal names (each row's image, handed and data
-# images, public data files, the drivers MANIFEST names) are classed in
-# TPM-SEALED-KEYS.md §3's table: digest, digest, public (T5), isolated.
+# A file no literal names is looked up by a computed path. Every such call
+# (`file_named`, `sealed_file`, `read_file` whose last argument is neither a
+# byte-string literal nor an upper-case constant) is a [[call]] below, by file
+# (a kernel part's written from {parts}, kernel_source_roots' place for them)
+# and argument text, classed by where its path comes from (ledger 11645 C1):
+#   digest    - a row's image path, its digest compared by the manager
+#   isolated  - devmgr's or linuxd's side, as above
+#   public    - a public data file (T5): read-only, not executable, the
+#               naming row's alone, never parsed by item code
+#   check     - a check build's own read
+#   forward   - a helper passing on its caller's argument; its callers are
+#               themselves classed here or are literals or constants
 
 [[file]]
 path = "sbin/partmgr"
@@ -167,3 +179,129 @@ why = "the Linux personality's release check, inside linuxd"
 path = "/.ferrix"
 class = "isolated"
 why = "the Linux personality's root switch, inside linuxd"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/btrfs_check.rs"
+argument = "&path"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/btrfs_write_check.rs"
+argument = "missing"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/check.rs"
+argument = "symlink"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/mountperm_check.rs"
+argument = "path.as_bytes()"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/namespace_check.rs"
+argument = "&old(b\"old-only\")"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/namespace_check.rs"
+argument = "format!(\"/proc/{pid}/mountinfo\").as_bytes()"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/namespace_check.rs"
+argument = "gone"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/netns_check.rs"
+argument = "path"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/pidns_check.rs"
+argument = "kernel_number.as_bytes()"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/pidns_check.rs"
+argument = "path"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/pidns_check.rs"
+argument = "path.as_bytes()"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/procaccess_check.rs"
+argument = "format!(\"{own}/{fd}\").as_bytes()"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/procaccess_check.rs"
+argument = "path.as_bytes()"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/smallns_check.rs"
+argument = "path"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/timens_check.rs"
+argument = "path.as_bytes()"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/userns_check.rs"
+argument = "format!(\"/proc/{pid}/status\").as_bytes()"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "{parts}/personality/linux/src/fs/userns_check.rs"
+argument = "uid_map.as_bytes()"
+class = "check"
+why = "a Linux personality check's read of linuxd's file tree, built into check images only"
+
+[[call]]
+file = "src/kernel/src/boot_authority.rs"
+argument = "name"
+class = "isolated"
+why = "boot_authority::read_file, the reader devmgr's start goes through: devmgr's program, the drivers' MANIFEST and the drivers it names, all devmgr's side"
+
+[[call]]
+file = "src/kernel/src/boot_authority.rs"
+argument = "partition.image()"
+class = "digest"
+why = "a row's image path from the description; the manager compares the sealed image with the row's digest (K14)"
+
+[[call]]
+file = "src/kernel/src/boot_authority.rs"
+argument = "path"
+class = "forward"
+why = "sealed_file's and first_process's own parameter, passed on: sealed_file is called with DESCRIPTION, partition.image() and first_process's path, first_process with MANAGER_PATH alone"
+
+[[call]]
+file = "src/kernel/src/linuxd_start.rs"
+argument = "path"
+class = "isolated"
+why = "linuxd's image and a further Linux partition's, for the Linux side"
