@@ -6,7 +6,10 @@
 //! `check-first-rows.py` reads these tables against the design's and these call sites
 //! against these tables. No row holds the root job: there is no such kind.
 
-use ferrix_native_abi::rights::{IMAGE_RIGHTS, Rights};
+use ferrix_native_abi::rights::{
+    HANDED_DATA_RIGHTS, HANDED_IMAGE_RIGHTS, IMAGE_RIGHTS, Rights, UNIT_DATA_RIGHTS,
+    UNIT_LOG_RIGHTS,
+};
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 
 use crate::discovery::devmgr::{GIVEN_DEVICE_RIGHTS, KEPT_DEVICE_RIGHTS};
@@ -31,6 +34,12 @@ pub(crate) enum Held {
     Description,
     /// A program's image, sealed.
     Image,
+    /// An image a service unit is handed, sealed, which its holder hands on at each
+    /// start (NS-4a).
+    Handed,
+    /// A data file or public data file a service unit is handed: read-only, never
+    /// executed (NS-4a).
+    Data,
     /// A device as a driver is given it.
     DeviceGiven,
     /// A device as its keeper holds it.
@@ -68,7 +77,10 @@ fn is_of(object: &Object, held: Held) -> bool {
         (Object::DebugLog, Held::DebugLog)
         | (Object::Channel(_), Held::Channel)
         | (Object::Device(_), Held::DeviceGiven | Held::DeviceKept)
-        | (Object::Vmo(_), Held::Description | Held::Image | Held::Archive)
+        | (
+            Object::Vmo(_),
+            Held::Description | Held::Image | Held::Handed | Held::Data | Held::Archive,
+        )
         | (Object::Console, Held::Console)
         | (Object::Region(_), Held::Region) => true,
         _ => false,
@@ -177,6 +189,16 @@ pub(crate) const MANAGER: Rows = Rows(&[
         most: MANY,
     },
     Row {
+        held: Held::Handed,
+        rights: HANDED_IMAGE_RIGHTS,
+        most: MANY,
+    },
+    Row {
+        held: Held::Data,
+        rights: HANDED_DATA_RIGHTS,
+        most: MANY,
+    },
+    Row {
         held: Held::DeviceKept,
         rights: KEPT_DEVICE_RIGHTS,
         most: MANY,
@@ -185,6 +207,50 @@ pub(crate) const MANAGER: Rows = Rows(&[
         held: Held::Channel,
         rights: Rights::CHANNEL,
         most: 2,
+    },
+]);
+
+// The SERVICE row's counts are the description's bounds: the most images a unit is
+// handed, and the most channel ends it holds, every link of a description.
+const _: () = assert!(
+    ferrix_partition_desc::MAX_HANDED == 4 && ferrix_partition_desc::MAX_LINKS == 32,
+    "SERVICE's counts are the description's bounds"
+);
+
+/// A unit of a native service (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a,
+/// ledger 11563 D4, L.object.381): what the partition manager hands each start of it, and
+/// nothing else. The kernel gives no unit a handle, so this row is the design's, which
+/// `check-first-rows.py` holds to BOOT-AUTHORITY §3 and the manager's own constants to
+/// (`partmgr`'s `UNIT_*`), and a unit's own check reads from its side (`service-probe`).
+#[expect(
+    dead_code,
+    reason = "the manager hands this row, not the kernel: read by check-first-rows.py"
+)]
+pub(crate) const SERVICE: Rows = Rows(&[
+    Row {
+        held: Held::Job,
+        rights: Rights::JOB,
+        most: 1,
+    },
+    Row {
+        held: Held::DebugLog,
+        rights: UNIT_LOG_RIGHTS,
+        most: 1,
+    },
+    Row {
+        held: Held::Image,
+        rights: IMAGE_RIGHTS,
+        most: 4,
+    },
+    Row {
+        held: Held::Data,
+        rights: UNIT_DATA_RIGHTS,
+        most: 4,
+    },
+    Row {
+        held: Held::Channel,
+        rights: Rights::CHANNEL,
+        most: 32,
     },
 ]);
 
