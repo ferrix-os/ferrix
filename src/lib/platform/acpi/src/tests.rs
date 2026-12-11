@@ -3363,3 +3363,63 @@ fn a_pptt_steps_over_cache_nodes() {
         }
     );
 }
+
+// ---------------------------------------------------------------------------
+// TPM2
+// ---------------------------------------------------------------------------
+
+/// A TPM2 table shaped as QEMU's `tpm-crb` writes one: a client, the CRB
+/// control area at 0xFED40040 (locality 0's page, at its `CTRL_REQ`), start
+/// method 7, revision 4's parameters and the event log's size and address,
+/// 0x4C bytes in all as the N150's is (its dmesg; its fields unread).
+fn tpm2_table(start_method: u32, control_area: u64) -> Vec<u8> {
+    let mut body = vec![0u8; 0x4C - SDT_HEADER_LEN];
+    put_u16(&mut body, 36, 0);
+    put_u64(&mut body, 40, control_area);
+    put_u32(&mut body, 48, start_method);
+    put_u32(&mut body, 64, 0x1_0000);
+    put_u64(&mut body, 68, 0x7335_6018);
+    TableBuilder::new(tpm2::TPM2_SIGNATURE).raw(&body).build()
+}
+
+#[test]
+fn a_tpm2_table_with_the_crb_names_its_control_area() {
+    let bytes = tpm2_table(tpm2::START_CRB, 0xFED4_0040);
+    let table = tpm2::Tpm2::parse(Table::parse(&bytes).unwrap()).unwrap();
+    assert_eq!(table.platform_class, 0);
+    assert_eq!(table.start_method, 7);
+    assert_eq!(table.crb_control_area(), Some(0xFED4_0040));
+}
+
+#[test]
+fn a_tpm2_table_started_another_way_names_no_crb() {
+    // An ACPI start, a CRB that also needs one, TIS, Arm's SMC: none is the
+    // CRB interface alone, and the MVP drives none of them.
+    for method in [2, 6, 8, 11] {
+        let bytes = tpm2_table(method, 0xFED4_0040);
+        let table = tpm2::Tpm2::parse(Table::parse(&bytes).unwrap()).unwrap();
+        assert_eq!(table.crb_control_area(), None, "start method {method}");
+    }
+    let bytes = tpm2_table(tpm2::START_CRB, 0);
+    let table = tpm2::Tpm2::parse(Table::parse(&bytes).unwrap()).unwrap();
+    assert_eq!(table.crb_control_area(), None, "a control area at zero");
+}
+
+#[test]
+fn a_short_tpm2_table_is_rejected() {
+    // The header and twelve bytes: the start method is missing.
+    let body = vec![0u8; 12];
+    let bytes = TableBuilder::new(tpm2::TPM2_SIGNATURE).raw(&body).build();
+    assert_eq!(
+        tpm2::Tpm2::parse(Table::parse(&bytes).unwrap()).err(),
+        Some(AcpiError::TooShort {
+            got: SDT_HEADER_LEN + 12,
+            need: tpm2::TPM2_MIN_LEN,
+        })
+    );
+    let other = hpet();
+    assert_eq!(
+        tpm2::Tpm2::parse(Table::parse(&other).unwrap()).err(),
+        Some(AcpiError::BadSignature(HPET_SIGNATURE))
+    );
+}
