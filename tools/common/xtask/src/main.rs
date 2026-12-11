@@ -175,6 +175,7 @@ mod n150;
 mod native;
 mod net;
 mod netboot;
+mod no_com1;
 mod noise;
 mod nvidia;
 mod nvme;
@@ -618,6 +619,7 @@ const TASKS: &[&[Task]] = &[
     lode::TASKS,
     lode_budget::TASKS,
     lode_pstore::TASKS,
+    no_com1::TASKS,
     lode_remote::TASKS,
     first_processes::TASKS,
     kernel_shape::TASKS,

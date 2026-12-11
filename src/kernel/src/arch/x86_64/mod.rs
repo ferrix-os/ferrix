@@ -1549,6 +1549,7 @@ static CONSOLE_INPUT: SpinLock<Option<(apic::IoApicInput, u64)>> = SpinLock::new
 /// this architecture at stage 10: the vectors handed out, and this line,
 /// which it converts to remappable format (`iommu::remapping`).
 pub(crate) fn console_receive_irq(view: &BootView<'_>) -> Option<u32> {
+    say_console_port();
     let routed = route_console(view);
     crate::iommu::remapping::note_hooks(crate::iommu::remapping::Hooks {
         vector: msi::take_vector,
@@ -1563,9 +1564,40 @@ pub(crate) fn console_receive_irq(view: &BootView<'_>) -> Option<u32> {
             restore: restore_console_line,
             convert: convert_console_line,
             loop_back: loop_back_console,
+            silent: console_silent,
         }),
     });
     routed.map(|(_, irq)| irq)
+}
+
+/// Say whether a port answers at COM1, as the console's first look found
+/// (`console::presence`): on a machine with none, such as the N150, the
+/// console is the log and the screen alone, and the checks that loop a byte
+/// through the port say they did not run (F-149).
+fn say_console_port() {
+    match console_silent() {
+        None => {
+            let [first, second] = console::Presence::WROTE;
+            crate::println!(
+                "  console  a 16550 answers at {:#x}: its scratch register gave back {first:#04x} \
+                 and {second:#04x}",
+                console::BASE
+            );
+        }
+        Some(silent) => crate::println!("  console  {silent}"),
+    }
+}
+
+/// What the console's first look found, where no port answers at COM1.
+fn console_silent() -> Option<crate::iommu::remapping::NoPort> {
+    let presence = console::presence();
+    (!presence.answers()).then_some(crate::iommu::remapping::NoPort {
+        port: console::BASE,
+        wrote: console::Presence::WROTE,
+        read: presence.read,
+        line_status: presence.line_status,
+        data: presence.data,
+    })
 }
 
 /// Route the console's line masked, as [`console_receive_irq`] describes:

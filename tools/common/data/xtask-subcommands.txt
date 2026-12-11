@@ -183,6 +183,7 @@ test-n150-sata
 test-net
 test-netboot
 test-netd
+test-no-com1
 test-nvme
 test-nvrm
 test-nvrm-link

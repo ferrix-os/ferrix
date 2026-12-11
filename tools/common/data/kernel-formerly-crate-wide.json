@@ -1329,6 +1329,11 @@
       "before": "pub(crate)"
     },
     {
+      "item": "iommu/remapping.rs: LiveLine::silent (field)",
+      "born": "F-149",
+      "ledger": 11888
+    },
+    {
       "item": "iommu/remapping.rs: any_remapping (fn)",
       "before": "pub(crate)"
     },
