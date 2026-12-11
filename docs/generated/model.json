@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "9b146c4bb52ad1b72845bb62d3bbc3ed3b44c532ad8e34f38e902685b210da36",
+  "digest": "048dcc025b5436b789049d94a19a11953a5976913dbb5c5ab0dca8c719b26e79",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -113,7 +113,7 @@
   ],
   "summary": {
     "packages": 168,
-    "elements": 10788,
+    "elements": 10793,
     "maturity": {
       "implemented": 296,
       "inProgress": 23,
@@ -93792,6 +93792,63 @@
               ]
             },
             {
+              "name": "theConsolePortIsLookedFor",
+              "qualifiedName": "FerrixX8664Requirements::InterruptRemapping::theConsolePortIsLookedFor",
+              "kind": "requirement",
+              "shortName": "L.x86_64.288",
+              "type": "ItemLowLevel",
+              "source": {
+                "file": "docs/sysml/18-x86-64-requirements.sysml",
+                "line": 3976
+              },
+              "children": [
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixX8664Requirements::InterruptRemapping::theConsolePortIsLookedFor",
+                  "kind": "attribute",
+                  "redefines": "statement",
+                  "value": "\"Before it configures COM1, the kernel shall look for a port there: its scratch register written 0x5A and 0xA5 and read back after each, and its line status and data registers read raw. The boot shall say whether a 16550 answers, with what was read. Where none answers, checks G3 and R5 of L.x86_64.130, which loop a byte through the port, shall not run, and each shall say in its line that it did not run and why, with what the look read; neither shall pass silently. No byte shall be read from a port that does not answer and taken as input.\"",
+                  "source": {
+                    "file": "docs/sysml/18-x86-64-requirements.sysml",
+                    "line": 3984
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixX8664Requirements::InterruptRemapping::theConsolePortIsLookedFor",
+                  "kind": "attribute",
+                  "redefines": "criterion",
+                  "value": "\"test-boot on x86-64 (KVM): the console's line says a 16550 answers and G3 and R5 run as L.x86_64.130 asks. test-no-com1: a q35 under KVM with no serial port, its log read from the pstore region over QMP, says no 16550 answers (scratch read back 0xff), G3 NOT RUN and R5 NOT RUN with those reads, no 0xFF byte echoed into the log, the console's line converted, and the boot reaching FERRIX-BOOT-OK. Controls: the look said to have found a port, the same boot stops on G3 with FX-1012, as the N150 did (F-149); the receive path left reading a port that does not answer, its 0xFF bytes reach the log.\"",
+                  "source": {
+                    "file": "docs/sysml/18-x86-64-requirements.sysml",
+                    "line": 3993
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixX8664Requirements::InterruptRemapping::theConsolePortIsLookedFor",
+                  "kind": "attribute",
+                  "redefines": "parent",
+                  "value": "(\"H.DMA.9\", \"H.IRQ.1\")",
+                  "source": {
+                    "file": "docs/sysml/18-x86-64-requirements.sysml",
+                    "line": 3994
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixX8664Requirements::InterruptRemapping::theConsolePortIsLookedFor",
+                  "kind": "attribute",
+                  "redefines": "unit",
+                  "value": "(\"arch::x86_64::console::probe\", \"arch::x86_64::console::presence\", \"arch::x86_64::console::Presence::answers\", \"arch::x86_64::console::read_byte\", \"arch::x86_64::say_console_port\", \"arch::x86_64::console_silent\", \"iommu::remapping::NoPort::fmt\")",
+                  "source": {
+                    "file": "docs/sysml/18-x86-64-requirements.sysml",
+                    "line": 4000
+                  }
+                }
+              ]
+            },
+            {
               "name": "x2apicIsLeftOnEveryProcessor",
               "qualifiedName": "FerrixX8664Requirements::InterruptRemapping::x2apicIsLeftOnEveryProcessor",
               "kind": "requirement",
@@ -93799,7 +93856,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 3976
+                "line": 4002
               },
               "children": [
                 {
@@ -93810,7 +93867,7 @@
                   "value": "\"Every processor, the boot processor in apic::init and each application processor first in secondary_start, shall read its own IA32_APIC_BASE before it uses its local APIC. The boot processor shall choose x2APIC mode where the platform locks legacy xAPIC (IA32_XAPIC_DISABLE_STATUS), firmware left x2APIC on, or ferrix.apic=x2apic asks and CPUID offers it, and xAPIC mode otherwise; every processor shall run in that mode, every local APIC register access going through one accessor that picks the MSR or the MMIO window. In xAPIC mode one left in x2APIC mode shall be taken to disabled and then to xAPIC, and one locked there shall stop the boot naming the processor.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 3987
+                    "line": 4013
                   }
                 },
                 {
@@ -93821,7 +93878,7 @@
                   "value": "\"On x86-64 under KVM and TCG the check puts the first application processor in x2APIC mode before its own look; every processor looks, that one is switched to xAPIC and comes up, and stage 4's apic line counts them; with secondary_start's look removed that processor never comes up and stage 4 fails. With ferrix.apic=x2apic every processor says it runs in x2APIC mode and the boot passes; with the x2APIC end-of-interrupt write removed it never reaches stage 3's line.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 3995
+                    "line": 4021
                   }
                 },
                 {
@@ -93832,7 +93889,7 @@
                   "value": "(\"H.IRQ.1\", \"H.FAIL.1\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 3996
+                    "line": 4022
                   }
                 },
                 {
@@ -93843,7 +93900,7 @@
                   "value": "(\"arch::x86_64::apic::leave_x2apic\", \"arch::x86_64::apic::choose_mode\", \"arch::x86_64::apic::enter_mode\", \"arch::x86_64::apic::read_reg\", \"arch::x86_64::apic::write_reg\", \"arch::x86_64::apic::xapic_locked\", \"arch::x86_64::apic::init\", \"arch::x86_64::smp::secondary_start\", \"arch::x86_64::smp::CpuStarter::finish\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4001
+                    "line": 4027
                   }
                 }
               ]
@@ -93856,7 +93913,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4003
+                "line": 4029
               },
               "children": [
                 {
@@ -93867,7 +93924,7 @@
                   "value": "\"An interrupt remapping entry's destination shall be built only by ferrix_paging::vtd::remap::destination, in xAPIC format (the APIC ID in bits 15:8), and an APIC ID above 255 shall be refused rather than truncated; the x2APIC work must set EIME and widen it.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4008
+                    "line": 4034
                   }
                 },
                 {
@@ -93878,7 +93935,7 @@
                   "value": "\"Host tests: IDs 0 and 255 encode in bits 15:8, 256 and above are refused, and an entry carries the encoded destination in DST.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4011
+                    "line": 4037
                   }
                 },
                 {
@@ -93889,7 +93946,7 @@
                   "value": "\"H.DMA.9\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4012
+                    "line": 4038
                   }
                 },
                 {
@@ -93900,7 +93957,7 @@
                   "value": "(\"iommu::remapping::remap_message\", \"iommu::remapping::prepare_console\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4014
+                    "line": 4040
                   }
                 }
               ]
@@ -93914,7 +93971,7 @@
           "doc": "A supervisor's registers checked as sigreturn's are (docs/microkernel/K4.md section 3.2; docs/I386.md I2a, I2b).",
           "source": {
             "file": "docs/sysml/18-x86-64-requirements.sysml",
-            "line": 4018
+            "line": 4044
           },
           "children": [
             {
@@ -93925,7 +93982,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4022
+                "line": 4048
               },
               "children": [
                 {
@@ -93936,7 +93993,7 @@
                   "value": "\"UserContext::with_supervisors shall refuse, changing nothing, registers whose cs is not 64-bit or 32-bit user code exactly, whose rip or rsp is outside the user half or, for 32-bit code, whose rip is at or above 4 GiB, whose ss is not user data, whose rflags lacks the always-set bits or holds one outside FLAGS_RESTORABLE, or whose reserved words are not zero; the read it pairs with shall show rflags only within FLAGS_RESTORABLE.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4029
+                    "line": 4055
                   }
                 },
                 {
@@ -93947,7 +94004,7 @@
                   "value": "\"Case b: a kernel and a data cs, 32-bit cs with rip 4 GiB, a kernel ss, IOPL, VM, TF, NT, RF, interrupts off, every flag outside FLAGS_RESTORABLE, a kernel rip, a non-canonical rsp and a reserved word are refused; AC and a general register are taken.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4033
+                    "line": 4059
                   }
                 },
                 {
@@ -93958,7 +94015,7 @@
                   "value": "(\"H.TRAP.20\", \"H.TRAP.9\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4034
+                    "line": 4060
                   }
                 },
                 {
@@ -93969,7 +94026,7 @@
                   "value": "(\"arch::x86_64::signal::UserContext::with_supervisors\", \"arch::x86_64::signal::UserContext::supervised\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4036
+                    "line": 4062
                   }
                 }
               ]
@@ -93982,7 +94039,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4038
+                "line": 4064
               },
               "children": [
                 {
@@ -93993,7 +94050,7 @@
                   "value": "\"rip and rsp in a context handed in shall be in the restricted window.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4040
+                    "line": 4066
                   }
                 },
                 {
@@ -94004,7 +94061,7 @@
                   "value": "\"Forged cases 4, 5, 6.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4041
+                    "line": 4067
                   }
                 },
                 {
@@ -94015,7 +94072,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4042
+                    "line": 4068
                   }
                 },
                 {
@@ -94026,7 +94083,7 @@
                   "value": "(\"arch::x86_64::restricted::check_context\", \"arch::x86_64::restricted::in_window\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4044
+                    "line": 4070
                   }
                 }
               ]
@@ -94039,7 +94096,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4046
+                "line": 4072
               },
               "children": [
                 {
@@ -94050,7 +94107,7 @@
                   "value": "\"cs shall be exactly 64-bit or 32-bit user code and ss exactly user data.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4048
+                    "line": 4074
                   }
                 },
                 {
@@ -94061,7 +94118,7 @@
                   "value": "\"Forged cases 0 to 3.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4049
+                    "line": 4075
                   }
                 },
                 {
@@ -94072,7 +94129,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4050
+                    "line": 4076
                   }
                 },
                 {
@@ -94083,7 +94140,7 @@
                   "value": "\"arch::x86_64::restricted::check_context\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4051
+                    "line": 4077
                   }
                 }
               ]
@@ -94096,7 +94153,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4053
+                "line": 4079
               },
               "children": [
                 {
@@ -94107,7 +94164,7 @@
                   "value": "\"rflags shall hold bit 1 and IF, and none of IOPL, VM, VIF, VIP, NT, RF, TF, ID.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4055
+                    "line": 4081
                   }
                 },
                 {
@@ -94118,7 +94175,7 @@
                   "value": "\"Forged cases 7 to 14.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4056
+                    "line": 4082
                   }
                 },
                 {
@@ -94129,7 +94186,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4057
+                    "line": 4083
                   }
                 },
                 {
@@ -94140,7 +94197,7 @@
                   "value": "\"arch::x86_64::restricted::check_context\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4058
+                    "line": 4084
                   }
                 }
               ]
@@ -94153,7 +94210,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4060
+                "line": 4086
               },
               "children": [
                 {
@@ -94164,7 +94221,7 @@
                   "value": "\"Each thread-local descriptor shall be zero or present, S=1, DPL 3, L=0.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4062
+                    "line": 4088
                   }
                 },
                 {
@@ -94175,7 +94232,7 @@
                   "value": "\"Forged cases 21 to 23; case 79 reads through a good one.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4063
+                    "line": 4089
                   }
                 },
                 {
@@ -94186,7 +94243,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4064
+                    "line": 4090
                   }
                 },
                 {
@@ -94197,7 +94254,7 @@
                   "value": "\"arch::x86_64::restricted::check_context\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4065
+                    "line": 4091
                   }
                 }
               ]
@@ -94210,7 +94267,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4067
+                "line": 4093
               },
               "children": [
                 {
@@ -94221,7 +94278,7 @@
                   "value": "\"ds, es, fs and gs shall be null or loadable with RPL 3 under the context's own descriptors, never the LDT, refused and not nulled.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4069
+                    "line": 4095
                   }
                 },
                 {
@@ -94232,7 +94289,7 @@
                   "value": "\"Forged cases 15, 16, 18.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4070
+                    "line": 4096
                   }
                 },
                 {
@@ -94243,7 +94300,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4071
+                    "line": 4097
                   }
                 },
                 {
@@ -94254,7 +94311,7 @@
                   "value": "\"arch::x86_64::restricted::check_context\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4072
+                    "line": 4098
                   }
                 }
               ]
@@ -94267,7 +94324,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4074
+                "line": 4100
               },
               "children": [
                 {
@@ -94278,7 +94335,7 @@
                   "value": "\"fs_base and gs_base shall be zero or in the restricted window.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4075
+                    "line": 4101
                   }
                 },
                 {
@@ -94289,7 +94346,7 @@
                   "value": "\"Forged cases 19, 20.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4076
+                    "line": 4102
                   }
                 },
                 {
@@ -94300,7 +94357,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4077
+                    "line": 4103
                   }
                 },
                 {
@@ -94311,7 +94368,7 @@
                   "value": "\"arch::x86_64::restricted::check_context\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4078
+                    "line": 4104
                   }
                 }
               ]
@@ -94324,7 +94381,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4080
+                "line": 4106
               },
               "children": [
                 {
@@ -94335,7 +94392,7 @@
                   "value": "\"In 32-bit code rip shall be under 4 GiB.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4081
+                    "line": 4107
                   }
                 },
                 {
@@ -94346,7 +94403,7 @@
                   "value": "\"Forged case 24.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4082
+                    "line": 4108
                   }
                 },
                 {
@@ -94357,7 +94414,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4083
+                    "line": 4109
                   }
                 },
                 {
@@ -94368,7 +94425,7 @@
                   "value": "\"arch::x86_64::restricted::check_context\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4084
+                    "line": 4110
                   }
                 }
               ]
@@ -94381,7 +94438,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4086
+                "line": 4112
               },
               "children": [
                 {
@@ -94392,7 +94449,7 @@
                   "value": "\"A selector field with bits above its width shall be refused.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4087
+                    "line": 4113
                   }
                 },
                 {
@@ -94403,7 +94460,7 @@
                   "value": "\"Forged case 17.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4088
+                    "line": 4114
                   }
                 },
                 {
@@ -94414,7 +94471,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4089
+                    "line": 4115
                   }
                 },
                 {
@@ -94425,7 +94482,7 @@
                   "value": "\"arch::x86_64::restricted::check_context\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4090
+                    "line": 4116
                   }
                 }
               ]
@@ -94438,7 +94495,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4092
+                "line": 4118
               },
               "children": [
                 {
@@ -94449,7 +94506,7 @@
                   "value": "\"A context shall be copied once into kernel memory and the copy checked, with no second fetch.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4094
+                    "line": 4120
                   }
                 },
                 {
@@ -94460,7 +94517,7 @@
                   "value": "\"By review, no check can see a second fetch: take_context copies once into a local and decodes after; ledger 6064 (9) read it.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4095
+                    "line": 4121
                   }
                 },
                 {
@@ -94471,7 +94528,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4096
+                    "line": 4122
                   }
                 },
                 {
@@ -94482,7 +94539,7 @@
                   "value": "(\"arch::x86_64::restricted::enter_prepared\", \"arch::x86_64::restricted::take_context\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4098
+                    "line": 4124
                   }
                 }
               ]
@@ -94495,7 +94552,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4100
+                "line": 4126
               },
               "children": [
                 {
@@ -94506,7 +94563,7 @@
                   "value": "\"An entry shall leave by SYSRET only for 64-bit cs with rcx equal to rip and r11 equal to rflags, and by IRETQ otherwise.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4102
+                    "line": 4128
                   }
                 },
                 {
@@ -94517,7 +94574,7 @@
                   "value": "\"Case 79 and every case with marked registers.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4103
+                    "line": 4129
                   }
                 },
                 {
@@ -94528,7 +94585,7 @@
                   "value": "\"H.TRAP.21\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4104
+                    "line": 4130
                   }
                 },
                 {
@@ -94539,7 +94596,7 @@
                   "value": "\"arch::x86_64::restricted::answer_going_in\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4105
+                    "line": 4131
                   }
                 }
               ]
@@ -94552,7 +94609,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4107
+                "line": 4133
               },
               "children": [
                 {
@@ -94563,7 +94620,7 @@
                   "value": "\"int $0x80 from restricted mode shall exit SYSCALL_COMPAT with its words zero-extended.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4109
+                    "line": 4135
                   }
                 },
                 {
@@ -94574,7 +94631,7 @@
                   "value": "\"Case 79.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4110
+                    "line": 4136
                   }
                 },
                 {
@@ -94585,7 +94642,7 @@
                   "value": "\"H.TRAP.21\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4111
+                    "line": 4137
                   }
                 },
                 {
@@ -94596,7 +94653,7 @@
                   "value": "\"arch::x86_64::restricted::compat_exit\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4112
+                    "line": 4138
                   }
                 }
               ]
@@ -94609,7 +94666,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4114
+                "line": 4140
               },
               "children": [
                 {
@@ -94620,7 +94677,7 @@
                   "value": "\"Under the exit rule one predictor barrier shall be decided per exit and none per entry.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4116
+                    "line": 4142
                   }
                 },
                 {
@@ -94631,7 +94688,7 @@
                   "value": "\"Case 80: 200 on 200 exits; a control removes it.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4117
+                    "line": 4143
                   }
                 },
                 {
@@ -94642,7 +94699,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4118
+                    "line": 4144
                   }
                 },
                 {
@@ -94653,7 +94710,7 @@
                   "value": "\"arch::speculation::restricted_left\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4119
+                    "line": 4145
                   }
                 }
               ]
@@ -94666,7 +94723,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4121
+                "line": 4147
               },
               "children": [
                 {
@@ -94677,7 +94734,7 @@
                   "value": "\"Under restricted_fastpath=on a SYSCALL exit with no work due and null selectors shall set CR0.TS and leave the vector registers as they are, and normal mode's first vector instruction shall take them down.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4124
+                    "line": 4150
                   }
                 },
                 {
@@ -94688,7 +94745,7 @@
                   "value": "\"restricted-check's cases 176 (a vector instruction in the gap takes #NM, by count; the program's come back, normal mode's are never seen) and 177 (VECTORS_WRITE then RESUME reads what was written), in an image built restricted_fastpath=on (K1.md §7.1, ledger 7363).\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4128
+                    "line": 4154
                   }
                 },
                 {
@@ -94699,7 +94756,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4129
+                    "line": 4155
                   }
                 },
                 {
@@ -94710,7 +94767,7 @@
                   "value": "(\"arch::x86_64::restricted::materialise\", \"arch::x86_64::restricted::lazy_vector_trap\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4131
+                    "line": 4157
                   }
                 }
               ]
@@ -94723,7 +94780,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4133
+                "line": 4159
               },
               "children": [
                 {
@@ -94734,7 +94791,7 @@
                   "value": "\"Every switch shall clear CR0.TS first, a dead task's too, and a task that lives on shall have the registers saved as the program's.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4135
+                    "line": 4161
                   }
                 },
                 {
@@ -94745,7 +94802,7 @@
                   "value": "\"restricted-check's cases 134 (a kill with the mark up in the gap; the next task's XRSTOR takes no #NM) and 174 (blocked in the gap: the next task's FS and vectors its own, the program's after), in an image built restricted_fastpath=on (K1.md §7.1, ledger 7363).\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4139
+                    "line": 4165
                   }
                 },
                 {
@@ -94756,7 +94813,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4140
+                    "line": 4166
                   }
                 },
                 {
@@ -94767,7 +94824,7 @@
                   "value": "(\"arch::x86_64::restricted::before_switch\", \"arch::x86_64::restricted::is_vector_in_kernel\", \"arch::x86_64::restricted::with_vectors_down\", \"arch::x86_64::switch::UserState::save_vectors_only\", \"arch::x86_64::switch::UserState::restore_vectors_only\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4145
+                    "line": 4171
                   }
                 }
               ]
@@ -94780,7 +94837,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4147
+                "line": 4173
               },
               "children": [
                 {
@@ -94791,7 +94848,7 @@
                   "value": "\"RESTRICTED_RESUME shall go back in by the fast path only after a SYSCALL exit with the mark up, raising the barrier's mark first.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4149
+                    "line": 4175
                   }
                 },
                 {
@@ -94802,7 +94859,7 @@
                   "value": "\"restricted-check's cases 144 (barriers equal to one per exit plus one per switch counted, over RESUME-only trips, under exit) and 170 (FS: normal mode's base zero, the program's across fast trips), in an image built restricted_fastpath=on (K1.md §7.1, ledger 7363).\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4152
+                    "line": 4178
                   }
                 },
                 {
@@ -94813,7 +94870,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4153
+                    "line": 4179
                   }
                 },
                 {
@@ -94824,7 +94881,7 @@
                   "value": "(\"arch::x86_64::restricted::fast_resume\", \"arch::x86_64::restricted::fast_resume_here\", \"arch::x86_64::restricted::fast_exit_here\", \"arch::x86_64::restricted::flip_to\", \"arch::x86_64::restricted::copy_kept\", \"arch::x86_64::syscall::ferrix_syscall_fast\", \"arch::x86_64::pcid::tagged_install\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4160
+                    "line": 4186
                   }
                 }
               ]
@@ -94837,7 +94894,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4162
+                "line": 4188
               },
               "children": [
                 {
@@ -94848,7 +94905,7 @@
                   "value": "\"Under restricted_fastpath=on the two bases shall be written as the mode asks, FS whenever normal mode's is not zero. (Split from the record's pointer, L.x86_64.282, ledger 7363 F.4.)\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4165
+                    "line": 4191
                   }
                 },
                 {
@@ -94859,7 +94916,7 @@
                   "value": "\"restricted-check's cases 171 (FS: normal mode's non-zero, each mode reads its own) and 172 (GS of normal mode set, read, and given back), in an image built restricted_fastpath=on (K1.md §7.1, ledger 7363).\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4168
+                    "line": 4194
                   }
                 },
                 {
@@ -94870,7 +94927,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4169
+                    "line": 4195
                   }
                 },
                 {
@@ -94881,7 +94938,7 @@
                   "value": "(\"arch::x86_64::restricted::write_exit_bases\", \"arch::x86_64::restricted::write_entry_bases\", \"arch::x86_64::restricted::both_modes_clean\", \"arch::x86_64::cpu::set_task_switched\", \"arch::x86_64::cpu::clear_task_switched\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4174
+                    "line": 4200
                   }
                 }
               ]
@@ -94894,7 +94951,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4176
+                "line": 4202
               },
               "children": [
                 {
@@ -94905,7 +94962,7 @@
                   "value": "\"A thread's record of the mode it is in shall be chosen by a pointer, so neither path copies a record.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4178
+                    "line": 4204
                   }
                 },
                 {
@@ -94916,7 +94973,7 @@
                   "value": "\"The regions line under both settings of restricted_fastpath. By inspection: swap_user_state exchanges which record the thread names and moves no register state, and no fast or general path copies a record (ledger 7363 F.4).\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4182
+                    "line": 4208
                   }
                 },
                 {
@@ -94927,7 +94984,7 @@
                   "value": "\"H.TRAP.22\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4183
+                    "line": 4209
                   }
                 },
                 {
@@ -94938,7 +94995,7 @@
                   "value": "\"arch::x86_64::restricted::swap_user_state\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4184
+                    "line": 4210
                   }
                 }
               ]
@@ -94951,7 +95008,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4186
+                "line": 4212
               },
               "children": [
                 {
@@ -94962,7 +95019,7 @@
                   "value": "\"reset shall skip the keyboard controller's pulses when its status port reads 0xFF, and write 0xCF9 with 0x02 and then 0x06 before the triple fault.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4189
+                    "line": 4215
                   }
                 },
                 {
@@ -94973,7 +95030,7 @@
                   "value": "\"By inspection: reset reads port 0x64 once and pulses only when it is not 0xFF, then writes 0x02 and 0x06 to 0xCF9, then calls triple_fault. No emulator boots without both a FADT reset register and a controller; the N150 box's run is a BACKLOG row.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4193
+                    "line": 4219
                   }
                 },
                 {
@@ -94984,7 +95041,7 @@
                   "value": "\"H.BOOT.7\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4194
+                    "line": 4220
                   }
                 },
                 {
@@ -94995,7 +95052,7 @@
                   "value": "\"arch::x86_64::reset\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4195
+                    "line": 4221
                   }
                 }
               ]
@@ -95008,7 +95065,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4197
+                "line": 4223
               },
               "children": [
                 {
@@ -95019,7 +95076,7 @@
                   "value": "\"Every way out to ring 3 by SYSRETQ (the system call stub's, ferrix_resume_user's and ferrix_enter_user's) shall load RCX with zero in place of an address at or past USER_VIRT_END, before RSP is the program's, and count it; the program's fault at zero that follows shall say the count once per boot.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4202
+                    "line": 4228
                   }
                 },
                 {
@@ -95030,7 +95087,7 @@
                   "value": "\"By inspection: each of the three sites holds FERRIX_SYSRET_TARGET between its last pop of RCX and its load of the program's RSP. By control, since with the last page unmappable (L.user.248) no check can reach it: with MAP_TOP put back at USER_VIRT_END and stage 6's probe off, stage 8's mmap check fails by name with the guard's count risen (the program's SYSCALL from that page's last two bytes came back at zero, in ring 3); with the guard removed as well it fails on the other sentence, the program's own #GP at 0x800000000000 its end on an AMD host. On the first control's base the guard's line (\"return address(es) outside the user half sent to zero\") is printed before the check's stop, and with its call taken away it is not. No Verifies tag: the mmap check is the load's, and no core check reaches the guard (BACKLOG, ledger 11422 (2)).\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4215
+                    "line": 4241
                   }
                 },
                 {
@@ -95041,7 +95098,7 @@
                   "value": "\"H.TRAP.6\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4216
+                    "line": 4242
                   }
                 },
                 {
@@ -95052,7 +95109,7 @@
                   "value": "(\"arch::x86_64::syscall::sysret_turned\", \"arch::x86_64::syscall::say_turned_once\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4218
+                    "line": 4244
                   }
                 }
               ]
@@ -95065,7 +95122,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4220
+                "line": 4246
               },
               "children": [
                 {
@@ -95076,7 +95133,7 @@
                   "value": "\"Under restricted_window a stub shall run only on a processor alone in its space's set, read after its flag is up, and a processor joining the space shall write no root until that flag is down, or stop by name past its limit.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4223
+                    "line": 4249
                   }
                 },
                 {
@@ -95087,7 +95144,7 @@
                   "value": "\"restricted-check's two threads: trips and declines both above zero, cases 171 to 173; a stop named FX-0929 with the wait taken out, the set's read taken out, and the flag never given back.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4226
+                    "line": 4252
                   }
                 },
                 {
@@ -95098,7 +95155,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4227
+                    "line": 4253
                   }
                 },
                 {
@@ -95109,7 +95166,7 @@
                   "value": "(\"arch::x86_64::restricted::window_open\", \"arch::x86_64::restricted::window_shut\", \"user::space::AddressSpace::window_take\", \"user::space::AddressSpace::window_give\", \"user::space::AddressSpace::wait_for_the_window\", \"user::space::AddressSpace::window_entry\", \"smp::CpuMask::only\", \"arch::x86_64::restricted::window_close_if_open\", \"arch::x86_64::restricted::window_trap_check\", \"arch::x86_64::restricted::window_space\", \"arch::x86_64::restricted::window_release_for_stop\", \"arch::x86_64::restricted::window_counts\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4239
+                    "line": 4265
                   }
                 }
               ]
@@ -95122,7 +95179,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4241
+                "line": 4267
               },
               "children": [
                 {
@@ -95133,7 +95190,7 @@
                   "value": "\"A stub's close shall clear the slot and invalidate its pages before the program's next instruction, a program shall reach nothing under the slot once it has, and software reading the restricted root at or above SHARED_BASE shall be refused before the walk.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4244
+                    "line": 4270
                   }
                 },
                 {
@@ -95144,7 +95201,7 @@
                   "value": "\"Cases 164 to 166 and 178; case 164 fires with the invalidation out, case 178 with the refusal out. Under KVM's nested tables; bare metal is a BACKLOG row.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4246
+                    "line": 4272
                   }
                 },
                 {
@@ -95155,7 +95212,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4247
+                    "line": 4273
                   }
                 },
                 {
@@ -95166,7 +95223,7 @@
                   "value": "(\"arch::x86_64::restricted::window_shut\", \"user::space::AddressSpace::translate_master\", \"user::space::AddressSpace::flags_master\", \"user::space::AddressSpace::master_refuses\", \"user::space::AddressSpace::window_readers_refuse\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4252
+                    "line": 4278
                   }
                 }
               ]
@@ -95179,7 +95236,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4254
+                "line": 4280
               },
               "children": [
                 {
@@ -95190,7 +95247,7 @@
                   "value": "\"The boot shall make no window unless CR4.PCIDE and EFER.TCE are clear on every processor, IBPB is offered, the image is smt=off and the family is AMD's 1Ah, and shall say which on a line; a thread on any other machine takes two roots.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4257
+                    "line": 4283
                   }
                 },
                 {
@@ -95201,7 +95258,7 @@
                   "value": "\"The rwindow line on qemu64: two roots, and the row reads as two roots do; on the host's model: a stub.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4259
+                    "line": 4285
                   }
                 },
                 {
@@ -95212,7 +95269,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4260
+                    "line": 4286
                   }
                 },
                 {
@@ -95223,7 +95280,7 @@
                   "value": "(\"arch::x86_64::restricted::window_decide\", \"arch::x86_64::restricted::window_decide_here\", \"arch::x86_64::restricted::window_barred_here\", \"arch::x86_64::restricted::window_report\", \"arch::x86_64::cpu::ibpb_clears_returns\", \"arch::x86_64::speculation::window_barrier\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4266
+                    "line": 4292
                   }
                 }
               ]
@@ -95236,7 +95293,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4268
+                "line": 4294
               },
               "children": [
                 {
@@ -95247,7 +95304,7 @@
                   "value": "\"An armed number shall be answered by a stub only across consecutive trips: any other number, any kick and any entry shall drop it, and a change another thread makes to what the answer rests on shall be written before its kick.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4271
+                    "line": 4297
                   }
                 },
                 {
@@ -95258,7 +95315,7 @@
                   "value": "\"Cases 167 and 176; test-threads' armed steps; the control is a reparent with no kick on four processors: nothing else stands behind the kicks for a move, a cpu.max or a TSYNC.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4273
+                    "line": 4299
                   }
                 },
                 {
@@ -95269,7 +95326,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4274
+                    "line": 4300
                   }
                 },
                 {
@@ -95280,7 +95337,7 @@
                   "value": "(\"arch::x86_64::restricted::fast_resume\", \"arch::x86_64::restricted::leave_restricted\", \"object::process::Process::drop_arms\", \"object::job::Job::set_bandwidth\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4278
+                    "line": 4304
                   }
                 }
               ]
@@ -95293,7 +95350,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4280
+                "line": 4306
               },
               "children": [
                 {
@@ -95304,7 +95361,7 @@
                   "value": "\"A thread's window shall be charged to its job, shall not be made where the charge or a frame is refused, and shall go, with its charge, as the thread ends.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4282
+                    "line": 4308
                   }
                 },
                 {
@@ -95315,7 +95372,7 @@
                   "value": "\"Case 177: the count of windows back to its figure before the thread, on four processors. The refused half, a job at its limit, has no case yet.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4284
+                    "line": 4310
                   }
                 },
                 {
@@ -95326,7 +95383,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4285
+                    "line": 4311
                   }
                 },
                 {
@@ -95337,7 +95394,7 @@
                   "value": "(\"arch::x86_64::restricted::window_make\", \"arch::x86_64::restricted::window_forget_own\", \"arch::x86_64::restricted::Window::drop\", \"arch::x86_64::restricted::window_shared\", \"mm::window_frame\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4290
+                    "line": 4316
                   }
                 }
               ]
@@ -95350,7 +95407,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/18-x86-64-requirements.sysml",
-                "line": 4292
+                "line": 4318
               },
               "children": [
                 {
@@ -95361,7 +95418,7 @@
                   "value": "\"A switch that brings a normal-mode thread in, where restricted code ran last on the processor, shall issue the barrier under the exit rule, a kernel thread between them changing nothing.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4295
+                    "line": 4321
                   }
                 },
                 {
@@ -95372,7 +95429,7 @@
                   "value": "\"Cases 124, 125.\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4296
+                    "line": 4322
                   }
                 },
                 {
@@ -95383,7 +95440,7 @@
                   "value": "\"H.TRAP.24\"",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4297
+                    "line": 4323
                   }
                 },
                 {
@@ -95394,7 +95451,7 @@
                   "value": "(\"arch::speculation::restricted_left\", \"arch::speculation::restricted_ran\")",
                   "source": {
                     "file": "docs/sysml/18-x86-64-requirements.sysml",
-                    "line": 4299
+                    "line": 4325
                   }
                 }
               ]

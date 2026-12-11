@@ -2305,6 +2305,29 @@ pub(crate) fn boot_until(
     }
 }
 
+/// Start QEMU on `image` with no serial port at all (`-serial none`), its
+/// output dropped, for `test-no-com1`, which reads the log from the guest's
+/// pstore region over QMP instead.
+///
+/// # Errors
+///
+/// QEMU's command could not be made or started.
+pub(crate) fn spawn_without_serial(
+    arch: Arch,
+    image: &Path,
+    kernel: &Path,
+    args: &Args,
+) -> Result<std::process::Child> {
+    let (mut command, _network) = qemu_command(arch, image, Some(kernel), args, &Console::Absent)?;
+    let _ = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
+        .spawn()
+        .map_err(|error| Error::new(format!("could not start QEMU: {error}")))
+}
+
 /// Have QEMU write the device tree an Arm boot of `image` with `args` would
 /// give the guest to `args.dump_device_tree`, and exit: the first half of
 /// `test-driver-model`'s edited tree (`docs/DRIVER-MODEL.md` §8).
