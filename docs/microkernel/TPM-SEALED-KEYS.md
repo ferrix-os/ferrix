@@ -28,7 +28,10 @@ service, which hands it only to the one unit the description links to it.
 * **Not against**: the firmware (it is the root of what it measures, PCR 0-2 are left out of the
   policy, §3), a physical attack on the TPM or the bus (Intel PTT is inside the chipset; a discrete
   TPM's bus can be read), or the key holder's own compromise while it runs (it holds the key in its
-  memory; a key kept in the TPM is §8's later option).
+  memory; a key kept in the TPM is §8's later option). Nor against firmware set not to measure with
+  its TPM still reachable (no TCG2 protocol offered, the TPM left on): then every PCR is at its
+  reset value and replayable, PCR 4, 7 and 9 included. Setting that needs the firmware's setup,
+  whose settings are measured into PCR 1, which the policy leaves out (ledger 11803 M2).
 
 ## 2. What is there today, as read
 
@@ -103,8 +106,16 @@ registers or `tpmd`'s or the holder's memory by DMA (`max` never takes `ferrix.u
 R2 row and its control are that dependence's evidence. Which files the loader takes from the archive, and the event list, are
 one pure function in `ferrix-boot-policy` (item, host-tested), the loader keeping the protocol
 binding; the archive is read by `ferrix-cpio`, already the kernel's. A loader that finds no
-TCG2 protocol, or a call that fails, says so on its boot line and starts the kernel: PCR 9 is then
-not what any seal names, so nothing unseals (fail closed by the policy, not by the loader).
+TCG2 protocol says so on its boot line and starts the kernel. One that finds it extends the
+events in order, and at the first that fails extends a fixed cap event (`ferrix-boot-policy`'s
+`cap`, `extend_all`; ledger 11803 M1) and starts the kernel: at least one extend has moved PCR 9
+off its reset value, and an extend is one-way, so no later program can bring it to a seal's value.
+If no extend at all succeeded, the cap's included, PCR 9 is still at its reset value, from which
+a later program that reaches the TPM could extend the four digests (each public, the image's own)
+and unseal; the loader says so and does not start the kernel. An extend whose log is full
+(`EFI_VOLUME_FULL`) has extended the PCR and counts as done. With no protocol at all, PCR 9 is
+reachable at its reset value only through firmware set not to measure while its TPM stays
+reachable, which §1 leaves out.
 
 **Cost.** One SHA-256 pass over the kernel, the description (at most 17,040 bytes in version 1, `MAX_BYTES`) and the
 manager (the slot path already hashes the kernel), a walk of the cpio headers to find two files,

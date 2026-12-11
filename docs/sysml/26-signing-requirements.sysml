@@ -100,13 +100,17 @@ package FerrixSigningRequirements {
             attribute :>> statement = "Before it starts the kernel, the UEFI loader shall extend
                 PCR 9, through firmware's TCG2 protocol, with ferrix-boot-policy's four events
                 over what it hands over: the kernel file it read, the command line exactly as the
-                kernel is handed it, and the archive's boot description and partition manager;
-                finding no TCG2 protocol, or a call failing, it shall say so and start the kernel,
-                so that no seal over PCR 9 is released.";
+                kernel is handed it, and the archive's boot description and partition manager.
+                Finding no TCG2 protocol it shall say so and start the kernel; an event failing,
+                it shall extend a fixed cap event and start the kernel, unless no extend at all
+                succeeded, when it shall say so and not start the kernel (ledger 11803 M1): PCR 9
+                left at its reset value could be brought to a seal's by replaying the four
+                public digests.";
             attribute :>> criterion = "Host: L.bootpolicy.13-17's tests. Boot: test-tpm-holder,
                 the loader's line of four events and the PCR 9 tpmd reads equal to xtask's own
-                computation from the image's files (tpm_pcr); control: the description's event
-                left out of the list, the PCR differs.";
+                computation from the image's files (tpm_pcr); controls: the description's event
+                left out of the list, the PCR differs; every extend made to fail, the boot stops
+                with the loader's line.";
             attribute :>> parent = "ASR-7";
         }
     }
@@ -411,16 +415,18 @@ package FerrixSigningRequirements {
             attribute :>> unit = "ferrix_boot_policy::measure::measurements";
         }
         requirement <'L.bootpolicy.16'> aMissingFileIsNoBytes : ItemLowLevel {
-            attribute :>> statement = "measurements shall measure a file the archive does not hold, and both files when there is no archive, as no bytes.";
-            attribute :>> criterion = "Host test: no archive, and an archive without the manager.";
+            attribute :>> statement = "measurements shall measure a file the archive does not hold, and both files when there is no archive, as no bytes, and shall answer every archive, whole, truncated or damaged, without a panic.";
+            attribute :>> criterion = "Host tests: no archive, and an archive without the manager; 300 damaged archives, whole and truncated; the panic audit.";
             attribute :>> parent = "H.SIGN.8";
             attribute :>> unit = "ferrix_boot_policy::measure::measurements";
         }
-        requirement <'L.bootpolicy.17'> everyArchiveAnswers : ItemLowLevel {
-            attribute :>> statement = "measurements shall answer every archive, whole, truncated or damaged, and never panic.";
-            attribute :>> criterion = "Host test: 300 damaged archives, whole and truncated; the panic audit.";
+        requirement <'L.bootpolicy.17'> aFailedExtendIsCapped : ItemLowLevel {
+            attribute :>> statement = "extend_all shall extend the four events in order and, at the first that fails, extend the fixed cap event once and no more; an extend whose log is full counts as extended; its outcome shall let the kernel start unless no extend succeeded at all, the cap's included (ledger 11803 M1).";
+            attribute :>> criterion = "Host tests: four done or log-full, no cap, starts; the first and the cap failing, does not start; the first failing and the cap done, starts; a later failure capped once, the rest left out, starts with the cap failed too; the cap's digest none of the events'.";
             attribute :>> parent = "H.SIGN.8";
-            attribute :>> unit = "ferrix_boot_policy::measure::measurements";
+            attribute :>> unit = ("ferrix_boot_policy::measure::extend_all",
+                "ferrix_boot_policy::measure::cap",
+                "ferrix_boot_policy::measure::Outcome::starts");
         }
     }
 
