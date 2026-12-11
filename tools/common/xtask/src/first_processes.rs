@@ -204,6 +204,9 @@ const FLOOD_RATE: u64 = 1024;
 /// `cargo xtask test-services-flood --kernel-profile max`: a service writes to the debug
 /// log as fast as it can, and its row's rate holds it while the kernel's own lines stay
 /// readable (NS-12, ledger 11576 M1, L.object.404).
+///
+/// Verifies: H.DEV.16
+/// Verifies: L.object.401, L.object.402, L.object.403, L.object.404
 fn test_services_flood(args: &Args) -> Result<()> {
     boot_services(
         args,
