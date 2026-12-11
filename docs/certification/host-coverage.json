@@ -6,8 +6,8 @@
     "the gate (--check) fails a stale file or an unargued gap."
   ],
   "argued": {
-    "src/lib/proto/boot-policy/src/lib.rs:257:24:false": "accepted takes at most MAX_FAMILIES of the build's families, so n never reaches the end of the MAX_FAMILIES-long out and get_mut never returns None",
-    "src/lib/proto/boot-policy/src/lib.rs:329": "SlotHeader::decode returns only headers of version 1 or 2 (L.slots.11; a_version_2_header_refuses_a_generation_and_a_blob_in_the_manifest refuses 0 and 3), so decide's other arm is never taken; it refuses rather than starts",
+    "src/lib/proto/boot-policy/src/lib.rs:262:24:false": "accepted takes at most MAX_FAMILIES of the build's families, so n never reaches the end of the MAX_FAMILIES-long out and get_mut never returns None",
+    "src/lib/proto/boot-policy/src/lib.rs:334": "SlotHeader::decode returns only headers of version 1 or 2 (L.slots.11; a_version_2_header_refuses_a_generation_and_a_blob_in_the_manifest refuses 0 and 3), so decide's other arm is never taken; it refuses rather than starts",
     "src/lib/proto/slots/src/gpt.rs:165:12:false": "region is copy[..size] with size checked to be at least 92 on line 158, so bytes 16..20 always exist and get_mut never returns None; the defensive form is the crate's no-indexing rule",
     "src/lib/proto/slots/src/gpt.rs:167": "region is copy[..size] with size checked to be at least 92 on line 158, so bytes 16..20 always exist and get_mut never returns None; the defensive form is the crate's no-indexing rule",
     "src/lib/proto/slots/src/gpt.rs:20": "guid is a const fn evaluated at compile time for the type GUIDs (SLOT_TYPE, CONTROL_TYPE, EVENTS_TYPE) and the tests' DISK, so no run reaches its body; its results are checked by value: the GPT scan finds each partition by the GUID ferrix-partition writes (the_gpt_scan_finds_the_layout_by_type) and GuidText prints DISK as written",
@@ -65,13 +65,22 @@
       "branch_outcomes_hit": 23,
       "lines": 122,
       "lines_hit": 121,
-      "sha256": "efc10e78eea3cb72b44d0e3282dbc57e802c088179278d2e1c1eda0787d28d83",
+      "sha256": "66da39e294b893d1d516e0abdae7dc66126037e50060ca5dabed78a9ac0e4eee",
       "unreached_branches": [
-        "257:24:false"
+        "262:24:false"
       ],
       "unreached_lines": [
-        329
+        334
       ]
+    },
+    "src/lib/proto/boot-policy/src/measure.rs": {
+      "branch_outcomes": 0,
+      "branch_outcomes_hit": 0,
+      "lines": 17,
+      "lines_hit": 17,
+      "sha256": "863ddb0b13a07c09ed3a4884ef87454d1b379716ebedc69d5d2cf19947363faa",
+      "unreached_branches": [],
+      "unreached_lines": []
     },
     "src/lib/proto/slots/src/crc.rs": {
       "branch_outcomes": 0,
@@ -153,7 +162,7 @@
     "src/lib/crypto/sha256/src/tests.rs": "8db0286bd1e576a1d460d6aca9ed35b935c20c943eeed3f6fa6cf27a5aecbf0c",
     "src/lib/crypto/sigverify/src/tests.rs": "91b639ab6cc164d550f689835d496532a2dfe4b790019f62a585a150799e514c",
     "src/lib/crypto/sigverify/src/vectors.rs": "fb9b27c7d898819c8bb7780e51830ba451b306bb917b4fde6ed62a2ac7ac3147",
-    "src/lib/proto/boot-policy/src/tests.rs": "3c9862a14ac0afe560000b0d19a6a8e4b05b9243a1a6112dce66222fe18bf8fd",
+    "src/lib/proto/boot-policy/src/tests.rs": "9cafc6eb31567e95e35982c4f96329e8240b4ab68f3f9e451ee14655753f5e51",
     "src/lib/proto/slots/src/tests.rs": "b1b87d239c120f341a3b8f281f6e2582878d3a062cd687f5c96e268543a2eead",
     "tools/common/release/softsign/src/ci.rs": "ff064745be4a8b14b08fa963f19854aa463939b04bb1ef02914e3af1acf65769",
     "tools/common/release/softsign/src/lib.rs": "4b073f34b2d7bb8036e0fbec98c3d60ccc6cedb45c9a433acae66f4d85833a4d",
