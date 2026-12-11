@@ -32,6 +32,10 @@ service, which hands it only to the one unit the description links to it.
   its TPM still reachable (no TCG2 protocol offered, the TPM left on): then every PCR is at its
   reset value and replayable, PCR 4, 7 and 9 included. Setting that needs the firmware's setup,
   whose settings are measured into PCR 1, which the policy leaves out (ledger 11803 M2).
+* **The update key (§14, ledger 11984 D4):** anyone who reads the release key's file can approve
+  any image for every slot of every machine it provisioned; recovery is re-provisioning every
+  machine under a new key. The epoch (§14) protects against an image the operator withdrew, not
+  against a stolen key. Approvals are P-256 for now; post-quantum approvals are a future item.
 
 ## 2. What is there today, as read
 
@@ -462,41 +466,50 @@ authPolicy = H(H(H(0^32 ‖ CC_PolicyAuthorize ‖ keyName) ‖ policyRef) ‖ C
 H(PCR 4 ‖ PCR 7)). PCR 4 (the loader, as firmware measures it) and PCR 7 (Secure Boot's state and
 keys) are enforced as today, by the TPM, with nothing computed offline: **a firmware, loader or
 Secure Boot change still means re-provisioning** (§6's replace marker), as in the MVP. `policyRef`
-names the slot (`ferrix ns14 slot <n>`, so one slot's approval cannot open another's) and, under
-U2's first choice, the epoch.
+names the slot alone (`ferrix ns14 slot <n>`, so one slot's approval cannot open another's): it is
+hashed into the object's policy at sealing, so nothing in it may change later (ledger 11984 D1).
 
-**The approval (U1, U4).** A policy digest over **PCR 9 alone** and the epoch, A =
-H(H(0^32 ‖ CC_PolicyPCR ‖ sel(9) ‖ H(PCR 9)) ‖ CC_PolicyNV ‖ H(E ‖ 0 ‖ UNSIGNED_LE) ‖ the
-counter's name) (U2 below), PCR 9 computed offline from the image's own files by `tpm-pcr9` (§3, the
-double hash), and the update key's ECDSA signature over H(A ‖ policyRef). It is a public handed
-file of the holder's row, `approve-slot-<n>` (T5: named in the description, its bytes outside
-PCR 9, so a new approval does not itself change PCR 9), carrying the format version, `policyRef`,
-A, the key's public point and the signature. It is trusted only through the TPM's ticket: `tpmd`
-and the holder only pass it along. `cargo xtask tpm-approve --from <ESP> --key <key>` writes it.
+**The approval (U1, U4; ledger 11984 D1).** A policy digest over the epoch and **PCR 9 alone**:
+A = H(H(0^32 ‖ CC_PolicyNV ‖ H(E ‖ offset 0 ‖ TPM_EO_UNSIGNED_LE) ‖ the counter's name) ‖
+CC_PolicyPCR ‖ sel(9) ‖ H(PCR 9)), that is `PolicyNV` (the counter, operand the approval's epoch
+E, "counter ≤ E") then `PolicyPCR` over 9, PCR 9 computed offline from the image's own files by
+`tpm-pcr9` (§3, the double hash); and the update key's ECDSA signature over H(A ‖ policyRef). It is
+a public handed file of the holder's row, `approve-slot-<n>` (T5: named in the description, its
+bytes outside PCR 9, so a new approval does not itself change PCR 9), carrying: format version,
+slot, epoch E, A, the key's public point (x, y) and the signature (r, s). It is trusted only
+through the TPM's ticket: `tpmd` and the holder only pass it along. `cargo xtask tpm-approve
+--from <ESP> --epoch <E> --key <key>` writes it, the counter's name computed from its fixed
+public area (D2).
 
 **Unseal.** `tpmd`, given the approval in the holder's `UNSEAL` (from the holder's request, never
-from the archive, as the replace marker comes): a policy session; `PolicyPCR` over 9, then
-`PolicyNV` with the approval's epoch (the session's digest is now this boot's A); `LoadExternal` of the update key's public point; `VerifySignature` of
-H(A ‖ policyRef), which gives a ticket only for that key's signature; `PolicyAuthorize(A,
-policyRef, keyName, ticket)`, which succeeds only when the session's digest is the approved A;
-`PolicyPCR` over 4 and 7; `Unseal`. The TPM makes every check; `tpmd` holds no signature code.
-**Fails closed (U4):** an approval missing, malformed, signed by another key, of another image's
+from the archive, as the replace marker comes): a policy session; `PolicyNV` on the counter with
+the approval's epoch (fails once the counter is past E); `PolicyPCR` over 9 (the session's digest
+is now this boot's A); `LoadExternal` of the update key's public point **into the owner hierarchy**
+(D3: a key loaded into the null hierarchy gets a null ticket from `VerifySignature`, which
+`PolicyAuthorize` refuses); `VerifySignature` of H(A ‖ policyRef), which gives a ticket only for
+that key's signature; `PolicyAuthorize(A, policyRef, keyName, ticket)`, which succeeds only when
+the session's digest is the approved A; `PolicyPCR` over 4 and 7; `Unseal`. The TPM makes every
+check; `tpmd` holds no signature code. **Fails closed (U4):** an approval missing, malformed, signed by another key, of another image's
 PCR 9, of another slot or (U2) another epoch, or PCR 4 or 7 changed: the TPM refuses, `tpmd`
 answers `NotReleased`, says which step refused, and nothing is deleted.
 
-**Rollback (U2: the customer chose (a), 2026-12-11; the N150's one NV index is allowed for it).**
-(a) *An epoch the TPM enforces*: a
-monotonic NV counter, an index `tpmd` defines at provisioning in the owner's available range
-(a counter, owner-written, read with its own empty auth, no dictionary-attack protection) and
-increments once so that its name, which every approval names, does not change again. The
-epoch lives in the **approved** policy, not the object's (the object's policy is fixed when it
-is sealed): A = `PolicyPCR` over PCR 9, then `PolicyNV(index, operandB = E, counter ≤ E)`, so an
-approval is for epoch E, and raising the counter past E withdraws every image approved for E or
-before. `policyRef` names the slot and the epoch. It costs an NV index per machine (§9's "no NV
-index defined" on the N150 changes, with the customer's OK) and two more commands per unseal.
-(b), not taken, *a stated residual*:
-no revocation; every image the key ever approved for this slot unseals on that machine, a
-downgrade included; a misused key means re-provisioning under a new one.
+**Rollback (U2: the customer chose an epoch the TPM enforces, 2026-12-11; ledger 11984 D1, D2).**
+An approval names its epoch E inside A (above), and the TPM compares it with a **monotonic NV
+counter**: raising the counter past E withdraws every image approved for E or before, which then
+answers "not released" with nothing deleted; an approval for the new epoch unseals.
+The counter (D2): an NV index of type `TPMA_NV_COUNTER`, defined by `tpmd` at provisioning in the
+owner range at **0x0180FF00** (beside the slots' persistent handles), name algorithm SHA-256, eight
+bytes; `OWNERWRITE` (only `tpmd`, holding the owner's empty authorisation, increments it, at the
+operator's request), `AUTHREAD` with an empty auth value (any policy session may read it through
+`PolicyNV`), `NO_DA`; no `POLICYDELETE` and Ferrix never undefines it. `tpmd` increments it once
+right after defining it, so `TPMA_NV_WRITTEN` is set and its name, which every approval names, is
+fixed from then on. A counter index cannot be rolled back by deleting and redefining it: the TPM
+2.0 Library Specification (Part 1, the clause on NV counter indices) has a newly defined counter
+start at the highest count any counter index on that TPM has held; the code commit cites the
+clause's number from the specification and shows it on swtpm (a counter undefined, redefined,
+and read). On the N150 this is the one NV index the customer allowed (2026-12-11), at 0x0180FF00;
+§9's "no NV index defined" now reads "this one alone". Not taken: a stated residual with no
+revocation.
 
 **The update key (U3).** ECDSA P-256 with SHA-256 (the TPM verifies that; it cannot verify a
 post-quantum or hybrid signature; the customer accepts P-256 for now, and post-quantum approvals
