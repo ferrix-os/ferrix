@@ -8,7 +8,12 @@ malformed field. Version 2 (docs/microkernel/NATIVE-SERVICES.md §3.4, NS-4a, le
 11563 D1-D5) adds service rows and links: each bound of the format is a refusal here
 as it is of the kernel's parser, a handed image whose digest is not its file's is
 refused, links join rows that exist and of one app, and a service row holds no device.
-Usage: check-partitions.py FILE ROOT [--memory-pages N] | --self-test.
+NS-5a (docs/microkernel/NATIVE-SERVICES-MANIFEST.md, ledger 11563 T1, 11725): given
+`--policy` it refuses any service row past the platform's policy file, read with the
+standard library's own TOML reader; `--claim` refuses every service row (T3, until a grants
+file exists); `--render` writes the description it judged, and only one it accepts.
+Usage: check-partitions.py FILE ROOT [--memory-pages N] [--policy TOML] [--claim]
+[--render OUT [--no-digests]] | --self-test.
 """
 import argparse
 import hashlib
@@ -17,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 HEADER, PARTITION, DEVICE, DEVICES = 16, 168 + 8 * 112, 112, 8
 HEADER_2, HANDED, HANDED_AT = 32, 104, 48
@@ -110,7 +116,17 @@ def service(data: bytes, at: int, name: str, role: int, root: str, problems: lis
         "app": app,
         "restarts": restarts,
         "promise": pages * 4096,
+        "limit": limit,
         "handed": handed,
+        "handed_files": [
+            (
+                ("image", "data", "public")[min(struct.unpack_from("<I", one, 96)[0], 2)],
+                text(one[:64], f"{name}'s handed image", []),
+                one[64:96].hex(),
+            )
+            for slot in range(min(handed, MAX_HANDED))
+            for one in [part[HANDED_AT + slot * HANDED : HANDED_AT + (slot + 1) * HANDED]]
+        ],
         "log_rate": log_rate or LOG_RATE_DEFAULT,
     }
 
@@ -177,8 +193,11 @@ def grant(payload: bytes, name: str, problems: list[str]) -> str:
     return label
 
 
-def links(data: bytes, at: int, count: int, rows: list[dict], problems: list[str]) -> int:
-    """The links table; answers how many `net` links, each a channel the manager holds."""
+def links(
+    data: bytes, at: int, count: int, rows: list[dict], problems: list[str], found: list[dict] | None = None
+) -> int:
+    """The links table; answers how many `net` links, each a channel the manager holds.
+    Each link read whole goes into `found`, for the policy and the rendering."""
     nets = 0
     seen_names: set[tuple[int, str]] = set()
     netted: set[int] = set()
@@ -197,6 +216,8 @@ def links(data: bytes, at: int, count: int, rows: list[dict], problems: list[str
         if (source, name) in seen_names:
             problems.append(f"link {name}: twice from one row")
         seen_names.add((source, name))
+        if found is not None:
+            found.append({"name": name, "from": source, "to": target, "kind": kind, "payload": payload})
         if kind == CHANNEL:
             if source == target or rows[target]["role"] != ROLE_SERVICE:
                 problems.append(f"link {name}: a channel not between two units")
@@ -242,7 +263,8 @@ def links(data: bytes, at: int, count: int, rows: list[dict], problems: list[str
     return nets
 
 
-def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
+def judge(data: bytes, root: str, memory_pages: int | None, read: dict | None = None) -> list[str]:
+    """Every refusal of `data`'s bytes; what was read (rows, links) goes into `read`."""
     problems: list[str] = []
     if len(data) < HEADER or data[:4] != b"FXPD":
         return ["no FXPD header"]
@@ -284,7 +306,7 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
         real = digest_of(root, image, name, problems)
         if real is not None and real != digest:
             problems.append(f"{name}: its digest is not {image}'s")
-        row = {"role": role, "devices": used}
+        row = {"role": role, "devices": used, "name": name, "image": image, "digest": digest.hex()}
         if version == 2:
             row.update(service(data, at, name, role, root, problems))
             handed += row.get("handed", 0)
@@ -324,7 +346,10 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
     # NS-12: every service's rate together at most an eighth of the kernel's 128 KiB ring.
     if sum(rates.values()) > LOG_RATES_MOST:
         problems.append(f"services' debug-log rates come to {sum(rates.values())} bytes a second, past {LOG_RATES_MOST}")
-    nets = links(data, header + count * stride, link_count, rows, problems) if version == 2 else 0
+    found: list[dict] = []
+    nets = links(data, header + count * stride, link_count, rows, problems, found) if version == 2 else 0
+    if read is not None:
+        read.update({"rows": rows, "links": found})
     if servers > 1:
         problems.append(f"{servers} file servers")
     tpms = sum(row["role"] == ROLE_TPM for row in rows)
@@ -340,6 +365,200 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
     if memory_pages is not None and reserve > memory_pages:
         problems.append(f"{reserve} pages reserved of {memory_pages}")
     return problems
+
+
+# The platform's policy (tools/common/data/service-policy.toml, NATIVE-SERVICES-MANIFEST.md §4):
+# caps only. A value past the format's own bound is refused as the policy's, never obeyed.
+UNITS = {"KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30}
+
+
+def size(value: str, what: str, problems: list[str]) -> int:
+    for unit, scale in UNITS.items():
+        if isinstance(value, str) and value.endswith(unit) and value[: -len(unit)].isdigit():
+            return int(value[: -len(unit)]) * scale
+    problems.append(f"policy: {what} = {value!r} is not a size")
+    return 0
+
+
+def count(value: str, what: str, problems: list[str]) -> int:
+    if isinstance(value, str) and value.isdigit():
+        return int(value)
+    problems.append(f"policy: {what} = {value!r} is not a number")
+    return 0
+
+
+def span_list(values: list, what: str, problems: list[str], least: int = 1) -> list[tuple[int, int]]:
+    out = []
+    for value in values if isinstance(values, list) else [values]:
+        first, _, last = str(value).partition("-")
+        if not first.isdigit() or (last and not last.isdigit()):
+            problems.append(f"policy: {what} holds {value!r}, not a port or a range")
+            continue
+        low, high = int(first), int(last or first)
+        if not least <= low <= high <= 65535:
+            problems.append(f"policy: {what} holds {value!r}")
+            continue
+        out.append((low, high))
+    return out
+
+
+def read_policy(path: str, problems: list[str]) -> dict:
+    """The policy file, every key known and every value within the format's bound."""
+    try:
+        with open(path, "rb") as handle:
+            raw = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        problems.append(f"policy: {path}: {error}")
+        return {}
+    known = {
+        "ports": {"allowed", "linux-serves"},
+        "budget": {"unit-promise", "unit-limit", "app-promise", "all-promise"},
+        "log": {"rate", "all"},
+        "counts": {"units", "links", "services"},
+        "restart": {"most"},
+        "tpm": {"slots"},
+    }
+    for table, keys in raw.items():
+        if table not in known or not isinstance(keys, dict):
+            problems.append(f"policy: [{table}] is no table of the policy")
+            continue
+        for key in keys:
+            if key not in known[table]:
+                problems.append(f"policy: [{table}] {key} is no key of the policy")
+    for table, keys in known.items():
+        for key in keys:
+            if key not in raw.get(table, {}):
+                problems.append(f"policy: [{table}] {key} is missing")
+    if problems:
+        return {}
+    budget, log, counts = raw["budget"], raw["log"], raw["counts"]
+    policy = {
+        "allowed": span_list(raw["ports"]["allowed"], "[ports] allowed", problems),
+        "linux": span_list(raw["ports"]["linux-serves"], "[ports] linux-serves", problems),
+        "unit_promise": size(budget["unit-promise"], "unit-promise", problems),
+        "unit_limit": size(budget["unit-limit"], "unit-limit", problems),
+        "app_promise": size(budget["app-promise"], "app-promise", problems),
+        "all_promise": size(budget["all-promise"], "all-promise", problems),
+        "rate": count(log["rate"], "[log] rate", problems),
+        "rates": count(log["all"], "[log] all", problems),
+        "units": count(counts["units"], "[counts] units", problems),
+        "links": count(counts["links"], "[counts] links", problems),
+        "services": count(counts["services"], "[counts] services", problems),
+        "restarts": count(raw["restart"]["most"], "[restart] most", problems),
+        "slots": span_list(raw["tpm"]["slots"], "[tpm] slots", problems, 0),
+    }
+    for key, most in (
+        ("unit_promise", SERVICE_MOST), ("unit_limit", SERVICE_MOST), ("app_promise", SERVICES_MOST),
+        ("all_promise", SERVICES_MOST), ("rate", LOG_RATE_MAX), ("rates", LOG_RATES_MOST),
+        ("restarts", MOST_RESTARTS), ("links", MAX_LINKS), ("services", 16), ("units", 16),
+    ):
+        if policy[key] > most:
+            problems.append(f"policy: {key} {policy[key]} is past the format's {most}")
+    for first, last in policy["allowed"]:
+        if any(first <= port <= last for port in RESERVED_PORTS) or (first <= EPHEMERAL[1] and EPHEMERAL[0] <= last):
+            problems.append(f"policy: [ports] allowed {first}-{last} meets a port the format refuses")
+    if any(last > 7 for _, last in policy["slots"]):
+        problems.append("policy: [tpm] slots past slot 7")
+    return policy
+
+
+def inside(first: int, last: int, allowed: list[tuple[int, int]]) -> bool:
+    return any(low <= first and last <= high for low, high in allowed)
+
+
+def policed(read: dict, policy: dict, claim: bool) -> list[str]:
+    """The service rows `judge` read, against the policy (NATIVE-SERVICES-MANIFEST.md §5)."""
+    problems: list[str] = []
+    rows, found = read.get("rows", []), read.get("links", [])
+    units = [row for row in rows if row["role"] == ROLE_SERVICE]
+    if claim and units:
+        problems.append(f"an image that carries a claim has {len(units)} service rows and no grants file")
+    apps: dict[str, list[dict]] = {}
+    for row in units:
+        apps.setdefault(row["app"], []).append(row)
+        if row["promise"] > policy["unit_promise"]:
+            problems.append(f"{row['name']}: a promise of {row['promise']} bytes past the policy's {policy['unit_promise']}")
+        if row["limit"] > policy["unit_limit"]:
+            problems.append(f"{row['name']}: a limit of {row['limit']} bytes past the policy's {policy['unit_limit']}")
+        if row["restarts"] > policy["restarts"]:
+            problems.append(f"{row['name']}: {row['restarts']} restarts past the policy's {policy['restarts']}")
+        if row["log_rate"] > policy["rate"]:
+            problems.append(f"{row['name']}: a debug-log rate of {row['log_rate']} past the policy's {policy['rate']}")
+    if len(apps) > policy["services"]:
+        problems.append(f"{len(apps)} services past the policy's {policy['services']}")
+    rates = 0
+    for app, members in apps.items():
+        rates += members[0]["log_rate"]
+        if len(members) > policy["units"]:
+            problems.append(f"service {app}: {len(members)} units past the policy's {policy['units']}")
+        promised = sum(row["promise"] for row in members)
+        if promised > policy["app_promise"]:
+            problems.append(f"service {app}: {promised} bytes promised past the policy's {policy['app_promise']}")
+        indices = {index for index, row in enumerate(rows) if row in members}
+        linked = sum(link["from"] in indices for link in found)
+        if linked > policy["links"]:
+            problems.append(f"service {app}: {linked} links past the policy's {policy['links']}")
+    if sum(row["promise"] for row in units) > policy["all_promise"]:
+        problems.append(f"services promised {sum(row['promise'] for row in units)} bytes past the policy's {policy['all_promise']}")
+    if rates > policy["rates"]:
+        problems.append(f"services' debug-log rates come to {rates} past the policy's {policy['rates']}")
+    for link in found:
+        if link["kind"] == NET:
+            for protocol in (6, 17):
+                for first, last in spans(link["payload"], protocol):
+                    if not inside(first, last, policy["allowed"]):
+                        problems.append(f"link {link['name']}: {first}-{last} outside the policy's ports")
+                    if any(first <= high and low <= last for low, high in policy["linux"]):
+                        problems.append(f"link {link['name']}: {first}-{last} meets a port the platform's Linux side serves")
+        elif link["kind"] == TPM and not inside(link["payload"][0], link["payload"][0], policy["slots"]):
+            problems.append(f"link {link['name']}: TPM slot {link['payload'][0]} outside the policy's")
+    return problems
+
+
+KINDS_NAMED = {CHANNEL: "channel", NET: "net", FILES: "files", TPM: "tpm"}
+ROLES_NAMED = {0: "plain", ROLE_FILES: "files", ROLE_LINUX: "linux", ROLE_SERVICE: "service", ROLE_TPM: "tpm"}
+
+
+def render(read: dict, digests: bool) -> str:
+    """The description `judge` read and accepted, as text a reader reads instead of its bytes
+    (NATIVE-SERVICES-MANIFEST.md §5): the platform's rows, then each service, in the order of
+    the bytes. `digests` False leaves the images' digests out (an app's own rendering, §6)."""
+    rows, found = read["rows"], read["links"]
+    out = ["# The partitions description, rendered by check-partitions.py from the bytes it accepted.", ""]
+    shown = (lambda digest: f" sha256-k14 {digest}") if digests else (lambda digest: "")
+    for row in rows:
+        if row["role"] != ROLE_SERVICE:
+            out.append(f"platform {row['name']}: role {ROLES_NAMED.get(row['role'], row['role'])}, image {row['image']}{shown(row['digest'])}")
+    seen: list[str] = []
+    for row in rows:
+        if row["role"] == ROLE_SERVICE and row["app"] not in seen:
+            seen.append(row["app"])
+    for app in seen:
+        members = [(index, row) for index, row in enumerate(rows) if row["role"] == ROLE_SERVICE and row["app"] == app]
+        first = members[0][1]
+        out += ["", f"service {app}: restarts {first['restarts']}, debug-log rate {first['log_rate']} bytes a second"]
+        for index, row in members:
+            out.append(f"  unit {row['name']}: image {row['image']}{shown(row['digest'])}, promise {row['promise']} bytes, limit {row['limit']} bytes")
+            for kind, path, digest in row["handed_files"]:
+                out.append(f"    handed {kind} {path}{'' if kind == 'public' else shown(digest)}")
+            for link in found:
+                if link["from"] != index:
+                    continue
+                kind = KINDS_NAMED.get(link["kind"], str(link["kind"]))
+                if link["kind"] == NET:
+                    tcp = [f"{a}" if a == b else f"{a}-{b}" for a, b in spans(link["payload"], 6)]
+                    udp = [f"{a}" if a == b else f"{a}-{b}" for a, b in spans(link["payload"], 17)]
+                    out.append(f"    net {link['name']}: tcp {', '.join(tcp) or '-'}; udp {', '.join(udp) or '-'}")
+                elif link["kind"] == TPM:
+                    out.append(f"    tpm {link['name']}: slot {link['payload'][0]} of {rows[link['to']]['name']}")
+                elif link["kind"] == FILES:
+                    label = link["payload"][:64].split(b"\0")[0].decode(errors="replace")
+                    directory = link["payload"][64:192].split(b"\0")[0].decode(errors="replace")
+                    mode = {1: "ro", 2: "rw"}.get(struct.unpack_from("<I", link["payload"], 192)[0], "?")
+                    out.append(f"    files {link['name']}: {label}:{directory} {mode} on {rows[link['to']]['name']}")
+                else:
+                    out.append(f"    {kind} {link['name']}: to {rows[link['to']]['name']}")
+    return "\n".join(out) + "\n"
 
 
 # A version-2 description for the self-test, written by the generator (separate code):
@@ -477,6 +696,101 @@ TPM_PLANTS = [
 ]
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+POLICY = os.path.join(REPO, "tools", "common", "data", "service-policy.toml")
+
+
+def served_by_linux_side() -> set[int]:
+    """The ports the image build's own sources have the platform's Linux side serve (P2):
+    init's socket units, as xtask writes them, and adbd's default port."""
+    import re
+
+    ports: set[int] = set()
+    with open(os.path.join(REPO, "tools", "common", "xtask", "src", "init.rs"), encoding="utf-8") as handle:
+        ports |= {int(port) for port in re.findall(r"Listen(?:Stream|Datagram)=(?:[0-9.]+:)?([0-9]+)", handle.read())}
+    with open(os.path.join(REPO, "src", "user", "system", "linux", "adbd", "src", "main.rs"), encoding="utf-8") as handle:
+        ports |= {int(port) for port in re.findall(r"const DEFAULT_PORT: u16 = ([0-9]+);", handle.read())}
+    return ports
+
+
+# Each a change to the policy and the words its refusal on the sample must hold (T1, 11725 P2):
+# every refusal of the policy, shown to refuse.
+POLICY_PLANTS = [
+    ("unit promise", ("budget", "unit-promise", "8KiB"), "past the policy's 8192"),
+    ("unit limit", ("budget", "unit-limit", "512KiB"), "a limit of 1048576 bytes past"),
+    ("app promise", ("budget", "app-promise", "16KiB"), "bytes promised past"),
+    ("all promise", ("budget", "all-promise", "16KiB"), "services promised"),
+    ("log rate", ("log", "rate", "512"), "a debug-log rate of 1024 past"),
+    ("log rates", ("log", "all", "512"), "debug-log rates come to 1024 past"),
+    ("units", ("counts", "units", "1"), "2 units past"),
+    ("links", ("counts", "links", "1"), "3 links past"),
+    ("services", ("counts", "services", "0"), "1 services past"),
+    ("restarts", ("restart", "most", "1"), "2 restarts past"),
+    ("a port outside", ("ports", "allowed", ["1-66", "69-442", "444-545", "548-32767", "61000-65535"]), "443-443 outside the policy's ports"),
+    ("a Linux side's port", ("ports", "linux-serves", ["443"]), "the platform's Linux side serves"),
+    ("past the format", ("budget", "unit-promise", "2GiB"), "past the format's"),
+    ("a format's port", ("ports", "allowed", ["1-80"]), "meets a port the format refuses"),
+    ("an unknown key", ("ports", "wide", "1"), "no key of the policy"),
+]
+
+
+def policy_plants(root: str) -> int:
+    """The repository's policy accepts the generator's samples; each of POLICY_PLANTS, the
+    claim, and a TPM slot outside are refused; and the policy holds every port the Linux
+    side serves."""
+    with open(POLICY, "rb") as handle:
+        base = tomllib.load(handle)
+    failed = 0
+    missing = served_by_linux_side() - {
+        port for first, last in span_list(base["ports"]["linux-serves"], "", []) for port in range(first, last + 1)
+    }
+    if missing:
+        print(f"check-partitions: self-test: the policy's linux-serves lacks {sorted(missing)}, which the image build's sources serve")
+        failed += 1
+
+    def judged(name: str, raw: dict, claim: bool) -> list[str]:
+        problems: list[str] = []
+        path = f"{root}/policy-{name}.toml"
+        with open(path, "w", encoding="utf-8") as handle:
+            for table, keys in raw.items():
+                handle.write(f"[{table}]\n")
+                for key, value in keys.items():
+                    handle.write(f"{key} = {json_value(value)}\n")
+        policy = read_policy(path, problems)
+        if problems:
+            return problems
+        with open(f"{root}/{name}", "rb") as handle:
+            read: dict = {}
+            judge(handle.read(), root, None, read)
+        return policed(read, policy, claim)
+
+    for sample in ("services", "tpm"):
+        problems = judged(sample, base, False)
+        if problems:
+            print(f"check-partitions: self-test: the policy refuses the {sample} sample: {problems}")
+            failed += 1
+    cases = [(what, change, words, "services") for what, change, words in POLICY_PLANTS]
+    cases.append(("a TPM slot outside", ("tpm", "slots", ["0-2"]), "TPM slot 3 outside", "tpm"))
+    for what, (table, key, value), words, sample in cases:
+        raw = {name: dict(keys) for name, keys in base.items()}
+        raw[table][key] = value
+        problems = judged(sample, raw, False)
+        if not any(words in problem for problem in problems):
+            print(f"check-partitions: self-test: {what} was not refused as {words!r}: {problems}")
+            failed += 1
+    if not any("carries a claim" in problem for problem in judged("services", base, True)):
+        print("check-partitions: self-test: a claim image's service rows were not refused")
+        failed += 1
+    return failed
+
+
+def json_value(value) -> str:
+    if isinstance(value, list):
+        return "[" + ", ".join(f'"{item}"' for item in value) + "]"
+    return f'"{value}"'
+
+
 def planted(sample: str, plants: list, root: str, name: str) -> int:
     """Generate `sample`, want it accepted, and each of `plants` refused; answers failures."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -508,10 +822,15 @@ def self_test() -> int:
             with open(f"{root}/{path}", "wb") as handle:
                 handle.write(content)
         failed = planted(SAMPLE, PLANTS, root, "services") + planted(TPM_SAMPLE, TPM_PLANTS, root, "tpm")
+        failed += policy_plants(root)
         if failed:
             return 1
         count = len(PLANTS) + len(TPM_PLANTS)
-        print(f"check-partitions: self-test passed: the generator's version-2 samples are accepted and {count} plants are refused")
+        policed_count = len(POLICY_PLANTS) + 2
+        print(
+            f"check-partitions: self-test passed: the generator's version-2 samples are accepted and {count} plants are refused; "
+            f"the policy accepts them, holds the Linux side's ports, and {policed_count} policy plants are refused"
+        )
     return 0
 
 
@@ -522,15 +841,29 @@ def main() -> int:
     parser.add_argument("file")
     parser.add_argument("root")
     parser.add_argument("--memory-pages", type=int)
+    parser.add_argument("--policy")
+    parser.add_argument("--claim", action="store_true")
+    parser.add_argument("--render")
+    parser.add_argument("--no-digests", action="store_true")
     args = parser.parse_args()
     with open(args.file, "rb") as handle:
         data = handle.read()
-    problems = judge(data, args.root, args.memory_pages)
+    read: dict = {}
+    problems = judge(data, args.root, args.memory_pages, read)
+    if args.policy:
+        policy = read_policy(args.policy, problems)
+        if policy:
+            problems += policed(read, policy, args.claim)
+    elif args.claim and any(row["role"] == ROLE_SERVICE for row in read.get("rows", [])):
+        problems.append("an image that carries a claim has service rows and no grants file")
     for problem in problems:
         print(f"check-partitions: {problem}")
     if problems:
         return 1
-    print("check-partitions: the description is what its images say")
+    if args.render:
+        with open(args.render, "w", encoding="utf-8") as handle:
+            handle.write(render(read, not args.no_digests))
+    print("check-partitions: the description is what its images say" + (", within the policy" if args.policy else ""))
     return 0
 
 

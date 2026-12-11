@@ -1,0 +1,35 @@
+# The platform's policy for native services (docs/microkernel/NATIVE-SERVICES-MANIFEST.md §4,
+# ledger 11563 T2, 11725): caps only, read by check-partitions.py (`--policy`), which refuses on
+# an image's built bytes any service row past them. A value past the description format's own
+# bound is refused as the policy's. Reviewed data: every change goes to the consultant (T2).
+# Numbers are strings with their unit, as the manifest's are.
+
+[ports]
+# Ports and ranges a service may declare. Never 0, DHCP's 67-68 or DHCPv6's 546-547, nor
+# linuxd's ephemeral range 32768-60999: the format's and the kernel's refusals.
+allowed = ["1-66", "69-545", "548-32767", "61000-65535"]
+# The ports the platform's own Linux side serves (P2): check-partitions.py --self-test reads
+# them from the image build's own sources and wants each one here. 22: ssh; 2200: sshdt's
+# socket unit (xtask init.rs); 5555: adbd; 7777, 7778: init's loopback socket units.
+linux-serves = ["22", "2200", "5555", "7777", "7778"]
+
+[budget]
+unit-promise = "1GiB"
+unit-limit = "1GiB"
+app-promise = "1GiB"
+all-promise = "2GiB"
+
+[log]
+rate = "2048"
+all = "16384"
+
+[counts]
+units = "8"
+links = "16"
+services = "8"
+
+[restart]
+most = "16"
+
+[tpm]
+slots = ["0-7"]
