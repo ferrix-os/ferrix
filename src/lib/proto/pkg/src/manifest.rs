@@ -403,6 +403,29 @@ pub fn recipe(text: &str) -> Result<Recipe, Error> {
     })
 }
 
+/// A `[[test]]` row's `rows` or `service`, each a path in the app's folder, never both.
+fn rows_or_service(table: &Table, name: &str) -> Result<(Option<String>, Option<String>), Error> {
+    let mut found = [None, None];
+    for (slot, key) in found.iter_mut().zip(["rows", "service"]) {
+        let path = optional_string(table, key)?;
+        if let Some(path) = &path
+            && !is_safe_path(path)
+        {
+            return refuse(format!(
+                "[[test]] `{name}` {key}: `{path}` is not a path in the app's folder without `.`, `..` or a leading `/`"
+            ));
+        }
+        *slot = path;
+    }
+    let [rows, service] = found;
+    if rows.is_some() && service.is_some() {
+        return refuse(format!(
+            "[[test]] `{name}`: `rows` or `service`, not both: one source of rows"
+        ));
+    }
+    Ok((rows, service))
+}
+
 /// Every table is one `app.toml` has.
 fn known_tables(document: &Document) -> Result<(), Error> {
     for table in &document.tables {
@@ -641,27 +664,7 @@ fn read_test(table: &Table) -> Result<Test, Error> {
             "[[test]] `{name}` forward: only a row with a `host` script reaches the guest's ports"
         ));
     }
-    let rows = optional_string(table, "rows")?;
-    if let Some(path) = &rows
-        && !is_safe_path(path)
-    {
-        return refuse(format!(
-            "[[test]] `{name}` rows: `{path}` is not a path in the app's folder without `.`, `..` or a leading `/`"
-        ));
-    }
-    let service = optional_string(table, "service")?;
-    if let Some(path) = &service
-        && !is_safe_path(path)
-    {
-        return refuse(format!(
-            "[[test]] `{name}` service: `{path}` is not a path in the app's folder without `.`, `..` or a leading `/`"
-        ));
-    }
-    if rows.is_some() && service.is_some() {
-        return refuse(format!(
-            "[[test]] `{name}`: `rows` or `service`, not both: one source of rows"
-        ));
-    }
+    let (rows, service) = rows_or_service(table, &name)?;
     Ok(Test {
         name,
         guest,
