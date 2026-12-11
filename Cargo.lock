@@ -1928,6 +1928,7 @@ dependencies = [
  "ferrix-native-abi",
  "ferrix-netwire",
  "ferrix-partition",
+ "ferrix-partition-desc",
  "ferrix-pkg",
  "ferrix-slots",
  "ferrix-usb-serial",
