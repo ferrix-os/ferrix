@@ -605,7 +605,8 @@ fn a_connection_in_its_handshake_is_neither_readable_nor_at_its_end() {
     assert!(!wire.one.readiness(client).readable);
     let server = wire.two.accept(listener).expect("accepted");
     let now = wire.now;
-    wire.two.send(server, b"hello", None, now).expect("sent");
+    let sent = wire.two.send(server, b"hello", None, now);
+    assert_eq!(sent, Ok(5));
     wire.settle();
     assert!(wire.one.readiness(client).readable);
     assert_eq!(
