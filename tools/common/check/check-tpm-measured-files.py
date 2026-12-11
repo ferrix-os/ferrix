@@ -19,7 +19,8 @@ refuses
 and, since a path built at run time is no literal (ledger 11645 C1), every
 call of an archive lookup (`file_named`, `sealed_file`, `read_file`) whose path
 argument, its last, is neither a byte-string literal nor an upper-case
-constant: each such call site, by file and argument text, must be a `[[call]]`
+constant: each such call site, by file, enclosing function and argument text,
+with how many there are (ledger 11671 K1), must be a `[[call]]`
 of the list, classed by where its path comes from (a row's image path:
 digest; the drivers' MANIFEST: isolated; a public data file: public; a
 check's own: check; a helper passing on its caller's: forward), and none
@@ -104,12 +105,22 @@ def listed_name(repo_path: str, parts: str | None) -> str:
     return repo_path
 
 
+FUNCTION = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def enclosing_function(text: str, at: int) -> str:
+    """The name of the last `fn` declared before `at`: the function a call
+    at `at` is in (a closure's calls are its function's), or `-` for none."""
+    names = FUNCTION.findall(text, 0, at)
+    return names[-1] if names else "-"
+
+
 def computed_calls(
     root: pathlib.Path, sources: list[str], parts: str | None = None
-) -> set[tuple[str, str]]:
-    """Each lookup call whose path argument is not a literal or a constant:
-    (file as the list names it, argument text)."""
-    found: set[tuple[str, str]] = set()
+) -> dict[tuple[str, str, str], int]:
+    """Each lookup call whose path argument is not a literal or a constant,
+    counted: (file as the list names it, enclosing function, argument text)."""
+    found: dict[tuple[str, str, str], int] = {}
     for base in sources:
         for source in sorted((root / base).rglob("*.rs")):
             text = source.read_text(encoding="utf-8", errors="replace")
@@ -119,36 +130,63 @@ def computed_calls(
                     continue
                 if CONSTANT.fullmatch(argument):
                     continue
-                found.add((listed_name(str(source.relative_to(root)), parts), argument))
+                key = (
+                    listed_name(str(source.relative_to(root)), parts),
+                    enclosing_function(text, match.start()),
+                    argument,
+                )
+                found[key] = found.get(key, 0) + 1
     return found
 
 
 def call_problems(
     listed: dict, root: pathlib.Path, sources: list[str], parts: str | None
 ) -> list[str]:
-    """The `[[call]]` entries against the computed lookups in the sources."""
+    """The `[[call]]` entries against the computed lookups in the sources: each
+    keyed by file, enclosing function and argument text, with how many such
+    calls there are (ledger 11671 K1), so a second call like one classed fails."""
     out: list[str] = []
-    classed: set[tuple[str, str]] = set()
+    classed: dict[tuple[str, str, str], int] = {}
     for entry in listed.get("call", []):
-        key = (str(entry.get("file", "")), str(entry.get("argument", "")))
+        key = (
+            str(entry.get("file", "")),
+            str(entry.get("function", "")),
+            str(entry.get("argument", "")),
+        )
         if not all(key):
-            out.append(f"{LIST}: a call entry with no file or no argument")
+            out.append(f"{LIST}: a call entry with no file, function or argument")
             continue
+        where = f"{key[2]!r} in {key[0]}'s {key[1]}"
         if key in classed:
-            out.append(f"{LIST}: the call {key[1]!r} in {key[0]} is listed twice")
+            out.append(f"{LIST}: the call {where} is listed twice")
+        count = entry.get("count")
+        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+            out.append(f"{LIST}: the call {where} has no count of one or more")
+            count = 0
         if entry.get("class") not in CALL_CLASSES:
             out.append(
-                f"{LIST}: the call {key[1]!r} in {key[0]} has class {entry.get('class')!r}, "
+                f"{LIST}: the call {where} has class {entry.get('class')!r}, "
                 f"not one of {sorted(CALL_CLASSES)}"
             )
         if not str(entry.get("why", "")).strip():
-            out.append(f"{LIST}: the call {key[1]!r} in {key[0]} gives no reason")
-        classed.add(key)
+            out.append(f"{LIST}: the call {where} gives no reason")
+        classed[key] = count
     computed = computed_calls(root, sources, parts)
-    for file, argument in sorted(computed - classed):
-        out.append(f"{file} looks up an archive path from {argument!r}, a call not classed in {LIST}")
-    for file, argument in sorted(classed - computed):
-        out.append(f"{LIST}: the call {argument!r} in {file} is made by no source any more")
+    for key in sorted(set(computed) | set(classed)):
+        file, function, argument = key
+        made, listed_count = computed.get(key, 0), classed.get(key)
+        if listed_count is None:
+            out.append(
+                f"{file} looks up an archive path from {argument!r} in {function}, "
+                f"a call not classed in {LIST}"
+            )
+        elif made == 0:
+            out.append(f"{LIST}: the call {argument!r} in {file}'s {function} is made by no source any more")
+        elif made != listed_count:
+            out.append(
+                f"{file} looks up an archive path from {argument!r} in {function} {made} times, "
+                f"and {LIST} classes {listed_count}"
+            )
     return out
 
 
@@ -193,8 +231,8 @@ def self_test() -> int:
     )
     good_source = 'const MANAGER_PATH: &[u8] = b"sbin/partmgr";\n'
     good_call = (
-        '[[call]]\nfile = "kernel-root/boot.rs"\nargument = "row.image()"\n'
-        'class = "digest"\nwhy = "a row image, by its digest"\n'
+        '[[call]]\nfile = "kernel-root/boot.rs"\nfunction = "start"\n'
+        'argument = "row.image()"\ncount = 1\nclass = "digest"\nwhy = "a row image, by its digest"\n'
     )
     cases = {
         "a clean tree": (good_list, good_source, False),
@@ -220,6 +258,24 @@ def self_test() -> int:
         "a stale call": (good_list + good_call, good_source, True),
         "a call of an unknown class": (
             good_list + good_call.replace('class = "digest"', 'class = "measured"'),
+            good_source + "fn start(row: &Row) { file_named(archive, row.image()); }\n",
+            True,
+        ),
+        "a second call like a classed one": (
+            good_list + good_call,
+            good_source
+            + "fn start(row: &Row) { file_named(archive, row.image()); file_named(a, row.image()); }\n",
+            True,
+        ),
+        "the same call in another function": (
+            good_list + good_call,
+            good_source
+            + "fn start(row: &Row) { file_named(archive, row.image()); }\n"
+            + "fn again(row: &Row) { file_named(archive, row.image()); }\n",
+            True,
+        ),
+        "a call with no count": (
+            good_list + good_call.replace("count = 1\n", ""),
             good_source + "fn start(row: &Row) { file_named(archive, row.image()); }\n",
             True,
         ),
@@ -267,7 +323,7 @@ def main() -> int:
     calls = computed_calls(ROOT, sources, parts)
     print(
         f"check-tpm-measured-files: {len(named)} archive paths named and "
-        f"{len(calls)} computed lookups, each classed"
+        f"{sum(calls.values())} computed lookups at {len(calls)} places, each classed"
     )
     return 0
 
