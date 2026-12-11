@@ -1101,21 +1101,33 @@ fn main(bootstrap: Bootstrap) -> i32 {
     let first: Channel<Kernel> = Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[3]));
     let mut partition_cores = Vec::with_capacity(ferrix_netswitch::MAX_PORTS);
     partition_cores.push(first);
-    // All written before this process ran, so that an empty channel is the end of them.
-    while partition_cores.len() < ferrix_netswitch::MAX_PORTS - 1 {
+    let mut unit_ends = Vec::new();
+    // All written before this process ran, so that an empty channel is the end of them:
+    // each further end, `devmgr` saying as the kernel said whether it is a partition's
+    // cores or a unit's network end (F-147).
+    for _ in 0..ferrix_native_abi::declared::NETD_FURTHER_ENDS {
         let mut said = [0_u8; 8];
         let mut end = [Handle::INVALID; 1];
         match start.read(&mut said, &mut end) {
             Ok(got) if got.handles == 1 => {
-                partition_cores.push(Channel::from_owned(OwnedHandle::from_raw(Kernel, end[0])));
+                let end = Channel::from_owned(OwnedHandle::from_raw(Kernel, end[0]));
+                // Only `PART` is a partition's: a unit's end, or any other word, is
+                // served only as a unit, with the kernel's `FXSP`.
+                if said == ferrix_native_abi::declared::FURTHER_PARTITION {
+                    partition_cores.push(end);
+                } else {
+                    unit_ends.push(end);
+                }
             }
             _ => break,
         }
     }
     // Each native service unit's pair, made by the kernel, its `FXSP` the first message
-    // (NATIVE-SERVICES-NET.md §2, NET.4): told from a partition's cores by that message,
-    // read attested and taken only as the kernel's; a partition's cores hold none.
-    let (partition_cores, units) = units_apart(partition_cores);
+    // (NATIVE-SERVICES-NET.md §2, NET.4): taken only as the kernel's, and a unit's end
+    // without it is served as nothing, never as a partition's (F-147).
+    let (units, unserved) = units_of(unit_ends);
+    // A unit's end without the kernel's `FXSP` is served as nothing (F-147).
+    drop(unserved);
     let mut netd = Netd {
         port,
         cores: Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[0])),
@@ -1169,49 +1181,42 @@ fn tell_unit(
     }
 }
 
-/// `ends` apart: those whose first message is a kernel-written `FXSP` are units', with what
-/// it declares; the rest, which hold no message yet, partitions' cores. An `FXSP` some
-/// process wrote, or one out of its bounds, is refused and said, and its end kept by no one.
-fn units_apart(ends: Vec<Channel<Kernel>>) -> (Vec<Channel<Kernel>>, Vec<UnitPort>) {
-    let mut partitions = Vec::with_capacity(ends.len());
-    let mut units = Vec::new();
+/// The units among `ends`, each taken only with the kernel's `FXSP` as its first message
+/// (`ferrix_netswitch::unit::first`); an end without it is a unit's still, so it is
+/// refused and served as nothing: a restarted `netd` finds no `FXSP` left and serves no
+/// unit until the machine boots again (F-147, the MVP's limit).
+fn units_of(ends: Vec<Channel<Kernel>>) -> (Vec<UnitPort>, Vec<Channel<Kernel>>) {
+    let mut units = Vec::with_capacity(ends.len());
+    let mut unserved = Vec::new();
     for (index, end) in ends.into_iter().enumerate() {
-        // The first partition's cores are linuxd's, and hold no declaration.
-        if index == 0 {
-            partitions.push(end);
-            continue;
-        }
         let mut bytes = [0_u8; ferrix_native_abi::declared::BYTES + 1];
         let mut none = [Handle::INVALID; 0];
-        match end.read_attested(&mut bytes, &mut none) {
-            Ok((got, writer)) => {
-                let writer = ferrix_netswitch::unit::Writer {
+        let taken = match end.read_attested(&mut bytes, &mut none) {
+            Ok((got, writer)) => ferrix_netswitch::unit::first(
+                ferrix_netswitch::unit::Writer {
                     process: writer.process,
                     job: writer.job,
-                };
-                match ferrix_netswitch::unit::first(writer, bytes.get(..got.bytes).unwrap_or(&[])) {
-                    Ok(declared) => units.push(UnitPort {
-                        control: end,
-                        declared,
-                        ring: None,
-                    }),
-                    // A first message a process wrote is not a declaration, whatever its
-                    // bytes: the kernel's pairs all start with the kernel's (its boot
-                    // check), so this end is a partition's, served as one and steered
-                    // nothing (ledger 11750 S2).
-                    Err(why @ ferrix_netswitch::unit::Refused::NotTheKernels) => {
-                        ferrix_rt::notice!("netd     end {index}'s first message refused: {why:?}");
-                        partitions.push(end);
-                    }
-                    Err(why) => {
-                        ferrix_rt::notice!("netd     end {index}'s first message refused: {why:?}");
-                    }
-                }
+                },
+                bytes.get(..got.bytes).unwrap_or(&[]),
+            )
+            .map_err(|why| ferrix_rt::notice!("netd     unit end {index} refused: {why:?}")),
+            Err(_) => {
+                ferrix_rt::notice!(
+                    "netd     unit end {index} refused: no declaration of the kernel's on it"
+                );
+                Err(())
             }
-            Err(_) => partitions.push(end),
+        };
+        match taken {
+            Ok(declared) => units.push(UnitPort {
+                control: end,
+                declared,
+                ring: None,
+            }),
+            Err(()) => unserved.push(end),
         }
     }
-    (partitions, units)
+    (units, unserved)
 }
 
 /// A kernel-written declaration as the steering table takes it.

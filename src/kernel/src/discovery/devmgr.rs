@@ -507,7 +507,7 @@ pub(crate) struct Detached {
 #[cfg(ferrix_personality = "user")]
 pub(crate) fn start_detached(
     block_cores: Option<Arc<Endpoint>>,
-    further_net_cores: Vec<Arc<Endpoint>>,
+    (further_net_cores, partitions): (Vec<Arc<Endpoint>>, usize),
 ) -> Result<Option<Detached>, &'static str> {
     let Some(files) = read_files()? else {
         return Ok(None);
@@ -517,7 +517,10 @@ pub(crate) fn start_detached(
     let job = devmgr_job()?;
     let (net_cores, netd_cores) = Endpoint::pair().map_err(|_| "no memory for netd's channel")?;
     // `netd`'s first read on this channel: the further partitions' ends, by this
-    // channel so that `devmgr` carries one handle however many partitions there are.
+    // channel so that `devmgr` carries one handle however many partitions there are; then
+    // the units' network ends. The message says how many, from the first, are partitions'
+    // (`ferrix_native_abi::declared::further_ends`), its sender the kernel, so that no
+    // `netd`, a restarted one included, takes a unit's end for a partition's (F-147).
     let mut more = Vec::new();
     fallible::try_reserve(&mut more, further_net_cores.len()).map_err(|_| "no memory")?;
     let count = further_net_cores.len();
@@ -527,10 +530,12 @@ pub(crate) fn start_detached(
             (Object::Channel(end), const { DEVMGR.of(Held::Channel) }),
         );
     }
+    let said = ferrix_native_abi::declared::further_ends(partitions.min(count))
+        .ok_or("more partitions' ends than netd is told of")?;
     net_cores
         .write(
             Sender::KERNEL,
-            fallible::try_to_vec(b"PARTS").map_err(|_| "no memory")?,
+            fallible::try_to_vec(&said).map_err(|_| "no memory")?,
             count,
             || Ok::<_, Infallible>(more),
         )
