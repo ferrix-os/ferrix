@@ -582,7 +582,6 @@ fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
     second[row_at(1) + 128] = 0;
     second[row_at(1) + 156] = 1;
     second[row_at(1) + 168] = 3;
-    second[row_at(1) + 176] = 1;
     assert_eq!(Description::parse(&second).err(), Some(Malformed::Role));
     let mut old = file(1);
     old[HEADER_BYTES + 156] = 1;

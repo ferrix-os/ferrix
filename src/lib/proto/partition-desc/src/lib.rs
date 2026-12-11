@@ -678,29 +678,7 @@ impl<'a> Partition<'a> {
             return Err(Malformed::Reserved);
         }
         for device in self.devices() {
-            let tpm = version == VERSION_2 && device.kind() == KIND_TPM;
-            if !(matches!(device.kind(), KIND_PCI | KIND_TREE) || tpm)
-                || device.flags() & !FLAG_NEEDS_CERTIFIED != 0
-            {
-                return Err(Malformed::Device);
-            }
-            // The TPM's record names no place: the ACPI TPM2 table says where the one
-            // TPM is (TPM-SEALED-KEYS.md §4, L.object.379).
-            if tpm
-                && (device.bdf() != 0
-                    || device.ids() != 0
-                    || device
-                        .bytes
-                        .get(16..112)
-                        .is_none_or(|place| place.iter().any(|&b| b != 0)))
-            {
-                return Err(Malformed::Device);
-            }
-            if text(device.bytes.get(16..80).unwrap_or(&[])).is_none()
-                || text(device.bytes.get(80..112).unwrap_or(&[])).is_none()
-            {
-                return Err(Malformed::Text);
-            }
+            device.check(version)?;
         }
         Ok(())
     }
@@ -808,6 +786,37 @@ pub struct Device<'a> {
 }
 
 impl<'a> Device<'a> {
+    /// Its kind and flags known (a TPM's in version 2 alone, naming no place), and its
+    /// texts NUL-padded.
+    fn check(&self, version: u16) -> Result<(), Malformed> {
+        let tpm = version == VERSION_2 && self.kind() == KIND_TPM;
+        if !(matches!(self.kind(), KIND_PCI | KIND_TREE) || tpm)
+            || self.flags() & !FLAG_NEEDS_CERTIFIED != 0
+            || (tpm && self.names_a_place())
+        {
+            return Err(Malformed::Device);
+        }
+        if text(self.bytes.get(16..80).unwrap_or(&[])).is_none()
+            || text(self.bytes.get(80..112).unwrap_or(&[])).is_none()
+        {
+            return Err(Malformed::Text);
+        }
+        Ok(())
+    }
+
+    /// Whether any location field is not zero: what a TPM's record may not do, since
+    /// the ACPI TPM2 table, not the description, says where the one TPM is
+    /// (TPM-SEALED-KEYS.md §4, L.object.379).
+    #[must_use]
+    pub fn names_a_place(&self) -> bool {
+        self.bdf() != 0
+            || self.ids() != 0
+            || self
+                .bytes
+                .get(16..DEVICE_BYTES)
+                .is_none_or(|place| place.iter().any(|&byte| byte != 0))
+    }
+
     /// [`KIND_PCI`] or [`KIND_TREE`].
     #[must_use]
     pub fn kind(&self) -> u32 {

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "a55f4c2975730b9c47d07e0bb70c5c4a82831e205101b0c3c22b6b8e1be18808",
+  "digest": "d74f7c305abe977af81454c313f92d140016d792fd0bc194ed655ba95b7dcffd",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -48123,10 +48123,10 @@
                       "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::aTpmRecordNamesNoPlace",
                       "kind": "attribute",
                       "redefines": "unit",
-                      "value": "(\"boot_authority::tpm_node\", \"ferrix_partition_desc::Partition::check\")",
+                      "value": "( \"boot_authority::tpm_node\", \"ferrix_partition_desc::Device::check\", \"ferrix_partition_desc::Device::names_a_place\" )",
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
-                        "line": 4317
+                        "line": 4321
                       }
                     }
                   ]

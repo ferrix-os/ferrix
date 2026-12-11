@@ -4314,7 +4314,11 @@ package FerrixObjectRequirements {
                 and check-partitions.py's plant 'a place named'. The kernel's half: section 9's
                 rows. Control: the parser's check removed, and the host test fails.";
             attribute :>> parent = "H.DEV.14";
-            attribute :>> unit = ("boot_authority::tpm_node", "ferrix_partition_desc::Partition::check");
+            attribute :>> unit = (
+                "boot_authority::tpm_node",
+                "ferrix_partition_desc::Device::check",
+                "ferrix_partition_desc::Device::names_a_place"
+            );
         }
     }
 }

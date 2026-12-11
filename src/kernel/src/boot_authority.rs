@@ -332,11 +332,7 @@ fn sealed_file(path: &[u8]) -> Result<Option<(Arc<Vmo>, usize)>, &'static str> {
 /// TPM and the table, not the description, says where it is. None, or a record
 /// that names a place, stops the boot as a device that matches no node does.
 fn tpm_node(described: &Described<'_>) -> Result<Arc<DeviceNode>, &'static str> {
-    if described.bdf() != 0
-        || described.ids() != 0
-        || !described.path().is_empty()
-        || !described.compatible().is_empty()
-    {
+    if described.names_a_place() {
         return Err("a TPM's record names a place: the TPM2 table says where it is");
     }
     device::devices()
