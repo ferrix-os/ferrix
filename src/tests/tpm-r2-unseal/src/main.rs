@@ -34,17 +34,33 @@ const SECRET_MOST: usize = 128;
 
 /// The page, a word at a time. A word the node refuses reads as all ones, which no CRB
 /// state the driver waits for is, so a refusal ends as the CRB's timeout.
-struct Node(File);
+/// The first failed access is kept, to be said with a refusal.
+struct Node(File, std::cell::RefCell<Option<String>>);
 
 impl Node {
+    fn failed(&self, what: String) {
+        let mut first = self.1.borrow_mut();
+        if first.is_none() {
+            *first = Some(what);
+        }
+    }
+
     fn word(&self, offset: usize) -> u32 {
         let mut word = [0xff_u8; 4];
-        let _ = self.0.read_at(&mut word, offset as u64);
+        match self.0.read_at(&mut word, offset as u64) {
+            Ok(4) => {}
+            Ok(got) => self.failed(format!("pread at {offset:#x} gave {got} bytes")),
+            Err(error) => self.failed(format!("pread at {offset:#x}: {error}")),
+        }
         u32::from_ne_bytes(word)
     }
 
     fn put(&self, offset: usize, value: u32) {
-        let _ = self.0.write_at(&value.to_ne_bytes(), offset as u64);
+        match self.0.write_at(&value.to_ne_bytes(), offset as u64) {
+            Ok(4) => {}
+            Ok(got) => self.failed(format!("pwrite at {offset:#x} took {got} bytes")),
+            Err(error) => self.failed(format!("pwrite at {offset:#x}: {error}")),
+        }
     }
 }
 
@@ -109,7 +125,8 @@ fn main() -> ExitCode {
         Err(error) if error.kind() == ErrorKind::NotFound => return refused("no node"),
         Err(error) => return refused(&format!("open {NODE}: {error}")),
     };
-    let mut tpm = Tpm::new(Crb::new(Node(file), Since(Instant::now()), BASE, PAGE));
+    let node = Node(file, std::cell::RefCell::new(None));
+    let mut tpm = Tpm::new(Crb::new(node, Since(Instant::now()), BASE, PAGE));
     let mut secret = [0_u8; SECRET_MOST];
     match tpm.unseal(SLOT_0, SEAL_PCRS, &mut secret) {
         Ok(length) => {
@@ -122,6 +139,22 @@ fn main() -> ExitCode {
             println!("tpm-r2-unseal: slot 0 unsealed, sha256 {named}");
             ExitCode::SUCCESS
         }
-        Err(error) => refused(&format!("the TPM: {error:?}")),
+        Err(error) => {
+            let (node, _) = tpm.into_transport().into_parts();
+            let registers = format!(
+                "LOC_STATE {:#x}, LOC_STS {:#x}, CTRL_REQ {:#x}, CTRL_STS {:#x}, CTRL_START {:#x}",
+                node.word(0x00),
+                node.word(0x0c),
+                node.word(0x40),
+                node.word(0x44),
+                node.word(0x4c)
+            );
+            let access = node
+                .1
+                .borrow()
+                .clone()
+                .unwrap_or_else(|| "every access served".to_owned());
+            refused(&format!("the TPM: {error:?} ({registers}; {access})"))
+        }
     }
 }
