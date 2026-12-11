@@ -47,6 +47,7 @@ hw-fingerprint
 install-app
 iso
 live
+loader-repro
 loom
 miri
 model-doc
