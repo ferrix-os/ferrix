@@ -64,6 +64,7 @@ memory = "2048"
 timeout = "300"
 host = "tests/serves.sh"
 forward = ["80", "443"]
+rows = "tests/serves.rows.toml"
 
 [[test]]
 name = "version"
@@ -109,10 +110,12 @@ fn a_manifest_with_every_table_reads() {
     assert_eq!(serves.timeout, Some(300));
     assert_eq!(serves.host.as_deref(), Some("tests/serves.sh"));
     assert_eq!(serves.forward, [80, 443]);
+    assert_eq!(serves.rows.as_deref(), Some("tests/serves.rows.toml"));
     let version = &recipe.tests[1];
     assert!(version.arches.is_empty(), "every arch the package has");
     assert_eq!((version.memory, version.timeout), (None, None));
     assert!(version.host.is_none() && version.forward.is_empty());
+    assert!(version.rows.is_none());
 }
 
 #[test]
@@ -193,6 +196,11 @@ fn a_test_row_is_read_strictly() {
         "host = \"tests/serves.sh\"\n",
         "",
         "only a row with a `host` script",
+    );
+    refused(
+        "rows = \"tests/serves.rows.toml\"",
+        "rows = \"../serves.rows.toml\"",
+        "rows: `../serves.rows.toml` is not a path in the app's folder",
     );
     refused(
         "[[test]]\nname = \"version\"",

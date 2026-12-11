@@ -200,6 +200,7 @@ tree's rows, and no row of this tree names one (the native services' design, NS-
 | `memory`, `timeout` | optional; MiB and seconds, as strings, unless `--memory` and `--timeout` say otherwise |
 | `host` | optional; a script in the folder that the host runs with `bash` once the guest command has ended, while the guest stays up |
 | `forward` | optional, with `host`: the guest's TCP ports the script reaches, each through a free port on the host's loopback, named in `APP_TEST_PORT_<guest port>` |
+| `rows` | optional: a file in the app's folder in `tools/common/gen/gen-partitions.py`'s form, the native-service rows of `docs/microkernel/NATIVE-SERVICES.md` §3.4 whose images are paths of the carried packages; under a `personality=user` profile they are this row's image's description, written and checked as every description is (below) |
 
 ```
 cargo xtask test-app --app NAME --test NAME [--kernel-profile P] [--arch A] [--apps-commit SHA]
@@ -214,6 +215,14 @@ with its `sleep`). The shell prints `app-test: started <app> <test>`, runs
 that status is 0, the host script (if any) exits 0, and every `expect` is
 seen. The host script runs in the app's folder with `APP_TEST_DIR`,
 `APP_TEST_ARCH`, `APP_TEST_HOST` (the loopback) and the ports.
+
+A row's `rows` are honoured by `test-app` alone, and only in the row's own
+image: no image a person runs, and no other build, carries an app's service
+row. That is the interim of NATIVE-SERVICES §11.1 (ledger 11656): service
+rows in test images only until the per-service debug-log bound (NS-12) lands,
+and an app's `[service]` table becomes rows with NS-5a. `gen-partitions.py`
+writes the description and `check-partitions.py` judges it, as for
+`test-services`; under `fs=server` the file server's row comes first.
 
 `--apps-commit SHA` checks the apps checkout out at that pushed commit for
 the run, instead of the pin, and says so; a gate slot drops the checkout

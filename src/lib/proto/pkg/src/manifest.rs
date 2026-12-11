@@ -268,6 +268,13 @@ pub struct Test {
     /// The guest's TCP ports the host script reaches, each through a port
     /// on the host's loopback that the row chooses.
     pub forward: Vec<u16>,
+    /// A file in the app's folder, in `gen-partitions.py`'s form, whose
+    /// native-service rows (`docs/microkernel/NATIVE-SERVICES.md` §3.4) go
+    /// into this row's image under a `personality=user` profile. Honoured by
+    /// `test-app` alone and never by an image build: only a test image may
+    /// carry a service row until the per-service debug-log bound (NS-12)
+    /// lands, and the app's `[service]` table becomes rows with NS-5a.
+    pub rows: Option<String>,
 }
 
 /// The most `[[test]]` rows one app has.
@@ -549,7 +556,8 @@ fn read_test(table: &Table) -> Result<Test, Error> {
     known_keys(
         table,
         &[
-            "name", "guest", "expect", "profiles", "arches", "memory", "timeout", "host", "forward",
+            "name", "guest", "expect", "profiles", "arches", "memory", "timeout", "host",
+            "forward", "rows",
         ],
     )?;
     let name = string(table, "name")?;
@@ -615,6 +623,14 @@ fn read_test(table: &Table) -> Result<Test, Error> {
             "[[test]] `{name}` forward: only a row with a `host` script reaches the guest's ports"
         ));
     }
+    let rows = optional_string(table, "rows")?;
+    if let Some(path) = &rows
+        && !is_safe_path(path)
+    {
+        return refuse(format!(
+            "[[test]] `{name}` rows: `{path}` is not a path in the app's folder without `.`, `..` or a leading `/`"
+        ));
+    }
     Ok(Test {
         name,
         guest,
@@ -625,6 +641,7 @@ fn read_test(table: &Table) -> Result<Test, Error> {
         timeout,
         host,
         forward,
+        rows,
     })
 }
 
