@@ -631,13 +631,19 @@ mod tests {
     fn a_build_script_that_compiles_is_refused() {
         let dir = scratch("build");
         std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
-        no_compiling_build_script(&dir, &[]).expect("no build script");
+        assert_eq!(
+            no_compiling_build_script(&dir, &[]).expect("no build script"),
+            None
+        );
         std::fs::write(
             dir.join("build.rs"),
             "fn main() { println!(\"cargo:rustc-cfg=fast\"); }\n",
         )
         .unwrap();
-        no_compiling_build_script(&dir, &[]).expect("a build script that says a cfg");
+        assert_eq!(
+            no_compiling_build_script(&dir, &[]).expect("a build script that says a cfg"),
+            None
+        );
         std::fs::write(
             dir.join("build.rs"),
             "fn main() { std::process::Command::new(\"gcc\"); }\n",
