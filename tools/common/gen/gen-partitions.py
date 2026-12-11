@@ -7,7 +7,12 @@ then version 2 (docs/microkernel/NATIVE-SERVICES.md §3.4, NS-4a), whose form is
 
 Uncertified: `tools/common/check/check-partitions.py`, separate code, judges the
 bytes this writes. Usage: gen-partitions.py TOML ROOT OUT, ROOT being where the
-images' paths are relative to.
+images' paths are relative to; or --self-test.
+
+A net link's ports are refused here too, apart from the checker and the kernel's
+parser (docs/microkernel/NATIVE-SERVICES-NET.md section 2 step 4, NET.5): none inside
+linuxd's ephemeral range, none of DHCP's or DHCPv6's, none declared twice in or across
+links.
 """
 import hashlib
 import struct
@@ -24,6 +29,9 @@ HANDED_KINDS = {"image": 0, "data": 1, "public": 2}
 HANDED = 104
 MODES = {"ro": 1, "rw": 2}
 PROTOCOLS = {"tcp": 6, "udp": 17}
+# linuxd's ephemeral range (ports.rs's FIRST-LAST) and DHCP's and DHCPv6's ports.
+EPHEMERAL = (32768, 60999)
+NO_SERVICES = (67, 68, 546, 547)
 MAX_HANDED = 4
 LINK = 256
 
@@ -77,6 +85,30 @@ def service_part(entry: dict, root: str) -> bytes:
     return body + bytes(HANDED * (MAX_HANDED - len(handed)))
 
 
+def spans_of(entry: dict) -> list[tuple[int, int, int]]:
+    """A net link's ports as (protocol, first, last), each port a span of one."""
+    out = [(6, port, port) for port in entry.get("tcp", [])]
+    out += [(17, port, port) for port in entry.get("udp", [])]
+    out += [(PROTOCOLS[s["protocol"]], s["first"], s["last"]) for s in entry.get("ranges", [])]
+    return out
+
+
+def refuse_ports(links: list[dict]) -> None:
+    """Exit naming the first port no service may have, or one declared twice."""
+    seen: list[tuple[int, int, int]] = []
+    for entry in links:
+        if entry.get("kind") != "net":
+            continue
+        for protocol, first, last in spans_of(entry):
+            if first <= EPHEMERAL[1] and EPHEMERAL[0] <= last:
+                raise SystemExit(f"gen-partitions: link {entry['name']}: {first}-{last} is inside linuxd's ephemeral range")
+            if any(first <= port <= last for port in NO_SERVICES):
+                raise SystemExit(f"gen-partitions: link {entry['name']}: {first}-{last} meets DHCP's ports")
+            if any(p == protocol and first <= b and a <= last for p, a, b in seen):
+                raise SystemExit(f"gen-partitions: link {entry['name']}: {first}-{last} declared twice")
+            seen.append((protocol, first, last))
+
+
 def link(entry: dict, rows: dict[str, int]) -> bytes:
     kind = entry["kind"]
     source = rows[entry["from"]]
@@ -126,7 +158,38 @@ def partition(entry: dict, root: str, version: int) -> bytes:
     return body
 
 
+def self_test() -> int:
+    """Each of the port refusals, and a link they let by."""
+    def net(name: str, **ports) -> dict:
+        return {"kind": "net", "name": name, "from": "a", **ports}
+
+    allowed = [net("one", tcp=[7], ranges=[{"protocol": "tcp", "first": 61000, "last": 61099}]),
+               net("two", tcp=[61100], udp=[7])]
+    refuse_ports(allowed)
+    for what, links, words in [
+        ("ephemeral range", [net("x", tcp=[33000])], "ephemeral"),
+        ("ephemeral range by a range", [net("x", ranges=[{"protocol": "udp", "first": 60990, "last": 61010}])], "ephemeral"),
+        ("DHCP's port", [net("x", udp=[68])], "DHCP"),
+        ("DHCPv6's port", [net("x", udp=[547])], "DHCP"),
+        ("a port twice across links", [net("x", tcp=[7]), net("y", tcp=[7])], "twice"),
+        ("a port inside a range twice", [net("x", tcp=[61050], ranges=[{"protocol": "tcp", "first": 61000, "last": 61099}])], "twice"),
+    ]:
+        try:
+            refuse_ports(links)
+        except SystemExit as refused:
+            if words in str(refused):
+                continue
+            print(f"gen-partitions: self-test: {what} was refused as {refused}, not {words!r}")
+            return 1
+        print(f"gen-partitions: self-test: {what} was not refused")
+        return 1
+    print("gen-partitions: self-test: every port refusal holds")
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--self-test"]:
+        return self_test()
     toml_path, root, out = sys.argv[1:4]
     with open(toml_path, "rb") as handle:
         config = tomllib.load(handle)
@@ -140,6 +203,7 @@ def main() -> int:
     for entry in partitions:
         data += partition(entry, root, version)
     rows = {entry["name"]: index for index, entry in enumerate(partitions)}
+    refuse_ports(links)
     for entry in links:
         data += link(entry, rows)
     with open(out, "wb") as handle:
