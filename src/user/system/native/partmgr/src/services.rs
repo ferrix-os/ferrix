@@ -56,6 +56,9 @@ const UNIT_IMAGE: Rights = IMAGE_RIGHTS;
 /// A data file or public file: read and mapped, never executed or written.
 const UNIT_DATA: Rights = UNIT_DATA_RIGHTS;
 
+/// A handed file as the manager keeps it: its VMO, the row's digest, its flags.
+type Handed = (Vmo<Kernel>, [u8; 32], u32);
+
 /// What the manager keeps of one unit.
 pub(crate) struct Unit {
     /// Its row in the description.
@@ -65,7 +68,7 @@ pub(crate) struct Unit {
     /// Its own image, sealed, built from at each start.
     image: Vmo<Kernel>,
     /// Its handed files, as the manager holds them, with each one's digest and flags.
-    handed: [Option<(Vmo<Kernel>, [u8; 32], u32)>; MAX_HANDED],
+    handed: [Option<Handed>; MAX_HANDED],
     /// Its job's memory limit.
     limit: u64,
     /// This start's job and process.
@@ -137,8 +140,7 @@ impl Services {
         for (slot, byte) in name.iter_mut().zip(partition.name()) {
             *slot = *byte;
         }
-        let mut kept: [Option<(Vmo<Kernel>, [u8; 32], u32)>; MAX_HANDED] =
-            [const { None }; MAX_HANDED];
+        let mut kept: [Option<Handed>; MAX_HANDED] = [const { None }; MAX_HANDED];
         for ((slot, vmo), (_, digest, flags)) in kept.iter_mut().zip(handed).zip(partition.handed())
         {
             *slot = vmo.map(|vmo| (vmo, digest, flags));
