@@ -735,7 +735,7 @@ fn boot_services_with(
         if net {
             crate::dhcp::hold_the_lease(&description, NET_SCRIPT)?;
         }
-        let carried: Vec<crate::ports::File> = [description]
+        let carried: Vec<crate::ports::File> = [description.clone()]
             .into_iter()
             .chain(extra.iter().cloned())
             .chain(more.iter().cloned())
@@ -753,12 +753,120 @@ fn boot_services_with(
                 &args,
                 &root,
                 &rows,
-                (&natives, more),
+                (&natives, more.clone()),
+                (&loader, &kernel),
+            )?;
+            restarted_netd(
+                arch,
+                &args,
+                (description, more),
+                &natives,
                 (&loader, &kernel),
             )?;
         }
     }
     Ok(())
+}
+
+/// F-147's case (ledger 11820): the same image with `netd` built to end after three
+/// turns while it serves a unit, so that `devmgr` starts it again. The restarted `netd` finds no `FXSP`
+/// on the unit's end and must take it for nothing, never for a partition's: it says it
+/// refused the end, and no `CORE_OPEN` reaches the unit, which would answer one (and
+/// would be given a partition port, outside the steering table).
+fn restarted_netd(
+    arch: paths::Arch,
+    args: &Args,
+    (description, more): (crate::ports::File, Vec<crate::ports::File>),
+    built: &[native::Built],
+    (loader, kernel): (&std::path::Path, &cargo::Kernel),
+) -> Result<()> {
+    // SAFETY: xtask is one thread here; the variable is gone again before anything else
+    // is built.
+    unsafe { std::env::set_var("FERRIX_TEST_NETD_UNIT_DIES_AFTER", "3") };
+    let rebuilt = native::build(arch, args.release);
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("FERRIX_TEST_NETD_UNIT_DIES_AFTER") };
+    let mut natives = rebuilt?;
+    natives.extend(
+        built
+            .iter()
+            .filter(|program| {
+                ["partition-hello", "service-probe", "service-echo"].contains(&program.name)
+            })
+            .cloned(),
+    );
+    let mut carried = vec![description];
+    carried.extend(more);
+    let initramfs = initramfs::build(None, &natives, None, &carried)?;
+    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+    let mut verdict = Ok(());
+    let _lines = qemu::watch_then(arch, &image, kernel, args, RESTARTED, |watching| {
+        // The restarted `netd`'s lines, and long enough for a unit sent `CORE_OPEN` to
+        // answer it and be given its port.
+        watching.read_what_was_said(std::time::Duration::from_secs(20))?;
+        let lines: Vec<String> = watching
+            .lines()
+            .iter()
+            .chain(watching.after())
+            .cloned()
+            .collect();
+        verdict = judge_restarted(arch, &lines);
+        Ok(())
+    })?;
+    verdict
+}
+
+/// `devmgr`'s line when `netd` ended and was started again.
+const RESTARTED: &str = "devmgr   netd ended: started again";
+
+/// F-147's verdict on the lines of a boot whose `netd` was started again.
+fn judge_restarted(arch: paths::Arch, lines: &[String]) -> Result<()> {
+    let restart = lines
+        .iter()
+        .position(|line| line.contains(RESTARTED))
+        .unwrap_or(lines.len());
+    let after = lines.get(restart..).unwrap_or_default();
+    let mut missing: Vec<String> = Vec::new();
+    if !after
+        .iter()
+        .any(|line| line.contains("netd     unit end 0 refused"))
+    {
+        missing.push("the restarted netd's refusal of the unit's end".to_owned());
+    }
+    if let Some(line) = after
+        .iter()
+        .find(|line| line.contains("service-echo  answered CORE_OPEN"))
+    {
+        missing.push(format!(
+            "took a unit's end for a partition's: `{}`",
+            line.trim()
+        ));
+    }
+    // The restarted netd serves the partitions the first one served, and not one more.
+    let partitions = |lines: &[String]| {
+        lines.iter().find_map(|line| {
+            line.split_once("netd     up: ")
+                .and_then(|(_, rest)| rest.split_whitespace().next()?.parse::<usize>().ok())
+        })
+    };
+    let before = partitions(lines.get(..restart).unwrap_or_default());
+    match (before, partitions(after)) {
+        (Some(first), Some(again)) if again == first => {}
+        (first, again) => missing.push(format!(
+            "took a unit's end for a partition's: {again:?} partitions after the restart, {first:?} before"
+        )),
+    }
+    if missing.is_empty() {
+        println!(
+            "{arch}: test-services --net: a restarted netd took the unit's end for nothing (F-147)"
+        );
+        Ok(())
+    } else {
+        Err(Error::new(format!(
+            "{arch}: test-services --net, netd started again: {}",
+            missing.join("; ")
+        )))
+    }
 }
 
 /// The flood row's verdict: the unit held its row, and could neither raise its own job's
