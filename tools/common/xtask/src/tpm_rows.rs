@@ -264,7 +264,14 @@ fn test_tpm_holder(args: &Args) -> Result<()> {
     )?];
     let initramfs = initramfs::build(None, &natives, None, &carried)?;
     fat::keep_parts(true);
-    let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+    let image = fat::write_image_carrying(
+        arch,
+        &loader,
+        &kernel,
+        &initramfs,
+        Some(OWNERS_LINE),
+        Some(IMAGES_LINE),
+    )?;
     let pcr9 = expected_pcr9(arch)?;
     let swtpm = Swtpm::start("holder")?;
     args.tpm_ctrl = Some(swtpm.ctrl());
@@ -315,9 +322,16 @@ fn judge_holder(lines: &[String], pcr9: &str) -> Result<()> {
     }
 }
 
+/// The holder row's `CMDLINE.TXT`, the owner's: an option the max profile permits, with a
+/// space to be trimmed, so that PCR 9 is judged over the line the loader joins and hands over
+/// (ledger 11803 A1, 11632 T2).
+const OWNERS_LINE: &str = "console=ttyS0 ";
+/// The holder row's `DEFAULTS.TXT`, the image's own, which the loader appends after the owner's.
+const IMAGES_LINE: &str = "ferrix.panic=halt";
+
 /// The PCR 9 the loader leaves for the image just written, worked out apart from the
-/// loader (`tpm_pcr`) from the image's own kernel and archive, kept beside it: the
-/// image carries no command line, so the loader hands over none.
+/// loader (`tpm_pcr`) from the image's own kernel and archive, kept beside it, and the
+/// command line `tpm_pcr` joins from the row's `CMDLINE.TXT` and `DEFAULTS.TXT`.
 fn expected_pcr9(arch: Arch) -> Result<String> {
     let parts = fat::parts_dir(arch);
     let read = |name: &str| {
@@ -327,7 +341,10 @@ fn expected_pcr9(arch: Arch) -> Result<String> {
     let file = |name: &str| ferrix_cpio::file_named(&archive, name.as_bytes()).unwrap_or(&[]);
     let pcr = crate::tpm_pcr::pcr9(
         &kernel,
-        &crate::tpm_pcr::loader_command_line(None, None),
+        &crate::tpm_pcr::loader_command_line(
+            Some(OWNERS_LINE.as_bytes()),
+            Some(IMAGES_LINE.as_bytes()),
+        ),
         file(crate::tpm_pcr::DESCRIPTION),
         file(crate::tpm_pcr::MANAGER),
     );
