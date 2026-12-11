@@ -137,14 +137,14 @@ const LATER: [&str; 1] = ["service.grant"];
 /// asks.
 #[must_use]
 pub fn is_table(name: &str, array: bool) -> bool {
-    match (name, array) {
-        ("service", false) => true,
-        (
-            "service.unit" | "service.image" | "service.port" | "service.link" | "service.tpm",
-            true,
-        ) => true,
-        _ => false,
-    }
+    matches!(
+        (name, array),
+        ("service", false)
+            | (
+                "service.unit" | "service.image" | "service.port" | "service.link" | "service.tpm",
+                true,
+            )
+    )
 }
 
 /// Read `[service]` and its arrays, if the app has them. `app` is the
@@ -220,7 +220,7 @@ pub fn read(document: &Document, app: &str, files: &[FileSpec]) -> Result<Option
     if let Some(twice) = tpm
         .iter()
         .enumerate()
-        .find(|(index, one)| tpm[..*index].iter().any(|other| other.slot == one.slot))
+        .find(|(index, one)| tpm.iter().take(*index).any(|other| other.slot == one.slot))
     {
         return refuse(format!("[[service.tpm]] slot: {} twice", twice.1.slot));
     }
@@ -476,7 +476,7 @@ fn port_number(text: &str) -> Result<u16, Error> {
 /// No port of one protocol declared twice, by one unit or two.
 fn no_port_twice(ports: &[Port]) -> Result<(), Error> {
     for (index, port) in ports.iter().enumerate() {
-        if let Some(other) = ports[..index].iter().find(|other| {
+        if let Some(other) = ports.iter().take(index).find(|other| {
             other.protocol == port.protocol && other.first <= port.last && port.first <= other.last
         }) {
             return refuse(format!(

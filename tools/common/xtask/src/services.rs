@@ -173,7 +173,7 @@ fn write_net(links: &mut String, app: &str, service: &Service, unit: &str) -> Re
 /// reader refuses it).
 fn no_port_across(services: &[(&str, &Service)]) -> Result<()> {
     for (index, (app, service)) in services.iter().enumerate() {
-        for (other_app, other) in &services[..index] {
+        for (other_app, other) in services.iter().take(index) {
             for port in &service.ports {
                 if let Some(met) = other.ports.iter().find(|met| {
                     met.protocol == port.protocol
