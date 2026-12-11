@@ -169,6 +169,41 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\nhand
 reserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\n\n\
 [[link]]\nfrom = \"front\"\nto = \"back\"\nkind = \"channel\"\nname = \"peer\"\n";
 
+/// The front's network link under `--net`: TCP 7 and the range 61,000-61,099.
+const NET_LINK: &str = "\n[[link]]\nfrom = \"front\"\nkind = \"net\"\nname = \"net\"\ntcp = [7]\n\
+ranges = [{ protocol = \"tcp\", first = 61000, last = 61099 }]\n";
+
+/// `--net`'s verdict (NATIVE-SERVICES-NET.md §2, L.object.396-398): the kernel made the
+/// unit's pair and held its declaration to be its own, reserved its ports for `linuxd`,
+/// `netd` took the declaration as the kernel's, and the front held its network end at each
+/// start, the one end kept across them.
+fn judge_net(arch: paths::Arch, lines: &[String]) -> Result<()> {
+    let mut missing: Vec<String> = Vec::new();
+    let mut wanted = vec![
+        "partmgr  1 units' network pairs made, each declaration the kernel's; 2 ports and ranges reserved for linuxd".to_owned(),
+        "netd     unit 0 (row 1) declared by the kernel: 1 TCP, 0 UDP, 1 ranges".to_owned(),
+    ];
+    wanted.extend(
+        (0..STARTS)
+            .map(|start| format!("service-probe  front start {start}: holds its network end")),
+    );
+    for want in wanted {
+        if !lines.iter().any(|line| line.contains(&want)) {
+            missing.push(want);
+        }
+    }
+    if missing.is_empty() {
+        println!("{arch}: test-services --net: the unit's pair, its declaration and its kept end");
+        return Ok(());
+    }
+    let verdict = format!(
+        "{arch}: test-services --net: missing {}",
+        missing.join("; ")
+    );
+    println!("{verdict}");
+    Err(Error::new(verdict))
+}
+
 /// Starts of the service the row sees: the first and its two restarts.
 const STARTS: u32 = 3;
 
@@ -184,6 +219,13 @@ fn test_services(args: &Args) -> Result<()> {
     let mut args = args.clone();
     if !args.memory_given {
         args.memory = 2048;
+    }
+    // With `--net`, the front has a network link (NATIVE-SERVICES-NET.md §2, NS-6a): the
+    // image carries `netd`, which takes the kernel's declaration.
+    let net = args.net;
+    if net {
+        // SAFETY: xtask is one thread here, before any build that reads it.
+        unsafe { std::env::set_var("FERRIX_TEST_NETD", "1") };
     }
     for arch in args.arches()? {
         let loader = cargo::build_loader(arch, args.release)?;
@@ -208,7 +250,8 @@ fn test_services(args: &Args) -> Result<()> {
         } else {
             ""
         };
-        let carried = [described(&root, &format!("{server}{SERVICE_ROWS}"))?];
+        let link = if net { NET_LINK } else { "" };
+        let carried = [described(&root, &format!("{server}{SERVICE_ROWS}{link}"))?];
         let initramfs = initramfs::build(None, &natives, None, &carried)?;
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
         // Judged in the hook, on every line to here, so that the verdict on the service is
@@ -227,7 +270,11 @@ fn test_services(args: &Args) -> Result<()> {
                     .chain(watching.after())
                     .cloned()
                     .collect();
-                judge_services(arch, &lines)
+                judge_services(arch, &lines)?;
+                if net {
+                    judge_net(arch, &lines)?;
+                }
+                Ok(())
             },
         )?;
     }
