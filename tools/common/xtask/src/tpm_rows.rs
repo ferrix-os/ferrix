@@ -168,16 +168,39 @@ fn test_tpm_node(args: &Args) -> Result<()> {
         args.memory = 1024;
     }
     let loader = cargo::build_loader(arch, args.release)?;
-    let kernel = cargo::build_kernel(arch, args.release)?;
+    // d11u's box step 1a (never landed): under D11U_BOX_TPMNODE the Linux side is busybox
+    // running sshdt with the box's keys and a DHCP client, and the image is kept as
+    // box-tpmnode.img, so the N150 box is reached over ssh rather than by plug cycles.
+    let boxed = std::env::var_os("D11U_BOX_TPMNODE").is_some();
+    let (kernel, mut more) = if boxed {
+        let busybox = crate::program_for("ferrousli", arch)?;
+        let mut more = crate::shell::netd_carried(&busybox)?;
+        more.extend(crate::dhcp::carried(arch)?);
+        more.extend(crate::dmesg::carried(arch)?);
+        let (ssh, exec) = crate::ssh::test_server(arch)?;
+        more.extend(ssh);
+        let script = format!(
+            "{exec} -b 0.0.0.0 -p 22 &\nip link set eth0 up\ndhcpc -i eth0 -t 5 -T 2 &\n\
+             while :; do sleep 3600; done\n"
+        );
+        (cargo::build_kernel_with_init(arch, args.release, &busybox, &script)?, more)
+    } else {
+        (cargo::build_kernel(arch, args.release)?, Vec::new())
+    };
     let natives = natives_with_probe(arch, &args)?;
     let root = paths::target_dir().join("tpm-node");
     place(&root, &natives)?;
-    let carried = [first_processes::described(
-        &root,
-        &format!("{}{TPM_ROW}", server_row(flags)),
-    )?];
+    more.insert(
+        0,
+        first_processes::described(&root, &format!("{}{TPM_ROW}", server_row(flags)))?,
+    );
+    let carried = more;
     let initramfs = initramfs::build(None, &natives, None, &carried)?;
     let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+    if boxed {
+        let _bytes = std::fs::copy(&image, paths::build_dir(arch).join("box-tpmnode.img"))
+            .map_err(|e| Error::new(e.to_string()))?;
+    }
     let swtpm = Swtpm::start("node")?;
     args.tpm_ctrl = Some(swtpm.ctrl());
     let _lines = qemu::watch_then(arch, &image, &kernel, &args, "devmgr   given", |watching| {
