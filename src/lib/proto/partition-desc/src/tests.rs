@@ -271,7 +271,11 @@ fn every_bound_of_a_service_row_is_a_refusal() {
     let part = unit + PARTITION_BYTES;
     refused(&[], |bytes| bytes[18] = 1, Malformed::Reserved);
     refused(&[], |bytes| bytes[16] = 33, Malformed::TooMany);
-    refused(&[], |bytes| bytes[part] = 0, Malformed::Service);
+    refused(
+        &[],
+        |bytes| bytes[part..part + 32].fill(0),
+        Malformed::Service,
+    );
     refused(
         &[],
         |bytes| bytes[part + 32..part + 40].fill(0),
