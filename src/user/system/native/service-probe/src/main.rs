@@ -20,6 +20,7 @@ use ferrix_native_abi::signals::Signals;
 use ferrix_rt::native::channel::Channel;
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
 use ferrix_rt::native::job::Job;
+use ferrix_rt::native::pending::Protection;
 use ferrix_rt::native::vmo::Vmo;
 use ferrix_rt::{Bootstrap, Kernel};
 
@@ -104,12 +105,54 @@ fn main(bootstrap: Bootstrap) -> i32 {
         );
     }
     if let Some(link) = front {
+        maps_share(role, generation);
         return run_front(&link, generation);
     }
     if let Some(link) = back {
         run_back(&link, generation);
     }
     0
+}
+
+/// One VMO mapped twice by a unit, once through a duplicate of its handle: a word stored
+/// through one mapping reads back through the other, since `vmo_map` maps shared (the
+/// coordinator's case for a native unit under `max`).
+fn maps_share(role: &str, generation: u32) {
+    const PAGE: usize = 4096;
+    let Ok(vmo) = ferrix_rt::native::vmo::create(Kernel, PAGE) else {
+        ferrix_rt::notice!("service-probe  FAILED: {role} start {generation}: no VMO");
+        return;
+    };
+    let Ok(twin) = vmo.as_owned().duplicate(Requested::Same) else {
+        ferrix_rt::notice!("service-probe  FAILED: {role} start {generation}: no duplicate");
+        return;
+    };
+    let twin = Vmo::from_owned(twin);
+    let (Ok(first), Ok(second)) = (
+        vmo.map(None, PAGE, Protection::ReadWrite, 0),
+        twin.map(None, PAGE, Protection::ReadWrite, 0),
+    ) else {
+        ferrix_rt::notice!("service-probe  FAILED: {role} start {generation}: a mapping refused");
+        return;
+    };
+    let word = 0x5EED_0000_u64 + u64::from(generation);
+    let at_first = core::ptr::with_exposed_provenance_mut::<u64>(first);
+    let at_second = core::ptr::with_exposed_provenance::<u64>(second);
+    // SAFETY: `first` is the address `vmo_map` just returned for a fresh read-write mapping
+    // of one whole page, page-aligned, which nothing else in this process names.
+    unsafe { core::ptr::write_volatile(at_first, word) };
+    // SAFETY: `second` is a read-write mapping of a whole page of the same VMO, just made,
+    // page-aligned; a volatile read of its first word reads what the page holds.
+    let seen = unsafe { core::ptr::read_volatile(at_second) };
+    if first != second && seen == word {
+        ferrix_rt::notice!(
+            "service-probe  {role} start {generation}: one VMO mapped twice shares its pages"
+        );
+    } else {
+        ferrix_rt::notice!(
+            "service-probe  FAILED: {role} start {generation}: two mappings of one VMO at {first:#x} and {second:#x} read {seen:#x}, not {word:#x}"
+        );
+    }
 }
 
 /// Send the start's number, want it back, then end the service.
