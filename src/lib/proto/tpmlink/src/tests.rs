@@ -197,6 +197,6 @@ fn an_answer_holds_a_whole_secret() {
     };
     let length = answer.encode(&mut out).unwrap();
     assert_eq!(length, HEADER + SECRET_MOST);
-    assert!(PAYLOAD_MOST >= SECRET_MOST && PAYLOAD_MOST >= STATE_BYTES);
+    assert_eq!(PAYLOAD_MOST, SECRET_MOST.max(STATE_BYTES));
     assert_eq!(Answer::decode(&out[..length]).unwrap().payload, &secret[..]);
 }
