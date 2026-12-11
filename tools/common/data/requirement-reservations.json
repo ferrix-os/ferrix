@@ -33,14 +33,7 @@
       "purpose": "NS-12 of docs/microkernel/NATIVE-SERVICES.md, the debug log as a service's log until lode (ledger 11576 M1, 11583's NS-12 in principle): H.DEV.16 no service can make the kernel's own lines unreadable through the debug log; L.object.400 the description's service row carries its debug-log rate, the policy's per-service cap and the services' sum of at most an eighth of the ring a second refused past by the parser; 401 the manager sets each service job's rate from its row before any unit starts, and a job's rate is set once and only lowered after; 402 DEBUG_WRITE charges the nearest ancestor job with a rate, so every process of a service's job tree shares it; 403 every service-charged write also charges one kernel-wide services' share of an eighth of the ring a second; 404 a row in which a flooding service leaves the kernel's lines readable, with a control that removes the bound"
     },
     {
-      "ids": ["L.object.396-399"],
-      "owner": "d11p",
-      "branch": "d11p/ns6a-net",
-      "date": "2026-12-11",
-      "purpose": "NS-6a's item half, docs/microkernel/NATIVE-SERVICES-NET.md section 2 and 6 (the consultant's 11596, OK IF P1-P5; Q4's line): L.object.396 the kernel makes one pair for each unit's net link at boot, one end to netd through devmgr and the other to the manager for the unit; 397 the kernel writes the bounded FXSP, from the description's net link alone, as the first message on netd's end, attested as the kernel's (NET.4's item half); 398 the kernel writes every declared port and range into linuxd's BootPage table; 399 a description declaring a port twice, inside linuxd's ephemeral range, or DHCP's, stops the boot (NET.5's kernel half)"
-    },
-    {
-      "ids": ["H.DEV.15", "L.object.386-395"],
+      "ids": ["H.DEV.15", "L.object.389", "L.object.391-395"],
       "owner": "d11p",
       "branch": "d11p/ns4a-services",
       "date": "2026-12-11",
@@ -122,7 +115,7 @@
                 "L.device.74-78",
         "H.MEM.31", "H.MEM.33",
         "L.mm.123",
-        "L.object.324-325", "L.object.329-333", "L.object.339"
+        "L.object.329-333", "L.object.339"
       ],
       "owner": "mk-authority",
       "branch": "feature/mk-authority",

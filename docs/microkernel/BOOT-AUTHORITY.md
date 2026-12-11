@@ -231,10 +231,12 @@ process holds exactly its row, and none the root job.*
 
 **Native services (NS-4a; ledger 11563 D1-D5, 11581 R1).** **H.DEV.15**: *a native service's unit
 holds exactly what its description row and links give it, and a unit's death ends its whole service
-before any unit of it starts again.* The ids are reserved (`requirement-reservations.json`); like
-L.object.324-325 they are written in the model once the manager's place in the item's manifest is
-settled (`partmgr` is in no ring of `certification-item.json` today, so a requirement whose unit is
-the manager's cannot name it), and until then this table is their statement. L.object.380-383, the TPM
+before any unit of it starts again.* L.object.386-388 and 390, `ferrix-partition-desc`'s and the
+kernel's `promise_for_partitions`, are item code and in the model, as are L.object.324-325 (ledger
+11750 N1a, A1). L.object.389 and 391-395 with H.DEV.15 stay reserved
+(`requirement-reservations.json`) until the manager's place in the item's manifest is settled
+(`partmgr` is in no ring of `certification-item.json` today, so a requirement whose unit is the
+manager's cannot name it; F-132), and until then this table is their statement. L.object.380-383, the TPM
 row's (TPM-SEALED-KEYS.md §4, ledger 11632), are the manager's too, reserved and stated here on the
 same terms; the kernel's half of the TPM's path (L.device.89-92, L.object.378, 379, H.DEV.14) is in
 the model.
@@ -280,7 +282,8 @@ manager's place in the item's manifest is settled.
 | L.object.404 | a service flooding the debug log leaves the kernel's own lines readable: under `checks=on` the kernel says a marker line at a process's first refused write, or once a service's process has had 8 KiB taken; then "overwritten" as soon as the ring passes the marker, or "still readable" once at least a second has gone by in which the process offered twice the ring's bytes; the line says what every service together took since the first took | `test-services-flood --kernel-profile max`: "the kernel's marker is still readable", and the flooder's counts within its bound | the service path removed: the marker said at 8 KiB, then overwritten, the row FAILED |
 
 **A unit's network pair (NS-6a's item half; NATIVE-SERVICES-NET.md §2, §6; ledger 11596 P1, P2, Q4).**
-Reserved; written in the model with NS-4a's (above).
+Written in the model (`docs/sysml/14-object-requirements.sysml`, ledger 11750 A1): kernel code, whose
+writing waits on nothing.
 
 | Id | Rule | Check | Control |
 |---|---|---|---|

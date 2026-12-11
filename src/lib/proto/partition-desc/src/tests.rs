@@ -46,6 +46,7 @@ fn an_empty_description_is_one() {
     assert_eq!(Description::parse(&file(0)).expect("parses").count(), 0);
 }
 
+/// Verifies: L.object.325
 #[test]
 fn what_is_wrong_is_refused() {
     assert_eq!(Description::parse(&[]).err(), Some(Malformed::Length));
@@ -129,6 +130,7 @@ fn text_must_end_in_padding() {
     assert_eq!(Description::parse(&bad).err(), Some(Malformed::Text));
 }
 
+/// Verifies: L.object.325
 #[test]
 fn every_length_short_of_a_whole_file_is_refused_without_a_panic() {
     let whole = file(2);
@@ -247,6 +249,7 @@ fn a_version_2_file_reads_back() {
     assert_eq!(links[2].grant_mode(), MODE_READ_WRITE);
 }
 
+/// Verifies: L.object.386
 #[test]
 fn version_1_has_no_service_and_another_version_is_refused_by_name() {
     let mut bytes = file(1);
@@ -265,6 +268,7 @@ fn refused(links: &[[u8; LINK_BYTES]], change: impl Fn(&mut Vec<u8>), why: Malfo
     assert_eq!(Description::parse(&bytes).err(), Some(why));
 }
 
+/// Verifies: L.object.387
 #[test]
 fn every_bound_of_a_service_row_is_a_refusal() {
     let unit = row_at(1);
@@ -414,6 +418,7 @@ fn every_services_debug_log_rate_together_is_at_most_an_eighth_of_the_ring() {
     );
 }
 
+/// Verifies: L.object.390
 #[test]
 fn the_services_promises_together_are_bounded() {
     let mut bytes = file_2(&[]);
@@ -439,6 +444,7 @@ fn the_services_promises_together_are_bounded() {
     assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Service));
 }
 
+/// Verifies: L.object.388
 #[test]
 fn every_bound_of_a_link_is_a_refusal() {
     let channel = link(1, 2, LINK_CHANNEL, b"vault");
@@ -476,6 +482,7 @@ fn every_bound_of_a_link_is_a_refusal() {
     );
 }
 
+/// Verifies: L.object.399
 #[test]
 fn a_net_link_declares_only_what_it_may() {
     let good = net(1, 443, (61_000, 61_099));
@@ -552,6 +559,7 @@ fn a_grant_names_a_label_a_directory_inside_and_a_mode() {
     refused(&[good, other], |_| {}, Malformed::Link);
 }
 
+/// Verifies: L.object.387
 #[test]
 fn every_length_short_of_a_version_2_file_is_refused_without_a_panic() {
     let whole = file_2(&[
