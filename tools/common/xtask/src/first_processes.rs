@@ -288,7 +288,7 @@ fn judge_net(arch: paths::Arch, lines: &[String], answer: &str) -> Result<()> {
     }
     for want in wanted {
         if !lines.iter().any(|line| line.contains(&want)) {
-            missing.push(want);
+            missing.push(format!("lacks `{want}`"));
         }
     }
     if missing.is_empty() {
@@ -389,8 +389,9 @@ fn test_services(args: &Args) -> Result<()> {
             ""
         };
         let echo = if net { ECHO_ROWS } else { "" };
-        let mut carried = vec![described(&root, &format!("{server}{SERVICE_ROWS}{echo}"))?];
-        carried.extend(more);
+        let rows = format!("{server}{SERVICE_ROWS}{echo}");
+        let mut carried = vec![described(&root, &rows)?];
+        carried.extend(more.iter().cloned());
         let initramfs = initramfs::build(None, &natives, None, &carried)?;
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
         // Judged in the hook, on every line to here, so that the verdict on the service is
@@ -403,6 +404,32 @@ fn test_services(args: &Args) -> Result<()> {
             "service probe stays down",
             |watching| judge_in_hook(watching, arch, echo_port),
         )?;
+        // NET.5's kernel half (L.object.399): a declared port inside linuxd's ephemeral
+        // range, planted in the built bytes past the generator and the checker, stops the
+        // boot as a malformed description.
+        if net {
+            let mut planted = described(&root, &rows)?;
+            if let crate::ports::Content::Bytes(bytes) = &mut planted.content {
+                let at = bytes.len() - 256 + 44;
+                if let Some(port) = bytes.get_mut(at..at + 2) {
+                    port.copy_from_slice(&33_000_u16.to_le_bytes());
+                }
+            }
+            let mut bad = vec![planted];
+            bad.extend(more);
+            let initramfs = initramfs::build(None, &natives, None, &bad)?;
+            let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+            qemu::test_description_stops(
+                arch,
+                &image,
+                &kernel,
+                &args,
+                "the description is malformed",
+            )?;
+            println!(
+                "{arch}: test-services --net: a declared port in linuxd's range stops the boot"
+            );
+        }
     }
     Ok(())
 }
@@ -432,11 +459,17 @@ fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
             }
         }
     }
+    // The probe service's three ends; with `--net` the echo unit's restart is one more.
+    let echo_restarts = usize::from(
+        lines
+            .iter()
+            .any(|line| line.contains("service-echo  up at")),
+    );
     let emptied = lines
         .iter()
         .filter(|line| line.contains("jobs killed and empty before any unit starts again"))
         .count();
-    if emptied != STARTS as usize {
+    if emptied != STARTS as usize + echo_restarts {
         missing.push(format!(
             "{STARTS} services' ends with every job killed and empty, not {emptied}"
         ));

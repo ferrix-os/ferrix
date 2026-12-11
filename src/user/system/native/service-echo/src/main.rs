@@ -13,6 +13,7 @@
 extern crate alloc;
 
 use alloc::vec;
+use alloc::vec::Vec;
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
 
@@ -424,7 +425,7 @@ fn plant_and_end(ring: &mut Ring, port: &Port<Kernel>, address: [u8; 4]) -> i32 
 /// The frames a unit may not send, each of which `netd` must drop (NATIVE-SERVICES-NET.md
 /// §7 step 3, NET.1-NET.3): another source MAC, another source address, an ARP reply, a
 /// DHCP DISCOVER, a port outside its set, and an IPv6 frame.
-fn spoofs(mac: [u8; 6], address: [u8; 4]) -> [alloc::vec::Vec<u8>; 6] {
+fn spoofs(mac: [u8; 6], address: [u8; 4]) -> [Vec<u8>; 6] {
     let mut other_mac = mac;
     if let Some(last) = other_mac.last_mut() {
         *last ^= 1;
@@ -440,7 +441,7 @@ fn spoofs(mac: [u8; 6], address: [u8; 4]) -> [alloc::vec::Vec<u8>; 6] {
 }
 
 /// An Ethernet frame to everyone from `source`, of `ethertype`, carrying `payload`.
-fn ethernet(source: [u8; 6], ethertype: u16, payload: &[u8]) -> alloc::vec::Vec<u8> {
+fn ethernet(source: [u8; 6], ethertype: u16, payload: &[u8]) -> Vec<u8> {
     let mut frame = vec![0xFF_u8; 6];
     frame.extend_from_slice(&source);
     frame.extend_from_slice(&ethertype.to_be_bytes());
@@ -449,7 +450,7 @@ fn ethernet(source: [u8; 6], ethertype: u16, payload: &[u8]) -> alloc::vec::Vec<
 }
 
 /// A UDP datagram of eight zero bytes to 10.0.2.2.
-fn udp_frame(mac: [u8; 6], from: [u8; 4], source: u16, destination: u16) -> alloc::vec::Vec<u8> {
+fn udp_frame(mac: [u8; 6], from: [u8; 4], source: u16, destination: u16) -> Vec<u8> {
     let mut packet = vec![0x45_u8, 0, 0, 36, 0, 0, 0x40, 0, 64, 17, 0, 0];
     packet.extend_from_slice(&from);
     packet.extend_from_slice(&[10, 0, 2, 2]);
@@ -466,7 +467,7 @@ fn udp_frame(mac: [u8; 6], from: [u8; 4], source: u16, destination: u16) -> allo
 }
 
 /// An ARP reply in the machine's name, which only the Linux side may give.
-fn arp_reply(mac: [u8; 6], address: [u8; 4]) -> alloc::vec::Vec<u8> {
+fn arp_reply(mac: [u8; 6], address: [u8; 4]) -> Vec<u8> {
     let mut packet = vec![0_u8, 1, 8, 0, 6, 4, 0, 2];
     packet.extend_from_slice(&mac);
     packet.extend_from_slice(&address);
