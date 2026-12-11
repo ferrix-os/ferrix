@@ -1107,7 +1107,9 @@ impl Services {
             if status == Status::VOLUME_FULL {
                 ferrix_boot_policy::Extended::LogFull
             } else if status.is_error() {
-                failure.get_or_insert(status);
+                if failure.is_none() {
+                    failure = Some(status);
+                }
                 ferrix_boot_policy::Extended::Failed
             } else {
                 ferrix_boot_policy::Extended::Done
