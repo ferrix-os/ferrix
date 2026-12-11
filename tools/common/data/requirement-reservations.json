@@ -12,6 +12,13 @@
   ],
   "reservations": [
     {
+      "ids": ["L.object.396-399"],
+      "owner": "d11p",
+      "branch": "d11p/ns6a-net",
+      "date": "2026-12-11",
+      "purpose": "NS-6a's item half, docs/microkernel/NATIVE-SERVICES-NET.md section 2 and 6 (the consultant's 11596, OK IF P1-P5; Q4's line): L.object.396 the kernel makes one pair for each unit's net link at boot, one end to netd through devmgr and the other to the manager for the unit; 397 the kernel writes the bounded FXSP, from the description's net link alone, as the first message on netd's end, attested as the kernel's (NET.4's item half); 398 the kernel writes every declared port and range into linuxd's BootPage table; 399 a description declaring a port twice, inside linuxd's ephemeral range, or DHCP's, stops the boot (NET.5's kernel half)"
+    },
+    {
       "ids": ["H.DEV.15", "L.object.386-395"],
       "owner": "d11p",
       "branch": "d11p/ns4a-services",
