@@ -65,3 +65,76 @@ pub fn measurements(
         digest: ferrix_sha256::digest(bytes),
     })
 }
+
+/// The cap's data to hash: what PCR 9 is extended with when an event failed.
+const CAP_DATA: &[u8] = b"ferrix: PCR 9 not measured whole; no seal over it is released";
+
+/// The event that caps PCR 9 when one of the four failed (ledger 11803 M1): a
+/// fixed text and digest, so that the PCR can never again reach the value the
+/// four events would have left, whatever is extended after it.
+#[must_use]
+pub fn cap() -> Measurement {
+    Measurement {
+        text: b"ferrix measurement failed",
+        digest: ferrix_sha256::digest(CAP_DATA),
+    }
+}
+
+/// What one extend through the firmware came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extended {
+    /// The PCR was extended and the event logged.
+    Done,
+    /// The PCR was extended but the event log is full (`EFI_VOLUME_FULL`).
+    LogFull,
+    /// The PCR was not extended.
+    Failed,
+}
+
+/// What the loader's measuring came to, and what it does next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// Every event extended: start the kernel.
+    Whole,
+    /// The event at `failed` was not extended, after `failed` that were, and the cap
+    /// extended (`capped`) or not: start the kernel; PCR 9 is not what a seal names
+    /// either way, since at least one extend moved it off its reset value.
+    Partial {
+        /// The index of the event that failed.
+        failed: usize,
+        /// Whether the cap was extended after it.
+        capped: bool,
+    },
+    /// No extend succeeded, the cap's included: PCR 9 is still at its reset value,
+    /// from which a later program could extend the four public digests and unseal.
+    /// The kernel must not start.
+    Unmeasured,
+}
+
+impl Outcome {
+    /// Whether the loader may start the kernel.
+    #[must_use]
+    pub const fn starts(self) -> bool {
+        !matches!(self, Outcome::Unmeasured)
+    }
+}
+
+/// Extend `events` in order through `extend`; at the first that fails, extend
+/// [`cap`] once and stop. An extend whose log is full counts as extended.
+pub fn extend_all(
+    events: &[Measurement; EVENTS],
+    mut extend: impl FnMut(&Measurement) -> Extended,
+) -> Outcome {
+    let moved = |extended: Extended| matches!(extended, Extended::Done | Extended::LogFull);
+    for (failed, event) in events.iter().enumerate() {
+        if !moved(extend(event)) {
+            let capped = moved(extend(&cap()));
+            return if failed == 0 && !capped {
+                Outcome::Unmeasured
+            } else {
+                Outcome::Partial { failed, capped }
+            };
+        }
+    }
+    Outcome::Whole
+}

@@ -26,7 +26,8 @@ mod tests;
 
 mod measure;
 pub use measure::{
-    DESCRIPTION_PATH, EV_IPL, EVENTS, MANAGER_PATH, MEASURED_PCR, Measurement, measurements,
+    DESCRIPTION_PATH, EV_IPL, EVENTS, Extended, MANAGER_PATH, MEASURED_PCR, Measurement, Outcome,
+    cap, extend_all, measurements,
 };
 
 /// The trust-policy block's length.

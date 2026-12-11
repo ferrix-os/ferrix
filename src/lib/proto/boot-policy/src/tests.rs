@@ -17,9 +17,9 @@ use ferrix_softsign::manifest::{Body, assemble};
 use ferrix_softsign::token::{CKA_VALUE, CKM_HSS, ObjectHandle, SoftToken, Token};
 
 use crate::{
-    BLOCK_LEN, BlockField, Build, ENTRIES_AT, ENTRY_LEN, EV_IPL, EVENTS, MAX_ANCHORS, MEASURED_PCR,
-    Mode, Refusal, Rescue, Signed, decide, encode_block, generic_family, measurements, parse_block,
-    rescue,
+    BLOCK_LEN, BlockField, Build, ENTRIES_AT, ENTRY_LEN, EV_IPL, EVENTS, Extended, MAX_ANCHORS,
+    MEASURED_PCR, Mode, Outcome, Refusal, Rescue, Signed, cap, decide, encode_block, extend_all,
+    generic_family, measurements, parse_block, rescue,
 };
 
 type Sig = ferrix_sigverify::Refusal;
@@ -699,7 +699,7 @@ fn a_missing_file_or_archive_is_measured_as_no_bytes() {
     assert_eq!(events[3].digest, empty);
 }
 
-/// Verifies: L.bootpolicy.17
+/// Verifies: L.bootpolicy.16
 /// Every archive answers, whole, truncated or damaged at any byte, without a
 /// panic: 300 of them.
 #[test]
@@ -714,4 +714,84 @@ fn every_archive_answers() {
         let cut = if round % 2 == 0 { damaged.len() } else { at };
         let _ = measurements(b"k", b"c", Some(&damaged[..cut]));
     }
+}
+
+/// The four events of a fixed image, and a recorder of what was extended, each
+/// answered by `answer` in turn.
+fn run_extends(answers: &[Extended]) -> (Outcome, Vec<[u8; 32]>) {
+    let events = measurements(b"kernel", b"line", None);
+    let mut extended = Vec::new();
+    let mut next = answers.iter();
+    let outcome = extend_all(&events, |event| {
+        extended.push(event.digest);
+        next.next().copied().unwrap_or(Extended::Done)
+    });
+    (outcome, extended)
+}
+
+/// Verifies: L.bootpolicy.17
+/// Every extend done, or done with the log full: the four events, no cap, and
+/// the kernel starts.
+#[test]
+fn four_extends_done_start_the_kernel_with_no_cap() {
+    let events = measurements(b"kernel", b"line", None).map(|event| event.digest);
+    let (outcome, extended) = run_extends(&[]);
+    assert_eq!(
+        (outcome, extended.as_slice()),
+        (Outcome::Whole, events.as_slice())
+    );
+    let (outcome, extended) = run_extends(&[Extended::LogFull; 4]);
+    assert_eq!((outcome, extended.len()), (Outcome::Whole, 4));
+    assert!(outcome.starts());
+}
+
+/// Verifies: L.bootpolicy.17
+/// The first extend failing and the cap's too: PCR 9 is at its reset value, and the
+/// kernel does not start (ledger 11803 M1); the cap extended instead: it starts.
+#[test]
+fn no_extend_at_all_stops_the_boot_and_a_cap_alone_does_not() {
+    let (outcome, extended) = run_extends(&[Extended::Failed, Extended::Failed]);
+    assert_eq!(outcome, Outcome::Unmeasured);
+    assert!(!outcome.starts());
+    assert_eq!(extended.len(), 2);
+    assert_eq!(extended[1], cap().digest);
+    let (outcome, extended) = run_extends(&[Extended::Failed, Extended::Done]);
+    assert_eq!(
+        outcome,
+        Outcome::Partial {
+            failed: 0,
+            capped: true
+        }
+    );
+    assert!(outcome.starts());
+    assert_eq!(extended.last(), Some(&cap().digest));
+}
+
+/// Verifies: L.bootpolicy.17
+/// A later event failing: the cap is extended once after it and nothing more, and the
+/// kernel starts whether the cap took or not (PCR 9 has moved off its reset value).
+#[test]
+fn a_later_failure_is_capped_once_and_the_rest_left_out() {
+    let (outcome, extended) = run_extends(&[Extended::Done, Extended::Done, Extended::Failed]);
+    assert_eq!(
+        outcome,
+        Outcome::Partial {
+            failed: 2,
+            capped: true
+        }
+    );
+    assert_eq!(extended.len(), 4);
+    assert_eq!(extended[3], cap().digest);
+    let (outcome, _) = run_extends(&[Extended::Done, Extended::Failed, Extended::Failed]);
+    assert_eq!(
+        outcome,
+        Outcome::Partial {
+            failed: 1,
+            capped: false
+        }
+    );
+    assert!(outcome.starts());
+    let events = measurements(b"kernel", b"line", None);
+    assert!(events.iter().all(|event| event.digest != cap().digest));
+    assert_eq!(cap().text, b"ferrix measurement failed");
 }
