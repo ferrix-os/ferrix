@@ -1021,140 +1021,147 @@ fn service_refused(from: &str, to: &str, why: &str) {
     }
 }
 
-/// Every refusal of the service reader (NATIVE-SERVICES-MANIFEST.md §2): each a QM check,
-/// each removed would let its manifest through, and this test fail.
-#[test]
-fn a_service_is_read_strictly() {
-    service_refused(
+/// Every refusal of the service reader (NATIVE-SERVICES-MANIFEST.md §2), as a change to
+/// `SERVICE_APP` and the words its refusal holds: each a QM check, each removed would let its
+/// manifest through, and this test fail.
+const SERVICE_REFUSALS: &[(&str, &str, &str)] = &[
+    (
         "restart = \"up-to 3\"",
         "restart = \"always\"",
         "is not never or up-to",
-    );
-    service_refused(
+    ),
+    (
         "restart = \"up-to 3\"",
         "restart = \"up-to 1001\"",
         "is not never or up-to",
-    );
-    service_refused(
+    ),
+    (
         "log-rate = \"512\"",
         "log-rate = \"4096\"",
         "is not 1 to 2048",
-    );
-    service_refused("log-rate = \"512\"", "level = \"8\"", "NS-5b's");
-    service_refused(
+    ),
+    ("log-rate = \"512\"", "level = \"8\"", "NS-5b's"),
+    (
         "log-rate = \"512\"",
         "colour = \"8\"",
         "has no key `colour`",
-    );
-    service_refused(
+    ),
+    (
         "name = \"front\"\nimage",
         "name = \"Front\"\nimage",
         "is not 1 to 15",
-    );
-    service_refused(
+    ),
+    (
         "name = \"back\"\nimage",
         "name = \"front\"\nimage",
         "`front` twice",
-    );
-    service_refused(
+    ),
+    (
         "image = \"sbin/probe-front\"",
         "image = \"sbin/elsewhere\"",
         "no file the package installs",
-    );
-    service_refused(
+    ),
+    (
         "image = \"sbin/probe-back\"",
         "image = \"usr/share/probe/bundle\"",
         "not installed as a program",
-    );
-    service_refused("promise = \"4MiB\"", "promise = \"4 MiB\"", "is not a size");
-    service_refused(
+    ),
+    ("promise = \"4MiB\"", "promise = \"4 MiB\"", "is not a size"),
+    (
         "promise = \"4MiB\"",
         "promise = \"32MiB\"",
         "the promise is whole pages, at most the limit",
-    );
-    service_refused(
+    ),
+    (
         "promise = \"64KiB\"",
         "promise = \"3KiB\"",
         "the promise is whole pages",
-    );
-    service_refused("limit = \"16MiB\"", "limit = \"2GiB\"", "of at most 1GiB");
-    service_refused(
+    ),
+    ("limit = \"16MiB\"", "limit = \"2GiB\"", "of at most 1GiB"),
+    (
         "handed = [\"bundle\", \"chain\"]",
         "handed = [\"bundle\", \"other\"]",
         "`other` is no [[service.image]]",
-    );
-    service_refused(
+    ),
+    (
         "handed = [\"bundle\", \"chain\"]",
         "handed = [\"bundle\", \"bundle\"]",
         "`bundle` twice",
-    );
-    service_refused(
+    ),
+    (
         "handed = [\"bundle\", \"chain\"]",
         "handed = [\"bundle\", \"chain\", \"a\", \"b\", \"c\"]",
         "at most 4",
-    );
-    service_refused(
+    ),
+    (
         "promise = \"64KiB\"",
         "promise = \"64KiB\"\norder = \"early\"",
         "NS-5b's",
-    );
-    service_refused(
+    ),
+    (
         "file = \"usr/share/probe/bundle\"",
         "file = \"usr/share/elsewhere\"",
         "no file the package installs",
-    );
-    service_refused(
+    ),
+    (
         "kind = \"data\"",
         "kind = \"secret\"",
         "is not image, data or public",
-    );
-    service_refused("port = \"443\"", "port = \"0\"", "is not a port");
-    service_refused(
+    ),
+    ("port = \"443\"", "port = \"0\"", "is not a port"),
+    (
         "port = \"443\"",
         "port = \"443\"\nephemeral = \"1024\"",
         "NS-5b's",
-    );
-    service_refused("port = \"443\"", "port = \"61050\"", "meets 61000-61099");
-    service_refused(
+    ),
+    ("port = \"443\"", "port = \"61050\"", "meets 61000-61099"),
+    (
         "ports = \"61000-61099\"",
         "ports = \"61099-61000\"",
         "runs backwards",
-    );
-    service_refused(
+    ),
+    (
         "ports = \"61000-61099\"",
         "ports = \"61000\"",
         "is not FIRST-LAST",
-    );
-    service_refused(
+    ),
+    (
         "protocol = \"tcp\"\nport",
         "protocol = \"sctp\"\nport",
         "is not tcp or udp",
-    );
-    service_refused(
+    ),
+    (
         "unit = \"front\"\nprotocol = \"tcp\"\nport =",
         "unit = \"side\"\nprotocol = \"tcp\"\nport =",
         "`side` is no unit",
-    );
-    service_refused(
+    ),
+    (
         "to = \"back\"\nname",
         "to = \"front\"\nname",
         "a link joins two units",
-    );
-    service_refused("slot = \"3\"", "slot = \"8\"", "is not 0 to 7");
-    service_refused("[[service.tpm]]", "[[service.grant]]", "NS-5b's");
-    service_refused(
+    ),
+    ("slot = \"3\"", "slot = \"8\"", "is not 0 to 7"),
+    ("[[service.tpm]]", "[[service.grant]]", "NS-5b's"),
+    (
         "[service]\nrestart",
         "[other]\nrestart",
         "not a table an app.toml has",
-    );
-    service_refused(
+    ),
+    (
         "[[service.tpm]]",
         "[[test]]\nname = \"t\"\nguest = \"true\"\nexpect = [\"x\"]\nprofiles = [\"max\"]\nrows = \"rows.toml\"\n\n[[service.tpm]]",
         "has its rows made from it",
-    );
-    service_refused(
+    ),
+    (
         "name = \"probe\"",
         "name = \"probe-with-a-name-long-enough\"",
         "past 31 bytes",
-    );
+    ),
+];
+
+#[test]
+fn a_service_is_read_strictly() {
+    for (from, to, why) in SERVICE_REFUSALS {
+        service_refused(from, to, why);
+    }
 }
