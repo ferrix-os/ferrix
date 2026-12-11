@@ -268,7 +268,7 @@ fn take_ring(net: &Channel<Kernel>, port: &Port<Kernel>) -> Option<Ring> {
 /// partition's core answers it, a new channel for the ring, so that a row sees a unit
 /// given a partition port, which only F-147's control lets happen. Said either way.
 fn answer_core_open(net: &Channel<Kernel>, bytes: &[u8], port: &Port<Kernel>) -> Option<Ring> {
-    ferrix_devmgr_proto::CoreOpen::decode(bytes)?;
+    let _asked = ferrix_devmgr_proto::CoreOpen::decode(bytes)?;
     let (near, far) = channel::create(Kernel).ok()?;
     let opened = ferrix_devmgr_proto::CoreOpened { status: 0 }.encode();
     net.write_with(&opened, [far.into_owned()]).ok()?;

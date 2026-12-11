@@ -689,7 +689,11 @@ fn the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest() {
     let mut said = further_ends(1).expect("one");
     said[7] = 1;
     assert_eq!(partitions_of(&said), None, "a byte past the count");
-    assert_eq!(partitions_of(b"PARTS"), None, "the old word, without a count");
+    assert_eq!(
+        partitions_of(b"PARTS"),
+        None,
+        "the old word, without a count"
+    );
     let mut past = further_ends(0).expect("none");
     past[5] = 8;
     assert_eq!(partitions_of(&past), None, "a count past the most");
