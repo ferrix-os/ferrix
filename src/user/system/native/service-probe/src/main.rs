@@ -10,6 +10,10 @@
 //! unit holding a `to` end is the back: it answers with its own start's number, then says
 //! it is alive every 50 ms until it is ended. So an old back still running after a new
 //! start, or a channel of an old start in a new unit's hands, shows in the lines.
+//!
+//! A unit with no link is the flooder (NS-12, L.object.404): after its check it writes to
+//! the debug log as fast as it can for three seconds, counting what the kernel takes and
+//! refuses, says so once the log takes a line again, then sleeps until it is ended.
 
 #![no_std]
 #![no_main]
@@ -94,7 +98,11 @@ fn main(bootstrap: Bootstrap) -> i32 {
             back = Some(end);
         }
     }
-    let role = if front.is_some() { "front" } else { "back" };
+    let role = match (&front, &back) {
+        (Some(_), _) => "front",
+        (None, Some(_)) => "back",
+        (None, None) => "flood",
+    };
     if holds_row && job_works && log_alone && images_sealed {
         ferrix_rt::notice!(
             "service-probe  {role} start {generation}: holds its job, the log alone, {handed} sealed images and {ends} channels: the SERVICE row"
@@ -110,8 +118,75 @@ fn main(bootstrap: Bootstrap) -> i32 {
     }
     if let Some(link) = back {
         run_back(&link, generation);
+        return 0;
     }
+    run_flood(log, generation);
     0
+}
+
+/// Write to the debug log as fast as it will be asked for three seconds, then say what was
+/// taken and refused, then sleep.
+fn run_flood(log: Handle, generation: u32) {
+    const LINE: &[u8] =
+        b"service-probe  flood: a line written as fast as the debug log is asked to take it\n";
+    let start = now();
+    let (mut taken, mut refused) = (0_u64, 0_u64);
+    while now().saturating_sub(start) < 3_000_000_000 {
+        match ferrix_rt::native::lift_calls::debug_write(Kernel, log, LINE) {
+            Ok(()) => taken = taken.saturating_add(LINE.len() as u64),
+            Err(_) => refused = refused.saturating_add(LINE.len() as u64),
+        }
+    }
+    let Ok((quiet, _other)) = ferrix_rt::native::channel::create(Kernel) else {
+        return;
+    };
+    let mut said = [0_u8; 160];
+    let mut text = Text {
+        bytes: &mut said,
+        at: 0,
+    };
+    let _ = core::fmt::Write::write_fmt(
+        &mut text,
+        format_args!(
+            "service-probe  flood start {generation}: {taken} bytes taken and {refused} refused in 3 s\n"
+        ),
+    );
+    let length = text.at;
+    // The log is spent: wait until it takes the line, a second at a time, then sleep.
+    for _ in 0..30 {
+        if ferrix_rt::native::lift_calls::debug_write(
+            Kernel,
+            log,
+            said.get(..length).unwrap_or(&[]),
+        )
+        .is_ok()
+        {
+            break;
+        }
+        let _ = quiet.wait_one(
+            Signals::READABLE,
+            Deadline::At(now().saturating_add(1_000_000_000)),
+        );
+    }
+    let _ = quiet.wait_one(Signals::READABLE, Deadline::Never);
+}
+
+/// A line written into a fixed buffer, cut at its end.
+struct Text<'a> {
+    bytes: &'a mut [u8],
+    at: usize,
+}
+
+impl core::fmt::Write for Text<'_> {
+    fn write_str(&mut self, part: &str) -> core::fmt::Result {
+        for &byte in part.as_bytes() {
+            if let Some(slot) = self.bytes.get_mut(self.at) {
+                *slot = byte;
+                self.at = self.at.saturating_add(1);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// One VMO mapped twice by a unit, once through a duplicate of its handle: a word stored

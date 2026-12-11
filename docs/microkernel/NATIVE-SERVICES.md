@@ -344,6 +344,10 @@ WN.10). NS-8:
   from the description and capped by the policy (proposed: 2 KiB a second and a 16 KiB burst per
   service, and all services together at most an eighth of the ring per second), with a row in which
   a flooding service leaves the kernel's own lines readable and a control that removes the bound.
+  **Built (NS-12)**: the row's `log_rate` (1 KiB a second by default, at most 2 KiB), split evenly
+  over the service's units' jobs by the manager (`JOB_DEBUG_RATE`, set once, only lowered), a burst
+  of eight seconds of it, and one kernel-wide share of 16 KiB a second for every service together;
+  `test-services-flood` is the row (BOOT-AUTHORITY.md §7, L.object.400-404).
 * **Entropy** (NS-3): `random.rs` answers reads on a machine with no credited seed and says so only
   at boot. A process that makes long-lived keys must be able to refuse there: a seeded flag on
   `RANDOM_FILL`'s answer, or a call that reads it. Kernel, review.

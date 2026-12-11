@@ -28,6 +28,9 @@ CHANNEL, NET, FILES, TPM = 1, 2, 3, 4
 KIND_TPM = 3
 HANDED_DATA, HANDED_PUBLIC = 1, 2
 SERVICE_MOST, SERVICES_MOST, MOST_RESTARTS = 1 << 30, 2 << 30, 1000
+# NS-12: a service's debug-log rate (bytes a second) when its row gives none, the most a row
+# may give, and every service's together at most an eighth of the kernel's 128 KiB ring.
+LOG_RATE_DEFAULT, LOG_RATE_MAX, LOG_RATES_MOST = 1024, 2048, 16384
 RESERVED_PORTS = {67, 68, 546, 547}
 EPHEMERAL = (32768, 60999)
 
@@ -61,15 +64,15 @@ def service(data: bytes, at: int, name: str, role: int, root: str, problems: lis
             problems.append(f"{name}: a service part in a row that is no service")
         return {}
     app = text(part[:32], f"{name}'s app", problems)
-    limit, handed, reserved = struct.unpack_from("<QII", part, 32)
+    limit, handed, log_rate = struct.unpack_from("<QII", part, 32)
     pages = struct.unpack_from("<Q", data, at + 128)[0]
     restarts, used = struct.unpack_from("<II", data, at + 152)
     if not app:
         problems.append(f"{name}: a service row of no app")
     if used:
         problems.append(f"{name}: a service row with {used} devices")
-    if reserved:
-        problems.append(f"{name}: its service part's reserved word is {reserved}")
+    if log_rate > LOG_RATE_MAX:
+        problems.append(f"{name}: a debug-log rate of {log_rate} bytes a second, past {LOG_RATE_MAX}")
     if not 0 < limit <= SERVICE_MOST:
         problems.append(f"{name}: a limit of {limit} bytes")
     if pages * 4096 > limit:
@@ -103,7 +106,13 @@ def service(data: bytes, at: int, name: str, role: int, root: str, problems: lis
         real = digest_of(root, path, f"{name}'s handed image", problems)
         if real is not None and real != one[64:96]:
             problems.append(f"{name}: its handed image {path}'s digest is not the file's")
-    return {"app": app, "restarts": restarts, "promise": pages * 4096, "handed": handed}
+    return {
+        "app": app,
+        "restarts": restarts,
+        "promise": pages * 4096,
+        "handed": handed,
+        "log_rate": log_rate or LOG_RATE_DEFAULT,
+    }
 
 
 def spans(payload: bytes, protocol: int) -> list[tuple[int, int]]:
@@ -300,6 +309,7 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
             seen.add(key)
             _ = ids
     apps: dict[str, int] = {}
+    rates: dict[str, int] = {}
     promised = 0
     for row in rows:
         if row["role"] != ROLE_SERVICE:
@@ -307,8 +317,13 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
         promised += row["promise"]
         if apps.setdefault(row["app"], row["restarts"]) != row["restarts"]:
             problems.append(f"service {row['app']}: its rows' restart rules differ")
+        if rates.setdefault(row["app"], row["log_rate"]) != row["log_rate"]:
+            problems.append(f"service {row['app']}: its rows' debug-log rates differ")
     if promised > SERVICES_MOST:
         problems.append(f"services promised {promised} bytes, past {SERVICES_MOST}")
+    # NS-12: every service's rate together at most an eighth of the kernel's 128 KiB ring.
+    if sum(rates.values()) > LOG_RATES_MOST:
+        problems.append(f"services' debug-log rates come to {sum(rates.values())} bytes a second, past {LOG_RATES_MOST}")
     nets = links(data, header + count * stride, link_count, rows, problems) if version == 2 else 0
     if servers > 1:
         problems.append(f"{servers} file servers")
@@ -399,6 +414,8 @@ PLANTS = [
     ("data's digest", lambda d: d.__setitem__(PART1 + HANDED_AT + HANDED + 64, d[PART1 + HANDED_AT + HANDED + 64] ^ 1), "share/table's digest"),
     ("handed digest", lambda d: d.__setitem__(PART1 + HANDED_AT + 64, d[PART1 + HANDED_AT + 64] ^ 1), "handed image lib/work's digest"),
     ("restarts differ", lambda d: d.__setitem__(ROW1 + PARTITION_2 + 152, 7), "restart rules differ"),
+    ("log rate past its most", lambda d: put(d, PART1 + 44, struct.pack("<I", 4096)), "past 2048"),
+    ("log rates differ", lambda d: put(d, PART1 + 44, struct.pack("<I", 512)), "debug-log rates differ"),
     ("service part on the server", lambda d: d.__setitem__(HEADER_2 + PARTITION, 1), "no service"),
     ("a unit with a device", lambda d: d.__setitem__(ROW1 + 156, 1), "service row with 1 devices"),
     ("link to nowhere", lambda d: d.__setitem__(LINKS + 2, 9), "not there"),

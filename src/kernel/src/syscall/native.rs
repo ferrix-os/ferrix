@@ -2703,6 +2703,31 @@ enum Limited {
     Reserve,
 }
 
+/// `job_set_limit` of [`types::JOB_DEBUG_RATE`] (NS-12, L.object.401): the job tree's rate
+/// on the debug log, set once and then only lowered, at most
+/// [`types::SERVICE_LOG_RATE_MAX`]; `BAD_STATE` for a raise, `INVALID_ARGS` for zero or past
+/// the most. A kernel without the debug log (`personality=linux`) has none to set.
+fn job_debug_rate(process: &Process, job: Handle, at: u64) -> Result<usize, Errno> {
+    let job = job_in(process, job, Rights::SET_LIMIT)?;
+    let rate = read_u64(process, at)?;
+    if rate == 0 || rate > types::SERVICE_LOG_RATE_MAX {
+        return Err(status::INVALID_ARGS);
+    }
+    #[cfg(ferrix_personality = "user")]
+    {
+        if job.debug_rate().set(rate) {
+            Ok(0)
+        } else {
+            Err(status::BAD_STATE)
+        }
+    }
+    #[cfg(not(ferrix_personality = "user"))]
+    {
+        let _ = job;
+        Err(status::NOT_SUPPORTED)
+    }
+}
+
 /// The resource a register names.
 fn limited(resource: u64) -> Result<Limited, Errno> {
     match resource {
@@ -2719,6 +2744,9 @@ fn limited(resource: u64) -> Result<Limited, Errno> {
 /// [`Rights::MANAGE`], so a delegated cgroup's own limits stay its
 /// delegator's (`docs/CGROUPS.md` §5).
 fn job_set_limit(process: &Process, job: Handle, resource: u64, at: u64) -> Result<usize, Errno> {
+    if resource == types::JOB_DEBUG_RATE {
+        return job_debug_rate(process, job, at);
+    }
     let limited = limited(resource)?;
     if let Limited::Reserve = limited {
         return job_reserve(process, job, at);

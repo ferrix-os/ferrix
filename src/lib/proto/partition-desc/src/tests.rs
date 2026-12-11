@@ -291,7 +291,16 @@ fn every_bound_of_a_service_row_is_a_refusal() {
     refused(&[], |bytes| bytes[unit + 129] = 1, Malformed::Service);
     refused(&[], |bytes| bytes[part + 40] = 5, Malformed::Service);
     refused(&[], |bytes| bytes[part + 40] = 2, Malformed::Service);
-    refused(&[], |bytes| bytes[part + 44] = 1, Malformed::Service);
+    refused(
+        &[],
+        |bytes| {
+            for index in [1, 2] {
+                let at = row_at(index) + PARTITION_BYTES + 44;
+                bytes[at..at + 4].copy_from_slice(&(LOG_RATE_MAX + 1).to_le_bytes());
+            }
+        },
+        Malformed::Service,
+    );
     refused(
         &[],
         |bytes| bytes[part + 48 + 2 * HANDED_BYTES] = b'x',
@@ -320,6 +329,88 @@ fn every_bound_of_a_service_row_is_a_refusal() {
         &[],
         |bytes| bytes[part..part + 32].fill(b'n'),
         Malformed::Text,
+    );
+}
+
+/// Set the debug-log rate of rows `rows`.
+fn rate(bytes: &mut [u8], rows: &[usize], rate: u32) {
+    for &index in rows {
+        let at = row_at(index) + PARTITION_BYTES + 44;
+        bytes[at..at + 4].copy_from_slice(&rate.to_le_bytes());
+    }
+}
+
+#[test]
+fn a_services_debug_log_rate_is_its_rows_its_apps_and_bounded() {
+    // None given: the default, the same for both rows of the app.
+    let bytes = file_2(&[]);
+    let description = Description::parse(&bytes).expect("well formed");
+    let rates: Vec<u32> = description.partitions().map(|row| row.log_rate()).collect();
+    assert_eq!(
+        rates,
+        [0, LOG_RATE_DEFAULT, LOG_RATE_DEFAULT],
+        "none for the file server"
+    );
+    // The most, on both rows: taken.
+    let mut most = file_2(&[]);
+    rate(&mut most, &[1, 2], LOG_RATE_MAX);
+    assert_eq!(
+        Description::parse(&most)
+            .expect("at the most")
+            .row(1)
+            .map(|row| row.log_rate()),
+        Some(LOG_RATE_MAX)
+    );
+    // Past it, or two rows of one service disagreeing: refused.
+    let mut past = file_2(&[]);
+    rate(&mut past, &[1, 2], LOG_RATE_MAX + 1);
+    assert_eq!(Description::parse(&past).err(), Some(Malformed::Service));
+    let mut apart = file_2(&[]);
+    rate(&mut apart, &[1], 512);
+    assert_eq!(Description::parse(&apart).err(), Some(Malformed::Service));
+    // A row giving the default by its number agrees with one giving none.
+    let mut spelt = file_2(&[]);
+    rate(&mut spelt, &[1], LOG_RATE_DEFAULT);
+    assert!(Description::parse(&spelt).is_ok());
+}
+
+#[test]
+fn every_services_debug_log_rate_together_is_at_most_an_eighth_of_the_ring() {
+    assert_eq!(LOG_RATES_MOST, 16384);
+    assert_eq!(
+        u64::from(LOG_RATE_MAX),
+        ferrix_native_abi::types::SERVICE_LOG_RATE_MAX,
+        "the description's most is the kernel's"
+    );
+    // Two services of the most each, then eight: the sum's bound is crossed at nine.
+    let services = |count: usize| {
+        let mut bytes = vec![0_u8; HEADER_BYTES_2 + count * PARTITION_BYTES_2];
+        bytes[..4].copy_from_slice(&MAGIC);
+        bytes[4..6].copy_from_slice(&VERSION_2.to_le_bytes());
+        bytes[6..8].copy_from_slice(&u16::try_from(count).expect("few").to_le_bytes());
+        for index in 0..count {
+            let at = row_at(index);
+            bytes[at] = b'u';
+            bytes[at + 1] = b'a' + u8::try_from(index).expect("few");
+            bytes[at + 128] = 4;
+            bytes[at + 152] = 3;
+            bytes[at + 160] = 3;
+            let part = at + PARTITION_BYTES;
+            bytes[part] = b'a';
+            bytes[part + 1] = b'a' + u8::try_from(index).expect("few");
+            bytes[part + 32..part + 40].copy_from_slice(&(1_u64 << 20).to_le_bytes());
+            bytes[part + 44..part + 48].copy_from_slice(&LOG_RATE_MAX.to_le_bytes());
+        }
+        bytes
+    };
+    assert!(
+        Description::parse(&services(8)).is_ok(),
+        "8 x 2 KiB: the eighth"
+    );
+    assert_eq!(
+        Description::parse(&services(9)).err(),
+        Some(Malformed::Service),
+        "9 x 2 KiB: past it"
     );
 }
 
