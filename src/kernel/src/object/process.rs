@@ -456,7 +456,7 @@ impl Default for DebugRate {
 /// process it stops at the unit's job, the rated one, which the manager made under its
 /// own; below that the line is the unit's own making, charged to its row's limit.
 #[cfg(ferrix_personality = "user")]
-pub(crate) fn rated_job(job: Arc<Job>) -> Option<Arc<Job>> {
+pub fn rated_job(job: Arc<Job>) -> Option<Arc<Job>> {
     let mut at = Some(job);
     while let Some(job) = at {
         if job.debug_rate().rate() != 0 {

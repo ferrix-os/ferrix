@@ -2738,7 +2738,7 @@ fn job_debug_rate(process: &Process, job: Handle, at: u64) -> Result<usize, Errn
         let inside_a_service = job
             .parent()
             .cloned()
-            .and_then(crate::object::process::rated_job)
+            .and_then(object::process::rated_job)
             .is_some();
         if inside_a_service {
             return Err(status::BAD_STATE);
