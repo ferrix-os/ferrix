@@ -117,8 +117,14 @@ fn main(bootstrap: Bootstrap) -> i32 {
         ferrix_rt::notice!(
             "tpm-probe  other: holds {ends} channel ends, and no tpm end among them"
         );
+        // Stay up: a unit's end ends its whole service, the holder's too when this is a
+        // unit of the holder's own app (L.object.383's control).
+        if let Ok((quiet, _other)) = channel::create(Kernel) {
+            let _ = quiet.wait_one(Signals::READABLE, Deadline::Never);
+        }
         return 0;
     };
+    ferrix_rt::notice!("tpm-probe  holder: holds tpm0 with {handed} handed files");
     // A second handed file is the holder's public `replace-sealed-0` (TPM-SEALED-KEYS.md
     // section 6): seal a new secret over the slot's object.
     let sealed = run_holder(&tpm, handed > 1);

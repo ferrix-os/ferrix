@@ -318,7 +318,13 @@ fn test_tpm_holder(args: &Args) -> Result<()> {
     let pcr9 = expected_pcr9(arch)?;
     let swtpm = Swtpm::start("holder")?;
     args.tpm_ctrl = Some(swtpm.ctrl());
-    let _lines = qemu::watch_then(arch, &image, &kernel, &args, "in another job", |watching| {
+    let _lines = qemu::watch_then(arch, &image, &kernel, &args, "partmgr  ready", |watching| {
+        // Until the child's answer, or twenty seconds: a holder that never gets there is
+        // judged on what it said, not lost to the boot's end.
+        let child = |lines: &[String]| lines.iter().any(|line| line.contains("in another job"));
+        if !child(watching.lines()) {
+            let _ = watching.read_more(Instant::now() + Duration::from_secs(20), child)?;
+        }
         watching.read_what_was_said(Duration::from_secs(1))?;
         let lines: Vec<String> = watching
             .lines()
@@ -341,6 +347,9 @@ fn judge_holder(lines: &[String], pcr9: &str) -> Result<()> {
     let wanted = [
         "tpm      PCR 9: 4 events measured (kernel, command line, description, manager)",
         measured.as_str(),
+        // The link's own unit, `keys`, handed the child's image, and not its app's `plain`
+        // (L.object.383).
+        "tpm-probe  holder: holds tpm0 with 1 handed files",
         "tpm-probe  holder: slot 0 empty",
         "tpm-probe  holder: slot 0 sealed 32 random bytes",
         "tpm-probe  holder: slot 0 unsealed, the bytes sealed",
