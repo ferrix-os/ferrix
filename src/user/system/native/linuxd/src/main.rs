@@ -12,6 +12,7 @@
 extern crate alloc;
 
 mod arch;
+mod tpm_test;
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
@@ -214,6 +215,10 @@ fn served(_argument: usize) {
         let bytes = unsafe { &*start.cast::<[u8; ferrix_native_abi::lift::DeviceFact::BYTES]>() };
         ferrix_native_abi::lift::DeviceFact::from_bytes(bytes)
     }));
+    // R2's pass-through control alone (ledger 12057): never in a landed tree.
+    if ferrix_native_abi::lift::tpm_test_published(fs::tpm_test::R2_PASSTHROUGH, page.tpm_test) {
+        tpm_test::give(page.tpm_test);
+    }
     // The ports native service units declare, which no Linux program may bind
     // (NATIVE-SERVICES-NET.md §4, NET.6), from the table the kernel wrote in the page.
     let start = core::ptr::from_ref(page)
