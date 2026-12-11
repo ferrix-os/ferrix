@@ -294,7 +294,7 @@ fn judge_share(arch: paths::Arch, lines: &[String]) -> Result<()> {
     verdict(
         arch,
         "test-services-share",
-        missing,
+        &missing,
         "eight services at the most rate held together to the services' share, every marker still readable",
     )
 }
@@ -380,7 +380,7 @@ fn judge_flood(arch: paths::Arch, lines: &[String]) -> Result<()> {
     verdict(
         arch,
         "test-services-flood",
-        missing,
+        &missing,
         "the flooding service held to its rate, the kernel's marker still readable",
     )
 }
@@ -451,7 +451,7 @@ fn judge_flood_check(line: &str, rate: u64, missing: &mut Vec<String>) {
 }
 
 /// The row's verdict: `missing` empty, or each thing missing, said and returned.
-fn verdict(arch: paths::Arch, row: &str, missing: Vec<String>, passed: &str) -> Result<()> {
+fn verdict(arch: paths::Arch, row: &str, missing: &[String], passed: &str) -> Result<()> {
     if missing.is_empty() {
         println!("{arch}: {row}: {passed}");
         return Ok(());
