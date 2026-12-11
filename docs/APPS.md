@@ -162,12 +162,21 @@ this, by discovery (`apps/rules.rs`), naming no app:
   its cargo commands run with `CARGO_NET_OFFLINE=true`;
 * every directory in `third_party/` is a vendored crate whose
   `.cargo-checksum.json` lists each of its files, with each file's SHA-256
-  what the list says;
+  what the list says, and the one file beside them may be
+  `BUILD-SCRIPTS.toml` (below);
 * no vendored crate's build script runs a compiler or another program: one
   whose build dependencies name `cc`, `cmake`, `bindgen`, `nasm-rs`,
   `autotools`, `pkg-config`, `vcpkg`, `cxx-build`, `autocfg`,
-  `version_check` or `rustc_version`, or whose build script names
-  `Command::new` or `process::Command`, is refused;
+  `version_check` or `rustc_version` is refused, and so is one whose build
+  script names `Command::new` or `process::Command`, unless the app lists
+  that crate at that exact version in `third_party/BUILD-SCRIPTS.toml`,
+  one `[[script]]` table each with `crate = "name@version"` and its
+  `reason` (a build script that runs only `$RUSTC`, to read its version or
+  its target's features, is the case this is for). The list is part of the
+  review of the crates it names: a new version, or a crate not listed, is
+  refused as before, and an entry that matches no such build script is
+  refused too, so the list says exactly what is allowed. A compiling build
+  dependency is refused whatever the list says;
 * it keeps its own `deny.toml`, and `cargo deny --offline check bans
   licenses sources` passes in its folder (advisories need a fetched
   database: the apps repository's CI checks them);
