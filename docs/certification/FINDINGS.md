@@ -648,6 +648,22 @@ definition's to say. The reading is reproduced by
 `coverage-report.py`'s `read_line_table` on the image and a count of the
 paths under the kernel's roots; no script for it is in the tree.
 
+**2026-12-11, requirements that wait on the item definition** (agent d11p,
+at the certification review's word, ledger 11656 N1; preparation only).
+The partition manager, `src/user/system/native/partmgr`, is in no ring of
+`certification-item.json`, though BOOT-AUTHORITY §5 calls the description
+"certified with the manager". So a low-level requirement whose unit is the
+manager's code cannot name it, and these stand as BOOT-AUTHORITY §7's
+tables and in `requirement-reservations.json`, not in the model:
+L.object.324-325 (the description's parser and its bounds, BA.6) and
+L.object.386-395 with H.DEV.15 (NS-4a, native services' rows: version 2 of
+the description, its bounds and links, the `SERVICE` row, the services'
+promises, handed files, the whole-service restart, the restart count,
+fresh channels, the file server's kept channel). They are written in the
+model, with their units and `Verifies` tags, when the item definition
+this finding asks for classes the manager (or names where its
+requirements live instead). This decides nothing of that definition.
+
 ### F-76 — the core and the item link 25 first-party libraries no ring classifies
 *State: open, Major.*
 
