@@ -55,7 +55,8 @@ fn ask<'a>(link: &Channel<Kernel>, request: &Request<'_>, out: &'a mut [u8]) -> 
     link.write(bytes.get(..length)?).ok()?;
     bytes.fill(0);
     let deadline = Deadline::At(now().saturating_add(2_000_000_000));
-    link.wait_one(Signals::READABLE | Signals::PEER_CLOSED, deadline)
+    let _signals = link
+        .wait_one(Signals::READABLE | Signals::PEER_CLOSED, deadline)
         .ok()?;
     let mut none = [Handle::INVALID; 0];
     let got = link.read(out, &mut none).ok()?;
