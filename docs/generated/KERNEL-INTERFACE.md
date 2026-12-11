@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3160 declarations in the core's files, 221 in the item's; 282 checks-only.
+3161 declarations in the core's files, 221 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -1698,6 +1698,7 @@ checks above is `pub` for raised checks (F3).
 | `Report::withheld` | field | bin |  |
 | `Reserved::of` | method | item, load, bin |  |
 | `Reserved::overlaps` | method | item |  |
+| `Reserved::tpm_lent` | method | item |  |
 | `Seen::config` | field | item, load, bin |  |
 | `Seen::config_phys` | field | item, load |  |
 | `Seen::host_visible` | field | item, load |  |
