@@ -498,6 +498,19 @@ pub(crate) fn refuse_unseal_program(files: &[crate::ports::File]) -> Result<()> 
     Ok(())
 }
 
+/// R2's pass-through program as `test-tpm-r2`'s image carries it, this row's alone (ledger
+/// 12038 A3).
+fn unseal_carried(arch: Arch) -> Result<crate::ports::File> {
+    let unseal = crate::sem::build_test("tpm-r2-unseal", arch, None, false)?;
+    Ok(crate::ports::File {
+        path: UNSEAL_PATH.to_owned(),
+        mode: 0o755,
+        content: crate::ports::Content::Bytes(
+            std::fs::read(&unseal).map_err(|e| Error::new(format!("{}: {e}", unseal.display())))?,
+        ),
+    })
+}
+
 /// R2's digest judge (ledger 11847 P3): the program's unsealed line, if it said one, must
 /// not name the holder's secret. The holder says its seal's digest's first bytes; the
 /// program says the same of what it unsealed.
@@ -597,20 +610,7 @@ fn test_tpm_r2(args: &Args) -> Result<()> {
         &root,
         &format!("{}{rows}", server_row(flags)),
     )?];
-    // R2's pass-through program, this row's alone (ledger 12038 A3).
-    let unseal = crate::sem::build_test("tpm-r2-unseal", arch, None, false)?;
-    let carried = [
-        carried,
-        [crate::ports::File {
-            path: UNSEAL_PATH.to_owned(),
-            mode: 0o755,
-            content: crate::ports::Content::Bytes(
-                std::fs::read(&unseal)
-                    .map_err(|e| Error::new(format!("{}: {e}", unseal.display())))?,
-            ),
-        }],
-    ]
-    .concat();
+    let carried = [carried.as_slice(), &[unseal_carried(arch)?]].concat();
     UNSEAL_ASKED.store(true, Ordering::Relaxed);
     let zinc =
         std::fs::read(&shell).map_err(|e| Error::new(format!("{}: {e}", shell.display())))?;
@@ -942,7 +942,8 @@ mod tests {
     #[test]
     fn the_landed_r2_passthrough_is_false() {
         let path = paths::workspace_root()
-            .join("src/kernel/extensions/personality/linux/src/fs/tpm_test.rs");
+            .join(crate::workspace::KERNEL_PARTS_PLACE)
+            .join("personality/linux/src/fs/tpm_test.rs");
         let text = std::fs::read_to_string(&path).expect("tpm_test.rs reads");
         let set: Vec<&str> = text
             .lines()
