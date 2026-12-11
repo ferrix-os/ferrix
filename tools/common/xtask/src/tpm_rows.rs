@@ -36,6 +36,15 @@ pub(crate) const TASKS: &[Task] = &[
         run: |_, args| test_tpm_r2(args),
     },
     Task {
+        name: "test-tpm-boots",
+        help_at: 1229,
+        help: &[
+            "test-tpm-boots  x86-64 under --kernel-profile max, four boots on one swtpm: a slot sealed, unsealed on the next",
+            "              boot, not released with one byte of the description changed, then replaced (§9)",
+        ],
+        run: |_, args| test_tpm_boots(args),
+    },
+    Task {
         name: "test-tpm-holder",
         help_at: 1228,
         help: &[
@@ -61,14 +70,25 @@ const CONTROL_AREA: &str = "0xfed40040";
 pub(crate) struct Swtpm {
     child: Child,
     dir: PathBuf,
+    /// Whether its state outlives it, for the next boot of a row of several.
+    keep: bool,
 }
 
 impl Swtpm {
     /// Start one with a fresh state under the target directory, its control socket at
     /// [`Swtpm::ctrl`], ended when QEMU disconnects.
     pub(crate) fn start(name: &str) -> Result<Swtpm> {
+        Swtpm::start_with(name, true, false)
+    }
+
+    /// [`Swtpm::start`], its state made fresh only when `fresh`, and kept when it drops
+    /// when `keep`: a TPM that several boots of one row share, as a machine's does.
+    pub(crate) fn start_with(name: &str, fresh: bool, keep: bool) -> Result<Swtpm> {
         let dir = paths::target_dir().join("tpm-rows").join(name);
-        let _ = std::fs::remove_dir_all(&dir);
+        if fresh {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        let _ = std::fs::remove_file(dir.join("ctrl.sock"));
         std::fs::create_dir_all(dir.join("state")).map_err(|e| Error::new(e.to_string()))?;
         let child = Command::new("swtpm")
             .args(["socket", "--tpm2", "--tpmstate"])
@@ -88,7 +108,7 @@ impl Swtpm {
                     "swtpm could not be started (is it installed?): {e}"
                 ))
             })?;
-        let swtpm = Swtpm { child, dir };
+        let swtpm = Swtpm { child, dir, keep };
         let deadline = Instant::now() + Duration::from_secs(10);
         while !swtpm.ctrl_path().exists() {
             if Instant::now() > deadline {
@@ -116,9 +136,18 @@ impl Swtpm {
 
 impl Drop for Swtpm {
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        // A state kept for the next boot is let write itself out: SIGTERM, not SIGKILL.
+        if self.keep {
+            let _ = Command::new("kill")
+                .args(["-TERM", &self.child.id().to_string()])
+                .status();
+        } else {
+            let _ = self.child.kill();
+        }
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
+        if !self.keep {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
     }
 }
 
@@ -564,6 +593,201 @@ fn test_tpm_r2(args: &Args) -> Result<()> {
     } else {
         Err(Error::new(format!("test-tpm-r2: {}", failures.join("; "))))
     }
+}
+
+/// What every boot of `test-tpm-boots` shares: the loader, the kernel and the natives.
+struct Parts {
+    loader: PathBuf,
+    kernel: cargo::Kernel,
+    natives: Vec<native::Built>,
+}
+
+/// Boot `rows` (and `extra` files, carried in the archive and laid out for the generator)
+/// with `swtpm`; the lines said to the holder's child's answer, and a second after.
+fn boot_rows(
+    arch: Arch,
+    args: &Args,
+    parts: &Parts,
+    (rows, extra): (&str, &[crate::ports::File]),
+    swtpm: &Swtpm,
+) -> Result<Vec<String>> {
+    let flags = crate::flags::this_run()?;
+    let root = paths::target_dir().join("tpm-boots");
+    let _ = std::fs::remove_dir_all(&root);
+    place(&root, &parts.natives)?;
+    for file in extra {
+        if let crate::ports::Content::Bytes(bytes) = &file.content {
+            crate::services::write_under(&root, &file.path, bytes)?;
+        }
+    }
+    let carried: Vec<crate::ports::File> = [first_processes::described(
+        &root,
+        &format!("{}{rows}", server_row(flags)),
+    )?]
+    .into_iter()
+    .chain(extra.iter().cloned())
+    .collect();
+    let initramfs = initramfs::build(None, &parts.natives, None, &carried)?;
+    let image = fat::write_image_with(arch, &parts.loader, &parts.kernel, &initramfs, None)?;
+    let mut args = args.clone();
+    args.tpm_ctrl = Some(swtpm.ctrl());
+    let mut said = Vec::new();
+    let _lines = qemu::watch_then(
+        arch,
+        &image,
+        &parts.kernel,
+        &args,
+        "in another job",
+        |watching| {
+            watching.read_what_was_said(Duration::from_secs(1))?;
+            said = watching
+                .lines()
+                .iter()
+                .chain(watching.after())
+                .cloned()
+                .collect();
+            Ok(())
+        },
+    )?;
+    Ok(said)
+}
+
+/// The digest prefix a holder line says after `after`, e.g. `sealed 32 random bytes, sha256 `.
+fn said_digest(lines: &[String], after: &str) -> Option<String> {
+    lines.iter().find_map(|line| {
+        let at = line.find(after)?;
+        let rest = line.get(at + after.len()..)?;
+        Some(rest.trim_end_matches("..").trim().to_owned())
+    })
+}
+
+/// One boot's verdict: no holder line FAILED, and every line of `wanted` said.
+fn judge_boot(boot: u32, lines: &[String], wanted: &[&str]) -> Result<()> {
+    if let Some(failed) = lines.iter().find(|line| line.contains("tpm-probe  FAILED")) {
+        return Err(Error::new(format!("test-tpm-boots: boot {boot}: {failed}")));
+    }
+    let missing: Vec<&str> = wanted
+        .iter()
+        .copied()
+        .filter(|want| !lines.iter().any(|line| line.contains(want)))
+        .collect();
+    if missing.is_empty() {
+        println!("test-tpm-boots: boot {boot}: as it should be");
+        Ok(())
+    } else {
+        Err(Error::new(format!(
+            "test-tpm-boots: boot {boot}: not said: {missing:?}"
+        )))
+    }
+}
+
+/// `cargo xtask test-tpm-boots --kernel-profile max` (§9's provisioning, mismatch and replace
+/// rows, on QEMU and one swtpm that the four boots share, as a machine's TPM is):
+///
+/// 1. the holder finds slot 0 empty and seals 32 random bytes, and unseals them;
+/// 2. the same image: the slot holds an object, and the unseal gives the same secret;
+/// 3. the description with one byte changed (another app's unit's name): PCR 9 differs, the
+///    seal is not released, `tpmd` says the three PCRs, and the slot still holds its object;
+/// 4. the holder handed its public `replace-sealed-0`: a new secret sealed over the object,
+///    said, and unsealed.
+///
+/// The secret is never said: the holder says the first bytes of its SHA-256, so that the
+/// boots are compared.
+fn test_tpm_boots(args: &Args) -> Result<()> {
+    let flags = crate::flags::this_run()?;
+    if flags.value("personality") != Some("user") {
+        return Err(Error::new(
+            "test-tpm-boots is for a personality=user profile: --kernel-profile max",
+        ));
+    }
+    let arch = Arch::X86_64;
+    let mut args = args.clone();
+    if !args.memory_given {
+        args.memory = 1024;
+    }
+    let (holder, other, replacing) = (
+        fixture("holder")?,
+        fixture("other")?,
+        fixture("holder-replace")?,
+    );
+    let rows = crate::services::rows(&[&holder, &other])?
+        .ok_or_else(|| Error::new("the TPM fixture has no [service]"))?;
+    let changed = rows.replacen("name = \"other-plain\"", "name = \"other-plaim\"", 1);
+    if changed == rows {
+        return Err(Error::new(
+            "test-tpm-boots: the other app's unit's row was not found",
+        ));
+    }
+    let replaced = crate::services::rows(&[&replacing, &other])?
+        .ok_or_else(|| Error::new("the TPM fixture has no [service]"))?;
+    let marker = paths::workspace_root()
+        .join(FIXTURE)
+        .join("holder-replace/share/replace-sealed-0");
+    let marker = vec![crate::ports::File {
+        path: "usr/share/holder/replace-sealed-0".to_owned(),
+        mode: 0o644,
+        content: crate::ports::Content::Bytes(
+            std::fs::read(&marker).map_err(|e| Error::new(format!("{}: {e}", marker.display())))?,
+        ),
+    }];
+    let parts = Parts {
+        loader: cargo::build_loader(arch, args.release)?,
+        kernel: cargo::build_kernel(arch, args.release)?,
+        natives: natives_with_probe(arch, &args)?,
+    };
+    let boot = |fresh: bool, keep: bool, booted: (&str, &[crate::ports::File])| {
+        let swtpm = Swtpm::start_with("boots", fresh, keep)?;
+        boot_rows(arch, &args, &parts, booted, &swtpm)
+    };
+    let sealed = "tpm-probe  holder: slot 0 sealed 32 random bytes, sha256 ";
+    let lines = boot(true, true, (&rows, &[]))?;
+    judge_boot(
+        1,
+        &lines,
+        &[
+            "tpm-probe  holder: slot 0 empty",
+            sealed,
+            "slot 0 unsealed, the bytes sealed",
+        ],
+    )?;
+    let first = said_digest(&lines, sealed)
+        .ok_or_else(|| Error::new("test-tpm-boots: boot 1: no secret's digest said"))?;
+    let lines = boot(false, true, (&rows, &[]))?;
+    let again =
+        format!("tpm-probe  holder: slot 0 unsealed, an earlier boot's seal, sha256 {first}");
+    judge_boot(
+        2,
+        &lines,
+        &["tpm-probe  holder: slot 0 holds an object", &again],
+    )?;
+    let lines = boot(false, true, (&changed, &[]))?;
+    judge_boot(
+        3,
+        &lines,
+        &[
+            "tpm-probe  holder: slot 0 holds an object",
+            "tpmd     slot 0: not released: this boot's PCR 4",
+            "tpm-probe  holder: slot 0 not released: this boot's PCRs are not the seal's; the slot still holds its object",
+        ],
+    )?;
+    let replacing_line = "tpm-probe  holder: slot 0 replaced: sealed 32 random bytes, sha256 ";
+    let lines = boot(false, false, (&replaced, &marker))?;
+    judge_boot(
+        4,
+        &lines,
+        &[
+            "tpm-probe  holder: slot 0 holds an object",
+            replacing_line,
+            "slot 0 unsealed, the bytes sealed",
+        ],
+    )?;
+    if said_digest(&lines, replacing_line).is_some_and(|new| new == first) {
+        return Err(Error::new(
+            "test-tpm-boots: boot 4: the replaced secret is the first one",
+        ));
+    }
+    println!("test-tpm-boots: PASSED");
+    Ok(())
 }
 
 #[cfg(test)]

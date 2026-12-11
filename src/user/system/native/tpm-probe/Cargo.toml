@@ -15,6 +15,7 @@ bench = false
 
 [dependencies]
 ferrix-rt.workspace = true
+ferrix-sha256.workspace = true
 ferrix-native-abi.workspace = true
 ferrix-process-builder.workspace = true
 ferrix-tpmlink.workspace = true
