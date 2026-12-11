@@ -353,12 +353,15 @@ NATIVE-SERVICES §11.1 now prices NS-6a.
   until it is handed on):
   * **The image build's refusal of `dhcpc -q`** where a port is granted: built (the dated entry
     below, d11p).
-  * **A restarted `netd`**, stated: the kernel writes each unit's `FXSP` once, at boot, and the first
-    `netd` reads it; a `netd` started again finds none on its units' ends, takes each as a
-    partition's (S2's rule), steers nothing to any unit, and the units are unserved until the machine
-    boots again. `devmgr` keeps the ends for a next `netd` (ledger 6226 N.5) but no declaration with
-    them. Owner: d11p, with the item half (a declaration `devmgr` keeps and the kernel attests again,
-    or the kernel's own re-write) as a design question for the consultant before any code.
+  * **A restarted `netd`** (F-147, Major, ledger 11820): the kernel writes each unit's `FXSP` once,
+    at boot, and the first `netd` reads it. A `netd` started again finds none on a unit's end, keeps
+    it as a partition's and writes `CORE_OPEN` on it; a unit that answers is given a partition port
+    on `int0`, outside the steering table, which breaks NET.3. `devmgr` keeps the ends for a next
+    `netd` (ledger 6226 N.5) but no declaration with them. The remedy, its own item piece and
+    review: `devmgr`'s kernel-written start message carries an attested count of the further ends
+    that are partitions' (ahead of the units' in the kernel's order), and `netd` takes an end past
+    it only with a kernel `FXSP`, never as a partition's; the units stay unserved until the machine
+    boots again, the accepted MVP limit. Owner: d11p.
   * **NET.8's queued-frame control**: a frame queued on the old ring never reaching the new unit;
     owner d11p, a `netd` host harness or a row step that holds a frame across the restart.
   * **§7 step 5** (a raw-socket Linux program sending from port 7 reaches nothing) **and step 2's
