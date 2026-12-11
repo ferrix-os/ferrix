@@ -39,6 +39,9 @@ pub struct Tpm {
     read: Read,
     /// Whether adding the node ran out of memory.
     out_of_memory: bool,
+    /// The page and the memory-map range of the reserved kind lent to it inside the TCG's
+    /// TPM window, when the node needed one (ledger 11901 E4).
+    lent: Option<(u64, (u64, u64))>,
 }
 
 impl Tpm {
@@ -48,6 +51,7 @@ impl Tpm {
             machine: description::of(view),
             read: Read::None,
             out_of_memory: false,
+            lent: None,
         }
     }
 }
@@ -85,6 +89,8 @@ impl Finder for Tpm {
                     Failed
                 })?;
                 self.read = Read::Crb(table.control_area);
+                let base = page & !0xFFF;
+                self.lent = cx.reserved.tpm_lent(base).map(|range| (base, range));
             }
             Err(why) => self.read = Read::Refused(table.start_method, why),
         }
@@ -106,6 +112,12 @@ impl Finder for Tpm {
                 "  tpm      a CRB TPM, its control area at {control_area:#x}: one node, \
                  locality 0's page, for the partition manager alone"
             ),
+        }
+        if let Some((page, (start, end))) = self.lent {
+            crate::console::println!(
+                "  tpm      its page {page:#x} lies in the memory map's range {start:#x}..{end:#x} \
+                 of the reserved kind, inside the TCG's TPM window: lent to it alone (ledger 11901)"
+            );
         }
     }
 }

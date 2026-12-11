@@ -1564,17 +1564,22 @@ package FerrixDeviceRequirements {
             attribute :>> statement = "For a CRB TPM the kernel shall make one device node, at its
                 control area's page, with that page as its one window, uncached, no vector,
                 and nothing that reaches memory, or none where the page overlaps memory the
-                kernel uses or the control area is at zero. A memory-map range firmware
-                reserved that holds the page whole is platform MMIO, not such memory.";
-            attribute :>> criterion = "Stage 10's check_tpm_page on an N150's map: the page inside
-                firmware's Reserved range accepted; in RAM, over a kernel window, straddling the
-                range's end, or in a range of another kind refused. TPM-SEALED-KEYS.md section 9's
+                kernel uses or the control area is at zero. One exemption, the TPM node's alone
+                (ledger 11901): a page inside the TCG PC Client's fixed TPM window,
+                0xFED40000-0xFED44FFF, that a memory-map range of the reserved kind holds whole is
+                lent that range, and the boot says so with the page, the range and its kind; a
+                page outside the window, or one any other reserved range overlaps, is refused.";
+            attribute :>> criterion = "Stage 10's check_tpm_page on an N150's map
+                (fed20000-fed7ffff reserved, the PTT at 0xfed40040): its page minted; a reserved
+                page outside the window, the window's page in a RAM-kind range, over a kernel
+                window, or straddling the range's end refused; control: the window's bound
+                removed, the outside page minted. TPM-SEALED-KEYS.md section 9's
                 QEMU rows with swtpm and tpm-crb: the boot line names the node at 0xfed40000 and
                 tpmd maps it
                 (test-tpm-node).";
             attribute :>> parent = "H.DEV.14";
             attribute :>> unit = ("device::DeviceNode::tpm_crb", "device::Reserved::covers_tpm",
-                "device::Reserved::synthetic_firmware");
+                "device::Reserved::tpm_lent", "device::Reserved::synthetic_firmware");
         }
         requirement <'L.device.91'> aTpmNodeNeverReachesDevmgr : ItemLowLevel {
             attribute :>> statement = "The kernel shall give devmgr no TPM node, whether the

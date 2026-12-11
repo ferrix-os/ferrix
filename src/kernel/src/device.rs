@@ -433,10 +433,9 @@ pub struct Reserved {
     /// Which of `ranges` are the IOMMU units', as `start..end`: the kernel's own
     /// windows over a unit it drives cover the same bytes, so a check asks these.
     units: (usize, usize),
-    /// The memory map's ranges firmware reserved (`MemKind::Reserved`), as `start..end`:
-    /// never RAM the kernel hands out, and where firmware describes platform MMIO such
-    /// as a TPM's registers. Reserved like the rest, except to a TPM's page that lies
-    /// wholly inside one ([`Reserved::covers_tpm`]).
+    /// The memory map's ranges of the reserved kind (`MemKind::Reserved`), as
+    /// `start..end`: reserved like the rest, except to the one page a TPM's node mints
+    /// inside the TCG's TPM window ([`Reserved::tpm_lent`], ledger 11901).
     firmware: Vec<(u64, u64)>,
 }
 
@@ -560,21 +559,35 @@ impl Reserved {
             })
     }
 
-    /// Whether a TPM's page `aperture` overlaps anything reserved but a memory-map range
-    /// firmware reserved that holds it whole (`TPM-SEALED-KEYS.md` §4, `L.device.90`).
-    /// Firmware marks platform MMIO such as the TPM's `Reserved` in its memory map (an
-    /// N150's `fed20000-fed7ffff`, the TPM at `fed40000`), and the kernel never hands
-    /// such a range out as RAM; everything else still withholds the page: RAM and every
-    /// other kind of the memory map, the kernel's device windows, the IOMMUs, the ECAM
-    /// windows, the console and the framebuffer (ledger 11680 A1's intent; other nodes'
-    /// windows are refused by the finder).
+    /// The memory-map range of the reserved kind lent to a TPM's `page`, `start..end`: only
+    /// when the page lies inside the TCG PC Client's fixed TPM window, `0xFED40000` to
+    /// `0xFED44FFF` (ledger 11901 E1), and the range holds it whole. Firmware marks
+    /// platform MMIO there `Reserved` (an N150's `fed20000-fed7ffff`, its PTT at
+    /// `0xfed40040`); elsewhere a reserved range may be RAM (the ME's, stolen graphics,
+    /// SMRAM), and a CRB's page outside the window is lent nothing.
+    pub(crate) fn tpm_lent(&self, page: u64) -> Option<(u64, u64)> {
+        let end = page.checked_add(PAGE_SIZE)?;
+        if page < TPM_WINDOW.0 || end > TPM_WINDOW.1 {
+            return None;
+        }
+        self.firmware
+            .iter()
+            .copied()
+            .find(|&(start, stop)| start <= page && end <= stop)
+    }
+
+    /// Whether a TPM's page `aperture` overlaps anything reserved but the one range
+    /// [`Reserved::tpm_lent`] lends it (ledger 11901 E2): every other range still
+    /// withholds it -- RAM and every other kind of the memory map, the kernel's device
+    /// windows, the IOMMUs, the ECAM windows, the console, the framebuffer. Another
+    /// node's window is the finder's refusal (11680 A1).
     fn covers_tpm(&self, aperture: Aperture) -> bool {
-        self.ranges.iter().any(|&(start, end)| {
-            aperture.overlaps(start, end)
-                && !(self.firmware.contains(&(start, end))
-                    && start <= aperture.phys
-                    && aperture.end() <= end)
-        })
+        let lent = (aperture.len == PAGE_SIZE)
+            .then(|| self.tpm_lent(aperture.phys))
+            .flatten();
+        self.ranges
+            .iter()
+            .any(|&(start, end)| aperture.overlaps(start, end) && lent != Some((start, end)))
     }
 
     /// Whether range `index` is the boot framebuffer and `aperture` the
@@ -630,6 +643,10 @@ impl Reserved {
             .copied()
     }
 }
+
+/// The TCG PC Client Platform TPM Profile's fixed TPM window, `start..end`: the five
+/// localities' 4 KiB pages from `0xFED40000` (ledger 11901 E1).
+const TPM_WINDOW: (u64, u64) = (0xFED4_0000, 0xFED4_5000);
 
 /// How much the boot framebuffer of `size` bytes reserves: its size in whole
 /// pages. Firmware may report exactly its visible bytes, which at 800 x 600
@@ -1645,8 +1662,9 @@ impl DeviceNode {
     /// memory. `page` is the control area's page, which the finder found
     /// overlapping no other node's window (`ferrix_acpi::tpm2::Tpm2::crb_page`,
     /// ledger 11680 A1). Refused at zero or where the page overlaps memory the
-    /// kernel uses ([`Reserved::covers_tpm`]: a memory-map range firmware reserved
-    /// that holds the page whole is platform MMIO, not such memory).
+    /// kernel uses ([`Reserved::covers_tpm`]: inside the TCG's TPM window alone, a
+    /// memory-map range of the reserved kind holding the page whole is lent to it,
+    /// ledger 11901).
     pub fn tpm_crb(page: u64, reserved: &Reserved) -> Result<Self, &'static str> {
         const PAGE: u64 = 0x1000;
         let base = page & !(PAGE - 1);
