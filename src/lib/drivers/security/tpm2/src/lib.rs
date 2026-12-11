@@ -18,20 +18,31 @@
 //! from its fixed template each time, so nothing else is kept), and made
 //! persistent at a handle of the storage hierarchy's range TCG leaves to operating
 //! systems ([`PERSISTENT_AVAILABLE`]).
+//!
+//! A seal that survives updates (`TPM-SEALED-KEYS.md` §14, NS-14) names no
+//! PCR 9: its policy is `TPM2_PolicyAuthorize` under an operator's update key
+//! and a slot's `policyRef`, then `TPM2_PolicyPCR` over PCR 4 and 7. Each image
+//! is released by a signed [`Approval`] of a policy over an epoch, which a
+//! monotonic NV counter at [`COUNTER_INDEX`] bounds, and PCR 9; [`policy`]
+//! computes every digest of it without a TPM, as the operator's tools do.
 
 #![no_std]
 
 mod commands;
 pub mod crb;
+pub mod policy;
 mod tpm;
 pub mod wire;
 
 #[cfg(test)]
 mod crb_tests;
 #[cfg(test)]
+mod policy_tests;
+#[cfg(test)]
 mod tests;
 
-pub use tpm::{Tpm, Transport};
+pub use policy::{Approval, Point, Signature};
+pub use tpm::{KeyHierarchy, Step, Tpm, Transport};
 
 /// A command with no sessions.
 pub const ST_NO_SESSIONS: u16 = 0x8001;
@@ -64,6 +75,23 @@ pub const CC_PCR_READ: u32 = 0x017E;
 pub const CC_POLICY_PCR: u32 = 0x017F;
 /// `TPM2_PolicyGetDigest`.
 pub const CC_POLICY_GET_DIGEST: u32 = 0x0189;
+/// `TPM2_NV_DefineSpace`.
+pub const CC_NV_DEFINE_SPACE: u32 = 0x012A;
+/// `TPM2_NV_Increment`.
+pub const CC_NV_INCREMENT: u32 = 0x0134;
+/// `TPM2_PolicyNV`.
+pub const CC_POLICY_NV: u32 = 0x0149;
+/// `TPM2_NV_Read`.
+pub const CC_NV_READ: u32 = 0x014E;
+/// `TPM2_LoadExternal`.
+pub const CC_LOAD_EXTERNAL: u32 = 0x0167;
+/// `TPM2_PolicyAuthorize`.
+pub const CC_POLICY_AUTHORIZE: u32 = 0x016A;
+/// `TPM2_VerifySignature`.
+pub const CC_VERIFY_SIGNATURE: u32 = 0x0177;
+
+/// A `TPMT_TK_VERIFIED` ticket's tag.
+pub const ST_VERIFIED: u16 = 0x8022;
 
 /// The owner hierarchy.
 pub const RH_OWNER: u32 = 0x4000_0001;
@@ -86,6 +114,12 @@ pub const ALG_ECC: u16 = 0x0023;
 pub const ALG_CFB: u16 = 0x0043;
 /// NIST P-256.
 pub const ECC_NIST_P256: u16 = 0x0003;
+/// ECDSA.
+pub const ALG_ECDSA: u16 = 0x0018;
+
+/// `TPM2_PolicyNV`'s operation "the index's value is at most the operand",
+/// unsigned: `TPM_EO_UNSIGNED_LE`.
+pub const EO_UNSIGNED_LE: u16 = 0x0009;
 
 /// A policy session.
 pub const SE_POLICY: u8 = 0x01;
@@ -117,6 +151,37 @@ pub const OBJECT_NO_DA: u32 = 1 << 10;
 pub const OBJECT_RESTRICTED: u32 = 1 << 16;
 /// `decrypt`.
 pub const OBJECT_DECRYPT: u32 = 1 << 17;
+/// `sign`.
+pub const OBJECT_SIGN: u32 = 1 << 18;
+
+/// The update key's attributes, as it is loaded by its public point alone: a
+/// signing key, nothing fixed to this TPM.
+pub const UPDATE_KEY_ATTRIBUTES: u32 = OBJECT_USER_WITH_AUTH | OBJECT_NO_DA | OBJECT_SIGN;
+
+/// `TPMA_NV_OWNERWRITE`.
+pub const NV_OWNERWRITE: u32 = 1 << 1;
+/// `TPM_NT_COUNTER` in `TPMA_NV`'s type field.
+pub const NV_COUNTER: u32 = 1 << 4;
+/// `TPMA_NV_AUTHREAD`.
+pub const NV_AUTHREAD: u32 = 1 << 18;
+/// `TPMA_NV_NO_DA`.
+pub const NV_NO_DA: u32 = 1 << 25;
+/// `TPMA_NV_WRITTEN`: set by the TPM at the index's first increment.
+pub const NV_WRITTEN: u32 = 1 << 29;
+/// The epoch counter's attributes as it is defined (`TPM-SEALED-KEYS.md` §14,
+/// ledger 11984 D2): a counter; only the owner's authorisation, which the TPM
+/// service holds empty, increments it; any session reads it with its empty
+/// auth value, which is how `TPM2_PolicyNV` reads it; no dictionary-attack
+/// lockout. No `POLICY_DELETE`: Ferrix never undefines it.
+pub const COUNTER_ATTRIBUTES: u32 = NV_OWNERWRITE | NV_COUNTER | NV_AUTHREAD | NV_NO_DA;
+/// The epoch counter's NV index, in the owner's range, beside the slots'
+/// persistent handles: the one NV index Ferrix defines.
+pub const COUNTER_INDEX: u32 = 0x0180_FF00;
+/// Whether an approval names the epoch (ledger 11984 D1). Never false in a
+/// product; the row's control plants false, which takes `TPM2_PolicyNV` out
+/// of both the approval an operator signs and the TPM service's sequence, to
+/// show the row's refusal of an old epoch fail without it (D5).
+pub const EPOCH_IN_APPROVAL: bool = true;
 
 /// The storage key's attributes: a restricted decryption key, made by the TPM.
 pub const STORAGE_ATTRIBUTES: u32 = OBJECT_FIXED_TPM
@@ -134,6 +199,8 @@ pub const SEALED_ATTRIBUTES: u32 = OBJECT_FIXED_TPM | OBJECT_FIXED_PARENT | OBJE
 pub const MAX_SEALED: usize = 128;
 /// A SHA-256 digest's bytes.
 pub const DIGEST: usize = 32;
+/// A SHA-256 `TPM2B_NAME`'s bytes: the algorithm, then the digest.
+pub const NAME: usize = 2 + DIGEST;
 /// The bytes of a session's caller nonce this crate sends.
 pub const NONCE: usize = 16;
 
@@ -177,6 +244,10 @@ pub enum Error {
     Refused,
     /// The transport failed.
     Transport,
+    /// A seal under the update key was not released: the TPM refused at this
+    /// step of the sequence (`TPM-SEALED-KEYS.md` §14), and nothing was
+    /// deleted.
+    Withheld(Step),
 }
 
 /// A set of PCRs 0 to 23, of the SHA-256 bank.
