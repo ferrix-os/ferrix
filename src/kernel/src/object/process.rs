@@ -459,14 +459,17 @@ fn rated_job(job: Arc<Job>) -> Option<Arc<Job>> {
 }
 
 /// The `checks=on` build's account of one process's flood of the debug log
-/// (L.object.404): at its first refused write the kernel says a marker line and keeps its
-/// place in the ring; two seconds later it says whether the marker is still readable, with
-/// what the process wrote meanwhile.
+/// (L.object.404): at its first refused write, or once a service's process has written
+/// 8 KiB, the kernel says a marker line and keeps its place in the ring; two and a half
+/// seconds later it says whether the marker is still readable, with what the process wrote
+/// meanwhile. Saying it at a service's volume too judges a flood that is never refused.
 #[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
 #[derive(Debug)]
 struct FloodCheck {
-    /// The marker's place in the ring, `u64::MAX` before any refusal.
+    /// The marker's place in the ring, `u64::MAX` until it is said.
     marker: AtomicU64,
+    /// Bytes taken from a service's process before the marker.
+    before: AtomicU64,
     /// When the marker was said, in nanoseconds.
     at: AtomicU64,
     /// Bytes taken from the process since the marker.
@@ -479,12 +482,16 @@ struct FloodCheck {
 
 #[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
 impl FloodCheck {
-    /// How long after the marker the verdict comes.
-    const AFTER: u64 = 2_000_000_000;
+    /// How long after the marker the verdict comes: two and a half seconds.
+    const AFTER: u64 = 2_500_000_000;
+    /// A service's process's bytes that say the marker even with none refused: its
+    /// burst at the default rate, so a service whose writes are never refused is judged.
+    const ARM: u64 = 8 * 1024;
 
     const fn new() -> FloodCheck {
         FloodCheck {
             marker: AtomicU64::new(u64::MAX),
+            before: AtomicU64::new(0),
             at: AtomicU64::new(0),
             taken: AtomicU64::new(0),
             refused: AtomicU64::new(0),
@@ -492,12 +499,17 @@ impl FloodCheck {
         }
     }
 
-    /// One write of `bytes` by `pid`, taken or not, at `now`.
-    fn write(&self, pid: u32, bytes: u64, taken: bool, now: u64) {
+    /// One write of `bytes` by `pid`, taken or not, at `now`; `service` when the process
+    /// is in a job with a rate. The marker is said at the first refused write, or once a
+    /// service's process has written [`Self::ARM`] bytes.
+    fn write(&self, pid: u32, bytes: u64, taken: bool, service: bool, now: u64) {
         use core::sync::atomic::Ordering::Relaxed;
         let marker = self.marker.load(Relaxed);
         if marker == u64::MAX {
-            if !taken
+            let many =
+                service && self.before.fetch_add(bytes, Relaxed).saturating_add(bytes) >= Self::ARM;
+            let armed = !taken || many;
+            if armed
                 && self
                     .marker
                     .compare_exchange(u64::MAX, crate::console::log::written(), Relaxed, Relaxed)
@@ -505,7 +517,8 @@ impl FloodCheck {
             {
                 self.at.store(now, Relaxed);
                 crate::console::println!(
-                    "  debug-log  flood marker: process {pid}'s writes are refused"
+                    "  debug-log  flood marker: process {pid}'s writes {}",
+                    if taken { "are many" } else { "are refused" }
                 );
             }
             return;
@@ -522,7 +535,7 @@ impl FloodCheck {
         let behind = crate::console::log::written().saturating_sub(marker);
         let readable = behind < crate::console::log::capacity() as u64;
         crate::console::println!(
-            "  debug-log  flood check: process {pid} wrote {} bytes and was refused {} in 2 s; the kernel's marker is {}",
+            "  debug-log  flood check: process {pid} wrote {} bytes and was refused {} in 2.5 s; the kernel's marker is {}",
             self.taken.load(Relaxed),
             self.refused.load(Relaxed),
             if readable {
@@ -542,7 +555,10 @@ impl Process {
     pub fn debug_budget_takes(&self, bytes: u64) -> bool {
         use core::sync::atomic::Ordering::Relaxed;
         let now_ns = crate::timer::now_nanos();
-        let taken = match rated_job(self.job()) {
+        let rated = rated_job(self.job());
+        #[cfg(ferrix_checks = "on")]
+        let service = rated.is_some();
+        let taken = match rated {
             Some(job) => job.debug_rate().take(bytes, now_ns),
             None => {
                 let now = now_ns / 1_000_000_000;
@@ -559,7 +575,7 @@ impl Process {
         #[cfg(ferrix_checks = "on")]
         self.debug_budget
             .flood
-            .write(self.pid, bytes, taken, now_ns);
+            .write(self.pid, bytes, taken, service, now_ns);
         taken
     }
 

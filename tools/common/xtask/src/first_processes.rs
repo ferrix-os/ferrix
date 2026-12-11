@@ -309,10 +309,10 @@ fn judge_flood(arch: paths::Arch, lines: &[String]) -> Result<()> {
                 ));
             }
             let wrote = number_after(line, " wrote ").unwrap_or(u64::MAX);
-            let most = 2 * FLOOD_RATE + 8 * FLOOD_RATE + LINE;
+            let most = 3 * FLOOD_RATE + 8 * FLOOD_RATE + LINE;
             if wrote > most {
                 missing.push(format!(
-                    "at most {most} bytes in the check's 2 s, not {wrote}"
+                    "at most {most} bytes in the check's 2.5 s, not {wrote}"
                 ));
             }
         }
