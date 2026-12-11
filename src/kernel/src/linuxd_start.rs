@@ -323,8 +323,14 @@ fn boot_page(
         console: give(region, Object::Console, const { LINUXD.of(Held::Console) })?,
         memory_frames,
         wall_clock,
-        // R2's pass-through control's alone (ledger 12057): never a handle here.
-        tpm_test: 0,
+        tpm_test: match crate::device::devices().iter().find(|node| node.is_tpm()) {
+            Some(node) => give(
+                region,
+                Object::Device(Arc::clone(node)),
+                const { LINUXD.of(Held::DeviceKept) },
+            )?,
+            None => 0,
+        },
     })
 }
 

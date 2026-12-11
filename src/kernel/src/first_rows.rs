@@ -383,6 +383,11 @@ pub(crate) const LINUXD: Rows = Rows(&[
         rights: Rights::CHANNEL,
         most: 4,
     },
+    Row {
+        held: Held::DeviceKept,
+        rights: Rights::MANAGE,
+        most: 1,
+    },
 ]);
 
 /// A further partition's `linuxd`: no console, no cores, no `devmgr` (N.9).
