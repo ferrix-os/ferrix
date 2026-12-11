@@ -276,12 +276,17 @@ impl Bootstrap {
 const LEFT: u64 = u64::MAX;
 
 /// A holder's rate on the debug log (`docs/microkernel/BOOT-AUTHORITY.md` §3, BA.6): so
-/// many bytes a second, per process, so that no holder can starve another's lines.
+/// many bytes a second, per process, so that no holder can starve another's lines. A
+/// process of a service's job tree is held to its service's rate instead ([`DebugRate`],
+/// NS-12).
 #[cfg(ferrix_personality = "user")]
 #[derive(Debug)]
 struct DebugBudget {
     second: AtomicU64,
     used: AtomicU64,
+    /// The `checks=on` build's flood check (L.object.404).
+    #[cfg(ferrix_checks = "on")]
+    flood: FloodCheck,
 }
 
 #[cfg(ferrix_personality = "user")]
@@ -293,25 +298,314 @@ impl DebugBudget {
         DebugBudget {
             second: AtomicU64::new(0),
             used: AtomicU64::new(0),
+            #[cfg(ferrix_checks = "on")]
+            flood: FloodCheck::new(),
+        }
+    }
+}
+
+#[cfg(ferrix_personality = "user")]
+/// The most a service's row may give it on the debug log, bytes a second (NS-12,
+/// L.object.400-401): what [`DebugRate::set`] refuses past, whatever the description says.
+pub(crate) const SERVICE_RATE_MAX: u64 = ferrix_native_abi::types::SERVICE_LOG_RATE_MAX;
+
+#[cfg(ferrix_personality = "user")]
+/// How many seconds of its rate a service may write at once.
+const BURST_SECONDS: u64 = 8;
+
+#[cfg(ferrix_personality = "user")]
+/// What all services together may write to the debug log, bytes a second: an eighth of
+/// the kernel's ring (`console/log.rs`'s `CAPACITY`), so that services cannot overwrite it
+/// in under eight seconds whatever their rows say (L.object.403).
+pub(crate) const SERVICES_RATE: u64 = (crate::console::log::CAPACITY / 8) as u64;
+
+#[cfg(ferrix_personality = "user")]
+/// A token bucket of debug-log bytes: `rate` a second, at most `burst` held.
+#[derive(Debug, Clone, Copy)]
+struct Bucket {
+    rate: u64,
+    burst: u64,
+    tokens: u64,
+    /// When `tokens` was last brought up to date, in nanoseconds.
+    at: u64,
+}
+
+#[cfg(ferrix_personality = "user")]
+impl Bucket {
+    const fn new(rate: u64, burst: u64) -> Bucket {
+        Bucket {
+            rate,
+            burst,
+            tokens: burst,
+            at: 0,
+        }
+    }
+
+    /// Add what the time since the last refill earned, keeping the fraction of a byte
+    /// unearned for next time.
+    fn refill(&mut self, now: u64) {
+        if self.rate == 0 {
+            return;
+        }
+        let elapsed = now.saturating_sub(self.at);
+        let earned = elapsed.saturating_mul(self.rate) / 1_000_000_000;
+        if earned == 0 && now >= self.at {
+            return;
+        }
+        self.tokens = self.tokens.saturating_add(earned).min(self.burst);
+        self.at = if self.tokens == self.burst || now < self.at {
+            now
+        } else {
+            self.at
+                .saturating_add(earned.saturating_mul(1_000_000_000) / self.rate)
+        };
+    }
+
+    /// Take `bytes` if they are there.
+    fn take(&mut self, bytes: u64, now: u64) -> bool {
+        self.refill(now);
+        if self.tokens < bytes {
+            return false;
+        }
+        self.tokens -= bytes;
+        true
+    }
+
+    /// Give back `bytes` taken by a write another bucket then refused.
+    fn give_back(&mut self, bytes: u64) {
+        self.tokens = self.tokens.saturating_add(bytes).min(self.burst);
+    }
+}
+
+/// The services' share of the debug log, one for the kernel (L.object.403).
+#[cfg(ferrix_personality = "user")]
+static SERVICES: SpinLock<Bucket> = SpinLock::new(Bucket::new(SERVICES_RATE, SERVICES_RATE));
+
+#[cfg(ferrix_personality = "user")]
+/// A job's rate on the debug log (NS-12, L.object.401-402): set by the partition manager on
+/// a service's job from its row before any unit starts; every process of the job's tree is
+/// charged to it. Set once, then only lowered: a unit holding its own job cannot raise it.
+#[derive(Debug)]
+pub struct DebugRate(SpinLock<Bucket>);
+
+#[cfg(ferrix_personality = "user")]
+impl DebugRate {
+    /// None yet: the job's processes keep their own budgets.
+    pub const fn new() -> DebugRate {
+        DebugRate(SpinLock::new(Bucket::new(0, 0)))
+    }
+
+    /// Set it to `rate` bytes a second. Whether it was: refused for zero, past
+    /// [`SERVICE_RATE_MAX`], or above a rate already set.
+    pub fn set(&self, rate: u64) -> bool {
+        if rate == 0 || rate > SERVICE_RATE_MAX {
+            return false;
+        }
+        let mut bucket = self.0.lock();
+        if bucket.rate != 0 && rate > bucket.rate {
+            return false;
+        }
+        let first = bucket.rate == 0;
+        bucket.rate = rate;
+        bucket.burst = rate.saturating_mul(BURST_SECONDS);
+        bucket.tokens = if first {
+            bucket.burst
+        } else {
+            bucket.tokens.min(bucket.burst)
+        };
+        bucket.at = crate::timer::now_nanos();
+        true
+    }
+
+    /// Its rate, zero when none was set.
+    pub fn rate(&self) -> u64 {
+        self.0.lock().rate
+    }
+
+    /// Whether `bytes` may be written now: from this job's bucket and the services' share
+    /// both, or from neither.
+    fn take(&self, bytes: u64, now: u64) -> bool {
+        let mut own = self.0.lock();
+        if !own.take(bytes, now) {
+            return false;
+        }
+        if SERVICES.lock().take(bytes, now) {
+            return true;
+        }
+        own.give_back(bytes);
+        false
+    }
+}
+
+#[cfg(ferrix_personality = "user")]
+impl Default for DebugRate {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The nearest job of `job`'s line, itself first, that has a debug-log rate: a service's
+/// job, which every process of its tree is charged to (L.object.402).
+///
+/// The walk is as deep as the line: no deeper than the job's place in its tree, which
+/// nothing bounds but the `cgroup.max.depth` of the jobs above it and the memory the
+/// line's jobs are made from (a chain of hundreds of thousands can be built, `Job`'s
+/// `Drop`). It takes no lock and holds one `Arc` at a time: the same walk up the line that
+/// `room_for_a_child` makes at every job made, and `cpu.max`'s charge every tick while a
+/// quota is set, so a deep line costs a write here what it already costs to be made. For a service's
+/// process it stops at the unit's job, the rated one, which the manager made under its
+/// own; below that the line is the unit's own making, charged to its row's limit.
+#[cfg(ferrix_personality = "user")]
+pub fn rated_job(job: Arc<Job>) -> Option<Arc<Job>> {
+    let mut at = Some(job);
+    while let Some(job) = at {
+        if job.debug_rate().rate() != 0 {
+            return Some(job);
+        }
+        at = job.parent().cloned();
+    }
+    None
+}
+
+/// The `checks=on` build's account of one process's flood of the debug log
+/// (L.object.404). At its first refused write, or once a service's process has had 8 KiB
+/// taken, the kernel says a marker line and keeps its place in the ring. Its verdict
+/// follows as soon as either is so: the ring has passed the marker ("overwritten"), or at
+/// least a second has gone by in which the process offered twice the ring's bytes and the
+/// ring still holds the marker ("still readable"). A flood that is never refused is judged
+/// too, and the verdict cannot call the marker readable before the flood could have
+/// overwritten it twice over.
+#[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
+#[derive(Debug)]
+struct FloodCheck {
+    /// The marker's place in the ring, `u64::MAX` until it is said.
+    marker: AtomicU64,
+    /// Bytes taken from a service's process before the marker.
+    before: AtomicU64,
+    /// When the marker was said, in nanoseconds.
+    at: AtomicU64,
+    /// Bytes taken from the process since the marker.
+    taken: AtomicU64,
+    /// Bytes refused since the marker.
+    refused: AtomicU64,
+    /// Whether the verdict was said.
+    said: AtomicBool,
+}
+
+#[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
+impl FloodCheck {
+    /// The least time from the marker to a "still readable" verdict: a second.
+    const AFTER: u64 = 1_000_000_000;
+    /// The bytes a process must have offered since the marker for that verdict: the ring
+    /// twice over.
+    const OFFERED: u64 = 2 * crate::console::log::CAPACITY as u64;
+    /// A service's process's bytes taken that say the marker even with none refused: its
+    /// burst at the default rate.
+    const ARM: u64 = 8 * 1024;
+
+    const fn new() -> FloodCheck {
+        FloodCheck {
+            marker: AtomicU64::new(u64::MAX),
+            before: AtomicU64::new(0),
+            at: AtomicU64::new(0),
+            taken: AtomicU64::new(0),
+            refused: AtomicU64::new(0),
+            said: AtomicBool::new(false),
+        }
+    }
+
+    /// One write of `bytes` by `pid`, taken or not, at `now`; `service` when the process
+    /// is in a job with a rate.
+    fn write(&self, pid: u32, bytes: u64, taken: bool, service: bool, now: u64) {
+        use core::sync::atomic::Ordering::Relaxed;
+        let marker = self.marker.load(Relaxed);
+        if marker == u64::MAX {
+            self.arm(pid, bytes, taken, service, now);
+            return;
+        }
+        if taken {
+            let _ = self.taken.fetch_add(bytes, Relaxed);
+        } else {
+            let _ = self.refused.fetch_add(bytes, Relaxed);
+        }
+        let behind = crate::console::log::written().saturating_sub(marker);
+        let overwritten = behind >= crate::console::log::capacity() as u64;
+        let offered = self
+            .taken
+            .load(Relaxed)
+            .saturating_add(self.refused.load(Relaxed));
+        let since = now.saturating_sub(self.at.load(Relaxed));
+        let held = since >= Self::AFTER && offered >= Self::OFFERED;
+        if !(overwritten || held) || self.said.swap(true, Relaxed) {
+            return;
+        }
+        crate::console::println!(
+            "  debug-log  flood check: process {pid} wrote {} bytes before the marker, then {} and was refused {} in {} ms; the kernel's marker is {}",
+            self.before.load(Relaxed),
+            self.taken.load(Relaxed),
+            self.refused.load(Relaxed),
+            since / 1_000_000,
+            if overwritten {
+                "overwritten"
+            } else {
+                "still readable"
+            }
+        );
+    }
+
+    /// The marker, said at this write if it is refused, or if it brings a service's
+    /// process's bytes taken to [`Self::ARM`].
+    fn arm(&self, pid: u32, bytes: u64, taken: bool, service: bool, now: u64) {
+        use core::sync::atomic::Ordering::Relaxed;
+        let many = service
+            && taken
+            && self.before.fetch_add(bytes, Relaxed).saturating_add(bytes) >= Self::ARM;
+        let armed = !taken || many;
+        if armed
+            && self
+                .marker
+                .compare_exchange(u64::MAX, crate::console::log::written(), Relaxed, Relaxed)
+                .is_ok()
+        {
+            self.at.store(now, Relaxed);
+            crate::console::println!(
+                "  debug-log  flood marker: process {pid}'s writes {}",
+                if taken { "are many" } else { "are refused" }
+            );
         }
     }
 }
 
 impl Process {
-    /// Whether this process may write `bytes` more to the debug log this second.
-    /// Racing writers of one process can pass it by a call's bound, no more.
+    /// Whether this process may write `bytes` more to the debug log now: from its service's
+    /// rate if its job tree has one (NS-12), else from its own budget this second. Racing
+    /// writers of one process can pass its own budget by a call's bound, no more.
     #[cfg(ferrix_personality = "user")]
     pub fn debug_budget_takes(&self, bytes: u64) -> bool {
         use core::sync::atomic::Ordering::Relaxed;
-        let now = crate::timer::now_nanos() / 1_000_000_000;
-        if self.debug_budget.second.swap(now, Relaxed) != now {
-            self.debug_budget.used.store(0, Relaxed);
-        }
+        let now_ns = crate::timer::now_nanos();
+        let rated = rated_job(self.job());
+        #[cfg(ferrix_checks = "on")]
+        let service = rated.is_some();
+        let taken = match rated {
+            Some(job) => job.debug_rate().take(bytes, now_ns),
+            None => {
+                let now = now_ns / 1_000_000_000;
+                if self.debug_budget.second.swap(now, Relaxed) != now {
+                    self.debug_budget.used.store(0, Relaxed);
+                }
+                self.debug_budget
+                    .used
+                    .fetch_add(bytes, Relaxed)
+                    .saturating_add(bytes)
+                    <= DebugBudget::BYTES_A_SECOND
+            }
+        };
+        #[cfg(ferrix_checks = "on")]
         self.debug_budget
-            .used
-            .fetch_add(bytes, Relaxed)
-            .saturating_add(bytes)
-            <= DebugBudget::BYTES_A_SECOND
+            .flood
+            .write(self.pid, bytes, taken, service, now_ns);
+        taken
     }
 
     /// A process over `space`, numbered `pid` -- which the caller has

@@ -10,6 +10,10 @@
 //! unit holding a `to` end is the back: it answers with its own start's number, then says
 //! it is alive every 50 ms until it is ended. So an old back still running after a new
 //! start, or a channel of an old start in a new unit's hands, shows in the lines.
+//!
+//! A unit with no link is the flooder (NS-12, L.object.404): after its check it writes to
+//! the debug log as fast as it can for three seconds, then sleeps until it is ended; the
+//! kernel's flood check says what it took and refused.
 
 #![no_std]
 #![no_main]
@@ -94,7 +98,11 @@ fn main(bootstrap: Bootstrap) -> i32 {
             back = Some(end);
         }
     }
-    let role = if front.is_some() { "front" } else { "back" };
+    let role = match (&front, &back) {
+        (Some(_), _) => "front",
+        (None, Some(_)) => "back",
+        (None, None) => "flood",
+    };
     if holds_row && job_works && log_alone && images_sealed {
         ferrix_rt::notice!(
             "service-probe  {role} start {generation}: holds its job, the log alone, {handed} sealed images and {ends} channels: the SERVICE row"
@@ -110,8 +118,50 @@ fn main(bootstrap: Bootstrap) -> i32 {
     }
     if let Some(link) = back {
         run_back(&link, generation);
+        return 0;
     }
+    rates_held(&job, generation);
+    run_flood(log);
     0
+}
+
+/// The flooder's own job's debug-log rate, which the manager set, may not be raised from
+/// inside the unit, and a child job the unit makes may not be given a rate of its own
+/// (L.object.401, ledger 11694 J1): either would let one service past its row.
+fn rates_held(job: &Job<Kernel>, generation: u32) {
+    let raised = job
+        .set_debug_rate(ferrix_native_abi::types::SERVICE_LOG_RATE_MAX)
+        .is_ok();
+    let child_rated = job
+        .create_child()
+        .is_ok_and(|child| child.set_debug_rate(1024).is_ok());
+    if raised {
+        ferrix_rt::notice!("service-probe  FAILED: flood: its own job's debug-log rate raised");
+    }
+    if child_rated {
+        ferrix_rt::notice!("service-probe  FAILED: flood: its child job's debug-log rate set");
+    }
+    if !raised && !child_rated {
+        ferrix_rt::notice!(
+            "service-probe  flood start {generation}: its own job's debug-log rate not raised, its child job's not set"
+        );
+    }
+}
+
+/// Write to the debug log as fast as it will be asked for three seconds, then sleep. What
+/// was taken and refused is the kernel's to say (its flood check): a line of this unit's
+/// own after the flood could come after the boot's end.
+fn run_flood(log: Handle) {
+    const LINE: &[u8] =
+        b"service-probe  flood: a line written as fast as the debug log is asked to take it\n";
+    let start = now();
+    while now().saturating_sub(start) < 3_000_000_000 {
+        let _ = ferrix_rt::native::lift_calls::debug_write(Kernel, log, LINE);
+    }
+    let Ok((quiet, _other)) = ferrix_rt::native::channel::create(Kernel) else {
+        return;
+    };
+    let _ = quiet.wait_one(Signals::READABLE, Deadline::Never);
 }
 
 /// One VMO mapped twice by a unit, once through a duplicate of its handle: a word stored

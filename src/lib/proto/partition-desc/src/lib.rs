@@ -44,7 +44,10 @@
 //!   1064 app         32 bytes, NUL-padded: the app whose service the row is a unit of
 //!   1096 limit_bytes u64  its job's memory limit
 //!   1104 handed      u32  how many of the next MAX_HANDED are in use
-//!   1108 reserved    u32  zero
+//!   1108 log_rate    u32  its service's rate on the debug log, bytes a second (NS-12): zero
+//!                         for [`LOG_RATE_DEFAULT`], at most [`LOG_RATE_MAX`]; the rows of
+//!                         one app agree, and every service's together at most
+//!                         [`LOG_RATES_MOST`]
 //!   1112 MAX_HANDED handed images, HANDED_BYTES each: path 64 bytes NUL-padded, digest 32,
 //!        flags u32 (HANDED_DATA, HANDED_PUBLIC; none: an executable image), reserved u32
 //!   every byte of the service part zero in a row that is not ROLE_SERVICE
@@ -129,6 +132,18 @@ pub const SERVICE_MOST_BYTES: u64 = 1 << 30;
 /// The most every service row's promise together may be, in bytes: the description's
 /// bound, under the platform policy's own cap (NS-5a).
 pub const SERVICES_MOST_BYTES: u64 = 2 << 30;
+
+/// A service's rate on the debug log when its row gives none, bytes a second
+/// (`docs/microkernel/NATIVE-SERVICES.md` §8, NS-12, L.object.400).
+pub const LOG_RATE_DEFAULT: u32 = 1024;
+
+/// The most a service's row may give it on the debug log, bytes a second: the kernel
+/// refuses more (`ferrix_native_abi::types::SERVICE_LOG_RATE_MAX`).
+pub const LOG_RATE_MAX: u32 = 2048;
+
+/// What every service's rate together may come to, bytes a second: an eighth of the
+/// kernel's 128 KiB ring, the share the kernel holds all services to.
+pub const LOG_RATES_MOST: u32 = (128 * 1024) / 8;
 /// The most times a service may be started again.
 pub const MOST_RESTARTS: u32 = 1000;
 /// Bytes of the header.
@@ -430,9 +445,12 @@ impl<'a> Description<'a> {
     }
 
     /// D3, D5 (ledger 11563): the rows of one app agree on their restart rule, since the
-    /// whole service restarts (11581 R1); the promises of every service row are bounded.
+    /// whole service restarts (11581 R1), and on their debug-log rate, since the service's
+    /// job tree shares it (NS-12); the promises of every service row are bounded, and so are
+    /// the rates of every service together (L.object.400).
     fn check_services(&self) -> Result<(), Malformed> {
         let mut promised: u64 = 0;
+        let mut rates: u32 = 0;
         for (index, row) in self.partitions().enumerate() {
             if row.role() != ROLE_SERVICE {
                 continue;
@@ -442,16 +460,24 @@ impl<'a> Description<'a> {
                 .checked_mul(PAGE_BYTES)
                 .ok_or(Malformed::Service)?;
             promised = promised.checked_add(bytes).ok_or(Malformed::Service)?;
+            let mut first = true;
             for other in self.service_of(index) {
-                let same = self
-                    .row(other)
-                    .is_some_and(|other| other.restarts() == row.restarts());
+                let same = self.row(other).is_some_and(|other| {
+                    other.restarts() == row.restarts() && other.log_rate() == row.log_rate()
+                });
                 if !same {
                     return Err(Malformed::Service);
                 }
+                // The service's rate counts once, at its first row.
+                first &= other >= index;
+            }
+            if first {
+                rates = rates
+                    .checked_add(row.log_rate())
+                    .ok_or(Malformed::Service)?;
             }
         }
-        if promised > SERVICES_MOST_BYTES {
+        if promised > SERVICES_MOST_BYTES || rates > LOG_RATES_MOST {
             return Err(Malformed::Service);
         }
         Ok(())
@@ -638,7 +664,7 @@ impl<'a> Partition<'a> {
         if self.app().is_empty()
             || self.devices().next().is_some()
             || handed > MAX_HANDED
-            || word(part, 44) != 0
+            || word(part, 44) > LOG_RATE_MAX
             || limit == 0
             || limit > SERVICE_MOST_BYTES
             || promised.is_none_or(|promised| promised > limit)
@@ -754,6 +780,19 @@ impl<'a> Partition<'a> {
     #[must_use]
     pub fn app(&self) -> &'a [u8] {
         text(self.part().get(..32).unwrap_or(&[])).unwrap_or(&[])
+    }
+
+    /// Its service's rate on the debug log, bytes a second (NS-12): its row's, or
+    /// [`LOG_RATE_DEFAULT`] when the row gives none; zero but for a service row.
+    #[must_use]
+    pub fn log_rate(&self) -> u32 {
+        if self.role() != ROLE_SERVICE {
+            return 0;
+        }
+        match word(self.part(), 44) {
+            0 => LOG_RATE_DEFAULT,
+            rate => rate,
+        }
     }
 
     /// Its job's memory limit, in bytes; zero but for a service row.
