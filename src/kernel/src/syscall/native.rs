@@ -2770,9 +2770,7 @@ fn job_set_limit(process: &Process, job: Handle, resource: u64, at: u64) -> Resu
     let limit = read_u64(process, at)?;
     let number = match limited {
         Limited::Quota(resource) => audit::resource_number(resource),
-        Limited::Weight | Limited::Reserve | Limited::DebugRate => {
-            ferrix_audit::resource::CPU_WEIGHT
-        }
+        _ => ferrix_audit::resource::CPU_WEIGHT,
     };
     let set = match limited {
         Limited::Quota(Resource::Memory) => job.set_limit(
