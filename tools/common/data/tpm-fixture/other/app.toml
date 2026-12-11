@@ -1,0 +1,24 @@
+# Another app of test-tpm-holder (docs/microkernel/TPM-SEALED-KEYS.md section 9, the one-holder
+# row): a tpm-probe unit with no [[service.tpm]], which holds no tpm end. Never an image's.
+
+[package]
+name = "other"
+version = "0.1.0"
+description = "A tpm-probe unit holding no TPM slot."
+license = "MIT"
+abi = "native"
+arches = ["x86_64"]
+
+[[package.files]]
+from = "tpm-probe"
+to = "sbin/tpm-probe"
+mode = "755"
+
+[service]
+restart = "never"
+
+[[service.unit]]
+name = "plain"
+image = "sbin/tpm-probe"
+promise = "1MiB"
+limit = "16MiB"

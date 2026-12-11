@@ -73,7 +73,7 @@ manifest is refused. Every number is a string with its unit, parsed by the schem
 | | `protocol` | `"tcp"` or `"udp"` |
 | | `port` *or* `ports` | one port (`"443"`) or one fixed range (`"61000-61099"`), declared, not assigned: a unit's ephemeral range for its own outbound connections is such a range (NATIVE-SERVICES-NET §4) |
 | `[[service.link]]` | `from`, `to`, `name` | a `channel` between two units of this app, the name unique in the app |
-| `[[service.tpm]]` | `unit`, `slot` | NS-13's `tpm` link: the unit is the TPM service's client for one sealed slot, 0-7 (TPM-SEALED-KEYS §4); in NS-5a (11725 Q1). The generator refuses one in an image with no TPM row, until NS-13 builds that row |
+| `[[service.tpm]]` | `unit`, `slot` | NS-13's `tpm` link: the unit is the TPM service's client for one sealed slot, 0-7 (TPM-SEALED-KEYS §4); in NS-5a (11725 Q1). It brings the image's TPM row (`tpmd`, the platform's, in every x86-64 `personality=user` image) and a `tpm` link named `tpm<slot>` from the unit to it, the end the unit finds among its channel ends by that name (NS-13; `test-tpm-holder`) |
 
 The table's `[[test]]` rows (NATIVE-SERVICES §10) are unchanged. Their `rows` key (0173e540e) is
 the bridge this replaces (§7).
@@ -95,8 +95,8 @@ It names no app; it reads the carried apps' manifests by discovery (`apps.rs`).
 
    Ports become one `net` link per unit with ports, its `tcp`, `udp` and `ranges`. `[[service.link]]`
    becomes `channel` links and `[[service.tpm]]` becomes `tpm` links (to the image's `tpm` row). The
-   platform's rows come first (`btrfsd`'s under `fs=server`, the `tpm` row when the profile builds
-   one, NS-13), then the services in the order of the apps' names, each app's units in manifest
+   platform's rows come first (`btrfsd`'s under `fs=server`, then the `tpm` row when any app asks a
+   `[[service.tpm]]`, NS-13), then the services in the order of the apps' names, each app's units in manifest
    order.
 2. **Refusals**, each naming the app and the key:
    * every manifest refusal of §2;

@@ -1457,6 +1457,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrix-tpm-probe"
+version = "0.3.1"
+dependencies = [
+ "ferrix-native-abi",
+ "ferrix-process-builder",
+ "ferrix-rt",
+ "ferrix-tpmlink",
+]
+
+[[package]]
 name = "ferrix-tpm2"
 version = "0.3.1"
 

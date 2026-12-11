@@ -154,6 +154,7 @@ members = [
     "src/lib/proto/partition-desc",
     "src/user/system/native/partmgr",
     "src/user/system/native/tpmd",
+    "src/user/system/native/tpm-probe",
     "src/user/system/native/partition-hello",
     "src/user/system/native/service-probe",
 

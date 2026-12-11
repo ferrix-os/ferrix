@@ -37,6 +37,17 @@ pub(crate) fn allow_test_rows() {
 /// The platform's policy every description with a service row is judged by.
 pub(crate) const POLICY: &str = "tools/common/data/service-policy.toml";
 
+/// The TPM service's row (`docs/microkernel/TPM-SEALED-KEYS.md` §4), the platform's: in an
+/// image whose apps ask a `[[service.tpm]]`, before every app's rows, its image `tpmd`.
+pub(crate) const TPM_ROW: &str = "[[partition]]\nname = \"tpmd\"\nimage = \"sbin/tpmd\"\nrole = \"tpm\"\nrestarts = 0\n\
+[[partition.devices]]\nkind = \"tpm\"\n\n";
+
+/// The name of a unit's `tpm` link to `slot`, which the unit finds its end by: `tpm0` to
+/// `tpm7`.
+pub(crate) fn tpm_link_name(slot: u8) -> String {
+    format!("tpm{slot}")
+}
+
 /// The file server's row, first in every `fs=server` image.
 const SERVER_ROW: &str =
     "[[partition]]\nname = \"btrfsd\"\nimage = \"sbin/btrfsd\"\nrole = \"files\"\nrestarts = 0\n\n";
@@ -48,8 +59,9 @@ const SERVER_ROW: &str =
 /// # Errors
 ///
 /// A conflict between apps: one port, or overlapping ranges, asked by two;
-/// a `[[service.tpm]]` in an image with no TPM row; more ports than a unit's
-/// network link holds.
+/// more ports than a unit's network link holds. A `[[service.tpm]]` brings the
+/// TPM row ([`TPM_ROW`]) first and a `tpm` link from its unit to it, named
+/// [`tpm_link_name`].
 pub(crate) fn rows(apps: &[&Recipe]) -> Result<Option<String>> {
     rows_of(
         apps.iter()
@@ -79,14 +91,20 @@ fn rows_of(mut services: Vec<(&str, &Service)>) -> Result<Option<String>> {
                 link.from, link.to, link.name
             );
         }
-        if let Some(tpm) = service.tpm.first() {
-            return Err(Error::new(format!(
-                "{app}: [[service.tpm]] for `{}` slot {}, and this image has no TPM row (NS-13)",
-                tpm.unit, tpm.slot
-            )));
+        for tpm in &service.tpm {
+            let _ = write!(
+                links,
+                "[[link]]\nfrom = \"{app}-{}\"\nto = \"tpmd\"\nkind = \"tpm\"\nname = \"{}\"\nslot = {}\n\n",
+                tpm.unit,
+                tpm_link_name(tpm.slot),
+                tpm.slot
+            );
         }
     }
-    Ok(Some(text + &links))
+    let tpm = services.iter().any(|(_, service)| !service.tpm.is_empty());
+    Ok(Some(
+        if tpm { TPM_ROW } else { "" }.to_owned() + &text + &links,
+    ))
 }
 
 /// One unit's row.
@@ -348,6 +366,13 @@ pub(crate) fn described(
     } else {
         ""
     };
+    if marked.starts_with(TPM_ROW) {
+        let tpmd = natives
+            .iter()
+            .find(|built| built.name == "tpmd")
+            .ok_or_else(|| Error::new("an app asks [[service.tpm]] and no tpmd was built"))?;
+        write_under(&root, "sbin/tpmd", &tpmd.bytes)?;
+    }
     let toml = root.join("partitions.toml");
     std::fs::write(&toml, format!("{server}{marked}")).map_err(|e| Error::new(e.to_string()))?;
     let out = root.join("partitions");
@@ -405,6 +430,14 @@ pub(crate) fn rendering(name: &str, recipe: &Recipe) -> Result<Option<String>> {
         write_under(
             &root,
             &file.to,
+            b"a placeholder: a rendering names no digest\n",
+        )?;
+    }
+    // The TPM row's image is the platform's, not the package's: a placeholder too.
+    if rows.starts_with(TPM_ROW) {
+        write_under(
+            &root,
+            "sbin/tpmd",
             b"a placeholder: a rendering names no digest\n",
         )?;
     }
@@ -531,12 +564,21 @@ mod tests {
         );
     }
 
-    /// A TPM link where the image has no TPM row is refused (NS-13 adds the row).
+    /// A `[[service.tpm]]` brings the TPM row first and a `tpm` link from its unit to it,
+    /// named by its slot; an image whose apps ask none has no TPM row.
     #[test]
-    fn a_tpm_link_without_its_row_is_refused() {
+    fn a_tpm_link_brings_the_tpm_row_and_its_link() {
         let one = recipe("one", "[[service.tpm]]\nunit = \"one\"\nslot = \"2\"\n");
-        let error = rows(&[&one]).unwrap_err().to_string();
-        assert!(error.contains("no TPM row"), "{error}");
+        let two = recipe("two", "");
+        let text = rows(&[&two, &one]).unwrap().unwrap();
+        assert!(text.starts_with(TPM_ROW), "{text}");
+        assert_eq!(text.matches("role = \"tpm\"").count(), 1, "{text}");
+        assert!(
+            text.contains("[[link]]\nfrom = \"one-one\"\nto = \"tpmd\"\nkind = \"tpm\"\nname = \"tpm2\"\nslot = 2\n"),
+            "{text}"
+        );
+        let text = rows(&[&two]).unwrap().unwrap();
+        assert!(!text.contains("tpmd"), "{text}");
     }
 
     fn mark(path: &str) -> ports::File {
