@@ -449,3 +449,69 @@ from the manager's attested channel) and G.5 (K6 per message) unchanged.
   The measurement row is folded into `test-tpm-holder`: the PCR 9 `tpmd` reads equals `tpm_pcr`'s
   own computation from the image's kernel and archive. Owed: R2 and its pass-through control,
   provisioning, mismatch and replace.
+
+## 14. Seals that survive updates (NS-14, design before code)
+
+The customer wants to change the image (content, configuration, kernel) without re-keying (§3's
+"after the MVP"; 11803's note). The seal's policy stops naming PCR values and names an operator's
+**update key** instead; each image carries that key's approval of its own PCR values.
+
+**The update key.** P-256, generated and kept offline by the operator (in this fleet under
+`~/.local/share/ferrix/mk-handover/d11k/update-key/`, never in a repository). Only its public half
+reaches a machine, in the approval (below); the TPM checks it by its name.
+
+**The sealed object's policy.** `TPM2_PolicyAuthorize(keySign = the update key's name, policyRef =
+"ferrix ns14 slot <n>")`: authPolicy = H(H(0^32 ‖ TPM_CC_PolicyAuthorize ‖ keyName) ‖ policyRef).
+Nothing in it names a PCR; the slot in `policyRef` keeps one slot's approval from opening
+another's. `SEAL` takes the update key's public half and seals under this policy; without it, it
+seals under §3's PolicyPCR as today (the N150 is re-provisioned once into the new policy, §6's
+replace marker).
+
+**The approval.** A public handed file of the holder's row (T5: named in the description, its
+bytes outside PCR 9, so a new approval does not itself change PCR 9), `approve-slot-<n>`: format
+version, `policyRef`, the approved policy digest A = the PolicyPCR digest over PCR 4, 7, 9 with
+this image's values, the update key's public point, and its ECDSA P-256 signature over
+H(A ‖ policyRef). `cargo xtask tpm-approve --from <ESP> --machine <record> --key <key>` writes
+it: PCR 9 from the image's own files (`tpm-pcr9`), PCR 4 and 7 from the machine's record, signed
+with the host's `openssl`; the private key never enters xtask's memory beyond that call.
+
+**PCR 4 and 7.** They depend on the firmware and on the loader's binary, so they are not computed
+offline. The **machine record** holds them, read on the machine: at provisioning `STATE` already
+says PCR 4, 7 and 9 (§3), and the record keeps 4 and 7 with the machine's name. An update that
+changes neither the loader nor Secure Boot's keys (content, configuration, kernel, description,
+manager: PCR 9 alone) is approved from the record without a boot. One that changes the loader or
+the firmware changes PCR 4 or 7: the first boot of it is not released and says the new values (as
+every mismatch does), the operator records them and signs; the key is not lost, only unavailable
+until then.
+
+**Unseal.** `tpmd`, given the approval in the holder's `UNSEAL` (as the replace marker comes,
+from the holder's request, never from the archive): a policy session; `TPM2_PolicyPCR` over 4, 7,
+9 (the session's digest is now this boot's PolicyPCR digest); `TPM2_LoadExternal` of the update
+key's public point; `TPM2_VerifySignature` of H(A ‖ policyRef) gives a ticket only for a
+signature by that key; `TPM2_PolicyAuthorize(A, policyRef, keyName, ticket)` succeeds only when
+the session's digest equals A, that is when this boot's PCRs are the ones approved, and replaces
+it with the object's authPolicy; then `Unseal`. The TPM does every check; `tpmd` holds no
+signature code. Fails closed: no approval, a bad signature, another key, another slot's
+`policyRef`, or PCRs not the approved ones, and the TPM refuses; `tpmd` answers `NotReleased`
+and says which step refused.
+
+**What this gives up, said.** An approval is never revoked: every image the key ever approved
+for a machine unseals there (a downgrade to an approved older image is possible). The MVP
+answers that with key hygiene (approve only released images; a leaked or misused key means
+re-provisioning under a new key). Revocation (`PolicyAuthorizeNV` over a counter) is the next
+step, not in this one. The update key replaces PCR 9 as what an attacker must defeat: whoever
+holds it can approve any image, so it is kept offline and never on a build host that is online.
+
+**What changes.** `ferrix-tpm2` (QM, not item): `LoadExternal`, `VerifySignature`,
+`PolicyAuthorize`, `PolicyGetDigest` command builders and their host tests, sealing under an
+authPolicy. `ferrix-tpmlink`: `SEAL`'s optional update key, `UNSEAL`'s optional approval (the
+request bound grows). `tpmd` and `tpm-probe`. xtask: `tpm-approve` and the machine record. No
+loader or kernel change: the measurement of §3 is unchanged, and the item is untouched.
+
+**Rows (QEMU and one swtpm, §9's style).** Boot image A: the holder seals under the update key's
+policy, the row records PCR 4 and 7 from `STATE`; xtask approves A and B. Boot B (another
+description: a changed data file and a renamed row) with its approval: the same secret unseals.
+Boot C, unapproved (A's approval, or none): not released, nothing deleted. Controls: B's approval
+signed by another key, refused; `policyRef` of another slot, refused; and `tpmd` planted to skip
+`PolicyAuthorize`, which the TPM then refuses at `Unseal` (the policy is the TPM's to enforce,
+not `tpmd`'s). Then the N150: d11u re-provisions once and changes the site without re-keying.
