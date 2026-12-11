@@ -381,6 +381,38 @@ impl Bucket {
 #[cfg(ferrix_personality = "user")]
 static SERVICES: SpinLock<Bucket> = SpinLock::new(Bucket::new(SERVICES_RATE, SERVICES_RATE));
 
+/// The `checks=on` build's count of every byte any service's write was given, and since
+/// when: what the flood check's verdict says every service together took (L.object.403).
+#[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
+struct ServicesTook;
+
+#[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
+static SERVICES_TOOK: AtomicU64 = AtomicU64::new(0);
+#[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
+static SERVICES_SINCE: AtomicU64 = AtomicU64::new(u64::MAX);
+
+#[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
+impl ServicesTook {
+    /// `bytes` given to a service's write at `now`.
+    fn count(bytes: u64, now: u64) {
+        use core::sync::atomic::Ordering::Relaxed;
+        let _ = SERVICES_SINCE.compare_exchange(u64::MAX, now, Relaxed, Relaxed);
+        let _ = SERVICES_TOOK.fetch_add(bytes, Relaxed);
+    }
+
+    /// What every service together took, and in how many ms since the first, at `now`.
+    fn so_far(now: u64) -> (u64, u64) {
+        use core::sync::atomic::Ordering::Relaxed;
+        let since = SERVICES_SINCE.load(Relaxed);
+        let ms = if since == u64::MAX {
+            0
+        } else {
+            now.saturating_sub(since) / 1_000_000
+        };
+        (SERVICES_TOOK.load(Relaxed), ms)
+    }
+}
+
 #[cfg(ferrix_personality = "user")]
 /// A job's rate on the debug log (NS-12, L.object.401-402): set by the partition manager on
 /// a service's job from its row before any unit starts; every process of the job's tree is
@@ -396,13 +428,13 @@ impl DebugRate {
     }
 
     /// Set it to `rate` bytes a second. Whether it was: refused for zero, past
-    /// [`SERVICE_RATE_MAX`], or above a rate already set.
+    /// [`SERVICE_RATE_MAX`], or not below a rate already set.
     pub fn set(&self, rate: u64) -> bool {
         if rate == 0 || rate > SERVICE_RATE_MAX {
             return false;
         }
         let mut bucket = self.0.lock();
-        if bucket.rate != 0 && rate > bucket.rate {
+        if bucket.rate != 0 && rate >= bucket.rate {
             return false;
         }
         let first = bucket.rate == 0;
@@ -430,6 +462,8 @@ impl DebugRate {
             return false;
         }
         if SERVICES.lock().take(bytes, now) {
+            #[cfg(ferrix_checks = "on")]
+            ServicesTook::count(bytes, now);
             return true;
         }
         own.give_back(bytes);
@@ -539,8 +573,9 @@ impl FloodCheck {
         if !(overwritten || held) || self.said.swap(true, Relaxed) {
             return;
         }
+        let (together, in_ms) = ServicesTook::so_far(now);
         crate::console::println!(
-            "  debug-log  flood check: process {pid} wrote {} bytes before the marker, then {} and was refused {} in {} ms; the kernel's marker is {}",
+            "  debug-log  flood check: process {pid} wrote {} bytes before the marker, then {} and was refused {} in {} ms; every service together took {together} bytes in {in_ms} ms; the kernel's marker is {}",
             self.before.load(Relaxed),
             self.taken.load(Relaxed),
             self.refused.load(Relaxed),
