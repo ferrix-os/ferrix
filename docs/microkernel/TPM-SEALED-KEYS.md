@@ -465,8 +465,9 @@ Secure Boot change still means re-provisioning** (§6's replace marker), as in t
 names the slot (`ferrix ns14 slot <n>`, so one slot's approval cannot open another's) and, under
 U2's first choice, the epoch.
 
-**The approval (U1, U4).** A PolicyPCR digest over **PCR 9 alone**, A = H(0^32 ‖ CC_PolicyPCR ‖
-sel(9) ‖ H(PCR 9)), PCR 9 computed offline from the image's own files by `tpm-pcr9` (§3, the
+**The approval (U1, U4).** A policy digest over **PCR 9 alone** and the epoch, A =
+H(H(0^32 ‖ CC_PolicyPCR ‖ sel(9) ‖ H(PCR 9)) ‖ CC_PolicyNV ‖ H(E ‖ 0 ‖ UNSIGNED_LE) ‖ the
+counter's name) (U2 below), PCR 9 computed offline from the image's own files by `tpm-pcr9` (§3, the
 double hash), and the update key's ECDSA signature over H(A ‖ policyRef). It is a public handed
 file of the holder's row, `approve-slot-<n>` (T5: named in the description, its bytes outside
 PCR 9, so a new approval does not itself change PCR 9), carrying the format version, `policyRef`,
@@ -474,8 +475,8 @@ A, the key's public point and the signature. It is trusted only through the TPM'
 and the holder only pass it along. `cargo xtask tpm-approve --from <ESP> --key <key>` writes it.
 
 **Unseal.** `tpmd`, given the approval in the holder's `UNSEAL` (from the holder's request, never
-from the archive, as the replace marker comes): a policy session; `PolicyPCR` over 9 (the session's
-digest is now this boot's A); `LoadExternal` of the update key's public point; `VerifySignature` of
+from the archive, as the replace marker comes): a policy session; `PolicyPCR` over 9, then
+`PolicyNV` with the approval's epoch (the session's digest is now this boot's A); `LoadExternal` of the update key's public point; `VerifySignature` of
 H(A ‖ policyRef), which gives a ticket only for that key's signature; `PolicyAuthorize(A,
 policyRef, keyName, ticket)`, which succeeds only when the session's digest is the approved A;
 `PolicyPCR` over 4 and 7; `Unseal`. The TPM makes every check; `tpmd` holds no signature code.
@@ -484,12 +485,16 @@ PCR 9, of another slot or (U2) another epoch, or PCR 4 or 7 changed: the TPM ref
 answers `NotReleased`, says which step refused, and nothing is deleted.
 
 **Rollback (U2: the customer chose (a), 2026-12-11; the N150's one NV index is allowed for it).**
-(a) *An epoch the TPM enforces*:
-`policyRef` names the epoch, and the object's policy also holds `TPM2_PolicyNV` over a
-monotonic NV counter (an index `tpmd` defines at provisioning, of the owner hierarchy's
-available range): an approval is for one epoch, and raising the counter withdraws every image
-approved before it. It costs an NV index per machine (§9's "no NV index defined" on the N150
-then changes, with the customer's OK) and one more command per unseal. (b), not taken, *a stated residual*:
+(a) *An epoch the TPM enforces*: a
+monotonic NV counter, an index `tpmd` defines at provisioning in the owner's available range
+(a counter, owner-written, read with its own empty auth, no dictionary-attack protection) and
+increments once so that its name, which every approval names, does not change again. The
+epoch lives in the **approved** policy, not the object's (the object's policy is fixed when it
+is sealed): A = `PolicyPCR` over PCR 9, then `PolicyNV(index, operandB = E, counter ≤ E)`, so an
+approval is for epoch E, and raising the counter past E withdraws every image approved for E or
+before. `policyRef` names the slot and the epoch. It costs an NV index per machine (§9's "no NV
+index defined" on the N150 changes, with the customer's OK) and two more commands per unseal.
+(b), not taken, *a stated residual*:
 no revocation; every image the key ever approved for this slot unseals on that machine, a
 downgrade included; a misused key means re-provisioning under a new one.
 
