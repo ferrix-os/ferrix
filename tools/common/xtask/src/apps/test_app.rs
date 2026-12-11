@@ -19,6 +19,16 @@
 //! The row passes when the guest command exited 0, the host script (if any)
 //! exited 0, and every `expect` is in a line the boot printed after the row
 //! started, or in a line of the host script's output.
+//!
+//! A row with `rows` names a file in the app's folder in `gen-partitions.py`'s
+//! form: native-service rows (`docs/microkernel/NATIVE-SERVICES.md` §3.4) whose
+//! images are paths of the carried packages. Under a `personality=user`
+//! profile they become this image's description, through `gen-partitions.py`
+//! and `check-partitions.py` as every description does, and the partition
+//! manager starts them. This module alone honours the key, and only for the
+//! row's own image: no image a person runs carries a service row until the
+//! per-service debug-log bound (NS-12) lands and an app's `[service]` table
+//! becomes rows (NS-5a).
 
 use std::io::{BufRead, BufReader};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
@@ -163,6 +173,60 @@ pub(super) fn script(app: &str, test: &Test) -> String {
     script
 }
 
+/// The description of a row's service rows (`rows`, a file in `app`'s folder),
+/// written by `gen-partitions.py` and judged by `check-partitions.py` over the
+/// image's files, as `etc/ferrix/partitions`. Under `fs=server` the file
+/// server's row comes first, as every such image has it. Only under a
+/// `personality=user` profile, whose partition manager starts service rows.
+fn described_rows(
+    app: &App,
+    rows: &str,
+    files: &[crate::ports::File],
+    natives: &[native::Built],
+) -> Result<crate::ports::File> {
+    let flags = flags::this_run()?;
+    if flags.value("personality") != Some("user") {
+        return Err(Error::new(format!(
+            "{}'s row has service rows, which only a personality=user profile starts: \
+             --kernel-profile max",
+            app.name()
+        )));
+    }
+    let path = app.dir.join(rows);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| Error::new(format!("{}: {error}", path.display())))?;
+    // The images' paths are the image's own: lay its files out where the
+    // generator and the checker read them.
+    let root = crate::paths::target_dir().join("app-rows").join(app.name());
+    let _ = std::fs::remove_dir_all(&root);
+    for file in files {
+        if let crate::ports::Content::Bytes(bytes) = &file.content {
+            write_under(&root, &file.path, bytes)?;
+        }
+    }
+    let server = if flags.value("fs") == Some("server") {
+        let btrfsd = natives
+            .iter()
+            .find(|built| built.name == "btrfsd")
+            .ok_or_else(|| Error::new("fs=server and no btrfsd built"))?;
+        write_under(&root, "sbin/btrfsd", &btrfsd.bytes)?;
+        "[[partition]]\nname = \"btrfsd\"\nimage = \"sbin/btrfsd\"\nrole = \"files\"\nrestarts = 0\n\n"
+    } else {
+        ""
+    };
+    crate::first_processes::described(&root, &format!("{server}{text}"))
+}
+
+/// Write `bytes` at `path` under `root`, making its directories.
+fn write_under(root: &std::path::Path, path: &str, bytes: &[u8]) -> Result<()> {
+    let at = root.join(path);
+    if let Some(parent) = at.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| Error::new(format!("{}: {error}", parent.display())))?;
+    }
+    std::fs::write(&at, bytes).map_err(|error| Error::new(format!("{}: {error}", at.display())))
+}
+
 /// Build the image for `test` on `arch`, boot it, and judge it.
 fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<()> {
     let name = app.name();
@@ -188,7 +252,7 @@ fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<
         };
         packages.push(read(&path)?);
     }
-    let files = install(&packages)?;
+    let mut files = install(&packages)?;
     let program = zinc::built(arch)?.ok_or_else(|| {
         Error::new(format!(
             "zinc is not built for {arch}, and test-app runs the row in it"
@@ -212,6 +276,9 @@ fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<
     let loader = cargo::build_loader(arch, args.release)?;
     let kernel = cargo::build_kernel_with_init(arch, args.release, &program, &script(name, test))?;
     let natives = native::build(arch, args.release)?;
+    if let Some(rows) = &test.rows {
+        files.push(described_rows(app, rows, &files, &natives)?);
+    }
     let archive = initramfs::build(busybox.as_deref(), &natives, None, &files)?;
     let image = fat::write_image_with(
         arch,
@@ -424,6 +491,7 @@ mod tests {
             timeout: None,
             host: host.map(str::to_owned),
             forward: Vec::new(),
+            rows: None,
         }
     }
 
