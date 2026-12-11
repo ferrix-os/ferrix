@@ -433,6 +433,11 @@ pub struct Reserved {
     /// Which of `ranges` are the IOMMU units', as `start..end`: the kernel's own
     /// windows over a unit it drives cover the same bytes, so a check asks these.
     units: (usize, usize),
+    /// The memory map's ranges firmware reserved (`MemKind::Reserved`), as `start..end`:
+    /// never RAM the kernel hands out, and where firmware describes platform MMIO such
+    /// as a TPM's registers. Reserved like the rest, except to a TPM's page that lies
+    /// wholly inside one ([`Reserved::covers_tpm`]).
+    firmware: Vec<(u64, u64)>,
 }
 
 impl Reserved {
@@ -456,6 +461,12 @@ impl Reserved {
         for region in view.regions() {
             if region.kind != MemKind::Mmio {
                 reserved.add(region.base, region.len);
+            }
+            if region.kind == MemKind::Reserved && region.len > 0 {
+                // FATAL-ALLOC: boot only: stage 10 builds the device registry once, before any program runs.
+                reserved
+                    .firmware
+                    .push((region.base, region.base.saturating_add(region.len)));
             }
         }
         reserved.map = (first, reserved.ranges.len());
@@ -550,6 +561,23 @@ impl Reserved {
             })
     }
 
+    /// Whether a TPM's page `aperture` overlaps anything reserved but a memory-map range
+    /// firmware reserved that holds it whole (`TPM-SEALED-KEYS.md` §4, `L.device.90`).
+    /// Firmware marks platform MMIO such as the TPM's `Reserved` in its memory map (an
+    /// N150's `fed20000-fed7ffff`, the TPM at `fed40000`), and the kernel never hands
+    /// such a range out as RAM; everything else still withholds the page: RAM and every
+    /// other kind of the memory map, the kernel's device windows, the IOMMUs, the ECAM
+    /// windows, the console and the framebuffer (ledger 11680 A1's intent; other nodes'
+    /// windows are refused by the finder).
+    fn covers_tpm(&self, aperture: Aperture) -> bool {
+        self.ranges.iter().any(|&(start, end)| {
+            aperture.overlaps(start, end)
+                && !(self.firmware.contains(&(start, end))
+                    && start <= aperture.phys
+                    && aperture.end() <= end)
+        })
+    }
+
     /// Whether range `index` is the boot framebuffer and `aperture` the
     /// firmware framebuffer node's, wholly inside it.
     fn lends(&self, index: usize, aperture: Aperture) -> bool {
@@ -577,6 +605,21 @@ impl Reserved {
         }
         for &(start, len) in others {
             fallible::try_push(&mut reserved.ranges, (start, start + len))?;
+        }
+        Ok(reserved)
+    }
+
+    /// [`Reserved::synthetic`], with `firmware`'s ranges, `(start, len)`, among the memory
+    /// map's and marked firmware-reserved: what stage 10's check of a TPM's page
+    /// ([`check::check_tpm_page`]) mints against on every boot.
+    fn synthetic_firmware(
+        firmware: &[(u64, u64)],
+        others: &[(u64, u64)],
+    ) -> Result<Self, AllocError> {
+        let mut reserved = Reserved::synthetic(None, others)?;
+        for &(start, len) in firmware {
+            fallible::try_push(&mut reserved.ranges, (start, start + len))?;
+            fallible::try_push(&mut reserved.firmware, (start, start + len))?;
         }
         Ok(reserved)
     }
@@ -1603,19 +1646,27 @@ impl DeviceNode {
     /// memory. `page` is the control area's page, which the finder found
     /// overlapping no other node's window (`ferrix_acpi::tpm2::Tpm2::crb_page`,
     /// ledger 11680 A1). Refused at zero or where the page overlaps memory the
-    /// kernel uses.
+    /// kernel uses ([`Reserved::covers_tpm`]: a memory-map range firmware reserved
+    /// that holds the page whole is platform MMIO, not such memory).
     pub fn tpm_crb(page: u64, reserved: &Reserved) -> Result<Self, &'static str> {
         const PAGE: u64 = 0x1000;
         let base = page & !(PAGE - 1);
         if base == 0 {
             return Err("its control area is at zero");
         }
-        let mut node = DeviceNode::empty(Location::Tree(base));
-        node.binding = TREE_TPM_CRB;
-        node.mint_from(base, PAGE, false, Source::Tree, reserved);
-        if node.apertures.len() != 1 {
+        let aperture = Aperture {
+            phys: base,
+            len: PAGE,
+            cacheable: false,
+            source: Source::Tree,
+        };
+        if reserved.covers_tpm(aperture) {
             return Err("its page overlaps memory the kernel uses");
         }
+        let mut node = DeviceNode::empty(Location::Tree(base));
+        node.binding = TREE_TPM_CRB;
+        // FATAL-ALLOC: boot only: stage 10 builds the device registry once, before any program runs.
+        node.apertures.push(aperture);
         Ok(node)
     }
 

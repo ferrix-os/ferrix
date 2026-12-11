@@ -927,6 +927,7 @@ pub(super) fn check_together<P: Policy>(
     check_exclusive(nodes)?;
     check_widening()
         .and_then(|()| check_decoding_refusals::<P>())
+        .and_then(|()| check_tpm_page())
         .map_err(|what| Failure {
             location: Location::Tree(0),
             what,
@@ -1081,6 +1082,45 @@ fn check_decoding_refusals<P: Policy>() -> Result<(), &'static str> {
     }
     if decoding_refusal(&own, &[(AT + 0x2000, PAGE_SIZE)], &nothing).is_none() {
         return Err("decoding was allowed over another function's BAR");
+    }
+    Ok(())
+}
+
+/// A TPM's page against the memory map (`docs/microkernel/TPM-SEALED-KEYS.md` §4), as an
+/// N150's firmware has it: the PTT's control area at `0xfed40040`, inside the range its
+/// memory map marks `Reserved`, `0xfed20000..0xfed80000`. The page inside a range firmware
+/// reserved is accepted, as the one window; the same page in RAM, over a kernel window
+/// inside that range, or straddling a firmware range's end, is refused, and a range of
+/// another kind lends nothing.
+///
+/// Verifies: L.device.90
+fn check_tpm_page() -> Result<(), &'static str> {
+    const FIRMWARE: (u64, u64) = (0xfed2_0000, 0x6_0000);
+    const CONTROL: u64 = 0xfed4_0040;
+    const PAGE: u64 = 0xfed4_0000;
+    let platform = Reserved::synthetic_firmware(&[FIRMWARE], &[]).map_err(|_| "no memory")?;
+    let node = DeviceNode::tpm_crb(CONTROL, &platform)
+        .map_err(|_| "a TPM's page inside firmware-reserved MMIO was refused")?;
+    if node.apertures.len() != 1 || node.apertures.first().map(|window| window.phys) != Some(PAGE) {
+        return Err("a TPM's node is not its page alone");
+    }
+    let ram = Reserved::synthetic(None, &[(0xfed0_0000, 0x10_0000)]).map_err(|_| "no memory")?;
+    if DeviceNode::tpm_crb(CONTROL, &ram).is_ok() {
+        return Err("a TPM's page in RAM was accepted");
+    }
+    let window =
+        Reserved::synthetic_firmware(&[FIRMWARE], &[(PAGE, 0x400)]).map_err(|_| "no memory")?;
+    if DeviceNode::tpm_crb(CONTROL, &window).is_ok() {
+        return Err("a TPM's page over a kernel window was accepted");
+    }
+    let short =
+        Reserved::synthetic_firmware(&[(0xfed2_0000, 0x2_0800)], &[]).map_err(|_| "no memory")?;
+    if DeviceNode::tpm_crb(CONTROL, &short).is_ok() {
+        return Err("a TPM's page straddling a firmware range's end was accepted");
+    }
+    let other = Reserved::synthetic(None, &[FIRMWARE]).map_err(|_| "no memory")?;
+    if DeviceNode::tpm_crb(CONTROL, &other).is_ok() {
+        return Err("a TPM's page inside a range firmware did not reserve was accepted");
     }
     Ok(())
 }
