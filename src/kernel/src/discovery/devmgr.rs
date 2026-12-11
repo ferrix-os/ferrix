@@ -901,8 +901,15 @@ fn devices_given() -> Result<Vec<Arc<device::DeviceNode>>, &'static str> {
         kept.len(),
         device::devices().len() - kept.len(),
     );
-    let tpms = device::devices().iter().filter(|node| node.is_tpm()).count();
-    if tpms > 0 {
+    // What devmgr is given, read back from the list itself (L.device.91).
+    let tpms = device::devices()
+        .iter()
+        .filter(|node| node.is_tpm())
+        .count();
+    let given = kept.iter().filter(|node| node.is_tpm()).count();
+    if given > 0 {
+        crate::console::println!("  devmgr   given {given} TPM nodes");
+    } else if tpms > 0 {
         crate::console::println!(
             "  devmgr   given no TPM node: {tpms} kept from it (TPM-SEALED-KEYS.md section 4)"
         );

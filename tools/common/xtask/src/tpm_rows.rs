@@ -149,23 +149,16 @@ fn test_tpm_node(args: &Args) -> Result<()> {
     let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
     let swtpm = Swtpm::start("node")?;
     args.tpm_ctrl = Some(swtpm.ctrl());
-    let _lines = qemu::watch_then(
-        arch,
-        &image,
-        &kernel,
-        &args,
-        "devmgr   given no TPM node",
-        |watching| {
-            watching.read_what_was_said(Duration::from_secs(1))?;
-            let lines: Vec<String> = watching
-                .lines()
-                .iter()
-                .chain(watching.after())
-                .cloned()
-                .collect();
-            judge_node(&lines)
-        },
-    )?;
+    let _lines = qemu::watch_then(arch, &image, &kernel, &args, "devmgr   given", |watching| {
+        watching.read_what_was_said(Duration::from_secs(1))?;
+        let lines: Vec<String> = watching
+            .lines()
+            .iter()
+            .chain(watching.after())
+            .cloned()
+            .collect();
+        judge_node(&lines)
+    })?;
     drop(swtpm);
     println!("test-tpm-node: PASSED");
     Ok(())
@@ -187,7 +180,8 @@ fn judge_node(lines: &[String]) -> Result<()> {
         .filter(|want| !lines.iter().any(|line| line.contains(want.as_str())))
         .collect();
     if let Some(refused) = lines.iter().find(|line| {
-        line.contains("the TPM2 table's TPM")
+        (line.contains("TPM nodes") && line.contains("devmgr   given"))
+            || line.contains("the TPM2 table's TPM")
             || line.contains("tpmd     up, but the TPM did not answer")
     }) {
         return Err(Error::new(format!("test-tpm-node: {refused}")));
