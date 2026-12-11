@@ -365,6 +365,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "native_declared"
+path = "fuzz_targets/native_declared.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "partition_desc"
 path = "fuzz_targets/partition_desc.rs"
 test = false

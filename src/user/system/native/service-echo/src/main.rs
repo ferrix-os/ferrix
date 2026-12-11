@@ -167,7 +167,28 @@ fn main(bootstrap: Bootstrap) -> i32 {
     ferrix_rt::notice!(
         "service-echo  up at {a}.{b}.{c}.{d}/{prefix}, its ring fresh, TCP {ECHO_PORT}"
     );
-    serve(ring, &port, (address, prefix, router), generation)
+    let status = serve(ring, &port, (address, prefix, router), generation);
+    if status == PLANTED {
+        declare_again(&net);
+    }
+    status
+}
+
+/// The status of the start that planted its frames and ends.
+const PLANTED: i32 = 3;
+
+/// A declaration of its own after the kernel's (NET.4): TCP 8 for its row, which `netd`
+/// must refuse and steer nothing by, said on the unit's pair after its `UNIT_HELLO`.
+fn declare_again(net: &Channel<Kernel>) {
+    // One TCP port (the count at the payload's first byte), port 8 its first slot.
+    let mut ports = [0_u8; ferrix_native_abi::declared::PORTS_BYTES];
+    let head = [1_u8, 0, 0, 0].into_iter().chain(8_u16.to_le_bytes());
+    for (slot, byte) in ports.iter_mut().zip(head) {
+        *slot = byte;
+    }
+    let bytes = ferrix_native_abi::declared::encode(3, &ports);
+    let sent = net.write(&bytes).is_ok();
+    ferrix_rt::notice!("service-echo  its own declaration of TCP 8 sent: {sent}");
 }
 
 /// The start's handles: the network end is the one marked 2.
@@ -419,7 +440,7 @@ fn plant_and_end(ring: &mut Ring, port: &Port<Kernel>, address: [u8; 4]) -> i32 
         spoofs.len()
     );
     let _ = port.wait(Deadline::At(now().saturating_add(500_000_000)));
-    3
+    PLANTED
 }
 
 /// The frames a unit may not send, each of which `netd` must drop (NATIVE-SERVICES-NET.md

@@ -246,6 +246,7 @@ dependencies = [
 name = "ferrix-netswitch"
 version = "0.3.1"
 dependencies = [
+ "ferrix-native-abi",
  "ferrix-netwire",
 ]
 

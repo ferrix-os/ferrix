@@ -194,6 +194,9 @@ struct Netd {
     drops: u64,
     /// The steering table, from the units' declarations alone, once the wire's MAC is known.
     steering: Option<ferrix_netswitch::steer::Steering>,
+    /// Room for a unit's message too large to be one of a unit's, taken once at the first
+    /// such message so that it leaves the pair and the unit's next start is read.
+    drain: Vec<u8>,
 }
 
 impl Netd {
@@ -828,16 +831,49 @@ impl Netd {
         let Some(port) = self.units.get(unit) else {
             return;
         };
-        let mut bytes = [0_u8; MAX_MESSAGE];
-        let mut none = [Handle::INVALID; 0];
-        let said = match port.control.read(&mut bytes, &mut none) {
-            Ok(got) => ferrix_netswitch::unit::Said::parse(bytes.get(..got.bytes).unwrap_or(&[])),
-            Err(_) => None,
+        // Room for the longest message a unit's pair carries, the kernel's declaration; a
+        // longer one, or one with handles, is read whole and refused, never left queued
+        // in front of the unit's next start (ledger 11750 S2).
+        let mut bytes = [0_u8; ferrix_native_abi::declared::BYTES];
+        let mut handles = [Handle::INVALID; ferrix_native_abi::types::CHANNEL_MAX_HANDLES];
+        let got = match port.control.read(&mut bytes, &mut handles) {
+            Ok(got) => Some((got.bytes, got.handles)),
+            Err(channel::ReadError::TooSmall { .. }) => {
+                if self.drain.is_empty() {
+                    self.drain = alloc::vec![0_u8; ferrix_native_abi::types::CHANNEL_MAX_BYTES];
+                }
+                // Read whole and refused: not one of a unit's messages.
+                port.control
+                    .read(&mut self.drain, &mut handles)
+                    .ok()
+                    .map(|got| (usize::MAX, got.handles))
+            }
+            Err(channel::ReadError::Failed(_)) => None,
         };
+        for &handle in handles.iter().take(got.map_or(0, |(_, held)| held)) {
+            drop(OwnedHandle::from_raw(Kernel, handle));
+        }
         let wake = Signals::READABLE | Signals::PEER_CLOSED;
         let _ = port
             .control
             .wait_async(&self.port, wake, KEY_UNIT + unit as u64);
+        // A message with handles, or past the room, is none of a unit's: a lone zero byte
+        // stands for it.
+        let heard = got.map(|(length, held)| {
+            let message = bytes.get(..length).filter(|_| held == 0).unwrap_or(&[0; 1]);
+            ferrix_netswitch::unit::later(message)
+        });
+        let said = match heard {
+            Some(Ok(said)) => Some(said),
+            Some(Err(why)) => {
+                self.drops = self.drops.saturating_add(1);
+                if self.drops <= SAID_DROPS {
+                    ferrix_rt::notice!("netd     unit {unit}'s message refused: {why:?}");
+                }
+                None
+            }
+            None => None,
+        };
         if said != Some(ferrix_netswitch::unit::Said::Hello) {
             return;
         }
@@ -1095,6 +1131,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
         steering: None,
         follower: None,
         drops: 0,
+        drain: Vec::new(),
     };
     ferrix_rt::notice!(
         "netd     up: {} partitions, {} service units",
@@ -1148,22 +1185,28 @@ fn units_apart(ends: Vec<Channel<Kernel>>) -> (Vec<Channel<Kernel>>, Vec<UnitPor
         let mut none = [Handle::INVALID; 0];
         match end.read_attested(&mut bytes, &mut none) {
             Ok((got, writer)) => {
-                let declared = (writer.process == 0 && writer.job == 0)
-                    .then(|| {
-                        ferrix_native_abi::declared::Declared::parse(
-                            bytes.get(..got.bytes).unwrap_or(&[]),
-                        )
-                    })
-                    .flatten();
-                match declared {
-                    Some(declared) => units.push(UnitPort {
+                let writer = ferrix_netswitch::unit::Writer {
+                    process: writer.process,
+                    job: writer.job,
+                };
+                match ferrix_netswitch::unit::first(writer, bytes.get(..got.bytes).unwrap_or(&[]))
+                {
+                    Ok(declared) => units.push(UnitPort {
                         control: end,
                         declared,
                         ring: None,
                     }),
-                    None => ferrix_rt::notice!(
-                        "netd     a declaration not the kernel's, or out of its bounds: refused"
-                    ),
+                    // A first message a process wrote is not a declaration, whatever its
+                    // bytes: the kernel's pairs all start with the kernel's (its boot
+                    // check), so this end is a partition's, served as one and steered
+                    // nothing (ledger 11750 S2).
+                    Err(why @ ferrix_netswitch::unit::Refused::NotTheKernels) => {
+                        ferrix_rt::notice!("netd     end {index}'s first message refused: {why:?}");
+                        partitions.push(end);
+                    }
+                    Err(why) => {
+                        ferrix_rt::notice!("netd     end {index}'s first message refused: {why:?}");
+                    }
                 }
             }
             Err(_) => partitions.push(end),
