@@ -272,8 +272,10 @@ The customer's rule stands: "the outside network sees one machine, one address, 
 (2026-11-04, DECISIONS). So a service does not get a MAC or an address of its own. It gets **ports**
 (NS-6):
 
-* **`netd` in every `personality=user` image that grants a port** (today test images only), started
-  by `devmgr` with the wire's driver.
+* **`netd` in every `personality=user` image that grants a port**, started by `devmgr` with the
+  wire's driver: xtask builds it for every such image and the archive carries it exactly when the
+  image's description holds a `net` link (`initramfs::netd_wanted`, read from the description's
+  bytes), or a test sets `FERRIX_TEST_NETD`, which alone may carry `netd`'s test hooks.
 * **A service port kind in `netd`** per unit with a `net` link, and a **steering table** built only
   from the description: frames to the wire's MAC whose IPv4/IPv6 TCP or UDP destination port is a
   unit's steered port or in its ephemeral range go to that unit's ring; ICMP and ICMPv6 errors whose
