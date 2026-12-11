@@ -294,8 +294,9 @@ so a wrong chain costs service only.
 allows `CreatePrimary` and `EvictControl` through `TPM2_PolicyCommandCode`, a session `tpmd` then
 satisfies; `tpmd` reads `TPMA_PERMANENT` and, with an owner
 authorisation it does not have, refuses to seal and says so. **It changes no hierarchy's
-authorisation, defines no NV index, and never sends `TPM2_Clear`** (11632 T6); the one thing it
-writes to the TPM's state is a persistent object per slot.
+authorisation, defines no NV index but §14's epoch counter, and never sends `TPM2_Clear`** (11632
+T6); what it writes to the TPM's state is a persistent object per slot and, once a slot is sealed
+under an update key, that counter (§14).
 
 ## 7. Randomness, and NS-3
 
@@ -381,7 +382,8 @@ coordinator's OK and its plan): the measurement row, provisioning and mismatch, 
 §10 read on its PTT. Its TPM state is the machine's (11632 T6): each run's plan names the
 persistent handle it writes before it runs, and how it is evicted (`TPM2_EvictControl`) when the
 test is done, so the TPM is left as found but for what the operator keeps; no `TPM2_Clear`, no
-hierarchy authorisation changed, no NV index defined.
+hierarchy authorisation changed, no NV index defined but §14's epoch counter at 0x0180FF00, the one
+the customer allowed (2026-12-11), which is never undefined.
 
 ## 10. Measured on swtpm, for the choice the customer made
 
@@ -505,9 +507,14 @@ operator's request), `AUTHREAD` with an empty auth value (any policy session may
 right after defining it, so `TPMA_NV_WRITTEN` is set and its name, which every approval names, is
 fixed from then on. A counter index cannot be rolled back by deleting and redefining it: the TPM
 2.0 Library Specification (Part 1, the clause on NV counter indices) has a newly defined counter
-start at the highest count any counter index on that TPM has held; the code commit cites the
-clause's number from the specification and shows it on swtpm (a counter undefined, redefined,
-and read). On the N150 this is the one NV index the customer allowed (2026-12-11), at 0x0180FF00;
+start at the highest count any counter index on that TPM has held: TPM 2.0 Library Part 1,
+clause 37.2.6.3 "NV Counter Index" (the same number in revisions 1.59 and 1.83): on the first
+`TPM2_NV_Increment` "the TPM will initialize the 8-octet counter value such that the first
+increment will set a value that is greater than any value that a counter Index with the same
+Name has had over the lifetime of the TPM", and its NOTE 4, "a counter with a particular Name
+cannot be rolled back by deleting it and redefining it". `ferrix-tpm2`'s swtpm case
+`a_counter_undefined_and_defined_again_does_not_go_back` shows it (incremented four times,
+undefined, defined again: its first increment reads above the old count). On the N150 this is the one NV index the customer allowed (2026-12-11), at 0x0180FF00;
 §9's "no NV index defined" now reads "this one alone". Not taken: a stated residual with no
 revocation.
 
@@ -518,8 +525,10 @@ every repository and every device; images carry only its public point. The MVP's
 named **test key**, committed with the rows and refused under any claim: `tpm-approve` and the
 image build refuse its public point in a profile that carries a claim (as the development slot
 anchor is, `signing-anchors`). The release key is held offline on nazuna under `~/.local/share/ferrix` (outside any repository),
-a hardware token later (the customer, 2026-12-11). It is made by `openssl`;
-`tpm-approve` calls `openssl` to sign, so the private key never enters xtask's memory.
+a hardware token later (the customer, 2026-12-11): a PEM file such as
+`~/.local/share/ferrix/keys/tpm-update.pem`, made once with `openssl ecparam -name prime256v1
+-genkey -noout -out <file>` on nazuna. Ferrix never creates it. `tpm-approve` calls `openssl` to
+sign, so the private key never enters xtask's memory.
 
 **Moving the N150 (U5).** Its slot was sealed under §3's PolicyPCR; it moves by **re-provisioning
 once** (the replace marker, a new key, a new certificate) into the new policy. After that, an
@@ -544,3 +553,37 @@ undefined and redefined reads at least its old count (D2). Controls: the row's a
 without `PolicyNV` (and the object's policy to match), so the old epoch unseals after the
 increment (D5); B's approval swapped for A's planted in xtask, failing the "same secret" line;
 and `tpmd` planted to skip `PolicyAuthorize`, which the TPM then refuses at `Unseal`.
+
+**As built (NS-14 code, agent d11v, 2026-12-11).** What the design left to the code:
+
+* *The key reaches `tpmd`* in the holder's `SEAL` (the link's `FLAG_UPDATE_KEY`, x and y before
+  the secret). The holder reads it from a handed **data** file (`FXUPDKEY`, x, y): its digest is
+  in the description, so PCR 9 covers which key a new seal is made under; the approval is a
+  **public** file, outside PCR 9 (T5), which the row checks (the image written with a stand-in
+  approval and with the real one has one PCR 9). `policyRef` is `ferrix ns14 slot <n>`, made by
+  `tpmd` from the link's slot, never taken from the approval.
+* *The counter* is defined (and incremented once) by `tpmd` at the first `SEAL` under a key,
+  not at every start; `STATE` says its value. *Raising it* is the holder's `RAISE_EPOCH(to)`,
+  asked when it is handed the operator's public marker `ferrix raise-epoch <N>`: done when the
+  counter is at N, one increment when it is at N-1, refused otherwise, so a marker left in later
+  images is harmless and no request can raise it by more than one step.
+  **Residual (ledger 12005 L3):** there is one counter per machine, so a compromised holder of
+  any slot, or anyone who can change an image's public raise marker, raises it and withdraws
+  every slot's approvals until approvals for the new epoch are signed. That is denial of service
+  only: a raised epoch releases nothing, and no secret is deleted.
+* *Failing closed*: `ferrix_tpm2::Error::Withheld(step)` names the TPM's refusal (`Epoch`,
+  `Key`, `Signature`, `Authorize`, `Pcrs`, `Unseal`); `tpmd` answers `NotReleased`, says the step
+  and deletes nothing. A malformed approval is `NotReleased` before any command.
+* *Commands*: `TPM2_LoadExternal` (public area alone, owner hierarchy), `VerifySignature`,
+  `PolicyAuthorize`, `PolicyNV` (`TPM_EO_UNSIGNED_LE`, offset 0, the counter's eight bytes),
+  `NV_DefineSpace`, `NV_Increment`, `NV_Read`; `NV_UndefineSpace` only in the swtpm case. The
+  digests (`ferrix_tpm2::policy`) are shared by `tpmd` and `tpm-approve`, and checked against
+  values worked out apart with Python's `hashlib`, and on swtpm.
+* *Rows*: host cases on swtpm (`ferrix-tpm2/tests/swtpm.rs`): the whole sequence with A, B,
+  another key, another slot, a point off the curve, PCR 4 changed, the null hierarchy's ticket
+  refused (D3), an old epoch refused and the next unsealed (D5); the counter's redefinition (D2).
+  The QEMU row `test-tpm-update --kernel-profile max` boots seven images on one swtpm (its doc
+  comment lists them). Controls (D5): `EPOCH_IN_APPROVAL` planted false (the approval and
+  `tpmd`'s sequence without `PolicyNV`): the old epoch unseals; B's approval swapped for A's in
+  the row; `tpmd`'s `PolicyAuthorize` skipped: the TPM refuses at `Unseal`.
+
