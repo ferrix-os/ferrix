@@ -3382,6 +3382,7 @@ fn tpm2_table(start_method: u32, control_area: u64) -> Vec<u8> {
     TableBuilder::new(tpm2::TPM2_SIGNATURE).raw(&body).build()
 }
 
+/// Verifies: L.device.89
 #[test]
 fn a_tpm2_table_with_the_crb_names_its_control_area() {
     let bytes = tpm2_table(tpm2::START_CRB, 0xFED4_0040);
@@ -3391,6 +3392,7 @@ fn a_tpm2_table_with_the_crb_names_its_control_area() {
     assert_eq!(table.crb_control_area(), Some(0xFED4_0040));
 }
 
+/// Verifies: L.device.89
 #[test]
 fn a_tpm2_table_started_another_way_names_no_crb() {
     // An ACPI start, a CRB that also needs one, TIS, Arm's SMC: none is the
@@ -3405,6 +3407,7 @@ fn a_tpm2_table_started_another_way_names_no_crb() {
     assert_eq!(table.crb_control_area(), None, "a control area at zero");
 }
 
+/// Verifies: L.device.89
 #[test]
 fn a_short_tpm2_table_is_rejected() {
     // The header and twelve bytes: the start method is missing.

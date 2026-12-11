@@ -684,6 +684,18 @@ impl<'a> Partition<'a> {
             {
                 return Err(Malformed::Device);
             }
+            // The TPM's record names no place: the ACPI TPM2 table says where the one
+            // TPM is (TPM-SEALED-KEYS.md §4, L.object.379).
+            if tpm
+                && (device.bdf() != 0
+                    || device.ids() != 0
+                    || device
+                        .bytes
+                        .get(16..112)
+                        .is_none_or(|place| place.iter().any(|&b| b != 0)))
+            {
+                return Err(Malformed::Device);
+            }
             if text(device.bytes.get(16..80).unwrap_or(&[])).is_none()
                 || text(device.bytes.get(80..112).unwrap_or(&[])).is_none()
             {

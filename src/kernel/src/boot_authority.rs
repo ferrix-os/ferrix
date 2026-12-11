@@ -16,7 +16,7 @@ use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::status;
 use ferrix_native_abi::types::{CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES};
 use ferrix_partition_desc::{
-    Description, Device as Described, KIND_PCI, LINK_NET, ROLE_FILES, ROLE_LINUX,
+    Description, Device as Described, KIND_PCI, KIND_TPM, LINK_NET, ROLE_FILES, ROLE_LINUX,
 };
 
 use crate::console::println;
@@ -326,9 +326,32 @@ fn sealed_file(path: &[u8]) -> Result<Option<(Arc<Vmo>, usize)>, &'static str> {
     .unwrap_or(Ok(None))
 }
 
+/// The machine's TPM node, which a `KIND_TPM` device names
+/// (`TPM-SEALED-KEYS.md` §4, L.object.379): the one stage 10 made from the ACPI
+/// `TPM2` table, and the record's location fields all zero, since there is one
+/// TPM and the table, not the description, says where it is. None, or a record
+/// that names a place, stops the boot as a device that matches no node does.
+fn tpm_node(described: &Described<'_>) -> Result<Arc<DeviceNode>, &'static str> {
+    if described.bdf() != 0
+        || described.ids() != 0
+        || !described.path().is_empty()
+        || !described.compatible().is_empty()
+    {
+        return Err("a TPM's record names a place: the TPM2 table says where it is");
+    }
+    device::devices()
+        .iter()
+        .find(|node| node.is_tpm())
+        .cloned()
+        .ok_or("the description names a TPM and the machine has no CRB TPM node")
+}
+
 /// The node a described PCI device names: its address and its identity, whole
 /// (BA.3). Any other kind stops the boot until K8b's closure is what it reads.
 fn node_of(described: &Described<'_>) -> Result<Arc<DeviceNode>, &'static str> {
+    if described.kind() == KIND_TPM {
+        return tpm_node(described);
+    }
     if described.kind() != KIND_PCI {
         return Err("a device-tree device: its closure is not read yet, so it is refused");
     }

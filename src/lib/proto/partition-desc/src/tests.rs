@@ -537,6 +537,7 @@ fn tpm(row: u16, slot: u8, mode: u8) -> [u8; LINK_BYTES] {
     bytes
 }
 
+/// Verifies: L.object.378
 #[test]
 fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
     let bytes = with_tpm(&[tpm(1, 3, 1)]);
@@ -598,3 +599,18 @@ fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
 
 /// Where a version-2 partition's service part ends, from its start.
 const PARTITION_2_END: usize = PARTITION_BYTES_2;
+
+/// Verifies: L.object.379
+#[test]
+fn the_tpms_record_names_no_place() {
+    assert!(Description::parse(&with_tpm(&[tpm(1, 3, 1)])).is_ok());
+    for at in [8, 12, 16, 80, 111] {
+        let mut bytes = with_tpm(&[tpm(1, 3, 1)]);
+        bytes[row_at(0) + 168 + at] = 1;
+        assert_eq!(
+            Description::parse(&bytes).err(),
+            Some(Malformed::Device),
+            "byte {at} of the TPM's record"
+        );
+    }
+}

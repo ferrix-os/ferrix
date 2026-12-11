@@ -149,9 +149,14 @@ five localities' 0x5000 bytes; it must lie outside RAM and outside every other n
 there is no node. QEMU's `tpm-crb` keeps both buffers in locality 0's page; whether the N150's PTT
 does is read from its `TPM2` table and control area on the box and stated here (Linux's `iomem`
 shows only the whole region, `fed40000-fed44fff`); a buffer outside that page widens the aperture
-to it alone, by name. It makes one device node, `Location::Tpm(base)`, with that MMIO aperture,
-no interrupt (the service polls) and no DMA (CRB moves bytes through MMIO, so the node needs no
-domain). The description names it as a device of a new kind, `KIND_TPM`, by its base.
+to it alone, by name. It makes one device node with that MMIO aperture, no interrupt (the service
+polls) and no DMA (CRB moves bytes through MMIO, so the node needs no domain). As built
+(`discovery/tpm.rs`, `DeviceNode::tpm_crb`): the node is at `Location::Tree(base)` with the binding
+`TREE_TPM_CRB`, as the firmware framebuffer's and the power node are, not a location kind of its
+own; its window is locality 0's page alone, and `tpmd`'s CRB transport refuses a buffer outside it;
+`devmgr` is never given it, held or not (L.device.91). The description names it as a device of a
+new kind, `KIND_TPM`, its record's location fields all zero: there is one TPM, and the table says
+where it is.
 
 **Who gets it.** The description's TPM row, role `ROLE_TPM` (at most one), names that device. So
 BOOT-AUTHORITY §2's filter, which is the kernel's, leaves it out of `devmgr`'s DEVICES, and the
@@ -220,8 +225,12 @@ for the protocol above. What the holder sees, to pass to its owner:
 ## 6. Provisioning, and where the sealed object lives
 
 **The sealed object lives in the TPM**, made persistent (`TPM2_EvictControl`) at slot *s*'s handle
-in the owner hierarchy's persistent range (a fixed base plus *s*, read against TCG's handle registry
-before code, clear of `0x81000001` and the endorsement range). So nothing sealed is on any disk, and
+`0x8100FF00` + *s*, in the storage hierarchy's range that TCG's *Registry of Reserved TPM 2.0
+Handles and Localities* (version 1.9, December 7, 2026, Table 12, "Key Handles for Persistent
+Objects") marks Available "for use by platform manufacturers, Hypervisor or Operating systems (or
+applications)", `0x81008000`-`0x8100FFFF`, at its top, away from the storage, endorsement and
+platform primary keys' ranges, the Infrastructure WG's, and every Reserved range;
+`ferrix_tpm2::may_hold` refuses any handle outside it. So nothing sealed is on any disk, and
 nothing needs writing back after provisioning. It is not secret anyway: a sealed object opens only
 inside this TPM under the policy, and the same design could keep it as a public file. A TPM clear
 (not done by Ferrix; at the machine, or by the owner) deletes it: the next start finds `empty`.
@@ -328,7 +337,7 @@ start puts it into the start alone.
 | Piece | Points (guesses) |
 |---|---|
 | The loader's measurement (TCG2 binding, the event list in `ferrix-boot-policy`, every boot path, its line) | 4 |
-| The kernel's `TPM2` finder, `Location::Tpm`, `KIND_TPM`, `ROLE_TPM`, the filter, `first_rows.rs`'s row, both parsers, the checker | 5 |
+| The kernel's `TPM2` finder, the `TREE_TPM_CRB` node, `KIND_TPM`, `ROLE_TPM`, the filter, `first_rows.rs`'s row, both parsers, the checker | 5 |
 | `tpmd`: CRB, the command subset, bounded parsing, host tests against recorded transcripts, a fuzz target | 8 |
 | The `tpm` link with NS-4a (the manager's part, K6 checks) and the client crate | 3 |
 | Public data files (no digest, read-only, `public` rows only, the checker) | 2 |

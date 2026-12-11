@@ -338,3 +338,8 @@ pub const UNIT_LOG_RIGHTS: Rights = Rights(Rights::WRITE.0 | Rights::TRANSFER.0)
 /// A data file or a public data file as a service unit holds it (NS-4a; ledger 11576 M2,
 /// 11632 T5): read and mapped and moved, never written, executed or duplicated.
 pub const UNIT_DATA_RIGHTS: Rights = Rights(Rights::READ.0 | Rights::MAP.0 | Rights::TRANSFER.0);
+
+/// The TPM's node as the TPM service holds it (`docs/microkernel/TPM-SEALED-KEYS.md`
+/// §4, L.object.380): `MANAGE` alone, to map its one window; never moved, duplicated or
+/// bound, so the service is its one user after the manager.
+pub const TPM_DEVICE_RIGHTS: Rights = Rights::MANAGE;

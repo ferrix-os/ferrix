@@ -192,8 +192,23 @@ fn a_secret_past_the_tpms_bound_is_not_sent() {
 }
 
 #[test]
-fn only_the_owners_persistent_handles_outside_the_endorsement_keys_may_hold_a_seal() {
-    assert!(crate::may_hold(0x8100_0F00) && crate::may_hold(0x817F_FFFF));
-    assert!(!crate::may_hold(0x8101_0001) && !crate::may_hold(0x8101_FFFF));
-    assert!(!crate::may_hold(0x80FF_FFFF) && !crate::may_hold(0x8180_0000));
+fn only_the_storage_hierarchys_available_handles_may_hold_a_seal() {
+    // TCG's registry v1.9, Table 12: storage "Available" is 81 00 80 00 to 81 00 FF FF.
+    assert!(crate::may_hold(0x8100_8000) && crate::may_hold(0x8100_FF07));
+    assert!(crate::may_hold(0x8100_FFFF));
+    // Storage primary keys, storage Reserved, endorsement, Infrastructure WG, the
+    // remainder above, and the platform's.
+    for refused in [
+        0x8100_0001,
+        0x8100_0F00,
+        0x8100_7FFF,
+        0x8101_0001,
+        0x8101_8000,
+        0x8102_0000,
+        0x817F_FF00,
+        0x8180_0000,
+        0x80FF_FFFF,
+    ] {
+        assert!(!crate::may_hold(refused), "{refused:#x}");
+    }
 }

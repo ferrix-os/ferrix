@@ -110,6 +110,7 @@ use ferrix_native_abi::types::{
     TREE_FIRMWARE_FB,
     TREE_GS201_DWC3,
     TREE_STM32_USBH,
+    TREE_TPM_CRB,
     TREE_X86_POWER,
     USB_INPUT_FUNCTIONS,
 };
@@ -1593,6 +1594,29 @@ impl DeviceNode {
         node
     }
 
+    /// A TPM 2.0's node, from the ACPI `TPM2` table's CRB control area
+    /// (`docs/microkernel/TPM-SEALED-KEYS.md` §4, `L.device.90`): at
+    /// `Location::Tree` of locality 0's page, one window, that page and no
+    /// more (ledger 11632 T4: the smallest range holding the control area;
+    /// the buffers its holder finds outside it are refused there), mapped
+    /// uncached; no vector, no configuration space, nothing that reaches
+    /// memory. Refused for a control area at zero or whose page overlaps
+    /// memory the kernel uses.
+    pub fn tpm_crb(control_area: u64, reserved: &Reserved) -> Result<Self, &'static str> {
+        const PAGE: u64 = 0x1000;
+        let base = control_area & !(PAGE - 1);
+        if base == 0 {
+            return Err("its control area is at zero");
+        }
+        let mut node = DeviceNode::empty(Location::Tree(base));
+        node.binding = TREE_TPM_CRB;
+        node.mint_from(base, PAGE, false, Source::Tree, reserved);
+        if node.apertures.len() != 1 {
+            return Err("its page overlaps memory the kernel uses");
+        }
+        Ok(node)
+    }
+
     /// Lend the firmware's framebuffer to this node, the Intel integrated GPU
     /// whose memory holds it, rather than to a node of its own (K4 of
     /// `docs/INTEL-GPU.md` §5; the consultant's K4 (1), ledger 2352): the same
@@ -1740,7 +1764,16 @@ impl DeviceNode {
     /// `L.device.63`).
     pub const fn reaches_memory(&self) -> bool {
         !(matches!(self.location, Location::Tree(_))
-            && (self.binding == TREE_FIRMWARE_FB || self.binding == TREE_X86_POWER))
+            && (self.binding == TREE_FIRMWARE_FB
+                || self.binding == TREE_X86_POWER
+                || self.binding == TREE_TPM_CRB))
+    }
+
+    /// Whether the node is a TPM's ([`DeviceNode::tpm_crb`]): the partition
+    /// manager's to hold for the description's TPM row, never `devmgr`'s
+    /// (`docs/microkernel/TPM-SEALED-KEYS.md` §4, L.device.91).
+    pub const fn is_tpm(&self) -> bool {
+        matches!(self.location, Location::Tree(_)) && self.binding == TREE_TPM_CRB
     }
 
     /// Whether the node is the Intel integrated GPU: the PCI function at

@@ -2408,5 +2408,15 @@ package FerrixItemRequirements {
             attribute :>> criterion = "test-first-processes' deaths; L.object.326, 327, 328.";
             attribute :>> parent = ("O.CAPABILITY", "ASR-3");
         }
+        requirement <'H.DEV.14'> onlyTheTpmServiceReachesTheTpm : ItemHighLevel {
+            attribute :>> statement = "Under personality=user, a TPM's node shall pass from the kernel
+                to the partition manager and from it to the description's one TPM row alone,
+                and no other process shall be given it or a channel to that row but by a
+                tpm link of the description, whose grant names the holding unit's job.";
+            attribute :>> criterion = "docs/microkernel/TPM-SEALED-KEYS.md section 9's R2 row and its
+                control; L.device.89-92, L.object.378, 379; the manager's half, L.object.380-383,
+                reserved and written in BOOT-AUTHORITY section 7 until the manager's item (BA.9).";
+            attribute :>> parent = ("O.CAPABILITY", "ASR-3");
+        }
     }
 }

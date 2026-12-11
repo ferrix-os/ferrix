@@ -582,7 +582,7 @@ fn watch_detached(process: Arc<dyn Host>, job: Arc<Job>) -> Result<(), &'static 
         let mut quiesced = 0_usize;
         let mut refused = 0_usize;
         for node in device::devices() {
-            if crate::boot_authority::held_by_manager(node) {
+            if crate::boot_authority::held_by_manager(node) || node.is_tpm() {
                 continue;
             }
             match native::quiesce(node) {
@@ -884,14 +884,15 @@ fn pages_of(bytes: &[u8]) -> u64 {
 }
 
 /// A safety partition's devices never reach devmgr: the filter is the
-/// kernel's (`docs/microkernel/BOOT-AUTHORITY.md` §2).
+/// kernel's (`docs/microkernel/BOOT-AUTHORITY.md` §2). Nor does a TPM's node,
+/// held by the manager or by nobody (`TPM-SEALED-KEYS.md` §4, L.device.91).
 #[cfg(ferrix_personality = "user")]
 fn devices_given() -> Result<Vec<Arc<device::DeviceNode>>, &'static str> {
     let mut kept = fallible::try_with_capacity(device::devices().len())
         .map_err(|_| "no memory for the devices' list")?;
     for node in device::devices()
         .iter()
-        .filter(|node| !crate::boot_authority::held_by_manager(node))
+        .filter(|node| !crate::boot_authority::held_by_manager(node) && !node.is_tpm())
     {
         let _ = fallible::push_within(&mut kept, Arc::clone(node));
     }

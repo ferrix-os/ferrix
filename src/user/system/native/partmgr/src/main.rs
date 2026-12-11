@@ -15,11 +15,12 @@ mod services;
 
 use ferrix_native_abi::first::{FIRST_BYTES, FIRST_FIXED_HANDLES, READY_MAGIC, decode};
 use ferrix_native_abi::handle::Handle;
-use ferrix_native_abi::rights::{Requested, Rights};
+use ferrix_native_abi::rights::{Requested, Rights, TPM_DEVICE_RIGHTS, UNIT_LOG_RIGHTS};
 use ferrix_native_abi::signals::Signals;
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 use ferrix_partition_desc::{
-    Description, MAX_BYTES, MAX_HANDED, MAX_PARTITIONS, ROLE_FILES, ROLE_LINUX, ROLE_SERVICE,
+    Description, KIND_TPM, MAX_BYTES, MAX_HANDED, MAX_PARTITIONS, ROLE_FILES, ROLE_LINUX,
+    ROLE_SERVICE, ROLE_TPM,
 };
 use ferrix_process_builder::build;
 use ferrix_rt::native::channel::{self, Channel};
@@ -54,8 +55,12 @@ struct Running {
     image: Vmo<Kernel>,
     process: Option<Process<Kernel>>,
     /// A file server's start channel, its last start's, kept rather than closed: the way
-    /// a grant reaches it (BTRFSD-GRANTS.md §4, L.object.387).
+    /// a grant reaches it (BTRFSD-GRANTS.md §4, L.object.387). The TPM service's too:
+    /// how each unit's `tpm` link reaches it (TPM-SEALED-KEYS.md §4, L.object.383).
     start_channel: Option<Channel<Kernel>>,
+    /// The TPM's node, for the TPM row alone: kept by the manager, a duplicate with
+    /// [`TPM_DEVICE_RIGHTS`] handed at each start (L.object.380).
+    tpm_device: Option<Device<Kernel>>,
 }
 
 /// The description's bytes: the most a file can be, static, since there is no heap.
@@ -73,6 +78,29 @@ pub(crate) fn text(bytes: &[u8]) -> &str {
 /// of `files` links are written here at each start of their service (BTRFSD-GRANTS.md §4,
 /// d11k's slice), on the channel [`Running::start_channel`] keeps.
 fn after_server_start(_channel: &Channel<Kernel>) {}
+
+/// The TPM service's start message's first bytes (`tpmd`'s `START`).
+const TPM_START: &[u8; 8] = b"TPMDSTRT";
+
+/// What the TPM row's start channel carries first: [`TPM_START`] with the debug log and
+/// a duplicate of the TPM's node with `MANAGE` alone (the TPM row of BOOT-AUTHORITY §3,
+/// L.object.380). The channel is kept: each unit's `tpm` link reaches the service on it as
+/// a grant (`services::grant_tpm`), which the service takes from this job alone (K6).
+fn start_tpm(
+    near: &Channel<Kernel>,
+    log: OwnedHandle<Kernel>,
+    device: &Device<Kernel>,
+) -> Result<(), &'static str> {
+    let given = device
+        .as_owned()
+        .duplicate(Requested::Exactly(TPM_DEVICE_RIGHTS))
+        .map_err(|_| "no handle on the TPM's node for it")?;
+    let log = log
+        .replace(Requested::Exactly(UNIT_LOG_RIGHTS))
+        .map_err(|_| "no debug log for it")?;
+    near.write_with(TPM_START, [log, given])
+        .map_err(|_| "its start could not be written")
+}
 
 /// Start `running`'s partition. Each check is of the kernel's own record, never of
 /// anything the image says of itself.
@@ -113,6 +141,15 @@ fn start(
     let given = core::mem::ManuallyDrop::new(line)
         .duplicate(Requested::Same)
         .map_err(|_| "no debug log for it")?;
+    if let Some(device) = running.tpm_device.as_ref() {
+        start_tpm(&near, given, device)?;
+        let process = built
+            .run(far.into_owned())
+            .map_err(|_| "it could not be started")?;
+        running.process = Some(process);
+        running.start_channel = Some(near);
+        return Ok(());
+    }
     match server {
         // Its channels, and its own space, so that it can let a dead driver's ring
         // go (H.4). It reaches nothing else with it.
@@ -152,6 +189,17 @@ fn start(
     running.process = Some(process);
     // `near` closes here: what it was told is in the channel for it to read.
     Ok(())
+}
+
+/// The TPM row's kept start channel, if the description has a TPM row that started.
+fn tpm_channel<'r>(
+    description: &Description<'_>,
+    running: &'r [Option<Running>; MAX_PARTITIONS],
+) -> Option<&'r Channel<Kernel>> {
+    let row = description
+        .partitions()
+        .position(|partition| partition.role() == ROLE_TPM)?;
+    running.get(row)?.as_ref()?.start_channel.as_ref()
 }
 
 fn main(bootstrap: Bootstrap) -> i32 {
@@ -244,10 +292,16 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
         for (slot, byte) in name.iter_mut().zip(partition.name()) {
             *slot = *byte;
         }
-        // Each device bound before anyone can drive it (K8), in the manager's hands.
-        for _ in partition.devices() {
+        // Each device bound before anyone can drive it (K8), in the manager's hands; the
+        // TPM's node, which reaches no memory and has no domain to bind, kept for its row.
+        let mut tpm_device = None;
+        for described in partition.devices() {
             let device = Device::from_owned(handle(next_device));
             next_device += 1;
+            if described.kind() == KIND_TPM {
+                tpm_device = Some(device);
+                continue;
+            }
             if device.bind_domain().is_err() {
                 say(format_args!(
                     "{}: a device's domain could not be bound; not started",
@@ -269,6 +323,9 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
             image,
             process: None,
             start_channel: None,
+            tpm_device: (partition.role() == ROLE_TPM)
+                .then_some(tpm_device)
+                .flatten(),
         };
         let gifts = if partition.role() == ROLE_FILES {
             server_ends.take()
@@ -290,7 +347,8 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
             *slot = Some(entry);
         }
     }
-    units.start_all(&description, &job, &port, log);
+    let tpm = tpm_channel(&description, &running);
+    units.start_all(&description, &job, &port, log, tpm);
     let mut ready = [0_u8; 8];
     ready[..4].copy_from_slice(&READY_MAGIC.to_le_bytes());
     channel.write(&ready).map_err(|_| Step::Ready)?;
@@ -300,7 +358,8 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     loop {
         let packet = port.wait(Deadline::Never).map_err(|_| Step::Wait)?;
         if packet.key & services::UNIT_KEY != 0 {
-            units.ended(&description, packet.key, &job, &port, log);
+            let tpm = tpm_channel(&description, &running);
+            units.ended(&description, packet.key, &job, &port, log, tpm);
             continue;
         }
         let Some(Some(entry)) = running.get_mut(packet.key as usize) else {
