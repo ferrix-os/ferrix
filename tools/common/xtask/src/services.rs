@@ -22,6 +22,18 @@ use crate::{Error, Result, native, paths, ports};
 /// archived.
 pub(crate) const MARK: &str = ".xtask/service-rows.toml";
 
+/// The mark of rows made from a test's service file (`[[test]] service`, NATIVE-SERVICES-MANIFEST
+/// §7, ledger 11776 D1): only `test-app` makes it, and every other image build refuses it.
+pub(crate) const TEST_MARK: &str = ".xtask/service-rows-test.toml";
+
+/// Whether this run is `test-app`'s, the one image build that may carry a test's rows (D1).
+static TEST_ROWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Say that this run is `test-app`'s: its image may carry a test's rows. No other caller.
+pub(crate) fn allow_test_rows() {
+    TEST_ROWS.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The platform's policy every description with a service row is judged by.
 pub(crate) const POLICY: &str = "tools/common/data/service-policy.toml";
 
@@ -39,10 +51,15 @@ const SERVER_ROW: &str =
 /// a `[[service.tpm]]` in an image with no TPM row; more ports than a unit's
 /// network link holds.
 pub(crate) fn rows(apps: &[&Recipe]) -> Result<Option<String>> {
-    let mut services: Vec<(&str, &Service)> = apps
-        .iter()
-        .filter_map(|recipe| Some((recipe.package.name.as_str(), recipe.service.as_ref()?)))
-        .collect();
+    rows_of(
+        apps.iter()
+            .filter_map(|recipe| Some((recipe.package.name.as_str(), recipe.service.as_ref()?)))
+            .collect(),
+    )
+}
+
+/// [`rows`], of named services.
+fn rows_of(mut services: Vec<(&str, &Service)>) -> Result<Option<String>> {
     if services.is_empty() {
         return Ok(None);
     }
@@ -208,6 +225,94 @@ pub(crate) fn marked(apps: &[&Recipe]) -> Result<Option<ports::File>> {
     }))
 }
 
+/// The mark for `apps`' rows in a test's image, `app`'s service replaced by its test's service
+/// file (`[[test]] service`): [`TEST_MARK`], which only `test-app`'s run may carry (D1).
+///
+/// # Errors
+///
+/// [`rows`]'s.
+pub(crate) fn marked_for_test(
+    apps: &[&Recipe],
+    app: &str,
+    test: &Service,
+) -> Result<Option<ports::File>> {
+    if crate::flags::this_run()?.value("personality") != Some("user") {
+        return Ok(None);
+    }
+    let mut services: Vec<(&str, &Service)> = apps
+        .iter()
+        .filter(|recipe| recipe.package.name != app)
+        .filter_map(|recipe| Some((recipe.package.name.as_str(), recipe.service.as_ref()?)))
+        .collect();
+    services.push((app, test));
+    Ok(rows_of(services)?.map(|text| ports::File {
+        path: TEST_MARK.to_owned(),
+        mode: 0o644,
+        content: ports::Content::Bytes(text.into_bytes()),
+    }))
+}
+
+/// The rows an image's files mark, and whether a test's service file made them; the marks
+/// taken out of the files. A test's rows are refused outside `test-app`'s run (D1) and under
+/// a profile that carries a claim (D5); two marks are refused.
+///
+/// # Errors
+///
+/// Those refusals.
+pub(crate) fn take_mark(files: &[ports::File]) -> Result<Option<(String, bool, Vec<ports::File>)>> {
+    let claim = crate::flags::this_run()?.level != "none";
+    judge_marks(
+        files,
+        TEST_ROWS.load(std::sync::atomic::Ordering::Relaxed),
+        claim,
+    )
+}
+
+/// [`take_mark`], given whether a test's rows are allowed and whether the profile carries a
+/// claim.
+fn judge_marks(
+    files: &[ports::File],
+    test_allowed: bool,
+    claim: bool,
+) -> Result<Option<(String, bool, Vec<ports::File>)>> {
+    let marks: Vec<&ports::File> = files
+        .iter()
+        .filter(|file| file.path == MARK || file.path == TEST_MARK)
+        .collect();
+    let [mark] = marks.as_slice() else {
+        if marks.is_empty() {
+            return Ok(None);
+        }
+        return Err(Error::new(
+            "an image with two marks of service rows: one source of rows",
+        ));
+    };
+    let from_test = mark.path == TEST_MARK;
+    if from_test && !test_allowed {
+        return Err(Error::new(
+            "rows made from a test's service file in an image test-app does not build (NATIVE-SERVICES-MANIFEST §7, D1)",
+        ));
+    }
+    if from_test && claim {
+        return Err(Error::new(
+            "rows made from a test's service file under a profile that carries a claim (D5)",
+        ));
+    }
+    let ports::Content::Bytes(rows) = &mark.content else {
+        return Err(Error::new("the service rows' mark is bytes"));
+    };
+    let kept = files
+        .iter()
+        .filter(|file| file.path != MARK && file.path != TEST_MARK)
+        .cloned()
+        .collect();
+    Ok(Some((
+        String::from_utf8_lossy(rows).into_owned(),
+        from_test,
+        kept,
+    )))
+}
+
 /// The description of an image whose files carry [`MARK`]: the platform's rows
 /// (`btrfsd`'s under `fs=server`) and the marked ones, written by
 /// `gen-partitions.py` over the image's own files and judged by
@@ -221,6 +326,7 @@ pub(crate) fn marked(apps: &[&Recipe]) -> Result<Option<ports::File>> {
 /// out.
 pub(crate) fn described(
     marked: &str,
+    from_test: bool,
     files: &[ports::File],
     natives: &[native::Built],
 ) -> Result<ports::File> {
@@ -268,6 +374,9 @@ pub(crate) fn described(
     ];
     if claim {
         checker.push("--claim");
+    }
+    if from_test {
+        checker.push("--from-test");
     }
     crate::check::python_with("tools/common/check/check-partitions.py", &checker)?;
     println!("  services: the description is rendered at {rendered_text}");
@@ -428,6 +537,30 @@ mod tests {
         let one = recipe("one", "[[service.tpm]]\nunit = \"one\"\nslot = \"2\"\n");
         let error = rows(&[&one]).unwrap_err().to_string();
         assert!(error.contains("no TPM row"), "{error}");
+    }
+
+    fn mark(path: &str) -> ports::File {
+        ports::File {
+            path: path.to_owned(),
+            mode: 0o644,
+            content: ports::Content::Bytes(b"[[partition]]\n".to_vec()),
+        }
+    }
+
+    /// A test's rows outside test-app's run are refused (D1), and under a claim (D5); removing
+    /// either refusal fails this test.
+    #[test]
+    fn a_tests_rows_are_test_apps_alone() {
+        let test = [mark(TEST_MARK)];
+        let error = judge_marks(&test, false, false).unwrap_err().to_string();
+        assert!(error.contains("test-app does not build"), "{error}");
+        let error = judge_marks(&test, true, true).unwrap_err().to_string();
+        assert!(error.contains("carries a claim"), "{error}");
+        let (_, from_test, kept) = judge_marks(&test, true, false).unwrap().unwrap();
+        assert!(from_test && kept.is_empty());
+        let (_, from_test, _) = judge_marks(&[mark(MARK)], false, true).unwrap().unwrap();
+        assert!(!from_test);
+        assert!(judge_marks(&[mark(MARK), mark(TEST_MARK)], true, false).is_err());
     }
 
     /// A unit's ports past its network link's are refused.

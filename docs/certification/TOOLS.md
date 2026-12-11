@@ -592,6 +592,7 @@ it, judged on the built bytes by a checker separate from the generator (ledger 1
 | Output in the item | `etc/ferrix/partitions` in every image built under `personality=user` that carries an app with a `[service]` |
 | **Shall** | write that file only from `gen-partitions.py`'s output that `check-partitions.py --policy` accepted (with `--claim` for a profile that carries a claim, BUILD-FLAGS rule 5), and fail the build on the checker's refusal; never archive the rows' mark (`.xtask/service-rows.toml`); refuse an image with both an app's rows and a description of its own |
 | **Shall not** | apply a policy of its own: it refuses only what the manifests cannot see alone (one port asked by two apps, a TPM link with no TPM row, a unit's ports past its link) |
+| **Shall** (11776 D1, D5) | carry rows made from a test's service file (`[[test]] service`, NATIVE-SERVICES-MANIFEST §7) only in `test-app`'s image, under their own mark, and refuse them in every other image build and under a profile that carries a claim; pass `--from-test` to the checker, which refuses such rows under `--claim` too. Verified by the host test `a_tests_rows_are_test_apps_alone` (its control, the refusal removed, FAILED) and the checker's plant |
 | Failure mode | a description the checker never judged reaches an image |
 | Verification | `test-services-manifest --kernel-profile max` boots the fixture's rows; its control, the fixture's restarts past the policy's 16, FAILED by the checker's line, shows the build stops on the checker; xtask host tests on the generator's rows and refusals |
 | Residual | an image build that writes `etc/ferrix/partitions` by another path is outside this step; `kernel_shape`'s `fs=server` description and `test-app`'s `rows` bridge (until it is removed, NATIVE-SERVICES-MANIFEST §7) run the same checker, the bridge with the policy |
@@ -603,6 +604,7 @@ it, judged on the built bytes by a checker separate from the generator (ledger 1
 | Output | a verdict on a commit range at landing: each apps pin bump cites every `services.txt` it adds, changes or removes |
 | **Shall** | for every commit that moves `components.toml`'s `[apps]` commit, want exactly one `Services: <blob> <rows>` line per rendering added or changed (its git blob at the new pin, the SHA-256 of its rows) and one `Services: removed <blob>` per rendering removed, and refuse a missing, extra or wrong one |
 | **Shall not** | name an app, or want a path: the folder's name is the app's (the coordinator's ruling, 11725 Q2) |
+| **Shall not** (11776 D2) | read a test's service file: the renderings, their check in `cargo xtask check` and this script are of an app's `[service]` alone |
 | Failure mode | a manifest change reaches a pinned image with no cited rendering for the data review |
 | Verification | `--self-test`, a step of `cargo xtask check`: a bump with no line and with a wrong digest refused, with its line accepted, a removal cited, on fixture repositories |
 | Residual | it trusts that the apps repository holds each rendering current, which `cargo xtask check` asks of every app (`app NAME: its service rows' rendering is current`) |

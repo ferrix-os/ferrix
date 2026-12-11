@@ -210,6 +210,7 @@ tree's rows, and no row of this tree names one (the native services' design, NS-
 | `host` | optional; a script in the folder that the host runs with `bash` once the guest command has ended, while the guest stays up |
 | `forward` | optional, with `host`: the guest's TCP ports the script reaches, each through a free port on the host's loopback, named in `APP_TEST_PORT_<guest port>` |
 | `rows` | optional: a file in the app's folder in `tools/common/gen/gen-partitions.py`'s form, the native-service rows of `docs/microkernel/NATIVE-SERVICES.md` §3.4 whose images are paths of the carried packages; under a `personality=user` profile they are this row's image's description, written and checked as every description is (below) |
+| `service` | optional, never with `rows`: a file in the app's folder of `[service]` tables in the manifest's form, which stands for the app's `[service]` in this row's image alone: its test units and configuration (`docs/microkernel/NATIVE-SERVICES-MANIFEST.md` §7); only `test-app` reads it |
 
 ```
 cargo xtask test-app --app NAME --test NAME [--kernel-profile P] [--arch A] [--apps-commit SHA]

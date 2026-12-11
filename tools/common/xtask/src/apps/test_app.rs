@@ -227,6 +227,24 @@ fn write_under(root: &std::path::Path, path: &str, bytes: &[u8]) -> Result<()> {
     std::fs::write(&at, bytes).map_err(|error| Error::new(format!("{}: {error}", at.display())))
 }
 
+/// The carried apps' native services' rows for this row's image (NS-5a): the row's test
+/// service file in its app's place when it names one (NATIVE-SERVICES-MANIFEST §7, D1), each
+/// app's `[service]` otherwise. With a row's `rows` too, the initramfs refuses the image: one
+/// source of rows.
+fn service_mark(app: &App, test: &Test, carried: &[App]) -> Result<Option<crate::ports::File>> {
+    let recipes: Vec<&ferrix_pkg::manifest::Recipe> =
+        carried.iter().map(|other| &other.recipe).collect();
+    let Some(path) = &test.service else {
+        return crate::services::marked(&recipes);
+    };
+    let text = std::fs::read_to_string(app.dir.join(path))
+        .map_err(|error| Error::new(format!("{}: {path}: {error}", app.name())))?;
+    let service = ferrix_pkg::service::read_test_file(&text, app.name(), &app.recipe.files)
+        .map_err(|error| Error::new(format!("{}: {path}: {error}", app.name())))?;
+    crate::services::allow_test_rows();
+    crate::services::marked_for_test(&recipes, app.name(), &service)
+}
+
 /// Build the image for `test` on `arch`, boot it, and judge it.
 fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<()> {
     let name = app.name();
@@ -279,11 +297,7 @@ fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<
     if let Some(rows) = &test.rows {
         files.push(described_rows(app, rows, &files, &natives)?);
     }
-    // The carried apps' native services' rows (NS-5a); with a row's `rows` too, the initramfs
-    // refuses the image: one source of rows.
-    let recipes: Vec<&ferrix_pkg::manifest::Recipe> =
-        carried.iter().map(|other| &other.recipe).collect();
-    files.extend(crate::services::marked(&recipes)?);
+    files.extend(service_mark(app, test, &carried)?);
     let archive = initramfs::build(busybox.as_deref(), &natives, None, &files)?;
     let image = fat::write_image_with(
         arch,
@@ -497,6 +511,7 @@ mod tests {
             host: host.map(str::to_owned),
             forward: Vec::new(),
             rows: None,
+            service: None,
         }
     }
 

@@ -473,11 +473,15 @@ def inside(first: int, last: int, allowed: list[tuple[int, int]]) -> bool:
     return any(low <= first and last <= high for low, high in allowed)
 
 
-def policed(read: dict, policy: dict, claim: bool) -> list[str]:
-    """The service rows `judge` read, against the policy (NATIVE-SERVICES-MANIFEST.md §5)."""
+def policed(read: dict, policy: dict, claim: bool, from_test: bool = False) -> list[str]:
+    """The service rows `judge` read, against the policy (NATIVE-SERVICES-MANIFEST.md §5).
+    `from_test`: the rows were made from a test's service file (§7), refused under a claim
+    whatever a grants file may later allow there (ledger 11776 D5)."""
     problems: list[str] = []
     rows, found = read.get("rows", []), read.get("links", [])
     units = [row for row in rows if row["role"] == ROLE_SERVICE]
+    if claim and from_test and units:
+        problems.append("rows made from a test's service file in an image that carries a claim")
     if claim and units:
         problems.append(f"an image that carries a claim has {len(units)} service rows and no grants file")
     apps: dict[str, list[dict]] = {}
@@ -789,6 +793,13 @@ def policy_plants(root: str) -> int:
     if not any("carries a claim" in problem for problem in judged("services", base, True)):
         print("check-partitions: self-test: a claim image's service rows were not refused")
         failed += 1
+    with open(f"{root}/services", "rb") as handle:
+        read: dict = {}
+        judge(handle.read(), root, None, read)
+    problems = policed(read, read_policy(POLICY, []), True, True)
+    if not any("from a test's service file" in problem for problem in problems):
+        print("check-partitions: self-test: a test's service file's rows under a claim were not refused")
+        failed += 1
     return failed
 
 
@@ -834,7 +845,7 @@ def self_test() -> int:
         if failed:
             return 1
         count = len(PLANTS) + len(TPM_PLANTS)
-        policed_count = len(POLICY_PLANTS) + 2
+        policed_count = len(POLICY_PLANTS) + 3
         print(
             f"check-partitions: self-test passed: the generator's version-2 samples are accepted and {count} plants are refused; "
             f"the policy accepts them, holds the Linux side's ports, and {policed_count} policy plants are refused; "
@@ -845,7 +856,7 @@ def self_test() -> int:
 
 def judged_and_rendered(
     data: bytes, root: str, memory_pages: int | None, policy_path: str | None, claim: bool,
-    render_path: str | None, digests: bool,
+    render_path: str | None, digests: bool, from_test: bool = False,
 ) -> list[str]:
     """Every refusal of `data`, with the policy and the claim; and only when there is none, its
     rendering written to `render_path` (TOR-5.2: a refused description is never rendered)."""
@@ -854,7 +865,7 @@ def judged_and_rendered(
     if policy_path:
         policy = read_policy(policy_path, problems)
         if policy:
-            problems += policed(read, policy, claim)
+            problems += policed(read, policy, claim, from_test)
     elif claim and any(row["role"] == ROLE_SERVICE for row in read.get("rows", [])):
         problems.append("an image that carries a claim has service rows and no grants file")
     if render_path and not problems:
@@ -921,11 +932,13 @@ def main() -> int:
     parser.add_argument("--claim", action="store_true")
     parser.add_argument("--render")
     parser.add_argument("--no-digests", action="store_true")
+    parser.add_argument("--from-test", action="store_true")
     args = parser.parse_args()
     with open(args.file, "rb") as handle:
         data = handle.read()
     problems = judged_and_rendered(
-        data, args.root, args.memory_pages, args.policy, args.claim, args.render, not args.no_digests
+        data, args.root, args.memory_pages, args.policy, args.claim, args.render, not args.no_digests,
+        args.from_test,
     )
     for problem in problems:
         print(f"check-partitions: {problem}")
