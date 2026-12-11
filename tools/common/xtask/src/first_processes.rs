@@ -326,7 +326,7 @@ const FIXTURE: &str = "tools/common/data/service-fixture";
 ///
 /// Verifies: H.DEV.17
 fn test_services_manifest(args: &Args) -> Result<()> {
-    let folder = crate::paths::workspace_root().join(FIXTURE);
+    let folder = paths::workspace_root().join(FIXTURE);
     let text = std::fs::read_to_string(folder.join("app.toml"))
         .map_err(|error| Error::new(format!("{FIXTURE}/app.toml: {error}")))?;
     let recipe = ferrix_pkg::manifest::recipe(&text)
