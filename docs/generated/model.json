@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "71374d18077aba5d68184a017681b12469e180290500dbda6f42b92787cf28a1",
+  "digest": "6be0b17c8f63ba220344d175ebc70a73b4813c4f51d34eea108c466f0846d5c0",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -113,12 +113,12 @@
   ],
   "summary": {
     "packages": 168,
-    "elements": 10797,
+    "elements": 10801,
     "maturity": {
       "implemented": 296,
       "inProgress": 23,
       "writtenAhead": 1,
-      "planned": 25
+      "planned": 26
     },
     "deferred": 20,
     "relations": 220,
@@ -18666,6 +18666,54 @@
           ]
         },
         {
+          "name": "stageLargeFiles",
+          "qualifiedName": "FerrixRoadmap::stageLargeFiles",
+          "kind": "requirement",
+          "shortName": "SLF",
+          "type": "Stage",
+          "maturity": "planned",
+          "doc": "Placed after Rust's std for native programs without a number of its own, asked for by the customer on 2026-12-12 (docs/roadmap/large-files.md). A native service's content comes as data images, held in memory, measured into PCR 9 and changed only with a new image. This adds btrfsd by grant (NS-7b, NATIVE-SERVICES.md section 6: a files link with a read-only or read-write grant btrfsd enforces, NARROW, the manifest's grants), the app's streaming answers with Range, a decision on what vouches for unmeasured content (ledger 12100 T-A1's route as a signed per-chunk manifest, or another the customer chooses), and a content volume a deployment replaces without a new TPM approval. btrfsd becomes item code under fs=server at M7: its code goes to the consultant's review. Exit: a native service serves a file larger than its machine's memory from a read-only grant, a resumed download returns the same bytes as a whole one, a write on the read-only channel answers EROFS, a chunk changed after signing is refused, and the content volume is replaced without a new approval; x86-64 under max. Not started.",
+          "source": {
+            "file": "docs/sysml/10-roadmap.sysml",
+            "line": 943
+          },
+          "children": [
+            {
+              "name": "",
+              "qualifiedName": "FerrixRoadmap::stageLargeFiles",
+              "kind": "attribute",
+              "redefines": "number",
+              "value": "25",
+              "source": {
+                "file": "docs/sysml/10-roadmap.sysml",
+                "line": 944
+              }
+            },
+            {
+              "name": "",
+              "qualifiedName": "FerrixRoadmap::stageLargeFiles",
+              "kind": "attribute",
+              "redefines": "status",
+              "value": "StageStatus::Planned",
+              "source": {
+                "file": "docs/sysml/10-roadmap.sysml",
+                "line": 945
+              }
+            },
+            {
+              "name": "",
+              "qualifiedName": "FerrixRoadmap::stageLargeFiles",
+              "kind": "attribute",
+              "redefines": "size",
+              "value": "\"about 40 points, a first guess; NS-7b's 18 designed\"",
+              "source": {
+                "file": "docs/sysml/10-roadmap.sysml",
+                "line": 946
+              }
+            }
+          ]
+        },
+        {
           "name": "stage20SelfHosting",
           "qualifiedName": "FerrixRoadmap::stage20SelfHosting",
           "kind": "requirement",
@@ -18675,7 +18723,7 @@
           "doc": "Build Ferrix on Ferrix; the image the hosted compiler produces boots and passes every test above. First step met 2026-09-23: `cargo xtask test-selfhost` runs `cargo xtask build --arch x86_64` on Ferrix, from the toolchain, the tree and its vendored crates on a btrfs volume, and the image it made passes the boot test on the host. It fixed the writable btrfs's write offset and dirty-inode lifetime, made MAP_FIXED one step under a per-space layout lock, and added /proc/sys/vm/overcommit_memory. On Arm hardware since 2026-10-03: on a Pixel 7, the phone's own desktop image in crosvm runs `cargo xtask build --arch aarch64` from an AArch64 toolchain volume, and `test-selfhost --arch aarch64 --volume` boots the image it made. The matrix's plan mode is complete since 2026-10-05 (S-2): every test builds its variants before its first boot, 162 distinct builds against 139. Owed: ARMv7-A, the programs the other tests boot (musl std, a C compiler for ferrousli, the compositor's crates), and the whole matrix on the guest's images.",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 943
+            "line": 968
           },
           "children": [
             {
@@ -18686,7 +18734,7 @@
               "value": "20",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 944
+                "line": 969
               }
             },
             {
@@ -18697,7 +18745,7 @@
               "value": "StageStatus::InProgress",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 945
+                "line": 970
               }
             },
             {
@@ -18708,7 +18756,7 @@
               "value": "\"longer\"",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 946
+                "line": 971
               }
             }
           ]
@@ -18723,7 +18771,7 @@
           "doc": "src/tests/fuzz/ has two targets, elf_parse and frame_alloc. Every written-ahead crate parses bytes from outside the system and is owed a target before its consuming stage starts.",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1002
+            "line": 1027
           }
         },
         {
@@ -18736,7 +18784,7 @@
           "doc": "CI runs Miri over src/lib/platform/elf and src/lib/proto/bootinfo only; frame, heap and paging run in the kernel today and are owed a step ahead of every crate in the written-ahead table.",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1007
+            "line": 1032
           }
         },
         {
@@ -18746,7 +18794,7 @@
           "type": "BootTest",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1063
+            "line": 1088
           },
           "children": [
             {
@@ -18757,7 +18805,7 @@
               "value": "IsaFamily::X86_64",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1064
+                "line": 1089
               }
             },
             {
@@ -18766,7 +18814,7 @@
               "kind": "objective",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1065
+                "line": 1090
               }
             }
           ]
@@ -18778,7 +18826,7 @@
           "type": "BootTest",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1073
+            "line": 1098
           },
           "children": [
             {
@@ -18789,7 +18837,7 @@
               "value": "IsaFamily::AArch64",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1074
+                "line": 1099
               }
             },
             {
@@ -18798,7 +18846,7 @@
               "kind": "objective",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1075
+                "line": 1100
               }
             }
           ]
@@ -18810,7 +18858,7 @@
           "type": "BootTest",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1083
+            "line": 1108
           },
           "children": [
             {
@@ -18821,7 +18869,7 @@
               "value": "IsaFamily::Armv7a",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1084
+                "line": 1109
               }
             },
             {
@@ -18830,7 +18878,7 @@
               "kind": "objective",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1085
+                "line": 1110
               }
             }
           ]
@@ -18843,7 +18891,7 @@
           "doc": "cargo xtask deploy --arch armv7a: flash two files onto the card's bootfs, watch the ST-LINK serial port for the marker. Manual today; the automated form is deferred above.",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1095
+            "line": 1120
           },
           "children": [
             {
@@ -18853,7 +18901,7 @@
               "type": "Ferrix",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1099
+                "line": 1124
               }
             },
             {
@@ -18862,7 +18910,7 @@
               "kind": "objective",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1100
+                "line": 1125
               }
             }
           ]
@@ -18875,7 +18923,7 @@
           "doc": "cargo xtask test-jobs: boot /sbin/init on x86-64 and type a session at the zinc its getty gives on the serial port, through QEMU's stdin -- sleep 30 &, jobs, kill %1, a pipeline, Ctrl-Z, bg, fg, Ctrl-C, exit -- requiring the answer to each keystroke, and after exit a new session from the getty init respawned. The only gate here that types rather than reading what the guest said. x86-64 only: sleep is uutils', which is built for x86-64 alone.",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1103
+            "line": 1128
           },
           "children": [
             {
@@ -18885,7 +18933,7 @@
               "type": "Ferrix",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1112
+                "line": 1137
               }
             },
             {
@@ -18894,7 +18942,7 @@
               "kind": "objective",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1113
+                "line": 1138
               }
             }
           ]
@@ -18906,7 +18954,7 @@
           "type": "JobsSession",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1116
+            "line": 1141
           }
         },
         {
@@ -18917,7 +18965,7 @@
           "doc": "cargo xtask test-init: boot /sbin/init as pid 1 from ferrix.init= on all three architectures and type at the shell its getty gives. Its own session and the console as its controlling terminal, from /proc/self/stat; a failing service's restart budget; a daemon's grandchild in its service's cgroup.procs and gone when the service stops; the shutdown order after kill -TERM 1; and btrfs check of the volume afterwards. docs/INIT.md section 15, stages one and two.",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1118
+            "line": 1143
           },
           "children": [
             {
@@ -18927,7 +18975,7 @@
               "type": "Ferrix",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1128
+                "line": 1153
               }
             },
             {
@@ -18936,7 +18984,7 @@
               "kind": "objective",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1129
+                "line": 1154
               }
             }
           ]
@@ -18948,7 +18996,7 @@
           "type": "InitSession",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1132
+            "line": 1157
           }
         },
         {
@@ -18960,7 +19008,7 @@
           "doc": "The acceptance test itself: cargo xtask test-rustc, and the CI job rustc. It attaches the sysroot tools/common/fetch/fetch-rustc-sysroot.sh makes -- a btrfs volume the kernel mounts at /data -- under snapshot=on, and zinc runs rustc -vV, rustc hello.rs and ./hello, each with an exit status of its own. x86-64 only.",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1134
+            "line": 1159
           },
           "children": [
             {
@@ -18970,7 +19018,7 @@
               "type": "Ferrix",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1140
+                "line": 1165
               }
             },
             {
@@ -18979,7 +19027,7 @@
               "kind": "objective",
               "source": {
                 "file": "docs/sysml/10-roadmap.sysml",
-                "line": 1141
+                "line": 1166
               }
             }
           ]
@@ -18991,7 +19039,7 @@
           "type": "RustcTest",
           "source": {
             "file": "docs/sysml/10-roadmap.sysml",
-            "line": 1147
+            "line": 1172
           }
         }
       ]
@@ -124728,7 +124776,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 971
+      "line": 996
     },
     {
       "kind": "dependency",
@@ -124738,7 +124786,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 972
+      "line": 997
     },
     {
       "kind": "dependency",
@@ -124748,7 +124796,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 973
+      "line": 998
     },
     {
       "kind": "dependency",
@@ -124758,7 +124806,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 974
+      "line": 999
     },
     {
       "kind": "dependency",
@@ -124768,7 +124816,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 975
+      "line": 1000
     },
     {
       "kind": "dependency",
@@ -124779,7 +124827,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 976
+      "line": 1001
     },
     {
       "kind": "dependency",
@@ -124789,7 +124837,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 977
+      "line": 1002
     },
     {
       "kind": "dependency",
@@ -124799,7 +124847,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 978
+      "line": 1003
     },
     {
       "kind": "dependency",
@@ -124809,7 +124857,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 979
+      "line": 1004
     },
     {
       "kind": "dependency",
@@ -124819,7 +124867,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 980
+      "line": 1005
     },
     {
       "kind": "dependency",
@@ -124829,7 +124877,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 981
+      "line": 1006
     },
     {
       "kind": "dependency",
@@ -124840,7 +124888,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 982
+      "line": 1007
     },
     {
       "kind": "dependency",
@@ -124851,7 +124899,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 983
+      "line": 1008
     },
     {
       "kind": "dependency",
@@ -124862,7 +124910,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 984
+      "line": 1009
     },
     {
       "kind": "dependency",
@@ -124874,7 +124922,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 985
+      "line": 1010
     },
     {
       "kind": "dependency",
@@ -124884,7 +124932,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 986
+      "line": 1011
     },
     {
       "kind": "dependency",
@@ -124894,7 +124942,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 987
+      "line": 1012
     },
     {
       "kind": "dependency",
@@ -124905,7 +124953,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 988
+      "line": 1013
     },
     {
       "kind": "dependency",
@@ -124915,7 +124963,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 989
+      "line": 1014
     },
     {
       "kind": "dependency",
@@ -124925,7 +124973,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 990
+      "line": 1015
     },
     {
       "kind": "dependency",
@@ -124936,7 +124984,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 991
+      "line": 1016
     },
     {
       "kind": "dependency",
@@ -124946,7 +124994,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 992
+      "line": 1017
     },
     {
       "kind": "dependency",
@@ -124956,7 +125004,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 993
+      "line": 1018
     },
     {
       "kind": "dependency",
@@ -124966,7 +125014,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 994
+      "line": 1019
     },
     {
       "kind": "dependency",
@@ -124977,7 +125025,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 995
+      "line": 1020
     },
     {
       "kind": "dependency",
@@ -124991,7 +125039,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 997
+      "line": 1022
     },
     {
       "kind": "dependency",
@@ -125002,7 +125050,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 998
+      "line": 1023
     },
     {
       "kind": "dependency",
@@ -125013,7 +125061,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 999
+      "line": 1024
     },
     {
       "kind": "dependency",
@@ -125023,7 +125071,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1000
+      "line": 1025
     },
     {
       "kind": "satisfy",
@@ -125033,7 +125081,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1017
+      "line": 1042
     },
     {
       "kind": "satisfy",
@@ -125043,7 +125091,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1018
+      "line": 1043
     },
     {
       "kind": "satisfy",
@@ -125053,7 +125101,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1019
+      "line": 1044
     },
     {
       "kind": "satisfy",
@@ -125063,7 +125111,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1020
+      "line": 1045
     },
     {
       "kind": "satisfy",
@@ -125073,7 +125121,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1021
+      "line": 1046
     },
     {
       "kind": "satisfy",
@@ -125083,7 +125131,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1022
+      "line": 1047
     },
     {
       "kind": "satisfy",
@@ -125093,7 +125141,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1023
+      "line": 1048
     },
     {
       "kind": "satisfy",
@@ -125103,7 +125151,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1024
+      "line": 1049
     },
     {
       "kind": "satisfy",
@@ -125113,7 +125161,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1025
+      "line": 1050
     },
     {
       "kind": "satisfy",
@@ -125123,7 +125171,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1026
+      "line": 1051
     },
     {
       "kind": "allocate",
@@ -125133,7 +125181,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1028
+      "line": 1053
     },
     {
       "kind": "allocate",
@@ -125143,7 +125191,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1029
+      "line": 1054
     },
     {
       "kind": "allocate",
@@ -125153,7 +125201,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1030
+      "line": 1055
     },
     {
       "kind": "allocate",
@@ -125163,7 +125211,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1031
+      "line": 1056
     },
     {
       "kind": "allocate",
@@ -125173,7 +125221,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1032
+      "line": 1057
     },
     {
       "kind": "allocate",
@@ -125183,7 +125231,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1033
+      "line": 1058
     },
     {
       "kind": "allocate",
@@ -125193,7 +125241,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1034
+      "line": 1059
     },
     {
       "kind": "allocate",
@@ -125203,7 +125251,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1035
+      "line": 1060
     },
     {
       "kind": "allocate",
@@ -125213,7 +125261,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1036
+      "line": 1061
     },
     {
       "kind": "allocate",
@@ -125223,7 +125271,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1037
+      "line": 1062
     },
     {
       "kind": "allocate",
@@ -125233,7 +125281,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1038
+      "line": 1063
     },
     {
       "kind": "allocate",
@@ -125243,7 +125291,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1039
+      "line": 1064
     },
     {
       "kind": "allocate",
@@ -125253,7 +125301,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1040
+      "line": 1065
     },
     {
       "kind": "allocate",
@@ -125263,7 +125311,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1041
+      "line": 1066
     },
     {
       "kind": "allocate",
@@ -125273,7 +125321,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1042
+      "line": 1067
     },
     {
       "kind": "allocate",
@@ -125283,7 +125331,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1043
+      "line": 1068
     },
     {
       "kind": "allocate",
@@ -125293,7 +125341,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1044
+      "line": 1069
     },
     {
       "kind": "allocate",
@@ -125303,7 +125351,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1045
+      "line": 1070
     },
     {
       "kind": "allocate",
@@ -125313,7 +125361,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1046
+      "line": 1071
     },
     {
       "kind": "allocate",
@@ -125323,7 +125371,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1047
+      "line": 1072
     },
     {
       "kind": "allocate",
@@ -125333,7 +125381,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1048
+      "line": 1073
     },
     {
       "kind": "allocate",
@@ -125343,7 +125391,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1049
+      "line": 1074
     },
     {
       "kind": "dependency",
@@ -125353,7 +125401,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1052
+      "line": 1077
     },
     {
       "kind": "dependency",
@@ -125363,7 +125411,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1053
+      "line": 1078
     },
     {
       "kind": "dependency",
@@ -125374,7 +125422,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1054
+      "line": 1079
     },
     {
       "kind": "dependency",
@@ -125385,7 +125433,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1055
+      "line": 1080
     },
     {
       "kind": "dependency",
@@ -125395,7 +125443,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1056
+      "line": 1081
     },
     {
       "kind": "dependency",
@@ -125405,7 +125453,7 @@
       ],
       "origin": "FerrixRoadmap",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1057
+      "line": 1082
     },
     {
       "kind": "verify",
@@ -125415,7 +125463,7 @@
       ],
       "origin": "FerrixRoadmap::bootX86",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1066
+      "line": 1091
     },
     {
       "kind": "verify",
@@ -125425,7 +125473,7 @@
       ],
       "origin": "FerrixRoadmap::bootX86",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1067
+      "line": 1092
     },
     {
       "kind": "verify",
@@ -125435,7 +125483,7 @@
       ],
       "origin": "FerrixRoadmap::bootX86",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1068
+      "line": 1093
     },
     {
       "kind": "verify",
@@ -125445,7 +125493,7 @@
       ],
       "origin": "FerrixRoadmap::bootX86",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1069
+      "line": 1094
     },
     {
       "kind": "verify",
@@ -125455,7 +125503,7 @@
       ],
       "origin": "FerrixRoadmap::bootX86",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1070
+      "line": 1095
     },
     {
       "kind": "verify",
@@ -125465,7 +125513,7 @@
       ],
       "origin": "FerrixRoadmap::bootAArch64",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1076
+      "line": 1101
     },
     {
       "kind": "verify",
@@ -125475,7 +125523,7 @@
       ],
       "origin": "FerrixRoadmap::bootAArch64",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1077
+      "line": 1102
     },
     {
       "kind": "verify",
@@ -125485,7 +125533,7 @@
       ],
       "origin": "FerrixRoadmap::bootAArch64",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1078
+      "line": 1103
     },
     {
       "kind": "verify",
@@ -125495,7 +125543,7 @@
       ],
       "origin": "FerrixRoadmap::bootAArch64",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1079
+      "line": 1104
     },
     {
       "kind": "verify",
@@ -125505,7 +125553,7 @@
       ],
       "origin": "FerrixRoadmap::bootAArch64",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1080
+      "line": 1105
     },
     {
       "kind": "verify",
@@ -125515,7 +125563,7 @@
       ],
       "origin": "FerrixRoadmap::bootArmv7a",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1086
+      "line": 1111
     },
     {
       "kind": "verify",
@@ -125525,7 +125573,7 @@
       ],
       "origin": "FerrixRoadmap::bootArmv7a",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1087
+      "line": 1112
     },
     {
       "kind": "verify",
@@ -125535,7 +125583,7 @@
       ],
       "origin": "FerrixRoadmap::bootArmv7a",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1088
+      "line": 1113
     },
     {
       "kind": "verify",
@@ -125545,7 +125593,7 @@
       ],
       "origin": "FerrixRoadmap::bootArmv7a",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1089
+      "line": 1114
     },
     {
       "kind": "verify",
@@ -125555,7 +125603,7 @@
       ],
       "origin": "FerrixRoadmap::bootArmv7a",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1090
+      "line": 1115
     },
     {
       "kind": "verify",
@@ -125565,7 +125613,7 @@
       ],
       "origin": "FerrixRoadmap::bootArmv7a",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1091
+      "line": 1116
     },
     {
       "kind": "verify",
@@ -125575,7 +125623,7 @@
       ],
       "origin": "FerrixRoadmap::BoardBoot",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1100
+      "line": 1125
     },
     {
       "kind": "verify",
@@ -125585,7 +125633,7 @@
       ],
       "origin": "FerrixRoadmap::JobsSession",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1113
+      "line": 1138
     },
     {
       "kind": "verify",
@@ -125595,7 +125643,7 @@
       ],
       "origin": "FerrixRoadmap::InitSession",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1129
+      "line": 1154
     },
     {
       "kind": "verify",
@@ -125605,7 +125653,7 @@
       ],
       "origin": "FerrixRoadmap::RustcTest",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1142
+      "line": 1167
     },
     {
       "kind": "verify",
@@ -125615,7 +125663,7 @@
       ],
       "origin": "FerrixRoadmap::RustcTest",
       "file": "docs/sysml/10-roadmap.sysml",
-      "line": 1143
+      "line": 1168
     },
     {
       "kind": "import",
@@ -129707,6 +129755,13 @@
           "label": "SST  Stage native std",
           "kind": "requirement",
           "sublabel": "Planned · about 30 points, a first guess; the toolchain route unsized",
+          "maturity": "planned"
+        },
+        {
+          "id": "FerrixRoadmap::stageLargeFiles",
+          "label": "SLF  Stage large files",
+          "kind": "requirement",
+          "sublabel": "Planned · about 40 points, a first guess; NS-7b's 18 designed",
           "maturity": "planned"
         },
         {

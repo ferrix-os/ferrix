@@ -9,10 +9,10 @@ nothing calls a plain `fn main()`. Each program names its entry with
 `ferrix_rt::entry!(main)`, which defines the symbol `ferrix_rt_start` that the
 runtime's `_start` calls (`src/user/system/native/rt`), and its `main` takes the
 bootstrap channel and returns the exit status. A program that wants a heap
-brings its own allocator (btrfsd, lode and ferrgate's units each have one), and
-the crates it can use are the ones that build without `std`. The Linux-ABI
-programs (settings, shelf and the rest) have `std` already, from the musl
-targets, and are not this section's.
+brings its own allocator (btrfsd, lode and the apps' native services each have
+one), and the crates it can use are the ones that build without `std`. The
+Linux-ABI programs (settings, shelf and the rest) have `std` already, from the
+musl targets, and are not this section's.
 
 ## The work
 
@@ -36,8 +36,8 @@ be real, each over what the tree already has:
 Panics start as `panic=abort`; unwinding needs the unwind tables registered and
 a personality routine, and is sized when wanted. Threads (`std::thread` over
 `thread_create`), wall-clock time (a native process has no trusted clock yet,
-which is why ferrgate sends no `Date`) and channels as `Read` and `Write` follow
-when a program needs them.
+which is why a native web server sends no `Date`) and channels as `Read` and
+`Write` follow when a program needs them.
 
 **The toolchain: how a pinned stable compiler gets this `std`.** A new
 target's `std` has to be compiled, and nothing ships one prebuilt. `-Zbuild-std`
@@ -57,15 +57,16 @@ thing by another name. The routes, for the customer to choose between:
 
 The first route can lead to the second.
 
-**Certification.** No native program is in the certified item today: the item
-is the kernel, and ring-3 programs are outside the claim
-(docs/certification/SAFETY-MANUAL.md, AoU-3). `std` serves programs outside it,
-ferrgate's units first, and is not in docs/certification/SOUP.md. Whether a
-program in the item may ever link `std` is the customer's decision, after a
-design review by the certification consultant, and would add `std` to SOUP.md.
-The kernel's own pieces of this work (a native call for `Instant` on ARMv7-A, a
-per-thread pointer saved at the switch) change files in the item and go to the
-consultant for review before they land.
+**Certification.** No native program is in the certified item today: the item is
+the kernel, and ring-3 programs are outside the claim
+(docs/certification/SAFETY-MANUAL.md, AoU-3); `btrfsd` joins it under
+`fs=server` at M7 (docs/microkernel/BTRFSD.md, BD.7), and is `no_std`. `std`
+serves programs outside it, the apps' native services first, and is not in
+docs/certification/SOUP.md. Whether a program in the item may ever link `std` is
+the customer's decision, after a design review by the certification consultant,
+and would add `std` to SOUP.md. The kernel's own pieces of this work (a native
+call for `Instant` on ARMv7-A, a per-thread pointer saved at the switch) change
+files in the item and go to the consultant for review before they land.
 
 **Sizes, first guesses:** the backend's real pieces above, about 18; the chosen
 toolchain route's first working build in xtask and CI, about 8; moving one QM

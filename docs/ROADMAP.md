@@ -150,6 +150,10 @@ Now [`docs/roadmap/microkernel-m0.md`](roadmap/microkernel-m0.md).
 
 Now [`docs/roadmap/native-std.md`](roadmap/native-std.md).
 
+## Large files for native services  ·  *≈ 40 points, a first guess; NS-7b's 18 of them designed*
+
+Now [`docs/roadmap/large-files.md`](roadmap/large-files.md).
+
 ## Written ahead of their stage
 
 Now [`docs/roadmap/written-ahead.md`](roadmap/written-ahead.md).

@@ -940,6 +940,31 @@ package FerrixRoadmap {
              * and passes its gate on x86-64. Not started. */
     }
 
+    #planned requirement <'SLF'> stageLargeFiles : Stage {
+        attribute :>> number = 25;
+        attribute :>> status = StageStatus::Planned;
+        attribute :>> size = "about 40 points, a first guess; NS-7b's 18 designed";
+        doc /* Placed after Rust's std for native programs without a number
+             * of its own, asked for by the customer on 2026-12-12
+             * (docs/roadmap/large-files.md). A native service's content
+             * comes as data images, held in memory, measured into PCR 9 and
+             * changed only with a new image. This adds btrfsd by grant
+             * (NS-7b, NATIVE-SERVICES.md section 6: a files link with a
+             * read-only or read-write grant btrfsd enforces, NARROW, the
+             * manifest's grants), the app's streaming answers with Range, a
+             * decision on what vouches for unmeasured content (ledger 12100
+             * T-A1's route as a signed per-chunk manifest, or another the
+             * customer chooses), and a content volume a deployment replaces
+             * without a new TPM approval. btrfsd becomes item code under
+             * fs=server at M7: its code goes to the consultant's review.
+             * Exit: a native service serves a file larger than its machine's
+             * memory from a read-only grant, a resumed download returns the
+             * same bytes as a whole one, a write on the read-only channel
+             * answers EROFS, a chunk changed after signing is refused, and
+             * the content volume is replaced without a new approval; x86-64
+             * under max. Not started. */
+    }
+
     #inProgress requirement <'S20'> stage20SelfHosting : Stage {
         attribute :>> number = 20;
         attribute :>> status = StageStatus::InProgress;

@@ -37,6 +37,7 @@
 - [◐ Stage 25 — Yoru, the main UI](stage-25-yoru.md)
 - [◐ Microkernel M0 — the build flags, the baselines, the checks](microkernel-m0.md)
 - [○ Rust's `std` for native programs](native-std.md)
+- [○ Large files for native services](large-files.md)
 - [◦ Written ahead of their stage](written-ahead.md)
 - [◦ Continuously, from stage 1](continuously.md)
 
