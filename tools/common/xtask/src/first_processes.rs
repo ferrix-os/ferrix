@@ -265,13 +265,21 @@ fn test_services(args: &Args) -> Result<()> {
             "service probe stays down",
             |watching| {
                 watching.read_what_was_said(std::time::Duration::from_secs(1))?;
+                // `netd` and `linuxd` start after the manager's READY: their lines later.
+                if net {
+                    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                    let _ = watching.read_more(until, |after| {
+                        let said = |text: &str| after.iter().any(|line| line.contains(text));
+                        said("netd     unit 0") && said("reserved for native services")
+                    })?;
+                }
                 let lines: Vec<String> = watching
                     .lines()
                     .iter()
                     .chain(watching.after())
                     .cloned()
                     .collect();
-                judge_services(arch, &lines)?;
+                judge_services(arch, &lines, net)?;
                 if net {
                     judge_net(arch, &lines)?;
                 }
@@ -286,13 +294,15 @@ fn test_services(args: &Args) -> Result<()> {
 /// front answered on a channel of its own start and its one VMO mapped twice sharing pages, each restart after every job of the last
 /// ended and none of an earlier start heard from after a later one began (11581 R1), and
 /// the service down once its restarts are spent.
-fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
+fn judge_services(arch: paths::Arch, lines: &[String], net: bool) -> Result<()> {
+    // The front's channels: its link to the back, and with `--net` its network end.
+    let channels = 1 + usize::from(net);
     let at = |wanted: &str| lines.iter().position(|line| line.contains(wanted));
     let mut missing: Vec<String> = Vec::new();
     for start in 0..STARTS {
         for wanted in [
             format!(
-                "service-probe  front start {start}: holds its job, the log alone, 2 sealed images and 1 channels: the SERVICE row"
+                "service-probe  front start {start}: holds its job, the log alone, 2 sealed images and {channels} channels: the SERVICE row"
             ),
             format!(
                 "service-probe  back start {start}: holds its job, the log alone, 0 sealed images and 1 channels: the SERVICE row"
