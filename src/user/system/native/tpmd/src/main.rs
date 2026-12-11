@@ -21,6 +21,8 @@
 #![no_std]
 #![no_main]
 
+use core::sync::atomic::{AtomicU64, Ordering};
+
 use ferrix_blkring::control::Block as Window;
 use ferrix_driver::mmio::Block;
 use ferrix_native_abi::handle::Handle;
@@ -58,6 +60,20 @@ const APERTURE_MOST: u64 = 0x1000;
 const KEY_START: u64 = 1;
 const KEY_LINK: u64 = 0x100;
 
+/// The commands this service has started at the TPM: each a write of `CTRL_START`'s bit,
+/// which is how a CRB command begins. Said after the service comes up and after each
+/// answer, so that a row can compare them with the commands the TPM itself received after
+/// the kernel started (TPM-SEALED-KEYS.md section 9, R2): none but these.
+static COMMANDS: AtomicU64 = AtomicU64::new(0);
+
+/// Say [`COMMANDS`].
+fn say_commands() {
+    ferrix_rt::notice!(
+        "tpmd     {} commands started at the TPM so far",
+        COMMANDS.load(Ordering::Relaxed)
+    );
+}
+
 /// The aperture, mapped, as the CRB interface reads it.
 struct Mapped(Block);
 
@@ -68,6 +84,9 @@ impl Registers for Mapped {
     }
 
     fn write(&mut self, offset: usize, value: u32) {
+        if offset == ferrix_tpm2::crb::CTRL_START && value & 1 == 1 {
+            let _ = COMMANDS.fetch_add(1, Ordering::Relaxed);
+        }
         self.0
             .write::<u32>(u32::try_from(offset).unwrap_or(u32::MAX), value);
     }
@@ -141,6 +160,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
         Ok(bits) => ferrix_rt::notice!("tpmd     up: TPMA_PERMANENT {bits:#x}"),
         Err(why) => ferrix_rt::notice!("tpmd     up, but the TPM did not answer: {why:?}"),
     }
+    say_commands();
     let Ok(port) = port::create(Kernel) else {
         return 6;
     };
@@ -168,6 +188,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
             continue;
         };
         let keep = place.as_ref().is_some_and(|link| serve(link, &mut tpm));
+        say_commands();
         let armed = keep
             && place.as_ref().is_some_and(|link| {
                 link.channel
