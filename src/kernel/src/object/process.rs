@@ -342,18 +342,21 @@ impl Bucket {
     }
 
     /// Add what the time since the last refill earned, keeping the fraction of a byte
-    /// unearned for next time.
+    /// unearned for next time. A `now` before the last refill earns nothing and moves
+    /// nothing back: writers read the clock before they take the bucket's lock, so one
+    /// can come in with an older time than the last, and moving the refill's time back
+    /// to it would let the next earn the same time twice (d11t-ns12-share-1: eight
+    /// writers took a 16 KiB-a-second share at 22 KB a second).
     fn refill(&mut self, now: u64) {
-        if self.rate == 0 {
+        if self.rate == 0 || now <= self.at {
             return;
         }
-        let elapsed = now.saturating_sub(self.at);
-        let earned = elapsed.saturating_mul(self.rate) / 1_000_000_000;
-        if earned == 0 && now >= self.at {
+        let earned = (now - self.at).saturating_mul(self.rate) / 1_000_000_000;
+        if earned == 0 {
             return;
         }
         self.tokens = self.tokens.saturating_add(earned).min(self.burst);
-        self.at = if self.tokens == self.burst || now < self.at {
+        self.at = if self.tokens == self.burst {
             now
         } else {
             self.at

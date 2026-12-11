@@ -154,6 +154,14 @@ fn rates_held(job: &Job<Kernel>, generation: u32) {
 fn run_flood(log: Handle) {
     const LINE: &[u8] =
         b"service-probe  flood: a line written as fast as the debug log is asked to take it\n";
+    // Half a second first, so that every unit of a row of many has said its own lines
+    // before any floods the services' share (d11t-ns12-share-1: two of eight were refused).
+    if let Ok((pause, _other)) = ferrix_rt::native::channel::create(Kernel) {
+        let _ = pause.wait_one(
+            Signals::READABLE,
+            Deadline::At(now().saturating_add(500_000_000)),
+        );
+    }
     let start = now();
     while now().saturating_sub(start) < 3_000_000_000 {
         let _ = ferrix_rt::native::lift_calls::debug_write(Kernel, log, LINE);
