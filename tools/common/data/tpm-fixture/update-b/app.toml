@@ -1,0 +1,58 @@
+# Image B (docs/microkernel/TPM-SEALED-KEYS.md section 14, the NS-14 row test-tpm-update): another
+# description (the approval named), the holder handed the key and its public approval.
+# The row writes the handed files' bytes itself; the files under share/ only give this manifest its
+# shape. Never an image's.
+
+[package]
+name = "holder"
+version = "0.1.0"
+description = "A tpm-probe unit holding TPM slot 0 under the NS-14 test update key."
+license = "MIT"
+abi = "native"
+arches = ["x86_64"]
+
+[[package.files]]
+from = "tpm-probe"
+to = "sbin/tpm-probe"
+mode = "755"
+
+[[package.files]]
+from = "share/update-key"
+source = "folder"
+to = "usr/share/holder/update-key"
+mode = "644"
+
+[[package.files]]
+from = "share/approve-slot-0"
+source = "folder"
+to = "usr/share/holder/approve-slot-0"
+mode = "644"
+
+[service]
+restart = "never"
+
+[[service.unit]]
+name = "keys"
+image = "sbin/tpm-probe"
+promise = "1MiB"
+limit = "16MiB"
+handed = ["child", "key", "approval"]
+
+[[service.image]]
+name = "child"
+file = "sbin/tpm-probe"
+kind = "image"
+
+[[service.image]]
+name = "key"
+file = "usr/share/holder/update-key"
+kind = "data"
+
+[[service.image]]
+name = "approval"
+file = "usr/share/holder/approve-slot-0"
+kind = "public"
+
+[[service.tpm]]
+unit = "keys"
+slot = "0"

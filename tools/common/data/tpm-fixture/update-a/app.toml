@@ -1,0 +1,48 @@
+# Image A (docs/microkernel/TPM-SEALED-KEYS.md section 14, the NS-14 row test-tpm-update): the
+# holder handed the update key (a data file, digested into the description), no approval: it
+# seals.
+# The row writes the handed files' bytes itself; the files under share/ only give this manifest its
+# shape. Never an image's.
+
+[package]
+name = "holder"
+version = "0.1.0"
+description = "A tpm-probe unit holding TPM slot 0 under the NS-14 test update key."
+license = "MIT"
+abi = "native"
+arches = ["x86_64"]
+
+[[package.files]]
+from = "tpm-probe"
+to = "sbin/tpm-probe"
+mode = "755"
+
+[[package.files]]
+from = "share/update-key"
+source = "folder"
+to = "usr/share/holder/update-key"
+mode = "644"
+
+[service]
+restart = "never"
+
+[[service.unit]]
+name = "keys"
+image = "sbin/tpm-probe"
+promise = "1MiB"
+limit = "16MiB"
+handed = ["child", "key"]
+
+[[service.image]]
+name = "child"
+file = "sbin/tpm-probe"
+kind = "image"
+
+[[service.image]]
+name = "key"
+file = "usr/share/holder/update-key"
+kind = "data"
+
+[[service.tpm]]
+unit = "keys"
+slot = "0"
