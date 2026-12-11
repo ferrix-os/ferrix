@@ -138,10 +138,12 @@ fn run_holder(tpm: &Channel<Kernel>) -> bool {
         return false;
     };
     let mut hex = [0_u8; 64];
-    for (pair, byte) in hex.chunks_exact_mut(2).zip(state.pcrs[2]) {
-        let digits = b"0123456789abcdef";
-        pair[0] = digits[usize::from(byte >> 4)];
-        pair[1] = digits[usize::from(byte & 0xf)];
+    let digits = b"0123456789abcdef";
+    let digit = |nibble: u8| digits.get(usize::from(nibble)).copied().unwrap_or(b'?');
+    let pcr9 = state.pcrs.get(2).copied().unwrap_or_default();
+    for ([high, low], byte) in hex.as_chunks_mut::<2>().0.iter_mut().zip(pcr9) {
+        *high = digit(byte >> 4);
+        *low = digit(byte & 0xf);
     }
     ferrix_rt::notice!(
         "tpm-probe  holder: PCR 9 {}",
