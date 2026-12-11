@@ -26,7 +26,7 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 |---|---:|
 | Named by a low-level requirement | 3664 |
 | Accessors, covered by the requirement they serve | 1625 |
-| Check code in a product file | 133 |
+| Check code in a product file | 134 |
 | Named by none | 1259 |
 
 Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
@@ -85,6 +85,7 @@ Functions that are checks, or serve only checks, and live in a product file, so 
 | `console::output::with_port_quiet` | Serves only checks R5 and G3 (iommu/check.rs): it holds the port's transmit side quiet, under the port's lock, while one byte is looped back. It needs the port lock and its ring, private to console/output.rs. |
 | `early::EarlyMemory::read_physical_byte` | Stage 1's check_direct_map, in stages_check.rs, reads the image's first bytes through it; nothing else calls it. It can move into a check file of early's. |
 | `early::EarlyMemory::translate` | Called only by stage 1's checks in main.rs (check_early_mapper, check_no_early_window_wraps); it reads EarlyMemory's private walk state. |
+| `ferrix_sched_windows::stall::late_run` | The windows boot check's judge of a WN.4 stamp past its window on x86-64 (sched/windows_check.rs, finding F-148): a stall of the held processor measured by its own picks, or a run outside the window. It lives in the pure crate so that its host tests read the boots' figures; nothing in product code calls it. |
 | `iommu::Domain::blocks_wiring` | Says whether a VT-d domain maps runs as blocks and what CAP.SLLPS reads now, for stage 10's wiring assertion (iommu/blocks_check.rs, L.iommu.105). Nothing in product code calls it. |
 | `iommu::Domain::entry_span` | The span of the entry mapping an address in a VT-d domain, for stage 10's run cases (iommu/blocks_check.rs, L.iommu.106-108). Product code asks vtd::Unit::entry_span directly; nothing in it calls this. |
 | `iommu::Domain::link_empty_table` | Leaves an empty leaf table in a VT-d domain's 2 MiB slot, which no product path does, for stage 10's fallback case (iommu/blocks_check.rs, a_run_over_a_table_is_pages, L.iommu.107). It reaches the domain's translation, private to iommu; nothing in product code calls it. |

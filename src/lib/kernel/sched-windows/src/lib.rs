@@ -30,6 +30,7 @@
 extern crate alloc;
 
 pub mod frame;
+pub mod stall;
 
 use ferrix_sched::{Config, EntityState, EntityView, Left, Ordered, Refused, SchedError, Slot};
 use frame::{PARTITIONS, Part};
@@ -842,5 +843,7 @@ impl<T: Placed> Windows<T> {
     }
 }
 
+#[cfg(test)]
+mod stall_tests;
 #[cfg(test)]
 mod tests;

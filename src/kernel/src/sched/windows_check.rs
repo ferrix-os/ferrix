@@ -10,6 +10,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use ferrix_sched::CpuSet;
 use ferrix_sched_windows::frame::{Refusal, Window};
+use ferrix_sched_windows::stall::{Attempt, Pick, late_run};
 
 use super::windows::{self, Plan, Refused};
 use super::{Task, queue_of, spawn_on, wait_until_gone};
@@ -120,6 +121,81 @@ fn frame_end(at: u64) -> u64 {
 
 fn on_held() -> bool {
     crate::smp::this_cpu().is_some_and(|cpu| cpu.logical == HELD.load(Ordering::Acquire))
+}
+
+/// The held processor's picks through one WN.4 attempt, from the wake to the stamp (F-148): what
+/// tells a host's stall of the held processor from a run outside the window (`late_run`). A fixed
+/// ring, check code only, on the held processor only; a pick past it is counted, and an attempt
+/// whose picks to its stamp were not all kept fails, never passes.
+const TRACED: usize = 128;
+static TRACING: AtomicBool = AtomicBool::new(false);
+static TRACE_AT: [AtomicU64; TRACED] = [const { AtomicU64::new(0) }; TRACED];
+static TRACE_ASKED: [AtomicU64; TRACED] = [const { AtomicU64::new(0) }; TRACED];
+static TRACE_CHOSE: [AtomicBool; TRACED] = [const { AtomicBool::new(false) }; TRACED];
+static TRACE_TAKEN: AtomicUsize = AtomicUsize::new(0);
+/// The WN.4 thread's task id, `u64::MAX` before it is known.
+static TRACE_TASK: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// One pick into the WN.4 trace, while an attempt waits for its stamp.
+fn trace_pick(class: &super::queue::Tier<Arc<Task>>) {
+    if !TRACING.load(Ordering::Acquire) {
+        return;
+    }
+    let n = TRACE_TAKEN.fetch_add(1, Ordering::Relaxed);
+    let (Some(at), Some(asked), Some(chose)) =
+        (TRACE_AT.get(n), TRACE_ASKED.get(n), TRACE_CHOSE.get(n))
+    else {
+        return;
+    };
+    at.store(class.now(), Ordering::Relaxed);
+    asked.store(crate::timer::requested_here(), Ordering::Relaxed);
+    chose.store(
+        class
+            .current()
+            .is_some_and(|task| task.id == TRACE_TASK.load(Ordering::Relaxed)),
+        Ordering::Relaxed,
+    );
+}
+
+/// The traced picks, in order, and whether every pick up to `ran` was kept.
+fn traced(ran: u64) -> (alloc::vec::Vec<Pick>, bool) {
+    let taken = TRACE_TAKEN.load(Ordering::Acquire);
+    let picks: alloc::vec::Vec<Pick> = (0..taken.min(TRACED))
+        .map(|n| Pick {
+            at: TRACE_AT.get(n).map_or(0, |at| at.load(Ordering::Relaxed)),
+            asked: TRACE_ASKED
+                .get(n)
+                .map_or(0, |asked| asked.load(Ordering::Relaxed)),
+            chose: TRACE_CHOSE
+                .get(n)
+                .is_some_and(|chose| chose.load(Ordering::Relaxed)),
+        })
+        .collect();
+    let kept = taken <= TRACED || picks.last().is_some_and(|last| last.at > ran);
+    (picks, kept)
+}
+
+/// The traced picks, relative to the epoch: `pick/asked`, `+` where it chose the WN.4 thread.
+fn print_traced(epoch: u64, picks: &[Pick]) {
+    let mut line = alloc::string::String::new();
+    for pick in picks {
+        use core::fmt::Write;
+        let _ = write!(
+            line,
+            " {}/{}{}",
+            pick.at.saturating_sub(epoch),
+            pick.asked.saturating_sub(epoch),
+            if pick.chose { "+" } else { "" }
+        );
+        if line.len() > 150 {
+            crate::println!("  windows  WN.4 picks{line}");
+            line.clear();
+        }
+    }
+    crate::println!(
+        "  windows  WN.4 picks{line} ({} picks, ns from the epoch: pick/asked, + the woken thread)",
+        TRACE_TAKEN.load(Ordering::Acquire)
+    );
 }
 
 fn wrong_arm(ask: u64, want: u64) {
@@ -274,6 +350,7 @@ pub(crate) fn note_pick(class: &super::queue::Tier<Arc<Task>>) {
         return;
     }
     record_pick(class);
+    trace_pick(class);
     // WR.3 (ledger 7648): which frames had a pick inside partition 2's window.
     let epoch = EPOCH.load(Ordering::Acquire);
     if let Some(since) = class.now().checked_sub(epoch)
@@ -1466,6 +1543,8 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
     // attempt makes no wake and is counted.
     let mut halted = None;
     let mut missed = (0_u64, 0_u64, 0_u64, 0_u64);
+    let mut stalled = 0_u64;
+    TRACE_TASK.store(woken.id, Ordering::Relaxed);
     for _ in 0..TRIES {
         let now = crate::timer::now_nanos();
         let phase = now.saturating_sub(epoch) % MAJOR;
@@ -1492,6 +1571,8 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         WOKEN_AT.store(0, Ordering::Release);
         let before = windows::unkicked();
         let kicked_before = windows::kicked();
+        TRACE_TAKEN.store(0, Ordering::Release);
+        TRACING.store(true, Ordering::Release);
         super::wake(&woken);
         // WU.4: the attempt counts only when the wake's own stamp, not the look's, lies inside
         // [0, 1) ms of the frame, partition 0's window.
@@ -1532,6 +1613,7 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
             super::sleep_for(MS);
         }
         let ran = WOKEN_AT.load(Ordering::Acquire);
+        TRACING.store(false, Ordering::Release);
         // WR.4 (ledger 7648): a wake in the last 100 us before the window leaves no time to look,
         // so it is not an attempt; its stamp was waited for above, so the next starts clean.
         if looks == 0 {
@@ -1542,6 +1624,7 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         let end = window_start + 2 * MS;
         let fail = |why: &'static str| {
             print_attempt(ran, window_start, end, epoch, (woke, looks, quiet));
+            print_traced(epoch, &traced(ran).0);
             Err(why)
         };
         if ran == 0 {
@@ -1554,8 +1637,33 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         // Past its window's end: on x86-64, whose timer is honest, never (WU.3); on AArch64 by
         // ledger 7645 WS.2, which corrects 7614 WU.3's "in its frame".
         if ran >= end {
+            // F-148: on x86-64, whose timer is honest, a stamp past the window is a run outside
+            // it unless the held processor's own picks measured a stall across every window of
+            // the task it missed: none inside it, the first after its start more than 2 ms past
+            // a deadline asked no later than that start, and the task picked in a later window
+            // of its own. Such an attempt is not counted, its figures printed, and the boot's
+            // time reads NOT JUDGED (10800 W4); the next is tried.
             if crate::arch::WINDOW_TIMER_HONEST {
-                return fail("windows: a task woken in partition 0's window ran outside its own");
+                let (picks, kept) = traced(ran);
+                let attempt = Attempt {
+                    start: window_start,
+                    length: 2 * MS,
+                    major: MAJOR,
+                    stall: CLEAN,
+                };
+                let frames = match late_run(attempt, ran, &picks, kept) {
+                    Ok(frames) => frames,
+                    Err(why) => return fail(why),
+                };
+                print_attempt(ran, window_start, end, epoch, (woke, looks, quiet));
+                print_traced(epoch, &picks);
+                crate::println!(
+                    "  {TIME_NOT_JUDGED} in this boot: WN.4's attempt woken at {} ns ran {} ns after its window's start, the held processor stalled across {frames} of partition 2's windows by its own picks (a stall of the host, F-148); not counted",
+                    woke.saturating_sub(epoch),
+                    ran - window_start
+                );
+                stalled += 1;
+                continue;
             }
             if let Err(why) = late_stamp(ran, window_start, epoch) {
                 return fail(why);
@@ -1580,6 +1688,7 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         halted = Some((ran - window_start, quiet));
         break;
     }
+    TRACING.store(false, Ordering::Release);
     // WZ.7 (a), as ledger 10823 D5 amends it: an attempt whose wake landed inside [0, 1) ms of
     // the frame is judged; with none in `TRIES` the case neither passes nor fails, it prints the
     // looks' lateness and reads NOT JUDGED for this boot (10800 W4).
@@ -1589,7 +1698,7 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         ),
         None => {
             crate::println!(
-                "  {TIME_NOT_JUDGED} in this boot: WN.4 made no wake that counted in {TRIES} frames: {} looks past {LOOK_BY} ns into the frame (worst {} ns after the aim), {} wakes stamped outside partition 0's window or with no time to look, {} on the held processor",
+                "  {TIME_NOT_JUDGED} in this boot: WN.4 made no wake that counted in {TRIES} frames: {} looks past {LOOK_BY} ns into the frame (worst {} ns after the aim), {} wakes stamped outside partition 0's window or with no time to look, {} on the held processor, {stalled} run late across a stall of the held processor",
                 missed.0,
                 missed.1,
                 missed.2,
