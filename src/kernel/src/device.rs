@@ -433,10 +433,11 @@ pub struct Reserved {
     /// Which of `ranges` are the IOMMU units', as `start..end`: the kernel's own
     /// windows over a unit it drives cover the same bytes, so a check asks these.
     units: (usize, usize),
-    /// The memory map's ranges of the reserved kind (`MemKind::Reserved`), as
-    /// `start..end`: reserved like the rest, except to the one page a TPM's node mints
-    /// inside the TCG's TPM window ([`Reserved::tpm_lent`], ledger 11901).
-    firmware: Vec<(u64, u64)>,
+    /// Which of `ranges` are the memory map's of the reserved kind (`MemKind::Reserved`),
+    /// by position: reserved like the rest, except to the one page a TPM's node mints
+    /// inside the TCG's TPM window ([`Reserved::tpm_lent`], ledger 11901; by position,
+    /// not bounds, so that no other range of the same bounds is lent, 11914 A1).
+    firmware: Vec<usize>,
 }
 
 impl Reserved {
@@ -458,13 +459,13 @@ impl Reserved {
         // says device memory is, and a BAR is device memory.
         let first = reserved.ranges.len();
         for region in view.regions() {
+            if region.kind == MemKind::Reserved && region.len > 0 {
+                let position = reserved.ranges.len();
+                // FATAL-ALLOC: boot only: stage 10 builds the device registry once, before any program runs.
+                reserved.firmware.push(position);
+            }
             if region.kind != MemKind::Mmio {
                 reserved.add(region.base, region.len);
-            }
-            if region.kind == MemKind::Reserved && region.len > 0 {
-                let range = (region.base, region.base.saturating_add(region.len));
-                // FATAL-ALLOC: boot only: stage 10 builds the device registry once, before any program runs.
-                reserved.firmware.push(range);
             }
         }
         reserved.map = (first, reserved.ranges.len());
@@ -566,14 +567,22 @@ impl Reserved {
     /// `0xfed40040`); elsewhere a reserved range may be RAM (the ME's, stolen graphics,
     /// SMRAM), and a CRB's page outside the window is lent nothing.
     pub fn tpm_lent(&self, page: u64) -> Option<(u64, u64)> {
+        self.tpm_lent_at(page)
+            .and_then(|position| self.ranges.get(position))
+            .copied()
+    }
+
+    /// [`Reserved::tpm_lent`]'s range, by its position in `ranges`.
+    fn tpm_lent_at(&self, page: u64) -> Option<usize> {
         let end = page.checked_add(PAGE_SIZE)?;
         if page < TPM_WINDOW.0 || end > TPM_WINDOW.1 {
             return None;
         }
-        self.firmware
-            .iter()
-            .copied()
-            .find(|&(start, stop)| start <= page && end <= stop)
+        self.firmware.iter().copied().find(|&position| {
+            self.ranges
+                .get(position)
+                .is_some_and(|&(start, stop)| start <= page && end <= stop)
+        })
     }
 
     /// Whether a TPM's page `aperture` overlaps anything reserved but the one range
@@ -583,11 +592,14 @@ impl Reserved {
     /// node's window is the finder's refusal (11680 A1).
     fn covers_tpm(&self, aperture: Aperture) -> bool {
         let lent = (aperture.len == PAGE_SIZE)
-            .then(|| self.tpm_lent(aperture.phys))
+            .then(|| self.tpm_lent_at(aperture.phys))
             .flatten();
         self.ranges
             .iter()
-            .any(|&(start, end)| aperture.overlaps(start, end) && lent != Some((start, end)))
+            .enumerate()
+            .any(|(position, &(start, end))| {
+                aperture.overlaps(start, end) && lent != Some(position)
+            })
     }
 
     /// Whether range `index` is the boot framebuffer and `aperture` the
@@ -630,8 +642,8 @@ impl Reserved {
     ) -> Result<Self, AllocError> {
         let mut reserved = Reserved::synthetic(None, others)?;
         for &(start, len) in firmware {
+            fallible::try_push(&mut reserved.firmware, reserved.ranges.len())?;
             fallible::try_push(&mut reserved.ranges, (start, start + len))?;
-            fallible::try_push(&mut reserved.firmware, (start, start + len))?;
         }
         Ok(reserved)
     }

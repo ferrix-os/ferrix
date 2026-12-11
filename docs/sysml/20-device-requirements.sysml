@@ -1579,7 +1579,8 @@ package FerrixDeviceRequirements {
                 (test-tpm-node).";
             attribute :>> parent = "H.DEV.14";
             attribute :>> unit = ("device::DeviceNode::tpm_crb", "device::Reserved::covers_tpm",
-                "device::Reserved::tpm_lent", "device::Reserved::synthetic_firmware");
+                "device::Reserved::tpm_lent", "device::Reserved::tpm_lent_at",
+                "device::Reserved::synthetic_firmware");
         }
         requirement <'L.device.91'> aTpmNodeNeverReachesDevmgr : ItemLowLevel {
             attribute :>> statement = "The kernel shall give devmgr no TPM node, whether the

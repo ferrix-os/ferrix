@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "b0602e841bcc324af18c319d46885a31418633d089774b1ebeff759c8202dfde",
+  "digest": "be6e5d5aee99d3a871a492ca4e2543331fe80700911c384cd4a8bd5d541812c6",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -105493,10 +105493,10 @@
                   "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeIsLocalityZerosPage",
                   "kind": "attribute",
                   "redefines": "unit",
-                  "value": "(\"device::DeviceNode::tpm_crb\", \"device::Reserved::covers_tpm\", \"device::Reserved::tpm_lent\", \"device::Reserved::synthetic_firmware\")",
+                  "value": "(\"device::DeviceNode::tpm_crb\", \"device::Reserved::covers_tpm\", \"device::Reserved::tpm_lent\", \"device::Reserved::tpm_lent_at\", \"device::Reserved::synthetic_firmware\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1582
+                    "line": 1583
                   }
                 }
               ]
@@ -105509,7 +105509,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1584
+                "line": 1585
               },
               "children": [
                 {
@@ -105520,7 +105520,7 @@
                   "value": "\"The kernel shall give devmgr no TPM node, whether the partition manager holds it or not, and shall not quiesce one at devmgr's death.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1586
+                    "line": 1587
                   }
                 },
                 {
@@ -105531,7 +105531,7 @@
                   "value": "\"Section 9's R2 row (test-tpm-r2): devmgr is given no TPM node (test-tpm-node's count), a root shell finds no TPM device and cannot reach the TPM's page, and the TPM receives no command after the kernel starts but tpmd's; control: the filter planted to give devmgr the node, the Linux side unseals.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1590
+                    "line": 1591
                   }
                 },
                 {
@@ -105542,7 +105542,7 @@
                   "value": "\"H.DEV.14\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1591
+                    "line": 1592
                   }
                 },
                 {
@@ -105553,7 +105553,7 @@
                   "value": "(\"discovery::devmgr::devices_given\", \"device::DeviceNode::is_tpm\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1592
+                    "line": 1593
                   }
                 }
               ]
@@ -105566,7 +105566,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1594
+                "line": 1595
               },
               "children": [
                 {
@@ -105577,7 +105577,7 @@
                   "value": "\"A TPM node shall be treated as reaching no memory: never held to K14's grant for want of a translating domain, and holding no pin.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1596
+                    "line": 1597
                   }
                 },
                 {
@@ -105588,7 +105588,7 @@
                   "value": "\"Section 9's rows: the boot's count of nodes held to K14's grant leaves the TPM's out under max. Owed: baselined until they run.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1598
+                    "line": 1599
                   }
                 },
                 {
@@ -105599,7 +105599,7 @@
                   "value": "\"H.DEV.14\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1599
+                    "line": 1600
                   }
                 },
                 {
@@ -105610,7 +105610,7 @@
                   "value": "\"device::DeviceNode::reaches_memory\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1600
+                    "line": 1601
                   }
                 }
               ]
