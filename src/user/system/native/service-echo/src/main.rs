@@ -30,7 +30,7 @@ use ferrix_netring::kernel::{Completed, KernelSide};
 use ferrix_netring::layout::{Op, Status};
 use ferrix_netring::{RingMemory, Wait};
 use ferrix_netswitch::unit::Said;
-use ferrix_rt::native::channel::Channel;
+use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
 use ferrix_rt::native::pending::Protection;
 use ferrix_rt::native::port::{self, Port};
@@ -167,7 +167,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
     ferrix_rt::notice!(
         "service-echo  up at {a}.{b}.{c}.{d}/{prefix}, its ring fresh, TCP {ECHO_PORT}"
     );
-    let status = serve(ring, &port, (address, prefix, router), generation);
+    let status = serve(ring, (&port, &net), (address, prefix, router), generation);
     if status == PLANTED {
         declare_again(&net);
     }
@@ -231,7 +231,7 @@ fn take_ring(net: &Channel<Kernel>, port: &Port<Kernel>) -> Option<Ring> {
     let mut handles = [Handle::INVALID; 3];
     let got = net.read(&mut bytes, &mut handles).ok()?;
     let Ok(Message::Hello(hello)) = Message::decode(bytes.get(..got.bytes)?) else {
-        return None;
+        return answer_core_open(net, bytes.get(..got.bytes)?, port);
     };
     if got.handles != HELLO_RIGHTS.len() {
         return None;
@@ -264,6 +264,39 @@ fn take_ring(net: &Channel<Kernel>, port: &Port<Kernel>) -> Option<Ring> {
     })
 }
 
+/// `netd`'s `CORE_OPEN` on the unit's pair, which no unit may be sent (F-147): answered as a
+/// partition's core answers it, a new channel for the ring, so that a row sees a unit
+/// given a partition port, which only F-147's control lets happen. Said either way.
+fn answer_core_open(net: &Channel<Kernel>, bytes: &[u8], port: &Port<Kernel>) -> Option<Ring> {
+    let _asked = ferrix_devmgr_proto::CoreOpen::decode(bytes)?;
+    let (near, far) = channel::create(Kernel).ok()?;
+    let opened = ferrix_devmgr_proto::CoreOpened { status: 0 }.encode();
+    net.write_with(&opened, [far.into_owned()]).ok()?;
+    let ring = take_ring(&near, port);
+    let given = if ring.is_some() {
+        "a partition port"
+    } else {
+        "no ring"
+    };
+    ferrix_rt::notice!("service-echo  answered CORE_OPEN on its pair: {given}");
+    // The ring's control channel is kept for the process's life, as a partition's is.
+    let _kept = core::mem::ManuallyDrop::new(near);
+    ring
+}
+
+/// A message on the unit's pair while it serves: a `CORE_OPEN` answered (F-147's case),
+/// anything else left as read.
+fn heard_on_pair(net: &Channel<Kernel>, port: &Port<Kernel>) {
+    let mut bytes = [0_u8; MAX_MESSAGE];
+    let mut none = [Handle::INVALID; 0];
+    if let Ok(got) = net.read(&mut bytes, &mut none)
+        && let Some(said) = bytes.get(..got.bytes)
+        && let Some(ring) = answer_core_open(net, said, port)
+    {
+        let _kept = core::mem::ManuallyDrop::new(ring);
+    }
+}
+
 /// `ADDRESS`, the lease's, from `netd`.
 fn wait_address(net: &Channel<Kernel>) -> Option<([u8; 4], u8, [u8; 4])> {
     let deadline = now().saturating_add(PATIENCE);
@@ -291,7 +324,7 @@ fn wait_address(net: &Channel<Kernel>) -> Option<([u8; 4], u8, [u8; 4])> {
 /// The stack over the ring: frames in and out, and TCP 7 answered.
 fn serve(
     mut ring: Ring,
-    port: &Port<Kernel>,
+    (port, net): (&Port<Kernel>, &Channel<Kernel>),
     (address, prefix, router): ([u8; 4], u8, [u8; 4]),
     generation: u32,
 ) -> i32 {
@@ -308,6 +341,7 @@ fn serve(
     }; BUDGET];
     loop {
         let millis = now() / 1_000_000;
+        heard_on_pair(net, port);
         // Receive slots posted, half the ring, and what came drained into the stack.
         while ring.side.outstanding() < ring.entries / 2 {
             let Some(slot) = ring.side.free_slot() else {
