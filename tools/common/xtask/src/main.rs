@@ -162,6 +162,7 @@ mod lode;
 mod lode_budget;
 mod lode_net;
 mod lode_pstore;
+mod no_com1;
 mod lode_remote;
 mod machine_check;
 mod mce_cmci;
@@ -618,6 +619,7 @@ const TASKS: &[&[Task]] = &[
     lode::TASKS,
     lode_budget::TASKS,
     lode_pstore::TASKS,
+    no_com1::TASKS,
     lode_remote::TASKS,
     first_processes::TASKS,
     kernel_shape::TASKS,
