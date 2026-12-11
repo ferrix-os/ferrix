@@ -532,10 +532,15 @@ update key, `UNSEAL`'s approval (the request bound grows); `tpmd`, `tpm-probe`; 
 `tpm-approve` and the test key's refusal. No loader or kernel change: §3's measurement stands
 and the item is untouched.
 
-**Rows and controls (U4; QEMU and one swtpm).** Boot image A: the holder seals under the update
-key's policy (the test key). Boot B, another description (a changed data file, a renamed row),
-with its approval: the same secret unseals. Refused, each with nothing deleted: B with A's
+**Rows and controls (U4, ledger 11984 D5; QEMU and one swtpm).** Boot image A: `tpmd` defines
+and increments the counter, the holder seals under the update key's policy (the test key).
+Boot B, another description (a changed data file, a renamed row), with its approval for epoch E
+(the counter's value): the same secret unseals. Refused, each with nothing deleted: B with A's
 approval (another image's PCR 9), B's approval signed by another key, another slot's
-`policyRef`, and (U2 a) an approval of an old epoch after the counter is raised. Control: the
-row's judge itself, with B's approval swapped for A's planted in xtask, must fail the "same
-secret" line; and `tpmd` planted to skip `PolicyAuthorize`: the TPM refuses `Unseal`.
+`policyRef`; then the counter is incremented once: B's approval for E is refused, and a new
+approval for E+1 unseals. Host cases on swtpm: the update key loaded into the null hierarchy
+gives a ticket `PolicyAuthorize` refuses, into the owner hierarchy one it takes (D3); a counter
+undefined and redefined reads at least its old count (D2). Controls: the row's approval built
+without `PolicyNV` (and the object's policy to match), so the old epoch unseals after the
+increment (D5); B's approval swapped for A's planted in xtask, failing the "same secret" line;
+and `tpmd` planted to skip `PolicyAuthorize`, which the TPM then refuses at `Unseal`.
