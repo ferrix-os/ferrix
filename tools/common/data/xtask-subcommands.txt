@@ -227,6 +227,7 @@ test-steamcmd
 test-sud
 test-sysfs
 test-threads
+test-tpm-node
 test-unity
 test-usb
 test-usb-serial

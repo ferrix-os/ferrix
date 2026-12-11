@@ -301,8 +301,15 @@ def judge(data: bytes, root: str, memory_pages: int | None) -> list[str]:
                 problems.append(f"{name}: device {slot} needs a certified driver: this kernel has no grant")
             if kind not in ((1, 2, 3) if version == 2 else (1, 2)) or flags & ~1:
                 problems.append(f"{name}: device {slot} of kind {kind}, flags {flags}")
+            # The TPM's node is no disk and no safety partition's: it does not stand
+            # against a file server (TPM-SEALED-KEYS.md section 4).
+            held -= kind == KIND_TPM
             if (kind == KIND_TPM) != (role == ROLE_TPM):
                 problems.append(f"{name}: a TPM's node outside the TPM row, or another device in it")
+            # The TPM's record names no place: the ACPI TPM2 table says where the one
+            # TPM is (TPM-SEALED-KEYS.md section 4, L.object.379).
+            if kind == KIND_TPM and (bdf or ids or any(data[place + 16 : place + 112])):
+                problems.append(f"{name}: a TPM's record names a place")
             key = (kind, bdf, data[place + 16 : place + 80])
             if key in seen:
                 problems.append(f"{name}: device {slot} is named twice")
@@ -443,7 +450,6 @@ image = "sbin/tpmd"
 role = "tpm"
 [[partition.devices]]
 kind = "tpm"
-bdf = 1
 
 [[partition]]
 name = "front"
@@ -474,6 +480,7 @@ TPM_PLANTS = [
     ("one slot twice", lambda d: d.__setitem__(TPM_LINKS + LINK + 40, 3), "TPM slot 3 held twice"),
     ("the node elsewhere", lambda d: d.__setitem__(HEADER_2 + 160, 0), "outside the TPM row"),
     ("to a unit", lambda d: d.__setitem__(TPM_LINKS + 2, 1), "not to the TPM row"),
+    ("a place named", lambda d: d.__setitem__(HEADER_2 + 168 + 8, 1), "a TPM's record names a place"),
 ]
 
 

@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3158 declarations in the core's files, 218 in the item's; 282 checks-only.
+3160 declarations in the core's files, 221 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -1627,6 +1627,7 @@ checks above is `pub` for raised checks (F3).
 | `DeviceNode::interrupts_isolated` | method | item, load |  |
 | `DeviceNode::is_bridge` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `DeviceNode::is_refused` | method | item, load |  |
+| `DeviceNode::is_tpm` | method | item |  |
 | `DeviceNode::isolated_marked` | method | item, load |  |
 | `DeviceNode::lend_framebuffer_held` | method | item |  |
 | `DeviceNode::location` | method | item, load |  |
@@ -1646,6 +1647,7 @@ checks above is `pub` for raised checks (F3).
 | `DeviceNode::require_certified` | method | item, load |  |
 | `DeviceNode::served` | method | item, load |  |
 | `DeviceNode::take_domain_for_check` | method | load (checks) | checks-only |
+| `DeviceNode::tpm_crb` | method | item |  |
 | `DeviceNode::tree_binding` | method | item |  |
 | `DeviceNode::vector` | method | item, load |  |
 | `DeviceNode::vector_count` | method | item, load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -4100,6 +4102,7 @@ checks above is `pub` for raised checks (F3).
 | `powerctl` | mod | bin |  |
 | `smbios` | mod | load, bin |  |
 | `smbios_check` | mod | bin (checks) | pub for raised checks |
+| `tpm` | mod | bin |  |
 | `board` | re-export | load, bin |  |
 | `fdt` | re-export | load, bin |  |
 | `finder` | re-export | bin |  |
@@ -4195,6 +4198,13 @@ checks above is `pub` for raised checks (F3).
 | `run` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `Report` | struct | load, bin |  |
 | `Report::refused` | field | load, bin |  |
+
+### `discovery::tpm`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `Tpm` | struct | bin |  |
+| `Tpm::new` | method | load, bin |  |
 
 ### `fastpath`
 

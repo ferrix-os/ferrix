@@ -28,6 +28,29 @@ pub const TPM2_MIN_LEN: usize = SDT_HEADER_LEN + 16;
 /// The start method of the Command Response Buffer interface, alone.
 pub const START_CRB: u32 = 7;
 
+/// A page's bytes: the TPM node's one window is the control area's page.
+pub const PAGE: u64 = 0x1000;
+
+/// Why a TPM2 table gives no node's page.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Refused {
+    /// Not the CRB interface alone, or a control area at zero.
+    NotCrb,
+    /// The control area's page overlaps a window another device holds.
+    Overlaps,
+}
+
+impl Refused {
+    /// Why, in words, for the kernel's boot line.
+    #[must_use]
+    pub const fn says(self) -> &'static str {
+        match self {
+            Refused::NotCrb => "not the CRB interface alone",
+            Refused::Overlaps => "its page overlaps another device's window",
+        }
+    }
+}
+
 /// The TPM2 table, decoded.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Tpm2 {
@@ -54,6 +77,24 @@ impl Tpm2 {
             control_area: u64_at(bytes, SDT_HEADER_LEN + 4).ok_or(short)?,
             start_method: u32_at(bytes, SDT_HEADER_LEN + 12).ok_or(short)?,
         })
+    }
+
+    /// The page that holds the CRB control area, if the table names the CRB
+    /// interface alone ([`Tpm2::crb_control_area`]) and no range of `taken`
+    /// overlaps that page: the windows other devices hold, each
+    /// `(first byte, one past the last)`. The TPM's node is made at that page or
+    /// not at all (`docs/microkernel/TPM-SEALED-KEYS.md` §4, ledger 11680 A1).
+    pub fn crb_page(&self, taken: impl IntoIterator<Item = (u64, u64)>) -> Result<u64, Refused> {
+        let control_area = self.crb_control_area().ok_or(Refused::NotCrb)?;
+        let page = control_area & !(PAGE - 1);
+        let end = page.checked_add(PAGE).ok_or(Refused::Overlaps)?;
+        if taken
+            .into_iter()
+            .any(|(first, past)| first < end && page < past)
+        {
+            return Err(Refused::Overlaps);
+        }
+        Ok(page)
     }
 
     /// The CRB control area's physical address, if the start method is the

@@ -41,10 +41,8 @@
     },
     {
       "ids": [
-        "H.DEV.14",
         "H.SIGN.8",
-        "L.device.89-92",
-        "L.object.378-385",
+        "L.object.380-385",
         "L.bootpolicy.13-17"
       ],
       "owner": "d11k",
