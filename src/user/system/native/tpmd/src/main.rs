@@ -28,7 +28,7 @@ use ferrix_native_abi::signals::Signals;
 use ferrix_rt::native::channel::{Channel, ReadError};
 use ferrix_rt::native::device::Device;
 use ferrix_rt::native::error::Error as NativeError;
-use ferrix_rt::native::handle::{Deadline, OwnedHandle};
+use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
 use ferrix_rt::native::port::{self, Port};
 use ferrix_rt::{Bootstrap, Kernel};
 use ferrix_tpm2::crb::{Clock, Crb, Registers};
