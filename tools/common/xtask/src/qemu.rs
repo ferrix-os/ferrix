@@ -5395,6 +5395,7 @@ fn smp_topology(processors: u32, threads: u32) -> Result<String> {
 /// Verifies: `L.object.334`
 /// Verifies: `L.device.84`
 /// Verifies: `L.device.85`
+/// Verifies: `L.object.324`
 /// Verifies: `H.DEV.12`
 pub(crate) fn test_first_processes(
     arch: Arch,
