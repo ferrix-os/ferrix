@@ -283,14 +283,13 @@ fn boot_page(
         ),
         None => (0, 0, 0),
     };
-    let files = match files {
-        Some(end) => give(
+    let files = files.map_or(Ok(0), |end| {
+        give(
             region,
             Object::Channel(end),
             const { LINUXD.of(Held::Channel) },
-        )?,
-        None => 0,
-    };
+        )
+    })?;
     Ok(BootPage {
         devmgr: devmgr_messages,
         cores,
