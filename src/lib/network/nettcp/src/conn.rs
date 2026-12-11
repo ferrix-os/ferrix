@@ -5,6 +5,8 @@
 //! constructors, and the calls a socket layer makes -- write, read, close,
 //! abort -- none of which touch the wire.
 
+use ferrix_netwire::tcp::{Flags, Segment};
+
 use crate::congestion::Control;
 use crate::ring::{ByteQueue, Reassembly};
 use crate::rtt::{Estimator, Millis};
@@ -406,6 +408,24 @@ impl Connection {
     #[must_use]
     pub fn is_finished(&self) -> bool {
         self.state == State::Closed
+    }
+
+    /// Whether this connection, waiting out TIME_WAIT, gives way to
+    /// `segment` as a new connection request on the same four numbers: a
+    /// `SYN` (no `ACK`, no `RST`) whose sequence number follows what this
+    /// connection last received (RFC 1122 4.2.2.13, RFC 6191 without
+    /// timestamps). The peer chose a new incarnation's sequence numbers past
+    /// the old one's, so no old segment can be taken for the new
+    /// connection's. Any other segment, an old duplicate `SYN` among them,
+    /// is this connection's to answer.
+    #[must_use]
+    pub fn yields_to(&self, segment: &Segment<'_>) -> bool {
+        let flags = segment.header.flags;
+        self.state == State::TimeWait
+            && flags.contains(Flags::SYN)
+            && !flags.contains(Flags::ACK)
+            && !flags.contains(Flags::RST)
+            && SeqNumber(segment.header.sequence).follows(self.rcv_nxt)
     }
 
     /// Charge what its queues hold, and their growth, to `owner`: the job of

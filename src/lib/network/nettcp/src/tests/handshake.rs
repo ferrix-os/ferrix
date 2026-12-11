@@ -150,3 +150,121 @@ fn a_listener_answers_a_request_with_the_numbers_it_was_given() {
     assert_eq!(answer.header.acknowledgment, 5_001);
     assert_eq!(server.segment_size(), 1_400);
 }
+
+/// A connection waiting out TIME_WAIT: the client closed first.
+fn in_time_wait() -> Link {
+    let mut link = Link::pair();
+    link.settle();
+    link.client.close();
+    link.settle();
+    link.end(End::Server).close();
+    link.settle();
+    assert_eq!(link.client.state(), State::TimeWait);
+    link
+}
+
+/// A segment from the other end's port to the waiting one's.
+fn from_peer(sequence: u32, flags: ferrix_netwire::tcp::Flags) -> ferrix_netwire::tcp::Header {
+    ferrix_netwire::tcp::Header {
+        source_port: 80,
+        destination_port: 40_000,
+        sequence,
+        acknowledgment: 0,
+        flags,
+        window: 4_096,
+        urgent_pointer: 0,
+        options: ferrix_netwire::tcp::Options::default(),
+    }
+}
+
+#[test]
+fn a_new_request_past_the_old_sequence_numbers_is_given_way_to() {
+    use ferrix_netwire::tcp::{Flags, Segment};
+    let link = in_time_wait();
+    let next = link.client.rcv_nxt;
+    for later in [1_u32, 64_000, 1 << 30] {
+        let header = from_peer(next.advance(later).0, Flags::SYN);
+        let segment = Segment {
+            header,
+            payload: &[],
+        };
+        assert!(
+            link.client.yields_to(&segment),
+            "a SYN {later} past RCV.NXT"
+        );
+    }
+}
+
+#[test]
+fn an_old_or_duplicate_request_is_answered_and_the_wait_runs_on() {
+    use ferrix_netwire::tcp::{Flags, Segment};
+    let mut link = in_time_wait();
+    let next = link.client.rcv_nxt;
+    let linger = link.client.linger_at;
+    assert!(linger.is_some());
+    let old = [
+        (next.0.wrapping_sub(1), Flags::SYN),
+        (next.0.wrapping_sub(100_000), Flags::SYN),
+        (next.0, Flags::SYN),
+        // A SYN carrying an ACK is no request.
+        (next.advance(10).0, Flags::SYN.union(Flags::ACK)),
+    ];
+    let reset = from_peer(next.advance(10).0, Flags::SYN.union(Flags::RST));
+    assert!(!link.client.yields_to(&Segment {
+        header: reset,
+        payload: &[]
+    }));
+    for (sequence, flags) in old {
+        let header = from_peer(sequence, flags);
+        let segment = Segment {
+            header,
+            payload: &[],
+        };
+        assert!(!link.client.yields_to(&segment), "{sequence} {flags:?}");
+        link.now += 1_000;
+        let _ = link.client.on_segment(link.now, &segment);
+        assert_eq!(link.client.state(), State::TimeWait);
+        assert_eq!(
+            link.client.linger_at, linger,
+            "an old duplicate restarted the wait"
+        );
+    }
+    // A request is answered with an acknowledgment naming what is expected.
+    let header = from_peer(next.0.wrapping_sub(1), Flags::SYN);
+    let _ = link.client.on_segment(
+        link.now,
+        &Segment {
+            header,
+            payload: &[],
+        },
+    );
+    let mut payload = [0_u8; 64];
+    let answer = link
+        .client
+        .poll_transmit(link.now, &mut payload)
+        .expect("an acknowledgment");
+    assert!(answer.header.flags.contains(Flags::ACK));
+    assert_eq!(answer.header.acknowledgment, next.0);
+}
+
+#[test]
+fn a_fin_sent_again_still_restarts_the_wait() {
+    use ferrix_netwire::tcp::{Flags, Segment};
+    let mut link = in_time_wait();
+    let next = link.client.rcv_nxt;
+    let linger = link.client.linger_at.unwrap();
+    link.now += 5_000;
+    let header = from_peer(next.0.wrapping_sub(1), Flags::FIN.union(Flags::ACK));
+    let _ = link.client.on_segment(
+        link.now,
+        &Segment {
+            header,
+            payload: &[],
+        },
+    );
+    assert_eq!(link.client.state(), State::TimeWait);
+    assert!(
+        link.client.linger_at.unwrap() > linger,
+        "the wait starts over"
+    );
+}

@@ -6,6 +6,7 @@ use ferrix_nettcp::State;
 
 use crate::addr::{Endpoint, IpAddress, Ipv4};
 use crate::socket::{Error, Family, Socket};
+use crate::stack::Millis;
 use crate::tests::harness::{Alone, Host, ONE, TWO, TWO_V6, Wire, at, at_v6};
 
 /// A body whose every byte says where it is.
@@ -630,5 +631,79 @@ fn a_refused_connection_is_an_error_not_an_end() {
     assert_eq!(
         wire.one.recv(client, &mut out, false).map(|got| got.bytes),
         Err(Error::Refused)
+    );
+}
+
+/// One connection from host one's `port` to host two's listener, which
+/// host two closes first and so holds in TIME_WAIT; then a second from the
+/// same port. Answers whether the second was accepted.
+fn again_from_the_same_port(wire: &mut Wire, listener_port: u16, later: Millis) -> bool {
+    let listener = wire.two.open_tcp(Family::V4);
+    wire.two
+        .bind(listener, at(TWO, listener_port))
+        .expect("bound");
+    wire.two.listen(listener, 4).expect("listening");
+    let mut accepted = 0;
+    for round in 0..2 {
+        let client = wire.one.open_tcp(Family::V4);
+        wire.one
+            .bind(client, at(ONE, 41_000))
+            .expect("the same port again");
+        let now = wire.now;
+        wire.one
+            .connect(client, at(TWO, listener_port), now)
+            .expect("connecting");
+        wire.settle();
+        let Ok(server) = wire.two.accept(listener) else {
+            assert_eq!(round, 1, "the first connection is accepted");
+            return false;
+        };
+        accepted += 1;
+        // The server closes first: it waits out TIME_WAIT.
+        wire.two.close(server);
+        wire.exchange();
+        wire.one.close(client);
+        wire.exchange();
+        if round == 0 {
+            assert_eq!(state(&wire.two, server), Some(State::TimeWait));
+            assert!(
+                wire.one.socket(client).is_none()
+                    || state(&wire.one, client) == Some(State::Closed)
+            );
+        }
+        wire.advance(later);
+        wire.exchange();
+    }
+    accepted == 2
+}
+
+/// FG-F3: a client that comes back from a port whose last connection the
+/// server still holds in TIME_WAIT is accepted: its RFC 6528 sequence
+/// numbers start past the old connection's, and the old one gives way.
+#[test]
+fn a_new_connection_on_four_numbers_held_in_time_wait_is_accepted() {
+    let mut wire = Wire::new();
+    assert!(again_from_the_same_port(&mut wire, 87, 1_000));
+    assert_eq!(wire.two.counters().reused, 1);
+}
+
+/// Initial sequence numbers of active opens follow the clock on the same
+/// four numbers, and differ across four numbers at one instant.
+#[test]
+fn active_opens_take_sequence_numbers_from_the_clock_and_a_keyed_function() {
+    let mut stack = crate::stack::Stack::new(crate::stack::Config::default());
+    stack.seed(42);
+    let local = at(ONE, 41_000);
+    let remote = at(TWO, 80);
+    let first = stack.initial_sequence_for_tests(local, remote, 1_000);
+    let later = stack.initial_sequence_for_tests(local, remote, 1_002);
+    assert_eq!(later.wrapping_sub(first), 500, "250 a millisecond");
+    let other = stack.initial_sequence_for_tests(at(ONE, 41_001), remote, 1_000);
+    assert_ne!(first, other);
+    let mut keyed = crate::stack::Stack::new(crate::stack::Config::default());
+    keyed.seed(43);
+    assert_ne!(
+        first,
+        keyed.initial_sequence_for_tests(local, remote, 1_000)
     );
 }
