@@ -35,8 +35,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     // signature are hashes of its contents, not the clock, so one commit
     // and one block build the same bytes, which the signing gate's relink
     // comparison needs (docs/SIGNING.md §6.4; ledger 4016 (5)).
+    //
+    // And no PDB (/DEBUG:NONE, after rustc's own /DEBUG, the last of which lld-link takes):
+    // the debug signature /Brepro writes is a hash of the PDB too, which names the target
+    // directory's absolute paths, so the same tree built in two directories gave two
+    // loaders, and two PCR 4 values, which a slot sealed by `PolicyPCR` over PCR 4 cannot
+    // unseal under (TPM-SEALED-KEYS.md section 14; `cargo xtask loader-repro`). Nothing reads
+    // the loader's PDB: firmware has no use for it, and the loader's panics name no frames.
     if std::env::var("CARGO_CFG_TARGET_OS")? == "uefi" {
         println!("cargo::rustc-link-arg-bins=/Brepro");
+        println!("cargo::rustc-link-arg-bins=/DEBUG:NONE");
     }
     if std::env::var("CARGO_CFG_TARGET_ARCH")? != "arm" {
         return Ok(());

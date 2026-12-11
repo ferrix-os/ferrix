@@ -476,6 +476,25 @@ Secure Boot change still means re-provisioning** (§6's replace marker), as in t
 names the slot alone (`ferrix ns14 slot <n>`, so one slot's approval cannot open another's): it is
 hashed into the object's policy at sealing, so nothing in it may change later (ledger 11984 D1).
 
+**PCR 4 is bound by `PolicyPCR`, so the loader's bytes are part of the key (2026-12-11, the
+N150).** Any change to `ferrix.efi`, even with its source unchanged, changes PCR 4, and the TPM then
+refuses the unseal (`fg-keys`: "slot 0 holds a key this boot's PCRs do not release"); no approval
+can help, since the approval covers PCR 9 alone. Until 2026-12-11 the loader was not reproducible:
+lld-link's `/Brepro` signature hashed the PDB, which names the target directory's absolute paths,
+so the same tree built in two gate slots gave two loaders (f0880b84 and c2be6d36 on the N150, the
+COFF timestamp and the CodeView signature alone differing). The loader now links with
+`/DEBUG:NONE` (`src/boot/common/uefi/build.rs`), and `cargo xtask loader-repro` builds it twice into
+two target directories and requires the same bytes (its control, the flag removed, fails with the
+offsets above). What follows from it:
+* A rebuild of an unchanged loader keeps PCR 4, and with it the key.
+* **A real loader change (its source, its dependencies, the toolchain or its link flags) still
+  needs a re-key**: re-provisioning by §6's replace marker, as the MVP. The first image built after
+  the `/DEBUG:NONE` change is such a change for every box sealed before it.
+* Moving PCR 4 under `PolicyAuthorize` as PCR 9 is (an approval naming the loader's PCR 4 too)
+  would let a signed loader update keep the key; it would also let the update key, not the
+  firmware's measurement alone, vouch for the code that measures PCR 9. Left for the consultant;
+  not changed here.
+
 **The approval (U1, U4; ledger 11984 D1).** A policy digest over the epoch and **PCR 9 alone**:
 A = H(H(0^32 ‖ CC_PolicyNV ‖ H(E ‖ offset 0 ‖ TPM_EO_UNSIGNED_LE) ‖ the counter's name) ‖
 CC_PolicyPCR ‖ sel(9) ‖ H(PCR 9)), that is `PolicyNV` (the counter, operand the approval's epoch
