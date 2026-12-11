@@ -241,11 +241,10 @@ pub(crate) fn build_in(arch: Arch, release: bool, target_dir: &Path) -> Result<V
         // carried, and started only by a description with a TPM row.
         .chain((lifted && arch == Arch::X86_64).then_some(&TPMD))
         .chain(served.then_some(&BTRFSD))
-        .chain(
-            std::env::var_os("FERRIX_TEST_NETD")
-                .is_some()
-                .then_some(&NETD),
-        )
+        // The network switch: built for every `personality=user` image and for a test that asks
+        // for it; the archive carries it only where the image's description gives a native
+        // service a `net` link, or the test asked (`crate::initramfs::natives_for`).
+        .chain((lifted || std::env::var_os("FERRIX_TEST_NETD").is_some()).then_some(&NETD))
         .map(|program| build_one(arch, release, target_dir, program))
         .collect()
 }
@@ -283,8 +282,9 @@ pub(crate) const BTRFSD: Program = Program {
     directory: DIRECTORY,
 };
 
-/// The network switch (`docs/microkernel/M8.md` §2): only `test-netd`'s image for now,
-/// until the row's review.
+/// The network switch (`docs/microkernel/M8.md` §2): in a test's image that sets
+/// `FERRIX_TEST_NETD` (with its hooks, `refuse_netd_hooks`), and in an image whose description
+/// gives a native service a `net` link (NS-6a, `crate::initramfs::natives_for`).
 pub(crate) const NETD: Program = Program {
     package: "ferrix-netd",
     binary: "netd",

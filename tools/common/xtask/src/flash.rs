@@ -143,7 +143,8 @@ pub(crate) fn card_initramfs(arch: Arch, archive: &[u8]) -> Result<Vec<u8>> {
     std::fs::create_dir_all(&scratch)
         .map_err(|error| Error::new(format!("creating {}: {error}", scratch.display())))?;
     let (mut programs, mut before, mut after) = (0usize, 0usize, 0usize);
-    let stripped = crate::initramfs::with_files_changed(archive, |name, data| {
+    // The files the description names stay as built: its digests are of their bytes.
+    let stripped = crate::initramfs::changed_but_named(archive, |name, data| {
         if !data.starts_with(b"\x7fELF") {
             return Ok(None);
         }

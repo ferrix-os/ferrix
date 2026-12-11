@@ -812,17 +812,96 @@ pub(crate) fn digests_of_what_it_holds(archive: &[u8]) -> Result<Vec<u8>> {
             }
             Ok(Some(list))
         }
-        "etc/ferrix/partitions" => match holds(b"btrfsd") {
-            Some(server) => crate::kernel_shape::server_description_of(server)?
-                .map(|file| match file.content {
-                    ports::Content::Bytes(bytes) => Ok(Some(bytes)),
-                    _ => Err(Error::new("a description is bytes")),
-                })
-                .unwrap_or(Ok(None)),
-            None => Ok(None),
-        },
+        // The description stays as it was built: a card's stripper leaves every file it names
+        // as it was ([`changed_but_named`]), so each digest in it still holds. Remaking it from
+        // the file server alone dropped every native service's rows (a box image's apps).
         _ => Ok(None),
     })
+}
+
+/// The files `archive`'s description (`etc/ferrix/partitions`) names by their bytes: every
+/// partition's and unit's image and every handed file. Empty when it carries none or it does
+/// not read.
+pub(crate) fn named_by_description(archive: &[u8]) -> std::collections::BTreeSet<String> {
+    let mut named = std::collections::BTreeSet::new();
+    let Some(bytes) = entry_of(archive, "etc/ferrix/partitions") else {
+        return named;
+    };
+    let Ok(description) = ferrix_partition_desc::Description::parse(bytes) else {
+        return named;
+    };
+    let text = |bytes: &[u8]| {
+        let end = bytes
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(bytes.len());
+        String::from_utf8_lossy(bytes.get(..end).unwrap_or_default()).into_owned()
+    };
+    for partition in description.partitions() {
+        named.insert(text(partition.image()));
+        for (path, _, _) in partition.handed() {
+            named.insert(text(path));
+        }
+    }
+    named
+}
+
+/// [`with_files_changed`], leaving every file the description names as it is: a stripper's
+/// change of one of them would no longer match its digest there.
+pub(crate) fn changed_but_named(
+    archive: &[u8],
+    mut change: impl FnMut(&str, &[u8]) -> Result<Option<Vec<u8>>>,
+) -> Result<Vec<u8>> {
+    let named = named_by_description(archive);
+    with_files_changed(archive, |name, data| {
+        if named.contains(name) {
+            Ok(None)
+        } else {
+            change(name, data)
+        }
+    })
+}
+
+/// Whether an image whose files are `ports` carries `netd`: a test asked for it
+/// (`FERRIX_TEST_NETD`), or its description gives a native service a `net` link (NS-6a), which
+/// only `netd` can serve. Read from the description's bytes, as the kernel and the manager read
+/// them, never from an app's name.
+fn netd_wanted(ports: &[ports::File]) -> bool {
+    std::env::var_os("FERRIX_TEST_NETD").is_some() || holds_a_net_link(ports)
+}
+
+/// Whether `ports`' description (`etc/ferrix/partitions`) holds a link of kind `net`.
+fn holds_a_net_link(ports: &[ports::File]) -> bool {
+    ports
+        .iter()
+        .filter(|file| file.path == "etc/ferrix/partitions")
+        .any(|file| match &file.content {
+            ports::Content::Bytes(bytes) => ferrix_partition_desc::Description::parse(bytes)
+                .is_ok_and(|description| {
+                    description
+                        .links()
+                        .any(|link| link.kind() == ferrix_partition_desc::LINK_NET)
+                }),
+            _ => false,
+        })
+}
+
+/// `natives` without `netd` when it is not `wanted`: `None` when nothing is left out.
+fn natives_for(natives: &[native::Built], wanted: bool) -> Option<Vec<native::Built>> {
+    if wanted
+        || !natives
+            .iter()
+            .any(|built| built.name == native::NETD.binary)
+    {
+        return None;
+    }
+    Some(
+        natives
+            .iter()
+            .filter(|built| built.name != native::NETD.binary)
+            .cloned()
+            .collect(),
+    )
 }
 
 /// The list a `fast` or `max` image carries, and no other (ledger 7011 LV.3). **Development
@@ -1064,6 +1143,16 @@ fn build_with_shell(
         }
         None => ports,
     };
+    // netd only where the description gives a native service a `net` link, or a test asked
+    // for it: built for every `personality=user` image, carried by none that has no use for it.
+    let netd_kept: Vec<native::Built>;
+    let natives = match natives_for(natives, netd_wanted(ports)) {
+        Some(kept) => {
+            netd_kept = kept;
+            netd_kept.as_slice()
+        }
+        None => natives,
+    };
     let served = crate::kernel_shape::server_description(natives)?.filter(|_| {
         !ports
             .iter()
@@ -1260,6 +1349,101 @@ fn refuse_too_many_drivers(natives: &[native::Built]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A description made by the generator from `rows`, over an image root holding `images`.
+    fn description(tag: &str, rows: &str, images: &[&str]) -> Vec<u8> {
+        let root = std::env::temp_dir().join(format!("xtask-desc-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for image in images {
+            let at = root.join(image);
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            std::fs::write(&at, b"\x7fELF image").unwrap();
+        }
+        let file = crate::first_processes::described(&root, rows).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        match file.content {
+            ports::Content::Bytes(bytes) => bytes,
+            _ => panic!("a description is bytes"),
+        }
+    }
+
+    const NET_ROWS: &str = "[[partition]]\nname = \"echo\"\nimage = \"sbin/service-echo\"\nrole = \"service\"\n\
+app = \"echo\"\nreserve_pages = 1024\nlimit_bytes = 33554432\nrestarts = 1\n\n\
+[[link]]\nfrom = \"echo\"\nkind = \"net\"\nname = \"net\"\ntcp = [7]\n\
+ranges = [{ protocol = \"tcp\", first = 61000, last = 61099 }]\n";
+
+    const QUIET_ROWS: &str = "[[partition]]\nname = \"probe\"\nimage = \"sbin/service-probe\"\nrole = \"service\"\n\
+app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
+
+    fn archive_of(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut out = Newc::new();
+        for (name, bytes) in files {
+            out.entry(name, S_IFREG | 0o644, 1, 1, (0, 0), bytes)
+                .unwrap();
+        }
+        out.finish().unwrap()
+    }
+
+    /// A card's stripper changes the programs no description names, and leaves the
+    /// description and every file it names as built, so its digests still hold.
+    #[test]
+    fn a_stripped_archive_keeps_its_description_and_what_it_names() {
+        let described = description("strip", NET_ROWS, &["sbin/service-echo"]);
+        let archive = archive_of(&[
+            ("etc/ferrix/partitions", &described),
+            ("sbin/service-echo", b"\x7fELF image"),
+            ("bin/other", b"\x7fELF other with symbols"),
+        ]);
+        assert!(named_by_description(&archive).contains("sbin/service-echo"));
+        let stripped = changed_but_named(&archive, |_, data| {
+            Ok(data
+                .starts_with(b"\x7fELF")
+                .then(|| b"\x7fELF stripped".to_vec()))
+        })
+        .unwrap();
+        assert_eq!(
+            entry_of(&stripped, "etc/ferrix/partitions"),
+            Some(&described[..])
+        );
+        assert_eq!(
+            entry_of(&stripped, "sbin/service-echo"),
+            Some(&b"\x7fELF image"[..])
+        );
+        assert_eq!(
+            entry_of(&stripped, "bin/other"),
+            Some(&b"\x7fELF stripped"[..])
+        );
+    }
+
+    /// `netd` goes where the description gives a native service a `net` link, and nowhere
+    /// else (without a test's `FERRIX_TEST_NETD`).
+    #[test]
+    fn netd_is_carried_where_a_net_link_is_described() {
+        let file = |bytes: Vec<u8>| ports::File {
+            path: "etc/ferrix/partitions".to_owned(),
+            mode: 0o644,
+            content: ports::Content::Bytes(bytes),
+        };
+        let net = [file(description("net", NET_ROWS, &["sbin/service-echo"]))];
+        let quiet = [file(description(
+            "quiet",
+            QUIET_ROWS,
+            &["sbin/service-probe"],
+        ))];
+        assert!(holds_a_net_link(&net));
+        assert!(!holds_a_net_link(&quiet));
+        assert!(!holds_a_net_link(&[]));
+        let built = |name: &'static str| native::Built {
+            name,
+            directory: native::DRIVERS,
+            bytes: b"\x7fELF".to_vec(),
+        };
+        let natives = [built("devmgr"), built(native::NETD.binary)];
+        assert_eq!(natives_for(&natives, true), None);
+        let left = natives_for(&natives, false).unwrap();
+        assert_eq!(left, [built("devmgr")]);
+        assert_eq!(natives_for(&left, false), None, "nothing to leave out");
+    }
 
     #[test]
     fn a_claim_keeps_its_digests() {
