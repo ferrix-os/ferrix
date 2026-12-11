@@ -14,6 +14,13 @@
 //!   holds no debug log: the unit's cannot be duplicated).
 //! * A unit holding none says how many ends it holds and that none is a `tpm` end.
 //! * A process started with the child's start (`TPMCHILD`) is that child.
+//!
+//! The holder's handed files after its child image are told apart by their bytes
+//! (TPM-SEALED-KEYS.md section 14, NS-14): an update key's public point (a data
+//! file, `FXUPDKEY` then x and y) makes it seal under that key; an approval
+//! (`FXAPPRV`, 184 bytes, a public file) it passes along in its `UNSEAL`; a public
+//! `ferrix raise-epoch <N>` marker makes it ask the epoch raised to N first; any
+//! other file is the replace marker.
 
 #![no_std]
 #![no_main]
@@ -25,7 +32,9 @@ use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
 use ferrix_rt::native::job::Job;
 use ferrix_rt::native::vmo::Vmo;
 use ferrix_rt::{Bootstrap, Kernel};
-use ferrix_tpmlink::{ANSWER_MOST, Answer, REQUEST_MOST, Request, StateBody, Status};
+use ferrix_tpmlink::{
+    ANSWER_MOST, APPROVAL_BYTES, Answer, KEY_BYTES, REQUEST_MOST, Request, StateBody, Status,
+};
 
 ferrix_rt::entry!(main);
 
@@ -43,6 +52,64 @@ const TPM0: &[u8] = b"tpm0";
 const SECRET: usize = 32;
 /// [`SECRET`], as a random request counts.
 const SECRET_COUNT: u16 = 32;
+/// An update key file's first bytes; x and y follow.
+const KEY_MAGIC: &[u8; 8] = b"FXUPDKEY";
+/// An approval's first bytes (`ferrix_tpm2::policy::APPROVAL_MAGIC`).
+const APPROVAL_MAGIC: &[u8; 8] = b"FXAPPRV\x01";
+/// A raise marker's first bytes; the epoch follows in decimal.
+const RAISE: &[u8] = b"ferrix raise-epoch ";
+/// The most bytes of a handed file read.
+const FILE_MOST: usize = 256;
+
+/// What the holder's handed files after its child image ask of it.
+#[derive(Default)]
+struct Handed {
+    /// Seal over the slot's object (the replace marker).
+    replace: bool,
+    /// Seal under this update key, x then y.
+    key: Option<[u8; KEY_BYTES]>,
+    /// Unseal with this approval.
+    approval: Option<[u8; APPROVAL_BYTES]>,
+    /// Ask the epoch raised to this first.
+    raise: Option<u64>,
+}
+
+impl Handed {
+    /// One file's bytes, its first [`FILE_MOST`] at most, taken for what they are.
+    fn take(&mut self, bytes: &[u8]) {
+        if let Some(rest) = bytes.strip_prefix(KEY_MAGIC) {
+            self.key = rest.get(..KEY_BYTES).and_then(|key| key.try_into().ok());
+        } else if bytes.starts_with(APPROVAL_MAGIC) {
+            self.approval = bytes
+                .get(..APPROVAL_BYTES)
+                .and_then(|approval| approval.try_into().ok());
+        } else if let Some(rest) = bytes.strip_prefix(RAISE) {
+            let mut digits = rest.iter().take_while(|byte| byte.is_ascii_digit());
+            self.raise = digits.try_fold(0_u64, |sum, digit| {
+                sum.checked_mul(10)?.checked_add(u64::from(digit - b'0'))
+            });
+        } else {
+            self.replace = true;
+        }
+    }
+
+    /// The epoch the approval names.
+    fn epoch(&self) -> u64 {
+        self.approval
+            .as_ref()
+            .and_then(|approval| approval.get(16..24))
+            .and_then(|eight| eight.try_into().ok())
+            .map_or(0, u64::from_be_bytes)
+    }
+}
+
+/// A handed file's first bytes into `out`.
+fn read_file(vmo: &Vmo<Kernel>, out: &mut [u8; FILE_MOST]) -> bool {
+    let size = vmo.size().unwrap_or(0);
+    let take = usize::try_from(size).unwrap_or(FILE_MOST).min(FILE_MOST);
+    out.get_mut(..take)
+        .is_some_and(|room| vmo.read(room, 0).is_ok())
+}
 
 /// The monotonic clock, in nanoseconds.
 fn now() -> u64 {
@@ -100,6 +167,16 @@ fn main(bootstrap: Bootstrap) -> i32 {
     };
     let job = Job::from_owned(take(0));
     let image = (handed > 0).then(|| Vmo::from_owned(take(2)));
+    let mut files = Handed::default();
+    for index in 1..handed {
+        let vmo = Vmo::from_owned(take(2 + index));
+        let mut bytes = [0_u8; FILE_MOST];
+        if read_file(&vmo, &mut bytes) {
+            files.take(&bytes);
+        } else {
+            ferrix_rt::notice!("tpm-probe  FAILED: holder: handed file {index} not read");
+        }
+    }
     let mut tpm: Option<Channel<Kernel>> = None;
     for index in 0..ends {
         let at = HEAD + index * END;
@@ -119,9 +196,13 @@ fn main(bootstrap: Bootstrap) -> i32 {
         );
         return 0;
     };
-    // A second handed file is the holder's public `replace-sealed-0` (TPM-SEALED-KEYS.md
-    // section 6): seal a new secret over the slot's object.
-    let sealed = run_holder(&tpm, handed > 1);
+    // A replace marker is the holder's public `replace-sealed-0` (TPM-SEALED-KEYS.md
+    // section 6): seal a new secret over the slot's object. An update key: section 14.
+    let sealed = if files.key.is_some() {
+        run_keyed_holder(&tpm, &files)
+    } else {
+        run_holder(&tpm, files.replace)
+    };
     if let Some(image) = image {
         hand_to_child(&job, &image, tpm);
     }
@@ -153,10 +234,7 @@ fn named(secret: &[u8], out: &mut [u8; 16]) {
 /// digest's first bytes. Whether every request was answered as it should be.
 fn run_holder(tpm: &Channel<Kernel>, replace: bool) -> bool {
     let mut out = [0_u8; ANSWER_MOST];
-    let state = ask(tpm, &Request::State { slot: 0 }, &mut out)
-        .filter(|answer| answer.status == Status::Done)
-        .and_then(|answer| StateBody::decode(answer.payload).ok());
-    let Some(state) = state else {
+    let Some(state) = state_of(tpm, &mut out) else {
         ferrix_rt::notice!("tpm-probe  FAILED: holder: slot 0's state not answered");
         return false;
     };
@@ -190,6 +268,7 @@ fn run_holder(tpm: &Channel<Kernel>, replace: bool) -> bool {
         let seal = Request::Seal {
             slot: 0,
             replace: state.sealed,
+            update_key: None,
             secret: &secret,
         };
         let sealed =
@@ -209,7 +288,14 @@ fn run_holder(tpm: &Channel<Kernel>, replace: bool) -> bool {
             core::str::from_utf8(&name).unwrap_or("?")
         );
     }
-    let answered = match ask(tpm, &Request::Unseal { slot: 0 }, &mut out) {
+    let answered = match ask(
+        tpm,
+        &Request::Unseal {
+            slot: 0,
+            approval: None,
+        },
+        &mut out,
+    ) {
         Some(answer) if answer.status == Status::Done && (!fresh || answer.payload == secret) => {
             named(answer.payload, &mut name);
             let whose = if fresh {
@@ -224,10 +310,7 @@ fn run_holder(tpm: &Channel<Kernel>, replace: bool) -> bool {
             true
         }
         Some(answer) if answer.status == Status::NotReleased && !fresh => {
-            let still = ask(tpm, &Request::State { slot: 0 }, &mut out)
-                .filter(|answer| answer.status == Status::Done)
-                .and_then(|answer| StateBody::decode(answer.payload).ok())
-                .is_some_and(|state| state.sealed);
+            let still = state_of(tpm, &mut out).is_some_and(|state| state.sealed);
             ferrix_rt::notice!(
                 "tpm-probe  holder: slot 0 not released: this boot's PCRs are not the seal's; {}",
                 if still {
@@ -244,6 +327,145 @@ fn run_holder(tpm: &Channel<Kernel>, replace: bool) -> bool {
         }
     };
     secret.fill(0);
+    out.fill(0);
+    answered
+}
+
+/// The holder of a seal under an update key (TPM-SEALED-KEYS.md section 14): its state
+/// and the epoch; the epoch raised first if a marker asks; 32 random bytes sealed under
+/// the key when the slot is empty or a replace marker is handed; then, if an approval is
+/// handed, an unseal with it, which gives back the bytes, or is not released with the
+/// object kept. Each said. Whether every request was answered as it should be.
+fn run_keyed_holder(tpm: &Channel<Kernel>, files: &Handed) -> bool {
+    let mut out = [0_u8; ANSWER_MOST];
+    let Some(state) = state_of(tpm, &mut out) else {
+        ferrix_rt::notice!("tpm-probe  FAILED: holder: slot 0's state not answered");
+        return false;
+    };
+    let mut text = [0_u8; 64];
+    let pcr9 = state.pcrs.get(2).copied().unwrap_or_default();
+    ferrix_rt::notice!("tpm-probe  holder: PCR 9 {}", hex(&pcr9, &mut text));
+    ferrix_rt::notice!(
+        "tpm-probe  holder: slot 0 {}, epoch {}",
+        if state.sealed {
+            "holds an object"
+        } else {
+            "empty"
+        },
+        state.epoch
+    );
+    if let Some(to) = files.raise {
+        let raised = ask(tpm, &Request::RaiseEpoch { slot: 0, to }, &mut out)
+            .is_some_and(|answer| answer.status == Status::Done);
+        if !raised {
+            ferrix_rt::notice!("tpm-probe  FAILED: holder: the epoch not raised to {to}");
+            return false;
+        }
+        ferrix_rt::notice!("tpm-probe  holder: the epoch raised to {to}");
+    }
+    let mut secret = [0_u8; SECRET];
+    let mut name = [0_u8; 16];
+    let fresh = !state.sealed || files.replace;
+    if fresh {
+        let random = ask(
+            tpm,
+            &Request::Random {
+                count: SECRET_COUNT,
+            },
+            &mut out,
+        )
+        .filter(|answer| answer.status == Status::Done && answer.payload.len() == SECRET)
+        .is_some_and(|answer| {
+            secret.copy_from_slice(answer.payload);
+            true
+        });
+        let seal = Request::Seal {
+            slot: 0,
+            replace: state.sealed,
+            update_key: files.key.as_ref().map(|key| &key[..]),
+            secret: &secret,
+        };
+        let sealed =
+            random && ask(tpm, &seal, &mut out).is_some_and(|answer| answer.status == Status::Done);
+        if !sealed {
+            ferrix_rt::notice!("tpm-probe  FAILED: holder: slot 0 not sealed under the update key");
+            return false;
+        }
+        named(&secret, &mut name);
+        ferrix_rt::notice!(
+            "tpm-probe  holder: slot 0 sealed under the update key: {SECRET} random bytes, sha256 {}..",
+            core::str::from_utf8(&name).unwrap_or("?")
+        );
+    }
+    let answered = match files.approval.as_ref() {
+        None => {
+            ferrix_rt::notice!("tpm-probe  holder: slot 0: no approval handed, no unseal");
+            true
+        }
+        Some(approval) => unseal_approved(tpm, approval, files.epoch(), fresh.then_some(&secret)),
+    };
+    secret.fill(0);
+    out.fill(0);
+    answered
+}
+
+/// The slot's state, asked.
+fn state_of(tpm: &Channel<Kernel>, out: &mut [u8; ANSWER_MOST]) -> Option<StateBody> {
+    ask(tpm, &Request::State { slot: 0 }, out)
+        .filter(|answer| answer.status == Status::Done)
+        .and_then(|answer| StateBody::decode(answer.payload).ok())
+}
+
+/// `UNSEAL` with `approval` of `epoch`: the bytes `sealed` (or an earlier boot's), said
+/// by their digest; or not released, with the slot's object still there.
+fn unseal_approved(
+    tpm: &Channel<Kernel>,
+    approval: &[u8; APPROVAL_BYTES],
+    epoch: u64,
+    sealed: Option<&[u8; SECRET]>,
+) -> bool {
+    let mut out = [0_u8; ANSWER_MOST];
+    let mut name = [0_u8; 16];
+    let request = Request::Unseal {
+        slot: 0,
+        approval: Some(approval),
+    };
+    let answered = match ask(tpm, &request, &mut out) {
+        Some(answer)
+            if answer.status == Status::Done
+                && sealed.is_none_or(|sealed| answer.payload == sealed) =>
+        {
+            named(answer.payload, &mut name);
+            ferrix_rt::notice!(
+                "tpm-probe  holder: slot 0 unsealed with its approval of epoch {epoch}, {}, sha256 {}..",
+                if sealed.is_some() {
+                    "the bytes sealed"
+                } else {
+                    "an earlier boot's seal"
+                },
+                core::str::from_utf8(&name).unwrap_or("?")
+            );
+            true
+        }
+        Some(answer) if answer.status == Status::NotReleased => {
+            let still = state_of(tpm, &mut out).is_some_and(|state| state.sealed);
+            ferrix_rt::notice!(
+                "tpm-probe  holder: slot 0 not released with its approval of epoch {epoch}; {}",
+                if still {
+                    "the slot still holds its object"
+                } else {
+                    "FAILED: the slot is empty"
+                }
+            );
+            still
+        }
+        _ => {
+            ferrix_rt::notice!(
+                "tpm-probe  FAILED: holder: slot 0's approved unseal was not answered"
+            );
+            false
+        }
+    };
     out.fill(0);
     answered
 }
@@ -289,7 +511,14 @@ fn hand_to_child(job: &Job<Kernel>, image: &Vmo<Kernel>, tpm: Channel<Kernel>) {
 /// back on its start. Never the bytes.
 fn run_child(start: &Channel<Kernel>, tpm: &Channel<Kernel>) -> i32 {
     let mut out = [0_u8; ANSWER_MOST];
-    let said = match ask(tpm, &Request::Unseal { slot: 0 }, &mut out) {
+    let said = match ask(
+        tpm,
+        &Request::Unseal {
+            slot: 0,
+            approval: None,
+        },
+        &mut out,
+    ) {
         Some(answer) => [
             answer.status as u8,
             u8::try_from(answer.payload.len()).unwrap_or(u8::MAX),
