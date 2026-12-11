@@ -418,6 +418,28 @@ fn promise_for_partitions(job: &job::Job, parsed: &Description<'_>) -> Result<()
         .map_err(|_| "no share of the partitions' promise kept for their kernel objects")
 }
 
+/// The images service units are handed, onto `transfers`, each row's in its order: each
+/// sealed here as a row's own image is, its digest the kernel's, which the manager compares
+/// with the row's before it hands it on (NS-4a, L.object.383). Answers how many.
+fn push_handed(
+    parsed: &Description<'_>,
+    transfers: &mut Vec<(Object, Rights)>,
+) -> Result<u32, &'static str> {
+    let mut images = 0_u32;
+    for partition in parsed.partitions() {
+        for (path, _) in partition.handed() {
+            let (image, _) = sealed_file(path)?.ok_or("a handed image is not in the archive")?;
+            fallible::push_within(
+                transfers,
+                (Object::Vmo(image), const { MANAGER.of(Held::Handed) }),
+            )
+            .map_err(|_| TOO_MANY)?;
+            images += 1;
+        }
+    }
+    Ok(images)
+}
+
 /// What the manager's first message carries, onto `transfers`, in the order of its row:
 /// its job, the debug log, the description, the images, the images service units are
 /// handed (NS-4a, each row's in its order, after every row's own), the devices kept, and a
@@ -461,19 +483,7 @@ fn manager_transfers(
         .map_err(|_| TOO_MANY)?;
         images += 1;
     }
-    // Each sealed here as a row's own image is, its digest the kernel's: the manager
-    // compares it with the row's before it hands it on (L.object.383).
-    for partition in parsed.partitions() {
-        for (path, _) in partition.handed() {
-            let (image, _) = sealed_file(path)?.ok_or("a handed image is not in the archive")?;
-            fallible::push_within(
-                transfers,
-                (Object::Vmo(image), const { MANAGER.of(Held::Handed) }),
-            )
-            .map_err(|_| TOO_MANY)?;
-            images += 1;
-        }
-    }
+    images += push_handed(parsed, transfers)?;
     let mut devices = 0_u32;
     for partition in parsed.partitions() {
         for described in partition.devices() {

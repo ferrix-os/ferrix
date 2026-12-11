@@ -198,8 +198,10 @@ pub(crate) const MANAGER: Rows = Rows(&[
 
 // The SERVICE row's counts are the description's bounds: the most images a unit is
 // handed, and the most channel ends it holds, every link of a description.
-const _: () =
-    assert!(ferrix_partition_desc::MAX_HANDED == 4 && ferrix_partition_desc::MAX_LINKS == 32);
+const _: () = assert!(
+    ferrix_partition_desc::MAX_HANDED == 4 && ferrix_partition_desc::MAX_LINKS == 32,
+    "SERVICE's counts are the description's bounds"
+);
 
 /// A unit of a native service (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a,
 /// ledger 11563 D4, L.object.381): what the partition manager hands each start of it, and
