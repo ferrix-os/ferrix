@@ -124,6 +124,18 @@ units), a compare per entry.
   that overlaps the reserved set.
 * What this does not stop, stated: a Linux program can send from any port with a raw socket; `netd`
   drops such frames from `eth0` (§3's last row), so they never reach the wire.
+* **The table's bound** (11750 A4): the kernel writes the reserved set into the first `linuxd`'s
+  `BootPage` at `lift::RESERVED_AT` (128), a count then 6-byte spans up to the command line at 256:
+  `RESERVED_MOST` = (256 − 128 − 4) / 6 = **20 spans**, single ports and ranges of every unit
+  together. A description declaring more stops the boot (L.object.398); the parser's own bounds
+  (16 TCP, 16 UDP, 4 ranges a link) allow more than 20 across units, so this is the bound that
+  binds, stated rather than raised in the MVP.
+* **Further Linux partitions need no table** (11750 A4): a unit shares the wire's MAC and the
+  Linux side's one address, so only the stack behind that MAC and address, the first partition's
+  (`eth0`), could bind or send from a unit's port. A further partition is a host of its own on the
+  wire: its own MAC (M8 §2: `netd` switches by MAC), its own address, and `netd` steers only frames
+  to the wire's MAC (§3), so its port 7 is not a unit's port 7 and nothing it binds is steered
+  away from it or from a unit. Its stack is given no reserved set.
 
 ## 5. The address by DHCP (ND-1b)
 
@@ -141,8 +153,10 @@ Read in `src/user/system/linux/dhcp/src/client.rs` (the state machine, whole) an
   (REQUEST **unicast** from the lease's address to the lease's server, `ciaddr` the lease's address,
   no option 50, no option 54), Rebinding (REQUEST **broadcast** from the lease's address, `ciaddr` the
   lease's address, no option 50, no option 54), Paused, Done.
-* **The xid** is drawn anew only when a selection starts (`new_transaction` in `select`); a renewal
-  and a rebinding reuse the lease's xid. A reply is read only when its xid and `chaddr` are the
+* **The xid** is drawn anew when a selection starts (`new_transaction` in `select`). A recorded run
+  (§5.3, 2026-12-11) shows each renewal drawing one of its own, which its rebinding then reuses: this
+  reading said renewals reuse the lease's xid, and the recording corrects it; `netd` keys an ACK to
+  the pending REQUEST's xid either way (§5.2). A reply is read only when its xid and `chaddr` are the
   client's (`receive`'s first test).
 * **ACK**: in Requesting only when `yiaddr` is the offered address; in Renewing or Rebinding when
   `yiaddr` is not 0.0.0.0, **which may be a different address** (the client then applies the new one,
