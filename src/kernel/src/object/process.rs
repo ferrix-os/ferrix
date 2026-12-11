@@ -307,7 +307,7 @@ impl DebugBudget {
 #[cfg(ferrix_personality = "user")]
 /// The most a service's row may give it on the debug log, bytes a second (NS-12,
 /// L.object.400-401): what [`DebugRate::set`] refuses past, whatever the description says.
-pub const SERVICE_RATE_MAX: u64 = ferrix_native_abi::types::SERVICE_LOG_RATE_MAX;
+pub(crate) const SERVICE_RATE_MAX: u64 = ferrix_native_abi::types::SERVICE_LOG_RATE_MAX;
 
 #[cfg(ferrix_personality = "user")]
 /// How many seconds of its rate a service may write at once.
@@ -317,7 +317,7 @@ const BURST_SECONDS: u64 = 8;
 /// What all services together may write to the debug log, bytes a second: an eighth of
 /// the kernel's ring (`console/log.rs`'s `CAPACITY`), so that services cannot overwrite it
 /// in under eight seconds whatever their rows say (L.object.403).
-pub const SERVICES_RATE: u64 = (crate::console::log::CAPACITY / 8) as u64;
+pub(crate) const SERVICES_RATE: u64 = (crate::console::log::CAPACITY / 8) as u64;
 
 #[cfg(ferrix_personality = "user")]
 /// A token bucket of debug-log bytes: `rate` a second, at most `burst` held.

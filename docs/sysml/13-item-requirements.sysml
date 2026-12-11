@@ -2408,5 +2408,15 @@ package FerrixItemRequirements {
             attribute :>> criterion = "test-first-processes' deaths; L.object.326, 327, 328.";
             attribute :>> parent = ("O.CAPABILITY", "ASR-3");
         }
+        // docs/microkernel/NATIVE-SERVICES.md section 8, NS-12 (ledger 11576 M1, 11583).
+        requirement <'H.DEV.16'> noServiceDrownsTheKernelsLines : ItemHighLevel {
+            attribute :>> statement = "No native service shall make the kernel's own lines
+                unreadable through the debug log: each service's processes write at most its
+                description row's rate, and all services together at most an eighth of the
+                kernel's log ring a second.";
+            attribute :>> criterion = "test-services-flood: a flooding service held to its
+                rate, the kernel's marker line still within the ring; L.object.401-404.";
+            attribute :>> parent = ("O.CAPABILITY", "ASR-3");
+        }
     }
 }

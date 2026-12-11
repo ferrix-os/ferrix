@@ -1843,6 +1843,49 @@ package FerrixObjectRequirements {
                 "object::oom::release_owed_pending",
                 "object::bare::Bare::release_owed");
         }
+        // docs/microkernel/NATIVE-SERVICES.md section 8, NS-12 (ledger 11576 M1, 11583);
+        // BOOT-AUTHORITY.md section 7's table. L.object.400 is the description's, there.
+        requirement <'L.object.401'> aServicesRateIsSetOnceAndOnlyLowered : ItemLowLevel {
+            attribute :>> statement = "job_set_limit of JOB_DEBUG_RATE shall set a job's rate on
+                the debug log once, then only to a lower rate, never to zero or past
+                SERVICE_LOG_RATE_MAX, so that a unit holding its own job cannot raise it.";
+            attribute :>> criterion = "test-services-flood: the manager sets the unit's job's rate
+                before it runs and the unit is held to it. Control owed: a raise allowed.";
+            attribute :>> parent = "H.DEV.16";
+            attribute :>> unit = "object::process::DebugRate::set";
+        }
+        requirement <'L.object.402'> aServicesTreeSharesItsRate : ItemLowLevel {
+            attribute :>> statement = "DEBUG_WRITE from a process shall be charged to the nearest
+                job of its line that has a rate, so that every process of a service unit's job
+                tree writes from one bucket of that rate with eight seconds of burst; a process
+                in no such job keeps its own budget (L.device.85).";
+            attribute :>> criterion = "test-services-flood: the flooder's bytes within its rate and
+                burst, in the kernel's two seconds and its own three. Control: the service path
+                removed, the process's own budget instead: the marker overwritten.";
+            attribute :>> parent = "H.DEV.16";
+            attribute :>> unit = ("object::process::rated_job", "object::process::DebugRate::take",
+                "object::process::Bucket::take", "object::process::Bucket::refill");
+        }
+        requirement <'L.object.403'> allServicesShareAnEighthOfTheRing : ItemLowLevel {
+            attribute :>> statement = "Every debug-log write charged to a service's job shall also
+                be taken from one kernel-wide share of an eighth of the log ring a second, or
+                refused with the job's bytes given back.";
+            attribute :>> criterion = "test-services-flood, one service below the share; the share
+                is CAPACITY / 8 in object/process.rs. Control owed: nine services at the most
+                each, the share removed.";
+            attribute :>> parent = "H.DEV.16";
+            attribute :>> unit = "object::process::DebugRate::take";
+        }
+        requirement <'L.object.404'> aFloodLeavesTheKernelsLinesReadable : ItemLowLevel {
+            attribute :>> statement = "Under checks=on the kernel shall say a marker line at a
+                process's first refused debug-log write and, two seconds later, whether the
+                marker is still within the ring and what the process wrote meanwhile.";
+            attribute :>> criterion = "test-services-flood --kernel-profile max: the marker still
+                readable. Control: the service path removed: the marker overwritten, the row
+                FAILED.";
+            attribute :>> parent = "H.DEV.16";
+            attribute :>> unit = "object::process::FloodCheck::write";
+        }
         requirement <'L.object.106'> cpuIsChargedUp : ItemLowLevel {
             attribute :>> statement = "charge_cpu shall charge the time a task ran
                 to its job and every job above it and to the machine, counted in
