@@ -831,7 +831,7 @@ def self_test() -> int:
         print(
             f"check-partitions: self-test passed: the generator's version-2 samples are accepted and {count} plants are refused; "
             f"the policy accepts them, holds the Linux side's ports, and {policed_count} policy plants are refused; "
-            "a refused description is not rendered"
+            "a refused description is not rendered, and a rendering is of the bytes judged"
         )
     return 0
 
@@ -857,15 +857,39 @@ def judged_and_rendered(
 
 
 def rendering_plants(root: str) -> int:
-    """TOR-5.2's control in the self-test: the generator's sample rendered once accepted, and
-    neither a refused description (a digest planted wrong) nor one past the policy (under a
-    claim) rendered at all."""
+    """TOR-5.2's control in the self-test (11737 U1): the generator's sample rendered once
+    accepted, and of its own bytes (a changed limit and port render changed); neither a refused
+    description (a digest planted wrong) nor one past the policy (under a claim) rendered at
+    all."""
     with open(f"{root}/services", "rb") as handle:
         good = handle.read()
     failed = 0
     out = f"{root}/rendered.txt"
     if judged_and_rendered(good, root, None, POLICY, False, out, True) or not os.path.isfile(out):
         print("check-partitions: self-test: the accepted sample was not rendered")
+        failed += 1
+    with open(out, encoding="utf-8") as handle:
+        first = handle.read()
+    # The rendering is of the bytes judged (11737 U1): the same description with the second
+    # unit's limit and the first unit's port changed, both still accepted, renders those values
+    # and not the sample's.
+    other = bytearray(good)
+    put(other, ROW1 + PARTITION_2 + PARTITION + 32, struct.pack("<Q", 2 << 20))
+    put(other, LINKS + LINK + 44, struct.pack("<H", 8443))
+    if judged_and_rendered(bytes(other), root, None, POLICY, False, out, True):
+        print("check-partitions: self-test: the changed sample was refused")
+        failed += 1
+    with open(out, encoding="utf-8") as handle:
+        second = handle.read()
+    wanted = (
+        "unit vault: image sbin/vault" in second
+        and "limit 2097152 bytes" in second
+        and "net net: tcp 8443, 61000-61099" in second
+        and "net net: tcp 443, 61000-61099" in first
+        and "limit 2097152 bytes" not in first
+    )
+    if not wanted:
+        print("check-partitions: self-test: the rendering is not of the bytes judged")
         failed += 1
     bad = bytearray(good)
     bad[PART1 + HANDED_AT + 64] ^= 1
