@@ -615,10 +615,19 @@ fn push_unit_nets(
             let udp = link.udp_ports().map(|port| (declared::UDP, port, port));
             tcp.chain(udp).chain(link.ranges())
         });
-    served.reserved = Some(
-        ferrix_native_abi::lift::reserved_table(spans)
-            .ok_or("more declared ports than linuxd's boot page holds")?,
-    );
+    let table = ferrix_native_abi::lift::reserved_table(spans)
+        .ok_or("more declared ports than linuxd's boot page holds")?;
+    let pairs = parsed
+        .links()
+        .filter(|link| link.kind() == LINK_NET)
+        .count();
+    if pairs != 0 {
+        println!(
+            "  partmgr  {pairs} units' network pairs made, each declaration the kernel's; {} ports and ranges reserved for linuxd",
+            ferrix_native_abi::lift::reserved_spans(&table).count()
+        );
+    }
+    served.reserved = Some(table);
     Ok(())
 }
 
