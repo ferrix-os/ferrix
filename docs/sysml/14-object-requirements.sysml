@@ -4234,7 +4234,7 @@ package FerrixObjectRequirements {
             attribute :>> criterion = "ferrix-partition-desc's host test
                 the_services_promises_together_are_bounded; test-services' boot. Control: the sum's
                 bound removed: the host test FAILED (d11p-c2-390).";
-            attribute :>> parent = "H.DEV.12";
+            attribute :>> parent = "H.QUOTA.16";
             attribute :>> unit = ("ferrix_partition_desc::Description::check_services",
                 "boot_authority::promise_for_partitions");
         }
