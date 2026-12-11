@@ -395,7 +395,7 @@ fn start_unit(
         .map_err(|_| "it could not be built")?;
     built
         .process()
-        .notify_on_exit(port, crate::services::key_of(unit.row, generation))
+        .notify_on_exit(port, key_of(unit.row, generation))
         .map_err(|_| "its end could not be watched")?;
     let mut record = [[0_u8; 32]; 2];
     let count = built
