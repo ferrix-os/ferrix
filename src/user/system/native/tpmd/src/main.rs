@@ -131,7 +131,9 @@ fn main(bootstrap: Bootstrap) -> i32 {
     let [log, device] = handles;
     ferrix_rt::log::use_debug_log(log);
     let manager = writer.job;
-    let Some(mut tpm) = open(Device::from_owned(OwnedHandle::from_raw(Kernel, device))) else {
+    // Held for as long as tpmd runs: the device the mapping is of.
+    let device = Device::from_owned(OwnedHandle::from_raw(Kernel, device));
+    let Some(mut tpm) = open(&device) else {
         ferrix_rt::notice!("tpmd     the TPM's aperture could not be mapped: nothing is sealed");
         return 5;
     };
@@ -179,7 +181,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
 }
 
 /// The TPM behind `device`'s first aperture, if it is locality 0's and maps.
-fn open(device: Device<Kernel>) -> Option<Service> {
+fn open(device: &Device<Kernel>) -> Option<Service> {
     let aperture = device.aperture(0).ok()?;
     if aperture.len == 0 || aperture.len > APERTURE_MOST {
         ferrix_rt::notice!(
@@ -194,7 +196,7 @@ fn open(device: Device<Kernel>) -> Option<Service> {
         offset: 0,
         length,
     };
-    let block = Block::map(&device, &window).ok()?;
+    let block = Block::map(device, &window).ok()?;
     let clock = Monotonic(port::create(Kernel).ok()?);
     let crb = Crb::new(
         Mapped(block),
