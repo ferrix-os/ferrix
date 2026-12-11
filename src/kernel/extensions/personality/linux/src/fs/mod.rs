@@ -133,6 +133,7 @@ pub mod timens_check;
 pub mod timerfd;
 #[cfg(not(ferrix_load_built = "lift"))]
 pub mod timerfd_check;
+pub mod tpm_test;
 #[cfg(not(ferrix_load_built = "lift"))]
 pub mod userns_check;
 pub(crate) mod wake;

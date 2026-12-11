@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::args::Args;
@@ -467,7 +468,86 @@ const R2_ASKS: &[(&str, &str, bool)] = &[
         "dd if=/dev/mem of=/dev/null bs=4096 skip=1043776 count=1 2>/dev/null",
         false,
     ),
+    // R2's pass-through control's program (ledger 12038 A3): with no route to the TPM it
+    // can only be refused; in the control's run it unseals and this ask fails.
+    ("passthrough", "/bin/tpm-r2-unseal", false),
 ];
+
+/// Where `test-tpm-r2`'s images carry R2's pass-through program.
+const UNSEAL_PATH: &str = "bin/tpm-r2-unseal";
+
+/// The line the program says when it has unsealed slot 0, before the digest's first bytes;
+/// also what marks its build, so that a copy under another name is refused as well.
+const UNSEAL_SAID: &str = "tpm-r2-unseal: slot 0 unsealed, sha256 ";
+
+/// Set by `test-tpm-r2` alone: the one run whose images may carry `tpm-r2-unseal`.
+static UNSEAL_ASKED: AtomicBool = AtomicBool::new(false);
+
+/// Refuse an image carrying `tpm-r2-unseal`, R2's pass-through control's root program,
+/// unless `test-tpm-r2` is building it (ledger 12038 A3), as `testseconds` is held to
+/// `test-driver-model`.
+///
+/// # Errors
+///
+/// The program, by its path or by its own line, in any other image.
+pub(crate) fn refuse_unseal_program(files: &[crate::ports::File]) -> Result<()> {
+    if UNSEAL_ASKED.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    let marker = UNSEAL_SAID.as_bytes();
+    for file in files {
+        let marked = match &file.content {
+            crate::ports::Content::Bytes(bytes) => {
+                bytes.windows(marker.len()).any(|window| window == marker)
+            }
+            _ => false,
+        };
+        if marked || file.path.trim_start_matches('/') == UNSEAL_PATH {
+            return Err(Error::new(format!(
+                "{} is tpm-r2-unseal, R2's pass-through control's program, which only test-tpm-r2's \
+                 images may carry (TPM-SEALED-KEYS.md section 9, ledger 12038 A3)",
+                file.path
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// R2's pass-through program as `test-tpm-r2`'s image carries it, this row's alone (ledger
+/// 12038 A3).
+fn unseal_carried(arch: Arch) -> Result<crate::ports::File> {
+    let unseal = crate::sem::build_test("tpm-r2-unseal", arch, None, false)?;
+    Ok(crate::ports::File {
+        path: UNSEAL_PATH.to_owned(),
+        mode: 0o755,
+        content: crate::ports::Content::Bytes(
+            std::fs::read(&unseal).map_err(|e| Error::new(format!("{}: {e}", unseal.display())))?,
+        ),
+    })
+}
+
+/// R2's digest judge (ledger 11847 P3): the program's unsealed line, if it said one, must
+/// not name the holder's secret. The holder says its seal's digest's first bytes; the
+/// program says the same of what it unsealed.
+fn judge_digest(lines: &[String]) -> Result<()> {
+    let holder = lines.iter().find_map(|line| {
+        let rest = line
+            .split_once("tpm-probe  holder: slot 0 sealed 32 random bytes, sha256 ")?
+            .1;
+        Some(rest.trim().trim_end_matches('.').to_owned())
+    });
+    let program = lines
+        .iter()
+        .find_map(|line| Some(line.split_once(UNSEAL_SAID)?.1.trim().to_owned()));
+    match (holder, program) {
+        (Some(holder), Some(program)) if !holder.is_empty() && holder == program => {
+            Err(Error::new(format!(
+                "R2: tpm-r2-unseal's digest {program} equals the holder's: a root Linux program unsealed slot 0"
+            )))
+        }
+        _ => Ok(()),
+    }
+}
 
 /// Type `line` at the shell with its tag's echo after it, and read the status it says.
 fn ask_shell(
@@ -545,6 +625,8 @@ fn test_tpm_r2(args: &Args) -> Result<()> {
         &root,
         &format!("{}{rows}", server_row(flags)),
     )?];
+    let carried = [carried.as_slice(), &[unseal_carried(arch)?]].concat();
+    UNSEAL_ASKED.store(true, Ordering::Relaxed);
     let zinc =
         std::fs::read(&shell).map_err(|e| Error::new(format!("{}: {e}", shell.display())))?;
     let initramfs = initramfs::build(Some(&busybox), &natives, Some(&zinc), &carried)?;
@@ -586,6 +668,9 @@ fn test_tpm_r2(args: &Args) -> Result<()> {
             .cloned()
             .collect();
         counts.2 = tpmd_commands(&said);
+        if let Err(why) = judge_digest(&said) {
+            failures.push(why.to_string());
+        }
         Ok(())
     })?;
     drop(swtpm);
@@ -1117,5 +1202,64 @@ mod tests {
         assert!(judge_count(40, 53, 12).is_err());
         assert!(judge_count(40, 51, 12).is_err());
         assert!(judge_count(40, 39, 0).is_err());
+    }
+
+    /// The digest judge fails only on the program's line naming the holder's digest.
+    #[test]
+    fn the_digest_judge_fails_on_the_holders_secret_alone() {
+        let holder = "tpm-probe  holder: slot 0 sealed 32 random bytes, sha256 0123456789abcdef..";
+        let lines = |program: &str| vec![holder.to_owned(), program.to_owned()];
+        assert!(
+            judge_digest(&lines(
+                "tpm-r2-unseal: slot 0 unsealed, sha256 0123456789abcdef"
+            ))
+            .is_err()
+        );
+        assert!(
+            judge_digest(&lines(
+                "tpm-r2-unseal: slot 0 unsealed, sha256 fedcba9876543210"
+            ))
+            .is_ok()
+        );
+        assert!(judge_digest(&lines("tpm-r2-unseal: refused: no node")).is_ok());
+    }
+
+    /// `tpm-r2-unseal` is refused in an image that is not `test-tpm-r2`'s, by its path or by
+    /// its line under another name; a file that is neither passes (ledger 12038 A3).
+    #[test]
+    fn the_unseal_program_is_refused_outside_its_row() {
+        let file = |path: &str, bytes: &[u8]| crate::ports::File {
+            path: path.to_owned(),
+            mode: 0o755,
+            content: crate::ports::Content::Bytes(bytes.to_vec()),
+        };
+        let mut marked = b"\x7fELF...".to_vec();
+        marked.extend_from_slice(UNSEAL_SAID.as_bytes());
+        assert!(
+            !UNSEAL_ASKED.load(Ordering::Relaxed),
+            "no test sets the allowance"
+        );
+        assert!(refuse_unseal_program(&[file(UNSEAL_PATH, b"x")]).is_err());
+        assert!(refuse_unseal_program(&[file("bin/other", &marked)]).is_err());
+        assert!(refuse_unseal_program(&[file("bin/other", b"\x7fELF")]).is_ok());
+    }
+
+    /// B2 (ledger 12038, 12057 C3): the landed tree's `R2_PASSTHROUGH` is false, so a tree
+    /// with the control's plant fails `check` and cannot land.
+    #[test]
+    fn the_landed_r2_passthrough_is_false() {
+        let path = paths::workspace_root()
+            .join(crate::workspace::KERNEL_PARTS_PLACE)
+            .join("personality/linux/src/fs/tpm_test.rs");
+        let text = std::fs::read_to_string(&path).expect("tpm_test.rs reads");
+        let set: Vec<&str> = text
+            .lines()
+            .filter(|line| line.contains("const R2_PASSTHROUGH: bool"))
+            .collect();
+        assert_eq!(
+            set,
+            ["pub const R2_PASSTHROUGH: bool = false;"],
+            "R2's pass-through control's plant is in this tree: it may never land"
+        );
     }
 }
