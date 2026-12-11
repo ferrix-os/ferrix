@@ -60,6 +60,42 @@ use crate::object::port::Port;
 use crate::sched::WaitQueue;
 use crate::sync::SpinLock;
 
+/// The ports native service units declare (`docs/microkernel/NATIVE-SERVICES-NET.md` §4),
+/// from `linuxd`'s boot page, which every stack refuses to bind (NET.6); empty unless set,
+/// as under `present`.
+static RESERVED: SpinLock<Vec<(u8, u16, u16)>> = SpinLock::new(Vec::new());
+
+/// Reserve `spans` (protocol, first, last) in every stack: the first namespace's now, and
+/// each namespace made after. `linuxd` calls it once, at its start, from its boot page.
+///
+/// # Errors
+///
+/// `ENOMEM` for a list that does not fit.
+pub fn set_reserved(
+    spans: impl Iterator<Item = (u8, u16, u16)> + Clone,
+) -> Result<(), ferrix_linux_abi::errno::Errno> {
+    let mut held = Vec::new();
+    for span in spans.clone() {
+        held.try_reserve(1)
+            .map_err(|_| ferrix_linux_abi::errno::Errno::ENOMEM)?;
+        held.push(span);
+    }
+    first()
+        .core
+        .with(|stack, _| stack.reserve(spans))
+        .map_err(|_| ferrix_linux_abi::errno::Errno::ENOMEM)?;
+    *RESERVED.lock() = held;
+    Ok(())
+}
+
+/// What [`set_reserved`] reserved, onto a new namespace's `stack`.
+pub(crate) fn reserve_in(stack: &mut Stack) -> Result<(), ferrix_linux_abi::errno::Errno> {
+    let held = RESERVED.lock();
+    stack
+        .reserve(held.iter().copied())
+        .map_err(|_| ferrix_linux_abi::errno::Errno::ENOMEM)
+}
+
 /// The key a transmit wake-up is queued on a ring's port with: its bells are 1
 /// and 2 and its control channel 3.
 pub(crate) const TRANSMIT_KEY: u64 = 4;

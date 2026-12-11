@@ -120,6 +120,10 @@ pub struct Stack {
     pub(crate) ip_id: u16,
     /// What has been seen.
     pub(crate) counters: Counters,
+    /// Ports no socket of this stack may hold: the ones native service units declare
+    /// (`docs/microkernel/NATIVE-SERVICES-NET.md` §4), each `(protocol, first, last)` with
+    /// 6 for TCP and 17 for UDP. Empty unless the stack is told them, as under `present`.
+    pub(crate) reserved: Vec<(u8, u16, u16)>,
 }
 
 impl Default for Stack {
@@ -145,6 +149,7 @@ impl Stack {
             config,
             ip_id: 1,
             counters: Counters::default(),
+            reserved: Vec::new(),
         };
         let loopback = Interface::loopback(1);
         stack.interfaces.push(loopback);
@@ -163,6 +168,23 @@ impl Stack {
         stack.interfaces.push(Interface::loopback_down(1));
         stack.reassembly = Reassembler::with_limit(crate::reassembly::NAMESPACE_BYTES);
         stack
+    }
+
+    /// Reserve `spans` (protocol 6 or 17, first and last port): no socket of this stack
+    /// binds one, by name (`AddressInUse`, as when another socket holds it) or by an
+    /// implicit choice (NATIVE-SERVICES-NET.md §4, NET.6). Replaces what was reserved.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoMemory`] for a list that does not fit.
+    pub fn reserve(&mut self, spans: impl Iterator<Item = (u8, u16, u16)>) -> Result<(), Error> {
+        let mut reserved = Vec::new();
+        for span in spans {
+            reserved.try_reserve(1).map_err(|_| Error::NoMemory)?;
+            reserved.push(span);
+        }
+        self.reserved = reserved;
+        Ok(())
     }
 
     /// Seed the generator that chooses initial sequence numbers and ephemeral
@@ -674,6 +696,16 @@ impl Stack {
         let this = self.sockets.get(&id.0);
         let stream = matches!(this, Some(Socket::Listen(_) | Socket::Stream(_)));
         let icmp = matches!(this, Some(Socket::Icmp(_)));
+        // A native service unit's port: never this stack's, bound by name or chosen.
+        let protocol = if stream { 6 } else { 17 };
+        if !icmp
+            && self
+                .reserved
+                .iter()
+                .any(|&(of, first, last)| of == protocol && (first..=last).contains(&endpoint.port))
+        {
+            return true;
+        }
         let reusing = this.is_some_and(|socket| socket.options().reuse_address);
         self.sockets.iter().any(|(other, socket)| {
             if *other == id.0 {
