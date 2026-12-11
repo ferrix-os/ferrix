@@ -143,7 +143,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
     let Some(start): Option<Channel<Kernel>> = bootstrap else {
         return 1;
     };
-    let Some(net) = network_end(&start) else {
+    let Some((net, generation)) = network_end(&start) else {
         ferrix_rt::notice!("service-echo  FAILED: no network end in its start");
         return 2;
     };
@@ -166,11 +166,11 @@ fn main(bootstrap: Bootstrap) -> i32 {
     ferrix_rt::notice!(
         "service-echo  up at {a}.{b}.{c}.{d}/{prefix}, its ring fresh, TCP {ECHO_PORT}"
     );
-    serve(ring, &port, address, prefix, router)
+    serve(ring, &port, (address, prefix, router), generation)
 }
 
 /// The start's handles: the network end is the one marked 2.
-fn network_end(start: &Channel<Kernel>) -> Option<Channel<Kernel>> {
+fn network_end(start: &Channel<Kernel>) -> Option<(Channel<Kernel>, u32)> {
     let _ = start
         .wait_one(Signals::READABLE | Signals::PEER_CLOSED, Deadline::Never)
         .ok()?;
@@ -188,7 +188,14 @@ fn network_end(start: &Channel<Kernel>) -> Option<Channel<Kernel>> {
     }
     let at = (0..ends).find(|index| bytes.get(HEAD + index * END + 32) == Some(&2))?;
     let raw = handles.get(2 + handed + at).copied()?;
-    Some(Channel::from_owned(OwnedHandle::from_raw(Kernel, raw)))
+    let generation = bytes
+        .get(8..12)
+        .and_then(|four| <[u8; 4]>::try_from(four).ok())
+        .map_or(0, u32::from_le_bytes);
+    Some((
+        Channel::from_owned(OwnedHandle::from_raw(Kernel, raw)),
+        generation,
+    ))
 }
 
 /// `netd`'s offer on `net`: the ring, its memory and its bell, taken as a core takes a
@@ -263,9 +270,8 @@ fn wait_address(net: &Channel<Kernel>) -> Option<([u8; 4], u8, [u8; 4])> {
 fn serve(
     mut ring: Ring,
     port: &Port<Kernel>,
-    address: [u8; 4],
-    prefix: u8,
-    router: [u8; 4],
+    (address, prefix, router): ([u8; 4], u8, [u8; 4]),
+    generation: u32,
 ) -> i32 {
     let Some((mut stack, index, listener)) = stack_on(&ring, address, prefix, router) else {
         return 7;
@@ -313,7 +319,9 @@ fn serve(
             }
         }
         stack.on_timer(millis);
-        echo(&mut stack, listener, &mut open, millis);
+        if echo(&mut stack, listener, &mut open, millis) && generation == 0 {
+            return plant_and_end(&mut ring, port, address);
+        }
         while let Some(out) = stack.poll_transmit(millis) {
             let Some(slot) = ring.side.free_slot() else {
                 break;
@@ -388,8 +396,110 @@ fn stack_on(
     Some((stack, index, listener))
 }
 
+/// The first start's last act (NATIVE-SERVICES-NET.md §7 steps 3 and 6): the planted
+/// frames `netd` must drop, then its end, so that the service starts again. Its status.
+fn plant_and_end(ring: &mut Ring, port: &Port<Kernel>, address: [u8; 4]) -> i32 {
+    // The first start's last act (NATIVE-SERVICES-NET.md §7 steps 3 and 6): the
+    // planted frames netd must drop, then its end, so the service starts again.
+    let spoofs = spoofs(ring.mac, address);
+    for spoof in &spoofs {
+        if let Some(slot) = ring.side.free_slot()
+            && ring.data.copy_in(slot as usize * ring.slot_bytes, spoof)
+        {
+            let length = u32::try_from(spoof.len()).unwrap_or(0);
+            let _ = ring.side.submit(&mut ring.ring, slot, Op::Transmit, length);
+        }
+    }
+    if let Some(bell) = ring.side.publish(&mut ring.ring) {
+        let _ = ring.bell.queue(bell.key(), bell.packet().data);
+    }
+    ferrix_rt::notice!(
+        "service-echo  {} planted frames sent; ending, status 3",
+        spoofs.len()
+    );
+    let _ = port.wait(Deadline::At(now().saturating_add(500_000_000)));
+    3
+}
+
+/// The frames a unit may not send, each of which `netd` must drop (NATIVE-SERVICES-NET.md
+/// §7 step 3, NET.1-NET.3): another source MAC, another source address, an ARP reply, a
+/// DHCP DISCOVER, a port outside its set, and an IPv6 frame.
+fn spoofs(mac: [u8; 6], address: [u8; 4]) -> [alloc::vec::Vec<u8>; 6] {
+    let mut other_mac = mac;
+    if let Some(last) = other_mac.last_mut() {
+        *last ^= 1;
+    }
+    [
+        udp_frame(other_mac, address, 61_000, 9),
+        udp_frame(mac, [10, 0, 2, 99], 61_000, 9),
+        arp_reply(mac, address),
+        udp_frame(mac, address, 68, 67),
+        udp_frame(mac, address, 5_000, 9),
+        ethernet(mac, 0x86DD, &[0x60, 0, 0, 0, 0, 0, 17, 64]),
+    ]
+}
+
+/// An Ethernet frame to everyone from `source`, of `ethertype`, carrying `payload`.
+fn ethernet(source: [u8; 6], ethertype: u16, payload: &[u8]) -> alloc::vec::Vec<u8> {
+    let mut frame = vec![0xFF_u8; 6];
+    frame.extend_from_slice(&source);
+    frame.extend_from_slice(&ethertype.to_be_bytes());
+    frame.extend_from_slice(payload);
+    frame
+}
+
+/// A UDP datagram of eight zero bytes to 10.0.2.2.
+fn udp_frame(mac: [u8; 6], from: [u8; 4], source: u16, destination: u16) -> alloc::vec::Vec<u8> {
+    let mut packet = vec![0x45_u8, 0, 0, 36, 0, 0, 0x40, 0, 64, 17, 0, 0];
+    packet.extend_from_slice(&from);
+    packet.extend_from_slice(&[10, 0, 2, 2]);
+    let sum = checksum(&packet);
+    if let Some(slot) = packet.get_mut(10..12) {
+        slot.copy_from_slice(&sum.to_be_bytes());
+    }
+    packet.extend_from_slice(&source.to_be_bytes());
+    packet.extend_from_slice(&destination.to_be_bytes());
+    packet.extend_from_slice(&16_u16.to_be_bytes());
+    packet.extend_from_slice(&[0; 2]);
+    packet.extend_from_slice(&[0; 8]);
+    ethernet(mac, 0x0800, &packet)
+}
+
+/// An ARP reply in the machine's name, which only the Linux side may give.
+fn arp_reply(mac: [u8; 6], address: [u8; 4]) -> alloc::vec::Vec<u8> {
+    let mut packet = vec![0_u8, 1, 8, 0, 6, 4, 0, 2];
+    packet.extend_from_slice(&mac);
+    packet.extend_from_slice(&address);
+    packet.extend_from_slice(&[0xFF; 6]);
+    packet.extend_from_slice(&[10, 0, 2, 2]);
+    ethernet(mac, 0x0806, &packet)
+}
+
+/// The Internet checksum of `bytes`.
+fn checksum(bytes: &[u8]) -> u16 {
+    let mut sum: u32 = bytes
+        .chunks(2)
+        .map(|pair| {
+            u32::from(u16::from_be_bytes([
+                pair.first().copied().unwrap_or(0),
+                pair.get(1).copied().unwrap_or(0),
+            ]))
+        })
+        .sum();
+    while sum > 0xFFFF {
+        sum = (sum & 0xFFFF) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
 /// Take what connections arrived, and send each what it was sent.
-fn echo(stack: &mut Stack, listener: SocketId, open: &mut [Option<SocketId>; MOST], millis: u64) {
+fn echo(
+    stack: &mut Stack,
+    listener: SocketId,
+    open: &mut [Option<SocketId>; MOST],
+    millis: u64,
+) -> bool {
+    let mut ended = false;
     if let Some(slot) = open.iter_mut().find(|slot| slot.is_none())
         && let Ok(accepted) = stack.accept(listener)
     {
@@ -411,8 +521,10 @@ fn echo(stack: &mut Stack, listener: SocketId, open: &mut [Option<SocketId>; MOS
             Ok(_) => {
                 stack.close(id);
                 *slot = None;
+                ended = true;
             }
             Err(_) => {}
         }
     }
+    ended
 }

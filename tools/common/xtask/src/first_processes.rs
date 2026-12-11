@@ -189,6 +189,18 @@ fn judge_in_hook(
         })?;
         answer = echo_through(host);
         println!("  {arch}: the host's TCP 7, through the gateway: {answer}");
+        // The unit's first start then plants its spoofs and ends; its second start takes a
+        // fresh ring (NET.8), and the Linux side has tried to bind the unit's ports (NET.6).
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
+        let _ = watching.read_more(until, |after| {
+            let count = |text: &str| after.iter().filter(|line| line.contains(text)).count();
+            count("service-echo  up at") >= 2 && count("net-row: bind") >= 2
+        })?;
+        let again = echo_through(host);
+        println!("  {arch}: the host's TCP 7 after the unit's restart: {again}");
+        if again != answer {
+            answer = format!("{answer}, then after the restart {again}");
+        }
         watching.read_what_was_said(std::time::Duration::from_secs(2))?;
     }
     let lines: Vec<String> = watching
@@ -213,7 +225,9 @@ ranges = [{ protocol = \"tcp\", first = 61000, last = 61099 }]\n";
 
 /// The Linux side's script under `--net`: its interface up and its DHCP client running,
 /// without `-q`, so that it holds and renews the machine's one lease.
-const NET_SCRIPT: &str = "ip link set eth0 up\ndhcpc -i eth0 -t 5 -T 2 &\nsleep 600\nexit 9\n";
+const NET_SCRIPT: &str = "ip link set eth0 up\ndhcpc -i eth0 -t 5 -T 2 &\nsleep 5\n\
+timeout 2 nc -l -p 7; echo \"net-row: bind 7 status $?\"\n\
+timeout 2 nc -l -p 61050; echo \"net-row: bind 61050 status $?\"\nsleep 600\nexit 9\n";
 
 /// What the guest's TCP 7 answers, through the gateway's forward at `host`.
 fn echo_through(host: u16) -> String {
@@ -251,8 +265,27 @@ fn judge_net(arch: paths::Arch, lines: &[String], answer: &str) -> Result<()> {
         "netd     unit 0 started: a fresh ring",
         "service-echo  up at 10.0.2.15/24",
         "service-echo  echoed",
+        // NET.6: the Linux side refused the unit's port and a port of its range.
+        "net-row: bind 7 status 1",
+        "net-row: bind 61050 status 1",
+        // NET.1-NET.3: each planted frame dropped by netd.
+        "unit 0's frame dropped: SourceMac",
+        "unit 0's frame dropped: SourceAddress",
+        "unit 0's frame dropped: Arp",
+        "unit 0's frame dropped: Port",
+        "unit 0's frame dropped: Kind",
     ]
     .map(str::to_owned);
+    // NET.8: the unit's second start took a fresh ring, and was served from it.
+    for (text, most) in [
+        ("netd     unit 0 started: a fresh ring", 2),
+        ("service-echo  up at", 2),
+    ] {
+        let seen = lines.iter().filter(|line| line.contains(text)).count();
+        if seen < most {
+            missing.push(format!("{text} {most} times, not {seen}"));
+        }
+    }
     for want in wanted {
         if !lines.iter().any(|line| line.contains(&want)) {
             missing.push(want);
@@ -322,6 +355,13 @@ fn test_services(args: &Args) -> Result<()> {
             )?);
             let busybox = crate::program_for(args.init.as_deref().unwrap_or("ferrousli"), arch)?;
             more.extend(crate::shell::netd_carried(&busybox)?);
+            // And `nc` and `timeout`, for its attempts on the unit's ports (NET.6).
+            let bytes = std::fs::read(&busybox).map_err(|e| Error::new(e.to_string()))?;
+            more.extend(["bin/nc", "bin/timeout"].map(|path| crate::ports::File {
+                path: path.to_owned(),
+                mode: 0o755,
+                content: crate::ports::Content::Bytes(bytes.clone()),
+            }));
             more.extend(crate::dhcp::carried(arch)?);
             cargo::build_kernel_with_init(arch, args.release, &busybox, NET_SCRIPT)?
         } else {
