@@ -1,7 +1,7 @@
 # The TPM holder of test-tpm-holder (docs/microkernel/TPM-SEALED-KEYS.md section 9, the
 # one-holder row): an app.toml in the apps' form, of this repository's own test program, whose
-# one unit holds slot 0's tpm link and is handed its own image to start a child in another
-# job with. Never an image's.
+# unit `keys` holds slot 0's tpm link and is handed its own image to start a child in another
+# job with, and whose unit `plain` holds no link (L.object.383's control). Never an image's.
 
 [package]
 name = "holder"
@@ -18,6 +18,12 @@ mode = "755"
 
 [service]
 restart = "never"
+
+[[service.unit]]
+name = "plain"
+image = "sbin/tpm-probe"
+promise = "1MiB"
+limit = "16MiB"
 
 [[service.unit]]
 name = "keys"
