@@ -8,8 +8,74 @@
 //! * `ADDRESS`, `netd` to unit: the lease the Linux side holds, as a read-only fact: the
 //!   address, its prefix, the router (zero for none).
 //! * `ADDRESS_GONE`, `netd` to unit: no lease stands; nothing the unit sends leaves.
+//!
+//! [`first`] and [`later`] are what `netd` takes from a unit's pair (NET.4, ledger 11596
+//! P1): its declaration only from the first message, and only if the kernel wrote it; after
+//! that only these messages, an `FXSP` again refused.
+
+use ferrix_native_abi::declared::{self, Declared};
 
 use crate::dhcp::Address;
+
+/// Who wrote a message, as the kernel attests it to the reader: a process's id and its
+/// job's, both zero for the kernel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Writer {
+    /// The writing process's id, zero for the kernel.
+    pub process: u64,
+    /// Its job's id, zero for the kernel.
+    pub job: u64,
+}
+
+impl Writer {
+    /// Whether the kernel wrote it.
+    #[must_use]
+    pub const fn is_kernel(self) -> bool {
+        self.process == 0 && self.job == 0
+    }
+}
+
+/// Why `netd` refused a message on a unit's pair.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Refused {
+    /// A declaration a process wrote: only the kernel's is taken.
+    NotTheKernels,
+    /// The kernel's first message, not a declaration within its bounds.
+    OutOfBounds,
+    /// A declaration after the first message: the table is the first one's, for good.
+    DeclaredAgain,
+    /// Not one of the messages a unit says.
+    NotAUnitsMessage,
+}
+
+/// The first message on a unit's pair, written by `writer`: the unit's declaration if the
+/// kernel wrote it and it is within its bounds, otherwise refused. Nothing a process wrote
+/// is a declaration, whatever its bytes.
+///
+/// # Errors
+///
+/// [`Refused::NotTheKernels`] for a process's message, [`Refused::OutOfBounds`] for the
+/// kernel's when it does not parse.
+pub fn first(writer: Writer, bytes: &[u8]) -> Result<Declared, Refused> {
+    if !writer.is_kernel() {
+        return Err(Refused::NotTheKernels);
+    }
+    Declared::parse(bytes).ok_or(Refused::OutOfBounds)
+}
+
+/// A later message on a unit's pair: one of a unit's messages, or refused; an `FXSP` here
+/// is never a declaration.
+///
+/// # Errors
+///
+/// [`Refused::DeclaredAgain`] for anything starting with `FXSP`,
+/// [`Refused::NotAUnitsMessage`] for anything else [`Said::parse`] refuses.
+pub fn later(bytes: &[u8]) -> Result<Said, Refused> {
+    if bytes.starts_with(&declared::MAGIC) {
+        return Err(Refused::DeclaredAgain);
+    }
+    Said::parse(bytes).ok_or(Refused::NotAUnitsMessage)
+}
 
 /// Bytes of every message.
 pub const BYTES: usize = 16;
@@ -105,7 +171,54 @@ fn join(magic: [u8; 4], fields: &[u8]) -> [u8; BYTES] {
 
 #[cfg(test)]
 mod tests {
-    use super::{BYTES, Said};
+    use ferrix_native_abi::declared;
+
+    use super::{BYTES, Refused, Said, Writer, first, later};
+
+    const KERNEL: Writer = Writer { process: 0, job: 0 };
+
+    /// A declaration of TCP 7 for row 3, as the kernel writes one.
+    fn declaration() -> [u8; declared::BYTES] {
+        let mut ports = [0_u8; declared::PORTS_BYTES];
+        ports[0] = 1;
+        ports[4..6].copy_from_slice(&7_u16.to_le_bytes());
+        declared::encode(3, &ports)
+    }
+
+    #[test]
+    fn only_the_kernels_first_message_declares() {
+        let bytes = declaration();
+        let taken = first(KERNEL, &bytes).expect("the kernel's declaration");
+        assert_eq!(taken.row(), 3);
+        assert!(taken.tcp().eq([7]), "TCP 7 alone");
+        for writer in [
+            Writer { process: 9, job: 4 },
+            Writer { process: 0, job: 4 },
+            Writer { process: 9, job: 0 },
+        ] {
+            assert_eq!(
+                first(writer, &bytes),
+                Err(Refused::NotTheKernels),
+                "the same bytes from {writer:?}"
+            );
+        }
+        let mut wide = bytes;
+        wide[8] = 17;
+        assert_eq!(first(KERNEL, &wide), Err(Refused::OutOfBounds));
+        assert_eq!(first(KERNEL, &bytes[..100]), Err(Refused::OutOfBounds));
+    }
+
+    #[test]
+    fn a_declaration_after_the_first_message_is_refused() {
+        assert_eq!(later(&declaration()), Err(Refused::DeclaredAgain));
+        assert_eq!(
+            later(&declaration()[..BYTES]),
+            Err(Refused::DeclaredAgain),
+            "cut to a unit message's length"
+        );
+        assert_eq!(later(&Said::Hello.encode()), Ok(Said::Hello));
+        assert_eq!(later(&[0_u8; BYTES]), Err(Refused::NotAUnitsMessage));
+    }
 
     #[test]
     fn each_message_reads_back_as_written() {
