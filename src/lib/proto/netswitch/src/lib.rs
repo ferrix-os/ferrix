@@ -26,8 +26,8 @@ pub mod steer;
 mod steer_tests;
 pub mod unit;
 
-/// The most partitions.
-pub const MAX_PORTS: usize = 8;
+/// The most partitions: the first, and the further ends `devmgr` keeps for `netd`.
+pub const MAX_PORTS: usize = ferrix_native_abi::declared::NETD_FURTHER_ENDS + 1;
 /// The least a frame can be and name two MACs.
 pub const HEADER: usize = 12;
 

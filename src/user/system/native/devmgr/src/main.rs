@@ -2581,8 +2581,8 @@ static BLOCK_CORES: AtomicU32 = AtomicU32::new(0);
 /// is given duplicates.
 static FURTHER_CORES: [AtomicU32; FURTHER_MOST] = [const { AtomicU32::new(0) }; FURTHER_MOST];
 static FURTHER_READ: AtomicBool = AtomicBool::new(false);
-/// As `netd`'s `MAX_PORTS`, less the first partition.
-const FURTHER_MOST: usize = 7;
+/// As `netd`'s `MAX_PORTS`, less the first partition: the one source's.
+const FURTHER_MOST: usize = ferrix_native_abi::declared::NETD_FURTHER_ENDS;
 
 /// `netd`'s channel, if this image set carries it, else 0.
 static NET_CORES: AtomicU32 = AtomicU32::new(0);
