@@ -21,9 +21,12 @@
 #![no_std]
 
 mod commands;
+pub mod crb;
 mod tpm;
 pub mod wire;
 
+#[cfg(test)]
+mod crb_tests;
 #[cfg(test)]
 mod tests;
 
