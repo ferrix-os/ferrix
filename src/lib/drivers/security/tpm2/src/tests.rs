@@ -89,7 +89,7 @@ fn a_failed_policy_is_not_released_and_other_codes_are_the_tpms() {
     assert_eq!(open(&other, false).err(), Some(Error::Tpm(0x101)));
 }
 
-/// A PCR_Read response for `select` with `count` values of `size` bytes.
+/// A `PCR_Read` response for `select` with `count` values of `size` bytes.
 fn pcr_response(select: [u8; 3], count: u32, size: u16) -> Vec<u8> {
     let mut body = Vec::new();
     body.extend_from_slice(&7_u32.to_be_bytes());
