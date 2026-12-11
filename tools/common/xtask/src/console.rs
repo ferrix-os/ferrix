@@ -51,6 +51,9 @@ use crate::Result;
 pub(crate) enum Console {
     /// QEMU has the terminal itself, through `-serial stdio`.
     Owned,
+    /// No serial port at all, `-serial none`: the machine `test-no-com1`
+    /// boots, whose log is read from its pstore region instead.
+    Absent,
     /// QEMU connects back to this socket and the bytes are carried by hand.
     /// Windows only, and [`the module documentation`](self) says why.
     #[cfg(windows)]
@@ -96,6 +99,7 @@ impl Console {
     pub(crate) fn arguments(&self) -> Result<Vec<String>> {
         match self {
             Console::Owned => Ok(vec!["-serial".to_owned(), "stdio".to_owned()]),
+            Console::Absent => Ok(vec!["-serial".to_owned(), "none".to_owned()]),
             #[cfg(windows)]
             Console::Relayed(listener) => {
                 let port = listener
@@ -130,7 +134,7 @@ impl Console {
             // Through the sieve, not straight to the terminal: QEMU's stderr
             // carries one message that would otherwise bury the guest's
             // serial output, and `crate::noise` says which and why.
-            Console::Owned => crate::noise::run(command, "qemu"),
+            Console::Owned | Console::Absent => crate::noise::run(command, "qemu"),
             #[cfg(windows)]
             Console::Relayed(listener) => relay::carry(&listener, command),
         }
