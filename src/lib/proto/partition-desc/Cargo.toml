@@ -9,5 +9,9 @@ publish.workspace = true
 
 [dependencies]
 
+[dev-dependencies]
+# The kernel's own most, which the description's must equal (a test).
+ferrix-native-abi.workspace = true
+
 [lints]
 workspace = true

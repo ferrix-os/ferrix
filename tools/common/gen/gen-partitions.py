@@ -65,7 +65,10 @@ def service_part(entry: dict, root: str) -> bytes:
     handed = entry.get("handed", [])
     if len(handed) > MAX_HANDED:
         raise SystemExit("gen-partitions: too many handed images")
-    body = pad(entry["app"], 32) + struct.pack("<QII", entry["limit_bytes"], len(handed), 0)
+    # log_rate: the service's rate on the debug log, bytes a second; 0 for the default (NS-12).
+    body = pad(entry["app"], 32) + struct.pack(
+        "<QII", entry["limit_bytes"], len(handed), entry.get("log_rate", 0)
+    )
     for item in handed:
         # A string is an image; a table says its kind: image, data or public (no digest).
         path, kind = (item, "image") if isinstance(item, str) else (item["path"], item["kind"])
