@@ -235,7 +235,7 @@ fn test_services(args: &Args) -> Result<()> {
 }
 
 /// The row's verdict on its lines: every start's units each holding the SERVICE row, the
-/// front answered on a channel of its own start, each restart after every job of the last
+/// front answered on a channel of its own start and its one VMO mapped twice sharing pages, each restart after every job of the last
 /// ended and none of an earlier start heard from after a later one began (11581 R1), and
 /// the service down once its restarts are spent.
 fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
@@ -252,6 +252,7 @@ fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
             format!(
                 "service-probe  front start {start}: answered by start {start}, on a channel of this start"
             ),
+            format!("service-probe  front start {start}: one VMO mapped twice shares its pages"),
         ] {
             if at(&wanted).is_none() {
                 missing.push(wanted);
