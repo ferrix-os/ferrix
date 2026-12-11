@@ -283,7 +283,22 @@ fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<
     // refuses the image: one source of rows.
     let recipes: Vec<&ferrix_pkg::manifest::Recipe> =
         carried.iter().map(|other| &other.recipe).collect();
-    files.extend(crate::services::marked(&recipes)?);
+    match &test.service {
+        // The test's service file stands for the app's [service] in this image alone (§7, D1).
+        Some(path) => {
+            let text = std::fs::read_to_string(app.dir.join(path))
+                .map_err(|error| Error::new(format!("{}: {path}: {error}", app.name())))?;
+            let service = ferrix_pkg::service::read_test_file(&text, app.name(), &app.recipe.files)
+                .map_err(|error| Error::new(format!("{}: {path}: {error}", app.name())))?;
+            crate::services::allow_test_rows();
+            files.extend(crate::services::marked_for_test(
+                &recipes,
+                app.name(),
+                &service,
+            )?);
+        }
+        None => files.extend(crate::services::marked(&recipes)?),
+    }
     let archive = initramfs::build(busybox.as_deref(), &natives, None, &files)?;
     let image = fat::write_image_with(
         arch,
@@ -497,6 +512,7 @@ mod tests {
             host: host.map(str::to_owned),
             forward: Vec::new(),
             rows: None,
+            service: None,
         }
     }
 

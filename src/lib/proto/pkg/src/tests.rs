@@ -1165,3 +1165,61 @@ fn a_service_is_read_strictly() {
         service_refused(from, to, why);
     }
 }
+
+/// A test's service file: `[service]` tables alone, read as the app's are (NATIVE-SERVICES-MANIFEST
+/// §7, ledger 11776).
+#[test]
+fn a_tests_service_file_is_read_as_an_apps() {
+    let recipe = manifest::recipe(SERVICE_APP).unwrap();
+    let start = SERVICE_APP.find("[service]").unwrap();
+    let file = &SERVICE_APP[start..];
+    let service = crate::service::read_test_file(file, "probe", &recipe.files).unwrap();
+    assert_eq!(service.units.len(), 2);
+    let error = crate::service::read_test_file(
+        &format!("[package]\nname = \"x\"\n{file}"),
+        "probe",
+        &recipe.files,
+    )
+    .unwrap_err();
+    assert!(
+        error.0.contains("is not a table of a test's service file"),
+        "{}",
+        error.0
+    );
+    let error = crate::service::read_test_file("", "probe", &recipe.files).unwrap_err();
+    assert!(error.0.contains("without [service]"), "{}", error.0);
+    let error = crate::service::read_test_file(
+        &file.replace("image = \"sbin/probe-back\"", "image = \"sbin/none\""),
+        "probe",
+        &recipe.files,
+    )
+    .unwrap_err();
+    assert!(
+        error.0.contains("no file the package installs"),
+        "{}",
+        error.0
+    );
+}
+
+/// A `[[test]]` row names `rows` or `service`, never both.
+#[test]
+fn a_test_row_has_one_source_of_rows() {
+    let text = format!(
+        "{APP}\n[[test]]\nname = \"both\"\nguest = \"true\"\nexpect = [\"x\"]\nprofiles = [\"max\"]\nrows = \"r.toml\"\nservice = \"s.toml\"\n"
+    );
+    let error = manifest::recipe(&text).unwrap_err();
+    assert!(
+        error.0.contains("`rows` or `service`, not both"),
+        "{}",
+        error.0
+    );
+    let text = format!(
+        "{APP}\n[[test]]\nname = \"up\"\nguest = \"true\"\nexpect = [\"x\"]\nprofiles = [\"max\"]\nservice = \"../s.toml\"\n"
+    );
+    let error = manifest::recipe(&text).unwrap_err();
+    assert!(
+        error.0.contains("is not a path in the app's folder"),
+        "{}",
+        error.0
+    );
+}

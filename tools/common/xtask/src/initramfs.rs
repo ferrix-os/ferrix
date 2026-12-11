@@ -1051,26 +1051,14 @@ fn build_with_shell(
     // An image build's apps' service rows (NS-5a): the description written from them and
     // judged against the policy, in the mark's place; the mark itself is never archived.
     let services_marked: Vec<ports::File>;
-    let ports = match ports.iter().find(|file| file.path == crate::services::MARK) {
-        Some(mark) => {
-            if ports
-                .iter()
-                .any(|file| file.path == "etc/ferrix/partitions")
-            {
+    let ports = match crate::services::take_mark(ports)? {
+        Some((rows, from_test, kept)) => {
+            if kept.iter().any(|file| file.path == "etc/ferrix/partitions") {
                 return Err(Error::new(
                     "an image with service rows and a description of its own: one source of rows",
                 ));
             }
-            let ports::Content::Bytes(rows) = &mark.content else {
-                return Err(Error::new("the service rows' mark is bytes"));
-            };
-            let rows = String::from_utf8_lossy(rows).into_owned();
-            let kept: Vec<ports::File> = ports
-                .iter()
-                .filter(|file| file.path != crate::services::MARK)
-                .cloned()
-                .collect();
-            let description = crate::services::described(&rows, &kept, natives)?;
+            let description = crate::services::described(&rows, from_test, &kept, natives)?;
             services_marked = kept.into_iter().chain([description]).collect();
             services_marked.as_slice()
         }

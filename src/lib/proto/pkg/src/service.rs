@@ -235,6 +235,28 @@ pub fn read(document: &Document, app: &str, files: &[FileSpec]) -> Result<Option
     }))
 }
 
+/// A test's service file (`[[test]] service`, NATIVE-SERVICES-MANIFEST.md §7):
+/// `[service]` tables in the manifest's own form and nothing else, read as an
+/// app's are, against the app's name and installed files.
+///
+/// # Errors
+///
+/// Text that is not the TOML subset, a table that is not a `[service]` one,
+/// no `[service]`, and every refusal of [`read`].
+pub fn read_test_file(text: &str, app: &str, files: &[FileSpec]) -> Result<Service, Error> {
+    let document = crate::toml::parse(text)?;
+    if let Some(other) = document.tables.iter().find(|table| {
+        !is_table(&table.name, table.array) && !(table.name.is_empty() && table.entries.is_empty())
+    }) {
+        return refuse(format!(
+            "line {}: `{}` is not a table of a test's service file",
+            other.line, other.name
+        ));
+    }
+    read(&document, app, files)?
+        .ok_or_else(|| Error("a test's service file without [service]".to_owned()))
+}
+
 /// Whether any `[[service.*]]` array is there.
 fn is_table_used(document: &Document) -> bool {
     document

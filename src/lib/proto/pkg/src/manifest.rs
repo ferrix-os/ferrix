@@ -275,6 +275,12 @@ pub struct Test {
     /// carry a service row until the per-service debug-log bound (NS-12)
     /// lands, and the app's `[service]` table becomes rows with NS-5a.
     pub rows: Option<String>,
+    /// A file in the app's folder of `[service]` tables in the manifest's own
+    /// form, which stands for the app's `[service]` in this row's image alone
+    /// (`docs/microkernel/NATIVE-SERVICES-MANIFEST.md` §7, ledger 11776): its
+    /// test units and test configuration. Read by `test-app` alone; every
+    /// other image build refuses rows made from it.
+    pub service: Option<String>,
 }
 
 /// The most `[[test]]` rows one app has.
@@ -569,7 +575,7 @@ fn read_test(table: &Table) -> Result<Test, Error> {
         table,
         &[
             "name", "guest", "expect", "profiles", "arches", "memory", "timeout", "host",
-            "forward", "rows",
+            "forward", "rows", "service",
         ],
     )?;
     let name = string(table, "name")?;
@@ -643,6 +649,19 @@ fn read_test(table: &Table) -> Result<Test, Error> {
             "[[test]] `{name}` rows: `{path}` is not a path in the app's folder without `.`, `..` or a leading `/`"
         ));
     }
+    let service = optional_string(table, "service")?;
+    if let Some(path) = &service
+        && !is_safe_path(path)
+    {
+        return refuse(format!(
+            "[[test]] `{name}` service: `{path}` is not a path in the app's folder without `.`, `..` or a leading `/`"
+        ));
+    }
+    if rows.is_some() && service.is_some() {
+        return refuse(format!(
+            "[[test]] `{name}`: `rows` or `service`, not both: one source of rows"
+        ));
+    }
     Ok(Test {
         name,
         guest,
@@ -654,6 +673,7 @@ fn read_test(table: &Table) -> Result<Test, Error> {
         host,
         forward,
         rows,
+        service,
     })
 }
 
