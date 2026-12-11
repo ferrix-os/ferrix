@@ -305,7 +305,10 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
         "TPM-measured files",
         &[
             &["tools/common/check/check-tpm-measured-files.py"],
-            &["tools/common/check/check-tpm-measured-files.py", "--self-test"],
+            &[
+                "tools/common/check/check-tpm-measured-files.py",
+                "--self-test",
+            ],
         ],
     ),
     // No development signing key's private state in the tree
