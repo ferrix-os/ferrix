@@ -392,13 +392,13 @@ impl<'a> Description<'a> {
     pub fn service_of(&self, index: usize) -> impl Iterator<Item = usize> + use<'a> {
         let description = *self;
         let app = self
-            .partition(index)
+            .row(index)
             .filter(|row| row.role() == ROLE_SERVICE)
             .map(|row| row.app());
         (0..self.count).filter(move |&other| {
             app.is_some_and(|app| {
                 description
-                    .partition(other)
+                    .row(other)
                     .is_some_and(|row| row.role() == ROLE_SERVICE && row.app() == app)
             })
         })
@@ -419,7 +419,7 @@ impl<'a> Description<'a> {
             promised = promised.checked_add(bytes).ok_or(Malformed::Service)?;
             for other in self.service_of(index) {
                 let same = self
-                    .partition(other)
+                    .row(other)
                     .is_some_and(|other| other.restarts() == row.restarts());
                 if !same {
                     return Err(Malformed::Service);
@@ -435,12 +435,8 @@ impl<'a> Description<'a> {
     /// D2, D3: each link's kind, rows and payload, and no two that would collide.
     fn check_links(&self) -> Result<(), Malformed> {
         for (index, link) in self.links().enumerate() {
-            let from = self
-                .partition(usize::from(link.from()))
-                .ok_or(Malformed::Link)?;
-            let to = self
-                .partition(usize::from(link.to()))
-                .ok_or(Malformed::Link)?;
+            let from = self.row(usize::from(link.from())).ok_or(Malformed::Link)?;
+            let to = self.row(usize::from(link.to())).ok_or(Malformed::Link)?;
             if text(link.bytes.get(8..PAYLOAD_AT).unwrap_or(&[])).is_none() {
                 return Err(Malformed::Text);
             }
@@ -501,6 +497,11 @@ impl<'a> Description<'a> {
     #[must_use]
     pub const fn ready_millis(&self) -> u32 {
         self.ready_millis
+    }
+
+    /// Partition `index`: [`Description::partition`], for this crate's own checks.
+    fn row(&self, index: usize) -> Option<Partition<'a>> {
+        Self::partition(self, index)
     }
 
     /// Partition `index`.

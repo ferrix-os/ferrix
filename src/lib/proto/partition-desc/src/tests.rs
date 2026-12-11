@@ -284,7 +284,7 @@ fn every_bound_of_a_service_row_is_a_refusal() {
     refused(
         &[],
         |bytes| {
-            bytes[part + 32..part + 40].copy_from_slice(&(SERVICE_MOST_BYTES + 1).to_le_bytes())
+            bytes[part + 32..part + 40].copy_from_slice(&(SERVICE_MOST_BYTES + 1).to_le_bytes());
         },
         Malformed::Service,
     );

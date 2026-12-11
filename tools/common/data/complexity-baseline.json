@@ -60,13 +60,13 @@
       "recursive": false
     },
     "boot_authority.rs::manager_transfers": {
-      "complexity": 25,
-      "lines": 82,
+      "complexity": 30,
+      "lines": 91,
       "recursive": false
     },
     "boot_authority.rs::try_start_manager": {
-      "complexity": 26,
-      "lines": 61,
+      "complexity": 27,
+      "lines": 63,
       "recursive": false
     },
     "device.rs::publish": {
@@ -85,8 +85,8 @@
       "recursive": false
     },
     "discovery/devmgr.rs::write_devices": {
-      "complexity": 25,
-      "lines": 86,
+      "complexity": 24,
+      "lines": 83,
       "recursive": false
     },
     "discovery/pci.rs::check_function": {
@@ -136,12 +136,12 @@
     },
     "linuxd_start.rs::start": {
       "complexity": 24,
-      "lines": 84,
+      "lines": 83,
       "recursive": false
     },
     "linuxd_start.rs::start_further": {
       "complexity": 22,
-      "lines": 113,
+      "lines": 112,
       "recursive": false
     },
     "main.rs::bring_up_processors": {
@@ -459,9 +459,24 @@
       "lines": 20,
       "recursive": false
     },
+    "src/lib/proto/partition-desc/src/lib.rs::check": {
+      "complexity": 21,
+      "lines": 35,
+      "recursive": false
+    },
+    "src/lib/proto/partition-desc/src/lib.rs::check_links": {
+      "complexity": 31,
+      "lines": 36,
+      "recursive": false
+    },
+    "src/lib/proto/partition-desc/src/lib.rs::check_ports": {
+      "complexity": 23,
+      "lines": 40,
+      "recursive": false
+    },
     "src/lib/proto/partition-desc/src/lib.rs::parse": {
-      "complexity": 15,
-      "lines": 39,
+      "complexity": 22,
+      "lines": 64,
       "recursive": false
     },
     "src/lib/proto/slots/src/gpt.rs::find": {
