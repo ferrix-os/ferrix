@@ -1226,11 +1226,18 @@ package FerrixDeviceRequirements {
         requirement <'L.device.73'> tablesInNoAperture : ItemLowLevel {
             attribute :>> statement = "No published aperture shall lie over the
                 memory map, where the IOMMU's tables are, the boot framebuffer's
-                node aside.";
+                node aside, and a TPM node's one page aside where it lies in the one
+                reserved range lent to it inside the TCG's TPM window (L.device.90),
+                judged by the predicate that minted and published it.";
             attribute :>> criterion = "device::check::check_iommu_held's sweep on
-                every boot; with the memory map left out of Reserved it fails.";
+                every boot; with the memory map left out of Reserved it fails.
+                check_tpm_page on every boot: the N150's TPM page passes the sweep's
+                judgement, a node of another binding and a two-page TPM node at that
+                page and a TPM page outside the window are held to lie over the map;
+                with the TPM condition dropped from the sweep, the other binding's
+                node passes and the boot stops (ledger 12154, F-152).";
             attribute :>> parent = "H.DEV.11";
-            attribute :>> unit = "device::Reserved::covers";
+            attribute :>> unit = ("device::Reserved::covers", "device::Reserved::covers_tpm");
         }
     }
 
