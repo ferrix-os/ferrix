@@ -232,6 +232,7 @@ test-tpm-boots
 test-tpm-holder
 test-tpm-node
 test-tpm-r2
+test-tpm-update
 test-unity
 test-usb
 test-usb-serial
@@ -247,6 +248,7 @@ test-wine-sync
 test-xlatency
 test-xwindow
 test-yserver
+tpm-approve
 tpm-pcr9
 uutils
 verify-signed-slot
