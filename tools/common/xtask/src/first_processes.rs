@@ -169,6 +169,41 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\nhand
 reserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\n\n\
 [[link]]\nfrom = \"front\"\nto = \"back\"\nkind = \"channel\"\nname = \"peer\"\n";
 
+/// The row's verdict, given in the watch's hook on every line to there (and, with
+/// `--net`, after the unit is up and the host's TCP 7 was answered), so that it is given
+/// whatever the boot's own checks say after it.
+fn judge_in_hook(
+    watching: &mut qemu::Watching<'_>,
+    arch: paths::Arch,
+    echo_port: Option<u16>,
+) -> Result<()> {
+    let net = echo_port.is_some();
+    watching.read_what_was_said(std::time::Duration::from_secs(1))?;
+    // `netd` and `linuxd` start after the manager's READY: their lines later.
+    let mut answer = String::new();
+    if let Some(host) = echo_port {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
+        let _ = watching.read_more(until, |after| {
+            let said = |text: &str| after.iter().any(|line| line.contains(text));
+            said("service-echo  up at") && said("reserved for native services")
+        })?;
+        answer = echo_through(host);
+        println!("  {arch}: the host's TCP 7, through the gateway: {answer}");
+        watching.read_what_was_said(std::time::Duration::from_secs(2))?;
+    }
+    let lines: Vec<String> = watching
+        .lines()
+        .iter()
+        .chain(watching.after())
+        .cloned()
+        .collect();
+    judge_services(arch, &lines)?;
+    if net {
+        judge_net(arch, &lines, &answer)?;
+    }
+    Ok(())
+}
+
 /// The service `--net` adds: one unit of app `echo`, with a network link declaring TCP 7
 /// and the range 61,000-61,099 (NATIVE-SERVICES-NET.md §7).
 const ECHO_ROWS: &str = "\n[[partition]]\nname = \"echo\"\nimage = \"sbin/service-echo\"\nrole = \"service\"\n\
@@ -326,32 +361,7 @@ fn test_services(args: &Args) -> Result<()> {
             &kernel,
             &args,
             "service probe stays down",
-            |watching| {
-                watching.read_what_was_said(std::time::Duration::from_secs(1))?;
-                // `netd` and `linuxd` start after the manager's READY: their lines later.
-                let mut answer = String::new();
-                if let Some(host) = echo_port {
-                    let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
-                    let _ = watching.read_more(until, |after| {
-                        let said = |text: &str| after.iter().any(|line| line.contains(text));
-                        said("service-echo  up at") && said("reserved for native services")
-                    })?;
-                    answer = echo_through(host);
-                    println!("  {arch}: the host's TCP 7, through the gateway: {answer}");
-                    watching.read_what_was_said(std::time::Duration::from_secs(2))?;
-                }
-                let lines: Vec<String> = watching
-                    .lines()
-                    .iter()
-                    .chain(watching.after())
-                    .cloned()
-                    .collect();
-                judge_services(arch, &lines)?;
-                if net {
-                    judge_net(arch, &lines, &answer)?;
-                }
-                Ok(())
-            },
+            |watching| judge_in_hook(watching, arch, echo_port),
         )?;
     }
     Ok(())

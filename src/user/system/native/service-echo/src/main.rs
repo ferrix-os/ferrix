@@ -171,7 +171,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
 
 /// The start's handles: the network end is the one marked 2.
 fn network_end(start: &Channel<Kernel>) -> Option<Channel<Kernel>> {
-    start
+    let _ = start
         .wait_one(Signals::READABLE | Signals::PEER_CLOSED, Deadline::Never)
         .ok()?;
     let mut bytes = [0_u8; HEAD + 8 * END];
