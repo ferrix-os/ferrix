@@ -14,7 +14,16 @@ refuses
 
   * a path tools/common/data/tpm-measured-files.toml does not class,
   * an entry of that file no source names any more,
-  * an entry twice, or with a class it does not know, or with no reason.
+  * an entry twice, or with a class it does not know, or with no reason;
+
+and, since a path built at run time is no literal (ledger 11645 C1), every
+call of an archive lookup (`file_named`, `sealed_file`, `read_file`) whose path
+argument, its last, is neither a byte-string literal nor an upper-case
+constant: each such call site, by file and argument text, must be a `[[call]]`
+of the list, classed by where its path comes from (a row's image path:
+digest; the drivers' MANIFEST: isolated; a public data file: public; a
+check's own: check; a helper passing on its caller's: forward), and none
+may be stale.
 
 So a file the kernel comes to read fails the build until it is classed.
 
@@ -41,6 +50,10 @@ LIST = pathlib.Path("tools/common/data/tpm-measured-files.toml")
 MANAGER = "src/user/system/native/partmgr"
 TOOL = "check-tpm-measured-files"
 CLASSES = {"measured", "digest", "isolated", "check"}
+CALL_CLASSES = {"digest", "isolated", "public", "check", "forward"}
+# A call of an archive lookup; a definition (`fn read_file(`) is not one.
+CALL = re.compile(r"(?<!fn )\b(file_named|sealed_file|read_file)\s*\(")
+CONSTANT = re.compile(r"[A-Z][A-Z0-9_]*")
 # A byte-string literal whose text starts like a path in the archive.
 PATH = re.compile(rb'b"(/?(?:sbin|bin|lib|etc|usr|\.ferrix)(?:/[^"\\]*)?)"')
 
@@ -61,7 +74,85 @@ def named_paths(root: pathlib.Path, sources: list[str]) -> dict[str, list[str]]:
     return found
 
 
-def problems(root: pathlib.Path, sources: list[str]) -> list[str]:
+def last_argument(text: str, open_at: int) -> str | None:
+    """The last top-level argument of the call whose `(` is at `open_at`,
+    whitespace squeezed; None if the parentheses never close."""
+    depth = 0
+    start = open_at + 1
+    last = start
+    for at in range(open_at, len(text)):
+        char = text[at]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+            if depth == 0:
+                return " ".join(text[last:at].split()).rstrip(",").strip()
+        elif char == "," and depth == 1:
+            last = at + 1
+    return None
+
+
+PARTS = "{parts}"
+
+
+def listed_name(repo_path: str, parts: str | None) -> str:
+    """A file's name in the list: under the kernel's parts' place it is written
+    from `{parts}`, so the list names no place kernel_source_roots holds."""
+    if parts and repo_path.startswith(parts + "/"):
+        return PARTS + repo_path[len(parts):]
+    return repo_path
+
+
+def computed_calls(
+    root: pathlib.Path, sources: list[str], parts: str | None = None
+) -> set[tuple[str, str]]:
+    """Each lookup call whose path argument is not a literal or a constant:
+    (file as the list names it, argument text)."""
+    found: set[tuple[str, str]] = set()
+    for base in sources:
+        for source in sorted((root / base).rglob("*.rs")):
+            text = source.read_text(encoding="utf-8", errors="replace")
+            for match in CALL.finditer(text):
+                argument = last_argument(text, match.end() - 1)
+                if argument is None or argument.startswith('b"'):
+                    continue
+                if CONSTANT.fullmatch(argument):
+                    continue
+                found.add((listed_name(str(source.relative_to(root)), parts), argument))
+    return found
+
+
+def call_problems(
+    listed: dict, root: pathlib.Path, sources: list[str], parts: str | None
+) -> list[str]:
+    """The `[[call]]` entries against the computed lookups in the sources."""
+    out: list[str] = []
+    classed: set[tuple[str, str]] = set()
+    for entry in listed.get("call", []):
+        key = (str(entry.get("file", "")), str(entry.get("argument", "")))
+        if not all(key):
+            out.append(f"{LIST}: a call entry with no file or no argument")
+            continue
+        if key in classed:
+            out.append(f"{LIST}: the call {key[1]!r} in {key[0]} is listed twice")
+        if entry.get("class") not in CALL_CLASSES:
+            out.append(
+                f"{LIST}: the call {key[1]!r} in {key[0]} has class {entry.get('class')!r}, "
+                f"not one of {sorted(CALL_CLASSES)}"
+            )
+        if not str(entry.get("why", "")).strip():
+            out.append(f"{LIST}: the call {key[1]!r} in {key[0]} gives no reason")
+        classed.add(key)
+    computed = computed_calls(root, sources, parts)
+    for file, argument in sorted(computed - classed):
+        out.append(f"{file} looks up an archive path from {argument!r}, a call not classed in {LIST}")
+    for file, argument in sorted(classed - computed):
+        out.append(f"{LIST}: the call {argument!r} in {file} is made by no source any more")
+    return out
+
+
+def problems(root: pathlib.Path, sources: list[str], parts: str | None = None) -> list[str]:
     """What is wrong with the list against the sources, in words."""
     out: list[str] = []
     try:
@@ -91,6 +182,7 @@ def problems(root: pathlib.Path, sources: list[str]) -> list[str]:
     for path in sorted(classed):
         if path not in named:
             out.append(f"{LIST}: {path} is named by no source any more")
+    out.extend(call_problems(listed, root, sources, parts))
     return out
 
 
@@ -100,6 +192,10 @@ def self_test() -> int:
         '[[file]]\npath = "sbin/partmgr"\nclass = "measured"\nwhy = "event 4"\n'
     )
     good_source = 'const MANAGER_PATH: &[u8] = b"sbin/partmgr";\n'
+    good_call = (
+        '[[call]]\nfile = "kernel-root/boot.rs"\nargument = "row.image()"\n'
+        'class = "digest"\nwhy = "a row image, by its digest"\n'
+    )
     cases = {
         "a clean tree": (good_list, good_source, False),
         "an unclassed path": (good_list, good_source + 'const X: &[u8] = b"etc/new";\n', True),
@@ -111,6 +207,27 @@ def self_test() -> int:
         "an entry twice": (good_list + good_list, good_source, True),
         "an unknown class": (good_list.replace("measured", "trusted"), good_source, True),
         "no reason": (good_list.replace('why = "event 4"', 'why = ""'), good_source, True),
+        "a computed lookup unlisted": (
+            good_list,
+            good_source + "fn start(row: &Row) { file_named(archive, row.image()); }\n",
+            True,
+        ),
+        "a computed lookup classed": (
+            good_list + good_call,
+            good_source + "fn start(row: &Row) { file_named(archive, row.image()); }\n",
+            False,
+        ),
+        "a stale call": (good_list + good_call, good_source, True),
+        "a call of an unknown class": (
+            good_list + good_call.replace('class = "digest"', 'class = "measured"'),
+            good_source + "fn start(row: &Row) { file_named(archive, row.image()); }\n",
+            True,
+        ),
+        "a literal and a constant need no call entry": (
+            good_list,
+            good_source + 'fn f() { sealed_file(MANAGER_PATH); file_named(a, b"sbin/partmgr"); }\n',
+            False,
+        ),
     }
     failed = []
     for name, (listing, source, refused) in cases.items():
@@ -140,13 +257,18 @@ def main() -> int:
     if args.self_test:
         return self_test()
     sources = [*kernel_roots.roots(), MANAGER]
-    found = problems(ROOT, sources)
+    parts = kernel_roots.parts_place()
+    found = problems(ROOT, sources, parts)
     for line in found:
         print(f"check-tpm-measured-files: {line}", file=sys.stderr)
     if found:
         return 1
     named = named_paths(ROOT, sources)
-    print(f"check-tpm-measured-files: {len(named)} archive paths named, each classed")
+    calls = computed_calls(ROOT, sources, parts)
+    print(
+        f"check-tpm-measured-files: {len(named)} archive paths named and "
+        f"{len(calls)} computed lookups, each classed"
+    )
     return 0
 
 

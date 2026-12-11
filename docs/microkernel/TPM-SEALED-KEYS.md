@@ -88,7 +88,11 @@ the archive, only the description's VMO and the images the kernel hands it:
 A check holds this list (`tools/common/check/check-tpm-measured-files.py`, run by `check`, reading
 every archive-like byte-string path in the kernel's source roots and the manager's against the
 classed list `tools/common/data/tpm-measured-files.toml`), so a file the kernel comes to read
-fails the build until it is classed there. xtask's `tpm-pcr9 --from <ESP>` works out the PCR 9 an
+fails the build until it is classed there; and every lookup of the archive by a computed path
+(`file_named`, `sealed_file`, `read_file`), by file and argument, classed by where its path comes from
+(a row's image path: digest; devmgr's or linuxd's side: isolated; a public data file: public),
+so a new computed read fails too (ledger 11645 C1). "Isolated" there means for the TPM's argument
+only. xtask's `tpm-pcr9 --from <ESP>` works out the PCR 9 an
 image's ESP leaves, apart from the loader's code, for the rows of §9.
 
 **Within a boot that matches, the secret's confidentiality rests on §4's isolation, not on the
