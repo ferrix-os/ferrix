@@ -1574,8 +1574,10 @@ package FerrixDeviceRequirements {
         requirement <'L.device.91'> aTpmNodeNeverReachesDevmgr : ItemLowLevel {
             attribute :>> statement = "The kernel shall give devmgr no TPM node, whether the
                 partition manager holds it or not, and shall not quiesce one at devmgr's death.";
-            attribute :>> criterion = "Section 9's R2 row: devmgr's count of devices given leaves
-                the TPM's node out, with and without a TPM row. Owed: baselined until it runs.";
+            attribute :>> criterion = "Section 9's R2 row (test-tpm-r2): devmgr is given no TPM
+                node (test-tpm-node's count), a root shell finds no TPM device and cannot reach the
+                TPM's page, and the TPM receives no command after the kernel starts but tpmd's;
+                control: the filter planted to give devmgr the node, the Linux side unseals.";
             attribute :>> parent = "H.DEV.14";
             attribute :>> unit = ("discovery::devmgr::devices_given", "device::DeviceNode::is_tpm");
         }

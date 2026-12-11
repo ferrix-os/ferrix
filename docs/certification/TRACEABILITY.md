@@ -18,7 +18,7 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
 | High (`H.*`) | 202 | 146 | 56 |
-| Low (`L.*`) | 1598 | 1315 | 283 |
+| Low (`L.*`) | 1598 | 1316 | 282 |
 
 3638 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
@@ -38,11 +38,11 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
 | Requirements | High | Low |
 |---|---:|---:|
 | A tagged in-kernel check is in the image | 33 | 230 |
-| No in-kernel check in the image; an xtask gate names it | 25 | 102 |
+| No in-kernel check in the image; an xtask gate names it | 25 | 103 |
 | No in-kernel check in the image; a host test names it | 21 | 231 |
 | Named only by in-kernel checks the image does not hold | 66 | 547 |
 | Named by an in-kernel check the record does not cover | 0 | 0 |
-| Named by no check (the baseline) | 56 | 220 |
+| Named by no check (the baseline) | 56 | 219 |
 | Not asked of this image: scoped to a flag value the profile does not have | 1 | 19 |
 | Not asked of this image: the unit is another architecture's | 0 | 249 |
 
@@ -2199,7 +2199,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.device.88` | The kernel shall give devmgr every device it gives it in as many DEVICES messages as the channel's handle limit needs, and no DEVICES message shall carry more handles than a channel takes. | test-driver-model on a personality=user kernel: a device-tree boot of QEMU virt hands devmgr 44 devices, devmgr starts and the test's device is served. With the first message's room counted as before (two of its channels left out) the boot reads that DEVICES could not be written to devmgr's channel, and devmgr does not start. | H.DEV.12 | `discovery::devmgr::write_devices` | `tools/common/xtask/src/driver_model.rs::test_driver_model` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.device.89` | Under personality=user, stage 10 shall read the ACPI TPM2 table's platform class, control area and start method from a table of at least 52 bytes, refuse a shorter one, and take a control area only for start method 7, the Command Response Buffer interface alone, and a non-zero address. | ferrix-acpi's host tests: a QEMU-shaped table names its control area; start methods 2, 6, 8 and 11 and a zero address name none; a short table and another table's signature are refused. The acpi_tables fuzz target holds the decoder to the bytes. Control: start method 7 or above accepted, and the other-methods test fails (d11k-tpm2tab-ctl). | H.DEV.14 | `discovery::tpm::Tpm::new` | `src/lib/platform/acpi/src/tests.rs::a_tpm2_table_with_the_crb_names_its_control_area`, `src/lib/platform/acpi/src/tests.rs::a_tpm2_table_started_another_way_names_no_crb`, `src/lib/platform/acpi/src/tests.rs::a_short_tpm2_table_is_rejected`, `src/lib/platform/acpi/src/tests.rs::a_tpm_page_another_window_overlaps_is_refused` | host test | host test | host test | host test |
 | `L.device.90` | For a CRB TPM the kernel shall make one device node, at its control area's page, with that page as its one window, uncached, no vector, and nothing that reaches memory, or none where the page overlaps memory the kernel uses or the control area is at zero. | TPM-SEALED-KEYS.md section 9's QEMU rows with swtpm and tpm-crb: the boot line names the node at 0xfed40000 and tpmd maps it (test-tpm-node). | H.DEV.14 | `device::DeviceNode::tpm_crb` | `tools/common/xtask/src/tpm_rows.rs::test_tpm_node` | xtask gate | xtask gate | xtask gate | xtask gate |
-| `L.device.91` | The kernel shall give devmgr no TPM node, whether the partition manager holds it or not, and shall not quiesce one at devmgr's death. | Section 9's R2 row: devmgr's count of devices given leaves the TPM's node out, with and without a TPM row. Owed: baselined until it runs. | H.DEV.14 | `discovery::devmgr::devices_given`, `device::DeviceNode::is_tpm` | *baselined* | — | — | — | — |
+| `L.device.91` | The kernel shall give devmgr no TPM node, whether the partition manager holds it or not, and shall not quiesce one at devmgr's death. | Section 9's R2 row (test-tpm-r2): devmgr is given no TPM node (test-tpm-node's count), a root shell finds no TPM device and cannot reach the TPM's page, and the TPM receives no command after the kernel starts but tpmd's; control: the filter planted to give devmgr the node, the Linux side unseals. | H.DEV.14 | `discovery::devmgr::devices_given`, `device::DeviceNode::is_tpm` | `tools/common/xtask/src/tpm_rows.rs::test_tpm_r2` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.device.92` | A TPM node shall be treated as reaching no memory: never held to K14's grant for want of a translating domain, and holding no pin. | Section 9's rows: the boot's count of nodes held to K14's grant leaves the TPM's out under max. Owed: baselined until they run. | H.DEV.14 | `device::DeviceNode::reaches_memory` | *baselined* | — | — | — | — |
 
 ### Switch
@@ -4113,6 +4113,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `tools/common/xtask/src/threads.rs::test_threads` | gate | L.sched.99, L.sched.100, L.sched.101 |
 | `tools/common/xtask/src/tpm_rows.rs::test_tpm_holder` | gate | H.SIGN.8 |
 | `tools/common/xtask/src/tpm_rows.rs::test_tpm_node` | gate | L.device.90 |
+| `tools/common/xtask/src/tpm_rows.rs::test_tpm_r2` | gate | L.device.91 |
 | `tools/common/xtask/src/watchdog.rs::disabled` | gate | L.lockup.7 |
 | `tools/common/xtask/src/watchdog.rs::feeder_stops` | gate | H.FAIL.14, L.lockup.6, L.lockup.7 |
 | `tools/common/xtask/src/watchdog.rs::halted` | gate | L.lockup.8 |

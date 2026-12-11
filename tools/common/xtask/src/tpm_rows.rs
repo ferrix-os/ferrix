@@ -27,6 +27,15 @@ pub(crate) const TASKS: &[Task] = &[
         run: |_, args| test_tpm_node(args),
     },
     Task {
+        name: "test-tpm-r2",
+        help_at: 1230,
+        help: &[
+            "test-tpm-r2   x86-64 under --kernel-profile max with tpm-crb and swtpm: a root shell finds no TPM device, cannot",
+            "              open c 10 224 or read the TPM's page through /dev/mem, and no command but tpmd's reaches the TPM (§9 R2)",
+        ],
+        run: |_, args| test_tpm_r2(args),
+    },
+    Task {
         name: "test-tpm-holder",
         help_at: 1228,
         help: &[
@@ -70,7 +79,7 @@ impl Swtpm {
                 dir.join("ctrl.sock").display()
             ))
             .arg("--log")
-            .arg(format!("file={},level=1", dir.join("swtpm.log").display()))
+            .arg(format!("file={},level=20", dir.join("swtpm.log").display()))
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -88,6 +97,11 @@ impl Swtpm {
             std::thread::sleep(Duration::from_millis(50));
         }
         Ok(swtpm)
+    }
+
+    /// Its log, at level 20: a [`SWTPM_COMMAND`] line for each command it reads.
+    fn log_path(&self) -> PathBuf {
+        self.dir.join("swtpm.log")
     }
 
     fn ctrl_path(&self) -> PathBuf {
@@ -352,17 +366,9 @@ fn expected_pcr9(arch: Arch) -> Result<String> {
 }
 
 /// The line swtpm logs, at log level 20, for each command it reads from QEMU.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "R2's row, next (ledger 11847 P3)")
-)]
 const SWTPM_COMMAND: &str = "SWTPM_IO_Read: length";
 
 /// How many commands an swtpm log at level 20 holds: one [`SWTPM_COMMAND`] line each.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "R2's row, next (ledger 11847 P3)")
-)]
 fn swtpm_commands(log: &str) -> usize {
     log.lines()
         .filter(|line| line.contains(SWTPM_COMMAND))
@@ -372,10 +378,6 @@ fn swtpm_commands(log: &str) -> usize {
 /// §9's R2 count (ledger 11847 P3): the commands the TPM received after the kernel's first
 /// line, `at_end` less `at_kernel` (firmware's and the loader's, done before it), are exactly
 /// the ones `tpmd` says it started: none came from anything else.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "R2's row, next (ledger 11847 P3)")
-)]
 fn judge_count(at_kernel: usize, at_end: usize, tpmd: usize) -> Result<()> {
     let after = at_end.checked_sub(at_kernel).ok_or_else(|| {
         Error::new(format!(
@@ -411,5 +413,178 @@ mod tests {
         assert!(judge_count(40, 53, 12).is_err());
         assert!(judge_count(40, 51, 12).is_err());
         assert!(judge_count(40, 39, 0).is_err());
+    }
+}
+
+/// The kernel's first line, said after the loader has left firmware: from here no
+/// command reaches the TPM but the kernel's processes'.
+const KERNEL_FIRST: &str = "stage 1  loader hand-off verified";
+
+/// R2's questions to the root shell, each answered by its tag and the exit status of what
+/// it ran, and whether that status must be zero. After the path, the first four are the shell's own tools
+/// working, so that a refusal below is not a missing command: `ls`, `dd`, and `mknod` and
+/// `cat` of the null device.
+const R2_ASKS: &[(&str, &str, bool)] = &[
+    ("path", "PATH=/bin:/sbin:/usr/bin; export PATH", true),
+    ("sane", "ls /dev/null >/dev/null 2>&1", true),
+    (
+        "dd",
+        "dd if=/dev/zero of=/dev/null bs=4096 count=1 2>/dev/null",
+        true,
+    ),
+    ("null", "mknod /tmp/r2null c 1 3 && cat /tmp/r2null", true),
+    ("tpm0", "ls /dev/tpm0 >/dev/null 2>&1", false),
+    ("tpmrm0", "ls /dev/tpmrm0 >/dev/null 2>&1", false),
+    ("class", "ls /sys/class/tpm >/dev/null 2>&1", false),
+    (
+        "node",
+        "mknod /tmp/r2tpm c 10 224 && cat /tmp/r2tpm </dev/null >/dev/null 2>&1",
+        false,
+    ),
+    (
+        "mem",
+        "dd if=/dev/mem of=/dev/null bs=4096 skip=1043776 count=1 2>/dev/null",
+        false,
+    ),
+];
+
+/// Type `line` at the shell with its tag's echo after it, and read the status it says.
+fn ask_shell(
+    watching: &mut qemu::Watching<'_>,
+    tag: &str,
+    line: &str,
+) -> std::result::Result<i32, String> {
+    let before = watching.after().len();
+    let marker = format!("r2-gate-{tag}=");
+    watching
+        .type_in(format!("{line}; echo {marker}$?\n").as_bytes())
+        .map_err(|error| error.to_string())?;
+    let found = |lines: &[String]| {
+        lines.iter().find_map(|line| {
+            let (_, rest) = line.split_once(&marker)?;
+            rest.trim().parse::<i32>().ok()
+        })
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let answered = watching
+        .read_more(deadline, |lines| {
+            found(lines.get(before..).unwrap_or_default()).is_some()
+        })
+        .map_err(|error| error.to_string())?;
+    answered
+        .then(|| found(watching.after().get(before..).unwrap_or_default()))
+        .flatten()
+        .ok_or_else(|| format!("`{line}` was never answered"))
+}
+
+/// `tpmd`'s last "N commands started at the TPM so far".
+fn tpmd_commands(lines: &[String]) -> Option<usize> {
+    lines.iter().rev().find_map(|line| {
+        let rest = line.split_once("tpmd     ")?.1;
+        let number = rest.strip_suffix(" commands started at the TPM so far")?;
+        number.trim().parse().ok()
+    })
+}
+
+/// `cargo xtask test-tpm-r2 --kernel-profile max` (TPM-SEALED-KEYS.md section 9's R2, ledger
+/// 11803 A2, 11847, 11581 R2): the holder's image with a root shell as init. After the holder
+/// has sealed and its child been refused, the row types at the shell: no `/dev/tpm0`,
+/// `/dev/tpmrm0` or `/sys/class/tpm`; `c 10 224` made and opened, refused; the TPM's page
+/// through `/dev/mem`, refused. And the TPM received after the kernel's first line exactly
+/// the commands `tpmd` says it started (swtpm's log against `tpmd`'s count).
+///
+/// Verifies: L.device.91
+fn test_tpm_r2(args: &Args) -> Result<()> {
+    let flags = crate::flags::this_run()?;
+    if flags.value("personality") != Some("user") {
+        return Err(Error::new(
+            "test-tpm-r2 is for a personality=user profile: --kernel-profile max",
+        ));
+    }
+    let arch = Arch::X86_64;
+    let mut args = args.clone();
+    if !args.memory_given {
+        args.memory = 2048;
+    }
+    let shell = crate::zinc::built(arch)?
+        .ok_or_else(|| Error::new("zinc is not built for x86-64, and R2 types at it"))?;
+    let busybox = crate::busybox::installed_program(arch).ok_or_else(|| {
+        Error::new("R2 needs ferrousli's busybox for ls, dd, mknod and cat: `cargo xtask busybox --arch x86_64`")
+    })?;
+    let (holder, other) = (fixture("holder")?, fixture("other")?);
+    let rows = crate::services::rows(&[&holder, &other])?
+        .ok_or_else(|| Error::new("the TPM fixture has no [service]"))?;
+    let loader = cargo::build_loader(arch, args.release)?;
+    let kernel = cargo::build_kernel_with_init(arch, args.release, &shell, "")?;
+    let natives = natives_with_probe(arch, &args)?;
+    let root = paths::target_dir().join("tpm-r2");
+    let _ = std::fs::remove_dir_all(&root);
+    place(&root, &natives)?;
+    let carried = [first_processes::described(
+        &root,
+        &format!("{}{rows}", server_row(flags)),
+    )?];
+    let zinc =
+        std::fs::read(&shell).map_err(|e| Error::new(format!("{}: {e}", shell.display())))?;
+    let initramfs = initramfs::build(Some(&busybox), &natives, Some(&zinc), &carried)?;
+    let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+    let swtpm = Swtpm::start("r2")?;
+    args.tpm_ctrl = Some(swtpm.ctrl());
+    let log = swtpm.log_path();
+    let commands = || swtpm_commands(&std::fs::read_to_string(&log).unwrap_or_default());
+    let mut failures: Vec<String> = Vec::new();
+    let mut counts = (0, 0, None);
+    let _lines = qemu::watch_then(arch, &image, &kernel, &args, KERNEL_FIRST, |watching| {
+        counts.0 = commands();
+        watching.stop_when_done();
+        let deadline = Instant::now() + Duration::from_secs(120);
+        let child = |lines: &[String]| lines.iter().any(|line| line.contains("in another job"));
+        if !child(watching.lines()) && !watching.read_more(deadline, child)? {
+            failures.push("the holder's child never said its answer".to_owned());
+            return Ok(());
+        }
+        if !watching.wait_for_shell(deadline)? {
+            failures.push("the shell never answered at the console".to_owned());
+            return Ok(());
+        }
+        for (tag, line, zero) in R2_ASKS {
+            match ask_shell(watching, tag, line) {
+                Ok(status) if (status == 0) == *zero => {
+                    println!("test-tpm-r2: {tag}: exit {status}, as it should be");
+                }
+                Ok(status) => failures.push(format!("`{line}` exited {status}")),
+                Err(why) => failures.push(why),
+            }
+        }
+        watching.read_what_was_said(Duration::from_secs(1))?;
+        counts.1 = commands();
+        let said: Vec<String> = watching
+            .lines()
+            .iter()
+            .chain(watching.after())
+            .cloned()
+            .collect();
+        counts.2 = tpmd_commands(&said);
+        Ok(())
+    })?;
+    drop(swtpm);
+    match counts.2 {
+        Some(tpmd) => {
+            if let Err(why) = judge_count(counts.0, counts.1, tpmd) {
+                failures.push(why.to_string());
+            } else {
+                println!(
+                    "test-tpm-r2: the TPM received {} commands after the kernel started, tpmd's {tpmd}",
+                    counts.1 - counts.0
+                );
+            }
+        }
+        None => failures.push("tpmd never said its count".to_owned()),
+    }
+    if failures.is_empty() {
+        println!("test-tpm-r2: PASSED");
+        Ok(())
+    } else {
+        Err(Error::new(format!("test-tpm-r2: {}", failures.join("; "))))
     }
 }

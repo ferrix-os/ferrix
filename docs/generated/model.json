@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "25c33ac9575015e296d867ff0f310a9e034cc54ef24ffafec8e1dea63f7cdd36",
+  "digest": "56cb4d5aae5cd01ba12ccbf6aad180218aa407d7e241841a939b0ebd5967d8a7",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -104901,10 +104901,10 @@
                   "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeNeverReachesDevmgr",
                   "kind": "attribute",
                   "redefines": "criterion",
-                  "value": "\"Section 9's R2 row: devmgr's count of devices given leaves the TPM's node out, with and without a TPM row. Owed: baselined until it runs.\"",
+                  "value": "\"Section 9's R2 row (test-tpm-r2): devmgr is given no TPM node (test-tpm-node's count), a root shell finds no TPM device and cannot reach the TPM's page, and the TPM receives no command after the kernel starts but tpmd's; control: the filter planted to give devmgr the node, the Linux side unseals.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1578
+                    "line": 1580
                   }
                 },
                 {
@@ -104915,7 +104915,7 @@
                   "value": "\"H.DEV.14\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1579
+                    "line": 1581
                   }
                 },
                 {
@@ -104926,7 +104926,7 @@
                   "value": "(\"discovery::devmgr::devices_given\", \"device::DeviceNode::is_tpm\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1580
+                    "line": 1582
                   }
                 }
               ]
@@ -104939,7 +104939,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1582
+                "line": 1584
               },
               "children": [
                 {
@@ -104950,7 +104950,7 @@
                   "value": "\"A TPM node shall be treated as reaching no memory: never held to K14's grant for want of a translating domain, and holding no pin.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1584
+                    "line": 1586
                   }
                 },
                 {
@@ -104961,7 +104961,7 @@
                   "value": "\"Section 9's rows: the boot's count of nodes held to K14's grant leaves the TPM's out under max. Owed: baselined until they run.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1586
+                    "line": 1588
                   }
                 },
                 {
@@ -104972,7 +104972,7 @@
                   "value": "\"H.DEV.14\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1587
+                    "line": 1589
                   }
                 },
                 {
@@ -104983,7 +104983,7 @@
                   "value": "\"device::DeviceNode::reaches_memory\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1588
+                    "line": 1590
                   }
                 }
               ]

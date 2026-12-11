@@ -230,6 +230,7 @@ test-sysfs
 test-threads
 test-tpm-holder
 test-tpm-node
+test-tpm-r2
 test-unity
 test-usb
 test-usb-serial
