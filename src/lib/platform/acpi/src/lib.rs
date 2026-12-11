@@ -57,6 +57,7 @@ pub mod iort;
 pub mod ivrs;
 pub mod pptt;
 pub mod sleep;
+pub mod tpm2;
 
 use core::fmt;
 
@@ -810,6 +811,11 @@ impl<'t, T: Tables> Acpi<'t, T> {
     /// The PPTT, decoded: which processors are threads of one core.
     pub fn pptt(&self) -> Result<pptt::Pptt<'t>, AcpiError> {
         pptt::Pptt::parse(self.find(pptt::PPTT_SIGNATURE)?)
+    }
+
+    /// The TPM2 table, decoded: where a TPM 2.0 is and how it is started.
+    pub fn tpm2(&self) -> Result<tpm2::Tpm2, AcpiError> {
+        tpm2::Tpm2::parse(self.find(tpm2::TPM2_SIGNATURE)?)
     }
 }
 
