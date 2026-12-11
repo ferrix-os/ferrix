@@ -85,9 +85,11 @@ the archive, only the description's VMO and the images the kernel hands it:
 | `sbin/linuxd`, `.ferrix/init/{program,script,commands}`, a further Linux partition's image | the kernel, for `linuxd`'s start | cannot change §4: the Linux side holds no device handle beyond `TRANSFER`, no physical mapping, no link to `tpmd` |
 | `/sbin/restricted-check` (check builds), `/sbin/init` and every program `linuxd` runs | the kernel's region check; `linuxd` | cannot change §4, as `linuxd`'s row |
 
-A check holds this list (`check-tpm-measured-files.py`, reading the archive paths the kernel's
-source names against a classed list in `tools/common/data/`), so a file the kernel comes to read
-fails the build until it is classed here.
+A check holds this list (`tools/common/check/check-tpm-measured-files.py`, run by `check`, reading
+every archive-like byte-string path in the kernel's source roots and the manager's against the
+classed list `tools/common/data/tpm-measured-files.toml`), so a file the kernel comes to read
+fails the build until it is classed there. xtask's `tpm-pcr9 --from <ESP>` works out the PCR 9 an
+image's ESP leaves, apart from the loader's code, for the rows of §9.
 
 **Within a boot that matches, the secret's confidentiality rests on §4's isolation, not on the
 measurement** (11632 T1): on the kernel keeping the TPM's node from everything but `tpmd`, and on

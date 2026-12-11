@@ -69,6 +69,7 @@ WALKERS = (
     ("check-device-access", ["python3", "-I", "tools/common/check/check-device-access.py"]),
     ("check-xsave-sites", ["python3", "-I", "tools/common/check/check-xsave-sites.py"]),
     ("check-load-ring", ["python3", "-I", "tools/common/check/check-load-ring.py"]),
+    ("check-tpm-measured-files", ["python3", "-I", "tools/common/check/check-tpm-measured-files.py"]),
 )
 WALKER_FILES = {command[-1] for _, command in WALKERS}
 # The shim and the lift's roots are walked by check-lift.py, not as kernel files.
