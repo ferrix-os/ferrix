@@ -314,6 +314,9 @@ fn judge_net(arch: paths::Arch, lines: &[String], answer: &str) -> Result<()> {
         "unit 0's frame dropped: Arp",
         "unit 0's frame dropped: Port",
         "unit 0's frame dropped: Kind",
+        // NET.4: the unit's own declaration after the kernel's refused.
+        "service-echo  its own declaration of TCP 8 sent: true",
+        "netd     unit 0's message refused: DeclaredAgain",
     ]
     .map(str::to_owned);
     // NET.8: the unit's second start took a fresh ring, and was served from it.
@@ -484,7 +487,11 @@ fn boot_services(
         };
         let echo = if net { ECHO_ROWS } else { "" };
         let rows = format!("{server}{rows}{echo}");
-        let mut carried = vec![described(&root, &rows)?];
+        let description = described(&root, &rows)?;
+        if net {
+            crate::dhcp::hold_the_lease(&description, NET_SCRIPT)?;
+        }
+        let mut carried = vec![description];
         carried.extend(more.iter().cloned());
         let initramfs = initramfs::build(None, &natives, None, &carried)?;
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;

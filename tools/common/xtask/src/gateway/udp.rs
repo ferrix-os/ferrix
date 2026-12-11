@@ -78,6 +78,10 @@ impl Core {
         let datagram = wire::Header::parse(bytes, pseudo)?;
         let seen = SocketAddrV4::new(destination, datagram.header.destination_port);
         if seen.port() == DHCP_SERVER_PORT {
+            // A renewal goes to this server alone; the knob may leave it unanswered.
+            if destination == super::GATEWAY_IP && super::record::leave_renewal() {
+                return Ok(());
+            }
             return self.on_dhcp(datagram.payload);
         }
         if datagram.payload.len() > MAX_PAYLOAD {
