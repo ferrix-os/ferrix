@@ -446,8 +446,17 @@ impl Default for DebugRate {
 
 /// The nearest job of `job`'s line, itself first, that has a debug-log rate: a service's
 /// job, which every process of its tree is charged to (L.object.402).
+///
+/// The walk is as deep as the line: no deeper than the job's place in its tree, which
+/// nothing bounds but the `cgroup.max.depth` of the jobs above it and the memory the
+/// line's jobs are made from (a chain of hundreds of thousands can be built, `Job`'s
+/// `Drop`). It takes no lock and holds one `Arc` at a time: the same walk up the line that
+/// `room_for_a_child` makes at every job made, and `cpu.max`'s charge every tick while a
+/// quota is set, so a deep line costs a write here what it already costs to be made. For a service's
+/// process it stops at the unit's job, the rated one, which the manager made under its
+/// own; below that the line is the unit's own making, charged to its row's limit.
 #[cfg(ferrix_personality = "user")]
-fn rated_job(job: Arc<Job>) -> Option<Arc<Job>> {
+pub(crate) fn rated_job(job: Arc<Job>) -> Option<Arc<Job>> {
     let mut at = Some(job);
     while let Some(job) = at {
         if job.debug_rate().rate() != 0 {

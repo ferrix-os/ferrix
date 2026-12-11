@@ -2732,6 +2732,17 @@ fn job_debug_rate(process: &Process, job: Handle, at: u64) -> Result<usize, Errn
     }
     #[cfg(ferrix_personality = "user")]
     {
+        // Only the manager rates a job, a service unit's own (ledger 11694 J1): a job with
+        // a rated job above it is inside a service, and a rate of its own would give a
+        // unit's child a second bucket.
+        let inside_a_service = job
+            .parent()
+            .cloned()
+            .and_then(crate::object::process::rated_job)
+            .is_some();
+        if inside_a_service {
+            return Err(status::BAD_STATE);
+        }
         if job.debug_rate().set(rate) {
             Ok(0)
         } else {

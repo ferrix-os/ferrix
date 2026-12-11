@@ -278,16 +278,21 @@ fn boot_services(
     Ok(())
 }
 
-/// The flood row's verdict: the unit held its row; the kernel's flood check said its marker
+/// The flood row's verdict: the unit held its row, and could neither raise its own job's
+/// rate nor give its child job one; the kernel's flood check said its marker
 /// is still readable, and what the unit wrote before the marker is within its burst (eight
 /// seconds of its rate) and a second more, and after it within its rate over the check's
 /// time and a second more, a line of slack each.
 fn judge_flood(arch: paths::Arch, lines: &[String]) -> Result<()> {
     const LINE: u64 = 84;
     let mut missing: Vec<String> = Vec::new();
-    let held = "service-probe  flood start 0: holds its job, the log alone, 0 sealed images and 0 channels: the SERVICE row";
-    if !lines.iter().any(|line| line.contains(held)) {
-        missing.push(held.to_owned());
+    for held in [
+        "service-probe  flood start 0: holds its job, the log alone, 0 sealed images and 0 channels: the SERVICE row",
+        "service-probe  flood start 0: its own job's debug-log rate not raised, its child job's not set",
+    ] {
+        if !lines.iter().any(|line| line.contains(held)) {
+            missing.push(held.to_owned());
+        }
     }
     let number_after = |line: &str, word: &str| -> u64 {
         line.split_once(word)

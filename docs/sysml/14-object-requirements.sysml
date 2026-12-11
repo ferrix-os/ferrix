@@ -1848,9 +1848,13 @@ package FerrixObjectRequirements {
         requirement <'L.object.401'> aServicesRateIsSetOnceAndOnlyLowered : ItemLowLevel {
             attribute :>> statement = "job_set_limit of JOB_DEBUG_RATE shall set a job's rate on
                 the debug log once, then only to a lower rate, never to zero or past
-                SERVICE_LOG_RATE_MAX, so that a unit holding its own job cannot raise it.";
+                SERVICE_LOG_RATE_MAX, and never on a job with a rated job above it, so that a
+                unit holding its own job can neither raise its rate nor give a child job a
+                bucket of its own (ledger 11694 J1).";
             attribute :>> criterion = "test-services-flood: the manager sets the unit's job's rate
-                before it runs and the unit is held to it. Control owed: a raise allowed.";
+                before it runs and the unit is held to it; the unit's raise of its own job's
+                rate and its rate on its own child job are both refused. Controls: the raise
+                allowed, and the rate inside a service allowed: each the row FAILED.";
             attribute :>> parent = "H.DEV.16";
             attribute :>> unit = "object::process::DebugRate::set";
         }

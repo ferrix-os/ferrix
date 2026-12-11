@@ -120,8 +120,32 @@ fn main(bootstrap: Bootstrap) -> i32 {
         run_back(&link, generation);
         return 0;
     }
+    rates_held(&job, generation);
     run_flood(log);
     0
+}
+
+/// The flooder's own job's debug-log rate, which the manager set, may not be raised from
+/// inside the unit, and a child job the unit makes may not be given a rate of its own
+/// (L.object.401, ledger 11694 J1): either would let one service past its row.
+fn rates_held(job: &Job<Kernel>, generation: u32) {
+    let raised = job
+        .set_debug_rate(ferrix_native_abi::types::SERVICE_LOG_RATE_MAX)
+        .is_ok();
+    let child_rated = job
+        .create_child()
+        .is_ok_and(|child| child.set_debug_rate(1024).is_ok());
+    if raised {
+        ferrix_rt::notice!("service-probe  FAILED: flood: its own job's debug-log rate raised");
+    }
+    if child_rated {
+        ferrix_rt::notice!("service-probe  FAILED: flood: its child job's debug-log rate set");
+    }
+    if !raised && !child_rated {
+        ferrix_rt::notice!(
+            "service-probe  flood start {generation}: its own job's debug-log rate not raised, its child job's not set"
+        );
+    }
 }
 
 /// Write to the debug log as fast as it will be asked for three seconds, then sleep. What
