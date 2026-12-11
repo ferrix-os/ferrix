@@ -119,16 +119,39 @@ fn main(bootstrap: Bootstrap) -> i32 {
         );
         return 0;
     };
-    let sealed = run_holder(&tpm);
+    // A second handed file is the holder's public `replace-sealed-0` (TPM-SEALED-KEYS.md
+    // section 6): seal a new secret over the slot's object.
+    let sealed = run_holder(&tpm, handed > 1);
     if let Some(image) = image {
         hand_to_child(&job, &image, tpm);
     }
     i32::from(!sealed)
 }
 
-/// The holder's own requests: state, a seal when the slot is empty, and an unseal that
-/// gives back the bytes sealed. Whether the slot's bytes came back.
-fn run_holder(tpm: &Channel<Kernel>) -> bool {
+/// `bytes` as lowercase hex into `out`, which holds twice as many: the text.
+fn hex<'a>(bytes: &[u8], out: &'a mut [u8]) -> &'a str {
+    let digits = b"0123456789abcdef";
+    let digit = |nibble: u8| digits.get(usize::from(nibble)).copied().unwrap_or(b'?');
+    for ([high, low], byte) in out.as_chunks_mut::<2>().0.iter_mut().zip(bytes) {
+        *high = digit(byte >> 4);
+        *low = digit(byte & 0xf);
+    }
+    core::str::from_utf8(out).unwrap_or("?")
+}
+
+/// The first eight bytes of the SHA-256 of `secret`, in hex: what the holder says of a
+/// secret so that two boots can be compared, never the secret.
+fn named(secret: &[u8], out: &mut [u8; 16]) {
+    let digest = ferrix_sha256::digest(secret);
+    let _ = hex(digest.get(..8).unwrap_or(&[]), out);
+}
+
+/// The holder's own requests: state, and this boot's PCR 9 from it; 32 random bytes sealed
+/// when the slot is empty, or over its object when `replace` (a `replace-sealed-0` file
+/// handed); then an unseal, which gives back the bytes sealed, or an earlier boot's, or is
+/// not released when this boot's PCRs are not the seal's. Each said, with the secret's
+/// digest's first bytes. Whether every request was answered as it should be.
+fn run_holder(tpm: &Channel<Kernel>, replace: bool) -> bool {
     let mut out = [0_u8; ANSWER_MOST];
     let state = ask(tpm, &Request::State { slot: 0 }, &mut out)
         .filter(|answer| answer.status == Status::Done)
@@ -137,18 +160,9 @@ fn run_holder(tpm: &Channel<Kernel>) -> bool {
         ferrix_rt::notice!("tpm-probe  FAILED: holder: slot 0's state not answered");
         return false;
     };
-    let mut hex = [0_u8; 64];
-    let digits = b"0123456789abcdef";
-    let digit = |nibble: u8| digits.get(usize::from(nibble)).copied().unwrap_or(b'?');
+    let mut text = [0_u8; 64];
     let pcr9 = state.pcrs.get(2).copied().unwrap_or_default();
-    for ([high, low], byte) in hex.as_chunks_mut::<2>().0.iter_mut().zip(pcr9) {
-        *high = digit(byte >> 4);
-        *low = digit(byte & 0xf);
-    }
-    ferrix_rt::notice!(
-        "tpm-probe  holder: PCR 9 {}",
-        core::str::from_utf8(&hex).unwrap_or("?")
-    );
+    ferrix_rt::notice!("tpm-probe  holder: PCR 9 {}", hex(&pcr9, &mut text));
     ferrix_rt::notice!(
         "tpm-probe  holder: slot 0 {}",
         if state.sealed {
@@ -158,7 +172,9 @@ fn run_holder(tpm: &Channel<Kernel>) -> bool {
         }
     );
     let mut secret = [0_u8; SECRET];
-    if !state.sealed {
+    let mut name = [0_u8; 16];
+    let fresh = !state.sealed || replace;
+    if fresh {
         let random = ask(
             tpm,
             &Request::Random {
@@ -173,7 +189,7 @@ fn run_holder(tpm: &Channel<Kernel>) -> bool {
         });
         let seal = Request::Seal {
             slot: 0,
-            replace: false,
+            replace: state.sealed,
             secret: &secret,
         };
         let sealed =
@@ -182,20 +198,54 @@ fn run_holder(tpm: &Channel<Kernel>) -> bool {
             ferrix_rt::notice!("tpm-probe  FAILED: holder: slot 0 not sealed");
             return false;
         }
-        ferrix_rt::notice!("tpm-probe  holder: slot 0 sealed {SECRET} random bytes");
+        named(&secret, &mut name);
+        ferrix_rt::notice!(
+            "tpm-probe  holder: slot 0 {} {SECRET} random bytes, sha256 {}..",
+            if state.sealed {
+                "replaced: sealed"
+            } else {
+                "sealed"
+            },
+            core::str::from_utf8(&name).unwrap_or("?")
+        );
     }
-    let back = ask(tpm, &Request::Unseal { slot: 0 }, &mut out);
-    let same = back.is_some_and(|answer| {
-        answer.status == Status::Done && (state.sealed || answer.payload == secret)
-    });
+    let answered = match ask(tpm, &Request::Unseal { slot: 0 }, &mut out) {
+        Some(answer) if answer.status == Status::Done && (!fresh || answer.payload == secret) => {
+            named(answer.payload, &mut name);
+            let whose = if fresh {
+                "the bytes sealed"
+            } else {
+                "an earlier boot's seal"
+            };
+            ferrix_rt::notice!(
+                "tpm-probe  holder: slot 0 unsealed, {whose}, sha256 {}..",
+                core::str::from_utf8(&name).unwrap_or("?")
+            );
+            true
+        }
+        Some(answer) if answer.status == Status::NotReleased && !fresh => {
+            let still = ask(tpm, &Request::State { slot: 0 }, &mut out)
+                .filter(|answer| answer.status == Status::Done)
+                .and_then(|answer| StateBody::decode(answer.payload).ok())
+                .is_some_and(|state| state.sealed);
+            ferrix_rt::notice!(
+                "tpm-probe  holder: slot 0 not released: this boot's PCRs are not the seal's; {}",
+                if still {
+                    "the slot still holds its object"
+                } else {
+                    "FAILED: the slot is empty"
+                }
+            );
+            still
+        }
+        _ => {
+            ferrix_rt::notice!("tpm-probe  FAILED: holder: slot 0's unseal did not give its bytes");
+            false
+        }
+    };
     secret.fill(0);
     out.fill(0);
-    if same {
-        ferrix_rt::notice!("tpm-probe  holder: slot 0 unsealed, the bytes sealed");
-    } else {
-        ferrix_rt::notice!("tpm-probe  FAILED: holder: slot 0's unseal did not give its bytes");
-    }
-    same
+    answered
 }
 
 /// Build `image` in a child job and hand it `tpm`; say what its `UNSEAL` was answered.

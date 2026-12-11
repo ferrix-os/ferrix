@@ -1482,6 +1482,7 @@ dependencies = [
  "ferrix-native-abi",
  "ferrix-process-builder",
  "ferrix-rt",
+ "ferrix-sha256",
  "ferrix-tpmlink",
 ]
 
