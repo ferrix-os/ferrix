@@ -1287,6 +1287,27 @@ fn look(held: usize) -> (bool, bool) {
     (gap, busy)
 }
 
+/// Whether the WN.4 thread is off the held processor and asleep (finding F-150): blocked, on no
+/// run queue and not the class's running task there, read under the held processor's lock. Only
+/// such a thread can be the subject of a wake that must decide a kick: a wake of one still
+/// runnable from the last wake, its run held back by a stall of the held processor, finds it not
+/// blocked and decides nothing, rightly.
+fn settled(held: usize, task: &Task) -> bool {
+    let Some(lock) = queue_of(held) else {
+        return false;
+    };
+    let saved = <crate::arch::Irq as ferrix_sync::IrqControl>::disable();
+    let queue = lock.lock();
+    let running = queue
+        .fair
+        .current()
+        .is_some_and(|current| current.id == task.id);
+    let asleep = task.is_blocked() && !task.is_queued() && !running;
+    drop(queue);
+    <crate::arch::Irq as ferrix_sync::IrqControl>::restore(saved);
+    asleep
+}
+
 /// Looks at the held processor that found a task steal could take, and one of a partition
 /// whose window was not open (L.sched.166: never).
 static OFFERED: AtomicU64 = AtomicU64::new(0);
@@ -1544,8 +1565,20 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
     let mut halted = None;
     let mut missed = (0_u64, 0_u64, 0_u64, 0_u64);
     let mut stalled = 0_u64;
+    let mut awake = 0_u64;
     TRACE_TASK.store(woken.id, Ordering::Relaxed);
     for _ in 0..TRIES {
+        // F-150: every attempt wakes the thread asleep. One whose last wake was not waited for
+        // (a wake stamped outside partition 0's window) may still be runnable when a stall held
+        // the processor; it is waited for, 20 frames at most, and a thread that never sleeps
+        // again fails by name.
+        let settle_by = crate::timer::now_nanos() + 20 * MAJOR;
+        while !settled(held, &woken) {
+            if crate::timer::now_nanos() > settle_by {
+                return Err("windows: the WN.4 thread did not sleep again within 20 frames");
+            }
+            super::sleep_for(MS);
+        }
         let now = crate::timer::now_nanos();
         let phase = now.saturating_sub(epoch) % MAJOR;
         let mut aim = now + (3 * MS / 10 + MAJOR - phase) % MAJOR;
@@ -1568,6 +1601,12 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
             continue;
         }
         let window_start = at - phase + MS;
+        // F-150: at the wake's instant again, the premise of the kick's judgement: the thread
+        // asleep. Not so, the attempt is not made and is counted.
+        if !settled(held, &woken) {
+            awake += 1;
+            continue;
+        }
         WOKEN_AT.store(0, Ordering::Release);
         let before = windows::unkicked();
         let kicked_before = windows::kicked();
@@ -1699,7 +1738,7 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         ),
         None => {
             crate::println!(
-                "  {TIME_NOT_JUDGED} in this boot: WN.4 made no wake that counted in {TRIES} frames: {} looks past {LOOK_BY} ns into the frame (worst {} ns after the aim), {} wakes stamped outside partition 0's window or with no time to look, {} on the held processor, {stalled} run late across a stall of the held processor",
+                "  {TIME_NOT_JUDGED} in this boot: WN.4 made no wake that counted in {TRIES} frames: {} looks past {LOOK_BY} ns into the frame (worst {} ns after the aim), {} wakes stamped outside partition 0's window or with no time to look, {} on the held processor, {stalled} run late across a stall of the held processor, {awake} with the thread not asleep at the wake",
                 missed.0,
                 missed.1,
                 missed.2,
