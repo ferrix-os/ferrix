@@ -17,15 +17,18 @@ use ferrix_native_abi::rights::{
     IMAGE_RIGHTS, Requested, Rights, UNIT_DATA_RIGHTS, UNIT_LOG_RIGHTS,
 };
 use ferrix_native_abi::signals::Signals;
-use ferrix_partition_desc::{Description, HANDED_PUBLIC, LINK_CHANNEL, MAX_HANDED, MAX_PARTITIONS};
+use ferrix_partition_desc::{
+    Description, HANDED_PUBLIC, LINK_CHANNEL, LINK_TPM, MAX_HANDED, MAX_PARTITIONS,
+};
 use ferrix_process_builder::build;
 use ferrix_rt::Kernel;
-use ferrix_rt::native::channel;
+use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
 use ferrix_rt::native::job::{Job, Resource};
 use ferrix_rt::native::pending::Process;
 use ferrix_rt::native::port::Port;
 use ferrix_rt::native::vmo::Vmo;
+use ferrix_tpmlink::{Grant, MODE_SEAL_AND_UNSEAL};
 
 use crate::{say, text};
 
@@ -181,10 +184,11 @@ impl Services {
         parent: &Job<Kernel>,
         port: &Port<Kernel>,
         log: Handle,
+        tpm: Option<&Channel<Kernel>>,
     ) {
         for first in 0..MAX_PARTITIONS {
             if self.services.get(first).is_some_and(Option::is_some) {
-                self.start(description, first, parent, port, log);
+                self.start(description, first, parent, port, log, tpm);
             }
         }
     }
@@ -198,6 +202,7 @@ impl Services {
         parent: &Job<Kernel>,
         port: &Port<Kernel>,
         log: Handle,
+        tpm: Option<&Channel<Kernel>>,
     ) {
         let row = (key & 0xFFFF) as usize;
         let generation = ((key >> 16) & 0xFFFF_FFFF) as u32;
@@ -249,7 +254,7 @@ impl Services {
         say(format_args!(
             "service {app}: every job of it ended; starting it again, {left} restarts left"
         ));
-        self.start(description, first, parent, port, log);
+        self.start(description, first, parent, port, log, tpm);
     }
 
     /// End every job of the service whose first row is `first`, then wait until each is
@@ -297,6 +302,7 @@ impl Services {
         parent: &Job<Kernel>,
         port: &Port<Kernel>,
         log: Handle,
+        tpm: Option<&Channel<Kernel>>,
     ) {
         let Some(Some(service)) = self.services.get(first) else {
             return;
@@ -305,10 +311,18 @@ impl Services {
         // Each unit's ends, made anew for this start (L.object.394).
         let mut ends: [Ends; MAX_PARTITIONS] =
             [const { [const { None }; MOST_ENDS] }; MAX_PARTITIONS];
-        for link in description.links() {
+        // Each `tpm` link's far end, for the TPM service once its unit's job exists.
+        let mut grants: [Option<Pending>; MOST_ENDS] = [const { None }; MOST_ENDS];
+        for (index, link) in description.links().enumerate() {
             let (from, to) = (usize::from(link.from()), usize::from(link.to()));
-            if link.kind() != LINK_CHANNEL || !description.service_of(first).any(|row| row == from)
-            {
+            if !description.service_of(first).any(|row| row == from) {
+                continue;
+            }
+            if link.kind() == LINK_TPM {
+                pend_tpm(&mut ends, &mut grants, from, index, &link);
+                continue;
+            }
+            if link.kind() != LINK_CHANNEL {
                 continue;
             }
             let Ok((near, far)) = channel::create(Kernel) else {
@@ -340,6 +354,95 @@ impl Services {
                 )),
             }
         }
+        for pending in grants.into_iter().flatten() {
+            let job = self
+                .units
+                .get(pending.row)
+                .and_then(Option::as_ref)
+                .and_then(|unit| unit.job.as_ref());
+            grant_tpm(tpm, job, pending);
+        }
+    }
+}
+
+/// A `tpm` link's far end, waiting for its unit's job: the row, the link's index, the
+/// slot, the end.
+struct Pending {
+    row: usize,
+    link: u16,
+    slot: u8,
+    end: OwnedHandle<Kernel>,
+}
+
+/// A `tpm` link of `from`'s (TPM-SEALED-KEYS.md §4, L.object.382): a channel made for
+/// this start, its near end among the unit's (named as the link is, side 0), its far end
+/// kept for the TPM service.
+fn pend_tpm(
+    ends: &mut [Ends; MAX_PARTITIONS],
+    grants: &mut [Option<Pending>; MOST_ENDS],
+    from: usize,
+    index: usize,
+    link: &ferrix_partition_desc::Link<'_>,
+) {
+    let (Some(slot), Ok(index)) = (link.tpm_slot(), u16::try_from(index)) else {
+        return;
+    };
+    let Some(free) = grants.iter_mut().find(|free| free.is_none()) else {
+        say(format_args!(
+            "service: more than {MOST_ENDS} TPM links: one left out"
+        ));
+        return;
+    };
+    let Ok((near, far)) = channel::create(Kernel) else {
+        say(format_args!(
+            "service: no channel for a TPM link; its unit starts without it"
+        ));
+        return;
+    };
+    let mut name = [0_u8; 32];
+    for (at, byte) in name.iter_mut().zip(link.name()) {
+        *at = *byte;
+    }
+    place(ends, from, near.into_owned(), name, 0);
+    *free = Some(Pending {
+        row: from,
+        link: index,
+        slot,
+        end: far.into_owned(),
+    });
+}
+
+/// Give the TPM service a `tpm` link's far end with its grant: the link, its slot, its
+/// one mode, and the id of the job of the unit that holds the near end, whose messages
+/// alone the service answers on it (K6; L.object.382, 383). The service takes grants from
+/// this job alone. With no TPM row started, or no job for the unit, the end is closed
+/// and the unit finds its link's peer gone.
+fn grant_tpm(tpm: Option<&Channel<Kernel>>, job: Option<&Job<Kernel>>, pending: Pending) {
+    let (Some(tpm), Some(job)) = (tpm, job) else {
+        say(format_args!(
+            "service: link {}'s TPM end closed: no TPM service, or no job for its unit",
+            pending.link
+        ));
+        return;
+    };
+    let Ok(id) = job.as_owned().object_id() else {
+        say(format_args!(
+            "service: link {}: its unit's job has no id",
+            pending.link
+        ));
+        return;
+    };
+    let grant = Grant {
+        link: pending.link,
+        slot: pending.slot,
+        mode: MODE_SEAL_AND_UNSEAL,
+        job: id,
+    };
+    if tpm.write_with(&grant.encode(), [pending.end]).is_err() {
+        say(format_args!(
+            "service: link {}'s grant could not reach the TPM service",
+            pending.link
+        ));
     }
 }
 

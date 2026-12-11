@@ -17,17 +17,17 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
-| High (`H.*`) | 198 | 143 | 55 |
-| Low (`L.*`) | 1583 | 1302 | 281 |
+| High (`H.*`) | 199 | 143 | 56 |
+| Low (`L.*`) | 1589 | 1305 | 284 |
 
-3615 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
+3624 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
 | Product functions | Count |
 |---|---:|
-| Named by a low-level requirement | 3624 |
-| Accessors, covered by the requirement they serve | 1615 |
+| Named by a low-level requirement | 3633 |
+| Accessors, covered by the requirement they serve | 1617 |
 | Check code in a product file | 133 |
-| Named by none | 1267 |
+| Named by none | 1266 |
 
 Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
 
@@ -39,10 +39,10 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
 |---|---:|---:|
 | A tagged in-kernel check is in the image | 33 | 230 |
 | No in-kernel check in the image; an xtask gate names it | 22 | 97 |
-| No in-kernel check in the image; a host test names it | 21 | 223 |
+| No in-kernel check in the image; a host test names it | 21 | 226 |
 | Named only by in-kernel checks the image does not hold | 66 | 547 |
 | Named by an in-kernel check the record does not cover | 0 | 0 |
-| Named by no check (the baseline) | 55 | 218 |
+| Named by no check (the baseline) | 56 | 221 |
 | Not asked of this image: scoped to a flag value the profile does not have | 1 | 19 |
 | Not asked of this image: the unit is another architecture's | 0 | 249 |
 
@@ -191,7 +191,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 |---|---|
 | ASR-1 | `H.MEM.1`, `H.MEM.2`, `H.MEM.3`, `H.MEM.7`, `H.MEM.8`, `H.MEM.12`, `H.MEM.14`, `H.MEM.15`, `H.MEM.16`, `H.MEM.17`, `H.MEM.19`, `H.MEM.25`, `H.MEM.23`, `H.SCHED.6`, `H.TRAP.4` |
 | ASR-2 | `H.MEM.4`, `H.MEM.5`, `H.MEM.13`, `H.MEM.27`, `H.MEM.24`, `H.MEM.30` |
-| ASR-3 | `H.MEM.24`, `H.MEM.29`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.14`, `H.OBJ.15`, `H.IRQ.1`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.DEV.12`, `H.DEV.13`, `H.MEM.32` |
+| ASR-3 | `H.MEM.24`, `H.MEM.29`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.14`, `H.OBJ.15`, `H.IRQ.1`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.DEV.12`, `H.DEV.13`, `H.DEV.14`, `H.MEM.32` |
 | ASR-4 | `H.DMA.1`, `H.DMA.2`, `H.DMA.6`, `H.DMA.7`, `H.DMA.3`, `H.DMA.8`, `H.DMA.9`, `H.DMA.5`, `H.DMA.10`, `H.DEV.2`, `H.DEV.4` |
 | ASR-5 | `H.MEM.6` |
 | ASR-6 | `H.DEV.6`, `H.BOOT.1`, `H.BOOT.2`, `H.BOOT.4`, `H.BOOT.5`, `H.BOOT.16`, `H.FAIL.1`, `H.FAIL.15`, `H.FAIL.2`, `H.FAIL.3`, `H.FAIL.4`, `H.FAIL.5`, `H.FAIL.8`, `H.FAIL.9`, `H.FAIL.10`, `H.FAIL.12`, `H.FAIL.13`, `H.FAIL.14`, `H.FAIL.11` |
@@ -205,7 +205,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | G.7 | `H.OBJ.11`, `H.OBJ.17`, `H.OBJ.18`, `H.OBJ.19`, `H.OBJ.21`, `H.OBJ.20` |
 | G.8 | `H.OBJ.12`, `H.OBJ.22`, `H.QUOTA.6`, `H.QUOTA.12`, `H.QUOTA.13`, `H.QUOTA.22`, `H.QUOTA.15`, `H.QUOTA.16`, `H.QUOTA.17` |
 | O.AUDIT | `H.AUD.1`, `H.AUD.2`, `H.AUD.3`, `H.AUD.4`, `H.AUD.5`, `H.AUD.6`, `H.AUD.7`, `H.AUD.8`, `H.AUD.9`, `H.AUD.10`, `H.AUD.11`, `H.AUD.12`, `H.AUD.13` |
-| O.CAPABILITY | `H.MEM.24`, `H.MEM.29`, `H.MEM.30`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.7`, `H.OBJ.8`, `H.OBJ.9`, `H.OBJ.11`, `H.OBJ.14`, `H.OBJ.15`, `H.OBJ.16`, `H.OBJ.17`, `H.OBJ.18`, `H.OBJ.22`, `H.OBJ.19`, `H.OBJ.21`, `H.OBJ.23`, `H.OBJ.24`, `H.IRQ.1`, `H.IRQ.2`, `H.DMA.5`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.TRAP.20`, `H.DEV.12`, `H.DEV.13`, `H.MEM.32` |
+| O.CAPABILITY | `H.MEM.24`, `H.MEM.29`, `H.MEM.30`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.7`, `H.OBJ.8`, `H.OBJ.9`, `H.OBJ.11`, `H.OBJ.14`, `H.OBJ.15`, `H.OBJ.16`, `H.OBJ.17`, `H.OBJ.18`, `H.OBJ.22`, `H.OBJ.19`, `H.OBJ.21`, `H.OBJ.23`, `H.OBJ.24`, `H.IRQ.1`, `H.IRQ.2`, `H.DMA.5`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.TRAP.20`, `H.DEV.12`, `H.DEV.13`, `H.DEV.14`, `H.MEM.32` |
 | O.DMA | `H.DMA.1`, `H.DMA.2`, `H.DMA.6`, `H.DMA.7`, `H.DMA.3`, `H.DMA.8`, `H.DMA.9`, `H.DMA.4`, `H.DMA.5`, `H.DMA.10`, `H.DEV.2`, `H.DEV.4` |
 | O.FAILSAFE | `H.MEM.22`, `H.DEV.6`, `H.TRAP.6`, `H.BOOT.1`, `H.BOOT.2`, `H.BOOT.4`, `H.BOOT.5`, `H.BOOT.6`, `H.BOOT.7`, `H.BOOT.8`, `H.BOOT.15`, `H.BOOT.16`, `H.FAIL.1`, `H.FAIL.15`, `H.FAIL.2`, `H.FAIL.3`, `H.FAIL.4`, `H.FAIL.5`, `H.FAIL.8`, `H.FAIL.9`, `H.FAIL.10`, `H.FAIL.12`, `H.FAIL.13`, `H.FAIL.14`, `H.FAIL.11` |
 | O.ISOLATE | `H.MEM.1`, `H.MEM.2`, `H.MEM.3`, `H.MEM.7`, `H.MEM.8`, `H.MEM.10`, `H.MEM.12`, `H.MEM.14`, `H.MEM.15`, `H.MEM.16`, `H.MEM.17`, `H.MEM.18`, `H.MEM.19`, `H.OBJ.28`, `H.OBJ.27`, `H.MEM.28`, `H.MEM.24`, `H.MEM.25`, `H.MEM.22`, `H.MEM.23`, `H.OBJ.13`, `H.OBJ.25`, `H.OBJ.26`, `H.OBJ.30`, `H.OBJ.34`, `H.SCHED.6`, `H.SCHED.7`, `H.SCHED.8`, `H.SCHED.12`, `H.TRAP.3`, `H.TRAP.4`, `H.TRAP.5`, `H.TRAP.6`, `H.TRAP.7`, `H.TRAP.8`, `H.TRAP.13`, `H.TRAP.16`, `H.TRAP.17`, `H.TRAP.19`, `H.TRAP.20`, `H.TRAP.21`, `H.TRAP.22`, `H.TRAP.23`, `H.TRAP.24`, `H.BOOT.3`, `H.BOOT.9` |
@@ -483,6 +483,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `H.STORE.8` | An operation that fails after it changed something shall abort its transaction, so that none of it is committed, and the volume reloaded at its last commit shall take no further change. | Through a mount, a commit whose device write fails answers EIO; the mount then reads the last commit, has no trace of the aborted transaction, answers EROFS to a write, a truncation and a create, and the disk holds the last commit. | ASR-9 | `src/lib/fs/btrfs/vfs/src/tests/rw.rs::an_aborted_transaction_leaves_the_mount_read_only_at_its_last_commit` | host test | host test | host test | host test |
 | `H.DEV.12` | Under personality=user, device authority and a safety partition's authority shall pass from the kernel to their holders directly, and a safety partition's device shall reach no other holder. | test-first-processes: a described device goes to the manager and is kept from devmgr; a description naming no node, or malformed, stops the boot; L.object.322, 323. | O.CAPABILITY, ASR-3 | `tools/common/xtask/src/qemu.rs::test_first_processes` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `H.DEV.13` | Each first process's death shall leave nothing running on its authority: the manager's is the machine's safe state, devmgr's kills its drivers and quiesces their devices, linuxd's kills its programs. This family stands in H.DEV because the block holds no H.OBJ. | test-first-processes' deaths; L.object.326, 327, 328. | O.CAPABILITY, ASR-3 | `tools/common/xtask/src/qemu.rs::test_first_process_dies` | xtask gate | xtask gate | xtask gate | xtask gate |
+| `H.DEV.14` | Under personality=user, a TPM's node shall pass from the kernel to the partition manager and from it to the description's one TPM row alone, and no other process shall be given it or a channel to that row but by a tpm link of the description, whose grant names the holding unit's job. | docs/microkernel/TPM-SEALED-KEYS.md section 9's R2 row and its control; L.device.89-92, L.object.378, 379; the manager's half, L.object.380-383, reserved and written in BOOT-AUTHORITY section 7 until the manager's item (BA.9). | O.CAPABILITY, ASR-3 | *baselined* | — | — | — | — |
 
 ### PagerBackedObjects (`H.MEM`)
 
@@ -1004,6 +1005,8 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.object.347` | With more than one Linux partition, each shall be a speculation domain of its own. | test-partitions reads two distinct non-zero domains from the kernel's lines; n10 FIRED. | H.DEV.13 | `linuxd_start::start` | *baselined* | — | — | — | — |
 | `L.object.370` | A kernel-heap charge refused at a job's memory limit, made for the running task's own job where it may block and not inside a reclaim, shall first reclaim clean cache charged to the job whose limit is full or beneath it and then be tried once more. In linuxd (the lift) such a charge shall be refused without a reclaim, as before: the lift's may_block answers yes whatever is held, so the charge could not tell a context holding a spin lock from one holding none. | test-container's heap-reclaim step: at memory.max beside the cgroup's file cache, 128 opens of memory.events held and a read given, pgscan moving, and the file's own mapping reading as before once its pages were taken down and filled again; with the reclaim taken out the step fails on its refusal sentence (mki3f-c1, FIRED). | H.QUOTA.7 | `object::quota::KernelHeap::charge`, `object::oom::reclaim_within`, `sched::heap_charge_may_reclaim` | `tools/common/xtask/src/container.rs::run` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.object.371` | A reclaim begun inside a reclaim of the same task shall stop the machine (FX-0973). | With KernelHeap's guard taken out and a refused charge planted at the head of the reclaim, test-container stops as FX-0973, 'a reclaim began inside a reclaim' (mki3f-c2, FIRED). | H.QUOTA.7 | `user::cache::reclaim` | *baselined* | — | — | — | — |
+| `L.object.378` | A version-2 description shall be refused by the kernel's parser when a TPM device is in a row whose role is not TPM, a TPM row holds another device or none, or more than one row is a TPM row. | ferrix-partition-desc's host test that the TPM row alone holds the TPM, and check-partitions.py's plants (the node elsewhere, two TPM rows), each refused by its own parser. | H.DEV.14 | `ferrix_partition_desc::Partition::check`, `ferrix_partition_desc::Description::parse` | `src/lib/proto/partition-desc/src/tests.rs::the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder`, `src/lib/proto/partition-desc/src/tests.rs::a_file_server_beside_the_tpm_is_taken_and_beside_a_safety_device_is_not` | host test | host test | host test | host test |
+| `L.object.379` | A TPM device's record shall name no place, every location field zero, the parsers refusing any other, and the kernel shall hand the manager the one TPM node stage 10 made from the TPM2 table, stopping the boot where there is none. | ferrix-partition-desc's host test the_tpms_record_names_no_place, and check-partitions.py's plant 'a place named'. The kernel's half: section 9's rows. Control: the parser's check removed, and the host test fails. | H.DEV.14 | `boot_authority::tpm_node`, `ferrix_partition_desc::Device::check`, `ferrix_partition_desc::Device::names_a_place` | `src/lib/proto/partition-desc/src/tests.rs::the_tpms_record_names_no_place` | host test | host test | host test | host test |
 
 ### Decisions
 
@@ -2187,6 +2190,10 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.device.86` | A block ring's write shall copy each request's bytes, at most what the device takes at once and never above 128 KiB, into the heap fallibly; when the heap refuses, into one of two payloads the disk keeps for its life, lent until the request leaves its requests map; and when both are lent, wait for one at most a bounded time, then answer ENOMEM. | block_ring::offline_check::reserve, on a disk no ring serves with the heap's refusals injected on the writing task: a refused copy is served from the reserve with the caller's bytes and queued; with both lent, a third answers ENOMEM once its wait is over and within half a second of it; a collected write and an abandoned one answered later each give their payload back, lent and free always two. The ring's code is load code, which cannot be a unit (check-traceability refuses it); the unit is the item's half, the deadline wait it sleeps in. | H.STORE.7 | `sched::wait::WaitQueue::wait_until_deadline` | `src/kernel/extensions/personality/linux/src/interfaces/block_ring/offline_check.rs::run` | not built | not built | not built | not in the image |
 | `L.device.87` | A block ring request whose entry in the requests map cannot be made shall be refused with ENOMEM before it is queued, leaving nothing the ring could dispatch and giving back a reserved payload it held. | block_ring::offline_check::reserve: with the entry's allocation refused, the submit answers ENOMEM, the queue and the map hold what they held before, and the reserve is all free. The unit is the item's fallible insert the entry is made with; the ring's code is load code. | H.STORE.7 | `fallible::insert` | `src/kernel/extensions/personality/linux/src/interfaces/block_ring/offline_check.rs::run` | not built | not built | not built | not in the image |
 | `L.device.88` | The kernel shall give devmgr every device it gives it in as many DEVICES messages as the channel's handle limit needs, and no DEVICES message shall carry more handles than a channel takes. | test-driver-model on a personality=user kernel: a device-tree boot of QEMU virt hands devmgr 44 devices, devmgr starts and the test's device is served. With the first message's room counted as before (two of its channels left out) the boot reads that DEVICES could not be written to devmgr's channel, and devmgr does not start. | H.DEV.12 | `discovery::devmgr::write_devices` | `tools/common/xtask/src/driver_model.rs::test_driver_model` | xtask gate | xtask gate | xtask gate | xtask gate |
+| `L.device.89` | Under personality=user, stage 10 shall read the ACPI TPM2 table's platform class, control area and start method from a table of at least 52 bytes, refuse a shorter one, and take a control area only for start method 7, the Command Response Buffer interface alone, and a non-zero address. | ferrix-acpi's host tests: a QEMU-shaped table names its control area; start methods 2, 6, 8 and 11 and a zero address name none; a short table and another table's signature are refused. The acpi_tables fuzz target holds the decoder to the bytes. Control: start method 7 or above accepted, and the other-methods test fails (d11k-tpm2tab-ctl). | H.DEV.14 | `discovery::tpm::Tpm::new` | `src/lib/platform/acpi/src/tests.rs::a_tpm2_table_with_the_crb_names_its_control_area`, `src/lib/platform/acpi/src/tests.rs::a_tpm2_table_started_another_way_names_no_crb`, `src/lib/platform/acpi/src/tests.rs::a_short_tpm2_table_is_rejected`, `src/lib/platform/acpi/src/tests.rs::a_tpm_page_another_window_overlaps_is_refused` | host test | host test | host test | host test |
+| `L.device.90` | For a CRB TPM the kernel shall make one device node, at its control area's page, with that page as its one window, uncached, no vector, and nothing that reaches memory, or none where the page overlaps memory the kernel uses or the control area is at zero. | TPM-SEALED-KEYS.md section 9's QEMU rows with swtpm and tpm-crb: the boot line names the node at 0xfed40000 and tpmd maps it. Owed: baselined until those rows run. | H.DEV.14 | `device::DeviceNode::tpm_crb` | *baselined* | — | — | — | — |
+| `L.device.91` | The kernel shall give devmgr no TPM node, whether the partition manager holds it or not, and shall not quiesce one at devmgr's death. | Section 9's R2 row: devmgr's count of devices given leaves the TPM's node out, with and without a TPM row. Owed: baselined until it runs. | H.DEV.14 | `discovery::devmgr::devices_given`, `device::DeviceNode::is_tpm` | *baselined* | — | — | — | — |
+| `L.device.92` | A TPM node shall be treated as reaching no memory: never held to K14's grant for want of a translating domain, and holding no pin. | Section 9's rows: the boot's count of nodes held to K14's grant leaves the TPM's out under max. Owed: baselined until they run. | H.DEV.14 | `device::DeviceNode::reaches_memory` | *baselined* | — | — | — | — |
 
 ### Switch
 
@@ -3761,6 +3768,10 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `src/lib/platform/acpi/src/ivrs/tests.rs::qemus_ivrs_is_its_unit_once` | host | L.iommu.79, L.iommu.81 |
 | `src/lib/platform/acpi/src/ivrs/tests.rs::unreadable_entries_make_the_table_not_whole` | host | L.iommu.80 |
 | `src/lib/platform/acpi/src/tests.rs::a_malformed_or_cut_rmrr_is_never_read_as_no_rmrr` | host | L.iommu.67 |
+| `src/lib/platform/acpi/src/tests.rs::a_short_tpm2_table_is_rejected` | host | L.device.89 |
+| `src/lib/platform/acpi/src/tests.rs::a_tpm2_table_started_another_way_names_no_crb` | host | L.device.89 |
+| `src/lib/platform/acpi/src/tests.rs::a_tpm2_table_with_the_crb_names_its_control_area` | host | L.device.89 |
+| `src/lib/platform/acpi/src/tests.rs::a_tpm_page_another_window_overlaps_is_refused` | host | L.device.89 |
 | `src/lib/platform/acpi/src/tests.rs::a_units_later_rmrrs_are_read_too` | host | L.iommu.74 |
 | `src/lib/platform/acpi/src/tests.rs::an_io_apic_s_source_id_is_matched_by_its_madt_id` | host | L.x86_64.130 |
 | `src/lib/platform/acpi/src/tests.rs::an_rmrr_for_a_catch_all_function_holds_the_catch_all` | host | L.iommu.73 |
@@ -3905,6 +3916,9 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `src/lib/proto/native-abi/src/tests.rs::every_native_call_has_a_row_from_restricted_mode` | host | L.trap.29 |
 | `src/lib/proto/native-abi/src/tests.rs::timers_have_their_numbers_rights_and_a_whole_spec` | host | L.object.214 |
 | `src/lib/proto/native/src/tests.rs::a_device_reports_an_aperture_whole_and_reaches_its_configuration_window` | host | L.device.24 |
+| `src/lib/proto/partition-desc/src/tests.rs::a_file_server_beside_the_tpm_is_taken_and_beside_a_safety_device_is_not` | host | L.object.378 |
+| `src/lib/proto/partition-desc/src/tests.rs::the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder` | host | L.object.378 |
+| `src/lib/proto/partition-desc/src/tests.rs::the_tpms_record_names_no_place` | host | L.object.379 |
 | `src/lib/proto/slots/src/tests.rs::a_ferrix_partition_outside_the_usable_blocks_is_refused` | host | L.slots.14 |
 | `src/lib/proto/slots/src/tests.rs::a_record_refuses_every_bad_field` | host | L.slots.2 |
 | `src/lib/proto/slots/src/tests.rs::a_record_round_trips` | host | L.slots.2, L.slots.16 |

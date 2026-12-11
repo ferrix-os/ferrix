@@ -4295,5 +4295,30 @@ package FerrixObjectRequirements {
             attribute :>> parent = "H.QUOTA.7";
             attribute :>> unit = "user::cache::reclaim";
         }
+        requirement <'L.object.378'> theTpmRowAloneHoldsTheTpm : ItemLowLevel {
+            attribute :>> statement = "A version-2 description shall be refused by the kernel's parser
+                when a TPM device is in a row whose role is not TPM, a TPM row holds another
+                device or none, or more than one row is a TPM row.";
+            attribute :>> criterion = "ferrix-partition-desc's host test that the TPM row alone holds
+                the TPM, and check-partitions.py's plants (the node elsewhere, two TPM rows),
+                each refused by its own parser.";
+            attribute :>> parent = "H.DEV.14";
+            attribute :>> unit = ("ferrix_partition_desc::Partition::check", "ferrix_partition_desc::Description::parse");
+        }
+        requirement <'L.object.379'> aTpmRecordNamesNoPlace : ItemLowLevel {
+            attribute :>> statement = "A TPM device's record shall name no place, every location field
+                zero, the parsers refusing any other, and the kernel shall hand the manager the
+                one TPM node stage 10 made from the TPM2 table, stopping the boot where there is
+                none.";
+            attribute :>> criterion = "ferrix-partition-desc's host test the_tpms_record_names_no_place,
+                and check-partitions.py's plant 'a place named'. The kernel's half: section 9's
+                rows. Control: the parser's check removed, and the host test fails.";
+            attribute :>> parent = "H.DEV.14";
+            attribute :>> unit = (
+                "boot_authority::tpm_node",
+                "ferrix_partition_desc::Device::check",
+                "ferrix_partition_desc::Device::names_a_place"
+            );
+        }
     }
 }

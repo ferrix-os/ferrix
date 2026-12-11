@@ -310,6 +310,14 @@ pub(crate) const SERVICE_PROBE: Program = Program {
     directory: DIRECTORY,
 };
 
+/// The TPM service (`docs/microkernel/TPM-SEALED-KEYS.md` §4): in an image whose
+/// description has a TPM row; today only the TPM rows' archives (`tpm_rows`).
+pub(crate) const TPMD: Program = Program {
+    package: "ferrix-tpmd",
+    binary: "tpmd",
+    directory: DIRECTORY,
+};
+
 /// A test image of a safety partition: only `test-first-processes`' archive.
 pub(crate) const PARTITION_HELLO: Program = Program {
     package: "ferrix-partition-hello",

@@ -537,6 +537,7 @@ fn tpm(row: u16, slot: u8, mode: u8) -> [u8; LINK_BYTES] {
     bytes
 }
 
+/// Verifies: L.object.378
 #[test]
 fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
     let bytes = with_tpm(&[tpm(1, 3, 1)]);
@@ -581,7 +582,6 @@ fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
     second[row_at(1) + 128] = 0;
     second[row_at(1) + 156] = 1;
     second[row_at(1) + 168] = 3;
-    second[row_at(1) + 176] = 1;
     assert_eq!(Description::parse(&second).err(), Some(Malformed::Role));
     let mut old = file(1);
     old[HEADER_BYTES + 156] = 1;
@@ -598,3 +598,39 @@ fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
 
 /// Where a version-2 partition's service part ends, from its start.
 const PARTITION_2_END: usize = PARTITION_BYTES_2;
+
+/// Verifies: L.object.379
+#[test]
+fn the_tpms_record_names_no_place() {
+    assert!(Description::parse(&with_tpm(&[tpm(1, 3, 1)])).is_ok());
+    for at in [8, 12, 16, 80, 111] {
+        let mut bytes = with_tpm(&[tpm(1, 3, 1)]);
+        bytes[row_at(0) + 168 + at] = 1;
+        assert_eq!(
+            Description::parse(&bytes).err(),
+            Some(Malformed::Device),
+            "byte {at} of the TPM's record"
+        );
+    }
+}
+
+/// Verifies: L.object.378
+#[test]
+fn a_file_server_beside_the_tpm_is_taken_and_beside_a_safety_device_is_not() {
+    // Row 0 the TPM's, row 1 a unit with its link, row 2 made the file server.
+    let mut beside = with_tpm(&[tpm(1, 3, 1)]);
+    let server = row_at(2);
+    beside[server + PARTITION_BYTES..server + PARTITION_2_END].fill(0);
+    beside[server + 128] = 0;
+    beside[server + 160] = 1;
+    assert_eq!(
+        Description::parse(&beside).err(),
+        None,
+        "the TPM's node is no disk"
+    );
+    // The same file server with a PCI device in its own row: refused, as before.
+    let mut safety = beside.clone();
+    safety[server + 156] = 1;
+    safety[server + 168] = 1;
+    assert_eq!(Description::parse(&safety).err(), Some(Malformed::Role));
+}

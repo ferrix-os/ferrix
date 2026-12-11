@@ -16,7 +16,8 @@
 //! values as they were when it was sealed. It is `fixedTPM`, `fixedParent` and
 //! `noDA`, made under the owner hierarchy's ECC P-256 storage key (made again
 //! from its fixed template each time, so nothing else is kept), and made
-//! persistent at a handle in the owner's persistent range.
+//! persistent at a handle of the storage hierarchy's range TCG leaves to operating
+//! systems ([`PERSISTENT_AVAILABLE`]).
 
 #![no_std]
 
@@ -136,20 +137,18 @@ pub const DIGEST: usize = 32;
 /// The bytes of a session's caller nonce this crate sends.
 pub const NONCE: usize = 16;
 
-/// The owner hierarchy's persistent handles.
-pub const PERSISTENT_OWNER: core::ops::RangeInclusive<u32> = 0x8100_0000..=0x817F_FFFF;
-/// The endorsement keys' persistent handles, inside [`PERSISTENT_OWNER`] in
-/// TCG's handle registry: never touched here.
-pub const PERSISTENT_ENDORSEMENT: core::ops::RangeInclusive<u32> = 0x8101_0000..=0x8101_FFFF;
+/// The storage hierarchy's persistent handles TCG leaves to operating systems and
+/// applications: "Available" in Table 12 of the *Registry of Reserved TPM 2.0 Handles
+/// and Localities*, version 1.9 (December 7, 2026). The storage, endorsement and
+/// platform primary keys', the Infrastructure WG's and every Reserved range lie
+/// outside it.
+pub const PERSISTENT_AVAILABLE: core::ops::RangeInclusive<u32> = 0x8100_8000..=0x8100_FFFF;
 
-/// Whether a sealed object may be made persistent at `handle`, or looked for
-/// or evicted there: the owner's persistent range, the endorsement keys' left
-/// out.
+/// Whether a sealed object may be made persistent at `handle`, or looked for or
+/// evicted there: [`PERSISTENT_AVAILABLE`] alone.
 #[must_use]
 pub const fn may_hold(handle: u32) -> bool {
-    handle >= *PERSISTENT_OWNER.start()
-        && handle <= *PERSISTENT_OWNER.end()
-        && !(handle >= *PERSISTENT_ENDORSEMENT.start() && handle <= *PERSISTENT_ENDORSEMENT.end())
+    handle >= *PERSISTENT_AVAILABLE.start() && handle <= *PERSISTENT_AVAILABLE.end()
 }
 
 /// The PCRs a seal's policy names (`TPM-SEALED-KEYS.md` §3): the loader as the

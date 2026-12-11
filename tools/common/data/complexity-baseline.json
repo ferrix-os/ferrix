@@ -464,11 +464,6 @@
       "lines": 35,
       "recursive": false
     },
-    "src/lib/proto/partition-desc/src/lib.rs::check_common": {
-      "complexity": 15,
-      "lines": 21,
-      "recursive": false
-    },
     "src/lib/proto/partition-desc/src/lib.rs::check_kind": {
       "complexity": 18,
       "lines": 24,

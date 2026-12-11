@@ -3382,6 +3382,7 @@ fn tpm2_table(start_method: u32, control_area: u64) -> Vec<u8> {
     TableBuilder::new(tpm2::TPM2_SIGNATURE).raw(&body).build()
 }
 
+/// Verifies: L.device.89
 #[test]
 fn a_tpm2_table_with_the_crb_names_its_control_area() {
     let bytes = tpm2_table(tpm2::START_CRB, 0xFED4_0040);
@@ -3391,6 +3392,7 @@ fn a_tpm2_table_with_the_crb_names_its_control_area() {
     assert_eq!(table.crb_control_area(), Some(0xFED4_0040));
 }
 
+/// Verifies: L.device.89
 #[test]
 fn a_tpm2_table_started_another_way_names_no_crb() {
     // An ACPI start, a CRB that also needs one, TIS, Arm's SMC: none is the
@@ -3405,6 +3407,7 @@ fn a_tpm2_table_started_another_way_names_no_crb() {
     assert_eq!(table.crb_control_area(), None, "a control area at zero");
 }
 
+/// Verifies: L.device.89
 #[test]
 fn a_short_tpm2_table_is_rejected() {
     // The header and twelve bytes: the start method is missing.
@@ -3422,4 +3425,33 @@ fn a_short_tpm2_table_is_rejected() {
         tpm2::Tpm2::parse(Table::parse(&other).unwrap()).err(),
         Some(AcpiError::BadSignature(HPET_SIGNATURE))
     );
+}
+
+/// Verifies: L.device.89
+#[test]
+fn a_tpm_page_another_window_overlaps_is_refused() {
+    let bytes = tpm2_table(tpm2::START_CRB, 0xFED4_0040);
+    let table = tpm2::Tpm2::parse(Table::parse(&bytes).unwrap()).unwrap();
+    assert_eq!(table.crb_page([]), Ok(0xFED4_0000));
+    // Windows beside the page, ending at its first byte or starting past its last.
+    assert_eq!(
+        table.crb_page([(0xFED3_F000, 0xFED4_0000), (0xFED4_1000, 0xFED4_2000)]),
+        Ok(0xFED4_0000)
+    );
+    // A BAR inside it, one straddling its start or its end, a framebuffer over it.
+    for taken in [
+        (0xFED4_0800, 0xFED4_0900),
+        (0xFED3_F800, 0xFED4_0001),
+        (0xFED4_0FFF, 0xFED4_1800),
+        (0xC000_0000, 0xFF00_0000),
+    ] {
+        assert_eq!(
+            table.crb_page([taken]),
+            Err(tpm2::Refused::Overlaps),
+            "{taken:x?}"
+        );
+    }
+    let other = tpm2_table(8, 0xFED4_0040);
+    let other = tpm2::Tpm2::parse(Table::parse(&other).unwrap()).unwrap();
+    assert_eq!(other.crb_page([]), Err(tpm2::Refused::NotCrb));
 }

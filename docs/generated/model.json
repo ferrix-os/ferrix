@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "6de04dd3aefc71e01a5e0c7b6815554383831c914c9bf2fbb65bd82f521384bc",
+  "digest": "d74f7c305abe977af81454c313f92d140016d792fd0bc194ed655ba95b7dcffd",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -113,7 +113,7 @@
   ],
   "summary": {
     "packages": 168,
-    "elements": 10642,
+    "elements": 10676,
     "maturity": {
       "implemented": 296,
       "inProgress": 23,
@@ -29517,6 +29517,52 @@
                               }
                             }
                           ]
+                        },
+                        {
+                          "name": "onlyTheTpmServiceReachesTheTpm",
+                          "qualifiedName": "FerrixItemRequirements::Scheduling::Traps::Boot::Storage::onlyTheTpmServiceReachesTheTpm",
+                          "kind": "requirement",
+                          "shortName": "H.DEV.14",
+                          "type": "ItemHighLevel",
+                          "source": {
+                            "file": "docs/sysml/13-item-requirements.sysml",
+                            "line": 2411
+                          },
+                          "children": [
+                            {
+                              "name": "",
+                              "qualifiedName": "FerrixItemRequirements::Scheduling::Traps::Boot::Storage::onlyTheTpmServiceReachesTheTpm",
+                              "kind": "attribute",
+                              "redefines": "statement",
+                              "value": "\"Under personality=user, a TPM's node shall pass from the kernel to the partition manager and from it to the description's one TPM row alone, and no other process shall be given it or a channel to that row but by a tpm link of the description, whose grant names the holding unit's job.\"",
+                              "source": {
+                                "file": "docs/sysml/13-item-requirements.sysml",
+                                "line": 2415
+                              }
+                            },
+                            {
+                              "name": "",
+                              "qualifiedName": "FerrixItemRequirements::Scheduling::Traps::Boot::Storage::onlyTheTpmServiceReachesTheTpm",
+                              "kind": "attribute",
+                              "redefines": "criterion",
+                              "value": "\"docs/microkernel/TPM-SEALED-KEYS.md section 9's R2 row and its control; L.device.89-92, L.object.378, 379; the manager's half, L.object.380-383, reserved and written in BOOT-AUTHORITY section 7 until the manager's item (BA.9).\"",
+                              "source": {
+                                "file": "docs/sysml/13-item-requirements.sysml",
+                                "line": 2418
+                              }
+                            },
+                            {
+                              "name": "",
+                              "qualifiedName": "FerrixItemRequirements::Scheduling::Traps::Boot::Storage::onlyTheTpmServiceReachesTheTpm",
+                              "kind": "attribute",
+                              "redefines": "parent",
+                              "value": "(\"O.CAPABILITY\", \"ASR-3\")",
+                              "source": {
+                                "file": "docs/sysml/13-item-requirements.sysml",
+                                "line": 2419
+                              }
+                            }
+                          ]
                         }
                       ]
                     }
@@ -47967,6 +48013,120 @@
                       "source": {
                         "file": "docs/sysml/14-object-requirements.sysml",
                         "line": 4296
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "theTpmRowAloneHoldsTheTpm",
+                  "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::theTpmRowAloneHoldsTheTpm",
+                  "kind": "requirement",
+                  "shortName": "L.object.378",
+                  "type": "ItemLowLevel",
+                  "source": {
+                    "file": "docs/sysml/14-object-requirements.sysml",
+                    "line": 4298
+                  },
+                  "children": [
+                    {
+                      "name": "",
+                      "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::theTpmRowAloneHoldsTheTpm",
+                      "kind": "attribute",
+                      "redefines": "statement",
+                      "value": "\"A version-2 description shall be refused by the kernel's parser when a TPM device is in a row whose role is not TPM, a TPM row holds another device or none, or more than one row is a TPM row.\"",
+                      "source": {
+                        "file": "docs/sysml/14-object-requirements.sysml",
+                        "line": 4301
+                      }
+                    },
+                    {
+                      "name": "",
+                      "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::theTpmRowAloneHoldsTheTpm",
+                      "kind": "attribute",
+                      "redefines": "criterion",
+                      "value": "\"ferrix-partition-desc's host test that the TPM row alone holds the TPM, and check-partitions.py's plants (the node elsewhere, two TPM rows), each refused by its own parser.\"",
+                      "source": {
+                        "file": "docs/sysml/14-object-requirements.sysml",
+                        "line": 4304
+                      }
+                    },
+                    {
+                      "name": "",
+                      "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::theTpmRowAloneHoldsTheTpm",
+                      "kind": "attribute",
+                      "redefines": "parent",
+                      "value": "\"H.DEV.14\"",
+                      "source": {
+                        "file": "docs/sysml/14-object-requirements.sysml",
+                        "line": 4305
+                      }
+                    },
+                    {
+                      "name": "",
+                      "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::theTpmRowAloneHoldsTheTpm",
+                      "kind": "attribute",
+                      "redefines": "unit",
+                      "value": "(\"ferrix_partition_desc::Partition::check\", \"ferrix_partition_desc::Description::parse\")",
+                      "source": {
+                        "file": "docs/sysml/14-object-requirements.sysml",
+                        "line": 4306
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "aTpmRecordNamesNoPlace",
+                  "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::aTpmRecordNamesNoPlace",
+                  "kind": "requirement",
+                  "shortName": "L.object.379",
+                  "type": "ItemLowLevel",
+                  "source": {
+                    "file": "docs/sysml/14-object-requirements.sysml",
+                    "line": 4308
+                  },
+                  "children": [
+                    {
+                      "name": "",
+                      "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::aTpmRecordNamesNoPlace",
+                      "kind": "attribute",
+                      "redefines": "statement",
+                      "value": "\"A TPM device's record shall name no place, every location field zero, the parsers refusing any other, and the kernel shall hand the manager the one TPM node stage 10 made from the TPM2 table, stopping the boot where there is none.\"",
+                      "source": {
+                        "file": "docs/sysml/14-object-requirements.sysml",
+                        "line": 4312
+                      }
+                    },
+                    {
+                      "name": "",
+                      "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::aTpmRecordNamesNoPlace",
+                      "kind": "attribute",
+                      "redefines": "criterion",
+                      "value": "\"ferrix-partition-desc's host test the_tpms_record_names_no_place, and check-partitions.py's plant 'a place named'. The kernel's half: section 9's rows. Control: the parser's check removed, and the host test fails.\"",
+                      "source": {
+                        "file": "docs/sysml/14-object-requirements.sysml",
+                        "line": 4315
+                      }
+                    },
+                    {
+                      "name": "",
+                      "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::aTpmRecordNamesNoPlace",
+                      "kind": "attribute",
+                      "redefines": "parent",
+                      "value": "\"H.DEV.14\"",
+                      "source": {
+                        "file": "docs/sysml/14-object-requirements.sysml",
+                        "line": 4316
+                      }
+                    },
+                    {
+                      "name": "",
+                      "qualifiedName": "FerrixObjectRequirements::Pagers::aKernelPromiseIsNotChangedByACall::aTpmRecordNamesNoPlace",
+                      "kind": "attribute",
+                      "redefines": "unit",
+                      "value": "( \"boot_authority::tpm_node\", \"ferrix_partition_desc::Device::check\", \"ferrix_partition_desc::Device::names_a_place\" )",
+                      "source": {
+                        "file": "docs/sysml/14-object-requirements.sysml",
+                        "line": 4321
                       }
                     }
                   ]
@@ -104276,6 +104436,234 @@
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
                     "line": 1548
+                  }
+                }
+              ]
+            },
+            {
+              "name": "aTpmTableIsReadForItsCrbAlone",
+              "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmTableIsReadForItsCrbAlone",
+              "kind": "requirement",
+              "shortName": "L.device.89",
+              "type": "ItemLowLevel",
+              "source": {
+                "file": "docs/sysml/20-device-requirements.sysml",
+                "line": 1550
+              },
+              "children": [
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmTableIsReadForItsCrbAlone",
+                  "kind": "attribute",
+                  "redefines": "statement",
+                  "value": "\"Under personality=user, stage 10 shall read the ACPI TPM2 table's platform class, control area and start method from a table of at least 52 bytes, refuse a shorter one, and take a control area only for start method 7, the Command Response Buffer interface alone, and a non-zero address.\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1554
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmTableIsReadForItsCrbAlone",
+                  "kind": "attribute",
+                  "redefines": "criterion",
+                  "value": "\"ferrix-acpi's host tests: a QEMU-shaped table names its control area; start methods 2, 6, 8 and 11 and a zero address name none; a short table and another table's signature are refused. The acpi_tables fuzz target holds the decoder to the bytes. Control: start method 7 or above accepted, and the other-methods test fails (d11k-tpm2tab-ctl).\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1559
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmTableIsReadForItsCrbAlone",
+                  "kind": "attribute",
+                  "redefines": "parent",
+                  "value": "\"H.DEV.14\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1560
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmTableIsReadForItsCrbAlone",
+                  "kind": "attribute",
+                  "redefines": "unit",
+                  "value": "\"discovery::tpm::Tpm::new\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1561
+                  }
+                }
+              ]
+            },
+            {
+              "name": "aTpmNodeIsLocalityZerosPage",
+              "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeIsLocalityZerosPage",
+              "kind": "requirement",
+              "shortName": "L.device.90",
+              "type": "ItemLowLevel",
+              "source": {
+                "file": "docs/sysml/20-device-requirements.sysml",
+                "line": 1563
+              },
+              "children": [
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeIsLocalityZerosPage",
+                  "kind": "attribute",
+                  "redefines": "statement",
+                  "value": "\"For a CRB TPM the kernel shall make one device node, at its control area's page, with that page as its one window, uncached, no vector, and nothing that reaches memory, or none where the page overlaps memory the kernel uses or the control area is at zero.\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1567
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeIsLocalityZerosPage",
+                  "kind": "attribute",
+                  "redefines": "criterion",
+                  "value": "\"TPM-SEALED-KEYS.md section 9's QEMU rows with swtpm and tpm-crb: the boot line names the node at 0xfed40000 and tpmd maps it. Owed: baselined until those rows run.\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1570
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeIsLocalityZerosPage",
+                  "kind": "attribute",
+                  "redefines": "parent",
+                  "value": "\"H.DEV.14\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1571
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeIsLocalityZerosPage",
+                  "kind": "attribute",
+                  "redefines": "unit",
+                  "value": "\"device::DeviceNode::tpm_crb\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1572
+                  }
+                }
+              ]
+            },
+            {
+              "name": "aTpmNodeNeverReachesDevmgr",
+              "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeNeverReachesDevmgr",
+              "kind": "requirement",
+              "shortName": "L.device.91",
+              "type": "ItemLowLevel",
+              "source": {
+                "file": "docs/sysml/20-device-requirements.sysml",
+                "line": 1574
+              },
+              "children": [
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeNeverReachesDevmgr",
+                  "kind": "attribute",
+                  "redefines": "statement",
+                  "value": "\"The kernel shall give devmgr no TPM node, whether the partition manager holds it or not, and shall not quiesce one at devmgr's death.\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1576
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeNeverReachesDevmgr",
+                  "kind": "attribute",
+                  "redefines": "criterion",
+                  "value": "\"Section 9's R2 row: devmgr's count of devices given leaves the TPM's node out, with and without a TPM row. Owed: baselined until it runs.\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1578
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeNeverReachesDevmgr",
+                  "kind": "attribute",
+                  "redefines": "parent",
+                  "value": "\"H.DEV.14\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1579
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeNeverReachesDevmgr",
+                  "kind": "attribute",
+                  "redefines": "unit",
+                  "value": "(\"discovery::devmgr::devices_given\", \"device::DeviceNode::is_tpm\")",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1580
+                  }
+                }
+              ]
+            },
+            {
+              "name": "aTpmNodeReachesNoMemory",
+              "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeReachesNoMemory",
+              "kind": "requirement",
+              "shortName": "L.device.92",
+              "type": "ItemLowLevel",
+              "source": {
+                "file": "docs/sysml/20-device-requirements.sysml",
+                "line": 1582
+              },
+              "children": [
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeReachesNoMemory",
+                  "kind": "attribute",
+                  "redefines": "statement",
+                  "value": "\"A TPM node shall be treated as reaching no memory: never held to K14's grant for want of a translating domain, and holding no pin.\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1584
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeReachesNoMemory",
+                  "kind": "attribute",
+                  "redefines": "criterion",
+                  "value": "\"Section 9's rows: the boot's count of nodes held to K14's grant leaves the TPM's out under max. Owed: baselined until they run.\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1586
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeReachesNoMemory",
+                  "kind": "attribute",
+                  "redefines": "parent",
+                  "value": "\"H.DEV.14\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1587
+                  }
+                },
+                {
+                  "name": "",
+                  "qualifiedName": "FerrixDeviceRequirements::GenericNodes::aTpmNodeReachesNoMemory",
+                  "kind": "attribute",
+                  "redefines": "unit",
+                  "value": "\"device::DeviceNode::reaches_memory\"",
+                  "source": {
+                    "file": "docs/sysml/20-device-requirements.sysml",
+                    "line": 1588
                   }
                 }
               ]

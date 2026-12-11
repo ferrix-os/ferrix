@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write `.ferrix/partitions` from a TOML (docs/microkernel/BOOT-AUTHORITY.md §5).
 
-Version 1 unless the TOML has a service row (`role = "service"`) or a `[[link]]`;
+Version 1 unless the TOML has a service or TPM row (`role = "service"`, `"tpm"`) or a `[[link]]`;
 then version 2 (docs/microkernel/NATIVE-SERVICES.md §3.4, NS-4a), whose form is
 `ferrix-partition-desc`'s.
 
@@ -129,7 +129,8 @@ def main() -> int:
         config = tomllib.load(handle)
     partitions = config.get("partition", [])
     links = config.get("link", [])
-    services = any(entry.get("role") == "service" for entry in partitions)
+    # A service or TPM row (TPM-SEALED-KEYS.md section 4) is version 2's alone.
+    services = any(entry.get("role") in ("service", "tpm") for entry in partitions)
     version = 2 if services or links else 1
     data = b"FXPD" + struct.pack("<HHII", version, len(partitions), config.get("max_processes", 0), config.get("ready_ms", 0))
     if version == 2:
