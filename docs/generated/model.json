@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "441728fa3fbfa67d068e8901e1d917cbdfdfab62c068deeff3c8312af34811e6",
+  "digest": "fb3d62aac293a7a30e75eba70c49ab66039d977bb5834d6c5c88d8f4651865e7",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -47434,7 +47434,7 @@
                   "qualifiedName": "FerrixObjectRequirements::Pagers::theServicesPromisesAreBounded",
                   "kind": "attribute",
                   "redefines": "parent",
-                  "value": "\"H.DEV.12\"",
+                  "value": "\"H.QUOTA.16\"",
                   "source": {
                     "file": "docs/sysml/14-object-requirements.sysml",
                     "line": 4237
