@@ -597,6 +597,11 @@ fn push_unit_nets(
             .write(Sender::KERNEL, body, 0, || Ok::<_, Infallible>(Vec::new()))
             .map_err(|_| "a unit's declaration could not be written")?;
         the_first_is_the_kernels(&netd_end, &message)?;
+        // devmgr keeps at most seven ends for netd, further partitions' and units' together
+        // (its `FURTHER_MOST`, netd's ports less the first): past them one would be lost.
+        if served.netd_ends.len() >= NETD_ENDS_MOST {
+            return Err("more partitions' and units' network ends than devmgr keeps for netd");
+        }
         fallible::try_push(&mut served.netd_ends, netd_end).map_err(|_| "no memory")?;
         fallible::push_within(
             transfers,
@@ -630,6 +635,9 @@ fn push_unit_nets(
     served.reserved = Some(table);
     Ok(())
 }
+
+/// The most ends `devmgr` keeps for `netd` (its `FURTHER_MOST`).
+const NETD_ENDS_MOST: usize = 7;
 
 /// NET.4's item half (L.object.397): the first message `netd` will read on `end` is
 /// `message`, its attested sender the kernel; read, held to that, and put back.
