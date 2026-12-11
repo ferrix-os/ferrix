@@ -1875,9 +1875,12 @@ package FerrixObjectRequirements {
             attribute :>> statement = "Every debug-log write charged to a service's job shall also
                 be taken from one kernel-wide share of an eighth of the log ring a second, or
                 refused with the job's bytes given back.";
-            attribute :>> criterion = "test-services-flood, one service below the share; the share
-                is CAPACITY / 8 in object/process.rs. Control owed: nine services at the most
-                each, the share removed.";
+            attribute :>> criterion = "test-services-share --kernel-profile max: eight services at
+                the most rate a row may ask, their rates together the share and their bursts
+                together the whole ring, take together no more than the share's burst and its
+                rate since the first took. Control: the share removed: past it, the row FAILED.
+                Eight, not nine: the description refuses rates past the share together
+                (L.object.400).";
             attribute :>> parent = "H.DEV.16";
             attribute :>> unit = "object::process::DebugRate::take";
         }
@@ -1887,13 +1890,15 @@ package FerrixObjectRequirements {
                 has had 8 KiB taken, and then, with what the process wrote before and after it,
                 that the marker is overwritten as soon as the ring has passed it, or that it is
                 still readable once at least a second has gone by in which the process offered
-                twice the ring's bytes.";
+                twice the ring's bytes, with what every service together took since the first
+                took.";
             attribute :>> criterion = "test-services-flood --kernel-profile max: the marker still
                 readable. Control: the service path removed: the marker overwritten, the row
                 FAILED.";
             attribute :>> parent = "H.DEV.16";
             attribute :>> unit = ("object::process::FloodCheck::write",
-                "object::process::FloodCheck::arm");
+                "object::process::FloodCheck::arm", "object::process::ServicesTook::count",
+                "object::process::ServicesTook::so_far");
         }
         requirement <'L.object.106'> cpuIsChargedUp : ItemLowLevel {
             attribute :>> statement = "charge_cpu shall charge the time a task ran

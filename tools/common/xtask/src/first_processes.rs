@@ -35,6 +35,15 @@ pub(crate) const TASKS: &[Task] = &[
         ],
         run: |_, args| test_services_flood(args),
     },
+    Task {
+        name: "test-services-share",
+        help_at: 1225,
+        help: &[
+            "test-services-share  Eight native services at the most rate a row may ask flood the debug log under a",
+            "              personality=user profile (max): together they take no more than the services' share (NS-12)",
+        ],
+        run: |_, args| test_services_share(args),
+    },
 ];
 
 /// The file `SERVER_ROW` describes, generated and judged against the images.
@@ -189,6 +198,7 @@ fn test_services(args: &Args) -> Result<()> {
         "test-services",
         SERVICE_ROWS,
         "service probe stays down",
+        std::time::Duration::from_secs(1),
         judge_services,
     )
 }
@@ -213,17 +223,91 @@ fn test_services_flood(args: &Args) -> Result<()> {
         "test-services-flood",
         FLOOD_ROWS,
         "debug-log  flood check: process",
+        std::time::Duration::from_secs(1),
         judge_flood,
     )
 }
 
+/// How many services `test-services-share` boots, each at [`SHARE_RATE`]: their rates
+/// together the services' whole share, their bursts together the whole ring. Nine would
+/// pass the share's rate too, but the description refuses rates past it together
+/// (L.object.400), so the share is tested where only it holds the bursts.
+const SHARE_SERVICES: u64 = 8;
+
+/// The most a service's row may ask, bytes a second (`SERVICE_LOG_RATE_MAX`).
+const SHARE_RATE: u64 = 2048;
+
+/// The services' share of the debug log: an eighth of the kernel's 128 KiB ring, bytes a
+/// second, and its burst.
+const SHARE: u64 = 16384;
+
+/// `cargo xtask test-services-share --kernel-profile max`: eight services, each a unit
+/// with no link at the most rate a row may ask, flood the debug log at once; every
+/// flooder's own check holds, and every service together takes no more than the share's
+/// burst and its rate since the first took (NS-12, L.object.403).
+///
+/// Verifies: L.object.401, L.object.403, L.object.404
+fn test_services_share(args: &Args) -> Result<()> {
+    let rows: String = (1..=SHARE_SERVICES)
+        .map(|n| {
+            format!(
+                "[[partition]]\nname = \"share{n}\"\nimage = \"sbin/service-probe\"\nrole = \"service\"\n\
+app = \"share{n}\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\nlog_rate = {SHARE_RATE}\n\n"
+            )
+        })
+        .collect();
+    boot_services(
+        args,
+        "test-services-share",
+        &rows,
+        "debug-log  flood check: process",
+        std::time::Duration::from_secs(3),
+        judge_share,
+    )
+}
+
+/// The share row's verdict: every unit held its row and its rate; every flooder's flood
+/// check held at its own rate; and on each check's line every service together took no
+/// more than the share's burst and its rate since the first took, a line of slack a
+/// service.
+fn judge_share(arch: paths::Arch, lines: &[String]) -> Result<()> {
+    let units = usize::try_from(SHARE_SERVICES).unwrap_or(usize::MAX);
+    let mut missing = probes_held(lines, units);
+    let checks: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("debug-log  flood check: process"))
+        .collect();
+    if checks.len() < units {
+        missing.push(format!("{units} flood checks, not {}", checks.len()));
+    }
+    for line in checks {
+        judge_flood_check(line, SHARE_RATE, &mut missing);
+        let together = number_after(line, " together took ");
+        let ms = number_after(line, " bytes in ");
+        let most = (SHARE.saturating_mul(ms) / 1000).saturating_add(SHARE + SHARE_SERVICES * LINE);
+        if together > most {
+            missing.push(format!(
+                "every service together past the services' share: at most {most} bytes in {ms} ms, not {together}"
+            ));
+        }
+    }
+    verdict(
+        arch,
+        "test-services-share",
+        &missing,
+        "eight services at the most rate held together to the services' share, every marker still readable",
+    )
+}
+
 /// Boot `rows` as the description's services under a personality=user profile, and judge
-/// the boot's lines with `judge` once one holds `until`.
+/// the boot's lines with `judge` once one holds `until` and the boot has said what it says
+/// in `settle` more.
 fn boot_services(
     args: &Args,
     row: &str,
     rows: &str,
     until: &str,
+    settle: std::time::Duration,
     judge: fn(paths::Arch, &[String]) -> Result<()>,
 ) -> Result<()> {
     let flags = crate::flags::this_run()?;
@@ -265,7 +349,7 @@ fn boot_services(
         // Judged in the hook, on every line to here, so that the verdict on the service is
         // given whatever the boot's own checks say after it.
         let _lines = qemu::watch_then(arch, &image, &kernel, &args, until, |watching| {
-            watching.read_what_was_said(std::time::Duration::from_secs(1))?;
+            watching.read_what_was_said(settle)?;
             let lines: Vec<String> = watching
                 .lines()
                 .iter()
@@ -284,52 +368,38 @@ fn boot_services(
 /// seconds of its rate) and a second more, and after it within its rate over the check's
 /// time and a second more, a line of slack each.
 fn judge_flood(arch: paths::Arch, lines: &[String]) -> Result<()> {
-    const LINE: u64 = 84;
+    let mut missing = probes_held(lines, 1);
+    let checks: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("debug-log  flood check: process"))
+        .collect();
+    match checks.first() {
+        None => missing.push("the kernel's flood check".to_owned()),
+        Some(line) => judge_flood_check(line, FLOOD_RATE, &mut missing),
+    }
+    verdict(
+        arch,
+        "test-services-flood",
+        &missing,
+        "the flooding service held to its rate, the kernel's marker still readable",
+    )
+}
+
+/// A flooder's line of debug log: what it took and refused, as the kernel's flood check
+/// counts them.
+const LINE: u64 = 84;
+
+/// The units' own lines, `units` of each: each held its row, and neither raised its own
+/// job's rate nor gave its child job one; and no unit's check FAILED.
+fn probes_held(lines: &[String], units: usize) -> Vec<String> {
     let mut missing: Vec<String> = Vec::new();
     for held in [
         "service-probe  flood start 0: holds its job, the log alone, 0 sealed images and 0 channels: the SERVICE row",
         "service-probe  flood start 0: its own job's debug-log rate not raised, its child job's not set",
     ] {
-        if !lines.iter().any(|line| line.contains(held)) {
-            missing.push(held.to_owned());
-        }
-    }
-    let number_after = |line: &str, word: &str| -> u64 {
-        line.split_once(word)
-            .and_then(|(_, rest)| rest.split_whitespace().next())
-            .and_then(|number| number.parse().ok())
-            .unwrap_or(u64::MAX)
-    };
-    match lines
-        .iter()
-        .find(|line| line.contains("debug-log  flood check: process"))
-    {
-        None => missing.push("the kernel's flood check".to_owned()),
-        Some(line) => {
-            if !line.contains("the kernel's marker is still readable") {
-                missing.push(format!(
-                    "the kernel's marker readable, not: {}",
-                    line.trim()
-                ));
-            }
-            let before = number_after(line, " wrote ");
-            let most = 9 * FLOOD_RATE + LINE;
-            if before > most {
-                missing.push(format!(
-                    "at most {most} bytes before the marker, not {before}"
-                ));
-            }
-            let after = number_after(line, " before the marker, then ");
-            let ms = number_after(line, " in ");
-            if ms == u64::MAX {
-                missing.push(format!("the check's time, in: {}", line.trim()));
-            }
-            let most = (FLOOD_RATE.saturating_mul(ms) / 1000).saturating_add(FLOOD_RATE + LINE);
-            if after > most {
-                missing.push(format!(
-                    "at most {most} bytes in the check's {ms} ms, not {after}"
-                ));
-            }
+        let said = lines.iter().filter(|line| line.contains(held)).count();
+        if said < units {
+            missing.push(format!("{units} of `{held}`, not {said}"));
         }
     }
     if let Some(line) = lines
@@ -338,13 +408,55 @@ fn judge_flood(arch: paths::Arch, lines: &[String]) -> Result<()> {
     {
         missing.push(format!("a unit's own check: {}", line.trim()));
     }
+    missing
+}
+
+/// The number after `word` in `line`, `u64::MAX` for none.
+fn number_after(line: &str, word: &str) -> u64 {
+    line.split_once(word)
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .and_then(|number| number.parse().ok())
+        .unwrap_or(u64::MAX)
+}
+
+/// One flooder's flood check, at `rate` bytes a second: the kernel's marker still readable,
+/// what it took before the marker within its burst (eight seconds of its rate) and a second
+/// more, and after it within its rate over the check's time and a second more, a line of
+/// slack each.
+fn judge_flood_check(line: &str, rate: u64, missing: &mut Vec<String>) {
+    if !line.contains("the kernel's marker is still readable") {
+        missing.push(format!(
+            "the kernel's marker readable, not: {}",
+            line.trim()
+        ));
+    }
+    let before = number_after(line, " wrote ");
+    let most = 9 * rate + LINE;
+    if before > most {
+        missing.push(format!(
+            "at most {most} bytes before the marker, not {before}"
+        ));
+    }
+    let after = number_after(line, " before the marker, then ");
+    let ms = number_after(line, " in ");
+    if ms == u64::MAX {
+        missing.push(format!("the check's time, in: {}", line.trim()));
+    }
+    let most = (rate.saturating_mul(ms) / 1000).saturating_add(rate + LINE);
+    if after > most {
+        missing.push(format!(
+            "at most {most} bytes in the check's {ms} ms, not {after}"
+        ));
+    }
+}
+
+/// The row's verdict: `missing` empty, or each thing missing, said and returned.
+fn verdict(arch: paths::Arch, row: &str, missing: &[String], passed: &str) -> Result<()> {
     if missing.is_empty() {
-        println!(
-            "{arch}: test-services-flood: the flooding service held to its rate, the kernel's marker still readable"
-        );
+        println!("{arch}: {row}: {passed}");
         return Ok(());
     }
-    let verdict = format!("{arch}: test-services-flood: {}", missing.join("; "));
+    let verdict = format!("{arch}: {row}: {}", missing.join("; "));
     println!("{verdict}");
     Err(Error::new(verdict))
 }
