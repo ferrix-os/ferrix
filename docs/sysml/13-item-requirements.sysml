@@ -2418,5 +2418,19 @@ package FerrixItemRequirements {
                 rate, the kernel's marker line still within the ring; L.object.401-404.";
             attribute :>> parent = ("O.CAPABILITY", "ASR-3");
         }
+        // docs/microkernel/NATIVE-SERVICES-MANIFEST.md (NS-5a; ledger 11563 T1-T4, 11725 P3):
+        // the rules are tools', TOR-5 to TOR-7 of docs/certification/TOOLS.md section 6.
+        requirement <'H.DEV.17'> noServiceRowPastThePolicy : ItemHighLevel {
+            attribute :>> statement = "No native service row shall reach a measured boot unless the
+                platform's policy allows it, judged on the image's built description by a checker
+                separate from the generator, and no image's build shall put a description there
+                that the checker refused.";
+            attribute :>> criterion = "TOR-5 (check-partitions.py's policy, claim and rendering,
+                its self-test's plants), TOR-6 (the image build's description step) and TOR-7
+                (services-bump.py); test-services-manifest --kernel-profile max: the fixture's
+                [service] booted and its rendering the committed one; control: the fixture past
+                the policy, the build FAILED by the checker's line.";
+            attribute :>> parent = ("O.CAPABILITY", "ASR-3");
+        }
     }
 }

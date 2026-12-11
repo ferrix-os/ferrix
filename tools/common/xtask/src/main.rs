@@ -212,6 +212,7 @@ mod seccomp_selftest;
 mod selfhost;
 mod sem;
 mod serial;
+mod services;
 mod session;
 mod settingsd;
 mod sha256;

@@ -17,7 +17,7 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
-| High (`H.*`) | 199 | 144 | 55 |
+| High (`H.*`) | 200 | 145 | 55 |
 | Low (`L.*`) | 1587 | 1306 | 281 |
 
 3624 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
@@ -38,7 +38,7 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
 | Requirements | High | Low |
 |---|---:|---:|
 | A tagged in-kernel check is in the image | 33 | 230 |
-| No in-kernel check in the image; an xtask gate names it | 23 | 101 |
+| No in-kernel check in the image; an xtask gate names it | 24 | 101 |
 | No in-kernel check in the image; a host test names it | 21 | 223 |
 | Named only by in-kernel checks the image does not hold | 66 | 547 |
 | Named by an in-kernel check the record does not cover | 0 | 0 |
@@ -191,7 +191,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 |---|---|
 | ASR-1 | `H.MEM.1`, `H.MEM.2`, `H.MEM.3`, `H.MEM.7`, `H.MEM.8`, `H.MEM.12`, `H.MEM.14`, `H.MEM.15`, `H.MEM.16`, `H.MEM.17`, `H.MEM.19`, `H.MEM.25`, `H.MEM.23`, `H.SCHED.6`, `H.TRAP.4` |
 | ASR-2 | `H.MEM.4`, `H.MEM.5`, `H.MEM.13`, `H.MEM.27`, `H.MEM.24`, `H.MEM.30` |
-| ASR-3 | `H.MEM.24`, `H.MEM.29`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.14`, `H.OBJ.15`, `H.IRQ.1`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.DEV.12`, `H.DEV.13`, `H.DEV.16`, `H.MEM.32` |
+| ASR-3 | `H.MEM.24`, `H.MEM.29`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.14`, `H.OBJ.15`, `H.IRQ.1`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.DEV.12`, `H.DEV.13`, `H.DEV.16`, `H.DEV.17`, `H.MEM.32` |
 | ASR-4 | `H.DMA.1`, `H.DMA.2`, `H.DMA.6`, `H.DMA.7`, `H.DMA.3`, `H.DMA.8`, `H.DMA.9`, `H.DMA.5`, `H.DMA.10`, `H.DEV.2`, `H.DEV.4` |
 | ASR-5 | `H.MEM.6` |
 | ASR-6 | `H.DEV.6`, `H.BOOT.1`, `H.BOOT.2`, `H.BOOT.4`, `H.BOOT.5`, `H.BOOT.16`, `H.FAIL.1`, `H.FAIL.15`, `H.FAIL.2`, `H.FAIL.3`, `H.FAIL.4`, `H.FAIL.5`, `H.FAIL.8`, `H.FAIL.9`, `H.FAIL.10`, `H.FAIL.12`, `H.FAIL.13`, `H.FAIL.14`, `H.FAIL.11` |
@@ -205,7 +205,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | G.7 | `H.OBJ.11`, `H.OBJ.17`, `H.OBJ.18`, `H.OBJ.19`, `H.OBJ.21`, `H.OBJ.20` |
 | G.8 | `H.OBJ.12`, `H.OBJ.22`, `H.QUOTA.6`, `H.QUOTA.12`, `H.QUOTA.13`, `H.QUOTA.22`, `H.QUOTA.15`, `H.QUOTA.16`, `H.QUOTA.17` |
 | O.AUDIT | `H.AUD.1`, `H.AUD.2`, `H.AUD.3`, `H.AUD.4`, `H.AUD.5`, `H.AUD.6`, `H.AUD.7`, `H.AUD.8`, `H.AUD.9`, `H.AUD.10`, `H.AUD.11`, `H.AUD.12`, `H.AUD.13` |
-| O.CAPABILITY | `H.MEM.24`, `H.MEM.29`, `H.MEM.30`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.7`, `H.OBJ.8`, `H.OBJ.9`, `H.OBJ.11`, `H.OBJ.14`, `H.OBJ.15`, `H.OBJ.16`, `H.OBJ.17`, `H.OBJ.18`, `H.OBJ.22`, `H.OBJ.19`, `H.OBJ.21`, `H.OBJ.23`, `H.OBJ.24`, `H.IRQ.1`, `H.IRQ.2`, `H.DMA.5`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.TRAP.20`, `H.DEV.12`, `H.DEV.13`, `H.DEV.16`, `H.MEM.32` |
+| O.CAPABILITY | `H.MEM.24`, `H.MEM.29`, `H.MEM.30`, `H.OBJ.1`, `H.OBJ.2`, `H.OBJ.3`, `H.OBJ.4`, `H.OBJ.5`, `H.OBJ.6`, `H.OBJ.7`, `H.OBJ.8`, `H.OBJ.9`, `H.OBJ.11`, `H.OBJ.14`, `H.OBJ.15`, `H.OBJ.16`, `H.OBJ.17`, `H.OBJ.18`, `H.OBJ.22`, `H.OBJ.19`, `H.OBJ.21`, `H.OBJ.23`, `H.OBJ.24`, `H.IRQ.1`, `H.IRQ.2`, `H.DMA.5`, `H.DEV.1`, `H.DEV.5`, `H.DEV.9`, `H.DEV.10`, `H.DEV.11`, `H.DEV.7`, `H.DEV.8`, `H.TRAP.20`, `H.DEV.12`, `H.DEV.13`, `H.DEV.16`, `H.DEV.17`, `H.MEM.32` |
 | O.DMA | `H.DMA.1`, `H.DMA.2`, `H.DMA.6`, `H.DMA.7`, `H.DMA.3`, `H.DMA.8`, `H.DMA.9`, `H.DMA.4`, `H.DMA.5`, `H.DMA.10`, `H.DEV.2`, `H.DEV.4` |
 | O.FAILSAFE | `H.MEM.22`, `H.DEV.6`, `H.TRAP.6`, `H.BOOT.1`, `H.BOOT.2`, `H.BOOT.4`, `H.BOOT.5`, `H.BOOT.6`, `H.BOOT.7`, `H.BOOT.8`, `H.BOOT.15`, `H.BOOT.16`, `H.FAIL.1`, `H.FAIL.15`, `H.FAIL.2`, `H.FAIL.3`, `H.FAIL.4`, `H.FAIL.5`, `H.FAIL.8`, `H.FAIL.9`, `H.FAIL.10`, `H.FAIL.12`, `H.FAIL.13`, `H.FAIL.14`, `H.FAIL.11` |
 | O.ISOLATE | `H.MEM.1`, `H.MEM.2`, `H.MEM.3`, `H.MEM.7`, `H.MEM.8`, `H.MEM.10`, `H.MEM.12`, `H.MEM.14`, `H.MEM.15`, `H.MEM.16`, `H.MEM.17`, `H.MEM.18`, `H.MEM.19`, `H.OBJ.28`, `H.OBJ.27`, `H.MEM.28`, `H.MEM.24`, `H.MEM.25`, `H.MEM.22`, `H.MEM.23`, `H.OBJ.13`, `H.OBJ.25`, `H.OBJ.26`, `H.OBJ.30`, `H.OBJ.34`, `H.SCHED.6`, `H.SCHED.7`, `H.SCHED.8`, `H.SCHED.12`, `H.TRAP.3`, `H.TRAP.4`, `H.TRAP.5`, `H.TRAP.6`, `H.TRAP.7`, `H.TRAP.8`, `H.TRAP.13`, `H.TRAP.16`, `H.TRAP.17`, `H.TRAP.19`, `H.TRAP.20`, `H.TRAP.21`, `H.TRAP.22`, `H.TRAP.23`, `H.TRAP.24`, `H.BOOT.3`, `H.BOOT.9` |
@@ -484,6 +484,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `H.DEV.12` | Under personality=user, device authority and a safety partition's authority shall pass from the kernel to their holders directly, and a safety partition's device shall reach no other holder. | test-first-processes: a described device goes to the manager and is kept from devmgr; a description naming no node, or malformed, stops the boot; L.object.322, 323. | O.CAPABILITY, ASR-3 | `tools/common/xtask/src/qemu.rs::test_first_processes` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `H.DEV.13` | Each first process's death shall leave nothing running on its authority: the manager's is the machine's safe state, devmgr's kills its drivers and quiesces their devices, linuxd's kills its programs. This family stands in H.DEV because the block holds no H.OBJ. | test-first-processes' deaths; L.object.326, 327, 328. | O.CAPABILITY, ASR-3 | `tools/common/xtask/src/qemu.rs::test_first_process_dies` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `H.DEV.16` | No native service shall make the kernel's own lines unreadable through the debug log: each service's processes write at most its description row's rate, and all services together at most an eighth of the kernel's log ring a second. | test-services-flood: a flooding service held to its rate, the kernel's marker line still within the ring; L.object.401-404. | O.CAPABILITY, ASR-3 | `tools/common/xtask/src/first_processes.rs::test_services_flood` | xtask gate | xtask gate | xtask gate | xtask gate |
+| `H.DEV.17` | No native service row shall reach a measured boot unless the platform's policy allows it, judged on the image's built description by a checker separate from the generator, and no image's build shall put a description there that the checker refused. | TOR-5 (check-partitions.py's policy, claim and rendering, its self-test's plants), TOR-6 (the image build's description step) and TOR-7 (services-bump.py); test-services-manifest --kernel-profile max: the fixture's [service] booted and its rendering the committed one; control: the fixture past the policy, the build FAILED by the checker's line. | O.CAPABILITY, ASR-3 | `tools/common/xtask/src/first_processes.rs::test_services_manifest` | xtask gate | xtask gate | xtask gate | xtask gate |
 
 ### PagerBackedObjects (`H.MEM`)
 
@@ -3957,6 +3958,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `tools/common/xtask/src/exit_regions.rs::test` | gate | L.user.247 |
 | `tools/common/xtask/src/first_processes.rs::test_services_flood` | gate | H.DEV.16 |
 | `tools/common/xtask/src/first_processes.rs::test_services_flood` | gate | L.object.401, L.object.402, L.object.403, L.object.404 |
+| `tools/common/xtask/src/first_processes.rs::test_services_manifest` | gate | H.DEV.17 |
 | `tools/common/xtask/src/first_processes.rs::test_services_share` | gate | L.object.401, L.object.403, L.object.404 |
 | `tools/common/xtask/src/init.rs::audit_read_back` | gate | H.AUD.10 |
 | `tools/common/xtask/src/init.rs::checks_skipped` | gate | H.AUD.12 |

@@ -279,6 +279,11 @@ fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<
     if let Some(rows) = &test.rows {
         files.push(described_rows(app, rows, &files, &natives)?);
     }
+    // The carried apps' native services' rows (NS-5a); with a row's `rows` too, the initramfs
+    // refuses the image: one source of rows.
+    let recipes: Vec<&ferrix_pkg::manifest::Recipe> =
+        carried.iter().map(|other| &other.recipe).collect();
+    files.extend(crate::services::marked(&recipes)?);
     let archive = initramfs::build(busybox.as_deref(), &natives, None, &files)?;
     let image = fat::write_image_with(
         arch,

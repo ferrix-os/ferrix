@@ -29,6 +29,7 @@ pub mod index;
 pub mod manifest;
 pub mod plan;
 pub mod record;
+pub mod service;
 pub mod toml;
 
 #[cfg(test)]

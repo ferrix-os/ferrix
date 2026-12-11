@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "aa6e0260c9e17645e3409b642b4566f9179b167f011f770db3c398d480702a70",
+  "digest": "cdb32e9a3dc1fdaec61a6230e168e1cf3315487a8db51c188c49f165a172ca66",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -113,7 +113,7 @@
   ],
   "summary": {
     "packages": 168,
-    "elements": 10666,
+    "elements": 10670,
     "maturity": {
       "implemented": 296,
       "inProgress": 23,
@@ -29560,6 +29560,52 @@
                               "source": {
                                 "file": "docs/sysml/13-item-requirements.sysml",
                                 "line": 2419
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "name": "noServiceRowPastThePolicy",
+                          "qualifiedName": "FerrixItemRequirements::Scheduling::Traps::Boot::Storage::noServiceRowPastThePolicy",
+                          "kind": "requirement",
+                          "shortName": "H.DEV.17",
+                          "type": "ItemHighLevel",
+                          "source": {
+                            "file": "docs/sysml/13-item-requirements.sysml",
+                            "line": 2423
+                          },
+                          "children": [
+                            {
+                              "name": "",
+                              "qualifiedName": "FerrixItemRequirements::Scheduling::Traps::Boot::Storage::noServiceRowPastThePolicy",
+                              "kind": "attribute",
+                              "redefines": "statement",
+                              "value": "\"No native service row shall reach a measured boot unless the platform's policy allows it, judged on the image's built description by a checker separate from the generator, and no image's build shall put a description there that the checker refused.\"",
+                              "source": {
+                                "file": "docs/sysml/13-item-requirements.sysml",
+                                "line": 2427
+                              }
+                            },
+                            {
+                              "name": "",
+                              "qualifiedName": "FerrixItemRequirements::Scheduling::Traps::Boot::Storage::noServiceRowPastThePolicy",
+                              "kind": "attribute",
+                              "redefines": "criterion",
+                              "value": "\"TOR-5 (check-partitions.py's policy, claim and rendering, its self-test's plants), TOR-6 (the image build's description step) and TOR-7 (services-bump.py); test-services-manifest --kernel-profile max: the fixture's [service] booted and its rendering the committed one; control: the fixture past the policy, the build FAILED by the checker's line.\"",
+                              "source": {
+                                "file": "docs/sysml/13-item-requirements.sysml",
+                                "line": 2432
+                              }
+                            },
+                            {
+                              "name": "",
+                              "qualifiedName": "FerrixItemRequirements::Scheduling::Traps::Boot::Storage::noServiceRowPastThePolicy",
+                              "kind": "attribute",
+                              "redefines": "parent",
+                              "value": "(\"O.CAPABILITY\", \"ASR-3\")",
+                              "source": {
+                                "file": "docs/sysml/13-item-requirements.sysml",
+                                "line": 2433
                               }
                             }
                           ]

@@ -233,6 +233,19 @@ and an app's `[service]` table becomes rows with NS-5a. `gen-partitions.py`
 writes the description and `check-partitions.py` judges it, as for
 `test-services`; under `fs=server` the file server's row comes first.
 
+An app that is a native service says so in `[service]` tables beside
+`[package]` (`docs/microkernel/NATIVE-SERVICES-MANIFEST.md` §2, NS-5a):
+`[service]`, `[[service.unit]]`, `[[service.image]]`, `[[service.port]]`,
+`[[service.link]]` and `[[service.tpm]]`. Every image built under a
+`personality=user` profile that carries the app gets its rows, written by
+`gen-partitions.py` and judged by `check-partitions.py` against
+`tools/common/data/service-policy.toml`; the build fails on a refusal. The app
+keeps the checker's rendering of its rows, `services.txt`, in its folder, which
+`cargo xtask check` holds current, and an apps pin bump that changes one cites
+it (§6 there). An app with `[service]` names no `rows` in a `[[test]]`: its
+rows are made from its manifest, and `rows` is the bridge that goes when the
+apps carry `[service]`.
+
 `--apps-commit SHA` checks the apps checkout out at that pushed commit for
 the run, instead of the pin, and says so; a gate slot drops the checkout
 before its next run and clones the pin again. So an app's work is gated on

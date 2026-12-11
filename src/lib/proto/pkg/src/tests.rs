@@ -905,3 +905,263 @@ fn an_upgrade_refuses_what_it_cannot_meet() {
         "pin 2.0 needs base >= 2.5, which neither",
     );
 }
+
+/// An app that is a native service: every table of NATIVE-SERVICES-MANIFEST.md §2.
+const SERVICE_APP: &str = r#"
+[package]
+name = "probe"
+version = "0.1.0"
+description = "A service."
+license = "MIT"
+abi = "native"
+arches = ["x86_64"]
+
+[[package.files]]
+from = "front"
+to = "sbin/probe-front"
+mode = "755"
+
+[[package.files]]
+from = "back"
+to = "sbin/probe-back"
+mode = "755"
+
+[[package.files]]
+from = "share/bundle"
+source = "folder"
+to = "usr/share/probe/bundle"
+mode = "644"
+
+[[package.files]]
+from = "share/chain.pem"
+source = "folder"
+to = "usr/share/probe/chain.pem"
+mode = "644"
+
+[service]
+restart = "up-to 3"
+log-rate = "512"
+
+[[service.unit]]
+name = "front"
+image = "sbin/probe-front"
+promise = "4MiB"
+limit = "16MiB"
+handed = ["bundle", "chain"]
+
+[[service.unit]]
+name = "back"
+image = "sbin/probe-back"
+promise = "64KiB"
+limit = "1MiB"
+
+[[service.image]]
+name = "bundle"
+file = "usr/share/probe/bundle"
+kind = "data"
+
+[[service.image]]
+name = "chain"
+file = "usr/share/probe/chain.pem"
+kind = "public"
+
+[[service.port]]
+unit = "front"
+protocol = "tcp"
+port = "443"
+
+[[service.port]]
+unit = "front"
+protocol = "tcp"
+ports = "61000-61099"
+
+[[service.link]]
+from = "front"
+to = "back"
+name = "back"
+
+[[service.tpm]]
+unit = "back"
+slot = "3"
+"#;
+
+#[test]
+fn a_service_reads_every_table() {
+    use crate::service::{ImageKind, Protocol};
+    let recipe = manifest::recipe(SERVICE_APP).unwrap();
+    let service = recipe.service.unwrap();
+    assert_eq!(service.restarts, 3);
+    assert_eq!(service.log_rate, Some(512));
+    assert_eq!(service.units.len(), 2);
+    assert_eq!(service.units[0].promise, 4 << 20);
+    assert_eq!(service.units[0].limit, 16 << 20);
+    assert_eq!(
+        service.units[0].handed,
+        vec!["bundle".to_owned(), "chain".to_owned()]
+    );
+    assert_eq!(service.images[0].kind, ImageKind::Data);
+    assert_eq!(service.images[1].kind, ImageKind::Public);
+    assert_eq!(service.ports[1].protocol, Protocol::Tcp);
+    assert_eq!(
+        (service.ports[1].first, service.ports[1].last),
+        (61000, 61099)
+    );
+    assert_eq!(service.links[0].to, "back");
+    assert_eq!(service.tpm[0].slot, 3);
+    assert!(manifest::recipe(APP).unwrap().service.is_none());
+}
+
+/// `SERVICE_APP` with `from` replaced by `to`, refused with words holding `why`.
+fn service_refused(from: &str, to: &str, why: &str) {
+    assert!(SERVICE_APP.contains(from), "{from}");
+    let text = SERVICE_APP.replacen(from, to, 1);
+    match manifest::recipe(&text) {
+        Ok(_) => panic!("{to:?} was read"),
+        Err(error) => assert!(error.0.contains(why), "{to:?}: {}", error.0),
+    }
+}
+
+/// Every refusal of the service reader (NATIVE-SERVICES-MANIFEST.md §2), as a change to
+/// `SERVICE_APP` and the words its refusal holds: each a QM check, each removed would let its
+/// manifest through, and this test fail.
+const SERVICE_REFUSALS: &[(&str, &str, &str)] = &[
+    (
+        "restart = \"up-to 3\"",
+        "restart = \"always\"",
+        "is not never or up-to",
+    ),
+    (
+        "restart = \"up-to 3\"",
+        "restart = \"up-to 1001\"",
+        "is not never or up-to",
+    ),
+    (
+        "log-rate = \"512\"",
+        "log-rate = \"4096\"",
+        "is not 1 to 2048",
+    ),
+    ("log-rate = \"512\"", "level = \"8\"", "NS-5b's"),
+    (
+        "log-rate = \"512\"",
+        "colour = \"8\"",
+        "has no key `colour`",
+    ),
+    (
+        "name = \"front\"\nimage",
+        "name = \"Front\"\nimage",
+        "is not 1 to 15",
+    ),
+    (
+        "name = \"back\"\nimage",
+        "name = \"front\"\nimage",
+        "`front` twice",
+    ),
+    (
+        "image = \"sbin/probe-front\"",
+        "image = \"sbin/elsewhere\"",
+        "no file the package installs",
+    ),
+    (
+        "image = \"sbin/probe-back\"",
+        "image = \"usr/share/probe/bundle\"",
+        "not installed as a program",
+    ),
+    ("promise = \"4MiB\"", "promise = \"4 MiB\"", "is not a size"),
+    (
+        "promise = \"4MiB\"",
+        "promise = \"32MiB\"",
+        "the promise is whole pages, at most the limit",
+    ),
+    (
+        "promise = \"64KiB\"",
+        "promise = \"3KiB\"",
+        "the promise is whole pages",
+    ),
+    ("limit = \"16MiB\"", "limit = \"2GiB\"", "of at most 1GiB"),
+    (
+        "handed = [\"bundle\", \"chain\"]",
+        "handed = [\"bundle\", \"other\"]",
+        "`other` is no [[service.image]]",
+    ),
+    (
+        "handed = [\"bundle\", \"chain\"]",
+        "handed = [\"bundle\", \"bundle\"]",
+        "`bundle` twice",
+    ),
+    (
+        "handed = [\"bundle\", \"chain\"]",
+        "handed = [\"bundle\", \"chain\", \"a\", \"b\", \"c\"]",
+        "at most 4",
+    ),
+    (
+        "promise = \"64KiB\"",
+        "promise = \"64KiB\"\norder = \"early\"",
+        "NS-5b's",
+    ),
+    (
+        "file = \"usr/share/probe/bundle\"",
+        "file = \"usr/share/elsewhere\"",
+        "no file the package installs",
+    ),
+    (
+        "kind = \"data\"",
+        "kind = \"secret\"",
+        "is not image, data or public",
+    ),
+    ("port = \"443\"", "port = \"0\"", "is not a port"),
+    (
+        "port = \"443\"",
+        "port = \"443\"\nephemeral = \"1024\"",
+        "NS-5b's",
+    ),
+    ("port = \"443\"", "port = \"61050\"", "meets 61050-61050"),
+    (
+        "ports = \"61000-61099\"",
+        "ports = \"61099-61000\"",
+        "runs backwards",
+    ),
+    (
+        "ports = \"61000-61099\"",
+        "ports = \"61000\"",
+        "is not FIRST-LAST",
+    ),
+    (
+        "protocol = \"tcp\"\nport",
+        "protocol = \"sctp\"\nport",
+        "is not tcp or udp",
+    ),
+    (
+        "unit = \"front\"\nprotocol = \"tcp\"\nport =",
+        "unit = \"side\"\nprotocol = \"tcp\"\nport =",
+        "`side` is no unit",
+    ),
+    (
+        "to = \"back\"\nname",
+        "to = \"front\"\nname",
+        "a link joins two units",
+    ),
+    ("slot = \"3\"", "slot = \"8\"", "is not 0 to 7"),
+    ("[[service.tpm]]", "[[service.grant]]", "NS-5b's"),
+    (
+        "[service]\nrestart",
+        "[other]\nrestart",
+        "not a table an app.toml has",
+    ),
+    (
+        "[[service.tpm]]",
+        "[[test]]\nname = \"t\"\nguest = \"true\"\nexpect = [\"x\"]\nprofiles = [\"max\"]\nrows = \"rows.toml\"\n\n[[service.tpm]]",
+        "has its rows made from it",
+    ),
+    (
+        "name = \"probe\"",
+        "name = \"probe-with-a-name-long-enough\"",
+        "past 31 bytes",
+    ),
+];
+
+#[test]
+fn a_service_is_read_strictly() {
+    for (from, to, why) in SERVICE_REFUSALS {
+        service_refused(from, to, why);
+    }
+}

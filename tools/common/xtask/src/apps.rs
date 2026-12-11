@@ -443,15 +443,20 @@ fn install_selected(arch: Arch, args: &Args, defaults: bool) -> Result<Vec<ports
         Fresh::UnlessScript
     };
     let mut packages = Vec::new();
+    let mut carried: Vec<App> = Vec::new();
     for app in selected(args, defaults)? {
         if let Some(path) = package(&app, arch, args.release, fresh)? {
             packages.push(read(&path)?);
+            carried.push(app);
         }
     }
-    let files = install(&packages)?;
+    let mut files = install(&packages)?;
     if !packages.is_empty() {
         println!("  {} apps installed, {} files", packages.len(), files.len());
     }
+    // Their native services' rows, for the image's description (NS-5a).
+    let recipes: Vec<&Recipe> = carried.iter().map(|app| &app.recipe).collect();
+    files.extend(crate::services::marked(&recipes)?);
     Ok(files)
 }
 

@@ -1,0 +1,59 @@
+# The native-service fixture of test-services-manifest (docs/microkernel/NATIVE-SERVICES-MANIFEST.md
+# §8): an app.toml in the apps' form, of this repository's own test program, so that the
+# generator and the checker are judged on a manifest without naming an app. Never an image's.
+
+[package]
+name = "fixture"
+version = "0.1.0"
+description = "Two service-probe units as a native service."
+license = "MIT"
+abi = "native"
+arches = ["x86_64", "aarch64"]
+
+[[package.files]]
+from = "service-probe"
+to = "sbin/service-probe"
+mode = "755"
+
+[[package.files]]
+from = "partition-hello"
+to = "sbin/partition-hello"
+mode = "755"
+
+[[package.files]]
+from = "share/bundle"
+source = "folder"
+to = "usr/share/fixture/bundle"
+mode = "644"
+
+[service]
+restart = "never"
+log-rate = "1024"
+
+[[service.unit]]
+name = "front"
+image = "sbin/service-probe"
+promise = "1MiB"
+limit = "16MiB"
+handed = ["worker", "bundle"]
+
+[[service.unit]]
+name = "back"
+image = "sbin/service-probe"
+promise = "1MiB"
+limit = "16MiB"
+
+[[service.image]]
+name = "worker"
+file = "sbin/partition-hello"
+kind = "image"
+
+[[service.image]]
+name = "bundle"
+file = "usr/share/fixture/bundle"
+kind = "data"
+
+[[service.link]]
+from = "front"
+to = "back"
+name = "peer"

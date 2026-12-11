@@ -327,6 +327,12 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
         "the partitions description's checker",
         &[&["tools/common/check/check-partitions.py", "--self-test"]],
     ),
+    // An apps pin bump cites every service rendering it changes, by blob and rows'
+    // digest, naming no app (NATIVE-SERVICES-MANIFEST.md §6, T4, TOR-7).
+    (
+        "the apps pin bump's service renderings",
+        &[&["tools/common/release/services-bump.py", "--self-test"]],
+    ),
     // What a commit must say to name a review, and that a review still to
     // come names none (ledger 6846 C1); the ledger's append-only commit, which
     // must refuse every planted change (F-120); the frame check's and the depth
@@ -1134,6 +1140,11 @@ fn side_workspaces_at_once(root: &std::path::Path, jobs: usize) -> Result<()> {
             step(
                 &format!("app {name}: nothing outside its folder names it"),
                 || crate::apps::stays_in_its_folder(app),
+            )?;
+            // Never a unit either: it reads the policy and the checker (NS-5a, T4).
+            step(
+                &format!("app {name}: its service rows' rendering is current"),
+                || crate::services::rendering_current(name, &app.dir, &app.recipe),
             )?;
         }
     }
@@ -2130,6 +2141,11 @@ fn apps(counts: &mut Counts) -> Result<()> {
         step(
             &format!("app {name}: nothing outside its folder names it"),
             || crate::apps::stays_in_its_folder(app),
+        )?;
+        // Outside the step cache: it reads the policy and the checker too (NS-5a, T4).
+        step(
+            &format!("app {name}: its service rows' rendering is current"),
+            || crate::services::rendering_current(name, &app.dir, &app.recipe),
         )?;
         counts.add(step_cache::unit(
             &format!("app:{name}"),
