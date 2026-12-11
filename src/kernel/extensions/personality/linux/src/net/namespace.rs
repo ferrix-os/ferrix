@@ -136,7 +136,10 @@ fn made(owner: Arc<UserNamespace>) -> Result<Arc<NetNamespace>, Errno> {
         .map_err(|_| Errno::ENOMEM)?;
     let tables = Charge::bytes(0).map_err(|_| Errno::ENOMEM)?;
     let progress = crate::fallible::try_arc(WaitQueue::new()).map_err(|_| Errno::ENOMEM)?;
-    let core = NetCore::new(Stack::new_namespace(Config::default()), progress);
+    let mut stack = Stack::new_namespace(Config::default());
+    // A new namespace's stack refuses the units' ports too (NET.6).
+    super::reserve_in(&mut stack)?;
+    let core = NetCore::new(stack, progress);
     crate::fallible::try_arc(NetNamespace {
         id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         owner,

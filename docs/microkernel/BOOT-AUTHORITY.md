@@ -122,6 +122,7 @@ comes from M8 (N.9). What a role is given today (the prose table above says what
 | `SERVICE` | `Image` | `IMAGE_RIGHTS` |
 | `SERVICE` | `Data` | `UNIT_DATA_RIGHTS` |
 | `SERVICE` | `Channel` | `Rights::CHANNEL` |
+| `SERVICE` | `Network` | `UNIT_NET_RIGHTS` |
 
 **`SERVICE`** (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a; ledger 11563 D4) is what the
 manager, not the kernel, hands each start of a native service's unit: a measured job of its own
@@ -257,6 +258,15 @@ manager's place in the item's manifest is settled.
 | L.object.402 | `DEBUG_WRITE` from a process charges the nearest job of its line with a rate, so every process of a unit's job tree shares it | `test-services-flood`: the flooder's bytes, as the kernel's flood check counts them, within its burst before the marker and its rate after it | the service path removed (the process's own 1 MiB a second instead): FIRED as L.object.404's |
 | L.object.403 | every write charged to a service's job is also taken from one kernel-wide share of an eighth of the ring a second | `test-services-flood` (one service below the share); the share's arithmetic in `object/process.rs` | owed: a description of nine services at the most each, the share removed |
 | L.object.404 | a service flooding the debug log leaves the kernel's own lines readable: under `checks=on` the kernel says a marker line at a process's first refused write, or once a service's process has had 8 KiB taken; then "overwritten" as soon as the ring passes the marker, or "still readable" once at least a second has gone by in which the process offered twice the ring's bytes | `test-services-flood --kernel-profile max`: "the kernel's marker is still readable", and the flooder's counts within its bound | the service path removed: the marker said at 8 KiB, then overwritten, the row FAILED |
+**A unit's network pair (NS-6a's item half; NATIVE-SERVICES-NET.md §2, §6; ledger 11596 P1, P2, Q4).**
+Reserved; written in the model with NS-4a's (above).
+
+| Id | Rule | Check | Control |
+|---|---|---|---|
+| L.object.396 | for each unit's `net` link the kernel makes one pair at boot: one end to `netd` through `devmgr`, the other to the manager, which keeps it across the service's starts and hands each start a duplicate without `DUPLICATE` (`SERVICE`'s `Network`, `UNIT_NET_RIGHTS`); partitions' and units' ends together at most `devmgr`'s seven, refused past them | `test-services --kernel-profile max --net --init ferrousli`: the kernel's line, the echo unit served on its end at both of its starts | the manager hands no end (`d11p-n-396-end`): the unit says it has none |
+| L.object.397 | the first message on `netd`'s end is the kernel's `FXSP`, read from the description's `net` link alone, bounded, its attested sender the kernel; the kernel reads it back, holds it to that, and puts it back before handing the end on, or stops the boot | the boot check (`the_first_is_the_kernels`); `netd` takes it only so (attested, parsed), its line in `test-services --net`; `ferrix-native-abi`'s `declared` host tests | the declaration written differs from the one read back (`d11p-n-397-fxsp`): FIRED, the boot stops; a process-written `FXSP` refused by `netd` is owed |
+| L.object.398 | every declared port and range is written into `linuxd`'s boot page at `RESERVED_AT`, at most `RESERVED_MOST`, refused past it | `test-services --net`: the kernel's and `linuxd`'s counts; `linuxd`'s binds of 7 and 61,050 refused | the table not written (`d11p-n-398-table`): `linuxd` says nothing |
+| L.object.399 | a description declaring a port twice, inside 32,768-60,999, or one of 67, 68, 546, 547, stops the boot as malformed | the parser's host tests (`a_net_link_declares_only_what_it_may`); `test-services --net`'s planted boot case | the parser's range rule removed (`d11p-n-net5-parser`): the host test FAILED |
 
 ## 8. The partition manager
 

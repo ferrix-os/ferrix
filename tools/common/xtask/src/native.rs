@@ -303,6 +303,13 @@ pub(crate) const BLK_VICTIM: Program = Program {
     directory: DRIVERS,
 };
 
+/// A test image of a native service unit on the network: only `test-services --net`'s.
+pub(crate) const SERVICE_ECHO: Program = Program {
+    package: "ferrix-service-echo",
+    binary: "service-echo",
+    directory: DIRECTORY,
+};
+
 /// A test image of a native service's unit: only `test-services`' archive.
 pub(crate) const SERVICE_PROBE: Program = Program {
     package: "ferrix-service-probe",

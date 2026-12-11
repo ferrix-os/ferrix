@@ -304,3 +304,22 @@ NATIVE-SERVICES §11.1 now prices NS-6a.
   P3's reading is done (§5.1).
 * Not checked: QEMU's user network's answer to a RENEWING REQUEST (read when the row runs); `netd`'s
   cost per frame with the table.
+* 2026-12-11, NS-6a built (agent d11p, on NS-4a): the ids are reserved (L.object.396-399, the item
+  half, in BOOT-AUTHORITY §7's table). **The kernel** makes each unit's pair, writes the `FXSP`
+  (`ferrix-native-abi`'s `declared`) as its first message, reads it back attested as its own and puts
+  it back before `netd`'s end goes on (NET.4's item half), refuses past `devmgr`'s seven ends, and
+  writes the reserved table into `linuxd`'s boot page (`lift::RESERVED_AT`). **The manager** keeps the
+  unit's end and hands each start a duplicate without `DUPLICATE`. **`netd`** tells units from
+  partitions by the kernel's attested `FXSP`, builds its steering table from those alone, follows the
+  Linux side's lease (`lease.rs`), serves a unit's ring on its `UNIT_HELLO` (`netswitch`'s `unit.rs`:
+  `UNIT_HELLO`, `ADDRESS`, `ADDRESS_GONE`), a fresh ring at each start, the old one unmapped (NET.8),
+  and holds each frame to §3's rules, dropping and saying what breaks them. **`linuxd`** reserves the
+  table in every stack (`ferrix-net`'s `reserve_ports`, NET.6). **The row** is `test-services
+  --kernel-profile max --net --init ferrousli` (the echo unit is `src/user/system/native/service-echo`,
+  beside the NS-4a probe, rather than under `src/tests`): the lease taken, the host's TCP 7 answered by
+  the unit through the gateway, `linuxd`'s binds of 7 and 61,050 refused, six planted frames dropped,
+  the unit restarted on a fresh ring and answering again, and a declared port planted inside
+  32,768-60,999 stopping the boot. Owed: §5.3's recorded exchanges (the host tests use built ones);
+  the image build's refusal of `dhcpc -q` where a port is granted; a restarted `netd`, which finds
+  no `FXSP` left on its units' ends; NET.8's queued-frame control; step 5 (a raw socket from port 7)
+  and the outbound ports of step 2.
