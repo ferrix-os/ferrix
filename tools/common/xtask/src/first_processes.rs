@@ -212,7 +212,7 @@ fn test_services_flood(args: &Args) -> Result<()> {
         args,
         "test-services-flood",
         FLOOD_ROWS,
-        "bytes taken and",
+        "debug-log  flood check: process",
         judge_flood,
     )
 }
@@ -279,8 +279,9 @@ fn boot_services(
 }
 
 /// The flood row's verdict: the unit held its row; the kernel's flood check said its marker
-/// is still readable, and what the unit wrote in the check's two seconds and its own three
-/// is within its rate and burst (eight seconds of it), a line of slack each.
+/// is still readable, and what the unit wrote before the marker is within its burst (eight
+/// seconds of its rate) and a second more, and after it within its rate over the check's
+/// time and a second more, a line of slack each.
 fn judge_flood(arch: paths::Arch, lines: &[String]) -> Result<()> {
     const LINE: u64 = 84;
     let mut missing: Vec<String> = Vec::new();
@@ -288,13 +289,11 @@ fn judge_flood(arch: paths::Arch, lines: &[String]) -> Result<()> {
     if !lines.iter().any(|line| line.contains(held)) {
         missing.push(held.to_owned());
     }
-    let number_after = |line: &str, word: &str| -> Option<u64> {
-        line.split_once(word)?
-            .1
-            .split_whitespace()
-            .next()?
-            .parse()
-            .ok()
+    let number_after = |line: &str, word: &str| -> u64 {
+        line.split_once(word)
+            .and_then(|(_, rest)| rest.split_whitespace().next())
+            .and_then(|number| number.parse().ok())
+            .unwrap_or(u64::MAX)
     };
     match lines
         .iter()
@@ -308,24 +307,23 @@ fn judge_flood(arch: paths::Arch, lines: &[String]) -> Result<()> {
                     line.trim()
                 ));
             }
-            let wrote = number_after(line, " wrote ").unwrap_or(u64::MAX);
-            let most = 3 * FLOOD_RATE + 8 * FLOOD_RATE + LINE;
-            if wrote > most {
+            let before = number_after(line, " wrote ");
+            let most = 9 * FLOOD_RATE + LINE;
+            if before > most {
                 missing.push(format!(
-                    "at most {most} bytes in the check's 2.5 s, not {wrote}"
+                    "at most {most} bytes before the marker, not {before}"
                 ));
             }
-        }
-    }
-    match lines.iter().find(|line| {
-        line.contains("service-probe  flood start 0: ") && line.contains("bytes taken")
-    }) {
-        None => missing.push("the unit's own count".to_owned()),
-        Some(line) => {
-            let taken = number_after(line, "start 0: ").unwrap_or(u64::MAX);
-            let most = 3 * FLOOD_RATE + 8 * FLOOD_RATE + LINE;
-            if taken > most {
-                missing.push(format!("at most {most} bytes taken in 3 s, not {taken}"));
+            let after = number_after(line, " before the marker, then ");
+            let ms = number_after(line, " in ");
+            if ms == u64::MAX {
+                missing.push(format!("the check's time, in: {}", line.trim()));
+            }
+            let most = (FLOOD_RATE.saturating_mul(ms) / 1000).saturating_add(FLOOD_RATE + LINE);
+            if after > most {
+                missing.push(format!(
+                    "at most {most} bytes in the check's {ms} ms, not {after}"
+                ));
             }
         }
     }

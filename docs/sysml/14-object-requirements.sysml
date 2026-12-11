@@ -1859,9 +1859,10 @@ package FerrixObjectRequirements {
                 job of its line that has a rate, so that every process of a service unit's job
                 tree writes from one bucket of that rate with eight seconds of burst; a process
                 in no such job keeps its own budget (L.device.85).";
-            attribute :>> criterion = "test-services-flood: the flooder's bytes within its rate and
-                burst, in the kernel's two and a half seconds and its own three. Control: the service path
-                removed, the process's own budget instead: the marker overwritten.";
+            attribute :>> criterion = "test-services-flood: the flooder's bytes, as the kernel's
+                flood check counts them, within its burst before the marker and its rate after it.
+                Control: the service path removed, the process's own budget instead: the marker
+                overwritten.";
             attribute :>> parent = "H.DEV.16";
             attribute :>> unit = ("object::process::rated_job", "object::process::DebugRate::take",
                 "object::process::Bucket::take", "object::process::Bucket::refill");
@@ -1879,13 +1880,16 @@ package FerrixObjectRequirements {
         requirement <'L.object.404'> aFloodLeavesTheKernelsLinesReadable : ItemLowLevel {
             attribute :>> statement = "Under checks=on the kernel shall say a marker line at a
                 process's first refused debug-log write, or once a process in a job with a rate
-                has written 8 KiB, and, two and a half seconds later, whether the marker is
-                still within the ring and what the process wrote meanwhile.";
+                has had 8 KiB taken, and then, with what the process wrote before and after it,
+                that the marker is overwritten as soon as the ring has passed it, or that it is
+                still readable once at least a second has gone by in which the process offered
+                twice the ring's bytes.";
             attribute :>> criterion = "test-services-flood --kernel-profile max: the marker still
                 readable. Control: the service path removed: the marker overwritten, the row
                 FAILED.";
             attribute :>> parent = "H.DEV.16";
-            attribute :>> unit = "object::process::FloodCheck::write";
+            attribute :>> unit = ("object::process::FloodCheck::write",
+                "object::process::FloodCheck::arm");
         }
         requirement <'L.object.106'> cpuIsChargedUp : ItemLowLevel {
             attribute :>> statement = "charge_cpu shall charge the time a task ran

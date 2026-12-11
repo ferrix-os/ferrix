@@ -459,10 +459,13 @@ fn rated_job(job: Arc<Job>) -> Option<Arc<Job>> {
 }
 
 /// The `checks=on` build's account of one process's flood of the debug log
-/// (L.object.404): at its first refused write, or once a service's process has written
-/// 8 KiB, the kernel says a marker line and keeps its place in the ring; two and a half
-/// seconds later it says whether the marker is still readable, with what the process wrote
-/// meanwhile. Saying it at a service's volume too judges a flood that is never refused.
+/// (L.object.404). At its first refused write, or once a service's process has had 8 KiB
+/// taken, the kernel says a marker line and keeps its place in the ring. Its verdict
+/// follows as soon as either is so: the ring has passed the marker ("overwritten"), or at
+/// least a second has gone by in which the process offered twice the ring's bytes and the
+/// ring still holds the marker ("still readable"). A flood that is never refused is judged
+/// too, and the verdict cannot call the marker readable before the flood could have
+/// overwritten it twice over.
 #[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
 #[derive(Debug)]
 struct FloodCheck {
@@ -482,10 +485,13 @@ struct FloodCheck {
 
 #[cfg(all(ferrix_personality = "user", ferrix_checks = "on"))]
 impl FloodCheck {
-    /// How long after the marker the verdict comes: two and a half seconds.
-    const AFTER: u64 = 2_500_000_000;
-    /// A service's process's bytes that say the marker even with none refused: its
-    /// burst at the default rate, so a service whose writes are never refused is judged.
+    /// The least time from the marker to a "still readable" verdict: a second.
+    const AFTER: u64 = 1_000_000_000;
+    /// The bytes a process must have offered since the marker for that verdict: the ring
+    /// twice over.
+    const OFFERED: u64 = 2 * crate::console::log::CAPACITY as u64;
+    /// A service's process's bytes taken that say the marker even with none refused: its
+    /// burst at the default rate.
     const ARM: u64 = 8 * 1024;
 
     const fn new() -> FloodCheck {
@@ -500,27 +506,12 @@ impl FloodCheck {
     }
 
     /// One write of `bytes` by `pid`, taken or not, at `now`; `service` when the process
-    /// is in a job with a rate. The marker is said at the first refused write, or once a
-    /// service's process has written [`Self::ARM`] bytes.
+    /// is in a job with a rate.
     fn write(&self, pid: u32, bytes: u64, taken: bool, service: bool, now: u64) {
         use core::sync::atomic::Ordering::Relaxed;
         let marker = self.marker.load(Relaxed);
         if marker == u64::MAX {
-            let many =
-                service && self.before.fetch_add(bytes, Relaxed).saturating_add(bytes) >= Self::ARM;
-            let armed = !taken || many;
-            if armed
-                && self
-                    .marker
-                    .compare_exchange(u64::MAX, crate::console::log::written(), Relaxed, Relaxed)
-                    .is_ok()
-            {
-                self.at.store(now, Relaxed);
-                crate::console::println!(
-                    "  debug-log  flood marker: process {pid}'s writes {}",
-                    if taken { "are many" } else { "are refused" }
-                );
-            }
+            self.arm(pid, bytes, taken, service, now);
             return;
         }
         if taken {
@@ -528,22 +519,51 @@ impl FloodCheck {
         } else {
             let _ = self.refused.fetch_add(bytes, Relaxed);
         }
-        if now.saturating_sub(self.at.load(Relaxed)) < Self::AFTER || self.said.swap(true, Relaxed)
-        {
+        let behind = crate::console::log::written().saturating_sub(marker);
+        let overwritten = behind >= crate::console::log::capacity() as u64;
+        let offered = self
+            .taken
+            .load(Relaxed)
+            .saturating_add(self.refused.load(Relaxed));
+        let since = now.saturating_sub(self.at.load(Relaxed));
+        let held = since >= Self::AFTER && offered >= Self::OFFERED;
+        if !(overwritten || held) || self.said.swap(true, Relaxed) {
             return;
         }
-        let behind = crate::console::log::written().saturating_sub(marker);
-        let readable = behind < crate::console::log::capacity() as u64;
         crate::console::println!(
-            "  debug-log  flood check: process {pid} wrote {} bytes and was refused {} in 2.5 s; the kernel's marker is {}",
+            "  debug-log  flood check: process {pid} wrote {} bytes before the marker, then {} and was refused {} in {} ms; the kernel's marker is {}",
+            self.before.load(Relaxed),
             self.taken.load(Relaxed),
             self.refused.load(Relaxed),
-            if readable {
-                "still readable"
-            } else {
+            since / 1_000_000,
+            if overwritten {
                 "overwritten"
+            } else {
+                "still readable"
             }
         );
+    }
+
+    /// The marker, said at this write if it is refused, or if it brings a service's
+    /// process's bytes taken to [`Self::ARM`].
+    fn arm(&self, pid: u32, bytes: u64, taken: bool, service: bool, now: u64) {
+        use core::sync::atomic::Ordering::Relaxed;
+        let many = service
+            && taken
+            && self.before.fetch_add(bytes, Relaxed).saturating_add(bytes) >= Self::ARM;
+        let armed = !taken || many;
+        if armed
+            && self
+                .marker
+                .compare_exchange(u64::MAX, crate::console::log::written(), Relaxed, Relaxed)
+                .is_ok()
+        {
+            self.at.store(now, Relaxed);
+            crate::console::println!(
+                "  debug-log  flood marker: process {pid}'s writes {}",
+                if taken { "are many" } else { "are refused" }
+            );
+        }
     }
 }
 
