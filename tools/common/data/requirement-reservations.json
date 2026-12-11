@@ -12,6 +12,13 @@
   ],
   "reservations": [
     {
+      "ids": ["H.DEV.17", "L.object.405-412"],
+      "owner": "d11t",
+      "branch": "d11t/ns5a-manifest",
+      "date": "2026-12-11",
+      "purpose": "NS-5a of docs/microkernel/NATIVE-SERVICES.md, the manifest's MVP subset, its generator, the platform policy and check-partitions.py's policy (ledger 11563 T1-T4, 11576 M2; design docs/microkernel/NATIVE-SERVICES-MANIFEST.md): H.DEV.17 no service row reaches a measured boot unless the platform's policy allows it, judged on the built bytes by a checker apart from the generator; L.object.405 an app's [service] tables are read strictly and bounded; 406 the generator writes an image's service rows from the carried apps' manifests, refusing conflicts; 407 a data image is handed sealed with its digest in the row and refused by the checker on a mismatch; 408 the checker refuses, on the built bytes, any row past the policy file; 409 every build that puts a description in an image runs the checker on those bytes and fails on its refusal; 410 the checker renders the description it judged; 411 an apps pin bump that changes an app's rendered rows cites the apps repository's rendering by hash and its rows' digest, naming no app; 412 an image that carries a claim gets no service row without a grants file"
+    },
+    {
       "ids": ["L.object.400"],
       "owner": "d11t",
       "branch": "d11t/ns12-debug-budget",
