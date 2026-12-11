@@ -422,7 +422,10 @@ impl Stack {
                 if let Some(error) = Stack::stream_error(&stream.connection) {
                     return Err(error);
                 }
-                if stream.connection.state().can_receive() || out.is_empty() {
+                // Still in its handshake, a connection has not ended: a read
+                // waits, as Linux's `tcp_recvmsg` does in `SYN_SENT`.
+                let state = stream.connection.state();
+                if state.can_receive() || state.is_opening() || out.is_empty() {
                     return Err(Error::WouldBlock);
                 }
                 // The peer closed and everything it sent has been read: this
