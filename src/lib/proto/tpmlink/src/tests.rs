@@ -155,3 +155,48 @@ fn a_state_body_is_exactly_its_size_and_its_flag_a_bool() {
         Err(LinkError::Malformed)
     );
 }
+
+#[test]
+fn a_grant_comes_back_and_each_bad_field_is_refused() {
+    use super::{GRANT_BYTES, Grant, MODE_SEAL_AND_UNSEAL};
+    let grant = Grant {
+        link: 3,
+        slot: 2,
+        mode: MODE_SEAL_AND_UNSEAL,
+        job: 0x1234_5678,
+    };
+    let bytes = grant.encode();
+    assert_eq!(&bytes[..4], b"TPMG");
+    assert_eq!(Grant::decode(&bytes), Ok(grant));
+    let mut slot = bytes;
+    slot[6] = 8;
+    assert_eq!(Grant::decode(&slot), Err(LinkError::OutOfBounds));
+    let mut mode = bytes;
+    mode[7] = 0;
+    assert_eq!(Grant::decode(&mode), Err(LinkError::Malformed));
+    let mut kernel = bytes;
+    kernel[8..].fill(0);
+    assert_eq!(Grant::decode(&kernel), Err(LinkError::Malformed));
+    let mut magic = bytes;
+    magic[0] = b'X';
+    assert_eq!(Grant::decode(&magic), Err(LinkError::Malformed));
+    assert_eq!(
+        Grant::decode(&bytes[..GRANT_BYTES - 1]),
+        Err(LinkError::Malformed)
+    );
+}
+
+#[test]
+fn an_answer_holds_a_whole_secret() {
+    use super::PAYLOAD_MOST;
+    let secret = [7_u8; SECRET_MOST];
+    let mut out = [0_u8; ANSWER_MOST];
+    let answer = Answer {
+        status: Status::Done,
+        payload: &secret,
+    };
+    let length = answer.encode(&mut out).unwrap();
+    assert_eq!(length, HEADER + SECRET_MOST);
+    assert!(PAYLOAD_MOST >= SECRET_MOST && PAYLOAD_MOST >= STATE_BYTES);
+    assert_eq!(Answer::decode(&out[..length]).unwrap().payload, &secret[..]);
+}

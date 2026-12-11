@@ -153,6 +153,7 @@ members = [
     "src/user/system/native/linuxd",
     "src/lib/proto/partition-desc",
     "src/user/system/native/partmgr",
+    "src/user/system/native/tpmd",
     "src/user/system/native/partition-hello",
 
     # Native user-space programs, built for the kernel's own targets and put
