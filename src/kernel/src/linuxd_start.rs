@@ -283,14 +283,13 @@ fn boot_page(
         ),
         None => (0, 0, 0),
     };
-    let files = match files {
-        Some(end) => give(
+    let files = files.map_or(Ok(0), |end| {
+        give(
             region,
             Object::Channel(end),
             const { LINUXD.of(Held::Channel) },
-        )?,
-        None => 0,
-    };
+        )
+    })?;
     Ok(BootPage {
         devmgr: devmgr_messages,
         cores,
@@ -324,6 +323,8 @@ fn boot_page(
         console: give(region, Object::Console, const { LINUXD.of(Held::Console) })?,
         memory_frames,
         wall_clock,
+        // R2's pass-through control's alone (ledger 12057): never a handle here.
+        tpm_test: 0,
     })
 }
 
