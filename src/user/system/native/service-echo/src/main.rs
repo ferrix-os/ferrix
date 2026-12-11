@@ -280,7 +280,7 @@ fn answer_core_open(net: &Channel<Kernel>, bytes: &[u8], port: &Port<Kernel>) ->
     };
     ferrix_rt::notice!("service-echo  answered CORE_OPEN on its pair: {given}");
     // The ring's control channel is kept for the process's life, as a partition's is.
-    core::mem::forget(near);
+    let _kept = core::mem::ManuallyDrop::new(near);
     ring
 }
 
@@ -293,7 +293,7 @@ fn heard_on_pair(net: &Channel<Kernel>, port: &Port<Kernel>) {
         && let Some(said) = bytes.get(..got.bytes)
         && let Some(ring) = answer_core_open(net, said, port)
     {
-        core::mem::forget(ring);
+        let _kept = core::mem::ManuallyDrop::new(ring);
     }
 }
 
