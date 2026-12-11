@@ -1568,7 +1568,9 @@ package FerrixDeviceRequirements {
                 (ledger 11901): a page inside the TCG PC Client's fixed TPM window,
                 0xFED40000-0xFED44FFF, that a memory-map range of the reserved kind holds whole is
                 lent that range, and the boot says so with the page, the range and its kind; a
-                page outside the window, or one any other reserved range overlaps, is refused.";
+                page outside the window, or one any other reserved range overlaps, is refused.
+                Publication's check judges such a node's page by the same predicate, and only a
+                one-page node of that binding (ledger 11930).";
             attribute :>> criterion = "Stage 10's check_tpm_page on an N150's map
                 (fed20000-fed7ffff reserved, the PTT at 0xfed40040): its page minted; a reserved
                 page outside the window, the window's page in a RAM-kind range, over a kernel
@@ -1579,7 +1581,8 @@ package FerrixDeviceRequirements {
                 (test-tpm-node).";
             attribute :>> parent = "H.DEV.14";
             attribute :>> unit = ("device::DeviceNode::tpm_crb", "device::Reserved::covers_tpm",
-                "device::Reserved::tpm_lent", "device::Reserved::synthetic_firmware");
+                "device::Reserved::tpm_lent", "device::Reserved::tpm_lent_at",
+                "device::Reserved::synthetic_firmware");
         }
         requirement <'L.device.91'> aTpmNodeNeverReachesDevmgr : ItemLowLevel {
             attribute :>> statement = "The kernel shall give devmgr no TPM node, whether the
