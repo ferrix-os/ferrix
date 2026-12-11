@@ -237,6 +237,7 @@ mod test_cache;
 mod test_disk;
 mod test_runs;
 mod threads;
+mod tpm_approve;
 mod tpm_pcr;
 mod tpm_rows;
 mod uboot_env;
@@ -668,6 +669,7 @@ const TASKS: &[&[Task]] = &[
     steamcmd::TASKS,
     symbolize::TASKS,
     sysfs::TASKS,
+    tpm_approve::TASKS,
     tpm_pcr::TASKS,
     tpm_rows::TASKS,
     usb_serial::TASKS,
