@@ -133,9 +133,21 @@ pub const DIGEST: usize = 32;
 /// The bytes of a session's caller nonce this crate sends.
 pub const NONCE: usize = 16;
 
-/// The owner hierarchy's persistent handles: the only ones a sealed object
-/// is made persistent at, or evicted from, here.
+/// The owner hierarchy's persistent handles.
 pub const PERSISTENT_OWNER: core::ops::RangeInclusive<u32> = 0x8100_0000..=0x817F_FFFF;
+/// The endorsement keys' persistent handles, inside [`PERSISTENT_OWNER`] in
+/// TCG's handle registry: never touched here.
+pub const PERSISTENT_ENDORSEMENT: core::ops::RangeInclusive<u32> = 0x8101_0000..=0x8101_FFFF;
+
+/// Whether a sealed object may be made persistent at `handle`, or looked for
+/// or evicted there: the owner's persistent range, the endorsement keys' left
+/// out.
+#[must_use]
+pub const fn may_hold(handle: u32) -> bool {
+    handle >= *PERSISTENT_OWNER.start()
+        && handle <= *PERSISTENT_OWNER.end()
+        && !(handle >= *PERSISTENT_ENDORSEMENT.start() && handle <= *PERSISTENT_ENDORSEMENT.end())
+}
 
 /// The PCRs a seal's policy names (`TPM-SEALED-KEYS.md` §3): the loader as the
 /// firmware measured it, Secure Boot's state, and what the loader measured.
@@ -159,7 +171,7 @@ pub enum Error {
     Occupied,
     /// The owner hierarchy has an authorisation value this crate does not have.
     OwnerAuthSet,
-    /// A handle outside [`PERSISTENT_OWNER`], or a PCR past 23.
+    /// A handle [`may_hold`] refuses, or no PCR.
     Refused,
     /// The transport failed.
     Transport,

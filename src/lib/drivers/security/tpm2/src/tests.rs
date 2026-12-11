@@ -190,3 +190,10 @@ fn a_secret_past_the_tpms_bound_is_not_sent() {
         Err(Error::TooLong)
     );
 }
+
+#[test]
+fn only_the_owners_persistent_handles_outside_the_endorsement_keys_may_hold_a_seal() {
+    assert!(crate::may_hold(0x8100_0F00) && crate::may_hold(0x817F_FFFF));
+    assert!(!crate::may_hold(0x8101_0001) && !crate::may_hold(0x8101_FFFF));
+    assert!(!crate::may_hold(0x80FF_FFFF) && !crate::may_hold(0x8180_0000));
+}

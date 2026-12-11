@@ -169,6 +169,7 @@ mod live {
         let mut tpm = Tpm::new(Socket(stream));
         assert_eq!(tpm.present(0x8101_0001), Err(Error::Refused));
         assert_eq!(tpm.present(0x8000_0000), Err(Error::Refused));
+        assert_eq!(tpm.present(0x8180_0000), Err(Error::Refused));
         assert_eq!(
             tpm.seal(HANDLE, &[0; MAX_SEALED + 1], SEAL_PCRS),
             Err(Error::TooLong)

@@ -4,8 +4,8 @@
 
 use crate::commands::{self, PRIVATE_MOST, PUBLIC_MOST};
 use crate::{
-    DIGEST, Error, MAX_SEALED, NONCE, PERMANENT_OWNER_AUTH_SET, PERSISTENT_OWNER, Pcrs, SE_POLICY,
-    SE_TRIAL, is_handle_error,
+    DIGEST, Error, MAX_SEALED, NONCE, PERMANENT_OWNER_AUTH_SET, Pcrs, SE_POLICY, SE_TRIAL,
+    is_handle_error, may_hold,
 };
 
 /// The bytes of a command or a response this crate handles: more than any
@@ -97,7 +97,7 @@ impl<T: Transport> Tpm<T> {
 
     /// Whether an object is persistent at `handle`.
     pub fn present(&mut self, handle: u32) -> Result<bool, Error> {
-        if !PERSISTENT_OWNER.contains(&handle) {
+        if !may_hold(handle) {
             return Err(Error::Refused);
         }
         let response = self.run(|buf| commands::read_public(buf, handle))?;
