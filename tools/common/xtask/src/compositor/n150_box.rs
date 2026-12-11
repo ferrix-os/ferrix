@@ -213,7 +213,10 @@ pub(crate) fn image(args: &Args) -> Result<(PathBuf, PathBuf)> {
     // `process_create` refused it (TooBig), so the box's lode never started
     // and its log viewer showed nothing (2026-10-28). The kernel's ELF with
     // everything in it stays beside the image for a panic's addresses.
-    crate::fat::set_strip_kernel(true);
+    // d11u's box (never landed): under D11U_BOX_NO_STRIP the archive is not stripped, because the strip
+    // remakes etc/ferrix/partitions as the file server's description alone and drops the apps'
+    // native service rows (initramfs::digests_of_what_it_holds).
+    crate::fat::set_strip_kernel(std::env::var_os("D11U_BOX_NO_STRIP").is_none());
     // `--ssh` with no sshdt package made an image without a server, said in
     // one line of the build's output, and the box was out of reach until
     // somebody came to it. sshdt is a script app, which an image takes only
