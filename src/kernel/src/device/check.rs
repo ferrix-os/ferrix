@@ -662,6 +662,36 @@ pub(super) fn check_exclusive(nodes: &[DeviceNode]) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Whether `aperture` of `node` is a TPM's one page, which publication and the IOMMU's
+/// sweep judge by [`Reserved::covers_tpm`], the predicate that minted it (ledger 11930
+/// P1, 11901 E1, E2): a `TREE_TPM_CRB` node whose apertures are exactly one page.
+fn tpm_page(node: &DeviceNode, aperture: super::Aperture) -> bool {
+    node.is_tpm() && node.apertures().len() == 1 && aperture.len() == PAGE_SIZE
+}
+
+/// Whether published `aperture` of `node` lies over the memory map, whose non-device
+/// ranges `regions` gives as `start..end`, for [`check_iommu_held`]'s sweep: the boot
+/// framebuffer's node aside (it is lent its range, `L.device.71`), and a TPM's one page
+/// ([`tpm_page`]) judged as minting and publication judge it, so that it may lie in the
+/// one reserved range lent to it (11901) and over nothing else of `reserved`, the memory
+/// map included (FX-0950 on the N150's first checks-on boot past G3, F-149).
+///
+/// Verifies: L.device.73
+fn lies_over_map(
+    node: &DeviceNode,
+    aperture: super::Aperture,
+    reserved: &Reserved,
+    mut regions: impl Iterator<Item = (u64, u64)>,
+) -> bool {
+    if node.framebuffer_mode().is_some() || node.holds_lent_framebuffer() {
+        return false;
+    }
+    if tpm_page(node, aperture) {
+        return reserved.covers_tpm(aperture);
+    }
+    regions.any(|(start, end)| aperture.overlaps(start, end))
+}
+
 /// Require one node's tokens to follow the rule.
 ///
 /// Verifies: L.device.1, L.device.2, L.device.3, L.device.4
@@ -688,8 +718,7 @@ pub(super) fn check_node(
         // A TPM's one page is judged by the predicate that minted it, Reserved::covers_tpm,
         // and no wider (ledger 11930 P1; 11901 E1, E2): only a TREE_TPM_CRB node whose
         // apertures are exactly one page; every other node and shape keeps `covers`.
-        let tpm_page = node.is_tpm() && node.apertures().len() == 1 && whole.len() == PAGE_SIZE;
-        let covered = if tpm_page {
+        let covered = if tpm_page(node, whole) {
             reserved.covers_tpm(whole)
         } else {
             reserved.covers(whole)
@@ -1104,10 +1133,13 @@ fn check_decoding_refusals<P: Policy>() -> Result<(), &'static str> {
 /// window, or over one of exactly the reserved range's bounds (lent by position, 11914 A1); a
 /// page straddling the reserved range's end; and at publication (`check_node`, ledger 11930)
 /// the N150's node passes while a TPM node outside the window, a node of another binding at
-/// the lent page, and a two-page TPM node are refused. Another node's aperture is the
+/// the lent page, and a two-page TPM node are refused; and in the IOMMU's sweep
+/// ([`lies_over_map`]) the N150's node does not lie over the memory map while the other
+/// binding's node and the two-page node there, and a TPM page outside the window, do. Another node's aperture is the
 /// finder's refusal (`ferrix_acpi::tpm2`'s host test, 11680 A1).
 ///
 /// Verifies: L.device.90
+/// Verifies: L.device.73
 fn check_tpm_page() -> Result<(), &'static str> {
     const FIRMWARE: (u64, u64) = (0xfed2_0000, 0x6_0000);
     const CONTROL: u64 = 0xfed4_0040;
@@ -1146,6 +1178,24 @@ fn check_tpm_page() -> Result<(), &'static str> {
     wide.mint_from(PAGE, 2 * PAGE_SIZE, false, super::Source::Tree, &nothing);
     if check_node(&wide, &platform, &mut report).is_ok() {
         return Err("a two-page TPM node was accepted in the TPM's lent range");
+    }
+    // The IOMMU's sweep (check_iommu_held, L.device.73; FX-0950 on the N150): the N150's
+    // node does not lie over the memory map but in its lent range; a node of another
+    // binding and a two-page TPM node at the lent page, and a TPM page outside the TPM
+    // window, do (ledger 12154 F3).
+    let map = || core::iter::once((FIRMWARE.0, FIRMWARE.0 + FIRMWARE.1));
+    let page = |of: &DeviceNode| of.apertures.first().copied();
+    if page(&node).is_none_or(|window| lies_over_map(&node, window, &platform, map())) {
+        return Err("the TPM's page in its lent range was said to lie over the memory map");
+    }
+    if page(&other).is_none_or(|window| !lies_over_map(&other, window, &platform, map())) {
+        return Err("a node that is not a TPM's was let lie over the memory map at the TPM's page");
+    }
+    if page(&wide).is_none_or(|window| !lies_over_map(&wide, window, &platform, map())) {
+        return Err("a two-page TPM node was let lie over the memory map at the TPM's page");
+    }
+    if page(&outside).is_none_or(|window| !lies_over_map(&outside, window, &platform, map())) {
+        return Err("a TPM page outside the TPM window was let lie over the memory map");
     }
     let ram = Reserved::synthetic(None, &[(0xfed0_0000, 0x10_0000)]).map_err(|_| "no memory")?;
     if DeviceNode::tpm_crb(CONTROL, &ram).is_ok() {
@@ -1767,7 +1817,8 @@ pub fn check_binding_follows_profile() -> Result<(), &'static str> {
 /// registers are reserved, no published aperture overlaps them, an aperture
 /// minted over one is withheld, and no published aperture lies over the
 /// memory map, where the units' tables are (the boot framebuffer aside, which
-/// the memory map may also hold and which one node is lent). Answers how many
+/// the memory map may also hold and which one node is lent, and a TPM's one page
+/// in the reserved range lent to it, [`lies_over_map`]). Answers how many
 /// units and apertures it held to that.
 ///
 /// Verifies: L.device.70, L.device.73
@@ -1814,16 +1865,12 @@ pub fn check_iommu_held(
             {
                 return Err("a published aperture overlaps an IOMMU unit's registers");
             }
-            if node.framebuffer_mode().is_none()
-                && !node.holds_lent_framebuffer()
-                && view
-                    .regions()
-                    .iter()
-                    .filter(|region| region.kind != ferrix_bootinfo::MemKind::Mmio)
-                    .any(|region| {
-                        aperture.overlaps(region.base, region.base.saturating_add(region.len))
-                    })
-            {
+            let regions = view
+                .regions()
+                .iter()
+                .filter(|region| region.kind != ferrix_bootinfo::MemKind::Mmio)
+                .map(|region| (region.base, region.base.saturating_add(region.len)));
+            if lies_over_map(node, *aperture, reserved, regions) {
                 return Err("a published aperture lies over the memory map");
             }
         }

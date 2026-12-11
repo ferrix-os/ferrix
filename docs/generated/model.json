@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "digest": "048dcc025b5436b789049d94a19a11953a5976913dbb5c5ab0dca8c719b26e79",
+  "digest": "584da3a15d4306b9a3cdced3e5b72fe945452f5b408658144bf573b757ec7769",
   "files": [
     {
       "path": "docs/sysml/00-lifecycle.sysml",
@@ -104194,10 +104194,10 @@
                   "qualifiedName": "FerrixDeviceRequirements::DevmgrStart::tablesInNoAperture",
                   "kind": "attribute",
                   "redefines": "statement",
-                  "value": "\"No published aperture shall lie over the memory map, where the IOMMU's tables are, the boot framebuffer's node aside.\"",
+                  "value": "\"No published aperture shall lie over the memory map, where the IOMMU's tables are, the boot framebuffer's node aside, and a TPM node's one page aside where it lies in the one reserved range lent to it inside the TCG's TPM window (L.device.90), judged by the predicate that minted and published it.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1229
+                    "line": 1231
                   }
                 },
                 {
@@ -104205,10 +104205,10 @@
                   "qualifiedName": "FerrixDeviceRequirements::DevmgrStart::tablesInNoAperture",
                   "kind": "attribute",
                   "redefines": "criterion",
-                  "value": "\"device::check::check_iommu_held's sweep on every boot; with the memory map left out of Reserved it fails.\"",
+                  "value": "\"device::check::check_iommu_held's sweep on every boot; with the memory map left out of Reserved it fails. check_tpm_page on every boot: the N150's TPM page passes the sweep's judgement, a node of another binding and a two-page TPM node at that page and a TPM page outside the window are held to lie over the map; with the TPM condition dropped from the sweep, the other binding's node passes and the boot stops (ledger 12154, F-152).\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1231
+                    "line": 1238
                   }
                 },
                 {
@@ -104219,7 +104219,7 @@
                   "value": "\"H.DEV.11\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1232
+                    "line": 1239
                   }
                 },
                 {
@@ -104227,10 +104227,10 @@
                   "qualifiedName": "FerrixDeviceRequirements::DevmgrStart::tablesInNoAperture",
                   "kind": "attribute",
                   "redefines": "unit",
-                  "value": "\"device::Reserved::covers\"",
+                  "value": "(\"device::Reserved::covers\", \"device::Reserved::covers_tpm\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1233
+                    "line": 1240
                   }
                 }
               ]
@@ -104244,7 +104244,7 @@
           "doc": "Generic device-tree nodes (docs/DRIVER-MODEL.md section 3, step 1; the consultant's D3-D10 and D21, ledger 4475): the kernel-owned set, sealed; the identity record; the minting rules a generic node is held to.",
           "source": {
             "file": "docs/sysml/20-device-requirements.sysml",
-            "line": 1237
+            "line": 1244
           },
           "children": [
             {
@@ -104255,7 +104255,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1243
+                "line": 1250
               },
               "children": [
                 {
@@ -104266,7 +104266,7 @@
                   "value": "\"claim_kernel_use and use_window shall be the one way into the kernel-owned set, and every claim shall be refused once stage 10 has sealed the set, which it does when every finder has run and before anything is published; after the seal, use_window -- the one way board support maps a register window -- shall allow only a window wholly inside a range claimed before the seal. Under personality=user only: a hybrid registers no claim and seals nothing.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1251
+                    "line": 1258
                   }
                 },
                 {
@@ -104277,7 +104277,7 @@
                   "value": "\"Stage 10's check: a claim after the seal is refused Sealed, a window outside every claim NotClaimed; with either refusal removed the boot panics naming a kernel claim after the seal, or a window outside every claim mapped after it.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1255
+                    "line": 1262
                   }
                 },
                 {
@@ -104288,7 +104288,7 @@
                   "value": "\"H.DEV.8\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1256
+                    "line": 1263
                   }
                 },
                 {
@@ -104299,7 +104299,7 @@
                   "value": "(\"discovery::tree::claim_kernel_use\", \"discovery::tree::seal\", \"discovery::tree::sealed\", \"discovery::tree::claims\", \"discovery::tree::use_window\", \"discovery::tree::covered\", \"discovery::tree::covered_by\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1260
+                    "line": 1267
                   }
                 }
               ]
@@ -104312,7 +104312,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1262
+                "line": 1269
               },
               "children": [
                 {
@@ -104323,7 +104323,7 @@
                   "value": "\"A generic node's identity record shall carry each clocks, resets, power-domains, pinctrl-N, *-supply, interconnects, interrupts-extended, gpios, dmas, mboxes and iommus reference as the provider node, the node the phandle names, the phandle and the specifier cells the provider's #cells says, copied and not interpreted; a phandle that names no node, or a disabled one, shall be a reference marked missing or disabled, and the record its compatible list, path, *-names and subtree. Only personality=user publishes real nodes: present and desktop publish none, and every profile's check holds this on made-up trees.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1272
+                    "line": 1279
                   }
                 },
                 {
@@ -104334,7 +104334,7 @@
                   "value": "\"ferrix-fdt's host tests: references of every kind, a missing and a disabled provider, a pin configuration's controller, the record read back; test-driver-model reads the PL031's path and its apb_pclk reference out of the record devmgr is given.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1277
+                    "line": 1284
                   }
                 },
                 {
@@ -104345,7 +104345,7 @@
                   "value": "\"H.DEV.7\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1278
+                    "line": 1285
                   }
                 },
                 {
@@ -104356,7 +104356,7 @@
                   "value": "\"discovery::tree::Walk::node\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1279
+                    "line": 1286
                   }
                 }
               ]
@@ -104369,7 +104369,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1281
+                "line": 1288
               },
               "children": [
                 {
@@ -104380,7 +104380,7 @@
                   "value": "\"Every device window early boot mapped -- the console the kernel brought up, whichever the command line or the tree named -- shall be claimed before the seal on every machine; claim_tree_uses shall register as used the nodes the kernel's own accessors find (the console stdout-path names, the primary interrupt controller, the architected timer, PSCI, the SMMUv3s, /cpus, /memory, /reserved-memory, /chosen), each spin-table release address, every reserved range not the memory map's and every device window mapped; Ownership::derive shall make kernel-owned every used node, every node under one, and every node whose page-rounded registers overlap a used range or a used node's registers; and no node sharing a page with any kernel-owned node's registers, however that node came to be kernel-owned, shall be published. Under personality=user only: a hybrid registers no claim and seals nothing.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1296
+                    "line": 1303
                   }
                 },
                 {
@@ -104391,7 +104391,7 @@
                   "value": "\"Stage 10's check: on a made-up tree the console is not published, a node in its page is kernel-owned and a node in that node's other page is not published; every early window is claimed and no published generic node holds one of its pages. With a used node's registers left out, with only used nodes' pages tested, or with the early windows unclaimed, the boot panics naming the rule.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1303
+                    "line": 1310
                   }
                 },
                 {
@@ -104402,7 +104402,7 @@
                   "value": "\"H.DEV.8\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1304
+                    "line": 1311
                   }
                 },
                 {
@@ -104413,7 +104413,7 @@
                   "value": "(\"discovery::tree::claim_tree_uses\", \"discovery::tree::claim_accessor_nodes\", \"discovery::tree::claim_described_nodes\", \"discovery::tree::claim_node\", \"discovery::tree::Ownership::derive\", \"discovery::tree::split\", \"discovery::tree::pages_of\", \"discovery::tree::Ownership::owns\", \"discovery::tree::Ownership::owned\", \"discovery::tree::Ownership::owns_pages\", \"discovery::tree::claim_early_windows\", \"discovery::tree::Walk::publishes\", \"discovery::tree::say_stopped\", \"discovery::tree::PathOf::fmt\", \"early::device_windows\", \"early::record_window\", \"device::begin\", \"device::Reserved::kernel_ranges\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1315
+                    "line": 1322
                   }
                 }
               ]
@@ -104426,7 +104426,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1317
+                "line": 1324
               },
               "children": [
                 {
@@ -104437,7 +104437,7 @@
                   "value": "\"Every node a kernel-owned node references as a clock, reset, power domain, pin configuration (and its controller), supply or interconnect, directly or through nodes so referenced, shall be published with FLAG_KERNEL_DEPENDS in its record and in device_info's device_id; and when a kernel-owned or depended-on node's references cannot all be read -- past the record's bound, a provider that does not say how wide its specifiers are, or a phandle that names no node with words after it -- nothing of the tree shall be published, with a line naming the node. Only personality=user publishes real nodes: present and desktop publish none, and every profile's check holds this on made-up trees.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1329
+                    "line": 1336
                   }
                 },
                 {
@@ -104448,7 +104448,7 @@
                   "value": "\"Stage 10's check: a made-up console's clock and that clock's clock are flagged, a node it does not reference is not, and a made-up console whose clock's provider has no #clock-cells, or whose clocks name no node before a provider, stops publication; with the walk stopped after one reference, or the stop removed, the boot panics naming the rule. devmgr's refusal of a flagged node inside the claim is ring 3, outside this requirement, and unchecked (DRIVER-MODEL.md §12, BACKLOG).\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1338
+                    "line": 1345
                   }
                 },
                 {
@@ -104459,7 +104459,7 @@
                   "value": "\"H.DEV.8\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1339
+                    "line": 1346
                   }
                 },
                 {
@@ -104470,7 +104470,7 @@
                   "value": "(\"discovery::tree::Ownership::close\", \"discovery::tree::Ownership::depend\", \"discovery::tree::Ownership::depends_on\", \"discovery::tree::Ownership::incomplete\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1343
+                    "line": 1350
                   }
                 }
               ]
@@ -104483,7 +104483,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1345
+                "line": 1352
               },
               "children": [
                 {
@@ -104494,7 +104494,7 @@
                   "value": "\"Generic publication's parsing shall be bounded: no node deeper than 16 levels visited, at most 64 references a node read and at most 8 cells each, at most 512 bytes of compatible and 256 of path copied, a record of at most 4096 bytes with what does not fit cut and flagged, a ranges translation of at most 16 hops over addresses of at most two cells, and at most 256 generic nodes a tree; the walk holds no lock. Only personality=user publishes real nodes: present and desktop publish none, and every profile's check holds this on made-up trees.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1355
+                    "line": 1362
                   }
                 },
                 {
@@ -104505,7 +104505,7 @@
                   "value": "\"ferrix-fdt's host tests of each bound, and the fdt_generic fuzz target: every node visited once with its depth of ancestors, references within their bound, every record read back within its buffer.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1359
+                    "line": 1366
                   }
                 },
                 {
@@ -104516,7 +104516,7 @@
                   "value": "\"H.DEV.7\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1360
+                    "line": 1367
                   }
                 },
                 {
@@ -104527,7 +104527,7 @@
                   "value": "(\"discovery::tree::find_generic\", \"discovery::tree::stop_on\", \"discovery::tree::primary_controller\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1362
+                    "line": 1369
                   }
                 }
               ]
@@ -104540,7 +104540,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1364
+                "line": 1371
               },
               "children": [
                 {
@@ -104551,7 +104551,7 @@
                   "value": "\"A generic node's register range shall be minted as an aperture of the whole pages it lies in, and withheld whole when those pages overlap reserved memory or the range is empty, starts in the page at physical address 0, runs off the address space or does not translate. Only personality=user publishes real nodes: present and desktop publish none, and every profile's check holds this on made-up trees.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1371
+                    "line": 1378
                   }
                 },
                 {
@@ -104562,7 +104562,7 @@
                   "value": "\"Stage 10's check: a made-up range in a page the kernel reserves another part of is withheld, a whole page minted; with the overlap tested on the exact range the boot panics naming a range sharing a page with reserved memory.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1375
+                    "line": 1382
                   }
                 },
                 {
@@ -104573,7 +104573,7 @@
                   "value": "\"H.DEV.7\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1376
+                    "line": 1383
                   }
                 },
                 {
@@ -104584,7 +104584,7 @@
                   "value": "(\"device::DeviceNode::mint_generic\", \"device::page_span\", \"device::DeviceNode::generic\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1378
+                    "line": 1385
                   }
                 }
               ]
@@ -104597,7 +104597,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1380
+                "line": 1387
               },
               "children": [
                 {
@@ -104608,7 +104608,7 @@
                   "value": "\"A page an aperture of a generic node shares with an aperture of any other node shall be minted to neither, and the generic node's record flagged REGISTERS_WITHHELD. Only personality=user publishes real nodes: present and desktop publish none, and every profile's check holds this on made-up trees.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1385
+                    "line": 1392
                   }
                 },
                 {
@@ -104619,7 +104619,7 @@
                   "value": "\"Stage 10's check: two made-up nodes in one page keep no aperture, and no published generic node shares a page; with the rule off the boot panics naming a page two published nodes share.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1389
+                    "line": 1396
                   }
                 },
                 {
@@ -104630,7 +104630,7 @@
                   "value": "\"H.DEV.7\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1390
+                    "line": 1397
                   }
                 },
                 {
@@ -104641,7 +104641,7 @@
                   "value": "(\"device::withhold_shared_pages\", \"device::DeviceNode::flag_identity\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1392
+                    "line": 1399
                   }
                 }
               ]
@@ -104654,7 +104654,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1394
+                "line": 1401
               },
               "children": [
                 {
@@ -104665,7 +104665,7 @@
                   "value": "\"A generic node shall be given its interrupts only on the primary interrupt controller, in order, each only if it is a shared peripheral interrupt no kernel handler and no other node holds, the first refused ending the list. Only personality=user publishes real nodes: present and desktop publish none, and every profile's check holds this on made-up trees.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1400
+                    "line": 1407
                   }
                 },
                 {
@@ -104676,7 +104676,7 @@
                   "value": "\"Stage 10's check: a made-up private line is refused and a shared one minted; with claim_line taking private lines the boot panics naming a private interrupt minted to a generic node.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1404
+                    "line": 1411
                   }
                 },
                 {
@@ -104687,7 +104687,7 @@
                   "value": "\"H.DEV.7\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1405
+                    "line": 1412
                   }
                 },
                 {
@@ -104698,7 +104698,7 @@
                   "value": "\"discovery::tree::Walk::node\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1406
+                    "line": 1413
                   }
                 }
               ]
@@ -104711,7 +104711,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1408
+                "line": 1415
               },
               "children": [
                 {
@@ -104722,7 +104722,7 @@
                   "value": "\"Every generic node shall be described as reaching memory, whatever its tree says: NO_DMA comes only from nodes the kernel describes itself. Only personality=user publishes real nodes: present and desktop publish none, and every profile's check holds this on made-up trees.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1413
+                    "line": 1420
                   }
                 },
                 {
@@ -104733,7 +104733,7 @@
                   "value": "\"Stage 10's check: every made-up and every published generic node reaches memory; with generic nodes described as reaching none the boot panics naming a generic node described as reaching no memory.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1417
+                    "line": 1424
                   }
                 },
                 {
@@ -104744,7 +104744,7 @@
                   "value": "(\"H.DEV.7\", \"H.DMA.9\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1418
+                    "line": 1425
                   }
                 },
                 {
@@ -104755,7 +104755,7 @@
                   "value": "(\"device::DeviceNode::reaches_memory\", \"device::DeviceNode::is_generic\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1420
+                    "line": 1427
                   }
                 }
               ]
@@ -104768,7 +104768,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1422
+                "line": 1429
               },
               "children": [
                 {
@@ -104779,7 +104779,7 @@
                   "value": "\"device_info shall describe a generic node with virtio DEVICE_TREE_GENERIC, its record's flags in device_id and the record's length in class; and device_config_read shall read the record, read-only, zero past its end, where device_config_write is refused. Only personality=user publishes real nodes: present and desktop publish none, and every profile's check holds this on made-up trees.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1429
+                    "line": 1436
                   }
                 },
                 {
@@ -104790,7 +104790,7 @@
                   "value": "\"Stage 10's check: every published generic node's device_info and its record's first word read back; devmgr matches the PL031 of test-driver-model through them.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1432
+                    "line": 1439
                   }
                 },
                 {
@@ -104801,7 +104801,7 @@
                   "value": "\"H.DEV.7\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1433
+                    "line": 1440
                   }
                 },
                 {
@@ -104812,7 +104812,7 @@
                   "value": "(\"device::DeviceNode::describe\", \"device::DeviceNode::config_read\", \"device::DeviceNode::set_identity\", \"device::DeviceNode::identity\", \"device::DeviceNode::identity_flags\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1436
+                    "line": 1443
                   }
                 }
               ]
@@ -104825,7 +104825,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1438
+                "line": 1445
               },
               "children": [
                 {
@@ -104836,7 +104836,7 @@
                   "value": "\"Generic publication shall leave alone every node whose registers an earlier finder's node holds -- a binding the kernel knows, or a virtio-mmio transport -- and every virtio,mmio node, so that no tree node is published twice. Only personality=user publishes real nodes: present and desktop publish none, and every profile's check holds this on made-up trees.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1444
+                    "line": 1451
                   }
                 },
                 {
@@ -104847,7 +104847,7 @@
                   "value": "\"Stage 10's check: a made-up node a binding holds is not published again, and no tree node's record is published twice; with the hold not tested the boot panics naming a node a binding holds published again.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1448
+                    "line": 1455
                   }
                 },
                 {
@@ -104858,7 +104858,7 @@
                   "value": "\"H.DEV.7\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1449
+                    "line": 1456
                   }
                 },
                 {
@@ -104869,7 +104869,7 @@
                   "value": "\"discovery::board::Boards::find\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1450
+                    "line": 1457
                   }
                 }
               ]
@@ -104882,7 +104882,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1452
+                "line": 1459
               },
               "children": [
                 {
@@ -104893,7 +104893,7 @@
                   "value": "\"device_served, under personality=user alone and needing MANAGE, shall read the device's configuration back and release a dead driver's pins from quarantine, refusing BAD_STATE when the read-back refuses.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1455
+                    "line": 1462
                   }
                 },
                 {
@@ -104904,7 +104904,7 @@
                   "value": "\"test-btrfsd-restart: the release comes after the next driver's acceptance, and not at its death.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1457
+                    "line": 1464
                   }
                 },
                 {
@@ -104915,7 +104915,7 @@
                   "value": "\"H.DEV.11\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1458
+                    "line": 1465
                   }
                 },
                 {
@@ -104926,7 +104926,7 @@
                   "value": "(\"syscall::native::device_served\", \"device::DeviceNode::served\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1459
+                    "line": 1466
                   }
                 }
               ]
@@ -104939,7 +104939,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1461
+                "line": 1468
               },
               "children": [
                 {
@@ -104950,7 +104950,7 @@
                   "value": "\"vmo_hold, under personality=user alone, shall refuse a handle without READ and MAP, a VMO past its bound, a pager's, a sealed or a write- combining one, and commit on the charge of the job the VMO is charged to.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1465
+                    "line": 1472
                   }
                 },
                 {
@@ -104961,7 +104961,7 @@
                   "value": "\"test-btrfsd-restart: the driver's probes by the real call, and the server's own figure not growing with a driver's sparse megabytes.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1467
+                    "line": 1474
                   }
                 },
                 {
@@ -104972,7 +104972,7 @@
                   "value": "\"H.DEV.11\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1468
+                    "line": 1475
                   }
                 },
                 {
@@ -104983,7 +104983,7 @@
                   "value": "(\"syscall::native::vmo_hold\", \"user::vmo::Vmo::hold_whole_on_payer\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1469
+                    "line": 1476
                   }
                 }
               ]
@@ -104996,7 +104996,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1471
+                "line": 1478
               },
               "children": [
                 {
@@ -105007,7 +105007,7 @@
                   "value": "\"Pages held shall stay backed across the death of the driver that made them, until the hold is closed.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1473
+                    "line": 1480
                   }
                 },
                 {
@@ -105018,7 +105018,7 @@
                   "value": "\"test-btrfsd-restart: requests over three restarts read the right bytes, and what the drivers' job holds does not grow.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1475
+                    "line": 1482
                   }
                 },
                 {
@@ -105029,7 +105029,7 @@
                   "value": "\"H.DEV.11\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1476
+                    "line": 1483
                   }
                 },
                 {
@@ -105040,7 +105040,7 @@
                   "value": "\"user::vmo::Vmo::hold_whole_on_payer\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1477
+                    "line": 1484
                   }
                 }
               ]
@@ -105053,7 +105053,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1479
+                "line": 1486
               },
               "children": [
                 {
@@ -105064,7 +105064,7 @@
                   "value": "\"DEBUG_WRITE shall need a handle of the debug log with WRITE, shall take at most one line's bound a call, and a measured process's line shall carry a prefix from the kernel's own record of the writer.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1482
+                    "line": 1489
                   }
                 },
                 {
@@ -105075,7 +105075,7 @@
                   "value": "\"test-first-processes reads each first process's line with its prefix; a call with no such handle is refused by native_check; a QM process's line reads as anything, stated.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1484
+                    "line": 1491
                   }
                 },
                 {
@@ -105086,7 +105086,7 @@
                   "value": "\"H.DEV.13\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1485
+                    "line": 1492
                   }
                 },
                 {
@@ -105097,7 +105097,7 @@
                   "value": "\"syscall::native::lift::call\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1486
+                    "line": 1493
                   }
                 }
               ]
@@ -105110,7 +105110,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1488
+                "line": 1495
               },
               "children": [
                 {
@@ -105121,7 +105121,7 @@
                   "value": "\"A process shall write at most its budget of bytes a second to the debug log, past which DEBUG_WRITE answers SHOULD_WAIT, so that a QM process cannot starve a safety partition's lines.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1490
+                    "line": 1497
                   }
                 },
                 {
@@ -105132,7 +105132,7 @@
                   "value": "\"test-first-processes; the console lock's hold bound is in MEMORY-AND-TIMING.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1491
+                    "line": 1498
                   }
                 },
                 {
@@ -105143,7 +105143,7 @@
                   "value": "\"H.DEV.13\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1492
+                    "line": 1499
                   }
                 },
                 {
@@ -105154,7 +105154,7 @@
                   "value": "\"object::process::Process::debug_budget_takes\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1493
+                    "line": 1500
                   }
                 }
               ]
@@ -105167,7 +105167,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1495
+                "line": 1502
               },
               "children": [
                 {
@@ -105178,7 +105178,7 @@
                   "value": "\"A node flagged needs_certified shall give its vector, I/O mapping and pin only to a process that passes K14's test.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1497
+                    "line": 1504
                   }
                 },
                 {
@@ -105189,7 +105189,7 @@
                   "value": "\"object::grant_check on a made-up node.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1498
+                    "line": 1505
                   }
                 },
                 {
@@ -105200,7 +105200,7 @@
                   "value": "\"H.DEV.11\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1499
+                    "line": 1506
                   }
                 },
                 {
@@ -105211,7 +105211,7 @@
                   "value": "(\"syscall::native::certified_grant\", \"syscall::native::takes_grant\", \"iommu::would_translate\", \"device::DeviceNode::wants_certified\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1500
+                    "line": 1507
                   }
                 }
               ]
@@ -105224,7 +105224,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1502
+                "line": 1509
               },
               "children": [
                 {
@@ -105235,7 +105235,7 @@
                   "value": "\"What a needs_certified node's vector, I/O mapping and pin give shall carry no TRANSFER.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1504
+                    "line": 1511
                   }
                 },
                 {
@@ -105246,7 +105246,7 @@
                   "value": "\"object::grant_check.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1505
+                    "line": 1512
                   }
                 },
                 {
@@ -105257,7 +105257,7 @@
                   "value": "\"H.DEV.11\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1506
+                    "line": 1513
                   }
                 },
                 {
@@ -105268,7 +105268,7 @@
                   "value": "\"device::DeviceNode::derived_rights\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1507
+                    "line": 1514
                   }
                 }
               ]
@@ -105281,7 +105281,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1510
+                "line": 1517
               },
               "children": [
                 {
@@ -105292,7 +105292,7 @@
                   "value": "\"A block ring's write shall copy each request's bytes, at most what the device takes at once and never above 128 KiB, into the heap fallibly; when the heap refuses, into one of two payloads the disk keeps for its life, lent until the request leaves its requests map; and when both are lent, wait for one at most a bounded time, then answer ENOMEM.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1515
+                    "line": 1522
                   }
                 },
                 {
@@ -105303,7 +105303,7 @@
                   "value": "\"block_ring::offline_check::reserve, on a disk no ring serves with the heap's refusals injected on the writing task: a refused copy is served from the reserve with the caller's bytes and queued; with both lent, a third answers ENOMEM once its wait is over and within half a second of it; a collected write and an abandoned one answered later each give their payload back, lent and free always two. The ring's code is load code, which cannot be a unit (check-traceability refuses it); the unit is the item's half, the deadline wait it sleeps in.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1523
+                    "line": 1530
                   }
                 },
                 {
@@ -105314,7 +105314,7 @@
                   "value": "\"H.STORE.7\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1524
+                    "line": 1531
                   }
                 },
                 {
@@ -105325,7 +105325,7 @@
                   "value": "\"sched::wait::WaitQueue::wait_until_deadline\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1525
+                    "line": 1532
                   }
                 }
               ]
@@ -105338,7 +105338,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1527
+                "line": 1534
               },
               "children": [
                 {
@@ -105349,7 +105349,7 @@
                   "value": "\"A block ring request whose entry in the requests map cannot be made shall be refused with ENOMEM before it is queued, leaving nothing the ring could dispatch and giving back a reserved payload it held.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1530
+                    "line": 1537
                   }
                 },
                 {
@@ -105360,7 +105360,7 @@
                   "value": "\"block_ring::offline_check::reserve: with the entry's allocation refused, the submit answers ENOMEM, the queue and the map hold what they held before, and the reserve is all free. The unit is the item's fallible insert the entry is made with; the ring's code is load code.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1534
+                    "line": 1541
                   }
                 },
                 {
@@ -105371,7 +105371,7 @@
                   "value": "\"H.STORE.7\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1535
+                    "line": 1542
                   }
                 },
                 {
@@ -105382,7 +105382,7 @@
                   "value": "\"fallible::insert\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1536
+                    "line": 1543
                   }
                 }
               ]
@@ -105395,7 +105395,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1538
+                "line": 1545
               },
               "children": [
                 {
@@ -105406,7 +105406,7 @@
                   "value": "\"The kernel shall give devmgr every device it gives it in as many DEVICES messages as the channel's handle limit needs, and no DEVICES message shall carry more handles than a channel takes.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1541
+                    "line": 1548
                   }
                 },
                 {
@@ -105417,7 +105417,7 @@
                   "value": "\"test-driver-model on a personality=user kernel: a device-tree boot of QEMU virt hands devmgr 44 devices, devmgr starts and the test's device is served. With the first message's room counted as before (two of its channels left out) the boot reads that DEVICES could not be written to devmgr's channel, and devmgr does not start.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1546
+                    "line": 1553
                   }
                 },
                 {
@@ -105428,7 +105428,7 @@
                   "value": "\"H.DEV.12\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1547
+                    "line": 1554
                   }
                 },
                 {
@@ -105439,7 +105439,7 @@
                   "value": "\"discovery::devmgr::write_devices\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1548
+                    "line": 1555
                   }
                 }
               ]
@@ -105452,7 +105452,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1550
+                "line": 1557
               },
               "children": [
                 {
@@ -105463,7 +105463,7 @@
                   "value": "\"Under personality=user, stage 10 shall read the ACPI TPM2 table's platform class, control area and start method from a table of at least 52 bytes, refuse a shorter one, and take a control area only for start method 7, the Command Response Buffer interface alone, and a non-zero address.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1554
+                    "line": 1561
                   }
                 },
                 {
@@ -105474,7 +105474,7 @@
                   "value": "\"ferrix-acpi's host tests: a QEMU-shaped table names its control area; start methods 2, 6, 8 and 11 and a zero address name none; a short table and another table's signature are refused. The acpi_tables fuzz target holds the decoder to the bytes. Control: start method 7 or above accepted, and the other-methods test fails (d11k-tpm2tab-ctl).\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1559
+                    "line": 1566
                   }
                 },
                 {
@@ -105485,7 +105485,7 @@
                   "value": "\"H.DEV.14\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1560
+                    "line": 1567
                   }
                 },
                 {
@@ -105496,7 +105496,7 @@
                   "value": "\"discovery::tpm::Tpm::new\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1561
+                    "line": 1568
                   }
                 }
               ]
@@ -105509,7 +105509,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1563
+                "line": 1570
               },
               "children": [
                 {
@@ -105520,7 +105520,7 @@
                   "value": "\"For a CRB TPM the kernel shall make one device node, at its control area's page, with that page as its one window, uncached, no vector, and nothing that reaches memory, or none where the page overlaps memory the kernel uses or the control area is at zero. One exemption, the TPM node's alone (ledger 11901): a page inside the TCG PC Client's fixed TPM window, 0xFED40000-0xFED44FFF, that a memory-map range of the reserved kind holds whole is lent that range, and the boot says so with the page, the range and its kind; a page outside the window, or one any other reserved range overlaps, is refused. Publication's check judges such a node's page by the same predicate, and only a one-page node of that binding (ledger 11930).\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1573
+                    "line": 1580
                   }
                 },
                 {
@@ -105531,7 +105531,7 @@
                   "value": "\"Stage 10's check_tpm_page on an N150's map (fed20000-fed7ffff reserved, the PTT at 0xfed40040): its page minted; a reserved page outside the window, the window's page in a RAM-kind range, over a kernel window, or straddling the range's end refused; control: the window's bound removed, the outside page minted. TPM-SEALED-KEYS.md section 9's QEMU rows with swtpm and tpm-crb: the boot line names the node at 0xfed40000 and tpmd maps it (test-tpm-node).\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1581
+                    "line": 1588
                   }
                 },
                 {
@@ -105542,7 +105542,7 @@
                   "value": "\"H.DEV.14\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1582
+                    "line": 1589
                   }
                 },
                 {
@@ -105553,7 +105553,7 @@
                   "value": "(\"device::DeviceNode::tpm_crb\", \"device::Reserved::covers_tpm\", \"device::Reserved::tpm_lent\", \"device::Reserved::tpm_lent_at\", \"device::Reserved::synthetic_firmware\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1585
+                    "line": 1592
                   }
                 }
               ]
@@ -105566,7 +105566,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1587
+                "line": 1594
               },
               "children": [
                 {
@@ -105577,7 +105577,7 @@
                   "value": "\"The kernel shall give devmgr no TPM node, whether the partition manager holds it or not, and shall not quiesce one at devmgr's death.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1589
+                    "line": 1596
                   }
                 },
                 {
@@ -105588,7 +105588,7 @@
                   "value": "\"Section 9's R2 row (test-tpm-r2): devmgr is given no TPM node (test-tpm-node's count), a root shell finds no TPM device and cannot reach the TPM's page, and the TPM receives no command after the kernel starts but tpmd's; control: the filter planted to give devmgr the node, the Linux side unseals.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1593
+                    "line": 1600
                   }
                 },
                 {
@@ -105599,7 +105599,7 @@
                   "value": "\"H.DEV.14\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1594
+                    "line": 1601
                   }
                 },
                 {
@@ -105610,7 +105610,7 @@
                   "value": "(\"discovery::devmgr::devices_given\", \"device::DeviceNode::is_tpm\")",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1595
+                    "line": 1602
                   }
                 }
               ]
@@ -105623,7 +105623,7 @@
               "type": "ItemLowLevel",
               "source": {
                 "file": "docs/sysml/20-device-requirements.sysml",
-                "line": 1597
+                "line": 1604
               },
               "children": [
                 {
@@ -105634,7 +105634,7 @@
                   "value": "\"A TPM node shall be treated as reaching no memory: never held to K14's grant for want of a translating domain, and holding no pin.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1599
+                    "line": 1606
                   }
                 },
                 {
@@ -105645,7 +105645,7 @@
                   "value": "\"Section 9's rows: the boot's count of nodes held to K14's grant leaves the TPM's out under max. Owed: baselined until they run.\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1601
+                    "line": 1608
                   }
                 },
                 {
@@ -105656,7 +105656,7 @@
                   "value": "\"H.DEV.14\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1602
+                    "line": 1609
                   }
                 },
                 {
@@ -105667,7 +105667,7 @@
                   "value": "\"device::DeviceNode::reaches_memory\"",
                   "source": {
                     "file": "docs/sysml/20-device-requirements.sysml",
-                    "line": 1603
+                    "line": 1610
                   }
                 }
               ]
