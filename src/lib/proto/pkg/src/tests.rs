@@ -1114,7 +1114,7 @@ const SERVICE_REFUSALS: &[(&str, &str, &str)] = &[
         "port = \"443\"\nephemeral = \"1024\"",
         "NS-5b's",
     ),
-    ("port = \"443\"", "port = \"61050\"", "meets 61000-61099"),
+    ("port = \"443\"", "port = \"61050\"", "meets 61050-61050"),
     (
         "ports = \"61000-61099\"",
         "ports = \"61099-61000\"",
