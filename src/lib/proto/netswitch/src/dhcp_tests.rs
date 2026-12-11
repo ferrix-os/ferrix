@@ -6,8 +6,9 @@
 //! SELECTING's REQUEST broadcast from 0.0.0.0 with options 50 and 54, RENEWING's unicast
 //! from the lease's address with `ciaddr` set and neither, REBINDING's broadcast the same),
 //! with the stack's own `ferrix-netwire` writing the IPv4 and UDP headers and their
-//! checksums. They are built, not recorded: recordings from a QEMU row join them when the
-//! row runs.
+//! checksums. Beside them, `recorded_tests.rs` holds SELECTING, RENEWING and REBINDING
+//! recorded from a real run; INIT-REBOOT, DECLINE and RELEASE, which `dhcpc` never sends,
+//! stay built here, each as RFC 2131's Table 5 lays it out.
 
 extern crate std;
 
@@ -305,18 +306,55 @@ fn a_renewal_to_another_address_changes_the_lease() {
     }
 }
 
-#[test]
-fn init_reboot_an_ack_for_the_address_asked_binds_and_another_does_not() {
-    let reboot = message(
+/// INIT-REBOOT's REQUEST as RFC 2131 §4.3.2 and Table 5 lay it out (`dhcpc` sends none,
+/// §5.1): broadcast from 0.0.0.0, `ciaddr` zero, option 50 the address it held, no option 54.
+fn init_reboot_request(xid: u32) -> Vec<u8> {
+    let body = message(
         1,
-        XID,
+        xid,
         ZERO,
         ZERO,
         WIRE,
         &[(53, &[kind::REQUEST]), (50, &ADDRESS)],
     );
+    from_client(ZERO, BROADCAST, &body)
+}
+
+/// DHCPRELEASE as RFC 2131 §4.4.6 and Table 5 lay it out: unicast to the lease's server
+/// from the lease's address, `ciaddr` the address, option 54 the server, no option 50.
+fn release(xid: u32, address: Address) -> Vec<u8> {
+    let body = message(
+        1,
+        xid,
+        address,
+        ZERO,
+        WIRE,
+        &[(53, &[kind::RELEASE]), (54, &SERVER)],
+    );
+    from_client(address, SERVER, &body)
+}
+
+/// DHCPDECLINE as RFC 2131 §4.4.4 and Table 5 lay it out: broadcast from 0.0.0.0,
+/// `ciaddr` zero, option 50 the address declined, option 54 the server that offered it.
+fn decline(xid: u32) -> Vec<u8> {
+    let body = message(
+        1,
+        xid,
+        ZERO,
+        ZERO,
+        WIRE,
+        &[(53, &[kind::DECLINE]), (50, &ADDRESS), (54, &SERVER)],
+    );
+    from_client(ZERO, BROADCAST, &body)
+}
+
+#[test]
+fn init_reboot_an_ack_for_the_address_asked_binds_and_another_does_not() {
     let mut follower = Follower::new(WIRE);
-    let _ = follower.from_client(&from_client(ZERO, BROADCAST, &reboot));
+    assert_eq!(
+        follower.from_client(&init_reboot_request(XID)),
+        Event::Nothing
+    );
     assert_eq!(
         follower.from_wire(&ack(SERVER, XID, [10, 0, 2, 99], 600), 0),
         Event::Ignored
@@ -354,35 +392,15 @@ fn a_nak_while_renewing_ends_the_lease_and_while_selecting_ends_nothing() {
 
 #[test]
 fn a_release_or_a_decline_of_the_address_ends_the_lease() {
-    let release = message(
-        1,
-        7,
-        ADDRESS,
-        ZERO,
-        WIRE,
-        &[(53, &[kind::RELEASE]), (54, &SERVER)],
-    );
-    let decline = message(
-        1,
-        8,
-        ZERO,
-        ZERO,
-        WIRE,
-        &[(53, &[kind::DECLINE]), (50, &ADDRESS), (54, &SERVER)],
-    );
-    for gives_back in [release, decline] {
+    for gives_back in [release(7, ADDRESS), decline(8)] {
         let mut follower = Follower::new(WIRE);
         let lease = bound(&mut follower, 0);
-        assert_eq!(
-            follower.from_client(&from_client(ADDRESS, SERVER, &gives_back)),
-            Event::Gone(lease)
-        );
+        assert_eq!(follower.from_client(&gives_back), Event::Gone(lease));
     }
     let mut follower = Follower::new(WIRE);
     let _ = bound(&mut follower, 0);
-    let other = message(1, 7, [10, 0, 2, 99], ZERO, WIRE, &[(53, &[kind::RELEASE])]);
     assert_eq!(
-        follower.from_client(&from_client(ADDRESS, SERVER, &other)),
+        follower.from_client(&release(7, [10, 0, 2, 99])),
         Event::Ignored
     );
     assert!(follower.lease().is_some());
