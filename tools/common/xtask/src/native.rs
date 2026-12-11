@@ -237,6 +237,9 @@ pub(crate) fn build_in(arch: Arch, release: bool, target_dir: &Path) -> Result<V
         .iter()
         .chain(lifted.then_some(&LINUXD))
         .chain(lifted.then_some(&PARTMGR))
+        // The TPM service, for an app's `[[service.tpm]]` (`crate::services::TPM_ROW`):
+        // carried, and started only by a description with a TPM row.
+        .chain((lifted && arch == Arch::X86_64).then_some(&TPMD))
         .chain(served.then_some(&BTRFSD))
         .chain(
             std::env::var_os("FERRIX_TEST_NETD")
@@ -310,11 +313,18 @@ pub(crate) const SERVICE_PROBE: Program = Program {
     directory: DIRECTORY,
 };
 
-/// The TPM service (`docs/microkernel/TPM-SEALED-KEYS.md` §4): in an image whose
-/// description has a TPM row; today only the TPM rows' archives (`tpm_rows`).
+/// The TPM service (`docs/microkernel/TPM-SEALED-KEYS.md` §4): in every x86-64
+/// `personality=user` image ([`build`]), started only when the description has a TPM row.
 pub(crate) const TPMD: Program = Program {
     package: "ferrix-tpmd",
     binary: "tpmd",
+    directory: DIRECTORY,
+};
+
+/// A test image of a TPM service's client unit: only the TPM rows' archives (`tpm_rows`).
+pub(crate) const TPM_PROBE: Program = Program {
+    package: "ferrix-tpm-probe",
+    binary: "tpm-probe",
     directory: DIRECTORY,
 };
 
