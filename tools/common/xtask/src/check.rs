@@ -298,6 +298,16 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
         "line endings",
         &[&["tools/common/check/check-line-endings.py"]],
     ),
+    // Every boot-archive path the kernel names, classed for a TPM-sealed
+    // secret's PCR 9 (docs/microkernel/TPM-SEALED-KEYS.md §3; ledger 11632 T3),
+    // with its planted controls.
+    (
+        "TPM-measured files",
+        &[
+            &["tools/common/check/check-tpm-measured-files.py"],
+            &["tools/common/check/check-tpm-measured-files.py", "--self-test"],
+        ],
+    ),
     // No development signing key's private state in the tree
     // (docs/SIGNING.md §6.4, the consultant's D5), with its planted control.
     (

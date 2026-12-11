@@ -1,0 +1,169 @@
+# Every file of the boot archive the kernel names in its source, classed for a
+# TPM-sealed secret (docs/microkernel/TPM-SEALED-KEYS.md §3; ledger 11632 T3;
+# ids L.bootpolicy.13-17). tools/common/check/check-tpm-measured-files.py reads
+# every byte-string path literal of the kernel's source roots and the partition manager's
+# source and fails on one this file does not class, and on an entry no source
+# names any more: so a file the kernel comes to read is classed before it lands.
+#
+# Classes:
+#   measured  - the loader extends PCR 9 with it (§3's events 3 and 4)
+#   digest    - read only by a row the description names with its digest
+#   isolated  - read for devmgr's or linuxd's side, or by the Linux personality
+#               inside linuxd, which cannot reach the TPM's node, tpmd or a
+#               holder whatever the file holds (§4; T1: every DMA-capable
+#               device in a domain of its own)
+#   check     - a path a check build plants or reads for its own case
+#
+# The archive's files no literal names (each row's image, handed and data
+# images, public data files, the drivers MANIFEST names) are classed in
+# TPM-SEALED-KEYS.md §3's table: digest, digest, public (T5), isolated.
+
+[[file]]
+path = "sbin/partmgr"
+class = "measured"
+why = "the partition manager: a first process with no row, and what hands the TPM out (event 4)"
+
+[[file]]
+path = "etc/ferrix/partitions"
+class = "measured"
+why = "the boot description: who gets the TPM's node and links, every row's digest (event 3)"
+
+[[file]]
+path = "etc/ferrix/certified"
+class = "isolated"
+why = "K14's grant list admits a driver to a needs_certified device; the TPM's node is kept from devmgr by the description's filter"
+
+[[file]]
+path = "/sbin/devmgr"
+class = "isolated"
+why = "devmgr never holds the TPM's node nor a channel to tpmd or a holder"
+
+[[file]]
+path = "/lib/drivers"
+class = "isolated"
+why = "the drivers' directory: devmgr's side"
+
+[[file]]
+path = "/lib/drivers/MANIFEST"
+class = "isolated"
+why = "the drivers devmgr starts: its side"
+
+[[file]]
+path = "lib/drivers/MANIFEST"
+class = "isolated"
+why = "the lift's copy of devmgr's discovery, inside linuxd"
+
+[[file]]
+path = "sbin/linuxd"
+class = "isolated"
+why = "linuxd holds no device handle beyond TRANSFER, no physical mapping, no link to tpmd"
+
+[[file]]
+path = ".ferrix"
+class = "isolated"
+why = "init's inputs' directory, for linuxd"
+
+[[file]]
+path = ".ferrix/init"
+class = "isolated"
+why = "init's inputs' directory, for linuxd"
+
+[[file]]
+path = ".ferrix/init/program"
+class = "isolated"
+why = "init's input, read by the kernel for linuxd"
+
+[[file]]
+path = ".ferrix/init/script"
+class = "isolated"
+why = "init's input, read by the kernel for linuxd"
+
+[[file]]
+path = ".ferrix/init/commands"
+class = "isolated"
+why = "init's input, read by the kernel for linuxd"
+
+[[file]]
+path = ".ferrix/init/other"
+class = "check"
+why = "init_check.rs's made-up archive entry"
+
+[[file]]
+path = "/sbin/init"
+class = "isolated"
+why = "the first Linux program"
+
+[[file]]
+path = "/bin/busybox"
+class = "isolated"
+why = "a Linux program"
+
+[[file]]
+path = "/bin/"
+class = "isolated"
+why = "Linux programs' directory"
+
+[[file]]
+path = "/bin/sh"
+class = "check"
+why = "the Linux personality's syscall check copies the string; no file is read"
+
+[[file]]
+path = "/sbin/restricted-check"
+class = "check"
+why = "a check build's Linux program (region_check.rs)"
+
+[[file]]
+path = "/sbin/procfs-check"
+class = "check"
+why = "the Linux personality's procfs check program"
+
+[[file]]
+path = "/lib/drivers/blk"
+class = "check"
+why = "the block ring's driver check program"
+
+[[file]]
+path = "/etc/ferrix/initramfs"
+class = "check"
+why = "the Linux personality's VFS check marker"
+
+[[file]]
+path = "/etc/ferrix/initramfs.link"
+class = "check"
+why = "the Linux personality's VFS check"
+
+[[file]]
+path = "/etc/ferrix/initramfs.symlink"
+class = "check"
+why = "the Linux personality's VFS check"
+
+[[file]]
+path = "/etc/ferrix"
+class = "check"
+why = "the Linux personality's VFS check"
+
+[[file]]
+path = "/etc"
+class = "check"
+why = "the Linux personality's VFS check"
+
+[[file]]
+path = "lib/firmware"
+class = "isolated"
+why = "the Linux personality's firmware loader, inside linuxd"
+
+[[file]]
+path = "lib/firmware/"
+class = "isolated"
+why = "the Linux personality's firmware loader, inside linuxd"
+
+[[file]]
+path = "lib"
+class = "isolated"
+why = "the Linux personality's release check, inside linuxd"
+
+[[file]]
+path = "/.ferrix"
+class = "isolated"
+why = "the Linux personality's root switch, inside linuxd"
