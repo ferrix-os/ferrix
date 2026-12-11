@@ -78,11 +78,12 @@ pub fn set_reserved(
     for span in spans.clone() {
         held.try_reserve(1)
             .map_err(|_| ferrix_linux_abi::errno::Errno::ENOMEM)?;
+        // NOALLOC: the room is made by try_reserve just above.
         held.push(span);
     }
     first()
-        .core
-        .with(|stack, _| stack.reserve(spans))
+        .core()
+        .with(|stack, _| stack.reserve_ports(spans))
         .map_err(|_| ferrix_linux_abi::errno::Errno::ENOMEM)?;
     *RESERVED.lock() = held;
     Ok(())
@@ -92,7 +93,7 @@ pub fn set_reserved(
 pub(crate) fn reserve_in(stack: &mut Stack) -> Result<(), ferrix_linux_abi::errno::Errno> {
     let held = RESERVED.lock();
     stack
-        .reserve(held.iter().copied())
+        .reserve_ports(held.iter().copied())
         .map_err(|_| ferrix_linux_abi::errno::Errno::ENOMEM)
 }
 
