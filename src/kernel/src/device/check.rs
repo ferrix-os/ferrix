@@ -685,7 +685,16 @@ pub(super) fn check_node(
         if !whole.whole_pages() {
             report.partial_pages += 1;
         }
-        if reserved.covers(whole) {
+        // A TPM's one page is judged by the predicate that minted it, Reserved::covers_tpm,
+        // and no wider (ledger 11930 P1; 11901 E1, E2): only a TREE_TPM_CRB node whose
+        // apertures are exactly one page; every other node and shape keeps `covers`.
+        let tpm_page = node.is_tpm() && node.apertures().len() == 1 && whole.len() == PAGE_SIZE;
+        let covered = if tpm_page {
+            reserved.covers_tpm(whole)
+        } else {
+            reserved.covers(whole)
+        };
+        if covered {
             return Err(fail("an aperture overlaps memory the kernel uses"));
         }
         if node.aperture(whole.phys(), whole.len()) != Some(whole) {
@@ -1092,7 +1101,10 @@ fn check_decoding_refusals<P: Policy>() -> Result<(), &'static str> {
 /// the box: `fed20000-fed7ffff : Reserved`, `fed40000-fed44fff : MSFT0101:00`). Minted: that
 /// page, its one window. Refused: a page of the same reserved range outside the TCG's TPM
 /// window; the window's page inside a RAM-kind range; the window's page over a kernel
-/// window; a page straddling the reserved range's end. Another node's aperture is the
+/// window, or over one of exactly the reserved range's bounds (lent by position, 11914 A1); a
+/// page straddling the reserved range's end; and at publication (`check_node`, ledger 11930)
+/// the N150's node passes while a TPM node outside the window, a node of another binding at
+/// the lent page, and a two-page TPM node are refused. Another node's aperture is the
 /// finder's refusal (`ferrix_acpi::tpm2`'s host test, 11680 A1).
 ///
 /// Verifies: L.device.90
@@ -1106,11 +1118,34 @@ fn check_tpm_page() -> Result<(), &'static str> {
     if node.apertures.len() != 1 || node.apertures.first().map(|window| window.phys) != Some(PAGE) {
         return Err("a TPM's node is not its page alone");
     }
+    if check_node(&node, &platform, &mut Report::default()).is_err() {
+        return Err("a published TPM node in its lent range was refused");
+    }
     if platform.tpm_lent(PAGE) != Some((FIRMWARE.0, FIRMWARE.0 + FIRMWARE.1)) {
         return Err("the range lent to the TPM's page is not the reserved one");
     }
     if DeviceNode::tpm_crb(0xfed3_0040, &platform).is_ok() {
         return Err("a reserved page outside the TPM window was accepted");
+    }
+    // Publication (ledger 11930 P2, P3): the N150's node above passed check_node; a TPM
+    // node outside the window, a node of another binding at the lent page, and a two-page
+    // TPM node there are refused.
+    let nothing = Reserved::synthetic(None, &[]).map_err(|_| "no memory")?;
+    let mut report = Report::default();
+    let outside = DeviceNode::tpm_crb(0xfed3_0040, &nothing).map_err(|_| "no TPM node")?;
+    if check_node(&outside, &platform, &mut report).is_ok() {
+        return Err("a published TPM node outside the TPM window was accepted");
+    }
+    let mut other = DeviceNode::empty(Location::Tree(PAGE));
+    other.mint_from(PAGE, PAGE_SIZE, false, super::Source::Tree, &nothing);
+    if check_node(&other, &platform, &mut report).is_ok() {
+        return Err("a node that is not a TPM's was accepted in the TPM's lent range");
+    }
+    let mut wide = DeviceNode::empty(Location::Tree(PAGE));
+    wide.binding = super::TREE_TPM_CRB;
+    wide.mint_from(PAGE, 2 * PAGE_SIZE, false, super::Source::Tree, &nothing);
+    if check_node(&wide, &platform, &mut report).is_ok() {
+        return Err("a two-page TPM node was accepted in the TPM's lent range");
     }
     let ram = Reserved::synthetic(None, &[(0xfed0_0000, 0x10_0000)]).map_err(|_| "no memory")?;
     if DeviceNode::tpm_crb(CONTROL, &ram).is_ok() {
@@ -1120,6 +1155,12 @@ fn check_tpm_page() -> Result<(), &'static str> {
         Reserved::synthetic_firmware(&[FIRMWARE], &[(PAGE, 0x400)]).map_err(|_| "no memory")?;
     if DeviceNode::tpm_crb(CONTROL, &window).is_ok() {
         return Err("a TPM window page over a kernel window was accepted");
+    }
+    let same = Reserved::synthetic_firmware(&[FIRMWARE], &[FIRMWARE]).map_err(|_| "no memory")?;
+    if DeviceNode::tpm_crb(CONTROL, &same).is_ok() {
+        return Err(
+            "a TPM window page over a kernel window of the reserved range's bounds was accepted",
+        );
     }
     let short =
         Reserved::synthetic_firmware(&[(0xfed2_0000, 0x2_0800)], &[]).map_err(|_| "no memory")?;
