@@ -62,3 +62,117 @@ pub(crate) fn carried(arch: Arch) -> Result<Vec<File>> {
         content: Content::Bytes(bytes),
     }])
 }
+
+/// Refuse an image whose partitions description (`description`, `etc/ferrix/partitions`) grants a native service a
+/// port and whose network start-up (`script`) runs its DHCP client with `-q`
+/// (`docs/microkernel/NATIVE-SERVICES-NET.md` §5.1, ledger 11596 P5): with `-q` the client
+/// never renews and the Linux side keeps the address past the lease's end, while `netd`
+/// follows the lease from the frames and withdraws it from the units.
+///
+/// # Errors
+///
+/// The line that runs the client with `-q`, when the description has a `net` link.
+pub(crate) fn hold_the_lease(description: &File, script: &str) -> Result<()> {
+    let Content::Bytes(bytes) = &description.content else {
+        return Ok(());
+    };
+    let grants = ferrix_partition_desc::Description::parse(bytes).is_ok_and(|parsed| {
+        parsed
+            .links()
+            .any(|link| link.kind() == ferrix_partition_desc::LINK_NET)
+    });
+    match quitting(grants, script) {
+        Some(line) => Err(Error::new(format!(
+            "this image's description grants a native service a port, and its network start-up \
+             runs its DHCP client with -q, which never renews the lease netd follows \
+             (NATIVE-SERVICES-NET.md §5.1): `{line}`"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The first line of `script` that runs `dhcpc` or `udhcpc` with `-q` (alone, among other
+/// short options, or `--quit`), when `grants` a port; `None` otherwise.
+fn quitting(grants: bool, script: &str) -> Option<&str> {
+    if !grants {
+        return None;
+    }
+    script.lines().find(|line| {
+        line.split([';', '&', '|', '(', ')', '`'])
+            .any(|command| client_quits(command.split_whitespace()))
+    })
+}
+
+/// Words a command may start with before its program.
+const SHELL_WORDS: [&str; 10] = [
+    "if", "then", "else", "elif", "do", "while", "until", "!", "exec", "nohup",
+];
+
+/// Whether `words`, one command's, run the DHCP client with `-q`. The client's short options
+/// are `udhcpc`'s: `i`, `t`, `T` and `A` take a value, the rest of their word or the next.
+fn client_quits<'a>(mut words: impl Iterator<Item = &'a str>) -> bool {
+    let is_client = words
+        .find(|word| !SHELL_WORDS.contains(word))
+        .and_then(|program| program.rsplit('/').next())
+        .is_some_and(|program| program == "dhcpc" || program == "udhcpc");
+    if !is_client {
+        return false;
+    }
+    let mut value_next = false;
+    for word in words {
+        if value_next {
+            value_next = false;
+            continue;
+        }
+        if word == "--quit" {
+            return true;
+        }
+        let Some(letters) = word.strip_prefix('-').filter(|rest| !rest.starts_with('-')) else {
+            continue;
+        };
+        for (at, letter) in letters.char_indices() {
+            if letter == 'q' {
+                return true;
+            }
+            if matches!(letter, 'i' | 't' | 'T' | 'A') {
+                value_next = at + letter.len_utf8() == letters.len();
+                break;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quitting;
+
+    #[test]
+    fn a_client_that_quits_is_refused_where_a_port_is_granted() {
+        for script in [
+            "ip link set eth0 up\ndhcpc -i eth0 -n -q -t 5 -T 2\n",
+            "dhcpc -i eth0 -nq",
+            "/bin/udhcpc -q -i eth0 &",
+            "ip link set eth0 up; dhcpc --quit -i eth0",
+            "if dhcpc -t 5 -q > /dev/null; then echo up; fi",
+            "if lease=$(dhcpc -i eth0 -n -q -t 30 -T 2 2> /dev/null); then",
+        ] {
+            assert!(quitting(true, script).is_some(), "{script}");
+            assert_eq!(quitting(false, script), None, "no port granted: {script}");
+        }
+    }
+
+    #[test]
+    fn a_client_that_holds_its_lease_is_taken() {
+        for script in [
+            "ip link set eth0 up\ndhcpc -i eth0 -t 5 -T 2 &\nsleep 5\n",
+            "dhcpc -i q -t 5",
+            "dhcpc -iq",
+            "dhcpc -T q",
+            "echo dhcpc -q",
+            "grep -q dhcpc /etc/rc",
+        ] {
+            assert_eq!(quitting(true, script), None, "{script}");
+        }
+    }
+}
