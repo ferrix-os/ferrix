@@ -15,6 +15,8 @@ bench = false
 
 [dependencies]
 ferrix-blkclient.workspace = true
+# A partition core's answer, for F-147's case alone: a unit that answers CORE_OPEN.
+ferrix-devmgr-proto.workspace = true
 ferrix-native-abi.workspace = true
 ferrix-net.workspace = true
 ferrix-netring.workspace = true

@@ -2581,6 +2581,10 @@ static BLOCK_CORES: AtomicU32 = AtomicU32::new(0);
 /// is given duplicates.
 static FURTHER_CORES: [AtomicU32; FURTHER_MOST] = [const { AtomicU32::new(0) }; FURTHER_MOST];
 static FURTHER_READ: AtomicBool = AtomicBool::new(false);
+/// How many of [`FURTHER_CORES`], from the first, are partitions' cores, as the kernel
+/// said it (F-147): the rest are native service units' network ends, which every `netd` is
+/// told are units', never partitions'.
+static FURTHER_PARTITIONS: AtomicU32 = AtomicU32::new(0);
 /// As `netd`'s `MAX_PORTS`, less the first partition: the one source's.
 const FURTHER_MOST: usize = ferrix_native_abi::declared::NETD_FURTHER_ENDS;
 
@@ -2617,28 +2621,54 @@ fn read_further_once(partition: u32) {
     let channel = core::mem::ManuallyDrop::new(Channel::<Kernel>::from_owned(
         OwnedHandle::from_raw(Kernel, Handle(partition)),
     ));
-    let mut said = [0_u8; 8];
+    let mut said = [0_u8; ferrix_native_abi::declared::FURTHER_ENDS_BYTES];
     let mut ends = [Handle::INVALID; FURTHER_MOST];
-    let Ok(got) = channel.read(&mut said, &mut ends) else {
+    let Ok((got, writer)) = channel.read_attested(&mut said, &mut ends) else {
         return;
     };
+    // Only the kernel's word, whole, says which ends are partitions' (F-147); without it
+    // no end is kept, and `netd` serves the first partition alone.
+    let partitions = (writer.process == 0 && writer.job == 0)
+        .then(|| ferrix_native_abi::declared::partitions_of(said.get(..got.bytes)?))
+        .flatten();
+    let Some(partitions) = partitions else {
+        for &end in ends.iter().take(got.handles) {
+            drop(OwnedHandle::from_raw(Kernel, end));
+        }
+        say(
+            Level::Warning,
+            format_args!("netd's further ends refused: not the kernel's word"),
+        );
+        return;
+    };
+    FURTHER_PARTITIONS.store(
+        u32::try_from(partitions.min(got.handles)).unwrap_or(0),
+        Ordering::Relaxed,
+    );
     for (slot, end) in FURTHER_CORES.iter().zip(ends.iter().take(got.handles)) {
         slot.store(end.0, Ordering::Relaxed);
     }
 }
 
-/// Give `start`'s `netd` a duplicate of each further partition's cores, a message each.
+/// Give `start`'s `netd` a duplicate of each further end, a message each: `PART` for a
+/// partition's cores, `UNIT` for a unit's network end, as the kernel said (F-147).
 fn send_further(start: &Channel<Kernel>) -> Result<(), ()> {
-    for slot in &FURTHER_CORES {
+    let partitions = usize::try_from(FURTHER_PARTITIONS.load(Ordering::Relaxed)).unwrap_or(0);
+    for (index, slot) in FURTHER_CORES.iter().enumerate() {
         let raw = slot.load(Ordering::Relaxed);
         if raw == 0 {
             break;
         }
+        let tag = if index < partitions {
+            ferrix_native_abi::declared::FURTHER_PARTITION
+        } else {
+            ferrix_native_abi::declared::FURTHER_UNIT
+        };
         let kept = core::mem::ManuallyDrop::new(OwnedHandle::from_raw(Kernel, Handle(raw)));
         let copy = kept
             .duplicate(Requested::Exactly(Rights::CHANNEL))
             .map_err(|_| ())?;
-        start.write_with(b"PART    ", [copy]).map_err(|_| ())?;
+        start.write_with(&tag, [copy]).map_err(|_| ())?;
     }
     Ok(())
 }

@@ -61,7 +61,7 @@
     },
     "boot_authority.rs::manager_transfers": {
       "complexity": 27,
-      "lines": 85,
+      "lines": 86,
       "recursive": false
     },
     "boot_authority.rs::try_start_manager": {
@@ -80,8 +80,8 @@
       "recursive": false
     },
     "discovery/devmgr.rs::start_detached": {
-      "complexity": 17,
-      "lines": 43,
+      "complexity": 18,
+      "lines": 45,
       "recursive": false
     },
     "discovery/devmgr.rs::write_devices": {
