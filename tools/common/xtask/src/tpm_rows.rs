@@ -366,7 +366,7 @@ fn expected_pcr9(arch: Arch) -> Result<String> {
 /// What every boot of `test-tpm-boots` shares: the loader, the kernel and the natives.
 struct Parts {
     loader: PathBuf,
-    kernel: crate::cargo::Kernel,
+    kernel: cargo::Kernel,
     natives: Vec<native::Built>,
 }
 
