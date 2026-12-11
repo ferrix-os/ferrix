@@ -1489,6 +1489,9 @@ dependencies = [
 [[package]]
 name = "ferrix-tpm2"
 version = "0.3.1"
+dependencies = [
+ "ferrix-sha256",
+]
 
 [[package]]
 name = "ferrix-tpmd"
@@ -1958,6 +1961,7 @@ dependencies = [
  "ferrix-partition-desc",
  "ferrix-pkg",
  "ferrix-slots",
+ "ferrix-tpm2",
  "ferrix-usb-serial",
  "ferrix-vdagent",
 ]
