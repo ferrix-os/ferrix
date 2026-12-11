@@ -15,10 +15,11 @@ fuzz_target!(|bytes: &[u8]| {
     let mut follower = Follower::new(WIRE);
     let mut asked = false;
     let mut now = 0_u64;
-    // Each record: a side byte, a length byte, that many bytes of frame.
+    // Each record: a side byte, a little-endian u16 length, that many bytes of frame (a
+    // DHCP frame is longer than 255 bytes; the seeds are recorded ones, ledger 11750 S3).
     let mut rest = bytes;
-    while let [side, length, tail @ ..] = rest {
-        let length = usize::from(*length).min(tail.len());
+    while let [side, low, high, tail @ ..] = rest {
+        let length = usize::from(u16::from_le_bytes([*low, *high])).min(tail.len());
         let (frame, after) = tail.split_at(length);
         rest = after;
         now = now.saturating_add(u64::from(*side >> 2));
