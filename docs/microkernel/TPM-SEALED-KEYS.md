@@ -89,7 +89,8 @@ A check holds this list (`tools/common/check/check-tpm-measured-files.py`, run b
 every archive-like byte-string path in the kernel's source roots and the manager's against the
 classed list `tools/common/data/tpm-measured-files.toml`), so a file the kernel comes to read
 fails the build until it is classed there; and every lookup of the archive by a computed path
-(`file_named`, `sealed_file`, `read_file`), by file and argument, classed by where its path comes from
+(`file_named`, `sealed_file`, `read_file`), by file, enclosing function and argument, with their
+count (ledger 11671 K1), classed by where its path comes from
 (a row's image path: digest; devmgr's or linuxd's side: isolated; a public data file: public),
 so a new computed read fails too (ledger 11645 C1). "Isolated" there means for the TPM's argument
 only. xtask's `tpm-pcr9 --from <ESP>` works out the PCR 9 an
