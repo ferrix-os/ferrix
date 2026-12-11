@@ -8,8 +8,8 @@
 #![no_main]
 
 use ferrix_partition_desc::{
-    Description, LINK_CHANNEL, LINK_FILES, LINK_NET, MAX_BYTES, MAX_DEVICES, MAX_HANDED, MAX_LINKS,
-    MAX_PARTITIONS, ROLE_FILES, ROLE_SERVICE, SERVICES_MOST_BYTES, length_of,
+    Description, LINK_CHANNEL, LINK_FILES, LINK_NET, LINK_TPM, MAX_BYTES, MAX_DEVICES, MAX_HANDED,
+    MAX_LINKS, MAX_PARTITIONS, ROLE_FILES, ROLE_SERVICE, ROLE_TPM, SERVICES_MOST_BYTES, length_of,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -81,6 +81,10 @@ fuzz_target!(|bytes: &[u8]| {
                 nets += 1;
             }
             LINK_FILES => assert_eq!(to.role(), ROLE_FILES),
+            LINK_TPM => {
+                assert_eq!(to.role(), ROLE_TPM);
+                assert!(link.tpm_slot().is_some_and(|slot| slot <= 7));
+            }
             other => panic!("a link of kind {other} parsed"),
         }
     }
