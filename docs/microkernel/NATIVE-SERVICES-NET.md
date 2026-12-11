@@ -349,6 +349,26 @@ NATIVE-SERVICES §11.1 now prices NS-6a.
   and RELEASE built as RFC 2131's Table 5 lays them out (`dhcp_tests.rs`); each a seed of
   `netswitch_dhcp`, whose records now carry a two-byte length (a DHCP frame is 342 bytes). The
   recorded server is xtask's gateway, not QEMU's user network (§7's rows run through the gateway).
+* 2026-12-11, what NS-6a still owes, each with its owner (ledger 11750 A3; agent d11p owns each
+  until it is handed on):
+  * **The image build's refusal of `dhcpc -q`** where a port is granted: built (the dated entry
+    below, d11p).
+  * **A restarted `netd`**, stated: the kernel writes each unit's `FXSP` once, at boot, and the first
+    `netd` reads it; a `netd` started again finds none on its units' ends, takes each as a
+    partition's (S2's rule), steers nothing to any unit, and the units are unserved until the machine
+    boots again. `devmgr` keeps the ends for a next `netd` (ledger 6226 N.5) but no declaration with
+    them. Owner: d11p, with the item half (a declaration `devmgr` keeps and the kernel attests again,
+    or the kernel's own re-write) as a design question for the consultant before any code.
+  * **NET.8's queued-frame control**: a frame queued on the old ring never reaching the new unit;
+    owner d11p, a `netd` host harness or a row step that holds a frame across the restart.
+  * **§7 step 5** (a raw-socket Linux program sending from port 7 reaches nothing) **and step 2's
+    outbound ports** (the Linux side's connections take ports in 32,768-60,999): owner d11p, in the
+    `--net` row.
+  * **NET.3's fourth rule in the row**: its host control fired (`d11a-c-steer-eth0` on c83d12285:
+    `eth0_cannot_speak_from_a_units_port` FAILED); the row's own control comes with step 5. Owner d11p.
+  * **NET.5's generator and checker controls**: `gen-partitions.py` and `check-partitions.py` each
+    with its overlap refusal removed, apart from the kernel's (whose control fired as
+    `d11p-n-net5-parser`). Owner d11p.
 * 2026-12-11, §5.1's image-build refusal (agent d11p, ledger 11750 A3): xtask's
   `dhcp::hold_the_lease` refuses an image whose description has a `net` link and whose network
   start-up runs `dhcpc` or `udhcpc` with `-q` (alone, among short options, or `--quit`), where
