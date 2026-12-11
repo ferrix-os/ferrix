@@ -119,13 +119,16 @@ comes from M8 (N.9). What a role is given today (the prose table above says what
 | `SERVICE` | `Job` | `Rights::JOB` |
 | `SERVICE` | `DebugLog` | `UNIT_LOG_RIGHTS` |
 | `SERVICE` | `Image` | `IMAGE_RIGHTS` |
+| `SERVICE` | `Data` | `UNIT_DATA_RIGHTS` |
 | `SERVICE` | `Channel` | `Rights::CHANNEL` |
 
 **`SERVICE`** (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a; ledger 11563 D4) is what the
 manager, not the kernel, hands each start of a native service's unit: a measured job of its own
 (`JOB`, no `RESERVE`: its frames come from the partitions' promise, its row's limit set on the job),
 the debug log with `UNIT_LOG_RIGHTS` (`WRITE | TRANSFER`: never duplicated), each image its row hands
-it with `IMAGE_RIGHTS` (at most 4), and an end of each of its row's `channel` links (at most 32), and
+it with `IMAGE_RIGHTS` and each data or public data file with `UNIT_DATA_RIGHTS` (`READ | MAP |
+TRANSFER`: never written or executed; a public file is named without a digest, ledger 11632 T5),
+four handed files at most, and an end of each of its row's `channel` links (at most 32), and
 nothing else: no device, no root job, no other app's channel. The kernel hands the manager each handed
 image as `Handed` (`HANDED_IMAGE_RIGHTS`: `IMAGE_RIGHTS` and `DUPLICATE`), so that the manager keeps it
 and gives each start a duplicate. The table is in `first_rows.rs` as the others are; the kernel judges

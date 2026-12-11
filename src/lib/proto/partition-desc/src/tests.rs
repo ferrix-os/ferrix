@@ -471,3 +471,129 @@ fn every_length_short_of_a_version_2_file_is_refused_without_a_panic() {
         assert!(Description::parse(&whole[..length]).is_err(), "{length}");
     }
 }
+
+/// Row `index`'s handed file `slot` set to `path`, `digest` byte and `flags`.
+fn hand(bytes: &mut [u8], index: usize, slot: usize, path: &[u8], digest: u8, flags: u32) {
+    let part = row_at(index) + PARTITION_BYTES;
+    let at = part + 48 + slot * HANDED_BYTES;
+    bytes[at..at + path.len()].copy_from_slice(path);
+    bytes[at + 64] = digest;
+    bytes[at + 96..at + 100].copy_from_slice(&flags.to_le_bytes());
+    bytes[part + 40] = u8::try_from(slot + 1).expect("few");
+}
+
+#[test]
+fn a_handed_file_is_an_image_data_or_public_and_only_public_has_no_digest() {
+    let mut bytes = file_2(&[]);
+    hand(&mut bytes, 1, 1, b"share/table", 0xEE, HANDED_DATA);
+    hand(&mut bytes, 1, 2, b"etc/chain.pem", 0, HANDED_PUBLIC);
+    let description = Description::parse(&bytes).expect("parses");
+    let handed: Vec<_> = description.partition(1).expect("there").handed().collect();
+    assert_eq!(handed.len(), 3);
+    assert_eq!(handed[0].2, 0, "an executable image");
+    assert_eq!(
+        (handed[1].0, handed[1].2),
+        (&b"share/table"[..], HANDED_DATA)
+    );
+    assert_eq!((handed[2].1, handed[2].2), ([0; 32], HANDED_PUBLIC));
+    for (digest, flags) in [
+        (0xEE, HANDED_PUBLIC),
+        (0, HANDED_DATA),
+        (0, 0),
+        (1, 3),
+        (1, 4),
+    ] {
+        let mut bad = file_2(&[]);
+        hand(&mut bad, 1, 1, b"share/table", digest, flags);
+        assert_eq!(
+            Description::parse(&bad).err(),
+            Some(Malformed::Service),
+            "{digest} {flags}"
+        );
+    }
+    let mut reserved = file_2(&[]);
+    hand(&mut reserved, 1, 1, b"share/table", 1, HANDED_DATA);
+    reserved[row_at(1) + PARTITION_BYTES + 48 + HANDED_BYTES + 100] = 1;
+    assert_eq!(
+        Description::parse(&reserved).err(),
+        Some(Malformed::Service)
+    );
+}
+
+/// `file_2(links)` with row 0 the TPM's: one `KIND_TPM` device.
+fn with_tpm(links: &[[u8; LINK_BYTES]]) -> Vec<u8> {
+    let mut bytes = file_2(links);
+    let at = row_at(0);
+    bytes[at + 160] = 5;
+    bytes[at + 156] = 1;
+    bytes[at + 168] = 3;
+    bytes
+}
+
+fn tpm(row: u16, slot: u8, mode: u8) -> [u8; LINK_BYTES] {
+    let mut bytes = link(row, 0, LINK_TPM, b"tpm");
+    bytes[40] = slot;
+    bytes[41] = mode;
+    bytes
+}
+
+#[test]
+fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
+    let description = Description::parse(&with_tpm(&[tpm(1, 3, 1)])).expect("parses");
+    let link = description.links().next().expect("one");
+    assert_eq!((link.kind(), link.tpm_slot()), (LINK_TPM, Some(3)));
+    assert_eq!(description.partition(0).expect("there").role(), ROLE_TPM);
+    for bad in [tpm(1, 8, 1), tpm(1, 3, 0), tpm(1, 3, 2)] {
+        assert_eq!(
+            Description::parse(&with_tpm(&[bad])).err(),
+            Some(Malformed::Link)
+        );
+    }
+    let mut tail = tpm(1, 3, 1);
+    tail[100] = 1;
+    assert_eq!(
+        Description::parse(&with_tpm(&[tail])).err(),
+        Some(Malformed::Link)
+    );
+    let mut other = tpm(2, 3, 1);
+    other[8..13].copy_from_slice(b"other");
+    assert_eq!(
+        Description::parse(&with_tpm(&[tpm(1, 3, 1), other])).err(),
+        Some(Malformed::Link),
+        "one slot, one holder"
+    );
+    assert_eq!(
+        Description::parse(&file_2(&[tpm(1, 3, 1)])).err(),
+        Some(Malformed::Link),
+        "to a row that is not the TPM's"
+    );
+    // The TPM's node elsewhere, the TPM row without it, a second TPM row; and version 1.
+    let mut elsewhere = with_tpm(&[]);
+    elsewhere[row_at(0) + 160] = 0;
+    assert_eq!(Description::parse(&elsewhere).err(), Some(Malformed::Role));
+    let mut bare = with_tpm(&[]);
+    bare[row_at(0) + 156] = 0;
+    assert_eq!(Description::parse(&bare).err(), Some(Malformed::Role));
+    let mut second = with_tpm(&[]);
+    second[row_at(1) + 160] = 5;
+    second[row_at(1) + PARTITION_BYTES..row_at(1) + PARTITION_2_END].fill(0);
+    second[row_at(1) + 128] = 0;
+    second[row_at(1) + 156] = 1;
+    second[row_at(1) + 168] = 3;
+    second[row_at(1) + 176] = 1;
+    assert_eq!(Description::parse(&second).err(), Some(Malformed::Role));
+    let mut old = file(1);
+    old[HEADER_BYTES + 156] = 1;
+    old[HEADER_BYTES + 168] = 3;
+    assert_eq!(
+        Description::parse(&old).err(),
+        Some(Malformed::Device),
+        "version 1 unchanged"
+    );
+    let mut old_role = file(1);
+    old_role[HEADER_BYTES + 160] = 5;
+    assert_eq!(Description::parse(&old_role).err(), Some(Malformed::Role));
+}
+
+/// Where a version-2 partition's service part ends, from its start.
+const PARTITION_2_END: usize = PARTITION_BYTES_2;

@@ -427,7 +427,7 @@ fn push_handed(
 ) -> Result<u32, &'static str> {
     let mut images = 0_u32;
     for partition in parsed.partitions() {
-        for (path, _) in partition.handed() {
+        for (path, _, _) in partition.handed() {
             let (image, _) = sealed_file(path)?.ok_or("a handed image is not in the archive")?;
             fallible::push_within(
                 transfers,

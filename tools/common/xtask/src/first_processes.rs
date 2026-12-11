@@ -160,10 +160,11 @@ fn test_first_processes(args: &Args) -> Result<()> {
     Ok(())
 }
 
-/// The service `test-services` boots: two units of the app `probe`, `front` handed one
-/// image and linked to `back` by a channel, started again twice (NS-4a).
+/// The service `test-services` boots: two units of the app `probe`, `front` handed an
+/// image and a public data file and linked to `back` by a channel, started again twice
+/// (NS-4a).
 const SERVICE_ROWS: &str = "[[partition]]\nname = \"front\"\nimage = \"sbin/service-probe\"\nrole = \"service\"\n\
-app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\nhanded = [\"sbin/partition-hello\"]\n\n\
+app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\nhanded = [\"sbin/partition-hello\", { path = \"sbin/devmgr\", kind = \"public\" }]\n\n\
 [[partition]]\nname = \"back\"\nimage = \"sbin/service-probe\"\nrole = \"service\"\napp = \"probe\"\n\
 reserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\n\n\
 [[link]]\nfrom = \"front\"\nto = \"back\"\nkind = \"channel\"\nname = \"peer\"\n";
@@ -195,7 +196,7 @@ fn test_services(args: &Args) -> Result<()> {
         let root = target.join("services");
         let image_dir = root.join("sbin");
         std::fs::create_dir_all(&image_dir).map_err(|e| Error::new(e.to_string()))?;
-        for name in ["partition-hello", "service-probe", "btrfsd"] {
+        for name in ["partition-hello", "service-probe", "btrfsd", "devmgr"] {
             if let Some(built) = natives.iter().find(|built| built.name == name) {
                 std::fs::write(image_dir.join(name), &built.bytes)
                     .map_err(|e| Error::new(e.to_string()))?;
@@ -243,7 +244,7 @@ fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
     for start in 0..STARTS {
         for wanted in [
             format!(
-                "service-probe  front start {start}: holds its job, the log alone, 1 sealed images and 1 channels: the SERVICE row"
+                "service-probe  front start {start}: holds its job, the log alone, 2 sealed images and 1 channels: the SERVICE row"
             ),
             format!(
                 "service-probe  back start {start}: holds its job, the log alone, 0 sealed images and 1 channels: the SERVICE row"

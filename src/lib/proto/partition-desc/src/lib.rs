@@ -45,7 +45,8 @@
 //!   1096 limit_bytes u64  its job's memory limit
 //!   1104 handed      u32  how many of the next MAX_HANDED are in use
 //!   1108 reserved    u32  zero
-//!   1112 MAX_HANDED handed images, HANDED_BYTES each: path 64 bytes NUL-padded, digest 32
+//!   1112 MAX_HANDED handed images, HANDED_BYTES each: path 64 bytes NUL-padded, digest 32,
+//!        flags u32 (HANDED_DATA, HANDED_PUBLIC; none: an executable image), reserved u32
 //!   every byte of the service part zero in a row that is not ROLE_SERVICE
 //! links LINK_BYTES each:
 //!   0  from u16, 2 to u16 (row indexes), 4 kind u32, 8 name 32 bytes NUL-padded,
@@ -57,6 +58,9 @@
 //!                    (NATIVE-SERVICES-NET.md §2's `FXSP` fields)
 //!      LINK_FILES:   label 64 bytes NUL-padded, dir 128 bytes NUL-padded, mode u32: a unit's
 //!                    grant on the file server, `to` its ROLE_FILES row (BTRFSD-GRANTS.md §4)
+//!      LINK_TPM:     slot u8 <= 7, mode u8 = 1 (seal and unseal): a unit's link to the TPM
+//!                    service, `to` the one ROLE_TPM row (TPM-SEALED-KEYS.md §4)
+//! A ROLE_TPM row (at most one) holds only KIND_TPM devices, and only it holds them.
 //! ```
 
 #![no_std]
@@ -76,7 +80,12 @@ pub const HEADER_BYTES_2: usize = 32;
 /// The most images one service row is handed besides its own.
 pub const MAX_HANDED: usize = 4;
 /// Bytes of a handed image: its path, then its digest.
-pub const HANDED_BYTES: usize = 64 + 32;
+pub const HANDED_BYTES: usize = 64 + 32 + 8;
+/// A handed file that is data: read-only and not executable, its digest the row's.
+pub const HANDED_DATA: u32 = 1;
+/// A public data file (TPM-SEALED-KEYS.md §6, ledger 11632 T5): read-only, not executable,
+/// named without a digest (the field zero) and compared with none; only a service row holds one.
+pub const HANDED_PUBLIC: u32 = 2;
 /// Bytes of version 2's service part of a partition.
 pub const SERVICE_BYTES: usize = HANDED_AT + MAX_HANDED * HANDED_BYTES;
 /// Where the handed images start in the service part.
@@ -97,6 +106,12 @@ pub const LINK_CHANNEL: u32 = 1;
 pub const LINK_NET: u32 = 2;
 /// A unit's grant on the file server.
 pub const LINK_FILES: u32 = 3;
+/// A unit's link to the TPM service (TPM-SEALED-KEYS.md §4).
+pub const LINK_TPM: u32 = 4;
+/// The most a `tpm` link's slot may be.
+pub const MAX_TPM_SLOT: u8 = 7;
+/// A `tpm` link's one mode: seal and unseal.
+pub const TPM_SEAL_UNSEAL: u8 = 1;
 /// A grant's mode: read-only.
 pub const MODE_READ_ONLY: u32 = 1;
 /// A grant's mode: read-write.
@@ -143,10 +158,15 @@ pub const ROLE_LINUX: u32 = 2;
 /// A unit of a native service (`docs/microkernel/NATIVE-SERVICES.md` §2): started by the
 /// manager, in a job of its own, restarted with the rest of its service. Version 2 only.
 pub const ROLE_SERVICE: u32 = 3;
+/// The TPM service (TPM-SEALED-KEYS.md §4): the one row that holds the TPM's node, a
+/// [`KIND_TPM`] device. At most one; version 2 only.
+pub const ROLE_TPM: u32 = 5;
 /// A PCI function.
 pub const KIND_PCI: u32 = 1;
 /// A device-tree node.
 pub const KIND_TREE: u32 = 2;
+/// The TPM's node (TPM-SEALED-KEYS.md §4), in a [`ROLE_TPM`] row alone; version 2 only.
+pub const KIND_TPM: u32 = 3;
 /// A driver of this device must pass K14's grant.
 pub const FLAG_NEEDS_CERTIFIED: u32 = 1;
 
@@ -294,10 +314,15 @@ impl<'a> Description<'a> {
             ready_millis: word(header, 12),
         };
         let mut servers = 0;
+        let mut tpms = 0_u32;
         for index in 0..count {
             let partition = description.partition(index).ok_or(Malformed::Length)?;
             partition.check(version)?;
             servers += u32::from(partition.role() == ROLE_FILES);
+            tpms += u32::from(partition.role() == ROLE_TPM);
+        }
+        if tpms > 1 {
+            return Err(Malformed::Role);
         }
         description.check_services()?;
         description.check_links()?;
@@ -443,30 +468,7 @@ impl<'a> Description<'a> {
             if from.role() != ROLE_SERVICE || link.name().is_empty() {
                 return Err(Malformed::Link);
             }
-            match link.kind() {
-                LINK_CHANNEL => {
-                    if link.from() == link.to()
-                        || to.role() != ROLE_SERVICE
-                        || to.app() != from.app()
-                        || !zero(link.payload())
-                    {
-                        return Err(Malformed::Link);
-                    }
-                }
-                LINK_NET => {
-                    if link.from() != link.to() {
-                        return Err(Malformed::Link);
-                    }
-                    link.check_ports()?;
-                }
-                LINK_FILES => {
-                    if to.role() != ROLE_FILES {
-                        return Err(Malformed::Link);
-                    }
-                    link.check_grant()?;
-                }
-                _ => return Err(Malformed::Link),
-            }
+            check_kind(&link, &from, &to)?;
             // No two links of one row by one name; one network link a unit; one grant a label.
             for other in self.links().take(index) {
                 let same_name = other.from() == link.from() && other.name() == link.name();
@@ -478,7 +480,10 @@ impl<'a> Description<'a> {
                     && other.grant_label() == link.grant_label();
                 let shared_port =
                     link.kind() == LINK_NET && other.kind() == LINK_NET && link.ports_meet(&other);
-                if same_name || two_nets || one_label || shared_port {
+                let one_slot = link.kind() == LINK_TPM
+                    && other.kind() == LINK_TPM
+                    && other.tpm_slot() == link.tpm_slot();
+                if same_name || two_nets || one_label || shared_port || one_slot {
                     return Err(Malformed::Link);
                 }
             }
@@ -529,19 +534,93 @@ pub struct Partition<'a> {
     bytes: &'a [u8],
 }
 
+/// A service part's handed files: `handed` in use, each with a path, a known flag, the
+/// reserved word zero, and a digest unless it is public, which has none; the rest zero.
+fn check_handed(part: &[u8], handed: usize) -> Result<(), Malformed> {
+    for index in 0..MAX_HANDED {
+        let at = HANDED_AT + index * HANDED_BYTES;
+        let one = part.get(at..at + HANDED_BYTES).unwrap_or(&[]);
+        let path = text(one.get(..64).unwrap_or(&[])).ok_or(Malformed::Text)?;
+        if index >= handed {
+            if !zero(one) {
+                return Err(Malformed::Service);
+            }
+            continue;
+        }
+        // A public file has no digest, and every other handed file has one.
+        let flags = word(one, 96);
+        let no_digest = zero(one.get(64..96).unwrap_or(&[1]));
+        let public = flags == HANDED_PUBLIC;
+        if path.is_empty()
+            || !matches!(flags, 0 | HANDED_DATA | HANDED_PUBLIC)
+            || word(one, 100) != 0
+            || public != no_digest
+        {
+            return Err(Malformed::Service);
+        }
+    }
+    Ok(())
+}
+
+/// D3: a link's kind, joined to the kind of row it may join, and its payload.
+fn check_kind(link: &Link<'_>, from: &Partition<'_>, to: &Partition<'_>) -> Result<(), Malformed> {
+    match link.kind() {
+        LINK_CHANNEL => {
+            if link.from() == link.to()
+                || to.role() != ROLE_SERVICE
+                || to.app() != from.app()
+                || !zero(link.payload())
+            {
+                return Err(Malformed::Link);
+            }
+        }
+        LINK_NET => {
+            if link.from() != link.to() {
+                return Err(Malformed::Link);
+            }
+            link.check_ports()?;
+        }
+        LINK_FILES => {
+            if to.role() != ROLE_FILES {
+                return Err(Malformed::Link);
+            }
+            link.check_grant()?;
+        }
+        LINK_TPM => {
+            let payload = link.payload();
+            if to.role() != ROLE_TPM
+                || link.tpm_slot().is_none_or(|slot| slot > MAX_TPM_SLOT)
+                || payload.get(1) != Some(&TPM_SEAL_UNSEAL)
+                || !zero(payload.get(2..).unwrap_or(&[1]))
+            {
+                return Err(Malformed::Link);
+            }
+        }
+        _ => return Err(Malformed::Link),
+    }
+    Ok(())
+}
+
 /// A page, for a promise in pages.
 const PAGE_BYTES: u64 = 4096;
 
 impl<'a> Partition<'a> {
     fn check(&self, version: u16) -> Result<(), Malformed> {
-        self.check_common()?;
+        self.check_common(version)?;
+        let tpm_devices = self
+            .devices()
+            .filter(|device| device.kind() == KIND_TPM)
+            .count();
         if version != VERSION_2 {
-            return if matches!(self.role(), ROLE_PLAIN | ROLE_FILES | ROLE_LINUX) {
+            return if matches!(self.role(), ROLE_PLAIN | ROLE_FILES | ROLE_LINUX)
+                && tpm_devices == 0
+            {
                 Ok(())
             } else {
                 Err(Malformed::Role)
             };
         }
+        self.check_tpm(tpm_devices)?;
         let part = self.bytes.get(PARTITION_BYTES..).unwrap_or(&[]);
         if self.role() != ROLE_SERVICE {
             return if zero(part) {
@@ -567,18 +646,19 @@ impl<'a> Partition<'a> {
         {
             return Err(Malformed::Service);
         }
-        for index in 0..MAX_HANDED {
-            let at = HANDED_AT + index * HANDED_BYTES;
-            let one = part.get(at..at + HANDED_BYTES).unwrap_or(&[]);
-            let path = text(one.get(..64).unwrap_or(&[])).ok_or(Malformed::Text)?;
-            if (index < handed && path.is_empty()) || (index >= handed && !zero(one)) {
-                return Err(Malformed::Service);
-            }
+        check_handed(part, handed)
+    }
+
+    /// The TPM's node in the TPM row alone, and nothing else there.
+    fn check_tpm(&self, tpm_devices: usize) -> Result<(), Malformed> {
+        let all_tpm = tpm_devices == self.devices().count();
+        if (self.role() == ROLE_TPM) != (tpm_devices > 0) || (self.role() == ROLE_TPM && !all_tpm) {
+            return Err(Malformed::Role);
         }
         Ok(())
     }
 
-    fn check_common(&self) -> Result<(), Malformed> {
+    fn check_common(&self, version: u16) -> Result<(), Malformed> {
         if text(self.bytes.get(..32).unwrap_or(&[])).is_none()
             || text(self.bytes.get(64..128).unwrap_or(&[])).is_none()
         {
@@ -589,15 +669,17 @@ impl<'a> Partition<'a> {
         }
         if !matches!(
             self.role(),
-            ROLE_PLAIN | ROLE_FILES | ROLE_LINUX | ROLE_SERVICE
-        ) {
+            ROLE_PLAIN | ROLE_FILES | ROLE_LINUX | ROLE_SERVICE | ROLE_TPM
+        ) || (version != VERSION_2 && self.role() > ROLE_LINUX)
+        {
             return Err(Malformed::Role);
         }
         if word(self.bytes, 164) != 0 {
             return Err(Malformed::Reserved);
         }
         for device in self.devices() {
-            if !matches!(device.kind(), KIND_PCI | KIND_TREE)
+            let tpm = version == VERSION_2 && device.kind() == KIND_TPM;
+            if !(matches!(device.kind(), KIND_PCI | KIND_TREE) || tpm)
                 || device.flags() & !FLAG_NEEDS_CERTIFIED != 0
             {
                 return Err(Malformed::Device);
@@ -680,8 +762,9 @@ impl<'a> Partition<'a> {
         long(self.part(), 32)
     }
 
-    /// The images it is handed besides its own: each one's path and digest.
-    pub fn handed(&self) -> impl Iterator<Item = (&'a [u8], [u8; 32])> + use<'a> {
+    /// The files it is handed besides its own image: each one's path, digest (zero for a
+    /// public file) and flags ([`HANDED_DATA`], [`HANDED_PUBLIC`], or none for an image).
+    pub fn handed(&self) -> impl Iterator<Item = (&'a [u8], [u8; 32], u32)> + use<'a> {
         let part = self.part();
         let count = (word(part, 40) as usize).min(MAX_HANDED);
         (0..count).filter_map(move |index| {
@@ -689,7 +772,7 @@ impl<'a> Partition<'a> {
             let one = part.get(at..at + HANDED_BYTES)?;
             let path = text(one.get(..64)?)?;
             let digest = <[u8; 32]>::try_from(one.get(64..96)?).ok()?;
-            Some((path, digest))
+            Some((path, digest, word(one, 96)))
         })
     }
 
@@ -905,6 +988,12 @@ impl<'a> Link<'a> {
             }
         }
         Ok(())
+    }
+
+    /// A `tpm` link's slot; `None` for another kind.
+    #[must_use]
+    pub fn tpm_slot(&self) -> Option<u8> {
+        (self.kind() == LINK_TPM).then(|| self.payload().first().copied().unwrap_or(u8::MAX))
     }
 
     /// A `files` link's label, empty for another kind.

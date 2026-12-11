@@ -17,9 +17,11 @@ import tomllib
 HEADER = 16
 MAX_DEVICES = 8
 DEVICE = 112
-KINDS = {"pci": 1, "tree": 2}
-ROLES = {"plain": 0, "files": 1, "linux": 2, "service": 3}
-LINK_KINDS = {"channel": 1, "net": 2, "files": 3}
+KINDS = {"pci": 1, "tree": 2, "tpm": 3}
+ROLES = {"plain": 0, "files": 1, "linux": 2, "service": 3, "tpm": 5}
+LINK_KINDS = {"channel": 1, "net": 2, "files": 3, "tpm": 4}
+HANDED_KINDS = {"image": 0, "data": 1, "public": 2}
+HANDED = 104
 MODES = {"ro": 1, "rw": 2}
 PROTOCOLS = {"tcp": 6, "udp": 17}
 MAX_HANDED = 4
@@ -59,14 +61,17 @@ def digest_of(root: str, path: str) -> bytes:
 
 def service_part(entry: dict, root: str) -> bytes:
     if entry.get("role") != "service":
-        return bytes(48 + MAX_HANDED * 96)
+        return bytes(48 + MAX_HANDED * HANDED)
     handed = entry.get("handed", [])
     if len(handed) > MAX_HANDED:
         raise SystemExit("gen-partitions: too many handed images")
     body = pad(entry["app"], 32) + struct.pack("<QII", entry["limit_bytes"], len(handed), 0)
-    for path in handed:
-        body += pad(path, 64) + digest_of(root, path)
-    return body + bytes(96 * (MAX_HANDED - len(handed)))
+    for item in handed:
+        # A string is an image; a table says its kind: image, data or public (no digest).
+        path, kind = (item, "image") if isinstance(item, str) else (item["path"], item["kind"])
+        digest = bytes(32) if kind == "public" else digest_of(root, path)
+        body += pad(path, 64) + digest + struct.pack("<II", HANDED_KINDS[kind], 0)
+    return body + bytes(HANDED * (MAX_HANDED - len(handed)))
 
 
 def link(entry: dict, rows: dict[str, int]) -> bytes:
@@ -82,6 +87,8 @@ def link(entry: dict, rows: dict[str, int]) -> bytes:
         for span in ranges:
             payload += struct.pack("<BBHH", PROTOCOLS[span["protocol"]], 0, span["first"], span["last"])
         payload += bytes(6 * (4 - len(ranges)))
+    elif kind == "tpm":
+        payload = struct.pack("<BB", entry["slot"], 1)
     elif kind == "files":
         payload = pad(entry["label"], 64) + pad(entry["dir"], 128) + struct.pack("<I", MODES[entry["mode"]])
     else:
