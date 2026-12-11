@@ -1566,8 +1566,8 @@ package FerrixDeviceRequirements {
                 and nothing that reaches memory, or none where the page overlaps memory the
                 kernel uses or the control area is at zero.";
             attribute :>> criterion = "TPM-SEALED-KEYS.md section 9's QEMU rows with swtpm and
-                tpm-crb: the boot line names the node at 0xfed40000 and tpmd maps it. Owed:
-                baselined until those rows run.";
+                tpm-crb: the boot line names the node at 0xfed40000 and tpmd maps it
+                (test-tpm-node).";
             attribute :>> parent = "H.DEV.14";
             attribute :>> unit = "device::DeviceNode::tpm_crb";
         }

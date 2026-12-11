@@ -5,7 +5,8 @@
 //! It reads its start (`partmgr`'s `services.rs` says its form) and looks for an end named
 //! `tpm0`, its `tpm` link to slot 0.
 //!
-//! * A unit holding one is the holder. It asks the slot's state, seals 32 random bytes the
+//! * A unit holding one is the holder. It asks the slot's state and says this boot's
+//!   PCR 9 from it, seals 32 random bytes the
 //!   TPM gave it when the slot is empty, unseals the slot and compares, and says each.
 //!   Then, if it was handed an image, it builds that image in a child job of its own and
 //!   hands the child its `tpm0` end: the child asks `UNSEAL` on it, from a job that is not
@@ -136,6 +137,16 @@ fn run_holder(tpm: &Channel<Kernel>) -> bool {
         ferrix_rt::notice!("tpm-probe  FAILED: holder: slot 0's state not answered");
         return false;
     };
+    let mut hex = [0_u8; 64];
+    for (pair, byte) in hex.chunks_exact_mut(2).zip(state.pcrs[2]) {
+        let digits = b"0123456789abcdef";
+        pair[0] = digits[usize::from(byte >> 4)];
+        pair[1] = digits[usize::from(byte & 0xf)];
+    }
+    ferrix_rt::notice!(
+        "tpm-probe  holder: PCR 9 {}",
+        core::str::from_utf8(&hex).unwrap_or("?")
+    );
     ferrix_rt::notice!(
         "tpm-probe  holder: slot 0 {}",
         if state.sealed {

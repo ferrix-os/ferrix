@@ -137,7 +137,10 @@ fn place(root: &Path, natives: &[native::Built]) -> Result<()> {
     Ok(())
 }
 
-/// `cargo xtask test-tpm-node --kernel-profile max` (ledger 11680 R1).
+/// `cargo xtask test-tpm-node --kernel-profile max` (ledger 11680 R1): the finder's node at
+/// the control area's page, which `tpmd` maps and reads `TPMA_PERMANENT` through.
+///
+/// Verifies: L.device.90
 fn test_tpm_node(args: &Args) -> Result<()> {
     let flags = crate::flags::this_run()?;
     if flags.value("personality") != Some("user") {
@@ -230,7 +233,10 @@ fn fixture(name: &str) -> Result<ferrix_pkg::manifest::Recipe> {
 
 /// `cargo xtask test-tpm-holder --kernel-profile max` (§9's one-holder row): two apps'
 /// rows made by `services::rows` from their manifests, so the TPM row and the `tpm` link
-/// are the generator's, as an app's are.
+/// are the generator's, as an app's are. The loader's measurement row is folded in: the
+/// PCR 9 `tpmd` reads is the one `tpm_pcr` works out from the image's files.
+///
+/// Verifies: H.SIGN.8
 fn test_tpm_holder(args: &Args) -> Result<()> {
     let flags = crate::flags::this_run()?;
     if flags.value("personality") != Some("user") {
@@ -257,7 +263,9 @@ fn test_tpm_holder(args: &Args) -> Result<()> {
         &format!("{}{rows}", server_row(flags)),
     )?];
     let initramfs = initramfs::build(None, &natives, None, &carried)?;
+    fat::keep_parts(true);
     let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+    let pcr9 = expected_pcr9(arch)?;
     let swtpm = Swtpm::start("holder")?;
     args.tpm_ctrl = Some(swtpm.ctrl());
     let _lines = qemu::watch_then(arch, &image, &kernel, &args, "in another job", |watching| {
@@ -268,7 +276,7 @@ fn test_tpm_holder(args: &Args) -> Result<()> {
             .chain(watching.after())
             .cloned()
             .collect();
-        judge_holder(&lines)
+        judge_holder(&lines, &pcr9)
     })?;
     drop(swtpm);
     println!("test-tpm-holder: PASSED");
@@ -278,8 +286,11 @@ fn test_tpm_holder(args: &Args) -> Result<()> {
 /// The one-holder row's verdict: the holder's slot sealed and unsealed through its link, its
 /// child in a job of its own refused by `tpmd` (K6), and the other app's unit given no
 /// `tpm` end (L.object.382, 383).
-fn judge_holder(lines: &[String]) -> Result<()> {
+fn judge_holder(lines: &[String], pcr9: &str) -> Result<()> {
+    let measured = format!("tpm-probe  holder: PCR 9 {pcr9}");
     let wanted = [
+        "tpm      PCR 9: 4 events measured (kernel, command line, description, manager)",
+        measured.as_str(),
         "tpm-probe  holder: slot 0 empty",
         "tpm-probe  holder: slot 0 sealed 32 random bytes",
         "tpm-probe  holder: slot 0 unsealed, the bytes sealed",
@@ -302,4 +313,23 @@ fn judge_holder(lines: &[String]) -> Result<()> {
             "test-tpm-holder: not said: {missing:?}"
         )))
     }
+}
+
+/// The PCR 9 the loader leaves for the image just written, worked out apart from the
+/// loader (`tpm_pcr`) from the image's own kernel and archive, kept beside it: the
+/// image carries no command line, so the loader hands over none.
+fn expected_pcr9(arch: Arch) -> Result<String> {
+    let parts = fat::parts_dir(arch);
+    let read = |name: &str| {
+        std::fs::read(parts.join(name)).map_err(|error| Error::new(format!("{name}: {error}")))
+    };
+    let (kernel, archive) = (read("KERNEL.ELF")?, read("INITRD.IMG")?);
+    let file = |name: &str| ferrix_cpio::file_named(&archive, name.as_bytes()).unwrap_or(&[]);
+    let pcr = crate::tpm_pcr::pcr9(
+        &kernel,
+        &crate::tpm_pcr::loader_command_line(None, None),
+        file(crate::tpm_pcr::DESCRIPTION),
+        file(crate::tpm_pcr::MANAGER),
+    );
+    Ok(pcr.iter().map(|byte| format!("{byte:02x}")).collect())
 }

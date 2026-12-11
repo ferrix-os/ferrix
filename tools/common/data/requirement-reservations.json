@@ -41,9 +41,7 @@
     },
     {
       "ids": [
-        "H.SIGN.8",
-        "L.object.380-385",
-        "L.bootpolicy.13-17"
+        "L.object.380-385"
       ],
       "owner": "d11k",
       "branch": "d11k/tpm-sealed-keys",
