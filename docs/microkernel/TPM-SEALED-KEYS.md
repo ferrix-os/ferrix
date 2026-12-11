@@ -60,7 +60,10 @@ service, which hands it only to the one unit the description links to it.
 **The loader measures, into PCR 9, before it starts the kernel** (SIGNING's S5, its TCG2 part):
 four events, `EV_IPL`, each through `EFI_TCG2_PROTOCOL.HashLogExtendEvent` over a 32-byte SHA-256
 digest the loader computed of the bytes **it hands over** (the copies it loaded, as H.SIGN.7 has it
-for a slot), in this order:
+for a slot), in this order. The digest is the data `HashLogExtendEvent` hashes, so each event extends
+PCR 9 by **SHA-256 of that SHA-256**: PCR 9 = SHA-256(PCR 9 ‖ SHA-256(SHA-256(item))) per event, from
+zero (ledger 11803 A3). An offline seal, `tpm-pcr9` and the rows compute it that way; a tool that
+extends by the item's single digest gets another value.
 
 | # | Event | Why it is needed |
 |---|---|---|
@@ -119,8 +122,10 @@ reachable, which §1 leaves out.
 
 **Cost.** One SHA-256 pass over the kernel, the description (at most 17,040 bytes in version 1, `MAX_BYTES`) and the
 manager (the slot path already hashes the kernel), a walk of the cpio headers to find two files,
-and four TCG2 calls. Not measured: the row of §9 prints the loader's ticks for it, as `slots.rs`
-prints its verify time, and the N150's figure is read on the box before it is cited.
+and four TCG2 calls, all after the protocol is found: a machine without one computes no digest.
+Measured under QEMU with KVM and swtpm (`test-tpm-holder`, the loader's own line): 231,823,504 to
+388,670,304 counter ticks for the hashing and the four calls together, the TSC's ticks, on a host
+under load; no time on the N150 is cited here until its figure is read on the box.
 
 **The policy**: `TPM2_PolicyPCR` over the SHA-256 bank's **PCR 4** (the firmware's measurement of
 each boot application: our loader, and nothing started before it), **PCR 7** (Secure Boot's state
