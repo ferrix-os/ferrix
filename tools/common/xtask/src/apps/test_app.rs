@@ -325,7 +325,9 @@ fn run(apps: &[App], app: &App, test: &Test, arch: Arch, args: &Args) -> Result<
     let kernel = cargo::build_kernel_with_init(arch, args.release, &program, &script(name, test))?;
     let natives = native::build(arch, args.release)?;
     if let Some(rows) = &test.rows {
-        files.push(described_rows(app, rows, &files, &natives)?);
+        let description = described_rows(app, rows, &files, &natives)?;
+        crate::dhcp::hold_the_lease(&description, &script(name, test))?;
+        files.push(description);
     }
     files.extend(service_mark(app, test, &carried)?);
     let archive = initramfs::build(busybox.as_deref(), &natives, None, &files)?;
