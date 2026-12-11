@@ -169,6 +169,167 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\nhand
 reserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\n\n\
 [[link]]\nfrom = \"front\"\nto = \"back\"\nkind = \"channel\"\nname = \"peer\"\n";
 
+/// The row's verdict, given in the watch's hook on every line to there (and, with
+/// `--net`, after the unit is up and the host's TCP 7 was answered), so that it is given
+/// whatever the boot's own checks say after it.
+fn judge_in_hook(
+    watching: &mut qemu::Watching<'_>,
+    arch: paths::Arch,
+    echo_port: Option<u16>,
+) -> Result<()> {
+    let net = echo_port.is_some();
+    watching.read_what_was_said(std::time::Duration::from_secs(1))?;
+    // `netd` and `linuxd` start after the manager's READY: their lines later.
+    let mut answer = String::new();
+    if let Some(host) = echo_port {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
+        let _ = watching.read_more(until, |after| {
+            let said = |text: &str| after.iter().any(|line| line.contains(text));
+            said("service-echo  up at") && said("reserved for native services")
+        })?;
+        answer = echo_through(host);
+        println!("  {arch}: the host's TCP 7, through the gateway: {answer}");
+        // The unit's first start then plants its spoofs and ends; its second start takes a
+        // fresh ring (NET.8), and the Linux side has tried to bind the unit's ports (NET.6).
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
+        let _ = watching.read_more(until, |after| {
+            let count = |text: &str| after.iter().filter(|line| line.contains(text)).count();
+            count("service-echo  up at") >= 2 && count("net-row: bind") >= 2
+        })?;
+        let again = echo_through(host);
+        println!("  {arch}: the host's TCP 7 after the unit's restart: {again}");
+        if again != answer {
+            answer = format!("{answer}, then after the restart {again}");
+        }
+        watching.read_what_was_said(std::time::Duration::from_secs(2))?;
+    }
+    let lines: Vec<String> = watching
+        .lines()
+        .iter()
+        .chain(watching.after())
+        .cloned()
+        .collect();
+    judge_services(arch, &lines)?;
+    if net {
+        judge_net(arch, &lines, &answer)?;
+    }
+    Ok(())
+}
+
+/// NET.5's kernel half (L.object.399): a declared port inside `linuxd`'s ephemeral range,
+/// planted in the built bytes past the generator and the checker, stops the boot as a
+/// malformed description.
+fn planted_overlap(
+    arch: paths::Arch,
+    args: &Args,
+    root: &std::path::Path,
+    rows: &str,
+    (natives, more): (&[native::Built], Vec<crate::ports::File>),
+    (loader, kernel): (&std::path::Path, &cargo::Kernel),
+) -> Result<()> {
+    let mut planted = described(root, rows)?;
+    if let crate::ports::Content::Bytes(bytes) = &mut planted.content {
+        let at = bytes.len() - 256 + 44;
+        if let Some(port) = bytes.get_mut(at..at + 2) {
+            port.copy_from_slice(&33_000_u16.to_le_bytes());
+        }
+    }
+    let mut bad = vec![planted];
+    bad.extend(more);
+    let initramfs = initramfs::build(None, natives, None, &bad)?;
+    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+    qemu::test_description_stops(arch, &image, kernel, args, "the description is malformed")?;
+    println!("{arch}: test-services --net: a declared port in linuxd's range stops the boot");
+    Ok(())
+}
+
+/// The service `--net` adds: one unit of app `echo`, with a network link declaring TCP 7
+/// and the range 61,000-61,099 (NATIVE-SERVICES-NET.md §7).
+const ECHO_ROWS: &str = "\n[[partition]]\nname = \"echo\"\nimage = \"sbin/service-echo\"\nrole = \"service\"\n\
+app = \"echo\"\nreserve_pages = 1024\nlimit_bytes = 33554432\nrestarts = 1\n\n\
+[[link]]\nfrom = \"echo\"\nkind = \"net\"\nname = \"net\"\ntcp = [7]\n\
+ranges = [{ protocol = \"tcp\", first = 61000, last = 61099 }]\n";
+
+/// The Linux side's script under `--net`: its interface up and its DHCP client running,
+/// without `-q`, so that it holds and renews the machine's one lease.
+const NET_SCRIPT: &str = "ip link set eth0 up\ndhcpc -i eth0 -t 5 -T 2 &\nsleep 5\n\
+timeout 2 nc -l -p 7; echo \"net-row: bind 7 status $?\"\n\
+timeout 2 nc -l -p 61050; echo \"net-row: bind 61050 status $?\"\nsleep 600\nexit 9\n";
+
+/// What the guest's TCP 7 answers, through the gateway's forward at `host`.
+fn echo_through(host: u16) -> String {
+    use std::io::{Read, Write};
+    let sent = b"ferrix native service echo\n";
+    let connected = std::net::TcpStream::connect(("127.0.0.1", host));
+    let Ok(mut stream) = connected else {
+        return "no connection".to_owned();
+    };
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+    if stream.write_all(sent).is_err() {
+        return "the request was not taken".to_owned();
+    }
+    let mut got = vec![0_u8; sent.len()];
+    match stream.read_exact(&mut got) {
+        Ok(()) if got == sent => "the same bytes back".to_owned(),
+        Ok(()) => format!("other bytes: {:?}", String::from_utf8_lossy(&got)),
+        Err(e) => format!("no answer: {e}"),
+    }
+}
+
+/// `--net`'s verdict (NATIVE-SERVICES-NET.md §2, L.object.396-398): the kernel made the
+/// unit's pair and held its declaration to be its own, reserved its ports for `linuxd`,
+/// `netd` took the declaration as the kernel's, and the front held its network end at each
+/// start, the one end kept across them.
+fn judge_net(arch: paths::Arch, lines: &[String], answer: &str) -> Result<()> {
+    let mut missing: Vec<String> = Vec::new();
+    if answer != "the same bytes back" {
+        missing.push(format!("the host's TCP 7 answered by the unit ({answer})"));
+    }
+    let wanted = [
+        "partmgr  1 units' network pairs made, each declaration the kernel's; 2 ports and ranges reserved for linuxd",
+        "netd     unit 0 (row 3) declared by the kernel: 1 TCP, 0 UDP, 1 ranges",
+        "linuxd   2 ports and ranges reserved for native services",
+        "netd     unit 0 started: a fresh ring",
+        "service-echo  up at 10.0.2.15/24",
+        "service-echo  echoed",
+        // NET.6: the Linux side refused the unit's port and a port of its range.
+        "net-row: bind 7 status 1",
+        "net-row: bind 61050 status 1",
+        // NET.1-NET.3: each planted frame dropped by netd.
+        "unit 0's frame dropped: SourceMac",
+        "unit 0's frame dropped: SourceAddress",
+        "unit 0's frame dropped: Arp",
+        "unit 0's frame dropped: Port",
+        "unit 0's frame dropped: Kind",
+    ]
+    .map(str::to_owned);
+    // NET.8: the unit's second start took a fresh ring, and was served from it.
+    for (text, most) in [
+        ("netd     unit 0 started: a fresh ring", 2),
+        ("service-echo  up at", 2),
+    ] {
+        let seen = lines.iter().filter(|line| line.contains(text)).count();
+        if seen < most {
+            missing.push(format!("{text} {most} times, not {seen}"));
+        }
+    }
+    for want in wanted {
+        if !lines.iter().any(|line| line.contains(&want)) {
+            missing.push(format!("lacks `{want}`"));
+        }
+    }
+    if missing.is_empty() {
+        println!("{arch}: test-services --net: the unit's pair, its declaration and its kept end");
+        return Ok(());
+    }
+    let verdict = format!(
+        "{arch}: test-services --net: missing {}",
+        missing.join("; ")
+    );
+    println!("{verdict}");
+    Err(Error::new(verdict))
+}
+
 /// Starts of the service the row sees: the first and its two restarts.
 const STARTS: u32 = 3;
 
@@ -185,18 +346,64 @@ fn test_services(args: &Args) -> Result<()> {
     if !args.memory_given {
         args.memory = 2048;
     }
+    // With `--net`, a second service, `echo`, has a network link (NATIVE-SERVICES-NET.md
+    // §2, §7, NS-6a): the image carries `netd`, which takes the kernel's declaration, the
+    // Linux side's DHCP client, which takes the lease netd follows, and a forward from the
+    // host to the guest's TCP 7, which the unit answers.
+    let net = args.net;
+    let mut echo_port = None;
+    if net {
+        // SAFETY: xtask is one thread here, before any build that reads it.
+        unsafe { std::env::set_var("FERRIX_TEST_NETD", "1") };
+        let host = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .map(|address| address.port())
+            .map_err(|e| Error::new(format!("no free port on the loopback: {e}")))?;
+        args.forwards
+            .push(crate::gateway::Forward { host, guest: 7 });
+        echo_port = Some(host);
+    }
     for arch in args.arches()? {
         let loader = cargo::build_loader(arch, args.release)?;
-        let kernel = cargo::build_kernel(arch, args.release)?;
         let target = paths::target_dir();
         let mut natives = native::build(arch, args.release)?;
         for program in [&native::PARTITION_HELLO, &native::SERVICE_PROBE] {
             natives.push(native::build_one(arch, args.release, &target, program)?);
         }
+        // Under `--net` the Linux side runs its DHCP client in a shell, as an image that
+        // grants a port must (NATIVE-SERVICES-NET.md §5.1: without `-q`, so it renews).
+        let mut more = Vec::new();
+        let kernel = if net {
+            natives.push(native::build_one(
+                arch,
+                args.release,
+                &target,
+                &native::SERVICE_ECHO,
+            )?);
+            let busybox = crate::program_for(args.init.as_deref().unwrap_or("ferrousli"), arch)?;
+            more.extend(crate::shell::netd_carried(&busybox)?);
+            // And `nc` and `timeout`, for its attempts on the unit's ports (NET.6).
+            let bytes = std::fs::read(&busybox).map_err(|e| Error::new(e.to_string()))?;
+            more.extend(["bin/nc", "bin/timeout"].map(|path| crate::ports::File {
+                path: path.to_owned(),
+                mode: 0o755,
+                content: crate::ports::Content::Bytes(bytes.clone()),
+            }));
+            more.extend(crate::dhcp::carried(arch)?);
+            cargo::build_kernel_with_init(arch, args.release, &busybox, NET_SCRIPT)?
+        } else {
+            cargo::build_kernel(arch, args.release)?
+        };
         let root = target.join("services");
         let image_dir = root.join("sbin");
         std::fs::create_dir_all(&image_dir).map_err(|e| Error::new(e.to_string()))?;
-        for name in ["partition-hello", "service-probe", "btrfsd", "devmgr"] {
+        for name in [
+            "partition-hello",
+            "service-probe",
+            "service-echo",
+            "btrfsd",
+            "devmgr",
+        ] {
             if let Some(built) = natives.iter().find(|built| built.name == name) {
                 std::fs::write(image_dir.join(name), &built.bytes)
                     .map_err(|e| Error::new(e.to_string()))?;
@@ -208,7 +415,10 @@ fn test_services(args: &Args) -> Result<()> {
         } else {
             ""
         };
-        let carried = [described(&root, &format!("{server}{SERVICE_ROWS}"))?];
+        let echo = if net { ECHO_ROWS } else { "" };
+        let rows = format!("{server}{SERVICE_ROWS}{echo}");
+        let mut carried = vec![described(&root, &rows)?];
+        carried.extend(more.iter().cloned());
         let initramfs = initramfs::build(None, &natives, None, &carried)?;
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
         // Judged in the hook, on every line to here, so that the verdict on the service is
@@ -219,17 +429,18 @@ fn test_services(args: &Args) -> Result<()> {
             &kernel,
             &args,
             "service probe stays down",
-            |watching| {
-                watching.read_what_was_said(std::time::Duration::from_secs(1))?;
-                let lines: Vec<String> = watching
-                    .lines()
-                    .iter()
-                    .chain(watching.after())
-                    .cloned()
-                    .collect();
-                judge_services(arch, &lines)
-            },
+            |watching| judge_in_hook(watching, arch, echo_port),
         )?;
+        if net {
+            planted_overlap(
+                arch,
+                &args,
+                &root,
+                &rows,
+                (&natives, more),
+                (&loader, &kernel),
+            )?;
+        }
     }
     Ok(())
 }
@@ -259,11 +470,17 @@ fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
             }
         }
     }
+    // The probe service's three ends; with `--net` the echo unit's restart is one more.
+    let echo_restarts = usize::from(
+        lines
+            .iter()
+            .any(|line| line.contains("service-echo  up at")),
+    );
     let emptied = lines
         .iter()
         .filter(|line| line.contains("jobs killed and empty before any unit starts again"))
         .count();
-    if emptied != STARTS as usize {
+    if emptied != STARTS as usize + echo_restarts {
         missing.push(format!(
             "{STARTS} services' ends with every job killed and empty, not {emptied}"
         ));

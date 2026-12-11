@@ -8,7 +8,7 @@
 
 use ferrix_native_abi::rights::{
     HANDED_DATA_RIGHTS, HANDED_IMAGE_RIGHTS, IMAGE_RIGHTS, Rights, UNIT_DATA_RIGHTS,
-    UNIT_LOG_RIGHTS,
+    UNIT_LOG_RIGHTS, UNIT_NET_RIGHTS,
 };
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 
@@ -40,6 +40,8 @@ pub(crate) enum Held {
     /// A data file or public data file a service unit is handed: read-only, never
     /// executed (NS-4a).
     Data,
+    /// A unit's end of the kernel's network pair, as the unit holds it (NS-6a).
+    Network,
     /// A device as a driver is given it.
     DeviceGiven,
     /// A device as its keeper holds it.
@@ -75,7 +77,7 @@ fn is_of(object: &Object, held: Held) -> bool {
     match (object, held) {
         (Object::Job(job), Held::Job) => !job.is_root(),
         (Object::DebugLog, Held::DebugLog)
-        | (Object::Channel(_), Held::Channel)
+        | (Object::Channel(_), Held::Channel | Held::Network)
         | (Object::Device(_), Held::DeviceGiven | Held::DeviceKept)
         | (
             Object::Vmo(_),
@@ -159,6 +161,16 @@ const LOG_TO_PASS_ON: Rights = Rights(Rights::WRITE.0 | Rights::DUPLICATE.0 | Ri
 )]
 const ARCHIVE: Rights = Rights(Rights::VMO.0 & !Rights::WRITE.0);
 
+/// The manager's channels: a file server's two, and each unit's network pair's end, at
+/// most one a link (NATIVE-SERVICES-NET.md §2).
+#[cfg_attr(
+    not(ferrix_personality = "user"),
+    expect(
+        dead_code,
+        reason = "only `devmgr`'s row is read without `personality=user`"
+    )
+)]
+const MANAGER_CHANNELS: usize = 2 + ferrix_partition_desc::MAX_LINKS;
 /// The partition manager's.
 #[cfg_attr(
     not(ferrix_personality = "user"),
@@ -206,7 +218,7 @@ pub(crate) const MANAGER: Rows = Rows(&[
     Row {
         held: Held::Channel,
         rights: Rights::CHANNEL,
-        most: 2,
+        most: MANAGER_CHANNELS,
     },
 ]);
 
@@ -251,6 +263,11 @@ pub(crate) const SERVICE: Rows = Rows(&[
         held: Held::Channel,
         rights: Rights::CHANNEL,
         most: 32,
+    },
+    Row {
+        held: Held::Network,
+        rights: UNIT_NET_RIGHTS,
+        most: 1,
     },
 ]);
 

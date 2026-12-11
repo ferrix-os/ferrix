@@ -214,6 +214,24 @@ fn served(_argument: usize) {
         let bytes = unsafe { &*start.cast::<[u8; ferrix_native_abi::lift::DeviceFact::BYTES]>() };
         ferrix_native_abi::lift::DeviceFact::from_bytes(bytes)
     }));
+    // The ports native service units declare, which no Linux program may bind
+    // (NATIVE-SERVICES-NET.md §4, NET.6), from the table the kernel wrote in the page.
+    let start = core::ptr::from_ref(page)
+        .cast::<u8>()
+        .wrapping_add(ferrix_native_abi::lift::RESERVED_AT);
+    // SAFETY: inside the boot page, which the kernel mapped here and stays.
+    let table = unsafe { &*start.cast::<[u8; ferrix_native_abi::lift::RESERVED_BYTES]>() };
+    let spans = ferrix_native_abi::lift::reserved_spans(table);
+    let reserved = spans.clone().count();
+    if ferrix_kernel_load::net::set_reserved(spans).is_err() {
+        console::write_bytes(b"  linuxd   the native services' ports could not be reserved\n");
+        return;
+    }
+    if reserved != 0 {
+        console::write(format_args!(
+            "  linuxd   {reserved} ports and ranges reserved for native services\n"
+        ));
+    }
     restricted::set_dispatch(syscall::dispatch_with::<syscall::linux::Linux>);
     restricted::set_quiet(syscall::seccomp::quiet);
     ferrix_kernel_core::trap::set_quiet_syscall_filter(syscall::seccomp::check);
