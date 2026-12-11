@@ -11,6 +11,9 @@ publish.workspace = true
 # The Ethernet, IPv4 and UDP around a DHCP message, read with their checksums by the
 # stack's own wire formats (docs/microkernel/NATIVE-SERVICES-NET.md §5).
 ferrix-netwire.workspace = true
+# The kernel's `FXSP`, the first message on a unit's pair, read and bounded
+# (docs/microkernel/NATIVE-SERVICES-NET.md §2, NET.4).
+ferrix-native-abi.workspace = true
 
 [lints]
 workspace = true
