@@ -173,7 +173,7 @@ struct Netd {
     /// The wire's first offer: what each partition is offered.
     interface: Option<Hello>,
     /// Each native service unit: its end of the kernel's pair and what the kernel declared.
-    units: Vec<(Channel<Kernel>, ferrix_native_abi::declared::Declared)>,
+    units: Vec<Unit>,
     /// The steering table, from the units' declarations alone, once the wire's MAC is known.
     steering: Option<ferrix_netswitch::steer::Steering>,
 }
@@ -815,15 +815,13 @@ fn main(bootstrap: Bootstrap) -> i32 {
     netd.run()
 }
 
+/// A native service unit: its end of the kernel's pair and what the kernel declared.
+type Unit = (Channel<Kernel>, ferrix_native_abi::declared::Declared);
+
 /// `ends` apart: those whose first message is a kernel-written `FXSP` are units', with what
 /// it declares; the rest, which hold no message yet, partitions' cores. An `FXSP` some
 /// process wrote, or one out of its bounds, is refused and said, and its end kept by no one.
-fn units_apart(
-    ends: Vec<Channel<Kernel>>,
-) -> (
-    Vec<Channel<Kernel>>,
-    Vec<(Channel<Kernel>, ferrix_native_abi::declared::Declared)>,
-) {
+fn units_apart(ends: Vec<Channel<Kernel>>) -> (Vec<Channel<Kernel>>, Vec<Unit>) {
     let mut partitions = Vec::with_capacity(ends.len());
     let mut units = Vec::new();
     for (index, end) in ends.into_iter().enumerate() {
