@@ -7,7 +7,10 @@
 
 #![no_main]
 
-use ferrix_partition_desc::{Description, MAX_BYTES, MAX_DEVICES, MAX_PARTITIONS};
+use ferrix_partition_desc::{
+    Description, LINK_CHANNEL, LINK_FILES, LINK_NET, LINK_TPM, MAX_BYTES, MAX_DEVICES, MAX_HANDED,
+    MAX_LINKS, MAX_PARTITIONS, ROLE_FILES, ROLE_SERVICE, ROLE_TPM, SERVICES_MOST_BYTES, length_of,
+};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|bytes: &[u8]| {
@@ -15,6 +18,11 @@ fuzz_target!(|bytes: &[u8]| {
         return;
     };
     assert!(bytes.len() <= MAX_BYTES);
+    assert_eq!(
+        length_of(bytes),
+        Some(bytes.len()),
+        "a parsed file is its header's length"
+    );
     assert!(description.count() <= MAX_PARTITIONS);
     let mut devices = 0;
     let mut servers = 0;
@@ -27,6 +35,61 @@ fuzz_target!(|bytes: &[u8]| {
     }
     assert!(description.partition(description.count()).is_none());
     assert!(servers <= 1);
-    assert!(servers == 0 || devices == 0, "a file server beside a safety device");
-    assert!(3 + 2 * servers + description.count() + devices <= 64, "past the first message");
+    assert!(
+        servers == 0 || devices == 0,
+        "a file server beside a safety device"
+    );
+    // Version 2 (NS-4a, ledger 11563 D2, D3): services and links hold what parse said.
+    let mut handed = 0;
+    let mut promised: u64 = 0;
+    for (index, row) in description.partitions().enumerate() {
+        assert!(row.handed().count() <= MAX_HANDED);
+        handed += row.handed().count();
+        if row.role() == ROLE_SERVICE {
+            assert!(!row.app().is_empty());
+            assert!(row.limit_bytes() > 0);
+            assert!(row.reserve_pages() * 4096 <= row.limit_bytes());
+            promised += row.reserve_pages() * 4096;
+            for other in description.service_of(index) {
+                let other = description.partition(other).expect("a row of its service");
+                assert_eq!(
+                    other.restarts(),
+                    row.restarts(),
+                    "one service, one restart rule"
+                );
+            }
+        } else {
+            assert!(row.app().is_empty() && row.handed().count() == 0);
+        }
+    }
+    assert!(promised <= SERVICES_MOST_BYTES);
+    let mut nets = 0;
+    assert!(description.links().count() <= MAX_LINKS);
+    for link in description.links() {
+        let from = description
+            .partition(usize::from(link.from()))
+            .expect("from a row");
+        let to = description
+            .partition(usize::from(link.to()))
+            .expect("to a row");
+        assert_eq!(from.role(), ROLE_SERVICE);
+        assert!(!link.name().is_empty());
+        match link.kind() {
+            LINK_CHANNEL => assert!(to.role() == ROLE_SERVICE && to.app() == from.app()),
+            LINK_NET => {
+                assert_eq!(link.from(), link.to());
+                nets += 1;
+            }
+            LINK_FILES => assert_eq!(to.role(), ROLE_FILES),
+            LINK_TPM => {
+                assert_eq!(to.role(), ROLE_TPM);
+                assert!(link.tpm_slot().is_some_and(|slot| slot <= 7));
+            }
+            other => panic!("a link of kind {other} parsed"),
+        }
+    }
+    assert!(
+        3 + 2 * servers + description.count() + handed + nets + devices <= 64,
+        "past the first message"
+    );
 });

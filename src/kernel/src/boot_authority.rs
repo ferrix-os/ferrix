@@ -15,7 +15,9 @@ use ferrix_native_abi::first::{self, READY_MAGIC};
 use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::status;
 use ferrix_native_abi::types::{CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES};
-use ferrix_partition_desc::{Description, Device as Described, KIND_PCI, ROLE_FILES, ROLE_LINUX};
+use ferrix_partition_desc::{
+    Description, Device as Described, KIND_PCI, LINK_NET, ROLE_FILES, ROLE_LINUX,
+};
 
 use crate::console::println;
 use crate::device::{self, DeviceNode, Location};
@@ -416,9 +418,43 @@ fn promise_for_partitions(job: &job::Job, parsed: &Description<'_>) -> Result<()
         .map_err(|_| "no share of the partitions' promise kept for their kernel objects")
 }
 
+/// The images service units are handed, onto `transfers`, each row's in its order: each
+/// sealed here as a row's own image is, its digest the kernel's, which the manager compares
+/// with the row's before it hands it on (NS-4a, L.object.391). Answers how many.
+fn push_handed(
+    parsed: &Description<'_>,
+    transfers: &mut Vec<(Object, Rights)>,
+) -> Result<u32, &'static str> {
+    let mut images = 0_u32;
+    for partition in parsed.partitions() {
+        for (path, _, flags) in partition.handed() {
+            // A public data file (11632 T5) apart from a file with a digest, so that each
+            // is classed for the TPM by where its path comes from (tpm-measured-files.toml).
+            let found = if flags == ferrix_partition_desc::HANDED_PUBLIC {
+                let public = path;
+                sealed_file(public)?
+            } else {
+                sealed_file(path)?
+            };
+            let (image, _) = found.ok_or("a handed image is not in the archive")?;
+            // A data or public file never executable, even in the manager's hands (11656 H1).
+            let rights = if flags == 0 {
+                const { MANAGER.of(Held::Handed) }
+            } else {
+                const { MANAGER.of(Held::Data) }
+            };
+            fallible::push_within(transfers, (Object::Vmo(image), rights)).map_err(|_| TOO_MANY)?;
+            images += 1;
+        }
+    }
+    Ok(images)
+}
+
 /// What the manager's first message carries, onto `transfers`, in the order of its row:
-/// its job, the debug log, the description, the images, the devices kept, and a file
-/// server's channels. Answers how many images and devices, and what stays the kernel's.
+/// its job, the debug log, the description, the images, the images service units are
+/// handed (NS-4a, each row's in its order, after every row's own), the devices kept, and a
+/// file server's channels. Answers how many images, handed ones included, and devices,
+/// and what stays the kernel's.
 fn manager_transfers(
     parsed: &Description<'_>,
     job: &Arc<job::Job>,
@@ -457,6 +493,7 @@ fn manager_transfers(
         .map_err(|_| TOO_MANY)?;
         images += 1;
     }
+    images += push_handed(parsed, transfers)?;
     let mut devices = 0_u32;
     for partition in parsed.partitions() {
         for described in partition.devices() {
@@ -534,6 +571,12 @@ fn try_start_manager() -> Result<Option<Served>, &'static str> {
     .flatten()
     .ok_or("the description could not be read")?;
     let parsed = Description::parse(&bytes).map_err(|_| "the description is malformed")?;
+    // A unit's network link is the kernel's pair to `netd` (NATIVE-SERVICES-NET.md §2),
+    // NS-6a's: until it is built, a description that asks for one is refused, never
+    // started without it.
+    if parsed.links().any(|link| link.kind() == LINK_NET) {
+        return Err("a unit's network link: this kernel makes no unit's pair to netd yet");
+    }
     let mut transfers = Vec::new();
     fallible::try_reserve(&mut transfers, CHANNEL_MAX_HANDLES).map_err(|_| "no memory")?;
     let job = job::root()
