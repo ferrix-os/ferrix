@@ -2,13 +2,16 @@
 //! TPM 2.0 Library Specification, Part 3 for the commands, Part 2 for the
 //! structures; the field order in each function is the specification's.
 
+use crate::policy::{self, Point, Signature};
 use crate::wire::{Reader, Writer};
 use crate::{
-    ALG_AES, ALG_CFB, ALG_ECC, ALG_KEYEDHASH, ALG_NULL, ALG_SHA256, CAP_TPM_PROPERTIES, CC_CREATE,
-    CC_CREATE_PRIMARY, CC_EVICT_CONTROL, CC_FLUSH_CONTEXT, CC_GET_CAPABILITY, CC_GET_RANDOM,
-    CC_LOAD, CC_PCR_READ, CC_POLICY_GET_DIGEST, CC_POLICY_PCR, CC_READ_PUBLIC,
-    CC_START_AUTH_SESSION, CC_UNSEAL, DIGEST, ECC_NIST_P256, Error, MAX_SEALED, NONCE,
-    PT_PERMANENT, Pcrs, RH_NULL, RH_OWNER, RS_PW, SEALED_ATTRIBUTES, ST_NO_SESSIONS, ST_SESSIONS,
+    ALG_AES, ALG_CFB, ALG_ECC, ALG_ECDSA, ALG_KEYEDHASH, ALG_NULL, ALG_SHA256, CAP_TPM_PROPERTIES,
+    CC_CREATE, CC_CREATE_PRIMARY, CC_EVICT_CONTROL, CC_FLUSH_CONTEXT, CC_GET_CAPABILITY,
+    CC_GET_RANDOM, CC_LOAD, CC_LOAD_EXTERNAL, CC_NV_DEFINE_SPACE, CC_NV_INCREMENT, CC_NV_READ,
+    CC_PCR_READ, CC_POLICY_AUTHORIZE, CC_POLICY_GET_DIGEST, CC_POLICY_NV, CC_POLICY_PCR,
+    CC_READ_PUBLIC, CC_START_AUTH_SESSION, CC_UNSEAL, CC_VERIFY_SIGNATURE, COUNTER_ATTRIBUTES,
+    COUNTER_INDEX, DIGEST, ECC_NIST_P256, Error, MAX_SEALED, NAME, NONCE, PT_PERMANENT, Pcrs,
+    RH_NULL, RH_OWNER, RS_PW, SEALED_ATTRIBUTES, ST_NO_SESSIONS, ST_SESSIONS, ST_VERIFIED,
     STORAGE_ATTRIBUTES, is_policy_fail,
 };
 
@@ -366,4 +369,156 @@ pub(crate) fn flush_context(buf: &mut [u8], handle: u32) -> Result<usize, Error>
     let mut writer = Writer::command(buf, ST_NO_SESSIONS, CC_FLUSH_CONTEXT);
     writer.u32(handle);
     writer.finish()
+}
+
+/// The most bytes of a ticket's digest: an HMAC of the TPM's context hash,
+/// SHA-512 at most.
+pub(crate) const TICKET_MOST: usize = 64;
+
+/// A `TPMT_TK_VERIFIED`, as `TPM2_VerifySignature` gave it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Ticket {
+    /// The hierarchy whose proof made it; the null hierarchy's is a null
+    /// ticket, which `TPM2_PolicyAuthorize` refuses (ledger 11984 D3).
+    pub(crate) hierarchy: u32,
+    /// Its digest's bytes, the first `length` of them.
+    pub(crate) digest: [u8; TICKET_MOST],
+    /// How many.
+    pub(crate) length: usize,
+}
+
+/// `TPM2_LoadExternal` of `key`'s public area alone into `hierarchy`.
+pub(crate) fn load_external(buf: &mut [u8], key: &Point, hierarchy: u32) -> Result<usize, Error> {
+    let mut writer = Writer::command(buf, ST_NO_SESSIONS, CC_LOAD_EXTERNAL);
+    // inPrivate: none.
+    writer.u16(0);
+    writer.sized(&policy::key_public(key));
+    writer.u32(hierarchy);
+    writer.finish()
+}
+
+/// The loaded key's handle and name.
+pub(crate) fn read_loaded(response: &[u8]) -> Result<(u32, [u8; NAME]), Error> {
+    let mut reader = open(response, false)?;
+    let handle = reader.u32()?;
+    let name = reader.sized(NAME)?;
+    let mut out = [0; NAME];
+    if name.len() != NAME {
+        return Err(Error::Malformed);
+    }
+    out.copy_from_slice(name);
+    Ok((handle, out))
+}
+
+/// `TPM2_VerifySignature` of `digest` by the key at `key`: ECDSA, SHA-256.
+pub(crate) fn verify_signature(
+    buf: &mut [u8],
+    key: u32,
+    digest: &[u8; DIGEST],
+    signature: &Signature,
+) -> Result<usize, Error> {
+    let mut writer = Writer::command(buf, ST_NO_SESSIONS, CC_VERIFY_SIGNATURE);
+    writer.u32(key);
+    writer.sized(digest);
+    writer.u16(ALG_ECDSA);
+    writer.u16(ALG_SHA256);
+    writer.sized(&signature.r);
+    writer.sized(&signature.s);
+    writer.finish()
+}
+
+/// The ticket a verified signature gives.
+pub(crate) fn read_ticket(response: &[u8]) -> Result<Ticket, Error> {
+    let mut reader = open(response, false)?;
+    if reader.u16()? != ST_VERIFIED {
+        return Err(Error::Malformed);
+    }
+    let hierarchy = reader.u32()?;
+    let digest = reader.sized(TICKET_MOST)?;
+    let mut ticket = Ticket {
+        hierarchy,
+        digest: [0; TICKET_MOST],
+        length: digest.len(),
+    };
+    ticket
+        .digest
+        .get_mut(..digest.len())
+        .ok_or(Error::Malformed)?
+        .copy_from_slice(digest);
+    Ok(ticket)
+}
+
+/// `TPM2_PolicyAuthorize` on `session`: `approved` under `policy_ref`, signed
+/// by the key named `key_name`, as `ticket` says.
+pub(crate) fn policy_authorize(
+    buf: &mut [u8],
+    session: u32,
+    approved: &[u8; DIGEST],
+    policy_ref: &[u8],
+    key_name: &[u8; NAME],
+    ticket: &Ticket,
+) -> Result<usize, Error> {
+    let mut writer = Writer::command(buf, ST_NO_SESSIONS, CC_POLICY_AUTHORIZE);
+    writer.u32(session);
+    writer.sized(approved);
+    writer.sized(policy_ref);
+    writer.sized(key_name);
+    writer.u16(ST_VERIFIED);
+    writer.u32(ticket.hierarchy);
+    writer.sized(ticket.digest.get(..ticket.length).ok_or(Error::Malformed)?);
+    writer.finish()
+}
+
+/// `TPM2_PolicyNV` on `session`: the epoch counter's value at most `epoch`,
+/// the counter read with its own empty auth value.
+pub(crate) fn policy_nv(buf: &mut [u8], session: u32, epoch: u64) -> Result<usize, Error> {
+    let mut writer = Writer::command(buf, ST_SESSIONS, CC_POLICY_NV);
+    writer.u32(COUNTER_INDEX);
+    writer.u32(COUNTER_INDEX);
+    writer.u32(session);
+    password(&mut writer);
+    writer.sized(&epoch.to_be_bytes());
+    writer.u16(0);
+    writer.u16(crate::EO_UNSIGNED_LE);
+    writer.finish()
+}
+
+/// `TPM2_NV_DefineSpace` of the epoch counter, by the owner, no auth value.
+pub(crate) fn define_counter(buf: &mut [u8]) -> Result<usize, Error> {
+    let mut writer = Writer::command(buf, ST_SESSIONS, CC_NV_DEFINE_SPACE);
+    writer.u32(RH_OWNER);
+    password(&mut writer);
+    writer.sized(&[]);
+    writer.sized(&policy::counter_public(COUNTER_ATTRIBUTES));
+    writer.finish()
+}
+
+/// `TPM2_NV_Increment` of the epoch counter, by the owner.
+pub(crate) fn increment_counter(buf: &mut [u8]) -> Result<usize, Error> {
+    let mut writer = Writer::command(buf, ST_SESSIONS, CC_NV_INCREMENT);
+    writer.u32(RH_OWNER);
+    writer.u32(COUNTER_INDEX);
+    password(&mut writer);
+    writer.finish()
+}
+
+/// `TPM2_NV_Read` of the epoch counter's eight bytes, with its own empty auth
+/// value.
+pub(crate) fn read_counter(buf: &mut [u8]) -> Result<usize, Error> {
+    let mut writer = Writer::command(buf, ST_SESSIONS, CC_NV_READ);
+    writer.u32(COUNTER_INDEX);
+    writer.u32(COUNTER_INDEX);
+    password(&mut writer);
+    writer.u16(8);
+    writer.u16(0);
+    writer.finish()
+}
+
+/// The counter's value, big-endian, exactly eight bytes.
+pub(crate) fn read_count(response: &[u8]) -> Result<u64, Error> {
+    let mut reader = open(response, true)?;
+    let mut parameters = parameters(&mut reader)?;
+    let data = parameters.sized(8)?;
+    let eight = <[u8; 8]>::try_from(data).map_err(|_| Error::Malformed)?;
+    Ok(u64::from_be_bytes(eight))
 }
