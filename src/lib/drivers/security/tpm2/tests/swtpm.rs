@@ -19,7 +19,7 @@ mod live {
     };
 
     /// A persistent handle of the owner's, for the test alone.
-    const HANDLE: u32 = 0x8100_0F00;
+    const HANDLE: u32 = 0x8100_FF00;
 
     /// `swtpm`, running, and its directory: both gone when it drops.
     struct Swtpm {
@@ -168,6 +168,7 @@ mod live {
         };
         let mut tpm = Tpm::new(Socket(stream));
         assert_eq!(tpm.present(0x8101_0001), Err(Error::Refused));
+        assert_eq!(tpm.present(0x8100_0F00), Err(Error::Refused));
         assert_eq!(tpm.present(0x8000_0000), Err(Error::Refused));
         assert_eq!(tpm.present(0x8180_0000), Err(Error::Refused));
         assert_eq!(

@@ -74,4 +74,6 @@ pub mod pci;
 pub mod powerctl;
 pub mod smbios;
 pub mod smbios_check;
+#[cfg(ferrix_personality = "user")]
+pub mod tpm;
 pub use ferrix_kernel_core::discovery::tree;

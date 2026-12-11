@@ -46,11 +46,11 @@ const START: &[u8; 8] = b"TPMDSTRT";
 const START_HANDLES: usize = 2;
 /// The most links at once: one a slot.
 const MOST_LINKS: usize = SLOTS as usize;
-/// The persistent handle of slot 0; slot `s` is this plus `s`. The top of the
-/// owner's persistent range, away from the storage and endorsement keys'
-/// conventional handles: to be read against TCG's handle registry before a
-/// box run writes it (`TPM-SEALED-KEYS.md` §6, T6).
-const SLOT_BASE: u32 = 0x817F_FF00;
+/// The persistent handle of slot 0; slot `s` is this plus `s`: the top of the storage
+/// hierarchy's range TCG leaves to operating systems (`ferrix_tpm2::PERSISTENT_AVAILABLE`,
+/// TCG's handle registry v1.9 Table 12), away from its start where other systems' tools
+/// put theirs.
+const SLOT_BASE: u32 = 0x8100_FF00;
 /// The largest aperture taken: locality 0's page (ledger 11632 T4); a buffer
 /// outside it would have to be named here first.
 const APERTURE_MOST: u64 = 0x1000;

@@ -1195,6 +1195,7 @@ dependencies = [
  "ferrix-partition-desc",
  "ferrix-process-builder",
  "ferrix-rt",
+ "ferrix-tpmlink",
 ]
 
 [[package]]

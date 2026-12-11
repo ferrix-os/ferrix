@@ -7,8 +7,8 @@
 //! against these tables. No row holds the root job: there is no such kind.
 
 use ferrix_native_abi::rights::{
-    HANDED_DATA_RIGHTS, HANDED_IMAGE_RIGHTS, IMAGE_RIGHTS, Rights, UNIT_DATA_RIGHTS,
-    UNIT_LOG_RIGHTS,
+    HANDED_DATA_RIGHTS, HANDED_IMAGE_RIGHTS, IMAGE_RIGHTS, Rights, TPM_DEVICE_RIGHTS,
+    UNIT_DATA_RIGHTS, UNIT_LOG_RIGHTS,
 };
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 
@@ -251,6 +251,34 @@ pub(crate) const SERVICE: Rows = Rows(&[
         held: Held::Channel,
         rights: Rights::CHANNEL,
         most: 32,
+    },
+]);
+
+/// The TPM service, the description's one TPM row (`docs/microkernel/TPM-SEALED-KEYS.md`
+/// §4, L.object.380): what the partition manager hands it, and nothing else: the debug
+/// log, the TPM's node with [`TPM_DEVICE_RIGHTS`], and one channel end a `tpm` link, at
+/// most a slot each. No job: it starts nothing. The kernel gives it no handle, so this
+/// row is the design's, which `check-first-rows.py` holds to BOOT-AUTHORITY §3 and the
+/// manager's own constants to.
+#[expect(
+    dead_code,
+    reason = "the manager hands this row, not the kernel: read by check-first-rows.py"
+)]
+pub(crate) const TPM: Rows = Rows(&[
+    Row {
+        held: Held::DebugLog,
+        rights: UNIT_LOG_RIGHTS,
+        most: 1,
+    },
+    Row {
+        held: Held::DeviceGiven,
+        rights: TPM_DEVICE_RIGHTS,
+        most: 1,
+    },
+    Row {
+        held: Held::Channel,
+        rights: Rights::CHANNEL,
+        most: 8,
     },
 ]);
 

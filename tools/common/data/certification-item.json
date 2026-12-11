@@ -360,6 +360,7 @@
         "discovery/powerctl.rs",
         "discovery/smbios.rs",
         "discovery/smbios_check.rs",
+        "discovery/tpm.rs",
         "init.rs",
         "init_check.rs",
         "main.rs",

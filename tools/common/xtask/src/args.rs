@@ -207,6 +207,10 @@ pub(crate) struct Args {
     /// ADL-N's GPU at 00:02.0 (`intel_uapi::STANDIN`). Set by that gate,
     /// never by a flag.
     pub(crate) intel_gpu_standin: bool,
+    /// The control socket of an `swtpm` the x86-64 machine carries as a CRB TPM
+    /// (`tpm-crb`, `docs/microkernel/TPM-SEALED-KEYS.md` §9). Set by the TPM rows
+    /// (`tpm_rows`), never by a flag.
+    pub(crate) tpm_ctrl: Option<String>,
     /// `--vtd-aw48`: the x86-64 machine's VT-d unit with a 48-bit guest
     /// address width, so the kernel walks four-level tables
     /// (`qemu::INTEL_IOMMU_AW48`).

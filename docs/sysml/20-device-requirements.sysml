@@ -1547,5 +1547,45 @@ package FerrixDeviceRequirements {
             attribute :>> parent = "H.DEV.12";
             attribute :>> unit = "discovery::devmgr::write_devices";
         }
+        requirement <'L.device.89'> aTpmTableIsReadForItsCrbAlone : ItemLowLevel {
+            attribute :>> statement = "Under personality=user, stage 10 shall read the ACPI TPM2
+                table's platform class, control area and start method from a table of at
+                least 52 bytes, refuse a shorter one, and take a control area only for start
+                method 7, the Command Response Buffer interface alone, and a non-zero address.";
+            attribute :>> criterion = "ferrix-acpi's host tests: a QEMU-shaped table names its
+                control area; start methods 2, 6, 8 and 11 and a zero address name none; a
+                short table and another table's signature are refused. The acpi_tables fuzz
+                target holds the decoder to the bytes. Control: start method 7 or above
+                accepted, and the other-methods test fails (d11k-tpm2tab-ctl).";
+            attribute :>> parent = "H.DEV.14";
+            attribute :>> unit = "discovery::tpm::Tpm::new";
+        }
+        requirement <'L.device.90'> aTpmNodeIsLocalityZerosPage : ItemLowLevel {
+            attribute :>> statement = "For a CRB TPM the kernel shall make one device node, at its
+                control area's page, with that page as its one window, uncached, no vector,
+                and nothing that reaches memory, or none where the page overlaps memory the
+                kernel uses or the control area is at zero.";
+            attribute :>> criterion = "TPM-SEALED-KEYS.md section 9's QEMU rows with swtpm and
+                tpm-crb: the boot line names the node at 0xfed40000 and tpmd maps it. Owed:
+                baselined until those rows run.";
+            attribute :>> parent = "H.DEV.14";
+            attribute :>> unit = "device::DeviceNode::tpm_crb";
+        }
+        requirement <'L.device.91'> aTpmNodeNeverReachesDevmgr : ItemLowLevel {
+            attribute :>> statement = "The kernel shall give devmgr no TPM node, whether the
+                partition manager holds it or not, and shall not quiesce one at devmgr's death.";
+            attribute :>> criterion = "Section 9's R2 row: devmgr's count of devices given leaves
+                the TPM's node out, with and without a TPM row. Owed: baselined until it runs.";
+            attribute :>> parent = "H.DEV.14";
+            attribute :>> unit = ("discovery::devmgr::devices_given", "device::DeviceNode::is_tpm");
+        }
+        requirement <'L.device.92'> aTpmNodeReachesNoMemory : ItemLowLevel {
+            attribute :>> statement = "A TPM node shall be treated as reaching no memory: never
+                held to K14's grant for want of a translating domain, and holding no pin.";
+            attribute :>> criterion = "Section 9's rows: the boot's count of nodes held to K14's
+                grant leaves the TPM's out under max. Owed: baselined until they run.";
+            attribute :>> parent = "H.DEV.14";
+            attribute :>> unit = "device::DeviceNode::reaches_memory";
+        }
     }
 }
