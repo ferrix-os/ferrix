@@ -576,3 +576,59 @@ fn a_bound_socket_s_connection_to_the_unspecified_address_goes_to_its_own_addres
     assert!(!wire.one.is_loopback(frame.interface));
     assert_eq!(state(&wire.one, client), Some(State::SynSent));
 }
+
+#[test]
+fn a_connection_in_its_handshake_is_neither_readable_nor_at_its_end() {
+    // Linux's tcp_poll reports nothing for SYN_SENT and tcp_recvmsg waits:
+    // a read of zero bytes there would be taken for the peer's end.
+    let mut wire = Wire::new();
+    let listener = wire.two.open_tcp(Family::V4);
+    wire.two.bind(listener, at(TWO, 82)).expect("bound");
+    wire.two.listen(listener, 4).expect("listening");
+    let client = wire.one.open_tcp(Family::V4);
+    let now = wire.now;
+    wire.one
+        .connect(client, at(TWO, 82), now)
+        .expect("connecting");
+    assert_eq!(state(&wire.one, client), Some(State::SynSent));
+    let ready = wire.one.readiness(client);
+    assert!(!ready.readable, "a connecting socket is not readable");
+    assert!(!ready.hangup && !ready.error);
+    let mut out = [0_u8; 16];
+    assert_eq!(
+        wire.one.recv(client, &mut out, false).map(|got| got.bytes),
+        Err(Error::WouldBlock),
+        "a read while connecting waits, it is not the end"
+    );
+    wire.settle();
+    assert_eq!(state(&wire.one, client), Some(State::Established));
+    assert!(!wire.one.readiness(client).readable);
+    let server = wire.two.accept(listener).expect("accepted");
+    let now = wire.now;
+    let sent = wire.two.send(server, b"hello", None, now);
+    assert_eq!(sent, Ok(5));
+    wire.settle();
+    assert!(wire.one.readiness(client).readable);
+    assert_eq!(
+        wire.one.recv(client, &mut out, false).map(|got| got.bytes),
+        Ok(5)
+    );
+}
+
+#[test]
+fn a_refused_connection_is_an_error_not_an_end() {
+    let mut wire = Wire::new();
+    let client = wire.one.open_tcp(Family::V4);
+    let now = wire.now;
+    wire.one
+        .connect(client, at(TWO, 83), now)
+        .expect("connecting");
+    wire.settle();
+    assert_eq!(state(&wire.one, client), Some(State::Closed));
+    assert!(wire.one.readiness(client).error);
+    let mut out = [0_u8; 16];
+    assert_eq!(
+        wire.one.recv(client, &mut out, false).map(|got| got.bytes),
+        Err(Error::Refused)
+    );
+}

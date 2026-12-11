@@ -43,6 +43,13 @@ impl State {
         matches!(self, State::Established | State::FinWait1 | State::FinWait2)
     }
 
+    /// Whether the handshake is under way: no data has come and none can yet,
+    /// but the connection has not ended either.
+    #[must_use]
+    pub const fn is_opening(self) -> bool {
+        matches!(self, State::SynSent | State::SynReceived)
+    }
+
     /// Whether the three-way handshake has finished.
     #[must_use]
     pub const fn is_synchronised(self) -> bool {

@@ -387,7 +387,7 @@ impl StreamSocket {
         Readiness {
             readable: self.connection.is_readable(),
             writable: self.connection.is_writable(),
-            hangup: !state.can_receive() && state != ferrix_nettcp::State::SynSent,
+            hangup: !state.can_receive() && !state.is_opening(),
             error: self.error.is_some() || self.connection.failure().is_some(),
         }
     }
