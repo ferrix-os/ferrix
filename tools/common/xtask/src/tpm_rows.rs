@@ -393,29 +393,6 @@ fn judge_count(at_kernel: usize, at_end: usize, tpmd: usize) -> Result<()> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// One command line each, whatever else the log holds.
-    #[test]
-    fn swtpm_commands_are_its_read_lines() {
-        let log = " SWTPM_IO_Read: length 12\n 80 01 00 00 00 0C\n    IsEnEnabled(0x17b = 'GetRandom'): 1\n SWTPM_IO_Read: length 22\n";
-        assert_eq!(swtpm_commands(log), 2);
-        assert_eq!(swtpm_commands(""), 0);
-    }
-
-    /// Equal passes; one command more at the TPM than tpmd started, or one fewer, fails;
-    /// a count that fell fails.
-    #[test]
-    fn the_count_judge_wants_tpmds_commands_alone() {
-        assert!(judge_count(40, 52, 12).is_ok());
-        assert!(judge_count(40, 53, 12).is_err());
-        assert!(judge_count(40, 51, 12).is_err());
-        assert!(judge_count(40, 39, 0).is_err());
-    }
-}
-
 /// The kernel's first line, said after the loader has left firmware: from here no
 /// command reaches the TPM but the kernel's processes'.
 const KERNEL_FIRST: &str = "stage 1  loader hand-off verified";
@@ -586,5 +563,28 @@ fn test_tpm_r2(args: &Args) -> Result<()> {
         Ok(())
     } else {
         Err(Error::new(format!("test-tpm-r2: {}", failures.join("; "))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One command line each, whatever else the log holds.
+    #[test]
+    fn swtpm_commands_are_its_read_lines() {
+        let log = " SWTPM_IO_Read: length 12\n 80 01 00 00 00 0C\n    IsEnEnabled(0x17b = 'GetRandom'): 1\n SWTPM_IO_Read: length 22\n";
+        assert_eq!(swtpm_commands(log), 2);
+        assert_eq!(swtpm_commands(""), 0);
+    }
+
+    /// Equal passes; one command more at the TPM than tpmd started, or one fewer, fails;
+    /// a count that fell fails.
+    #[test]
+    fn the_count_judge_wants_tpmds_commands_alone() {
+        assert!(judge_count(40, 52, 12).is_ok());
+        assert!(judge_count(40, 53, 12).is_err());
+        assert!(judge_count(40, 51, 12).is_err());
+        assert!(judge_count(40, 39, 0).is_err());
     }
 }
