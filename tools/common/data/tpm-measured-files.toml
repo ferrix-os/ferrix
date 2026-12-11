@@ -199,6 +199,22 @@ why = "a row's image path from the description; the manager compares the sealed 
 
 [[call]]
 file = "src/kernel/src/boot_authority.rs"
+function = "push_handed"
+argument = "path"
+count = 1
+class = "digest"
+why = "a service row's handed image or data file, its path and digest from the description; the manager compares the sealed file with the row's digest before it hands it on (NS-4a)"
+
+[[call]]
+file = "src/kernel/src/boot_authority.rs"
+function = "push_handed"
+argument = "public"
+count = 1
+class = "public"
+why = "a service row's public data file (11632 T5): named without a digest, handed read-only and not executable to the naming unit alone, never parsed by item code"
+
+[[call]]
+file = "src/kernel/src/boot_authority.rs"
 function = "read_file"
 argument = "name"
 count = 1
