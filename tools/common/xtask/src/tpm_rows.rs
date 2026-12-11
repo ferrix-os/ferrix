@@ -149,16 +149,23 @@ fn test_tpm_node(args: &Args) -> Result<()> {
     let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
     let swtpm = Swtpm::start("node")?;
     args.tpm_ctrl = Some(swtpm.ctrl());
-    let _lines = qemu::watch_then(arch, &image, &kernel, &args, "tpmd     up", |watching| {
-        watching.read_what_was_said(Duration::from_secs(1))?;
-        let lines: Vec<String> = watching
-            .lines()
-            .iter()
-            .chain(watching.after())
-            .cloned()
-            .collect();
-        judge_node(&lines)
-    })?;
+    let _lines = qemu::watch_then(
+        arch,
+        &image,
+        &kernel,
+        &args,
+        "devmgr   given no TPM node",
+        |watching| {
+            watching.read_what_was_said(Duration::from_secs(1))?;
+            let lines: Vec<String> = watching
+                .lines()
+                .iter()
+                .chain(watching.after())
+                .cloned()
+                .collect();
+            judge_node(&lines)
+        },
+    )?;
     drop(swtpm);
     println!("test-tpm-node: PASSED");
     Ok(())
