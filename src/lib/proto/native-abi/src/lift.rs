@@ -127,7 +127,7 @@ pub fn reserved_table(spans: impl Iterator<Item = (u8, u16, u16)>) -> Option<[u8
 
 /// The spans of a reserved table as a boot page holds it, at most [`RESERVED_MOST`]; a
 /// count past it reads as that many.
-pub fn reserved_spans(table: &[u8]) -> impl Iterator<Item = (u8, u16, u16)> + '_ {
+pub fn reserved_spans(table: &[u8]) -> impl Iterator<Item = (u8, u16, u16)> + Clone + '_ {
     let word = |at: usize| {
         table
             .get(at..at + 2)
