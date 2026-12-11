@@ -222,6 +222,13 @@ pub(crate) fn publish_tables(address: u64) {
 #[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]
 pub(crate) const WINDOW_TIMER_HONEST: bool = false;
 
+/// x86-64's reading of a late WN.4 stamp as a host stall (F-148) is not used here: this
+/// architecture's timer is not judged (`WINDOW_TIMER_HONEST`), so the answer is never read.
+#[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]
+pub(crate) const fn window_check_under_hypervisor() -> bool {
+    false
+}
+
 /// Invalidate the translation of the page holding `address` — on every core,
 /// as [`flush_tlb`] does.
 pub(crate) fn flush_tlb_page(address: u64) {

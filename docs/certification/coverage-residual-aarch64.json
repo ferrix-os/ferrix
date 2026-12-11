@@ -858,7 +858,7 @@
     "arch/aarch64/mod.rs": {
       "ring": "core",
       "lines": [
-        1352
+        1359
       ]
     },
     "user/vmo.rs": {

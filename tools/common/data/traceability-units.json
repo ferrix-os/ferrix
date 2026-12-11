@@ -37,6 +37,8 @@
     "vmap"
   ],
   "check_code_in_product": {
+    "ferrix_sched_windows::stall::stalled_across": "late_run's reading of one missed window (finding F-148): check code for the windows boot check alone, beside late_run for its host tests; nothing in product code calls it.",
+    "ferrix_sched_windows::stall::late_run": "The windows boot check's judge of a WN.4 stamp past its window on x86-64 (sched/windows_check.rs, finding F-148): a stall of the held processor measured by its own picks, or a run outside the window. It lives in the pure crate so that its host tests read the boots' figures; nothing in product code calls it.",
     "object::exception::force_poison": "Arms the seam case p of the exception check uses, built only with the self-checks.",
     "object::exception::take_poison": "The seam case p of the exception check takes a machine check's two rules through, built only with the self-checks.",
     "mm::reserve::take_from_reserve": "Takes one object out of this processor's reserve so the next section must fill it again: for the heap caches' reserve check (mm/check.rs, reserve_refusals_drain_every_cache, L.mm.95). It reaches the reserve's slot, private to mm::reserve, so it lives beside it; nothing in product code calls it.",

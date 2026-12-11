@@ -554,6 +554,14 @@ pub(crate) fn publish_tables(_address: u64) {
 #[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]
 pub(crate) const WINDOW_TIMER_HONEST: bool = true;
 
+/// Whether `schedule=windows`' boot check runs under a hypervisor, `CPUID` leaf 1 `ECX` bit 31
+/// (ledger 12023 C1): only there may a late first pick be read as the host's stall (F-148); on
+/// bare metal it is the machine's own (masked interrupts, an SMI) and fails.
+#[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]
+pub(crate) fn window_check_under_hypervisor() -> bool {
+    core::arch::x86_64::__cpuid(1).ecx & (1 << 31) != 0
+}
+
 /// Invalidate the translation of the page holding `address` — this
 /// processor's only, as [`flush_tlb`] is.
 pub(crate) fn flush_tlb_page(address: u64) {

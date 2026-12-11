@@ -1083,10 +1083,10 @@
     "arch/armv7a/mod.rs": {
       "ring": "core",
       "lines": [
-        203,
-        1391,
-        1403,
-        1421
+        210,
+        1398,
+        1410,
+        1428
       ]
     },
     "object/channel.rs": {
