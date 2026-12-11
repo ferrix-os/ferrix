@@ -38,6 +38,23 @@ impl Stack {
         let _ = interface;
 
         if let Some(id) = self.find_stream_socket(local, remote) {
+            // A new request on four numbers a released connection still
+            // holds in TIME_WAIT, from past its sequence numbers: the old
+            // connection gives way and the listener takes the request
+            // (RFC 1122 4.2.2.13). Without this the request was answered
+            // with an acknowledgment and the client never connected while
+            // the wait lasted: an app's service found about 1 in 70 of its
+            // sequential connections lost so.
+            if let Some(Socket::Stream(stream)) = self.sockets.get(&id)
+                && stream.closing
+                && stream.connection.yields_to(&segment)
+                && let Some(listener) = self.find_listener(local)
+            {
+                let _ = self.sockets.remove(&id);
+                self.counters.reused += 1;
+                self.open_from_request(listener, local, remote, &segment, now);
+                return;
+            }
             if let Some(Socket::Stream(stream)) = self.sockets.get_mut(&id) {
                 let _ = stream.connection.on_segment(now, &segment);
                 discard_if_shut(stream);

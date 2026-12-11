@@ -72,6 +72,9 @@ pub struct Counters {
     pub delivered: u64,
     /// Packets dropped because nothing was listening.
     pub no_socket: u64,
+    /// Connection requests that took the four numbers of a released
+    /// connection in `TIME_WAIT`.
+    pub reused: u64,
     /// Packets dropped because they were malformed.
     pub malformed: u64,
     /// Packets dropped because they were not for this host.
@@ -110,6 +113,8 @@ pub struct Stack {
     next_id: u32,
     /// The unpredictability initial sequence numbers and ports come from.
     pub(crate) random: Random,
+    /// The key of active opens' initial sequence numbers (RFC 6528).
+    sequence_key: u64,
     /// Frames waiting to go out.
     pub(crate) egress: VecDeque<Outgoing>,
     /// Fragments waiting for their siblings.
@@ -144,6 +149,7 @@ impl Stack {
             packets: BTreeMap::new(),
             next_id: 1,
             random: Random::new(0),
+            sequence_key: 0,
             egress: VecDeque::new(),
             reassembly: Reassembler::new(),
             config,
@@ -196,6 +202,51 @@ impl Stack {
     /// [`crate::rand`].
     pub fn seed(&mut self, seed: u64) {
         self.random.reseed(seed);
+        self.sequence_key = self.random.next_u64();
+    }
+
+    /// An active open's initial sequence number, RFC 6528's: a clock that
+    /// moves once every 4 microseconds, plus a keyed function of the four
+    /// numbers. A new connection on four numbers a closed one used starts
+    /// past the old one's numbers (unless the old one sent some 4 GiB, or
+    /// ran past the clock's wrap), so a peer still holding the old one in
+    /// `TIME_WAIT` gives way to it (RFC 1122 4.2.2.13), and a stranger who
+    /// cannot see the four numbers' key cannot guess it.
+    fn initial_sequence(&self, local: Endpoint, remote: Endpoint, now: Millis) -> u32 {
+        let mut folded = self.sequence_key;
+        for endpoint in [local, remote] {
+            let octets = match endpoint.address {
+                IpAddress::V4(address) => {
+                    let mut wide = [0_u8; 16];
+                    for (slot, byte) in wide.iter_mut().zip(address.octets()) {
+                        *slot = byte;
+                    }
+                    wide
+                }
+                IpAddress::V6(address) => address.octets(),
+            };
+            for chunk in octets.chunks(8) {
+                let mut word = [0_u8; 8];
+                for (slot, byte) in word.iter_mut().zip(chunk) {
+                    *slot = *byte;
+                }
+                folded = Random::new(folded ^ u64::from_le_bytes(word)).next_u64();
+            }
+            folded = Random::new(folded ^ u64::from(endpoint.port)).next_u64();
+        }
+        let clock = (now as u32).wrapping_mul(250);
+        clock.wrapping_add((folded >> 32) as u32)
+    }
+
+    /// [`Stack::initial_sequence`], for the tests.
+    #[cfg(test)]
+    pub(crate) fn initial_sequence_for_tests(
+        &self,
+        local: Endpoint,
+        remote: Endpoint,
+        now: Millis,
+    ) -> u32 {
+        self.initial_sequence(local, remote, now)
     }
 
     /// What has been seen.
@@ -928,7 +979,7 @@ impl Stack {
             },
             port,
         );
-        let iss = ferrix_nettcp::SeqNumber(self.random.next_u32());
+        let iss = ferrix_nettcp::SeqNumber(self.initial_sequence(local, remote, now));
         let options = self
             .sockets
             .get(&id.0)
