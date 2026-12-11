@@ -2549,9 +2549,6 @@ fn job_call(call: NativeCall, caller: &dyn Host, a: &[u64; 6]) -> Result<usize, 
     match call {
         NativeCall::JobCreate => job_create(process, handle(first), second),
         NativeCall::JobKill => job_kill(process, handle(first)),
-        NativeCall::JobSetLimit if second == types::JOB_DEBUG_RATE => {
-            job_debug_rate(process, handle(first), third)
-        }
         NativeCall::JobSetLimit => job_set_limit(process, handle(first), second, third),
         NativeCall::JobGetQuota => job_get_quota(process, handle(first), second, third),
         #[cfg(not(ferrix_personality = "user"))]
@@ -2704,6 +2701,23 @@ enum Limited {
     Weight,
     /// The job's reservation (`docs/microkernel/K12.md`).
     Reserve,
+    /// The job tree's rate on the debug log (NS-12).
+    DebugRate,
+}
+
+/// The limits `job_set_limit` sets by calls of their own: the reservation (K12) and the
+/// debug-log rate (NS-12); `None` for the rest.
+fn set_apart(
+    process: &Process,
+    job: Handle,
+    limited: &Limited,
+    at: u64,
+) -> Option<Result<usize, Errno>> {
+    match limited {
+        Limited::Reserve => Some(job_reserve(process, job, at)),
+        Limited::DebugRate => Some(job_debug_rate(process, job, at)),
+        Limited::Quota(_) | Limited::Weight => None,
+    }
 }
 
 /// `job_set_limit` of [`types::JOB_DEBUG_RATE`] (NS-12, L.object.401): the job tree's rate
@@ -2739,6 +2753,7 @@ fn limited(resource: u64) -> Result<Limited, Errno> {
         types::JOB_TASKS => Ok(Limited::Quota(Resource::Tasks)),
         types::JOB_CPU_WEIGHT => Ok(Limited::Weight),
         types::JOB_RESERVE => Ok(Limited::Reserve),
+        types::JOB_DEBUG_RATE => Ok(Limited::DebugRate),
         _ => Err(status::INVALID_ARGS),
     }
 }
@@ -2748,14 +2763,16 @@ fn limited(resource: u64) -> Result<Limited, Errno> {
 /// delegator's (`docs/CGROUPS.md` §5).
 fn job_set_limit(process: &Process, job: Handle, resource: u64, at: u64) -> Result<usize, Errno> {
     let limited = limited(resource)?;
-    if let Limited::Reserve = limited {
-        return job_reserve(process, job, at);
+    if let Some(answer) = set_apart(process, job, &limited, at) {
+        return answer;
     }
     let job = job_in(process, job, Rights::SET_LIMIT)?;
     let limit = read_u64(process, at)?;
     let number = match limited {
         Limited::Quota(resource) => audit::resource_number(resource),
-        Limited::Weight | Limited::Reserve => ferrix_audit::resource::CPU_WEIGHT,
+        Limited::Weight | Limited::Reserve | Limited::DebugRate => {
+            ferrix_audit::resource::CPU_WEIGHT
+        }
     };
     let set = match limited {
         Limited::Quota(Resource::Memory) => job.set_limit(
@@ -2768,7 +2785,7 @@ fn job_set_limit(process: &Process, job: Handle, resource: u64, at: u64) -> Resu
             },
         ),
         Limited::Quota(resource) => job.set_limit(resource, limit),
-        Limited::Reserve => false,
+        Limited::Reserve | Limited::DebugRate => false,
         Limited::Weight => {
             let weight = u32::try_from(limit)
                 .ok()
@@ -2834,12 +2851,28 @@ fn job_reserve(process: &Process, job: Handle, at: u64) -> Result<usize, Errno> 
     }
 }
 
+/// A job's rate on the debug log (NS-12): zero when none is set, or on a kernel with no
+/// debug log.
+fn debug_rate_of(job: &Job) -> u64 {
+    #[cfg(ferrix_personality = "user")]
+    {
+        job.debug_rate().rate()
+    }
+    #[cfg(not(ferrix_personality = "user"))]
+    {
+        let _ = job;
+        0
+    }
+}
+
 /// `job_get_quota`. A job with `cpu.idle` set reads the weight it keeps for
 /// when it is let off, where its `cpu.weight` file reads 1.
 fn job_get_quota(process: &Process, job: Handle, resource: u64, out: u64) -> Result<usize, Errno> {
     let job = job_in(process, job, Rights::WAIT)?;
     let [used, limit, refused] = match limited(resource)? {
         Limited::Weight => [0, u64::from(job.cpu_weight()), 0],
+        // Its rate on the debug log, zero when none is set (NS-12).
+        Limited::DebugRate => [0, debug_rate_of(&job), 0],
         // Its size, what is drawn from it, and the admissions refused it
         // (`L.object.224`).
         Limited::Reserve => job
