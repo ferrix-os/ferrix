@@ -698,7 +698,11 @@ fn boot_services_with(
         }
         let echo = if net { ECHO_ROWS } else { "" };
         let rows = format!("{server}{rows}{echo}");
-        let carried: Vec<crate::ports::File> = [described(&root, &rows)?]
+        let description = described(&root, &rows)?;
+        if net {
+            crate::dhcp::hold_the_lease(&description, NET_SCRIPT)?;
+        }
+        let carried: Vec<crate::ports::File> = [description]
             .into_iter()
             .chain(extra.iter().cloned())
             .chain(more.iter().cloned())

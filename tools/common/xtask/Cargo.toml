@@ -66,6 +66,10 @@ ferrix-bootinfo.workspace = true
 # image whose `/lib/drivers/MANIFEST` names more is refused when it is built,
 # not at boot with FX-1006.
 ferrix-devmgr-proto.workspace = true
+# The partitions description's reader: an image whose description grants a
+# native service a port is refused when it is built if its DHCP client would
+# quit after its first lease (docs/microkernel/NATIVE-SERVICES-NET.md §5.1).
+ferrix-partition-desc.workspace = true
 
 [dev-dependencies]
 # The native ABI's numbers, which a host test holds nvrm's C header to
