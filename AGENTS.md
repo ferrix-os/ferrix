@@ -435,7 +435,8 @@ The customer asked for every Markdown file to be current.
 commits to the code it names since its last real edit. Check each status
 claim against the code: a "not yet" against `grep` for the function, a count
 against the test list or `nm`. Land the corrections as small docs landings,
-and regenerate `docs/generated/` on the gate host after any `.sysml` edit.
+and run `cargo xtask check-docs` after any `.sysml` edit (`docs/generated/`
+is not committed, so there is nothing to regenerate).
 
 **When.** It is light enough to start whenever a session is free.
 

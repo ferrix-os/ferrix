@@ -110,8 +110,9 @@ The catalog is `src/kernel/src/panic/catalog.rs`. Each entry has a stable code, 
 title, what the failed check establishes, the likely causes, and where to read
 more, and the report prints it below the trace. `tools/common/gen/gen-panic-catalog.py`
 checks the catalog and renders it into `docs/generated/PANICS.md`, so an
-explanation can be read without the machine that stopped. `cargo xtask check`
-fails when that document is stale.
+explanation can be read without the machine that stopped. The document is
+made, not committed: `cargo xtask check` validates the catalog and fails when
+two renderings of it differ.
 
 The trap path's fatal reports open with their own lines, the saved registers
 after the marker. Then they end the way a panic does: the processor, the others

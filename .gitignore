@@ -21,3 +21,10 @@ __pycache__/
 /docs/website/
 /src/user/apps/
 /src/user/system/linux/tole/
+# Made, not committed (docs/TECH-DEBT.md §5 item 2): `cargo xtask model-doc`
+# and gen-panic-catalog.py write these. KERNEL-INTERFACE.md stays committed.
+/docs/generated/ARCHITECTURE.md
+/docs/generated/architecture.html
+/docs/generated/model.json
+/docs/generated/diagrams/
+/docs/generated/PANICS.md

@@ -89,9 +89,10 @@ package FerrixAssurance {
              * Writes docs/certification/TRACEABILITY.md. */
     }
     #implemented verification architectureDocument : Gate {
-        attribute :>> command = "python3 tools/common/gen/sysml/tests.py && python3 tools/common/gen/gen-arch-doc.py --check";
-        doc /* docs/generated is generated from this model and committed; a
-             * model edited without regenerating fails here. */
+        attribute :>> command = "python3 tools/common/gen/sysml/tests.py && python3 tools/common/gen/gen-arch-doc.py --check && python3 tools/common/check/check-generated-unread.py";
+        doc /* docs/generated is generated from this model and not
+             * committed; two generations must give the same bytes, and no
+             * check or generator may read it. */
     }
     #implemented verification waylandProtocolTables : Gate {
         attribute :>> command = "python3 tools/common/gen/gen-wayland-protocol.py --check";

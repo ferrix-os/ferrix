@@ -685,32 +685,16 @@ class TheRealModel(unittest.TestCase):
         drawn = diagrams.flow(self.model, "FerrixBoot::LoaderSequence")
         self.assertEqual(len(drawn.edges), len(action.successions))
 
-    def test_every_committed_output_is_current(self):
-        generated = ROOT / "docs" / "generated"
-        if not (generated / "ARCHITECTURE.md").exists():
-            self.skipTest("nothing generated yet")
+    def test_the_generator_builds_every_output(self):
         # The generator itself, not a copy of what it does: a test that
         # rebuilt the outputs its own way would pass while the command that
-        # writes them was broken.
+        # writes them was broken. Its outputs are made, not committed, so
+        # there is nothing to compare them with but each other
+        # (gen-arch-doc.py --check).
         outputs, _ = _generator().build(ROOT, lenient=False)
-        for name, text in outputs.items():
-            with self.subTest(name):
-                path = generated / name
-                self.assertTrue(path.exists(), f"{name} is missing; run `cargo xtask model-doc`")
-                self.assertEqual(
-                    path.read_text(encoding="utf-8"),
-                    text,
-                    f"{name} is stale; run `cargo xtask model-doc`",
-                )
-
-    def test_no_diagram_is_committed_that_nothing_draws(self):
-        directory = ROOT / "docs" / "generated" / "diagrams"
-        if not directory.is_dir():
-            self.skipTest("nothing generated yet")
-        outputs, _ = _generator().build(ROOT, lenient=False)
-        expected = {name.rsplit("/", 1)[-1] for name in outputs if name.startswith("diagrams/")}
-        for path in sorted(directory.glob("*.svg")):
-            self.assertIn(path.name, expected, f"{path.name} is left over; regenerate")
+        for name in ("ARCHITECTURE.md", "architecture.html", "model.json"):
+            self.assertIn(name, outputs)
+            self.assertTrue(outputs[name].strip(), f"{name} is empty")
 
 
 def _generator():

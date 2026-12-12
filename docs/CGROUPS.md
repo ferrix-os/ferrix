@@ -554,8 +554,8 @@ and fails by the check's own message. Five things cost a gate each today:
 * `fs::read_file` sizes its read from `stat`, and a generated file says 0,
   so a boot check reads a cgroupfs or procfs file to the end itself.
 * The kernel denies `unused_results` and `clippy::too_many_lines` (100).
-* A new panic-catalog entry needs `docs/generated/PANICS.md`, regenerated
-  on Linux.
+* A new panic-catalog entry used to need `docs/generated/PANICS.md`
+  regenerated; since 2026-12-12 it is not committed.
 * A new crate goes into `Cargo.lock` and `src/tests/fuzz/Cargo.lock`: check with
   `cargo metadata --locked --offline` in both.
 * On example, `pgrep -f` with a pattern that also appears in the calling
