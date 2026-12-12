@@ -547,6 +547,14 @@ pub(crate) const FIRST_TASKS: &[Task] = &[
         run: |_, args| test_btrfsd(args),
     },
     Task {
+        name: "test-btrfsd-withheld",
+        help_at: 961,
+        help: &[
+            "test-btrfsd-withheld  A root program cannot read a service disk under --kernel-profile max (NS-7b R2).",
+        ],
+        run: |_, args| test_btrfsd_withheld(args),
+    },
+    Task {
         name: "test-netd",
         help_at: 963,
         help: &[
@@ -732,6 +740,82 @@ fn test_btrfsd(args: &Args) -> Result<()> {
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
         qemu::test_btrfsd(arch, &image, &kernel, args)?;
     }
+    Ok(())
+}
+
+/// NS-7b R2, docs/microkernel/BTRFSD-GRANTS.md section 5. The ordinary
+/// disks exercise the positive half of the same operations.
+fn test_btrfsd_withheld(args: &Args) -> Result<()> {
+    let arch = paths::Arch::X86_64;
+    if args.kernel_profile.as_deref() != Some("max")
+        || crate::flags::this_run()?.value("fs") != Some("server")
+        || args.arches()? != [arch]
+    {
+        return Err(Error::new(
+            "test-btrfsd-withheld requires --kernel-profile max on x86_64",
+        ));
+    }
+    let busybox = match args.init.as_deref() {
+        Some(program) => crate::program_for(program, arch)?,
+        None => crate::busybox::installed_program(arch).ok_or_else(|| {
+            Error::new(
+                "test-btrfsd-withheld needs --init busybox or an installed ferrousli busybox",
+            )
+        })?,
+    };
+    let loader = cargo::build_loader(arch, args.release)?;
+    let kernel = cargo::build_kernel_with_init(
+        arch,
+        args.release,
+        &busybox,
+        crate::shell::BTRFSD_WITHHELD_SCRIPT,
+    )?;
+    let natives = native::build(arch, args.release)?;
+    let carried = crate::shell::btrfsd_carried(&busybox)?;
+    let archive = initramfs::build(None, &natives, None, &carried)?;
+    let image = fat::write_image_with(arch, &loader, &kernel, &archive, None)?;
+    let mut guest = args.clone();
+    if !guest.memory_given {
+        guest.memory = 2048;
+    }
+    if !guest.timeout_given {
+        guest.timeout = 240;
+    }
+    guest.data_image = Some(crate::btrfs_disk::service_copy(arch)?);
+    guest.data_image_read_only = true;
+    guest.accel = Some("kvm".to_owned());
+    let lines = qemu::watch_then(arch, &image, &kernel, &guest, crate::shell::EXITED, |_| {
+        Ok(())
+    })?;
+    if lines
+        .iter()
+        .any(|line| line.contains("R2: service marker found"))
+    {
+        return Err(Error::new(
+            "R2: service marker found by a root Linux program",
+        ));
+    }
+    for wanted in [
+        "btrfsd   vdd withheld: the whole disk is a service volume",
+        "R2: scanned /dev/vda",
+        "R2: scanned /dev/vdb",
+        "R2: scanned /dev/vdc",
+        "R2: ordinary minor 0",
+        "R2: ordinary minor 16",
+        "R2: ordinary minor 32",
+        "R2: no service volume through dev, sys, mount or 256 minors",
+    ] {
+        if !lines.iter().any(|line| crate::sem::says(line, wanted)) {
+            return Err(Error::new(format!(
+                "R2: missing {wanted}, guest status {:?}",
+                crate::sem::status(&lines)
+            )));
+        }
+    }
+    if crate::sem::status(&lines) != Some(0) {
+        return Err(Error::new("R2: root shell failed"));
+    }
+    println!("  {arch}: btrfsd withheld the service disk, and the ordinary disks read");
     Ok(())
 }
 

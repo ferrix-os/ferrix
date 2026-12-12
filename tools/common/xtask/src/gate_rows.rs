@@ -628,6 +628,7 @@ fn rows_for(path: &str, image_crates: &BTreeSet<String>, rows: &mut Rows) {
     {
         rows.add(&[
             "test-btrfsd --personality user --set fs=server",
+            "test-btrfsd-withheld --kernel-profile max",
             "test-btrfsd-restart --personality user --set fs=server",
             "test-btrfs --personality user --set fs=server",
             "test-powerfail --personality user --set fs=server",

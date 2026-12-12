@@ -176,6 +176,53 @@ sync; umount /rw; echo "btrfsd-row: unmount status $?"
 exit 9
 "#;
 
+/// R2: a root process sees the ordinary disks but no service volume.
+/// Four virtio disks and the boot medium. Try all 16 minors for each, and for all
+/// remaining slots up to btrfsd's limit of 16 disks. Fail on any read
+/// error during a scan. The marker check runs before the name check so
+/// the control proves that the disk's actual contents became visible.
+pub(crate) const BTRFSD_WITHHELD_SCRIPT: &str = r#"echo "R2: started"
+id -u | grep -qx 0 || exit 1
+ls /sys/block > /tmp/blocks && ls /dev > /tmp/devices || exit 2
+cat /tmp/blocks /tmp/devices
+for disk in vda vdb vdc; do
+    grep -qx "$disk" /tmp/blocks && grep -qx "$disk" /tmp/devices || exit 3
+done
+scan() {
+    dd if="$1" bs=65536 2>/dev/null | strings -n 16 > /tmp/printable || exit 4
+    # The script itself is on the boot medium. Keep the needle off that disk.
+    prefix=FERRIX-R2-SERVICE
+    grep -qF "$prefix-VOLUME-MARKER" /tmp/printable
+    case $? in
+        0) echo "R2: service marker found on $1"; exit 5 ;;
+        1) echo "R2: scanned $1" ;;
+        *) exit 6 ;;
+    esac
+}
+set -o pipefail || exit 7
+for node in /dev/*; do
+    if [ -b "$node" ]; then scan "$node"; fi
+done
+if grep -q '^vdd' /tmp/blocks /tmp/devices; then exit 8; fi
+mkdir -p /tmp/mnt || exit 9
+if mount -t btrfs -o ro LABEL=ferrix-svc-r2 /tmp/mnt; then exit 10; fi
+i=0
+while [ "$i" -lt 256 ]; do
+    mknod /tmp/probe b 254 "$i" || exit 11
+    if dd if=/tmp/probe of=/dev/null bs=512 count=1 2>/dev/null; then
+        case "$i" in
+            0|16|32) echo "R2: ordinary minor $i" ;;
+            64) [ -b /dev/vde ] || exit 12 ;;
+            *) scan /tmp/probe; exit 12 ;;
+        esac
+    fi
+    rm /tmp/probe || exit 13
+    i=$((i + 1))
+done
+echo "R2: no service volume through dev, sys, mount or 256 minors"
+exit 0
+"#;
+
 /// `cargo xtask test-btrfsd-restart`'s script. The dying disk's read goes on over
 /// each next driver, the hanging disk's fails within its bound, and one that does
 /// neither reads as it did, beside them.
@@ -188,11 +235,15 @@ echo "btrfsd-row: vdb read status $?"
 exit 9
 "#;
 
-/// What [`BTRFSD_SCRIPT`] runs.
+/// What the btrfsd scripts run.
 pub(crate) fn btrfsd_carried(busybox: &Path) -> Result<Vec<ports::File>> {
     let bytes = std::fs::read(busybox)
         .map_err(|error| Error::new(format!("reading {}: {error}", busybox.display())))?;
     Ok([
+        "bin/id",
+        "bin/mknod",
+        "bin/grep",
+        "bin/strings",
         "bin/sh",
         "bin/cat",
         "bin/mount",

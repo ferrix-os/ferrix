@@ -55,6 +55,10 @@ const KEY_VOLUME: u64 = 0x1000;
 const MOST_VOLUMES: usize = 32;
 /// How often the loop looks at drivers on their way, and at ended ones.
 const LOOK_NANOS: u64 = 100_000_000;
+/// The most requests one channel is served a turn, the control channel's and every
+/// volume's alike; then it is armed again, and its packet queues behind whatever
+/// other channel's is waiting (`docs/microkernel/BTRFSD-GRANTS.md` G.10 (a)).
+const TURN_REQUESTS: usize = 8;
 
 /// A channel's slot: bytes either side can write at any moment, copied.
 struct SharedSlot {
@@ -314,25 +318,15 @@ impl Client {
             Op::Label => {
                 // The superblock's, as `fs::btrfs::label` reads it, on the disk or
                 // in the partition.
-                const SUPERBLOCK: u64 = 0x1_0000;
-                const MAGIC: core::ops::Range<usize> = 0x40..0x48;
-                const LABEL: core::ops::Range<usize> = 0x12b..0x22b;
-                let mut block = vec![0_u8; 4096];
-                volume.read(SUPERBLOCK / size.max(1), &mut block)?;
-                if block.get(MAGIC) != Some(&b"_BHRfS_M"[..]) {
+                let mut block = [0_u8; 4096];
+                let Some(name) = disks::label(disks(), &volume, &mut block)? else {
                     return Ok(Answer::value(0));
-                }
-                let field = block.get(LABEL).ok_or(Errno::EIO)?;
-                let len = field
-                    .iter()
-                    .position(|&byte| byte == 0)
-                    .unwrap_or(field.len());
-                let name = field.get(..len).ok_or(Errno::EIO)?;
+                };
                 let slot = self.slot.as_mut().ok_or(Errno::EINVAL)?;
                 if !slot.write(0, name) {
                     return Err(Errno::EIO);
                 }
-                Ok(Answer::value(len as u64))
+                Ok(Answer::value(name.len() as u64))
             }
             Op::BlockRead | Op::BlockWrite => {
                 let bytes = request
@@ -364,11 +358,12 @@ impl Client {
         }
     }
 
-    /// Every request the control channel holds. False when its other side has gone.
+    /// Up to [`TURN_REQUESTS`] of the requests the control channel holds. False when
+    /// its other side has gone.
     fn serve_control(&mut self) -> bool {
         let mut bytes = [0_u8; REQUEST_MAX];
         let mut handles = [Handle::INVALID; 2];
-        loop {
+        for _ in 0..TURN_REQUESTS {
             let got = match self.control.read(&mut bytes, &mut handles) {
                 Ok(got) => got,
                 Err(ReadError::Failed(Error::ShouldWait)) => return true,
@@ -386,9 +381,11 @@ impl Client {
                 return false;
             }
         }
+        true
     }
 
-    /// Every request volume `index`'s channel holds; it goes when its peer does.
+    /// Up to [`TURN_REQUESTS`] of the requests volume `index`'s channel holds; it goes
+    /// when its peer does.
     fn serve_volume(&mut self, index: usize) {
         let mut bytes = [0_u8; REQUEST_MAX];
         let mut handles = [Handle::INVALID; 1];
@@ -398,7 +395,12 @@ impl Client {
         let Some(open) = place.as_mut() else {
             return;
         };
+        let mut served = 0;
         let keep = loop {
+            if served == TURN_REQUESTS {
+                break true;
+            }
+            served += 1;
             let got = match open.channel.read(&mut bytes, &mut handles) {
                 Ok(got) => got,
                 Err(ReadError::Failed(Error::ShouldWait)) => break true,

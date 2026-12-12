@@ -55,12 +55,19 @@ which 128 MiB of DUP metadata and single data cannot hold with room to work.
 of its own: the disk `cargo xtask run` keeps the users' files on, at `/home`,
 which `--reset-root` leaves alone. The kernel tells it apart by its label.
 
+`service.img.packed` is a service volume (docs/microkernel/BTRFSD-GRANTS.md
+G.1): a 128 MiB volume labelled `ferrix-svc-r2`, uncompressed, holding one file,
+`marker`, whose text no other image holds. `btrfsd` withholds its disk from
+`linuxd`, and `cargo xtask test-btrfsd-withheld` reads every block device a root
+Linux program can reach for that text. It is not the btrfs crates' fixture, so it
+is written beside the row, under `tools/common/xtask/fixtures/`.
+
 Usage:
     python3 tools/common/gen/gen-btrfs-fixtures.py [--only NAME ...]
 
 `--only` rebuilds just the named images (`none`, `zlib`, `lzo`, `zstd`,
-`default-subvol`, `blank`, `dup`, `root`, `home`), leaving the others' committed bytes
-alone.
+`default-subvol`, `blank`, `dup`, `root`, `home`, `service`), leaving the others'
+committed bytes alone.
 """
 
 from __future__ import annotations
@@ -89,6 +96,13 @@ HOME_SIZE = 8 * 1024 * 1024 * 1024
 HOME_LABEL = "ferrix-home"
 HOME_FS_UUID = "0f3c3a5e-2222-4222-8333-444455556666"
 HOME_DEVICE_UUID = "0f3c3a5e-bbbb-4bbb-8ccc-ddddeeeeffff"
+SERVICE = "service"
+SERVICE_OUTPUT = pathlib.Path("tools/common/xtask/fixtures")
+SERVICE_LABEL = "ferrix-svc-r2"
+# The marker the R2 row looks for; `tools/common/xtask/src/shell.rs` names it too.
+SERVICE_MARKER = b"FERRIX-R2-SERVICE-VOLUME-MARKER\n"
+SERVICE_FS_UUID = "0f3c3a5e-3333-4222-8333-444455556666"
+SERVICE_DEVICE_UUID = "0f3c3a5e-cccc-4bbb-8ccc-ddddeeeeffff"
 BLOCK = 4096
 FS_UUID = "0f3c3a5e-1111-4222-8333-444455556666"
 DEVICE_UUID = "0f3c3a5e-aaaa-4bbb-8ccc-ddddeeeeffff"
@@ -223,6 +237,16 @@ def make_dup_image(source: pathlib.Path, image: pathlib.Path) -> None:
     ], check=True)
 
 
+def make_service_image(source: pathlib.Path, image: pathlib.Path) -> None:
+    with open(image, "wb") as f:
+        f.truncate(IMAGE_SIZE)
+    subprocess.run([
+        "mkfs.btrfs", "-q", "-m", "single", "-d", "single", "--nodesize", str(BLOCK),
+        "-U", SERVICE_FS_UUID, "--device-uuid", SERVICE_DEVICE_UUID, "-L", SERVICE_LABEL,
+        "--rootdir", str(source), str(image),
+    ], check=True)
+
+
 def fs_tree_level(image: pathlib.Path) -> int:
     dump = subprocess.run(
         ["btrfs", "inspect-internal", "dump-tree", "-t", "fs", str(image)],
@@ -251,7 +275,7 @@ def main() -> int:
     if shutil.which("mkfs.btrfs") is None:
         print("mkfs.btrfs is not installed (btrfs-progs)", file=sys.stderr)
         return 1
-    names = VARIANTS + (DEFAULT_SUBVOL, BLANK, DUP, ROOT, HOME)
+    names = VARIANTS + (DEFAULT_SUBVOL, BLANK, DUP, ROOT, HOME, SERVICE)
     only = sys.argv[2:] if sys.argv[1:2] == ["--only"] else list(names)
     if len(sys.argv) > 1 and sys.argv[1] != "--only" or not only or set(only) - set(names):
         print(f"usage: {sys.argv[0]} [--only NAME ...], NAME in {', '.join(names)}",
@@ -338,6 +362,22 @@ def main() -> int:
                 return 1
             (OUTPUT / f"{HOME}.img.packed").write_bytes(packed)
             print(f"{HOME}: {len(packed) // (BLOCK + 8)} blocks, {len(packed)} bytes")
+        if SERVICE in only:
+            source = pathlib.Path(scratch) / "service-tree"
+            source.mkdir()
+            (source / "marker").write_bytes(SERVICE_MARKER)
+            subprocess.run(["find", str(source), "-exec", "touch", "-h", "-d", TIMESTAMP, "{}", "+"],
+                           check=True)
+            image = pathlib.Path(scratch) / f"{SERVICE}.img"
+            make_service_image(source, image)
+            packed = pack(image)
+            if len(packed) > BUDGET or SERVICE_MARKER not in image.read_bytes():
+                print(f"{SERVICE}: over {BUDGET} bytes packed, or the marker not raw on it",
+                      file=sys.stderr)
+                return 1
+            SERVICE_OUTPUT.mkdir(parents=True, exist_ok=True)
+            (SERVICE_OUTPUT / f"{SERVICE}.img.packed").write_bytes(packed)
+            print(f"{SERVICE}: {len(packed) // (BLOCK + 8)} blocks, {len(packed)} bytes")
     return 0
 
 

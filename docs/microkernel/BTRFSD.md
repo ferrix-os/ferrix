@@ -29,6 +29,36 @@ the document set for that item is M7's. BOOT-AUTHORITY starts it (`.ferrix/parti
 
 **Controls that did not fire, and their successors (ledger 6933 BF.5):** hb3's first run, mbl-bc-cg6, mbl-bd-cg6 and mbl-bc-hb7. hb3 and hb2 planted a call a higher crate cannot name; mbl-bf-hb2, -hb3 plant `served` instead. cg6 expected an older sentence; mbl-g3-cg6 expects today's. hb7 measured a job's figure, which a dead job's charge leaves; mbl-bg-hb7 reads the kernel's own count. Ledger 6933 gives this line its verdict.
 
+## Service volumes and grants (NS-7b)
+
+Under `fs=server`, a service unit shall receive a service volume's files only through a
+grant in the measured description (H.STORE.9). These requirements use the numbering and
+test cases of [BTRFSD-GRANTS.md](BTRFSD-GRANTS.md) §3 and §5, reviewed in ledger 12342.
+As for L.object.329-333 above, the ids stay reserved until M7. The traceability model
+accepts units of the certified item only. Today `btrfsd` runs in user space and
+`ferrix-fsproto` is in the load ring (BD.7). No certification claim is made for them.
+
+| Id | Requirement | Evidence or work owed |
+|---|---|---|
+| L.btrfs.126 G.1 | Before publication at the first HELLO, withhold a whole disk for this boot if it or a published GUID partition has btrfs magic and a label starting with `ferrix-svc-` or `ferrix-secrets`. Withhold and log a failed read of the table or superblock. A successful read with another label or no magic permits publication. | R2, `Disks::withholds` |
+| L.btrfs.127 G.2 | Never send DiskUp for a withheld disk. Answer ENXIO to every control request naming it or a partition of it. | R2, `Disks::tell`, `Disks::named` and `Client::answer_control` |
+| L.btrfs.128 G.3 | Give block rings to the file server alone. Give Linux no other disk path through a driver, a job, a device or a VMO. No driver updates under max. | R2 from Linux, BOOT-AUTHORITY and §2 for the handle paths |
+| L.btrfs.129 G.4 | Grant at most four distinct service labels per unit. Permit one writer or readers only, and one writer alone for secrets. | Grant landing, description checks |
+| L.btrfs.130 G.5 | Accept a GRANT only from the attested manager, and a request only from the attested holder job on the one channel per link. | Grant landing, R3 |
+| L.btrfs.131 G.6 | Root node 1 at the granted directory. Keep other node numbers local to the channel. Reject dot components, missing directories and symlinks in the walk. Never follow a symlink in the server. Refuse dot lookups with ENOENT and dot modifications with EINVAL. | `fsproto` host tests and `fsproto_serve`, then R3 |
+| L.btrfs.132 G.7 | A read-only channel shall refuse every mutation with EROFS. Mount read-only without any writes, including log replay and orphan cleanup. | Channel tested on the host. Mount and disk comparison in the grant landing |
+| L.btrfs.133 G.8 | Permit hard links on the volume alone and none across channels. A link inside the grant to another file on that volume reaches its content. | Grant landing, B2 |
+| L.btrfs.134 G.9 | Return service bytes only to a grant holder's slot, never log file bytes and zero all heap objects on free. | Grant landing, R3 |
+| L.btrfs.135 G.10 | Serve at most eight requests per channel per turn, then rearm behind the other ready channels. Enforce §3 G.10's grant bounds on nodes, dirty pages, volume size and queued messages. | `serve_control` and `serve_volume` bound each turn. The grant limits and B3 test follow in the grant landing |
+| L.btrfs.136 G.11 | Mount for Linux only by a published name and for a unit only by grant. | Linux name check now, grant side in R3 |
+
+The R2 row, `cargo xtask test-btrfsd-withheld --kernel-profile max`, attaches a
+service volume after the three ordinary virtio disks. A root shell checks both
+device listings and tries a mount by label. It scans every visible block device for
+the fixture's marker, then tries a block node for every minor of each of the
+server's sixteen disk slots on major 254. The same row with withholding removed
+must find the marker. It grants no service access to the disk.
+
 ## 1. What moves, and what does not
 
 | Thing | Today | Under `fs=server` |

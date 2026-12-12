@@ -13,6 +13,15 @@
 //! have written the table in between. A partition is not a disk of its own here:
 //! it is a run of its disk's sectors ([`Volume`]), not told to the client, which
 //! publishes it itself.
+//!
+//! **A disk that carries a service volume is withheld** (`docs/microkernel/BTRFSD-GRANTS.md`
+//! G.1, G.2): one whose whole disk or any partition is a btrfs volume labelled with a
+//! service prefix ([`SERVICE_PREFIXES`]). It is decided once, at the disk's first HELLO,
+//! after its table is read and before the client is told of it, and holds for the boot:
+//! the client is never told of the disk, and no name of it or its partitions names
+//! anything ([`Disks::named`]). A superblock or table that will not read withholds the
+//! disk too, said on the debug log; one that reads, with no btrfs on it or another
+//! label, does not.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -30,7 +39,7 @@ use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::nr;
 use ferrix_native_abi::rights::Requested;
 use ferrix_native_abi::signals::Signals;
-use ferrix_partition::{Published, published, published_number};
+use ferrix_partition::{Error as TableError, Published, published, published_number};
 use ferrix_rt::Kernel;
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
@@ -47,6 +56,15 @@ const PARK_PATIENCE_NANOS: u64 = 30_000_000_000;
 const MOST_DISKS: usize = 16;
 /// How long one look at the cores' channel waits, while a disk is parked.
 const PARKED_LOOK_NANOS: u64 = 10_000_000;
+
+/// The labels of a service volume begin with one of these: an app's volume, a secrets
+/// volume (`docs/microkernel/BTRFSD-GRANTS.md` G.1; the customer, 2026-12-12).
+pub(crate) const SERVICE_PREFIXES: [&[u8]; 2] = [b"ferrix-svc-", b"ferrix-secrets"];
+/// Where btrfs keeps a volume's primary superblock, and what of it is read.
+const SUPERBLOCK: u64 = 0x1_0000;
+const SUPERBLOCK_BYTES: usize = 4096;
+const MAGIC: core::ops::Range<usize> = 0x40..0x48;
+const LABEL: core::ops::Range<usize> = 0x12b..0x22b;
 
 /// The nanoseconds since boot.
 pub(crate) fn now() -> u64 {
@@ -72,6 +90,11 @@ pub(crate) struct Entry {
     pub(crate) partitions: Vec<Published>,
     /// Its volumes mounted: the whole disk's, or its partitions'.
     pub(crate) mounts: Vec<Mounted>,
+    /// Kept from the client for the boot: it carries a service volume, or what would
+    /// say whether it does did not read (G.1).
+    /// None while a first read is waiting for its driver. A reentrant HELLO
+    /// can call tell during that wait, before we know which disks to publish.
+    withheld: Option<bool>,
 }
 
 /// A volume mounted on a disk, for as long as a channel has it open.
@@ -303,6 +326,7 @@ impl Disks {
                 parked_at: 0,
                 partitions: Vec::new(),
                 mounts: Vec::new(),
+                withheld: None,
             });
             // What a driver's sparse VMO cost this server: nothing (H.1).
             let holds = self
@@ -314,8 +338,13 @@ impl Disks {
                 shown(&name)
             );
             // Before the client is told of the disk, so that it cannot have written
-            // the table this reads.
-            self.read_partitions(self.entries.len().saturating_sub(1));
+            // the table this reads, nor a label the withholding reads.
+            let index = self.entries.len().saturating_sub(1);
+            let table_read = self.read_partitions(index);
+            let withheld = self.withholds(index, table_read);
+            if let Some(entry) = self.entries.get_mut(index) {
+                entry.withheld = Some(withheld);
+            }
         }
         // Told first: `linuxd` has every disk by the time `devmgr` reports.
         self.tell();
@@ -331,6 +360,13 @@ impl Disks {
             return;
         };
         while let Some(entry) = self.entries.get(self.told) {
+            let Some(withheld) = entry.withheld else {
+                return;
+            };
+            if withheld {
+                self.told += 1;
+                continue;
+            }
             let up = DiskUp {
                 name: entry.name,
                 sectors: entry.sectors,
@@ -347,29 +383,100 @@ impl Disks {
     }
 
     /// The partitions of the disk at `index`, read off it: none for a disk with no
-    /// table, or one `ferrix-partition` refuses, as `linuxd` sees it.
-    fn read_partitions(&mut self, index: usize) {
+    /// table, or one `ferrix-partition` refuses, as `linuxd` sees it. False when the
+    /// table would not read, or its bytes could not be had: whether a partition is
+    /// there is then not known.
+    fn read_partitions(&mut self, index: usize) -> bool {
         let Some(entry) = self.entries.get(index) else {
-            return;
+            return false;
         };
         let (name, sectors, size) = (entry.name, entry.sectors, entry.sector_size);
-        let found = published(sectors, size, |sector, out| self.read(index, sector, out))
-            .unwrap_or_default();
+        let (found, read) =
+            match published(sectors, size, |sector, out| self.read(index, sector, out)) {
+                Ok(found) => (found, true),
+                Err(TableError::Unreadable | TableError::NoMemory) => (Vec::new(), false),
+                Err(_) => (Vec::new(), true),
+            };
         if !found.is_empty() {
             ferrix_rt::notice!("btrfsd   {} has {} partitions", shown(&name), found.len());
         }
         if let Some(entry) = self.entries.get_mut(index) {
             entry.partitions = found;
         }
+        read
+    }
+
+    /// Whether the disk at `index` is withheld (G.1): its whole disk or a partition
+    /// a service volume, or a table or superblock that would not read. Said, with
+    /// why, when it is.
+    fn withholds(&mut self, index: usize, table_read: bool) -> bool {
+        let Some(entry) = self.entries.get(index) else {
+            return true;
+        };
+        let (name, size) = (entry.name, u64::from(entry.sector_size));
+        let mut volumes = Vec::new();
+        if volumes.try_reserve(entry.partitions.len() + 1).is_err() {
+            ferrix_rt::notice!(
+                "btrfsd   {} withheld: no memory to read its volumes (fail closed)",
+                shown(&name)
+            );
+            return true;
+        }
+        volumes.push((None, entry.sectors));
+        volumes.extend(
+            entry
+                .partitions
+                .iter()
+                .map(|partition| (Some(*partition), partition.sectors)),
+        );
+        if !table_read {
+            ferrix_rt::notice!(
+                "btrfsd   {} withheld: its partition table would not read (fail closed)",
+                shown(&name)
+            );
+            return true;
+        }
+        let mut block = [0_u8; SUPERBLOCK_BYTES];
+        for (partition, sectors) in volumes {
+            let volume = Volume {
+                index,
+                sector: size,
+                partition,
+            };
+            let which = Which(partition.map(|partition| partition.number));
+            // A volume too small to hold a superblock holds no btrfs: nothing to read.
+            if sectors.saturating_mul(size) < SUPERBLOCK + SUPERBLOCK_BYTES as u64 {
+                continue;
+            }
+            match label(self, &volume, &mut block) {
+                Ok(Some(label)) if is_service_label(label) => {
+                    ferrix_rt::notice!(
+                        "btrfsd   {} withheld: {which} is a service volume",
+                        shown(&name)
+                    );
+                    return true;
+                }
+                Ok(_) => {}
+                Err(errno) => {
+                    ferrix_rt::notice!(
+                        "btrfsd   {} withheld: the superblock of {which} would not read: errno {} (fail closed)",
+                        shown(&name),
+                        errno.0
+                    );
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// What `name` names: a disk by its own name, else a partition by the name
-    /// `linuxd` gives it (`vda2`).
+    /// `linuxd` gives it (`vda2`). A withheld disk's names name nothing (G.2).
     pub(crate) fn named(&self, name: &[u8]) -> Option<Target> {
         if let Some(index) = self
             .entries
             .iter()
-            .position(|entry| disk_name(entry) == name)
+            .position(|entry| entry.withheld == Some(false) && disk_name(entry) == name)
         {
             return Some(Target {
                 index,
@@ -377,6 +484,9 @@ impl Disks {
             });
         }
         self.entries.iter().enumerate().find_map(|(index, entry)| {
+            if entry.withheld != Some(false) {
+                return None;
+            }
             let number = published_number(disk_name(entry), name)?;
             let partition = *entry
                 .partitions
@@ -487,6 +597,64 @@ impl ferrix_btrfs_write::WriteDevice for Volume {
 
     fn flush(&mut self) -> Result<(), WriteError> {
         disks().flush(self.index).map_err(|_| WriteError::Flush)
+    }
+}
+
+/// The btrfs label on `volume`, read from its primary superblock into `block`:
+/// `None` where no btrfs magic is.
+///
+/// # Errors
+///
+/// What the read answers.
+pub(crate) fn label<'a>(
+    owner: &mut Disks,
+    volume: &Volume,
+    block: &'a mut [u8; SUPERBLOCK_BYTES],
+) -> Result<Option<&'a [u8]>, Errno> {
+    // The disk's first HELLO already holds the only mutable reference to
+    // Disks. Going through Volume::read would take another one via disks().
+    let sector = SUPERBLOCK / volume.sector.max(1);
+    let bytes = usize::try_from(volume.sector).map_err(|_| Errno::EIO)?;
+    let at = volume.on_disk(sector, bytes.max(block.len()))?;
+    if bytes > block.len() {
+        // A ring can present 8 to 64 KiB sectors. Read the one containing
+        // the superblock in full so we can also publish ordinary disks.
+        let mut whole = Vec::new();
+        whole.try_reserve_exact(bytes).map_err(|_| Errno::ENOMEM)?;
+        // NOALLOC: reserved above.
+        whole.resize(bytes, 0);
+        owner.read(volume.index, at, &mut whole)?;
+        block.copy_from_slice(whole.get(..SUPERBLOCK_BYTES).ok_or(Errno::EIO)?);
+    } else {
+        owner.read(volume.index, at, block)?;
+    }
+    if block.get(MAGIC) != Some(&b"_BHRfS_M"[..]) {
+        return Ok(None);
+    }
+    let field = block.get(LABEL).ok_or(Errno::EIO)?;
+    let len = field
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(field.len());
+    Ok(field.get(..len))
+}
+
+/// Whether `label` is a service volume's (G.1).
+fn is_service_label(label: &[u8]) -> bool {
+    SERVICE_PREFIXES
+        .iter()
+        .any(|prefix| label.starts_with(prefix))
+}
+
+/// Which volume of a disk, to say: the whole disk, or a partition by its number.
+struct Which(Option<u32>);
+
+impl core::fmt::Display for Which {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0 {
+            Some(number) => write!(formatter, "partition {number}"),
+            None => formatter.write_str("the whole disk"),
+        }
     }
 }
 

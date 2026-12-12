@@ -1,4 +1,7 @@
-//! Host tests: L.object.330's refusals, and one volume per channel.
+//! Host tests: L.object.330's refusals, one volume per channel, and a grant's
+//! channel: rooted at its directory and, when read-only, refusing every change
+//! (`docs/microkernel/BTRFSD-GRANTS.md` G.6, G.7; L.btrfs.131, 132, written in
+//! `docs/microkernel/BTRFSD.md`).
 
 extern crate std;
 
@@ -9,7 +12,7 @@ use alloc::vec::Vec;
 use ferrix_linux_abi::errno::Errno;
 use ferrix_vfs::{FileSystem, FileType};
 
-use crate::server::{Slot, Volume};
+use crate::server::{Access, Slot, Volume};
 use crate::wire::{
     ANSWER_BYTES, Answer, DiskUp, FIRST_NODE, MAX_NODES, Malformed, Op, REQUEST_HEADER,
     REQUEST_MAX, Request, SET_ATTR_BYTES, SLOT_BYTES, decode_dirent, encode_set_attr,
@@ -173,7 +176,11 @@ fn a_bad_name_is_refused() {
         .expect("it fits");
         assert_eq!(
             Request::decode(&bytes[..length]),
-            Err(Malformed::Name),
+            Err(if matches!(name, b"." | b"..") {
+                Malformed::DotLookup
+            } else {
+                Malformed::Name
+            }),
             "{name:?}"
         );
     }
@@ -335,4 +342,437 @@ fn answers_and_events_go_through_their_forms() {
             .collect();
         let _ = volume.serve(&noise, &mut memory);
     }
+}
+
+/// A volume with `/site/www` and, beside the granted directory, a file that no
+/// grant of `site/www` may reach: `/outside`, holding `MARKER`, and
+/// `/site/secret`.
+fn granted_tree() -> Arc<dyn FileSystem> {
+    let filesystem = tmpfs();
+    let mut whole = Volume::new(Arc::clone(&filesystem));
+    let mut memory = slot();
+    let outside = made(&mut whole, b"outside", REGULAR, &mut memory);
+    assert!(memory.write(0, b"MARKER"));
+    let wrote = ask(
+        &mut whole,
+        Request {
+            b: 6,
+            ..Request::new(Op::Write, outside)
+        },
+        &mut memory,
+    );
+    assert_eq!(wrote.status, 0);
+    let site = made(&mut whole, b"site", DIRECTORY, &mut memory);
+    for (name, kind) in [(&b"www"[..], DIRECTORY), (b"secret", REGULAR)] {
+        let inner = ask(
+            &mut whole,
+            Request {
+                a: 0o755,
+                c: kind,
+                name,
+                ..Request::new(Op::Create, site)
+            },
+            &mut memory,
+        );
+        assert_eq!(inner.status, 0);
+    }
+    filesystem
+}
+
+fn status(errno: Errno) -> u32 {
+    u32::from(errno.0)
+}
+
+/// What `request`, encoded with `.` or `..` in the name the wire would carry,
+/// decodes to: the encoder writes any name, and the decoder refuses it.
+fn served_raw(volume: &mut Volume, request: Request<'_>, memory: &mut Memory) -> Answer {
+    let mut bytes = [0; REQUEST_MAX];
+    let length = request.encode(&mut bytes).expect("it fits");
+    volume.serve(&bytes[..length], memory)
+}
+
+#[test]
+fn a_grants_first_node_is_its_directory_and_nothing_above_it_is_named() {
+    let filesystem = granted_tree();
+    let mut volume =
+        Volume::rooted(Arc::clone(&filesystem), b"site/www", Access::ReadWrite).expect("rooted");
+    let mut memory = slot();
+    let www = filesystem
+        .root()
+        .lookup(b"site")
+        .and_then(|site| site.lookup(b"www"))
+        .expect("www");
+    let root = volume.root_answer();
+    assert_eq!(root.node, FIRST_NODE);
+    assert_eq!(root.attr.map(|attr| attr.ino), Some(www.metadata().ino));
+    // Nothing of the granted directory's parent or the volume's root by name.
+    for name in [&b"outside"[..], b"secret", b"www", b"site"] {
+        let looked = ask(
+            &mut volume,
+            Request {
+                name,
+                ..Request::new(Op::Lookup, FIRST_NODE)
+            },
+            &mut memory,
+        );
+        assert_eq!(looked.status, status(Errno::ENOENT), "{name:?}");
+    }
+    // `.` and `..` as any name of any op, here as on every channel: refused as
+    // malformed before an op reads them (wire::name_is_good).
+    for name in [&b"."[..], b".."] {
+        let looked = served_raw(
+            &mut volume,
+            Request {
+                name,
+                ..Request::new(Op::Lookup, FIRST_NODE)
+            },
+            &mut memory,
+        );
+        assert_eq!(looked.status, status(Errno::ENOENT), "{name:?}");
+        for op in [Op::Create, Op::Link, Op::Unlink, Op::Rmdir, Op::Rename] {
+            let first = served_raw(
+                &mut volume,
+                Request {
+                    name,
+                    second: b"x",
+                    c: REGULAR,
+                    a: u64::from(FIRST_NODE),
+                    ..Request::new(op, FIRST_NODE)
+                },
+                &mut memory,
+            );
+            assert_eq!(first.status, status(Errno::EINVAL), "{op:?} {name:?}");
+            let second = served_raw(
+                &mut volume,
+                Request {
+                    name: b"x",
+                    second: name,
+                    a: u64::from(FIRST_NODE),
+                    ..Request::new(op, FIRST_NODE)
+                },
+                &mut memory,
+            );
+            assert_eq!(
+                second.status,
+                status(Errno::EINVAL),
+                "{op:?} second {name:?}"
+            );
+        }
+    }
+    // A file made through the grant is in the granted directory, nowhere else.
+    let file = made(&mut volume, b"page", REGULAR, &mut memory);
+    assert!(www.lookup(b"page").is_ok());
+    assert!(filesystem.root().lookup(b"page").is_err());
+    // The granted directory is the channel's: it is never forgotten.
+    assert_ne!(
+        ask(
+            &mut volume,
+            Request::new(Op::Forget, FIRST_NODE),
+            &mut memory
+        )
+        .status,
+        0
+    );
+    let _ = file;
+}
+
+#[test]
+fn a_grants_node_numbers_name_nothing_on_another_grants_channel() {
+    let filesystem = granted_tree();
+    let mut one =
+        Volume::rooted(Arc::clone(&filesystem), b"site/www", Access::ReadWrite).expect("rooted");
+    let mut other =
+        Volume::rooted(Arc::clone(&filesystem), b"site/www", Access::ReadOnly).expect("rooted");
+    let mut memory = slot();
+    let file = made(&mut one, b"mine", REGULAR, &mut memory);
+    assert_ne!(file, FIRST_NODE);
+    let answer = ask(&mut other, Request::new(Op::GetAttr, file), &mut memory);
+    assert_eq!(answer.status, status(Errno::EBADF));
+}
+
+#[test]
+fn the_walk_to_a_granted_directory_refuses_a_missing_one_a_file_and_a_symlink() {
+    let filesystem = granted_tree();
+    let mut whole = Volume::new(Arc::clone(&filesystem));
+    let mut memory = slot();
+    let target = b"site/www";
+    assert!(memory.write(0, target));
+    let link = ask(
+        &mut whole,
+        Request {
+            a: 0o777,
+            c: FileType::Symlink.mode_bits(),
+            d: target.len() as u32,
+            name: b"short",
+            ..Request::new(Op::Create, FIRST_NODE)
+        },
+        &mut memory,
+    );
+    assert_eq!(link.status, 0);
+    let refused = |path: &[u8]| {
+        Volume::rooted(Arc::clone(&filesystem), path, Access::ReadOnly).expect_err("refused")
+    };
+    assert_eq!(refused(b"site/none"), Errno::ENOENT);
+    assert_eq!(refused(b"nowhere/www"), Errno::ENOENT);
+    assert_eq!(refused(b"site/secret"), Errno::ENOTDIR);
+    assert_eq!(refused(b"outside"), Errno::ENOTDIR);
+    // The link names a directory, and is still refused: never followed.
+    assert_eq!(refused(b"short"), Errno::ELOOP);
+    assert_eq!(refused(b"site/../site/www"), Errno::EINVAL);
+    assert_eq!(refused(b"./site"), Errno::EINVAL);
+    assert!(Volume::rooted(Arc::clone(&filesystem), b"/site/www/", Access::ReadOnly).is_ok());
+    let at_root = Volume::rooted(Arc::clone(&filesystem), b"/", Access::ReadOnly).expect("root");
+    assert_eq!(
+        at_root.root_answer().attr.map(|attr| attr.ino),
+        Some(filesystem.root().metadata().ino)
+    );
+}
+
+#[test]
+fn a_symlink_inside_a_grant_is_answered_as_itself_never_followed() {
+    let filesystem = granted_tree();
+    let mut volume =
+        Volume::rooted(Arc::clone(&filesystem), b"site/www", Access::ReadWrite).expect("rooted");
+    let mut memory = slot();
+    let target = b"../../outside";
+    assert!(memory.write(0, target));
+    let link = ask(
+        &mut volume,
+        Request {
+            a: 0o777,
+            c: FileType::Symlink.mode_bits(),
+            d: target.len() as u32,
+            name: b"escape",
+            ..Request::new(Op::Create, FIRST_NODE)
+        },
+        &mut memory,
+    );
+    assert_eq!(link.status, 0);
+    let looked = ask(
+        &mut volume,
+        Request {
+            name: b"escape",
+            ..Request::new(Op::Lookup, FIRST_NODE)
+        },
+        &mut memory,
+    );
+    assert_eq!(looked.status, 0);
+    assert_eq!(
+        looked.attr.map(|attr| attr.kind),
+        Some(FileType::Symlink),
+        "the link's node, not what it names"
+    );
+    memory.0.fill(0);
+    let text = ask(
+        &mut volume,
+        Request::new(Op::ReadLink, looked.node),
+        &mut memory,
+    );
+    assert_eq!(text.value, target.len() as u64);
+    assert_eq!(&memory.0[..target.len()], target);
+    // A read of the link reads no byte of what it names.
+    memory.0.fill(0);
+    let read = ask(
+        &mut volume,
+        Request {
+            b: 64,
+            ..Request::new(Op::Read, looked.node)
+        },
+        &mut memory,
+    );
+    assert!(read.status != 0 || read.value == 0, "{read:?}");
+    assert!(!memory.0.windows(6).any(|bytes| bytes == b"MARKER"));
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one request per mutating op of the protocol, listed in one place"
+)]
+fn a_read_only_channel_refuses_every_change_and_reads() {
+    let filesystem = granted_tree();
+    let mut writer =
+        Volume::rooted(Arc::clone(&filesystem), b"site", Access::ReadWrite).expect("rooted");
+    let mut memory = slot();
+    let kept = made(&mut writer, b"kept", REGULAR, &mut memory);
+    assert!(memory.write(0, b"kept bytes"));
+    assert_eq!(
+        ask(
+            &mut writer,
+            Request {
+                b: 10,
+                ..Request::new(Op::Write, kept)
+            },
+            &mut memory
+        )
+        .status,
+        0
+    );
+    let mut volume =
+        Volume::rooted(Arc::clone(&filesystem), b"site", Access::ReadOnly).expect("rooted");
+    let file = ask(
+        &mut volume,
+        Request {
+            name: b"kept",
+            ..Request::new(Op::Lookup, FIRST_NODE)
+        },
+        &mut memory,
+    );
+    assert_eq!(file.status, 0);
+    let dir = ask(
+        &mut volume,
+        Request {
+            name: b"www",
+            ..Request::new(Op::Lookup, FIRST_NODE)
+        },
+        &mut memory,
+    );
+    assert_eq!(dir.status, 0);
+    let good = encode_set_attr(&ferrix_vfs::SetAttributes {
+        permissions: Some(0o700),
+        ..Default::default()
+    });
+    let erofs = status(Errno::EROFS);
+    let changes: [(Request<'_>, &str); 14] = [
+        (
+            Request {
+                b: 4,
+                ..Request::new(Op::Write, file.node)
+            },
+            "WRITE",
+        ),
+        (Request::new(Op::SetAttr, file.node), "SETATTR"),
+        (Request::new(Op::SetLen, file.node), "SETLEN"),
+        (
+            Request {
+                a: 1 << 20,
+                ..Request::new(Op::GrowTo, file.node)
+            },
+            "GROWTO",
+        ),
+        (
+            Request {
+                a: 0o644,
+                c: REGULAR,
+                name: b"new",
+                ..Request::new(Op::Create, FIRST_NODE)
+            },
+            "CREATE",
+        ),
+        (
+            Request {
+                a: 0o755,
+                c: DIRECTORY,
+                name: b"newdir",
+                ..Request::new(Op::Create, FIRST_NODE)
+            },
+            "MKDIR",
+        ),
+        (
+            Request {
+                a: 0o777,
+                c: FileType::Symlink.mode_bits(),
+                d: 4,
+                name: b"newlink",
+                ..Request::new(Op::Create, FIRST_NODE)
+            },
+            "SYMLINK",
+        ),
+        (
+            Request {
+                a: 0o644,
+                c: FileType::Fifo.mode_bits(),
+                name: b"newfifo",
+                ..Request::new(Op::Create, FIRST_NODE)
+            },
+            "MKNOD",
+        ),
+        (
+            Request {
+                a: u64::from(file.node),
+                name: b"again",
+                ..Request::new(Op::Link, FIRST_NODE)
+            },
+            "LINK",
+        ),
+        (
+            Request {
+                name: b"kept",
+                ..Request::new(Op::Unlink, FIRST_NODE)
+            },
+            "UNLINK",
+        ),
+        (
+            Request {
+                name: b"www",
+                ..Request::new(Op::Rmdir, FIRST_NODE)
+            },
+            "RMDIR",
+        ),
+        (
+            Request {
+                a: u64::from(FIRST_NODE),
+                name: b"kept",
+                second: b"moved",
+                ..Request::new(Op::Rename, FIRST_NODE)
+            },
+            "RENAME",
+        ),
+        (Request::new(Op::Fsync, file.node), "FSYNC"),
+        (Request::new(Op::Sync, FIRST_NODE), "SYNC"),
+    ];
+    for (request, what) in changes {
+        memory.0.fill(0);
+        memory.0[..SET_ATTR_BYTES].copy_from_slice(&good);
+        let answer = ask(&mut volume, request, &mut memory);
+        assert_eq!(answer.status, erofs, "{what}");
+    }
+    // Nothing changed, and every read still answers.
+    let after = filesystem.root().lookup(b"site").expect("site");
+    assert!(after.lookup(b"kept").is_ok());
+    assert!(after.lookup(b"www").is_ok());
+    for gone in [
+        &b"new"[..],
+        b"newdir",
+        b"newlink",
+        b"newfifo",
+        b"again",
+        b"moved",
+    ] {
+        assert!(after.lookup(gone).is_err(), "{gone:?}");
+    }
+    let kept_node = after.lookup(b"kept").expect("kept");
+    assert_eq!(kept_node.metadata().size, 10);
+    assert_eq!(kept_node.metadata().permissions, 0o644);
+    memory.0.fill(0);
+    let read = ask(
+        &mut volume,
+        Request {
+            b: 64,
+            ..Request::new(Op::Read, file.node)
+        },
+        &mut memory,
+    );
+    assert_eq!((read.status, read.value), (0, 10));
+    assert_eq!(&memory.0[..10], b"kept bytes");
+    for op in [Op::GetAttr, Op::StatFs] {
+        assert_eq!(
+            ask(&mut volume, Request::new(op, file.node), &mut memory).status,
+            0
+        );
+    }
+    let listed = ask(
+        &mut volume,
+        Request {
+            a: ferrix_vfs::FIRST_CURSOR,
+            ..Request::new(Op::ReadDir, FIRST_NODE)
+        },
+        &mut memory,
+    );
+    assert_eq!(listed.status, 0);
+    // The writer's channel beside it is unchanged by any of this.
+    assert_eq!(
+        ask(&mut writer, Request::new(Op::SetLen, kept), &mut memory).status,
+        0
+    );
 }

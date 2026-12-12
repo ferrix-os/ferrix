@@ -1,6 +1,6 @@
 # `btrfsd` by grant (NS-7b): service volumes, read-write and read-only
 
-**Design, 2026-12-12 (sebastian-29). Reviewed: ledger 12342, OK IF N1-N8. Docs only: nothing is built.** It
+**Design, 2026-12-12 (sebastian-29). Reviewed: ledger 12342, OK IF N1-N8. Implementation status in §9.** It
 takes the parked first slice (`park/d11k-key-store`, 9b03c7090: one read-write grant on a
 secrets volume, ledger 11609 OK IF E1-E6) and widens it to what NS-7b names and the first native
 apps need (customer, 2026-12-12: "storage", "and also for the webserver"):
@@ -178,3 +178,6 @@ Q2 blocks only a run on the N150 box, not the rows. Q3 and Q4 were answered by t
 * 2026-12-12: widened to NS-7b (sebastian-29). Reviewed: ledger 12342, OK IF N1-N8, as a design: it
   covers §6's landings 2 and 3, each of which comes back for its own code review with
   `item-hits.py`, its rows and FIRED controls; landing 4 (ferrgate, QM) needs no item review.
+* 2026-12-13: §6 step 2 adds disk withholding, rooted and read-only channel support,
+  bounded turns and `test-btrfsd-withheld`. The [server requirements](BTRFSD.md#service-volumes-and-grants-ns-7b)
+  list the parts still owed. No unit gets a grant in this step.

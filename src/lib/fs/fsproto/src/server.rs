@@ -27,6 +27,15 @@ pub trait Slot {
     fn write(&mut self, offset: usize, bytes: &[u8]) -> bool;
 }
 
+/// What a channel may do to its volume (`docs/microkernel/BTRFSD-GRANTS.md` G.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+    /// Every op.
+    ReadWrite,
+    /// No op that would change the volume: each answers `EROFS`.
+    ReadOnly,
+}
+
 /// One channel's view of one volume.
 #[derive(Debug)]
 pub struct Volume {
@@ -34,6 +43,7 @@ pub struct Volume {
     nodes: Vec<Option<Arc<dyn Inode>>>,
     free: Vec<u32>,
     scratch: Box<[u8]>,
+    access: Access,
 }
 
 impl Volume {
@@ -41,11 +51,87 @@ impl Volume {
     #[must_use]
     pub fn new(filesystem: Arc<dyn FileSystem>) -> Volume {
         let root = filesystem.root();
+        Volume::at(filesystem, root, Access::ReadWrite)
+    }
+
+    /// A grant's channel (`docs/microkernel/BTRFSD-GRANTS.md` G.6, G.7): node
+    /// [`FIRST_NODE`] is `directory`, walked from the volume's root one name at a
+    /// time, and nothing above it has a node on this channel. `directory` is names
+    /// joined by `/`; empty, or `/` alone, is the root itself.
+    ///
+    /// # Errors
+    ///
+    /// `EINVAL` for a name of the path that is `.`, `..` or no name a directory can
+    /// hold; whatever the lookup answers for one that is not there (`ENOENT`);
+    /// `ELOOP` for a symbolic link on the path, which is never followed; `ENOTDIR`
+    /// for anything else that is not a directory.
+    pub fn rooted(
+        filesystem: Arc<dyn FileSystem>,
+        directory: &[u8],
+        access: Access,
+    ) -> Result<Volume, Errno> {
+        let mut at = filesystem.root();
+        for name in directory.split(|&byte| byte == b'/') {
+            if name.is_empty() {
+                continue;
+            }
+            if !crate::wire::name_is_good(name) {
+                return Err(Errno::EINVAL);
+            }
+            let next = at.lookup(name)?;
+            match next.metadata().kind {
+                FileType::Directory => at = next,
+                FileType::Symlink => return Err(Errno::ELOOP),
+                _ => return Err(Errno::ENOTDIR),
+            }
+        }
+        Ok(Volume::at(filesystem, at, access))
+    }
+
+    fn at(filesystem: Arc<dyn FileSystem>, first: Arc<dyn Inode>, access: Access) -> Volume {
         Volume {
             filesystem,
-            nodes: vec![None, Some(root)],
+            nodes: vec![None, Some(first)],
             free: Vec::new(),
             scratch: vec![0; SLOT_BYTES].into_boxed_slice(),
+            access,
+        }
+    }
+
+    /// Whether `op` would change the volume, and this channel may not
+    /// (`docs/microkernel/BTRFSD-GRANTS.md` G.7). `FSYNC` and `SYNC` write what is
+    /// dirty: on a volume that takes no writes nothing is, and they are answered;
+    /// on a writable one a node's being dirty is not to be told from here, so a
+    /// read-only channel's are refused, every one.
+    fn refused_here(&self, op: Op) -> bool {
+        if self.access == Access::ReadWrite {
+            return false;
+        }
+        match op {
+            Op::Write
+            | Op::SetAttr
+            | Op::SetLen
+            | Op::GrowTo
+            | Op::Create
+            | Op::Link
+            | Op::Unlink
+            | Op::Rmdir
+            | Op::Rename => true,
+            Op::Fsync | Op::Sync => !self.filesystem.read_only(),
+            Op::Lookup
+            | Op::Forget
+            | Op::GetAttr
+            | Op::Read
+            | Op::ReadDir
+            | Op::ReadLink
+            | Op::StatFs
+            | Op::Hello
+            | Op::Open
+            | Op::Label
+            | Op::BlockRead
+            | Op::BlockWrite
+            | Op::BlockFlush
+            | Op::Close => false,
         }
     }
 
@@ -99,8 +185,10 @@ impl Volume {
     /// Answer the request in `bytes`. Never panics, whatever they are and
     /// whatever the slot holds.
     pub fn serve(&mut self, bytes: &[u8], slot: &mut dyn Slot) -> Answer {
-        let Ok(request) = Request::decode(bytes) else {
-            return Answer::refused(Errno::EINVAL);
+        let request = match Request::decode(bytes) {
+            Ok(request) => request,
+            Err(crate::wire::Malformed::DotLookup) => return Answer::refused(Errno::ENOENT),
+            Err(_) => return Answer::refused(Errno::EINVAL),
         };
         match self.answer(&request, slot) {
             Ok(answer) => answer,
@@ -113,6 +201,9 @@ impl Volume {
         reason = "one arm per op of the protocol, each a few lines: read in one place"
     )]
     fn answer(&mut self, request: &Request<'_>, slot: &mut dyn Slot) -> Result<Answer, Errno> {
+        if self.refused_here(request.op) {
+            return Err(Errno::EROFS);
+        }
         let node = request.node;
         let named = |request: &Request<'_>| {
             if request.name.is_empty() {

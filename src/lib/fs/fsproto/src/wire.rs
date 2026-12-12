@@ -141,7 +141,7 @@ pub struct Request<'a> {
     pub second: &'a [u8],
 }
 
-/// Why bytes are no request. All of them answer `EINVAL`.
+/// Why bytes are no request. Only a dot lookup has its own error.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Malformed {
     /// Shorter than its header or than its lengths say, or longer.
@@ -150,6 +150,8 @@ pub enum Malformed {
     Op,
     /// A name past [`NAME_MAX`], or holding `/` or NUL, or `.` or `..`.
     Name,
+    /// A lookup of dot or dot-dot. These names are absent (G.6).
+    DotLookup,
 }
 
 fn word(bytes: &[u8], at: usize) -> u32 {
@@ -219,11 +221,14 @@ impl<'a> Request<'a> {
         let second = bytes
             .get(REQUEST_HEADER + first_len..)
             .ok_or(Malformed::Length)?;
-        if !name_is_good(name) || !name_is_good(second) {
-            return Err(Malformed::Name);
-        }
         if word(header, 36) != 0 {
             return Err(Malformed::Length);
+        }
+        if op == Op::Lookup && second.is_empty() && matches!(name, b"." | b"..") {
+            return Err(Malformed::DotLookup);
+        }
+        if !name_is_good(name) || !name_is_good(second) {
+            return Err(Malformed::Name);
         }
         Ok(Request {
             op,

@@ -156,6 +156,24 @@ pub(crate) fn blank_copy(arch: Arch, name: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// A fresh service disk for the NS-7b withholding row. The marker must
+/// actually occur on the disk in the clear for the guest's scan to count.
+pub(crate) fn service_copy(arch: Arch) -> Result<PathBuf> {
+    let path = paths::build_dir(arch).join("service.img");
+    let packed = include_bytes!("../fixtures/service.img.packed");
+    const MARKER: &[u8] = b"FERRIX-R2-SERVICE-VOLUME-MARKER";
+    if !packed.as_chunks::<RECORD>().0.iter().any(|record| {
+        record
+            .get(8..)
+            .is_some_and(|block| block.windows(MARKER.len()).any(|window| window == MARKER))
+    }) {
+        return Err(Error::new("R2 service volume has no marker"));
+    }
+    write_packed(&path, packed)
+        .map_err(|error| Error::new(format!("writing {}: {error}", path.display())))?;
+    Ok(path)
+}
+
 /// A fresh copy of the home fixture under `build/<arch>/` as `name`, for a
 /// test boot that keeps files across two boots on it (`test-shell`'s K7).
 ///
