@@ -127,7 +127,7 @@ This is generated from the SysML v2 model in `docs/sysml/`, which is itself an i
 | `FerrixInitRequirements` | `25-init-requirements.sysml` | What init does with what an image gives it to start as pid 1, as `ItemLowLevel` requirements in the pilot's format (part 13 defines it, part 14 is the pilot). Since 2026-10-04 the program init starts when nothing is named, the script for its `sh -c` and the list of commands are not compiled into the kernel: an image carries them in its initramfs under `.ferrix/init/`, and `fs::init` reads them where the archive is and hands them to `init::set_inputs` (docs/certification/ITEM.md section 2). The certification consultant's OK IF of 2026-10-04 (ledger lines 328 and 332) asked for these rows and their parent, H.BOOT.15 in part 13; that `ferrix-vfs`'s unpacker, in no ring, creates none of the inputs is SAFETY-MANUAL AoU-24 rather than a row (line 333), and L.init.4, reserved for it, is not written. |
 | `FerrixSigningRequirements` | `26-signing-requirements.sysml` | docs/SIGNING.md is the design (the certification consultant's OK IF at ledger lines 3667 and 3738; the customer's decisions at 3731). Slice S1 builds the verify-only crate `ferrix-sigverify` (src/lib/crypto/sigverify) and the hash it rests on, `ferrix-sha256` (src/lib/crypto/sha256), both in the item ring (certification-item.json's crates). What the UEFI loader, init's configuration verifier and devmgr do with the verifier's answer is theirs, and gets ids in their own slices (S4, S8, S9). |
 
-27 files, 168 packages, 10809 elements, 220 relations. Model digest `3243ae96b76623b5`.
+27 files, 168 packages, 10809 elements, 220 relations. Model digest `ef562fbafa0af86c`.
 
 | Maturity | Elements | Meaning |
 | --- | ---: | --- |
@@ -3159,7 +3159,7 @@ flowchart TB
   n30_FerrixRoadmap_stageNativeStd["SST  Stage native std<br>Planned · about 30 points, a first guess; the toolchain route unsized"]
   n31_FerrixRoadmap_stageLargeFiles["SLF  Stage large files<br>Planned · about 40 points, a first guess; NS-7b's 18 designed"]
   n32_FerrixRoadmap_stageNativeUpstreams["SNU  Stage native upstreams<br>Planned · about 38 points, a first guess; the cross-app link's design first"]
-  n33_FerrixRoadmap_stageFirstNativeApp["SFA  Stage first native app<br>Planned · about 64 points, a first guess"]
+  n33_FerrixRoadmap_stageFirstNativeApp["SFA  Stage first native app<br>Planned · about 67 points, a first guess"]
   n34_FerrixRoadmap_stage20SelfHosting["S20  Stage 20 self hosting<br>InProgress · longer"]
   n0_FerrixRoadmap_stage0Foundation -. "depends on" .-> n1_FerrixRoadmap_stage1Boot
   n1_FerrixRoadmap_stage1Boot -. "depends on" .-> n2_FerrixRoadmap_stage2Memory
@@ -3250,7 +3250,7 @@ flowchart TB
 | `SST` | 25 | Stage native std | Planned | about 30 points, a first guess; the toolchain route unsized | `#planned` |
 | `SLF` | 25 | Stage large files | Planned | about 40 points, a first guess; NS-7b's 18 designed | `#planned` |
 | `SNU` | 25 | Stage native upstreams | Planned | about 38 points, a first guess; the cross-app link's design first | `#planned` |
-| `SFA` | 25 | Stage first native app | Planned | about 64 points, a first guess | `#planned` |
+| `SFA` | 25 | Stage first native app | Planned | about 67 points, a first guess | `#planned` |
 | `S20` | 20 | Stage 20 self hosting | InProgress | longer | `#inProgress` |
 
 Sizes are order-of-magnitude and not a schedule.
@@ -3573,9 +3573,9 @@ Placed after Large files for native services without a number of its own, chosen
 
 ### SFA — Stage first native app
 
-**Planned**  ·  size about 64 points, a first guess  ·  `#planned`
+**Planned**  ·  size about 67 points, a first guess  ·  `#planned`
 
-Placed after Native web apps behind a native web server without a number of its own, chosen by the customer on 2026-12-12 (docs/roadmap/first-native-app.md). A share service behind the apps component's web server: the owner writes with a token, readers fetch by a share's link, each share kept for a chosen time. It orders the cross-app link (NATIVE-SERVICES-PEERS.md, ledger 12217), btrfsd by grant read-write (NS-7b) and the realtime clock read by CLOCK_READ, untrusted and failing open, guarded by the latest time the app has read and a monotonic bound within a boot, towards one app; a trusted clock (ND-6, NS-11) is not needed for it. Exit: the owner creates a share and gets its link, a reader without the token fetches it and cannot create one, an expired share answers 404 and its bytes are gone, shares survive the app's restart and the machine's reboot, and the app's restart leaves the web server serving; x86-64 under max. Not started.
+Placed after Native web apps behind a native web server without a number of its own, chosen by the customer on 2026-12-12 (docs/roadmap/first-native-app.md). A share service behind the apps component's web server: the owner writes with a token, readers fetch by a share's link, each share kept for a chosen time. It orders the cross-app link (NATIVE-SERVICES-PEERS.md, ledger 12217), btrfsd by grant read-write (NS-7b) and the realtime clock read by CLOCK_READ (NS-11a, the core's wall clock in whole seconds, ledger 12243), untrusted and failing open, guarded by the latest time the app has read and a monotonic bound within a boot, towards one app; a trusted clock (ND-6, NS-11) is not needed for it. Exit: the owner creates a share and gets its link, a reader without the token fetches it and cannot create one, an expired share answers 404 and its bytes are gone, shares survive the app's restart and the machine's reboot, and the app's restart leaves the web server serving; x86-64 under max. Not started.
 
 ### S20 — Stage 20 self hosting
 

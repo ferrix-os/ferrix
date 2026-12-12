@@ -993,7 +993,7 @@ package FerrixRoadmap {
     #planned requirement <'SFA'> stageFirstNativeApp : Stage {
         attribute :>> number = 25;
         attribute :>> status = StageStatus::Planned;
-        attribute :>> size = "about 64 points, a first guess";
+        attribute :>> size = "about 67 points, a first guess";
         doc /* Placed after Native web apps behind a native web server
              * without a number of its own, chosen by the customer on
              * 2026-12-12 (docs/roadmap/first-native-app.md). A share service
@@ -1001,8 +1001,9 @@ package FerrixRoadmap {
              * a token, readers fetch by a share's link, each share kept for
              * a chosen time. It orders the cross-app link
              * (NATIVE-SERVICES-PEERS.md, ledger 12217), btrfsd by grant
-             * read-write (NS-7b) and the realtime clock read by CLOCK_READ,
-             * untrusted and failing open, guarded by the latest time the app
+             * read-write (NS-7b) and the realtime clock read by CLOCK_READ
+             * (NS-11a, the core's wall clock in whole seconds, ledger
+             * 12243), untrusted and failing open, guarded by the latest time the app
              * has read and a monotonic bound within a boot, towards one app;
              * a trusted clock (ND-6, NS-11) is not needed for it. Exit: the
              * owner creates a share and gets its link, a reader without the

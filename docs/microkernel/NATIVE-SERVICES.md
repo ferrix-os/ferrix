@@ -357,10 +357,54 @@ WN.10). NS-8:
 * **Entropy** (NS-3): `random.rs` answers reads on a machine with no credited seed and says so only
   at boot. A process that makes long-lived keys must be able to refuse there: a seeded flag on
   `RANDOM_FILL`'s answer, or a call that reads it. Kernel, review.
-* **The clock** (NS-11): `runtime_settings = "fixed"` makes the clock unsettable at run time, so
-  under `max` it is the RTC's from boot, uncorrected. Any service that checks certificates or speaks
-  a protocol with time in it needs better. A native time service with the one right to set the
-  clock, by a design of its own, is ND-6.
+* **The clock** (NS-11): until NS-11a, only the Linux personality keeps a wall clock
+  (`syscall/time.rs`), set from firmware's time at boot: in ring 0 under `personality=kernel`, and
+  inside linuxd, from its boot page, under `personality=user`. A kernel without the personality in
+  ring 0 (`personality=user` or `none`, `max` among them) says "clock not kept" at boot. `CLOCK_READ`
+  is answered under `personality=user` alone (`lift::call`; `ENOSYS` elsewhere, L.object.310): the
+  monotonic clock (0) and the lift questions (2-5), and realtime (1) is refused with
+  `INVALID_ARGS`. Any service that checks certificates or speaks a protocol with time in it needs
+  better. A native time service with the one right to set the clock, by a design of its own, is
+  ND-6.
+* **NS-11a, the wall clock read, untrusted** (customer, 2026-12-12: ferrgate's `Date`; designed,
+  ledger 12243 OK IF W1-W8; not built):
+  1. *The core keeps the wall clock.* The offset from the counter, and whether anything ever set
+     it, move from the personality's `syscall/time.rs` to a core module built in every kernel,
+     whatever its personality (`LINUX-ABI-SEPARATION.md` §7 row 6). The boot sets it from
+     firmware's time in every build, as the personality's boot does today; firmware without a
+     clock, or a time before the epoch, leaves it unset (`BootView::wall_clock`'s rule). Under
+     `personality=kernel` the personality keeps its setters (`clock_settime`, `settimeofday`, the
+     settings extension's) and its vDSO publication, and stores through the core's. linuxd
+     (`personality=user`) keeps its own copy, from its boot page, so there a Linux program's
+     setter, where a profile allows one, moves linuxd's clock and never the core's: nothing sets
+     the core's clock after boot in a `personality=user` kernel. `personality=none` is build-only.
+  2. *Native programs read it in whole seconds.* Under `personality=user`, where `CLOCK_READ` is
+     answered, question 1 (`CLOCK_REALTIME_SECONDS`) answers the wall clock's whole seconds since
+     the epoch: one word on every architecture (ARMv7-A's 32 bits reach 2106, where nanoseconds
+     would wrap in four seconds), and all that `Date` or "delete after a day" needs; finer
+     intervals are the monotonic clock's. A clock nothing set answers `BAD_STATE`, never 1970. No
+     native call sets it. The offset and whether it was set are read as one value (one atomic
+     word, or the flag stored after the offset with Release and read with Acquire).
+  3. *What it is worth.* It is the RTC's time at boot carried forward by the counter: never
+     corrected, off by minutes on a bare machine or by hours where the RTC keeps local time, and in
+     a virtual machine whatever the host gave. It may be used where a wrong answer is the
+     program's own promise (a `Date` header, an expiry that also bounds itself by the monotonic
+     clock), never to validate a certificate or anything the item relies on; that stays ND-6.
+  4. *Requirements* (`H.SCHED.32`, `L.object.420-421`, reserved): H.SCHED.32, the kernel keeps a
+     wall clock set at boot from firmware's time, which a native program may read and none may
+     set; L.object.420 (parent H.SCHED.32), the boot sets the core's wall clock from firmware's
+     time in a kernel of every personality, and leaves it unset when firmware gave none or a time
+     before the epoch; L.object.421 (parent H.SCHED.32), under `personality=user`, `CLOCK_READ` 1
+     answers the core's wall clock in whole seconds since the epoch to any native process, and
+     `BAD_STATE` while it is unset. Checks: the boot's clock line on the default profile's
+     `test-boot` (`personality=kernel`, the line byte-identical to today's) and under `max`;
+     `test-services --kernel-profile max` on x86-64 and AArch64, where service-probe reads
+     question 1 with the monotonic clock beside it and the row requires the answer to equal, to
+     the second, the time the boot's set reading and that monotonic reading give; a host test of
+     the core module, unset answering none and set its seconds. H.SCHED.9's vDSO rows pass
+     unchanged on the default profile. Controls, each `gate.sh control ... --expect`: question 1
+     answered while unset (the host test); the answer one second off (test-services); the boot's
+     set removed (test-services, `BAD_STATE`).
 
 ## 9. The apps rules for a native-service app
 

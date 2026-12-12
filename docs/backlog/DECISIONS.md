@@ -7,6 +7,13 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2026-12-12 (customer)** **Native programs read the wall clock, untrusted; ferrgate
+  sends `Date` from it**: offered "the kernel change and ferrgate's `Date`" (letting native
+  programs read the date, the RTC's from boot, which the platform still treats as untrusted),
+  the customer chose it: "A". Read as: NS-11a (`docs/microkernel/NATIVE-SERVICES.md` §8)
+  is built, and the RTC-from-boot clock counts as reasonably accurate for an HTTP `Date`
+  (RFC 9110 §6.6.1). ND-6, a time service trusted enough to validate certificates,
+  stays open.
 * **2026-11-26 (customer)** **DO-178C is `max`'s alone**: "then also fix the other
   open gaps. But keep in mind that only max gets do178c". Read as: work on
   DO-178C's findings takes its closing evidence on `max`, at level A's

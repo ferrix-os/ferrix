@@ -279,7 +279,7 @@ single file across.
 |  | [Rust's `std` for native programs](native-std.md) | ○ not started | ≈ 30 points, a first guess; the toolchain route unsized |
 |  | [Large files for native services](large-files.md) | ○ not started | ≈ 40 points, a first guess; NS-7b's 18 of them designed |
 |  | [Native web apps behind a native web server](native-upstreams.md) | ○ not started | ≈ 38 points, a first guess; the cross-app link's design first |
-|  | [The first native web app: private shares](first-native-app.md) | ○ not started | ≈ 64 points, a first guess |
+|  | [The first native web app: private shares](first-native-app.md) | ○ not started | ≈ 67 points, a first guess |
 |  | [Written ahead of their stage](written-ahead.md) |  |  |
 |  | [Continuously, from stage 1](continuously.md) |  |  |
 

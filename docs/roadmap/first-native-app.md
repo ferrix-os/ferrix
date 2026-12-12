@@ -1,4 +1,4 @@
-# The first native web app: private shares  ·  *≈ 64 points, a first guess*
+# The first native web app: private shares  ·  *≈ 67 points, a first guess*
 
 Placed after *Native web apps behind a native web server* without a number of its own, chosen by
 the customer on 2026-12-12. Not started. It is the plan that orders that page's work, *Large files
@@ -29,9 +29,12 @@ cited when it lands. The app's size limit and quota are QM code and guard no one
 the share app's grant is on a volume of its own, and a full volume answering `ENOSPC` through the
 item's write path is one of its rows.
 
-**3. Time: read, not trusted (no platform points).** `CLOCK_READ` with the realtime clock is a
-native call every process may make. Under `max` it is the RTC's time from boot, never corrected and
-unsettable at run time (NATIVE-SERVICES.md §8). That is enough for "delete after a day" as the app's
+**3. Time: read, not trusted (NS-11a, about 3 platform points).** Corrected 2026-12-12: until
+NS-11a, `CLOCK_READ` refuses realtime to a native process (`INVALID_ARGS`), and a `max` kernel keeps
+none of its own (linuxd keeps one for Linux programs), saying "clock not kept" at boot. NS-11a
+(NATIVE-SERVICES.md §8, ledger 12243) moves the wall clock into the core and answers its whole
+seconds to `CLOCK_READ` question 1. Under `max` it is then the RTC's time from boot, never
+corrected and unsettable at run time. That is enough for "delete after a day" as the app's
 own promise, never the platform's: on a machine the RTC may be off by minutes, or by hours where it
 keeps local time, and in a virtual machine it is whatever the host gives. A wrong clock fails open
 here, keeping a share readable past its expiry when the clock runs behind, so the app keeps on its
