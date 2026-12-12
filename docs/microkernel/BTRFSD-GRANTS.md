@@ -22,8 +22,9 @@ kernel's rows, the manager and `btrfsd` ignore a `files` link. NS-7b makes it a 
 
 * **Is**: a `files` link grants one service unit one directory of one **service volume**, read-write
   or read-only (§3, G.1); the disk carrying a service volume is withheld from `linuxd` whole; a
-  unit may hold up to four grants; a volume is granted read-write to one unit, or read-only to any
-  number, never both (G.4); per-client bounds (B3).
+  unit may hold up to four grants. The first proof retains one holder per label, even for
+  reads (L.object.388). Shared readers in G.4 require a later change to that requirement,
+  TRACEABILITY, BOOT-AUTHORITY and both parsers (ledger 12378 D2).
 * **Is not**: `NARROW` (a holder handing on a narrower grant: NS-7c); grants on a volume `linuxd`
   also mounts; a service volume on a disk that carries anything `linuxd` needs (§7); a
   multi-device volume; content updates while the volume is mounted (ferrgate's site is replaced
@@ -79,7 +80,7 @@ kernel's rows, the manager and `btrfsd` ignore a `files` link. NS-7b makes it a 
 | G.1 | A **service volume** is a btrfs volume whose label begins with a reserved prefix: `ferrix-svc-` (an app's volume) or `ferrix-secrets` (a secrets volume) (Q1). A disk on which the whole disk or any GUID partition carries one is **withheld**: `btrfsd` decides it at the disk's first HELLO, before `linuxd` is told of the disk, from the primary superblock of the whole disk and of each partition its table publishes; a superblock it cannot read withholds the disk (fail closed, said on the debug log): only a read that fails withholds; a superblock read that succeeds with no btrfs magic or another label does not. The decision holds for the boot | R2 |
 | G.2 | `btrfsd` never tells `linuxd` of a withheld disk (no `DiskUp`), and answers `ENXIO` to every control op that names it or one of its partitions, as for a disk that is not there | R2 |
 | G.3 | No other path: under `fs=server` a disk reaches the machine only as a block ring on `btrfsd`'s cores' channel; `linuxd` holds no driver's job, channel, device handle beyond `TRANSFER`, or ring VMO; `max` takes no driver update. Stated, and listed by the R2 row from the guest's side | R2 |
-| G.4 | A **grant** is a `files` link from one service unit's row to the `ROLE_FILES` row: a label, a directory, a mode. The generator and `check-partitions.py` (and the kernel's parser, for what it can see) refuse: a label not of a service volume; a label granted read-write by more than one link, or granted read-write and read-only both; a secrets label granted read-only, or to more than one link; more than four grants on one unit; two grants of one unit on one label | R3, T1 |
+| G.4 | A **grant** is a `files` link from one service unit's row to the `ROLE_FILES` row: a label, a directory, a mode and a size bound. The generator and `check-partitions.py` (and the kernel's parser, for what it can see) refuse: a label not of a service volume; a label granted read-write by more than one link, or granted read-write and read-only both; a secrets label granted read-only, or to more than one link; more than four grants on one unit; two grants of one unit on one label | R3, T1 |
 | G.5 | `btrfsd` takes a grant's channel from the manager alone, one live channel per link, and answers on it only messages the kernel attests (K6) a process in the holder's job wrote; any other writer's is answered `EACCES` and said. The unit's end carries `READ`, `WRITE`, `WAIT`, `TRANSFER`, never `DUPLICATE`. `btrfsd` takes `GRANT` only on its end of its start channel, from a message K6 attests the manager's job wrote, and refuses any other writer by name; the manager writes `GRANT` and reads nothing on that channel (BOOT-AUTHORITY §8's "speaks no protocol") | R3 |
 | G.6 | **The wall** (B1): node 1 of a grant's channel is the granted directory. `LOOKUP` of `.` or `..` answers `ENOENT` everywhere; `.` and `..` as a name of `CREATE`, `LINK`, `UNLINK`, `RMDIR` or `RENAME` answer `EINVAL`; a node number of one channel names nothing on another. The directory is walked from the volume's root with the same refusals; one that is not there refuses the grant. `btrfsd` never follows a symbolic link: `LOOKUP` of a symlink answers the link node, `READLINK` its text, and the client resolves it inside its own grant; the granted directory's walk refuses a symlink on its path | B1, R3 |
 | G.7 | **Read-only** (new): on a read-only grant's channel every op that would change the volume (`WRITE`, `SETATTR`, `SETLEN`, `CREATE`, `MKDIR`, `SYMLINK`, `MKNOD`, `LINK`, `UNLINK`, `RMDIR`, `RENAME`, `FSYNC` of a dirty node) answers `EROFS`; a volume all of whose grants are read-only is mounted read-only, so not even `btrfsd`'s own commit writes it (no transaction, no superblock write, on any path). A read-only mount replays no log tree: a volume whose superblock names a log tree is mounted read-only without replay and says so; no orphan cleanup, free-space cache or quota write happens on a read-only mount | R3 |
@@ -94,10 +95,9 @@ Ids, reserved with this note (N7): **H.STORE.9** (a service unit's files reach i
 
 * **The manager**, at each start of a holder's service (NS-4a's whole-service restart), makes per
   `files` link a channel pair, puts one end in the unit's start message as a link end, and writes
-  to `btrfsd` on the start channel it already keeps `GRANT {link, job id, label, dir, mode}` with
+  to `btrfsd` on the start channel it already keeps `GRANT {link, job id, label, dir, mode, max_bytes}` with
   the other end: `pend_tpm`/`grant_tpm`'s pattern for a second kind, in `after_server_start`'s
-  place. The
-  fields are the manager's parse of the sealed, measured description: `btrfsd` takes no grant from
+  place. The fields are the manager's parse of the sealed, measured description: `btrfsd` takes no grant from
   a client (Q3).
 * **`btrfsd`** checks the record again (label class, mode, bounds), finds the volume among the
   withheld disks by label (two volumes with one label: refused, said, both stay withheld), mounts it
@@ -116,6 +116,33 @@ Ids, reserved with this note (N7): **H.STORE.9** (a service unit's files reach i
   signature (the content key the release key delegates, ledger 12145) and each chunk's digest check
   (12196 G1). The sealed data image stays as the other way to give a site.
 * **The share app** holds a read-write grant on `ferrix-svc-shares` (first-native-app.md item 2).
+
+### Version 1 messages (D1)
+
+`ferrix-fileslink` carries the handshake without a filesystem dependency. All integers
+are little endian. Message lengths, versions, zero padding and handle counts are exact.
+
+| Message | Bytes | Handles |
+|---|---|---|
+| GRANT | 232 bytes. At 0, `FXFG`. At 4, u16 version 1. At 6, u16 link index 0–31. At 8, u64 nonzero holder job id. At 16, the 216-byte payload below. | One fresh channel end |
+| ATTACH | 8 bytes. At 0, `FXFA`. At 4, u16 version 1. At 6, two zero bytes. | One slot VMO of exactly 256 KiB |
+| ATTACH reply | The existing 136-byte `ferrix-fsproto` answer. On success, node 1 and its directory attributes. On refusal, a positive errno alone. Unused bytes are zero. | None |
+
+Payload offsets are relative to byte 16. The label at 0 occupies 64 bytes, the
+directory at 64 occupies 128 bytes. Both end in NUL with zeroes to the end of their
+fields. A directory is a nonempty relative path with no empty, `.` or `..` component.
+At 192, u32 mode 1 means read-only and 2 means read-write. At 196, u64 `max_bytes`
+is the resolved cap, with 12 trailing zeroes at 204. App grants use a positive
+bound up to 64 GiB (default 2 GiB). Secrets require mode 2 and exactly 256 MiB.
+The manager must resolve the description's default before sending. A zero cap on
+the channel is invalid. The description format and its parser have not changed.
+
+The server checks the manager's stamp before accepting the transferred channel.
+It records the fresh end's object id and the holder job for the current link.
+It checks both on ATTACH and every request, before using any slot. A replacement
+starts unattached. An old end's notification is stale even for the same job.
+A failed hold leaves the session unattached. A request before attachment, a
+second attachment and handles on an ordinary volume request are refused.
 
 ## 5. Rows, cases and controls
 
@@ -202,3 +229,14 @@ Q2 blocks only a run on the N150 box, not the rows. Q3 and Q4 were answered by t
   dot mutation, channel-local node and write refusal assertions respectively.
   The updated `fsproto_serve` fuzz target ran 2,722,021 cases in 91 seconds
   without a failure.
+* 2026-12-13, NS-7b step 3 design review, ledger 12378, OK IF D1-D6 under
+  12342 N8. D1 defines the inert §4 contract, including the resolved `max_bytes`
+  and a fresh channel per link. The host tests of `ferrix-fileslink` and
+  `ferrix-fsproto` passed (5 and 15). They cover wire vectors, malformed
+  records, sender and ordering refusals, replacement, a rooted marker read and
+  a refused write. Both crates built and passed Clippy on x86-64, AArch64 and
+  ARMv7 freestanding targets. No unit gets an end. Sender ids and the result of
+  holding a slot are inputs to these tests. D2-D5 still owe description policy,
+  manager and server integration, actual K6 stamps, mapping and revocation,
+  read-only mounts, bounds and guest rows. This design review does not cover
+  the code. A separate landing requires review of its diff (D6).

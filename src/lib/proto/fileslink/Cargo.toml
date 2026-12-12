@@ -1,0 +1,11 @@
+[package]
+name = "ferrix-fileslink"
+description = "The grant and slot handshake on a service unit's files link (BTRFSD-GRANTS.md §4)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

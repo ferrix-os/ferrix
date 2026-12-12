@@ -776,3 +776,132 @@ fn a_read_only_channel_refuses_every_change_and_reads() {
         0
     );
 }
+
+#[test]
+fn the_attach_reply_is_only_a_directory_root_or_a_refusal() {
+    let volume = Volume::new(tmpfs());
+    let root = volume.root_answer();
+    let bytes = root.encode();
+    assert_eq!(Answer::attach_reply(&bytes, 0), Some(root));
+    assert_eq!(Answer::attach_reply(&bytes, 1), None);
+    for length in 0..ANSWER_BYTES {
+        assert_eq!(Answer::attach_reply(&bytes[..length], 0), None);
+    }
+    let mut long = [0; ANSWER_BYTES + 1];
+    long[..ANSWER_BYTES].copy_from_slice(&bytes);
+    assert_eq!(Answer::attach_reply(&long, 0), None);
+    let refused = Answer::refused(Errno::EACCES);
+    assert_eq!(Answer::attach_reply(&refused.encode(), 0), Some(refused));
+    let mut file = root.attr.expect("root attributes");
+    file.kind = FileType::Regular;
+    for answer in [
+        Answer::OK,
+        Answer {
+            node: FIRST_NODE + 1,
+            ..root
+        },
+        Answer { attr: None, ..root },
+        Answer {
+            attr: Some(file),
+            ..root
+        },
+        Answer {
+            status: refused.status,
+            ..root
+        },
+        Answer { value: 1, ..root },
+        Answer { end: 1, ..root },
+        Answer {
+            status: 4096,
+            ..refused
+        },
+    ] {
+        assert_eq!(Answer::attach_reply(&answer.encode(), 0), None);
+    }
+    for mut bytes in [bytes, refused.encode()] {
+        bytes[ANSWER_BYTES - 1] = 1;
+        assert_eq!(Answer::attach_reply(&bytes, 0), None);
+    }
+}
+
+#[test]
+fn a_files_link_attaches_at_its_directory_and_reads_a_marker_without_mutating_it() {
+    use ferrix_fileslink::{ATTACH, Grant, Mode};
+    use ferrix_vfs::NewNode;
+
+    // In-memory service fixture. The holder is given only the channel.
+    let filesystem = granted_tree();
+    let www = filesystem
+        .root()
+        .lookup(b"site")
+        .and_then(|site| site.lookup(b"www"))
+        .expect("www");
+    let file = www
+        .create(b"index", NewNode::Regular, 0o644)
+        .expect("index");
+    let marker = b"site marker";
+    assert_eq!(
+        file.write_at(0, marker, false).expect("fill").0,
+        marker.len()
+    );
+    let manager = 91;
+    let holder = 92;
+    let end = 93;
+    let bytes = Grant {
+        link: 3,
+        job: holder,
+        label: b"ferrix-svc-site",
+        dir: b"site/www",
+        mode: Mode::ReadOnly,
+        max_bytes: 2 << 30,
+    }
+    .encode()
+    .expect("manager");
+    let (grant, mut session) =
+        Grant::receive(manager, manager, &bytes, 1, || Some(end)).expect("grant");
+    assert_eq!(grant.label, b"ferrix-svc-site");
+    let access = match grant.mode {
+        Mode::ReadOnly => Access::ReadOnly,
+        Mode::ReadWrite => Access::ReadWrite,
+    };
+    let mut volume = Volume::rooted(filesystem, grant.dir, access).expect("rooted");
+    let mut memory = session
+        .attach(end, holder, &ATTACH, 1, |bytes| {
+            (bytes == SLOT_BYTES).then(slot)
+        })
+        .expect("slot");
+    let root = Answer::attach_reply(&volume.root_answer().encode(), 0).expect("holder");
+    assert_eq!(root.attr, Some(www.metadata()));
+    let mut request = |request: Request<'_>, memory: &mut Memory| {
+        session.request(end, holder, 0).expect("holder");
+        ask(&mut volume, request, memory)
+    };
+    let index = request(
+        Request {
+            name: b"index",
+            ..Request::new(Op::Lookup, root.node)
+        },
+        &mut memory,
+    );
+    assert_eq!(index.status, 0);
+    let bytes = marker.len() as u64;
+    let read = Request {
+        b: bytes,
+        ..Request::new(Op::Read, index.node)
+    };
+    assert_eq!(request(read, &mut memory), Answer::value(bytes));
+    assert_eq!(&memory.0[..marker.len()], marker);
+    memory.0.fill(0);
+    assert_eq!(
+        request(
+            Request {
+                op: Op::Write,
+                ..read
+            },
+            &mut memory
+        ),
+        Answer::refused(Errno::EROFS)
+    );
+    assert_eq!(request(read, &mut memory), Answer::value(bytes));
+    assert_eq!(&memory.0[..marker.len()], marker);
+}

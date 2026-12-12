@@ -11,5 +11,8 @@ publish.workspace = true
 ferrix-linux-abi.workspace = true
 ferrix-vfs.workspace = true
 
+[dev-dependencies]
+ferrix-fileslink.workspace = true
+
 [lints]
 workspace = true

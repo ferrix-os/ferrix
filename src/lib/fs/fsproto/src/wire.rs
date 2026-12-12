@@ -326,6 +326,29 @@ impl Answer {
         out
     }
 
+    /// The reply to a service unit's ATTACH (BTRFSD-GRANTS.md §4). No
+    /// handles. Either node one and its directory attributes, or just an
+    /// errno. Re-encoding checks reserved bytes and any ignored mode bits.
+    #[must_use]
+    pub fn attach_reply(bytes: &[u8], handles: usize) -> Option<Answer> {
+        if handles != 0 {
+            return None;
+        }
+        let answer = Self::decode(bytes)?;
+        let valid = match answer.status {
+            0 => {
+                answer.node == FIRST_NODE
+                    && answer
+                        .attr
+                        .is_some_and(|attr| attr.kind == FileType::Directory)
+            }
+            1..=4095 => answer.node == 0 && answer.attr.is_none(),
+            _ => false,
+        };
+        (valid && answer.value == 0 && answer.end == 0 && answer.encode() == bytes)
+            .then_some(answer)
+    }
+
     /// Read an answer. The client trusts its server for its volume's contents;
     /// a malformed form is still `None`, never a guess.
     #[must_use]

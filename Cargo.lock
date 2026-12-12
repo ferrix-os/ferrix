@@ -456,6 +456,10 @@ name = "ferrix-fdt"
 version = "0.1.0"
 
 [[package]]
+name = "ferrix-fileslink"
+version = "0.3.1"
+
+[[package]]
 name = "ferrix-frame"
 version = "0.3.1"
 
@@ -463,6 +467,7 @@ version = "0.3.1"
 name = "ferrix-fsproto"
 version = "0.3.1"
 dependencies = [
+ "ferrix-fileslink",
  "ferrix-linux-abi",
  "ferrix-vfs",
 ]
