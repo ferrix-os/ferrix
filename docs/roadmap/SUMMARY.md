@@ -36,7 +36,7 @@
 - [◐ Stage 24 — The game path](stage-24-game-path.md)
 - [◐ Stage 25 — Yoru, the main UI](stage-25-yoru.md)
 - [◐ Microkernel M0 — the build flags, the baselines, the checks](microkernel-m0.md)
-- [○ Rust's `std` for native programs](native-std.md)
+- [◦ Rust's `std` for native programs](native-std.md)
 - [○ Large files for native services](large-files.md)
 - [○ Native web apps behind a native web server](native-upstreams.md)
 - [○ The first native web app: private shares](first-native-app.md)

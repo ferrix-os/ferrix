@@ -181,6 +181,7 @@ test-n150
 test-n150*
 test-n150-desktop
 test-n150-sata
+test-native-std
 test-net
 test-netboot
 test-netd

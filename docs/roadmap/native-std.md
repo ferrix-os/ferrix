@@ -85,6 +85,10 @@ booted the service, which took its channel once, used a `HashMap`, wrote to
 a `Vec`, slept, printed through the debug log and exited successfully.
 Only that test image carries the program.
 
+On 2026-12-13 the consultant reviewed the T2 guest check and its tools
+register entry (ledger 12372, OK IF C1). The landing requires the final
+tools register, documentation checks and the max x86-64 KVM row above.
+
 A separate compile probe for x86-64 built rustls 0.23.48 with defaults off
 and `std`, `custom-provider` on, including a call to
 `rustls::quic::ServerConnection::new`. The scratch manifests of rustls,
