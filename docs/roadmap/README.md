@@ -276,7 +276,7 @@ single file across.
 | 24 | [The game path](stage-24-game-path.md) | ◐ in progress | ≈ 68 points before the game domain, about 190 with it and the later rows |
 | 25 | [Yoru, the main UI](stage-25-yoru.md) | ◐ in progress | 63 points estimated; about 30 built |
 |  | [Microkernel M0 — the build flags, the baselines, the checks](microkernel-m0.md) | ◐ in progress | ≈ 45–60 points |
-|  | [Rust's `std` for native programs](native-std.md) | ○ not started | ≈ 30 points, a first guess; the toolchain route unsized |
+|  | [Rust's `std` for native programs](native-std.md) |  | ≈ 30 points, a first guess; the toolchain route unsized |
 |  | [Large files for native services](large-files.md) | ○ not started | ≈ 40 points, a first guess; NS-7b's 18 of them designed |
 |  | [Native web apps behind a native web server](native-upstreams.md) | ○ not started | ≈ 38 points, a first guess; the cross-app link's design first |
 |  | [The first native web app: private shares](first-native-app.md) | ○ not started | ≈ 67 points, a first guess |
