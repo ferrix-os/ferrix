@@ -7,6 +7,15 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2026-12-12 (customer)** **NS-7b's service volumes: the prefixes, and a size bound
+  changed without a rebuild**: asked BTRFSD-GRANTS.md's Q1 and Q5, the customer chose the
+  prefixes `ferrix-svc-` (an app's volume) and `ferrix-secrets`, and for an app volume's
+  bound: "make it easily changeable, so no full rebuild required and then use 2GB for now and
+  if it gets tight you can still just change it to 8". Read as: the bound is a field of each
+  grant, set from the app's `[service]` table and carried in the description's `files`
+  record, 2 GiB by default, so raising it regenerates the description alone (on a machine
+  with a sealed key, a new approval: PCR 9 measures the description), with no kernel or
+  `btrfsd` rebuild.
 * **2026-12-12 (customer)** **Native programs read the wall clock, untrusted; ferrgate
   sends `Date` from it**: offered "the kernel change and ferrgate's `Date`" (letting native
   programs read the date, the RTC's from boot, which the platform still treats as untrusted),
