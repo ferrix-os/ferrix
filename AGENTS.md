@@ -64,8 +64,18 @@ branches (customer, 2026-10-04):
   takes it), or `--profile kvm` when it owes only the KVM boot. Then
   `batch.sh wait <tag>`, again after each exit 3, until it says PASSED
   (possibly with FLAKY gates named), FAILED, DROPPED or MAIN-RED. `batch.sh profile` prints what `full` runs.
+  The join first runs a **preflight** on the commit, about a minute in a
+  warm worktree of its own (`.claude/worktrees/batch-preflight`): `check`'s
+  formatting step and `cargo xtask check-docs`. A failure refuses the join
+  with its log in `fleet/batch/preflight/<tag>.log`; fix it and join again
+  (2026-12-12: a `check` gate waited 538 s for a slot, then failed in 5 s
+  on `cargo fmt`, a round of half an hour; the preflight found the same in
+  69 s). `BATCH_PREFLIGHT=off` skips it.
 * **One run for all.** The batch closes ten minutes after its first entry
-  joined, or at four entries. It stacks the entries' commits on `main` in
+  joined, or at four entries, or as soon as nobody else is about to join:
+  its entries have waited a minute (`BATCH_QUIET`) and no other session is in
+  `land.sh`'s queue or has a `gate.sh` run busy or waiting (2026-12-12: a
+  lone entry used to wait the whole window). It stacks the entries' commits on `main` in
   join order as branch `batch/<id>` and runs the union of their gates once on
   the tip. Every gate is its own `gate.sh run`, all queued at once, longest
   first by the pool's own past run times, so the slots fill together
