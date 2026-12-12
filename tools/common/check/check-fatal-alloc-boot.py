@@ -54,6 +54,9 @@ EXEMPT: dict[str, tuple[str, str]] = {
         "a finder: its only caller is device::publish's walk of the finder list", "publish"),
     f"<ferrix_kernel_core::discovery::board::Boards as {FINDER}": (
         "a finder: its only caller is device::publish's walk of the finder list", "publish"),
+    # Under personality=user, main.rs's fourth finder beside pci, tree and boards (28144d492).
+    f"<ferrix_kernel_item::discovery::tpm::Tpm as {FINDER}": (
+        "a finder: its only caller is device::publish's walk of the finder list", "publish"),
     "ferrix_kernel_core::arch::aarch64::smp::secondary_start": (
         "a secondary processor's entry: only a processor start enters it", "start_secondaries"),
     "ferrix_kernel_core::arch::x86_64::smp::secondary_start": (

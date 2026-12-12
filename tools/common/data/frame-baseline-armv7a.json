@@ -96,12 +96,12 @@
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_lending": {
-   "frame": 6440,
+   "frame": 6456,
    "kind": "check",
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_lending_exact": {
-   "frame": 6496,
+   "frame": 6528,
    "kind": "check",
    "stack": "boot"
   },
@@ -111,9 +111,29 @@
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_widening": {
-   "frame": 8024,
+   "frame": 8064,
    "kind": "check",
    "stack": "boot"
+  },
+  "ferrix_kernel_core::device::check::tpm_minted": {
+   "frame": 4744,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#1}>": {
+   "frame": 6328,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#2}>": {
+   "frame": 6344,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#3}>": {
+   "frame": 6344,
+   "kind": "check",
+   "stack": "task"
   },
   "ferrix_kernel_core::mm::check::frames_hammer": {
    "frame": 4184,
@@ -283,7 +303,7 @@
    "stack": "task"
   },
   "ferrix_kernel::kmain": {
-   "frame": 12256,
+   "frame": 12248,
    "kind": "product",
    "stack": "boot"
   },
@@ -298,7 +318,7 @@
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_lending_exact": {
-   "frame": 5000,
+   "frame": 5016,
    "kind": "check",
    "stack": "boot"
   },
@@ -308,7 +328,22 @@
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_lent_framebuffer::<ferrix_kernel::Discovery>": {
-   "frame": 5008,
+   "frame": 5024,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_minted": {
+   "frame": 4768,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#2}>": {
+   "frame": 4744,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#3}>": {
+   "frame": 4744,
    "kind": "check",
    "stack": "task"
   },
@@ -520,12 +555,12 @@
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_lending": {
-   "frame": 6440,
+   "frame": 6456,
    "kind": "check",
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_lending_exact": {
-   "frame": 6496,
+   "frame": 6528,
    "kind": "check",
    "stack": "boot"
   },
@@ -535,9 +570,29 @@
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_widening": {
-   "frame": 8024,
+   "frame": 8064,
    "kind": "check",
    "stack": "boot"
+  },
+  "ferrix_kernel_core::device::check::tpm_minted": {
+   "frame": 4744,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#1}>": {
+   "frame": 6328,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#2}>": {
+   "frame": 6344,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#3}>": {
+   "frame": 6344,
+   "kind": "check",
+   "stack": "task"
   },
   "ferrix_kernel_core::mm::check::frames_hammer": {
    "frame": 4184,
@@ -707,7 +762,7 @@
    "stack": "task"
   },
   "ferrix_kernel::kmain": {
-   "frame": 12256,
+   "frame": 12248,
    "kind": "product",
    "stack": "boot"
   },
@@ -722,7 +777,7 @@
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_lending_exact": {
-   "frame": 5000,
+   "frame": 5016,
    "kind": "check",
    "stack": "boot"
   },
@@ -732,7 +787,22 @@
    "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_lent_framebuffer::<ferrix_kernel::Discovery>": {
-   "frame": 5008,
+   "frame": 5024,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_minted": {
+   "frame": 4768,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#2}>": {
+   "frame": 4744,
+   "kind": "check",
+   "stack": "task"
+  },
+  "ferrix_kernel_core::device::check::tpm_refused::<ferrix_kernel_core::device::check::check_tpm_page::{closure#3}>": {
+   "frame": 4744,
    "kind": "check",
    "stack": "task"
   },
