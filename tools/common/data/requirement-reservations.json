@@ -264,6 +264,13 @@
       "branch": "feature/mk-boot-time",
       "date": "2026-11-05",
       "purpose": "Per-check frame accounting (ledger 7191 K1-K11): attribution by tag, netting and closure, the latch, the cross free."
+    },
+    {
+      "ids": ["L.object.414-419"],
+      "owner": "native-peers",
+      "branch": "peers/cross-app-links",
+      "date": "2026-12-12",
+      "purpose": "docs/microkernel/NATIVE-SERVICES-PEERS.md (ledger 12217, OK IF P1-P9), the item's requirements of a granted link between two apps' services: 414 PEER.1 a unit holds a peer end only for a granted LINK_PEER row, and only SERVICE rows hold one; 415 PEER.2 a peer end carries READ, WRITE, WAIT and TRANSFER, never DUPLICATE; 416 PEER.4 a peer link survives the other app's restart through PEER, and nothing crosses the restart; 417 PEER.5 no unit of an app without a grant can reach an offer; 418 PEER.7 the manager names, beside each peer end, the job id of the unit at its other end; 419 PEER.8 a unit with a peer link holds its start channel without WRITE, and takes PEER only from the manager's job on it"
     }
   ]
 }
