@@ -548,7 +548,7 @@ pub(crate) const FIRST_TASKS: &[Task] = &[
     },
     Task {
         name: "test-btrfsd-withheld",
-        help_at: 961,
+        help_at: 959,
         help: &[
             "test-btrfsd-withheld  A root program cannot read a service disk under --kernel-profile max (NS-7b R2).",
         ],

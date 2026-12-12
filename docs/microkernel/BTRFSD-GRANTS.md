@@ -181,3 +181,24 @@ Q2 blocks only a run on the N150 box, not the rows. Q3 and Q4 were answered by t
 * 2026-12-13: §6 step 2 adds disk withholding, rooted and read-only channel support,
   bounded turns and `test-btrfsd-withheld`. The [server requirements](BTRFSD.md#service-volumes-and-grants-ns-7b)
   list the parts still owed. No unit gets a grant in this step.
+  Reviewed on 2026-12-13 for NS-7b step 2, ledger 12359 and register follow-up
+  12368, OK IF C1-C3. Step 3 requires its own review under 12342 N8.
+
+  Gate logs use the prefix `ns7b-fg-`. At `90b6d5e94`, `btrfsd-1`,
+  `restart-1`, `btrfs-1` and `pf-1` passed on x86-64 KVM with `max`.
+  At `85deaf96c` the guest code and disk fixture were unchanged. On the same
+  profile `n150-2` (OVMF) and `r2-3` passed. Withholding disabled
+  for the fixture's prefix, `r2-control-2` FIRED on the marker on `/dev/vdd`.
+  The guest used BusyBox's `mount -t btrfs -o ro LABEL=ferrix-svc-r2` for the
+  label probe. R2 exercised a whole disk. It did not inject a read failure or
+  put a service volume on a partition. The standard `test-boot` (`boot-3`)
+  passed with `FERRIX-BOOT-OK`. An earlier attempt with BusyBox as init
+  (`boot-2`) lacked the marker. `rustc-2` passed with the pinned Rust 1.99.1
+  volume and `--personality user --set fs=server`.
+
+  The command register, `check-docs` (`docs-2`) and `host-test` (`host-2`,
+  125 binaries) passed. Controls `root-2`, `symlink-2`, `dot-2`, `name-2`,
+  `node-2` and `ro-3` FIRED on the directory, symlink walk, dot lookup,
+  dot mutation, channel-local node and write refusal assertions respectively.
+  The updated `fsproto_serve` fuzz target ran 2,722,021 cases in 91 seconds
+  without a failure.

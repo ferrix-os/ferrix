@@ -84,6 +84,7 @@ test-btrfs
 test-btrfs-pressure
 test-btrfsd
 test-btrfsd-restart
+test-btrfsd-withheld
 test-build-directories
 test-built-checks
 test-bwrap

@@ -4,9 +4,9 @@
 //!
 //! The first byte's low bit chooses the channel: the volume's whole root, as `linuxd`'s, or a
 //! grant's (`docs/microkernel/BTRFSD-GRANTS.md` G.6, G.7), rooted at `/site/www` with a file
-//! beside it holding a marker, read-only when its second bit is set. On a grant's channel no
-//! answer's slot ever holds the marker, the file above the grant is never changed, and on a
-//! read-only one every op that would change the volume answers `EROFS`.
+//! beside it holding a marker, read-only when its second bit is set. The file above a grant
+//! never changes. On a read-only grant no answer carries the marker and every op that would
+//! change the volume answers `EROFS`.
 
 #![no_main]
 
@@ -27,11 +27,14 @@ impl Clock for Still {
     }
 }
 
-struct Memory(Vec<u8>);
+struct Memory {
+    bytes: Vec<u8>,
+    read_only: bool,
+}
 
 impl Slot for Memory {
     fn read(&self, offset: usize, out: &mut [u8]) -> bool {
-        let Some(from) = offset.checked_add(out.len()).and_then(|end| self.0.get(offset..end)) else {
+        let Some(from) = offset.checked_add(out.len()).and_then(|end| self.bytes.get(offset..end)) else {
             return false;
         };
         out.copy_from_slice(from);
@@ -39,9 +42,14 @@ impl Slot for Memory {
     }
 
     fn write(&mut self, offset: usize, bytes: &[u8]) -> bool {
-        let Some(to) = offset.checked_add(bytes.len()).and_then(|end| self.0.get_mut(offset..end)) else {
+        let Some(to) = offset.checked_add(bytes.len()).and_then(|end| self.bytes.get_mut(offset..end)) else {
             return false;
         };
+        // Only the immutable fixture rules out a client creating the marker inside
+        // the grant, as file contents or a name. Inspect only bytes the server sent.
+        if self.read_only {
+            assert!(!bytes.windows(MARKER.len()).any(|window| window == MARKER));
+        }
         to.copy_from_slice(bytes);
         true
     }
@@ -99,31 +107,25 @@ fuzz_target!(|bytes: &[u8]| {
     } else {
         Volume::new(Arc::clone(&filesystem))
     };
-    let mut slot = Memory(vec![0; SLOT_BYTES.min(1 << 16)]);
+    let mut slot = Memory {
+        bytes: vec![0; SLOT_BYTES.min(1 << 16)],
+        read_only,
+    };
     let mut rest = bytes;
-    // Whether the marker was ever in the slot by the fuzzer's own bytes: from then on a
-    // file in the grant may hold it too, written there from the slot.
-    let mut given = false;
     // A byte's length, a request of that length, then as many bytes for the slot.
     while let Some((&length, tail)) = rest.split_first() {
         let length = usize::from(length).min(tail.len());
         let (request, tail) = tail.split_at(length);
         let (into_slot, tail) = tail.split_at(length.min(tail.len()));
-        let at = slot.0.len().min(into_slot.len());
-        slot.0[..at].copy_from_slice(&into_slot[..at]);
-        let holds = |slot: &Memory| slot.0.windows(MARKER.len()).any(|window| window == MARKER);
-        given |= holds(&slot);
+        let at = slot.bytes.len().min(into_slot.len());
+        slot.bytes[..at].copy_from_slice(&into_slot[..at]);
         let answer = volume.serve(request, &mut slot);
         assert!(Answer::decode(&answer.encode()).is_some());
-        if rooted {
-            // Never given: a slot that holds it now was written from the file above the grant.
-            assert!(given || !holds(&slot), "a grant's answer carried the file above it");
-            if read_only
-                && let Ok(asked) = Request::decode(request)
-                && changes(asked.op)
-            {
-                assert_eq!(answer.status, 30, "{:?} on a read-only channel", asked.op);
-            }
+        if read_only
+            && let Ok(asked) = Request::decode(request)
+            && changes(asked.op)
+        {
+            assert_eq!(answer.status, 30, "{:?} on a read-only channel", asked.op);
         }
         rest = tail;
     }
