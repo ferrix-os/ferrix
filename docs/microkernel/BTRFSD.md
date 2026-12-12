@@ -91,6 +91,8 @@ sees no uid but what `SETATTR` and `CREATE` carry. A hostile `linuxd` can do to 
 **Mapped files** go through K3 at a later step: first the served `Inode` has `mapping()` over a VMO `linuxd` fills by `READ` (as a tmpfs-like private cache in `linuxd`), so `mmap` and `exec` work; writes through a shared map go back by `WRITE` on `msync` and
 close; then a K3 pager in `btrfsd`, with mk-m2's page cache on K3. `fs/pages.rs` stays `linuxd`'s page cache policy above it.
 
+**Further clients, by grant (NS-7b, design 2026-12-12, for review):** [BTRFSD-GRANTS.md](BTRFSD-GRANTS.md): a service unit's `files` link grants it a directory of a service volume, read-write or read-only, the volume's disk withheld from `linuxd` (ledger 11563 B1-B4, 11581 R2, R3; the first slice's 11609 E1-E6).
+
 ## 4. The program
 
 `src/user/system/native/btrfsd`: `no_std` on `ferrix-rt`, a heap (`lode`'s pattern), threads by `THREAD_CREATE`. `ferrix-btrfs-vfs`'s `Storage` is a heap-backed `Pages`. Its `Parker` is K5's address wait.

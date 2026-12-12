@@ -278,6 +278,13 @@
       "branch": "feature/native-wall-clock",
       "date": "2026-12-12",
       "purpose": "docs/microkernel/NATIVE-SERVICES.md §8 NS-11a, the wall clock read, untrusted (ledger 12243 OK IF W1-W8): H.SCHED.32 the kernel keeps a wall clock set at boot from firmware's time, which a native program may read and none may set; 420 the boot sets the core's wall clock from firmware's time in a kernel of every personality, and leaves it unset when firmware gave none or a time before the epoch; 421 under personality=user, CLOCK_READ 1 answers the core's wall clock in whole seconds since the epoch to any native process, and BAD_STATE while it is unset"
+    },
+    {
+      "ids": ["H.STORE.9", "L.btrfs.126-136"],
+      "owner": "sebastian-29",
+      "branch": "docs/ns-7b-grants",
+      "date": "2026-12-12",
+      "purpose": "docs/microkernel/BTRFSD-GRANTS.md (NS-7b, ledger 12342 OK IF N1-N8): H.STORE.9 a service unit's files reach it only by a grant the description names; L.btrfs.126-136 G.1-G.11 in order: withholding, no DiskUp/ENXIO, no other path, the description's grant rules, attested grant channels, the wall, read-only, hard links, bytes only on grant channels with zeroing, per-client bounds, mount rows"
     }
   ]
 }
