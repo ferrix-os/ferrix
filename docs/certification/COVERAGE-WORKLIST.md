@@ -12,14 +12,14 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 
 | Module | x86_64 | aarch64 | armv7a | Files |
 |---|---:|---:|---:|---:|
-| [`arch/x86_64`](#archx86_64) | 404 | - | - | 17 |
+| [`arch/x86_64`](#archx86_64) | 395 | - | - | 17 |
 | [`discovery`](#discovery) | 170 | 105 | 125 | 8 |
 | [`sched`](#sched) | 156 | 2 | 2 | 11 |
 | [`syscall`](#syscall) | 115 | 10 | 10 | 3 |
 | [`iommu`](#iommu) | 99 | - | 1 | 2 |
 | [`user`](#user) | 70 | - | 1 | 3 |
 | [`main`](#main) | 64 | 6 | 4 | 1 |
-| [`object`](#object) | 51 | 12 | 33 | 8 |
+| [`object`](#object) | 51 | 11 | 32 | 8 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
 | [`init`](#init) | 24 | 12 | 12 | 1 |
 | [`trap`](#trap) | 11 | - | - | 1 |
@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
 | [`timer`](#timer) | - | - | 1 | 1 |
-| **Total** | **1240** | **162** | **215** | 76 |
+| **Total** | **1231** | **161** | **214** | 76 |
 
 ---
 
@@ -120,137 +120,137 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `arch/x86_64`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `arch/x86_64/powerctl.rs` | `core` | 93 | - | - | 93 | 132-133, 149, 177, 180-182, 191, 229, 253, 262, 266, 418, 439, 466, 510, 556, 563, 609, 614-615, 622, 641, 644, 652, 656, 658, 670-671, 673, 678, 682-685, 688, 697, 705, 710, 719, 743-745, 747, 751-755, 758, 760, 762, 768, 772, 774-775, 779, 783, 787-788, 790, 795-797, 805-806, 808, 820-823, 855-856, 866, 868, 876-877, 881, 885, 887-888, 897, 900, 902-903, 909-914, 917, 920 |
-| `arch/x86_64/msrlog.rs` | `core` | 65 | - | - | 65 | 79, 81, 92-93, 96, 100, 105, 109, 111, 115-116, 118, 123, 125, 127, 130, 133, 138-139, 149, 152-154, 159-160, 163, 165, 169-171, 174-175, 178-179, 182-183, 186, 188, 191, 194-195, 199, 203-206, 209, 222, 225, 231-232, 240, 243, 245, 247-249, 252-253, 255-256, 259, 266-268 |
-| `arch/x86_64/mod.rs` | `core` | 38 | - | - | 38 | 225, 280, 294, 296, 301, 309, 313, 321, 325, 329-330, 385, 388, 477-478, 489, 494, 1540, 1542, 1646, 1648-1649, 1677-1678, 1885-1886, 1890, 2044, 2226, 2239, 2249, 2413, 2460, 2539, 2541, 2544, 2546, 2617 |
-| `arch/x86_64/speculation.rs` | `core` | 30 | - | - | 30 | 253, 275, 342, 527, 549-550, 561-563, 565, 582-584, 586, 774-777, 899, 903, 918, 926, 1126, 1128, 1133, 1141, 1149, 1164, 1167, 1206 |
-| `arch/x86_64/clock.rs` | `core` | 28 | - | - | 28 | 280, 306, 407, 410, 413, 416, 498, 500-502, 511, 524-526, 529, 536, 563, 702, 715, 735, 745, 749-750, 776-777, 779-780, 823 |
-| `arch/x86_64/trap.rs` | `core` | 28 | - | - | 28 | 63-76, 79, 81, 86-90, 570-571, 573, 582, 699, 715, 750 |
-| `arch/x86_64/cpu.rs` | `core` | 23 | - | - | 23 | 164, 432, 434-435, 755, 758, 796-797, 801-802, 870, 877, 879, 889, 891-892, 1000, 1081, 1086, 1224, 1240, 1409, 1745 |
-| `arch/x86_64/msrlog/decode.rs` | `core` | 21 | - | - | 21 | 29-31, 37, 44-45, 67-69, 72, 91, 105-107, 122-123, 151-153, 180, 183 |
-| `arch/x86_64/syscall.rs` | `core` | 21 | - | - | 21 | 548, 590, 709, 714, 716, 816, 826, 832, 836, 929-930, 936-937, 1045, 1078, 1081-1082, 1084, 1086, 1092, 1175 |
-| `arch/x86_64/apic.rs` | `core` | 17 | - | - | 17 | 206, 208, 212, 239, 242, 246, 251, 284, 312-313, 318, 358, 368, 547, 729-730, 733 |
-| `arch/x86_64/framebuffer.rs` | `core` | 15 | - | - | 15 | 104, 108, 173, 184, 186, 190, 192-193, 198-199, 201, 203-204, 206-207 |
-| `arch/x86_64/powerctl/logic.rs` | `core` | 11 | - | - | 11 | 56, 59, 67, 76, 82, 90, 92, 128, 131-133 |
-| `arch/x86_64/switch.rs` | `core` | 9 | - | - | 9 | 483, 486, 488, 911, 922, 1080, 1089, 1091, 1095 |
-| `arch/x86_64/smp.rs` | `core` | 2 | - | - | 2 | 486, 507 |
-| `arch/x86_64/gdt.rs` | `core` | 1 | - | - | 1 | 398 |
-| `arch/x86_64/inspect.rs` | `core` | 1 | - | - | 1 | 55 |
-| `arch/x86_64/signal/compat.rs` | `core` | 1 | - | - | 1 | 339 |
+| `arch/x86_64/powerctl.rs` | `core` | 93 | - | - | 93 | `fn write` +4, +5, +21; `enum Restore` +4, +6, +7, +8; `fn Restore::confirmed` +3; `fn Restorer::step` +7; `fn Restorer::run` +1; `enum Cause` +0, +4; `fn State::backstop` +1; `fn State::admit` +13; `fn State::set` +10; `fn State::tick` +0; `fn State::restore_once` +1, +8; `fn Cells for Msr::reading` +0, +5; `fn Cells for Msr::masked` +0, +5; `fn package_shift` +2, +5; `fn identity` +1, +5, +7; `fn probe` +5, +6, +8, +13, +17, +18, +19, +20, +23, +32, +40, +45; `macro_rules on_cells` +2; `fn claim` +0, +1, +2, +4, +8, +9, +10, +11, +12, +15, +16, +18, +24, +28, +30, +31; `fn held` +0, +4, +8, +9, +11, +15, +16, +17; `fn set` +1, +2, +4; `fn read` +1, +2, +3, +4; `fn watch` +0, +1, +11, +13, +20, +21, +25; `fn unserved` +0, +2, +3; `fn restore` +4, +7, +9, +10; `fn say` +0, +1, +2, +3, +4, +5, +8, +11 |
+| `arch/x86_64/msrlog.rs` | `core` | 65 | - | - | 65 | `fn intel` +2, +4; `fn start` +4, +5, +8, +12, +15, +19, +20, +24, +25, +27; `fn run` +0, +2, +4, +7, +10; `fn read` +2, +3; `fn log_once` +3, +6, +7, +8, +12, +13, +16, +18, +22, +23, +24, +27, +28, +31, +32, +35, +36, +39, +41, +44, +47, +48, +52, +56, +57, +58, +59, +62; `fn say_limit` +3, +6; `fn say_reasons` +1, +2; `fn Display for ReasonNames::fmt` +0, +3, +5, +7, +8, +9, +12, +13, +15, +16, +19; `fn Display for Milliwatts::fmt` +0, +1, +2 |
+| `arch/x86_64/mod.rs` | `core` | 38 | - | - | 38 | `fn check_machine` +8; `fn power_status` +3; `fn power_claim` +1, +3, +8; `fn power_set` +1, +5; `fn power_read` +1, +5; `fn power_unserved` +1, +2; `fn init_traps` +9, +12; `fn enable_hwp_and_say` +2, +3, +14, +19; `fn take_console_byte` +0, +2; `fn unmask_console_line` +0, +2, +3; `fn restore_console_line` +0, +1; `fn system_call` +52, +53, +57; `fn shutdown` +7; `fn reset` +19, +26; `fn settle_briefly` +2; `fn IrqControl for Irq::restore` +4; `fn cheap_counter` +0; `fn clean_for_device` +0, +2; `fn flush_for_device` +0, +2; `fn init_watchdogs` +0 |
+| `arch/x86_64/speculation.rs` | `core` | 30 | - | - | 30 | `fn offered` +15, +37; `fn Plan::for_processor` +35; `fn bhi` +7; `fn Display for Exposure::fmt` +3, +4; `fn mds_exposure` +4, +5, +6, +8; `fn bhi_exposure` +3, +4, +5, +7; `fn VectorLeak::describe` +4, +5, +6, +7; `fn vector_facts` +14, +17; `fn vector_leak` +5, +13; `fn apply` +3, +4, +8, +13, +18; `fn apply_vector_cover` +3, +6; `fn switch_barrier` +2 |
+| `arch/x86_64/clock.rs` | `core` | 28 | - | - | 28 | `fn init` +6, +28; `fn kvm_word` +8, +11, +14, +17; `fn kvm_time_page` +0, +2, +3, +4, +8, +15, +16, +17, +20; `fn kvm_time_page_registered` +1; `fn kvm_facts` +18; `fn calibrate_tsc_against_hpet` +3, +11; `fn start_tsc` +10; `fn cpuid_tsc_hz` +3, +7, +8; `fn rate_of_leaves` +9, +10, +12, +13; `fn calibrate_tsc` +12 |
+| `arch/x86_64/trap.rs` | `core` | 28 | - | - | 28 | `struct TrapFrame` +4, +5, +6, +7, +8, +9, +10, +11, +12, +13, +14, +15, +16, +17, +18, +19, +20, +21, +22, +23, +24; `fn ferrix_trap_entry` +17, +18, +20, +27; `fn fault_signal` +11; `fn report_trap` +0, +33 |
+| `arch/x86_64/cpu.rs` | `core` | 23 | - | - | 23 | `fn x87_in_use` +4; `fn permit_user_base_writes_for_check` +0, +1, +2; `fn read_preference` +4, +7; `fn hwp_request` +2, +3, +7, +8; `fn enable_hwp` +6, +10, +12, +17, +18, +19; `fn checked_read_resume` +2; `fn checked_write_resume` +2, +7; `fn write_cr4` +0; `fn read_cr3` +6; `fn triple_fault` +0; `fn write_breakpoint_address` +12 |
+| `arch/x86_64/msrlog/decode.rs` | `core` | 21 | - | - | 21 | `fn Units::from_raw` +2, +3, +4; `fn Units::milliwatts` +1; `fn Units::window_millis` +2, +3; `fn limit` +1, +2, +3, +6; `fn vr_current` +1; `fn power_info` +2, +3, +4; `fn reasons` +2, +3; `fn perf_status` +1, +2, +3; `fn thermal` +4, +7 |
+| `arch/x86_64/apic.rs` | `core` | 17 | - | - | 17 | `fn choose_mode` +3, +5, +9; `fn enter_mode` +7, +10, +11, +13; `fn leave_x2apic` +6; `fn xapic_locked` +5, +6, +9; `fn read_reg` +2; `fn write_reg` +2; `fn IoApicInput::route` +9; `fn issue` +4, +5, +6 |
+| `arch/x86_64/framebuffer.rs` | `core` | 15 | - | - | 15 | `fn flush_cache_lines` +0, +4; `fn pat` +1; `fn mtrr_type` +0, +1, +4, +5, +6, +11, +12, +13, +14, +15, +17, +18 |
+| `arch/x86_64/syscall.rs` | `core` | 12 | - | - | 12 | `fn point_entry` +1; `fn frame_tail` +6, +12; `fn write_outcome` +0, +1, +5, +6; `fn enter_compat_after_execve` +0, +1, +3, +5; `fn arch_prctl` +23 |
+| `arch/x86_64/powerctl/logic.rs` | `core` | 11 | - | - | 11 | `fn row` +2, +5; `fn packages` +3; `fn refusal` +0, +6, +14, +16; `enum Trip` +0, +3, +4, +5 |
+| `arch/x86_64/switch.rs` | `core` | 9 | - | - | 9 | `fn UserState::set_thread_area` +0, +3, +5; `fn reset_vectors` +10, +17; `fn set_thread_area` +5, +12, +13, +16 |
+| `arch/x86_64/smp.rs` | `core` | 2 | - | - | 2 | `fn secondary_start` +11, +21 |
+| `arch/x86_64/gdt.rs` | `core` | 1 | - | - | 1 | `fn set_privilege_stack` +3 |
+| `arch/x86_64/inspect.rs` | `core` | 1 | - | - | 1 | `fn entry_frame` +1 |
+| `arch/x86_64/signal/compat.rs` | `core` | 1 | - | - | 1 | `fn sigcontext_of` +34 |
 
 ---
 
 ## `discovery`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `discovery/devmgr.rs` | `item` | 24 | 72 | 76 | 12 | 458, 1094, 1132, 1139, 1325, 1355, 1419, 1423-1424, 1447, 1452, 1732 |
-| `discovery/pci/virtio.rs` | `item` | 40 | 33 | 49 | 30 | 332-333, 379, 382, 388, 435, 437-438, 471, 480, 486, 495, 498-499, 506, 514, 529, 550, 558, 560, 569, 617, 622, 627, 655, 681, 686, 699, 706, 797 |
-| `discovery/firmware.rs` | `item` | 46 | - | - | 46 | 96, 104-107, 110-112, 123, 126, 128-129, 142, 151, 153, 160, 165-166, 170, 200-201, 204, 206, 214-215, 217-220, 224-227, 230-232, 237, 242-243, 245, 250-251, 253, 256, 258, 269 |
-| `discovery/board.rs` | `core` | 26 | - | - | 26 | 104, 106, 108, 119-123, 128-131, 134, 140-141, 150, 173, 185, 187, 193-196, 265-266, 268 |
-| `discovery/tree.rs` | `core` | 21 | - | - | 21 | 43, 54, 56, 63-64, 66-67, 70-73, 75-76, 83-84, 86, 93, 98-99, 105-106 |
-| `discovery/powerctl.rs` | `item` | 7 | - | - | 7 | 37, 39, 43-44, 51-52, 54 |
-| `discovery/finder.rs` | `core` | 4 | - | - | 4 | 69, 71, 98-99 |
-| `discovery/smbios.rs` | `item` | 2 | - | - | 2 | 40, 58 |
+| `discovery/devmgr.rs` | `item` | 24 | 72 | 76 | 12 | `fn start` +2; `fn start_program` +10; `fn read_option` +8, +15; `fn start_in` +10, +40; `fn may_start_again` +9, +13, +14; `fn report_then_listen` +15, +20; `fn listen` +36 |
+| `discovery/pci/virtio.rs` | `item` | 40 | 33 | 49 | 30 | `fn vector` +5, +6; `fn Delivery::arm` +14, +17, +23; `fn refusal` +3, +5, +6; `fn entropy` +9, +18, +24, +33, +36, +37, +42, +50, +63, +83, +91, +93, +102; `fn drive` +25, +29, +34, +59, +83, +88, +96, +103; `fn probe_out_of_domain` +44 |
+| `discovery/firmware.rs` | `item` | 46 | - | - | 46 | `fn FirmwareFramebuffer::new` +3; `fn FirmwareFramebuffer::lend` +1, +2, +3, +4, +7, +8, +9; `fn FirmwareFramebuffer::lend_to` +5, +6, +8, +9; `fn FirmwareFramebuffer::may_lend_here` +4; `fn FirmwareFramebuffer::hold` +0, +2, +3, +6, +7, +11; `fn refuses` +1, +2; `fn Finder for FirmwareFramebuffer::name` +0, +2; `fn Finder for FirmwareFramebuffer::find` +4, +5, +7, +8, +9, +10, +14, +15, +16, +17, +20, +21, +22, +27; `fn Finder for FirmwareFramebuffer::failure` +0, +1, +3; `fn Finder for FirmwareFramebuffer::report` +3, +4, +6, +9, +11; `fn mtrr_name` +1 |
+| `discovery/board.rs` | `core` | 26 | - | - | 26 | `fn board_clock` +2, +4, +6; `fn board_node` +6, +7, +8, +9, +10, +15, +16, +17, +18, +21, +27, +28, +37; `fn Boards::new` +2; `fn Finder for Boards::name` +0, +2; `fn Finder for Boards::find` +4, +5, +6, +7; `fn Finder for Boards::failure` +0, +1, +3 |
+| `discovery/tree.rs` | `core` | 21 | - | - | 21 | `fn VirtioMmio::new` +2; `fn Finder for VirtioMmio::name` +0, +2; `fn Finder for VirtioMmio::find` +5, +6, +7, +8, +11, +12, +13, +14, +16, +17; `fn Finder for VirtioMmio::failure` +0, +1, +3; `fn add_lines` +0, +5, +6, +12, +13 |
+| `discovery/powerctl.rs` | `item` | 7 | - | - | 7 | `fn Finder for Power::name` +0, +2; `fn Finder for Power::find` +2, +3; `fn Finder for Power::failure` +0, +1, +3 |
+| `discovery/finder.rs` | `core` | 4 | - | - | 4 | `fn Finder::reads` +0, +2; `fn Display for OutOfMemory::fmt` +0, +1 |
+| `discovery/smbios.rs` | `item` | 2 | - | - | 2 | `fn Refusal::text` +0, +18 |
 
 ---
 
 ## `sched`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `sched/direct.rs` | `core` | 39 | - | - | 39 | 111, 119, 134, 169-171, 175-176, 188, 196, 220, 223-225, 232, 247, 253, 256, 258, 270, 291-292, 300, 302, 313-314, 316-317, 322-324, 326, 328, 333, 336-337, 350-351, 359 |
+| `sched/direct.rs` | `core` | 39 | - | - | 39 | `fn count` +0, +8; `fn uncount` +10; `fn begin` +0, +1, +2, +3, +4, +10, +14, +30, +33, +34, +35; `fn Direct::queue` +1; `fn Direct::hand_over` +0, +6, +9, +11, +21, +31, +32, +40, +42, +53, +54, +56, +57; `fn Direct::switch` +0, +1, +2, +4, +6, +11, +12, +13, +21, +22; `fn Drop for Direct::drop` +1 |
 | `sched/queue.rs` | `core` | 26 | 0 | 0 | 0 | - |
-| `sched/mod.rs` | `core` | 20 | 2 | 1 | 1 | 1567 |
+| `sched/mod.rs` | `core` | 20 | 2 | 1 | 1 | `fn prepare_user` +38 |
 | `sched/wait.rs` | `core` | 15 | 0 | 0 | 0 | - |
-| `sched/inspect.rs` | `core` | 13 | - | - | 13 | 101, 161-163, 165-166, 168, 172, 178, 180, 183, 188, 191 |
-| `sched/preempt.rs` | `core` | 12 | - | - | 12 | 188, 355, 365-366, 370, 375-376, 378, 390, 429-430, 432 |
-| `sched/vtime.rs` | `core` | 11 | - | - | 11 | 125, 137, 141, 221, 276-277, 281, 286, 288, 292, 296 |
+| `sched/inspect.rs` | `core` | 13 | - | - | 13 | `fn sample` +9; `fn call_of` +0, +1, +2, +4, +5, +7; `fn field` +1; `fn read_call` +1, +3, +6, +11, +14 |
+| `sched/preempt.rs` | `core` | 12 | - | - | 12 | `fn start_counting` +8; `fn enable_for_switch` +2; `fn raise_masked` +0, +1, +4; `fn lower_masked` +1, +2, +4; `fn enable_from` +8; `fn unmatched` +0, +1, +3 |
+| `sched/vtime.rs` | `core` | 11 | - | - | 11 | `fn slot` +5; `fn debug_assert_this_cpu` +2, +6; `fn leaving_stamped` +6; `fn direct_switch` +1, +2, +6, +11, +13, +17, +21 |
 | `sched/task.rs` | `core` | 10 | 0 | 1 | 0 | - |
-| `sched/borrow.rs` | `core` | 5 | - | - | 5 | 144, 219, 226-227, 234 |
-| `sched/work.rs` | `core` | 4 | - | - | 4 | 159, 374, 413, 416 |
-| `sched/trip.rs` | `core` | 1 | - | - | 1 | 365 |
+| `sched/borrow.rs` | `core` | 5 | - | - | 5 | `fn with_current` +4; `fn audit` +14; `fn Site::name` +0, +1, +8 |
+| `sched/work.rs` | `core` | 4 | - | - | 4 | `fn post_own` +2; `fn audit` +14; `fn fast_path_hook` +2, +5 |
+| `sched/trip.rs` | `core` | 1 | - | - | 1 | `fn done` +7 |
 
 ---
 
 ## `syscall`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `syscall/native.rs` | `item` | 108 | 6 | 8 | 2 | 3446, 4185 |
-| `syscall/program.rs` | `item` | 6 | 4 | 2 | 2 | 89, 133 |
+| `syscall/native.rs` | `item` | 108 | 6 | 8 | 2 | `fn process_bootstrap` +14; `fn quiesce` +1 |
+| `syscall/program.rs` | `item` | 6 | 4 | 2 | 2 | `fn ProgramFile::open` +20; `fn ProgramFile::read_exact_at` +1 |
 | `syscall/mod.rs` | `item` | 1 | 0 | 0 | 0 | - |
 
 ---
 
 ## `iommu`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `iommu.rs` | `core` | 84 | 0 | 1 | 0 | - |
-| `iommu/remapping.rs` | `core` | 15 | - | - | 15 | 227, 236, 240, 250, 254, 264, 314, 322-323, 325-326, 343, 709, 735, 737 |
+| `iommu/remapping.rs` | `core` | 15 | - | - | 15 | `fn bring_up` +17, +26, +30, +40, +44, +54; `fn prepare_console` +27; `fn unmask_console` +1, +2, +4, +5; `fn finish_console` +12; `fn note_check_vector` +5; `fn note_retired_delivery` +4, +6 |
 
 ---
 
 ## `user`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `user/vmo.rs` | `core` | 46 | 0 | 1 | 0 | - |
 | `user/space.rs` | `core` | 23 | 0 | 0 | 0 | - |
-| `user/cache.rs` | `core` | 1 | - | - | 1 | 125 |
+| `user/cache.rs` | `core` | 1 | - | - | 1 | `fn List::close_up` +2 |
 
 ---
 
 ## `main`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `main.rs` | `item` | 64 | 6 | 4 | 3 | 438, 913, 1652 |
+| `main.rs` | `item` | 64 | 6 | 4 | 3 | `fn check_timer_and_start_clocks` +3; `fn check_btrfs_write` +5; `fn start_audit` +58 |
 
 ---
 
 ## `object`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `object/channel.rs` | `core` | 32 | 4 | 4 | 4 | 691-693, 698 |
+| `object/channel.rs` | `core` | 32 | 4 | 4 | 4 | `fn Endpoint::write` +42, +43, +44, +49 |
 | `object/pin.rs` | `core` | 3 | 1 | 21 | 0 | - |
-| `object/process.rs` | `core` | 8 | 3 | 3 | 2 | 206, 241 |
+| `object/process.rs` | `core` | 8 | 3 | 3 | 2 | `enum Bootstrap` +3; `fn Bootstrap::give` +2 |
 | `object/quota.rs` | `core` | 4 | 0 | 0 | 0 | - |
 | `object/interrupt.rs` | `core` | 3 | 0 | 0 | 0 | - |
 | `object/mod.rs` | `core` | 0 | 2 | 2 | 0 | - |
-| `object/oom.rs` | `core` | 1 | 2 | 1 | 0 | - |
 | `object/port.rs` | `core` | 0 | 0 | 2 | 0 | - |
+| `object/oom.rs` | `core` | 1 | 1 | 0 | 0 | - |
 
 ---
 
 ## `console`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `console/output.rs` | `core` | 24 | 0 | 2 | 0 | - |
 | `console/input.rs` | `core` | 5 | 1 | 1 | 0 | - |
 | `console.rs` | `core` | 3 | 2 | 4 | 0 | - |
 | `console/screen.rs` | `core` | 4 | 3 | 0 | 0 | - |
 | `console/log.rs` | `core` | 2 | 0 | 0 | 0 | - |
-| `console/pstore.rs` | `core` | 2 | - | - | 2 | 221, 273 |
+| `console/pstore.rs` | `core` | 2 | - | - | 2 | `fn attach` +25; `fn placement` +21 |
 
 ---
 
 ## `init`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `init.rs` | `item` | 24 | 12 | 12 | 3 | 209, 451, 761 |
+| `init.rs` | `item` | 24 | 12 | 12 | 3 | `fn next_bootstrap` +3; `fn read_option` +12; `fn run_file` +12 |
 
 ---
 
 ## `trap`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `trap.rs` | `core` | 11 | 0 | 0 | 0 | - |
 
@@ -258,7 +258,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `smp`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `smp.rs` | `core` | 8 | 4 | 4 | 0 | - |
 
@@ -266,15 +266,15 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `mm`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `mm.rs` | `core` | 7 | 1 | 3 | 1 | 2195 |
+| `mm.rs` | `core` | 7 | 1 | 3 | 1 | `fn PhysMem for ChargedTables::allocate_table` +23 |
 
 ---
 
 ## `irq`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `irq.rs` | `core` | 6 | 0 | 1 | 0 | - |
 
@@ -282,7 +282,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `sync`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `sync.rs` | `core` | 4 | 0 | 0 | 0 | - |
 
@@ -290,15 +290,15 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `vmap`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `vmap.rs` | `core` | 2 | 2 | 4 | 2 | 464, 466 |
+| `vmap.rs` | `core` | 2 | 2 | 4 | 2 | `fn allocate_below` +13, +15 |
 
 ---
 
 ## `arch`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `arch/speculation.rs` | `core` | 2 | 0 | 0 | 0 | - |
 
@@ -306,24 +306,24 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `arch/armv7a`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `arch/armv7a/mod.rs` | `core` | - | - | 1 | 1 | 1410 |
-| `arch/armv7a/speculation.rs` | `core` | - | - | 1 | 1 | 99 |
+| `arch/armv7a/mod.rs` | `core` | - | - | 1 | 1 | `fn halt` +3 |
+| `arch/armv7a/speculation.rs` | `core` | - | - | 1 | 1 | `fn init` +18 |
 
 ---
 
 ## `boot_checks`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `boot_checks.rs` | `core` | 2 | - | - | 2 | 20, 22 |
+| `boot_checks.rs` | `core` | 2 | - | - | 2 | `fn skip` +0, +2 |
 
 ---
 
 ## `early`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `early.rs` | `core` | 0 | 0 | 2 | 0 | - |
 
@@ -331,7 +331,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `power`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `power.rs` | `item` | 2 | 0 | 0 | 0 | - |
 
@@ -339,15 +339,15 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `random`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `random.rs` | `item` | 2 | 2 | 2 | 2 | 87-88 |
+| `random.rs` | `item` | 2 | 2 | 2 | 2 | `fn init` +13, +14 |
 
 ---
 
 ## `audit`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `audit.rs` | `core` | 1 | 0 | 0 | 0 | - |
 
@@ -355,7 +355,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `signal_frame`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `signal_frame.rs` | `core` | 0 | 0 | 1 | 0 | - |
 
@@ -363,7 +363,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ## `timer`
 
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Lines unreached everywhere |
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `timer.rs` | `core` | 0 | 0 | 1 | 0 | - |
 

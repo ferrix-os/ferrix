@@ -846,10 +846,18 @@ def best(verdicts: list[str]) -> str:
 
 
 def coverage_evidence() -> dict[str, dict | None]:
+    """Each architecture's `verification` map, its anchors resolved to lines of
+    the working tree (tools/common/gen/evidence.py; COVERAGE-ANCHORS.md). An
+    anchor that resolves nowhere counts nothing: `gen-coverage-justification.py
+    --check` is what refuses it."""
+    sys.path.insert(0, str(ROOT / "tools" / "common" / "gen"))
+    import evidence
+
     out: dict[str, dict | None] = {}
+    tree = evidence.Tree()
     for arch in ARCHES:
         path = CERT / f"coverage-{arch}.json"
-        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        data = evidence.load(path, tree)[0] if path.exists() else {}
         out[arch] = data.get("verification")
     return out
 

@@ -42,6 +42,7 @@
     "tools/common/gen/coverage-report.py": "records",
     "tools/common/gen/debt-report.py": "walker",
     "tools/common/gen/decision-coverage.py": "prose",
+    "tools/common/gen/evidence.py": "walker",
     "tools/common/gen/gen-coverage-justification.py": "records",
     "tools/common/gen/sysml/sections.py": "prose",
     "tools/common/move/move-kernel-part.py": "records",
@@ -59,6 +60,7 @@
     "tools/common/check/check-kernel-roots.py": "the guard itself: it counts the files under the roots by git ls-files, never by a walk.",
     "tools/common/check/check-kernel-shape.py": "walks no tree: it classes the files rustc's dep-info lists by every root (kernel_file), and its self-test holds a part's file read for ring 0 to be a breach (ledger 7429 S.2).",
     "tools/common/check/kernel_roots.py": "the roots' reader; it walks nothing but git ls-files for the guard.",
-    "tools/common/gen/debt-report.py": "a generator writing a report: it lists every tracked .rs by git ls-files and keeps those under src/kernel/ or any root (kernel_roots.roots()), so a root is in its list by construction."
+    "tools/common/gen/debt-report.py": "a generator writing a report: it lists every tracked .rs by git ls-files and keeps those under src/kernel/ or any root (kernel_roots.roots()), so a root is in its list by construction.",
+    "tools/common/gen/evidence.py": "Tree.all_items walks src/kernel/src and every other root through kernel_roots.others(), for the cross-file carry (COVERAGE-ANCHORS.md §3, ledger 12296 A4); source_of names a part's file by its repository path, as the evidence keys it."
   }
 }

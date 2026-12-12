@@ -154,7 +154,12 @@ The rules its reviews enforce, kept from the first consultant's handover:
   stand in, and then the hardware run gets a `docs/BACKLOG.md` row.
 * When item code moves, the bodies stay byte-identical and the boot lines
   stay identical on all four boots. Run `carry-coverage.py`, then
-  `gen-coverage-justification.py --check`, after the final rebase.
+  `gen-coverage-justification.py --check`, after the final rebase: the
+  evidence names items, not lines (docs/certification/COVERAGE-ANCHORS.md),
+  so a move within a file changes no evidence file; the carry drops and
+  lists the anchors of items the change edited, and carries an item moved
+  to another file there, which `--check` refuses until it has and the
+  landing's diff shows as a rewritten file key.
 * Rows that passed before a rebase with no merge conflict count for the
   rebased hash (customer, 2026-10-14; `docs/CONVENTIONS.md`, splitting rule
   3). A condition asking for rows on the landing hash is met by them; only a

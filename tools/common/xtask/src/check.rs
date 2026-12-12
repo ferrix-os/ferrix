@@ -605,6 +605,7 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
     (
         "coverage residual",
         &[
+            &["tools/common/gen/anchors.py", "--self-test"],
             &["tools/common/gen/gen-coverage-justification.py", "--check"],
             &["tools/common/gen/coverage-report.py", "--self-test"],
         ],

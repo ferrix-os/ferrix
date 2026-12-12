@@ -457,7 +457,7 @@ build. The code differs slightly, so the statement rows do: at one source,
 x86-64 counts 51,145 rows against 51,137 (48 differ, one of them the
 residual's `mm.rs` 872), AArch64 48,964 against 48,942 and ARMv7-A 49,578
 against 49,567, none of them in a residual (`docs/TEST-TIME.md`, Cut C1).
-`carry-coverage.py` carries by source line and cannot see such a change, so
+No carry can see such a change (it is the compiler's, not the source's), so
 it is stated here.
 
 **The debug build the gates boot is not the one measured.** From the
@@ -514,16 +514,19 @@ so it is not part of `cargo xtask check`. Adding `--json` and `--residual` to
 the printed command regenerates the evidence, and
 `tools/common/gen/gen-coverage-justification.py` the two documents from it.
 
-**Between measurements.** The evidence names statements by file and line, so a
-change that moves a line in the item leaves an anchor on the wrong statement,
-and `--check` fails rather than let an argument drift. A landing that changes
-the item carries the anchors with `tools/common/gen/carry-coverage.py`, which maps
-each line through a diff from the tree the evidence was written on: a line the
-change left alone keeps its place and its argument at its new number, and a
-line it edited or removed is dropped and printed -- it is unmeasured now, and
-an argument for the old text is no evidence for the new. The figures stay as
-measured until the next run of the suite, which takes in the new code and
-holds it to the floor.
+**Between measurements.** Since landing 1 of
+[COVERAGE-ANCHORS.md](COVERAGE-ANCHORS.md) (ledger 12296), the evidence names
+statements by item anchor: a file, an item's kind and path, an offset among
+its code lines and a digest of those lines (`tools/common/gen/anchors.py`).
+A change that only moves item code, or edits its comments, doc lines or blank
+lines, leaves every anchor resolving and every evidence file as it was. A
+change that edits an item leaves that item's anchors resolving nowhere, and
+`--check` fails rather than let an argument drift. `tools/common/gen/carry-coverage.py`
+then drops them and prints them -- the item is unmeasured now, and an
+argument for the old text is no evidence for the new -- and carries an item
+moved to another file there, where exactly one item has its kind, path and
+digest (the fix for F-75). The figures stay as measured until the next run
+of the suite, which takes in the new code and holds it to the floor.
 
 **A carry nobody made fails the gate (F-62).** The anchors include the
 checks' own reached lines (each `coverage-<arch>.json`'s `verification`
@@ -533,16 +536,13 @@ console-revoke (0f94a6d1a), moved `syscall/check.rs` by 200 lines and
 carried nothing; a later carry from a tree after them kept the stale lines
 as if they were right, and `TRACEABILITY.md` read four verified
 requirements as not reached and one unverified as reached until
-2026-10-05. Two things hold it now. `carry-coverage.py` carries each
-evidence file from the commit that last wrote that file, by default, and
-refuses a `--from` whose kernel is not the one each was written on. And
-`carry-coverage.py --check`, which `gen-coverage-justification.py --check`
-runs in every `check` and `check-docs`, carries each file in memory from
-its own commit to the tree and fails if anything would move: the kernel
-changed since the file was written, and nobody carried it. An edit of a
-`coverage-<arch>.json` by hand still resets that file's base; the
-`verification` maps from before 0498203ca are proved only by the next
-coverage run.
+2026-10-05. Item anchors end that failure: a moved line moves no anchor, so
+there is nothing for a landing to forget to carry. `carry-coverage.py
+--check`, which `gen-coverage-justification.py --check` runs in every `check`
+and `check-docs`, fails unless every anchor resolves in its own file on the
+working tree. Landing 1's conversion dropped the anchors that had already
+drifted onto lines with no code (COVERAGE-ANCHORS.md §2); the `verification`
+maps from before 0498203ca are proved only by the next coverage run.
 
 **A line can stop being a statement.** The denominator is the image's
 `is_stmt` rows, so a line whose function the compiler starts inlining, or

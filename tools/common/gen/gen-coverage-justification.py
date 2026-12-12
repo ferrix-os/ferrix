@@ -94,6 +94,12 @@ OWED = CERT / "coverage-owed.json"
 
 ARCHES = ("x86_64", "aarch64", "armv7a")
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import evidence  # noqa: E402  (the evidence's anchor form, COVERAGE-ANCHORS.md)
+
+TREE = evidence.Tree()
+LOST: list[str] = []
+
 
 def residual_path(arch: str) -> Path:
     return CERT / f"coverage-residual-{arch}.json"
@@ -127,7 +133,9 @@ def load_arguments(arch: str, residual: dict) -> tuple[dict, list[dict], list[st
     path = argued_path(arch)
     if not path.is_file():
         return {}, [], []
-    arguments = json.loads(path.read_text(encoding="utf-8"))["arguments"]
+    document, lost = evidence.load(path, TREE)
+    LOST.extend(f"{path.relative_to(ROOT)}: {entry} resolves nowhere on the working tree" for entry in lost)
+    arguments = document["arguments"]
     argued: dict[tuple[str, int], str] = {}
     problems: list[str] = []
     for index, argument in enumerate(arguments):
@@ -311,8 +319,8 @@ def measured_on(residual: dict) -> str:
     return (
         f"Measured on commit `{stamp['commit']}` (the tree {tree}), kernel profile "
         f"`{stamp['kernel_profile']}`, {stamp['compiler']}, written {stamp['date']}; "
-        f"reference kernel sha256 `{stamp['kernel_sha256']}`{loaded}. Lines carried since by "
-        "`carry-coverage.py` are not re-measured."
+        f"reference kernel sha256 `{stamp['kernel_sha256']}`{loaded}. Statements named since by item "
+        "anchors (COVERAGE-ANCHORS.md) are not re-measured."
     )
 
 
@@ -329,8 +337,11 @@ def render(residuals: dict[str, dict]) -> str:
         "",
         # Until `cargo xtask coverage` runs on 1.99.1 (docs/BACKLOG.md, P1;
         # ledger 7667 R.6), then this sentence goes.
-        "**Measured under rustc 1.97.1, carried** to the 1.99.1 tree by "
-        "`carry-coverage.py`, not re-measured (VERIFICATION.md §3).",
+        "**Measured under rustc 1.97.1, carried** to the 1.99.1 tree and "
+        "converted to item anchors (COVERAGE-ANCHORS.md, landing 1), not "
+        "re-measured (VERIFICATION.md §3). Statements are named by item and "
+        "code-line offset, `fn A::b` +3, so a moved item leaves this page as it "
+        "is; `python3 tools/common/gen/anchors.py --where FILE ITEM` gives the lines.",
         "",
         "| Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |",
         "|---|---|---:|---:|---:|---:|",
@@ -429,13 +440,15 @@ def render_arguments(arch: str) -> list[str]:
         "the lines it names and no others; the category is the one it is "
         "counted in above.",
         "",
-        "| File | Lines | Category | Why it is not reached |",
+        "| File | Statements | Category | Why it is not reached |",
         "|---|---|---|---|",
     ]
-    for argument in sorted(arguments, key=lambda a: (a["file"], parse_lines(a["lines"])[0])):
+    for argument in sorted(
+        arguments, key=lambda a: (a["file"], item_refs(a["file"], parse_lines(a["lines"])))
+    ):
         why = " ".join(argument["why"].split()).replace("|", "\\|")
         out.append(
-            f"| `{argument['file']}` | {argument['lines']} | "
+            f"| `{argument['file']}` | {item_refs(argument['file'], parse_lines(argument['lines']))} | "
             f"{HEADINGS[argument['category']][0]} | {why} |"
         )
     out.append("")
@@ -450,6 +463,24 @@ def module_of(path: str) -> str:
     if parts[0] == "arch":
         return "/".join(parts[:2]) if len(parts) > 2 else "arch"
     return parts[0].removesuffix(".rs")
+
+
+def item_refs(path: str, numbers: list[int]) -> str:
+    """Statements named by item and code-line offset, `fn A::b` +0, +3, never
+    by absolute line, so a moved item leaves a page unchanged
+    (COVERAGE-ANCHORS.md §4)."""
+    found = TREE.items(path) or []
+    grouped: dict[str, list[int]] = {}
+    for line in sorted(set(numbers)):
+        got = evidence.anchors.anchor(found, line)
+        key, offset = (got[0], got[1]) if got else (f"line {line}", None)
+        grouped.setdefault(key, [])
+        if offset is not None:
+            grouped[key].append(offset)
+    return "; ".join(
+        f"`{key}` " + ", ".join(f"+{o}" for o in offsets) if offsets else key
+        for key, offsets in grouped.items()
+    )
 
 
 def ranges(numbers: list[int]) -> str:
@@ -604,7 +635,7 @@ def render_worklist(
             "",
             f"## `{module}`",
             "",
-            f"| File | Ring | {head} | Everywhere | Lines unreached everywhere |",
+            f"| File | Ring | {head} | Everywhere | Statements unreached everywhere |",
             f"|---|---|{rule}|---:|---|",
         ]
         files = sorted(
@@ -618,7 +649,7 @@ def render_worklist(
             common = everywhere(path)
             lines.append(
                 f"| `{path}` | `{rings[path]}` | {counts} | {len(common)} | "
-                f"{ranges(list(common)) or '-'} |"
+                f"{item_refs(path, sorted(common)) or '-'} |"
             )
         lines.append("")
     return "\n".join(lines) + "\n"
@@ -645,17 +676,23 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 1
-            into[arch] = json.loads(path.read_text(encoding="utf-8"))
+            into[arch], lost = evidence.load(path, TREE)
+            LOST.extend(f"{path.relative_to(ROOT)}: {entry} resolves nowhere on the working tree" for entry in lost)
 
     # Malformed or stale line arguments fail the generator as well as the
     # check: a document rendered from them would argue lines that are not
-    # the ones it names.
+    # the ones it names. So does an anchor that resolves nowhere: its item
+    # was edited, and `carry-coverage.py` drops it and says so
+    # (COVERAGE-ANCHORS.md §5).
     problems: list[str] = []
     for arch in ARCHES:
         argued, arguments, found = load_arguments(arch, residuals[arch])
         LINE_ARGUMENTS[arch] = argued
         ARGUMENTS[arch] = arguments
         problems += found
+    # After the arguments are loaded, so an argued anchor that resolves
+    # nowhere is reported too (ledger 12328, L1).
+    problems = list(LOST) + problems
     owed, found = load_owed()
     problems += found
     for problem in problems:

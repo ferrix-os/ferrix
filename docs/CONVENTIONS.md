@@ -155,7 +155,9 @@ rule below comes from something seen there.
    that stopped on a conflict is re-gated with the rows the conflicting
    files' areas need. The evidence scripts are not rows and still run after
    the final rebase (`carry-coverage.py`, then
-   `gen-coverage-justification.py --check`, AGENTS.md).
+   `gen-coverage-justification.py --check`, AGENTS.md); with item anchors
+   (COVERAGE-ANCHORS.md) a rebase that only moved lines leaves them
+   unchanged.
 4. **Keep shared-doc edits to your own lines.** Every agent edits the
    roadmap -- the stage's file under `docs/roadmap/`, and `status.md`'s
    status table when a row changes -- `BACKLOG.md` and the design doc, so
@@ -254,7 +256,8 @@ per-landing review.
   check's negative control re-run with `gate.sh control --expect` on the
   landing patch, FIRED, its log and hash cited; (e) the flake's BACKLOG row
   named and updated; (f) `carry-coverage.py` then
-  `gen-coverage-justification.py --check`, dropped anchors listed; (g) the
+  `gen-coverage-justification.py --check`, the anchors of edited items
+  dropped and listed; (g) the
   gates that boot the check PASSED on the landing hash. A new product helper
   (a scheduler wait primitive, say) is not SP-1.
 * **SP-2, a pure move or split of item or check code.** Each moved function

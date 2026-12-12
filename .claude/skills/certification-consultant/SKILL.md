@@ -62,10 +62,14 @@ Answer in the turn the request arrives. A session is blocked on you before
      than stretch a tag over it;
    * every new `unsafe` is traced;
    * every countermeasure has a check, and a negative control showing it fired;
-   * coverage is carried after the final rebase
+   * the evidence's item anchors still resolve after the final rebase
      (`python3 tools/common/gen/carry-coverage.py`, then
      `python3 tools/common/gen/gen-coverage-justification.py --check`), with
-     dropped anchors listed; moved item code keeps byte-identical bodies and
+     the anchors of edited items dropped and listed. Since landing 1 of
+     COVERAGE-ANCHORS.md a move within a file needs no carry: an anchor
+     names an item and its digest, not a line; a move to another file fails
+     `--check` until `carry-coverage.py` carries it, and the diff shows the
+     rewritten file key; moved item code keeps byte-identical bodies and
      identical boot lines on all four boots.
 3. **Ask the questions earlier reviews kept catching:**
    * *Fail closed?* What does a missing value default to? (`unwrap_or_default`

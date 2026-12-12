@@ -134,6 +134,8 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
+sys.path.insert(0, str(ROOT / "tools" / "common" / "check"))  # kernel_roots, for a part's name
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # evidence.py, the anchor form
 
 # the Linux personality's `syscall/image.rs:` -- objdump groups the line table by source
 # file and prints the path, relative to the compilation directory, as a header.
@@ -324,9 +326,21 @@ def relative(path: str) -> str | None:
     through its crate's manifest directory, `src/kernel/core/../src/mm.rs`,
     so the path is normalised first."""
     path = posixpath.normpath(path)
-    if "src/kernel/src/" not in path:
-        return None
-    return path.split("src/kernel/src/", 1)[1]
+    if "src/kernel/src/" in path:
+        return path.split("src/kernel/src/", 1)[1]
+    # A part's file, named by its repository path as the evidence names it
+    # (ledger 12296, A5 (a)): before this, a re-measure dropped the parts'
+    # entries, which only S5b's carry had put there.
+    import kernel_roots
+
+    for root in kernel_roots.others():
+        marker = f"/{root}/"
+        at = path.find(marker)
+        if path.startswith(root + "/"):
+            return kernel_roots.kernel_name(path)
+        if at >= 0:
+            return kernel_roots.kernel_name(path[at + 1 :])
+    return None
 
 
 def statements_reached(
@@ -1061,6 +1075,28 @@ def main() -> int:
         print(f"  {'':<6} {'-' * 20}")
         print(f"  certified item  {item_hit} / {item_total}  {share:.1f}%")
 
+    # The statements as item anchors on the measured tree (COVERAGE-ANCHORS.md,
+    # tools/common/gen/evidence.py). A measured line with no code, or in no
+    # item, is refused, named: the line table put an instruction there, and
+    # no anchor can say which statement it was (ledger 12296, A1, A6).
+    import evidence
+
+    tree = evidence.Tree()
+    refused: list[str] = []
+    if args.json:
+        anchored_checks, dropped = evidence.to_anchors(
+            "coverage", {"verification": dict(sorted(verification.items()))}, tree
+        )
+        refused += dropped
+    if args.residual:
+        inside = {k: v for k, v in residual.items() if v["ring"] in ("core", "item")}
+        anchored_residual, dropped = evidence.to_anchors("residual", {"files": inside}, tree)
+        refused += dropped
+    if refused:
+        for line in refused:
+            print(f"coverage: measured, but no item anchors it: {line}", file=sys.stderr)
+        raise SystemExit("coverage: not written: a measured statement has no item anchor (COVERAGE-ANCHORS.md §3)")
+
     if args.json:
         write_measured(
             args.json,
@@ -1073,13 +1109,14 @@ def main() -> int:
                 "blocks_in_image": blocks_in_image,
                 "rings": {k: dict(v) for k, v in totals.items()},
                 "files": per_file,
-                "verification": dict(sorted(verification.items())),
+                "verification": anchored_checks["verification"],
+                "format": evidence.FORMAT,
             },
+            render=evidence.dump,
         )
         print(f"coverage: per-file detail in {args.json}")
 
     if args.residual:
-        inside = {k: v for k, v in residual.items() if v["ring"] in ("core", "item")}
         count = sum(len(v["lines"]) for v in inside.values())
         write_measured(
             args.residual,
@@ -1095,8 +1132,10 @@ def main() -> int:
                 "profile": profile,
                 "measured_on": written_on,
                 "unreached": count,
-                "files": dict(sorted(inside.items(), key=lambda kv: -len(kv[1]["lines"]))),
+                "files": anchored_residual["files"],
+                "format": evidence.FORMAT,
             },
+            render=evidence.dump,
         )
         print(f"coverage: {count} unreached statements listed in {args.residual}")
 

@@ -4,908 +4,1287 @@
     "runs did not reach. DO-178C table A-7 wants each either",
     "covered by a requirements-based test or justified as",
     "unreachable defensive code; this is the list that work",
-    "starts from. A percentage cannot be argued with."
+    "starts from. A percentage cannot be argued with.",
+    "Converted from line anchors to item anchors on 70724b2fd's tree (COVERAGE-ANCHORS.md §7, landing 1); not re-measured."
   ],
   "arch": "aarch64",
   "profile": "debug",
-  "unreached": 627,
+  "unreached": 626,
   "files": {
-    "iommu/vtd.rs": {
-      "ring": "core",
-      "lines": [
-        304,
-        311,
-        342,
-        357,
-        359,
-        364,
-        366,
-        370,
-        373,
-        377,
-        382,
-        409,
-        412,
-        414,
-        416,
-        422,
-        444,
-        448,
-        457,
-        474,
-        523,
-        532,
-        533,
-        534,
-        550,
-        551,
-        741,
-        784,
-        785,
-        796,
-        826,
-        827,
-        830,
-        834,
-        840,
-        841,
-        856,
-        865,
-        875,
-        890,
-        900,
-        903,
-        904,
-        905,
-        906,
-        914,
-        915,
-        918,
-        922,
-        931,
-        945,
-        946,
-        950,
-        953,
-        972,
-        974,
-        1154,
-        1179,
-        1180,
-        1181,
-        1182,
-        1183,
-        1184,
-        1201,
-        1258,
-        1387,
-        1586,
-        1597,
-        1598,
-        1600,
-        1650,
-        1658
-      ]
-    },
-    "discovery/devmgr.rs": {
-      "ring": "item",
-      "lines": [
-        153,
-        154,
-        350,
-        355,
-        404,
-        405,
-        406,
-        428,
-        429,
-        430,
-        433,
-        458,
-        805,
-        1094,
-        1132,
-        1133,
-        1139,
-        1191,
-        1192,
-        1193,
-        1195,
-        1238,
-        1254,
-        1255,
-        1256,
-        1257,
-        1258,
-        1260,
-        1261,
-        1262,
-        1279,
-        1280,
-        1285,
-        1286,
-        1287,
-        1292,
-        1293,
-        1294,
-        1316,
-        1320,
-        1325,
-        1326,
-        1330,
-        1331,
-        1335,
-        1339,
-        1341,
-        1347,
-        1351,
-        1352,
-        1353,
-        1355,
-        1368,
-        1370,
-        1374,
-        1377,
-        1380,
-        1386,
-        1389,
-        1392,
-        1395,
-        1410,
-        1413,
-        1416,
-        1419,
-        1423,
-        1424,
-        1427,
-        1432,
-        1433,
-        1442,
-        1443,
-        1447,
-        1450,
-        1451,
-        1452,
-        1671,
-        1675,
-        1686,
-        1702,
-        1705,
-        1732,
-        1742
-      ]
-    },
-    "device.rs": {
-      "ring": "core",
-      "lines": [
-        377,
-        403,
-        406,
-        413,
-        414,
-        1040,
-        1041,
-        1042,
-        1043,
-        1044,
-        1045,
-        1177,
-        1182,
-        1184,
-        1188,
-        1191,
-        1193,
-        1195,
-        1199,
-        1321,
-        1326,
-        1334,
-        1335,
-        1338,
-        1341,
-        1342,
-        1944,
-        1980,
-        2088,
-        2098,
-        2115,
-        2129,
-        2257,
-        2289,
-        2290,
-        2300,
-        2302,
-        2305,
-        2306,
-        2928,
-        2937,
-        3215,
-        3226,
-        3498,
-        3499,
-        3500
-      ]
-    },
-    "main.rs": {
-      "ring": "item",
-      "lines": [
-        269,
-        296,
-        436,
-        438,
-        443,
-        610,
-        623,
-        645,
-        659,
-        683,
-        710,
-        760,
-        816,
-        844,
-        885,
-        913,
-        920,
-        932,
-        947,
-        1234,
-        1267,
-        1328,
-        1652,
-        1712,
-        1850,
-        1857,
-        1882,
-        2002,
-        2140
-      ]
-    },
-    "discovery/pci.rs": {
-      "ring": "item",
-      "lines": [
-        130,
-        152,
-        180,
-        183,
-        189,
-        192,
-        193,
-        194,
-        197,
-        237,
-        238,
-        241,
-        243,
-        244,
-        245,
-        293,
-        437,
-        438,
-        439,
-        440,
-        442,
-        443,
-        448,
-        449,
-        450,
-        451,
-        456,
-        461,
-        467,
-        673,
-        677,
-        683,
-        706,
-        885,
-        886,
-        887,
-        890,
-        895,
-        907,
-        909,
-        912,
-        917,
-        918,
-        963,
-        990,
-        1025
-      ]
-    },
-    "iommu.rs": {
-      "ring": "core",
-      "lines": [
-        165,
-        269,
-        270,
-        273,
-        276,
-        360,
-        420,
-        491,
-        492,
-        537,
-        896,
-        898,
-        901,
-        1005,
-        1043,
-        1349,
-        1358,
-        1363,
-        2058,
-        2059,
-        2090,
-        2106,
-        2109,
-        2271,
-        2273,
-        2305,
-        2306,
-        2308,
-        2309,
-        2411,
-        2705,
-        2841,
-        2843
-      ]
-    },
-    "discovery/pci/virtio.rs": {
-      "ring": "item",
-      "lines": [
-        332,
-        333,
-        379,
-        382,
-        388,
-        435,
-        437,
-        438,
-        471,
-        480,
-        486,
-        495,
-        496,
-        498,
-        499,
-        506,
-        514,
-        529,
-        550,
-        553,
-        558,
-        560,
-        569,
-        617,
-        622,
-        627,
-        655,
-        671,
-        681,
-        686,
-        699,
-        706,
-        797
-      ]
-    },
-    "sched/mod.rs": {
-      "ring": "core",
-      "lines": [
-        1567,
-        1636,
-        1918,
-        3680,
-        3681,
-        3682,
-        4281,
-        4800,
-        4801,
-        4805,
-        4810,
-        4811,
-        4814,
-        4815,
-        4819,
-        4822,
-        4823,
-        4828,
-        4832,
-        4839,
-        4844,
-        4854
-      ]
-    },
     "arch/aarch64/console.rs": {
       "ring": "core",
-      "lines": [
-        106,
-        109,
-        115,
-        136,
-        138,
-        145,
-        147,
-        148,
-        151,
-        159,
-        170,
-        172,
-        176,
-        179,
-        180,
-        186,
-        200,
-        202,
-        217,
-        224,
-        225,
-        230,
-        246,
-        247,
-        291
-      ]
-    },
-    "trap.rs": {
-      "ring": "core",
-      "lines": [
-        33,
-        156,
-        159,
-        164,
-        514,
-        805,
-        861,
-        898,
-        1030,
-        1032,
-        1035,
-        1036,
-        1037,
-        1038,
-        1052,
-        1057,
-        1136,
-        1151,
-        1152,
-        1153,
-        1155
-      ]
-    },
-    "syscall/native.rs": {
-      "ring": "item",
-      "lines": [
-        244,
-        364,
-        709,
-        1776,
-        1777,
-        3252,
-        3358,
-        3364,
-        3365,
-        3446,
-        4185,
-        4189,
-        4231,
-        4300,
-        5678,
-        5879
-      ]
-    },
-    "mm.rs": {
-      "ring": "core",
-      "lines": [
-        440,
-        1400,
-        1406,
-        1409,
-        2195,
-        2983,
-        3778,
-        3779,
-        3780,
-        3796,
-        3797,
-        3798,
-        3799,
-        3809,
-        3811,
-        3813,
-        3815
-      ]
-    },
-    "init.rs": {
-      "ring": "item",
-      "lines": [
-        209,
-        215,
-        216,
-        218,
-        226,
-        389,
-        403,
-        407,
-        416,
-        419,
-        451,
-        734,
-        761,
-        774,
-        776
-      ]
-    },
-    "panic.rs": {
-      "ring": "core",
-      "lines": [
-        127,
-        146,
-        149,
-        153,
-        154,
-        159,
-        187,
-        188,
-        189,
-        195,
-        227,
-        231,
-        254
-      ]
-    },
-    "platform/google/gs201/watchdog.rs": {
-      "ring": "core",
-      "lines": [
-        64,
-        68,
-        76,
-        77,
-        82,
-        102,
-        111,
-        118,
-        121,
-        144,
-        149
-      ]
-    },
-    "arch/aarch64/trap.rs": {
-      "ring": "core",
-      "lines": [
-        712,
-        718,
-        719,
-        725,
-        726,
-        730,
-        732,
-        736,
-        739,
-        745
-      ]
-    },
-    "iommu/smmuv3.rs": {
-      "ring": "core",
-      "lines": [
-        263,
-        337,
-        371,
-        372,
-        420,
-        440,
-        441,
-        447,
-        487,
-        490
-      ]
-    },
-    "vmap.rs": {
-      "ring": "core",
-      "lines": [
-        433,
-        435,
-        437,
-        464,
-        466,
-        537,
-        594,
-        811,
-        812
-      ]
-    },
-    "arch/aarch64/gic/gicv3_its.rs": {
-      "ring": "core",
-      "lines": [
-        401,
-        411,
-        413,
-        473,
-        480,
-        500,
-        545,
-        620,
-        632
-      ]
-    },
-    "console/output.rs": {
-      "ring": "core",
-      "lines": [
-        208,
-        311,
-        336,
-        345,
-        490
-      ]
-    },
-    "console/input.rs": {
-      "ring": "core",
-      "lines": [
-        156,
-        205,
-        317,
-        333,
-        336,
-        345,
-        346,
-        349,
-        353
-      ]
-    },
-    "console.rs": {
-      "ring": "core",
-      "lines": [
-        260,
-        261,
-        265,
-        272,
-        421,
-        443
-      ]
-    },
-    "object/port.rs": {
-      "ring": "core",
-      "lines": [
-        119,
-        301,
-        313,
-        562,
-        564,
-        565,
-        567
-      ]
-    },
-    "object/process.rs": {
-      "ring": "core",
-      "lines": [
-        206,
-        241,
-        269,
-        1444,
-        1469,
-        1617
-      ]
-    },
-    "user/space.rs": {
-      "ring": "core",
-      "lines": [
-        893,
-        1877,
-        3161,
-        4936,
-        4940,
-        4941
-      ]
-    },
-    "object/oom.rs": {
-      "ring": "core",
-      "lines": [
-        559,
-        667
-      ]
-    },
-    "arch/arm_common/gicv2.rs": {
-      "ring": "core",
-      "lines": [
-        236,
-        461,
-        468,
-        470
-      ]
-    },
-    "object/pin.rs": {
-      "ring": "core",
-      "lines": [
-        746,
-        819,
-        820,
-        825,
-        894
-      ]
-    },
-    "sched/queue.rs": {
-      "ring": "core",
-      "lines": [
-        416,
-        428,
-        429,
-        526,
-        734
-      ]
-    },
-    "smp.rs": {
-      "ring": "core",
-      "lines": [
-        1171,
-        1175,
-        1176,
-        1301
-      ]
-    },
-    "object/channel.rs": {
-      "ring": "core",
-      "lines": [
-        691,
-        692,
-        693,
-        698
-      ]
-    },
-    "syscall/program.rs": {
-      "ring": "item",
-      "lines": [
-        89,
-        132,
-        133,
-        138
-      ]
-    },
-    "arch/aarch64/speculation.rs": {
-      "ring": "core",
-      "lines": [
-        321,
-        341
-      ]
-    },
-    "arch/aarch64/smp.rs": {
-      "ring": "core",
-      "lines": [
-        145,
-        427,
-        440
-      ]
-    },
-    "arch/arm_common/pl011.rs": {
-      "ring": "core",
-      "lines": [
-        106,
-        131,
-        154
-      ]
-    },
-    "console/screen.rs": {
-      "ring": "core",
-      "lines": [
-        299,
-        323,
-        325
-      ]
-    },
-    "arch/aarch64/gic.rs": {
-      "ring": "core",
-      "lines": [
-        157,
-        186
-      ]
-    },
-    "arch/aarch64/gic/gicv3.rs": {
-      "ring": "core",
-      "lines": [
-        136,
-        268
-      ]
-    },
-    "hooks.rs": {
-      "ring": "core",
-      "lines": [
-        62,
-        64
-      ]
-    },
-    "sched/wait.rs": {
-      "ring": "core",
-      "lines": [
-        775,
-        1085
-      ]
-    },
-    "object/mod.rs": {
-      "ring": "core",
-      "lines": [
-        343,
-        347
-      ]
-    },
-    "random.rs": {
-      "ring": "item",
-      "lines": [
-        87,
-        88
-      ]
-    },
-    "object/interrupt.rs": {
-      "ring": "core",
-      "lines": [
-        302,
-        303
-      ]
+      "items": {
+        "fn drain": {
+          "digest": "ec0b4fd65adb2004",
+          "offsets": [9, 10]
+        },
+        "fn init": {
+          "digest": "aed6851f83a77576",
+          "offsets": [3, 4, 9, 10, 11, 12, 20]
+        },
+        "fn put": {
+          "digest": "d093f6f5fe939bac",
+          "offsets": [2]
+        },
+        "fn ramoops_append": {
+          "digest": "a2b6afd1bf1772a5",
+          "offsets": [0, 2, 5, 6, 7, 12]
+        },
+        "fn ramoops_write": {
+          "digest": "c82482422ad7cf94",
+          "offsets": [1, 2]
+        },
+        "fn read_u8": {
+          "digest": "e93275608643174d",
+          "offsets": [1, 2]
+        },
+        "fn write_byte": {
+          "digest": "9590efcde050ec77",
+          "offsets": [3, 10, 11, 16]
+        },
+        "fn write_u8": {
+          "digest": "54e1559a92eb517d",
+          "offsets": [1]
+        }
+      }
     },
     "arch/aarch64/cpu.rs": {
       "ring": "core",
-      "lines": [
-        545
-      ]
+      "items": {
+        "fn smc_call_x0_x3": {
+          "digest": "ab550ed8109315be",
+          "offsets": [3]
+        }
+      }
     },
-    "object/job.rs": {
+    "arch/aarch64/gic.rs": {
       "ring": "core",
-      "lines": [
-        163
-      ]
+      "items": {
+        "fn init": {
+          "digest": "5d37e7633297e5cb",
+          "offsets": [5]
+        },
+        "fn init_v3": {
+          "digest": "9ea2f05ac1cec1a5",
+          "offsets": [0]
+        }
+      }
     },
-    "arch/speculation.rs": {
+    "arch/aarch64/gic/gicv3.rs": {
       "ring": "core",
-      "lines": [
-        174
-      ]
+      "items": {
+        "fn init_this_cpu": {
+          "digest": "7e3db1bf6360b10a",
+          "offsets": [6]
+        },
+        "fn wait_for": {
+          "digest": "522432b0ce9f7153",
+          "offsets": [1]
+        }
+      }
+    },
+    "arch/aarch64/gic/gicv3_its.rs": {
+      "ring": "core",
+      "items": {
+        "fn Its::free_event": {
+          "digest": "50b248b92538a7ee",
+          "offsets": [3]
+        },
+        "fn Its::submit": {
+          "digest": "52687d85fedfecfc",
+          "offsets": [17, 29]
+        },
+        "fn allocate": {
+          "digest": "dcc1cebbac1ee80c",
+          "offsets": [4]
+        },
+        "fn program_table": {
+          "digest": "0d048b29f95b0f10",
+          "offsets": [12, 19]
+        },
+        "fn quiesce": {
+          "digest": "7d6f5371bf82fd8d",
+          "offsets": [3, 5]
+        },
+        "fn set_attributes": {
+          "digest": "79971e67f0d03065",
+          "offsets": [5]
+        }
+      }
     },
     "arch/aarch64/mod.rs": {
       "ring": "core",
-      "lines": [
-        1359
-      ]
-    },
-    "user/vmo.rs": {
-      "ring": "core",
-      "lines": [
-        3241
-      ]
+      "items": {
+        "fn reset": {
+          "digest": "142eab666f10c858",
+          "offsets": [5]
+        }
+      }
     },
     "arch/aarch64/signal.rs": {
       "ring": "core",
-      "lines": [
-        116
-      ]
+      "items": {
+        "fn UserContext::rewind_syscall": {
+          "digest": "7ce08a57e15860d7",
+          "offsets": [4]
+        }
+      }
     },
-    "irq.rs": {
+    "arch/aarch64/smp.rs": {
       "ring": "core",
-      "lines": [
-        298
-      ]
+      "items": {
+        "fn cpus_from_tree": {
+          "digest": "635d1872fd8872ae",
+          "offsets": [12]
+        },
+        "fn psci_conduit": {
+          "digest": "26082c3452ace587",
+          "offsets": [6, 18]
+        }
+      }
     },
-    "panic/screen.rs": {
+    "arch/aarch64/speculation.rs": {
       "ring": "core",
-      "lines": [
-        221
-      ]
+      "items": {
+        "fn answers_arch_features": {
+          "digest": "3c6fe2bf3748e87e",
+          "offsets": [6]
+        },
+        "fn ask_about_this_core": {
+          "digest": "5789fada0fb82bee",
+          "offsets": [14]
+        }
+      }
     },
-    "early.rs": {
+    "arch/aarch64/trap.rs": {
       "ring": "core",
-      "lines": [
-        234
-      ]
+      "items": {
+        "fn report_trap": {
+          "digest": "9929baee1c8eab39",
+          "offsets": [0, 5, 6, 11, 12, 16, 18, 22, 25, 31]
+        }
+      }
     },
     "arch/aarch64/trng.rs": {
       "ring": "core",
-      "lines": [
-        49
-      ]
+      "items": {
+        "fn fill": {
+          "digest": "7edb00cdc140dbd0",
+          "offsets": [2]
+        }
+      }
+    },
+    "arch/arm_common/gicv2.rs": {
+      "ring": "core",
+      "items": {
+        "fn msi_allocate": {
+          "digest": "450fdaedb9a9b475",
+          "offsets": [3, 10, 12]
+        },
+        "fn this_cpu_target": {
+          "digest": "83d0dce9d1cd1f66",
+          "offsets": [8]
+        }
+      }
+    },
+    "arch/arm_common/pl011.rs": {
+      "ring": "core",
+      "items": {
+        "fn drain": {
+          "digest": "12e71839da0d790c",
+          "offsets": [5]
+        },
+        "fn read_byte": {
+          "digest": "e7df7ef1e4c6f325",
+          "offsets": [8]
+        },
+        "fn write_byte": {
+          "digest": "b6343887c25d2d53",
+          "offsets": [5]
+        }
+      }
+    },
+    "arch/speculation.rs": {
+      "ring": "core",
+      "items": {
+        "fn Display for Names::fmt": {
+          "digest": "9779c2d74dfb2c29",
+          "offsets": [12]
+        }
+      }
+    },
+    "console.rs": {
+      "ring": "core",
+      "items": {
+        "fn Write for Unlocked::write_str": {
+          "digest": "9b6bc8b2f0cf3af5",
+          "offsets": [0, 1, 5, 12]
+        },
+        "fn drain": {
+          "digest": "c674769889acde06",
+          "offsets": [9]
+        },
+        "fn write_panicking": {
+          "digest": "b791411d0ff56496",
+          "offsets": [7]
+        }
+      }
+    },
+    "console/input.rs": {
+      "ring": "core",
+      "items": {
+        "fn check": {
+          "digest": "4409b9c4c8ca5575",
+          "offsets": [3, 17, 20, 29, 30, 33, 37]
+        },
+        "fn init": {
+          "digest": "34574dedbd74313d",
+          "offsets": [2]
+        },
+        "fn receive": {
+          "digest": "4797d9c61eb54e99",
+          "offsets": [4]
+        }
+      }
+    },
+    "console/output.rs": {
+      "ring": "core",
+      "items": {
+        "fn Transmit::unstall": {
+          "digest": "8c308f3060c881af",
+          "offsets": [9]
+        },
+        "fn check": {
+          "digest": "88bc9e3bbecd2711",
+          "offsets": [2]
+        },
+        "fn wake_writers": {
+          "digest": "a6def1abeee54e0c",
+          "offsets": [1]
+        },
+        "fn write_waiting": {
+          "digest": "f15e17117400649c",
+          "offsets": [8, 14]
+        }
+      }
+    },
+    "console/screen.rs": {
+      "ring": "core",
+      "items": {
+        "fn put": {
+          "digest": "2fafeb2ecf4974b5",
+          "offsets": [4]
+        },
+        "fn stop": {
+          "digest": "30c3f40e389e976f",
+          "offsets": [4, 6]
+        }
+      }
+    },
+    "device.rs": {
+      "ring": "core",
+      "items": {
+        "enum Location": {
+          "digest": "0b43a0dd6d3de1e7",
+          "offsets": [3, 4]
+        },
+        "fn Debug for MsixTable::fmt": {
+          "digest": "ca89f0d9ef252adb",
+          "offsets": [1, 2, 3, 4, 5, 6]
+        },
+        "fn DeviceNode::aperture": {
+          "digest": "6999d9ce74a5b7c2",
+          "offsets": [0, 9]
+        },
+        "fn DeviceNode::binding": {
+          "digest": "739c0e190cf64090",
+          "offsets": [1]
+        },
+        "fn DeviceNode::describe": {
+          "digest": "fb4d713b6bdb5d50",
+          "offsets": [21, 22, 30, 32, 35, 36]
+        },
+        "fn DeviceNode::host_visible": {
+          "digest": "44105534cf34c14b",
+          "offsets": [1]
+        },
+        "fn DeviceNode::input_functions": {
+          "digest": "476e944a2493eda7",
+          "offsets": [2]
+        },
+        "fn DeviceNode::mint_from": {
+          "digest": "cfd975854765744a",
+          "offsets": [18]
+        },
+        "fn DeviceNode::pci": {
+          "digest": "958b527b3b08e925",
+          "offsets": [19, 55]
+        },
+        "fn DeviceNode::tree_binding": {
+          "digest": "08e09883eb4e4e08",
+          "offsets": [2]
+        },
+        "fn Display for Failure::fmt": {
+          "digest": "11b6f80e44c07b51",
+          "offsets": [0, 1, 2]
+        },
+        "fn Display for Location::fmt": {
+          "digest": "cb0892c27c255658",
+          "offsets": [3, 4]
+        },
+        "fn Vector::set_masked": {
+          "digest": "4abae6282f5ac705",
+          "offsets": [2]
+        },
+        "fn Window::of": {
+          "digest": "fc0417c103be2fd5",
+          "offsets": [1, 2, 5, 8, 9]
+        },
+        "fn claim_line": {
+          "digest": "7acebd426676bfc5",
+          "offsets": [1]
+        },
+        "fn trigger_of": {
+          "digest": "f5fa3a7fe17d8ce1",
+          "offsets": [1]
+        },
+        "struct RegisterBlock": {
+          "digest": "918b60cdd41a3ac8",
+          "offsets": [0, 3, 4]
+        },
+        "struct VirtioBlocks": {
+          "digest": "a4fed16f990fd8df",
+          "offsets": [0, 2, 3, 4, 6]
+        },
+        "struct Window": {
+          "digest": "62176429dbe0a619",
+          "offsets": [0, 3]
+        }
+      }
+    },
+    "discovery/devmgr.rs": {
+      "ring": "item",
+      "items": {
+        "fn devmgr_start": {
+          "digest": "cff5e567885afcc0",
+          "offsets": [0, 1, 2, 3, 4, 6, 7, 8, 25, 26]
+        },
+        "fn forget_devmgr": {
+          "digest": "c24b12c8c6fddf41",
+          "offsets": [6, 7, 8, 11]
+        },
+        "fn handed_only_to_devmgr": {
+          "digest": "0fd0f7509bcd7711",
+          "offsets": [7, 9, 13, 16, 19, 25, 28, 31, 34]
+        },
+        "fn listen": {
+          "digest": "607fd2e7d2ff130b",
+          "offsets": [9, 12, 36, 46]
+        },
+        "fn make_drivers_job": {
+          "digest": "36fd0b603515fb25",
+          "offsets": [0, 1, 2, 4]
+        },
+        "fn may_start_again": {
+          "digest": "992e1fb1500396af",
+          "offsets": [0, 3, 6, 9, 13, 14, 17]
+        },
+        "fn no_files": {
+          "digest": "ec580832d111d0c4",
+          "offsets": [1, 2]
+        },
+        "fn read_option": {
+          "digest": "3578bb88c33f2759",
+          "offsets": [8, 9, 15]
+        },
+        "fn read_set": {
+          "digest": "958da23124766859",
+          "offsets": [3]
+        },
+        "fn record": {
+          "digest": "9b9e1f6eb72214a1",
+          "offsets": [28, 29, 30]
+        },
+        "fn report": {
+          "digest": "3375134f3fe32a04",
+          "offsets": [9, 13, 24]
+        },
+        "fn report_request": {
+          "digest": "a0819a21ae57083f",
+          "offsets": [13, 18]
+        },
+        "fn report_then_listen": {
+          "digest": "a5c2e529f8ba5a7b",
+          "offsets": [0, 1, 10, 11, 15, 18, 19, 20]
+        },
+        "fn start": {
+          "digest": "cbebcc96b043d00a",
+          "offsets": [2]
+        },
+        "fn start_in": {
+          "digest": "773e9b2d4c9b500c",
+          "offsets": [1, 5, 10, 11, 15, 16, 20, 24, 26, 32, 36, 37, 38, 40]
+        },
+        "fn start_program": {
+          "digest": "849f6b422369c55e",
+          "offsets": [10]
+        },
+        "fn starter_and_job": {
+          "digest": "a74b081bee28b50b",
+          "offsets": [1, 2, 3, 8, 9, 10]
+        },
+        "fn wait_reported": {
+          "digest": "8f5ea82ed5b11c66",
+          "offsets": [1]
+        }
+      }
+    },
+    "discovery/pci.rs": {
+      "ring": "item",
+      "items": {
+        "fn Display for Failure::fmt": {
+          "digest": "c48ffac72cda3f9c",
+          "offsets": [0, 1, 2, 3, 5, 6, 11, 12, 13, 14, 19]
+        },
+        "fn From for Failure::from": {
+          "digest": "850ef157ca60cce5",
+          "offsets": [1]
+        },
+        "fn From for Failure::from#1": {
+          "digest": "b351a565a78bd731",
+          "offsets": [1]
+        },
+        "fn Lines::line": {
+          "digest": "bf76ee5f7ae73101",
+          "offsets": [1, 2, 5, 7, 8, 9]
+        },
+        "fn Space::unmapped": {
+          "digest": "b944454195d0a92b",
+          "offsets": [4]
+        },
+        "fn buses_overlap": {
+          "digest": "f52381fbf8649ed7",
+          "offsets": [1]
+        },
+        "fn check_function": {
+          "digest": "6c4351c2daf4701c",
+          "offsets": [30, 49, 82]
+        },
+        "fn check_host": {
+          "digest": "6f5cb51bf3f7b59c",
+          "offsets": [12, 16, 22, 39]
+        },
+        "fn hosts": {
+          "digest": "772e9f7850c5b5d5",
+          "offsets": [15, 40, 43, 49, 52, 53, 54, 57]
+        },
+        "fn keep_ats_off": {
+          "digest": "b343f36cd34cf965",
+          "offsets": [1, 3, 6, 11, 12]
+        },
+        "fn walk_extended": {
+          "digest": "604817a517d27ba4",
+          "offsets": [3, 4, 5, 8, 13]
+        }
+      }
+    },
+    "discovery/pci/virtio.rs": {
+      "ring": "item",
+      "items": {
+        "fn Delivery::arm": {
+          "digest": "a97418edd5dea4c9",
+          "offsets": [14, 17, 23]
+        },
+        "fn drive": {
+          "digest": "8741041485543144",
+          "offsets": [25, 29, 34, 59, 74, 83, 88, 96, 103]
+        },
+        "fn entropy": {
+          "digest": "377cafcd1139ee71",
+          "offsets": [9, 18, 24, 33, 34, 36, 37, 42, 50, 63, 83, 86, 91, 93, 102]
+        },
+        "fn probe_out_of_domain": {
+          "digest": "ca2afc11d7902637",
+          "offsets": [44]
+        },
+        "fn refusal": {
+          "digest": "9216495da5067bd9",
+          "offsets": [3, 5, 6]
+        },
+        "fn vector": {
+          "digest": "9a8bcca872c6d1c9",
+          "offsets": [5, 6]
+        }
+      }
+    },
+    "early.rs": {
+      "ring": "core",
+      "items": {
+        "fn EarlyMemory::map_window": {
+          "digest": "a8b8918271d25a15",
+          "offsets": [14]
+        }
+      }
+    },
+    "hooks.rs": {
+      "ring": "core",
+      "items": {
+        "fn Hooks::register": {
+          "digest": "347b7b5719b9a1dc",
+          "offsets": [3, 5]
+        }
+      }
+    },
+    "init.rs": {
+      "ring": "item",
+      "items": {
+        "fn Display for Refusal::fmt": {
+          "digest": "7e5aab68999b5e47",
+          "offsets": [3]
+        },
+        "fn next_bootstrap": {
+          "digest": "ef9bd4e85e8b2fc2",
+          "offsets": [3, 6, 7, 9, 17]
+        },
+        "fn notify_root": {
+          "digest": "cf3f448fae183c99",
+          "offsets": [0, 14, 18, 27, 30]
+        },
+        "fn read_option": {
+          "digest": "43aa90b201b55ae8",
+          "offsets": [12]
+        },
+        "fn run_default": {
+          "digest": "63ad19746d940e6f",
+          "offsets": [2, 4]
+        },
+        "fn run_file": {
+          "digest": "891f35a19627db2c",
+          "offsets": [12]
+        }
+      }
+    },
+    "iommu.rs": {
+      "ring": "core",
+      "items": {
+        "enum Translation": {
+          "digest": "64fe8df617665c3a",
+          "offsets": [4, 5, 6]
+        },
+        "fn Domain::unpin_waiting": {
+          "digest": "8c6b74c26ad9c5af",
+          "offsets": [15, 19, 22]
+        },
+        "fn Translation::detach": {
+          "digest": "ef104cd0ca0a989a",
+          "offsets": [6]
+        },
+        "fn Translation::stream": {
+          "digest": "59e2eb6e7a1e0517",
+          "offsets": [3]
+        },
+        "fn bring_up_smmu": {
+          "digest": "ef3dc91c8668783e",
+          "offsets": [17, 19]
+        },
+        "fn bring_up_vtd": {
+          "digest": "8aa286a4afa89429",
+          "offsets": [10, 11, 41, 55, 58]
+        },
+        "fn count_if_stray": {
+          "digest": "84dd094dac4f5b93",
+          "offsets": [4]
+        },
+        "fn discover": {
+          "digest": "10dc9525baf7b1bf",
+          "offsets": [29, 30, 73]
+        },
+        "fn domain_placed": {
+          "digest": "92c68db9cec16c6d",
+          "offsets": [5]
+        },
+        "fn drain": {
+          "digest": "fc8536376ff8409d",
+          "offsets": [7, 9]
+        },
+        "fn endpoints": {
+          "digest": "b40752a6010e35c5",
+          "offsets": [1, 2, 4, 5]
+        },
+        "fn explicit_dmar": {
+          "digest": "c974cb112bbd3f80",
+          "offsets": [6, 7, 10, 13]
+        },
+        "fn place_iort": {
+          "digest": "ae054c7809cb1a59",
+          "offsets": [15]
+        },
+        "fn place_tree": {
+          "digest": "e8dc483a1004c087",
+          "offsets": [7]
+        },
+        "fn units": {
+          "digest": "b393e547ae0d64cb",
+          "offsets": [6]
+        }
+      }
+    },
+    "iommu/smmuv3.rs": {
+      "ring": "core",
+      "items": {
+        "fn Unit::attach": {
+          "digest": "3d68a3d14a652c48",
+          "offsets": [2, 21, 22, 28]
+        },
+        "fn Unit::open": {
+          "digest": "167a520171200365",
+          "offsets": [6]
+        },
+        "fn Unit::program": {
+          "digest": "d3ac023999d0bfd8",
+          "offsets": [21]
+        },
+        "fn Unit::release": {
+          "digest": "6013136f8848d63a",
+          "offsets": [0, 3]
+        },
+        "fn Unit::take_fault": {
+          "digest": "559d0f01cefdc3c8",
+          "offsets": [8, 9]
+        }
+      }
+    },
+    "iommu/vtd.rs": {
+      "ring": "core",
+      "items": {
+        "fn Attached::stream": {
+          "digest": "0e04b49742e4088a",
+          "offsets": [1]
+        },
+        "fn Unit::attach": {
+          "digest": "2ce235539ecc4400",
+          "offsets": [0, 9, 21]
+        },
+        "fn Unit::command": {
+          "digest": "7178aa7a881e1701",
+          "offsets": [0, 1, 2, 3, 4, 5]
+        },
+        "fn Unit::detach": {
+          "digest": "b5a5182d4c2d70f9",
+          "offsets": [0, 1, 5, 8, 23, 25]
+        },
+        "fn Unit::enable": {
+          "digest": "27059db944e5b218",
+          "offsets": [0, 1, 2, 15, 16]
+        },
+        "fn Unit::fail": {
+          "digest": "6f10777ef452c9b6",
+          "offsets": [15]
+        },
+        "fn Unit::fault_events_masked": {
+          "digest": "26639df4994ca0e7",
+          "offsets": [2]
+        },
+        "fn Unit::flush": {
+          "digest": "8b53aea6807ef123",
+          "offsets": [6]
+        },
+        "fn Unit::holds": {
+          "digest": "0b212de5c181299a",
+          "offsets": [6]
+        },
+        "fn Unit::install": {
+          "digest": "be6799c5188d3366",
+          "offsets": [6, 7, 8, 9, 10, 18, 19, 22, 26, 33]
+        },
+        "fn Unit::invalidate_context": {
+          "digest": "0c2a82966e00c730",
+          "offsets": [11]
+        },
+        "fn Unit::open": {
+          "digest": "c94126a7768e1872",
+          "offsets": [2, 6, 15, 32]
+        },
+        "fn Unit::register_invalidation_pending": {
+          "digest": "e7f6f763b2e6feba",
+          "offsets": [2]
+        },
+        "fn Unit::submit_and_wait": {
+          "digest": "82dc2fb1a29da6be",
+          "offsets": [4]
+        },
+        "fn Unit::take_fault": {
+          "digest": "41d7142407bc6474",
+          "offsets": [0, 1, 12, 36, 37, 40, 44, 48, 49]
+        },
+        "fn devfn": {
+          "digest": "824ddf043cdb8ed1",
+          "offsets": [1]
+        },
+        "fn read64": {
+          "digest": "d4a471b3545be1ca",
+          "offsets": [1]
+        },
+        "fn table": {
+          "digest": "3db293989cdee7ed",
+          "offsets": [1, 2, 4]
+        },
+        "fn write64": {
+          "digest": "01b1026d88f26417",
+          "offsets": [2]
+        },
+        "struct Attached": {
+          "digest": "35b3becad3399deb",
+          "offsets": [0, 2, 3, 4]
+        },
+        "struct Tables": {
+          "digest": "6971f2f1726a7866",
+          "offsets": [0, 3]
+        },
+        "struct Unit": {
+          "digest": "6636be49a343785a",
+          "offsets": [0, 4, 14, 21, 22, 24, 25, 26, 27]
+        }
+      }
+    },
+    "irq.rs": {
+      "ring": "core",
+      "items": {
+        "fn delivered_on": {
+          "digest": "db89fe26604edd42",
+          "offsets": [5]
+        }
+      }
+    },
+    "main.rs": {
+      "ring": "item",
+      "items": {
+        "fn bring_up_memory": {
+          "digest": "734333aa3ec6e5c0",
+          "offsets": [3]
+        },
+        "fn bring_up_processors": {
+          "digest": "56d301031d3a13f5",
+          "offsets": [3, 28]
+        },
+        "fn check_block_ring": {
+          "digest": "d722861b7ecc7f10",
+          "offsets": [13]
+        },
+        "fn check_btrfs_write": {
+          "digest": "6a7a4604a79cfb34",
+          "offsets": [5, 12, 24, 39]
+        },
+        "fn check_devmgr": {
+          "digest": "964059a32afa3812",
+          "offsets": [4]
+        },
+        "fn check_driver": {
+          "digest": "d00971766d48ddbe",
+          "offsets": [4]
+        },
+        "fn check_filesystems": {
+          "digest": "2b28d38ff9f5cb0c",
+          "offsets": [4, 15, 35, 48, 71, 98]
+        },
+        "fn check_net": {
+          "digest": "8253f72609e14d33",
+          "offsets": [13]
+        },
+        "fn check_timer_and_start_clocks": {
+          "digest": "d821966bcbe925b6",
+          "offsets": [1, 3, 8]
+        },
+        "fn kmain": {
+          "digest": "0c6fd0d6ac6944d6",
+          "offsets": [10, 21]
+        },
+        "fn register_load": {
+          "digest": "8e7e45072087de5d",
+          "offsets": [40]
+        },
+        "fn report": {
+          "digest": "68c8315948083576",
+          "offsets": [26]
+        },
+        "fn report_layout": {
+          "digest": "3cf59c353d02ec13",
+          "offsets": [15]
+        },
+        "fn start_audit": {
+          "digest": "057dde6d168b2c1b",
+          "offsets": [58]
+        },
+        "fn start_console_input": {
+          "digest": "b42ce538113ada8c",
+          "offsets": [3, 10]
+        },
+        "fn start_scheduler": {
+          "digest": "5d97ccadeefd1ae9",
+          "offsets": [19]
+        }
+      }
+    },
+    "mm.rs": {
+      "ring": "core",
+      "items": {
+        "fn FrameWindow::report": {
+          "digest": "2b16698ebe1ebb55",
+          "offsets": [0, 1, 2]
+        },
+        "fn FrameWindow::report_at": {
+          "digest": "e24535f98e773f80",
+          "offsets": [5, 6, 7, 8, 18, 20, 22, 24]
+        },
+        "fn PhysMem for ChargedTables::allocate_table": {
+          "digest": "8bb22c9a0576a3f9",
+          "offsets": [23]
+        },
+        "fn insert_region": {
+          "digest": "f0a0aae3a10ad244",
+          "offsets": [11]
+        },
+        "fn print_frame_delta": {
+          "digest": "e9ef37508c153c15",
+          "offsets": [0, 6, 9]
+        },
+        "fn unmap_kernel_all": {
+          "digest": "dc5340d18369b85e",
+          "offsets": [10]
+        }
+      }
+    },
+    "object/channel.rs": {
+      "ring": "core",
+      "items": {
+        "fn Endpoint::write": {
+          "digest": "d2b360136f4c7b0c",
+          "offsets": [42, 43, 44, 49]
+        }
+      }
+    },
+    "object/interrupt.rs": {
+      "ring": "core",
+      "items": {
+        "fn Interrupt::new": {
+          "digest": "3a68964b620cc127",
+          "offsets": [28, 29]
+        }
+      }
+    },
+    "object/job.rs": {
+      "ring": "core",
+      "items": {
+        "fn make_root": {
+          "digest": "dad4170d5bfb17cf",
+          "offsets": [2]
+        }
+      }
+    },
+    "object/mod.rs": {
+      "ring": "core",
+      "items": {
+        "fn defer": {
+          "digest": "d254b09f6819b925",
+          "offsets": [5, 9]
+        }
+      }
+    },
+    "object/oom.rs": {
+      "ring": "core",
+      "items": {
+        "fn kill_within": {
+          "digest": "715fcae3c56016d8",
+          "offsets": [3]
+        }
+      }
+    },
+    "object/pin.rs": {
+      "ring": "core",
+      "items": {
+        "fn Drop for Pin::drop": {
+          "digest": "97179c34a404b769",
+          "offsets": [3]
+        },
+        "fn quarantine": {
+          "digest": "f9e2ba1b4ba7657f",
+          "offsets": [7, 8, 13]
+        },
+        "fn quarantine_release": {
+          "digest": "056857376e75ba58",
+          "offsets": [13]
+        }
+      }
+    },
+    "object/port.rs": {
+      "ring": "core",
+      "items": {
+        "fn Port::put_back": {
+          "digest": "f026204308cbdf19",
+          "offsets": [7, 19]
+        },
+        "fn Queue::push_fitting": {
+          "digest": "7e281dc1af3d8d19",
+          "offsets": [2]
+        },
+        "fn trigger": {
+          "digest": "201c225f22fd5020",
+          "offsets": [11, 12, 13, 15]
+        }
+      }
+    },
+    "object/process.rs": {
+      "ring": "core",
+      "items": {
+        "enum Bootstrap": {
+          "digest": "5b5ff8b094d24924",
+          "offsets": [3]
+        },
+        "fn Bootstrap::give": {
+          "digest": "e4be37dcc43c715f",
+          "offsets": [2]
+        },
+        "fn Bootstrap::put_back": {
+          "digest": "a555c23acbc68d10",
+          "offsets": [5]
+        },
+        "fn Drop for Control::drop": {
+          "digest": "3329a1f9d0ea451c",
+          "offsets": [3]
+        },
+        "fn Exit::close": {
+          "digest": "6b62ee9d8558d91f",
+          "offsets": [1]
+        },
+        "fn Exit::observe": {
+          "digest": "e25163eb0c836e40",
+          "offsets": [1]
+        }
+      }
+    },
+    "panic.rs": {
+      "ring": "core",
+      "items": {
+        "fn Write for Prefix::write_str": {
+          "digest": "56d36de557bbe986",
+          "offsets": [1, 2, 3, 9]
+        },
+        "fn abridged": {
+          "digest": "c1f758f39315cf94",
+          "offsets": [0, 3]
+        },
+        "fn allocation_failure": {
+          "digest": "7f52f506f6411b4a",
+          "offsets": [2, 5, 9, 10, 13]
+        },
+        "fn conclude": {
+          "digest": "6df420726994c5df",
+          "offsets": [7]
+        },
+        "fn panic": {
+          "digest": "00fa8890d8a16738",
+          "offsets": [11]
+        }
+      }
+    },
+    "panic/screen.rs": {
+      "ring": "core",
+      "items": {
+        "fn surface": {
+          "digest": "fd68d0e90225800b",
+          "offsets": [22]
+        }
+      }
+    },
+    "platform/google/gs201/watchdog.rs": {
+      "ring": "core",
+      "items": {
+        "fn feed": {
+          "digest": "baebb398edccba5c",
+          "offsets": [3]
+        },
+        "fn feed_forever": {
+          "digest": "370e5c738f555164",
+          "offsets": [0, 3]
+        },
+        "fn init": {
+          "digest": "fca94835dde001eb",
+          "offsets": [6, 10, 15, 16, 21]
+        },
+        "fn reset_now": {
+          "digest": "8ca04aca42dc2ba6",
+          "offsets": [12, 14]
+        },
+        "fn start": {
+          "digest": "e7d3487e29234192",
+          "offsets": [7]
+        }
+      }
+    },
+    "random.rs": {
+      "ring": "item",
+      "items": {
+        "fn init": {
+          "digest": "192a734581c77167",
+          "offsets": [13, 14]
+        }
+      }
+    },
+    "sched/mod.rs": {
+      "ring": "core",
+      "items": {
+        "fn Drop for PreparedTask::drop": {
+          "digest": "f22f3ffe1ea5bb37",
+          "offsets": [4]
+        },
+        "fn balance": {
+          "digest": "32628e854d8cb8f0",
+          "offsets": [12]
+        },
+        "fn exit_counted": {
+          "digest": "62938e045d553fec",
+          "offsets": [18]
+        },
+        "fn prepare_user": {
+          "digest": "5c029b50d3d0f81b",
+          "offsets": [38]
+        },
+        "fn print_picks": {
+          "digest": "63bd0a2e094f1045",
+          "offsets": [0, 1, 4, 8, 15, 20, 30]
+        },
+        "fn report_queues": {
+          "digest": "e70bf02ef719890f",
+          "offsets": [0, 1, 5, 10, 11, 14, 15, 19]
+        },
+        "fn require_preemption_on": {
+          "digest": "99c34166db6ad2d8",
+          "offsets": [7, 8, 9]
+        }
+      }
     },
     "sched/preempt.rs": {
       "ring": "core",
-      "lines": [
-        253,
-        254,
-        442,
-        443,
-        491
-      ]
+      "items": {
+        "fn lower": {
+          "digest": "ce51f5685d1a7e50",
+          "offsets": [8, 9]
+        },
+        "fn preempt_site": {
+          "digest": "dda58e43b4078ad2",
+          "offsets": [1]
+        },
+        "fn unmatched": {
+          "digest": "29fd477d6dac36e1",
+          "offsets": [13, 14]
+        }
+      }
+    },
+    "sched/queue.rs": {
+      "ring": "core",
+      "items": {
+        "fn CpuQueue::insert_at": {
+          "digest": "adfeac27844fd27f",
+          "offsets": [14]
+        },
+        "fn CpuQueue::note_pick": {
+          "digest": "3eb2106a54f05d47",
+          "offsets": [37]
+        },
+        "fn CpuQueue::picks": {
+          "digest": "3a6abba0b15ac95b",
+          "offsets": [1, 2]
+        },
+        "fn CpuQueue::time_spent": {
+          "digest": "dfaa7fff7150fc60",
+          "offsets": [2]
+        }
+      }
+    },
+    "sched/wait.rs": {
+      "ring": "core",
+      "items": {
+        "fn Parking for WaitQueue::may_park": {
+          "digest": "f3a776b69fe5a221",
+          "offsets": [1]
+        },
+        "fn WaitQueue::wait_sliced": {
+          "digest": "7ec455ea4379cc0e",
+          "offsets": [18]
+        }
+      }
+    },
+    "smp.rs": {
+      "ring": "core",
+      "items": {
+        "fn shootdown_requested": {
+          "digest": "01f3524be3475626",
+          "offsets": [4, 8, 9]
+        },
+        "fn wait_for": {
+          "digest": "2e5c3d2fe8a64c9c",
+          "offsets": [35]
+        }
+      }
+    },
+    "syscall/native.rs": {
+      "ring": "item",
+      "items": {
+        "fn image_bytes": {
+          "digest": "f3beae61c780b995",
+          "offsets": [11]
+        },
+        "fn interrupt_bind": {
+          "digest": "5e74c72733bdd15d",
+          "offsets": [12]
+        },
+        "fn move_handle": {
+          "digest": "b3a3ceb8529cd058",
+          "offsets": [19, 25, 26]
+        },
+        "fn must_leave": {
+          "digest": "62deb2c063d2d99a",
+          "offsets": [6]
+        },
+        "fn port_wait": {
+          "digest": "b24f5d5d1c050843",
+          "offsets": [19]
+        },
+        "fn process_bootstrap": {
+          "digest": "fdba00fe0bb4633f",
+          "offsets": [14]
+        },
+        "fn quiesce": {
+          "digest": "b1146aacc998d28b",
+          "offsets": [1]
+        },
+        "fn quiesce_while": {
+          "digest": "4cacf887f9d0d832",
+          "offsets": [0, 28]
+        },
+        "fn table_error": {
+          "digest": "664c57acd08e9870",
+          "offsets": [3]
+        },
+        "fn unread": {
+          "digest": "0004b8b5f72b01c0",
+          "offsets": [2, 3]
+        },
+        "fn unserved": {
+          "digest": "c672d92effb28681",
+          "offsets": [5]
+        },
+        "fn vmo_pin": {
+          "digest": "a2fa9db4757e40d2",
+          "offsets": [26]
+        }
+      }
+    },
+    "syscall/program.rs": {
+      "ring": "item",
+      "items": {
+        "fn ProgramFile::open": {
+          "digest": "e073fc14c95e1834",
+          "offsets": [20]
+        },
+        "fn ProgramFile::read_exact_at": {
+          "digest": "c77ba49692822445",
+          "offsets": [0, 1, 6]
+        }
+      }
+    },
+    "trap.rs": {
+      "ring": "core",
+      "items": {
+        "enum Trap": {
+          "digest": "705903d2291412ee",
+          "offsets": [5]
+        },
+        "fn dispatch": {
+          "digest": "769bb1b27f303bcb",
+          "offsets": [29, 32, 37]
+        },
+        "fn fatal": {
+          "digest": "6de425f21288700d",
+          "offsets": [0, 5]
+        },
+        "fn handle_page_fault": {
+          "digest": "305fe87aea5de49a",
+          "offsets": [45, 47, 50, 51, 52, 53]
+        },
+        "fn report": {
+          "digest": "081ca11127adb1f4",
+          "offsets": [0, 13, 14, 15, 17]
+        },
+        "fn resolve_user_fault": {
+          "digest": "4f7148e7e80d7b2d",
+          "offsets": [2]
+        },
+        "fn system_call": {
+          "digest": "db1a6dfe63ce8bb1",
+          "offsets": [6]
+        },
+        "fn user_fault_ending": {
+          "digest": "3efd0d1ebb502fec",
+          "offsets": [11, 51]
+        }
+      }
+    },
+    "user/space.rs": {
+      "ring": "core",
+      "items": {
+        "fn AddressSpace::fault_private_file": {
+          "digest": "4ebd282daf97bb4b",
+          "offsets": [19]
+        },
+        "fn AddressSpace::new": {
+          "digest": "2971d12f309a99f4",
+          "offsets": [6]
+        },
+        "fn copy_on_write": {
+          "digest": "c554acc436cc3688",
+          "offsets": [11]
+        },
+        "fn fault_requested": {
+          "digest": "446851fb3102b828",
+          "offsets": [4, 8, 9]
+        }
+      }
+    },
+    "user/vmo.rs": {
+      "ring": "core",
+      "items": {
+        "fn Vmo::hold": {
+          "digest": "b858c03eda545514",
+          "offsets": [21]
+        }
+      }
+    },
+    "vmap.rs": {
+      "ring": "core",
+      "items": {
+        "fn allocate_below": {
+          "digest": "58f57eb3e366cc06",
+          "offsets": [13, 15]
+        },
+        "fn check_failed_device_map": {
+          "digest": "e9db8839f2c55617",
+          "offsets": [7]
+        },
+        "fn free_stacks": {
+          "digest": "a0766ed86eb3f412",
+          "offsets": [17, 18]
+        },
+        "fn map_device": {
+          "digest": "e4ae3ecd8299157e",
+          "offsets": [13]
+        },
+        "fn release_span": {
+          "digest": "fcb7d5dc88110135",
+          "offsets": [7, 9, 11]
+        }
+      }
     }
-  }
+  },
+  "format": "anchors-1"
 }

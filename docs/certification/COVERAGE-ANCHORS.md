@@ -9,8 +9,10 @@ full re-measure on all three architectures cross-checked against the
 line-anchored set before that set is retired.
 
 **Where it stands.** Design reviewed 2026-12-12: **OK IF A1-A9** (ledger
-12296), as amended here. This document lands docs-only first (A9); no tool
-is wired until it has. It is the fix for finding F-75 and BACKLOG red-009
+12296), as amended here; landed docs-only first (70724b2fd, A9). **Landing 1**
+(the tools, the converter, the converted evidence) reviewed 2026-12-12:
+**OK IF K1-K6** (ledger 12328). Landing 2, the re-measure, is a P1 BACKLOG
+row. It is the fix for finding F-75 and BACKLOG red-009
 (`docs/backlog/red.md`): `carry-coverage.py` re-attaching a moved function's
 line to a line of the same text that stayed. Landing 1 closes both (A4).
 
@@ -59,14 +61,17 @@ code once comments are blanked, or in no item), on 6a2da1c5c:
 | verification | 486 | 955 | 944 |
 | argued | 0 | 0 | 0 |
 
-The consultant counted 495 / 960 / 949 in `verification` on ed941f6f3; the
-converter lists every anchor it drops, and landing 1 reconciles the two
-counts. Every other anchor round-trips through §3 to its own line exactly
+The consultant counted 495 / 960 / 949 in `verification` on ed941f6f3 and
+then, line by line against the converter's list, found that count its own
+error (ledger 12328, point 2): the converter's 486 / 955 / 944 is the record,
+listed whole in COVERAGE-ANCHORS-DROPPED.md, every one a blank or comment
+line. Every other anchor round-trips through §3 to its own line exactly
 (`anchors.py`'s trial on 6a2da1c5c, no exception). One check,
 `terminal_answers_through_dev_tty` in the Linux personality's
-`syscall/check.rs`, counts as reached on AArch64 and ARMv7-A only through
-stale lines: its requirement's verdict turns when they are dropped, and
-landing 1 lists it with any other that turns (A2).
+`syscall/check.rs`, counted as reached on AArch64 and ARMv7-A only through
+stale lines, and is no longer; it carries no `Verifies:` tag, so no
+requirement's verdict turned, and TRACEABILITY.md was unchanged by the
+conversion (A2).
 
 ## 3. The anchor
 
@@ -89,8 +94,10 @@ An anchor is four fields:
   stripped of leading and trailing whitespace, joined by `\n`.
 
 **Resolution.** An anchor resolves in a file where an item of its kind and
-path has its digest; among items with all three equal, the occurrence index
-picks (ledger 12296, L1). Its statement is then that item's code line at
+path has its digest, and only where exactly one item in the file has all
+three; an item with such a twin (identical bodies under `impl W<u32>` and
+`impl W<u64>`, both of path `W`) gets no anchor, and a measured statement in
+it is refused (ledger 12328, K1, replacing 12296 L1's occurrence index). Its statement is then that item's code line at
 `offset`. Where it no longer resolves in its own file, it carries to another
 file only where exactly one item in the tree has its kind, path and digest
 (A4); this replaces `git -M` and `--rename`. Nothing else resolves it.
@@ -109,8 +116,9 @@ Consequences, each a case of the suite (§6):
   added to a check keeps its reach;
 * **renamed**, or moved into or out of a `mod`, `impl`, trait or function
   (its path is its name): drops;
-* **identical twins** (same path, same digest): each carries to its own
-  body; a trait impl's methods are no twins, the trait being in the path;
+* **identical twins** (same kind, path and digest in one file): no anchor,
+  and a statement measured in one is refused (K1); a trait impl's methods
+  are no twins, the trait being in the path;
 * spacing inside a line is in the digest, so `a+b` becoming `a + b` drops
   (ledger 12296, L2; `rustfmt` makes such edits rare).
 
@@ -182,7 +190,7 @@ xtask coverage --release` writes the new form from landing 2 on.
 | `coverage-report.py` (T2) | writes measured lines; names only files under `src/kernel/src/` | maps each measured line to its anchor on the measured tree and writes anchors; refuses a measured line with no code or in no item, naming it; names a part's file by its repository path (A5 (a)) |
 | `gen-coverage-justification.py` (T2) | resolves line + `match`; "Everywhere" and argued-in-residual intersect by line | resolves anchors; `--check` fails on an anchor that does not resolve; "Everywhere" and argued-in-residual compare whole anchors, digest included (A5 (d)) |
 | `carry-coverage.py` (T2) | carries lines through a per-file diff (F-75); `--check` (F-62) | drops the anchors that resolve nowhere and prints them for the landing's message; carries the ones that moved to another file per §3; `--check` becomes "every anchor resolves on the working tree" (A5 (c)); the diff walk goes |
-| `check-traceability.py` (T2) | `reach` looks for a reached line in the check's span | looks for a reached offset under the check function's item |
+| `check-traceability.py` (T2) | `reach` looks for a reached line in the check's span | reads the `verification` map through `evidence.py`, resolved to lines of the working tree, and `reach` is unchanged |
 
 The carry instructions that name the line carry are restated in the same
 landing (A5 (e)): AGENTS.md, CONVENTIONS.md, VERIFICATION.md §3.3, the
@@ -212,14 +220,16 @@ same-named functions swapped each carry to their own body; two identical
 carry to their own trait's (A3); a function moved to another file carries
 there, and not where two files have it (A4, F-75).
 
-Four controls through `fleet/gate.sh control ... --expect-host`, each
-`control: FIRED (host)` on landing 1's patch (A7):
+Five controls through `fleet/gate.sh control ... --expect-host`, each
+`control: FIRED (host)` on landing 1's hash (A7; ledger 12328 K2):
 
-1. the digest taken over `rustlex.mask` (literals blanked): the literal-edit
-   case fails;
+1. the digest taken over `rustlex.mask` (literals blanked): the
+   same-length literal-edit case fails;
 2. resolution without the digest: the one-token-edit case fails;
 3. the trait left out of an impl's path: the A3 case fails;
-4. the cross-file carry without the digest: the F-75 case fails.
+4. the cross-file carry without the digest: the moved-and-edited case fails
+   (F-75's kind: an edited copy elsewhere);
+5. the occurrence-index fallback restored: K1's swapped-twins case fails.
 
 Landing 1 also has `cargo xtask check` PASSED on its hash through gate.sh.
 
