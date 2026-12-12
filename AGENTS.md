@@ -124,6 +124,9 @@ go through review*, says which changes need the consultant's review before
   **OK if** a named condition is met, or **not yet**, with the reason.
 * Gives a **design review before code** for a structural change: a new
   interface into the item, a moved boundary, a new obligation.
+  A change in the one-pass lane (docs/CONVENTIONS.md, *The one-pass lane*)
+  gets one review of its design and code together. Its rows count for
+  conditions that change only text.
 * Records each verdict where the next reader will look: the design
   document's "where it stands" section on `main`, and its own review ledger
   (below). A verdict that lives only in a message didn't happen.

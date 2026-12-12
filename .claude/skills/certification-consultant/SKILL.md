@@ -92,6 +92,13 @@ A structural change (a new interface into the item, a moved boundary, a new
 obligation) gets a **design review before code**. Ask for the design, review
 it, and record that verdict too.
 
+A change that answers docs/CONVENTIONS.md's one-pass lane list (a)-(f) is
+not structural in that sense, even when it adds an answer to an existing
+call. Review its design and its diff in **one** pass and give **one**
+verdict. Check the list item by item and refuse the lane with a reason if one
+item fails. Do not ask for code to be re-run for a condition that changes
+only text. Ids it claimed in `fleet/id-claims.json` count as reserved.
+
 ## What counts as evidence
 
 These rulings carry over from earlier consultants. Apply them again.

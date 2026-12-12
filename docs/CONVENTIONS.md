@@ -275,6 +275,57 @@ No pattern covers core product code, `unsafe`, countermeasures, requirement
 statements or new ids, ring moves, changes to the coverage tool, or
 findings: those keep the review above.
 
+### The one-pass lane: small additive changes, one review (customer, 2026-12-12)
+
+NS-11a gave native programs the wall clock: about thirty lines of product
+code. It took a reservation landing, a design review (ledger 12243, eight
+conditions), the code, and a second review of the code against the first
+(ledger 12271, five more), and each round re-ran the rows. Most of the
+conditions corrected text, not code. The design review exists for
+structural changes. A small additive change gets nothing from having its
+design reviewed apart from its code.
+
+A change takes the lane when **every** one of these holds. The commit
+answers each item ("Lane: (a) yes ..."):
+
+* (a) **Additive.** It adds an answer, a field or a call, and changes no
+  existing answer's meaning. An answer that was a refusal (`INVALID_ARGS`,
+  `ENOSYS`) and becomes a value counts as added.
+* (b) **Small.** At most 50 lines change in `core` or `item` product files,
+  tests and check code not counted.
+* (c) **No `unsafe` and no countermeasure** is added or changed, and nothing
+  in the item comes to rely on the new answer.
+* (d) **No requirement statement changes.** New ids are allowed, claimed as
+  in *Requirement ids are reserved before they are written*.
+* (e) **No ring or boundary move.** No file changes ring in
+  `certification-item.json`, and `check-item-boundary.py` passes unchanged.
+* (f) **Its users are outside the item** (QM): an app, a service, a ring-3
+  library.
+
+What the lane drops:
+
+1. **The separate design review.** The design text, if the change needs any
+   (a section of a design document, a decision entry), goes in the same
+   branch as the code. The consultant reviews the design and the diff in
+   **one** request, against the rules above, and answers once.
+2. **The reservation landing.** Ids are claimed in the fleet's ledger
+   (`--claim`), not reserved in a landing of their own.
+3. **A second run of the rows for text-only conditions.** Rows, controls and
+   coverage run once, on the hash sent for review. A condition that changes
+   only text (a doc, a message, a comment, a TRACEABILITY row) is met on a
+   commit whose `src/` and `tools/common/xtask/` are unchanged from that
+   hash, and the rows count for it. A condition that changes code re-runs
+   the rows the code reaches, as today.
+
+What the lane keeps: a requirement for each new behaviour, a check per
+requirement with its negative control FIRED through `gate.sh`, coverage
+carried after the final rebase, `cert-verdict` success, and the review named
+in the message (`Reviewed: ledger <line> (lane)`).
+
+The consultant may refuse the lane for a change with a reason ("not yet:
+structural, because ..."). The change then takes the full review. A lane
+commit whose list proves false goes back to full review, as SP-n does.
+
 ## Requirement ids are reserved before they are written
 
 On 2026-10-01 three unlanded branches each took "the next free id on
@@ -282,20 +333,36 @@ On 2026-10-01 three unlanded branches each took "the next free id on
 written only inside a range reserved on the landing branch first (`develop`
 since 2026-10-23):
 
-1. **Reserve.** Before writing the ids, add an entry to
+1. **Claim** (since 2026-12-12, the usual way). On your branch, before
+   writing the ids:
+
+   ```
+   python3 tools/common/check/check-traceability.py --claim L.object 2 \
+       --owner <session> --purpose "<one line: what the ids will say>"
+   ```
+
+   It prints the range (`L.object.422-423`) and records it in
+   `fleet/id-claims.json`, under the fleet's lock. The range is above every
+   id `develop`'s tip and your tree define, every range `develop` reserves
+   and every earlier claim, so no two sessions get the same numbers. There
+   is no landing and no release. The ledger only grows, and an abandoned
+   claim leaves a gap. Name the claim in the commit that writes the ids.
+2. **Or reserve,** for a range that has to be visible to work that is not
+   on the gate host. Add an entry to
    `tools/common/data/requirement-reservations.json`: the ids or ranges
    (`L.object.106-112`), your session, your branch, the date and one line of
-   purpose. Take the numbers above the highest on `develop` *and* in the file.
-   Land it as a docs-only landing under the lock, then rebase onto it.
-2. **Release.** In the commit that writes the ids, delete the entry, or
+   purpose. Take the numbers above the highest on `develop` *and* in the file
+   *and* in the ledger. Land it as a docs-only landing under the lock, then
+   rebase onto it. In the commit that writes the ids, delete the entry, or
    shrink it to the ids still unwritten. The release lands with the ids.
 
 `check-traceability.py`, which `cargo xtask check` runs, holds both ends.
 It refuses an id that is not defined at the merge-base with the landing
 branch and that branch's copy of the file did not reserve there (`develop`
 on the gate host, read from `fleet/land-branch`; `FERRIX_MAIN_REF` names
-another), so a branch cannot reserve
-for itself. It also refuses a range that overlaps another, or that holds an
+another), unless a claim in the fleet's ledger holds it, so a branch
+cannot reserve for itself in the file. Where the ledger cannot be read (CI,
+another host), only reservations count. It also refuses a range that overlaps another, or that holds an
 id the model already defines, so an entry nobody released fails the
 landing that forgot it. Send the reservation to the certification
 consultant with the rest of the review when the ids are written.

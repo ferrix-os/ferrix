@@ -69,7 +69,8 @@ The gate fails when
     range that branch's tools/common/data/requirement-reservations.json
     held there, or that file has a malformed entry, a range overlapping
     another, or a range holding an id the model defines (a reservation is
-    released in the commit that writes its ids; docs/CONVENTIONS.md).
+    released in the commit that writes its ids; docs/CONVENTIONS.md) and no
+    claim in the fleet's ledger (`--claim`) holds.
 
 It sorts the item's product functions for DO-178C's "no unintended function"
 question: those a low-level requirement names as its unit; *accessors* -- one
@@ -118,6 +119,7 @@ says is printed, not compared: nothing here builds an image.
     python3 tools/common/check/check-traceability.py --record   # rewrite the baseline
     python3 tools/common/check/check-traceability.py --report   # also list every unnamed unit
     python3 tools/common/check/check-traceability.py --self-test
+    python3 tools/common/check/check-traceability.py --claim L.object 2 --owner <session> --purpose "<why>"
 """
 
 from __future__ import annotations
@@ -1072,6 +1074,17 @@ def _id_key(rid: str):
 # file in the tree may hold no range that overlaps another, or that holds an
 # id the tree's model defines -- on main that is an id main already uses; on
 # a branch it is one the branch wrote and has not released.
+#
+# Since 2026-12-12 a branch may instead claim its ids in the fleet's claim
+# ledger (`--claim`, fleet/id-claims.json), with no landing of its own: the
+# claim takes the numbers above every id the landing branch's tip defines or
+# reserves and every earlier claim, under a lock, so two sessions on the gate
+# host never take the same ids -- the 2026-10-01 collision this section
+# prevents. A new id in a claimed range passes as one reserved on the landing
+# branch does. The ledger is append-only and needs no release: numbers are
+# never handed out twice, and an abandoned claim leaves a gap, as an
+# abandoned reservation does. Where the ledger cannot be read (CI's checkout,
+# another host), only the landing branch's reservations count.
 
 
 @dataclasses.dataclass
@@ -1154,8 +1167,9 @@ def unreserved(new: dict[str, str], reserved: list[Reservation]) -> list[str]:
     """New ids (id -> where it is written) that no reservation on main holds."""
     return [
         f"{where}: {rid} is new on this branch, and no range in {landing_refs()[0]}'s "
-        f"{RESERVATIONS.relative_to(ROOT).as_posix()} holds it: reserve it there in a "
-        f"docs-only landing first, then rebase (docs/CONVENTIONS.md)"
+        f"{RESERVATIONS.relative_to(ROOT).as_posix()} holds it, and no claim in "
+        f"fleet/{CLAIMS_FILE} does: claim it with `check-traceability.py --claim "
+        f"<prefix> <count> --owner <session> --purpose <why>` (docs/CONVENTIONS.md)"
         for rid, where in sorted(new.items(), key=lambda item: _id_key(item[0]))
         if not any(r.holds(rid) for r in reserved)
     ]
@@ -1246,6 +1260,97 @@ def reservations_at(commit: str) -> list[Reservation]:
         return []
 
 
+# --- the fleet's claim ledger ----------------------------------------------
+
+CLAIMS_FILE = "id-claims.json"
+
+
+def fleet_dir() -> Path:
+    return Path(os.environ.get("FERRIX_FLEET_DIR", Path.home() / ".local/share/ferrix/fleet"))
+
+
+def fleet_claims() -> tuple[list[Reservation], str]:
+    """The ledger's claimed ranges, and a word on where they came from."""
+    path = fleet_dir() / CLAIMS_FILE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError:
+        return [], "no claim ledger here"
+    except ValueError as error:
+        return [], f"claim ledger unreadable: {error}"
+    claims, _ = parse_reservations({"reservations": data.get("claims")}, "claims")
+    return claims, f"{len(claims)} claim(s) in the fleet ledger"
+
+
+def next_range(prefix: str, count: int, taken: set[str], ranges: list[Reservation]) -> tuple[int, int]:
+    """The `count` numbers under `prefix` above every taken id and every range."""
+    highest = 0
+    for rid in taken:
+        head, _, number = rid.rpartition(".")
+        if head == prefix and number.isdigit():
+            highest = max(highest, int(number))
+    for held in ranges:
+        if held.prefix == prefix:
+            highest = max(highest, held.high)
+    return highest + 1, highest + count
+
+
+def claim(prefix: str, count: int, owner: str, purpose: str) -> int:
+    """Take `count` ids under `prefix` in the ledger, and print them."""
+    import fcntl
+    import datetime
+
+    level = "high" if prefix.startswith("H.") else "low"
+    if not ID_FORM[level].match(f"{prefix}.1") or count < 1:
+        print(f"traceability: --claim: {prefix!r} is not an id prefix, or {count} is not a count", file=sys.stderr)
+        return 2
+    branch = (_git("rev-parse", "--abbrev-ref", "HEAD") or "").strip()
+    if not branch or branch == "HEAD":
+        print("traceability: --claim: on no branch; a claim names the branch that writes the ids", file=sys.stderr)
+        return 2
+    tips = [ref for ref in landing_refs()[1] if _git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")]
+    if not tips:
+        print(f"traceability: --claim: no {landing_refs()[0]} to read the ids in use from", file=sys.stderr)
+        return 2
+    directory = fleet_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / CLAIMS_FILE
+    with open(directory / "id-claims.lock", "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except OSError:
+            data = {"claims": []}
+        claims, problems = parse_reservations({"reservations": data.get("claims")}, "claims")
+        if problems:
+            print(f"traceability: --claim: the ledger is malformed: {problems}", file=sys.stderr)
+            return 1
+        model = load(sorted(MODEL_DIR.glob("*.sysml")), ROOT)
+        taken = {e.short_name for e in model.walk() if e.short_name}
+        ranges = list(claims)
+        for tip in tips:
+            taken |= ids_at(tip)
+            ranges += reservations_at(tip)
+        if RESERVATIONS.exists():
+            ranges += parse_reservations(json.loads(RESERVATIONS.read_text(encoding="utf-8")), "tree")[0]
+        low, high = next_range(prefix, count, taken, ranges)
+        text = f"{prefix}.{low}" if low == high else f"{prefix}.{low}-{high}"
+        data.setdefault("claims", []).append(
+            {
+                "ids": [text],
+                "owner": owner,
+                "branch": branch,
+                "date": datetime.date.today().isoformat(),
+                "purpose": purpose,
+            }
+        )
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(path)
+    print(text)
+    return 0
+
+
 def reservation_problems(requirements: list[Requirement], model_ids: set[str]) -> tuple[list[str], str]:
     """Both refusals against the tree and `main`, and a line saying what ran."""
     where = RESERVATIONS.relative_to(ROOT).as_posix()
@@ -1273,10 +1378,11 @@ def reservation_problems(requirements: list[Requirement], model_ids: set[str]) -
         for r in requirements
         if r.id and r.id not in on_main and ID_FORM[r.level].match(r.id)
     }
-    problems += unreserved(new, [r for base in bases for r in reservations_at(base)])
+    claims, ledger = fleet_claims()
+    problems += unreserved(new, [r for base in bases for r in reservations_at(base)] + claims)
     return problems, (
         f"{len(reserved)} range(s) reserved; {len(new)} id(s) new against {landing_refs()[0]} at "
-        f"{', '.join(base[:9] for base in bases)}"
+        f"{', '.join(base[:9] for base in bases)}; {ledger}"
     )
 
 
@@ -1977,6 +2083,17 @@ def self_test() -> list[str]:
     wanted = ["a:2: L.object.114 is new", "a:4: H.TRAP.18 is new", "a:5: L.objects.106 is new"]
     if len(problems) != len(wanted) or not all(any(w in p for p in problems) for w in wanted):
         failures.append(f"unreserved ids: {problems}")
+    # A claim takes the numbers above every id in use and every range held,
+    # under its own prefix only.
+    for prefix, count, want in [
+        ("L.object", 2, (114, 115)),  # above b2's 110-113
+        ("H.TRAP", 1, (18, 18)),  # above H.TRAP.17's reservation, not H.TRAP.1
+        ("L.objects", 3, (108, 110)),  # above the defined L.objects.107
+        ("L.mm", 1, (1, 1)),  # nothing taken: the first
+    ]:
+        got = next_range(prefix, count, {"L.object.105", "L.objects.107", "H.TRAP.1", "L.objectx.900"}, reserved)
+        if got != want:
+            failures.append(f"next_range {prefix} {count}: {got}, expected {want}")
     return failures
 
 
@@ -1989,7 +2106,19 @@ def main() -> int:
     parser.add_argument("--record", action="store_true", help="rewrite the baseline")
     parser.add_argument("--report", action="store_true", help="list every unnamed unit")
     parser.add_argument("--self-test", action="store_true", help="run the crafted cases only")
+    parser.add_argument(
+        "--claim",
+        nargs=2,
+        metavar=("PREFIX", "COUNT"),
+        help="claim COUNT new ids under PREFIX (L.object, H.SCHED) in the fleet's ledger, and print them",
+    )
+    parser.add_argument("--owner", help="with --claim: the session claiming")
+    parser.add_argument("--purpose", help="with --claim: one line, what the ids will say")
     args = parser.parse_args()
+    if args.claim:
+        if not args.owner or not args.purpose or not args.claim[1].isdigit():
+            parser.error("--claim PREFIX COUNT needs a whole COUNT, --owner and --purpose")
+        return claim(args.claim[0], int(args.claim[1]), args.owner, args.purpose)
 
     failures = self_test()
     if failures:
