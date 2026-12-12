@@ -990,6 +990,28 @@ package FerrixRoadmap {
              * restarts without the web server's restart. Not started. */
     }
 
+    #planned requirement <'SFA'> stageFirstNativeApp : Stage {
+        attribute :>> number = 25;
+        attribute :>> status = StageStatus::Planned;
+        attribute :>> size = "about 64 points, a first guess";
+        doc /* Placed after Native web apps behind a native web server
+             * without a number of its own, chosen by the customer on
+             * 2026-12-12 (docs/roadmap/first-native-app.md). A share service
+             * behind the apps component's web server: the owner writes with
+             * a token, readers fetch by a share's link, each share kept for
+             * a chosen time. It orders the cross-app link
+             * (NATIVE-SERVICES-PEERS.md, ledger 12217), btrfsd by grant
+             * read-write (NS-7b) and the realtime clock read by CLOCK_READ,
+             * untrusted and failing open, guarded by the latest time the app
+             * has read and a monotonic bound within a boot, towards one app;
+             * a trusted clock (ND-6, NS-11) is not needed for it. Exit: the
+             * owner creates a share and gets its link, a reader without the
+             * token fetches it and cannot create one, an expired share
+             * answers 404 and its bytes are gone, shares survive the app's
+             * restart and the machine's reboot, and the app's restart leaves
+             * the web server serving; x86-64 under max. Not started. */
+    }
+
     #inProgress requirement <'S20'> stage20SelfHosting : Stage {
         attribute :>> number = 20;
         attribute :>> status = StageStatus::InProgress;

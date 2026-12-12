@@ -201,6 +201,8 @@ them; what is red, parked and waiting is in
 - [Native web apps behind a native web server](native-upstreams.md)
   (2026-12-12): dynamic content from a native app over a granted link between
   two apps' services, which the platform refuses today.
+- [The first native web app: private shares](first-native-app.md) (2026-12-12): the
+  plan that orders the cross-app link, storage and the clock towards one useful app.
 
 **Under way, but outside the list above:** stage 21, NVIDIA's own driver on the
 RTX 3060 (`docs/NVIDIA.md`): N0, the kernel prerequisites, and N1, the GSP
@@ -277,6 +279,7 @@ single file across.
 |  | [Rust's `std` for native programs](native-std.md) | ○ not started | ≈ 30 points, a first guess; the toolchain route unsized |
 |  | [Large files for native services](large-files.md) | ○ not started | ≈ 40 points, a first guess; NS-7b's 18 of them designed |
 |  | [Native web apps behind a native web server](native-upstreams.md) | ○ not started | ≈ 38 points, a first guess; the cross-app link's design first |
+|  | [The first native web app: private shares](first-native-app.md) | ○ not started | ≈ 64 points, a first guess |
 |  | [Written ahead of their stage](written-ahead.md) |  |  |
 |  | [Continuously, from stage 1](continuously.md) |  |  |
 

@@ -39,6 +39,7 @@
 - [○ Rust's `std` for native programs](native-std.md)
 - [○ Large files for native services](large-files.md)
 - [○ Native web apps behind a native web server](native-upstreams.md)
+- [○ The first native web app: private shares](first-native-app.md)
 - [◦ Written ahead of their stage](written-ahead.md)
 - [◦ Continuously, from stage 1](continuously.md)
 

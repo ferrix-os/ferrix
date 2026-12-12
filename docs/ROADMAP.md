@@ -158,6 +158,10 @@ Now [`docs/roadmap/large-files.md`](roadmap/large-files.md).
 
 Now [`docs/roadmap/native-upstreams.md`](roadmap/native-upstreams.md).
 
+## The first native web app: private shares  ·  *≈ 64 points, a first guess*
+
+Now [`docs/roadmap/first-native-app.md`](roadmap/first-native-app.md).
+
 ## Written ahead of their stage
 
 Now [`docs/roadmap/written-ahead.md`](roadmap/written-ahead.md).

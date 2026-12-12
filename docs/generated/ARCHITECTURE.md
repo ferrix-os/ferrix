@@ -76,6 +76,7 @@ _Generated from docs/sysml/. Every element carries the maturity keyword the mode
   - [SST — Stage native std](#sst-stage-native-std)
   - [SLF — Stage large files](#slf-stage-large-files)
   - [SNU — Stage native upstreams](#snu-stage-native-upstreams)
+  - [SFA — Stage first native app](#sfa-stage-first-native-app)
   - [S20 — Stage 20 self hosting](#s20-stage-20-self-hosting)
   - [Ordering](#ordering)
 - [Assurance](#assurance)
@@ -126,14 +127,14 @@ This is generated from the SysML v2 model in `docs/sysml/`, which is itself an i
 | `FerrixInitRequirements` | `25-init-requirements.sysml` | What init does with what an image gives it to start as pid 1, as `ItemLowLevel` requirements in the pilot's format (part 13 defines it, part 14 is the pilot). Since 2026-10-04 the program init starts when nothing is named, the script for its `sh -c` and the list of commands are not compiled into the kernel: an image carries them in its initramfs under `.ferrix/init/`, and `fs::init` reads them where the archive is and hands them to `init::set_inputs` (docs/certification/ITEM.md section 2). The certification consultant's OK IF of 2026-10-04 (ledger lines 328 and 332) asked for these rows and their parent, H.BOOT.15 in part 13; that `ferrix-vfs`'s unpacker, in no ring, creates none of the inputs is SAFETY-MANUAL AoU-24 rather than a row (line 333), and L.init.4, reserved for it, is not written. |
 | `FerrixSigningRequirements` | `26-signing-requirements.sysml` | docs/SIGNING.md is the design (the certification consultant's OK IF at ledger lines 3667 and 3738; the customer's decisions at 3731). Slice S1 builds the verify-only crate `ferrix-sigverify` (src/lib/crypto/sigverify) and the hash it rests on, `ferrix-sha256` (src/lib/crypto/sha256), both in the item ring (certification-item.json's crates). What the UEFI loader, init's configuration verifier and devmgr do with the verifier's answer is theirs, and gets ids in their own slices (S4, S8, S9). |
 
-27 files, 168 packages, 10805 elements, 220 relations. Model digest `cd5885b4f4353830`.
+27 files, 168 packages, 10809 elements, 220 relations. Model digest `3243ae96b76623b5`.
 
 | Maturity | Elements | Meaning |
 | --- | ---: | --- |
 | `#implemented` | 296 | The code exists and the QEMU boot test exercises it on every architecture it applies to. |
 | `#inProgress` | 23 | The owning stage has started; part of the element runs. |
 | `#writtenAhead` | 1 | A src/lib/ crate exists and passes its host tests, but nothing in src/kernel/ calls it yet. |
-| `#planned` | 27 | Only the design exists, in docs/ARCHITECTURE.md. Nothing stands in for it. |
+| `#planned` | 28 | Only the design exists, in docs/ARCHITECTURE.md. Nothing stands in for it. |
 | `@deferred` | 20 | Work a finished stage explicitly left behind, carrying the reason that stage gave. |
 
 An element carries its own keyword or none; a keyword is never inherited from a parent, so a `#planned` field inside an `#implemented` part still reads as planned.
@@ -3158,7 +3159,8 @@ flowchart TB
   n30_FerrixRoadmap_stageNativeStd["SST  Stage native std<br>Planned · about 30 points, a first guess; the toolchain route unsized"]
   n31_FerrixRoadmap_stageLargeFiles["SLF  Stage large files<br>Planned · about 40 points, a first guess; NS-7b's 18 designed"]
   n32_FerrixRoadmap_stageNativeUpstreams["SNU  Stage native upstreams<br>Planned · about 38 points, a first guess; the cross-app link's design first"]
-  n33_FerrixRoadmap_stage20SelfHosting["S20  Stage 20 self hosting<br>InProgress · longer"]
+  n33_FerrixRoadmap_stageFirstNativeApp["SFA  Stage first native app<br>Planned · about 64 points, a first guess"]
+  n34_FerrixRoadmap_stage20SelfHosting["S20  Stage 20 self hosting<br>InProgress · longer"]
   n0_FerrixRoadmap_stage0Foundation -. "depends on" .-> n1_FerrixRoadmap_stage1Boot
   n1_FerrixRoadmap_stage1Boot -. "depends on" .-> n2_FerrixRoadmap_stage2Memory
   n2_FerrixRoadmap_stage2Memory -. "depends on" .-> n3_FerrixRoadmap_stage3TrapsInterruptsTime
@@ -3190,7 +3192,7 @@ flowchart TB
   n8_FerrixRoadmap_stage7LinuxAbi -. "depends on" .-> n22_FerrixRoadmap_stage17DisplayAndInput
   n22_FerrixRoadmap_stage17DisplayAndInput -. "depends on" .-> n23_FerrixRoadmap_stage18Compositor
   n23_FerrixRoadmap_stage18Compositor -. "depends on" .-> n24_FerrixRoadmap_stage19HyprlandFidelity
-  n21_FerrixRoadmap_stage16Rustc -. "depends on" .-> n33_FerrixRoadmap_stage20SelfHosting
+  n21_FerrixRoadmap_stage16Rustc -. "depends on" .-> n34_FerrixRoadmap_stage20SelfHosting
   n24_FerrixRoadmap_stage19HyprlandFidelity -. "depends on" .-> n25_FerrixRoadmap_stage21BareMetalGpu
   n14_FerrixRoadmap_stageDynamicLinking -. "depends on" .-> n25_FerrixRoadmap_stage21BareMetalGpu
   n24_FerrixRoadmap_stage19HyprlandFidelity -. "depends on" .-> n26_FerrixRoadmap_stage22Steam
@@ -3207,8 +3209,8 @@ flowchart TB
   classDef inProgress fill:#dae5f0,stroke:#2a5f8f,color:#16191d
   classDef planned fill:#e4e7ea,stroke:#6a737e,color:#16191d
   class n0_FerrixRoadmap_stage0Foundation,n1_FerrixRoadmap_stage1Boot,n2_FerrixRoadmap_stage2Memory,n3_FerrixRoadmap_stage3TrapsInterruptsTime,n4_FerrixRoadmap_stage4Smp,n5_FerrixRoadmap_armv7aPort,n6_FerrixRoadmap_stage5Scheduler,n7_FerrixRoadmap_stage6UserMode,n8_FerrixRoadmap_stage7LinuxAbi,n9_FerrixRoadmap_stage8Vfs,n10_FerrixRoadmap_stage9NativeAbi,n11_FerrixRoadmap_stage10UserspaceDrivers,n12_FerrixRoadmap_stage11BtrfsRead,n13_FerrixRoadmap_stageNetworking,n14_FerrixRoadmap_stageDynamicLinking,n15_FerrixRoadmap_stageSysfs,n17_FerrixRoadmap_stage12BtrfsWrite,n18_FerrixRoadmap_stage13Isolation,n21_FerrixRoadmap_stage16Rustc,n22_FerrixRoadmap_stage17DisplayAndInput,n23_FerrixRoadmap_stage18Compositor implemented
-  class n16_FerrixRoadmap_stageChrome,n20_FerrixRoadmap_stage15Userland,n24_FerrixRoadmap_stage19HyprlandFidelity,n25_FerrixRoadmap_stage21BareMetalGpu,n26_FerrixRoadmap_stage22Steam,n27_FerrixRoadmap_stage23Endfield,n28_FerrixRoadmap_stage24GamePath,n29_FerrixRoadmap_stage25Yoru,n33_FerrixRoadmap_stage20SelfHosting inProgress
-  class n19_FerrixRoadmap_stage14RealTime,n30_FerrixRoadmap_stageNativeStd,n31_FerrixRoadmap_stageLargeFiles,n32_FerrixRoadmap_stageNativeUpstreams planned
+  class n16_FerrixRoadmap_stageChrome,n20_FerrixRoadmap_stage15Userland,n24_FerrixRoadmap_stage19HyprlandFidelity,n25_FerrixRoadmap_stage21BareMetalGpu,n26_FerrixRoadmap_stage22Steam,n27_FerrixRoadmap_stage23Endfield,n28_FerrixRoadmap_stage24GamePath,n29_FerrixRoadmap_stage25Yoru,n34_FerrixRoadmap_stage20SelfHosting inProgress
+  class n19_FerrixRoadmap_stage14RealTime,n30_FerrixRoadmap_stageNativeStd,n31_FerrixRoadmap_stageLargeFiles,n32_FerrixRoadmap_stageNativeUpstreams,n33_FerrixRoadmap_stageFirstNativeApp planned
 ```
 
 **Figure 17 — The roadmap, stage by stage.** An arrow points from a stage to the stage it unblocks. The two stages with a second arrow into them are the ones that need more than their predecessor. [SVG](diagrams/roadmap-stages.svg) Source: `10-roadmap.sysml`.
@@ -3248,6 +3250,7 @@ flowchart TB
 | `SST` | 25 | Stage native std | Planned | about 30 points, a first guess; the toolchain route unsized | `#planned` |
 | `SLF` | 25 | Stage large files | Planned | about 40 points, a first guess; NS-7b's 18 designed | `#planned` |
 | `SNU` | 25 | Stage native upstreams | Planned | about 38 points, a first guess; the cross-app link's design first | `#planned` |
+| `SFA` | 25 | Stage first native app | Planned | about 64 points, a first guess | `#planned` |
 | `S20` | 20 | Stage 20 self hosting | InProgress | longer | `#inProgress` |
 
 Sizes are order-of-magnitude and not a schedule.
@@ -3567,6 +3570,12 @@ Placed after Rust's std for native programs without a number of its own, asked f
 **Planned**  ·  size about 38 points, a first guess; the cross-app link's design first  ·  `#planned`
 
 Placed after Large files for native services without a number of its own, chosen by the customer on 2026-12-12 over proxying to HTTP servers on the network (docs/roadmap/native-upstreams.md). A native web app on the same machine answers the apps component's web server over a channel the description creates. NATIVE-SERVICES.md section 3.2 refuses a link to another app's unit today; this narrows that rule to a named endpoint one app offers and another asks for, granted by the image, with the description's format (an item crate), the generator, the checker and the manager changed, and the web server's plaintext destinations fixed by the measured description (ledger 12100 B1), its design to the consultant's review first. The protocol and the web server's side live in the apps component, with a library for the app. Exit: a native web app in an app of its own answers the web server over a granted link under max on x86-64; an ungranted app cannot reach it and an ungranted link is refused by the generator and the checker apart, each with a control; the app restarts without the web server's restart. Not started.
+
+### SFA — Stage first native app
+
+**Planned**  ·  size about 64 points, a first guess  ·  `#planned`
+
+Placed after Native web apps behind a native web server without a number of its own, chosen by the customer on 2026-12-12 (docs/roadmap/first-native-app.md). A share service behind the apps component's web server: the owner writes with a token, readers fetch by a share's link, each share kept for a chosen time. It orders the cross-app link (NATIVE-SERVICES-PEERS.md, ledger 12217), btrfsd by grant read-write (NS-7b) and the realtime clock read by CLOCK_READ, untrusted and failing open, guarded by the latest time the app has read and a monotonic bound within a boot, towards one app; a trusted clock (ND-6, NS-11) is not needed for it. Exit: the owner creates a share and gets its link, a reader without the token fetches it and cannot create one, an expired share answers 404 and its bytes are gone, shares survive the app's restart and the machine's reboot, and the app's restart leaves the web server serving; x86-64 under max. Not started.
 
 ### S20 — Stage 20 self hosting
 
@@ -4030,6 +4039,7 @@ flowchart LR
 | `SST` | `stageNativeStd` | — | — | `#planned` |
 | `SLF` | `stageLargeFiles` | — | — | `#planned` |
 | `SNU` | `stageNativeUpstreams` | — | — | `#planned` |
+| `SFA` | `stageFirstNativeApp` | — | — | `#planned` |
 | `S20` | `stage20SelfHosting` | — | — | `#inProgress` |
 | `D.fuzz` | `fuzzTargetsOwed` | — | — | `#planned` |
 | `D.miri` | `miriOwed` | — | — | `#planned` |
@@ -5910,7 +5920,7 @@ Every diagram in this document, drawn from the model by tools/common/gen/sysml/d
 | 14 | Driver bootstrap | 8 nodes, 7 edges | `08-drivers.sysml` | [ferrix-drivers-driver-bootstrap.svg](diagrams/ferrix-drivers-driver-bootstrap.svg) |
 | 15 | Filesystem and its subtypes | 7 nodes, 6 edges | `09-storage.sysml` | [ferrix-storage-filesystem.svg](diagrams/ferrix-storage-filesystem.svg) |
 | 16 | The crate graph | 56 nodes, 114 edges | `02-structure.sysml` | [crate-dependencies.svg](diagrams/crate-dependencies.svg) |
-| 17 | The roadmap, stage by stage | 34 nodes, 44 edges | `10-roadmap.sysml` | [roadmap-stages.svg](diagrams/roadmap-stages.svg) |
+| 17 | The roadmap, stage by stage | 35 nodes, 44 edges | `10-roadmap.sysml` | [roadmap-stages.svg](diagrams/roadmap-stages.svg) |
 | 18 | The gates and the rules they uphold | 16 nodes, 10 edges | `11-assurance.sysml` | [gates-and-rules.svg](diagrams/gates-and-rules.svg) |
 | 19 | Stages and the parts that answer them | 47 nodes, 32 edges | `10-roadmap.sysml` | [stages-and-parts.svg](diagrams/stages-and-parts.svg) |
 | 20 | The boot tests and the stages they verify | 16 nodes, 21 edges | `10-roadmap.sysml` | [tests-and-stages.svg](diagrams/tests-and-stages.svg) |
