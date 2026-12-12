@@ -21,12 +21,14 @@ Validated before anything is written, and failing either way:
     that was renamed is worse than none: it sends the reader nowhere at the
     moment they most need to be sent somewhere.
 
-The document is committed, and `--check` regenerates it into memory and
-compares, in the manner of `tools/common/gen/gen-arch-doc.py`.
+The document is made, not committed (since 2026-12-12; docs/TECH-DEBT.md §5
+item 2), in the manner of `tools/common/gen/gen-arch-doc.py`: `--check` runs
+the validation, renders twice in fresh processes and fails unless the bytes
+are the same.
 
 Usage:
     python3 tools/common/gen/gen-panic-catalog.py            # write the document
-    python3 tools/common/gen/gen-panic-catalog.py --check    # fail if it is stale
+    python3 tools/common/gen/gen-panic-catalog.py --check    # validate; two renders agree
     python3 tools/common/gen/gen-panic-catalog.py --self-test  # the rules fire
 """
 
@@ -287,8 +289,9 @@ def main() -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="do not write; exit 1 if the committed document is stale",
+        help="do not write; exit 1 unless the catalog validates and two renders agree",
     )
+    parser.add_argument("--out", type=pathlib.Path, default=None, help=f"write here, not {OUTPUT}")
     parser.add_argument(
         "--self-test",
         action="store_true",
@@ -323,19 +326,23 @@ def main() -> int:
     output = root / OUTPUT
 
     if arguments.check:
-        current = output.read_text(encoding="utf-8") if output.exists() else None
-        if current != text:
-            state = "missing" if current is None else "out of date"
-            print(f"gen-panic-catalog: {OUTPUT} is {state}.")
-            print(f"\nRun `{COMMAND}` and commit the result.")
+        import reproducible
+
+        problems = reproducible.differences(pathlib.Path(__file__).resolve())
+        if problems:
+            print("gen-panic-catalog: two renders of the same catalog disagree.\n")
+            for line in problems:
+                print(f"  {line}")
             return 1
         return 0
+    if arguments.out is not None:
+        output = arguments.out / OUTPUT.name
 
     output.parent.mkdir(parents=True, exist_ok=True)
     # newline="\n" so a Windows checkout does not produce CRLF and fail the
     # line-endings gate on a file nobody typed.
     output.write_text(text, encoding="utf-8", newline="\n")
-    print(f"gen-panic-catalog: {len(entries)} entries, wrote {OUTPUT}")
+    print(f"gen-panic-catalog: {len(entries)} entries, wrote {output}")
     return 0
 
 

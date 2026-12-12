@@ -143,7 +143,13 @@ The certification consultant reviewed the three proposals on 2026-10-17
    one entry in its own module's file. Left: flags are still one `Args`
    struct, so a new flag still edits `args.rs` and main.rs's options text. The panic catalog's half was **withdrawn**: a
    reservation file only moves its conflict, and `catalog.rs` is item code.
-2. **`docs/generated/` made, not committed**: OK IF. Only output made
+2. **`docs/generated/` made, not committed**: OK IF. **Done 2026-12-12**:
+   ARCHITECTURE.md, architecture.html, model.json, the diagrams and
+   PANICS.md are in `.gitignore`; `gen-arch-doc.py --check` and
+   `gen-panic-catalog.py --check` generate twice in processes with different
+   hash seeds (`tools/common/gen/reproducible.py`); condition (7) is
+   `check-generated-unread.py`; KERNEL-INTERFACE.md stays committed. The
+   review's text: Only output made
    deterministically from the tree leaves it; `check-docs` generates it
    twice and requires the same bytes, and fails if a check or generator
    starts reading `docs/generated/` (none does: `model.json` is no

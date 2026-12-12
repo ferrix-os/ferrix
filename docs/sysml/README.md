@@ -67,8 +67,10 @@ constants `src/lib/proto/bootinfo` checks at compile time.
 
 ## The generated document
 
-`cargo xtask model-doc` reads these files and writes four kinds of output,
-all committed:
+`cargo xtask model-doc` reads these files and writes four kinds of output
+into your checkout. None is committed (since 2026-12-12, docs/TECH-DEBT.md §5
+item 2): run the command to read them, or take them from CI's
+`architecture-document` artifact.
 
 | Output | What it is |
 |---|---|
@@ -78,10 +80,10 @@ all committed:
 | `docs/generated/diagrams/*.svg` | One file per figure, for embedding anywhere else. |
 
 They are generated, so **do not edit them**. `cargo xtask check` and the CI job
-*Architecture document* regenerate and compare; a model edited without
-regenerating fails, and the fix is to run the command and commit the result.
-The outputs are byte-identical for the same input — nothing writes a timestamp,
-a hostname or a tool version — so a difference is always a real difference.
+*Architecture document* generate them twice, in two processes with different
+hash seeds, and fail unless the bytes agree: nothing writes a timestamp, a
+hostname or a tool version, and nothing takes its order from a hash, so the
+model alone decides the document.
 
 `model.json` exists so that nothing else has to learn the notation. A tool that
 wants to assert something about the model — that no `#implemented` element
@@ -206,5 +208,6 @@ The model changes when the documents it indexes change, in the same commit:
 * a new architecture is a fourth variant of `ArchLayer` and a fourth boot
   test, and nothing else — which is the point of the facade.
 
-Whatever the change, run `cargo xtask model-doc` in the same commit so
-`docs/generated/` moves with it. `cargo xtask check` refuses otherwise.
+There is nothing to regenerate in the commit: `docs/generated/` is not
+committed. `cargo xtask check` generates the document twice and refuses a
+model whose two documents differ.

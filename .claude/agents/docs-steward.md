@@ -39,9 +39,8 @@ no landing names. The customer wants every Markdown file to be current.
   neighbour's text, and recount a total against `main`'s number rather than
   merging two sums.
 * **Docs only.** Never touch code, `docs/certification/` (certification
-  evidence goes through the consultant), or `docs/generated/` by hand. After
-  any `.sysml` edit, regenerate `docs/generated/` on the gate host with
-  `cargo xtask model-doc`.
+  evidence goes through the consultant), or `docs/generated/`, which is not
+  committed. After any `.sysml` edit, run `cargo xtask check-docs`.
 * **One commit per round**, a subject and a body that says what was out of
   date and against which commits. No `Co-authored-by:` or any tool trailer,
   and never `--no-verify`.

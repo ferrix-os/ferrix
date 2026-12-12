@@ -618,15 +618,17 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
         "SOUP register",
         &[&["tools/common/gen/gen-soup.py", "--check"]],
     ),
-    // The architecture document is generated from `docs/sysml/` and
-    // committed. A model edited without regenerating leaves the two
-    // disagreeing, and the document is exactly where nobody would
-    // notice; this is the cheapest possible place to say so.
+    // The architecture document and the panic catalog's are generated from
+    // the tree and not committed (docs/TECH-DEBT.md §5 item 2): each is
+    // generated twice and must come out the same, and no check or generator
+    // may read them, since what is not committed is no input (the
+    // consultant's ledger 1956, Q3 (7)).
     (
         "architecture document",
         &[
             &["tools/common/gen/sysml/tests.py"],
             &["tools/common/gen/gen-arch-doc.py", "--check"],
+            &["tools/common/check/check-generated-unread.py"],
         ],
     ),
     // The roadmap's SUMMARY.md, the overview's stage index and the
@@ -675,8 +677,8 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
     // The panic screen's font is generated from the BDF committed beside
     // it, and a hand edit to either would otherwise drift silently.
     ("font", &[&["tools/common/gen/gen-font.py", "--check"]]),
-    // The explanations a panic prints are rendered into a document, which
-    // goes stale the moment an entry changes without it.
+    // The explanations a panic prints are rendered into a document; the
+    // catalog is validated, and two renderings must agree.
     (
         "panic catalog",
         &[
