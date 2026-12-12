@@ -18,7 +18,7 @@ use ferrix_netwire::{arp, icmpv6, ipv4, ipv6, ndp};
 
 use crate::addr::{IpAddress, Ipv4, Ipv6};
 use crate::iface::Medium;
-use crate::socket::Error;
+use crate::socket::{Error, Options};
 use crate::stack::{Millis, Outgoing, Stack};
 
 /// The shortest Ethernet frame a link will carry, without its check sequence.
@@ -44,6 +44,36 @@ impl Stack {
         device: Option<u32>,
         now: Millis,
     ) -> Result<(), Error> {
+        self.send_ip_with_options(
+            source,
+            destination,
+            protocol,
+            payload,
+            Options {
+                hop_limit,
+                device,
+                ..Options::default()
+            },
+            now,
+        )
+    }
+
+    /// The socket selects whether an IPv4 UDP datagram may fragment.
+    pub(crate) fn send_ip_with_options(
+        &mut self,
+        source: IpAddress,
+        destination: IpAddress,
+        protocol: u8,
+        payload: &[u8],
+        options: Options,
+        now: Millis,
+    ) -> Result<(), Error> {
+        let Options {
+            hop_limit,
+            device,
+            udp_dont_fragment,
+            ..
+        } = options;
         let hop = self.routes.lookup(destination).ok_or(Error::Unreachable)?;
         if device.is_some_and(|wanted| wanted != hop.interface) {
             return Err(Error::Unreachable);
@@ -64,6 +94,7 @@ impl Stack {
                 payload,
                 hop_limit,
                 mtu,
+                udp_dont_fragment,
                 now,
             ),
             (IpAddress::V6(from), IpAddress::V6(to)) => self.send_v6(
@@ -99,10 +130,11 @@ impl Stack {
         payload: &[u8],
         ttl: u8,
         mtu: usize,
+        dont_fragment: bool,
         now: Millis,
     ) -> Result<(), Error> {
         let room = mtu.saturating_sub(ipv4::MIN_HEADER_LEN);
-        if room == 0 {
+        if room == 0 || (dont_fragment && payload.len() > room) {
             return Err(Error::TooLarge);
         }
         let identification = self.next_identification();
@@ -113,6 +145,7 @@ impl Stack {
                 protocol,
                 ttl,
                 identification,
+                dont_fragment,
                 0,
                 false,
                 payload,
@@ -135,6 +168,7 @@ impl Stack {
                 protocol,
                 ttl,
                 identification,
+                false,
                 (offset / 8) as u16,
                 end < payload.len(),
                 piece,
@@ -412,6 +446,7 @@ fn build_v4(
     protocol: u8,
     ttl: u8,
     identification: u16,
+    dont_fragment: bool,
     fragment_offset: u16,
     more_fragments: bool,
     payload: &[u8],
@@ -420,7 +455,7 @@ fn build_v4(
         dscp: 0,
         ecn: 0,
         identification,
-        dont_fragment: false,
+        dont_fragment,
         more_fragments,
         fragment_offset,
         ttl,

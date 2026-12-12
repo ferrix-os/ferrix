@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use ferrix_netwire::{icmpv4, icmpv6, udp};
 
 use crate::addr::{Endpoint, IpAddress, Ipv6};
-use crate::socket::{Error, Socket};
+use crate::socket::{Error, Options, Socket};
 use crate::stack::{Millis, Stack, towards_self, unspecified};
 
 /// What a receive answered.
@@ -51,7 +51,7 @@ impl Stack {
         &mut self,
         id: crate::socket::SocketId,
         to: Option<Endpoint>,
-    ) -> Result<(Endpoint, Endpoint, Option<u32>, u8), Error> {
+    ) -> Result<(Endpoint, Endpoint, Options), Error> {
         let family = self.sockets.get(&id.0).ok_or(Error::NoSocket)?.family();
         let Some(Socket::Udp(socket) | Socket::Icmp(socket)) = self.sockets.get(&id.0) else {
             return Err(Error::WrongKind);
@@ -75,12 +75,7 @@ impl Stack {
         } else {
             bound.port
         };
-        Ok((
-            Endpoint::new(source, port),
-            destination,
-            options.device,
-            options.hop_limit,
-        ))
+        Ok((Endpoint::new(source, port), destination, options))
     }
 
     /// Give an unbound socket a port, and remember it.
@@ -105,7 +100,7 @@ impl Stack {
         to: Option<Endpoint>,
         now: Millis,
     ) -> Result<usize, Error> {
-        let (local, remote, device, hop_limit) = self.addresses_for(id, to)?;
+        let (local, remote, options) = self.addresses_for(id, to)?;
         if local.address.is_v4() != remote.address.is_v4() {
             return Err(Error::Invalid);
         }
@@ -118,13 +113,12 @@ impl Stack {
         let _ = header
             .emit(data, pseudo, &mut packet)
             .map_err(|_| Error::TooLarge)?;
-        self.send_ip(
+        self.send_ip_with_options(
             local.address,
             remote.address,
             udp::PROTOCOL,
             &packet,
-            hop_limit,
-            device,
+            options,
             now,
         )?;
         Ok(data.len())
@@ -143,7 +137,7 @@ impl Stack {
         to: Option<Endpoint>,
         now: Millis,
     ) -> Result<usize, Error> {
-        let (local, remote, device, hop_limit) = self.addresses_for(id, to)?;
+        let (local, remote, options) = self.addresses_for(id, to)?;
         let kind = *data.first().ok_or(Error::Invalid)?;
         let code = *data.get(1).ok_or(Error::Invalid)?;
         let rest = data.get(4..).ok_or(Error::Invalid)?;
@@ -195,8 +189,8 @@ impl Stack {
             remote.address,
             protocol,
             &packet,
-            hop_limit,
-            device,
+            options.hop_limit,
+            options.device,
             now,
         )?;
         Ok(data.len())

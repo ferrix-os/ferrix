@@ -185,6 +185,50 @@ fn a_connected_socket_still_receives_when_a_wildcard_one_is_open() {
 }
 
 #[test]
+fn udp_df_is_per_socket_and_refuses_oversize_before_dispatch() {
+    use ferrix_netwire::{ethernet, ipv4};
+
+    let mut wire = Wire::new();
+    let server = wire.two.open_udp(Family::V4);
+    let destination = at(TWO, 9_201);
+    wire.two.bind(server, destination).expect("bound");
+    let plain = wire.one.open_udp(Family::V4);
+    let quic = wire.one.open_udp(Family::V4);
+    wire.one
+        .socket_mut(quic)
+        .expect("open")
+        .options_mut()
+        .udp_dont_fragment = true;
+    // Learn the neighbour first so the next transmission is a data frame.
+    let _ = wire
+        .one
+        .send(plain, b"warm", Some(destination), wire.now)
+        .expect("warm");
+    wire.settle();
+    let max = 1500 - ipv4::MIN_HEADER_LEN - ferrix_netwire::udp::HEADER_LEN;
+    assert_eq!(
+        wire.one
+            .send(quic, &body(max + 1), Some(destination), wire.now),
+        Err(Error::TooLarge)
+    );
+    assert!(wire.one.poll_transmit(wire.now).is_none());
+    for (socket, df) in [(quic, true), (plain, false)] {
+        assert_eq!(
+            wire.one
+                .send(socket, &body(max), Some(destination), wire.now),
+            Ok(max)
+        );
+        let out = wire.one.poll_transmit(wire.now).expect("one frame");
+        let (_, payload) = ethernet::Header::parse(&out.frame).expect("ethernet");
+        let ip = ipv4::Header::parse(payload).expect("valid IPv4 packet");
+        assert_eq!(ip.header.dont_fragment, df);
+        assert!(!ip.header.is_fragment());
+        assert_eq!(payload.len(), 1500);
+        assert!(wire.one.poll_transmit(wire.now).is_none());
+    }
+}
+
+#[test]
 fn a_large_datagram_is_fragmented_and_put_back_together() {
     let mut wire = Wire::new();
     let server = wire.two.open_udp(Family::V4);

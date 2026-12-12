@@ -121,6 +121,9 @@ pub struct Options {
     pub hop_limit: u8,
     /// Whether a broadcast address may be sent to.
     pub broadcast: bool,
+    /// IPv4 UDP only. Set DF and reject payloads exceeding the link MTU
+    /// before sending any bytes (QUIC, RFC 9000 section 14).
+    pub udp_dont_fragment: bool,
     /// Whether an `AF_INET6` socket refuses IPv4.
     pub v6_only: bool,
     /// The interface a socket was pinned to with `SO_BINDTODEVICE`.
@@ -136,6 +139,7 @@ impl Default for Options {
         Options {
             hop_limit: 64,
             broadcast: false,
+            udp_dont_fragment: false,
             v6_only: false,
             device: None,
             reuse_address: false,
