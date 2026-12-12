@@ -138,8 +138,12 @@ The manager must resolve the description's default before sending. A zero cap on
 the channel is invalid. The description format and its parser have not changed.
 
 The server checks the manager's stamp before accepting the transferred channel.
-It records the fresh end's object id and the holder job for the current link.
-It checks both on ATTACH and every request, before using any slot. A replacement
+After verifying the handle is a channel, the server assigns a fresh nonzero
+registration token to that end and binds it to the port notification. Tokens
+are never reused. If the counter would overflow, refuse the registration.
+`OBJECT_ID` accepts processes and jobs only. On ATTACH and every request,
+before touching the slot, compare the notification token to the current
+registration and the kernel's `writer.job` separately to the holder job. A replacement
 starts unattached. An old end's notification is stale even for the same job.
 A failed hold leaves the session unattached. A request before attachment, a
 second attachment and handles on an ordinary volume request are refused.

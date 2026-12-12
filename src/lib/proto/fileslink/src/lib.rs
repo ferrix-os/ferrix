@@ -1,6 +1,6 @@
 //! A service unit's files link (NS-7b, BTRFSD-GRANTS.md §4). No allocator,
 //! filesystem, or kernel calls. Grant fields come from the manager alone.
-//! Sender jobs and channel identities are supplied by the receiver, never
+//! Sender jobs and registration tokens are supplied by the receiver, never
 //! taken from a holder's message. The receiver owns and closes the handles.
 //!
 //! GRANT v1, little endian, one channel. After the header the payload has
@@ -160,8 +160,10 @@ impl<'a> Grant<'a> {
 
     /// Receive on the kept start channel. Compare the pinned manager job
     /// with the kernel's stamp before inspecting the sole transferred end.
-    /// `channel` returns the fresh channel's object id, or None for any
-    /// other kind. The server keeps only the newest session at each link.
+    /// After verifying the handle is a channel, `channel` assigns a fresh
+    /// nonzero registration token and binds it to the port notification.
+    /// Never reuse a token. Return None on overflow, a wrong kind or a
+    /// failed registration. Keep only the newest session at each link.
     pub fn receive(
         manager: u64,
         writer: u64,
@@ -189,7 +191,9 @@ impl<'a> Grant<'a> {
 }
 
 /// Server-side state for one current link end. Replacing it discards the
-/// previous attachment. Never use a reusable handle number as the end id.
+/// previous attachment. Pass the notification's registration token as
+/// `end` and the kernel's separate `writer.job` stamp as `writer`.
+/// A reusable handle number cannot identify a registration.
 #[derive(Debug)]
 pub struct Session {
     end: u64,

@@ -1,4 +1,4 @@
-//! NS-7b D1. Object ids, sender stamps and the result of holding a VMO
+//! NS-7b D1. Registration tokens, job stamps and the result of a hold
 //! are inputs here. The kernel's checks belong to the guest rows.
 
 use super::{APP_LIMIT, ATTACH, GRANT_BYTES, Grant, Mode, Refusal, SECRETS_LIMIT, Session};
