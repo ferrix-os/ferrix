@@ -1,0 +1,26 @@
+[package]
+name = "ferrix-std"
+description = "Rust's std for native programs, as an ordinary crate a program depends on under the name `std`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+# Hands the runtime's linker script on to the programs that link this crate
+# rather than `ferrix-rt` (build.rs): `DEP_FERRIX_STD_LINKER_SCRIPT`.
+links = "ferrix-std"
+
+# A program takes this crate as its `std`:
+#
+#     std = { package = "ferrix-std", path = "../std" }
+#
+# and the compiler's `extern crate std`, its prelude and every `std::` path
+# then resolve here (docs/roadmap/native-std.md, "The crate route").
+
+# The runtime only where the crate is a native program's: on the host the
+# crate stands on the host's own std, so its logic is tested there.
+[target.'cfg(target_os = "none")'.dependencies]
+ferrix-rt.workspace = true
+
+[lints]
+workspace = true

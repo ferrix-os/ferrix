@@ -7,6 +7,11 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2026-12-12 (customer)** **Native Rust standard library as a crate.**
+  The customer chose to build `ferrix-std` now on the pinned stable compiler.
+  A native binary names its main with `std::main!(main)`. The first intended
+  consumer is Ferrgate's QUIC handshake driver. See
+  [the crate route](../roadmap/native-std.md#the-crate-route).
 * **2026-12-12 (customer)** **NS-7b's service volumes: the prefixes, and a size bound
   changed without a rebuild**: asked BTRFSD-GRANTS.md's Q1 and Q5, the customer chose the
   prefixes `ferrix-svc-` (an app's volume) and `ferrix-secrets`, and for an app volume's

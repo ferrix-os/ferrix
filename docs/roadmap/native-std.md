@@ -1,10 +1,10 @@
 # Rust's `std` for native programs  ·  *≈ 30 points, a first guess; the toolchain route unsized*
 
 Placed after the microkernel's M0 without a number of its own, asked for by the
-customer on 2026-12-12. Not started.
+customer on 2026-12-12. The first native crate and smoke test are in place.
 
-A native program, one that speaks the native ABI and runs outside `linuxd`, is
-`#![no_std]` and `#![no_main]` today: there is no `std` for the native ABI, so
+A native program, one that speaks the native ABI and runs outside `linuxd`, was
+`#![no_std]` and `#![no_main]` before the crate route. Without the crate,
 nothing calls a plain `fn main()`. Each program names its entry with
 `ferrix_rt::entry!(main)`, which defines the symbol `ferrix_rt_start` that the
 runtime's `_start` calls (`src/user/system/native/rt`), and its `main` takes the
@@ -36,14 +36,14 @@ be real, each over what the tree already has:
 Panics start as `panic=abort`; unwinding needs the unwind tables registered and
 a personality routine, and is sized when wanted. Threads (`std::thread` over
 `thread_create`), wall-clock time (a native process has no trusted clock yet,
-which is why a native web server sends no `Date`) and channels as `Read` and
+although NS-11a provides untrusted seconds for HTTP `Date`) and channels as `Read` and
 `Write` follow when a program needs them.
 
 **The toolchain: how a pinned stable compiler gets this `std`.** A new
 target's `std` has to be compiled, and nothing ships one prebuilt. `-Zbuild-std`
 is nightly-only, and the toolchain is pinned stable and stays that way
 (`docs/arm32.md`); `RUSTC_BOOTSTRAP` on the stable compiler would be the same
-thing by another name. The routes, for the customer to choose between:
+thing by another name. The longer-term alternatives are
 
 * **A toolchain of our own:** the pinned stable release built from its source
   with the Ferrix backend applied, and given to the fleet, CI and the
@@ -56,6 +56,42 @@ thing by another name. The routes, for the customer to choose between:
   months at the least.
 
 The first route can lead to the second.
+
+### The crate route
+
+The customer selected a crate on 2026-12-12. Native programs can depend on
+`std = { package = "ferrix-std", path = "../std" }`. Cargo resolves the
+compiler's implicit `extern crate std` and the edition prelude to that crate.
+Only the compiler's own library can supply the start language item. Binaries
+therefore use `#![no_main]` and `std::main!(main)` around an ordinary
+`fn main()`. The test program in `src/user/system/native/std-hello` shows
+the build script and bootstrap handling. A compiler backend could later
+replace the dependency and macro without rewriting the program logic.
+
+The crate supports the single-threaded native runtime, abort on panic,
+VMO-backed allocation, random hash keys, buffered log output, byte I/O and
+monotonic deadlines on 64-bit targets. ARMv7-A can compile it, but a clock
+read on that target stops the process because the nanoseconds returned by
+`CLOCK_READ` fit only one register. It needs a wider ABI. File opens fail
+with `Unsupported`, there is no environment, and standard sockets, thread
+creation, unwinding and `std::os::unix` are absent.
+
+### Where it stands
+
+On 2026-12-13, `cargo test -p ferrix-std` passed 18 tests. The pinned Rust
+1.99.1 built `ferrix-std-hello` for x86-64, AArch64 and ARMv7-A.
+`cargo xtask test-native-std --kernel-profile max --arch x86_64 --accel kvm`
+booted the service, which took its channel once, used a `HashMap`, wrote to
+a `Vec`, slept, printed through the debug log and exited successfully.
+Only that test image carries the program.
+
+A separate compile probe for x86-64 built rustls 0.23.48 with defaults off
+and `std`, `custom-provider` on, including a call to
+`rustls::quic::ServerConnection::new`. The scratch manifests of rustls,
+rustls-pki-types, rustls-webpki and once_cell each named this crate as
+`std`. Ferrgate still needs its own integration and a handshake test.
+Supply an explicit TLS time provider. `SystemTime::now().duration_since(UNIX_EPOCH)`
+returns an error here, and rustls-pki-types' default clock unwraps it.
 
 **Certification.** No native program is in the certified item today: the item is
 the kernel, and ring-3 programs are outside the claim

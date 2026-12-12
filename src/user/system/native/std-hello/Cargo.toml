@@ -1,0 +1,20 @@
+[package]
+name = "ferrix-std-hello"
+description = "Checks the native standard library's prelude, heap, clock and runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "std-hello"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+std = { package = "ferrix-std", path = "../std" }
+
+[lints]
+workspace = true

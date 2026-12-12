@@ -306,6 +306,13 @@ pub(crate) const BLK_VICTIM: Program = Program {
     directory: DRIVERS,
 };
 
+/// The standard library smoke test, only in `test-native-std` images.
+pub(crate) const STD_HELLO: Program = Program {
+    package: "ferrix-std-hello",
+    binary: "std-hello",
+    directory: DIRECTORY,
+};
+
 /// A test image of a native service unit on the network: only `test-services --net`'s.
 pub(crate) const SERVICE_ECHO: Program = Program {
     package: "ferrix-service-echo",
@@ -468,7 +475,8 @@ fn refuse_netd_hooks(binary: &str, set: impl Fn(&str) -> bool) -> Result<()> {
 /// and in no image [`build`] makes (ledger 11874 L3 for `service-echo`, which answers a
 /// `CORE_OPEN` no unit should be sent).
 #[cfg(test)]
-pub(crate) const TEST_PROGRAMS: [&Program; 6] = [
+pub(crate) const TEST_PROGRAMS: [&Program; 7] = [
+    &STD_HELLO,
     &SERVICE_ECHO,
     &SERVICE_PROBE,
     &TPM_PROBE,
