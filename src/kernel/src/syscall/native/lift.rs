@@ -112,6 +112,31 @@ mod served {
         Err(status::NOT_SUPPORTED)
     }
 
+    /// `CLOCK_READ`'s answers (`ferrix_native_abi::lift`): 0 the monotonic clock in
+    /// nanoseconds, 1 the wall clock's whole seconds, untrusted (NATIVE-SERVICES.md §8,
+    /// NS-11a; `BAD_STATE` while nothing set it, never 1970), 2 the counter's rate where
+    /// ring 3 can read it, 3 and 4 the hwcaps, 5 the caller's processor; any other
+    /// question `INVALID_ARGS`.
+    fn clock_read(question: u64) -> Result<usize, Errno> {
+        match question {
+            0 => Ok(crate::timer::now_nanos() as usize),
+            1 => crate::timer::wall_seconds()
+                .and_then(|seconds| usize::try_from(seconds).ok())
+                .ok_or(status::BAD_STATE),
+            2 => Ok(if crate::arch::vdso_can_read_counter() {
+                crate::timer::counter_hz() as usize
+            } else {
+                0
+            }),
+            3 => Ok(crate::arch::user_hwcaps().0 as usize),
+            4 => Ok(crate::arch::user_hwcaps().1 as usize),
+            5 => crate::smp::this_cpu()
+                .map(|cpu| cpu.logical)
+                .ok_or(status::BAD_STATE),
+            _ => Err(status::INVALID_ARGS),
+        }
+    }
+
     #[cfg_attr(
         ferrix_personality = "user",
         expect(
@@ -274,20 +299,7 @@ mod served {
                 crate::sched::yield_now();
                 Ok(0)
             }
-            NativeCall::ClockRead => match a[0] {
-                0 => Ok(crate::timer::now_nanos() as usize),
-                2 => Ok(if crate::arch::vdso_can_read_counter() {
-                    crate::timer::counter_hz() as usize
-                } else {
-                    0
-                }),
-                3 => Ok(crate::arch::user_hwcaps().0 as usize),
-                4 => Ok(crate::arch::user_hwcaps().1 as usize),
-                5 => crate::smp::this_cpu()
-                    .map(|cpu| cpu.logical)
-                    .ok_or(status::BAD_STATE),
-                _ => Err(status::INVALID_ARGS),
-            },
+            NativeCall::ClockRead => clock_read(a[0]),
             NativeCall::ThreadReserve => thread_reserve(process, a),
             NativeCall::RandomFill => {
                 if a[1] > MOST {
@@ -326,3 +338,9 @@ mod served {
         }
     }
 }
+
+// `ClockRead`'s arm for the wall clock is written as `1`, the question's number.
+const _: () = assert!(
+    ferrix_native_abi::lift::CLOCK_REALTIME_SECONDS == 1,
+    "clock_read's wall-clock arm is written as 1"
+);

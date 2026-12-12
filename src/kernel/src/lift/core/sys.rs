@@ -181,7 +181,8 @@ pub fn thread_reserve(
     })
 }
 
-/// The clock (`CLOCK_READ`): 0 is monotonic, 1 realtime.
+/// The clock (`CLOCK_READ`): 0 is monotonic; 1 is the kernel's wall clock in whole
+/// seconds, which linuxd does not ask (it keeps its own, from its boot page).
 pub fn clock(which: usize) -> u64 {
     lift_calls::clock_read(Kernel, which).unwrap_or(0)
 }

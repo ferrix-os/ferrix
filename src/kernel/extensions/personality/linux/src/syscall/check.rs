@@ -10274,7 +10274,7 @@ fn check_setting_the_clock_moves_only_realtime(
     page: u64,
 ) -> Result<(), &'static str> {
     use crate::syscall::time;
-    let saved = time::realtime_offset();
+    let saved = time::saved_realtime();
     let outcome = set_the_clock_and_read_it_back(process, page);
     time::restore_realtime_offset(saved);
     outcome
@@ -10332,8 +10332,10 @@ fn check_time_is_the_realtime_seconds(process: &Process, page: u64) -> Result<()
     if arch::decode_syscall(x86_64::TIME) != Some(Syscall::Time) {
         return Ok(());
     }
-    let saved = time::realtime_offset();
-    time::restore_realtime_offset(saved.saturating_add(SEPTEMBER_2001_NANOS));
+    let saved = time::saved_realtime();
+    time::restore_realtime_offset(Some(
+        saved.unwrap_or(0).saturating_add(SEPTEMBER_2001_NANOS),
+    ));
     let outcome = read_the_clock_through_time(process, page);
     time::restore_realtime_offset(saved);
     outcome

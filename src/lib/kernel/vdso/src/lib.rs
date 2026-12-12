@@ -109,6 +109,46 @@ pub const fn counter_nanos(ticks: u64, hz: u64) -> u64 {
     seconds.saturating_mul(NANOS).saturating_add(within / hz)
 }
 
+/// The wall clock's offset while nothing has set it (NATIVE-SERVICES.md §8,
+/// NS-11a). The kernel keeps the offset and whether it was set as this one
+/// word, so a reader never sees one without the other; [`wall_offset`] never
+/// answers it.
+pub const WALL_UNSET: i64 = i64::MIN;
+
+/// The offset from the counter's nanoseconds, `now`, that makes the wall
+/// clock read `target` nanoseconds since the epoch: `target - now`, held to
+/// 64 bits and never [`WALL_UNSET`]. Both are unsigned, so the difference
+/// is above `-2^64` and below `2^64`; only the ends saturate.
+#[must_use]
+pub const fn wall_offset(target: u64, now: u64) -> i64 {
+    let offset = target as i128 - now as i128;
+    if offset > i64::MAX as i128 {
+        i64::MAX
+    } else if offset <= WALL_UNSET as i128 {
+        WALL_UNSET + 1
+    } else {
+        offset as i64
+    }
+}
+
+/// The wall clock in whole seconds since the epoch when the counter reads
+/// `now` nanoseconds and the offset is `offset`, rounded down; `None` while
+/// it is [`WALL_UNSET`] or would read before the epoch, so that a clock
+/// nothing set is never taken for 1970.
+#[must_use]
+pub const fn wall_seconds(offset: i64, now: u64) -> Option<u64> {
+    const NANOS: i128 = 1_000_000_000;
+    if offset == WALL_UNSET {
+        return None;
+    }
+    let real = now as i128 + offset as i128;
+    if real < 0 {
+        return None;
+    }
+    // Below 2^65 nanoseconds, so its seconds fit 64 bits.
+    Some((real / NANOS) as u64)
+}
+
 /// The name the image gives itself, Linux's for its vDSO.
 pub const SONAME: &str = "linux-vdso.so.1";
 

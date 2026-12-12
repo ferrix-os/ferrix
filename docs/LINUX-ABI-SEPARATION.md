@@ -297,7 +297,7 @@ MICROKERNEL row that already plans the same work.
 | 3 | Seccomp hooks (`trap.rs:330,401`, `main.rs:142`) | no filter, `quiet` = false under `cfg` | 0.5 | |
 | 4 | The flag value and the gates: `personality=none` in `build-flags.toml` and a profile; `xtask check` builds it on three architectures; item-boundary's profile rule | | 3 | M0 |
 | 5 | Served native calls (21, `syscall/native.rs:162`) and quiesce servers: unserved in this profile is ENOSYS, not a boot stop; drivers handle the refusal | | 3 | retired calls (§3) |
-| 6 | Wall clock and power: `set_boot_time` into the core; the power-flush and boot-mode registrations without a filesystem | | 2 | |
+| 6 | Wall clock and power: `set_boot_time` into the core (done for the wall clock by NS-11a, NATIVE-SERVICES.md §8, 2026-12-12: the core keeps it in every kernel); the power-flush and boot-mode registrations without a filesystem | | 2 | |
 | 7 | Linux-shaped core under `cfg`: signal frames, `decode_syscall`/compat entry, `arch_prctl`/`rt_sigreturn` early answers, vDSO/sigpage, Linux test programs in `arch/*/mod.rs` | `cfg` plus moving the test programs into check files | 6 | §2.1's table |
 | 8 | Userland on native calls: `rt` (exit, clock, log, unmap), then drvupdated, vport, usbdev, intel and power/x86 off sockets and `reboot` | | 11 | |
 | 9 | Boot without the VFS: pid 1, devmgr and driver images read straight from the initramfs; a native pid 1 (or devmgr as the first process) | | 6 | §5 (boot) |

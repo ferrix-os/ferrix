@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3163 declarations in the core's files, 221 in the item's; 282 checks-only.
+3167 declarations in the core's files, 221 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3528,8 +3528,12 @@ checks above is `pub` for raised checks (F3).
 | `every` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `init` | fn | bin |  |
 | `now_nanos` | fn | item, load, bin |  |
+| `restore_wall_offset` | fn | load |  |
+| `set_wall_clock` | fn | load, bin |  |
 | `stop` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `ticks` | fn | bin |  |
+| `wall_offset` | fn | load, bin |  |
+| `wall_seconds` | fn | item |  |
 | `writes_here` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 
 ### `trap`

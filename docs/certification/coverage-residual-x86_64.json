@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1896,
+  "unreached": 1893,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -1743,10 +1743,6 @@
         "fn report": {
           "digest": "68c8315948083576",
           "offsets": [24, 26, 47, 49, 50, 51]
-        },
-        "fn report_clock_and_random": {
-          "digest": "dc83b8dc8eb6133c",
-          "offsets": [7, 23, 31]
         },
         "fn report_initrd": {
           "digest": "9e218e0e23556b40",

@@ -1542,12 +1542,21 @@ fn report_clock_and_random(view: &BootView<'_>) {
         }
         None => println!("  clock    firmware has no clock: CLOCK_REALTIME starts at the epoch"),
     }
-    // The wall clock is the Linux ABI's (`syscall::time`); the native ABI
-    // has none yet (LINUX-ABI-SEPARATION.md §7 row 6).
+    // Without the Linux ABI in ring 0 the core keeps the wall clock alone,
+    // for `CLOCK_READ` 1 (NATIVE-SERVICES.md §8, NS-11a; LINUX-ABI-SEPARATION.md
+    // §7 row 6); with it, `syscall::time` stores through the core's above.
     #[cfg(ferrix_load_built = "none")]
-    println!(
-        "  clock    not kept: the wall clock is the Linux ABI's, which this kernel is built without"
-    );
+    match view.wall_clock() {
+        0 => println!("  clock    firmware has no clock: the wall clock is unset"),
+        nanos => {
+            timer::set_wall_clock(nanos);
+            println!(
+                "  clock    {} seconds since the epoch, from firmware's clock, at offset {} ns",
+                nanos / 1_000_000_000,
+                timer::wall_offset().unwrap_or(0)
+            );
+        }
+    }
     let mut trng = [0_u8; 48];
     let trng_bytes = arch::firmware_entropy(view, &mut trng);
     let seeding = random::init(info, trng.get(..trng_bytes).unwrap_or(&[]));

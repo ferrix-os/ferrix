@@ -7,8 +7,6 @@
 //! `clock_gettime(CLOCK_MONOTONIC)` returning `ENOSYS`, waiting for time to
 //! pass on a clock that could not say it had.
 
-use core::sync::atomic::{AtomicI64, Ordering};
-
 use ferrix_linux_abi::errno::Errno;
 use ferrix_linux_abi::nr::Syscall;
 use ferrix_linux_abi::types::{
@@ -221,24 +219,29 @@ pub(crate) fn now_nanos() -> u64 {
 /// Zero until something sets the clock, so the wall clock starts at the epoch
 /// at boot (see [`sys_clock_gettime`]). An offset rather than a stored time so
 /// that the real-time clock goes on advancing with the counter after it is
-/// set, which is the whole of what setting a clock means.
-static REALTIME_OFFSET: AtomicI64 = AtomicI64::new(0);
+/// set, which is the whole of what setting a clock means. Kept by the core
+/// (`timer::wall_offset`, NATIVE-SERVICES.md §8, NS-11a), which also knows
+/// whether anything set it; inside linuxd, linuxd's own copy.
+pub(crate) fn realtime_offset() -> i64 {
+    crate::timer::wall_offset().unwrap_or(0)
+}
 
 /// `CLOCK_REALTIME`, in nanoseconds since the epoch.
 pub(crate) fn realtime_nanos() -> u64 {
-    let real = i128::from(now_nanos()) + i128::from(REALTIME_OFFSET.load(Ordering::Relaxed));
+    let real = i128::from(now_nanos()) + i128::from(realtime_offset());
     u64::try_from(real.max(0)).unwrap_or(u64::MAX)
 }
 
-/// The real-time clock's offset from the counter, for a check that sets the
-/// clock and has to put it back.
-pub(crate) fn realtime_offset() -> i64 {
-    REALTIME_OFFSET.load(Ordering::Relaxed)
+/// The wall clock as a check saves it before setting it: its offset, `None` while
+/// nothing set it, so that [`restore_realtime_offset`] puts back an unset clock unset
+/// (NATIVE-SERVICES.md §8, NS-11a; ledger 12271 V1).
+pub(crate) fn saved_realtime() -> Option<i64> {
+    crate::timer::wall_offset()
 }
 
-/// Put back an offset [`realtime_offset`] reported.
-pub(crate) fn restore_realtime_offset(offset: i64) {
-    super::vdso::publish_realtime_offset(|| REALTIME_OFFSET.store(offset, Ordering::Relaxed));
+/// Put back what [`saved_realtime`] saved, or set the offset a check wants.
+pub(crate) fn restore_realtime_offset(offset: Option<i64>) {
+    super::vdso::publish_realtime_offset(|| crate::timer::restore_wall_offset(offset));
 }
 
 /// Set `CLOCK_REALTIME` to `target` nanoseconds since the epoch.
@@ -258,10 +261,8 @@ pub fn set_boot_time(info: &ferrix_bootinfo::BootInfo) -> Option<u64> {
 /// reading of the real-time clock, and `clock_settime`'s and
 /// `settimeofday`'s (`crate::setters`).
 pub fn set_realtime(target: u64) {
-    let offset = i128::from(target) - i128::from(now_nanos());
-    let offset = i64::try_from(offset).unwrap_or(if offset < 0 { i64::MIN } else { i64::MAX });
     // With the vDSO's copy, which programs read the clock through.
-    super::vdso::publish_realtime_offset(|| REALTIME_OFFSET.store(offset, Ordering::Relaxed));
+    super::vdso::publish_realtime_offset(|| crate::timer::set_wall_clock(target));
 }
 
 /// Answer the sleeps and `restart_syscall`, or `None` for any other call.

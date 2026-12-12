@@ -8,7 +8,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1896 | 395 | 270 | **1231** |
+| x86_64 | coverage | 1893 | 395 | 270 | **1228** |
 | aarch64 | debug | 626 | 308 | 157 | **161** |
 | armv7a | debug | 968 | 409 | 345 | **214** |
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1896** unreached statements, coverage profile.
+**1893** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -29,7 +29,7 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when something has already failed | 64 | 3% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 270 | 14% |
-| Needs a test | 1231 | 65% |
+| Needs a test | 1228 | 65% |
 
 ### x86_64: Unreachable on the measured architecture — 186 statements
 
@@ -132,7 +132,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### x86_64: Needs a test — 1231 statements
+### x86_64: Needs a test — 1228 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -142,7 +142,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 93 | `core` | `arch/x86_64/powerctl.rs` |
 | 84 | `core` | `iommu.rs` |
 | 65 | `core` | `arch/x86_64/msrlog.rs` |
-| 64 | `item` | `main.rs` |
+| 61 | `item` | `main.rs` |
 | 46 | `item` | `discovery/firmware.rs` |
 | 46 | `core` | `user/vmo.rs` |
 | 40 | `item` | `discovery/pci/virtio.rs` |

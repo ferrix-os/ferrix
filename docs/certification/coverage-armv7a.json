@@ -4567,10 +4567,6 @@
           "digest": "f504ce9e67d3be5d",
           "offsets": [2, 3, 6, 9, 12, 15, 17]
         },
-        "fn check_setting_the_clock_moves_only_realtime": {
-          "digest": "ad78ce0b465e0ec3",
-          "offsets": [4]
-        },
         "fn check_shutdown_ends_one_direction": {
           "digest": "301f10be1e4bc4f3",
           "offsets": [8, 16, 17]
@@ -4634,10 +4630,6 @@
         "fn check_thread": {
           "digest": "6bf42c64ac43c112",
           "offsets": [0, 3, 4]
-        },
-        "fn check_time_is_the_realtime_seconds": {
-          "digest": "d9402f3c4551f9eb",
-          "offsets": [1, 7, 8]
         },
         "fn check_two_last_threads_exiting_together_end_their_process": {
           "digest": "dbb9c722f446d8ab",

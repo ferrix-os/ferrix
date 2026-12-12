@@ -119,6 +119,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
     }
     if let Some(link) = front {
         maps_share(role, generation);
+        wall_clock(role, generation);
         return run_front(&link, generation);
     }
     if let Some(link) = back {
@@ -128,6 +129,26 @@ fn main(bootstrap: Bootstrap) -> i32 {
     rates_held(&job, generation);
     run_flood(log);
     0
+}
+
+/// The wall clock, `CLOCK_READ` 1 (NATIVE-SERVICES.md §8, NS-11a, L.object.421), read
+/// between two readings of the monotonic clock, so that the row can hold its answer to the
+/// second against the offset the boot set: or its refusal, said.
+fn wall_clock(role: &str, generation: u32) {
+    let before = now();
+    let wall = ferrix_rt::native::lift_calls::clock_read(
+        Kernel,
+        ferrix_native_abi::lift::CLOCK_REALTIME_SECONDS,
+    );
+    let after = now();
+    match wall {
+        Ok(seconds) => ferrix_rt::notice!(
+            "service-probe  {role} start {generation}: wall clock {seconds} s between monotonic {before} and {after} ns"
+        ),
+        Err(why) => ferrix_rt::notice!(
+            "service-probe  {role} start {generation}: wall clock refused: {why:?}"
+        ),
+    }
 }
 
 /// The flooder's own job's debug-log rate, which the manager set, may not be raised from

@@ -8927,10 +8927,6 @@
           "digest": "6bf42c64ac43c112",
           "offsets": [0, 1, 3, 4]
         },
-        "fn check_time_is_the_realtime_seconds": {
-          "digest": "d9402f3c4551f9eb",
-          "offsets": [4]
-        },
         "fn check_two_last_threads_exiting_together_end_their_process": {
           "digest": "dbb9c722f446d8ab",
           "offsets": [0, 2, 3, 5, 7, 11, 12, 14, 16, 17, 18, 31, 32]
@@ -10275,10 +10271,6 @@
         "fn check_a_program_reads_the_clock_through_it": {
           "digest": "c3c00644a78bf322",
           "offsets": [0, 6, 8, 12, 14, 33]
-        },
-        "fn check_the_data_page": {
-          "digest": "fa59a694c4620826",
-          "offsets": [0, 1, 2, 7, 10, 14, 19, 21, 25, 26]
         },
         "fn check_the_image": {
           "digest": "04a8aa196a203154",

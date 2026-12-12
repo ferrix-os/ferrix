@@ -427,10 +427,12 @@ fn net_side(arch: paths::Arch, args: &Args) -> Result<(cargo::Kernel, Vec<crate:
 const STARTS: u32 = 3;
 
 /// `cargo xtask test-services --kernel-profile max`: a native service's rows
-/// (`docs/microkernel/NATIVE-SERVICES.md` §11.1, NS-4a; ledger 11563 D4, 11581 R1), and with
-/// `--net` a unit's network pair (NATIVE-SERVICES-NET.md §7, NS-6a).
+/// (`docs/microkernel/NATIVE-SERVICES.md` §11.1, NS-4a; ledger 11563 D4, 11581 R1), with
+/// `--net` a unit's network pair (NATIVE-SERVICES-NET.md §7, NS-6a), and the wall clock a
+/// unit reads (§8, NS-11a).
 ///
 /// Verifies: L.object.390, L.object.396, L.object.397, L.object.398, L.object.399, L.object.413
+/// Verifies: H.SCHED.32, L.object.420, L.object.421
 fn test_services(args: &Args) -> Result<()> {
     boot_services(
         args,
@@ -957,6 +959,59 @@ fn judge_flood_check(line: &str, rate: u64, missing: &mut Vec<String>) {
     }
 }
 
+/// The wall clock a native program reads (NATIVE-SERVICES.md §8, NS-11a, L.object.421):
+/// with the boot's line naming the offset it set, every front's answer equals, to the
+/// second, that offset plus the monotonic clock read just before and just after it; with
+/// firmware's clock missing, every front is refused `BAD_STATE`.
+fn judge_wall_clock(lines: &[String], missing: &mut Vec<String>) {
+    const SET: &str = " seconds since the epoch, from firmware's clock, at offset ";
+    const UNSET: &str = "firmware has no clock: the wall clock is unset";
+    const READ: &str = ": wall clock ";
+    let offset = lines.iter().find_map(|line| {
+        let rest = line.split_once(SET)?.1;
+        rest.trim().trim_end_matches(" ns").parse::<i64>().ok()
+    });
+    let unset = lines.iter().any(|line| line.contains(UNSET));
+    let reads: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("service-probe  front start") && line.contains(READ))
+        .collect();
+    if reads.is_empty() {
+        missing.push("a front's reading of the wall clock".to_owned());
+    }
+    match (offset, unset) {
+        (Some(offset), false) => {
+            for line in reads {
+                let seconds = number_after(line, READ);
+                let before = number_after(line, " between monotonic ");
+                let after = number_after(line, " and ");
+                let second = |now: u64| (i128::from(now) + i128::from(offset)) / 1_000_000_000;
+                let answer = i128::from(seconds);
+                if seconds == u64::MAX
+                    || before == u64::MAX
+                    || after == u64::MAX
+                    || answer < second(before)
+                    || answer > second(after)
+                {
+                    missing.push(format!(
+                        "the wall clock to the second at offset {offset} ns: {}",
+                        line.trim()
+                    ));
+                }
+            }
+        }
+        (None, true) => {
+            for line in reads {
+                if !line.contains("wall clock refused: BadState") {
+                    missing.push(format!("BAD_STATE while unset: {}", line.trim()));
+                }
+            }
+        }
+        _ => missing
+            .push("the boot's one clock line: the offset it set, or the clock unset".to_owned()),
+    }
+}
+
 /// The row's verdict: `missing` empty, or each thing missing, said and returned.
 fn verdict(arch: paths::Arch, row: &str, missing: &[String], passed: &str) -> Result<()> {
     if missing.is_empty() {
@@ -993,6 +1048,7 @@ fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
             }
         }
     }
+    judge_wall_clock(lines, &mut missing);
     // The probe service's three ends; with `--net` the echo unit's restart is one more.
     let echo_restarts = usize::from(
         lines

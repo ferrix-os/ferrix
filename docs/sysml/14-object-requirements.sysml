@@ -3999,7 +3999,7 @@ package FerrixObjectRequirements {
                 the baseline: its unit is the item's, its check the lift crate's, which the tag
                 scan does not read (ledger 7126).";
             attribute :>> parent = ("H.OBJ.30");
-            attribute :>> unit = ("syscall::native::lift::call");
+            attribute :>> unit = ("syscall::native::lift::call", "syscall::native::lift::clock_read");
         }
         requirement <'L.object.314'> aFaultsNeighboursAreOnlyWhatIsResident : ItemLowLevel {
             attribute :>> statement = "Under fault_ahead=on a fault shall bring in only pages the region's
@@ -4312,6 +4312,38 @@ package FerrixObjectRequirements {
             attribute :>> parent = "H.DEV.12";
             attribute :>> unit = ("boot_authority::run", "boot_authority::push_unit_nets",
                 "discovery::devmgr::start_detached");
+        }
+        requirement <'L.object.420'> theBootSetsTheCoresWallClock : ItemLowLevel {
+            attribute :>> statement = "The boot shall set the core's wall clock from firmware's
+                time in a kernel of every personality, and leave it unset when firmware gave
+                none or a time before the epoch.";
+            attribute :>> criterion = "ferrix-vdso's host test
+                the_wall_clock_reads_its_seconds_and_none_while_unset (unset reads none, set its
+                seconds); the boot's clock line on test-boot under personality=kernel,
+                byte-identical to before NS-11a, and under max; test-services --kernel-profile
+                max, x86-64 and AArch64, the offset the boot names read back by a native program.
+                Controls: question 1 answered while unset (host test, nwc2-ctl-unset); the boot's
+                set removed (test-services, BAD_STATE, nwc2-ctl-noset). personality=none is
+                build-only.";
+            attribute :>> parent = "H.SCHED.32";
+            attribute :>> unit = ("timer::set_wall_clock", "timer::wall_offset",
+                "timer::restore_wall_offset");
+        }
+        requirement <'L.object.421'> aClockReadAnswersTheWallClocksSeconds : ItemLowLevel {
+            attribute :>> statement = "Under personality=user, CLOCK_READ 1 shall answer the core's
+                wall clock in whole seconds since the epoch to any native process, and
+                BAD_STATE while it is unset.";
+            attribute :>> criterion = "test-services --kernel-profile max, x86-64 and AArch64:
+                service-probe's front reads question 1 between two readings of the monotonic
+                clock, and the row requires the answer to equal, to the second, the boot's
+                offset plus those readings (first_processes.rs judge_wall_clock); BAD_STATE while
+                unset: ferrix-vdso's host test
+                the_wall_clock_reads_its_seconds_and_none_while_unset. Controls: the answer one
+                second off (test-services FAILED, nwc2-ctl-second); question 1 answered while
+                unset (host test, nwc2-ctl-unset); the boot's set removed (test-services,
+                BAD_STATE, nwc2-ctl-noset).";
+            attribute :>> parent = "H.SCHED.32";
+            attribute :>> unit = ("syscall::native::lift::clock_read", "timer::wall_seconds");
         }
         requirement <'L.object.326'> theManagersDeathStopsTheMachine : ItemLowLevel {
             attribute :>> statement = "The manager's end, a clean exit included, shall stop the machine with

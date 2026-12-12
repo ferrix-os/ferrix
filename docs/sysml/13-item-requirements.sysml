@@ -938,6 +938,14 @@ package FerrixItemRequirements {
                 the writer's own namespace -- each fires.";
             attribute :>> parent = "ASR-8";
         }
+        requirement <'H.SCHED.32'> theKernelKeepsAWallClockNativeProgramsRead : ItemHighLevel {
+            attribute :>> statement = "The kernel shall keep a wall clock set at boot from
+                firmware's time, which a native program may read and none may set.";
+            attribute :>> criterion = "L.object.420 and L.object.421 (NATIVE-SERVICES.md §8,
+                NS-11a, ledger 12243). Untrusted: never corrected, and no claim on its
+                accuracy.";
+            attribute :>> parent = "G.5";
+        }
         requirement <'H.SCHED.28'> aReservationHoldsItsProcessorsShare : ItemHighLevel {
             attribute :>> statement = "Under schedule=edf a thread with the authority may hold a
                 budget in each period on one processor: a set too wide for it shall be refused

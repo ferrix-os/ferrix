@@ -568,7 +568,7 @@ fn check_the_clock_being_set(
     page: u64,
     counts: &mut Counts,
 ) -> Result<(), &'static str> {
-    let saved = time::realtime_offset();
+    let saved = time::saved_realtime();
     let outcome = set_the_clock_under_timers(process, page, counts);
     time::restore_realtime_offset(saved);
     outcome

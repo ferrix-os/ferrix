@@ -18,7 +18,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`syscall`](#syscall) | 115 | 10 | 10 | 3 |
 | [`iommu`](#iommu) | 99 | - | 1 | 2 |
 | [`user`](#user) | 70 | - | 1 | 3 |
-| [`main`](#main) | 64 | 6 | 4 | 1 |
+| [`main`](#main) | 61 | 6 | 4 | 1 |
 | [`object`](#object) | 51 | 11 | 32 | 8 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
 | [`init`](#init) | 24 | 12 | 12 | 1 |
@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
 | [`timer`](#timer) | - | - | 1 | 1 |
-| **Total** | **1231** | **161** | **214** | 76 |
+| **Total** | **1228** | **161** | **214** | 76 |
 
 ---
 
@@ -208,7 +208,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `main.rs` | `item` | 64 | 6 | 4 | 3 | `fn check_timer_and_start_clocks` +3; `fn check_btrfs_write` +5; `fn start_audit` +58 |
+| `main.rs` | `item` | 61 | 6 | 4 | 3 | `fn check_timer_and_start_clocks` +3; `fn check_btrfs_write` +5; `fn start_audit` +58 |
 
 ---
 

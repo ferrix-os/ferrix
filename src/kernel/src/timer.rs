@@ -11,7 +11,7 @@
 //! Stage 3's exit criterion depends on that separation: it counts ticks with
 //! one and measures how long they took with the other.
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use ferrix_sync::IrqControl;
 
@@ -351,4 +351,38 @@ fn ticks_to_nanos(ticks: u64, hz: u64) -> u64 {
 /// How fast the free-running counter counts.
 pub fn counter_hz() -> u64 {
     arch::counter_hz()
+}
+
+/// The wall clock's offset from [`now_nanos`], or `ferrix_vdso::WALL_UNSET`
+/// while nothing has set it (NATIVE-SERVICES.md §8, NS-11a): the core's, in
+/// every kernel whatever its personality. One word, so the offset and whether
+/// it was set are read together.
+static WALL_OFFSET: AtomicI64 = AtomicI64::new(ferrix_vdso::WALL_UNSET);
+
+/// Set the wall clock to `target` nanoseconds since the epoch: the boot's
+/// reading of firmware's clock, and under `personality=kernel` the Linux
+/// setters' (`syscall::time::set_realtime`).
+pub fn set_wall_clock(target: u64) {
+    WALL_OFFSET.store(
+        ferrix_vdso::wall_offset(target, now_nanos()),
+        Ordering::Relaxed,
+    );
+}
+
+/// The wall clock's offset from [`now_nanos`], `None` while it is unset.
+pub fn wall_offset() -> Option<i64> {
+    let offset = WALL_OFFSET.load(Ordering::Relaxed);
+    (offset != ferrix_vdso::WALL_UNSET).then_some(offset)
+}
+
+/// Put back an offset [`wall_offset`] answered, for a check that set the
+/// clock.
+pub fn restore_wall_offset(offset: Option<i64>) {
+    WALL_OFFSET.store(offset.unwrap_or(ferrix_vdso::WALL_UNSET), Ordering::Relaxed);
+}
+
+/// The wall clock in whole seconds since the epoch, `None` while it is unset
+/// or reads before the epoch: `CLOCK_READ` 1's answer.
+pub fn wall_seconds() -> Option<u64> {
+    ferrix_vdso::wall_seconds(WALL_OFFSET.load(Ordering::Relaxed), now_nanos())
 }

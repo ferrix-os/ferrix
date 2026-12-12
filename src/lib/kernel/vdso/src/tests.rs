@@ -314,3 +314,46 @@ fn counter_nanos_is_the_wide_formula_exactly() {
         "a counter of no rate counts nothing"
     );
 }
+
+/// The wall clock's arithmetic (NATIVE-SERVICES.md §8, NS-11a): unset reads
+/// none, never 1970; set reads `target` plus the counter's time since, in
+/// whole seconds rounded down, at the second's edges; a reading before the
+/// epoch is none; the offset saturates at both ends and never becomes the
+/// unset word.
+///
+/// Verifies: L.object.420, L.object.421
+#[test]
+fn the_wall_clock_reads_its_seconds_and_none_while_unset() {
+    use crate::{WALL_UNSET, wall_offset, wall_seconds};
+    const SECOND: u64 = 1_000_000_000;
+    // Unset: none, at any counter reading.
+    for now in [0, 1, SECOND, u64::MAX] {
+        assert_eq!(wall_seconds(WALL_UNSET, now), None);
+    }
+    // 2026-12-12T15:00:00Z set at 5 s of counter time, then read later.
+    let target = 1_797_087_600 * SECOND;
+    let set_at = 5 * SECOND + 7;
+    let offset = wall_offset(target, set_at);
+    assert_eq!(wall_seconds(offset, set_at), Some(1_797_087_600));
+    assert_eq!(
+        wall_seconds(offset, set_at + SECOND - 1),
+        Some(1_797_087_600)
+    );
+    assert_eq!(wall_seconds(offset, set_at + SECOND), Some(1_797_087_601));
+    assert_eq!(
+        wall_seconds(offset, set_at + 86_400 * SECOND),
+        Some(1_797_174_000)
+    );
+    // A target behind the counter: a negative offset, still read rightly.
+    let early = wall_offset(2 * SECOND, 10 * SECOND);
+    assert_eq!(early, -8 * 1_000_000_000_i64);
+    assert_eq!(wall_seconds(early, 10 * SECOND), Some(2));
+    assert_eq!(wall_seconds(early, 7 * SECOND), None);
+    // The epoch itself, set, reads 0: only unset reads none.
+    assert_eq!(wall_seconds(wall_offset(0, 3), 3), Some(0));
+    // The ends saturate and never make the unset word.
+    assert_eq!(wall_offset(u64::MAX, 0), i64::MAX);
+    assert_eq!(wall_offset(0, u64::MAX), WALL_UNSET + 1);
+    assert_ne!(wall_offset(0, 1 << 63), WALL_UNSET);
+    assert_eq!(wall_seconds(i64::MAX, u64::MAX), Some(27_670_116_110));
+}

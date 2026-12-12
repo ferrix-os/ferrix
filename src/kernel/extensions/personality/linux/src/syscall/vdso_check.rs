@@ -130,14 +130,15 @@ fn check_the_data_page() -> Result<Answered, &'static str> {
     if hz != crate::timer::counter_hz() {
         return Err("the vDSO's data page does not hold the counter's frequency");
     }
+    let saved = time::saved_realtime();
     let was = time::realtime_offset();
     if offset != was.cast_unsigned() {
         return Err("the vDSO's data page does not hold the real-time clock's offset");
     }
     let moved = was.wrapping_add(1_000_000_007);
-    time::restore_realtime_offset(moved);
+    time::restore_realtime_offset(Some(moved));
     let followed = vdso::data().map(|[_, _, offset]| offset);
-    time::restore_realtime_offset(was);
+    time::restore_realtime_offset(saved);
     let back = vdso::data().map(|[_, _, offset]| offset);
     if followed != Some(moved.cast_unsigned()) || back != Some(was.cast_unsigned()) {
         return Err("the vDSO's data page did not follow the real-time clock being set");

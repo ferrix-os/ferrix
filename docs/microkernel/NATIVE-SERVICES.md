@@ -367,7 +367,10 @@ WN.10). NS-8:
   better. A native time service with the one right to set the clock, by a design of its own, is
   ND-6.
 * **NS-11a, the wall clock read, untrusted** (customer, 2026-12-12: ferrgate's `Date`; designed,
-  ledger 12243 OK IF W1-W8; not built):
+  ledger 12243 OK IF W1-W8; **built**: the offset is `timer::WALL_OFFSET`, one word with
+  `ferrix_vdso::WALL_UNSET` for unset, its arithmetic `ferrix_vdso::wall_offset` and
+  `wall_seconds`; linuxd's copy is its shim's `timer`; the boot's line under `personality=user`
+  and `none` names the offset it set, or "firmware has no clock: the wall clock is unset"):
   1. *The core keeps the wall clock.* The offset from the counter, and whether anything ever set
      it, move from the personality's `syscall/time.rs` to a core module built in every kernel,
      whatever its personality (`LINUX-ABI-SEPARATION.md` §7 row 6). The boot sets it from
