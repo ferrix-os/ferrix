@@ -164,6 +164,8 @@ members = [
     # host, so the host gates exclude them; everything about them that can be
     # a pure function lives in `src/lib/proto/native`.
     "src/user/system/native/rt",
+    "src/user/system/native/std",
+    "src/user/system/native/std-hello",
     "src/user/system/native/driver",
     "src/user/system/native/channel-echo",
     "src/user/system/native/restricted-check",

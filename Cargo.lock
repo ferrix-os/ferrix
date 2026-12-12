@@ -1439,6 +1439,20 @@ name = "ferrix-splash"
 version = "0.1.0"
 
 [[package]]
+name = "ferrix-std"
+version = "0.3.1"
+dependencies = [
+ "ferrix-rt",
+]
+
+[[package]]
+name = "ferrix-std-hello"
+version = "0.3.1"
+dependencies = [
+ "ferrix-std",
+]
+
+[[package]]
 name = "ferrix-stm32-display"
 version = "0.1.0"
 

@@ -10,6 +10,12 @@ use crate::{Error, Result, cargo, fat, initramfs, native, qemu};
 /// The tasks.
 pub(crate) const TASKS: &[Task] = &[
     Task {
+        name: "test-native-std",
+        help_at: 1233,
+        help: &["test-native-std  Boot std-hello as a native service under --kernel-profile max"],
+        run: |_, args| test_native_std(args),
+    },
+    Task {
         name: "test-first-processes",
         help_at: 1222,
         help: &[
@@ -444,6 +450,42 @@ fn test_services(args: &Args) -> Result<()> {
     )
 }
 
+/// A service with no files, links or network. Its own entry checks the
+/// bootstrap, clock, sleep and collections, then prints through the log.
+fn test_native_std(args: &Args) -> Result<()> {
+    const ROW: &str = r#"[[partition]]
+name = "hello"
+image = "sbin/std-hello"
+role = "service"
+app = "hello"
+reserve_pages = 256
+limit_bytes = 16777216
+restarts = 0
+"#;
+    const OK: &str = "std-hello: 2 words, bootstrap taken once, elapsed ";
+    boot_services(
+        args,
+        "test-native-std",
+        ROW,
+        "service hello stays down",
+        std::time::Duration::from_secs(1),
+        |arch, lines| {
+            let successful = lines.iter().any(|line| {
+                line.contains(
+                    "service hello: unit hello ended: Some(ProcessStatus { state: 1, value: 0 })",
+                )
+            });
+            if !successful || !lines.iter().any(|line| line.contains(OK)) {
+                return Err(Error::new(format!(
+                    "{arch}: std-hello did not finish its checks"
+                )));
+            }
+            println!("{arch}: test-native-std: the native program passed");
+            Ok(())
+        },
+    )
+}
+
 /// The service `test-services-flood` boots: one unit of the app `flood`, no link, its
 /// row's debug-log rate the default (NS-12).
 const FLOOD_ROWS: &str = "[[partition]]\nname = \"flood\"\nimage = \"sbin/service-probe\"\nrole = \"service\"\n\
@@ -648,6 +690,26 @@ fn boot_services(
     boot_services_with(args, row, rows, &[], until, settle, judge)
 }
 
+/// Stage the test images whose digests go into the service description.
+fn stage_service_images(root: &std::path::Path, natives: &[native::Built]) -> Result<()> {
+    let image_dir = root.join("sbin");
+    std::fs::create_dir_all(&image_dir).map_err(|e| Error::new(e.to_string()))?;
+    for name in [
+        "std-hello",
+        "partition-hello",
+        "service-probe",
+        "service-echo",
+        "btrfsd",
+        "devmgr",
+    ] {
+        if let Some(built) = natives.iter().find(|built| built.name == name) {
+            std::fs::write(image_dir.join(name), &built.bytes)
+                .map_err(|e| Error::new(e.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
 /// [`boot_services`], with `extra` files in the image beside the rows' images.
 fn boot_services_with(
     args: &Args,
@@ -689,7 +751,12 @@ fn boot_services_with(
         let loader = cargo::build_loader(arch, args.release)?;
         let target = paths::target_dir();
         let mut natives = native::build(arch, args.release)?;
-        for program in [&native::PARTITION_HELLO, &native::SERVICE_PROBE] {
+        let programs: &[&native::Program] = if row == "test-native-std" {
+            &[&native::STD_HELLO]
+        } else {
+            &[&native::PARTITION_HELLO, &native::SERVICE_PROBE]
+        };
+        for program in programs {
             natives.push(native::build_one(arch, args.release, &target, program)?);
         }
         // Under `--net` the Linux side runs its DHCP client in a shell, as an image that
@@ -706,20 +773,7 @@ fn boot_services_with(
             (cargo::build_kernel(arch, args.release)?, Vec::new())
         };
         let root = target.join("services");
-        let image_dir = root.join("sbin");
-        std::fs::create_dir_all(&image_dir).map_err(|e| Error::new(e.to_string()))?;
-        for name in [
-            "partition-hello",
-            "service-probe",
-            "service-echo",
-            "btrfsd",
-            "devmgr",
-        ] {
-            if let Some(built) = natives.iter().find(|built| built.name == name) {
-                std::fs::write(image_dir.join(name), &built.bytes)
-                    .map_err(|e| Error::new(e.to_string()))?;
-            }
-        }
+        stage_service_images(&root, &natives)?;
         // Under `fs=server` the file server's row first, as every such image has it.
         let server = if flags.value("fs") == Some("server") {
             "[[partition]]\nname = \"btrfsd\"\nimage = \"sbin/btrfsd\"\nrole = \"files\"\nrestarts = 0\n\n"
