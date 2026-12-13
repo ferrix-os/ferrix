@@ -42,10 +42,19 @@ if [[ "${1:-}" == --linuxless-web ]]; then
     # No SIMD state on this freestanding target. Use the scalar backends.
     cargo build --locked --offline "${live[@]}" --manifest-path src/user/apps/ferrgate/deploy/lode/Cargo.toml \
         --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static","--cfg","curve25519_dalek_backend=\"serial\"","--cfg","poly1305_force_soft","--cfg","chacha20_force_soft"]'
-    for program in net web signer fg-lode; do
+    programs=(net web signer fg-lode)
+    archive=()
+    if [[ -n ${FERRGATE_LODE_AUTHORITY:-} ]]; then
+        test -n "${FERRGATE_LODE_ADDR:-}"
+        programs+=(fg-identity)
+        printf FXEMPTY1 > "$out/native/lode-id"
+        truncate -s 512 "$out/native/lode-id"
+        archive+=(lode-id)
+    fi
+    for program in "${programs[@]}"; do
         objcopy --strip-all "$CARGO_TARGET_DIR/x86_64-unknown-none/debug/$program" "$out/native/$program"
     done
-    (cd "$out/native" && printf '%s\n' net web signer fg-lode | cpio --quiet --reproducible -o -H newc > ../INITRD.IMG)
+    (cd "$out/native" && printf '%s\n' "${archive[@]}" "${programs[@]}" | cpio --quiet --reproducible -o -H newc > ../INITRD.IMG)
 fi
 as --64 -I "$out" "$src/entry.S" -o "$out/entry.o"
 flags=(--edition 2024 --target x86_64-unknown-none -C panic=abort -C opt-level=s -C relocation-model=static)
@@ -65,12 +74,17 @@ if [[ "${1:-}" == --linuxless-console || "${1:-}" == --linuxless-web ]]; then
         mode=web
         args="ferrix.web ferrix.unisolated"
     fi
+    identity=""
+    if [[ $mode == web && -n ${FERRGATE_LODE_AUTHORITY:-} ]]; then
+        identity='module2 (hd1)0+1 lode-id'
+    fi
     cat > "$out/iso/boot/grub/grub.cfg" <<GRUB
 serial --unit=0 --speed=115200
 terminal_output console serial
 insmod all_video
 set gfxpayload=1024x768x32,800x600x32,auto
 multiboot2 /boot/ferrix $args
+$identity
 boot
 GRUB
     # Embed GRUB's contiguous i386-pc core in the MBR gap. No mounts

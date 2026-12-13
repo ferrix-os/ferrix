@@ -12,6 +12,7 @@ pub struct Firmware {
     pub rsdp: [u8; 36],
     pub diagnostic: bool,
     pub web: bool,
+    pub identity: Option<u64>,
     pub screen: Option<Screen>,
 }
 
@@ -128,6 +129,7 @@ pub fn parse(data: &[u8]) -> Result<Firmware> {
         screen: None,
         diagnostic: false,
         web: false,
+        identity: None,
     };
     let mut rsdp_seen = [false; 2];
     let mut command = false;
@@ -159,6 +161,13 @@ pub fn parse(data: &[u8]) -> Result<Firmware> {
                 display = true;
             }
             8 => return Err("duplicate framebuffer"),
+            3 if fw.identity.is_none() && tag.get(16..) == Some(b"lode-id\0") => {
+                let start = u64::from(word(tag, 8)?);
+                if u64::from(word(tag, 12)?) != start + 512 {
+                    return Err("invalid identity sector");
+                }
+                fw.identity = Some(start);
+            }
             3 => return Err("modules unsupported"),
             6 if map.is_none() => map = Some(tag),
             6 => return Err("duplicate map"),

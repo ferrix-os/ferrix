@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 #[derive(Debug)]
 struct Roles {
+    issued: bool,
     boot: CertificateDer<'static>,
     viewer: String,
     device: Arc<dyn ClientCertVerifier>,
@@ -31,6 +32,11 @@ impl ClientCertVerifier for Roles {
         now: UnixTime,
     ) -> std::result::Result<ClientCertVerified, Error> {
         if *end == self.boot && chain.is_empty() {
+            // Automatic leaves are reconstructed from an issuer-verified
+            // lease. TLS CertificateVerify still proves possession.
+            if self.issued {
+                return Ok(ClientCertVerified::assertion());
+            }
             return self.device.verify_client_cert(end, chain, now);
         }
         if tls::fingerprint(end.as_ref()) == self.viewer {
@@ -79,11 +85,22 @@ pub(super) fn server(
             .map(|i| u8::from_str_radix(&hex[i..i + 2], 16))
             .collect::<std::result::Result<Vec<_>, _>>()?,
     );
+    pinned(ca, cert, key, boot, viewer, false)
+}
+pub(super) fn pinned(
+    ca: &str,
+    cert: &str,
+    key: &str,
+    boot: CertificateDer<'static>,
+    viewer: &str,
+    issued: bool,
+) -> Result<(Arc<ServerConfig>, String)> {
     let pin = tls::fingerprint(boot.as_ref());
     let mut roots = rustls::RootCertStore::empty();
     roots.add(boot.clone())?;
     let crypto = Arc::new(lode_net::provider::provider());
     let verifier = Roles {
+        issued,
         boot,
         viewer: wire::pin(viewer)?,
         device: WebPkiClientVerifier::builder_with_provider(Arc::new(roots), crypto.clone())

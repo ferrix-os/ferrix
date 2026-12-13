@@ -1,5 +1,6 @@
 //! Commands and version-one frames. One authenticated role per leaf.
 mod agent;
+mod authority;
 mod bios;
 mod relay;
 mod wire;
@@ -11,7 +12,7 @@ use std::{
 };
 use wire::Wire;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const USAGE: &str = "serve-bios LISTEN VIEW_CA SERVER KEY BOOT_HEX VIEW | serve LISTEN CA SERVER KEY GUEST VIEW [DIAG] | agent ADDR DNS CA CERT KEY SERVER | watch ADDR DNS CA CERT KEY SERVER SOURCE info|debug";
+const USAGE: &str = "new-device DIR | new-issuer DIR | issuer DIR | serve-auto LISTEN VIEW_CA SERVER KEY DIR VIEW | serve-bios LISTEN VIEW_CA SERVER KEY BOOT_HEX VIEW | serve LISTEN CA SERVER KEY GUEST VIEW [DIAG] | agent ADDR DNS CA CERT KEY SERVER | watch ADDR DNS CA CERT KEY SERVER SOURCE info|debug";
 const OFF: Demand = [0; 7];
 const PING: Frame = [0; 24];
 const TICK: Duration = Duration::from_millis(100);
@@ -91,6 +92,11 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         return Err("run under a dedicated unprivileged account".into());
     }
     match args {
+        [cmd, dir] if cmd == "new-device" || cmd == "new-issuer" => {
+            authority::provision(dir.as_ref(), cmd == "new-device")
+        }
+        [cmd, dir] if cmd == "issuer" => authority::run(dir.as_ref()),
+        [cmd, rest @ ..] if cmd == "serve-auto" => relay::automatic(rest),
         [cmd, rest @ ..] if cmd == "serve" || cmd == "serve-bios" => {
             relay::serve(rest, cmd == "serve-bios")
         }

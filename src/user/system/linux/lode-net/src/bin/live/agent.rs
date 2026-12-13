@@ -94,13 +94,14 @@ pub(super) fn session(mut w: Wire, mut tap: UnixStream) -> Result<()> {
                 if Instant::now() >= until {
                     return Err("lease expired".into());
                 }
-                if accepts(&filter, &record) {
-                    events += 1;
-                    if events > 128 {
-                        return Err("tap rate exceeded".into());
-                    }
-                    w.send(&record)?;
+                if !accepts(&filter, &record) {
+                    continue;
                 }
+                events += 1;
+                if events > 128 {
+                    return Err("tap rate exceeded".into());
+                }
+                w.send(&record)?;
             }
         }
     }

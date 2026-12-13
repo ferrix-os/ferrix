@@ -21,7 +21,7 @@ unsafe extern "C" {
     static loader_end: u8;
     static kernel_start: u8;
     static kernel_end: u8;
-    static initrd_start: u8;
+    static mut initrd_start: u8;
     static initrd_end: u8;
 }
 
@@ -230,6 +230,32 @@ fn boot(mbi: u64) -> Result<()> {
     let kernel = &raw const kernel_start as u64;
     let initrd = &raw const initrd_start as u64;
     let initrd_len = &raw const initrd_end as u64 - initrd;
+    // The automatic profile puts a 512-byte lode-id file first in newc.
+    // Copy before placing the kernel, which can reuse the module pages.
+    if let Some(at) = fw.identity {
+        if !fw.web
+            || at < &raw const loader_end as u64
+            || at + 512 > fw.ram_end.min(LIMIT)
+            || (at < mbi + bytes && mbi < at + 512)
+            || initrd_len < 632
+        {
+            return Err("bad identity location");
+        }
+        // SAFETY: the module is disjoint from the loader and MBI, within
+        // mapped RAM. The embedded archive is exclusively ours until handoff.
+        unsafe {
+            let slot = (initrd as *mut u8).add(120);
+            if slice::from_raw_parts((initrd + 110) as *const u8, 8) != b"lode-id\0"
+                || slice::from_raw_parts(slot, 8) != b"FXEMPTY1"
+            {
+                return Err("missing identity slot");
+            }
+            ptr::copy_nonoverlapping(at as *const u8, slot, 512);
+            for i in 0..512 {
+                ptr::write_volatile((at as *mut u8).add(i), 0);
+            }
+        }
+    }
     // SAFETY: the two assembler labels enclose the exact embedded kernel file.
     let file = unsafe {
         slice::from_raw_parts(

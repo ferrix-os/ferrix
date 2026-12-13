@@ -70,7 +70,12 @@ fn first(w: &mut Wire) -> Result<Frame> {
     }
     Err("registration timeout".into())
 }
-fn guest(w: &mut Wire, s: &Session, web_only: bool) -> Result<()> {
+fn guest(
+    w: &mut Wire,
+    s: &Session,
+    web_only: bool,
+    registry: Option<&std::path::Path>,
+) -> Result<()> {
     let hello = first(w)?;
     let ceiling = hello[1];
     // A BIOS guest has only Ferrgate web events. Zero retains the
@@ -89,6 +94,7 @@ fn guest(w: &mut Wire, s: &Session, web_only: bool) -> Result<()> {
         }
         h.guest = Some((s.id, ceiling, web_only));
     }
+    let mut check = Instant::now();
     let mut last = Instant::now();
     let mut next = last;
     let mut sent = OFF;
@@ -96,6 +102,14 @@ fn guest(w: &mut Wire, s: &Session, web_only: bool) -> Result<()> {
     let mut count = 0;
     loop {
         let now = Instant::now();
+        if let Some(dir) = registry
+            && now >= check
+        {
+            if tls::fingerprint(&authority::current(dir)?) != w.peer {
+                return Err("superseded".into());
+            }
+            check = now + sec(1);
+        }
         if last.elapsed() > sec(65) {
             return Err("agent timeout".into());
         }
@@ -205,20 +219,69 @@ pub(super) fn serve(args: &[String], bios: bool) -> Result<()> {
     let [addr, rest @ ..] = args else {
         return Err(USAGE.into());
     };
-    run_listener(TcpListener::bind(addr)?, rest, usize::MAX, bios)
+    run_listener(TcpListener::bind(addr)?, rest, usize::MAX, bios, false)
 }
 #[cfg(test)]
 pub(super) fn listen(listener: TcpListener, args: &[String], limit: usize) -> Result<()> {
-    run_listener(listener, args, limit, false)
+    run_listener(listener, args, limit, false, false)
 }
-fn run_listener(listener: TcpListener, args: &[String], limit: usize, bios: bool) -> Result<()> {
+pub(super) fn automatic(args: &[String]) -> Result<()> {
+    let [addr, rest @ ..] = args else {
+        return Err(USAGE.into());
+    };
+    run_listener(TcpListener::bind(addr)?, rest, usize::MAX, true, true)
+}
+fn route(
+    registry: &Option<std::path::PathBuf>,
+    enrollment: Option<Arc<rustls::ServerConfig>>,
+    params: Option<[String; 4]>,
+    sock: &std::net::TcpStream,
+    config: &mut Arc<rustls::ServerConfig>,
+    pins: &mut [String; 3],
+) -> Result<bool> {
+    if let (Some(dir), Some(enroll), Some([ca, cert, key, viewer])) = (registry, enrollment, params)
+    {
+        sock.set_read_timeout(Some(sec(2)))?;
+        let mut tag = [0];
+        if sock.peek(&mut tag)? == 1 && tag[0] == b'F' {
+            authority::enroll(dir, sock.try_clone()?, enroll)?;
+            return Ok(false);
+        }
+        if let Ok(leaf) = authority::current(dir) {
+            (*config, pins[0]) = bios::pinned(&ca, &cert, &key, leaf.into(), &viewer, true)?;
+            let c = Arc::get_mut(config).ok_or("shared config")?;
+            c.alpn_protocols = vec![wire::ALPN.to_vec()];
+            c.send_tls13_tickets = 0;
+            c.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+        }
+    }
+    Ok(true)
+}
+fn run_listener(
+    listener: TcpListener,
+    args: &[String],
+    limit: usize,
+    bios: bool,
+    auto: bool,
+) -> Result<()> {
     let [ca, server, key, guest_cert, view_cert, extra @ ..] = args else {
         return Err(USAGE.into());
     };
     if extra.len() > 1 || (bios && !extra.is_empty()) {
         return Err(USAGE.into());
     }
-    let (mut config, guest_pin) = if bios {
+    let registry = auto.then(|| std::path::PathBuf::from(guest_cert));
+    let enrollment = if auto {
+        Some(authority::config(server, key)?)
+    } else {
+        None
+    };
+    let (mut config, guest_pin) = if auto {
+        (
+            tls::server(server.as_ref(), key.as_ref(), ca.as_ref(), false)?,
+            String::from("no device"),
+        )
+    } else if bios {
         bios::server(ca, server, key, guest_cert, view_cert)?
     } else {
         (
@@ -256,11 +319,17 @@ fn run_listener(listener: TcpListener, args: &[String], limit: usize, bios: bool
             continue;
         }
         let hub = hub.clone();
-        let config = config.clone();
-        let pins = pins.clone();
+        let mut config = config.clone();
+        let mut pins = pins.clone();
+        let registry = registry.clone();
+        let enrollment = enrollment.clone();
+        let params = auto.then(|| [ca.clone(), server.clone(), key.clone(), view_cert.clone()]);
         if thread::Builder::new()
             .spawn(move || {
                 let result = (|| -> Result<()> {
+                    if !route(&registry, enrollment, params, &sock, &mut config, &mut pins)? {
+                        return Ok(());
+                    }
                     let mut w = Wire::accept(config, sock)?;
                     let s = Session {
                         hub,
@@ -268,7 +337,7 @@ fn run_listener(listener: TcpListener, args: &[String], limit: usize, bios: bool
                         peer: w.peer.clone(),
                     };
                     match pins.iter().position(|p| p == &w.peer) {
-                        Some(0) => guest(&mut w, &s, bios),
+                        Some(0) => guest(&mut w, &s, bios, registry.as_deref()),
                         Some(1) => viewer(&mut w, &s, 6),
                         Some(2) => viewer(&mut w, &s, 7),
                         _ => Err("unauthorized peer".into()),

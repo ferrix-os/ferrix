@@ -1018,7 +1018,20 @@ The optional native receiver uses the same fixed web projection, with
 an isolated per-generation key and a dedicated ciphertext pipe. Build
 with `FERRGATE_LODE_ADDR`, `FERRGATE_LODE_NAME`, `FERRGATE_LODE_CA`
 and `FERRGATE_LODE_SERVER`. Only public DER certificates enter the
-guest image. Enroll the current `lode-pin` value from a trusted private
+guest image in manual mode.
+
+For unattended boots add `FERRGATE_LODE_AUTHORITY` pointing to the tagged
+public issuer bundle. Use a dedicated relay CA, a persistent hd1 identity
+sector and one protected registry per appliance. Use `lode-live new-device`
+on the provisioning host and `new-issuer` under the issuer account. Run
+`issuer DIR` and `serve-auto LISTEN VIEW_CA SERVER KEY DIR VIEW` as separate
+users. Read the pinned apps component's `ferrgate/docs/LODE-BIOS.md` before
+provisioning. It covers file ownership, challenge verification, 24-hour
+certificates, renewal, active revocation and storage limitations. Test with
+`python3 tools/common/test/lode-bios.py --auto`. This remains a diagnostic
+profile with unisolated DMA and a copyable device key.
+
+For manual enrollment use the current `lode-pin` value from a trusted private
 console. See the pinned apps component's `LODE-BIOS.md` for the full
 procedure. Use `lode-live serve-bios LISTEN VIEW_CA SERVER KEY BOOT_HEX VIEW`
 and subscribe with `watch` below to `web info` only. Never put the boot

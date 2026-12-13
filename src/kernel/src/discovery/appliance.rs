@@ -126,6 +126,9 @@ fn start_web(net: &Endpoint, signer: &Endpoint) -> Result<(Service, Arc<Endpoint
 #[derive(Default)]
 struct Logger {
     active: Option<(Service, Arc<Endpoint>)>,
+    identity: Option<Service>,
+    owner: Option<Arc<job::Job>>,
+    next_identity: u64,
     retry: u64,
     attempts: [Option<u64>; 3],
     starts: u64,
@@ -137,12 +140,44 @@ struct Logger {
     next_live: u64,
 }
 impl Logger {
-    fn launch(status: &Endpoint) -> Result<(Service, Arc<Endpoint>), &'static str> {
+    fn identity(control: &Endpoint, owner: &Arc<job::Job>) -> Option<Service> {
+        // Only the isolated identity process receives the boot sector.
+        // No endpoint can be transferred by either application process.
+        if let Some(seed) = mm::with_initrd(|archive| {
+            let data = ferrix_cpio::file_named(archive, b"lode-id")?;
+            if data.len() != 512 || !data.starts_with(b"FXLODE01") {
+                return None;
+            }
+            let mut bytes = fallible::try_with_capacity(64).ok()?;
+            bytes.extend_from_slice(&data[8..72]);
+            Some(bytes)
+        })
+        .flatten()
+            && let Ok((client, server)) = Endpoint::pair()
+            && client
+                .write(Sender::KERNEL, seed, 0, || {
+                    Ok::<_, ()>(alloc::vec::Vec::new())
+                })
+                .is_ok()
+            && let Ok(identity) = Service::start_in(b"fg-identity", server, Arc::clone(owner))
+            && send(
+                control,
+                b"FX-AUTH1",
+                Object::Channel(client),
+                Rights::READ | Rights::WRITE | Rights::WAIT,
+            )
+            .is_ok()
+        {
+            return Some(identity);
+        }
+        None
+    }
+    fn launch(&mut self, status: &Endpoint) -> Result<(Service, Arc<Endpoint>), &'static str> {
         use crate::object::quota::Resource;
         let owner = job::root().new_child_as(false, true).map_err(|_| "job")?;
         if !owner.set_limit(Resource::Memory, 16 * 1024 * 1024)
             || !owner.set_limit(Resource::Objects, 32)
-            || !owner.set_limit(Resource::Tasks, 1)
+            || !owner.set_limit(Resource::Tasks, 2)
             || !owner.set_bandwidth(10_000_000, 100_000_000)
         {
             return Err("limits");
@@ -155,16 +190,22 @@ impl Logger {
             Object::Channel(reader),
             Rights::READ | Rights::WAIT,
         )?;
-        let service = Service::start_in(b"fg-lode", boot, owner)?;
+        let service = Service::start_in(b"fg-lode", boot, Arc::clone(&owner))?;
         if let Err(e) = send(status, b"FX-LODE1", Object::Channel(writer), Rights::WRITE) {
             service.process.kill(job::KILLED_STATUS);
             return Err(e);
         }
+        self.owner = Some(owner);
+        self.next_identity = 0;
         Ok((service, control))
     }
     fn retire(&mut self, now: u64) {
         if let Some((s, _)) = self.active.take() {
             s.process.kill(job::KILLED_STATUS);
+            if let Some(identity) = self.identity.take() {
+                identity.process.kill(job::KILLED_STATUS);
+            }
+            self.owner = None;
             self.live_attached = false;
             self.resets = self.resets.saturating_add(1);
             self.retry = now.saturating_add(5_000_000_000);
@@ -178,6 +219,17 @@ impl Logger {
                 self.retire(now);
                 return;
             }
+            if maintenance
+                && now >= self.next_identity
+                && self
+                    .identity
+                    .as_ref()
+                    .is_none_or(|i| i.process.core().is_terminated())
+                && let Some(owner) = &self.owner
+            {
+                self.next_identity = now.saturating_add(30_000_000_000);
+                self.identity = Self::identity(control, owner);
+            }
             if !maintenance || !control.readable_or_closed() {
                 return;
             }
@@ -190,7 +242,7 @@ impl Logger {
                     Ok(ref msg)
                         if msg.bytes.starts_with(b"FX-LIVE1")
                             && let Some(hex) = msg.bytes.get(8..)
-                            && (320..=900).contains(&hex.len())
+                            && (hex.is_empty() || (320..=900).contains(&hex.len()))
                             && hex.len() % 2 == 0
                             && hex.iter().all(u8::is_ascii_hexdigit) =>
                     {
@@ -207,7 +259,9 @@ impl Logger {
                             && let Ok(public) = core::str::from_utf8(hex)
                         {
                             self.live_attached = true;
-                            crate::println!("  lode-pin {public}");
+                            if !public.is_empty() {
+                                crate::println!("  lode-pin {public}");
+                            }
                         }
                     }
                     Ok(msg)
@@ -256,7 +310,7 @@ impl Logger {
         }
         self.attempts.rotate_left(1);
         self.attempts[2] = Some(now);
-        match Self::launch(status) {
+        match self.launch(status) {
             Ok(pair) => {
                 self.starts = self.starts.saturating_add(1);
                 self.peak = 0;
