@@ -644,11 +644,15 @@ impl Service {
             .collect();
         // A batch's blobs are on disk before the records that name them.
         self.flush_blobs(&mut batch, now);
+        let projected = self.control.live.prepare(&batch);
         let seqnums = self
             .store
             .append(batch, &self.zone)
             .map_err(|()| Step::Segment)?;
         let mut more: Vec<Record> = Vec::new();
+        self.control
+            .live
+            .commit(projected, &seqnums, now.monotonic_us);
         for (pid, seqnum) in pids.iter().zip(&seqnums) {
             if let Some(pid) = pid {
                 self.tombstones.stored(*pid, *seqnum);

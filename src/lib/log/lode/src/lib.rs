@@ -58,6 +58,7 @@ pub mod filter;
 pub mod format;
 pub mod ingest;
 pub mod kmsg;
+pub mod live;
 pub mod lastkernel;
 pub mod limit;
 pub mod mce;

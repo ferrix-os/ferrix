@@ -95,6 +95,8 @@ pub(crate) struct Control {
     /// The listening socket, if it could be made.
     listener: Option<usize>,
     leases: [u32; SOURCES.len()],
+    remote: [u32; SOURCES.len()],
+    pub(crate) live: crate::live::Tap,
     watchers: Vec<(usize, usize)>,
     /// Each connection, when it was accepted, and what it sent so far.
     waiting: Vec<(usize, u64, Vec<u8>)>,
@@ -110,6 +112,8 @@ impl Control {
         Control {
             listener,
             leases: [0; SOURCES.len()],
+            remote: [0; SOURCES.len()],
+            live: crate::live::Tap::open(),
             watchers: Vec::new(),
             waiting: Vec::new(),
         }
@@ -122,7 +126,11 @@ impl Control {
             let word = if interest::active(word, now).is_some() {
                 word
             } else {
-                0
+                self.remote
+                    .get(source)
+                    .copied()
+                    .filter(|w| interest::active(*w, now).is_some())
+                    .unwrap_or(0)
             };
             if self.watchers.len() < 32 && sys::send_some(fd, &interest::frame(word)) == Ok(8) {
                 self.watchers.push((fd, source));
@@ -142,8 +150,15 @@ impl Control {
             .get_mut(change.source)
             .ok_or_else(|| String::from("unknown service"))?;
         *lease = word;
+        if let Some(slot) = self.remote.get_mut(change.source) {
+            *slot = 0;
+        }
+        Ok(self.publish(change.source, word))
+    }
+
+    fn publish(&mut self, slot: usize, word: u32) -> String {
         self.watchers.retain(|&(fd, source)| {
-            if source != change.source || sys::send_some(fd, &interest::frame(word)) == Ok(8) {
+            if source != slot || sys::send_some(fd, &interest::frame(word)) == Ok(8) {
                 return true;
             }
             sys::close(fd);
@@ -152,9 +167,9 @@ impl Control {
         let count = self
             .watchers
             .iter()
-            .filter(|(_, source)| *source == change.source)
+            .filter(|(_, source)| *source == slot)
             .count();
-        Ok(alloc::format!("{count} subscriber(s) notified"))
+        alloc::format!("{count} subscriber(s) notified")
     }
 
     /// Every descriptor to wait on.
@@ -163,6 +178,7 @@ impl Control {
             .filter(|_| self.waiting.len() < 64)
             .iter()
             .copied()
+            .chain(self.live.fds())
             .chain(self.watchers.iter().map(|(fd, _)| *fd))
             .chain(self.waiting.iter().map(|(fd, _, _)| *fd))
             .collect()
@@ -171,6 +187,36 @@ impl Control {
     /// Accept and read: the requests whole now, each with its connection,
     /// which [`answer`] closes.
     pub(crate) fn poll(&mut self, now_us: u64) -> Vec<(usize, Request)> {
+        if let Some((levels, seconds)) = self.live.poll(now_us) {
+            let now = now_us.saturating_mul(1000);
+            for (source, &level) in levels.iter().take(SOURCES.len()).enumerate() {
+                if self
+                    .leases
+                    .get(source)
+                    .and_then(|&lease| interest::active(lease, now))
+                    .is_some()
+                {
+                    continue;
+                }
+                let word = if level == 7 {
+                    Change {
+                        source,
+                        level,
+                        seconds,
+                    }
+                    .lease(now)
+                    .unwrap_or(0)
+                } else {
+                    0
+                };
+                if let Some(slot) = self.remote.get_mut(source)
+                    && *slot != word
+                {
+                    *slot = word;
+                    let _ = self.publish(source, word);
+                }
+            }
+        }
         self.watchers.retain(|&(fd, _)| {
             if matches!(sys::read(fd, &mut [0; 1]), Err(sys::Errno(11))) {
                 return true;

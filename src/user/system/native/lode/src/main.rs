@@ -24,6 +24,7 @@ mod capture;
 mod cat;
 mod cli;
 mod control;
+mod live;
 mod crashd;
 mod crashes;
 mod front;

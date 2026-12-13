@@ -27,7 +27,8 @@ pub(crate) fn build(arch: Arch) -> Result<Option<PathBuf>> {
     };
     let target_dir = paths::target_dir().join("lode-net");
     let program = target_dir.join(target).join("release").join("lode-upload");
-    crate::builds::Build::cargo(
+    crate::builds::Build::guest(
+        arch,
         format!("cargo build (lode-upload) --target {target}"),
         paths::workspace_root().join(DIR),
     )
@@ -36,14 +37,17 @@ pub(crate) fn build(arch: Arch) -> Result<Option<PathBuf>> {
         "--release",
         "--bin",
         "lode-upload",
+        "--bin",
+        "lode-live",
         "--target",
         target,
     ])
     .env("CARGO_TARGET_DIR", &target_dir)
-    // As dhcp's: a static std program linked by rust-lld against the
-    // target's own musl; the TLS is pure Rust, so no C compiler is asked.
+    // Build::guest substitutes Ferrousli on supported targets. These
+    // self-contained flags serve the remaining targets.
     .env("RUSTFLAGS", zinc::RUSTFLAGS)
     .env(&crate::apps::linker_variable(target), "rust-lld")
+    .output(program.with_file_name("lode-live"))
     .output(&program)
     .run()?;
     Ok(Some(program))
@@ -68,7 +72,7 @@ pub(crate) fn build_receiver() -> Result<PathBuf> {
     Ok(program)
 }
 
-/// What an image carries to send its log on: `/bin/lode-upload`.
+/// Pack both senders. Live requires separate policy, keys and a unit.
 ///
 /// # Errors
 ///
@@ -77,11 +81,19 @@ pub(crate) fn carried(arch: Arch) -> Result<Vec<File>> {
     let Some(program) = build(arch)? else {
         return Ok(Vec::new());
     };
-    let bytes = std::fs::read(&program)
-        .map_err(|error| Error::new(format!("reading {}: {error}", program.display())))?;
-    Ok(vec![File {
-        path: PROGRAM.to_owned(),
-        mode: 0o755,
-        content: Content::Bytes(bytes),
-    }])
+    [
+        (PROGRAM, program.clone()),
+        ("bin/lode-live", program.with_file_name("lode-live")),
+    ]
+    .into_iter()
+    .map(|(path, file)| {
+        let bytes = std::fs::read(&file)
+            .map_err(|error| Error::new(format!("reading {}: {error}", file.display())))?;
+        Ok(File {
+            path: path.to_owned(),
+            mode: 0o755,
+            content: Content::Bytes(bytes),
+        })
+    })
+    .collect()
 }

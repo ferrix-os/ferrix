@@ -1004,6 +1004,108 @@ lode-receive, as built". RFC 5424 and OTLP are still to come.)
 * **What leaves**: a filter in §6's language; records of the auth facility
   and `auth.service` never unless named.
 
+### 10.2.1 Live subscriptions (opt-in)
+
+`lode-live` runs on a guest with the Lode daemon and Linux ABI. It opens
+one outbound TCP connection. There is no guest TCP listener or remote
+shell. This does not connect the Linux-free BIOS serial receiver, read
+the native max debug log or change the desktop viewer. Use the CLI below.
+The live feed is lossy. Keep §10.2 forwarding for durable audit records.
+It has its own credentials, filters and cursors.
+
+**Private relay and terminal viewer**
+
+Build the host tool with `cargo build --locked --release --bin lode-live`
+in `src/user/system/linux/lode-net`. Run each role as a dedicated non-root
+user. Use a separate live CA, a server certificate for the expected DNS
+name and distinct client leaves for guest, observer and optionally
+diagnostics. Use Ed25519 PEM keys and certificate chains, leaf first.
+Keep the CA key offline and each private key on its own endpoint, mode
+0600. Distribute the public pins independently. Never reuse the upload
+PKI. A relay process serves one guest. Give each guest a separate address
+or port and keys. Bind only on a private network and restrict clients
+and guest egress with network policy. Example commands use documentation
+addresses.
+
+```sh
+lode-live serve 192.0.2.10:9443 ca.pem relay.pem relay.key guest.pem read.pem diag.pem
+lode-live watch 192.0.2.10:9443 logs.example.org ca.pem read.pem read.key relay.pem net info
+lode-live watch 192.0.2.10:9443 logs.example.org ca.pem diag.pem diag.key relay.pem ahci debug
+```
+
+Omit the final certificate on the relay to disable diagnostic access.
+Use one process per subscription. Stop it to unsubscribe. Verify the
+relay's stderr for subscriptions, fingerprint, disconnects and errors.
+There is one pin per role, so sessions sharing a certificate are not
+individually attributable. Restart the relay with updated pins to revoke
+or rotate access immediately. Restart clients with the new files too.
+There is no online revocation service or independent operator MFA in
+this tool. Protect diagnostic credentials accordingly.
+
+**Guest**
+
+Images carrying the uploader include the binary. No live unit, keys or
+policy are enabled by default. Reserve UID and GID 493 exclusively for
+the agent. Provision root-owned `/etc/ferrix/lode-live.conf` with exactly
+`info` followed by LF, or `debug` followed by LF for diagnostic use.
+Restart Lode after changing this file. Keep credentials under a protected
+directory readable by the agent, outside the image. Install and enable a
+unit with the following content using the deployment's normal unit process.
+
+```ini
+[Unit]
+Description=Outbound Lode live feed
+After=lode.service
+
+[Service]
+User=493
+Group=493
+ExecStart=/bin/lode-live agent 192.0.2.10:9443 logs.example.org /etc/live/ca.pem /etc/live/guest.pem /etc/live/guest.key /etc/live/relay.pem
+Restart=on-failure
+```
+
+The root-created local socket under `/run/lode-live` checks the agent
+UID. The agent checks the server UID. It has no need for journal access
+or the root control socket. Delete the policy and restart Lode to disable
+the tap. Stop the agent and remove its key when retiring a guest.
+
+**Protocol and limits**
+
+* TLS 1.3, full mutual verification, mandatory ALPN `lode-live/1`,
+  hostname verification and exact leaf pins. No early data or resumption.
+  Frames are 24 bytes. The guest advertises its ceiling. The only relay
+  input to the guest is a bounded demand vector with a lease in seconds.
+* Up to 16 connections including handshakes and 12 viewer queues of 128
+  events each. A full queue evicts that viewer. The relay merges by
+  maximum priority per source. It renews within 20 seconds, shortens
+  refresh near expiry, removes a viewer with under four seconds left
+  and cancels demand on last close. Clients renew every 20 seconds.
+  Leases last at most 60 seconds. Debug sessions end after five minutes.
+  A new authorized subscription can start another session. Sessions are
+  reauthenticated by reconnecting within an hour. Reopen viewers after
+  disconnection. The guest retries with jitter and exponential backoff.
+* Idle connections exchange a demand heartbeat and reply every 45
+  seconds. Lode keeps at most 2,048 projected events in RAM. Newly
+  requested scopes can replay the newest 32 matches from the last 30
+  seconds, including previously generated debug records when permitted.
+  Reattachment can repeat events. There is no delivery ACK or historical
+  query. The 64 events/s tap budget includes replay. The next delivered
+  record reports saturated per-source tap drops. It cannot count data
+  lost upstream, on disconnection or to a slow viewer.
+* NDJSON contains only source, sequence, realtime microseconds, priority,
+  event class, HTTP status and loss count. Driver names are console
+  subsystem hints from daemon-facility kmsg, not authenticated authors.
+  No raw messages, keys, HID reports, URLs or headers leave this path.
+  Sources are net, ahci, nvme, usbhid, kernel, lode and web. Web accepts
+  only the structured Ferrgate transport, which the BIOS receiver does
+  not currently feed into this daemon. USB HID is capped at info.
+  Debug demand for net, ahci and nvme reaches local INTEREST subscribers.
+  Active manual overrides win. Local logging and durable forwarding
+  rules still apply to newly produced messages.
+* Run `cargo test --locked` in the same workspace to exercise real TLS,
+  filter isolation, expiry, backpressure and cancellation with a synthetic
+  local tap. A successful subscription does not prove a producer exists.
+
 ### 10.3 Receiving
 
 (Built first as `lode-receive` on a Linux host, for the viewer on nazuna:
