@@ -50,6 +50,12 @@ SECTIONS
     .data : {
         *(.data .data.*)
     } :data
+    /* Keep all file-backed words before the zero-fill tail. Otherwise
+       lld can place an orphan GOT after .bss in the same PT_LOAD and
+       materialize every byte of the arena in the image. */
+    .got : {
+        *(.got .got.*)
+    } :data
     .bss (NOLOAD) : {
         *(.bss .bss.*)
         *(COMMON)
