@@ -7,7 +7,12 @@
 // The library's own dependency, which this test does not name.
 use ferrix_sha256 as _;
 
-#[cfg(test)]
+// Only the live harness needs a Unix-domain socket. Portable TPM
+// library tests run on every host.
+#[cfg(not(unix))]
+use ferrix_tpm2 as _;
+
+#[cfg(all(test, unix))]
 mod live {
     use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
