@@ -1098,6 +1098,20 @@ impl MsixTable {
             let at = Self::control(entry);
             table.write32(at, table.read32(at) | VECTOR_CONTROL_MASKED);
         }
+        #[cfg(ferrix_linux_abi = "off")]
+        if let Some(nic) = &node.legacy_nic {
+            let mut state = node.config.lock();
+            if node.refused.load(Ordering::Acquire)
+                || state.bus_master
+                || (0..self.table_size)
+                    .any(|e| table.read32(Self::control(e)) & VECTOR_CONTROL_MASKED == 0)
+                || !(nic.enable_msix)()
+            {
+                return Err("BIOS MSI-X unavailable");
+            }
+            state.msix_on = true;
+            return Ok(table);
+        }
         let mut config = node.config_writes()?;
         let at = self.capability + CAPABILITY_CONTROL;
         let control = config.read16(ConfigWrites::FUNCTION, at);
@@ -1128,6 +1142,10 @@ impl MsixTable {
         let table = (*self.table.call_once(|| self.open(node)))?;
 
         let mut minted = self.minted.lock();
+        #[cfg(ferrix_linux_abi = "off")]
+        if node.legacy_nic.is_some() && node.refused.load(Ordering::Acquire) {
+            return Err("refused BIOS NIC");
+        }
         if let Some(&(number, ..)) = minted.get(&entry) {
             return Ok(vector(number));
         }
@@ -1141,6 +1159,19 @@ impl MsixTable {
         table.write32(at + ENTRY_ADDRESS_LOW, msi.address as u32);
         table.write32(at + ENTRY_ADDRESS_HIGH, (msi.address >> 32) as u32);
         table.write32(at + ENTRY_DATA, msi.data);
+        #[cfg(ferrix_linux_abi = "off")]
+        if node.legacy_nic.is_some()
+            && (table.read32(at + ENTRY_ADDRESS_LOW) != msi.address as u32
+                || table.read32(at + ENTRY_ADDRESS_HIGH) != (msi.address >> 32) as u32
+                || table.read32(at + ENTRY_DATA) != msi.data)
+        {
+            // The allocator cannot return this vector. Block new attempts
+            // under the mint lock, then take the configuration lock in refuse.
+            node.refused.store(true, Ordering::Release);
+            drop(minted);
+            node.refuse();
+            return Err("BIOS MSI-X message readback");
+        }
         let _ = fallible::insert_held(
             &held,
             &mut minted,
@@ -2367,6 +2398,16 @@ impl DeviceNode {
     /// Configuration space that could not be mapped; the device is still on.
     pub fn disable_dma(&self) -> Result<(), &'static str> {
         self.set_bus_master(false)?;
+        #[cfg(ferrix_linux_abi = "off")]
+        if self.legacy_nic.is_some()
+            && let Some(table) = &self.msix
+            && matches!(table.table.get(), Some(Ok(_)))
+        {
+            table.set_masked(0, true)?;
+            if table.is_masked(0) != Some(true) {
+                return Err("BIOS MSI-X mask readback");
+            }
+        }
         self.dma_on.store(false, Ordering::Release);
         Ok(())
     }
@@ -2383,7 +2424,8 @@ impl DeviceNode {
             let mut state = self.config.lock();
             if on
                 && (self.refused.load(Ordering::Acquire)
-                    || (nic.verify)(state.bus_master).is_some())
+                    || (nic.verify)(state.bus_master).is_some()
+                    || self.entry_breach().is_some())
             {
                 return Err("unavailable BIOS NIC");
             }
@@ -2616,6 +2658,11 @@ impl DeviceNode {
             let mut state = self.config.lock();
             self.refused.store(true, Ordering::Release);
             (nic.change)(false);
+            if let Some(table) = &self.msix
+                && matches!(table.table.get(), Some(Ok(_)))
+            {
+                let _ = table.set_masked(0, true);
+            }
             state.bus_master = false;
             self.dma_on.store(false, Ordering::Release);
             return;
@@ -2667,7 +2714,8 @@ impl DeviceNode {
     pub fn breach(&self) -> Option<Breach> {
         #[cfg(ferrix_linux_abi = "off")]
         if let Some(nic) = &self.legacy_nic {
-            return (nic.verify)(self.config.lock().bus_master);
+            let breach = (nic.verify)(self.config.lock().bus_master);
+            return breach.or_else(|| self.entry_breach());
         }
         let _placed = self.config_phys()?;
         let breach = {
@@ -2681,23 +2729,24 @@ impl DeviceNode {
                 })
                 .or_else(|| msix_off_breach(&config, self.msix_off?))
         };
-        breach.or_else(|| {
-            let (entry, read, minted) = self.msix.as_ref()?.rewritten()?;
-            let register = if read.0 == minted.0 {
-                Register::MsixData(entry)
-            } else {
-                Register::MsixAddress(entry)
-            };
-            let (read, minted) = if read.0 == minted.0 {
-                (u64::from(read.1), u64::from(minted.1))
-            } else {
-                (read.0, minted.0)
-            };
-            Some(Breach {
-                register,
-                read,
-                minted,
-            })
+        breach.or_else(|| self.entry_breach())
+    }
+    fn entry_breach(&self) -> Option<Breach> {
+        let (entry, read, minted) = self.msix.as_ref()?.rewritten()?;
+        let register = if read.0 == minted.0 {
+            Register::MsixData(entry)
+        } else {
+            Register::MsixAddress(entry)
+        };
+        let (read, minted) = if read.0 == minted.0 {
+            (u64::from(read.1), u64::from(minted.1))
+        } else {
+            (read.0, minted.0)
+        };
+        Some(Breach {
+            register,
+            read,
+            minted,
         })
     }
 
@@ -2709,6 +2758,10 @@ impl DeviceNode {
     /// How many vectors the device can be asked for: a device tree node's
     /// interrupts, a PCI function's MSI-X entries, or its one `INTx` line.
     pub fn vector_count(&self) -> usize {
+        #[cfg(ferrix_linux_abi = "off")]
+        if self.legacy_nic.is_some() {
+            return usize::from(self.msix.is_some());
+        }
         if self.msi.is_some() {
             return 1;
         }
@@ -2966,6 +3019,22 @@ impl DeviceNode {
             .map(|whole| whole.part(phys, len))
     }
 
+    /// Only entry zero is grantable. The complete private table is masked
+    /// on open, including all entries outside the driver's grant.
+    #[cfg(ferrix_linux_abi = "off")]
+    pub(crate) fn bios_vector(
+        &mut self,
+        a: Address,
+        cap: (Capability, MsiX),
+        r: Region,
+        reserved: &Reserved,
+    ) -> Option<()> {
+        let _ = self.legacy_nic.as_ref()?;
+        self.msix = Some(MsixTable::of(a, &cap, &[r], reserved)?);
+        self.pci.as_mut()?.msix_table_size = 1;
+        Some(())
+    }
+
     /// The device's vector at `index`, if it has one.
     ///
     /// For a PCI function, the vector of MSI-X entry `index`: minted the first
@@ -2974,6 +3043,10 @@ impl DeviceNode {
     /// the table has no such entry, the node is not published yet, or the
     /// architecture has no vector left to give.
     pub fn vector(&self, index: usize) -> Option<Vector> {
+        #[cfg(ferrix_linux_abi = "off")]
+        if self.legacy_nic.is_some() && (index != 0 || self.refused.load(Ordering::Acquire)) {
+            return None;
+        }
         if self.msix.is_none() && self.msi.is_none() {
             return self.vectors.get(index).copied();
         }

@@ -44,11 +44,12 @@ pub fn bios_diagnostic(view: &ferrix_bootinfo::BootView<'_>) -> Option<BiosInven
     None
 }
 
-/// Present only on the opt-in i440FX web boot. The two operations are private
+/// Present only on the opt-in i440FX web boot. The operations are private
 /// to the kernel. No PCI configuration handle goes to either program.
 #[derive(Debug)]
 pub(crate) struct Nic {
     pub(crate) change: fn(bool),
+    pub(crate) enable_msix: fn() -> bool,
     pub(crate) verify: fn(bool) -> Option<crate::device::Breach>,
 }
 

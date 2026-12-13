@@ -349,6 +349,12 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                 }
             }
         }
+        if nic.vector_count() != 0
+            && let Ok(msg) = net_control.read(8, 0, false)
+            && msg.bytes.as_slice() == b"FX-IRQ01"
+        {
+            crate::println!("  net      first MSI-X port wake");
+        }
         if let Ok(msg) = status.read(160, 0, false)
             && msg.bytes.iter().all(|b| (32..127).contains(b))
         {

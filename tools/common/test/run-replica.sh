@@ -29,8 +29,16 @@ export FERRGATE_CHAIN="$ldir/cert.pem" FERRGATE_SPKI="$lab/spki.der"
 export FERRGATE_METRICS_KEY="$lab/metrics.key" FERRGATE_ACME_ACCOUNT="$lab/account.txt"
 export FERRGATE_SITE="$lab/pages" FERRGATE_CIDR=142.93.111.12/20 FERRGATE_GATEWAY=142.93.96.1
 sh docs/website/build.sh "$FERRGATE_SITE"
-bash tools/common/test/bios.sh --linuxless-web >"$out/build.log" 2>&1 || { tail -25 "$out/build.log"; exit 1; }
+mode=--linuxless-web
 image=build/x86_64/bios-linuxless-web/ferrix-bios-linuxless-web.qcow2
+case "${2:-}" in
+    --msix)
+        mode=--linuxless-web-msix
+        image=build/x86_64/bios-msix-linuxless-web/ferrix-bios-linuxless-web-msix.qcow2 ;;
+    "") ;;
+    *) echo "expected an output directory and optional --msix" >&2; exit 2 ;;
+esac
+bash tools/common/test/bios.sh "$mode" >"$out/build.log" 2>&1 || { tail -25 "$out/build.log"; exit 1; }
 sha256sum "$image" > "$out/image.sha256"
 # No bridge, outbound access or non-loopback listener.
 qemu-system-x86_64 -machine pc-i440fx-6.1 -accel kvm -cpu host -smp 1 -m 512 \
@@ -52,3 +60,18 @@ done
 "$py" "$lab/unlock.py" --local --fingerprint "$fp"
 sleep 2
 "$py" tools/common/test/measure-replica.py "$ldir/cert.pem" "$out/results.json" | tee "$out/benchmark.log"
+
+if [[ $mode == --linuxless-web-msix ]]; then
+    grep -Fq 'first MSI-X port wake' "$out/boot.log" || { echo 'No IRQ observed' >&2; exit 1; }
+    "$py" - "$out/results.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as results:
+    report = json.load(results)
+for phase in ('baseline', 'demand', 'normal'):
+    rows = report[phase]['rows']
+    if not rows or not all(row['correct'] for row in rows):
+        sys.exit(f'Unexpected HTTP outcome in {phase}')
+if report['recovery']['confirmedBySeconds'] is None:
+    sys.exit('Recovery missed')
+PY
+fi

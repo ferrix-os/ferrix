@@ -115,3 +115,40 @@ minute. HTTP startup does not wait for logging. See the pinned Ferrgate
 `docs/LODE-BIOS.md` for reset and loss semantics. These limits are
 configuration values. Resource margins and failure coverage remain
 open under the conditional BIOS review.
+
+## Interrupt experiment for the Linux-free web replica
+
+The ordinary BIOS web image still polls. For an isolated i440FX KVM
+replica, supply the existing GRUB, mtools, Rust target and Python HPKE
+prerequisites and use an unused results directory for each run.
+
+```sh
+bash tools/common/test/run-replica.sh /tmp/ferrix-poll
+bash tools/common/test/run-replica.sh /tmp/ferrix-msix --msix
+```
+
+The latter selects `bios.sh --linuxless-web-msix` and writes a separate
+image in `build/x86_64/bios-msix-linuxless-web`. The two boot options and
+trusted DMA assumption are unchanged. The test requires the driver's
+first MSI-X port packet report, correct HTTP outcomes and recovery.
+The packet can be consumed during a busy pass or a blocking wait.
+
+Only the opt-in image considers the disabled MSI-X capability of
+the admitted NIC at 00:03.0. Absent MSI-X retains polling. An unsupported
+table layout rejects the NIC. BAR1 must be a dedicated 4 KiB memory page
+with disjoint vector table and pending array. Only BAR4 enters the
+driver's apertures. The kernel masks all entries and offers entry zero
+to both queues. Its private config path controls the enable bit and
+function mask. Interrupt binding precedes queue activation. The driver
+acknowledges dequeued interrupts and drains both queues. A 100 ms
+deadline covers missed notifications. Web replacement keeps the NIC
+and uses a new channel notification key. Driver death stops the guest
+service and does not trigger a device restart.
+
+On one 1-vCPU, 512 MiB KVM replica, the net task used 0.072% of one
+CPU during a 10 s quiet interval with MSI-X and 0.779% with polling.
+For 60 loopback health requests spaced by 45 ms, median and p95 round
+trips were 0.82 and 11.80 ms with MSI-X, 1.28 and 10.79 ms with polling.
+These are short local observations. They do not predict hosted latency,
+validate a cloud PCI layout or establish deployment or certification
+approval. Keep the experiment isolated.

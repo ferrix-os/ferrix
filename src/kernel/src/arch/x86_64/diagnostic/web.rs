@@ -24,13 +24,14 @@ impl Config {
         let _guard = SELECTOR.lock();
         // SAFETY: (DEVICE) the sole validated function. Only 16-bit COMMAND
         // (never the adjacent W1C status word) and the two BAR4 dwords during
-        // sizing. Same IRQ lock and restore as the read-only inventory.
+        // sizing, plus the 32-bit MSI-X BAR1 on the opt-in path.
+        // Same IRQ lock and restore as the read-only inventory.
         unsafe {
             let old = super::inl(ADDRESS);
             cpu::outl(ADDRESS, selector);
             match offset {
                 COMMAND => cpu::outw(DATA, value as u16),
-                0x20 | 0x24 => cpu::outl(DATA, value),
+                0x14 | 0x20 | 0x24 => cpu::outl(DATA, value),
                 _ => {}
             }
             cpu::outl(ADDRESS, old);
@@ -54,7 +55,7 @@ impl ConfigSpace for Config {
         }
     }
     fn write32(&mut self, a: Address, o: u16, v: u32) {
-        if a == self.0 && matches!(o, 0x20 | 0x24) && self.read16(a, COMMAND) & 7 == 0 {
+        if a == self.0 && matches!(o, 0x14 | 0x20 | 0x24) && self.read16(a, COMMAND) & 7 == 0 {
             self.write(o, v);
         }
     }
@@ -63,11 +64,45 @@ impl ConfigSpace for Config {
 struct Held {
     config: Config,
     bars: [u32; 6],
+    irq: Option<(capability::Capability, capability::MsiX)>,
+    enabled: core::sync::atomic::AtomicBool,
 }
 static HELD: ferrix_sync::Once<Held> = ferrix_sync::Once::new();
 
 fn command(on: bool) -> u16 {
     if on { RUN | COMMAND_BUS_MASTER } else { RUN }
+}
+
+// Called under the node configuration lock after all entries are masked.
+// There is no driver-supplied offset, value, selector or destination.
+fn enable_msix() -> bool {
+    use core::sync::atomic::Ordering;
+    let Some(h) = HELD.get() else { return false };
+    let Some((header, _)) = h.irq else {
+        return false;
+    };
+    let cap = header.offset;
+    let a = h.config.0;
+    let original = Ports.read16(a, cap + 2);
+    if changed(false).is_some() || Ports.read8(a, cap) != capability::ID_MSIX {
+        return false;
+    }
+    let selector = 0x8000_0000 | (u32::from(a.requester_id()) << 8) | u32::from(cap);
+    let value =
+        (original | ferrix_pci::msix::CONTROL_ENABLE) & !ferrix_pci::msix::CONTROL_FUNCTION_MASK;
+    {
+        let _guard = SELECTOR.lock();
+        // SAFETY: (DEVICE) validated aligned MSI-X header of the sole BIOS
+        // NIC. Touch only the high control halfword and restore CF8.
+        unsafe {
+            let old = super::inl(ADDRESS);
+            cpu::outl(ADDRESS, selector);
+            cpu::outw(DATA + 2, value);
+            cpu::outl(ADDRESS, old);
+        }
+    }
+    h.enabled.store(true, Ordering::Release);
+    changed(false).is_none()
 }
 
 fn changed(on: bool) -> Option<Breach> {
@@ -80,6 +115,35 @@ fn changed(on: bool) -> Option<Breach> {
             read: read.into(),
             minted: command(on).into(),
         });
+    }
+    if let Some((header, mut expected)) = held.irq {
+        let cap = header.offset;
+        let original = (expected.table_size - 1)
+            | if expected.function_masked {
+                ferrix_pci::msix::CONTROL_FUNCTION_MASK
+            } else {
+                0
+            };
+        if held.enabled.load(core::sync::atomic::Ordering::Acquire) {
+            expected.enabled = true;
+            expected.function_masked = false;
+        }
+        let minted = if held.enabled.load(core::sync::atomic::Ordering::Acquire) {
+            (original | ferrix_pci::msix::CONTROL_ENABLE) & !ferrix_pci::msix::CONTROL_FUNCTION_MASK
+        } else {
+            original
+        };
+        let read = Ports.read16(a, cap + 2);
+        if read != minted
+            || Ports.read8(a, cap) != capability::ID_MSIX
+            || capability::MsiX::read(&Ports, header).ok() != Some(expected)
+        {
+            return Some(Breach {
+                register: Register::MsixControl,
+                read: read.into(),
+                minted: minted.into(),
+            });
+        }
     }
     for (i, &minted) in held.bars.iter().enumerate() {
         let read = Ports.read32(a, 0x10 + 4 * i as u16);
@@ -168,7 +232,53 @@ pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
     {
         return None;
     }
-    let _ = HELD.call_once(|| Held { config, bars });
+    // QEMU i440FX only. BAR1 is an entire private 4 KiB page. It never
+    // enters the list of BARs exposed through device_info or map_device.
+    let mut route = None;
+    if option_env!("FERRIX_BIOS_NET").is_some_and(|s| s == "msix")
+        && let Some(cap) = msix
+    {
+        let t = capability::MsiX::read(&Ports, cap).ok()?;
+        if !(0x40..=0xf4).contains(&cap.offset)
+            || cap.offset & 3 != 0
+            || t.enabled
+            || t.table.bar != 1
+            || t.pending.bar != 1
+            || bars[1] & 15 != 0
+            || bars[0] & 1 == 0
+            || bars[2] != 0
+            || bars[3] != 0
+            || id.multifunction
+        {
+            return None;
+        }
+        let r = bar::size(&mut config, a, id.kind, 1).ok()??;
+        let Bar::Memory { address: base, .. } = r.bar else {
+            return None;
+        };
+        let start = u64::from(t.table.offset);
+        let pending = u64::from(t.pending.offset);
+        if base < 0x4000_0000
+            || base & 4095 != 0
+            || r.size != 4096
+            || (base < address + region.size && address < base + 4096)
+            || reserved.overlaps(base, 4096)
+            || !r.contains(start, t.table_len())
+            || !r.contains(pending, t.pending_len())
+            || (start < pending + t.pending_len() && pending < start + t.table_len())
+            || Ports.read32(a, 0x14) != bars[1]
+        {
+            return None;
+        }
+        route = Some((cap, t, r));
+    }
+    let irq = route.as_ref().map(|(cap, t, _)| (*cap, *t));
+    let _ = HELD.call_once(|| Held {
+        config,
+        bars,
+        irq,
+        enabled: core::sync::atomic::AtomicBool::new(false),
+    });
     change(false);
     let seen = Seen {
         config_phys: None,
@@ -190,7 +300,13 @@ pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
     node.legacy_nic = Some(crate::arch::bios::Nic {
         change,
         verify: changed,
+        enable_msix,
     });
-    crate::println!("  web      {a} VirtIO network, polling, trusted DMA driver");
+    if let Some((cap, t, r)) = route {
+        node.bios_vector(a, (cap, t), r, reserved)?;
+        crate::println!("  web      {a} VirtIO network, MSI-X experiment, trusted DMA driver");
+    } else {
+        crate::println!("  web      {a} VirtIO network, polling, trusted DMA driver");
+    }
     Some(node)
 }

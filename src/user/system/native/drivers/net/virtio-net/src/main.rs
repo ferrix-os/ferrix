@@ -635,7 +635,13 @@ impl Transport for Registers {
 
     fn acknowledge_interrupt(&mut self) -> u8 {
         let Some(interrupt) = &self.interrupt else {
-            return self.isr.read(0);
+            // The BIOS wire loop owns and acknowledges its port interrupt.
+            // There is no line status to clear in MSI-X mode.
+            return if self.msix {
+                ferrix_virtio_net::ISR_QUEUE
+            } else {
+                self.isr.read(0)
+            };
         };
         if self.msix {
             // Re-arm the entry; a failure here leaves the next interrupt

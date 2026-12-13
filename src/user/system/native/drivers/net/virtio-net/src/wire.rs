@@ -4,18 +4,56 @@ use super::*;
 
 pub(super) fn serve(link: &Channel<Kernel>, nic: &Device<Kernel>) -> Result<(), Step> {
     let info = nic.info().map_err(|_| Step::Identity)?;
-    if !VIRTIO_NET_IDS.contains(&info.device_id) || info.msix_table_size != 0 {
+    if !VIRTIO_NET_IDS.contains(&info.device_id) || info.msix_table_size > 1 {
         return Err(Step::Identity);
     }
-    let regs = registers(nic, &info, true)?;
+    let irq = info.msix_table_size == 1;
+    let mut regs = registers(nic, &info, !irq)?;
     let port = port::create(Kernel).map_err(|_| Step::Ring)?;
+    // Own the interrupt outside the adapter. Draining a busy queue must
+    // not acknowledge a packet still occupying the binding's port slot.
+    let interrupt = regs.interrupt.take();
+    if let Some(line) = &interrupt {
+        line.bind(&port, KEY_INTERRUPT)
+            .map_err(|_| Step::Registers)?;
+    }
     let mut adapter = bring_up(nic, regs, &port)?;
-    let outcome = pump(&mut adapter, link);
+    let outcome = pump(
+        &mut adapter,
+        link,
+        interrupt.as_ref().map(|line| (&port, line)),
+    );
     let _ = adapter.card.shutdown();
     outcome
 }
 
-fn pump(adapter: &mut Adapter, control: &Channel<Kernel>) -> Result<(), Step> {
+fn pump(
+    adapter: &mut Adapter,
+    control: &Channel<Kernel>,
+    irq: Option<(&Port<Kernel>, &Interrupt<Kernel>)>,
+) -> Result<(), Step> {
+    let mut armed = false;
+    let mut generation = KEY_CONTROL;
+    let mut witnessed = false;
+    let mut receive = |deadline, generation, armed: &mut bool| -> Result<bool, Step> {
+        let Some((port, line)) = irq else {
+            return Ok(false);
+        };
+        match port.wait(deadline) {
+            Ok(packet) if packet.key == generation => *armed = false,
+            Ok(packet) if packet.key == KEY_INTERRUPT => {
+                line.ack().map_err(|_| Step::Ring)?;
+                if !witnessed {
+                    let _ = control.write(b"FX-IRQ01");
+                    witnessed = true;
+                }
+            }
+            Ok(_) => {}
+            Err(Error::TimedOut) => return Ok(false),
+            Err(_) => return Err(Step::Ring),
+        }
+        Ok(true)
+    };
     let mut session: Option<Channel<Kernel>> = None;
     let mut rx = ferrix_netring::batch::Batch::default();
     let mut tx = ferrix_netring::batch::Batch::default();
@@ -35,6 +73,15 @@ fn pump(adapter: &mut Adapter, control: &Channel<Kernel>) -> Result<(), Step> {
     let mut reported = 0u64;
     let mut events = [Event::Sent { id: 0 }; 32];
     'pump: loop {
+        // One IRQ and one peer notification per pass, including periods
+        // without a web worker. Leave time to service the queues under load.
+        if irq.is_some() {
+            for _ in 0..2 {
+                if !receive(Deadline::At(0), generation, &mut armed)? {
+                    break;
+                }
+            }
+        }
         if session.is_none() {
             let mut msg = [0u8; 8];
             let mut handle = [Handle::INVALID];
@@ -43,6 +90,10 @@ fn pump(adapter: &mut Adapter, control: &Channel<Kernel>) -> Result<(), Step> {
                     let peer = Channel::from_owned(OwnedHandle::from_raw(Kernel, handle[0]));
                     match peer.write(&adapter.card.info().mac) {
                         Ok(()) => {
+                            // A queued notification for a closed peer cannot
+                            // disarm its replacement's one-shot wait.
+                            generation = generation.checked_add(1).ok_or(Step::Ring)?;
+                            armed = false;
                             session = Some(peer);
                             tx.clear();
                             reported = 0;
@@ -149,6 +200,23 @@ fn pump(adapter: &mut Adapter, control: &Channel<Kernel>) -> Result<(), Step> {
         if count == 0 {
             let now =
                 ferrix_rt::native::lift_calls::clock_read(Kernel, 0).map_err(|_| Step::Ring)?;
+            if let Some((port, _)) = irq {
+                // Both queues share entry zero. A packet arriving
+                // between drain and wait is retained by the bound port.
+                if !armed && free != 0 {
+                    link.wait_async(port, Signals::READABLE | Signals::PEER_CLOSED, generation)
+                        .map_err(|_| Step::Ring)?;
+                    armed = true;
+                }
+                // Recovery deadline for a missed notification. No new
+                // channel subscription on timeout or interrupt.
+                let _ = receive(
+                    Deadline::At(now.saturating_add(100_000_000)),
+                    generation,
+                    &mut armed,
+                )?;
+                continue;
+            }
             // This NIC has no MSI-X. Keep bursts responsive and bound the
             // extra receive latency after a quiet spell to eight milliseconds.
             if recent_io || free != mask {
