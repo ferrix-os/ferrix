@@ -395,6 +395,54 @@ record dropped otherwise; the count goes out in the next `DROPPED`.
 debug lines at all, and `lode level intel-xelp debug --for 10m` (theme
 21) raises it for ten minutes without a restart.
 
+**Implemented subset on develop (2026-12-13).** On an image running
+the full Lode service, root can use the existing local control socket.
+
+```sh
+lode level usbhid debug --for 60s
+lode level usbhid
+lode level usbhid reset
+```
+
+Names are `net` (VirtIO ring service), `ahci`, `nvme` and `usbhid`. A
+name covers all participating instances. Levels are warning, notice, info
+and debug. Use whole seconds or minutes from 1s through 10m. The last
+authorized change replaces the previous one. Reset and Lode restart
+discard overrides. The query opens a fresh subscriber and shows Lode's
+current policy, without proving any particular device has applied it.
+A count on a change reports successful writes to subscribers.
+
+Native runtime logging defaults to info for the Linux personality and
+notice after installation of a native debug-log handle. Warning and more
+urgent messages always pass this gate. A handle called debug-log grants
+output authority and does not enable debug verbosity. Disabled macros skip
+their arguments. Keep side effects outside them. A direct call to
+`log::line` checks before formatting but its caller already evaluated the
+arguments. Existing kernel messages and direct console writes are separate.
+Producer thresholds precede the usual rate limiting and storage rules.
+
+Root drivers sharing the system /run on the Linux personality use one nonblocking stream to
+`/run/lode/control` (uid zero checked at both ends). A fixed
+`INTEREST N` registration identifies the source index in
+`ferrix_rt::interest::SOURCES`. Lode sends an initial snapshot and changes,
+each eight bytes (INT, version 1, little-endian word). The bottom three
+bits carry the most verbose priority, the upper bits an absolute monotonic
+expiry rounded down to seconds. Zero resets the override. Slow subscribers
+reconnect. The receiver checks the deadline at emission even after sleep.
+The stream is checked on existing device wakes, at most four times a
+second. Idle devices may see an update only on a subsequent wake. There
+is no socket call per record. A process using the native debug handle
+never opens this socket. Early probe-only debug output such as AHCI's
+register dump happens before registration and remains suppressed.
+
+The Linux-free BIOS image has no such socket. The supervisor forwards
+only brief warning-level pressure hints to Ferrgate over the ordered
+status channel. No new handle rights. Connecting a remote viewer, leases
+from followers, and the general devmgr channel protocol below remain
+future work. The CLI does not change the BIOS image remotely. Initramfs drivers
+that see the service only under /sysroot/run are outside this first
+transport. A CLI query can succeed while such a driver has no subscriber.
+
 **Drivers.** Drivers are `devmgr`'s children, started with
 `process_create` in sealed jobs; their standard error is the console. In
 images that boot init (`ferrix.devmgr=init`, every image but the certified
@@ -2433,7 +2481,7 @@ architectures.
 | 18 Logging never stalls the system | partly | `logger` returns at once with no lode (`test-log` "no lode"); compression a frame at a time | 1: a test that a stalled disk never blocks a writer |
 | 19 The collector's own security | built | lode in a sealed job, its own user (`test-log`: uid 91, cgroup, move refused); uploader uid 92 | 1: the uploader as a native service in a sealed job |
 | 20 A viewer | partly | `lode-viewer` (the viewer agent's), on Ferrix and on nazuna, over `lode-receive`'s stores | the viewer agent's |
-| 21 Runtime log levels per service | missing | no `INTEREST` or `lode level` | 3 (with drivers, plan step 7) |
+| 21 Runtime log levels per service | partial | local root leases and selected drivers (§5), no automatic follow | 3 (with drivers, plan step 7) |
 | 22 Alerts and actions | built | `alert` rules with a rate, `notify` to `/run/lode/alerts` (notifyd's banners, `lode alerts`), `start` through init with `StartableBy=` (`test-log` "alerts" row) | 0 |
 | 23 Privacy and redaction | missing | no `redact` rule; `_CMDLINE` is not recorded (since: it is, by default, 6ac20c303, 2026-10-24) | 1 |
 | 24 Multi-line messages | partly | a value with a newline is stored whole (native protocol, export) | 1: `LogMultiline=` for units' stdout (§5) |

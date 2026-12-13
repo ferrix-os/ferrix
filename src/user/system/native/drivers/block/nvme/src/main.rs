@@ -501,6 +501,7 @@ impl Disk for Nvme {
 }
 
 impl block::Device for Nvme {
+    const LOG_SOURCE: &'static str = "nvme";
     fn geometry(&self) -> Geometry {
         self.geometry
     }

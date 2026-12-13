@@ -51,6 +51,7 @@
 
 mod arch;
 pub use arch::ELF_MACHINE;
+pub mod interest;
 pub mod linux;
 pub mod log;
 

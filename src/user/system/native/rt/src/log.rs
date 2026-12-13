@@ -31,6 +31,40 @@ use ferrix_native_abi::handle::Handle;
 
 use crate::linux::{self, numbers};
 
+mod watch;
+pub use watch::Watch;
+static INTEREST: AtomicU32 = AtomicU32::new(0);
+
+/// Apply an absolute local lease. One process owns one source.
+pub fn set_interest(word: u32) {
+    INTEREST.store(word, Ordering::Relaxed);
+}
+
+/// Disabled paths read cached state only. Check time while a lease exists,
+/// including after a long sleep or a lost connection to Lode.
+#[must_use]
+pub fn enabled(level: Level) -> bool {
+    if level <= Level::Warning {
+        return true;
+    }
+    let word = INTEREST.load(Ordering::Relaxed);
+    if word != 0 {
+        if let Some(max) = linux::monotonic_nanos()
+            .ok()
+            .and_then(|now| crate::interest::active(word, now))
+        {
+            return level as u8 <= max;
+        }
+        let _ = INTEREST.compare_exchange(word, 0, Ordering::Relaxed, Ordering::Relaxed);
+    }
+    level
+        <= if debug_log().is_some() {
+            Level::Notice
+        } else {
+            Level::Info
+        }
+}
+
 /// The most text one line keeps; the rest is cut.
 pub const LINE_MAX: usize = 480;
 
@@ -92,6 +126,9 @@ pub fn use_debug_log(handle: Handle) {
 /// Say `arguments` at `level`: one record per line of it on `/dev/kmsg`, or
 /// the text on standard error while that is not open.
 pub fn line(level: Level, arguments: fmt::Arguments<'_>) {
+    if !enabled(level) {
+        return;
+    }
     let mut text = Buffer::<LINE_MAX>::default();
     let _ = text.write_fmt(arguments);
     let debug = DEBUG_LOG.load(Ordering::Relaxed);
@@ -229,7 +266,7 @@ macro_rules! warn {
 #[macro_export]
 macro_rules! notice {
     ($($arguments:tt)*) => {
-        $crate::log::line($crate::log::Level::Notice, ::core::format_args!($($arguments)*))
+        if $crate::log::enabled($crate::log::Level::Notice) { $crate::log::line($crate::log::Level::Notice, ::core::format_args!($($arguments)*)) }
     };
 }
 
@@ -237,7 +274,7 @@ macro_rules! notice {
 #[macro_export]
 macro_rules! info {
     ($($arguments:tt)*) => {
-        $crate::log::line($crate::log::Level::Info, ::core::format_args!($($arguments)*))
+        if $crate::log::enabled($crate::log::Level::Info) { $crate::log::line($crate::log::Level::Info, ::core::format_args!($($arguments)*)) }
     };
 }
 
@@ -245,6 +282,6 @@ macro_rules! info {
 #[macro_export]
 macro_rules! debug {
     ($($arguments:tt)*) => {
-        $crate::log::line($crate::log::Level::Debug, ::core::format_args!($($arguments)*))
+        if $crate::log::enabled($crate::log::Level::Debug) { $crate::log::line($crate::log::Level::Debug, ::core::format_args!($($arguments)*)) }
     };
 }

@@ -606,12 +606,14 @@ impl<H: Controller<Clock = Time>> Driver<H> {
         let _ = boot.write(SETTLED);
         let mut watch = ServiceWatch::new(clock()?);
         let mut said = false;
+        let mut interest = ferrix_rt::log::Watch::new("usbhid");
         loop {
             let moved = self.forward();
             let now = clock()?;
             if moved {
                 watch.activity(now);
             }
+            interest.tick(now);
             if now >= self.bus.next_poll() {
                 self.poll();
             }
@@ -691,6 +693,9 @@ impl<H: Controller<Clock = Time>> Driver<H> {
         let since = report.at.saturating_sub(*last);
         let first = *last == 0;
         *last = report.at;
+        if !ferrix_rt::log::enabled(ferrix_rt::log::Level::Debug) {
+            return;
+        }
         let mut hex = Hex::default();
         for byte in report.as_bytes() {
             hex.push(*byte);
@@ -712,6 +717,9 @@ impl<H: Controller<Clock = Time>> Driver<H> {
 
     /// Say the events the watched report before them made.
     fn say_events(&self, function: usize) {
+        if !ferrix_rt::log::enabled(ferrix_rt::log::Level::Debug) {
+            return;
+        }
         let mut text = Text::default();
         for event in self.bus.events() {
             let _ = fmt::Write::write_fmt(

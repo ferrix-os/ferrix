@@ -417,7 +417,10 @@ the bytes as they came off the pipe, the time the driver took them (one
 time for every report one service took), the time since that function's
 last, the reports dropped before it for want of room, and the events the
 report made as `type:code=value`. Off by default; it costs a file read per
-port poll. `echo 1d6b:0104/keyboard > /run/usbhid-reports`, then
+port poll. Raw reports can expose keystrokes. On an isolated test system,
+first enable a short `lode level usbhid debug --for 60s` lease as root
+on the full Lode service. The selector alone no longer enables output.
+`echo 1d6b:0104/keyboard > /run/usbhid-reports`, then
 `lode -t usbhid -p debug -f`, shows what a KVM sends while a key is held.
 The driver looks for the file at `/sysroot/run` first: started from the
 initramfs, its own `/run` is the initramfs's tmpfs, and the system's `/run`

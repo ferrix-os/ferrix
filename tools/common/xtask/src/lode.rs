@@ -212,7 +212,9 @@ $bb sleep 2
 own=$(/bin/lode -b -o json -g "user line on" | $bb grep -c '"_UID":"1000"')
 system=$(/bin/lode -b -t lode -o cat | $bb wc -l)
 err=$(/bin/lode -b -o json -g "user line on stderr" | $bb grep -c '"_STREAM":"stderr"')
-echo "lode-user: own $own system $system stderr $err"
+denied=no
+/bin/lode level net debug --for 10s >/dev/null 2>&1 || denied=yes
+echo "lode-user: own $own system $system stderr $err denied $denied"
 "#;
 
 /// A oneshot started twice: two runs of one unit, each with its own
@@ -327,6 +329,10 @@ say "runs: $(/bin/lode -b -u twice -o cat | $bb grep -c '^run ') $(/bin/lode -u 
 # what root asks the service.
 tab=$(printf '\t')
 say "jctl: $(/bin/lode -b -F _STREAM | $bb grep -c '^stderr$') $(/bin/lode -b -N | $bb grep -c '^_SYSTEMD_INVOCATION_ID$') $(/bin/lode -b -g '^run [0-9a-f]{32}$' -o cat | $bb wc -l) $(/bin/lode -b -g 'RUN [0-9A-F]{32}' -o cat | $bb wc -l) $(/bin/lode -b -g 'RUN [0-9a-f]{32}' --case-sensitive=no -o cat | $bb wc -l) $(/bin/lode -b -g '(?=x)' -o cat > /dev/null 2>&1; echo $?) $(/bin/lode -u twice@last -o json-pretty | $bb grep -c "^$tab\"_SYSTEMD_UNIT\" : \"twice.service\",\$") $(/bin/lode -u twice@last -o short-full | $bb grep -c '^[A-Z][a-z][a-z] 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] UTC ')"
+# The query joins the same root-only INTEREST stream as a producer.
+/bin/lode level ahci debug --for 1s >/dev/null
+$bb sleep 1
+say "interest: $(/bin/lode level ahci) $(/bin/lode level usbhid debug --for 60s >/dev/null && /bin/lode level usbhid) $(/bin/lode level net) $(/bin/lode level usbhid reset >/dev/null && /bin/lode level usbhid)"
 say "jctl admin: $(/bin/lode --sync && echo synced) $(/bin/lode --flush && echo flushed) $(/bin/lode --rotate && echo rotated) $(/bin/lode --disk-usage | $bb grep -c '^Archived and active journals take up [0-9.]*[BKMG] in the file system\.$')"
 # A user's own records (§12.1): written to user-1000/, read by that user
 # through lode, and by root beside everything else.
@@ -894,7 +900,7 @@ fn attributed(lines: &[String]) -> std::result::Result<(), String> {
         ),
         (
             "lode-test: user:",
-            "own 2 system 0 stderr 1",
+            "own 2 system 0 stderr 1 denied yes",
             "a user did not read their own two records, with their stream, and none of the system's",
         ),
         (
@@ -1084,6 +1090,11 @@ fn held(lines: &[String]) -> std::result::Result<(), String> {
              number's tail was not taken off a name",
         ),
         (
+            "lode-test: interest:",
+            "ahci info usbhid debug net info usbhid info",
+            "root INTEREST subscription, source isolation or reset failed",
+        ),
+        (
             "lode-test: levels:",
             "1 0 0 1 1 1 1 1",
             "a line with no level was not shown as unspecified everywhere (json, human, verbose, \
@@ -1165,9 +1176,10 @@ lode-test: capture: 1 1 1 qoif provide-stub: refused
 lode-test: front: 1 1 1 1 0
 lode-test: stream: 1 1 1
 lode-test: runs: 2 1 1 1 1 1
-lode-test: user: own 2 system 0 stderr 1
+lode-test: user: own 2 system 0 stderr 1 denied yes
 lode-test: users: 1 2
 lode-test: jctl: 1 1 2 0 2 2 1 1
+lode-test: interest: ahci info usbhid debug net info usbhid info
 lode-test: jctl admin: synced flushed rotated 1
 lode-test: vacuum: 3 2 1
 lode-test: flush: kept 0 moved before after

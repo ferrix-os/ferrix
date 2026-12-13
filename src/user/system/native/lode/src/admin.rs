@@ -75,7 +75,7 @@ pub(crate) fn ask_lode(request: Request) -> Result<String, String> {
             error.0
         )
     })?;
-    let sent = sys::write_all(fd, request.line());
+    let sent = sys::send_all(fd, &request.line());
     let mut answer = Vec::new();
     let mut buf = [0_u8; 256];
     while sent.is_ok() && !answer.contains(&b'\n') {

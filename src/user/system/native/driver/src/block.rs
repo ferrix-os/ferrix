@@ -67,6 +67,8 @@ const KEY_CONTROL: u64 = 4;
 /// A disk, as the block ring needs it: the requests it serves are
 /// `ferrix-blkserve`'s [`Disk`].
 pub trait Device: Probe + Disk {
+    /// Driver identifier for local Lode interest.
+    const LOG_SOURCE: &'static str = "";
     /// Its geometry, as the ring announces it.
     fn geometry(&self) -> Geometry;
 
@@ -285,6 +287,7 @@ fn serve_until<D: Device>(
         Step::Faulted
     };
     ring_bell(kernel_port, serve.on_bell().map_err(faulted)?);
+    let mut interest = ferrix_rt::log::Watch::new(D::LOG_SOURCE);
     loop {
         match serve.before_sleep().map_err(faulted)? {
             Wait::Pending(_) => {
@@ -306,6 +309,14 @@ fn serve_until<D: Device>(
             }
             Err(_) => return Err(Step::Events),
         };
+        if interest.checkpoint() {
+            ferrix_rt::debug!(
+                "{}: wake key {}, busy {}",
+                D::LOG_SOURCE,
+                packet.key,
+                serve.device_busy()
+            );
+        }
         match (packet.kind, packet.key) {
             (PACKET_USER, BELL_SUBMIT) => {
                 ring_bell(kernel_port, serve.on_bell().map_err(faulted)?);

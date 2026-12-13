@@ -705,6 +705,7 @@ impl Disk for Sata {
 }
 
 impl block::Device for Sata {
+    const LOG_SOURCE: &'static str = "ahci";
     fn geometry(&self) -> Geometry {
         self.geometry
     }
@@ -742,6 +743,9 @@ impl block::Device for Sata {
 /// task file, signature and command register -- what decides whether a drive
 /// is found, on a machine whose screen is its only output.
 fn said_registers(info: &DeviceInfo, registers: &mmio::Block) {
+    if !ferrix_rt::log::enabled(ferrix_rt::log::Level::Debug) {
+        return;
+    }
     let read = |offset: u32| -> u32 {
         if (offset as usize) + 4 <= registers.len() {
             registers.read::<u32>(offset)

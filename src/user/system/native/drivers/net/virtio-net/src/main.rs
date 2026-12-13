@@ -1005,6 +1005,7 @@ fn serve(
         .map_err(|_| Step::Ring)?;
     // Set once an armed build has corrupted its ring: nothing is published
     // after it, so the kernel cannot miss it.
+    let mut interest = ferrix_rt::log::Watch::new("net");
     let mut corrupted = false;
     loop {
         let turn = serve
@@ -1038,6 +1039,9 @@ fn serve(
         }
         let packet = ring.port.wait(Deadline::Never).map_err(|_| Step::Serve)?;
         serve.woke(&mut ring.ring, &mut ring.side);
+        if interest.checkpoint() {
+            ferrix_rt::debug!("net: wake key {}", packet.key);
+        }
         match packet.key {
             KEY_CONTROL => {
                 let _ = control.wait_async(

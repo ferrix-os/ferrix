@@ -132,6 +132,7 @@ struct Logger {
     peak: u64,
     resets: u64,
     serial_drops: u64,
+    next_interest: u64,
 }
 impl Logger {
     fn launch(status: &Endpoint) -> Result<(Service, Arc<Endpoint>), &'static str> {
@@ -177,14 +178,17 @@ impl Logger {
             if !maintenance || !control.readable_or_closed() {
                 return;
             }
+            let mut pressure = false;
             for _ in 0..2 {
                 match control.read(1024, 0, false) {
+                    Ok(msg) if msg.bytes.as_slice() == b"FX-WARN1" => pressure = true,
                     Ok(msg)
                         if msg.bytes.starts_with(b"{")
                             && msg.bytes.ends_with(b"}")
                             && msg.bytes.iter().all(|b| (32..127).contains(b)) =>
                     {
                         if !crate::console::try_lode_record(&msg.bytes) {
+                            pressure = true;
                             self.serial_drops = self.serial_drops.saturating_add(1);
                         }
                     }
@@ -193,6 +197,21 @@ impl Logger {
                         self.retire(now);
                         break;
                     }
+                }
+            }
+            // Only a fixed warning lease, no handles or caller-supplied
+            // deadline. The status FIFO orders it before a replacement.
+            if pressure && self.active.is_some() && now >= self.next_interest {
+                self.next_interest = now.saturating_add(1_000_000_000);
+                if let Ok(end) = u32::try_from(now / 1_000_000_000 + 2)
+                    && let Some(base) = end.checked_mul(8)
+                    && let Ok(mut msg) = fallible::try_with_capacity(8)
+                {
+                    msg.extend_from_slice(b"INT\x01");
+                    msg.extend_from_slice(&(base | 4).to_le_bytes());
+                    let _ = status.write(Sender::KERNEL, msg, 0, || {
+                        Ok::<_, ()>(alloc::vec::Vec::new())
+                    });
                 }
             }
             return;

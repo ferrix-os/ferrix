@@ -1,5 +1,10 @@
 # AHCI: the driver for a SATA drive
 
+On a system running the full Lode service, `lode level ahci debug --for 60s`
+enables sampled driver wake details after subscription. It cannot enable
+the register dump that runs once at probe before the driver subscribes.
+Disk discovery and failures remain separate from this dump.
+
 Version 1, 2026-10-16. Written for the N150 box, whose one drive turned out
 to be SATA on the chipset's AHCI controller (`8086:54d3`) rather than the
 NVMe drive `docs/N150.md` had planned for. It booted the box's root on

@@ -520,6 +520,14 @@ impl Service {
     fn requests(&mut self, now: Now) -> Result<(), Step> {
         for (fd, request) in self.control.poll(now.monotonic_us) {
             let result = match request {
+                Request::Interest(source) => {
+                    self.control
+                        .subscribe(fd, source, now.monotonic_us.saturating_mul(1000));
+                    continue;
+                }
+                Request::Level(change) => self
+                    .control
+                    .level(change, now.monotonic_us.saturating_mul(1000)),
                 Request::Sync => {
                     self.store.sync_if(true, now.monotonic_us);
                     Ok(String::new())

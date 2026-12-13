@@ -80,6 +80,8 @@ lode reload                          read the rules, alerts and events again (ro
   -F, --field FIELD      every value FIELD has in the records chosen;  -N, --fields every field name
       --disk-usage       what the store takes on disk
       --vacuum-size=SIZE --vacuum-time=TIME --vacuum-files=N   remove the oldest sealed segments (root's)
+      level SERVICE LEVEL --for 60s   temporary local interest (root, 1s..10m)
+      level SERVICE reset             restore default verbosity
       --flush            move the RAM tier to /var/log/journal (root's);  --sync  write all now
       --rotate           seal every segment and begin new ones (root's)
       --after-cursor C   after the record C names;  --show-cursor prints the last's
@@ -187,6 +189,53 @@ impl Options {
     }
 }
 
+/// Query or set the local producer lease through Lode.
+fn change_level(rest: &[String]) -> i32 {
+    use ferrix_rt::interest::Change;
+    if let [_, name] = rest {
+        let Some(&source) = ferrix_rt::interest::SOURCES.iter().find(|&&s| s == name) else {
+            return usage("unknown service");
+        };
+        let mut stream = ferrix_rt::log::Watch::new(source);
+        for _ in 0..10 {
+            stream.tick(ferrix_rt::linux::monotonic_nanos().unwrap_or_default());
+            if stream.received() {
+                use ferrix_rt::log::{Level, enabled};
+                let level = if enabled(Level::Debug) {
+                    "debug"
+                } else if enabled(Level::Info) {
+                    "info"
+                } else if enabled(Level::Notice) {
+                    "notice"
+                } else {
+                    "warning"
+                };
+                out(alloc::format!("{source} {level}\n").as_bytes());
+                return 0;
+            }
+            sys::sleep_ms(100);
+        }
+        complain("no authenticated INTEREST response");
+        return 1;
+    }
+    let change = match rest {
+        [_, name, level, flag, span] if flag == "--for" && level != "reset" => {
+            Change::parse(name, level, span)
+        }
+        [_, name, reset] if reset == "reset" => Change::parse(name, "reset", "0s"),
+        _ => None,
+    };
+    let Some(change) = change else {
+        return usage(
+            "level {net|ahci|nvme|usbhid} {warning|notice|info|debug} --for 1s..10m, or reset",
+        );
+    };
+    crate::admin::ask(&Options {
+        ask: Some(crate::control::Request::Level(change)),
+        ..Options::default()
+    })
+}
+
 /// Run the reader; the exit status.
 pub(crate) fn run() -> i32 {
     let args = arguments();
@@ -216,6 +265,7 @@ pub(crate) fn run() -> i32 {
         Some("fault-stub") => sys::fault_now(),
         Some("provide-stub") => return provide_stub(rest.get(1..).unwrap_or_default()),
         Some("upload-stub") => return crate::upload::stub(rest.get(1..).unwrap_or_default()),
+        Some("level") => return change_level(rest),
         Some("levels") => {
             return match parse(rest.get(1..).unwrap_or_default()) {
                 Ok(mut options) => {
