@@ -342,6 +342,35 @@ impl Kind {
     }
 }
 
+/// Send a complete BIOS diagnostic record to the interrupt-driven serial
+/// queue. Avoid framebuffer rendering, panic history and log recursion.
+/// Reject the whole record when the UART is unavailable or congested.
+#[cfg(ferrix_linux_abi = "off")]
+pub fn try_lode_record(line: &[u8]) -> bool {
+    const PREFIX: &[u8] = b"  lode     ";
+    if !READY.load(Ordering::Acquire)
+        || !may_queue()
+        || line.len() > 1024
+        || !line.iter().all(|b| (32..127).contains(b))
+    {
+        return false;
+    }
+    let wake = {
+        let mut port = PORT.lock();
+        if port.room() < PREFIX.len() + line.len() + 2 || PANICKING.load(Ordering::Relaxed) {
+            return false;
+        }
+        for byte in PREFIX.iter().chain(line).chain(b"\r\n") {
+            port.queue(*byte);
+        }
+        port.pump(output::by_writer())
+    };
+    if wake {
+        output::wake_writers();
+    }
+    true
+}
+
 /// Write formatted output to the console, if there is one yet, and record it
 /// in the kernel [`log`].
 ///

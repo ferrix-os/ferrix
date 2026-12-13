@@ -73,6 +73,7 @@ fn pump(
     let mut reported = 0u64;
     let mut events = [Event::Sent { id: 0 }; 32];
     let mut burst = 0u8;
+    let mut busy_turns = 0u8;
     'pump: loop {
         // Never stay suppressed across a peer change or more than four
         // bounded turns. Every pass below drains both queues.
@@ -83,9 +84,13 @@ fn pump(
                 burst = 0;
             }
         }
-        // One IRQ and one peer notification per pass, including periods
-        // without a web worker. Leave time to service the queues under load.
-        if irq.is_some() {
+        // The blocking wait already took one packet. Avoid an empty
+        // port syscall on each RX, TX and idle pass. Under sustained
+        // traffic, bound the gap between dequeues to four turns. IRQs
+        // coalesce until their packet is taken and acknowledged.
+        busy_turns = busy_turns.saturating_add(1);
+        if irq.is_some() && (busy_turns >= 4 || session.is_none()) {
+            busy_turns = 0;
             for _ in 0..2 {
                 if !receive(Deadline::At(0), generation, &mut armed)? {
                     break;
@@ -236,6 +241,7 @@ fn pump(
                 }
                 // Recovery deadline for a missed notification. No new
                 // channel subscription on timeout or interrupt.
+                busy_turns = 0;
                 let _ = receive(
                     Deadline::At(now.saturating_add(100_000_000)),
                     generation,

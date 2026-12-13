@@ -153,7 +153,7 @@ impl Transmit {
     }
 
     /// How many more bytes the ring can take.
-    const fn room(&self) -> usize {
+    pub(super) const fn room(&self) -> usize {
         CAPACITY.saturating_sub(self.ring.len())
     }
 

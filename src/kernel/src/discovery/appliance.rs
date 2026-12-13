@@ -131,6 +131,7 @@ struct Logger {
     starts: u64,
     peak: u64,
     resets: u64,
+    serial_drops: u64,
 }
 impl Logger {
     fn launch(status: &Endpoint) -> Result<(Service, Arc<Endpoint>), &'static str> {
@@ -183,8 +184,8 @@ impl Logger {
                             && msg.bytes.ends_with(b"}")
                             && msg.bytes.iter().all(|b| (32..127).contains(b)) =>
                     {
-                        if let Ok(line) = core::str::from_utf8(&msg.bytes) {
-                            crate::console::write_unlogged(format_args!("  lode     {line}\n"));
+                        if !crate::console::try_lode_record(&msg.bytes) {
+                            self.serial_drops = self.serial_drops.saturating_add(1);
                         }
                     }
                     Err(ReadError::Empty) => break,
@@ -347,7 +348,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                         let total = running.saturating_add(idle.saturating_sub(i));
                         if let Some(load) = running.saturating_mul(10_000).checked_div(total) {
                             // One bounded, best-effort sample. No process identifiers or addresses.
-                            const BYTES: usize = 33 * 8;
+                            const BYTES: usize = 34 * 8;
                             if let Ok(mut sample) = fallible::try_with_capacity(BYTES) {
                                 for n in [managed, free, load, now / 1_000_000, switches, high] {
                                     sample.extend_from_slice(&n.to_le_bytes());
@@ -393,6 +394,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                                     sample.extend_from_slice(&n.to_le_bytes());
                                 }
                                 sample.extend_from_slice(&logger.resets.to_le_bytes());
+                                sample.extend_from_slice(&logger.serial_drops.to_le_bytes());
                                 let _ = status.write(Sender::KERNEL, sample, 0, || {
                                     Ok::<_, ()>(alloc::vec::Vec::new())
                                 });
