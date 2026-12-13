@@ -429,7 +429,7 @@ pub(crate) fn judge(
     let problems = [
         fallback_problem(lines),
         user_kernel
-            .then(|| user_boot_problem(lines, crate::flags::this_run().ok()))
+            .then(|| user_boot_problem(lines, crate::flags::this_run().ok(), args.smp))
             .flatten(),
         entropy_problem(lines, qemu, user_kernel),
         devmgr_problem(lines),
@@ -828,10 +828,6 @@ const USER_BOOT_LINES: &[(Option<(&str, &str)>, &str)] = &[
         Some(("schedule", "edf")),
         "  edf      a budget's rules held",
     ),
-    (
-        Some(("schedule", "windows")),
-        "  windows  two partitions' windows of 2 and 3 ms",
-    ),
     (Some(("schedule", "windows")), "  windows  sealed: 10 ms"),
     (
         Some(("frame", "staggered")),
@@ -924,8 +920,28 @@ fn frame_problem(lines: &[String], frame: Option<&str>) -> Option<String> {
     })
 }
 
+/// A single processor checks the refusal cases but cannot run the two-processor
+/// exercise. Require both the requested topology and the kernel's online count.
+fn windows_run_problem(lines: &[String], smp: u32) -> Option<String> {
+    let text = if smp == 1
+        && lines
+            .iter()
+            .any(|line| line.contains("  stage 4  1 processors online,"))
+    {
+        "cases of the frame's refusals and a job's partition held; one processor: no window run"
+    } else {
+        "  windows  two partitions' windows of 2 and 3 ms"
+    };
+    (!lines.iter().any(|line| line.contains(text)))
+        .then(|| format!("a user kernel's boot never printed `{text}`"))
+}
+
 /// The first of [`USER_BOOT_LINES`] a boot lacks, or the reference's marker it printed.
-fn user_boot_problem(lines: &[String], flags: Option<&crate::flags::Resolved>) -> Option<String> {
+fn user_boot_problem(
+    lines: &[String],
+    flags: Option<&crate::flags::Resolved>,
+    smp: u32,
+) -> Option<String> {
     if lines.iter().any(|line| line.contains(SUCCESS_MARKER)) {
         return Some("a personality=user boot printed the reference's marker".to_owned());
     }
@@ -941,7 +957,7 @@ fn user_boot_problem(lines: &[String], flags: Option<&crate::flags::Resolved>) -
         return Some(problem);
     }
     if flags.is_some_and(|flags| flags.value("schedule") == Some("windows"))
-        && let Some(problem) = seal_order_problem(lines)
+        && let Some(problem) = windows_run_problem(lines, smp).or_else(|| seal_order_problem(lines))
     {
         return Some(problem);
     }
@@ -6354,17 +6370,31 @@ mod tests {
     }
 
     #[test]
+    fn only_a_single_cpu_boot_can_report_no_window_run() {
+        let single = lines(&[
+            "  stage 4  1 processors online, a contended counter came to 25000 of 25000",
+            "  windows  9 cases of the frame's refusals and a job's partition held; one processor: no window run",
+        ]);
+        assert_eq!(super::windows_run_problem(&single, 1), None);
+        assert!(super::windows_run_problem(&single, 2).is_some());
+        assert!(super::windows_run_problem(&single[1..], 1).is_some());
+        assert!(super::windows_run_problem(&single[..1], 1).is_some());
+        let dual = lines(&["  windows  two partitions' windows of 2 and 3 ms on processor 1"]);
+        assert_eq!(super::windows_run_problem(&dual, 2), None);
+    }
+
+    #[test]
     fn a_user_kernels_boot_prints_its_lines_and_not_the_references() {
         let all: Vec<&str> = super::USER_BOOT_LINES
             .iter()
             .map(|(_, text)| *text)
             .collect();
-        assert_eq!(super::user_boot_problem(&lines(&all), None), None);
+        assert_eq!(super::user_boot_problem(&lines(&all), None, 2), None);
         let short = &all[1..];
-        assert!(super::user_boot_problem(&lines(short), None).is_some());
+        assert!(super::user_boot_problem(&lines(short), None, 2).is_some());
         let mut marked = all.clone();
         marked.push(SUCCESS_MARKER);
-        assert!(super::user_boot_problem(&lines(&marked), None).is_some());
+        assert!(super::user_boot_problem(&lines(&marked), None, 2).is_some());
     }
 
     #[test]
