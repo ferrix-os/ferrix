@@ -22,19 +22,73 @@ const LOOPBACK_TURNS: usize = 64;
 /// The largest segment payload copied out of a connection in one go.
 const SEGMENT_BUFFER: usize = 2048;
 
+impl crate::stack::Pending {
+    fn len(&self) -> usize {
+        let n = self.packet.frame.len();
+        self.header
+            .as_ref()
+            .map_or(n, |h| (n + h.len()).max(crate::output::MIN_FRAME))
+    }
+    fn emit(&self, dst: &mut [u8]) {
+        let data = if let Some(h) = &self.header {
+            let (prefix, data) = dst.split_at_mut(h.len());
+            prefix.copy_from_slice(h);
+            data
+        } else {
+            dst
+        };
+        let (body, padding) = data.split_at_mut(self.packet.frame.len());
+        body.copy_from_slice(&self.packet.frame);
+        padding.fill(0);
+    }
+}
 impl Stack {
     /// The next frame to put on an interface, if there is one.
     pub fn poll_transmit(&mut self, now: Millis) -> Option<Outgoing> {
+        let pending = self.next_pending(now)?;
+        if pending.header.is_none() {
+            return Some(pending.packet);
+        }
+        let mut frame = alloc::vec![0;pending.len()];
+        pending.emit(&mut frame);
+        Some(Outgoing {
+            interface: pending.packet.interface,
+            frame,
+        })
+    }
+
+    /// Emit directly into a private destination of the requested length.
+    /// Returns zero if idle. A refused or incorrectly sized destination
+    /// consumes the frame and returns None.
+    pub fn poll_transmit_into<'a>(
+        &mut self,
+        now: Millis,
+        reserve: impl FnOnce(usize) -> Option<&'a mut [u8]>,
+    ) -> Option<usize> {
+        let Some(pending) = self.next_pending(now) else {
+            return Some(0);
+        };
+        let n = pending.len();
+        let dst = reserve(n)?;
+        if dst.len() != n {
+            return None;
+        }
+        pending.emit(dst);
+        Some(n)
+    }
+
+    fn next_pending(&mut self, now: Millis) -> Option<crate::stack::Pending> {
         for _ in 0..LOOPBACK_TURNS {
             if self.egress.is_empty() {
                 self.pump(now);
             }
-            let outgoing = self.egress.pop_front()?;
+            let pending = self.egress.pop_front()?;
+            let outgoing = &pending.packet;
             if self.is_loopback(outgoing.interface) {
                 self.receive(outgoing.interface, &outgoing.frame, now);
                 continue;
             }
-            return Some(outgoing);
+            return Some(pending);
         }
         None
     }

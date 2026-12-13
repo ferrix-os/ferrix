@@ -72,7 +72,17 @@ fn pump(
     let mut dropped = 0u64;
     let mut reported = 0u64;
     let mut events = [Event::Sent { id: 0 }; 32];
+    let mut burst = 0u8;
     'pump: loop {
+        // Never stay suppressed across a peer change or more than four
+        // bounded turns. Every pass below drains both queues.
+        if burst > 0 {
+            burst -= 1;
+            if burst == 0 || session.is_none() {
+                let _ = adapter.card.end_burst();
+                burst = 0;
+            }
+        }
         // One IRQ and one peer notification per pass, including periods
         // without a web worker. Leave time to service the queues under load.
         if irq.is_some() {
@@ -130,6 +140,10 @@ fn pump(
                 }
             }
         }
+        if irq.is_some() && burst == 0 && count >= 4 && session.is_some() {
+            adapter.card.begin_burst();
+            burst = 4;
+        }
         if count != 0 {
             backoff = 100_000;
         }
@@ -150,6 +164,12 @@ fn pump(
             rx.clear();
         }
         let Some(link) = session.as_ref() else {
+            if burst > 0 {
+                burst = 0;
+                if adapter.card.end_burst() {
+                    continue;
+                }
+            }
             // The ring remains live during a web process restart. Continue
             // returning buffers and accounting for frames without a reader.
             let now =
@@ -201,6 +221,12 @@ fn pump(
             let now =
                 ferrix_rt::native::lift_calls::clock_read(Kernel, 0).map_err(|_| Step::Ring)?;
             if let Some((port, _)) = irq {
+                if burst > 0 {
+                    burst = 0;
+                    if adapter.card.end_burst() {
+                        continue;
+                    }
+                }
                 // Both queues share entry zero. A packet arriving
                 // between drain and wait is retained by the bound port.
                 if !armed && free != 0 {

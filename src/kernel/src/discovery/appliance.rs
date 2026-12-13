@@ -3,6 +3,7 @@
 use alloc::sync::Arc;
 
 use crate::device::{self, Location};
+use crate::object::port::{Observer, Port};
 use crate::object::{
     Object,
     bare::Bare,
@@ -14,6 +15,7 @@ use crate::user::space::AddressSpace;
 use crate::{fallible, mm, sched};
 use ferrix_bootinfo::BootView;
 use ferrix_native_abi::rights::Rights;
+use ferrix_native_abi::signals::Signals;
 
 fn send(to: &Endpoint, data: &[u8], object: Object, rights: Rights) -> Result<(), &'static str> {
     let mut bytes = fallible::try_with_capacity(data.len()).map_err(|_| "boot data")?;
@@ -55,6 +57,16 @@ struct Service {
 }
 
 impl Service {
+    // Exit notifications are one-shot and arrive after handle disposal.
+    // If reservation fails the periodic safety check still covers death.
+    fn watch(&self, events: Option<&Arc<Port>>) {
+        if let Some(port) = events
+            && let Ok(observer) = Observer::new(port, 0, Signals::TERMINATED)
+        {
+            let _ = self.process.core().exit().observe(observer);
+        }
+    }
+
     fn start(name: &[u8], boot: Arc<Endpoint>) -> Result<Self, &'static str> {
         Self::start_in(name, boot, Arc::clone(job::root()))
     }
@@ -100,7 +112,7 @@ fn start_web(net: &Endpoint, signer: &Endpoint) -> Result<(Service, Arc<Endpoint
         &a,
         &seed,
         Object::Channel(report),
-        Rights::WRITE | Rights::READ,
+        Rights::WRITE | Rights::READ | Rights::WAIT,
     )?;
     send(&a, b"FX-KEYS1", Object::Channel(sign), io)?;
 
@@ -154,11 +166,14 @@ impl Logger {
             crate::println!("  lode     channel retired, queued logs may be lost");
         }
     }
-    fn poll(&mut self, now: u64, status: &Endpoint) {
+    fn poll(&mut self, now: u64, status: &Endpoint, events: Option<&Arc<Port>>, maintenance: bool) {
         use crate::object::channel::ReadError;
         if let Some((s, control)) = &self.active {
             if s.process.core().is_terminated() {
                 self.retire(now);
+                return;
+            }
+            if !maintenance || !control.readable_or_closed() {
                 return;
             }
             for _ in 0..2 {
@@ -197,6 +212,7 @@ impl Logger {
             Ok(pair) => {
                 self.starts = self.starts.saturating_add(1);
                 self.peak = 0;
+                pair.0.watch(events);
                 self.active = Some(pair);
             }
             Err(reason) => {
@@ -261,107 +277,150 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
     let mut high = 0u64;
     let mut previous = None;
     let mut sample_at = 0;
+    let events = Port::new().ok();
+    for service in &services {
+        service.watch(events.as_ref());
+    }
+    let mut check_at = 0u64;
+    let mut report_at = 0u64;
+    let mut watching = false;
+    let mut seen_irq = false;
     loop {
-        sched::sleep_for(100_000_000);
-        let now = crate::timer::now_nanos();
-        logger.poll(now, &status);
-        let managed = mm::managed_frames();
-        let free = mm::free_frames();
-        high = high.max(managed.saturating_sub(free));
-        let resident = services
-            .each_ref()
-            .map(|s| s.process.core().own_space().resident().total());
-        for (peak, value) in peaks.iter_mut().zip(resident) {
-            *peak = (*peak).max(value);
+        let start = crate::timer::now_nanos();
+        if start < check_at {
+            if let Some(port) = &events {
+                // A stale event cannot disarm a replacement status reader.
+                if !watching
+                    && start >= report_at
+                    && !status.peer_closed()
+                    && let Ok(o) =
+                        Observer::new(port, starts[1], Signals::READABLE | Signals::PEER_CLOSED)
+                {
+                    watching = status.observe(o).is_ok();
+                }
+                let _ = port
+                    .waiters()
+                    .wait_trusting_until(|| !port.is_empty(), check_at);
+                while let Some(p) = port.take() {
+                    if p.key == starts[1] {
+                        watching = false;
+                    }
+                }
+            } else {
+                sched::sleep_for(check_at - start);
+            }
         }
-        let log_rss = logger
-            .active
-            .as_ref()
-            .map_or(0, |(s, _)| s.process.core().own_space().resident().total());
-        logger.peak = logger.peak.max(log_rss);
-        if now >= sample_at {
-            sample_at = now.saturating_add(1_000_000_000);
-            if let Ok(times) = sched::cpu_times() {
-                let (busy, idle, switches) =
-                    times.iter().fold((0u64, 0u64, 0u64), |(b, i, s), cpu| {
-                        (
-                            b.saturating_add(cpu.busy_ns),
-                            i.saturating_add(cpu.idle_ns),
-                            s.saturating_add(cpu.switches),
-                        )
-                    });
-                if let Some((b, i)) = previous.replace((busy, idle)) {
-                    let running = busy.saturating_sub(b);
-                    let total = running.saturating_add(idle.saturating_sub(i));
-                    if let Some(load) = running.saturating_mul(10_000).checked_div(total) {
-                        // One bounded, best-effort sample. No process identifiers or addresses.
-                        const BYTES: usize = 33 * 8;
-                        if let Ok(mut sample) = fallible::try_with_capacity(BYTES) {
-                            for n in [managed, free, load, now / 1_000_000, switches, high] {
-                                sample.extend_from_slice(&n.to_le_bytes());
-                            }
-                            for (resource, initial) in crate::object::quota::Resource::ALL
-                                .into_iter()
-                                .zip(boot_quota)
-                            {
-                                let refused = crate::object::quota::refused_charges(resource)
-                                    .saturating_sub(initial);
-                                sample.extend_from_slice(&refused.to_le_bytes());
-                            }
-                            sample.extend_from_slice(
-                                &mm::program_refusals()
-                                    .saturating_sub(boot_frames)
-                                    .to_le_bytes(),
-                            );
-                            for (i, service) in services.iter().enumerate() {
-                                let cpu = service.thread.task().map_or(0, |t| t.runtime());
+        let now = crate::timer::now_nanos();
+        let maintenance = now >= check_at;
+        logger.poll(now, &status, events.as_ref(), maintenance);
+        if maintenance {
+            // Preserve the console drain budget, RSS peak resolution and PCI
+            // readback cadence independently of the notification rate.
+            check_at = now.saturating_add(100_000_000);
+            let managed = mm::managed_frames();
+            let free = mm::free_frames();
+            high = high.max(managed.saturating_sub(free));
+            let resident = services
+                .each_ref()
+                .map(|s| s.process.core().own_space().resident().total());
+            for (peak, value) in peaks.iter_mut().zip(resident) {
+                *peak = (*peak).max(value);
+            }
+            let log_rss = logger
+                .active
+                .as_ref()
+                .map_or(0, |(s, _)| s.process.core().own_space().resident().total());
+            logger.peak = logger.peak.max(log_rss);
+            if now >= sample_at {
+                sample_at = now.saturating_add(1_000_000_000);
+                if let Ok(times) = sched::cpu_times() {
+                    let (busy, idle, switches) =
+                        times.iter().fold((0u64, 0u64, 0u64), |(b, i, s), cpu| {
+                            (
+                                b.saturating_add(cpu.busy_ns),
+                                i.saturating_add(cpu.idle_ns),
+                                s.saturating_add(cpu.switches),
+                            )
+                        });
+                    if let Some((b, i)) = previous.replace((busy, idle)) {
+                        let running = busy.saturating_sub(b);
+                        let total = running.saturating_add(idle.saturating_sub(i));
+                        if let Some(load) = running.saturating_mul(10_000).checked_div(total) {
+                            // One bounded, best-effort sample. No process identifiers or addresses.
+                            const BYTES: usize = 33 * 8;
+                            if let Ok(mut sample) = fallible::try_with_capacity(BYTES) {
+                                for n in [managed, free, load, now / 1_000_000, switches, high] {
+                                    sample.extend_from_slice(&n.to_le_bytes());
+                                }
+                                for (resource, initial) in crate::object::quota::Resource::ALL
+                                    .into_iter()
+                                    .zip(boot_quota)
+                                {
+                                    let refused = crate::object::quota::refused_charges(resource)
+                                        .saturating_sub(initial);
+                                    sample.extend_from_slice(&refused.to_le_bytes());
+                                }
+                                sample.extend_from_slice(
+                                    &mm::program_refusals()
+                                        .saturating_sub(boot_frames)
+                                        .to_le_bytes(),
+                                );
+                                for (i, service) in services.iter().enumerate() {
+                                    let cpu = service.thread.task().map_or(0, |t| t.runtime());
+                                    for n in [
+                                        now.saturating_sub(service.at) / 1_000_000,
+                                        cpu,
+                                        resident[i],
+                                        peaks[i],
+                                        starts[i].saturating_sub(1),
+                                    ] {
+                                        sample.extend_from_slice(&n.to_le_bytes());
+                                    }
+                                }
+                                let (age, cpu) = logger.active.as_ref().map_or((0, 0), |(s, _)| {
+                                    (
+                                        now.saturating_sub(s.at) / 1_000_000,
+                                        s.thread.task().map_or(0, |t| t.runtime()),
+                                    )
+                                });
                                 for n in [
-                                    now.saturating_sub(service.at) / 1_000_000,
+                                    age,
                                     cpu,
-                                    resident[i],
-                                    peaks[i],
-                                    starts[i].saturating_sub(1),
+                                    log_rss,
+                                    logger.peak,
+                                    logger.starts.saturating_sub(1),
                                 ] {
                                     sample.extend_from_slice(&n.to_le_bytes());
                                 }
+                                sample.extend_from_slice(&logger.resets.to_le_bytes());
+                                let _ = status.write(Sender::KERNEL, sample, 0, || {
+                                    Ok::<_, ()>(alloc::vec::Vec::new())
+                                });
                             }
-                            let (age, cpu) = logger.active.as_ref().map_or((0, 0), |(s, _)| {
-                                (
-                                    now.saturating_sub(s.at) / 1_000_000,
-                                    s.thread.task().map_or(0, |t| t.runtime()),
-                                )
-                            });
-                            for n in [
-                                age,
-                                cpu,
-                                log_rss,
-                                logger.peak,
-                                logger.starts.saturating_sub(1),
-                            ] {
-                                sample.extend_from_slice(&n.to_le_bytes());
-                            }
-                            sample.extend_from_slice(&logger.resets.to_le_bytes());
-                            let _ = status.write(Sender::KERNEL, sample, 0, || {
-                                Ok::<_, ()>(alloc::vec::Vec::new())
-                            });
                         }
                     }
                 }
             }
+            if !seen_irq
+                && nic.vector_count() != 0
+                && net_control.readable_or_closed()
+                && let Ok(msg) = net_control.read(8, 0, false)
+                && msg.bytes.as_slice() == b"FX-IRQ01"
+            {
+                seen_irq = true;
+                crate::println!("  net      first MSI-X port wake");
+            }
         }
-        if nic.vector_count() != 0
-            && let Ok(msg) = net_control.read(8, 0, false)
-            && msg.bytes.as_slice() == b"FX-IRQ01"
-        {
-            crate::println!("  net      first MSI-X port wake");
-        }
-        if let Ok(msg) = status.read(160, 0, false)
-            && msg.bytes.iter().all(|b| (32..127).contains(b))
-        {
-            crate::println!(
-                "  web      {}",
-                core::str::from_utf8(&msg.bytes).unwrap_or_default()
-            );
+        if now >= report_at && status.readable_or_closed() {
+            report_at = now.saturating_add(100_000_000);
+            if let Ok(msg) = status.read(160, 0, false)
+                && msg.bytes.iter().all(|b| (32..127).contains(b))
+            {
+                crate::println!(
+                    "  web      {}",
+                    core::str::from_utf8(&msg.bytes).unwrap_or_default()
+                );
+            }
         }
         let driver_dead = services[0].process.core().is_terminated();
         let signer_dead = services[2].process.core().is_terminated();
@@ -388,6 +447,9 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                 match start_web(&net_control, &key_control) {
                     Ok((replacement, reports)) => {
                         logger.retire(now);
+                        replacement.watch(events.as_ref());
+                        watching = false;
+                        report_at = 0;
                         services[1] = replacement;
                         status = reports;
                         starts[1] = starts[1].saturating_add(1);

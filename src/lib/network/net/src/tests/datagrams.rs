@@ -573,3 +573,25 @@ fn a_reserved_tcp_port_is_refused_to_a_stream() {
         Err(Error::AddressInUse)
     );
 }
+
+#[test]
+fn direct_transmit_matches_wire_and_zeroes_short_frame_padding() {
+    let mut link = Wire::new();
+    let id = link.one.open_udp(Family::V4);
+    // Use a known multicast MAC so no ARP exchange precedes the datagram.
+    let dst = Some(at(Ipv4::new([224, 0, 0, 1]), 7000));
+    let _ = link.one.send(id, b"x", dst, link.now).expect("multicast");
+    let mut slot = [0xff; 1514];
+    let n = link
+        .one
+        .poll_transmit_into(link.now, |n| slot.get_mut(..n))
+        .expect("frame");
+    assert_eq!(n, 60);
+    assert_eq!(&slot[..6], &[1, 0, 94, 0, 0, 1]);
+    assert_eq!(&slot[42..43], b"x");
+    assert_eq!(&slot[43..60], &[0; 17]);
+    assert_eq!(slot[60], 255);
+    let _ = link.one.send(id, b"x", dst, link.now).expect("multicast");
+    assert_eq!(link.one.poll_transmit_into(link.now, |_| None), None);
+    assert_eq!(link.one.poll_transmit_into(link.now, |_| None), Some(0));
+}

@@ -326,3 +326,21 @@ fn a_transmit_queue_with_no_room_refuses_rather_than_overwriting_anything() {
     assert_eq!(rig.driver.frames_in_flight(), 0);
     rig.assert_clean();
 }
+
+#[test]
+fn burst_rearm_detects_either_completion_before_sleep() {
+    let mut rig = Setup::new().build();
+    let frame = pattern(17, 100);
+    rig.driver.begin_burst();
+    assert!(!rig.driver.end_burst());
+    rig.driver.begin_burst();
+    assert!(rig.deliver(&frame));
+    assert!(rig.driver.end_burst());
+    assert_eq!(rig.drain().len(), 1);
+    rig.driver.begin_burst();
+    send(&mut rig, 7, 64, &frame);
+    assert_eq!(rig.device.borrow_mut().transmit_all(), 1);
+    assert!(rig.driver.end_burst());
+    assert_eq!(rig.drain().len(), 1);
+    assert!(!rig.driver.end_burst());
+}

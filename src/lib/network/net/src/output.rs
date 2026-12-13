@@ -23,7 +23,7 @@ use crate::stack::{Millis, Outgoing, Stack};
 
 /// The shortest Ethernet frame a link will carry, without its check sequence.
 /// Shorter frames are padded, because a real adapter drops a runt.
-const MIN_FRAME: usize = 60;
+pub(crate) const MIN_FRAME: usize = 60;
 
 impl Stack {
     /// Send `payload` as an IP packet from `source` to `destination`.
@@ -242,10 +242,13 @@ impl Stack {
         let link = self.interface(interface).ok_or(Error::Unreachable)?;
         if matches!(link.medium, Medium::Loopback) {
             self.count_sent(interface, packet.len());
-            self.egress.push_back(Outgoing {
-                interface,
-                frame: packet,
-            });
+            self.egress.push_back(
+                Outgoing {
+                    interface,
+                    frame: packet,
+                }
+                .into(),
+            );
             return Ok(());
         }
         let Some(destination) = self.hardware_for(interface, next_hop, now) else {
@@ -255,7 +258,29 @@ impl Stack {
             }
             return Ok(());
         };
-        self.emit_frame(interface, destination, kind, &packet);
+        // Preserve the owned datagram until the consumer selects its
+        // final frame buffer. No temporary Ethernet payload allocation.
+        let Some(link) = self.interface(interface) else {
+            return Err(Error::Unreachable);
+        };
+        let mut bytes = [0u8; ethernet::HEADER_LEN];
+        let header = ethernet::Header {
+            destination,
+            source: link.hardware,
+            vlan: None,
+            ethertype: kind,
+        };
+        if header.emit(&mut bytes).is_err() {
+            return Err(Error::Unreachable);
+        }
+        self.count_sent(interface, (bytes.len() + packet.len()).max(MIN_FRAME));
+        self.egress.push_back(crate::stack::Pending {
+            packet: Outgoing {
+                interface,
+                frame: packet,
+            },
+            header: Some(bytes),
+        });
         Ok(())
     }
 
@@ -310,7 +335,7 @@ impl Stack {
         };
         body.copy_from_slice(payload);
         self.count_sent(interface, frame.len());
-        self.egress.push_back(Outgoing { interface, frame });
+        self.egress.push_back(Outgoing { interface, frame }.into());
     }
 
     /// Ask who has `target`, in whichever way the family asks.

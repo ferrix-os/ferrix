@@ -44,6 +44,23 @@ pub struct Outgoing {
     pub frame: Vec<u8>,
 }
 
+/// A complete raw frame, or an owned IP datagram and its deferred
+/// Ethernet header. Loopback always uses the raw representation.
+#[derive(Clone, Debug)]
+pub(crate) struct Pending {
+    pub(crate) packet: Outgoing,
+    pub(crate) header: Option<[u8; ferrix_netwire::ethernet::HEADER_LEN]>,
+}
+
+impl From<Outgoing> for Pending {
+    fn from(packet: Outgoing) -> Self {
+        Self {
+            packet,
+            header: None,
+        }
+    }
+}
+
 /// What the stack is built with.
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
@@ -123,7 +140,7 @@ pub struct Stack {
     /// The unpredictability initial sequence numbers and ports come from.
     pub(crate) random: Random,
     /// Frames waiting to go out.
-    pub(crate) egress: VecDeque<Outgoing>,
+    pub(crate) egress: VecDeque<Pending>,
     /// Fragments waiting for their siblings.
     pub(crate) reassembly: Reassembler,
     /// What the stack was built with.
@@ -282,7 +299,8 @@ impl Stack {
         let interface = self.interfaces.remove(at);
         self.routes.remove_interface(index);
         self.neighbors.remove_interface(index);
-        self.egress.retain(|outgoing| outgoing.interface != index);
+        self.egress
+            .retain(|outgoing| outgoing.packet.interface != index);
         Some(interface)
     }
 

@@ -311,7 +311,7 @@ impl Stack {
                     start.copy_from_slice(data);
                 }
                 self.count_sent(interface, frame.len());
-                self.egress.push_back(Outgoing { interface, frame });
+                self.egress.push_back(Outgoing { interface, frame }.into());
             }
         }
         Ok(data.len())

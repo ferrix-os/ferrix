@@ -1106,6 +1106,24 @@ where
         &self.transport
     }
 
+    /// During a bounded burst, keep draining both split rings without
+    /// requesting an interrupt per completion. The hint is advisory.
+    pub fn begin_burst(&mut self) {
+        self.receive.set_interrupts_suppressed(true);
+        self.transmit.set_interrupts_suppressed(true);
+    }
+
+    /// Restore notifications before sleeping. Fence both flag stores
+    /// before sampling used indices so a racing completion is observed
+    /// either here or by a new interrupt.
+    #[must_use]
+    pub fn end_burst(&mut self) -> bool {
+        self.receive.set_interrupts_suppressed(false);
+        self.transmit.set_interrupts_suppressed(false);
+        self.receive.memory().barrier();
+        self.receive.has_used() || self.transmit.has_used()
+    }
+
     /// Send a frame the caller has already written into the transmit data
     /// region.
     ///
