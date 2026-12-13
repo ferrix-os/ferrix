@@ -16,7 +16,7 @@
   ],
   "max_total_lines": 2350,
   "//max_total_lines": [
-    "2350 since 2026-12-13, 2261 + 89 for the x86-64 BIOS prototype. See the two src/boot/common/bios entries and docs/ASSEMBLY.md.",
+    "2350 since 2026-12-13, 2261 + 83 + 6 for the QEMU x86-64 BIOS prototype. Reviewed: ledger 12406 (2026-12-13, OK IF B1-B3), 2350/2350. bios-final.log BOOT-OK and linuxless-final.log BOOT-UNCHECKED, both status 33. See the two src/boot/common/bios entries and docs/ASSEMBLY.md.",
     "2261 since 2026-12-09, 2245 + 16 (d10s, WINE-ON-MAX §1.6, L.x86_64.287): FERRIX_SYSRET_TARGET in x86_64/syscall.rs, the guard on RCX before each of the three sysretq that return to 64-bit code; see that file's entry.",
     "2245 since 2026-11-05, 2181 + 64 (K1's fast path's cases, ledger 7216 V.1-V.7, 7249): small images in restricted-check, the check program, that load FS and GS and keep vectors across calls, and its one direct channel call; nothing in ring 0.",
     "2135 since 2026-11-05, 2021 + 114 (F-103, H.FAIL.15, ledger 7033 A1-A8, V1-V3): a kernel fault's entry on AArch64 and the data abort stub on ARMv7-A ask the MMU whether the stack pointer translates, and move to an emergency stack: no stack and one or two registers at that point, no Rust spelling. aarch64/trap.rs +51, armv7a/trap.rs +63, of which the two entries' stop on a claimed stack is the larger part.",
