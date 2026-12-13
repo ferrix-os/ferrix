@@ -1,0 +1,6 @@
+  build    profile=none level=none personality=none fs=none mitigations=on partition_speculation=not_applicable ipc_fastpath=off restricted_fastpath=not_applicable kernel_memory=heap schedule=fair checks=on program_barrier=switch ssbd=always smt=stibp runtime_trades=none linux_abi=off runtime_settings=live board_glue=on frame=default ; no claim
+FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: linux_abi=off
+  web      native ring 3: net (one trusted NIC), web (HTTP/TLS), signer (keys only)
+  iommu    degraded trusted mode: no IOMMU domain is programmed, so device DMA reaches all of memory
+  web      TLS-READY live.ferrix-os.org:443
+  web      TLS-READY live.ferrix-os.org:443   replies 83

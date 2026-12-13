@@ -1,0 +1,2490 @@
+diff --git a/ferrgate/lib/http3/src/writer.rs b/ferrgate/lib/http3/src/writer.rs
+index 2d9575f..e99271d 100644
+--- a/ferrgate/lib/http3/src/writer.rs
++++ b/ferrgate/lib/http3/src/writer.rs
+@@ -5,9 +5,10 @@ use alloc::vec::Vec;
+ /// Server control stream type followed by static-only QPACK settings.
+ /// Extended CONNECT and datagrams are intentionally unadvertised.
+ pub fn server_control() -> Vec<u8> {
+-    // SETTINGS(4), payload length 9. Table capacity and blocked streams
+-    // both zero. MAX_FIELD_SECTION_SIZE is 32768 in four QUIC bytes.
+-    alloc::vec![0, 4, 9, 1, 0, 7, 0, 6, 0x80, 0, 0x80, 0]
++    // QPACK capacity and blocked streams default to zero (RFC 9204 §5).
++    // Only send MAX_FIELD_SECTION_SIZE. Some encoders respond to an
++    // explicit zero setting with a prohibited capacity instruction.
++    alloc::vec![0, 4, 5, 6, 0x80, 0, 0x80, 0]
+ }
+ 
+ /// Append a GOAWAY naming the next client bidirectional stream.
+diff --git a/ferrgate/proc/quic/src/lib.rs b/ferrgate/proc/quic/src/lib.rs
+index ec81c73..48ee55e 100644
+--- a/ferrgate/proc/quic/src/lib.rs
++++ b/ferrgate/proc/quic/src/lib.rs
+@@ -39,6 +39,10 @@ pub enum Error {
+     Crypto,
+     /// Stream protocol or unsupported exchange.
+     Http,
++    /// HTTP/3 control stream failure.
++    Control(ferrgate_http3::Error),
++    /// HTTP/3 request failure.
++    Request(ferrgate_http::h3::Error),
+     /// Packet, stream or flow budget exhausted.
+     Limit,
+     /// Peer closed the connection.
+@@ -136,6 +140,10 @@ impl Listener {
+ }
+ 
+ impl Connection {
++    /// Number of response streams completed by this connection.
++    pub fn replies(&self) -> usize {
++        self.streams.finished.len()
++    }
+     fn space(&mut self, level: Level) -> &mut Space {
+         match level {
+             Level::Initial => &mut self.initial,
+diff --git a/ferrgate/proc/quic/src/streams.rs b/ferrgate/proc/quic/src/streams.rs
+index 3353ee3..aa7931d 100644
+--- a/ferrgate/proc/quic/src/streams.rs
++++ b/ferrgate/proc/quic/src/streams.rs
+@@ -18,6 +18,10 @@ struct Inbound {
+ 
+ #[derive(Default)]
+ pub(super) struct Streams {
++    // Keep only final sizes after completion. Delayed duplicates cannot
++    // start a second request or obtain credit twice.
++    pub(super) finished: BTreeMap<u64, u64>,
++    consumed: u64,
+     requests: BTreeMap<u64, Request>,
+     inbound: BTreeMap<u64, Inbound>,
+     critical: CriticalStreams,
+@@ -29,7 +33,14 @@ impl Streams {
+     fn get(&mut self, id: u64) -> Result<&mut Inbound, Error> {
+         // Count implied lower-numbered streams too. Their fixed windows
+         // sum to exactly the advertised connection-level receive window.
+-        if id & 1 != 0 || id / 4 >= if id & 2 == 0 { 8 } else { 3 } {
++        if id & 1 != 0
++            || id / 4
++                >= if id & 2 == 0 {
++                    (8 + self.finished.len() as u64).min(1024)
++                } else {
++                    3
++                }
++        {
+             return Err(Error::Limit);
+         }
+         Ok(self.inbound.entry(id).or_insert_with(|| Inbound {
+@@ -40,6 +51,9 @@ impl Streams {
+         }))
+     }
+     pub fn increase(&mut self, id: u64, limit: u64) -> Result<(), Error> {
++        if self.finished.contains_key(&id) {
++            return Ok(());
++        }
+         if id == 3 {
+             self.credit.uni = self.credit.uni.max(limit)
+         } else if id & 3 == 0 {
+@@ -89,6 +103,15 @@ impl Streams {
+         fin: bool,
+         data: &[u8],
+     ) -> Result<Vec<Vec<u8>>, Error> {
++        if let Some(size) = self.finished.get(&id) {
++            let end = offset
++                .checked_add(data.len() as u64)
++                .ok_or(Error::Framing)?;
++            if end > *size || (fin && *size != end) {
++                return Err(Error::Framing);
++            }
++            return Ok(Vec::new());
++        }
+         let s = self.get(id)?;
+         let bytes = s
+             .buffer
+@@ -106,9 +129,9 @@ impl Streams {
+                     self.peer = settings
+                 }
+             })
+-            .map_err(|_| Error::Http)?;
++            .map_err(Error::Control)?;
+             if finished {
+-                uni.finish().map_err(|_| Error::Http)?
++                uni.finish().map_err(Error::Control)?
+             } else {
+                 self.get(id)?.uni = uni
+             }
+@@ -118,8 +141,8 @@ impl Streams {
+         let stream = self
+             .requests
+             .entry(id)
+-            .or_insert(Request::new(id).map_err(|_| Error::Http)?);
+-        stream.feed(&bytes).map_err(|_| Error::Http)?;
++            .or_insert(Request::new(id).map_err(Error::Request)?);
++        stream.feed(&bytes).map_err(Error::Request)?;
+         if !finished {
+             return Ok(Vec::new());
+         }
+@@ -130,7 +153,7 @@ impl Streams {
+         };
+         let Outcome::Ready(mut response) = request
+             .finish(key, site, date, self.peer)
+-            .map_err(|_| Error::Http)?
++            .map_err(Error::Request)?
+         else {
+             return Err(Error::Http);
+         };
+@@ -138,6 +161,22 @@ impl Streams {
+             return Err(Error::Limit);
+         }
+         response.prefix.extend_from_slice(&response.body);
+-        self.write(id, limit, &response.prefix, true)
++        let mut frames = self.write(id, limit, &response.prefix, true)?;
++        let size = self
++            .inbound
++            .remove(&id)
++            .ok_or(Error::Http)?
++            .buffer
++            .highest();
++        self.finished.insert(id, size);
++        self.consumed += size;
++        // Eight active request windows plus three critical streams remain
++        // the memory ceiling. Credit is cumulative, independent of order.
++        let mut credit = vec![0x12];
++        put(&mut credit, (8 + self.finished.len() as u64).min(1024))?;
++        credit.push(0x10);
++        put(&mut credit, 11 * 65536 + self.consumed)?;
++        frames.push(credit);
++        Ok(frames)
+     }
+ }
+diff --git a/ferrgate/deploy/bios/Cargo.lock b/ferrgate/deploy/bios/Cargo.lock
+new file mode 100644
+index 0000000..c478043
+--- /dev/null
++++ b/ferrgate/deploy/bios/Cargo.lock
+@@ -0,0 +1,1089 @@
++# This file is automatically @generated by Cargo.
++# It is not intended for manual editing.
++version = 4
++
++[[package]]
++name = "aead"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
++dependencies = [
++ "crypto-common",
++ "inout",
++]
++
++[[package]]
++name = "aes"
++version = "0.9.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1"
++dependencies = [
++ "cipher",
++ "cpubits",
++ "cpufeatures",
++]
++
++[[package]]
++name = "aes-gcm"
++version = "0.11.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7f2b8006a0c83f52b62ba44a97b58bf76fe2f70a329e588f67f89691d93d498f"
++dependencies = [
++ "aead",
++ "aes",
++ "cipher",
++ "ctr",
++ "ctutils",
++ "ghash",
++]
++
++[[package]]
++name = "base16ct"
++version = "1.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fd307490d624467aa6f74b0eabb77633d1f758a7b25f12bceb0b22e08d9726f6"
++
++[[package]]
++name = "block-buffer"
++version = "0.12.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "cfg-if"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
++
++[[package]]
++name = "cipher"
++version = "0.5.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
++dependencies = [
++ "block-buffer",
++ "crypto-common",
++ "inout",
++]
++
++[[package]]
++name = "cmov"
++version = "0.5.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
++
++[[package]]
++name = "const-oid"
++version = "0.10.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
++
++[[package]]
++name = "core-models"
++version = "0.0.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee3344d349528f449816cfa85e558c439bdca5a6d8a738cfb21e69f0b2b1952f"
++
++[[package]]
++name = "cpubits"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae"
++
++[[package]]
++name = "cpufeatures"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
++dependencies = [
++ "libc",
++]
++
++[[package]]
++name = "crabgrind"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e3f4bc9b199b6cfdf87ef7960ac7be99306a1ad4d6c442b1c3701cddb22ea47d"
++
++[[package]]
++name = "crypto-bigint"
++version = "0.7.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c20ddcb723ddbfd26159cd407e040dcfd3b07b1021a0d9548a8a63d3bdd47ddd"
++dependencies = [
++ "cpubits",
++ "ctutils",
++ "hybrid-array",
++ "num-traits",
++ "rand_core",
++ "subtle",
++ "zeroize",
++]
++
++[[package]]
++name = "crypto-common"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
++dependencies = [
++ "hybrid-array",
++ "rand_core",
++]
++
++[[package]]
++name = "ctr"
++version = "0.10.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "baaca1c4b237092596f64d571e9db6ce4109c4ef9742e27590f1709594461f21"
++dependencies = [
++ "cipher",
++]
++
++[[package]]
++name = "ctutils"
++version = "0.4.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
++dependencies = [
++ "cmov",
++ "subtle",
++]
++
++[[package]]
++name = "der"
++version = "0.8.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6a996a108feb8b427a6e12fcf6af4aa83409b79d72c15337d7741368131ee004"
++dependencies = [
++ "const-oid",
++ "zeroize",
++]
++
++[[package]]
++name = "digest"
++version = "0.11.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
++dependencies = [
++ "block-buffer",
++ "const-oid",
++ "crypto-common",
++ "ctutils",
++]
++
++[[package]]
++name = "ecdsa"
++version = "0.17.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
++dependencies = [
++ "der",
++ "digest",
++ "elliptic-curve",
++ "rfc6979",
++ "signature",
++ "zeroize",
++]
++
++[[package]]
++name = "elliptic-curve"
++version = "0.14.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "900f37e7e18d74a2347389af6cd69e3a30d5cc9e697f40004865679aa75e9c7c"
++dependencies = [
++ "base16ct",
++ "crypto-bigint",
++ "crypto-common",
++ "digest",
++ "ff",
++ "group",
++ "hybrid-array",
++ "rand_core",
++ "sec1",
++ "subtle",
++ "zeroize",
++]
++
++[[package]]
++name = "ferrgate-bios"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-bundle",
++ "ferrgate-crypto",
++ "ferrgate-files",
++ "ferrgate-heap",
++ "ferrgate-http",
++ "ferrgate-http1",
++ "ferrgate-keyproto",
++ "ferrgate-keys",
++ "ferrgate-net",
++ "ferrgate-proto",
++ "ferrgate-provider-a",
++ "ferrgate-quic-unit",
++ "ferrgate-ring",
++ "ferrgate-tls",
++ "ferrgate-tls-unit",
++ "ferrgate-tlsglue",
++ "ferrix-native-abi",
++ "ferrix-net",
++ "ferrix-rt",
++ "ferrix-sha256",
++ "rustls",
++ "zeroize",
++]
++
++[[package]]
++name = "ferrgate-bundle"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-pathrules",
++ "ferrix-sha256",
++]
++
++[[package]]
++name = "ferrgate-bundle-tool"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-bundle",
++ "ferrgate-pathrules",
++ "ferrix-sha256",
++]
++
++[[package]]
++name = "ferrgate-crypto"
++version = "0.1.0"
++
++[[package]]
++name = "ferrgate-fgconf"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-pathrules",
++]
++
++[[package]]
++name = "ferrgate-files"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-bundle",
++ "ferrgate-bundle-tool",
++ "ferrgate-heap",
++ "ferrgate-pathrules",
++ "ferrgate-shm",
++ "ferrgate-unit",
++ "ferrix-rt",
++]
++
++[[package]]
++name = "ferrgate-heap"
++version = "0.1.0"
++dependencies = [
++ "ferrix-rt",
++]
++
++[[package]]
++name = "ferrgate-hpack"
++version = "0.1.0"
++
++[[package]]
++name = "ferrgate-http"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-fgconf",
++ "ferrgate-files",
++ "ferrgate-heap",
++ "ferrgate-hpack",
++ "ferrgate-http1",
++ "ferrgate-http2",
++ "ferrgate-http3",
++ "ferrgate-pathrules",
++ "ferrgate-proto",
++ "ferrgate-proxy",
++ "ferrgate-proxy-unit",
++ "ferrgate-ring",
++ "ferrgate-unit",
++ "ferrix-rt",
++]
++
++[[package]]
++name = "ferrgate-http1"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-pathrules",
++]
++
++[[package]]
++name = "ferrgate-http2"
++version = "0.1.0"
++
++[[package]]
++name = "ferrgate-http3"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-http1",
++ "ferrgate-pathrules",
++ "ferrgate-qpack",
++]
++
++[[package]]
++name = "ferrgate-keyproto"
++version = "0.1.0"
++
++[[package]]
++name = "ferrgate-keys"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-crypto",
++ "ferrgate-keyproto",
++ "libcrux-sha2",
++ "p384",
++ "rand_core",
++ "zeroize",
++]
++
++[[package]]
++name = "ferrgate-net"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-heap",
++ "ferrgate-proto",
++ "ferrgate-ring",
++ "ferrgate-unit",
++ "ferrix-blkclient",
++ "ferrix-native-abi",
++ "ferrix-net",
++ "ferrix-netring",
++ "ferrix-netswitch",
++ "ferrix-rt",
++]
++
++[[package]]
++name = "ferrgate-pathrules"
++version = "0.1.0"
++
++[[package]]
++name = "ferrgate-proto"
++version = "0.1.0"
++
++[[package]]
++name = "ferrgate-provider-a"
++version = "0.1.0"
++dependencies = [
++ "aes-gcm",
++ "ferrgate-crypto",
++ "libcrux-chacha20poly1305",
++ "libcrux-curve25519",
++ "libcrux-hmac",
++ "libcrux-ml-kem",
++ "libcrux-sha2",
++ "p384",
++ "zeroize",
++]
++
++[[package]]
++name = "ferrgate-proxy"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-http1",
++]
++
++[[package]]
++name = "ferrgate-proxy-unit"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-heap",
++ "ferrgate-http1",
++ "ferrgate-proto",
++ "ferrgate-proxy",
++ "ferrgate-ring",
++ "ferrgate-unit",
++ "ferrix-rt",
++]
++
++[[package]]
++name = "ferrgate-qpack"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-hpack",
++]
++
++[[package]]
++name = "ferrgate-quic"
++version = "0.1.0"
++
++[[package]]
++name = "ferrgate-quic-unit"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-crypto",
++ "ferrgate-files",
++ "ferrgate-heap",
++ "ferrgate-http",
++ "ferrgate-http1",
++ "ferrgate-http3",
++ "ferrgate-proto",
++ "ferrgate-provider-a",
++ "ferrgate-quic",
++ "ferrgate-ring",
++ "ferrgate-tls",
++ "ferrgate-tls-unit",
++ "ferrgate-tlsglue",
++ "ferrgate-unit",
++ "ferrix-rt",
++ "rustls",
++]
++
++[[package]]
++name = "ferrgate-ring"
++version = "0.1.0"
++
++[[package]]
++name = "ferrgate-shm"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-ring",
++ "ferrix-rt",
++]
++
++[[package]]
++name = "ferrgate-stage"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-proto",
++ "ferrgate-ring",
++]
++
++[[package]]
++name = "ferrgate-tls"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-keyproto",
++ "rustls",
++]
++
++[[package]]
++name = "ferrgate-tls-unit"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-crypto",
++ "ferrgate-heap",
++ "ferrgate-keyproto",
++ "ferrgate-proto",
++ "ferrgate-provider-a",
++ "ferrgate-ring",
++ "ferrgate-stage",
++ "ferrgate-tls",
++ "ferrgate-tlsglue",
++ "ferrgate-unit",
++ "ferrix-rt",
++ "rustls",
++]
++
++[[package]]
++name = "ferrgate-tlsglue"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-crypto",
++ "rustls",
++ "zeroize",
++]
++
++[[package]]
++name = "ferrgate-unit"
++version = "0.1.0"
++dependencies = [
++ "ferrgate-fgconf",
++ "ferrgate-proto",
++ "ferrgate-ring",
++ "ferrgate-shm",
++ "ferrix-rt",
++]
++
++[[package]]
++name = "ferrix-blkclient"
++version = "0.3.1"
++dependencies = [
++ "ferrix-blkring",
++ "ferrix-native",
++ "ferrix-native-abi",
++]
++
++[[package]]
++name = "ferrix-blkring"
++version = "0.1.0"
++dependencies = [
++ "ferrix-errno",
++ "ferrix-native-abi",
++]
++
++[[package]]
++name = "ferrix-errno"
++version = "0.1.0"
++
++[[package]]
++name = "ferrix-heap"
++version = "0.3.1"
++
++[[package]]
++name = "ferrix-kmem"
++version = "0.1.0"
++dependencies = [
++ "ferrix-heap",
++ "ferrix-sync",
++]
++
++[[package]]
++name = "ferrix-linux-abi"
++version = "0.1.0"
++dependencies = [
++ "ferrix-errno",
++]
++
++[[package]]
++name = "ferrix-native"
++version = "0.3.1"
++dependencies = [
++ "ferrix-linux-abi",
++ "ferrix-native-abi",
++]
++
++[[package]]
++name = "ferrix-native-abi"
++version = "0.1.0"
++dependencies = [
++ "ferrix-errno",
++]
++
++[[package]]
++name = "ferrix-net"
++version = "0.1.0"
++dependencies = [
++ "ferrix-kmem",
++ "ferrix-nettcp",
++ "ferrix-netwire",
++]
++
++[[package]]
++name = "ferrix-netring"
++version = "0.1.0"
++dependencies = [
++ "ferrix-linux-abi",
++ "ferrix-native-abi",
++]
++
++[[package]]
++name = "ferrix-netswitch"
++version = "0.3.1"
++dependencies = [
++ "ferrix-native-abi",
++ "ferrix-netwire",
++]
++
++[[package]]
++name = "ferrix-nettcp"
++version = "0.1.0"
++dependencies = [
++ "ferrix-kmem",
++ "ferrix-netwire",
++]
++
++[[package]]
++name = "ferrix-netwire"
++version = "0.1.0"
++
++[[package]]
++name = "ferrix-rt"
++version = "0.3.1"
++dependencies = [
++ "ferrix-linux-abi",
++ "ferrix-native",
++ "ferrix-native-abi",
++]
++
++[[package]]
++name = "ferrix-sha256"
++version = "0.1.0"
++
++[[package]]
++name = "ferrix-std"
++version = "0.3.1"
++dependencies = [
++ "ferrix-rt",
++]
++
++[[package]]
++name = "ferrix-sync"
++version = "0.1.0"
++
++[[package]]
++name = "ff"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a1f686ab92a9fb0eaf188f6c6c87b89490baa6fdb0db4544ba4dc47f7942489f"
++dependencies = [
++ "rand_core",
++ "subtle",
++]
++
++[[package]]
++name = "fiat-crypto"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
++
++[[package]]
++name = "ghash"
++version = "0.6.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2eecf2d5dc9b66b732b97707a0210906b1d30523eb773193ab777c0c84b3e8d5"
++dependencies = [
++ "polyval",
++]
++
++[[package]]
++name = "group"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7fd1a1c7a5206c5b7a3f5a0d7ccd3ff85d0c8f5133d62a02680255b0004af5f4"
++dependencies = [
++ "ff",
++ "rand_core",
++ "subtle",
++]
++
++[[package]]
++name = "hax-lib"
++version = "0.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fb3bfcfc915e894c331662e4ac76706b777a5956535ea24535f4df30da04b1bf"
++
++[[package]]
++name = "hmac"
++version = "0.13.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
++dependencies = [
++ "digest",
++]
++
++[[package]]
++name = "hybrid-array"
++version = "0.4.16"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
++dependencies = [
++ "subtle",
++ "typenum",
++ "zeroize",
++]
++
++[[package]]
++name = "inout"
++version = "0.2.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "libc"
++version = "0.2.191"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
++
++[[package]]
++name = "libcrux-chacha20poly1305"
++version = "0.0.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1ce02454d84a881abbf3c296e51ed56eca8972fc1dee5291729b0b459bfd661c"
++dependencies = [
++ "libcrux-hacl-rs",
++ "libcrux-macros",
++ "libcrux-poly1305",
++ "libcrux-secrets",
++ "libcrux-traits",
++]
++
++[[package]]
++name = "libcrux-curve25519"
++version = "0.0.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7d5e3b4ea279b2ba7c8501e65641fe957b03166ca075eeebfe783d2fd8e51d20"
++dependencies = [
++ "libcrux-hacl-rs",
++ "libcrux-macros",
++ "libcrux-secrets",
++ "libcrux-traits",
++]
++
++[[package]]
++name = "libcrux-hacl-rs"
++version = "0.0.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "97ee551d9b8d0819a50b0de481e6a53914d58d1fff89b392f0fd8b878066f463"
++dependencies = [
++ "libcrux-macros",
++]
++
++[[package]]
++name = "libcrux-hmac"
++version = "0.0.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d7f92240b4f18d5cc2ea24fd67c5fda319c02220bccb8ead294b39f1de263944"
++dependencies = [
++ "libcrux-hacl-rs",
++ "libcrux-macros",
++ "libcrux-secrets",
++ "libcrux-sha2",
++ "libcrux-sha3",
++ "libcrux-traits",
++]
++
++[[package]]
++name = "libcrux-intrinsics"
++version = "0.0.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8030d9236ae55f63ae88d52cbe528b36bd654918e9fcbe5fcf357395a410c0ab"
++dependencies = [
++ "core-models",
++ "hax-lib",
++ "libcrux-secrets",
++]
++
++[[package]]
++name = "libcrux-macros"
++version = "0.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "53ad01308a93d9ba66b6b77b596766a6dd1a38a62eecdfc5337bc0d320a13a2e"
++dependencies = [
++ "quote",
++ "syn",
++]
++
++[[package]]
++name = "libcrux-ml-kem"
++version = "0.0.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "39c44bacc9330cc97492ab535ac35edcb65085509e6643a9d17366eaf91f2949"
++dependencies = [
++ "hax-lib",
++ "libcrux-intrinsics",
++ "libcrux-platform",
++ "libcrux-secrets",
++ "libcrux-sha3",
++ "libcrux-traits",
++]
++
++[[package]]
++name = "libcrux-platform"
++version = "0.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8b8e5a6facac729a89a4a665a4ed2b007fbe6994d82106deb637d5b4cfdec4e7"
++dependencies = [
++ "libc",
++]
++
++[[package]]
++name = "libcrux-poly1305"
++version = "0.0.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "63810fd2ba42055e19befe5468da3bf97a084a31d093c6e5d25dbd91afd8376f"
++dependencies = [
++ "libcrux-hacl-rs",
++ "libcrux-macros",
++]
++
++[[package]]
++name = "libcrux-secrets"
++version = "0.0.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "620d7c4946a6bca70c07923417489b61a0b81f3cb299614b47ea4dd245b591af"
++dependencies = [
++ "crabgrind",
++ "hax-lib",
++]
++
++[[package]]
++name = "libcrux-sha2"
++version = "0.0.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4e64b97997dc1ce9a094ae81abbfa6c32372a34c3c0cc55528100a618bd801fa"
++dependencies = [
++ "libcrux-hacl-rs",
++ "libcrux-macros",
++ "libcrux-secrets",
++ "libcrux-traits",
++]
++
++[[package]]
++name = "libcrux-sha3"
++version = "0.0.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "820f37a6e9c7ced5eeb3e8b48217ec0a23a950ca0ffadecfa0e55c837af36734"
++dependencies = [
++ "hax-lib",
++ "libcrux-intrinsics",
++ "libcrux-secrets",
++ "libcrux-traits",
++]
++
++[[package]]
++name = "libcrux-traits"
++version = "0.0.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "14202d9a914ad4658ebbc78472a761819535f9915d32ff73f65af1d2097067fa"
++dependencies = [
++ "libcrux-secrets",
++ "rand",
++]
++
++[[package]]
++name = "num-traits"
++version = "0.2.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
++
++[[package]]
++name = "once_cell"
++version = "1.21.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
++dependencies = [
++ "ferrix-std",
++]
++
++[[package]]
++name = "p384"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d17b851e6b3e378ab4ecb07fa2ed23f4d15f075735f8fec9fa1e7bdce5f8301f"
++dependencies = [
++ "ecdsa",
++ "elliptic-curve",
++ "fiat-crypto",
++ "primefield",
++ "primeorder",
++ "sha2",
++]
++
++[[package]]
++name = "polyval"
++version = "0.7.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f0fa31d631f2b2cb2a544d0aa321ce847a94764d701ca2becc411138b93d49cd"
++dependencies = [
++ "cpubits",
++ "cpufeatures",
++ "universal-hash",
++]
++
++[[package]]
++name = "primefield"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c555a6e4eb7d4e158fcb028c835c3b8642206ddc279b5c6b202ef9a8bdb592f4"
++dependencies = [
++ "crypto-bigint",
++ "crypto-common",
++ "ff",
++ "rand_core",
++ "subtle",
++ "zeroize",
++]
++
++[[package]]
++name = "primeorder"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5c9f42978c78a00e3d68f69fc03e57a234debae69da4020a4fb588fcdcd07b06"
++dependencies = [
++ "elliptic-curve",
++ "primefield",
++ "wnaf",
++]
++
++[[package]]
++name = "proc-macro2"
++version = "1.0.107"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
++dependencies = [
++ "unicode-ident",
++]
++
++[[package]]
++name = "quote"
++version = "1.0.47"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
++dependencies = [
++ "proc-macro2",
++]
++
++[[package]]
++name = "rand"
++version = "0.10.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
++dependencies = [
++ "rand_core",
++]
++
++[[package]]
++name = "rand_core"
++version = "0.10.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
++
++[[package]]
++name = "rfc6979"
++version = "0.6.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b4a459cddafb3fe76b31fd8f1108007566c40301feb64dc7b54656eb7388172b"
++dependencies = [
++ "crypto-bigint",
++ "hmac",
++]
++
++[[package]]
++name = "ring"
++version = "0.17.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
++
++[[package]]
++name = "rustls"
++version = "0.23.48"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
++dependencies = [
++ "ferrix-std",
++ "once_cell",
++ "rustls-pki-types",
++ "rustls-webpki",
++ "subtle",
++ "zeroize",
++]
++
++[[package]]
++name = "rustls-pki-types"
++version = "1.16.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "102f35f7de7b06d8c61f1cff6592f5253e0dea431c74867aad5dfd70f44663fb"
++dependencies = [
++ "ferrix-std",
++ "zeroize",
++]
++
++[[package]]
++name = "rustls-webpki"
++version = "0.103.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
++dependencies = [
++ "ferrix-std",
++ "ring",
++ "rustls-pki-types",
++ "untrusted",
++]
++
++[[package]]
++name = "sec1"
++version = "0.8.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d56d437c2f19203ce5f7122e507831de96f3d2d4d3be5af44a0b0a09d8a80e4d"
++dependencies = [
++ "base16ct",
++ "ctutils",
++ "der",
++ "hybrid-array",
++ "subtle",
++ "zeroize",
++]
++
++[[package]]
++name = "sha2"
++version = "0.11.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
++dependencies = [
++ "cfg-if",
++ "cpufeatures",
++ "digest",
++]
++
++[[package]]
++name = "signature"
++version = "3.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
++dependencies = [
++ "digest",
++ "rand_core",
++]
++
++[[package]]
++name = "subtle"
++version = "2.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
++
++[[package]]
++name = "syn"
++version = "3.0.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "unicode-ident",
++]
++
++[[package]]
++name = "typenum"
++version = "1.20.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
++
++[[package]]
++name = "unicode-ident"
++version = "1.0.27"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
++
++[[package]]
++name = "universal-hash"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
++dependencies = [
++ "crypto-common",
++ "ctutils",
++]
++
++[[package]]
++name = "untrusted"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
++
++[[package]]
++name = "wnaf"
++version = "0.14.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "795ca18b3fdb5e62bf982199278341ddcf7ebf7d32e25e212ad05d496e95f6fa"
++dependencies = [
++ "ff",
++ "group",
++ "hybrid-array",
++ "primefield",
++]
++
++[[package]]
++name = "zeroize"
++version = "1.9.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+diff --git a/ferrgate/deploy/bios/Cargo.toml b/ferrgate/deploy/bios/Cargo.toml
+new file mode 100644
+index 0000000..d437868
+--- /dev/null
++++ b/ferrgate/deploy/bios/Cargo.toml
+@@ -0,0 +1,52 @@
++[workspace]
++
++[package]
++name = "ferrgate-bios"
++version = "0.1.0"
++edition = "2024"
++publish = false
++
++[[bin]]
++name = "web"
++path = "src/main.rs"
++
++[[bin]]
++name = "signer"
++path = "src/signer.rs"
++
++[dependencies]
++ferrgate-quic-unit = { path = "../../proc/quic" }
++ferrgate-proto = { path = "../../lib/proto" }
++ferrgate-ring = { path = "../../lib/ring" }
++ferrgate-keyproto = { path = "../../lib/keyproto" }
++ferrgate-crypto = { path = "../../crypto/crypto" }
++ferrgate-provider-a = { path = "../../crypto/provider-a" }
++ferrgate-tlsglue = { path = "../../crypto/tlsglue" }
++ferrgate-tls = { path = "../../proc/tls" }
++ferrgate-tls-unit = { path = "../../proc/tls-unit" }
++ferrgate-keys = { path = "../../proc/keys" }
++zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
++rustls = { version = "=0.23.48", default-features = false }
++ferrgate-files = { path = "../../proc/files" }
++ferrgate-heap = { path = "../../proc/heap" }
++ferrgate-net = { path = "../../proc/net" }
++ferrgate-http = { path = "../../proc/http" }
++ferrgate-http1 = { path = "../../lib/http1" }
++ferrgate-bundle = { path = "../../lib/bundle" }
++ferrix-native-abi = { path = "../../../../../lib/proto/native-abi" }
++ferrix-net = { path = "../../../../../lib/network/net" }
++ferrix-rt = { path = "../../../../system/native/rt" }
++
++ferrix-sha256 = { path = "../../../../../lib/crypto/sha256" }
++
++[build-dependencies]
++ferrgate-bundle = { path = "../../lib/bundle" }
++ferrix-sha256 = { path = "../../../../../lib/crypto/sha256" }
++
++[profile.dev]
++opt-level = 2
++panic = "abort"
++debug = 0
++
++[patch.crates-io]
++ferrix-std = { path = "../../../../system/native/std" }
+diff --git a/ferrgate/deploy/bios/build.rs b/ferrgate/deploy/bios/build.rs
+new file mode 100644
+index 0000000..157900c
+--- /dev/null
++++ b/ferrgate/deploy/bios/build.rs
+@@ -0,0 +1,128 @@
++use ferrgate_bundle::{Source, build};
++use std::{env, fs, path::PathBuf};
++fn main() {
++    println!(
++        "cargo:rustc-link-arg-bins=-T{}",
++        env::var("DEP_FERRIX_RT_LINKER_SCRIPT").expect("runtime linker script")
++    );
++    println!("cargo:rerun-if-changed=index.html");
++    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
++    println!("cargo:rerun-if-env-changed=FERRGATE_CIDR");
++    println!("cargo:rerun-if-env-changed=FERRGATE_GATEWAY");
++    let cidr = env::var("FERRGATE_CIDR").expect("set the assigned public IPv4 address and prefix");
++    let (ip, prefix) = cidr.split_once('/').expect("CIDR");
++    let address = ip.parse::<std::net::Ipv4Addr>().expect("address");
++    let prefix = prefix.parse::<u8>().expect("prefix length");
++    let router = env::var("FERRGATE_GATEWAY")
++        .expect("set gateway")
++        .parse::<std::net::Ipv4Addr>()
++        .expect("IPv4 gateway");
++    assert!((1..=30).contains(&prefix) && address != router);
++    let hosts = u32::MAX >> prefix;
++    for ip in [address, router] {
++        assert!(!ip.is_loopback() && !ip.is_multicast() && !ip.is_unspecified());
++        let host = ip.to_bits() & hosts;
++        assert!(host != 0 && host != hosts && (ip.to_bits() ^ address.to_bits()) & !hosts == 0);
++    }
++    let settings = format!(
++        "Lease {{ address:{:?}, prefix:{prefix}, router: Some({:?}) }}",
++        address.octets(),
++        router.octets()
++    );
++    fs::write(out.join("address.rs"), settings).unwrap();
++    println!("cargo:rerun-if-env-changed=FERRGATE_SITE");
++    println!("cargo:rerun-if-env-changed=FERRGATE_METRICS_KEY");
++    let key = env::var_os("FERRGATE_METRICS_KEY")
++        .map(|path| {
++            let path = PathBuf::from(path);
++            assert!(path.is_absolute());
++            println!("cargo:rerun-if-changed={}", path.display());
++            let bytes = fs::read(path).unwrap();
++            assert_eq!(bytes.len(), 32);
++            bytes
++        })
++        .unwrap_or_default();
++    fs::write(out.join("metrics.key"), key).unwrap();
++    println!("cargo:rerun-if-env-changed=FERRGATE_ACME_ACCOUNT");
++    let account = env::var_os("FERRGATE_ACME_ACCOUNT")
++        .map(|file| {
++            let p = PathBuf::from(file);
++            println!("cargo:rerun-if-changed={}", p.display());
++            let thumb = fs::read_to_string(p).unwrap();
++            assert_eq!(thumb.len(), 43);
++            thumb
++        })
++        .unwrap_or_default();
++    fs::write(out.join("account.txt"), account).unwrap();
++    for (var, dest) in [
++        ("FERRGATE_CHAIN", "chain.pem"),
++        ("FERRGATE_SPKI", "spki.der"),
++    ] {
++        println!("cargo:rerun-if-env-changed={var}");
++        let path = PathBuf::from(env::var_os(var).expect("set public chain and SPKI"));
++        println!("cargo:rerun-if-changed={}", path.display());
++        let data = fs::read(path).unwrap();
++        if dest == "spki.der" {
++            assert_eq!(data.len(), 120);
++        } else {
++            let text = core::str::from_utf8(&data).unwrap();
++            assert!(
++                text.starts_with("-----BEGIN CERTIFICATE-----") && !text.contains("PRIVATE KEY")
++            );
++        }
++        fs::write(out.join(dest), data).unwrap();
++    }
++    let root = env::var_os("FERRGATE_SITE").map(PathBuf::from);
++    let mut files = vec![Source {
++        path: "health.txt".into(),
++        content_type: "text/plain".into(),
++        contents: b"Ferrgate on Ferrix\n".to_vec(),
++    }];
++    let mut add = |path: &str, file: PathBuf, kind: &str| {
++        println!("cargo:rerun-if-changed={}", file.display());
++        let contents = fs::read(file).unwrap();
++        assert!(contents.len() <= 65536, "large files belong on Pages");
++        files.push(Source {
++            path: path.into(),
++            content_type: kind.into(),
++            contents,
++        });
++    };
++    if let Some(root) = root {
++        assert!(root.is_absolute());
++        for path in include_str!("public.txt").lines() {
++            let mime = match path.rsplit('.').next().unwrap() {
++                "html" => "text/html; charset=utf-8",
++                "css" => "text/css",
++                "js" => "text/javascript",
++                "svg" => "image/svg+xml",
++                "png" => "image/png",
++                "xml" => "application/xml",
++                "webmanifest" => "application/manifest+json",
++                "txt" => "text/plain",
++                _ => panic!("file type"),
++            };
++            if path == "index.html" {
++                add("project.html", root.join(path), mime);
++                add("index.html", root.join("status.html"), mime);
++            } else {
++                add(path, root.join(path), mime);
++            }
++        }
++    } else {
++        add(
++            "index.html",
++            "index.html".into(),
++            "text/html; charset=utf-8",
++        );
++        add(
++            "assets/logo-mark.svg",
++            "../../../../../../docs/brand/logo-mark.svg".into(),
++            "image/svg+xml",
++        );
++    }
++    println!("cargo:rerun-if-changed=public.txt");
++    let bytes = build(&files).unwrap();
++    fs::write(out.join("site.sha"), ferrix_sha256::digest(&bytes)).unwrap();
++    fs::write(out.join("site.fgb"), bytes).unwrap();
++}
+diff --git a/ferrgate/deploy/bios/index.html b/ferrgate/deploy/bios/index.html
+new file mode 100644
+index 0000000..fae1ad0
+--- /dev/null
++++ b/ferrgate/deploy/bios/index.html
+@@ -0,0 +1,13 @@
++<!doctype html>
++<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Ferrgate · Ferrix</title>
++<body bgcolor="#101518" text="#ecefe7" link="#7ae9bb">
++<main><br><br><br>
++<img width="86" height="72" src="/assets/logo-mark.svg" alt="Ferrix">
++<p><code>FERRIX &nbsp; / &nbsp; NATIVE WEB</code></p>
++<h1>Ferrgate is online.</h1>
++<p>You're reading a page served directly by Ferrix.</p>
++<p>The VirtIO driver and Ferrgate run as separate native processes.<br>
++The Linux ABI is disabled.</p>
++<br><p><code>HTTP/1.1 &nbsp; · &nbsp; IPv4 &nbsp; · &nbsp; VirtIO</code></p>
++<p><a href="/health.txt">Health check</a></p></main></body></html>
+diff --git a/ferrgate/deploy/bios/public.txt b/ferrgate/deploy/bios/public.txt
+new file mode 100644
+index 0000000..bf53659
+--- /dev/null
++++ b/ferrgate/deploy/bios/public.txt
+@@ -0,0 +1,15 @@
++index.html
++status.html
++status.js
++status.css
++style.css
++404.html
++robots.txt
++sitemap.xml
++site.webmanifest
++assets/logo-mark.svg
++assets/logo-full.svg
++assets/favicon.svg
++assets/favicon-32.png
++assets/apple-touch-icon.png
++assets/icon-512.png
+diff --git a/ferrgate/deploy/bios/src/h3.rs b/ferrgate/deploy/bios/src/h3.rs
+new file mode 100644
+index 0000000..ceddf6e
+--- /dev/null
++++ b/ferrgate/deploy/bios/src/h3.rs
+@@ -0,0 +1,150 @@
++//! Same-process rings preserve fg-net's UDP path and listener checks.
++use alloc::{boxed::Box, collections::BTreeMap, sync::Arc, vec, vec::Vec};
++use core::net::SocketAddrV4;
++use ferrgate_http::Site;
++use ferrgate_http1::{HttpDate, response::Policy};
++use ferrgate_net::Net;
++use ferrgate_proto::Name;
++use ferrgate_provider_a::PROVIDER;
++use ferrgate_quic_unit::{Admission, Connection, Listener};
++use ferrgate_ring::{Bytes, Endpoint, HEADER, MOST_PAYLOAD, Reader, Writer, decode_datagram};
++use ferrgate_tls_unit::identity::RANDOM;
++
++pub struct H3 {
++    listener: Listener,
++    peers: BTreeMap<SocketAddrV4, (u64, Box<Connection>)>,
++    memory: Vec<u8>,
++    reader: Reader,
++    writer: Writer,
++    buffer: Box<[u8; MOST_PAYLOAD]>,
++    pub received: u64,
++    pub sent: u64,
++    pub errors: u64,
++    pub replies: u64,
++}
++impl H3 {
++    pub fn new(mut config: Arc<rustls::ServerConfig>) -> Result<Self, i32> {
++        Arc::get_mut(&mut config).ok_or(31)?.alpn_protocols = vec![b"h3".to_vec()];
++        let listener = Listener::new(config, &RANDOM, &PROVIDER).map_err(|_| 32)?;
++        let mut memory = vec![0; 65536 + HEADER];
++        let mut ring = Bytes(&mut memory);
++        let reader = Reader::create(&mut ring, 65536).map_err(|_| 33)?;
++        let writer = Writer::attach(&ring).map_err(|_| 34)?;
++        Ok(Self {
++            listener,
++            peers: BTreeMap::new(),
++            memory,
++            reader,
++            writer,
++            buffer: vec![0; MOST_PAYLOAD]
++                .into_boxed_slice()
++                .try_into()
++                .map_err(|_| 35)?,
++            received: 0,
++            sent: 0,
++            errors: 0,
++            replies: 0,
++        })
++    }
++    pub fn step(
++        &mut self,
++        net: &mut Net,
++        t: u64,
++        site: &Site<'_>,
++        date: HttpDate,
++        report: &super::Wire,
++    ) -> Result<(), i32> {
++        self.peers.retain(|_, (expiry, _)| *expiry > t);
++        let site = Site {
++            routes: &[],
++            tls: true,
++            policy: Policy {
++                hsts: None,
++                ..Policy::DEFAULT
++            },
++            sni: Name::new(b"live.ferrix-os.org"),
++            connection: 1,
++            ..*site
++        };
++        let mut ring = Bytes(&mut self.memory);
++        for _ in 0..12 {
++            if !net
++                .to_quic(&mut self.writer, &mut ring, &mut self.buffer, t)
++                .map_err(|_| 36)?
++            {
++                break;
++            }
++            let Some(record) = self
++                .reader
++                .receive(&mut ring, &mut self.buffer)
++                .map_err(|_| 37)?
++            else {
++                continue;
++            };
++            let Ok((endpoint, body)) = decode_datagram(&self.buffer[..record.length]) else {
++                continue;
++            };
++            let Endpoint::V4 { address, port } = endpoint else {
++                continue;
++            };
++            let peer = SocketAddrV4::new(address.into(), port);
++            self.received += 1;
++            let mut frames = Vec::new();
++            let conn = if let Some((expiry, c)) = self.peers.remove(&peer) {
++                Some((expiry, c))
++            } else if self.peers.len() < 8
++                && self.peers.keys().filter(|p| p.ip() == peer.ip()).count() < 4
++            {
++                match self.listener.accept(peer, t, body) {
++                    Ok(Admission::Retry(packet)) => {
++                        frames.push(packet);
++                        None
++                    }
++                    Ok(Admission::Accepted(c)) => Some((t + 30_000, c)),
++                    _ => None,
++                }
++            } else {
++                None
++            };
++            if let Some((expiry, mut conn)) = conn {
++                let old = conn.replies();
++                match conn.receive(peer, body, &site, date) {
++                    Ok(out) => {
++                        self.replies += conn.replies().saturating_sub(old) as u64;
++                        frames = out;
++                        self.peers.insert(
++                            peer,
++                            (
++                                if frames.is_empty() {
++                                    expiry
++                                } else {
++                                    t + 30_000
++                                },
++                                conn,
++                            ),
++                        );
++                    }
++                    Err(why) => {
++                        self.errors += 1;
++                        if self.errors <= 8 {
++                            let _ = report.write(alloc::format!("QUIC {why:?}").as_bytes());
++                        }
++                    }
++                }
++            }
++            for frame in frames {
++                if !self
++                    .writer
++                    .send_datagram(&mut ring, record.connection, &endpoint, &frame)
++                    .map_err(|_| 38)?
++                {
++                    break;
++                }
++                net.from_quic(&mut self.reader, &mut ring, &mut self.buffer, t)
++                    .map_err(|_| 39)?;
++                self.sent += 1;
++            }
++        }
++        Ok(())
++    }
++}
+diff --git a/ferrgate/deploy/bios/src/main.rs b/ferrgate/deploy/bios/src/main.rs
+new file mode 100644
+index 0000000..06e11b7
+--- /dev/null
++++ b/ferrgate/deploy/bios/src/main.rs
+@@ -0,0 +1,428 @@
++//! A small, read-only Ferrgate site on a dedicated Ferrix Ethernet channel.
++#![no_std]
++#![no_main]
++#![forbid(unsafe_code)]
++extern crate alloc;
++mod h3;
++mod metrics;
++use alloc::{collections::BTreeMap, format, vec, vec::Vec};
++use ferrgate_bundle::Bundle;
++use ferrgate_heap as _;
++use ferrgate_http::{After, Connection, Site};
++use ferrgate_http1::{HttpDate, Options, response::Policy};
++use ferrgate_net::{Lease, Listener, Net, Plan, Read};
++use ferrix_native_abi::{handle::Handle, signals::Signals};
++use ferrix_rt::native::{
++    channel::{Channel, ReadError},
++    error::Error,
++    handle::{Deadline, Object, OwnedHandle},
++    lift_calls,
++};
++use ferrix_rt::{Bootstrap, Kernel};
++
++ferrix_rt::entry!(main);
++
++type Wire = Channel<Kernel>;
++use alloc::{string::String, sync::Arc};
++use ferrgate_keyproto::KeyChannel;
++use ferrgate_tls::conn::TlsConnection;
++use ferrgate_tls_unit::identity::{KernelClock, Keys, RANDOM};
++fn configure(keys: Arc<dyn KeyChannel>) -> Result<Arc<rustls::ServerConfig>, i32> {
++    let pem = include_str!(concat!(env!("OUT_DIR"), "/chain.pem"));
++    let site = ferrgate_tls::Site {
++        names: vec!["live.ferrix-os.org".into()],
++        chain: ferrgate_tls_unit::certificates(pem)
++            .into_iter()
++            .map(rustls::pki_types::CertificateDer::from)
++            .collect(),
++        key: 1,
++        versions: ferrgate_tls::Versions::HTTP1,
++    };
++    let provider = ferrgate_tlsglue::provider(&ferrgate_provider_a::PROVIDER, &RANDOM);
++    ferrgate_tls::server_config(provider, Arc::new(KernelClock), &site, keys).map_err(|_| 28)
++}
++fn hex(bytes: &[u8]) -> String {
++    use core::fmt::Write;
++    let mut text = String::new();
++    for b in bytes {
++        let _ = write!(text, "{b:02x}");
++    }
++    text
++}
++
++fn now() -> u64 {
++    lift_calls::clock_read(Kernel, 0).unwrap_or_default()
++}
++fn idle(link: &Wire, ns: u64) {
++    let _ = link.wait_one(Signals::READABLE, Deadline::At(now().saturating_add(ns)));
++}
++
++fn main(boot: Bootstrap) -> i32 {
++    match boot.and_then(|link| run(&link).err()) {
++        Some(error) => error,
++        None => 1,
++    }
++}
++
++fn run(link: &Wire) -> Result<(), i32> {
++    let mut secret = [0; 8];
++    let mut handles = [Handle::INVALID];
++    let msg = link.read(&mut secret, &mut handles).map_err(|_| 11)?;
++    if msg.handles != 1 || msg.bytes != 8 {
++        return Err(12);
++    }
++    let report = Wire::from_owned(OwnedHandle::from_raw(Kernel, handles[0]));
++    let seed = u64::from_ne_bytes(secret);
++    report.write(b"Ferrgate starting").map_err(|_| 13)?;
++    let mut tag = [0; 8];
++    let m = link.read(&mut tag, &mut handles).map_err(|_| 23)?;
++    if m.handles != 1 || m.bytes != 8 || tag != *b"FX-KEYS1" {
++        return Err(24);
++    }
++    let keys: Arc<dyn KeyChannel> = Arc::new(Keys(Wire::from_owned(OwnedHandle::from_raw(
++        Kernel, handles[0],
++    ))));
++    ferrgate_provider_a::self_test(&ferrgate_provider_a::PROVIDER).map_err(|_| 25)?;
++    let raw = keys.call(&[0]).map_err(|_| 26)?;
++    if raw.len() != 32 {
++        return Err(27);
++    }
++    let fingerprint = hex(&ferrix_sha256::digest(&raw)[..16]);
++    let activation = metrics::Activation {
++        keys,
++        ready: Default::default(),
++        public: hex(&raw),
++    };
++    let mut config = None;
++    let mut quic: Option<h3::H3> = None;
++    idle(link, 5_000_000_000);
++    let mut mac = [0; 6];
++    if link.read(&mut mac, &mut []).map_err(|_| 14)?.bytes != 6 {
++        return Err(15);
++    }
++    let plan = Plan {
++        mac,
++        mtu: 1500,
++        steered: vec![80, 443],
++        steered_udp: vec![443],
++        listeners: vec![
++            Listener {
++                port: 80,
++                udp: false,
++                max_connections: 16,
++                max_per_address: 6,
++                backlog: 16,
++                idle: 10_000,
++            },
++            Listener {
++                port: 443,
++                udp: false,
++                max_connections: 16,
++                max_per_address: 8,
++                backlog: 12,
++                idle: 10_000,
++            },
++            Listener {
++                port: 443,
++                udp: true,
++                max_connections: 8,
++                max_per_address: 4,
++                backlog: 8,
++                idle: 30000,
++            },
++        ],
++        upstreams: vec![],
++    };
++    let mut net = Net::new(plan, seed).map_err(|_| 16)?;
++    let lease = include!(concat!(env!("OUT_DIR"), "/address.rs"));
++    net.lease(lease);
++    let files = Bundle::open(
++        include_bytes!(concat!(env!("OUT_DIR"), "/site.fgb")),
++        include_bytes!(concat!(env!("OUT_DIR"), "/site.sha")),
++    )
++    .map_err(|_| 17)?;
++    let mut public = metrics::Public {
++        bundle: files,
++        counters: Default::default(),
++        challenge: Default::default(),
++        activation,
++    };
++    let [a, b, c, d] = lease.address;
++    let banner = format!("FERRGATE-READY http://{a}.{b}.{c}.{d}/");
++    report.write(banner.as_bytes()).map_err(|_| 18)?;
++    let waiting = format!("TLS key fingerprint {fingerprint}");
++    report.write(waiting.as_bytes()).map_err(|_| 29)?;
++    let mut next = now() / 1_000_000 + 8_000;
++    let mut clients = BTreeMap::new();
++    let mut packets = [0; 1514];
++    let mut served = 0u64;
++    let mut sweep = 0;
++    use ferrgate_http::{Route, Target};
++    let domain = [String::from("live.ferrix-os.org")];
++    let direct = [format!("{a}.{b}.{c}.{d}")];
++    let files = Route {
++        hosts: &domain,
++        prefix: &[],
++        strip: &[],
++        headers: &[],
++        target: Target::Files,
++    };
++    let allowed = [
++        [".well-known".into()],
++        ["acme-ticket".into()],
++        ["health.txt".into()],
++    ];
++    let routes = [
++        Route {
++            prefix: &allowed[0],
++            ..files
++        },
++        Route {
++            prefix: &allowed[1],
++            ..files
++        },
++        Route {
++            prefix: &allowed[2],
++            ..files
++        },
++        Route {
++            target: Target::Redirect {
++                to: "https://live.ferrix-os.org",
++                permanent: false,
++            },
++            ..files
++        },
++        Route {
++            hosts: &direct,
++            ..files
++        },
++    ];
++    loop {
++        let t = now() / 1_000_000;
++        for _ in 0..32 {
++            match link.read(&mut packets, &mut []) {
++                Ok(data) => {
++                    public.counters.rx += data.bytes as u64;
++                    public.counters.rx_frames += 1;
++                    net.frame_in(&packets[..data.bytes], t);
++                }
++                Err(ReadError::Failed(Error::ShouldWait)) => break,
++                _ => return Err(19),
++            }
++        }
++        if net.poll_at().is_some_and(|deadline| deadline <= t) {
++            net.on_timer(t);
++        }
++        for _ in 0..24 {
++            let Some(client) = net.accept() else { break };
++            let tls = if client.listener == 1 {
++                let Some(tls) = config
++                    .as_ref()
++                    .and_then(|cfg| TlsConnection::new(Arc::clone(cfg)).ok())
++                else {
++                    net.close(client.connection);
++                    continue;
++                };
++                Some(tls)
++            } else {
++                None
++            };
++            clients.insert(client.connection, Client::new(t, tls));
++        }
++        for id in net.reclaimed() {
++            clients.remove(&id);
++        }
++        if sweep <= t {
++            for id in net.idle(t, 15_000) {
++                clients.remove(&id);
++            }
++            sweep = t + 1000;
++        }
++        let date = HttpDate::from_unix(lift_calls::clock_read(Kernel, 1).map_err(|_| 21)?);
++        for _ in 0..8 {
++            let mut sample = [0; 24];
++            match report.read(&mut sample, &mut []) {
++                Ok(m) if m.bytes == sample.len() => public.counters.sample = sample,
++                Err(ReadError::Failed(Error::ShouldWait)) => break,
++                _ => return Err(22),
++            }
++        }
++        public.counters.open = net.open();
++        public.counters.refused = net.refused();
++        public.counters.replies = served;
++        if let Some(q) = &quic {
++            public.counters.quic = [q.received, q.sent, q.replies];
++            public.counters.replies += q.replies;
++        }
++        let site = Site {
++            files: &public,
++            tls: false,
++            policy: Policy::DEFAULT,
++            hidden: false,
++            routes: if config.is_some() { &routes } else { &[] },
++            peer: None,
++            sni: None,
++            redirect: false,
++            connection: 0,
++        };
++        if let Some(h3) = quic.as_mut() {
++            h3.step(&mut net, t, &site, date, &report)?;
++        }
++        clients.retain(|&id, c| {
++            if c.step(&mut net, id, &site, t, &date, &mut served) {
++                true
++            } else {
++                net.close(id);
++                false
++            }
++        });
++        let mut sent = false;
++        for _ in 0..32 {
++            let Some(bytes) = net.frame_out(t) else {
++                break;
++            };
++            match link.write(&bytes) {
++                Ok(()) => {
++                    public.counters.tx += bytes.len() as u64;
++                    public.counters.tx_frames += 1;
++                    sent = true;
++                }
++                Err(Error::ShouldWait) => break,
++                Err(_) => return Err(20),
++            }
++        }
++        if public.activation.ready.get() && config.is_none() {
++            match configure(Arc::clone(&public.activation.keys)) {
++                Ok(cfg) => {
++                    quic = Some(h3::H3::new(configure(Arc::clone(
++                        &public.activation.keys,
++                    ))?)?);
++                    config = Some(cfg);
++                    let _ = report.write(b"TLS-READY live.ferrix-os.org:443");
++                }
++                Err(_) => {
++                    let _ = report.write(b"TLS setup failed");
++                    return Err(28);
++                }
++            }
++        }
++        if t >= next {
++            if config.is_none() {
++                next = t + 8000;
++                let _ = report.write(waiting.as_bytes());
++            } else {
++                next = t + 30_000;
++                let _ = report.write(
++                    format!("TLS-READY live.ferrix-os.org:443   replies {served}").as_bytes(),
++                );
++            }
++        }
++        if !sent {
++            idle(link, 5_000_000);
++        }
++    }
++}
++
++struct Client {
++    tls: Option<TlsConnection>,
++    http: Connection,
++    deadline: u64,
++    pending: Vec<u8>,
++    offset: usize,
++    end: bool,
++}
++impl Client {
++    fn new(t: u64, tls: Option<TlsConnection>) -> Self {
++        Self {
++            tls,
++            http: Connection::new(Options::default()),
++            deadline: t + 15_000,
++            pending: Vec::new(),
++            offset: 0,
++            end: false,
++        }
++    }
++    fn step(
++        &mut self,
++        net: &mut Net,
++        id: u32,
++        site: &Site<'_>,
++        t: u64,
++        date: &HttpDate,
++        served: &mut u64,
++    ) -> bool {
++        if t >= self.deadline {
++            return false;
++        }
++        if self.pending.is_empty() {
++            let mut input = [0; 2048];
++            match net.read(id, &mut input) {
++                Read::Bytes(n) => {
++                    if let Some(tls) = self.tls.as_mut() {
++                        tls.receive(&input[..n]);
++                        let plain = tls.take_plaintext();
++                        if !plain.is_empty() {
++                            let mut answer = Vec::new();
++                            let secure = Site {
++                                tls: true,
++                                routes: &[],
++                                sni: ferrgate_proto::Name::new(b"live.ferrix-os.org"),
++                                policy: Policy {
++                                    hsts: None,
++                                    ..Policy::DEFAULT
++                                },
++                                ..*site
++                            };
++                            self.end = self.http.receive(&plain, &secure, date, &mut answer)
++                                == After::Close;
++                            if !answer.is_empty() {
++                                // Only advertise an active QUIC listener, only over TLS.
++                                if let Some(pos) = answer.windows(4).position(|w| w == b"\r\n\r\n")
++                                {
++                                    answer.splice(
++                                        pos..pos,
++                                        b"\r\nalt-svc: h3=\":443\"; ma=300".iter().copied(),
++                                    );
++                                }
++                                if tls.send(&answer).is_err() {
++                                    return false;
++                                }
++                                *served = served.saturating_add(1);
++                            }
++                            if self.end {
++                                tls.close();
++                            }
++                        }
++                        self.end |= tls.is_over();
++                        self.pending = tls.take_outgoing();
++                        if self.pending.is_empty() {
++                            return !self.end;
++                        }
++                    } else {
++                        self.end = self
++                            .http
++                            .receive(&input[..n], site, date, &mut self.pending)
++                            == After::Close;
++                        if self.pending.is_empty() {
++                            return true;
++                        }
++                        *served = served.saturating_add(1);
++                    }
++                }
++                Read::Empty => return true,
++                _ => return false,
++            }
++        }
++        let Some(n) = net.write(id, &self.pending[self.offset..], t) else {
++            return false;
++        };
++        self.offset += n;
++        if self.offset == self.pending.len() {
++            self.pending.clear();
++            self.offset = 0;
++            self.deadline = t + 15_000;
++            return !self.end;
++        }
++        true
++    }
++}
+diff --git a/ferrgate/deploy/bios/src/metrics.rs b/ferrgate/deploy/bios/src/metrics.rs
+new file mode 100644
+index 0000000..fd877cc
+--- /dev/null
++++ b/ferrgate/deploy/bios/src/metrics.rs
+@@ -0,0 +1,254 @@
++//! Public counters only. A fresh edge nonce authenticates a sample across HTTP.
++use alloc::{format, string::String};
++use core::fmt::Write;
++use ferrgate_bundle::Bundle;
++use ferrgate_files::{Fetch, Fetched, Files, quoted_etag};
++use ferrix_sha256::{Sha256, digest};
++
++#[derive(Default)]
++pub struct Counters {
++    pub rx: u64,
++    pub tx: u64,
++    pub rx_frames: u64,
++    pub tx_frames: u64,
++    pub open: usize,
++    pub refused: u64,
++    pub replies: u64,
++    pub quic: [u64; 3],
++    pub sample: [u8; 24],
++}
++pub struct Public<'a> {
++    pub bundle: Bundle<'a>,
++    pub counters: Counters,
++    pub challenge: Challenge,
++    pub activation: Activation,
++}
++
++// RFC 2104, fixed-size random 256-bit key. Only the edge verifies the tag.
++fn tag(key: &[u8; 32], nonce: &str, body: &str) -> String {
++    mac(key, b"ferrix-stats-v1\n", nonce, body)
++}
++fn mac(key: &[u8; 32], domain: &[u8], nonce: &str, body: &str) -> String {
++    let mut inner = Sha256::new();
++    let mut outer = Sha256::new();
++    for (state, pad) in [(&mut inner, 0x36), (&mut outer, 0x5c)] {
++        let mut block = [pad; 64];
++        for (byte, k) in block.iter_mut().zip(key) {
++            *byte ^= k;
++        }
++        state.update(&block);
++    }
++    inner.update(domain);
++    inner.update(nonce.as_bytes());
++    inner.update(b"\n");
++    inner.update(body.as_bytes());
++    outer.update(&inner.finish());
++    let mut hex = String::with_capacity(64);
++    for b in outer.finish() {
++        let _ = write!(hex, "{b:02x}");
++    }
++    hex
++}
++
++impl Files for Public<'_> {
++    fn fetch(&self, f: &Fetch<'_>) -> Fetched {
++        if let Some(first) = f.segments.first() {
++            if first == "acme-ticket" || first == ".well-known" {
++                return self.challenge.answer(f).unwrap_or(Fetched::NotFound);
++            }
++        }
++        if matches!(
++            f.segments.first().map(|x| x.as_str()),
++            Some("activate" | "boot")
++        ) {
++            return self.activation.fetch(f).unwrap_or(Fetched::NotFound);
++        }
++        let nonce = match f.segments {
++            [one] if one == "metrics.json" && !f.directory => None,
++            [one, n]
++                if one == "sample"
++                    && !f.directory
++                    && n.len() == 32
++                    && n.bytes().all(|b| b.is_ascii_hexdigit()) =>
++            {
++                Some(n)
++            }
++            _ => return self.bundle.fetch(f),
++        };
++        let c = &self.counters;
++        let mut words = [0; 6];
++        for (v, b) in words.iter_mut().zip(c.sample.chunks_exact(4)) {
++            *v = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
++        }
++        let [managed, free, load, sampled, lo, hi] = words;
++        let uptime = super::now() / 1_000_000_000;
++        if managed == 0 || free > managed || uptime.abs_diff(u64::from(sampled)) > 4 {
++            return Fetched::Unavailable;
++        }
++        let body = format!(
++            concat!(
++                r#"{{"uptime":{},"sampled":{},"managedKiB":{},"freeKiB":{},"cpuBp":{},"switches":{},"#,
++                r#""rx":{},"tx":{},"rxFrames":{},"txFrames":{},"open":{},"refused":{},"replies":{},"quicRx":{},"quicTx":{},"h3Replies":{}}}"#
++            ),
++            uptime,
++            sampled,
++            u64::from(managed) * 4,
++            u64::from(free) * 4,
++            load,
++            (u64::from(hi) << 32) | u64::from(lo),
++            c.rx,
++            c.tx,
++            c.rx_frames,
++            c.tx_frames,
++            c.open,
++            c.refused,
++            c.replies,
++            c.quic[0],
++            c.quic[1],
++            c.quic[2]
++        );
++        let (content_type, contents) = if let Some(n) = nonce {
++            let key = include_bytes!(concat!(env!("OUT_DIR"), "/metrics.key"));
++            let Ok(key) = <&[u8; 32]>::try_from(&key[..]) else {
++                return Fetched::NotFound;
++            };
++            (
++                "text/plain",
++                format!("{}\n{body}", tag(key, n, &body)).into_bytes(),
++            )
++        } else {
++            ("application/json", body.into_bytes())
++        };
++        let mut hash = [0; 16];
++        hash.copy_from_slice(&digest(&contents)[..16]);
++        Fetched::Found {
++            content_type: content_type.into(),
++            etag: quoted_etag(&hash),
++            contents,
++        }
++    }
++}
++
++// Certbot prepares one short-lived, account-bound proof. No private TLS or
++// ACME key crosses the wire. Repeating the same ticket cannot extend it.
++#[derive(Default)]
++pub struct Challenge(core::cell::Cell<Option<([u8; 43], u64)>>);
++fn token_ok(s: &str) -> bool {
++    s.len() == 43
++        && s.bytes()
++            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
++}
++impl Challenge {
++    fn answer(&self, f: &Fetch<'_>) -> Option<Fetched> {
++        if f.directory {
++            return None;
++        }
++        let account = include_str!(concat!(env!("OUT_DIR"), "/account.txt"));
++        if !token_ok(account) {
++            return None;
++        }
++        let time = ferrix_rt::native::lift_calls::clock_read(ferrix_rt::Kernel, 1).ok()?;
++        let body = match f.segments {
++            [start, token, until, proof]
++                if start == "acme-ticket"
++                    && token_ok(token)
++                    && until.len() == 10
++                    && proof.len() == 64 =>
++            {
++                let expiry = until.parse::<u64>().ok()?;
++                if expiry <= time || expiry > time.saturating_add(900) {
++                    return None;
++                }
++                let key = include_bytes!(concat!(env!("OUT_DIR"), "/metrics.key"));
++                let expected = mac(
++                    <&[u8; 32]>::try_from(&key[..]).ok()?,
++                    b"ferrix-acme-v1\n",
++                    token,
++                    until,
++                );
++                let mut mismatch = 0u8;
++                for (a, b) in expected.bytes().zip(proof.bytes()) {
++                    mismatch |= a ^ b;
++                }
++                if core::hint::black_box(mismatch) != 0 {
++                    return None;
++                }
++                self.0
++                    .set(Some((token.as_bytes().try_into().ok()?, expiry)));
++                String::from("ready")
++            }
++            [prefix, mode, token]
++                if prefix == ".well-known" && mode == "acme-challenge" && token_ok(token) =>
++            {
++                let (allowed, expiry) = self.0.get()?;
++                if time >= expiry || allowed != token.as_bytes() {
++                    return None;
++                }
++                format!("{token}.{account}")
++            }
++            _ => return None,
++        };
++        let mut hash = [0; 16];
++        hash.copy_from_slice(&digest(body.as_bytes())[..16]);
++        Some(Fetched::Found {
++            content_type: "application/octet-stream".into(),
++            etag: quoted_etag(&hash),
++            contents: body.into_bytes(),
++        })
++    }
++}
++pub struct Activation {
++    pub keys: alloc::sync::Arc<dyn ferrgate_keyproto::KeyChannel>,
++    pub ready: core::cell::Cell<bool>,
++    pub public: String,
++}
++impl Activation {
++    fn fetch(&self, f: &Fetch<'_>) -> Option<Fetched> {
++        if self.ready.get() || f.directory {
++            return None;
++        }
++        let key = include_bytes!(concat!(env!("OUT_DIR"), "/metrics.key"));
++        let key = <&[u8; 32]>::try_from(&key[..]).ok()?;
++        let body = match f.segments {
++            [p, n] if p == "boot" && n.len() == 32 && n.bytes().all(|b| b.is_ascii_hexdigit()) => {
++                format!(
++                    "{}\n{}",
++                    mac(key, b"ferrix-boot-v1\n", n, &self.public),
++                    self.public
++                )
++            }
++            [p, ct, proof]
++                if p == "activate"
++                    && ct.len() == 192
++                    && ct.bytes().all(|b| b.is_ascii_hexdigit())
++                    && proof.len() == 64 =>
++            {
++                let expected = mac(key, b"ferrix-activate-v1\n", &self.public, ct);
++                let mismatch = expected
++                    .bytes()
++                    .zip(proof.bytes())
++                    .fold(0u8, |acc, (a, b)| acc | (a ^ b));
++                if core::hint::black_box(mismatch) != 0 {
++                    return None;
++                }
++                let mut packet = [0; 96];
++                for (dst, s) in packet.iter_mut().zip(ct.as_bytes().chunks_exact(2)) {
++                    *dst = u8::from_str_radix(core::str::from_utf8(s).ok()?, 16).ok()?;
++                }
++                if self.keys.call(&packet).ok()?.as_slice() != [1] {
++                    return None;
++                }
++                self.ready.set(true);
++                String::from("accepted")
++            }
++            _ => return None,
++        };
++        let mut hash = [0; 16];
++        hash.copy_from_slice(&digest(body.as_bytes())[..16]);
++        Some(Fetched::Found {
++            content_type: "text/plain".into(),
++            etag: quoted_etag(&hash),
++            contents: body.into_bytes(),
++        })
++    }
++}
+diff --git a/ferrgate/deploy/bios/src/signer.rs b/ferrgate/deploy/bios/src/signer.rs
+new file mode 100644
+index 0000000..e64461c
+--- /dev/null
++++ b/ferrgate/deploy/bios/src/signer.rs
+@@ -0,0 +1,150 @@
++//! Single-boot TLS key holder. The disk contains only the public SPKI.
++//! No NIC, clock setting, filesystem, console or other process handles.
++#![no_std]
++#![no_main]
++#![forbid(unsafe_code)]
++extern crate alloc;
++use alloc::{boxed::Box, vec};
++use ferrgate_crypto::Random;
++use ferrgate_heap as _;
++use ferrgate_keys::{
++    Grant, HeldKey, Holder, Purpose,
++    backend::{KeyBackend, SoftwareP384},
++};
++use ferrgate_provider_a::{PROVIDER as P, self_test};
++use ferrgate_tls_unit::identity::RANDOM;
++use ferrix_rt::{
++    Kernel,
++    native::{
++        Signals,
++        channel::{Channel, ReadError},
++        error::Error,
++        handle::{Deadline, Object},
++        lift_calls,
++    },
++};
++use zeroize::Zeroizing as Z;
++
++ferrix_rt::entry!(main);
++
++const KEM: &[u8] = b"KEM\x00\x20";
++const HPKE: &[u8] = b"HPKE\x00\x20\x00\x01\x00\x03";
++const INFO: &[u8] = b"live.ferrix-os.org/tls/v1";
++
++// RFC 9180 Base mode, X25519/HKDF-SHA256/ChaCha20Poly1305. One message,
++// sequence zero. These expansions never need more than one SHA-256 block.
++fn extract(suite: &[u8], salt: &[u8], label: &[u8], ikm: &[u8]) -> Z<[u8; 32]> {
++    let mut out = Z::new([0; 32]);
++    P.hmac_sha256
++        .mac(salt, &[b"HPKE-v1", suite, label, ikm], &mut *out);
++    out
++}
++fn expand(suite: &[u8], prk: &[u8], label: &[u8], context: &[u8], len: u8) -> Z<[u8; 32]> {
++    let mut out = Z::new([0; 32]);
++    P.hmac_sha256.mac(
++        prk,
++        &[&[0, len], b"HPKE-v1", suite, label, context, &[1]],
++        &mut *out,
++    );
++    out
++}
++fn unwrap_key(secret: &[u8; 32], public: &[u8; 32], packet: &[u8; 96]) -> Option<SoftwareP384> {
++    let enc = <&[u8; 32]>::try_from(&packet[..32]).ok()?;
++    let dh = Z::new(P.x25519.agree(secret, enc).ok()?);
++    let prk = extract(KEM, &[], b"eae_prk", &*dh);
++    let mut ctx = [0; 64];
++    ctx[..32].copy_from_slice(enc);
++    ctx[32..].copy_from_slice(public);
++    let shared = expand(KEM, &*prk, b"shared_secret", &ctx, 32);
++    let mut context = [0; 65];
++    context[1..33].copy_from_slice(&*extract(HPKE, &[], b"psk_id_hash", &[]));
++    context[33..].copy_from_slice(&*extract(HPKE, &[], b"info_hash", INFO));
++    let sec = extract(HPKE, &*shared, b"secret", &[]);
++    let key = expand(HPKE, &*sec, b"key", &context, 32);
++    let iv = expand(HPKE, &*sec, b"base_nonce", &context, 12);
++    let mut data = Z::new(packet[32..].to_vec());
++    let len = P
++        .chacha20_poly1305
++        .open(&*key, iv[..12].try_into().ok()?, &[], &mut data)
++        .ok()?;
++    let signing = SoftwareP384::from_scalar(data.get(..len)?.try_into().ok()?).ok()?;
++    (signing.spki() == include_bytes!(concat!(env!("OUT_DIR"), "/spki.der"))).then_some(signing)
++}
++fn read(link: &Channel<Kernel>, buf: &mut [u8]) -> Option<usize> {
++    loop {
++        match link.read(buf, &mut []) {
++            Ok(m) => return Some(m.bytes),
++            Err(ReadError::Failed(Error::ShouldWait)) => {
++                link.wait_one(Signals::READABLE | Signals::PEER_CLOSED, Deadline::Never)
++                    .ok()?;
++            }
++            _ => return None,
++        }
++    }
++}
++fn now() -> u64 {
++    lift_calls::clock_read(Kernel, 0).unwrap_or_default() / 1_000_000
++}
++fn main(boot: ferrix_rt::Bootstrap) -> i32 {
++    let Some(link) = boot else { return 1 };
++    if self_test(&P).is_err() {
++        return 2;
++    }
++    let mut secret = Z::new([0; 32]);
++    if RANDOM.fill(&mut *secret).is_err() {
++        return 3;
++    }
++    let public = P.x25519.public(&secret);
++    let mut packet = [0; 96];
++    let key = loop {
++        let Some(n) = read(&link, &mut packet) else {
++            return 4;
++        };
++        if n == 1 && packet[0] == 0 {
++            if link.write(&public).is_err() {
++                return 5;
++            }
++            continue;
++        }
++        if n == 96
++            && let Some(key) = unwrap_key(&secret, &public, &packet)
++        {
++            break key;
++        }
++        if link.write(&[0]).is_err() {
++            return 6;
++        }
++    };
++    drop(secret);
++    let purpose = Purpose::Tls13Server;
++    let Ok(mut holder) = Holder::new(
++        vec![HeldKey {
++            id: 1,
++            purpose,
++            backend: Box::new(key),
++        }],
++        &RANDOM,
++    ) else {
++        return 7;
++    };
++    let client = holder.open(
++        Grant {
++            keys: vec![(1, purpose)],
++            per_second: 16,
++            burst: 12,
++        },
++        now(),
++    );
++    if link.write(&[1]).is_err() {
++        return 8;
++    }
++    while let Some(n) = read(&link, &mut packet) {
++        if link
++            .write(&holder.serve(client, now(), &packet[..n]))
++            .is_err()
++        {
++            return 9;
++        }
++    }
++    10
++}

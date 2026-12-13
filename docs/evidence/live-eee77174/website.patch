@@ -1,0 +1,567 @@
+diff --git a/build.sh b/build.sh
+index 7b409cc..6f8cba4 100755
+--- a/build.sh
++++ b/build.sh
+@@ -7,7 +7,7 @@ brand="$here/../brand"
+ out=${1:-"$here/../../_site"}
+ rm -rf "$out"
+ mkdir -p "$out/assets"
+-cp "$here"/*.html "$here"/*.css "$here"/robots.txt "$here"/sitemap.xml "$here"/site.webmanifest "$out/"
++cp "$here"/*.html "$here"/*.css "$here"/status.js "$here"/robots.txt "$here"/sitemap.xml "$here"/site.webmanifest "$out/"
+ cp "$brand"/logo-mark.svg "$brand"/logo-full.svg "$brand"/favicon.svg "$brand"/favicon-32.png "$brand"/apple-touch-icon.png \
+    "$brand"/icon-512.png "$brand"/social-preview.png "$out/assets/"
+ cp "$brand"/screenshots/*.png "$out/assets/"
+diff --git a/index.html b/index.html
+index c96cef4..06d619e 100644
+--- a/index.html
++++ b/index.html
+@@ -85,6 +85,7 @@
+     <a class="brand" href="./" aria-label="Ferrix home">
+       <img src="assets/logo-mark.svg" alt="" width="28" height="28"> Ferrix
+     </a>
++    <a class="live-link" href="/status.html">Live host ↗</a>
+     <nav aria-label="Sections">
+       <a href="#built">Who builds it</a>
+       <a href="#desktop">Desktop</a>
+@@ -120,7 +121,7 @@
+         hardware errors logged and survived, one program suspended in RAM, the first microkernel build.</p>
+     </div>
+     <figure class="hero-shot">
+-      <img src="assets/hero-n150.png" width="1920" height="1080"
++      <img src="https://ferrix-os.org/assets/hero-n150.png" width="1920" height="1080"
+            alt="Ferrix's Yoru desktop on an Intel N150 mini PC: Arknights: Endfield in a window, btop and ferrofetch beside it">
+       <figcaption>Ferrix's desktop, Yoru, on an Intel N150 mini PC: Arknights: Endfield from Steam, in a window, through Ferrix's own Intel GPU driver, with btop and ferrofetch beside it.</figcaption>
+     </figure>
+@@ -187,8 +188,8 @@
+       disk. Its installer asks for your language, keyboard, disk, account and time zone, and writes nothing
+       until you press Install on the summary page.</p>
+     <div class="gallery two">
+-      <figure><img src="assets/live-installer.png" width="1920" height="1080" loading="lazy" alt="The live ISO's Yoru desktop with the Ferrix installer's welcome page"><figcaption>The live ISO in QEMU: Yoru and the installer.</figcaption></figure>
+-      <figure><img src="assets/installer-summary.png" width="1920" height="1080" loading="lazy" alt="The installer's summary page before it erases the chosen disk"><figcaption>The installer's last page, before anything is written.</figcaption></figure>
++      <figure><img src="https://ferrix-os.org/assets/live-installer.png" width="1920" height="1080" loading="lazy" alt="The live ISO's Yoru desktop with the Ferrix installer's welcome page"><figcaption>The live ISO in QEMU: Yoru and the installer.</figcaption></figure>
++      <figure><img src="https://ferrix-os.org/assets/installer-summary.png" width="1920" height="1080" loading="lazy" alt="The installer's summary page before it erases the chosen disk"><figcaption>The installer's last page, before anything is written.</figcaption></figure>
+     </div>
+   </div>
+ </section>
+@@ -199,8 +200,8 @@
+     <p class="sub">Ferrix reads the processor's error banks and survives memory that fails, and the compositor can
+       freeze one program in RAM and thaw it where it stopped. Both pictures are the v0.3.0 live ISO in QEMU.</p>
+     <div class="gallery two">
+-      <figure><img src="assets/suspend.png" width="1920" height="1080" loading="lazy" alt="A program suspended with SUPER+Z: its window, a clock stopped at 23:52:12, at half opacity over ferrofetch, while a terminal reads its cgroup as frozen"><figcaption>SUPER+Z froze the clock's terminal: half opacity, <code>frozen 1</code>, and <code>date</code> 36 seconds later.</figcaption></figure>
+-      <figure><img src="assets/machine-check.png" width="1920" height="1080" loading="lazy" alt="A terminal showing uname as Ferrix 0.3.0 and /proc/ferrix-mce counting one corrected error on cpu2"><figcaption>A corrected memory error injected through QEMU's monitor, logged and counted.</figcaption></figure>
++      <figure><img src="https://ferrix-os.org/assets/suspend.png" width="1920" height="1080" loading="lazy" alt="A program suspended with SUPER+Z: its window, a clock stopped at 23:52:12, at half opacity over ferrofetch, while a terminal reads its cgroup as frozen"><figcaption>SUPER+Z froze the clock's terminal: half opacity, <code>frozen 1</code>, and <code>date</code> 36 seconds later.</figcaption></figure>
++      <figure><img src="https://ferrix-os.org/assets/machine-check.png" width="1920" height="1080" loading="lazy" alt="A terminal showing uname as Ferrix 0.3.0 and /proc/ferrix-mce counting one corrected error on cpu2"><figcaption>A corrected memory error injected through QEMU's monitor, logged and counted.</figcaption></figure>
+     </div>
+     <p class="note"><a href="https://github.com/ferrix-os/ferrix/releases/tag/v0.3.0">Read the v0.3.0 release notes &rarr;</a></p>
+   </div>
+@@ -208,9 +209,9 @@
+ 
+ <section class="section gallery-sec" aria-label="Screenshots">
+   <div class="wrap gallery">
+-    <figure><img src="assets/terminal-omz.png" width="1920" height="1080" loading="lazy" alt="zinc with oh-my-zsh: uname, the ring-3 driver processes, svc, df and curl over HTTPS"><figcaption>The zinc shell, driver processes and a <code>curl</code> request.</figcaption></figure>
+-    <figure><img src="assets/desktop-chrome.png" width="1920" height="1080" loading="lazy" alt="Chrome on Ferrix showing Wikipedia's article on Rust"><figcaption>Chrome browsing Wikipedia on Ferrix.</figcaption></figure>
+-    <figure><img src="assets/btop.png" width="1920" height="1080" loading="lazy" alt="btop monitoring Chrome, the compositor and the user-space drivers"><figcaption><code>btop</code> showing what's running.</figcaption></figure>
++    <figure><img src="https://ferrix-os.org/assets/terminal-omz.png" width="1920" height="1080" loading="lazy" alt="zinc with oh-my-zsh: uname, the ring-3 driver processes, svc, df and curl over HTTPS"><figcaption>The zinc shell, driver processes and a <code>curl</code> request.</figcaption></figure>
++    <figure><img src="https://ferrix-os.org/assets/desktop-chrome.png" width="1920" height="1080" loading="lazy" alt="Chrome on Ferrix showing Wikipedia's article on Rust"><figcaption>Chrome browsing Wikipedia on Ferrix.</figcaption></figure>
++    <figure><img src="https://ferrix-os.org/assets/btop.png" width="1920" height="1080" loading="lazy" alt="btop monitoring Chrome, the compositor and the user-space drivers"><figcaption><code>btop</code> showing what's running.</figcaption></figure>
+   </div>
+ </section>
+ 
+diff --git a/style.css b/style.css
+index 529493d..c9bf746 100644
+--- a/style.css
++++ b/style.css
+@@ -194,3 +194,7 @@ h3 { font-size: 19px; letter-spacing: -.01em; margin: 0 0 8px; }
+   html { scroll-behavior: auto; }
+   .btn { transition: none; }
+ }
++
++.live-link {color:var(--rust);font-size:14px;font-weight:600;white-space:nowrap;text-decoration:none}
++@media (min-width:641px) and (max-width:930px){.nav nav{display:none}.live-link{margin-left:auto}}
++@media (max-width:480px){.nav-in{gap:8px}.nav-in .btn{font-size:12px;padding:7px}.live-link{font-size:13px}}
+diff --git a/edge/Caddyfile b/edge/Caddyfile
+new file mode 100644
+index 0000000..82df57f
+--- /dev/null
++++ b/edge/Caddyfile
+@@ -0,0 +1,8 @@
++# Use on an independent gateway only after DNS cutover.
++ferrix-os.org, live.ferrix-os.org {
++    tls {
++        protocols tls1.3
++        key_type p384
++    }
++    reverse_proxy 127.0.0.1:19881
++}
+diff --git a/edge/auth.py b/edge/auth.py
+new file mode 100644
+index 0000000..ab571d8
+--- /dev/null
++++ b/edge/auth.py
+@@ -0,0 +1,41 @@
++#!/usr/bin/env python3
++"""Certbot manual auth hook for the locked Ferrix live-host image."""
++from pathlib import Path
++import hashlib, hmac, http.client, os, re, time
++
++HOST = "live.ferrix-os.org"
++
++def ticket(key, token, until):
++    data = f"ferrix-acme-v1\n{token}\n{until}".encode("ascii")
++    mac = hmac.new(key, data, hashlib.sha256).hexdigest()
++    return f"/acme-ticket/{token}/{until}/{mac}"
++
++def read(path):
++    client = http.client.HTTPConnection(HOST, 80, timeout=6)
++    try:
++        client.request("GET", path, headers={"Connection":"close"})
++        reply = client.getresponse()
++        if reply.status != 200:
++            raise RuntimeError(f"Ferrix returned HTTP {reply.status}")
++        return reply.read(256)
++    finally:
++        client.close()
++
++def main():
++    home = Path(__file__).resolve().parent
++    if os.environ.get("CERTBOT_IDENTIFIER", os.environ.get("CERTBOT_DOMAIN")) != HOST:
++        raise ValueError("Unexpected ACME identifier")
++    token = os.environ["CERTBOT_TOKEN"]
++    if not re.fullmatch(r"[a-zA-Z0-9_-]{43}", token):
++        raise ValueError("Unsupported challenge")
++    expected = token + "." + (home / "account.txt").read_text().strip()
++    if expected != os.environ["CERTBOT_VALIDATION"]:
++        raise ValueError("Account mismatch")
++    key = (home / "metrics.key").read_bytes()
++    if len(key) != 32 or read(ticket(key, token, int(time.time())+600)) != b"ready":
++        raise RuntimeError("Proof registration failed")
++    if read("/.well-known/acme-challenge/" + token) != expected.encode():
++        raise RuntimeError("Proof not visible")
++
++if __name__ == "__main__":
++    main()
+diff --git a/edge/gateway.mjs b/edge/gateway.mjs
+new file mode 100644
+index 0000000..47c844c
+--- /dev/null
++++ b/edge/gateway.mjs
+@@ -0,0 +1,117 @@
++// Trusted release bytes only. No user headers, credentials, query strings,
++// redirect targets or upstream response headers cross the gateway.
++import { createServer } from 'node:http';
++import { readFileSync, readdirSync } from 'node:fs';
++import { join, extname } from 'node:path';
++import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
++import { pathToFileURL } from 'node:url';
++
++const live = 'live.ferrix-os.org';
++const apex = 'ferrix-os.org';
++const github = 'https://ferrix-os.github.io';
++const mime = {
++  '.html':'text/html; charset=utf-8', '.css':'text/css', '.js':'text/javascript',
++  '.png':'image/png', '.svg':'image/svg+xml', '.txt':'text/plain', '.xml':'application/xml',
++  '.webmanifest':'application/manifest+json'
++};
++const fields = ['uptime','sampled','managedKiB','freeKiB','cpuBp','switches','rx','tx',
++                'rxFrames','txFrames','open','refused','replies','quicRx','quicTx','h3Replies'];
++
++export function loadRelease(dir) {
++  const files = new Map();
++  for (const prefix of ['', 'assets/']) {
++    for (const f of readdirSync(join(dir,prefix), {withFileTypes:true})) {
++      if (!f.isFile() || !Object.hasOwn(mime,extname(f.name))) continue;
++      files.set('/'+prefix+f.name,readFileSync(join(dir,prefix,f.name)));
++    }
++  }
++  for (const p of ['/index.html','/status.html','/404.html','/assets/logo-mark.svg']) {
++    if (!files.has(p)) throw Error('Incomplete Pages build');
++  }
++  return files;
++}
++
++async function bounded(url, limit, ms) {
++  const res = await fetch(url,{redirect:'error', signal:AbortSignal.timeout(ms),
++    headers:{'accept-encoding':'identity','cache-control':'no-cache'}});
++  if (res.status!==200 || Number(res.headers.get('content-length'))>limit) {
++    await res.body?.cancel();
++    throw Error('Unavailable');
++  }
++  let size=0;
++  const parts=[];
++  for await (const part of res.body) {
++    size+=part.byteLength;
++    if (size>limit) throw Error('Oversize');
++    parts.push(part);
++  }
++  return Buffer.concat(parts);
++}
++
++function verify(bytes,key,nonce) {
++  const mac=createHmac('sha256',key).update('ferrix-stats-v1\n'+nonce+'\n')
++    .update(bytes.subarray(65)).digest('hex');
++  if (bytes[64]!==10 || !timingSafeEqual(Buffer.from(mac), bytes.subarray(0,64))) throw Error('Bad MAC');
++  const data=JSON.parse(bytes.subarray(65).toString());
++  if (!fields.every(k=>Number.isSafeInteger(data[k]) && data[k]>=0) ||
++      data.cpuBp>10000 || data.freeKiB>data.managedKiB || !data.managedKiB ||
++      Math.abs(data.sampled-data.uptime)>4) throw Error('Invalid counters');
++  return JSON.stringify(Object.fromEntries(fields.map(k=>[k,data[k]])));
++}
++
++export function gateway({files,key,origin='http://142.93.111.12',pages=github,timeout=1400}) {
++  if (key.length!==32) throw Error('Expected 32-byte metrics key');
++  let retryAt=0, inflight=0;
++  const active=new Map();
++  function request(url,limit,ms) {
++    if (active.has(url)) return active.get(url);
++    if (inflight>=16) return Promise.reject(Error('Busy'));
++    inflight++;
++    const work=bounded(url,limit,ms).finally(()=>{inflight--;active.delete(url);});
++    active.set(url,work);
++    return work;
++  }
++  return createServer(async (req,res)=>{
++    const send=(code,type,bytes,source)=>{
++      res.writeHead(code,{'Content-Type':type, 'Content-Length':Buffer.byteLength(bytes),
++        'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
++        'Referrer-Policy':'no-referrer','X-Ferrix-Source':source});
++      res.end(req.method==='HEAD'?undefined:bytes);
++    };
++    const host=req.headers.host?.split(':')[0].toLowerCase();
++    if (host!==live && host!==apex) return send(421,'text/plain','Unknown host','gateway');
++    if (!['GET','HEAD'].includes(req.method)) return send(405,'text/plain','Read only','gateway');
++    let path=req.url.split('?')[0];
++    if (path==='/metrics.json') {
++      try {
++        const nonce=randomBytes(16).toString('hex');
++        const reply=await request(origin+'/sample/'+nonce,1024,timeout);
++        return send(200,'application/json',verify(reply,key,nonce),'verified');
++      } catch {
++        return send(503,'application/json','{"error":"telemetry unavailable"}','offline');
++      }
++    }
++    if (path==='/') path=host===live?'/status.html':'/index.html';
++    const file=files.get(path);
++    if (!file) return send(404,mime['.html'],files.get('/404.html'),'snapshot');
++    const type=mime[extname(path)];
++    if (file.length<=65536 && Date.now()>=retryAt) {
++      try {
++        const remote=await request(origin+(path==='/index.html'?'/project.html':path),file.length,timeout);
++        if (!remote.equals(file)) throw Error('Different release');
++        return send(200,type,remote,'ferrix');
++      } catch { retryAt=Date.now()+10000; }
++    }
++    try {
++      const copy=await request(pages+path,file.length,1800);
++      if (copy.equals(file)) return send(200,type,copy,'github-pages');
++    } catch { /* Custom-domain redirects, timeouts and outages use the release copy. */ }
++    return send(200,type,file,'snapshot');
++  });
++}
++
++if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
++  const files=loadRelease(process.env.PAGES_DIR);
++  const key=readFileSync(process.env.METRICS_KEY);
++  gateway({files,key}).listen(19881,'127.0.0.1');
++}
+diff --git a/edge/test.mjs b/edge/test.mjs
+new file mode 100644
+index 0000000..2ea2198
+--- /dev/null
++++ b/edge/test.mjs
+@@ -0,0 +1,71 @@
++import assert from 'node:assert/strict';
++import {createServer} from 'node:http';
++import {createHmac,randomBytes} from 'node:crypto';
++import {gateway,loadRelease} from './gateway.mjs';
++import {once} from 'node:events';
++
++const files=loadRelease(process.env.PAGES_DIR);
++const servers=[];
++const key=randomBytes(32);
++async function start(s){
++  servers.push(s);
++  s.listen(0,'127.0.0.1');
++  await once(s,'listening');
++  return 'http://127.0.0.1:'+s.address().port;
++}
++let mode='ok',fallback=true,replay,seen=0;
++const origin=await start(createServer((req,res)=>{
++  seen++;
++  assert.equal(req.headers.cookie,undefined);
++  assert.equal(req.headers.authorization,undefined);
++  assert.ok(!req.url.includes('?'));
++  if(mode==='timeout')return;
++  if(mode==='redirect'){res.writeHead(301,{Location:'http://127.0.0.1:1/'});return res.end();}
++  if(mode==='error'){res.writeHead(503);return res.end();}
++  if(mode==='oversize')return res.end(Buffer.alloc(102400));
++  if(mode==='wrong')return res.end('altered');
++  if(mode==='replay')return res.end(replay);
++  if(req.url.startsWith('/sample/')){
++    const j='{"uptime":20,"sampled":19,"managedKiB":500000,"freeKiB":480000,"cpuBp":350,"switches":5,"rx":6,"tx":8,"rxFrames":1,"txFrames":2,"open":1,"refused":0,"replies":7,"quicRx":1,"quicTx":1,"h3Replies":1}';
++    replay=createHmac('sha256',key).update('ferrix-stats-v1\n'+req.url.slice(8)+'\n'+j).digest('hex')+'\n'+j;
++    return res.end(replay);
++  }
++  res.end(files.get(req.url==='/project.html'?'/index.html':req.url));
++}));
++const pages=await start(createServer((req,res)=>{
++  if(!fallback)res.writeHead(301,{Location:'https://ferrix-os.org/'});
++  res.end(files.get(req.url));
++}));
++try {
++  for(mode of ['ok','wrong','replay','error','timeout','redirect','oversize','snapshot']){
++    fallback=mode!=='snapshot';
++    if(!fallback) mode='error';
++    const server=gateway({files,key,origin,pages,timeout:120});
++    const url=new URL(await start(server));
++    const get=async(path,host='live.ferrix-os.org',method='GET')=>{
++      const {request}=await import('node:http');
++      const r=request(url+path.slice(1),{method,headers:{host,authorization:'private',cookie:'private'}});
++      r.end();
++      const [resp]=await once(r,'response');
++      const parts=[];
++      for await (const chunk of resp) parts.push(chunk);
++      return [resp.statusCode,resp.headers['x-ferrix-source'],Buffer.concat(parts)];
++    };
++    for(const host of ['ferrix-os.org','live.ferrix-os.org']){
++      const [code,source,data]=await get('/?private',host);
++      assert.equal(code,200);
++      assert.equal(source,mode==='ok'?'ferrix':fallback?'github-pages':'snapshot');
++      assert.deepEqual(data,files.get(host.startsWith('live.')?'/status.html':'/index.html'));
++    }
++    const [code,source,data]=await get('/metrics.json');
++    assert.equal(code,mode==='ok'?200:503);
++    if(code===200){assert.equal(source,'verified');assert.equal(JSON.parse(data).replies,7);}
++    else assert.equal(JSON.parse(data).uptime,undefined);
++    assert.equal((await get('/','bad.invalid'))[0],421);
++    assert.equal((await get('/metrics.json',undefined,'POST'))[0],405);
++    assert.equal((await get('/../metrics.key'))[0],404);
++    assert.equal((await get('/',undefined,'HEAD'))[2].length,0);
++    console.log('PASS',fallback?mode:'double outage / redirect loop');
++  }
++  assert.ok(seen>0);
++} finally { for (const server of servers) {server.close();server.closeAllConnections();} }
+diff --git a/edge/unlock.py b/edge/unlock.py
+new file mode 100644
+index 0000000..0c3ac63
+--- /dev/null
++++ b/edge/unlock.py
+@@ -0,0 +1,49 @@
++#!/usr/bin/env python3
++"""One-shot HPKE wrapping. Compare the public fingerprint with the boot console."""
++import argparse, hashlib, hmac, http.client, secrets, re
++from pathlib import Path
++from cryptography.hazmat.primitives import hpke, serialization
++from cryptography.hazmat.primitives.asymmetric import x25519, ec
++from cryptography import x509
++
++HOST='live.ferrix-os.org'
++BASE=Path(__file__).resolve().parent
++def run():
++    parser=argparse.ArgumentParser()
++    parser.add_argument('--local',action='store_true')
++    parser.add_argument('--fingerprint')
++    args=parser.parse_args()
++    secret=(BASE/'metrics.key').read_bytes()
++    if len(secret)!=32: raise ValueError('bad attestation key')
++    def mac(data):
++        return hmac.new(secret,data.encode('ascii'),hashlib.sha256).hexdigest()
++    def get(path):
++        c=http.client.HTTPConnection('127.0.0.1' if args.local else HOST,18088 if args.local else 80,timeout=8)
++        try:
++            c.request('GET',path,headers={'Host':HOST,'Connection':'close'})
++            r=c.getresponse()
++            if r.status!=200: raise RuntimeError(f'HTTP {r.status} (boot still pending or already active)')
++            return r.read(256).decode('ascii')
++        finally: c.close()
++    n=secrets.token_hex(16)
++    proof,pk=get('/boot/'+n).split('\n')
++    if not re.fullmatch('[a-f0-9]{64}',pk) or not hmac.compare_digest(proof,mac('ferrix-boot-v1\n'+n+'\n'+pk)):
++        raise ValueError('Bad boot authentication')
++    public=bytes.fromhex(pk)
++    fp=hashlib.sha256(public).hexdigest()[:32]
++    print('Boot fingerprint',fp,flush=True)
++    if not args.fingerprint: return
++    if not hmac.compare_digest(fp,args.fingerprint):
++        raise ValueError('Boot fingerprint differs from the console')
++    src=BASE/'config/live'/HOST
++    key=serialization.load_pem_private_key((src/'privkey.pem').read_bytes(),password=None)
++    cert=x509.load_pem_x509_certificate((src/'cert.pem').read_bytes())
++    if not isinstance(key.curve,ec.SECP384R1) or key.public_key()!=cert.public_key():
++        raise ValueError('Unexpected TLS identity')
++    suite=hpke.Suite(hpke.KEM.X25519,hpke.KDF.HKDF_SHA256,hpke.AEAD.CHACHA20_POLY1305)
++    packet=suite.encrypt(key.private_numbers().private_value.to_bytes(48,'big'),
++        x25519.X25519PublicKey.from_public_bytes(public),b'live.ferrix-os.org/tls/v1').hex()
++    proof=mac('ferrix-activate-v1\n'+pk+'\n'+packet)
++    if get('/activate/'+packet+'/'+proof)!='accepted': raise RuntimeError('Key refused')
++    print('Encrypted transfer accepted. Verify TLS independently.')
++if __name__=='__main__': run()
+diff --git a/status.css b/status.css
+new file mode 100644
+index 0000000..984b485
+--- /dev/null
++++ b/status.css
+@@ -0,0 +1,28 @@
++.shell{width:min(1040px,91%);margin:auto}
++header{border-bottom:1px solid var(--line)}
++header div,.intro,footer,.plot div{display:flex;align-items:center;justify-content:space-between;gap:12px}
++header div{height:66px}
++header a{color:var(--text);text-decoration:none;font-size:14px}
++.intro{margin:44px 0 0}
++.label,small,footer,.summary,dt{color:#a7b1be}
++.label{font:12px var(--mono);letter-spacing:2px;color:var(--rust)}
++h1{font-size:clamp(34px,6vw,56px);line-height:1.08;letter-spacing:-.05em;margin:8px 0}
++.summary{margin:4px 0 26px;font-size:15px}
++#state{display:flex;align-items:center;gap:9px;color:#ffb547;font:14px var(--mono)}
++#state:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 12px currentColor}
++#state.live{color:#77e1b5}
++.cards,.tables{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
++.tables{grid-template-columns:repeat(2,minmax(0,1fr))}
++article,.plot,.tables section{border:1px solid var(--line);border-radius:14px;padding:22px;background:var(--bg-alt)}
++h2{font-size:16px;letter-spacing:0;margin:0;font-weight:570}
++strong,dd{font-variant-numeric:tabular-nums}
++strong{display:block;font-size:clamp(22px,2.7vw,32px);line-height:1.3;letter-spacing:-.04em;margin:12px 0 4px;overflow-wrap:anywhere}
++small{font-size:13px}
++.plot{margin:14px 0;background:linear-gradient(120deg,#171b21,#101216)}
++.plot svg{display:block;width:100%;height:130px;margin:12px 0 4px}
++dl{display:grid;grid-template-columns:1fr auto;gap:10px;font-size:14px;margin:16px 0 0}
++dd{text-align:right;margin:0;font-family:var(--mono)}
++footer{padding:18px 0 30px;font-size:13px;border:0;margin:0}
++button{color:var(--text);background:var(--surface);border:1px solid #485363;border-radius:8px;padding:7px 14px;cursor:pointer}
++@media(max-width:850px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
++@media(max-width:650px){.tables{grid-template-columns:1fr}.intro{margin-top:24px}.cards,.tables{gap:9px}article,.plot,.tables section{padding:14px}small{font-size:12px}#state{font-size:12px}.summary{font-size:13px}}
+diff --git a/status.html b/status.html
+new file mode 100644
+index 0000000..81edb89
+--- /dev/null
++++ b/status.html
+@@ -0,0 +1,43 @@
++<!doctype html>
++<html lang="en" data-theme="dark">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Live host · Ferrix</title>
++<link rel="icon" href="/assets/favicon.svg">
++<link rel="stylesheet" href="/style.css">
++<link rel="stylesheet" href="/status.css">
++<script defer src="/status.js"></script>
++</head>
++<body>
++<header><div class="shell"><a href="https://ferrix-os.org/" class="brand"><img src="/assets/logo-mark.svg" width="32" height="28" alt=""> Ferrix</a><a href="https://ferrix-os.org/">← Project home</a></div></header>
++<main class="shell">
++<div class="intro"><div><div class="label">FRANKFURT &nbsp; / &nbsp; FRA1</div><h1>Live host</h1></div>
++<span id="state" role="status">Connecting</span></div>
++<p class="summary">Ferrgate on Ferrix &nbsp;·&nbsp; 1 vCPU &nbsp;·&nbsp; 512 MiB &nbsp;·&nbsp; VirtIO &nbsp;·&nbsp; Linux ABI off</p>
++<noscript>Enable JavaScript to read the live counters.</noscript>
++<section class="cards" aria-label="Current measurements">
++<article><h2>Guest uptime</h2><strong id="up">—</strong><small>Since kernel boot</small></article>
++<article><h2>Latency</h2><strong id="lat">—</strong><small>Browser round trip</small></article>
++<article><h2>CPU busy</h2><strong id="cpu">—</strong><small>Scheduler · last interval</small></article>
++<article><h2>RAM in use</h2><strong id="mem">—</strong><small id="managed">Managed memory</small></article>
++</section>
++<section class="plot">
++<div><h2>Response time</h2><small id="period">Waiting for samples</small></div>
++<svg viewBox="0 0 720 112" preserveAspectRatio="none" role="img" aria-label="Latency of the latest successful requests in milliseconds">
++<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#ff7a2b" stop-opacity=".36"/><stop offset="1" stop-color="#ff7a2b" stop-opacity="0"/></linearGradient></defs>
++<path d="M0 10H720M0 55H720M0 100H720" stroke="#30363e" stroke-dasharray="4 5"/>
++<path id="area" fill="url(#fade)"/><path id="line" stroke="#ff873f" fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
++<circle id="point" r="4" fill="#ffb547" visibility="hidden"/></svg>
++<div><small id="peak">—</small><small>Now</small></div>
++</section>
++<div class="tables">
++<section><h2>Network</h2><dl>
++<dt>Received</dt><dd id="rx">—</dd><dt>Sent</dt><dd id="tx">—</dd>
++<dt>Frames in / out</dt><dd id="frames">—</dd><dt>QUIC datagrams in / out</dt><dd id="quic">—</dd><dt>Open TCP connections</dt><dd id="open">—</dd></dl></section>
++<section><h2>Activity</h2><dl>
++<dt>HTTP replies prepared</dt><dd id="replies">—</dd><dt>HTTP/3 replies</dt><dd id="h3">—</dd><dt>Connections refused</dt><dd id="refused">—</dd>
++<dt>Context switches</dt><dd id="switches">—</dd><dt>RAM free</dt><dd id="free">—</dd></dl></section>
++</div>
++<footer><span id="detail">Sampling every five seconds</span><button type="button" id="toggle">Pause</button></footer>
++</main></body></html>
+\ No newline at end of file
+diff --git a/status.js b/status.js
+new file mode 100644
+index 0000000..ede20ae
+--- /dev/null
++++ b/status.js
+@@ -0,0 +1,80 @@
++'use strict';
++const el = id => document.getElementById(id);
++const show = (id, value) => { el(id).textContent = value; };
++const mib = kib => (kib / 1024).toFixed(1) + ' MiB';
++const num = n => n.toLocaleString('en-US');
++const bytes = n => n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : mib(n / 1024);
++const samples = [];
++let last, timer, pending, paused = false;
++function plot(ms) {
++  samples.push(ms);
++  if (samples.length > 60) samples.shift();
++  const max = Math.max(...samples, 1);
++  const pts = samples.map((v,i) => [714 - (samples.length - i - 1) * 12, 100 - 90 * v / max]);
++  const d = 'M' + pts.join(' L');
++  el('area').setAttribute('d', d + ' V110 H' + pts[0][0] + ' Z');
++  el('line').setAttribute('d', d);
++  for (const [k,v] of Object.entries({cx:714,cy:pts.at(-1)[1],visibility:'visible'})) el('point').setAttribute(k, v);
++  show('period', samples.length + ' of 60 samples');
++  show('peak', 'Peak ' + Math.round(max) + ' ms');
++}
++function render(m, ms, verified) {
++  if (!['uptime','sampled','managedKiB','freeKiB','cpuBp','switches','rx','tx','rxFrames','txFrames','open','refused','replies','quicRx','quicTx','h3Replies'].every(k => Number.isSafeInteger(m[k]) && m[k]>=0)
++    || m.cpuBp>10000 || m.freeKiB>m.managedKiB || Math.abs(m.uptime-m.sampled)>4 || m.uptime===last) throw Error();
++  if (m.uptime < last) samples.length=0;
++  last = m.uptime;
++  const t = m.uptime;
++  show('up', t>=86400 ? Math.floor(t/86400)+'d '+Math.floor(t/3600)%24+'h' :
++    [Math.floor(t/3600), Math.floor(t/60)%60, t%60].map(n=>String(n).padStart(2,'0')).join(':'));
++  show('lat', Math.round(ms)+' ms');
++  show('cpu', (m.cpuBp/100).toFixed(2)+'%');
++  show('mem', mib(m.managedKiB-m.freeKiB));
++  show('managed', 'of '+mib(m.managedKiB)+' managed');
++  show('free',mib(m.freeKiB));
++  show('rx',bytes(m.rx));
++  show('tx',bytes(m.tx));
++  show('quic',num(m.quicRx)+' / '+num(m.quicTx));
++  show('h3',num(m.h3Replies));
++  show('frames',num(m.rxFrames)+' / '+num(m.txFrames));
++  for (const key of ['open','replies','switches','refused']) show(key,num(m[key]));
++  plot(ms);
++  el('state').className='live';
++  show('state','Live');
++  const proto = performance.getEntriesByName(new URL('/metrics.json',location.href).href).at(-1)?.nextHopProtocol;
++  const wire = proto==='h3' ? 'HTTP/3' : proto==='h2' ? 'HTTP/2' : proto==='http/1.1' ? 'HTTP/1.1' : 'HTTPS';
++  show('detail',(verified ? 'Verified by gateway' : (location.protocol==='https:' ? 'Ferrix · '+wire : 'Direct HTTP · unverified'))+' · '+new Date().toLocaleTimeString()+' · 5 s interval');
++}
++function clear(status,message) {
++  for (const node of document.querySelectorAll('strong, dd')) node.textContent='—';
++  samples.length=0; last=undefined;
++  for (const id of ['line','area']) el(id).removeAttribute('d');
++  el('point').setAttribute('visibility','hidden');
++  el('state').className='';
++  show('managed','Managed memory'); show('peak','—'); show('period','No live samples');
++  show('state',status); show('detail',message);
++}
++async function refresh(){
++  clearTimeout(timer);
++  if (paused || document.hidden || pending) return;
++  const start=performance.now();
++  const controller=pending=new AbortController();
++  const cancel=setTimeout(()=>controller.abort(),3500);
++  try{
++    const r=await fetch('/metrics.json',{cache:'no-store',credentials:'omit',signal:controller.signal});
++    if(!r.ok) throw Error();
++    const m=await r.json();
++    if(!paused && !document.hidden) render(m,performance.now()-start,location.protocol==='https:' && r.headers.get('X-Ferrix-Source')==='verified');
++  }catch{
++    if(!paused && !document.hidden) clear('Unavailable','No fresh Ferrix telemetry. Retrying in five seconds.');
++  }finally{
++    pending=null; clearTimeout(cancel);
++    if(!paused && !document.hidden) timer=setTimeout(refresh,5000);
++  }
++}
++function resume(){
++  if(paused || document.hidden){ pending?.abort();clearTimeout(timer);clear('Paused','Sampling paused'); }
++  else refresh();
++}
++el('toggle').onclick=()=>{paused=!paused;show('toggle',paused?'Resume':'Pause');resume();};
++document.addEventListener('visibilitychange',resume);
++refresh();

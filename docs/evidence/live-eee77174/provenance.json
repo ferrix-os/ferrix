@@ -1,0 +1,82 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "predicate": {
+    "buildDefinition": {
+      "buildType": "https://github.com/ferrix-os/ferrix/tree/567cacaf04911f96b5a8e4ce0f2d7bf16ff13318#bios-web-v1",
+      "externalParameters": {
+        "flags": {
+          "board_glue": "on",
+          "checks": "on",
+          "frame": "default",
+          "fs": "none",
+          "ipc_fastpath": "off",
+          "kernel_memory": "heap",
+          "level": "none",
+          "linux_abi": "off",
+          "mitigations": "on",
+          "partition_speculation": "not_applicable",
+          "personality": "none",
+          "profile": "none",
+          "program_barrier": "switch",
+          "restricted_fastpath": "not_applicable",
+          "runtime_settings": "live",
+          "runtime_trades": "none",
+          "schedule": "fair",
+          "smt": "stibp",
+          "ssbd": "always"
+        },
+        "patches": {
+          "apps": "0b10a4b0ef3ffe2ecf060dd79ec36d67fb603d3da69eecf8748b7b0f0cce300d",
+          "ferrix": "ef4cac646aea0ade59c9d598e58d7a37e086292b6ebb0e8a13e5aff8bcef720c",
+          "website": "dec6a5fa367725dfc95b82afe82bc61fd1b834f272c5fa1f8e77fa6d7cf8370e"
+        }
+      },
+      "resolvedDependencies": [
+        {
+          "digest": {
+            "gitCommit": "567cacaf04911f96b5a8e4ce0f2d7bf16ff13318"
+          },
+          "uri": "git+https://github.com/ferrix-os/ferrix.git"
+        },
+        {
+          "digest": {
+            "gitCommit": "fb0652d4e750143ae73a36efbd09e59678f30ea3"
+          },
+          "uri": "git+https://github.com/ferrix-os/apps.git"
+        },
+        {
+          "digest": {
+            "gitCommit": "1d3f1b304d2235adf16292ed473415e2156f540b"
+          },
+          "uri": "git+https://github.com/ferrix-os/ferrix-os.github.io.git"
+        }
+      ]
+    },
+    "runDetails": {
+      "builder": {
+        "id": "urn:ferrix:local-builder:ed25519:e36b94e18db8bc8372dcaf763f578221ea65a90bde1e21a460ee2d369fa8c01c"
+      }
+    }
+  },
+  "predicateType": "https://slsa.dev/provenance/v1",
+  "subject": [
+    {
+      "digest": {
+        "sha256": "eee771747fb435f9153a60662968834c01ec9683b268842ae6f509a9c3e3458b"
+      },
+      "name": "ferrix-bios-linuxless-web.qcow2"
+    },
+    {
+      "digest": {
+        "sha256": "0e3f8ba167af6f56ec3a9ac461eb93c94cae1af947bb0e62e0cf60d15f320fdc"
+      },
+      "name": "manifest.json"
+    },
+    {
+      "digest": {
+        "sha256": "8dcf2d85dcd36866763d198f18e9795cb0bb0df14e8456c02b2e6c3866207c77"
+      },
+      "name": "services.json"
+    }
+  ]
+}

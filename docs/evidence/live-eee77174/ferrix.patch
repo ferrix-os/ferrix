@@ -1,0 +1,2484 @@
+diff --git a/docs/ASSEMBLY.md b/docs/ASSEMBLY.md
+index 8245a2933..1540a13ab 100644
+--- a/docs/ASSEMBLY.md
++++ b/docs/ASSEMBLY.md
+@@ -51,7 +51,7 @@ The [QEMU prototype](../src/boot/common/bios/README.md) starts where GRUB
+ leaves the CPU, in 32-bit protected mode without a usable stack. Its
+ `entry.S` masks the BIOS timer interrupt on the legacy PIC, checks for NX
+ and long mode, sets up the GDT and a temporary identity map, and makes the
+-far jump to 64-bit code. It installs a stack before calling Rust. Its 83
++far jump to 64-bit code. It installs a stack before calling Rust. Its 86
+ lines include the Multiboot2 header, the bootstrap tables and the labels
+ around the kernel and initramfs. The six lines counted in `main.rs` are
+ the serial port instructions, the halt on failure and the final CR3,
+@@ -64,6 +64,13 @@ reported `FERRIX-BOOT-OK`. The one-processor Linux-free diagnostic in
+ `linuxless-final.log` reported `FERRIX-BOOT-UNCHECKED`. Both exited with
+ QEMU status 33.
+ 
++The persistent diagnostic (2026-12-13 design review, ledger 12414) adds
++three Multiboot2 header directives for the optional RGB mode. One x86 IN
++instruction reads the PCI address or data port in diagnostic.rs. It reuses
++the existing OUT primitive to select and restore CF8. These four lines
++bring the measured assembly count to 2354. The diagnostic has no assurance
++claim and the design review is conditional.
++
+ ### Android boot on the Pixel 7
+ 
+ `src/boot/vendor/google/pixel7/` also runs without UEFI. Its
+diff --git a/docs/certification/COVERAGE-RESIDUAL.md b/docs/certification/COVERAGE-RESIDUAL.md
+index d49efa102..fa18f7fbf 100644
+--- a/docs/certification/COVERAGE-RESIDUAL.md
++++ b/docs/certification/COVERAGE-RESIDUAL.md
+@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
+ 
+ | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
+ |---|---|---:|---:|---:|---:|
+-| x86_64 | coverage | 1893 | 395 | 270 | **1228** |
+-| aarch64 | debug | 626 | 308 | 157 | **161** |
+-| armv7a | debug | 968 | 409 | 345 | **214** |
++| x86_64 | coverage | 1889 | 394 | 270 | **1225** |
++| aarch64 | debug | 624 | 306 | 157 | **161** |
++| armv7a | debug | 967 | 408 | 345 | **214** |
+ 
+ *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
+ 
+@@ -18,18 +18,18 @@ The statements in the certified item that the measured suite did not reach, on e
+ 
+ ## x86_64
+ 
+-**1893** unreached statements, coverage profile.
++**1889** unreached statements, coverage profile.
+ 
+ *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
+ 
+ | Category | Statements | Share |
+ |---|---:|---:|
+ | Unreachable on the measured architecture | 186 | 10% |
+-| Reached only when the kernel is stopping | 140 | 7% |
++| Reached only when the kernel is stopping | 139 | 7% |
+ | Reached only when something has already failed | 64 | 3% |
+ | Run, and credited to another line | 5 | 0% |
+ | Hardware the measured machine does not have | 270 | 14% |
+-| Needs a test | 1228 | 65% |
++| Needs a test | 1225 | 65% |
+ 
+ ### x86_64: Unreachable on the measured architecture — 186 statements
+ 
+@@ -44,13 +44,13 @@ Justified. These statements belong to another architecture or another board, and
+ | 1 | `item` | `init.rs` |
+ | 1 | `item` | `power.rs` |
+ 
+-### x86_64: Reached only when the kernel is stopping — 140 statements
++### x86_64: Reached only when the kernel is stopping — 139 statements
+ 
+ Justified. The panic report, its catalogue and the backtrace walker run when the kernel has already decided to stop. Exercising them means crashing deliberately, which only `test-shell`'s `ferrix.onexit=panic` boot does -- and a passing run that reached the rest would be a failing run.
+ 
+ | Statements | Ring | File |
+ |---:|---|---|
+-| 20 | `item` | `main.rs` |
++| 19 | `item` | `main.rs` |
+ | 19 | `core` | `sched/mod.rs` |
+ | 18 | `core` | `panic.rs` |
+ | 16 | `core` | `trap.rs` |
+@@ -132,7 +132,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but
+ | 1 | `item` | `discovery/smbios.rs` |
+ | 1 | `item` | `syscall/native.rs` |
+ 
+-### x86_64: Needs a test — 1228 statements
++### x86_64: Needs a test — 1225 statements
+ 
+ **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
+ 
+@@ -142,7 +142,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but
+ | 93 | `core` | `arch/x86_64/powerctl.rs` |
+ | 84 | `core` | `iommu.rs` |
+ | 65 | `core` | `arch/x86_64/msrlog.rs` |
+-| 61 | `item` | `main.rs` |
++| 58 | `item` | `main.rs` |
+ | 46 | `item` | `discovery/firmware.rs` |
+ | 46 | `core` | `user/vmo.rs` |
+ | 40 | `item` | `discovery/pci/virtio.rs` |
+@@ -165,7 +165,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but
+ | 17 | `core` | `arch/x86_64/apic.rs` |
+ | 241 | | *and 44 more files* |
+ 
+-### x86_64: argued line by line — 267 statements
++### x86_64: argued line by line — 266 statements
+ 
+ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
+ 
+@@ -275,7 +275,6 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
+ | `main.rs` | `fn check_filesystems` +71 | Reached only when the kernel is stopping | The failure arm in `check_filesystems`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE8_PSEUDO_FILESYSTEMS` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn check_net` +13 | Reached only when the kernel is stopping | The failure arm in `check_net`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `NET_CORE` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn check_timer_and_start_clocks` +8 | Reached only when the kernel is stopping | The failure arm in `check_timer_and_start_clocks`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE3_TIMER` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+-| `main.rs` | `fn kmain` +21 | Reached only when the kernel is stopping | The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn register_load` +40 | Reached only when the kernel is stopping | The failure arm in `register_load`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `LOAD_REGISTRATION` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn report_layout` +15 | Hardware the measured machine does not have | The layout moved by the loader without a random source: a machine whose firmware offers the loader neither RNG protocol nor instruction. Every QEMU machine the suite boots gives it one (EFI_RNG_PROTOCOL from virtio-rng, or RDRAND/RNDR), so KASLR is always random there. |
+ | `main.rs` | `fn report` +26 | Hardware the measured machine does not have | Reached only on a machine with RAM above the highest address the direct map covers; every QEMU machine the suite boots has less RAM than the direct map spans, so nothing is unreachable to report. |
+@@ -365,14 +364,14 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
+ 
+ ## aarch64
+ 
+-**626** unreached statements, debug profile.
++**624** unreached statements, debug profile.
+ 
+ *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
+ 
+ | Category | Statements | Share |
+ |---|---:|---:|
+ | Unreachable on the measured architecture | 104 | 17% |
+-| Reached only when the kernel is stopping | 117 | 19% |
++| Reached only when the kernel is stopping | 115 | 18% |
+ | Reached only when something has already failed | 78 | 12% |
+ | Run, and credited to another line | 9 | 1% |
+ | Hardware the measured machine does not have | 157 | 25% |
+@@ -389,14 +388,14 @@ Justified. These statements belong to another architecture or another board, and
+ | 11 | `core` | `platform/google/gs201/watchdog.rs` |
+ | 1 | `core` | `arch/speculation.rs` |
+ 
+-### aarch64: Reached only when the kernel is stopping — 117 statements
++### aarch64: Reached only when the kernel is stopping — 115 statements
+ 
+ Justified. The panic report, its catalogue and the backtrace walker run when the kernel has already decided to stop. Exercising them means crashing deliberately, which only `test-shell`'s `ferrix.onexit=panic` boot does -- and a passing run that reached the rest would be a failing run.
+ 
+ | Statements | Ring | File |
+ |---:|---|---|
+-| 20 | `item` | `main.rs` |
+ | 19 | `core` | `sched/mod.rs` |
++| 18 | `item` | `main.rs` |
+ | 18 | `core` | `trap.rs` |
+ | 14 | `core` | `mm.rs` |
+ | 13 | `core` | `panic.rs` |
+@@ -507,7 +506,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but
+ | 1 | `core` | `object/oom.rs` |
+ | 1 | `core` | `object/pin.rs` |
+ 
+-### aarch64: argued line by line — 276 statements
++### aarch64: argued line by line — 274 statements
+ 
+ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
+ 
+@@ -640,8 +639,6 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it
+ | `main.rs` | `fn check_filesystems` +71 | Reached only when the kernel is stopping | The failure arm in `check_filesystems`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE8_PSEUDO_FILESYSTEMS` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn check_net` +13 | Reached only when the kernel is stopping | The failure arm in `check_net`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `NET_CORE` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn check_timer_and_start_clocks` +8 | Reached only when the kernel is stopping | The failure arm in `check_timer_and_start_clocks`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE3_TIMER` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+-| `main.rs` | `fn kmain` +10 | Reached only when the kernel is stopping | The statement runs on every boot, under the rows of bring_up_memory's inlined body; the one row this line keeps in the AArch64 image is the argument setup of a panic_fmt call on the path where an inlined step of the bring-up has failed. |
+-| `main.rs` | `fn kmain` +21 | Reached only when the kernel is stopping | The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn register_load` +40 | Reached only when the kernel is stopping | The failure arm in `register_load`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `LOAD_REGISTRATION` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn report_layout` +15 | Hardware the measured machine does not have | The layout moved by the loader without a random source: a machine whose firmware offers the loader neither RNG protocol nor instruction. Every QEMU machine the suite boots gives it one (EFI_RNG_PROTOCOL from virtio-rng, or RDRAND/RNDR), so KASLR is always random there. |
+ | `main.rs` | `fn report` +26 | Hardware the measured machine does not have | Reached only on a machine with RAM above the highest address the direct map covers; every QEMU machine the suite boots has less RAM than the direct map spans, so nothing is unreachable to report. |
+@@ -729,14 +726,14 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it
+ 
+ ## armv7a
+ 
+-**968** unreached statements, debug profile.
++**967** unreached statements, debug profile.
+ 
+ *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
+ 
+ | Category | Statements | Share |
+ |---|---:|---:|
+ | Unreachable on the measured architecture | 156 | 16% |
+-| Reached only when the kernel is stopping | 169 | 17% |
++| Reached only when the kernel is stopping | 168 | 17% |
+ | Reached only when something has already failed | 65 | 7% |
+ | Run, and credited to another line | 19 | 2% |
+ | Hardware the measured machine does not have | 345 | 36% |
+@@ -755,15 +752,15 @@ Justified. These statements belong to another architecture or another board, and
+ | 2 | `core` | `arch/armv7a/console.rs` |
+ | 1 | `core` | `arch/speculation.rs` |
+ 
+-### armv7a: Reached only when the kernel is stopping — 169 statements
++### armv7a: Reached only when the kernel is stopping — 168 statements
+ 
+ Justified. The panic report, its catalogue and the backtrace walker run when the kernel has already decided to stop. Exercising them means crashing deliberately, which only `test-shell`'s `ferrix.onexit=panic` boot does -- and a passing run that reached the rest would be a failing run.
+ 
+ | Statements | Ring | File |
+ |---:|---|---|
+ | 50 | `core` | `panic/screen.rs` |
+-| 19 | `item` | `main.rs` |
+ | 19 | `core` | `sched/mod.rs` |
++| 18 | `item` | `main.rs` |
+ | 18 | `core` | `trap.rs` |
+ | 17 | `core` | `mm.rs` |
+ | 14 | `core` | `arch/armv7a/trap.rs` |
+@@ -875,7 +872,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but
+ | 1 | `core` | `sched/task.rs` |
+ | 3 | | *and 3 more files* |
+ 
+-### armv7a: argued line by line — 356 statements
++### armv7a: argued line by line — 355 statements
+ 
+ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
+ 
+@@ -1052,7 +1049,6 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
+ | `main.rs` | `fn check_net` +13 | Reached only when the kernel is stopping | The failure arm in `check_net`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `NET_CORE` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn check_timer_and_start_clocks` +8 | Reached only when the kernel is stopping | The failure arm in `check_timer_and_start_clocks`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE3_TIMER` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn framebuffer_bytes` +1, +2 | Hardware the measured machine does not have | The size of the loader's framebuffer: ARMv7-A's virt has none. |
+-| `main.rs` | `fn kmain` +21 | Reached only when the kernel is stopping | The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn register_load` +40 | Reached only when the kernel is stopping | The failure arm in `register_load`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `LOAD_REGISTRATION` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
+ | `main.rs` | `fn report_layout` +15 | Hardware the measured machine does not have | The layout moved by the loader without a random source: a machine whose firmware offers the loader neither RNG protocol nor instruction. Every QEMU machine the suite boots gives it one (EFI_RNG_PROTOCOL from virtio-rng, or RDRAND/RNDR), so KASLR is always random there. |
+ | `main.rs` | `fn report` +36 | Hardware the measured machine does not have | The framebuffer's report: ARMv7-A's virt has none. |
+diff --git a/docs/certification/COVERAGE-WORKLIST.md b/docs/certification/COVERAGE-WORKLIST.md
+index 9d0d688b3..0e83c5ac1 100644
+--- a/docs/certification/COVERAGE-WORKLIST.md
++++ b/docs/certification/COVERAGE-WORKLIST.md
+@@ -18,7 +18,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash
+ | [`syscall`](#syscall) | 115 | 10 | 10 | 3 |
+ | [`iommu`](#iommu) | 99 | - | 1 | 2 |
+ | [`user`](#user) | 70 | - | 1 | 3 |
+-| [`main`](#main) | 61 | 6 | 4 | 1 |
++| [`main`](#main) | 58 | 6 | 4 | 1 |
+ | [`object`](#object) | 51 | 11 | 32 | 8 |
+ | [`console`](#console) | 40 | 6 | 7 | 6 |
+ | [`init`](#init) | 24 | 12 | 12 | 1 |
+@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash
+ | [`audit`](#audit) | 1 | - | - | 1 |
+ | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
+ | [`timer`](#timer) | - | - | 1 | 1 |
+-| **Total** | **1228** | **161** | **214** | 76 |
++| **Total** | **1225** | **161** | **214** | 76 |
+ 
+ ---
+ 
+@@ -208,7 +208,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
+ 
+ | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
+ |---|---|---:|---:|---:|---:|---|
+-| `main.rs` | `item` | 61 | 6 | 4 | 3 | `fn check_timer_and_start_clocks` +3; `fn check_btrfs_write` +5; `fn start_audit` +58 |
++| `main.rs` | `item` | 58 | 6 | 4 | 3 | `fn check_timer_and_start_clocks` +3; `fn check_btrfs_write` +5; `fn start_audit` +58 |
+ 
+ ---
+ 
+diff --git a/docs/certification/TOOLS.md b/docs/certification/TOOLS.md
+index 0410e0988..7a67ff357 100644
+--- a/docs/certification/TOOLS.md
++++ b/docs/certification/TOOLS.md
+@@ -320,7 +320,7 @@ a finding here; they are BACKLOG rows.
+ 
+ | Script | Writes | In the item? | Class |
+ |---|---|---|---|
+-| `bios.sh` (`tools/common/test/`) | builds the experimental QEMU GRUB BIOS image and checks the bridge handoff, VT-d and completion markers in both modes | no, experimental loader only | T3 |
++| `bios.sh` (`tools/common/test/`) | builds the experimental QEMU GRUB BIOS image and checks the bridge handoff, VT-d and completion markers in both automatic modes, or builds and verifies the persistent diagnostic QCOW2 disk | no, experimental loader only | T3 |
+ | `mkbootimg.py` (`src/boot/vendor/google/pixel7/`) | wraps the Pixel 7's second-stage loader in the version 4 Android boot image the phone's bootloader starts; run by hand (the directory's `HANDOVER.md`). Nothing checks its output but the phone's boot | no — the Pixel 7 loader | T3 |
+ | `gen-display-modes-edid-tables.py` (`tools/common/gen/`) | prints the established, DMT and CTA-861 mode tables of `src/lib/drivers/display/modes/src/edid_tables.rs` from a Linux tree's `drm_edid.c` (v6.18 was used); the output is committed by hand. It has no `--check` and no step runs it: **the committed file is held to its generator by nobody** | no — the display drivers' mode library, which `certification-item.json` does not name | T3 |
+ | `gen-brand-images.py` (`tools/common/gen/`) | writes the logo's SVG files, the icons, the banners and the desktop's wallpaper (`docs/brand/`), drawn by a headless Chrome; `release.yml` publishes the wallpaper and xtask's desktop images are held to it (`compositor/drawn_here.rs`). Pictures, no code | no | T3, as image content; the review may call it T1 |
+diff --git a/docs/certification/TRACEABILITY.md b/docs/certification/TRACEABILITY.md
+index 8baacf345..85602d6cb 100644
+--- a/docs/certification/TRACEABILITY.md
++++ b/docs/certification/TRACEABILITY.md
+@@ -18,16 +18,16 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
+ | Level | Written | Named by a check | Unverified, in the baseline |
+ |---|---:|---:|---:|
+ | High (`H.*`) | 203 | 147 | 56 |
+-| Low (`L.*`) | 1612 | 1330 | 282 |
++| Low (`L.*`) | 1614 | 1330 | 284 |
+ 
+-3667 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
++3676 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
+ 
+ | Product functions | Count |
+ |---|---:|
+-| Named by a low-level requirement | 3676 |
++| Named by a low-level requirement | 3685 |
+ | Accessors, covered by the requirement they serve | 1628 |
+ | Check code in a product file | 135 |
+-| Named by none | 1259 |
++| Named by none | 1260 |
+ 
+ Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
+ 
+@@ -42,9 +42,9 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
+ | No in-kernel check in the image; a host test names it | 21 | 235 |
+ | Named only by in-kernel checks the image does not hold | 66 | 547 |
+ | Named by an in-kernel check the record does not cover | 0 | 1 |
+-| Named by no check (the baseline) | 56 | 219 |
++| Named by no check (the baseline) | 56 | 220 |
+ | Not asked of this image: scoped to a flag value the profile does not have | 1 | 19 |
+-| Not asked of this image: the unit is another architecture's | 0 | 249 |
++| Not asked of this image: the unit is another architecture's | 0 | 250 |
+ 
+ ### Check code in product files
+ 
+@@ -1856,6 +1856,8 @@ Each system-level requirement, and the high-level requirements that name it as t
+ | `L.x86_64.94` | mask_interrupt and unmask_interrupt shall refuse every line on x86-64, whose devices mask their own MSI-X entries. | Both answer an error for any line number. | H.IRQ.2 | `arch::x86_64::mask_interrupt`, `arch::x86_64::unmask_interrupt` | *baselined* | — | — | — | not asked (architecture) |
+ | `L.x86_64.95` | service_interrupts shall signal no end of interrupt for the spurious vector. | A spurious interrupt provoked on purpose is answered without an EOI, and the next real interrupt is delivered. | H.IRQ.3 | `arch::x86_64::service_interrupts` | *baselined* | — | — | — | not asked (architecture) |
+ | `L.x86_64.96` | console_receive_irq and enable_console_receive shall route the serial port's receive interrupt, so that a byte typed arrives through the ring by interrupt. | On q35 the receive interrupt is installed, and a byte typed on the serial port arrives by interrupt, not by polling. | H.IRQ.3 | `arch::x86_64::console_receive_irq`, `arch::x86_64::enable_console_receive`, `arch::x86_64::msi::allocate_vector` | *baselined* | — | — | — | not asked (architecture) |
++| `L.x86_64.289` | Only the explicitly selected non-UEFI x86-64 no-claim diagnostic with checks running, no personality, no filesystem and Linux ABI off shall enter the persistent diagnostic loop. It shall retain BOOT-UNCHECKED, announce readiness after startup and sleep between reports until external power-off or reset. | On the opted-in BIOS disk observe BOOT-UNCHECKED, DIAGNOSTIC-READY and a second report after a timer wake. Without the option the BIOS smoke tests reach POWER-OFF and return status 33. | H.BOOT.2 | `arch::bios::bios_diagnostic`, `arch::bios::BiosInventory::wait` | *baselined* | — | — | — | — |
++| `L.x86_64.290` | The BIOS diagnostic may probe PCI selector CF8 only after validating the ACPI root and all listed tables and finding no MCFG. Only bridge 8086:1237 at 00:00.0 admits further reads. Each aligned segment-zero read below offset 256 shall save and restore the selector under an IRQ lock without writing CFC or granting access. | Host ACPI tests reject missing or malformed tables and a present MCFG. Inspect the bridge guard and transaction. Compare i440FX inventory with QEMU and observe the skip on Q35. | H.BOOT.4 | `arch::x86_64::diagnostic::inventory`, `arch::x86_64::diagnostic::inl`, `arch::x86_64::diagnostic::Ports::read8`, `arch::x86_64::diagnostic::Ports::read16`, `arch::x86_64::diagnostic::Ports::read32`, `arch::x86_64::diagnostic::Ports::write16`, `arch::x86_64::diagnostic::Ports::write32` | *baselined* | — | — | — | not asked (architecture) |
+ | `L.x86_64.97` | init_console shall bring up the 16550 so that the kernel's lines reach the serial port. | cargo xtask test-boot reads FERRIX-BOOT-OK from the x86-64 guest's serial output. | H.BOOT.2 | `arch::x86_64::init_console`, `arch::x86_64::console::init`, `arch::x86_64::console::write_register`, `arch::x86_64::console::read_register`, `arch::x86_64::console::write_byte`, `arch::x86_64::console::transmit_room`, `arch::x86_64::cpu::outb`, `arch::x86_64::cpu::inb` | `tools/common/xtask/src/qemu.rs::test_boot_lines` | xtask gate | xtask gate | xtask gate | not asked (architecture) |
+ | `L.x86_64.98` | shutdown shall announce the power-off, drain the console and power the machine off, and shall say so where the power-off write returned. | After init exits, FERRIX-POWER-OFF is printed with no FERRIX-POWER-OFF-FAILED after it, QEMU exits by itself with status 33, and init's exit line is in the log (F-46). | H.BOOT.6 | `arch::x86_64::shutdown`, `arch::x86_64::power_off`, `arch::x86_64::cpu::debug_exit`, `arch::x86_64::cpu::outl`, `console::announce_power_off`, `console::announce_power_off_failed` | `tools/common/xtask/src/init_file.rs::test` | xtask gate | xtask gate | xtask gate | xtask gate |
+ | `L.x86_64.212` | At interrupt bring-up the kernel shall record what entering S5 needs -- the FADT's PM1a and PM1b control ports, SLP_TYPa and SLP_TYPb from the DSDT's Name (_S5, Package) -- all of it or nothing: nothing on a hardware-reduced machine, for a PM1 control block absent, outside I/O space or past 16 bits, a PM1_CNT_LEN under 2, a DSDT that fails its signature, length or checksum, and no single constant _S5 package. SMI_CMD and ACPI_ENABLE are recorded with them, an SMI_CMD past 16 bits as none (no handoff). | ferrix-acpi's host tests: q35's and a firmware's _S5 bytes read, every constant encoding and PkgLength size, every truncation and arbitrary bytes no answer and no panic, a method, a string and disagreeing packages no answer, and each fail-closed case of the FADT and the DSDT recording nothing. | H.BOOT.6 | `arch::x86_64::record_sleep_registers` | `src/lib/platform/acpi/src/tests.rs::reads_q35s_and_a_firmwares_s5`, `src/lib/platform/acpi/src/tests.rs::reads_every_constant_encoding`, `src/lib/platform/acpi/src/tests.rs::reads_a_package_length_of_every_size`, `src/lib/platform/acpi/src/tests.rs::every_truncation_is_no_answer`, `src/lib/platform/acpi/src/tests.rs::only_a_named_package_answers`, `src/lib/platform/acpi/src/tests.rs::two_packages_must_agree`, `src/lib/platform/acpi/src/tests.rs::arbitrary_bytes_never_panic`, `src/lib/platform/acpi/src/tests.rs::q35s_sleep_control`, `src/lib/platform/acpi/src/tests.rs::sleep_control_fails_closed`, `src/lib/platform/acpi/src/tests.rs::sleep_control_reads_the_dsdt` | host test | host test | host test | not asked (architecture) |
+diff --git a/docs/certification/coverage-argued-aarch64.json b/docs/certification/coverage-argued-aarch64.json
+index 97c472fd3..5ce0bc64e 100644
+--- a/docs/certification/coverage-argued-aarch64.json
++++ b/docs/certification/coverage-argued-aarch64.json
+@@ -1340,32 +1340,6 @@
+         }
+       ]
+     },
+-    {
+-      "file": "main.rs",
+-      "category": "failure-path",
+-      "match": "let stats = bring_up_memory(view);",
+-      "why": "The statement runs on every boot, under the rows of bring_up_memory's inlined body; the one row this line keeps in the AArch64 image is the argument setup of a panic_fmt call on the path where an inlined step of the bring-up has failed.",
+-      "anchors": [
+-        {
+-          "item": "fn kmain",
+-          "digest": "0c6fd0d6ac6944d6",
+-          "offsets": [10]
+-        }
+-      ]
+-    },
+-    {
+-      "file": "main.rs",
+-      "category": "failure-path",
+-      "match": "Err(problem) => fatal!(",
+-      "why": "The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves.",
+-      "anchors": [
+-        {
+-          "item": "fn kmain",
+-          "digest": "0c6fd0d6ac6944d6",
+-          "offsets": [21]
+-        }
+-      ]
+-    },
+     {
+       "file": "main.rs",
+       "category": "failure-path",
+diff --git a/docs/certification/coverage-argued-armv7a.json b/docs/certification/coverage-argued-armv7a.json
+index c1051b8b4..627eb96b9 100644
+--- a/docs/certification/coverage-argued-armv7a.json
++++ b/docs/certification/coverage-argued-armv7a.json
+@@ -2034,19 +2034,6 @@
+         }
+       ]
+     },
+-    {
+-      "file": "main.rs",
+-      "category": "failure-path",
+-      "match": "Err(problem) => fatal!(",
+-      "why": "The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves.",
+-      "anchors": [
+-        {
+-          "item": "fn kmain",
+-          "digest": "0c6fd0d6ac6944d6",
+-          "offsets": [21]
+-        }
+-      ]
+-    },
+     {
+       "file": "main.rs",
+       "category": "failure-path",
+diff --git a/docs/certification/coverage-argued-x86_64.json b/docs/certification/coverage-argued-x86_64.json
+index 10578fe4e..972fcf16c 100644
+--- a/docs/certification/coverage-argued-x86_64.json
++++ b/docs/certification/coverage-argued-x86_64.json
+@@ -1116,19 +1116,6 @@
+         }
+       ]
+     },
+-    {
+-      "file": "main.rs",
+-      "category": "failure-path",
+-      "match": "Err(problem) => fatal!(",
+-      "why": "The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves.",
+-      "anchors": [
+-        {
+-          "item": "fn kmain",
+-          "digest": "0c6fd0d6ac6944d6",
+-          "offsets": [21]
+-        }
+-      ]
+-    },
+     {
+       "file": "main.rs",
+       "category": "failure-path",
+diff --git a/docs/certification/coverage-residual-aarch64.json b/docs/certification/coverage-residual-aarch64.json
+index 3c474d438..602702314 100644
+--- a/docs/certification/coverage-residual-aarch64.json
++++ b/docs/certification/coverage-residual-aarch64.json
+@@ -9,7 +9,7 @@
+   ],
+   "arch": "aarch64",
+   "profile": "debug",
+-  "unreached": 626,
++  "unreached": 624,
+   "files": {
+     "arch/aarch64/console.rs": {
+       "ring": "core",
+@@ -795,10 +795,6 @@
+           "digest": "d821966bcbe925b6",
+           "offsets": [1, 3, 8]
+         },
+-        "fn kmain": {
+-          "digest": "0c6fd0d6ac6944d6",
+-          "offsets": [10, 21]
+-        },
+         "fn register_load": {
+           "digest": "8e7e45072087de5d",
+           "offsets": [40]
+diff --git a/docs/certification/coverage-residual-armv7a.json b/docs/certification/coverage-residual-armv7a.json
+index b068b0a8b..0d72138b3 100644
+--- a/docs/certification/coverage-residual-armv7a.json
++++ b/docs/certification/coverage-residual-armv7a.json
+@@ -9,7 +9,7 @@
+   ],
+   "arch": "armv7a",
+   "profile": "debug",
+-  "unreached": 968,
++  "unreached": 967,
+   "files": {
+     "arch/arm_common/gicv2.rs": {
+       "ring": "core",
+@@ -966,10 +966,6 @@
+           "digest": "0ec32636eda33006",
+           "offsets": [1, 2]
+         },
+-        "fn kmain": {
+-          "digest": "0c6fd0d6ac6944d6",
+-          "offsets": [21]
+-        },
+         "fn register_load": {
+           "digest": "8e7e45072087de5d",
+           "offsets": [40]
+diff --git a/docs/certification/coverage-residual-x86_64.json b/docs/certification/coverage-residual-x86_64.json
+index 182dde9e6..e3edbe8ce 100644
+--- a/docs/certification/coverage-residual-x86_64.json
++++ b/docs/certification/coverage-residual-x86_64.json
+@@ -9,7 +9,7 @@
+   ],
+   "arch": "x86_64",
+   "profile": "coverage",
+-  "unreached": 1893,
++  "unreached": 1889,
+   "files": {
+     "arch/speculation.rs": {
+       "ring": "core",
+@@ -1728,10 +1728,6 @@
+           "digest": "54c4085686307c80",
+           "offsets": [1, 2]
+         },
+-        "fn kmain": {
+-          "digest": "0c6fd0d6ac6944d6",
+-          "offsets": [21, 29, 67, 83]
+-        },
+         "fn publish_devices": {
+           "digest": "16aadb624036e0b5",
+           "offsets": [9, 26, 27, 29, 33, 37]
+diff --git a/docs/generated/KERNEL-INTERFACE.md b/docs/generated/KERNEL-INTERFACE.md
+index 83adb96ed..c7b83cf47 100644
+--- a/docs/generated/KERNEL-INTERFACE.md
++++ b/docs/generated/KERNEL-INTERFACE.md
+@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
+ that is not checks-only names it (ledger line 1630, F2). A module named only by
+ checks above is `pub` for raised checks (F3).
+ 
+-3167 declarations in the core's files, 221 in the item's; 282 checks-only.
++3171 declarations in the core's files, 221 in the item's; 282 checks-only.
+ 
+ ## ferrix-kernel-core
+ 
+@@ -99,6 +99,7 @@ checks above is `pub` for raised checks (F3).
+ | `write_combining_processors` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+ | `aarch64` | mod | item, load, bin |  |
+ | `armv7a` | mod | item, load, bin |  |
++| `bios` | mod | bin |  |
+ | `fast_check` | mod | item (checks) | pub for raised checks |
+ | `speculation_check` | mod | item, bin (checks) | pub for raised checks |
+ | `x86_64` | mod | item, load, bin |  |
+@@ -882,6 +883,14 @@ checks above is `pub` for raised checks (F3).
+ | `drive_native_words` | fn | load (checks) | checks-only |
+ | `drive_system_call` | fn | load (checks) | checks-only |
+ 
++### `arch::bios`
++
++| Item | Kind | Named by | Note |
++|---|---|---|---|
++| `bios_diagnostic` | fn | bin |  |
++| `BiosInventory` | struct | - |  |
++| `BiosInventory::wait` | method | item, load, bin |  |
++
+ ### `arch::fast_check`
+ 
+ | Item | Kind | Named by | Note |
+diff --git a/docs/sysml/18-x86-64-requirements.sysml b/docs/sysml/18-x86-64-requirements.sysml
+index 5249df4c3..ce0c1226b 100644
+--- a/docs/sysml/18-x86-64-requirements.sysml
++++ b/docs/sysml/18-x86-64-requirements.sysml
+@@ -2598,6 +2598,36 @@ package FerrixX8664Requirements {
+                 "arch::x86_64::enable_console_receive",
+                 "arch::x86_64::msi::allocate_vector");
+         }
++        requirement <'L.x86_64.289'> biosDiagnosticKeepsItsConsole : ItemLowLevel {
++            attribute :>> statement = "Only the explicitly selected non-UEFI x86-64
++                no-claim diagnostic with checks running, no personality, no filesystem
++                and Linux ABI off shall enter the persistent diagnostic loop. It shall
++                retain BOOT-UNCHECKED, announce readiness after startup and sleep
++                between reports until external power-off or reset.";
++            attribute :>> criterion = "On the opted-in BIOS disk observe BOOT-UNCHECKED,
++                DIAGNOSTIC-READY and a second report after a timer wake. Without the
++                option the BIOS smoke tests reach POWER-OFF and return status 33.";
++            attribute :>> parent = "H.BOOT.2";
++            attribute :>> unit = ("arch::bios::bios_diagnostic", "arch::bios::BiosInventory::wait");
++        }
++        requirement <'L.x86_64.290'> biosInventoryRequiresAbsentMcfg : ItemLowLevel {
++            attribute :>> statement = "The BIOS diagnostic may probe PCI selector CF8
++                only after validating the ACPI root and all listed tables and finding
++                no MCFG. Only bridge 8086:1237 at 00:00.0 admits further reads. Each
++                aligned segment-zero read below offset 256 shall save and restore
++                the selector under an IRQ lock without writing CFC or granting access.";
++            attribute :>> criterion = "Host ACPI tests reject missing or malformed
++                tables and a present MCFG. Inspect the bridge guard and transaction.
++                Compare i440FX inventory with QEMU and observe the skip on Q35.";
++            attribute :>> parent = "H.BOOT.4";
++            attribute :>> unit = ("arch::x86_64::diagnostic::inventory",
++                "arch::x86_64::diagnostic::inl",
++                "arch::x86_64::diagnostic::Ports::read8",
++                "arch::x86_64::diagnostic::Ports::read16",
++                "arch::x86_64::diagnostic::Ports::read32",
++                "arch::x86_64::diagnostic::Ports::write16",
++                "arch::x86_64::diagnostic::Ports::write32");
++        }
+         requirement <'L.x86_64.97'> theConsoleCarriesTheBoot : ItemLowLevel {
+             attribute :>> statement = "init_console shall bring up the 16550 so that
+                 the kernel's lines reach the serial port.";
+diff --git a/src/boot/common/bios/README.md b/src/boot/common/bios/README.md
+index a33cf64f5..7f93e973b 100644
+--- a/src/boot/common/bios/README.md
++++ b/src/boot/common/bios/README.md
+@@ -12,7 +12,7 @@ directory. If the Ubuntu modules and mtools were unpacked locally, export
+ `GRUB_PC_DIR="$CARGO_TARGET_DIR/grub/usr/lib/grub/i386-pc"` and prepend
+ `$CARGO_TARGET_DIR/mtools/usr/bin` to `PATH` after setting the target.
+ Each invocation rebuilds the normal development image under
+-`build/x86_64` and extracts its kernel and initramfs. Run the two modes
++`build/x86_64` and extracts its kernel and initramfs. Run the modes
+ sequentially.
+ 
+ ```sh
+@@ -46,6 +46,36 @@ Both modes test the memory-map parser on the host. The script retains
+ `build/x86_64/bios/`. Each requires the BIOS entry message, VT-d translation,
+ its own kernel marker, power-off and QEMU debug-exit status 33.
+ 
++## Persistent Linux-free console
++
++Use `bash tools/common/test/bios.sh --linuxless-console` to build
++`build/x86_64/bios-linuxless-console/ferrix-bios-linuxless-console.qcow2`
++and `SHA256SUMS`. This also requires sfdisk, e2fsprogs and qemu-img. The
++128 MiB disk has a DOS partition table, an embedded GRUB i386-pc core and
++an ext4 boot partition. GRUB reads the partition. Ferrix needs no filesystem.
++The builder checks GRUB's embedded block list, reads the kernel back, checks
++the QCOW2 and compares its virtual contents with the raw disk.
++
++To see the console locally on a KVM host, run
++
++```sh
++qemu-system-x86_64 -machine pc-i440fx-6.1 -accel kvm -cpu host -m 512 -smp 1 \
++  -drive file=build/x86_64/bios-linuxless-console/ferrix-bios-linuxless-console.qcow2,if=virtio,format=qcow2,snapshot=on \
++  -nic none -vga std -serial stdio
++```
++
++Only this menu entry passes the exact word `ferrix.diagnostic`. The bridge
++uses fixed arguments for the kernel and requests an optional 32-bit RGB
++framebuffer. Unsupported or absent video leaves serial active. The diagnostic
++reports `FERRIX-BOOT-UNCHECKED` and then `FERRIX-DIAGNOSTIC-READY`. Watch
++the wake count advance every 30 seconds. Stop the VM externally when done.
++
++On i440FX the kernel reads PCI identities through CF8/CFC only after it
++can rule out MCFG and identify the expected host bridge. It restores the
++selector and never writes configuration data. This inventory does not
++publish devices, grant DMA or start drivers. Q35 keeps its usual ECAM path.
++Neither Linux-free mode provides networking, cloud-init, SSH or HTTP.
++
+ ## Handoff and limits
+ 
+ GRUB starts the bridge in 32-bit protected mode. It masks the legacy PIC
+@@ -56,11 +86,14 @@ Ferrix's ELF reader, PIE fixups, address randomization, page mapper and
+ `BootInfo` ABI. The kernel's read-only pages are sealed through the direct
+ map too. The transient identity map covers just the bridge's text.
+ 
+-The tested machine is QEMU q35 under TCG with 512 MiB RAM, RDRAND, an Intel
+-IOMMU and COM1. The diagnostic uses one CPU and the normal checks use four. The bridge assumes a trusted local GRUB image,
++The automatic tests use QEMU q35 under TCG with 512 MiB RAM, an Intel
++IOMMU and COM1. The diagnostic uses one CPU and the normal checks use four.
++The loader requires three successful RDRAND words or three RDSEED words
++and refuses entry if both sources fail. It assumes a trusted local GRUB image,
+ a contiguous RAM bank starting at 1 MiB, and SeaBIOS's reserved ACPI bank
+ immediately above it within the first GiB. Additional RAM is ignored. There
+-is no RTC handoff, framebuffer, SMBIOS copy, pstore, command line, slot
++is no RTC handoff, SMBIOS copy, pstore, arbitrary command line, slot
+ selection or signature verification in this bridge. It is outside the UEFI
+-release and certification paths. No networking, cloud image import or
+-hardware deployment has been tested. Do not deploy the image.
++release and certification paths. The 2026-12-13 internal design review
++(ledger 12414) is conditional. Local boot tests establish neither DigitalOcean
++provisioning compatibility nor suitability for production.
+diff --git a/src/boot/common/bios/entry.S b/src/boot/common/bios/entry.S
+index 65c0cac48..15eea10fa 100644
+--- a/src/boot/common/bios/entry.S
++++ b/src/boot/common/bios/entry.S
+@@ -3,6 +3,10 @@
+ .balign 8
+ header:
+ .long 0xe85250d6, 0, end_header-header, -(0xe85250d6 + end_header-header)
++# Optional Multiboot2 linear framebuffer, used by the diagnostic console.
++.short 5, 1
++.long 20, 1024, 768, 32
++.balign 8
+ .short 0, 0
+ .long 8
+ end_header:
+diff --git a/src/boot/common/bios/main.rs b/src/boot/common/bios/main.rs
+index 27d1bc0e1..8bda9f273 100644
+--- a/src/boot/common/bios/main.rs
++++ b/src/boot/common/bios/main.rs
+@@ -1,4 +1,4 @@
+-//! QEMU q35 development bridge, booted as a single Multiboot2 ELF.
++//! QEMU development bridge, booted as a single Multiboot2 ELF.
+ #![no_std]
+ #![no_main]
+ 
+@@ -8,7 +8,7 @@ use core::{arch::asm, ptr, slice};
+ use ferrix_bootinfo::{
+     Arch, BOOT_STACK_SIZE, BOOTINFO_MAGIC, BOOTINFO_VERSION, BootInfo, Framebuffer, KASLR_MOVED,
+     KERNEL_VIRT_BASE as LINK, Kaslr, LAYOUT, MemKind, MemRegion, PAGE_SIZE, PHYSMAP_ALIGN,
+-    SOURCE_CPU_RNG, direct_map_runs, read_only_span, split_run,
++    PixelFormat, SOURCE_CPU_RNG, SOURCE_RDSEED, direct_map_runs, read_only_span, split_run,
+ };
+ use ferrix_elf::{Class, EM_X86_64, Elf, PF_W, PF_X};
+ use ferrix_paging::{MapFlags, Mapper, PhysAddr, PhysMem, VirtAddr, x86_64::X86_64};
+@@ -27,7 +27,7 @@ unsafe extern "C" {
+ 
+ fn serial(text: &str) {
+     for byte in text.bytes() {
+-        // SAFETY: GRUB configured q35 COM1 at 115200 baud. Only this CPU is running.
++        // SAFETY: GRUB configured COM1 at 115200 baud. Only this CPU is running.
+         unsafe {
+             loop {
+                 let ready: u8;
+@@ -65,17 +65,88 @@ extern "C" fn bios_main(mbi: u64) -> ! {
+     }
+ }
+ 
+-fn random() -> Result<u64> {
+-    if core::arch::x86_64::__cpuid(1).ecx & (1 << 30) != 0 {
+-        let mut word = 0;
+-        for _ in 0..10 {
+-            // SAFETY: CPUID advertises RDRAND.
+-            if unsafe { core::arch::x86_64::_rdrand64_step(&mut word) } == 1 {
+-                return Ok(word);
+-            }
++/// Discard partial sets on failure. All three KASLR choices use the
++/// same reported source. Neither timing nor a disk seed is a fallback.
++fn random() -> Result<([u64; 3], u32)> {
++    use core::arch::x86_64::{__cpuid, __cpuid_count, _rdrand64_step, _rdseed64_step};
++    let mut words = [0; 3];
++    let max_leaf = __cpuid(0).eax;
++    if max_leaf >= 1
++        && __cpuid(1).ecx & (1 << 30) != 0
++        && words.iter_mut().all(|word| {
++            // SAFETY: CPUID.1:ECX[30] advertises RDRAND. Only accept success.
++            (0..10).any(|_| unsafe { _rdrand64_step(word) } == 1)
++        })
++    {
++        return Ok((words, SOURCE_CPU_RNG));
++    }
++    if max_leaf >= 7
++        && __cpuid_count(7, 0).ebx & (1 << 18) != 0
++        && words.iter_mut().all(|word| {
++            (0..1024).any(|_| {
++                // SAFETY: CPUID.7.0:EBX[18] advertises RDSEED.
++                if unsafe { _rdseed64_step(word) } == 1 {
++                    return true;
++                }
++                core::hint::spin_loop();
++                false
++            })
++        })
++    {
++        serial("Ferrix BIOS: RDSEED fallback\r\n");
++        return Ok((words, SOURCE_RDSEED));
++    }
++    Err("RDRAND and RDSEED unavailable")
++}
++
++/// SeaBIOS guests use a UTC MC146818 clock in 24-hour mode. Take
++/// matching snapshots outside the once-per-second update interval.
++fn rtc() -> Option<i64> {
++    fn read(index: u8) -> u8 {
++        let value: u8;
++        // SAFETY: this is the only executing CPU, with interrupts masked.
++        // Select the RTC register, then read the data port. No CMOS writes.
++        unsafe {
++            asm!("out 0x70, al", in("al") index, options(nostack,preserves_flags));
++            asm!("in al, 0x71", out("al") value, options(nostack,preserves_flags));
+         }
++        value
+     }
+-    Err("RDRAND unavailable")
++    let snapshot = || [9, 8, 7, 4, 2, 0, 11].map(read);
++    for _ in 0..4096 {
++        if read(10) & 128 != 0 {
++            core::hint::spin_loop();
++            continue;
++        }
++        let fields = snapshot();
++        if read(10) & 128 != 0 || fields != snapshot() || read(10) & 128 != 0 {
++            continue;
++        }
++        let [yy, m, d, h, min, s, mode] = fields;
++        if mode & 2 == 0 {
++            return None;
++        }
++        let value = |b: u8| {
++            if mode & 4 != 0 {
++                Some(b)
++            } else if b & 15 < 10 && b >> 4 < 10 {
++                Some((b >> 4) * 10 + (b & 15))
++            } else {
++                None
++            }
++        };
++        return ferrix_bootinfo::unix_nanos(
++            2000 + u16::from(value(yy)?),
++            value(m)?,
++            value(d)?,
++            value(h)?,
++            value(min)?,
++            value(s)?,
++            0,
++            0,
++        );
++    }
++    None
+ }
+ 
+ struct Tables {
+@@ -188,13 +259,14 @@ fn boot(mbi: u64) -> Result<()> {
+     );
+     let maps = LAYOUT.physmap_slots(direct_len, None);
+     let ends = LAYOUT.vmap_ends();
+-    let virt = images.pick(random()?).ok_or("image slot")?;
+-    let direct = maps.pick(random()?).ok_or("direct slot")?;
++    let ([image_word, map_word, end_word], source) = random()?;
++    let virt = images.pick(image_word).ok_or("image slot")?;
++    let direct = maps.pick(map_word).ok_or("direct slot")?;
+     let kaslr = Kaslr {
+         link: LINK,
+-        vmap_end: ends.pick(random()?).ok_or("vmap slot")?,
++        vmap_end: ends.pick(end_word).ok_or("vmap slot")?,
+         state: KASLR_MOVED,
+-        source: SOURCE_CPU_RNG,
++        source,
+         image_bits: images.bits(),
+         physmap_bits: maps.bits(),
+         vmap_bits: ends.bits(),
+@@ -289,6 +361,38 @@ fn boot(mbi: u64) -> Result<()> {
+     let array = info + 1024;
+     let rsdp = info + 2048;
+     const _: () = assert!(size_of::<BootInfo>() <= 1024 && size_of::<[MemRegion; 9]>() <= 1024);
++    // Only the explicit GRUB appliance modes may opt into the persistent
++    // console. Never pass arbitrary firmware text to the kernel.
++    let command: &[u8] = if fw.web {
++        b"ferrix.web ferrix.unisolated ferrix.fbcon ferrix.fbcon.small"
++    } else {
++        b"ferrix.diagnostic ferrix.fbcon ferrix.fbcon.small"
++    };
++    let args = info + 3072;
++    let mut framebuffer = Framebuffer::NONE;
++    if fw.diagnostic || fw.web {
++        // SAFETY: a fixed string fits in the unused last KiB of BootInfo's page.
++        unsafe { ptr::copy_nonoverlapping(command.as_ptr(), args as *mut u8, command.len()) };
++        if let Some(s) = fw.screen {
++            framebuffer = Framebuffer {
++                phys: s.base,
++                size: s.bytes,
++                width: s.width,
++                height: s.height,
++                stride: s.stride,
++                format: if s.bgr {
++                    PixelFormat::Bgrx8888
++                } else {
++                    PixelFormat::Rgbx8888
++                },
++                reclaimable: 0,
++                reserved: 0,
++            };
++        } else {
++            serial("Ferrix BIOS: no supported linear framebuffer, serial only\r\n");
++        }
++    }
++    let clock = if fw.web { rtc() } else { None };
+     let handoff = BootInfo {
+         magic: BOOTINFO_MAGIC,
+         version: BOOTINFO_VERSION,
+@@ -307,18 +411,30 @@ fn boot(mbi: u64) -> Result<()> {
+         loader_alias_len: 0,
+         boot_stack_top: direct + tables,
+         boot_stack_size: BOOT_STACK_SIZE,
+-        framebuffer: Framebuffer::NONE,
++        framebuffer,
+         initrd_phys: initrd,
+         initrd_len,
+         rsdp,
+         dtb: 0,
+         dtb_len: 0,
+         uefi_system_table: 0,
+-        cmdline: 0,
+-        cmdline_len: 0,
+-        firmware_time: 0,
++        cmdline: if fw.diagnostic || fw.web {
++            direct + args
++        } else {
++            0
++        },
++        cmdline_len: if fw.diagnostic || fw.web {
++            command.len() as u64
++        } else {
++            0
++        },
++        firmware_time: clock.unwrap_or_default(),
+         firmware_seed: [0; 32],
+-        firmware_flags: 0,
++        firmware_flags: if clock.is_some() {
++            ferrix_bootinfo::FIRMWARE_TIME
++        } else {
++            0
++        },
+         firmware_seed_len: 0,
+         kaslr,
+         pstore_phys: 0,
+diff --git a/src/boot/common/bios/multiboot.rs b/src/boot/common/bios/multiboot.rs
+index af2693988..f3131bc1d 100644
+--- a/src/boot/common/bios/multiboot.rs
++++ b/src/boot/common/bios/multiboot.rs
+@@ -1,4 +1,4 @@
+-//! The subset of Multiboot2 SeaBIOS + GRUB provides on QEMU q35.
++//! The subset of Multiboot2 SeaBIOS + GRUB provides on QEMU.
+ //! Only the first high RAM bank is used. Refuse ambiguous maps.
+ 
+ pub const MIB: u64 = 1 << 20;
+@@ -10,6 +10,60 @@ pub struct Firmware {
+     pub ram_end: u64,
+     pub reserved_end: u64,
+     pub rsdp: [u8; 36],
++    pub diagnostic: bool,
++    pub web: bool,
++    pub screen: Option<Screen>,
++}
++
++/// The trusted BIOS prototype accepts only a page-aligned, packed 32-bit
++/// linear aperture above the entire bootstrap RAM window. Never draw into RAM.
++#[derive(Debug, Clone, Copy)]
++pub struct Screen {
++    pub base: u64,
++    pub width: u32,
++    pub height: u32,
++    pub stride: u32,
++    pub bytes: u64,
++    pub bgr: bool,
++}
++
++fn screen(tag: &[u8]) -> Option<Screen> {
++    if tag.get(28..30)? != [32, 1] {
++        return None;
++    }
++    let bgr = match tag.get(32..38)? {
++        [16, 8, 8, 8, 0, 8] => true,
++        [0, 8, 8, 8, 16, 8] => false,
++        _ => return None,
++    };
++    let base = wide(tag, 8).ok()?;
++    let pitch = word(tag, 16).ok()?;
++    let width = word(tag, 20).ok()?;
++    let height = word(tag, 24).ok()?;
++    let bytes = u64::from(pitch) * u64::from(height);
++    if !(640..=4096).contains(&width)
++        || !(480..=2160).contains(&height)
++        || !pitch.is_multiple_of(4)
++        || pitch / 4 < width
++        || pitch > 16384
++        || base < LIMIT
++        || !base.is_multiple_of(4096)
++        || base.checked_add(bytes)? > 1 << 32
++    {
++        return None;
++    }
++    Some(Screen {
++        base,
++        width,
++        height,
++        stride: pitch / 4,
++        bytes,
++        bgr,
++    })
++}
++
++fn diagnostic(tag: &[u8]) -> bool {
++    tag.get(8..) == Some(b"ferrix.diagnostic\0")
+ }
+ 
+ type Result<T> = core::result::Result<T, &'static str>;
+@@ -38,6 +92,12 @@ impl Firmware {
+                 return Err("unordered map");
+             }
+             previous = end;
++            if self
++                .screen
++                .is_some_and(|s| base < s.base + s.bytes.next_multiple_of(4096) && s.base < end)
++            {
++                self.screen = None;
++            }
+             match (base, word(entry, 16)?) {
+                 (0, 1) if end <= 640 * 1024 => self.conventional_end = end & !4095,
+                 (MIB, 1) if end <= LIMIT && end.is_multiple_of(4096) => self.ram_end = end,
+@@ -49,7 +109,7 @@ impl Firmware {
+             }
+         }
+         if self.conventional_end <= 4096 || self.reserved_end <= self.ram_end {
+-            return Err("expected q35 RAM and reserved ACPI bank");
++            return Err("expected low RAM and reserved ACPI bank");
+         }
+         Ok(())
+     }
+@@ -65,8 +125,14 @@ pub fn parse(data: &[u8]) -> Result<Firmware> {
+         ram_end: 0,
+         reserved_end: 0,
+         rsdp: [0; 36],
++        screen: None,
++        diagnostic: false,
++        web: false,
+     };
+-    let mut acpi = false;
++    let mut rsdp_seen = [false; 2];
++    let mut command = false;
++    let mut display = false;
++    let mut map = None;
+     loop {
+         let kind = word(tags, 0)?;
+         let size = word(tags, 4)? as usize;
+@@ -76,23 +142,46 @@ pub fn parse(data: &[u8]) -> Result<Firmware> {
+         let tag = tags.get(..size).ok_or("truncated tag")?;
+         tags = tags.get(size.next_multiple_of(8)..).ok_or("bad padding")?;
+         match kind {
+-            0 if size == 8 && tags.is_empty() && acpi && fw.ram_end != 0 => return Ok(fw),
++            0 if size == 8 && tags.is_empty() && rsdp_seen.contains(&true) => {
++                // Check the aperture against every map entry regardless of tag order.
++                fw.memory(map.ok_or("missing map")?)?;
++                return Ok(fw);
++            }
+             0 => return Err("invalid end or missing ACPI/map"),
++            1 if !command => {
++                fw.diagnostic = diagnostic(tag);
++                fw.web = tag.get(8..) == Some(b"ferrix.web ferrix.unisolated\0");
++                command = true;
++            }
++            1 => return Err("duplicate command line"),
++            8 if !display => {
++                fw.screen = screen(tag);
++                display = true;
++            }
++            8 => return Err("duplicate framebuffer"),
+             3 => return Err("modules unsupported"),
+-            6 if fw.ram_end == 0 => fw.memory(tag)?,
++            6 if map.is_none() => map = Some(tag),
+             6 => return Err("duplicate map"),
+             14 | 15 => {
+-                let len = if kind == 14 { 20 } else { 36 };
+-                let bytes = tag.get(8..8 + len).ok_or("short RSDP")?;
+-                if !bytes.starts_with(b"RSD PTR ")
+-                    || bytes.iter().fold(0u8, |a, b| a.wrapping_add(*b)) != 0
++                let index = (kind - 14) as usize;
++                if rsdp_seen[index] {
++                    return Err("duplicate RSDP");
++                }
++                let bytes = &tag[8..];
++                let checksum = |b: &[u8]| b.iter().fold(0u8, |a, b| a.wrapping_add(*b));
++                if bytes.len() != [20, 36][index]
++                    || !bytes.starts_with(b"RSD PTR ")
++                    || checksum(&bytes[..20]) != 0
++                    || (kind == 14 && bytes[15] != 0)
++                    || (kind == 15
++                        && (bytes[15] < 2 || word(bytes, 20)? != 36 || checksum(bytes) != 0))
+                 {
+                     return Err("bad RSDP");
+                 }
+-                if !acpi || kind == 15 {
+-                    fw.rsdp[..len].copy_from_slice(bytes);
+-                    acpi = true;
++                if !rsdp_seen[1] {
++                    fw.rsdp[..bytes.len()].copy_from_slice(bytes);
+                 }
++                rsdp_seen[index] = true;
+             }
+             _ => {}
+         }
+@@ -103,6 +192,72 @@ pub fn parse(data: &[u8]) -> Result<Firmware> {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn only_the_diagnostic_switch_is_forwarded() {
++        assert!(diagnostic(b"12345678ferrix.diagnostic\0"));
++        assert!(!diagnostic(b"12345678ferrix.diagnostic nokaslr\0"));
++        assert!(!diagnostic(b"12345678ferrix.diagnostic"));
++        assert!(!parse(&fixture()).unwrap().diagnostic);
++    }
++
++    #[test]
++    fn validate_linear_rgb_and_reject_ram_short_rows_and_wrap() {
++        let mut tag = vec![0u8; 38];
++        tag[8..16].copy_from_slice(&0xfd00_0000u64.to_le_bytes());
++        tag[16..20].copy_from_slice(&4096u32.to_le_bytes());
++        tag[20..24].copy_from_slice(&1024u32.to_le_bytes());
++        tag[24..28].copy_from_slice(&768u32.to_le_bytes());
++        tag[28..30].copy_from_slice(&[32, 1]);
++        tag[32..38].copy_from_slice(&[16, 8, 8, 8, 0, 8]);
++        let s = screen(&tag).unwrap();
++        assert_eq!(
++            (s.base, s.width, s.height, s.stride, s.bytes, s.bgr),
++            (0xfd00_0000, 1024, 768, 1024, 4096 * 768, true)
++        );
++        for n in 0..38 {
++            assert!(screen(&tag[..n]).is_none());
++        }
++        for (index, value) in [
++            (8, 1),
++            (11, 1),
++            (11, 255),
++            (17, 12),
++            (28, 24),
++            (29, 2),
++            (33, 7),
++        ] {
++            let mut bad = tag.clone();
++            bad[index] = value;
++            if index == 11 && value == 255 {
++                bad[10] = 0xff;
++            }
++            assert!(screen(&bad).is_none());
++        }
++    }
++
++    #[test]
++    fn screen_may_precede_or_follow_map_but_must_avoid_all_banks() {
++        for before in [true, false] {
++            for overlap in [false, true] {
++                let mut bytes = fixture();
++                let mut tag = vec![];
++                for word in [8u32, 38, 0xfd00_0000, 0, 4096, 1024, 768] {
++                    tag.extend(word.to_le_bytes());
++                }
++                tag.extend([32, 1, 0, 0, 16, 8, 8, 8, 0, 8, 0, 0]);
++                bytes[12..16].copy_from_slice(&112u32.to_le_bytes());
++                let start = if overlap { 0xfd2f_ffffu64 } else { 0xfd30_0000 };
++                let bank = [start, MIB, 1].map(u64::to_le_bytes).concat();
++                bytes.splice(96..96, bank);
++                let at = if before { 8 } else { 120 };
++                bytes.splice(at..at, tag);
++                let len = bytes.len() as u32;
++                bytes[..4].copy_from_slice(&len.to_le_bytes());
++                assert_eq!(parse(&bytes).unwrap().screen.is_some(), !overlap);
++            }
++        }
++    }
++
+     fn fixture() -> Vec<u8> {
+         let mut bytes = vec![0; 8];
+         for value in [6u32, 88, 24, 0] {
+@@ -132,6 +287,36 @@ mod tests {
+         bytes
+     }
+ 
++    #[test]
++    fn validate_both_rsdp_checksums_length_and_duplicates() {
++        let mut bytes = fixture();
++        let mut tag = vec![0u8; 48];
++        tag[..4].copy_from_slice(&15u32.to_le_bytes());
++        tag[4..8].copy_from_slice(&44u32.to_le_bytes());
++        tag[8..16].copy_from_slice(b"RSD PTR ");
++        tag[23] = 2;
++        tag[16] = tag[8..28].iter().fold(0u8, |a, b| a.wrapping_sub(*b));
++        tag[28] = 36;
++        tag[40] = 0u8.wrapping_sub(36);
++        let at = bytes.len() - 8;
++        bytes.splice(at..at, tag.clone());
++        let length = bytes.len() as u32;
++        bytes[..4].copy_from_slice(&length.to_le_bytes());
++        assert_eq!(parse(&bytes).unwrap().rsdp[15], 2);
++        for offset in [16, 28, 40] {
++            let mut bad = bytes.clone();
++            bad[at + offset] = bad[at + offset].wrapping_add(1);
++            // Preserve the extended checksum in the first two cases.
++            if offset != 40 {
++                bad[at + 40] -= 1;
++            }
++            assert!(parse(&bad).is_err());
++        }
++        bytes.splice(at..at, tag);
++        bytes[..4].copy_from_slice(&(length + 48).to_le_bytes());
++        assert!(parse(&bytes).is_err());
++    }
++
+     #[test]
+     fn conventional_ram_rounds_down_and_acpi_is_reserved() {
+         let fw = parse(&fixture()).unwrap();
+diff --git a/src/kernel/src/arch/mod.rs b/src/kernel/src/arch/mod.rs
+index 812beb83c..dd10d369b 100644
+--- a/src/kernel/src/arch/mod.rs
++++ b/src/kernel/src/arch/mod.rs
+@@ -13,6 +13,9 @@ pub mod armv7a;
+ #[cfg(target_arch = "x86_64")]
+ pub mod x86_64;
+ 
++#[cfg(ferrix_linux_abi = "off")]
++pub mod bios;
++
+ // Side-channel defences: what every architecture shares, its boot check, and
+ // each architecture's own half, which the shared part reaches by one name.
+ // `docs/certification/SPECULATION.md`.
+diff --git a/src/kernel/src/arch/x86_64/mod.rs b/src/kernel/src/arch/x86_64/mod.rs
+index 614f5948b..835e6bc0b 100644
+--- a/src/kernel/src/arch/x86_64/mod.rs
++++ b/src/kernel/src/arch/x86_64/mod.rs
+@@ -20,6 +20,14 @@ pub mod clock;
+ pub mod console;
+ pub(crate) mod copy_mc;
+ pub mod cpu;
++#[cfg(all(
++    ferrix_level = "none",
++    ferrix_personality = "none",
++    ferrix_fs = "none",
++    ferrix_checks = "on",
++    ferrix_linux_abi = "off"
++))]
++pub(super) mod diagnostic;
+ pub mod exception_check;
+ pub(crate) mod rehome_check;
+ // CHECKS-ONLY: syscall/build_check.rs
+diff --git a/src/kernel/src/device.rs b/src/kernel/src/device.rs
+index 2d1b1084d..fb9b4653d 100644
+--- a/src/kernel/src/device.rs
++++ b/src/kernel/src/device.rs
+@@ -1414,6 +1414,8 @@ pub enum BindRefusal {
+ /// has.
+ #[derive(Debug)]
+ pub struct DeviceNode {
++    #[cfg(ferrix_linux_abi = "off")]
++    pub(crate) legacy_nic: Option<arch::bios::Nic>,
+     /// Where it was found.
+     location: Location,
+     /// What its configuration space said, for a PCI function.
+@@ -1589,6 +1591,8 @@ impl DeviceNode {
+     /// A node with nothing in it yet.
+     pub const fn empty(location: Location) -> Self {
+         DeviceNode {
++            #[cfg(ferrix_linux_abi = "off")]
++            legacy_nic: None,
+             location,
+             pci: None,
+             dma_on: AtomicBool::new(false),
+@@ -2374,6 +2378,19 @@ impl DeviceNode {
+         reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
+     )]
+     fn set_bus_master(&self, on: bool) -> Result<(), &'static str> {
++        #[cfg(ferrix_linux_abi = "off")]
++        if let Some(nic) = &self.legacy_nic {
++            let mut state = self.config.lock();
++            if on
++                && (self.refused.load(Ordering::Acquire)
++                    || (nic.verify)(state.bus_master).is_some())
++            {
++                return Err("unavailable BIOS NIC");
++            }
++            (nic.change)(on);
++            state.bus_master = on;
++            return Ok(());
++        }
+         if self.config_phys().is_none() {
+             return Ok(());
+         }
+@@ -2594,6 +2611,15 @@ impl DeviceNode {
+         reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
+     )]
+     fn refuse(&self) {
++        #[cfg(ferrix_linux_abi = "off")]
++        if let Some(nic) = &self.legacy_nic {
++            let mut state = self.config.lock();
++            self.refused.store(true, Ordering::Release);
++            (nic.change)(false);
++            state.bus_master = false;
++            self.dma_on.store(false, Ordering::Release);
++            return;
++        }
+         match self.config_writes() {
+             Ok(mut config) => {
+                 self.refused.store(true, Ordering::Release);
+@@ -2639,6 +2665,10 @@ impl DeviceNode {
+         reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
+     )]
+     pub fn breach(&self) -> Option<Breach> {
++        #[cfg(ferrix_linux_abi = "off")]
++        if let Some(nic) = &self.legacy_nic {
++            return (nic.verify)(self.config.lock().bus_master);
++        }
+         let _placed = self.config_phys()?;
+         let breach = {
+             // Under the lock, so no kernel sequence is half written, and so
+diff --git a/src/kernel/src/discovery/mod.rs b/src/kernel/src/discovery/mod.rs
+index 6dd07494b..5e6ac2aa8 100644
+--- a/src/kernel/src/discovery/mod.rs
++++ b/src/kernel/src/discovery/mod.rs
+@@ -35,6 +35,8 @@
+ 
+ pub use ferrix_kernel_core::discovery::board;
+ pub(crate) use ferrix_kernel_core::discovery::description;
++#[cfg(ferrix_linux_abi = "off")]
++pub mod appliance;
+ pub mod devmgr;
+ pub(crate) mod first_image;
+ pub mod first_image_check;
+diff --git a/src/kernel/src/discovery/pci.rs b/src/kernel/src/discovery/pci.rs
+index af9f70f2c..66523bc55 100644
+--- a/src/kernel/src/discovery/pci.rs
++++ b/src/kernel/src/discovery/pci.rs
+@@ -475,6 +475,8 @@ impl From<ferrix_virtio::QueueError> for Failure {
+ /// A failure halts the boot, as it did before there were finders: the walk
+ /// is where a broken configuration space or DMA path shows first.
+ pub struct Enumeration {
++    #[cfg(ferrix_linux_abi = "off")]
++    web: bool,
+     /// The hosts still to walk.
+     hosts: Vec<Host>,
+     /// Their ECAM windows, which no aperture may overlap.
+@@ -520,6 +522,8 @@ impl Enumeration {
+         };
+         let lines = Lines::of(view, source);
+         Enumeration {
++            #[cfg(ferrix_linux_abi = "off")]
++            web: crate::arch::bios::web_requested(view) && super::devmgr::unisolated_allowed(),
+             hosts,
+             ecam,
+             report,
+@@ -548,6 +552,14 @@ impl Finder for Enumeration {
+     }
+ 
+     fn find(&mut self, cx: &mut Context<'_>, nodes: &mut Vec<DeviceNode>) -> Result<(), Failed> {
++        #[cfg(ferrix_linux_abi = "off")]
++        if self.web && self.hosts.is_empty() && self.report.refused == 0 {
++            if let Some(node) = crate::arch::bios::web_nic(cx.reserved) {
++                nodes.push(node);
++            } else {
++                crate::println!("  web      expected modern VirtIO NIC at 00:03.0 unavailable");
++            }
++        }
+         for host in core::mem::take(&mut self.hosts) {
+             if let Err(failure) = check_host(
+                 host,
+diff --git a/src/kernel/src/main.rs b/src/kernel/src/main.rs
+index bbf4b2de2..e5f275d10 100644
+--- a/src/kernel/src/main.rs
++++ b/src/kernel/src/main.rs
+@@ -406,6 +406,16 @@ fn kmain(view: &BootView<'_>, memory: &mut EarlyMemory) -> ! {
+     #[cfg(ferrix_load_built = "ring0")]
+     check_block_ring();
+ 
++    finish_boot(view)
++}
++
++/// Take the optional hardware inventory before ACPI reclaim, then publish
++/// the final boot status and run the selected startup path.
++fn finish_boot(view: &BootView<'_>) -> ! {
++    #[cfg(ferrix_linux_abi = "off")]
++    let diagnostic = arch::bios::bios_diagnostic(view);
++    #[cfg(ferrix_linux_abi = "off")]
++    let appliance = arch::bios::web_requested(view) && devmgr::unisolated_allowed();
+     // The rest of stage 2, deliberately last. Each of these needs something a
+     // later part of boot brought up — the arena needs the heap, the sweep
+     // needs every mapping the kernel is ever going to make, and reclaiming
+@@ -426,6 +436,14 @@ fn kmain(view: &BootView<'_>, memory: &mut EarlyMemory) -> ! {
+     first_processes(view);
+     #[cfg(not(ferrix_personality = "user"))]
+     init::run();
++    #[cfg(ferrix_linux_abi = "off")]
++    if appliance {
++        discovery::appliance::serve(view);
++    }
++    #[cfg(ferrix_linux_abi = "off")]
++    if let Some(inventory) = diagnostic {
++        inventory.wait();
++    }
+     power::finish()
+ }
+ 
+diff --git a/src/kernel/src/random.rs b/src/kernel/src/random.rs
+index cc5d0d34f..9dd8885ff 100644
+--- a/src/kernel/src/random.rs
++++ b/src/kernel/src/random.rs
+@@ -121,6 +121,11 @@ pub fn init(info: &BootInfo, trng: &[u8]) -> Seeding {
+     }
+ }
+ 
++/// Refuse web key provisioning until the entropy threshold is reached.
++pub(crate) fn ready_for_signing() -> bool {
++    RNG.lock().seeded()
++}
++
+ /// Fill `bytes` from the generator.
+ pub fn fill(bytes: &mut [u8]) {
+     for piece in bytes.chunks_mut(CHUNK) {
+diff --git a/src/kernel/src/syscall/native/lift.rs b/src/kernel/src/syscall/native/lift.rs
+index b02d5a6c8..05f1be20e 100644
+--- a/src/kernel/src/syscall/native/lift.rs
++++ b/src/kernel/src/syscall/native/lift.rs
+@@ -1,5 +1,6 @@
+ //! M5's calls (`docs/microkernel/M5-LIFT.md` §2), answered under
+-//! `personality=user` alone: no other kernel has a linuxd to serve.
++//! `personality=user`. The Linux-free appliance also has the two clocks
++//! and bounded reads from the seeded kernel random generator.
+ //! Two take a handle only the kernel's start of linuxd gives: a restricted
+ //! program's native number reaches this dispatch, and without the handle it
+ //! reaches neither the log nor the keyboard.
+@@ -8,6 +9,30 @@ use super::{Errno, NativeCall, Process};
+ 
+ #[cfg(not(ferrix_personality = "user"))]
+ pub(super) fn call(_call: NativeCall, _process: &Process, _a: &[u64; 6]) -> Result<usize, Errno> {
++    #[cfg(ferrix_linux_abi = "off")]
++    if matches!(_call, NativeCall::RandomFill) {
++        use ferrix_native_abi::status;
++        if !crate::random::ready_for_signing() {
++            return Err(status::BAD_STATE);
++        }
++        let mut bytes = [0u8; 4096];
++        let count = usize::try_from(_a[1]).map_err(|_| status::INVALID_ARGS)?;
++        let out = bytes.get_mut(..count).ok_or(status::INVALID_ARGS)?;
++        crate::random::fill(out);
++        crate::syscall::uaccess::copy_to_user(_process.caller_space(), _a[0], out)
++            .map_err(|_| status::FAULT)?;
++        return Ok(0);
++    }
++    #[cfg(ferrix_linux_abi = "off")]
++    if matches!(_call, NativeCall::ClockRead) {
++        return match _a[0] {
++            0 => Ok(crate::timer::now_nanos() as usize),
++            1 => crate::timer::wall_seconds()
++                .and_then(|v| usize::try_from(v).ok())
++                .ok_or(ferrix_native_abi::status::BAD_STATE),
++            _ => Err(ferrix_native_abi::status::INVALID_ARGS),
++        };
++    }
+     Err(Errno::ENOSYS)
+ }
+ 
+diff --git a/src/lib/platform/acpi/src/lib.rs b/src/lib/platform/acpi/src/lib.rs
+index c92c23379..ff1beaef0 100644
+--- a/src/lib/platform/acpi/src/lib.rs
++++ b/src/lib/platform/acpi/src/lib.rs
+@@ -743,6 +743,27 @@ impl<'t, T: Tables> Acpi<'t, T> {
+         self.root_address
+     }
+ 
++    /// True only when a nonempty, integral root and every referenced table
++    /// validate, and no MCFG exists. Ordinary lookup skips unreadable entries,
++    /// so its failure cannot authorize a legacy configuration probe.
++    #[must_use]
++    pub fn confirmed_no_mcfg(&self) -> bool {
++        let Ok(root) = self.root() else { return false };
++        root.table().checksum_valid()
++            && !root.is_empty()
++            && root
++                .table()
++                .body()
++                .len()
++                .is_multiple_of(root.kind().entry_width())
++            && root.entries().all(|pa| {
++                pa != 0
++                    && read_table(self.tables, pa).is_ok_and(|table| {
++                        table.checksum_valid() && table.signature() != MCFG_SIGNATURE
++                    })
++            })
++    }
++
+     /// Read and validate the root table itself.
+     pub fn root(&self) -> Result<RootTable<'t>, AcpiError> {
+         let table = read_table(self.tables, self.root_address)?;
+diff --git a/src/lib/platform/acpi/src/tests.rs b/src/lib/platform/acpi/src/tests.rs
+index ec91caa2b..476fd3e2c 100644
+--- a/src/lib/platform/acpi/src/tests.rs
++++ b/src/lib/platform/acpi/src/tests.rs
+@@ -3455,3 +3455,29 @@ fn a_tpm_page_another_window_overlaps_is_refused() {
+     let other = tpm2::Tpm2::parse(Table::parse(&other).unwrap()).unwrap();
+     assert_eq!(other.crb_page([]), Err(tpm2::Refused::NotCrb));
+ }
++
++#[test]
++fn legacy_pci_requires_proven_absence_of_mcfg() {
++    let absent = |memory: &Memory| Acpi::new(memory, 1, RootKind::Xsdt).confirmed_no_mcfg();
++    let mut memory = Memory::new();
++    assert!(!absent(&memory));
++    memory.put(1, xsdt(&[]));
++    assert!(!absent(&memory));
++    memory.put(1, xsdt(&[2]));
++    assert!(!absent(&memory));
++    memory.put(2, TableBuilder::new(*b"APIC").build());
++    assert!(absent(&memory));
++    memory.get_mut(2)[9] ^= 1;
++    assert!(!absent(&memory));
++    memory.get_mut(2)[9] ^= 1;
++    memory.get_mut(1)[9] ^= 1;
++    assert!(!absent(&memory));
++    memory.put(1, TableBuilder::new(*b"XSDT").u64(2).raw(&[0]).build());
++    assert!(!absent(&memory));
++    memory.put(1, xsdt(&[2, 3]));
++    assert!(!absent(&memory));
++    memory.put(3, TableBuilder::new(*b"MCFG").build());
++    assert!(!absent(&memory));
++    memory.put(3, mcfg(&[]));
++    assert!(!absent(&memory));
++}
+diff --git a/src/lib/proto/bootinfo/src/kaslr.rs b/src/lib/proto/bootinfo/src/kaslr.rs
+index e56818302..f00a6b393 100644
+--- a/src/lib/proto/bootinfo/src/kaslr.rs
++++ b/src/lib/proto/bootinfo/src/kaslr.rs
+@@ -58,6 +58,8 @@ pub const SOURCE_COUNTER: u32 = 3;
+ /// [`Kaslr::source`]: firmware's True Random Number Generator, asked through
+ /// Arm's SMCCC `TRNG_RND64` (DEN0098), which the Pixel 7's TF-A answers.
+ pub const SOURCE_SMCCC_TRNG: u32 = 4;
++/// Processor seed instruction, used when RDRAND is absent or not ready.
++pub const SOURCE_RDSEED: u32 = 5;
+ 
+ /// What the loader did about layout randomisation.
+ ///
+@@ -109,6 +111,7 @@ impl Kaslr {
+         self.state == KASLR_MOVED
+             && (self.source == SOURCE_FIRMWARE_RNG
+                 || self.source == SOURCE_CPU_RNG
++                || self.source == SOURCE_RDSEED
+                 || self.source == SOURCE_SMCCC_TRNG)
+     }
+ 
+@@ -133,6 +136,7 @@ impl Kaslr {
+         match self.source {
+             SOURCE_FIRMWARE_RNG => "EFI_RNG",
+             SOURCE_CPU_RNG => "RDRAND",
++            SOURCE_RDSEED => "RDSEED",
+             SOURCE_COUNTER => "the cycle counter, which is guessable and so not KASLR",
+             SOURCE_SMCCC_TRNG => "SMCCC TRNG",
+             _ => "nothing",
+diff --git a/src/lib/proto/bootinfo/src/kaslr/tests.rs b/src/lib/proto/bootinfo/src/kaslr/tests.rs
+index 5ed6374f7..e92f91136 100644
+--- a/src/lib/proto/bootinfo/src/kaslr/tests.rs
++++ b/src/lib/proto/bootinfo/src/kaslr/tests.rs
+@@ -158,6 +158,12 @@ fn a_loader_that_moved_nothing_says_why() {
+     };
+     assert!(moved.is_random());
+     assert_eq!(moved.source_text(), "EFI_RNG");
++    let seeded = Kaslr {
++        source: SOURCE_RDSEED,
++        ..moved
++    };
++    assert!(seeded.is_random());
++    assert_eq!(seeded.source_text(), "RDSEED");
+     let guessed = Kaslr {
+         source: SOURCE_COUNTER,
+         ..moved
+diff --git a/src/lib/proto/bootinfo/src/lib.rs b/src/lib/proto/bootinfo/src/lib.rs
+index c76b9c2e8..8e8861a4f 100644
+--- a/src/lib/proto/bootinfo/src/lib.rs
++++ b/src/lib/proto/bootinfo/src/lib.rs
+@@ -49,7 +49,7 @@ pub mod pstore;
+ pub use kaslr::{
+     KASLR_DECLINED, KASLR_FIXED_IMAGE, KASLR_MOVED, KASLR_NO_ENTROPY, KASLR_NOT_OFFERED,
+     KERNEL_TOP_GUARD, Kaslr, SOURCE_COUNTER, SOURCE_CPU_RNG, SOURCE_FIRMWARE_RNG, SOURCE_NONE,
+-    SOURCE_SMCCC_TRNG, Slots,
++    SOURCE_RDSEED, SOURCE_SMCCC_TRNG, Slots,
+ };
+ 
+ /// Magic number identifying a [`BootInfo`], ASCII `FERRIXBI`.
+diff --git a/src/user/system/native/drivers/net/virtio-net/src/main.rs b/src/user/system/native/drivers/net/virtio-net/src/main.rs
+index 5111bc17e..421ff6cc6 100644
+--- a/src/user/system/native/drivers/net/virtio-net/src/main.rs
++++ b/src/user/system/native/drivers/net/virtio-net/src/main.rs
+@@ -62,6 +62,7 @@ use ferrix_virtio_net::{
+     Teardown, Transport,
+ };
+ 
++mod wire;
+ ferrix_rt::entry!(main);
+ 
+ /// A page, on every architecture this runs on.
+@@ -569,7 +570,7 @@ struct Registers {
+     /// Whether the device has MSI-X entries.
+     msix: bool,
+     /// The interrupt both queues arrive on.
+-    interrupt: Interrupt<Kernel>,
++    interrupt: Option<Interrupt<Kernel>>,
+ }
+ 
+ impl CommonConfig for Registers {
+@@ -633,15 +634,18 @@ impl Transport for Registers {
+     }
+ 
+     fn acknowledge_interrupt(&mut self) -> u8 {
++        let Some(interrupt) = &self.interrupt else {
++            return self.isr.read(0);
++        };
+         if self.msix {
+             // Re-arm the entry; a failure here leaves the next interrupt
+             // undelivered, which the serve loop's next wait shows as a hang,
+             // and nothing better can be done from inside the driver.
+-            let _ = self.interrupt.ack();
++            let _ = interrupt.ack();
+             ferrix_virtio_net::ISR_QUEUE
+         } else {
+             let status: u8 = self.isr.read(0);
+-            let _ = self.interrupt.ack();
++            let _ = interrupt.ack();
+             status
+         }
+     }
+@@ -770,6 +774,11 @@ fn started(boot: &Channel<Kernel>) -> Result<Started, Step> {
+     let received = boot
+         .read(&mut bytes, &mut handles)
+         .map_err(|_| Step::Start)?;
++    if received.handles == 1 && bytes.get(..received.bytes) == Some(b"FX-WIRE1") {
++        let nic = Device::from_owned(OwnedHandle::from_raw(Kernel, handles[0]));
++        wire::serve(boot, &nic)?;
++        return Err(Step::Ended);
++    }
+     if received.handles != 2 {
+         return Err(Step::Start);
+     }
+@@ -782,8 +791,12 @@ fn started(boot: &Channel<Kernel>) -> Result<Started, Step> {
+ }
+ 
+ /// Map the registers `device_info` describes and claim the interrupt.
+-fn registers(device: &Device<Kernel>, info: &DeviceInfo) -> Result<Registers, Step> {
+-    let interrupt = device.interrupt(0).map_err(|_| Step::Registers)?;
++fn registers(device: &Device<Kernel>, info: &DeviceInfo, polling: bool) -> Result<Registers, Step> {
++    let interrupt = if polling {
++        None
++    } else {
++        Some(device.interrupt(0).map_err(|_| Step::Registers)?)
++    };
+     Ok(Registers {
+         common: Block::map(device, &info.common)?,
+         notify: Block::map(device, &info.notify)?,
+@@ -804,10 +817,9 @@ fn bring_up(
+     registers: Registers,
+     port: &Port<Kernel>,
+ ) -> Result<Adapter, Step> {
+-    registers
+-        .interrupt
+-        .bind(port, KEY_INTERRUPT)
+-        .map_err(|_| Step::Registers)?;
++    if let Some(irq) = &registers.interrupt {
++        irq.bind(port, KEY_INTERRUPT).map_err(|_| Step::Registers)?;
++    }
+     let receive_rings = Pinned::new(device, QUEUE_PAGES)?;
+     let transmit_rings = Pinned::new(device, QUEUE_PAGES)?;
+     let area = Pinned::new(device, AREA_PAGES)?;
+@@ -1076,7 +1088,7 @@ fn run(boot: &Channel<Kernel>) -> Result<(), Step> {
+     if !VIRTIO_NET_IDS.contains(&info.device_id) {
+         return Err(Step::Identity);
+     }
+-    let registers = registers(&device, &info)?;
++    let registers = registers(&device, &info, false)?;
+     let port = port::create(Kernel).map_err(|_| Step::Ring)?;
+     let mut adapter = bring_up(&device, registers, &port)?;
+     let mut ring = open_ring(&device, &control, &adapter, port)?;
+diff --git a/tools/common/data/asm-allowlist.json b/tools/common/data/asm-allowlist.json
+index 4a1e5a026..f0bc98a6e 100644
+--- a/tools/common/data/asm-allowlist.json
++++ b/tools/common/data/asm-allowlist.json
+@@ -14,8 +14,9 @@
+     "'Convenient in assembly' is not a reason. 'Faster in assembly' is not a",
+     "reason either -- measure it, then argue it in the entry."
+   ],
+-  "max_total_lines": 2350,
++  "max_total_lines": 2354,
+   "//max_total_lines": [
++    "2354 for the opt-in BIOS diagnostic (design ledger 12414). Three header directives request a framebuffer and one IN reads PCI selector/data. See docs/ASSEMBLY.md.",
+     "2350 since 2026-12-13, 2261 + 83 + 6 for the QEMU x86-64 BIOS prototype. Reviewed: ledger 12406 (2026-12-13, OK IF B1-B3), 2350/2350. bios-final.log BOOT-OK and linuxless-final.log BOOT-UNCHECKED, both status 33. See the two src/boot/common/bios entries and docs/ASSEMBLY.md.",
+     "2261 since 2026-12-09, 2245 + 16 (d10s, WINE-ON-MAX §1.6, L.x86_64.287): FERRIX_SYSRET_TARGET in x86_64/syscall.rs, the guard on RCX before each of the three sysretq that return to 64-bit code; see that file's entry.",
+     "2245 since 2026-11-05, 2181 + 64 (K1's fast path's cases, ledger 7216 V.1-V.7, 7249): small images in restricted-check, the check program, that load FS and GS and keep vectors across calls, and its one direct channel call; nothing in ring 0.",
+@@ -101,9 +102,14 @@
+       "max_lines": 3,
+       "reason": "sfence after the panic screen's last store on a framebuffer mapped write-combining (ferrix.efifb, docs/DISPLAY.md section 8), so the picture leaves the fill buffers before the processor halts. The kernel target has SSE off, so core::arch's _mm_sfence cannot be called; a store fence has no other Rust spelling (atomic fences are mfence or nothing). 3 since 2026-10-17 (fbcon-wc-early, L.x86_64.176, consultant ledger line 1994): clflush over every line of the framebuffer window and the mfence after it, before the window's first store, so no line firmware's own mapping left lies beside the kernel's write-combining one; _mm_clflush and _mm_mfence need SSE2, which the kernel target has off."
+     },
++    {
++      "file": "src/kernel/src/arch/x86_64/diagnostic.rs",
++      "max_lines": 1,
++      "reason": "The BIOS diagnostic needs one x86 IN instruction to save the PCI selector and read a configuration dword on i440FX."
++    },
+     {
+       "file": "src/boot/common/bios/entry.S",
+-      "max_lines": 83,
++      "max_lines": 86,
+       "reason": "GRUB starts the x86-64 BIOS bridge in 32-bit protected mode without a stack. The Multiboot2 header, entry registers, descriptor table, temporary paging structures, control registers, legacy PIC masks and far jump must be in place before calling Rust in long mode. The same object supplies the two embedded input files and their boundary symbols."
+     },
+     {
+diff --git a/tools/common/data/build-flags.toml b/tools/common/data/build-flags.toml
+index 484039f28..cc659a101 100644
+--- a/tools/common/data/build-flags.toml
++++ b/tools/common/data/build-flags.toml
+@@ -257,6 +257,14 @@ why = "the program pid 1 runs"
+ values = ["*"]
+ why = "what the machine does when init exits"
+ 
++[boot_options."ferrix.web"]
++kind = "flag"
++why = "experimental Linux-free BIOS network service with a dedicated public VirtIO interface"
++
++[boot_options."ferrix.diagnostic"]
++kind = "flag"
++why = "keep the no-claim Linux-free BIOS diagnostic running and report its read-only PCI inventory"
++
+ [boot_options."ferrix.fbcon"]
+ kind = "flag"
+ why = "the framebuffer console"
+diff --git a/tools/common/data/device-access-allowlist.json b/tools/common/data/device-access-allowlist.json
+index 1a083e885..6832c4c62 100644
+--- a/tools/common/data/device-access-allowlist.json
++++ b/tools/common/data/device-access-allowlist.json
+@@ -24,8 +24,9 @@
+     "is here to catch."
+   ],
+ 
+-  "max_register_sites": 50,
++  "max_register_sites": 56,
+   "//max_register_sites": [
++    "56 for the opt-in BIOS diagnostic (design ledger 12414). Six sites for PCI enumeration only, scoped to diagnostic.rs.",
+     "The cap that binds. Register access is a fixed cost here: a console per",
+     "architecture, the x86 port primitives and their few users, the MMIO",
+     "accessors themselves, and PCI configuration space. 34 sites today; the",
+@@ -57,6 +58,12 @@
+   ],
+ 
+   "files": [
++    {
++      "file": "src/kernel/src/arch/x86_64/diagnostic.rs",
++      "kind": "register",
++      "max_sites": 6,
++      "reason": "Read-only PCI inventory in the BIOS diagnostic. The inl primitive and save/select/read/restore sequence write only the CF8 selector under an IRQ lock. No CFC writes or published device nodes."
++    },
+     {
+       "file": "src/kernel/src/arch/x86_64/mmio.rs",
+       "kind": "register",
+diff --git a/tools/common/data/traceability-baseline.json b/tools/common/data/traceability-baseline.json
+index a862db124..a9f66938f 100644
+--- a/tools/common/data/traceability-baseline.json
++++ b/tools/common/data/traceability-baseline.json
+@@ -346,6 +346,8 @@
+     "L.x86_64.280",
+     "L.x86_64.281",
+     "L.x86_64.286",
+-    "L.x86_64.287"
++    "L.x86_64.287",
++    "L.x86_64.289",
++    "L.x86_64.290"
+   ]
+ }
+diff --git a/tools/common/test/bios.sh b/tools/common/test/bios.sh
+index 1c1ee3465..4888a9092 100755
+--- a/tools/common/test/bios.sh
++++ b/tools/common/test/bios.sh
+@@ -7,11 +7,13 @@ out=build/x86_64/bios
+ options=()
+ case "${1:-}" in
+     "") ;;
+-    --linuxless-diagnostic)
++    --linuxless-diagnostic|--linuxless-console|--linuxless-web)
+         out="$out-linuxless"
++        if [[ "$1" == --linuxless-web ]]; then out="$out-web"; fi
++        if [[ "$1" == --linuxless-console ]]; then out="$out-console"; fi
+         options=(--set linux_abi=off --set personality=none --set fs=none --no-claim)
+         ;;
+-    *) echo "usage: $0 [--linuxless-diagnostic]" >&2; exit 2 ;;
++    *) echo "usage: $0 [--linuxless-diagnostic|--linuxless-console|--linuxless-web]" >&2; exit 2 ;;
+ esac
+ mkdir -p "$out/iso/boot/grub"
+ rustc --edition 2024 --test "$src/multiboot.rs" -o "$out/map-test"
+@@ -22,6 +24,17 @@ if [[ -z "${1:-}" && ( ! -f build/test-disk.img || ! -f build/btrfs-test.img ) ]
+ fi
+ cargo xtask build --arch x86_64 --strip-kernel "${options[@]}"
+ mcopy -o -i build/x86_64/ferrix.img ::FERRIX/KERNEL.ELF ::FERRIX/INITRD.IMG "$out/"
++if [[ "${1:-}" == --linuxless-web ]]; then
++    # Separate native NIC, web/TLS and signing processes.
++    mkdir -p "$out/native"
++    test -n "${CARGO_TARGET_DIR:-}"
++    (cd src/user/apps/ferrgate && cargo build --locked --offline --manifest-path deploy/bios/Cargo.toml \
++        --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static"]')
++    for program in net web signer; do
++        objcopy --strip-all "$CARGO_TARGET_DIR/x86_64-unknown-none/debug/$program" "$out/native/$program"
++    done
++    (cd "$out/native" && printf '%s\n' net web signer | cpio --quiet --reproducible -o -H newc > ../INITRD.IMG)
++fi
+ as --64 -I "$out" "$src/entry.S" -o "$out/entry.o"
+ flags=(--edition 2024 --target x86_64-unknown-none -C panic=abort -C opt-level=s -C relocation-model=static)
+ libs=()
+@@ -33,6 +46,73 @@ done
+ rustc "${flags[@]}" "${libs[@]}" "$src/main.rs" -C link-arg="$out/entry.o" \
+     -C link-arg="-T$src/bios.ld" -o "$out/iso/boot/ferrix"
+ grub-file --is-x86-multiboot2 "$out/iso/boot/ferrix"
++if [[ "${1:-}" == --linuxless-console || "${1:-}" == --linuxless-web ]]; then
++    mode=console
++    args=ferrix.diagnostic
++    if [[ "$1" == --linuxless-web ]]; then
++        mode=web
++        args="ferrix.web ferrix.unisolated"
++    fi
++    cat > "$out/iso/boot/grub/grub.cfg" <<GRUB
++serial --unit=0 --speed=115200
++terminal_output console serial
++insmod all_video
++set gfxpayload=1024x768x32,800x600x32,auto
++multiboot2 /boot/ferrix $args
++boot
++GRUB
++    # Embed GRUB's contiguous i386-pc core in the MBR gap. No mounts
++    # or host block devices. Verify all offsets before patching sector 0.
++    src="$PWD/$out/iso"
++    g=$(realpath "${GRUB_PC_DIR:-/usr/lib/grub/i386-pc}")
++    name=ferrix-bios-linuxless-$mode.qcow2
++    work=$(mktemp -d "$out/disk.XXXXXXXX")
++    trap 'rm -rf -- "$work"' EXIT
++    (
++        cd "$work"
++        mkdir -p disk/boot/grub
++        objcopy --strip-debug "$src/boot/ferrix" disk/boot/ferrix
++        grub-file --is-x86-multiboot2 disk/boot/ferrix
++        cp "$src/boot/grub/grub.cfg" disk/boot/grub/
++        cp "$g/boot.img" .
++        grub-mkimage -O i386-pc -d "$g" -o core.img -p '(hd0,msdos1)/boot/grub' biosdisk part_msdos ext2 normal serial multiboot2 echo all_video vbe
++        truncate -s 128M ferrix.raw
++        printf 'label: dos\nstart=2048, type=83, bootable\n' | sfdisk --no-reread --no-tell-kernel ferrix.raw
++        truncate -s 127M ferrix.ext4
++        mkfs.ext4 -q -F -L FERRIX -m 0 -d disk ferrix.ext4
++        e2fsck -fn ferrix.ext4
++        dd if=ferrix.ext4 of=ferrix.raw bs=1M seek=1 conv=notrunc status=none
++        python3 - <<'MBR'
++from pathlib import Path
++from struct import unpack_from
++
++boot = Path('boot.img').read_bytes()
++core = Path('core.img').read_bytes()
++if boot[510:] != b'\x55\xaa' or unpack_from('<Q', boot, 92)[0] != 1:
++    raise SystemExit('unexpected GRUB first-sector address')
++if not 512 <= len(core) <= 2047 * 512:
++    raise SystemExit('GRUB core does not fit the MBR gap')
++if unpack_from('<QHH', core, 500) != (2, (len(core) - 1) // 512, 0x820):
++    raise SystemExit('unexpected GRUB core block list')
++with open('ferrix.raw', 'r+b') as disk:
++    mbr = disk.read(512)
++    if unpack_from('<I', mbr, 454)[0] != 2048:
++        raise SystemExit('unexpected partition offset')
++    disk.seek(0)
++    disk.write(boot[:440] + mbr[440:])
++    disk.write(core)
++MBR
++        grub-fstest -r loop0,msdos1 ferrix.raw cmp /boot/ferrix disk/boot/ferrix
++        file ferrix.raw
++        qemu-img convert -f raw -O qcow2 -o compat=1.1 -c ferrix.raw "$name"
++        qemu-img check -f qcow2 "$name"
++        qemu-img compare -f raw -F qcow2 ferrix.raw "$name"
++    )
++    mv "$work/$name" "$out/$name"
++    (cd "$out" && sha256sum "$name" > SHA256SUMS)
++    echo "Linux-free $mode built in $out/$name"
++    exit 0
++fi
+ cat > "$out/iso/boot/grub/grub.cfg" <<'GRUB'
+ serial --unit=0 --speed=115200
+ terminal_output serial
+diff --git a/src/kernel/src/arch/bios.rs b/src/kernel/src/arch/bios.rs
+new file mode 100644
+index 000000000..a9045aa95
+--- /dev/null
++++ b/src/kernel/src/arch/bios.rs
+@@ -0,0 +1,101 @@
++//! Optional persistent console for a Linux-free BIOS diagnostic.
++
++/// Counts of PCI functions, VirtIO disks and VirtIO NICs, or why the
++/// read-only inventory was skipped or interrupted.
++#[derive(Debug)]
++pub struct BiosInventory(Result<(u32, u32, u32), &'static str>);
++
++impl BiosInventory {
++    /// Keep a completed diagnostic visible without spinning the boot task.
++    pub fn wait(self) -> ! {
++        let mut wakes = 0u64;
++        loop {
++            crate::println!("FERRIX-DIAGNOSTIC-READY   Linux ABI off, no services or login");
++            match self.0 {
++                Ok((count, disks, nics)) => crate::println!(
++                    "  i440FX PCI: {count} functions, {disks} VirtIO disks, {nics} VirtIO NICs (read-only)"
++                ),
++                Err(reason) => crate::println!("  {reason}"),
++            }
++            crate::println!("  Waiting for external reset or power-off. Timer wakes: {wakes}");
++            crate::sched::sleep_for(30_000_000_000);
++            wakes = wakes.saturating_add(1);
++        }
++    }
++}
++
++/// Return the end-of-boot status only for an explicitly selected
++/// BIOS diagnostic. Called while the firmware tables are still mapped.
++pub fn bios_diagnostic(view: &ferrix_bootinfo::BootView<'_>) -> Option<BiosInventory> {
++    #[cfg(all(
++        target_arch = "x86_64",
++        ferrix_level = "none",
++        ferrix_personality = "none",
++        ferrix_fs = "none",
++        ferrix_checks = "on"
++    ))]
++    if crate::boot_checks::run()
++        && view.raw().uefi_system_table == 0
++        && view.flag("ferrix.diagnostic")
++    {
++        return Some(BiosInventory(super::x86_64::diagnostic::inventory(view)));
++    }
++    let _ = view;
++    None
++}
++
++/// Present only on the opt-in i440FX web boot. The two operations are private
++/// to the kernel. No PCI configuration handle goes to either program.
++#[derive(Debug)]
++pub(crate) struct Nic {
++    pub(crate) change: fn(bool),
++    pub(crate) verify: fn(bool) -> Option<crate::device::Breach>,
++}
++
++/// A validated host and a separately selected web experiment.
++pub fn web_requested(view: &ferrix_bootinfo::BootView<'_>) -> bool {
++    #[cfg(all(
++        target_arch = "x86_64",
++        ferrix_level = "none",
++        ferrix_personality = "none",
++        ferrix_fs = "none",
++        ferrix_checks = "on"
++    ))]
++    if crate::boot_checks::run()
++        && view.raw().uefi_system_table == 0
++        && view.flag("ferrix.web")
++        && view.flag("ferrix.unisolated")
++        && !view.flag("ferrix.diagnostic")
++        && !view.flag("ferrix.efifb")
++    {
++        return crate::discovery::acpi::Firmware::open(view)
++            .is_ok_and(|fw| fw.acpi().confirmed_no_mcfg());
++    }
++    let _ = view;
++    false
++}
++
++/// Prepare one NIC for the admitted guest. Only PCI discovery calls this.
++pub fn web_nic(reserved: &crate::device::Reserved) -> Option<crate::device::DeviceNode> {
++    #[cfg(all(
++        target_arch = "x86_64",
++        ferrix_level = "none",
++        ferrix_personality = "none",
++        ferrix_fs = "none",
++        ferrix_checks = "on"
++    ))]
++    {
++        super::x86_64::diagnostic::web::discover(reserved)
++    }
++    #[cfg(not(all(
++        target_arch = "x86_64",
++        ferrix_level = "none",
++        ferrix_personality = "none",
++        ferrix_fs = "none",
++        ferrix_checks = "on"
++    )))]
++    {
++        let _ = reserved;
++        None
++    }
++}
+diff --git a/src/kernel/src/arch/x86_64/diagnostic.rs b/src/kernel/src/arch/x86_64/diagnostic.rs
+new file mode 100644
+index 000000000..9911c005d
+--- /dev/null
++++ b/src/kernel/src/arch/x86_64/diagnostic.rs
+@@ -0,0 +1,101 @@
++//! Read-only configuration mechanism 1 inventory for the i440FX BIOS test.
++//! The separate web submodule admits a single NIC only on the web boot.
++
++pub(in crate::arch) mod web;
++
++use super::{Irq, cpu};
++use crate::discovery::acpi::Firmware;
++use ferrix_bootinfo::BootView;
++use ferrix_pci::{Address, ConfigSpace, header::Endpoint, virtio, walk::Walk};
++use ferrix_sync::IrqSpinLock;
++
++const ADDRESS: u16 = 0xcf8;
++const DATA: u16 = 0xcfc;
++static SELECTOR: IrqSpinLock<(), Irq> = IrqSpinLock::new(());
++
++/// # Safety
++/// (DEVICE) Caller must own the selector and supply a readable 32-bit port.
++unsafe fn inl(port: u16) -> u32 {
++    let value;
++    // SAFETY: (DEVICE) the caller owns this readable port.
++    unsafe {
++        core::arch::asm!("in eax, dx", out("eax") value, in("dx") port, options(nomem, nostack, preserves_flags));
++    }
++    value
++}
++
++struct Ports;
++
++impl ConfigSpace for Ports {
++    fn read8(&self, address: Address, offset: u16) -> u8 {
++        (self.read32(address, offset & !3) >> ((offset & 3) * 8)) as u8
++    }
++
++    fn read16(&self, address: Address, offset: u16) -> u16 {
++        if offset & 1 != 0 {
++            return u16::MAX;
++        }
++        (self.read32(address, offset & !3) >> ((offset & 2) * 8)) as u16
++    }
++
++    fn read32(&self, address: Address, offset: u16) -> u32 {
++        if address.segment() != 0 || offset >= 256 || offset & 3 != 0 {
++            return u32::MAX;
++        }
++        let selector = 0x8000_0000 | (u32::from(address.requester_id()) << 8) | u32::from(offset);
++        let _guard = SELECTOR.lock();
++        // SAFETY: (DEVICE) this diagnostic is the only CF8/CFC user. The
++        // IRQ lock covers save, select, read and restore. Only the selector
++        // is written, never the configuration data port.
++        unsafe {
++            let saved = inl(ADDRESS);
++            cpu::outl(ADDRESS, selector);
++            let value = inl(DATA);
++            cpu::outl(ADDRESS, saved);
++            value
++        }
++    }
++
++    // Only shared borrows are passed to the walker. No writes are supported.
++    fn write16(&mut self, _: Address, _: u16, _: u16) {}
++    fn write32(&mut self, _: Address, _: u16, _: u32) {}
++}
++
++pub(in crate::arch) fn inventory(view: &BootView<'_>) -> Result<(u32, u32, u32), &'static str> {
++    if !Firmware::open(view).is_ok_and(|fw| fw.acpi().confirmed_no_mcfg()) {
++        return Err("Legacy PCI skipped (MCFG present or firmware unconfirmed)");
++    }
++    let Some(host) = Address::new(0, 0, 0, 0) else {
++        return Err("Invalid host address");
++    };
++    if Ports.read32(host, 0) != 0x1237_8086 {
++        return Err("Legacy PCI skipped (unknown host bridge)");
++    }
++    let (mut count, mut disks, mut nics) = (0, 0, 0);
++    for entry in Walk::new(&Ports, 0, 0..=u8::MAX) {
++        let Ok(function) = entry else {
++            return Err("Incomplete i440FX PCI inventory");
++        };
++        let address = function.address;
++        let id = function.identity;
++        let subsystem = Endpoint::read(&Ports, address).map_or(0, |h| h.subsystem);
++        let label = match virtio::device_type(&id, subsystem) {
++            Some(virtio::TYPE_NET) => {
++                nics += 1;
++                "virtio-net"
++            }
++            Some(virtio::TYPE_BLOCK) => {
++                disks += 1;
++                "virtio-blk"
++            }
++            _ => "",
++        };
++        count += 1;
++        crate::println!(
++            "  PCI {address} {:04x}:{:04x} {label}",
++            id.vendor,
++            id.device
++        );
++    }
++    Ok((count, disks, nics))
++}
+diff --git a/src/kernel/src/arch/x86_64/diagnostic/web.rs b/src/kernel/src/arch/x86_64/diagnostic/web.rs
+new file mode 100644
+index 000000000..a64f27c3d
+--- /dev/null
++++ b/src/kernel/src/arch/x86_64/diagnostic/web.rs
+@@ -0,0 +1,196 @@
++//! Configuration mechanism 1 for the single, trusted virtual NIC. The
++//! firmware owns BAR placement. Only the modern transport BAR is mapped.
++use super::{ADDRESS, DATA, Ports, SELECTOR, cpu};
++use crate::device::{Breach, ConfigFound, DeviceNode, Register, Reserved, Seen};
++use ferrix_pci::{
++    Address, ConfigSpace,
++    bar::{self, Bar},
++    capability,
++    header::{
++        COMMAND, COMMAND_BUS_MASTER, COMMAND_INTERRUPT_DISABLE, COMMAND_MEMORY_SPACE, Endpoint,
++        HeaderKind, Identity,
++    },
++    virtio, window,
++};
++
++const RUN: u16 = COMMAND_MEMORY_SPACE | COMMAND_INTERRUPT_DISABLE;
++
++#[derive(Debug)]
++struct Config(Address);
++
++impl Config {
++    fn write(&self, offset: u16, value: u32) {
++        let selector = 0x8000_0000 | (u32::from(self.0.requester_id()) << 8) | u32::from(offset);
++        let _guard = SELECTOR.lock();
++        // SAFETY: (DEVICE) the sole validated function. Only 16-bit COMMAND
++        // (never the adjacent W1C status word) and the two BAR4 dwords during
++        // sizing. Same IRQ lock and restore as the read-only inventory.
++        unsafe {
++            let old = super::inl(ADDRESS);
++            cpu::outl(ADDRESS, selector);
++            match offset {
++                COMMAND => cpu::outw(DATA, value as u16),
++                0x20 | 0x24 => cpu::outl(DATA, value),
++                _ => {}
++            }
++            cpu::outl(ADDRESS, old);
++        }
++    }
++}
++
++impl ConfigSpace for Config {
++    fn read8(&self, a: Address, o: u16) -> u8 {
++        Ports.read8(a, o)
++    }
++    fn read16(&self, a: Address, o: u16) -> u16 {
++        Ports.read16(a, o)
++    }
++    fn read32(&self, a: Address, o: u16) -> u32 {
++        Ports.read32(a, o)
++    }
++    fn write16(&mut self, a: Address, o: u16, v: u16) {
++        if a == self.0 && o == COMMAND {
++            self.write(o, u32::from(v));
++        }
++    }
++    fn write32(&mut self, a: Address, o: u16, v: u32) {
++        if a == self.0 && matches!(o, 0x20 | 0x24) && self.read16(a, COMMAND) & 7 == 0 {
++            self.write(o, v);
++        }
++    }
++}
++
++struct Held {
++    config: Config,
++    bars: [u32; 6],
++}
++static HELD: ferrix_sync::Once<Held> = ferrix_sync::Once::new();
++
++fn command(on: bool) -> u16 {
++    if on { RUN | COMMAND_BUS_MASTER } else { RUN }
++}
++
++fn changed(on: bool) -> Option<Breach> {
++    let held = HELD.get()?;
++    let a = held.config.0;
++    let read = Ports.read16(a, COMMAND);
++    if read != command(on) {
++        return Some(Breach {
++            register: Register::Command,
++            read: read.into(),
++            minted: command(on).into(),
++        });
++    }
++    for (i, &minted) in held.bars.iter().enumerate() {
++        let read = Ports.read32(a, 0x10 + 4 * i as u16);
++        if read != minted {
++            return Some(Breach {
++                register: Register::Bar(i as u8),
++                read: read.into(),
++                minted: minted.into(),
++            });
++        }
++    }
++    None
++}
++
++fn change(on: bool) {
++    let Some(held) = HELD.get() else {
++        crate::arch::halt()
++    };
++    held.config.write(COMMAND, u32::from(command(on)));
++    if changed(on).is_some() {
++        held.config
++            .write(COMMAND, u32::from(COMMAND_INTERRUPT_DISABLE));
++        crate::println!("BIOS NIC configuration changed, guest halted");
++        crate::arch::halt();
++    }
++}
++
++pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
++    let host = Address::new(0, 0, 0, 0)?;
++    let a = Address::new(0, 0, 3, 0)?;
++    if HELD.get().is_some() || Ports.read32(host, 0) != 0x1237_8086 {
++        return None;
++    }
++    let id = Identity::read(&Ports, a)?;
++    let ep = Endpoint::read(&Ports, a).ok()?;
++    if id.vendor != 0x1af4
++        || !matches!(id.device, 0x1000 | 0x1041)
++        || id.kind != HeaderKind::Endpoint
++        || id.class.base != 2
++        || id.class.sub != 0
++        || virtio::device_type(&id, ep.subsystem) != Some(virtio::TYPE_NET)
++    {
++        return None;
++    }
++    let transport = virtio::Transport::find(&Ports, a).ok()??;
++    if [
++        transport.common,
++        transport.notify,
++        transport.isr,
++        transport.device?,
++    ]
++    .iter()
++    .any(|loc| loc.bar != 4)
++    {
++        return None;
++    }
++    if let Some(cap) = capability::find(&Ports, a, capability::ID_MSI).ok()? {
++        if Ports.read16(a, cap.offset + 2) & 1 != 0 {
++            return None;
++        }
++    }
++    let msix = capability::find(&Ports, a, capability::ID_MSIX).ok()?;
++    if let Some(cap) = msix {
++        let table = capability::MsiX::read(&Ports, cap).ok()?;
++        if table.enabled || table.table.bar == 4 || table.pending.bar == 4 {
++            return None;
++        }
++    }
++    let mut config = Config(a);
++    let bars = core::array::from_fn(|i| Ports.read32(a, 0x10 + 4 * i as u16));
++    let off = COMMAND_INTERRUPT_DISABLE;
++    config.write(COMMAND, off.into());
++    if Ports.read16(a, COMMAND) != off {
++        return None;
++    }
++    let region = bar::size(&mut config, a, id.kind, 4).ok()??;
++    let Bar::Memory { address, .. } = region.bar else {
++        return None;
++    };
++    if address < 0x4000_0000
++        || !region.size.is_power_of_two()
++        || !address.is_multiple_of(region.size)
++        || region.size != 0x4000
++        || address.checked_add(region.size)? > (1u64 << 40)
++        || reserved.overlaps(address, region.size)
++    {
++        return None;
++    }
++    let _ = HELD.call_once(|| Held { config, bars });
++    change(false);
++    let seen = Seen {
++        config_phys: None,
++        identity: &id,
++        transport: Some(&transport),
++        subsystem: (ep.subsystem_vendor, ep.subsystem),
++        secondary_bus: None,
++        msi: None,
++        host_visible: None,
++        intx: None,
++        msix_held_off: false,
++        config: &ConfigFound {
++            bytes: 0,
++            command: RUN,
++            writable: window::Writable::NONE,
++        },
++    };
++    let mut node = DeviceNode::pci(a, &seen, &[region], None, true, reserved);
++    node.legacy_nic = Some(crate::arch::bios::Nic {
++        change,
++        verify: changed,
++    });
++    crate::println!("  web      {a} VirtIO network, polling, trusted DMA driver");
++    Some(node)
++}
+diff --git a/src/kernel/src/discovery/appliance.rs b/src/kernel/src/discovery/appliance.rs
+new file mode 100644
+index 000000000..6ec165d19
+--- /dev/null
++++ b/src/kernel/src/discovery/appliance.rs
+@@ -0,0 +1,184 @@
++//! Three native first processes, with no filesystem or Linux personality.
++//! No driver restart. The only device handle goes to the trusted NIC driver.
++use alloc::sync::Arc;
++
++use crate::device::{self, Location};
++use crate::object::{
++    Object,
++    bare::Bare,
++    channel::{Endpoint, Sender},
++    job,
++    process::Host,
++};
++use crate::user::space::AddressSpace;
++use crate::{fallible, mm, sched};
++use ferrix_bootinfo::BootView;
++use ferrix_native_abi::rights::Rights;
++
++fn send(to: &Endpoint, data: &[u8], object: Object, rights: Rights) -> Result<(), &'static str> {
++    let mut bytes = fallible::try_with_capacity(data.len()).map_err(|_| "boot data")?;
++    bytes.extend_from_slice(data);
++    let mut handles = fallible::try_with_capacity(1).map_err(|_| "boot handle")?;
++    fallible::push_within(&mut handles, (object, rights)).map_err(|_| "handle limit")?;
++    to.write(Sender::KERNEL, bytes, 1, || Ok::<_, ()>(handles))
++        .map_err(|_| "send handle")
++}
++
++fn load(
++    name: &[u8],
++    boot: Arc<Endpoint>,
++) -> Result<(Arc<Bare>, crate::syscall::native::EntryPoint, u64), &'static str> {
++    let space = AddressSpace::new().map_err(|_| "process memory")?;
++    let at = mm::with_initrd(|archive| {
++        let file = ferrix_cpio::file_named(archive, name).ok_or("missing native ELF")?;
++        super::first_image::load(&space, file).map_err(|_| "invalid native ELF")
++    })
++    .ok_or("archive unavailable")??;
++    let bare = Bare::new(space, Arc::clone(job::root()), None).map_err(|_| "process quota")?;
++    let h = bare
++        .core()
++        .with_handles(|t| {
++            t.insert(
++                Object::Channel(boot),
++                Rights::READ | Rights::WRITE | Rights::WAIT,
++            )
++        })
++        .map_err(|_| "bootstrap")?;
++    Ok((bare, at, u64::from(h.0)))
++}
++
++fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
++    let nic = device::devices()
++        .iter()
++        .find(|node| {
++            matches!(node.location(), Location::Pci(a) if a.requester_id()==0x18 && a.segment()==0)
++                && node.pci_function().is_some_and(|p| {
++                    p.vendor == 0x1af4
++                        && matches!(p.device, 0x1000 | 0x1041)
++                        && p.virtio.is_some()
++                        && p.config_phys.is_none()
++                })
++        })
++        .ok_or("no eligible VirtIO NIC")?;
++    nic.verify_config().map_err(|_| "PCI verification")?;
++    nic.bind_domain(super::devmgr::unisolated_allowed())
++        .map_err(|_| "DMA domain")?;
++    let _ = mm::keep_initrd(view)
++        .map_err(|_| "archive map")?
++        .ok_or("no archive")?;
++    if !crate::random::ready_for_signing() {
++        return Err("TLS needs a seeded generator");
++    }
++    let (sign, keys) = Endpoint::pair().map_err(|_| "signing channel")?;
++    let (a, b) = Endpoint::pair().map_err(|_| "packet channel")?;
++    let (status, report) = Endpoint::pair().map_err(|_| "report channel")?;
++    let mut seed = [0u8; 8];
++    crate::random::fill(&mut seed);
++    send(
++        &a,
++        &seed,
++        Object::Channel(report),
++        Rights::WRITE | Rights::READ,
++    )?;
++    send(
++        &b,
++        b"FX-WIRE1",
++        Object::Device(Arc::clone(nic)),
++        Rights::MANAGE,
++    )?;
++    send(
++        &a,
++        b"FX-KEYS1",
++        Object::Channel(sign),
++        Rights::WRITE | Rights::READ | Rights::WAIT,
++    )?;
++    let (signer, signing, k) = load(b"signer", keys)?;
++    let (driver, entry, d) = load(b"net", a)?;
++    let (server, http, w) = load(b"web", b)?;
++    crate::println!(
++        "  web      native ring 3: net (one trusted NIC), web (HTTP/TLS), signer (keys only)"
++    );
++    signer.start(signing.entry, signing.stack, k)?;
++    if let Err(why) = server.start(http.entry, http.stack, w) {
++        signer.kill(job::KILLED_STATUS);
++        return Err(why);
++    }
++    if let Err(why) = driver.start(entry.entry, entry.stack, d) {
++        server.kill(job::KILLED_STATUS);
++        signer.kill(job::KILLED_STATUS);
++        return Err(why);
++    }
++    let mut previous = None;
++    let mut sample_at = 0;
++    loop {
++        sched::sleep_for(250_000_000);
++        let now = crate::timer::now_nanos();
++        if now >= sample_at {
++            sample_at = now.saturating_add(1_000_000_000);
++            if let Ok(times) = sched::cpu_times() {
++                let (busy, idle, switches) =
++                    times.iter().fold((0u64, 0u64, 0u64), |(b, i, s), cpu| {
++                        (
++                            b.saturating_add(cpu.busy_ns),
++                            i.saturating_add(cpu.idle_ns),
++                            s.saturating_add(cpu.switches),
++                        )
++                    });
++                if let Some((b, i)) = previous.replace((busy, idle)) {
++                    let running = busy.saturating_sub(b);
++                    let total = running.saturating_add(idle.saturating_sub(i));
++                    if let Some(load) = running.saturating_mul(10_000).checked_div(total) {
++                        // One bounded, best-effort sample. No process identifiers or addresses.
++                        let mut sample = [0; 24];
++                        for (dst, n) in sample.chunks_exact_mut(4).zip([
++                            mm::managed_frames() as u32,
++                            mm::free_frames() as u32,
++                            load as u32,
++                            (now / 1_000_000_000) as u32,
++                            switches as u32,
++                            (switches >> 32) as u32,
++                        ]) {
++                            dst.copy_from_slice(&n.to_le_bytes());
++                        }
++                        let _ = status.write_small(Sender::KERNEL, &sample);
++                    }
++                }
++            }
++        }
++        if let Ok(msg) = status.read(160, 0, false)
++            && msg.bytes.iter().all(|b| (32..127).contains(b))
++        {
++            crate::println!(
++                "  web      {}",
++                core::str::from_utf8(&msg.bytes).unwrap_or_default()
++            );
++        }
++        if signer.core().is_terminated()
++            || driver.core().is_terminated()
++            || server.core().is_terminated()
++            || nic.verify_config().is_err()
++        {
++            crate::println!(
++                "  web      stopped: driver {:?}, server {:?}, signer {:?}",
++                driver.core().exit_status(),
++                server.core().exit_status(),
++                signer.core().exit_status()
++            );
++            signer.kill(job::KILLED_STATUS);
++            driver.kill(job::KILLED_STATUS);
++            server.kill(job::KILLED_STATUS);
++            nic.disable_dma()?;
++            return Err("guest stopped, no restart");
++        }
++    }
++}
++
++/// Run only after the web option and unisolated DMA admission were verified.
++pub fn serve(view: &BootView<'_>) -> ! {
++    if let Err(reason) = launch(view) {
++        crate::println!("FERRIX-WEB-STOPPED {reason}");
++    }
++    loop {
++        sched::sleep_for(60_000_000_000);
++    }
++}
+diff --git a/src/user/system/native/drivers/net/virtio-net/src/wire.rs b/src/user/system/native/drivers/net/virtio-net/src/wire.rs
+new file mode 100644
+index 000000000..8dc1b3d01
+--- /dev/null
++++ b/src/user/system/native/drivers/net/virtio-net/src/wire.rs
+@@ -0,0 +1,79 @@
++//! A private Ethernet frame channel for a Linux-free BIOS appliance.
++//! One outstanding transmit buffer. RX descriptors never cross the channel.
++use super::*;
++
++pub(super) fn serve(link: &Channel<Kernel>, nic: &Device<Kernel>) -> Result<(), Step> {
++    let info = nic.info().map_err(|_| Step::Identity)?;
++    if !VIRTIO_NET_IDS.contains(&info.device_id) || info.msix_table_size != 0 {
++        return Err(Step::Identity);
++    }
++    let regs = registers(nic, &info, true)?;
++    let port = port::create(Kernel).map_err(|_| Step::Ring)?;
++    let mut adapter = bring_up(nic, regs, &port)?;
++    let outcome = pump(&mut adapter, link);
++    let _ = adapter.card.shutdown();
++    outcome
++}
++
++fn pump(adapter: &mut Adapter, link: &Channel<Kernel>) -> Result<(), Step> {
++    link.write(&adapter.card.info().mac)
++        .map_err(|_| Step::Ring)?;
++    let mut buf = [0u8; 1514];
++    let mut busy = false;
++    let mut events = [Event::Sent { id: 0 }; 32];
++    loop {
++        let count = adapter.drain(&mut events, 32).map_err(|_| Step::Device)?;
++        for event in events.iter().take(count) {
++            match *event {
++                Event::Sent { .. } => busy = false,
++                Event::Received {
++                    buffer,
++                    offset,
++                    len,
++                } => {
++                    if let Some(out) = buf.get_mut(..len as usize) {
++                        adapter.read_receive(offset, out);
++                        match link.write(out) {
++                            Ok(()) | Err(Error::ShouldWait) => {}
++                            _ => return Err(Step::Ended),
++                        }
++                    }
++                    adapter.release(buffer).map_err(|_| Step::Device)?;
++                }
++            }
++        }
++        if !busy {
++            match link.read(&mut buf, &mut []) {
++                Ok(data) => {
++                    let frame = buf
++                        .get(..data.bytes)
++                        .filter(|v| v.len() >= 14)
++                        .ok_or(Step::Ring)?;
++                    adapter.write_transmit(0, frame);
++                    adapter
++                        .submit(&Frame {
++                            id: 1,
++                            offset: 0,
++                            len: data.bytes as u32,
++                        })
++                        .map_err(|_| Step::Device)?;
++                    busy = true;
++                    continue;
++                }
++                Err(ReadError::Failed(Error::ShouldWait)) => {}
++                _ => return Err(Step::Ended),
++            }
++        }
++        if count == 0 {
++            let now =
++                ferrix_rt::native::lift_calls::clock_read(Kernel, 0).map_err(|_| Step::Ring)?;
++            let deadline = Deadline::At(now.saturating_add(if busy { 100_000 } else { 1_000_000 }));
++            let wake = if busy {
++                Signals::PEER_CLOSED
++            } else {
++                Signals::READABLE
++            };
++            let _ = link.wait_one(wake, deadline);
++        }
++    }
++}

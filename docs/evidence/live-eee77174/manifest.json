@@ -1,0 +1,88 @@
+{
+  "architecture": "x86_64",
+  "boot_record_origin": "local KVM replica",
+  "claim_level": "experimental, no certification claim",
+  "configuration": {
+    "board_glue": "on",
+    "checks": "on",
+    "frame": "default",
+    "fs": "none",
+    "ipc_fastpath": "off",
+    "kernel_memory": "heap",
+    "level": "none",
+    "linux_abi": "off",
+    "mitigations": "on",
+    "partition_speculation": "not_applicable",
+    "personality": "none",
+    "profile": "none",
+    "program_barrier": "switch",
+    "restricted_fastpath": "not_applicable",
+    "runtime_settings": "live",
+    "runtime_trades": "none",
+    "schedule": "fair",
+    "smt": "stibp",
+    "ssbd": "always"
+  },
+  "firmware": "BIOS/GRUB",
+  "grub_cfg_sha256": "171f39df21c7adc9e9c94891415ec79c481dd7591aade9b0bd6ce57518620363",
+  "image_sha256": "eee771747fb435f9153a60662968834c01ec9683b268842ae6f509a9c3e3458b",
+  "initrd_sha256": "dc510ccbaa81b2b29a6c90b6199c09960b18b2667870898b82e8577545a10220",
+  "iommu_isolation": false,
+  "kernel_memory": "heap",
+  "kernel_sha256": "d177ba389f30976306ca98e9d996f406ecc5fbbd57970009522b6d60939ec578",
+  "linux_abi": false,
+  "mitigations": true,
+  "multiboot_elf_sha256": "2e60b8b7fe4d202db8e01ecfb681db9a4245b4ceae8e9f531e6ebc030a42bb3e",
+  "profile": "none",
+  "public_materials": {
+    "README.md": "9c15eb39d6e0e52f60b06762cca52402c6759910f710d55a656afd667f088fd3",
+    "account.txt": "0b3671b3db871c8efaab65f6993d1335a64651b989477c2e70c2d2d915f009bb",
+    "boot.txt": "eba2134a4bf43788638d57a0d2a54179ce8439b960ec8e2e2dd5e2ea82e1ed72",
+    "fullchain.pem": "6520b1cb9602d04b08ec0d5eec9524afa77228f1084ce072e8fc87e8fb1995fc",
+    "spki.der": "b8335c5985ccf256c0f2e4b22a4447a328e33a62d9aef822de6e70a55142e0f1"
+  },
+  "runtime_attestation": {
+    "reason": "BIOS deployment has no enrolled attestation key or measured boot policy",
+    "status": "unavailable"
+  },
+  "service_manifest_sha256": "8dcf2d85dcd36866763d198f18e9795cb0bb0df14e8456c02b2e6c3866207c77",
+  "services": [
+    "net",
+    "web",
+    "signer"
+  ],
+  "source_commit": "567cacaf04911f96b5a8e4ce0f2d7bf16ff13318",
+  "sources": {
+    "apps": {
+      "digest": {
+        "gitCommit": "fb0652d4e750143ae73a36efbd09e59678f30ea3"
+      },
+      "patchSha256": "0b10a4b0ef3ffe2ecf060dd79ec36d67fb603d3da69eecf8748b7b0f0cce300d",
+      "uri": "git+https://github.com/ferrix-os/apps.git"
+    },
+    "ferrix": {
+      "digest": {
+        "gitCommit": "567cacaf04911f96b5a8e4ce0f2d7bf16ff13318"
+      },
+      "patchSha256": "ef4cac646aea0ade59c9d598e58d7a37e086292b6ebb0e8a13e5aff8bcef720c",
+      "uri": "git+https://github.com/ferrix-os/ferrix.git"
+    },
+    "website": {
+      "digest": {
+        "gitCommit": "1d3f1b304d2235adf16292ed473415e2156f540b"
+      },
+      "patchSha256": "dec6a5fa367725dfc95b82afe82bc61fd1b834f272c5fa1f8e77fa6d7cf8370e",
+      "uri": "git+https://github.com/ferrix-os/ferrix-os.github.io.git"
+    }
+  },
+  "tools": {
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "cpio": "cpio (GNU cpio) 2.15",
+    "grub-mkimage": "grub-mkimage (GRUB) 2.14-2ubuntu2.1",
+    "objcopy": "GNU objcopy (GNU Binutils for Ubuntu) 2.46",
+    "qemu-img": "qemu-img version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.2)",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
+  },
+  "trusted_dma_driver": "net",
+  "version": 1
+}
