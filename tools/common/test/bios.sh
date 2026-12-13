@@ -30,10 +30,13 @@ if [[ "${1:-}" == --linuxless-web ]]; then
     test -n "${CARGO_TARGET_DIR:-}"
     (cd src/user/apps/ferrgate && cargo build --locked --offline --manifest-path deploy/bios/Cargo.toml \
         --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static"]')
-    for program in net web signer; do
+    # Build from the Ferrix root to use the platform Lode dependencies.
+    cargo build --locked --offline --manifest-path src/user/apps/ferrgate/deploy/lode/Cargo.toml \
+        --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static"]'
+    for program in net web signer fg-lode; do
         objcopy --strip-all "$CARGO_TARGET_DIR/x86_64-unknown-none/debug/$program" "$out/native/$program"
     done
-    (cd "$out/native" && printf '%s\n' net web signer | cpio --quiet --reproducible -o -H newc > ../INITRD.IMG)
+    (cd "$out/native" && printf '%s\n' net web signer fg-lode | cpio --quiet --reproducible -o -H newc > ../INITRD.IMG)
 fi
 as --64 -I "$out" "$src/entry.S" -o "$out/entry.o"
 flags=(--edition 2024 --target x86_64-unknown-none -C panic=abort -C opt-level=s -C relocation-model=static)

@@ -1,4 +1,4 @@
-//! Three native first processes, with no filesystem or Linux personality.
+//! Native first processes, with no filesystem or Linux personality.
 //! No driver restart. The only device handle goes to the trusted NIC driver.
 use alloc::sync::Arc;
 
@@ -68,7 +68,11 @@ impl Service {
 
 // Only the kernel retains the control endpoints. Each new incarnation gets
 // a fresh packet pipe, signer pipe, status pipe and network random seed.
-fn start_web(net: &Endpoint, signer: &Endpoint) -> Result<(Service, Arc<Endpoint>), &'static str> {
+fn start_web(
+    net: &Endpoint,
+    signer: &Endpoint,
+    log: Arc<Endpoint>,
+) -> Result<(Service, Arc<Endpoint>), &'static str> {
     let (sign, keys) = Endpoint::pair().map_err(|_| "signing channel")?;
     let (a, b) = Endpoint::pair().map_err(|_| "packet channel")?;
     let (status, report) = Endpoint::pair().map_err(|_| "report channel")?;
@@ -82,11 +86,72 @@ fn start_web(net: &Endpoint, signer: &Endpoint) -> Result<(Service, Arc<Endpoint
         Rights::WRITE | Rights::READ,
     )?;
     send(&a, b"FX-KEYS1", Object::Channel(sign), io)?;
+    send(&a, b"FX-LODE1", Object::Channel(log), Rights::WRITE)?;
     send(signer, b"FX-PEER1", Object::Channel(keys), io)?;
     send(net, b"FX-PEER1", Object::Channel(a), io)?;
     Ok((Service::start(b"web", b)?, status))
 }
 
+// Only the kernel retains the receiver endpoint for recovery. A logger
+// exit never stops the HTTP path. The sender has write-only rights.
+struct Logger {
+    active: Option<(Service, Arc<Endpoint>)>,
+    reader: Arc<Endpoint>,
+    retry: u64,
+    attach: bool,
+    starts: u64,
+    peak: u64,
+}
+impl Logger {
+    fn poll(&mut self, now: u64) {
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|(s, _)| s.process.core().is_terminated())
+        {
+            self.active = None;
+            self.retry = now.saturating_add(5_000_000_000);
+            crate::println!("  lode     receiver exited, retry in 5s");
+        }
+        if self.active.is_none() && now >= self.retry {
+            self.retry = now.saturating_add(5_000_000_000);
+            if let Ok((control, boot)) = Endpoint::pair() {
+                if let Ok(s) = Service::start(b"fg-lode", boot) {
+                    self.starts = self.starts.saturating_add(1);
+                    self.peak = 0;
+                    self.active = Some((s, control));
+                    self.attach = true;
+                } else {
+                    crate::println!("  lode     receiver unavailable");
+                }
+            }
+        }
+        if let Some((_, control)) = &self.active {
+            if self.attach
+                && send(
+                    control,
+                    b"FX-LODE1",
+                    Object::Channel(Arc::clone(&self.reader)),
+                    Rights::READ | Rights::WAIT,
+                )
+                .is_ok()
+            {
+                self.attach = false;
+            }
+            // Limit console work per supervisor tick. Never copy untrusted control bytes.
+            for _ in 0..2 {
+                let Ok(msg) = control.read(1024, 0, false) else {
+                    break;
+                };
+                if msg.bytes.iter().all(|b| (32..127).contains(b))
+                    && let Ok(line) = core::str::from_utf8(&msg.bytes)
+                {
+                    crate::console::write_unlogged(format_args!("  lode     {line}\n"));
+                }
+            }
+        }
+    }
+}
 fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
     // Exclude deliberate boot failures. Keep one baseline across web restarts.
     let boot_quota = crate::object::quota::Resource::ALL.map(crate::object::quota::refused_charges);
@@ -120,16 +185,30 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
         Object::Device(Arc::clone(nic)),
         Rights::MANAGE,
     )?;
+    let (reader, writer) = Endpoint::pair().map_err(|_| "log pipe")?;
     let signer = Service::start(b"signer", keys)?;
     let driver = Service::start(b"net", nic_boot)
         .inspect_err(|_| signer.process.kill(job::KILLED_STATUS))?;
-    let (web, mut status) = start_web(&net_control, &key_control).inspect_err(|_| {
+
+    let mut logger = Logger {
+        active: None,
+        reader,
+        retry: 0,
+        attach: true,
+        starts: 0,
+        peak: 0,
+    };
+    logger.poll(crate::timer::now_nanos());
+    let (web, mut status) = start_web(&net_control, &key_control, writer).inspect_err(|_| {
+        if let Some((s, _)) = &logger.active {
+            s.process.kill(job::KILLED_STATUS);
+        }
         driver.process.kill(job::KILLED_STATUS);
         signer.process.kill(job::KILLED_STATUS);
         let _ = nic.disable_dma();
     })?;
     crate::println!(
-        "  web      native ring 3: net (one trusted NIC), web (HTTP/TLS), signer (keys only)"
+        "  web      native ring 3: net (one trusted NIC), web (HTTP/TLS), signer (keys only), fg-lode (logs)"
     );
     let mut services = [driver, web, signer];
     let mut starts = [1u64; 3];
@@ -142,6 +221,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
     loop {
         sched::sleep_for(100_000_000);
         let now = crate::timer::now_nanos();
+        logger.poll(now);
         let managed = mm::managed_frames();
         let free = mm::free_frames();
         high = high.max(managed.saturating_sub(free));
@@ -151,6 +231,11 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
         for (peak, value) in peaks.iter_mut().zip(resident) {
             *peak = (*peak).max(value);
         }
+        let log_rss = logger
+            .active
+            .as_ref()
+            .map_or(0, |(s, _)| s.process.core().own_space().resident().total());
+        logger.peak = logger.peak.max(log_rss);
         if now >= sample_at {
             sample_at = now.saturating_add(1_000_000_000);
             if let Ok(times) = sched::cpu_times() {
@@ -167,7 +252,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                     let total = running.saturating_add(idle.saturating_sub(i));
                     if let Some(load) = running.saturating_mul(10_000).checked_div(total) {
                         // One bounded, best-effort sample. No process identifiers or addresses.
-                        const BYTES: usize = 27 * 8;
+                        const BYTES: usize = 32 * 8;
                         if let Ok(mut sample) = fallible::try_with_capacity(BYTES) {
                             for n in [managed, free, load, now / 1_000_000, switches, high] {
                                 sample.extend_from_slice(&n.to_le_bytes());
@@ -196,6 +281,21 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                                 ] {
                                     sample.extend_from_slice(&n.to_le_bytes());
                                 }
+                            }
+                            let (age, cpu) = logger.active.as_ref().map_or((0, 0), |(s, _)| {
+                                (
+                                    now.saturating_sub(s.at) / 1_000_000,
+                                    s.thread.task().map_or(0, |t| t.runtime()),
+                                )
+                            });
+                            for n in [
+                                age,
+                                cpu,
+                                log_rss,
+                                logger.peak,
+                                logger.starts.saturating_sub(1),
+                            ] {
+                                sample.extend_from_slice(&n.to_le_bytes());
                             }
                             let _ = status.write(Sender::KERNEL, sample, 0, || {
                                 Ok::<_, ()>(alloc::vec::Vec::new())
@@ -235,8 +335,14 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                 );
                 recent.rotate_left(1);
                 recent[2] = Some(now);
-                match start_web(&net_control, &key_control) {
+                let Ok((reader, writer)) = Endpoint::pair() else {
+                    next_retry = now.saturating_add(1_000_000_000);
+                    continue;
+                };
+                match start_web(&net_control, &key_control, writer) {
                     Ok((replacement, reports)) => {
+                        logger.reader = reader;
+                        logger.attach = true;
                         services[1] = replacement;
                         status = reports;
                         starts[1] = starts[1].saturating_add(1);
@@ -264,6 +370,9 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
             services[1].process.core().exit_status(),
             services[2].process.core().exit_status()
         );
+        if let Some((s, _)) = &logger.active {
+            s.process.kill(job::KILLED_STATUS);
+        }
         for s in &services {
             s.process.kill(job::KILLED_STATUS);
         }
