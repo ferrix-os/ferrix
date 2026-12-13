@@ -2,9 +2,10 @@
 """Every `yield_now()` the kernel calls is one K9 §4.1 answers (ledger 7562 WZ.5, WZ.6, 10087 A2).
 
 Under `schedule=windows` a yield passes only to equals, so a spin-wait whose waiter is above
-what it waits for, on one processor in one partition, waits for good. A wait for another task
-calls `sched::give_way` (a sleep under windows, a yield elsewhere); a `yield_now` that stays is
-one of the sites below, each with why it is no such wait, and K9 §4.1's tables say the same. A
+what it waits for, on one processor in one partition, waits for good. A wait for a potentially
+lower-priority task calls `sched::give_way` (a sleep under windows, a yield elsewhere).
+The equal-level reaper waits keep the caller runnable. K9 §4.1 lists the reason for
+each remaining `yield_now`. A
 file with more calls than its line, or one not listed, fails by name; so does a listed file with
 fewer, so the list is never longer than the tree. A `yield_now` passed as a value counts as a call,
 and one brought in under another name (`use ... as`) fails (ledger 10222 W1).
@@ -47,7 +48,7 @@ SITES = (
     # hand-off that waits for nothing.
     ("src/kernel/src/sched/borrow_check.rs", 1, "the check counts the switches a yield makes: the yield is its subject"),
     ("src/kernel/src/sched/rehome_check.rs", 2, "two yielders of one level on one processor, the yield its subject"),
-    ("src/kernel/src/sched/check.rs", 4, "three single hand-offs that wait for nothing, and the idle-switch case's yield, its subject"),
+    ("src/kernel/src/sched/check.rs", 6, "three single hand-offs, the idle-switch case, and two equal-level reaper waits that must keep the caller runnable"),
     ("src/kernel/src/syscall/region_check.rs", 1, "one yield to move off a processor after set_affinity, under partition alone"),
     ("src/kernel/src/user/check.rs", 1, "the root-swap case's turn between its two tasks of one level: a switch, not a wait"),
     (LINUX + "syscall/check.rs", 3, NOT_UNDER_WINDOWS),
@@ -106,9 +107,9 @@ def self_test() -> int:
     assert judge(clean) == []
     planted = dict(clean, **{"src/kernel/src/object/timer_check.rs": 1})
     assert "does not answer" in judge(planted)[0]
-    more = dict(clean, **{"src/kernel/src/sched/check.rs": 5})
-    assert "4 answered" in judge(more)[0]
-    fewer = dict(clean, **{"src/kernel/src/sched/check.rs": 3})
+    more = dict(clean, **{"src/kernel/src/sched/check.rs": 7})
+    assert "6 answered" in judge(more)[0]
+    fewer = dict(clean, **{"src/kernel/src/sched/check.rs": 5})
     assert "shorten the list" in judge(fewer)[0]
     print("yield-sites: self-test passed: an unlisted call, one too many, one too few and a rename each fail")
     return 0

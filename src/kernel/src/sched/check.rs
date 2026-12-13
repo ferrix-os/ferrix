@@ -1484,7 +1484,9 @@ fn end_while_held(here: usize, holders: u64) -> Result<usize, &'static str> {
             if crate::timer::now_nanos() >= deadline {
                 return Err("a task of the busy-reaper check never ran");
             }
-            super::give_way();
+            // Keep this equal-weight caller runnable. Sleeping here lets
+            // the sole CPU go idle and reap, invalidating the busy check.
+            super::yield_now();
         }
         most = most.max(super::zombies_waiting());
     }
@@ -1540,7 +1542,10 @@ fn reap_while_held(me: &Task, here: usize, holders: u64) -> Result<(usize, u64),
         if crate::timer::now_nanos() >= deadline {
             return Err("two tasks for the reaper never reached it");
         }
-        super::give_way();
+        // The two pinned workers have our weight. Yield to them without
+        // sleeping. On one CPU an idle loop could otherwise reap both
+        // before this check can exercise allocation failure.
+        super::yield_now();
     }
     drop((first, second));
     crate::fallible::inject(me.id, 1);
