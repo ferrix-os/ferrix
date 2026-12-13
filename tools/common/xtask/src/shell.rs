@@ -72,6 +72,16 @@ kill -USR1 $$
 wait $!
 echo written > /tmp/lift; echo "lift: $(cat /tmp/lift) in tmpfs"
 cat /proc/self/maps > /tmp/maps; echo "lift: maps read"
+# Native drivers never open a socket. Only the controlling process sees proc.
+if [ -e /proc/ferrix-lode-interest ]; then
+    /sbin/lode level ahci debug --for 10s || exit 31
+    /sbin/lode level ahci
+    /sbin/lode level net
+    /sbin/lode level ahci reset || exit 32
+    /sbin/lode level ahci
+else
+    exit 33
+fi
 exit 9
 "#;
 
@@ -342,6 +352,11 @@ pub(crate) const LIFT_EXPECTED: &[&str] = &[
     "lift: subshell",
     "lift: written in tmpfs",
     "lift: maps read",
+    "queued native INTEREST",
+    "ahci debug (queued policy)",
+    "net notice (queued policy)",
+    "queued native INTEREST",
+    "ahci notice (queued policy)",
 ];
 
 /// The lines the script must print, in this order.

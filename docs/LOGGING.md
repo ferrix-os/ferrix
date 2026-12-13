@@ -395,8 +395,9 @@ record dropped otherwise; the count goes out in the next `DROPPED`.
 debug lines at all, and `lode level intel-xelp debug --for 10m` (theme
 21) raises it for ten minutes without a restart.
 
-**Implemented subset on develop (2026-12-13).** On an image running
-the full Lode service, root can use the existing local control socket.
+**Local driver INTEREST on develop (2026-12-13).** On a max image
+use `/sbin/lode` from the primary Linux partition. On an image with
+the full Lode service use its local client. Both commands require root.
 
 ```sh
 lode level usbhid debug --for 60s
@@ -408,7 +409,7 @@ Names are `net` (VirtIO ring service), `ahci`, `nvme` and `usbhid`. A
 name covers all participating instances. Levels are warning, notice, info
 and debug. Use whole seconds or minutes from 1s through 10m. The last
 authorized change replaces the previous one. Reset and Lode restart
-discard overrides. The query opens a fresh subscriber and shows Lode's
+discard daemon overrides. On the socket transport the query opens a fresh subscriber and shows Lode's
 current policy, without proving any particular device has applied it.
 A count on a change reports successful writes to subscribers.
 
@@ -421,8 +422,25 @@ their arguments. Keep side effects outside them. A direct call to
 arguments. Existing kernel messages and direct console writes are separate.
 Producer thresholds precede the usual rate limiting and storage rules.
 
-Root drivers sharing the system /run on the Linux personality use one nonblocking stream to
-`/run/lode/control` (uid zero checked at both ends). A fixed
+**Native max drivers.** The CLI first checks the privileged transient
+`/proc/ferrix-lode-interest` endpoint in linuxd. Only absence selects
+the socket transport. The native broker in devmgr distributes demand
+on separate launch-specific channels. The driver receives only a reader.
+It needs no Linux socket, file descriptor, or settings writer. The
+command reports queue admission. A query shows the last accepted policy
+with expired leases shown as notice. Neither confirms delivery to a
+specific instance. An operator can verify delivery by requesting a
+short AHCI debug lease, exercising the disk and looking for
+`ahci: wake key` in the protected debug output. A reset is immediate
+at the broker and becomes effective on a driver's next refresh.
+Busy queues retry the newest state after 50 ms, doubling to at most
+one second. No new periodic wake is needed when queues have room.
+See [boot authority](microkernel/BOOT-AUTHORITY.md) for the crossing.
+This is the verbosity control path. It provides no journal reader.
+
+**Linux personality and initramfs.** Root drivers try the real system's
+`/sysroot/run/lode/control` first and then `/run/lode/control`, with
+uid zero checked at both ends. They reconnect after disconnect. A fixed
 `INTEREST N` registration identifies the source index in
 `ferrix_rt::interest::SOURCES`. Lode sends an initial snapshot and changes,
 each eight bytes (INT, version 1, little-endian word). The bottom three
@@ -439,9 +457,7 @@ The Linux-free BIOS image has no such socket. The supervisor forwards
 only brief warning-level pressure hints to Ferrgate over the ordered
 status channel. No new handle rights. Connecting a remote viewer, leases
 from followers, and the general devmgr channel protocol below remain
-future work. The CLI does not change the BIOS image remotely. Initramfs drivers
-that see the service only under /sysroot/run are outside this first
-transport. A CLI query can succeed while such a driver has no subscriber.
+future work. The CLI does not change the BIOS image remotely.
 
 **Drivers.** Drivers are `devmgr`'s children, started with
 `process_create` in sealed jobs; their standard error is the console. In

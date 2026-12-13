@@ -86,6 +86,10 @@ static TRIES: AtomicU32 = AtomicU32::new(0);
 /// (`docs/microkernel/BOOT-AUTHORITY.md` §3). 0 for none.
 static DEBUG_LOG: AtomicU32 = AtomicU32::new(0);
 
+/// Dual bootstrap. Only devmgr gives a driver this private reader.
+pub const INTEREST_MARK: &[u8] = b"ferrix-debug-log+interest-v1";
+static READER: AtomicU32 = AtomicU32::new(0);
+
 /// A first message on a bootstrap channel whose one handle is the debug log's: what
 /// a devmgr with no `/dev/kmsg` puts ahead of a driver's START.
 pub const BOOTSTRAP_MARK: &[u8] = b"ferrix-debug-log";
@@ -96,6 +100,30 @@ pub(crate) fn take_from_bootstrap(channel: &ferrix_native::channel::Channel<crat
     let mut mark = [0_u8; BOOTSTRAP_MARK.len()];
     let mut log = [Handle::INVALID; 1];
     let shape = channel.read(&mut [], &mut []);
+    if matches!(&shape,Err(ferrix_native::channel::ReadError::TooSmall{bytes,handles})
+        if *bytes==INTEREST_MARK.len() && *handles==2)
+    {
+        let mut bytes = [0; INTEREST_MARK.len()];
+        let mut pair = [Handle::INVALID; 2];
+        if let Ok(msg) = channel.read(&mut bytes, &mut pair) {
+            if msg.handles == 2 && bytes.as_slice() == INTEREST_MARK {
+                use_debug_log(pair[0]);
+                use ferrix_native_abi::rights::{Requested, Rights};
+                let reader = ferrix_native::handle::OwnedHandle::from_raw(crate::Kernel, pair[1]);
+                if let Ok(reader) = reader.replace(Requested::Exactly(Rights::READ)) {
+                    READER.store(reader.into_raw().0, Ordering::Release);
+                }
+            } else {
+                for h in pair.into_iter().take(msg.handles) {
+                    drop(ferrix_native::handle::OwnedHandle::from_raw(
+                        crate::Kernel,
+                        h,
+                    ));
+                }
+            }
+        }
+        return;
+    }
     let fits = matches!(
         shape,
         Err(ferrix_native::channel::ReadError::TooSmall { bytes, handles })

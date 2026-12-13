@@ -4,6 +4,9 @@
 //! hybrid kernel, and the device named by location alone. No device authority
 //! reaches linuxd: it is told where, and holds a handle with `TRANSFER` at most.
 
+#[path = "interest.rs"]
+pub mod interest;
+
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -269,6 +272,21 @@ fn serve_messages(handle: usize) {
             crate::println!("  devmgr   its channel closed");
             return;
         };
+        if got.handles != 0 {
+            // Only the primary devmgr can install this private demand writer,
+            // once, after REPORT. Close every unrecognised transfer.
+            for (i, &raw) in handles.iter().take(got.handles).enumerate() {
+                let owned = OwnedHandle::from_raw(Kernel, raw);
+                if i == 0
+                    && got.handles == 1
+                    && REPORTED.load(Ordering::Acquire)
+                    && bytes.get(..got.bytes) == Some(ferrix_rt::interest::DOOR)
+                {
+                    interest::install(owned);
+                }
+            }
+            continue;
+        }
         match Message::decode(bytes.get(..got.bytes).unwrap_or(&[])) {
             Ok(Message::Report { started, failed }) => {
                 crate::println!("  devmgr   {started} started, {failed} failed");

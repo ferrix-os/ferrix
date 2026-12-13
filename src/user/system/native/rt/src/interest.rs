@@ -87,9 +87,59 @@ pub fn decode(bytes: [u8; 8]) -> Option<u32> {
     }
 }
 
+/// Separate native demand channel, transferred once after devmgr REPORT.
+pub const DOOR: &[u8] = b"FX-LODE-INTEREST-1";
+/// One source index and one absolute-frame lease. No area for a name,
+/// diagnostic text, a handle or a device command.
+#[must_use]
+pub fn request(source: usize, word: u32) -> Option<[u8; 9]> {
+    let _ = SOURCES.get(source)?;
+    let mut b = [0; 9];
+    b[0] = u8::try_from(source).ok()?;
+    b.get_mut(1..)?.copy_from_slice(&frame(word));
+    Some(b)
+}
+/// Interpret a request in the monotonic domain of the receiving machine.
+#[must_use]
+pub fn parse_request(b: &[u8], now: u64) -> Option<(usize, u32)> {
+    let (&id, body) = b.split_first()?;
+    let source = usize::from(id);
+    let _ = SOURCES.get(source)?;
+    let word = decode(body.try_into().ok()?)?;
+    if word == 0 {
+        return Some((source, 0));
+    }
+    if word & 7 < 4 || word >> 3 == 0 {
+        return None;
+    }
+    // An expired replacement supersedes the older lease even when that
+    // older lease would still allow verbose output.
+    if now == 0 || u64::from(word >> 3) <= now / 1_000_000_000 {
+        return Some((source, 0));
+    }
+    active(word, now).map(|_| (source, word))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_frames_are_closed() {
+        let word = Change::parse("net", "debug", "1m")
+            .unwrap()
+            .lease(1_000_000_000)
+            .unwrap();
+        let mut b = request(0, word).unwrap();
+        assert_eq!(parse_request(&b, 1_000_000_000), Some((0, word)));
+        assert_eq!(parse_request(&b, 61_000_000_000), Some((0, 0)));
+        assert_eq!(parse_request(&request(1, 11).unwrap(), 5_000_000_000), None);
+        assert!(request(SOURCES.len(), word).is_none());
+        for len in 0..b.len() {
+            assert_eq!(parse_request(&b[..len], 1), None);
+        }
+        b[0] = 255;
+        assert_eq!(parse_request(&b, 1_000_000_000), None);
+        assert_eq!(parse_request(&request(1, 0).unwrap(), 0), Some((1, 0)));
+    }
     #[test]
     fn bounded_lease_and_replay() {
         let c = Change::parse("net", "debug", "10m").unwrap();

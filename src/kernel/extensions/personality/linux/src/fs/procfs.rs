@@ -395,8 +395,33 @@ static DRIVER_NVIDIA: [Entry<Kernel>; 2] = [
     file(b"version", render::nvidia_version),
 ];
 
+#[cfg(ferrix_load_built = "lift")]
+fn interest_root() -> Result<()> {
+    let caller = crate::syscall::process::current().ok_or(Errno::EPERM)?;
+    credentials::require_privilege(&caller)
+}
+#[cfg(ferrix_load_built = "lift")]
+fn interest_levels(_: &Kernel) -> Result<Vec<u8>> {
+    interest_root()?;
+    crate::fallible::try_to_vec(&crate::cores::interest::levels()?).map_err(|_| Errno::ENOMEM)
+}
+#[cfg(ferrix_load_built = "lift")]
+fn interest_submit(_: &Kernel, data: &[u8]) -> Result<usize> {
+    interest_root()?;
+    crate::cores::interest::submit(data)
+}
+
 /// `/proc`, less the process directories that follow these in a listing.
-pub(crate) static TOP: [Entry<Kernel>; 21] = [
+pub(crate) static TOP: [Entry<Kernel>; 21 + cfg!(ferrix_load_built = "lift") as usize] = [
+    #[cfg(ferrix_load_built = "lift")]
+    Entry {
+        name: b"ferrix-lode-interest",
+        permissions: 0o600,
+        content: Content::File {
+            render: interest_levels,
+            write: Some(interest_submit),
+        },
+    },
     Entry {
         name: b"self",
         permissions: 0o777,
@@ -1023,7 +1048,19 @@ impl Node {
                     refusal,
                     splices,
                 )
-                .map(Some),
+                .map(|snapshot| {
+                    #[cfg(ferrix_load_built = "lift")]
+                    if tree
+                        .entry()
+                        .is_some_and(|(entry, _)| entry.name == b"ferrix-lode-interest")
+                    {
+                        let mut guarded = snapshot.only_at_start();
+                        guarded.interest = true;
+                        guarded.splices = false;
+                        return Some(guarded);
+                    }
+                    Some(snapshot)
+                }),
                 _ => Ok(None),
             },
             Place::Entry(pid, index) => match PER_PROCESS.get(index).map(|entry| &entry.content) {
@@ -1991,6 +2028,8 @@ struct Snapshot {
     /// Whether a write not at the start is refused `EINVAL`, as Linux refuses
     /// one to a map file.
     at_start_only: bool,
+    #[cfg(ferrix_load_built = "lift")]
+    interest: bool,
     /// Its heap, the contents included, charged to the job that opened it
     /// (F-37): a process's `maps` grows with its regions, and every open
     /// holds a copy.
@@ -2020,6 +2059,8 @@ impl Snapshot {
             refusal,
             splices,
             at_start_only: false,
+            #[cfg(ferrix_load_built = "lift")]
+            interest: false,
             _charge: charge,
         })
     }
@@ -2057,6 +2098,10 @@ impl Inode for Snapshot {
 
     fn read_at(&self, offset: u64, buf: &mut [u8]) -> Result<usize> {
         let start = usize::try_from(offset).unwrap_or(usize::MAX);
+        #[cfg(ferrix_load_built = "lift")]
+        if self.interest {
+            interest_root()?;
+        }
         Ok(self.bytes.read_at(start, buf))
     }
 

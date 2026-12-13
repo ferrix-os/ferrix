@@ -62,6 +62,7 @@ use ferrix_rt::native::vmo::{self, Vmo};
 use ferrix_rt::{Bootstrap, Kernel};
 
 mod generic;
+mod interest;
 mod usb;
 
 ferrix_rt::entry!(main);
@@ -562,6 +563,7 @@ struct Started {
     /// A bus host's bootstrap channel, which its driver attaches the
     /// interfaces it exports on ([`usb`]).
     host: Option<Channel<Kernel>>,
+    interest: Option<interest::Sink>,
 }
 
 /// The port key a driver of the device in `slot` is watched under, started
@@ -689,7 +691,7 @@ fn run(channel: &Channel<Kernel>) -> Result<(), Step> {
         let alone = admitted.unisolated();
         let key = u64::from(count);
         match start(&drv, admitted, device, image, &info, plan, &port, key) {
-            Ok((job, process, bootstrap)) => {
+            Ok((job, process, bootstrap, interest)) => {
                 // A bus host says when the devices plugged in at boot are
                 // published, and init -- which the kernel starts at REPORT --
                 // should find them: a compositor reads /dev/input once.
@@ -731,6 +733,7 @@ fn run(channel: &Channel<Kernel>) -> Result<(), Step> {
                     generation: 0,
                     image: None,
                     host,
+                    interest,
                 });
                 count += 1;
             }
@@ -1409,6 +1412,7 @@ fn serve(
 ) -> Result<(), Step> {
     // The helper is started once every driver has reported, so an update
     // never meets a boot still starting drivers.
+    let mut demand = interest::Broker::open(channel, port);
     let mut updates = spawn_updater(drivers, port);
     let events = spawn_events(drivers);
     let mut children = usb::Children::new();
@@ -1421,7 +1425,9 @@ fn serve(
         // Then every start whose delay has run; the wait below ends at the
         // next one's time.
         launch_due(channel, port, started, drivers, inbox, events.as_ref());
-        let packet = match port.wait(next_due(started)) {
+        let due = next_due(started);
+        let until = demand.publish(started, due);
+        let packet = match port.wait(until) {
             Ok(packet) => packet,
             Err(Error::TimedOut) => continue,
             Err(_) => return Err(Step::Wait),
@@ -1430,6 +1436,10 @@ fn serve(
         if key == KEY_KERNEL {
             take_requests(channel, inbox);
             let _ = channel.wait_async(port, Signals::READABLE | Signals::PEER_CLOSED, KEY_KERNEL);
+            continue;
+        }
+        if key == interest::KEY {
+            demand.receive(port);
             continue;
         }
         if key == KEY_UPDATE {
@@ -2276,7 +2286,7 @@ fn launch_again(
     ) else {
         return false;
     };
-    let Ok((job, process, bootstrap)) = start(
+    let Ok((job, process, bootstrap, interest)) = start(
         drivers,
         admitted,
         device,
@@ -2288,6 +2298,7 @@ fn launch_again(
     ) else {
         return false;
     };
+    entry.interest = interest;
     entry.host = keep_host(entry.kind, bootstrap, port, slot);
     entry.generation = generation;
     entry.job = job;
@@ -3632,21 +3643,33 @@ fn launch_in<const N: usize>(
 ) -> Result<Launched, ()> {
     let built = build(&child_job, image, program, ferrix_rt::ELF_MACHINE).map_err(|_| ())?;
     let (near, far) = channel::create(Kernel).map_err(|_| ())?;
+    let mut interest = None;
     // With no /dev/kmsg to open, a driver's lines go where devmgr's do: a message
     // ahead of START, which a driver's start takes (`ferrix_driver::model`).
     if let Some(log) = ferrix_rt::log::debug_log() {
         let log = core::mem::ManuallyDrop::new(OwnedHandle::from_raw(Kernel, log));
         if let Ok(copy) = log.duplicate(Requested::Exactly(Rights::WRITE | Rights::TRANSFER)) {
-            near.write_with(ferrix_rt::log::BOOTSTRAP_MARK, [copy])
-                .map_err(|_| ())?;
+            if let Some((sink, reader)) = interest::Sink::pair(program) {
+                near.write_with(ferrix_rt::log::INTEREST_MARK, [copy, reader])
+                    .map_err(|_| ())?;
+                interest = Some(sink);
+            } else {
+                near.write_with(ferrix_rt::log::BOOTSTRAP_MARK, [copy])
+                    .map_err(|_| ())?;
+            }
         }
     }
     near.write_with(start, handles).map_err(|_| ())?;
     built.process().notify_on_exit(port, key).map_err(|_| ())?;
     let process = built.run(far.into_owned()).map_err(|_| ())?;
-    Ok((child_job, process, near))
+    Ok((child_job, process, near, interest))
 }
 
 /// A driver as `launch` leaves it: its job, the process, and devmgr's end of
 /// the channel START went down, which only a bus host's driver answers on.
-type Launched = (Job<Kernel>, Process<Kernel>, Channel<Kernel>);
+type Launched = (
+    Job<Kernel>,
+    Process<Kernel>,
+    Channel<Kernel>,
+    Option<interest::Sink>,
+);

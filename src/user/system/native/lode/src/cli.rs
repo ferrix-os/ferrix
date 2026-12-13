@@ -189,6 +189,72 @@ impl Options {
     }
 }
 
+/// The primary linuxd publishes this transport only under personality=user.
+/// An absent node selects the existing local daemon. Permission and transport
+/// errors never cause a second attempt through a different authority.
+fn native_level(name: &str, change: Option<ferrix_rt::interest::Change>) -> Option<i32> {
+    use ferrix_rt::interest::SOURCES;
+    let source = SOURCES.iter().position(|&s| s == name)?;
+    let fd = match sys::open(
+        b"/proc/ferrix-lode-interest",
+        if change.is_some() {
+            sys::O_WRONLY
+        } else {
+            sys::O_RDONLY
+        },
+    ) {
+        Ok(fd) => fd,
+        Err(sys::Errno(2)) => return None,
+        Err(e) => {
+            complain(&alloc::format!(
+                "native INTEREST unavailable (errno {})",
+                e.0
+            ));
+            return Some(1);
+        }
+    };
+    let ok = if let Some(c) = change {
+        let [lo, hi] = u16::try_from(c.seconds).unwrap_or_default().to_le_bytes();
+        let data = [
+            b'L',
+            b'V',
+            1,
+            u8::try_from(source).unwrap_or(u8::MAX),
+            c.level,
+            lo,
+            hi,
+        ];
+        if sys::write(fd, &data) == Ok(data.len()) {
+            out(b"queued native INTEREST\n");
+            true
+        } else {
+            false
+        }
+    } else {
+        let mut levels = [0; SOURCES.len()];
+        if sys::read(fd, &mut levels) == Ok(levels.len()) {
+            let text = match levels.get(source) {
+                Some(4) => Some("warning"),
+                Some(5) => Some("notice"),
+                Some(6) => Some("info"),
+                Some(7) => Some("debug"),
+                _ => None,
+            };
+            if let Some(level) = text {
+                out(alloc::format!("{name} {level} (queued policy)\n").as_bytes());
+            }
+            text.is_some()
+        } else {
+            false
+        }
+    };
+    sys::close(fd);
+    if !ok {
+        complain("native INTEREST failed or busy");
+    }
+    Some(i32::from(!ok))
+}
+
 /// Query or set the local producer lease through Lode.
 fn change_level(rest: &[String]) -> i32 {
     use ferrix_rt::interest::Change;
@@ -196,6 +262,9 @@ fn change_level(rest: &[String]) -> i32 {
         let Some(&source) = ferrix_rt::interest::SOURCES.iter().find(|&&s| s == name) else {
             return usage("unknown service");
         };
+        if let Some(status) = native_level(source, None) {
+            return status;
+        }
         let mut stream = ferrix_rt::log::Watch::new(source);
         for _ in 0..10 {
             stream.tick(ferrix_rt::linux::monotonic_nanos().unwrap_or_default());
@@ -230,6 +299,11 @@ fn change_level(rest: &[String]) -> i32 {
             "level {net|ahci|nvme|usbhid} {warning|notice|info|debug} --for 1s..10m, or reset",
         );
     };
+    if let Some(name) = rest.get(1)
+        && let Some(status) = native_level(name, Some(change))
+    {
+        return status;
+    }
     crate::admin::ask(&Options {
         ask: Some(crate::control::Request::Level(change)),
         ..Options::default()

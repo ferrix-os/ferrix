@@ -318,3 +318,44 @@ which is what keeps it small (AoU: *no safety partition calls an uncertified ser
 
 Answered, ledger 5896. **Q1**: the wait is OK; the bound comes from the description, a miss stops the boot, and READY means started, not healthy.
 **Q2**: no, not compiled into `present`. **Q3**: OK until K13, a BACKLOG row. **Q4**: agreed; the kernel reads only magic, bounds and the device list.
+
+## Temporary native driver logging demand (2026-12-13)
+
+After REPORT, devmgr creates a separate channel and sends its writer
+once to the primary linuxd over their existing bootstrap connection.
+The receiving side strips transfer rights. Additional partitions do
+not get this capability. No new ring-zero call, first-process row,
+device authority, debug-log handle or service token is handed to Linux.
+This is a new privileged interface in linuxd. It does not change
+`runtime_settings=fixed` or require a settings writer.
+
+The primary partition exposes `/proc/ferrix-lode-interest` with mode
+0600. Rendering, reading and writing require effective uid 0 in the
+initial user namespace. Reads give a snapshot of four queued priorities
+in source order (net, ahci, nvme, usbhid). An exact seven-byte write
+contains LV, version 1, source index, syslog priority 4 through 7 and
+a little-endian 16-bit lifetime in seconds (1 through 600, or zero with
+notice to reset). The endpoint serializes changes, enforces 250 ms per
+source with an immediate cancellation exception, and reports busy on
+queue failure. Its table changes only after successful enqueue.
+
+The private native request carries one index and the eight-byte INT
+frame described in LOGGING.md. Treat linuxd as untrusted. Devmgr checks
+size, source, priority and absolute monotonic deadline independently,
+handles at most eight requests per wake, and gives each participating
+driver only the matching snapshot. A valid expired replacement clears
+prior demand. Malformed commands cannot bind, start or kill a device.
+This path grants no raw HID selector and cannot lower the warning floor.
+It does not reach safety partitions. A compromised primary linuxd can
+request repeated diagnostics for the listed drivers. The existing job
+limits still apply.
+
+Devmgr sends the separate reader beside the debug-log handle before
+START. The runtime drops transfer rights. A dead driver loses the reader
+and its successor gets a fresh pair with the original lease deadline.
+A driver caches only a drained snapshot and checks expiry when emitting.
+A closed stream or clock failure restores the default. Driver control,
+publication and INTEREST have separate queues. Failed sends never block
+the device manager. Full queues use the earlier of the pending retry and
+the existing restart deadline. No application command is accepted on
+a driver reader.
