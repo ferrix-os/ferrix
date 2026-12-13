@@ -18,7 +18,7 @@ been saved.
 "Convenient in assembly" is not a reason. "Faster in assembly" is not a reason
 either — measure it, then argue it in the allow-list entry.
 
-## Boot: none
+## UEFI boot
 
 Every architecture boots via UEFI, so firmware calls a Rust `efi_main` with a
 stack set up and the MMU on — EDK2 on the 64-bit pair, U-Boot on ARMv7-A. There
@@ -45,9 +45,28 @@ there. So the sequence is a block between `ferrix_switch_start` and
 relocation. It is the same instructions, not more of them; the product owner
 admitted the block on 2026-09-13 on exactly those conditions.
 
-### The one loader without UEFI: the Pixel 7
+### Experimental BIOS boot on x86-64
 
-`src/boot/vendor/google/pixel7/` is the exception, because the phone offers no UEFI. Its
+The [QEMU prototype](../src/boot/common/bios/README.md) starts where GRUB
+leaves the CPU, in 32-bit protected mode without a usable stack. Its
+`entry.S` masks the BIOS timer interrupt on the legacy PIC, checks for NX
+and long mode, sets up the GDT and a temporary identity map, and makes the
+far jump to 64-bit code. It installs a stack before calling Rust. Its 83
+lines include the Multiboot2 header, the bootstrap tables and the labels
+around the kernel and initramfs. The six lines counted in `main.rs` are
+the serial port instructions, the halt on failure and the final CR3,
+stack and entry switch. The standard UEFI boot path stays separate.
+
+The 2026-12-13 internal review of the QEMU BIOS prototype assembly allowance
+(ledger 12406) returned OK IF B1-B3. The two sites measured 83 and 6 lines,
+bringing the total to 2350 of 2350. The four-processor run in `bios-final.log`
+reported `FERRIX-BOOT-OK`. The one-processor Linux-free diagnostic in
+`linuxless-final.log` reported `FERRIX-BOOT-UNCHECKED`. Both exited with
+QEMU status 33.
+
+### Android boot on the Pixel 7
+
+`src/boot/vendor/google/pixel7/` also runs without UEFI. Its
 signed bootloader, ABL, boots an Android boot image under the Linux arm64 boot
 protocol: it jumps to the image's first byte **at EL2, with the MMU off and no
 stack**, the device tree's address in `x0`. What UEFI does for `src/boot/common/uefi/`, that

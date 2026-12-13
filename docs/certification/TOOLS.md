@@ -320,6 +320,7 @@ a finding here; they are BACKLOG rows.
 
 | Script | Writes | In the item? | Class |
 |---|---|---|---|
+| `bios.sh` (`tools/common/test/`) | builds the experimental QEMU GRUB BIOS image and checks the bridge handoff, VT-d and completion markers in both modes | no, experimental loader only | T3 |
 | `mkbootimg.py` (`src/boot/vendor/google/pixel7/`) | wraps the Pixel 7's second-stage loader in the version 4 Android boot image the phone's bootloader starts; run by hand (the directory's `HANDOVER.md`). Nothing checks its output but the phone's boot | no — the Pixel 7 loader | T3 |
 | `gen-display-modes-edid-tables.py` (`tools/common/gen/`) | prints the established, DMT and CTA-861 mode tables of `src/lib/drivers/display/modes/src/edid_tables.rs` from a Linux tree's `drm_edid.c` (v6.18 was used); the output is committed by hand. It has no `--check` and no step runs it: **the committed file is held to its generator by nobody** | no — the display drivers' mode library, which `certification-item.json` does not name | T3 |
 | `gen-brand-images.py` (`tools/common/gen/`) | writes the logo's SVG files, the icons, the banners and the desktop's wallpaper (`docs/brand/`), drawn by a headless Chrome; `release.yml` publishes the wallpaper and xtask's desktop images are held to it (`compositor/drawn_here.rs`). Pictures, no code | no | T3, as image content; the review may call it T1 |

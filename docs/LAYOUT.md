@@ -40,6 +40,7 @@ built by xtask from inside its directory.
 
 | Path | What |
 |---|---|
+| `src/boot/common/bios/` | Experimental x86-64 GRUB Multiboot2 bridge for local QEMU. Built separately by `tools/common/test/bios.sh`. |
 | `src/boot/common/uefi/` | The UEFI loader (`ferrix-boot`) for x86-64, AArch64 and ARMv7-A. Reads the kernel, builds the address space, leaves firmware. |
 | `src/boot/vendor/google/pixel7/` | The second-stage loader the Pixel 7's Android bootloader starts, and `mkbootimg.py`. |
 
