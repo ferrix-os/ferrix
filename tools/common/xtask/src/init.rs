@@ -492,7 +492,8 @@ pub(crate) fn built(arch: Arch) -> Result<Option<Built>> {
         dirclient: release.join("dirclient"),
         drvupdate: release.join("drvupdate"),
     };
-    crate::builds::Build::cargo(
+    crate::builds::Build::guest(
+        arch,
         format!("cargo build (init) --target {target}"),
         paths::workspace_root().join("src/user/system/linux/init"),
     )

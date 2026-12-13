@@ -29,7 +29,8 @@ pub(crate) fn build(arch: Arch) -> Result<Option<PathBuf>> {
     };
     let target_dir = paths::target_dir().join("dmesg");
     let program = target_dir.join(target).join("release").join("dmesg");
-    crate::builds::Build::cargo(
+    crate::builds::Build::guest(
+        arch,
         format!("cargo build (dmesg) --target {target}"),
         paths::workspace_root().join(DIR),
     )

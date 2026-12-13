@@ -123,6 +123,25 @@ impl Build {
         Build::new(Program::Cargo, what, dir)
     }
 
+    /// Static Linux guest programs. Keep the existing target ABI and libunwind,
+    /// but link Ferrousli for supported Linux target ABIs. The complete
+    /// recipe travels in the build plan, so replay needs no local toolchain.
+    pub(crate) fn guest(
+        arch: paths::Arch,
+        what: impl Into<String>,
+        dir: impl Into<PathBuf>,
+    ) -> Build {
+        if cfg!(target_os = "linux") && matches!(arch, paths::Arch::X86_64 | paths::Arch::AArch64) {
+            return Build::bash(what, dir).args([
+                "-c",
+                include_str!("ferrousli-std.sh"),
+                "ferrousli-std",
+                arch.name(),
+            ]);
+        }
+        Build::cargo(what, dir)
+    }
+
     /// A `bash` build in `dir`.
     pub(crate) fn bash(what: impl Into<String>, dir: impl Into<PathBuf>) -> Build {
         Build::new(Program::Bash, what, dir)

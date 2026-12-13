@@ -88,7 +88,7 @@ fn main() {
         .unwrap_or_else(|_| fail("the terminal's name", &io::Error::other("holds a NUL")));
     let first = take(&c_path, &path);
     // SAFETY: no pointers.
-    if unsafe { libc::vhangup() } < 0 {
+    if unsafe { libc::syscall(libc::SYS_vhangup) } < 0 {
         let error = io::Error::last_os_error();
         // A terminal the kernel cannot hang up yet -- a pty -- is used as it
         // is; anything else is said, since then a program left by the last

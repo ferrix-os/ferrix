@@ -141,7 +141,8 @@ pub(crate) fn files(arch: Arch) -> Result<Option<Vec<ports::File>>> {
         .join(target)
         .join("release")
         .join("ferrix-install");
-    crate::builds::Build::cargo(
+    crate::builds::Build::guest(
+        arch,
         format!("cargo build (ferrix-install) --target {target}"),
         paths::workspace_root().join("src/user/system/linux/installer"),
     )

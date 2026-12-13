@@ -172,7 +172,8 @@ pub(crate) fn built(arch: Arch, sabotage: Option<&str>) -> Result<Option<Built>>
         login: release.join("login"),
         su: release.join("su"),
     };
-    let mut build = crate::builds::Build::cargo(
+    let mut build = crate::builds::Build::guest(
+        arch,
         format!("cargo build (auth) --target {target}"),
         paths::workspace_root().join("src/user/system/linux/auth"),
     )

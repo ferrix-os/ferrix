@@ -251,7 +251,8 @@ fn build_player(arch: Arch, negative: bool) -> Result<PathBuf> {
     let target_dir = target_dir(flavour);
     println!("  building {APP}'s player ({flavour}) for {target}");
     let program = target_dir.join(target).join("release").join("badapple");
-    let mut build = crate::builds::Build::cargo(
+    let mut build = crate::builds::Build::guest(
+        arch,
         format!("cargo build ({APP}, {flavour}) --target {target}"),
         crate::apps::folder(APP)?,
     )

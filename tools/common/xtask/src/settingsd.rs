@@ -166,7 +166,8 @@ pub(crate) fn built(arch: Arch) -> Result<Option<Built>> {
         settingsd: release.join("settingsd"),
         settingsctl: release.join("settingsctl"),
     };
-    crate::builds::Build::cargo(
+    crate::builds::Build::guest(
+        arch,
         format!("cargo build (settingsd) --target {target}"),
         paths::workspace_root().join(DIR),
     )

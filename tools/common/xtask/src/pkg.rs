@@ -97,7 +97,8 @@ fn build_trusting(arch: Arch, anchors: Option<&str>) -> Result<Option<PathBuf>> 
         "pkg"
     });
     let program = target_dir.join(target).join("release").join("pkg");
-    crate::builds::Build::cargo(
+    crate::builds::Build::guest(
+        arch,
         format!("cargo build (pkg) --target {target}"),
         paths::workspace_root().join(DIR),
     )

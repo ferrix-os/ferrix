@@ -69,7 +69,8 @@ pub(crate) fn file(arch: Arch) -> Result<Option<ports::File>> {
     println!("  building adbd for {target}");
     let target_dir = paths::target_dir().join("adbd");
     let program = target_dir.join(target).join("release").join("adbd");
-    crate::builds::Build::cargo(
+    crate::builds::Build::guest(
+        arch,
         format!("cargo build (adbd) --target {target}"),
         paths::workspace_root().join("src/user/system/linux/adbd"),
     )

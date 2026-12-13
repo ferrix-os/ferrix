@@ -40,7 +40,8 @@ pub(crate) fn built(arch: Arch) -> Result<Option<PathBuf>> {
     println!("  building zinc for {target}");
     let target_dir = paths::target_dir().join("zinc");
     let program = target_dir.join(target).join("release").join("zinc");
-    crate::builds::Build::cargo(
+    crate::builds::Build::guest(
+        arch,
         format!("cargo build (zinc) --target {target}"),
         paths::workspace_root().join("src/user/system/linux/zinc"),
     )

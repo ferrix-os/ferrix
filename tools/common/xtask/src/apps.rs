@@ -573,19 +573,22 @@ fn cargo_linux(
     };
     let target_dir = paths::target_dir().join("apps").join(name);
     let out = target_dir.join(target).join("release");
-    let mut build =
-        crate::builds::Build::cargo(format!("cargo build ({name}) --target {target}"), &app.dir)
-            .args(["build", "--release", "--target", target])
-            .args(selection)
-            .env("CARGO_TARGET_DIR", &target_dir)
-            .env("CARGO_NET_OFFLINE", app.net_offline())
-            // For zinc's reason: RUSTFLAGS replaces the flags every config file up
-            // the tree would otherwise merge in.
-            .env("RUSTFLAGS", linux_rustflags(arch))
-            // And the linker, so an app needs no `.cargo/config.toml` of its own:
-            // the musl targets carry their C runtime, so rust-lld is the whole
-            // toolchain on any host.
-            .env(&linker_variable(target), "rust-lld");
+    let mut build = crate::builds::Build::guest(
+        arch,
+        format!("cargo build ({name}) --target {target}"),
+        &app.dir,
+    )
+    .args(["build", "--release", "--target", target])
+    .args(selection)
+    .env("CARGO_TARGET_DIR", &target_dir)
+    .env("CARGO_NET_OFFLINE", app.net_offline())
+    // For zinc's reason: RUSTFLAGS replaces the flags every config file up
+    // the tree would otherwise merge in.
+    .env("RUSTFLAGS", linux_rustflags(arch))
+    // And the linker, so an app needs no `.cargo/config.toml` of its own:
+    // the musl targets carry their C runtime, so rust-lld is the whole
+    // toolchain on any host.
+    .env(&linker_variable(target), "rust-lld");
     for output in outputs {
         build = build.output(out.join(output));
     }
