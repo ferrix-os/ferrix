@@ -106,6 +106,7 @@ impl Stack {
         let remote = Endpoint::new(source, identifier);
         let Some(id) = self.find_datagram_socket(local, remote, true) else {
             self.counters.no_socket += 1;
+            self.counters.icmp_unmatched += 1;
             return;
         };
         if let Some(Socket::Icmp(socket)) = self.sockets.get_mut(&id) {

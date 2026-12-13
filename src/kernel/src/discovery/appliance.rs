@@ -88,6 +88,9 @@ fn start_web(net: &Endpoint, signer: &Endpoint) -> Result<(Service, Arc<Endpoint
 }
 
 fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
+    // Exclude deliberate boot failures. Keep one baseline across web restarts.
+    let boot_quota = crate::object::quota::Resource::ALL.map(crate::object::quota::refused_charges);
+    let boot_frames = mm::program_refusals();
     let nic = device::devices()
         .iter()
         .find(|node| {
@@ -169,11 +172,19 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                             for n in [managed, free, load, now / 1_000_000, switches, high] {
                                 sample.extend_from_slice(&n.to_le_bytes());
                             }
-                            for resource in crate::object::quota::Resource::ALL {
-                                let refused = crate::object::quota::refused_charges(resource);
+                            for (resource, initial) in crate::object::quota::Resource::ALL
+                                .into_iter()
+                                .zip(boot_quota)
+                            {
+                                let refused = crate::object::quota::refused_charges(resource)
+                                    .saturating_sub(initial);
                                 sample.extend_from_slice(&refused.to_le_bytes());
                             }
-                            sample.extend_from_slice(&mm::program_refusals().to_le_bytes());
+                            sample.extend_from_slice(
+                                &mm::program_refusals()
+                                    .saturating_sub(boot_frames)
+                                    .to_le_bytes(),
+                            );
                             for (i, service) in services.iter().enumerate() {
                                 let cpu = service.thread.task().map_or(0, |t| t.runtime());
                                 for n in [

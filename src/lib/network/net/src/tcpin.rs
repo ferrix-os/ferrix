@@ -58,6 +58,7 @@ impl Stack {
         }
 
         self.counters.no_socket += 1;
+        self.counters.tcp_unmatched += 1;
         if !segment.header.flags.contains(Flags::RST) {
             self.send_reset(local, remote, &segment, now);
         }
@@ -126,6 +127,7 @@ impl Stack {
             // the peer retransmits, and by then the program may have
             // accepted one.
             self.counters.no_socket += 1;
+            self.counters.tcp_backlog += 1;
             return;
         }
         let family = waiting.family;
@@ -135,6 +137,7 @@ impl Stack {
         // its limit drops the request as a full backlog does.
         let Ok(heap) = Charge::to(owner, boxed_footprint::<StreamSocket>()) else {
             self.counters.no_socket += 1;
+            self.counters.tcp_charge += 1;
             return;
         };
         let request = Request {
@@ -149,6 +152,7 @@ impl Stack {
             Connection::accept(self.config.tcp, local.port, remote.port, iss, &request);
         if connection.charge_to(owner).is_err() {
             self.counters.no_socket += 1;
+            self.counters.tcp_charge += 1;
             return;
         }
         let id = self.install_stream(StreamSocket {

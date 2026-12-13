@@ -72,6 +72,18 @@ pub struct Counters {
     pub delivered: u64,
     /// Packets dropped because nothing was listening.
     pub no_socket: u64,
+    /// TCP segments without a matching connection or listener.
+    pub tcp_unmatched: u64,
+    /// Connection requests beyond the listen backlog.
+    pub tcp_backlog: u64,
+    /// TCP requests refused by resource accounting.
+    pub tcp_charge: u64,
+    /// UDP datagrams without a bound socket.
+    pub udp_unbound: u64,
+    /// Unmatched or ignored ICMP messages.
+    pub icmp_unmatched: u64,
+    /// Unhandled IP protocols.
+    pub other_protocol: u64,
     /// Packets dropped because they were malformed.
     pub malformed: u64,
     /// Packets dropped because they were not for this host.

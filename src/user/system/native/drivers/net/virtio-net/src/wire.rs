@@ -30,6 +30,7 @@ fn pump(adapter: &mut Adapter, control: &Channel<Kernel>) -> Result<(), Step> {
     let mask = (1u32 << slots) - 1;
     let mut free = mask;
     let mut recent_io = false;
+    let mut backoff = 100_000u64;
     let mut dropped = 0u64;
     let mut reported = 0u64;
     let mut events = [Event::Sent { id: 0 }; 32];
@@ -77,6 +78,9 @@ fn pump(adapter: &mut Adapter, control: &Channel<Kernel>) -> Result<(), Step> {
                     adapter.release(buffer).map_err(|_| Step::Device)?;
                 }
             }
+        }
+        if count != 0 {
+            backoff = 100_000;
         }
         if rx.count() > 0 {
             match session
@@ -145,13 +149,13 @@ fn pump(adapter: &mut Adapter, control: &Channel<Kernel>) -> Result<(), Step> {
         if count == 0 {
             let now =
                 ferrix_rt::native::lift_calls::clock_read(Kernel, 0).map_err(|_| Step::Ring)?;
-            // Check once sooner for a reply after a transmit burst. Once
-            // idle, restore the normal polling interval.
-            let delay = if recent_io || free != mask {
-                100_000
-            } else {
-                1_000_000
-            };
+            // This NIC has no MSI-X. Keep bursts responsive and bound the
+            // extra receive latency after a quiet spell to eight milliseconds.
+            if recent_io || free != mask {
+                backoff = 100_000;
+            }
+            let delay = backoff;
+            backoff = backoff.saturating_mul(2).min(8_000_000);
             recent_io = false;
             let deadline = Deadline::At(now.saturating_add(delay));
             let wake = if free == 0 {

@@ -393,7 +393,10 @@ impl Stack {
             (tcp::PROTOCOL, _) => {
                 self.tcp_input(interface, source, destination, payload, now);
             }
-            _ => self.counters.no_socket += 1,
+            _ => {
+                self.counters.no_socket += 1;
+                self.counters.other_protocol += 1;
+            }
         }
     }
 
@@ -415,6 +418,7 @@ impl Stack {
         let local = Endpoint::new(destination, datagram.header.destination_port);
         let Some(id) = self.find_datagram_socket(local, remote, false) else {
             self.counters.no_socket += 1;
+            self.counters.udp_unbound += 1;
             self.send_unreachable(source, destination, payload, now);
             return;
         };
@@ -457,7 +461,10 @@ impl Stack {
             icmpv4::kind::DESTINATION_UNREACHABLE => {
                 self.report_v4_error(message.body, message.header.code);
             }
-            _ => self.counters.no_socket += 1,
+            _ => {
+                self.counters.no_socket += 1;
+                self.counters.icmp_unmatched += 1;
+            }
         }
     }
 
@@ -528,7 +535,10 @@ impl Stack {
             icmpv6::kind::DESTINATION_UNREACHABLE => {
                 self.report_v6_error(message.body, message.code);
             }
-            _ => self.counters.no_socket += 1,
+            _ => {
+                self.counters.no_socket += 1;
+                self.counters.icmp_unmatched += 1;
+            }
         }
     }
 
@@ -625,6 +635,7 @@ impl Stack {
                 // advertisements: addresses come from `ip`, as the roadmap's
                 // exit criterion says.
                 self.counters.no_socket += 1;
+                self.counters.icmp_unmatched += 1;
             }
         }
     }
