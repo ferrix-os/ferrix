@@ -244,3 +244,21 @@ Q2 blocks only a run on the N150 box, not the rows. Q3 and Q4 were answered by t
   manager and server integration, actual K6 stamps, mapping and revocation,
   read-only mounts, bounds and guest rows. This design review does not cover
   the code. A separate landing requires review of its diff (D6).
+* 2026-12-13, NS-7b D1 inert files-link code review. Reviewed: ledger 12389
+  (OK IF C1-C3). The §4 correction in `cf81a1f9a` distinguishes the server's
+  registration token from the kernel-stamped holder job. Only comments and
+  documentation changed after the tests at `2c7fe371d`. Queue logs prefixed
+  `ns7b-fg-d1-` record `host-1` (126 binaries, including 5 fileslink and 15
+  fsproto tests) and `docs-1` PASS. Six `gate.sh control` runs FIRED as follows.
+
+  | Queue suffix | Check removed or weakened | Host test that failed |
+  |---|---|---|
+  | `manager-1` | Manager job match | `only_the_manager_can_give_one_channel` |
+  | `sender-1` | Holder job match | `only_the_holder_can_attach_once_and_then_request` |
+  | `stale-1` | Registration token match | `replacing_a_link_forgets_its_attachment_and_refuses_the_old_end` |
+  | `order-1` | Attachment before a request | `only_the_holder_can_attach_once_and_then_request` and `replacing_a_link_forgets_its_attachment_and_refuses_the_old_end` |
+  | `malformed-1` | Zero reserved tail in GRANT | `malformed_grants_are_refused_before_using_the_end` |
+  | `reply-1` | ATTACH must name node one | `the_attach_reply_is_only_a_directory_root_or_a_refusal` |
+
+  D2-D6 remain open for the rest of step 3 under 12378. Activation needs
+  its own review under 12342 N8.
