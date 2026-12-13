@@ -97,3 +97,21 @@ selection or signature verification in this bridge. It is outside the UEFI
 release and certification paths. The 2026-12-13 internal design review
 (ledger 12414) is conditional. Local boot tests establish neither DigitalOcean
 provisioning compatibility nor suitability for production.
+
+## Linux-free web diagnostic
+
+The BIOS supervisor in `discovery/appliance.rs` is privileged item code.
+It selects native initrd images through the K15 first-image loader and
+grants the NIC to net and signing authority to signer. No additional
+core loader or architecture interface is needed. The BIOS image assumes
+trusted boot media, driver and console. Lode is diagnostic only. No
+safety function depends on its availability, contents or delivery.
+
+The receiver runs in a separate child job limited to one task, 32 objects,
+16 MiB and 10 ms per 100 ms. Supervisor channel allocation and console
+work are separate costs. The supervisor drains at most two 1024-byte
+records per 100 ms tick and attempts launch at most three times per
+minute. HTTP startup does not wait for logging. See the pinned Ferrgate
+`docs/LODE-BIOS.md` for reset and loss semantics. These limits are
+configuration values. Resource margins and failure coverage remain
+open under the conditional BIOS review.

@@ -350,6 +350,7 @@
       "members": [
         "checks.rs",
         "fastpath.rs",
+        "discovery/appliance.rs",
         "discovery/devmgr.rs",
         "discovery/first_image.rs",
         "discovery/first_image_check.rs",
@@ -1224,6 +1225,7 @@
       "syscall/program.rs"
     ],
     "first_image_load": [
+      "discovery/appliance.rs",
       "boot_authority.rs",
       "discovery/devmgr.rs",
       "linuxd_start.rs"
