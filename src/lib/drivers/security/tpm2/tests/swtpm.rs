@@ -12,7 +12,8 @@ use ferrix_sha256 as _;
 #[cfg(not(unix))]
 use ferrix_tpm2 as _;
 
-#[cfg(all(test, unix))]
+#[cfg(unix)]
+#[cfg(test)]
 mod live {
     use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
