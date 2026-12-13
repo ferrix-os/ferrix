@@ -133,6 +133,8 @@ struct Logger {
     resets: u64,
     serial_drops: u64,
     next_interest: u64,
+    live_attached: bool,
+    next_live: u64,
 }
 impl Logger {
     fn launch(status: &Endpoint) -> Result<(Service, Arc<Endpoint>), &'static str> {
@@ -163,6 +165,7 @@ impl Logger {
     fn retire(&mut self, now: u64) {
         if let Some((s, _)) = self.active.take() {
             s.process.kill(job::KILLED_STATUS);
+            self.live_attached = false;
             self.resets = self.resets.saturating_add(1);
             self.retry = now.saturating_add(5_000_000_000);
             crate::println!("  lode     channel retired, queued logs may be lost");
@@ -182,6 +185,31 @@ impl Logger {
             for _ in 0..2 {
                 match control.read(1024, 0, false) {
                     Ok(msg) if msg.bytes.as_slice() == b"FX-WARN1" => pressure = true,
+                    // Only the current logger can request this pipe. Neither
+                    // endpoint gets TRANSFER. No destination or private key in ring 0.
+                    Ok(ref msg)
+                        if msg.bytes.starts_with(b"FX-LIVE1")
+                            && let Some(hex) = msg.bytes.get(8..)
+                            && (320..=900).contains(&hex.len())
+                            && hex.len() % 2 == 0
+                            && hex.iter().all(u8::is_ascii_hexdigit) =>
+                    {
+                        if self.live_attached || now < self.next_live {
+                            continue;
+                        }
+                        self.next_live = now.saturating_add(1_000_000_000);
+                        let io = Rights::READ | Rights::WRITE | Rights::WAIT;
+                        if let Ok((a, b)) = Endpoint::pair()
+                            // Deliver to the logger last. Until then it
+                            // retries on a bounded timer, even on a partial handoff.
+                            && send(status, b"FX-LIVE1", Object::Channel(b), io).is_ok()
+                            && send(control, b"FX-LIVE1", Object::Channel(a), io).is_ok()
+                            && let Ok(public) = core::str::from_utf8(hex)
+                        {
+                            self.live_attached = true;
+                            crate::println!("  lode-pin {public}");
+                        }
+                    }
                     Ok(msg)
                         if msg.bytes.starts_with(b"{")
                             && msg.bytes.ends_with(b"}")

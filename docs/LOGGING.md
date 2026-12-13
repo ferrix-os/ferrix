@@ -455,9 +455,8 @@ register dump happens before registration and remains suppressed.
 
 The Linux-free BIOS image has no such socket. The supervisor forwards
 only brief warning-level pressure hints to Ferrgate over the ordered
-status channel. No new handle rights. Connecting a remote viewer, leases
-from followers, and the general devmgr channel protocol below remain
-future work. The CLI does not change the BIOS image remotely.
+status channel. An opt-in separate ciphertext pipe supports web-only
+subscriptions (§10.2.1). The CLI cannot change BIOS driver levels.
 
 **Drivers.** Drivers are `devmgr`'s children, started with
 `process_create` in sealed jobs; their standard error is the console. In
@@ -1008,10 +1007,25 @@ lode-receive, as built". RFC 5424 and OTLP are still to come.)
 
 `lode-live` runs on a guest with the Lode daemon and Linux ABI. It opens
 one outbound TCP connection. There is no guest TCP listener or remote
-shell. This does not connect the Linux-free BIOS serial receiver, read
-the native max debug log or change the desktop viewer. Use the CLI below.
+shell. For the Linux-free BIOS build use the separate native path below.
+Neither path reads the native max debug log. Use the CLI viewer.
 The live feed is lossy. Keep §10.2 forwarding for durable audit records.
 It has its own credentials, filters and cursors.
+
+**Linux-free BIOS appliance**
+
+The optional native receiver uses the same fixed web projection, with
+an isolated per-generation key and a dedicated ciphertext pipe. Build
+with `FERRGATE_LODE_ADDR`, `FERRGATE_LODE_NAME`, `FERRGATE_LODE_CA`
+and `FERRGATE_LODE_SERVER`. Only public DER certificates enter the
+guest image. Enroll the current `lode-pin` value from a trusted private
+console. See the pinned apps component's `LODE-BIOS.md` for the full
+procedure. Use `lode-live serve-bios LISTEN VIEW_CA SERVER KEY BOOT_HEX VIEW`
+and subscribe with `watch` below to `web info` only. Never put the boot
+leaf into the viewer CA store. Re-enroll after logger replacement or
+reboot and rotate within seven days. The untrusted RTC and unisolated
+DMA profile limit this to diagnostic use. Run the disposable test with
+`python3 tools/common/test/lode-bios.py`.
 
 **Private relay and terminal viewer**
 
@@ -1097,8 +1111,8 @@ the tap. Stop the agent and remove its key when retiring a guest.
   subsystem hints from daemon-facility kmsg, not authenticated authors.
   No raw messages, keys, HID reports, URLs or headers leave this path.
   Sources are net, ahci, nvme, usbhid, kernel, lode and web. Web accepts
-  only the structured Ferrgate transport, which the BIOS receiver does
-  not currently feed into this daemon. USB HID is capped at info.
+  only the structured Ferrgate transport. BIOS sends this projection
+  directly through its native adapter. USB HID is capped at info.
   Debug demand for net, ahci and nvme reaches local INTEREST subscribers.
   Active manual overrides win. Local logging and durable forwarding
   rules still apply to newly produced messages.

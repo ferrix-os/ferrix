@@ -20,7 +20,8 @@
 //! Randomness is the kernel's alone ([`crate::random`]): no seeding in
 //! user space and no fallback; a failed read fails the handshake.
 
-use std::sync::Arc;
+extern crate alloc;
+use alloc::{boxed::Box, sync::Arc, vec, vec::Vec};
 
 use chacha20poly1305::{AeadInPlace as _, KeyInit as _};
 use ed25519_dalek::Signer as _;
@@ -378,6 +379,12 @@ impl ActiveKeyExchange for X25519Exchange {
 /// An Ed25519 private key.
 #[derive(Debug)]
 struct Ed25519Key(Arc<ed25519_dalek::SigningKey>);
+
+/// Wrap a process-local signing key without serializing its seed.
+#[cfg(target_os = "none")]
+pub(crate) fn boot_key(key: ed25519_dalek::SigningKey) -> Arc<dyn SigningKey> {
+    Arc::new(Ed25519Key(Arc::new(key)))
+}
 
 impl SigningKey for Ed25519Key {
     fn choose_scheme(&self, offered: &[SignatureScheme]) -> Option<Box<dyn Signer>> {

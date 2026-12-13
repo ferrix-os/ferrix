@@ -1,5 +1,6 @@
 //! Commands and version-one frames. One authenticated role per leaf.
 mod agent;
+mod bios;
 mod relay;
 mod wire;
 use ferrix_lode_core::live::{CLASS, Demand, Frame, NAMES, accepts};
@@ -10,7 +11,7 @@ use std::{
 };
 use wire::Wire;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const USAGE: &str = "serve LISTEN CA SERVER KEY GUEST VIEW [DIAG] | agent ADDR DNS CA CERT KEY SERVER | watch ADDR DNS CA CERT KEY SERVER SOURCE info|debug";
+const USAGE: &str = "serve-bios LISTEN VIEW_CA SERVER KEY BOOT_HEX VIEW | serve LISTEN CA SERVER KEY GUEST VIEW [DIAG] | agent ADDR DNS CA CERT KEY SERVER | watch ADDR DNS CA CERT KEY SERVER SOURCE info|debug";
 const OFF: Demand = [0; 7];
 const PING: Frame = [0; 24];
 const TICK: Duration = Duration::from_millis(100);
@@ -90,7 +91,9 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         return Err("run under a dedicated unprivileged account".into());
     }
     match args {
-        [cmd, rest @ ..] if cmd == "serve" => relay::serve(rest),
+        [cmd, rest @ ..] if cmd == "serve" || cmd == "serve-bios" => {
+            relay::serve(rest, cmd == "serve-bios")
+        }
         [cmd, rest @ ..] if cmd == "agent" && rest.len() == 6 && uid == 493 => agent::run(rest),
         [cmd, rest @ .., name, level] if cmd == "watch" && rest.len() == 6 => {
             watch(rest, name, level)

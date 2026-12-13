@@ -37,9 +37,11 @@ if [[ "${1:-}" == --linuxless-web ]]; then
     test -n "${CARGO_TARGET_DIR:-}"
     (cd src/user/apps/ferrgate && cargo build --locked --offline --manifest-path deploy/bios/Cargo.toml \
         --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static"]')
-    # Build from the Ferrix root to use the platform Lode dependencies.
-    cargo build --locked --offline --manifest-path src/user/apps/ferrgate/deploy/lode/Cargo.toml \
-        --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static"]'
+    live=()
+    if [[ -n ${FERRGATE_LODE_ADDR:-} ]]; then live=(--features live); fi
+    # No SIMD state on this freestanding target. Use the scalar backends.
+    cargo build --locked --offline "${live[@]}" --manifest-path src/user/apps/ferrgate/deploy/lode/Cargo.toml \
+        --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static","--cfg","curve25519_dalek_backend=\"serial\"","--cfg","poly1305_force_soft","--cfg","chacha20_force_soft"]'
     for program in net web signer fg-lode; do
         objcopy --strip-all "$CARGO_TARGET_DIR/x86_64-unknown-none/debug/$program" "$out/native/$program"
     done

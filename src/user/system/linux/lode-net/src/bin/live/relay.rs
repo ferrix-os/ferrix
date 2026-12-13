@@ -18,7 +18,7 @@ struct View {
 }
 #[derive(Default)]
 struct State {
-    guest: Option<(u64, u8)>,
+    guest: Option<(u64, u8, bool)>,
     views: Vec<View>,
 }
 type Hub = Arc<Mutex<State>>;
@@ -70,10 +70,16 @@ fn first(w: &mut Wire) -> Result<Frame> {
     }
     Err("registration timeout".into())
 }
-fn guest(w: &mut Wire, s: &Session) -> Result<()> {
+fn guest(w: &mut Wire, s: &Session, web_only: bool) -> Result<()> {
     let hello = first(w)?;
     let ceiling = hello[1];
-    if !matches!(ceiling, 6 | 7) || hello != agent::hello(ceiling) {
+    // A BIOS guest has only Ferrgate web events. Zero retains the
+    // original multi-source agent protocol.
+    let mut bios = agent::hello(6);
+    bios[2] = 1 << 4;
+    if (web_only && hello != bios)
+        || (!web_only && (!matches!(ceiling, 6 | 7) || hello != agent::hello(ceiling)))
+    {
         return Err("bad agent".into());
     }
     {
@@ -81,7 +87,7 @@ fn guest(w: &mut Wire, s: &Session) -> Result<()> {
         if h.guest.is_some() {
             return Err("already connected".into());
         }
-        h.guest = Some((s.id, ceiling));
+        h.guest = Some((s.id, ceiling, web_only));
     }
     let mut last = Instant::now();
     let mut next = last;
@@ -122,7 +128,7 @@ fn guest(w: &mut Wire, s: &Session) -> Result<()> {
             if f == PING {
                 continue;
             }
-            if !accepts(&[ceiling; 7], &f) {
+            if (web_only && f[1] != 4) || !accepts(&[ceiling; 7], &f) {
                 return Err("bad event".into());
             }
             // In-flight records after an unsubscribe never regain their audience.
@@ -144,8 +150,11 @@ fn viewer(w: &mut Wire, s: &Session, limit: u8) -> Result<()> {
     let end = start + sec(if filter.contains(&7) { 300 } else { 3500 });
     {
         let mut h = lock(&s.hub);
-        let (_, ceiling) = h.guest.ok_or("agent offline")?;
-        if filter.iter().any(|&l| l > ceiling) || h.views.len() >= 12 {
+        let (_, ceiling, web_only) = h.guest.ok_or("agent offline")?;
+        if (web_only && filter[4] != 6)
+            || filter.iter().any(|&l| l > ceiling)
+            || h.views.len() >= 12
+        {
             return Err("unavailable".into());
         }
         h.views.push(View {
@@ -192,21 +201,33 @@ fn viewer(w: &mut Wire, s: &Session, limit: u8) -> Result<()> {
         }
     }
 }
-pub(super) fn serve(args: &[String]) -> Result<()> {
+pub(super) fn serve(args: &[String], bios: bool) -> Result<()> {
     let [addr, rest @ ..] = args else {
         return Err(USAGE.into());
     };
-    listen(TcpListener::bind(addr)?, rest, usize::MAX)
+    run_listener(TcpListener::bind(addr)?, rest, usize::MAX, bios)
 }
+#[cfg(test)]
 pub(super) fn listen(listener: TcpListener, args: &[String], limit: usize) -> Result<()> {
+    run_listener(listener, args, limit, false)
+}
+fn run_listener(listener: TcpListener, args: &[String], limit: usize, bios: bool) -> Result<()> {
     let [ca, server, key, guest_cert, view_cert, extra @ ..] = args else {
         return Err(USAGE.into());
     };
-    if extra.len() > 1 {
+    if extra.len() > 1 || (bios && !extra.is_empty()) {
         return Err(USAGE.into());
     }
+    let (mut config, guest_pin) = if bios {
+        bios::server(ca, server, key, guest_cert, view_cert)?
+    } else {
+        (
+            tls::server(server.as_ref(), key.as_ref(), ca.as_ref(), false)?,
+            wire::pin(guest_cert)?,
+        )
+    };
     let pins = [
-        wire::pin(guest_cert)?,
+        guest_pin,
         wire::pin(view_cert)?,
         extra
             .first()
@@ -220,7 +241,7 @@ pub(super) fn listen(listener: TcpListener, args: &[String], limit: usize) -> Re
             return Err("overlapping roles".into());
         }
     }
-    let mut config = tls::server(server.as_ref(), key.as_ref(), ca.as_ref(), false)?;
+
     let c = Arc::get_mut(&mut config).ok_or("shared config")?;
     c.alpn_protocols = vec![wire::ALPN.to_vec()];
     c.send_tls13_tickets = 0;
@@ -247,7 +268,7 @@ pub(super) fn listen(listener: TcpListener, args: &[String], limit: usize) -> Re
                         peer: w.peer.clone(),
                     };
                     match pins.iter().position(|p| p == &w.peer) {
-                        Some(0) => guest(&mut w, &s),
+                        Some(0) => guest(&mut w, &s, bios),
                         Some(1) => viewer(&mut w, &s, 6),
                         Some(2) => viewer(&mut w, &s, 7),
                         _ => Err("unauthorized peer".into()),
