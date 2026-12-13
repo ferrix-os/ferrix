@@ -67,7 +67,7 @@ use ferrix_rt::native::vmo::{self, Vmo};
 use ferrix_rt::{Bootstrap, Kernel};
 use ferrix_usb_host::bus::{
     Bus, DiskChange, ExportChange, MAX_FUNCTIONS, Note, Output, SERVICE_POLL,
-    SERVICE_POLL_IDLE_MAX, Watched, next_service_poll,
+    SERVICE_POLL_IDLE_MAX, ServiceWatch, Watched,
 };
 use ferrix_usb_host::hid::Kind;
 use ferrix_usb_host::host::{self, Host as Controller};
@@ -519,7 +519,12 @@ where
     let booted = boot_watch();
     let mut bus = Bus::with(controller);
     bus.watch(booted);
+    // Only PCI xHCI with an offered MSI-X entry is known to be edge
+    // triggered here. Preserve source-first handling on other routes.
+    let edge = start.location != DEVICE_NOT_PCI
+        && device.info().is_ok_and(|info| info.msix_table_size > 0);
     let mut driver = Driver {
+        edge,
         bus,
         booted,
         last_report: [0; MAX_FUNCTIONS],
@@ -549,6 +554,7 @@ where
 }
 
 struct Driver<H> {
+    edge: bool,
     bus: Bus<H>,
     device: Device<Kernel>,
     port: Port<Kernel>,
@@ -580,62 +586,58 @@ impl<H: Controller<Clock = Time>> Driver<H> {
     /// which the kernel starts init at, so a compositor that reads
     /// `/dev/input` once finds the keyboard (`docs/INPUT.md` §7.3).
     fn serve(&mut self, boot: &Channel<Kernel>, settle: u64) -> Result<(), Step> {
-        if settle > 0 {
-            let until = ferrix_rt::linux::monotonic_nanos()
-                .unwrap_or(0)
-                .saturating_add(settle);
-            let _ = self.port.wait(Deadline::At(until));
+        let clock = || ferrix_rt::linux::monotonic_nanos().map_err(|_| Step::Events);
+        let until = clock()?.saturating_add(settle);
+        let mut interrupted = false;
+        // A notification arriving during the initial settle interval must
+        // be acknowledged too, otherwise subsequent edges coalesce forever.
+        while clock()? < until {
+            match self.port.wait(Deadline::At(until)) {
+                Ok(p) if p.kind == PACKET_INTERRUPT && p.key == KEY_INTERRUPT => {
+                    self.service_irq()?;
+                    interrupted = true;
+                }
+                Err(Error::TimedOut) => break,
+                _ => return Err(Step::Events),
+            }
         }
         self.poll();
         let _ = self.forward();
         let _ = boot.write(SETTLED);
-        // Until the controller's interrupt has been seen to arrive, its
-        // events are also taken every SERVICE_POLL: on the N150 box no MSI
-        // came, the eight queued interrupt requests filled, and the keyboard
-        // reset itself after ten reports it could not deliver.
-        // The service backs off from 8 ms to 32 ms while it finds nothing,
-        // and is back at 8 ms as soon as anything moves (p2-138).
-        let mut interrupted = false;
+        let mut watch = ServiceWatch::new(clock()?);
         let mut said = false;
-        let mut service_every = SERVICE_POLL;
         loop {
-            if self.forward() {
-                service_every = SERVICE_POLL;
+            let moved = self.forward();
+            let now = clock()?;
+            if moved {
+                watch.activity(now);
             }
-            let now = ferrix_rt::linux::monotonic_nanos().unwrap_or(0);
-            let next_poll = self.bus.next_poll();
-            let deadline = if interrupted {
-                next_poll
-            } else {
-                next_poll.min(now.saturating_add(service_every))
-            };
-            match self.port.wait(Deadline::At(deadline)) {
-                Ok(packet) if packet.kind == PACKET_INTERRUPT && packet.key == KEY_INTERRUPT => {
-                    interrupted = true;
-                    let serviced = self.bus.on_interrupt();
-                    let _ = self.interrupt.ack();
-                    if serviced.is_err() {
-                        return Err(Step::Faulted);
-                    }
+            if now >= self.bus.next_poll() {
+                self.poll();
+            }
+            let now = clock()?;
+            if watch.due(now) {
+                if !interrupted && !said {
+                    said = true;
+                    ferrix_rt::notice!(
+                        "usbhid: controller watchdog {} to {} ms",
+                        SERVICE_POLL / 1_000_000,
+                        SERVICE_POLL_IDLE_MAX / 1_000_000
+                    );
                 }
-                Err(Error::TimedOut) if !interrupted => {
-                    if !said {
-                        said = true;
-                        ferrix_rt::notice!(
-                            "usbhid: no interrupt from the controller yet: its events are taken every {} to {} ms until one comes",
-                            SERVICE_POLL / 1_000_000,
-                            SERVICE_POLL_IDLE_MAX / 1_000_000
-                        );
-                    }
-                    if self.bus.on_interrupt().is_err() {
-                        return Err(Step::Faulted);
-                    }
-                    // Doubled here; the next forward puts it back at 8 ms
-                    // if this service found anything.
-                    service_every = next_service_poll(service_every, false);
-                    if ferrix_rt::linux::monotonic_nanos().unwrap_or(0) >= next_poll {
-                        self.poll();
-                    }
+                self.bus.on_interrupt().map_err(|_| Step::Faulted)?;
+                if self.forward() {
+                    watch.activity(clock()?);
+                }
+            }
+            match self
+                .port
+                .wait(Deadline::At(watch.deadline(self.bus.next_poll())))
+            {
+                Ok(packet) if packet.kind == PACKET_INTERRUPT && packet.key == KEY_INTERRUPT => {
+                    self.service_irq()?;
+                    interrupted = true;
+                    watch.interrupt(clock()?);
                 }
                 Ok(packet)
                     if packet.kind == PACKET_SIGNAL && packet.key >= export::KEY_FIRST_EXPORT =>
@@ -652,16 +654,21 @@ impl<H: Controller<Clock = Time>> Driver<H> {
                     self.take_control(function);
                 }
                 Ok(_) => {}
-                // A terminal's settings wake the wait sooner than the ports
-                // are due.
-                Err(Error::TimedOut) => {
-                    if ferrix_rt::linux::monotonic_nanos().unwrap_or(0) >= self.bus.next_poll() {
-                        self.poll();
-                    }
-                }
+                Err(Error::TimedOut) => {}
                 Err(_) => return Err(Step::Events),
             }
         }
+    }
+
+    fn service_irq(&mut self) -> Result<(), Step> {
+        if self.edge {
+            self.interrupt.ack().map_err(|_| Step::Events)?;
+        }
+        let result = self.bus.on_interrupt();
+        if !self.edge {
+            self.interrupt.ack().map_err(|_| Step::Events)?;
+        }
+        result.map_err(|_| Step::Faulted)
     }
 
     /// Poll the ports, and take what `/run/usbhid-reports` says should be

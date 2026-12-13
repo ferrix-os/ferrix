@@ -1,5 +1,12 @@
 # xHCI: a PC's USB ports
 
+The native HID service handles and acknowledges controller notifications
+during startup too. On PCI xHCI with MSI-X it acknowledges before draining
+events so another completion can wake it. Other paths service first. The
+8 to 32 ms watchdog keeps checking for missed notifications even after
+the first interrupt. Test hub input and storage with
+`cargo xtask test-usb --arch x86_64 --accel kvm`.
+
 Version 1, 2026-10-10, session `xhci-driver`. Slice H3 of
 [INSTALLER.md](INSTALLER.md) §6 and §9 ("xHCI with HID"), and the part of
 H4 ("USB mass storage") that fits behind it today. The customer's PC, an
