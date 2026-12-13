@@ -1,4 +1,5 @@
 //! Runtime hooks reached by the program's entry macro.
+#[cfg(feature = "allocator")]
 mod heap;
 
 use crate::process::Termination;

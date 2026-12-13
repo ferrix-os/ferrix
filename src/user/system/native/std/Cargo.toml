@@ -22,5 +22,10 @@ links = "ferrix-std"
 [target.'cfg(target_os = "none")'.dependencies]
 ferrix-rt.workspace = true
 
+# Consumers which already install their own global allocator can opt out.
+[features]
+default = ["allocator"]
+allocator = []
+
 [lints]
 workspace = true
