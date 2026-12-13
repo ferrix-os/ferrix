@@ -311,6 +311,12 @@ jobs:
       - name: Arm the commit hooks
         run: git config core.hooksPath .githooks
 
+      # Ferrgate's vendored dependency checks invoke cargo deny offline.
+      - name: Install cargo-deny for app checks
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2
+
       - name: cargo xtask check-side
         env:
           FERRIX_SIDE_SHARD: ${{ matrix.share }}/4
