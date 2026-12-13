@@ -3,7 +3,7 @@
 //!
 //! `ferrix-ahci` knows the controller and is tested on the host: it brings
 //! the HBA up, finds the first port with a drive, identifies it, and moves
-//! one request at a time, polled. `ferrix-driver` is the rest: START, the
+//! one request at a time, with optional interrupt waits. `ferrix-driver` is the rest: START, the
 //! PCI bus, pinned memory, and the block ring's conversation with the
 //! kernel (`docs/BLOCK-RING.md`). What is here is the glue, as the NVMe
 //! driver's is (`docs/NVME.md`): the controller's registers through BAR 5
@@ -20,8 +20,8 @@
 //!
 //! Synchronously: each request the ring hands is carried out whole before
 //! `submit` returns, and answered as completed, by one `transfer` or by a
-//! copy out of a read-ahead window. The controller's interrupt is bound, as
-//! every PCI driver's is, and never asked for.
+//! copy out of a read-ahead window. The optional dedicated interrupt port
+//! consumes only completion hints, leaving the shared ring port untouched.
 //!
 //! Once two reads follow each other on the disk, the next 512 KiB is read
 //! into a window with one command, launched as the read is answered and
@@ -98,6 +98,10 @@ fn main(bootstrap: Bootstrap) -> i32 {
 enum AhciFunction {}
 
 impl Function for AhciFunction {
+    const PRIVATE_IRQ: bool = match option_env!("FERRIX_AHCI_IRQ") {
+        Some(value) => matches!(value.as_bytes(), b"1"),
+        None => false,
+    };
     fn matches(info: &DeviceInfo) -> bool {
         pci::class_is(info, 0x01, 0x06, 0x01)
     }
@@ -122,6 +126,8 @@ impl Registers for Regs {
 /// The monotonic clock, and a port of the driver's own to sleep on.
 struct Monotonic {
     port: Port<Kernel>,
+    delivered: bool,
+    irq: Option<(Port<Kernel>, ferrix_rt::native::device::Interrupt<Kernel>)>,
 }
 
 impl fmt::Debug for Monotonic {
@@ -135,6 +141,35 @@ impl Clock for Monotonic {
         ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
     }
 
+    fn has_irq(&self) -> bool {
+        self.irq.is_some()
+    }
+    fn wait_irq(&mut self, deadline: u64) -> bool {
+        let Some((port, _)) = &self.irq else {
+            return false;
+        };
+        match port.wait(Deadline::At(deadline)) {
+            Ok(p) if p.kind == ferrix_native_abi::types::PACKET_INTERRUPT => true,
+            Err(ferrix_rt::native::error::Error::TimedOut) => false,
+            _ => {
+                self.irq = None;
+                false
+            }
+        }
+    }
+    fn ack_irq(&mut self) {
+        if !self.delivered {
+            self.delivered = true;
+            ferrix_rt::info!("ahci     first command interrupt dequeued");
+        }
+        if self
+            .irq
+            .as_ref()
+            .is_some_and(|(_, line)| line.ack().is_err())
+        {
+            self.irq = None;
+        }
+    }
     fn pause(&mut self, nanos: u64) {
         let until = self.now_nanos().saturating_add(nanos);
         // Nothing is ever queued on this port: the wait ends at the
@@ -240,7 +275,7 @@ impl fmt::Debug for Sata {
 impl Probe for Sata {
     type Device = Device;
 
-    fn probe(device: Device) -> Result<Self, Step> {
+    fn probe(mut device: Device) -> Result<Self, Step> {
         let info = *device.info();
         let registers = device.map_bar(ABAR)?;
         // Said before the controller is touched, so a boot that stops in
@@ -290,7 +325,15 @@ impl Probe for Sata {
         // HELLO's handle to the data region.
         let data_share = data.share(VMO_RIGHTS)?;
         let port = port::create(Kernel).map_err(|_| Step::Events)?;
-        let logic = match Logic::init(Regs(registers), Monotonic { port }, Pages(control)) {
+        let logic = match Logic::init(
+            Regs(registers),
+            Monotonic {
+                port,
+                irq: device.take_private_irq(),
+                delivered: false,
+            },
+            Pages(control),
+        ) {
             Ok(logic) => logic,
             // A controller with no ATA disk behind it -- q35's built-in one
             // with only a CD-ROM, or none -- is not a failure: there is

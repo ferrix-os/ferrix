@@ -129,6 +129,8 @@ pub struct Ahci<R: Registers, C: Clock, M: Memory> {
     /// Whether a command [`Ahci::start_read`] launched has not been waited
     /// for.
     outstanding: bool,
+    /// Enabled only after identification, and only on a dedicated port.
+    irq: bool,
     /// The first failure a command was issued again after since
     /// [`Ahci::take_retried`] last looked, and the attempt it was done on
     /// (0 when it never was).
@@ -165,6 +167,7 @@ impl<R: Registers, C: Clock, M: Memory> Ahci<R, C, M> {
                 port: 0,
             },
             outstanding: false,
+            irq: false,
             retried: None,
             unresponsive: false,
         };
@@ -206,6 +209,14 @@ impl<R: Registers, C: Clock, M: Memory> Ahci<R, C, M> {
             match hba.try_port(index) {
                 Ok(identity) => {
                     hba.identity = identity;
+                    // Do not unmask other firmware-owned port sources.
+                    hba.irq = hba.clock.has_irq()
+                        && (0..regs::MAX_PORTS).all(|p| {
+                            p == index
+                                || implemented & (1u32 << p) == 0
+                                || hba.regs.read(port(p, regs::PX_IE)) == 0
+                        });
+
                     return Ok(hba);
                 }
                 Err(PortError::NotAta) => {}
@@ -654,22 +665,83 @@ impl<R: Registers, C: Clock, M: Memory> Ahci<R, C, M> {
         Ok(())
     }
 
-    /// Poll slot 0's command to completion, and say what came of it.
-    fn complete(&mut self) -> Result<(), Error> {
-        let outcome = self.wait_paced(
-            COMMAND_TIMEOUT,
-            "command",
-            COMMAND_FINE,
-            COMMAND_POLL,
-            |hba| {
-                let is = hba.regs.read(port(hba.port, regs::PX_IS));
-                is & regs::IS_ERRORS != 0 || hba.regs.read(port(hba.port, regs::PX_CI)) & 1 == 0
-            },
-        );
-        if let Err(error) = outcome {
-            self.recover();
-            return Err(error);
+    /// Arm only while waiting for an outstanding slot. A speculative
+    /// read completed before finish needs no interrupt. Stale notifications
+    /// never imply success or extend the original command timeout.
+    fn wait_slot(&mut self) -> Result<u32, Error> {
+        let start = self.clock.now_nanos();
+        let limit = start.saturating_add(COMMAND_TIMEOUT);
+        let index = self.port;
+        let status = port(index, regs::PX_IS);
+        let issued = port(index, regs::PX_CI);
+        let enable = port(index, regs::PX_IE);
+        let mut latched = 0;
+        loop {
+            let is = self.regs.read(status);
+            if is == regs::GONE {
+                return Err(Error::Gone);
+            }
+            if is & regs::IS_ERRORS != 0 || self.regs.read(issued) & 1 == 0 {
+                return Ok(latched | is);
+            }
+            let now = self.clock.now_nanos();
+            if now >= limit {
+                return Err(Error::Timeout("command"));
+            }
+            if !self.irq || !self.clock.has_irq() {
+                self.clock
+                    .pause(if now.saturating_sub(start) < COMMAND_FINE {
+                        COMMAND_POLL
+                    } else {
+                        1_000_000
+                    });
+                continue;
+            }
+            // D2H register FIS plus errors. Polling still bounds a lost
+            // message to one millisecond. Recheck after enabling both gates.
+            let ghc = self.regs.read(regs::GHC);
+            if ghc == regs::GONE {
+                return Err(Error::Gone);
+            }
+            let base = ghc & !(regs::GHC_HR | regs::GHC_IE);
+            self.regs.write(enable, regs::IS_ERRORS | 1);
+            self.regs.write(regs::GHC, base | regs::GHC_IE);
+            let fresh = self.regs.read(status);
+            let dequeued = fresh & regs::IS_ERRORS == 0
+                && self.regs.read(issued) & 1 != 0
+                && self
+                    .clock
+                    .wait_irq(limit.min(now.saturating_add(1_000_000)));
+            self.regs.write(regs::GHC, base);
+            self.regs.write(enable, 0);
+            let seen = self.regs.read(status);
+            if seen == regs::GONE || fresh == regs::GONE {
+                return Err(Error::Gone);
+            }
+            latched |= seen | fresh;
+            // PxIS and IS are write-one-to-clear. Only clear what we
+            // sampled, on the selected port, before rearming the vector.
+            self.regs.write(status, seen);
+            self.regs.write(regs::IS, 1u32 << index);
+            let _ = self.regs.read(regs::IS);
+            if dequeued {
+                self.clock.ack_irq();
+            }
+            if latched & regs::IS_ERRORS != 0 {
+                return Ok(latched);
+            }
         }
+    }
+
+    fn complete(&mut self) -> Result<(), Error> {
+        let latched = match self.wait_slot() {
+            Ok(is) => is,
+            Err(Error::Gone) => return Err(Error::Gone),
+            Err(error) => {
+                self.recover();
+                return Err(error);
+            }
+        };
         // The device's last FIS ends the command, not PxCI alone: wait for the
         // task file to say it is no longer busy.
         let settled = self.wait(BUSY_TIMEOUT, "BSY after the command", |hba| {
@@ -680,7 +752,7 @@ impl<R: Registers, C: Clock, M: Memory> Ahci<R, C, M> {
             return Err(error);
         }
         self.control.barrier();
-        let is = self.regs.read(port(self.port, regs::PX_IS));
+        let is = self.regs.read(port(self.port, regs::PX_IS)) | latched;
         let tfd = self.regs.read(port(self.port, regs::PX_TFD));
         if is == regs::GONE {
             return Err(Error::Gone);

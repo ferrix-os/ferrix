@@ -567,3 +567,141 @@ fn a_read_started_on_fragments_reads_what_one_table_holds() {
     );
     assert_eq!(ahci.start_read(0, 2, &segs[..1]), Err(Error::BadBuffer));
 }
+
+#[derive(Debug)]
+struct IrqClock {
+    model: Shared,
+    now: Rc<Cell<u64>>,
+    acks: Rc<Cell<usize>>,
+    deliver: bool,
+    early: bool,
+}
+impl crate::Clock for IrqClock {
+    fn now_nanos(&self) -> u64 {
+        self.now.get()
+    }
+    fn pause(&mut self, n: u64) {
+        self.now.set(self.now.get().saturating_add(n));
+    }
+    fn has_irq(&self) -> bool {
+        true
+    }
+    fn wait_irq(&mut self, deadline: u64) -> bool {
+        let m = self.model.borrow();
+        assert_ne!(m.ghc & regs::GHC_IE, 0);
+        assert_ne!(m.ports[0].ie & 1, 0);
+        assert!(deadline > self.now.get());
+        let delta = if self.early { 50_000 } else { 300_000 };
+        self.early = false;
+        self.now.set(if self.deliver {
+            deadline.min(self.now.get() + delta)
+        } else {
+            deadline
+        });
+        self.deliver
+    }
+    fn ack_irq(&mut self) {
+        let m = self.model.borrow();
+        assert_eq!(m.ghc & regs::GHC_IE, 0);
+        assert_eq!(m.ports[0].ie, 0);
+        assert_eq!(m.ports[0].is, 0);
+        self.acks.set(self.acks.get() + 1);
+    }
+}
+
+fn irq_disk(
+    deliver: bool,
+) -> (
+    Shared,
+    Ahci<Regs, IrqClock, Mem>,
+    Rc<Cell<u64>>,
+    Rc<Cell<usize>>,
+) {
+    let m = Rc::new(RefCell::new(Model::new(100, 512)));
+    let now = Rc::new(Cell::new(0));
+    let acks = Rc::new(Cell::new(0));
+    let clock = IrqClock {
+        model: m.clone(),
+        now: now.clone(),
+        acks: acks.clone(),
+        deliver,
+        early: true,
+    };
+    let disk = Ahci::init(
+        Regs(m.clone()),
+        clock,
+        Mem {
+            model: m.clone(),
+            pages: CONTROL.to_vec(),
+        },
+    )
+    .unwrap();
+    m.borrow_mut().slow = Some((now.clone(), 300_000));
+    (m, disk, now, acks)
+}
+
+#[test]
+fn command_irq_early_wake_lost_wake_and_read_ahead() {
+    for deliver in [true, false] {
+        let (m, mut disk, now, acks) = irq_disk(deliver);
+        let seg = [Segment {
+            addr: 0x10_0000,
+            len: 512,
+        }];
+        let bytes = pattern(512, 17);
+        m.borrow_mut().write_bytes(seg[0].addr, &bytes);
+        let started = now.get();
+        disk.transfer(Op::Write, 1, 1, &seg).unwrap();
+        assert_eq!(
+            now.get() - started,
+            if deliver { 350_000 } else { 1_000_000 }
+        );
+        assert_eq!(acks.get(), if deliver { 2 } else { 0 });
+        assert_eq!(&m.borrow().disk[512..1024], bytes.as_slice());
+        m.borrow_mut().write_bytes(seg[0].addr, &[0; 512]);
+        assert_eq!(disk.start_read(1, 1, &seg).unwrap(), 1);
+        assert_eq!(m.borrow().ports[0].ie, 0);
+        disk.finish().unwrap();
+        assert_eq!(m.borrow_mut().read_bytes(seg[0].addr, 512), bytes);
+        let _ = disk.shutdown();
+        assert_eq!(m.borrow().flushes, 1);
+        assert_eq!(m.borrow().ghc & regs::GHC_IE, 0);
+        assert_eq!(m.borrow().ports[0].ie, 0);
+    }
+}
+
+#[test]
+fn command_irq_latches_errors_before_clear() {
+    let (m, mut disk, _, _) = irq_disk(true);
+    let seg = [Segment {
+        addr: 0x10_0000,
+        len: 512,
+    }];
+    m.borrow_mut().fail_next = Some((0x51, 0x40));
+    assert_eq!(
+        disk.transfer(Op::Read, 1, 1, &seg),
+        Err(Error::Device {
+            status: 0x51,
+            error: 0x40
+        })
+    );
+    disk.transfer(Op::Read, 1, 1, &seg).unwrap();
+}
+
+#[test]
+fn stale_irqs_do_not_extend_command_timeout() {
+    let (m, mut disk, now, _) = irq_disk(true);
+    m.borrow_mut().hang = true;
+    let seg = [Segment {
+        addr: 0x10_0000,
+        len: 512,
+    }];
+    let start = now.get();
+    assert_eq!(
+        disk.transfer(Op::Read, 1, 1, &seg),
+        Err(Error::Timeout("command"))
+    );
+    assert!((20_000_000_000..30_000_000_000).contains(&(now.get() - start)));
+    assert_eq!(m.borrow().ghc & regs::GHC_IE, 0);
+    assert_eq!(m.borrow().ports[0].ie, 0);
+}

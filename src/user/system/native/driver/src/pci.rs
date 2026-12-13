@@ -32,6 +32,9 @@ use crate::{Step, Stopped};
 
 /// A kind of PCI function, as a type: what its driver binds to.
 pub trait Function {
+    /// A synchronous driver can wait without consuming the block ring's
+    /// control or doorbell packets. Other drivers retain the shared port.
+    const PRIVATE_IRQ: bool = false;
     /// Whether `info` describes a function of this kind.
     fn matches(info: &DeviceInfo) -> bool;
 }
@@ -47,7 +50,8 @@ pub const fn class_is(info: &DeviceInfo, base: u8, sub: u8, interface: u8) -> bo
 pub struct Device<F: Function> {
     handle: DeviceHandle<Kernel>,
     info: DeviceInfo,
-    interrupt: Interrupt<Kernel>,
+    interrupt: Option<Interrupt<Kernel>>,
+    private: Option<Port<Kernel>>,
     kind: PhantomData<F>,
 }
 
@@ -73,8 +77,13 @@ impl<F: Function> Bind for Device<F> {
             ferrix_rt::err!("pci      a driver was started on a function that is not its kind");
             return Err(Step::Identity);
         }
+        let private = if F::PRIVATE_IRQ {
+            Some(ferrix_rt::native::port::create(Kernel).map_err(|_| Step::Events)?)
+        } else {
+            None
+        };
         let vector = handle.interrupt(0).and_then(|interrupt| {
-            interrupt.bind(port, key)?;
+            interrupt.bind(private.as_ref().unwrap_or(port), key)?;
             Ok(interrupt)
         });
         let Ok(interrupt) = vector else {
@@ -86,7 +95,8 @@ impl<F: Function> Bind for Device<F> {
         Ok(Device {
             handle,
             info,
-            interrupt,
+            interrupt: Some(interrupt),
+            private,
             kind: PhantomData,
         })
     }
@@ -165,7 +175,14 @@ impl<F: Function> Device<F> {
 
     /// Re-arm the interrupt after a delivery.
     pub fn acknowledge_interrupt(&mut self) {
-        let _ = self.interrupt.ack();
+        if let Some(line) = &self.interrupt {
+            let _ = line.ack();
+        }
+    }
+
+    /// Transfer the private port and its bound interrupt together, once.
+    pub fn take_private_irq(&mut self) -> Option<(Port<Kernel>, Interrupt<Kernel>)> {
+        Some((self.private.take()?, self.interrupt.take()?))
     }
 
     /// The proof a subsystem's `stop` returns. The caller has seen its

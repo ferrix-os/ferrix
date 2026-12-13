@@ -13,9 +13,9 @@
 //!   lives in control memory;
 //! * [`identify`]: IDENTIFY DEVICE's fields;
 //! * [`driver`]: the HBA's life -- handoff, enable, finding the drive,
-//!   IDENTIFY, polled reads, writes and flushes, recovery and shutdown.
+//!   IDENTIFY, reads, writes and flushes, recovery and shutdown.
 //!
-//! One command at a time, slot 0, polled: no interrupts, no native command
+//! One command at a time, slot 0, polling or IRQ-assisted waits, no native command
 //! queuing. Correctness first. A read may be launched and waited for later
 //! ([`Ahci::start_read`], [`Ahci::finish`]), so a driver can read ahead
 //! while the kernel takes what came; any other command waits for it first.
@@ -67,6 +67,18 @@ pub trait Clock {
     /// Wait about `nanos` between two polls of a condition. The process
     /// sleeps; a test's clock moves on.
     fn pause(&mut self, nanos: u64);
+
+    /// Whether a dedicated, already bound port can take command IRQs.
+    fn has_irq(&self) -> bool {
+        false
+    }
+    /// Wait until an absolute deadline. True means one IRQ was dequeued.
+    /// On a failed wait, disable the route for subsequent attempts.
+    fn wait_irq(&mut self, _deadline: u64) -> bool {
+        false
+    }
+    /// Re-arm a consumed interrupt after clearing the device source.
+    fn ack_irq(&mut self) {}
 }
 
 /// Whole pages of memory both this crate and the HBA reach.

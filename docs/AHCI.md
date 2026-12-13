@@ -47,10 +47,15 @@ controller's ABAR is BAR slot 5, sized and mappable whole.
 4. **IDENTIFY.** Model, serial, sector count and size from IDENTIFY
    DEVICE's words; LBA48 is required. A refused IDENTIFY says which words
    it was judged on.
-5. **Serve.** One command at a time, in slot 0, polled to completion: READ
-   DMA EXT, WRITE DMA EXT and FLUSH CACHE EXT. No interrupts (the vector is
-   bound, as every PCI driver's is, and never asked for) and no native
-   command queuing. A request longer than one command table holds is
+5. **Serve.** One command at a time, in slot 0, polling by default: READ
+   DMA EXT, WRITE DMA EXT and FLUSH CACHE EXT. No native command queuing.
+   Build the native driver with `FERRIX_AHCI_IRQ=1` to opt into interrupt
+   waits on a private port. The driver checks slot and error status again
+   after enabling interrupts and after each wake. A missed notification
+   costs up to a 1 ms wait before the next check. The original command
+   deadline still applies. Validate with
+   `FERRIX_AHCI_IRQ=1 cargo xtask test-n150-sata --arch x86_64 --accel kvm`
+   on a disposable QEMU disk before testing physical hardware. A request longer than one command table holds is
    split; segments must be even in address and length, and below 4 GiB
    when the HBA lacks 64-bit addressing. A running command is looked at
    every 20 us for its first 100 ms, then every millisecond; every other
@@ -99,7 +104,7 @@ gone, a command waits for the task file's BSY and DRQ to clear after
 ## 4. What it does not do
 
 * Only the first ATA disk on the first controller is served.
-* No interrupts, no NCQ, one command in flight: correctness first. A disk
+* Polling by default, no NCQ, one command in flight: correctness first. A disk
   with a slow seek holds every request behind it, and so does a window
   being read ahead, for at most one 512 KiB command.
 * No hot plug, no port multipliers, no ATAPI, no TRIM.
