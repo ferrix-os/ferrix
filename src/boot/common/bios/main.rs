@@ -1,4 +1,4 @@
-//! QEMU q35 development bridge, booted as a single Multiboot2 ELF.
+//! QEMU development bridge, booted as a single Multiboot2 ELF.
 #![no_std]
 #![no_main]
 
@@ -8,7 +8,7 @@ use core::{arch::asm, ptr, slice};
 use ferrix_bootinfo::{
     Arch, BOOT_STACK_SIZE, BOOTINFO_MAGIC, BOOTINFO_VERSION, BootInfo, Framebuffer, KASLR_MOVED,
     KERNEL_VIRT_BASE as LINK, Kaslr, LAYOUT, MemKind, MemRegion, PAGE_SIZE, PHYSMAP_ALIGN,
-    SOURCE_CPU_RNG, direct_map_runs, read_only_span, split_run,
+    PixelFormat, SOURCE_CPU_RNG, SOURCE_RDSEED, direct_map_runs, read_only_span, split_run,
 };
 use ferrix_elf::{Class, EM_X86_64, Elf, PF_W, PF_X};
 use ferrix_paging::{MapFlags, Mapper, PhysAddr, PhysMem, VirtAddr, x86_64::X86_64};
@@ -27,7 +27,7 @@ unsafe extern "C" {
 
 fn serial(text: &str) {
     for byte in text.bytes() {
-        // SAFETY: GRUB configured q35 COM1 at 115200 baud. Only this CPU is running.
+        // SAFETY: GRUB configured COM1 at 115200 baud. Only this CPU is running.
         unsafe {
             loop {
                 let ready: u8;
@@ -65,17 +65,88 @@ extern "C" fn bios_main(mbi: u64) -> ! {
     }
 }
 
-fn random() -> Result<u64> {
-    if core::arch::x86_64::__cpuid(1).ecx & (1 << 30) != 0 {
-        let mut word = 0;
-        for _ in 0..10 {
-            // SAFETY: CPUID advertises RDRAND.
-            if unsafe { core::arch::x86_64::_rdrand64_step(&mut word) } == 1 {
-                return Ok(word);
-            }
-        }
+/// Discard partial sets on failure. All three KASLR choices use the
+/// same reported source. Neither timing nor a disk seed is a fallback.
+fn random() -> Result<([u64; 3], u32)> {
+    use core::arch::x86_64::{__cpuid, __cpuid_count, _rdrand64_step, _rdseed64_step};
+    let mut words = [0; 3];
+    let max_leaf = __cpuid(0).eax;
+    if max_leaf >= 1
+        && __cpuid(1).ecx & (1 << 30) != 0
+        && words.iter_mut().all(|word| {
+            // SAFETY: CPUID.1:ECX[30] advertises RDRAND. Only accept success.
+            (0..10).any(|_| unsafe { _rdrand64_step(word) } == 1)
+        })
+    {
+        return Ok((words, SOURCE_CPU_RNG));
     }
-    Err("RDRAND unavailable")
+    if max_leaf >= 7
+        && __cpuid_count(7, 0).ebx & (1 << 18) != 0
+        && words.iter_mut().all(|word| {
+            (0..1024).any(|_| {
+                // SAFETY: CPUID.7.0:EBX[18] advertises RDSEED.
+                if unsafe { _rdseed64_step(word) } == 1 {
+                    return true;
+                }
+                core::hint::spin_loop();
+                false
+            })
+        })
+    {
+        serial("Ferrix BIOS: RDSEED fallback\r\n");
+        return Ok((words, SOURCE_RDSEED));
+    }
+    Err("RDRAND and RDSEED unavailable")
+}
+
+/// SeaBIOS guests use a UTC MC146818 clock in 24-hour mode. Take
+/// matching snapshots outside the once-per-second update interval.
+fn rtc() -> Option<i64> {
+    fn read(index: u8) -> u8 {
+        let value: u8;
+        // SAFETY: this is the only executing CPU, with interrupts masked.
+        // Select the RTC register, then read the data port. No CMOS writes.
+        unsafe {
+            asm!("out 0x70, al", in("al") index, options(nostack,preserves_flags));
+            asm!("in al, 0x71", out("al") value, options(nostack,preserves_flags));
+        }
+        value
+    }
+    let snapshot = || [9, 8, 7, 4, 2, 0, 11].map(read);
+    for _ in 0..4096 {
+        if read(10) & 128 != 0 {
+            core::hint::spin_loop();
+            continue;
+        }
+        let fields = snapshot();
+        if read(10) & 128 != 0 || fields != snapshot() || read(10) & 128 != 0 {
+            continue;
+        }
+        let [yy, m, d, h, min, s, mode] = fields;
+        if mode & 2 == 0 {
+            return None;
+        }
+        let value = |b: u8| {
+            if mode & 4 != 0 {
+                Some(b)
+            } else if b & 15 < 10 && b >> 4 < 10 {
+                Some((b >> 4) * 10 + (b & 15))
+            } else {
+                None
+            }
+        };
+        return ferrix_bootinfo::unix_nanos(
+            2000 + u16::from(value(yy)?),
+            value(m)?,
+            value(d)?,
+            value(h)?,
+            value(min)?,
+            value(s)?,
+            0,
+            0,
+        );
+    }
+    None
 }
 
 struct Tables {
@@ -188,13 +259,14 @@ fn boot(mbi: u64) -> Result<()> {
     );
     let maps = LAYOUT.physmap_slots(direct_len, None);
     let ends = LAYOUT.vmap_ends();
-    let virt = images.pick(random()?).ok_or("image slot")?;
-    let direct = maps.pick(random()?).ok_or("direct slot")?;
+    let ([image_word, map_word, end_word], source) = random()?;
+    let virt = images.pick(image_word).ok_or("image slot")?;
+    let direct = maps.pick(map_word).ok_or("direct slot")?;
     let kaslr = Kaslr {
         link: LINK,
-        vmap_end: ends.pick(random()?).ok_or("vmap slot")?,
+        vmap_end: ends.pick(end_word).ok_or("vmap slot")?,
         state: KASLR_MOVED,
-        source: SOURCE_CPU_RNG,
+        source,
         image_bits: images.bits(),
         physmap_bits: maps.bits(),
         vmap_bits: ends.bits(),
@@ -289,6 +361,38 @@ fn boot(mbi: u64) -> Result<()> {
     let array = info + 1024;
     let rsdp = info + 2048;
     const _: () = assert!(size_of::<BootInfo>() <= 1024 && size_of::<[MemRegion; 9]>() <= 1024);
+    // Only the explicit GRUB appliance modes may opt into the persistent
+    // console. Never pass arbitrary firmware text to the kernel.
+    let command: &[u8] = if fw.web {
+        b"ferrix.web ferrix.unisolated ferrix.fbcon ferrix.fbcon.small"
+    } else {
+        b"ferrix.diagnostic ferrix.fbcon ferrix.fbcon.small"
+    };
+    let args = info + 3072;
+    let mut framebuffer = Framebuffer::NONE;
+    if fw.diagnostic || fw.web {
+        // SAFETY: a fixed string fits in the unused last KiB of BootInfo's page.
+        unsafe { ptr::copy_nonoverlapping(command.as_ptr(), args as *mut u8, command.len()) };
+        if let Some(s) = fw.screen {
+            framebuffer = Framebuffer {
+                phys: s.base,
+                size: s.bytes,
+                width: s.width,
+                height: s.height,
+                stride: s.stride,
+                format: if s.bgr {
+                    PixelFormat::Bgrx8888
+                } else {
+                    PixelFormat::Rgbx8888
+                },
+                reclaimable: 0,
+                reserved: 0,
+            };
+        } else {
+            serial("Ferrix BIOS: no supported linear framebuffer, serial only\r\n");
+        }
+    }
+    let clock = if fw.web { rtc() } else { None };
     let handoff = BootInfo {
         magic: BOOTINFO_MAGIC,
         version: BOOTINFO_VERSION,
@@ -307,18 +411,30 @@ fn boot(mbi: u64) -> Result<()> {
         loader_alias_len: 0,
         boot_stack_top: direct + tables,
         boot_stack_size: BOOT_STACK_SIZE,
-        framebuffer: Framebuffer::NONE,
+        framebuffer,
         initrd_phys: initrd,
         initrd_len,
         rsdp,
         dtb: 0,
         dtb_len: 0,
         uefi_system_table: 0,
-        cmdline: 0,
-        cmdline_len: 0,
-        firmware_time: 0,
+        cmdline: if fw.diagnostic || fw.web {
+            direct + args
+        } else {
+            0
+        },
+        cmdline_len: if fw.diagnostic || fw.web {
+            command.len() as u64
+        } else {
+            0
+        },
+        firmware_time: clock.unwrap_or_default(),
         firmware_seed: [0; 32],
-        firmware_flags: 0,
+        firmware_flags: if clock.is_some() {
+            ferrix_bootinfo::FIRMWARE_TIME
+        } else {
+            0
+        },
         firmware_seed_len: 0,
         kaslr,
         pstore_phys: 0,

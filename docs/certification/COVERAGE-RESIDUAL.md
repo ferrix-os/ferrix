@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1893 | 395 | 270 | **1228** |
-| aarch64 | debug | 626 | 308 | 157 | **161** |
-| armv7a | debug | 968 | 409 | 345 | **214** |
+| x86_64 | coverage | 1889 | 394 | 270 | **1225** |
+| aarch64 | debug | 624 | 306 | 157 | **161** |
+| armv7a | debug | 967 | 408 | 345 | **214** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,18 +18,18 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1893** unreached statements, coverage profile.
+**1889** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
 | Unreachable on the measured architecture | 186 | 10% |
-| Reached only when the kernel is stopping | 140 | 7% |
+| Reached only when the kernel is stopping | 139 | 7% |
 | Reached only when something has already failed | 64 | 3% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 270 | 14% |
-| Needs a test | 1228 | 65% |
+| Needs a test | 1225 | 65% |
 
 ### x86_64: Unreachable on the measured architecture — 186 statements
 
@@ -44,13 +44,13 @@ Justified. These statements belong to another architecture or another board, and
 | 1 | `item` | `init.rs` |
 | 1 | `item` | `power.rs` |
 
-### x86_64: Reached only when the kernel is stopping — 140 statements
+### x86_64: Reached only when the kernel is stopping — 139 statements
 
 Justified. The panic report, its catalogue and the backtrace walker run when the kernel has already decided to stop. Exercising them means crashing deliberately, which only `test-shell`'s `ferrix.onexit=panic` boot does -- and a passing run that reached the rest would be a failing run.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 20 | `item` | `main.rs` |
+| 19 | `item` | `main.rs` |
 | 19 | `core` | `sched/mod.rs` |
 | 18 | `core` | `panic.rs` |
 | 16 | `core` | `trap.rs` |
@@ -132,7 +132,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### x86_64: Needs a test — 1228 statements
+### x86_64: Needs a test — 1225 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -142,7 +142,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 93 | `core` | `arch/x86_64/powerctl.rs` |
 | 84 | `core` | `iommu.rs` |
 | 65 | `core` | `arch/x86_64/msrlog.rs` |
-| 61 | `item` | `main.rs` |
+| 58 | `item` | `main.rs` |
 | 46 | `item` | `discovery/firmware.rs` |
 | 46 | `core` | `user/vmo.rs` |
 | 40 | `item` | `discovery/pci/virtio.rs` |
@@ -165,7 +165,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 17 | `core` | `arch/x86_64/apic.rs` |
 | 241 | | *and 44 more files* |
 
-### x86_64: argued line by line — 267 statements
+### x86_64: argued line by line — 266 statements
 
 From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -275,7 +275,6 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | `main.rs` | `fn check_filesystems` +71 | Reached only when the kernel is stopping | The failure arm in `check_filesystems`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE8_PSEUDO_FILESYSTEMS` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn check_net` +13 | Reached only when the kernel is stopping | The failure arm in `check_net`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `NET_CORE` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn check_timer_and_start_clocks` +8 | Reached only when the kernel is stopping | The failure arm in `check_timer_and_start_clocks`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE3_TIMER` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
-| `main.rs` | `fn kmain` +21 | Reached only when the kernel is stopping | The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn register_load` +40 | Reached only when the kernel is stopping | The failure arm in `register_load`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `LOAD_REGISTRATION` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn report_layout` +15 | Hardware the measured machine does not have | The layout moved by the loader without a random source: a machine whose firmware offers the loader neither RNG protocol nor instruction. Every QEMU machine the suite boots gives it one (EFI_RNG_PROTOCOL from virtio-rng, or RDRAND/RNDR), so KASLR is always random there. |
 | `main.rs` | `fn report` +26 | Hardware the measured machine does not have | Reached only on a machine with RAM above the highest address the direct map covers; every QEMU machine the suite boots has less RAM than the direct map spans, so nothing is unreachable to report. |
@@ -365,14 +364,14 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 
 ## aarch64
 
-**626** unreached statements, debug profile.
+**624** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
 | Unreachable on the measured architecture | 104 | 17% |
-| Reached only when the kernel is stopping | 117 | 19% |
+| Reached only when the kernel is stopping | 115 | 18% |
 | Reached only when something has already failed | 78 | 12% |
 | Run, and credited to another line | 9 | 1% |
 | Hardware the measured machine does not have | 157 | 25% |
@@ -389,14 +388,14 @@ Justified. These statements belong to another architecture or another board, and
 | 11 | `core` | `platform/google/gs201/watchdog.rs` |
 | 1 | `core` | `arch/speculation.rs` |
 
-### aarch64: Reached only when the kernel is stopping — 117 statements
+### aarch64: Reached only when the kernel is stopping — 115 statements
 
 Justified. The panic report, its catalogue and the backtrace walker run when the kernel has already decided to stop. Exercising them means crashing deliberately, which only `test-shell`'s `ferrix.onexit=panic` boot does -- and a passing run that reached the rest would be a failing run.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 20 | `item` | `main.rs` |
 | 19 | `core` | `sched/mod.rs` |
+| 18 | `item` | `main.rs` |
 | 18 | `core` | `trap.rs` |
 | 14 | `core` | `mm.rs` |
 | 13 | `core` | `panic.rs` |
@@ -507,7 +506,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `object/oom.rs` |
 | 1 | `core` | `object/pin.rs` |
 
-### aarch64: argued line by line — 276 statements
+### aarch64: argued line by line — 274 statements
 
 From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -640,8 +639,6 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | `main.rs` | `fn check_filesystems` +71 | Reached only when the kernel is stopping | The failure arm in `check_filesystems`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE8_PSEUDO_FILESYSTEMS` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn check_net` +13 | Reached only when the kernel is stopping | The failure arm in `check_net`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `NET_CORE` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn check_timer_and_start_clocks` +8 | Reached only when the kernel is stopping | The failure arm in `check_timer_and_start_clocks`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE3_TIMER` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
-| `main.rs` | `fn kmain` +10 | Reached only when the kernel is stopping | The statement runs on every boot, under the rows of bring_up_memory's inlined body; the one row this line keeps in the AArch64 image is the argument setup of a panic_fmt call on the path where an inlined step of the bring-up has failed. |
-| `main.rs` | `fn kmain` +21 | Reached only when the kernel is stopping | The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn register_load` +40 | Reached only when the kernel is stopping | The failure arm in `register_load`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `LOAD_REGISTRATION` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn report_layout` +15 | Hardware the measured machine does not have | The layout moved by the loader without a random source: a machine whose firmware offers the loader neither RNG protocol nor instruction. Every QEMU machine the suite boots gives it one (EFI_RNG_PROTOCOL from virtio-rng, or RDRAND/RNDR), so KASLR is always random there. |
 | `main.rs` | `fn report` +26 | Hardware the measured machine does not have | Reached only on a machine with RAM above the highest address the direct map covers; every QEMU machine the suite boots has less RAM than the direct map spans, so nothing is unreachable to report. |
@@ -729,14 +726,14 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**968** unreached statements, debug profile.
+**967** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
 | Unreachable on the measured architecture | 156 | 16% |
-| Reached only when the kernel is stopping | 169 | 17% |
+| Reached only when the kernel is stopping | 168 | 17% |
 | Reached only when something has already failed | 65 | 7% |
 | Run, and credited to another line | 19 | 2% |
 | Hardware the measured machine does not have | 345 | 36% |
@@ -755,15 +752,15 @@ Justified. These statements belong to another architecture or another board, and
 | 2 | `core` | `arch/armv7a/console.rs` |
 | 1 | `core` | `arch/speculation.rs` |
 
-### armv7a: Reached only when the kernel is stopping — 169 statements
+### armv7a: Reached only when the kernel is stopping — 168 statements
 
 Justified. The panic report, its catalogue and the backtrace walker run when the kernel has already decided to stop. Exercising them means crashing deliberately, which only `test-shell`'s `ferrix.onexit=panic` boot does -- and a passing run that reached the rest would be a failing run.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 50 | `core` | `panic/screen.rs` |
-| 19 | `item` | `main.rs` |
 | 19 | `core` | `sched/mod.rs` |
+| 18 | `item` | `main.rs` |
 | 18 | `core` | `trap.rs` |
 | 17 | `core` | `mm.rs` |
 | 14 | `core` | `arch/armv7a/trap.rs` |
@@ -875,7 +872,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/task.rs` |
 | 3 | | *and 3 more files* |
 
-### armv7a: argued line by line — 356 statements
+### armv7a: argued line by line — 355 statements
 
 From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -1052,7 +1049,6 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `main.rs` | `fn check_net` +13 | Reached only when the kernel is stopping | The failure arm in `check_net`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `NET_CORE` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn check_timer_and_start_clocks` +8 | Reached only when the kernel is stopping | The failure arm in `check_timer_and_start_clocks`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE3_TIMER` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn framebuffer_bytes` +1, +2 | Hardware the measured machine does not have | The size of the loader's framebuffer: ARMv7-A's virt has none. |
-| `main.rs` | `fn kmain` +21 | Reached only when the kernel is stopping | The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn register_load` +40 | Reached only when the kernel is stopping | The failure arm in `register_load`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `LOAD_REGISTRATION` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn report_layout` +15 | Hardware the measured machine does not have | The layout moved by the loader without a random source: a machine whose firmware offers the loader neither RNG protocol nor instruction. Every QEMU machine the suite boots gives it one (EFI_RNG_PROTOCOL from virtio-rng, or RDRAND/RNDR), so KASLR is always random there. |
 | `main.rs` | `fn report` +36 | Hardware the measured machine does not have | The framebuffer's report: ARMv7-A's virt has none. |

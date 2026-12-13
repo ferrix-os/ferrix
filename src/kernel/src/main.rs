@@ -406,6 +406,16 @@ fn kmain(view: &BootView<'_>, memory: &mut EarlyMemory) -> ! {
     #[cfg(ferrix_load_built = "ring0")]
     check_block_ring();
 
+    finish_boot(view)
+}
+
+/// Take the optional hardware inventory before ACPI reclaim, then publish
+/// the final boot status and run the selected startup path.
+fn finish_boot(view: &BootView<'_>) -> ! {
+    #[cfg(ferrix_linux_abi = "off")]
+    let diagnostic = arch::bios::bios_diagnostic(view);
+    #[cfg(ferrix_linux_abi = "off")]
+    let appliance = arch::bios::web_requested(view) && devmgr::unisolated_allowed();
     // The rest of stage 2, deliberately last. Each of these needs something a
     // later part of boot brought up — the arena needs the heap, the sweep
     // needs every mapping the kernel is ever going to make, and reclaiming
@@ -426,6 +436,14 @@ fn kmain(view: &BootView<'_>, memory: &mut EarlyMemory) -> ! {
     first_processes(view);
     #[cfg(not(ferrix_personality = "user"))]
     init::run();
+    #[cfg(ferrix_linux_abi = "off")]
+    if appliance {
+        discovery::appliance::serve(view);
+    }
+    #[cfg(ferrix_linux_abi = "off")]
+    if let Some(inventory) = diagnostic {
+        inventory.wait();
+    }
     power::finish()
 }
 

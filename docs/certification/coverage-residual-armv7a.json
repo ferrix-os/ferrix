@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 968,
+  "unreached": 967,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -965,10 +965,6 @@
         "fn framebuffer_bytes": {
           "digest": "0ec32636eda33006",
           "offsets": [1, 2]
-        },
-        "fn kmain": {
-          "digest": "0c6fd0d6ac6944d6",
-          "offsets": [21]
         },
         "fn register_load": {
           "digest": "8e7e45072087de5d",

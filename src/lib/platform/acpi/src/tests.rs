@@ -3455,3 +3455,29 @@ fn a_tpm_page_another_window_overlaps_is_refused() {
     let other = tpm2::Tpm2::parse(Table::parse(&other).unwrap()).unwrap();
     assert_eq!(other.crb_page([]), Err(tpm2::Refused::NotCrb));
 }
+
+#[test]
+fn legacy_pci_requires_proven_absence_of_mcfg() {
+    let absent = |memory: &Memory| Acpi::new(memory, 1, RootKind::Xsdt).confirmed_no_mcfg();
+    let mut memory = Memory::new();
+    assert!(!absent(&memory));
+    memory.put(1, xsdt(&[]));
+    assert!(!absent(&memory));
+    memory.put(1, xsdt(&[2]));
+    assert!(!absent(&memory));
+    memory.put(2, TableBuilder::new(*b"APIC").build());
+    assert!(absent(&memory));
+    memory.get_mut(2)[9] ^= 1;
+    assert!(!absent(&memory));
+    memory.get_mut(2)[9] ^= 1;
+    memory.get_mut(1)[9] ^= 1;
+    assert!(!absent(&memory));
+    memory.put(1, TableBuilder::new(*b"XSDT").u64(2).raw(&[0]).build());
+    assert!(!absent(&memory));
+    memory.put(1, xsdt(&[2, 3]));
+    assert!(!absent(&memory));
+    memory.put(3, TableBuilder::new(*b"MCFG").build());
+    assert!(!absent(&memory));
+    memory.put(3, mcfg(&[]));
+    assert!(!absent(&memory));
+}

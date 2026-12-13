@@ -47,14 +47,12 @@ impl Stack {
             .filter(|(_, socket)| matches!(socket, Socket::Stream(_)))
             .map(|(id, _)| *id)
             .collect();
-        for id in ids {
-            self.pump_stream(id, now);
+        if ids.is_empty() {
+            self.reap();
+            return;
         }
-        self.reap();
-    }
-
-    /// Take every segment one connection wants to send.
-    fn pump_stream(&mut self, id: u32, now: Millis) {
+        // One scratch buffer for the whole pass. Only the initialized
+        // prefix reported by TCP is ever copied to an outgoing segment.
         // On the heap, as the segment below is: an array here was 2 KiB of a
         // kernel stack under every frame `poll_transmit` reaches, a packet
         // looped back into `receive` and a new connection's insert among them
@@ -63,26 +61,32 @@ impl Stack {
         // waits for the next poll.
         let mut payload = Vec::new();
         if payload.try_reserve_exact(SEGMENT_BUFFER).is_err() {
+            self.reap();
             return;
         }
         // NOALLOC: room for all of it was had above.
         payload.resize(SEGMENT_BUFFER, 0_u8);
+        for id in ids {
+            self.pump_stream(id, now, &mut payload);
+        }
+        self.reap();
+    }
+
+    /// Take every segment one connection wants to send.
+    fn pump_stream(&mut self, id: u32, now: Millis, payload: &mut [u8]) {
         loop {
-            // The socket comes out of the table while its segment is built,
-            // because building it goes through the routing table and the
-            // neighbour cache, which are the stack's and not the socket's.
-            let Some(Socket::Stream(mut stream)) = self.sockets.remove(&id) else {
+            // The transmit description owns its header. The borrow ends
+            // before send_ip needs the rest of the stack.
+            let Some(Socket::Stream(stream)) = self.sockets.get_mut(&id) else {
                 return;
             };
-            let transmit = stream.connection.poll_transmit(now, &mut payload);
+            let Some(transmit) = stream.connection.poll_transmit(now, payload) else {
+                return;
+            };
             let local = stream.local;
             let remote = stream.remote;
             let hop_limit = stream.options.hop_limit;
             let device = stream.options.device;
-            let _ = self.sockets.insert(id, Socket::Stream(stream));
-            let Some(transmit) = transmit else {
-                return;
-            };
             let body = payload.get(..transmit.payload_len).unwrap_or_default();
             let pseudo = pseudo_of(local.address, remote.address);
             let length = tcp::MIN_HEADER_LEN + transmit.header.options.len() + 4 + body.len();

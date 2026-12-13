@@ -257,6 +257,14 @@ why = "the program pid 1 runs"
 values = ["*"]
 why = "what the machine does when init exits"
 
+[boot_options."ferrix.web"]
+kind = "flag"
+why = "experimental Linux-free BIOS network service with a dedicated public VirtIO interface"
+
+[boot_options."ferrix.diagnostic"]
+kind = "flag"
+why = "keep the no-claim Linux-free BIOS diagnostic running and report its read-only PCI inventory"
+
 [boot_options."ferrix.fbcon"]
 kind = "flag"
 why = "the framebuffer console"

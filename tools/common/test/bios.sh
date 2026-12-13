@@ -7,11 +7,13 @@ out=build/x86_64/bios
 options=()
 case "${1:-}" in
     "") ;;
-    --linuxless-diagnostic)
+    --linuxless-diagnostic|--linuxless-console|--linuxless-web)
         out="$out-linuxless"
+        if [[ "$1" == --linuxless-web ]]; then out="$out-web"; fi
+        if [[ "$1" == --linuxless-console ]]; then out="$out-console"; fi
         options=(--set linux_abi=off --set personality=none --set fs=none --no-claim)
         ;;
-    *) echo "usage: $0 [--linuxless-diagnostic]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--linuxless-diagnostic|--linuxless-console|--linuxless-web]" >&2; exit 2 ;;
 esac
 mkdir -p "$out/iso/boot/grub"
 rustc --edition 2024 --test "$src/multiboot.rs" -o "$out/map-test"
@@ -22,6 +24,17 @@ if [[ -z "${1:-}" && ( ! -f build/test-disk.img || ! -f build/btrfs-test.img ) ]
 fi
 cargo xtask build --arch x86_64 --strip-kernel "${options[@]}"
 mcopy -o -i build/x86_64/ferrix.img ::FERRIX/KERNEL.ELF ::FERRIX/INITRD.IMG "$out/"
+if [[ "${1:-}" == --linuxless-web ]]; then
+    # Separate native NIC, web/TLS and signing processes.
+    mkdir -p "$out/native"
+    test -n "${CARGO_TARGET_DIR:-}"
+    (cd src/user/apps/ferrgate && cargo build --locked --offline --manifest-path deploy/bios/Cargo.toml \
+        --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static"]')
+    for program in net web signer; do
+        objcopy --strip-all "$CARGO_TARGET_DIR/x86_64-unknown-none/debug/$program" "$out/native/$program"
+    done
+    (cd "$out/native" && printf '%s\n' net web signer | cpio --quiet --reproducible -o -H newc > ../INITRD.IMG)
+fi
 as --64 -I "$out" "$src/entry.S" -o "$out/entry.o"
 flags=(--edition 2024 --target x86_64-unknown-none -C panic=abort -C opt-level=s -C relocation-model=static)
 libs=()
@@ -33,6 +46,73 @@ done
 rustc "${flags[@]}" "${libs[@]}" "$src/main.rs" -C link-arg="$out/entry.o" \
     -C link-arg="-T$src/bios.ld" -o "$out/iso/boot/ferrix"
 grub-file --is-x86-multiboot2 "$out/iso/boot/ferrix"
+if [[ "${1:-}" == --linuxless-console || "${1:-}" == --linuxless-web ]]; then
+    mode=console
+    args=ferrix.diagnostic
+    if [[ "$1" == --linuxless-web ]]; then
+        mode=web
+        args="ferrix.web ferrix.unisolated"
+    fi
+    cat > "$out/iso/boot/grub/grub.cfg" <<GRUB
+serial --unit=0 --speed=115200
+terminal_output console serial
+insmod all_video
+set gfxpayload=1024x768x32,800x600x32,auto
+multiboot2 /boot/ferrix $args
+boot
+GRUB
+    # Embed GRUB's contiguous i386-pc core in the MBR gap. No mounts
+    # or host block devices. Verify all offsets before patching sector 0.
+    src="$PWD/$out/iso"
+    g=$(realpath "${GRUB_PC_DIR:-/usr/lib/grub/i386-pc}")
+    name=ferrix-bios-linuxless-$mode.qcow2
+    work=$(mktemp -d "$out/disk.XXXXXXXX")
+    trap 'rm -rf -- "$work"' EXIT
+    (
+        cd "$work"
+        mkdir -p disk/boot/grub
+        objcopy --strip-debug "$src/boot/ferrix" disk/boot/ferrix
+        grub-file --is-x86-multiboot2 disk/boot/ferrix
+        cp "$src/boot/grub/grub.cfg" disk/boot/grub/
+        cp "$g/boot.img" .
+        grub-mkimage -O i386-pc -d "$g" -o core.img -p '(hd0,msdos1)/boot/grub' biosdisk part_msdos ext2 normal serial multiboot2 echo all_video vbe
+        truncate -s 128M ferrix.raw
+        printf 'label: dos\nstart=2048, type=83, bootable\n' | sfdisk --no-reread --no-tell-kernel ferrix.raw
+        truncate -s 127M ferrix.ext4
+        mkfs.ext4 -q -F -L FERRIX -m 0 -d disk ferrix.ext4
+        e2fsck -fn ferrix.ext4
+        dd if=ferrix.ext4 of=ferrix.raw bs=1M seek=1 conv=notrunc status=none
+        python3 - <<'MBR'
+from pathlib import Path
+from struct import unpack_from
+
+boot = Path('boot.img').read_bytes()
+core = Path('core.img').read_bytes()
+if boot[510:] != b'\x55\xaa' or unpack_from('<Q', boot, 92)[0] != 1:
+    raise SystemExit('unexpected GRUB first-sector address')
+if not 512 <= len(core) <= 2047 * 512:
+    raise SystemExit('GRUB core does not fit the MBR gap')
+if unpack_from('<QHH', core, 500) != (2, (len(core) - 1) // 512, 0x820):
+    raise SystemExit('unexpected GRUB core block list')
+with open('ferrix.raw', 'r+b') as disk:
+    mbr = disk.read(512)
+    if unpack_from('<I', mbr, 454)[0] != 2048:
+        raise SystemExit('unexpected partition offset')
+    disk.seek(0)
+    disk.write(boot[:440] + mbr[440:])
+    disk.write(core)
+MBR
+        grub-fstest -r loop0,msdos1 ferrix.raw cmp /boot/ferrix disk/boot/ferrix
+        file ferrix.raw
+        qemu-img convert -f raw -O qcow2 -o compat=1.1 -c ferrix.raw "$name"
+        qemu-img check -f qcow2 "$name"
+        qemu-img compare -f raw -F qcow2 ferrix.raw "$name"
+    )
+    mv "$work/$name" "$out/$name"
+    (cd "$out" && sha256sum "$name" > SHA256SUMS)
+    echo "Linux-free $mode built in $out/$name"
+    exit 0
+fi
 cat > "$out/iso/boot/grub/grub.cfg" <<'GRUB'
 serial --unit=0 --speed=115200
 terminal_output serial

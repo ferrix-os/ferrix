@@ -475,6 +475,8 @@ impl From<ferrix_virtio::QueueError> for Failure {
 /// A failure halts the boot, as it did before there were finders: the walk
 /// is where a broken configuration space or DMA path shows first.
 pub struct Enumeration {
+    #[cfg(ferrix_linux_abi = "off")]
+    web: bool,
     /// The hosts still to walk.
     hosts: Vec<Host>,
     /// Their ECAM windows, which no aperture may overlap.
@@ -520,6 +522,8 @@ impl Enumeration {
         };
         let lines = Lines::of(view, source);
         Enumeration {
+            #[cfg(ferrix_linux_abi = "off")]
+            web: crate::arch::bios::web_requested(view) && super::devmgr::unisolated_allowed(),
             hosts,
             ecam,
             report,
@@ -548,6 +552,14 @@ impl Finder for Enumeration {
     }
 
     fn find(&mut self, cx: &mut Context<'_>, nodes: &mut Vec<DeviceNode>) -> Result<(), Failed> {
+        #[cfg(ferrix_linux_abi = "off")]
+        if self.web && self.hosts.is_empty() && self.report.refused == 0 {
+            if let Some(node) = crate::arch::bios::web_nic(cx.reserved) {
+                nodes.push(node);
+            } else {
+                crate::println!("  web      expected modern VirtIO NIC at 00:03.0 unavailable");
+            }
+        }
         for host in core::mem::take(&mut self.hosts) {
             if let Err(failure) = check_host(
                 host,

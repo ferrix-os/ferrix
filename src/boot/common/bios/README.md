@@ -12,7 +12,7 @@ directory. If the Ubuntu modules and mtools were unpacked locally, export
 `GRUB_PC_DIR="$CARGO_TARGET_DIR/grub/usr/lib/grub/i386-pc"` and prepend
 `$CARGO_TARGET_DIR/mtools/usr/bin` to `PATH` after setting the target.
 Each invocation rebuilds the normal development image under
-`build/x86_64` and extracts its kernel and initramfs. Run the two modes
+`build/x86_64` and extracts its kernel and initramfs. Run the modes
 sequentially.
 
 ```sh
@@ -46,6 +46,36 @@ Both modes test the memory-map parser on the host. The script retains
 `build/x86_64/bios/`. Each requires the BIOS entry message, VT-d translation,
 its own kernel marker, power-off and QEMU debug-exit status 33.
 
+## Persistent Linux-free console
+
+Use `bash tools/common/test/bios.sh --linuxless-console` to build
+`build/x86_64/bios-linuxless-console/ferrix-bios-linuxless-console.qcow2`
+and `SHA256SUMS`. This also requires sfdisk, e2fsprogs and qemu-img. The
+128 MiB disk has a DOS partition table, an embedded GRUB i386-pc core and
+an ext4 boot partition. GRUB reads the partition. Ferrix needs no filesystem.
+The builder checks GRUB's embedded block list, reads the kernel back, checks
+the QCOW2 and compares its virtual contents with the raw disk.
+
+To see the console locally on a KVM host, run
+
+```sh
+qemu-system-x86_64 -machine pc-i440fx-6.1 -accel kvm -cpu host -m 512 -smp 1 \
+  -drive file=build/x86_64/bios-linuxless-console/ferrix-bios-linuxless-console.qcow2,if=virtio,format=qcow2,snapshot=on \
+  -nic none -vga std -serial stdio
+```
+
+Only this menu entry passes the exact word `ferrix.diagnostic`. The bridge
+uses fixed arguments for the kernel and requests an optional 32-bit RGB
+framebuffer. Unsupported or absent video leaves serial active. The diagnostic
+reports `FERRIX-BOOT-UNCHECKED` and then `FERRIX-DIAGNOSTIC-READY`. Watch
+the wake count advance every 30 seconds. Stop the VM externally when done.
+
+On i440FX the kernel reads PCI identities through CF8/CFC only after it
+can rule out MCFG and identify the expected host bridge. It restores the
+selector and never writes configuration data. This inventory does not
+publish devices, grant DMA or start drivers. Q35 keeps its usual ECAM path.
+Neither Linux-free mode provides networking, cloud-init, SSH or HTTP.
+
 ## Handoff and limits
 
 GRUB starts the bridge in 32-bit protected mode. It masks the legacy PIC
@@ -56,11 +86,14 @@ Ferrix's ELF reader, PIE fixups, address randomization, page mapper and
 `BootInfo` ABI. The kernel's read-only pages are sealed through the direct
 map too. The transient identity map covers just the bridge's text.
 
-The tested machine is QEMU q35 under TCG with 512 MiB RAM, RDRAND, an Intel
-IOMMU and COM1. The diagnostic uses one CPU and the normal checks use four. The bridge assumes a trusted local GRUB image,
+The automatic tests use QEMU q35 under TCG with 512 MiB RAM, an Intel
+IOMMU and COM1. The diagnostic uses one CPU and the normal checks use four.
+The loader requires three successful RDRAND words or three RDSEED words
+and refuses entry if both sources fail. It assumes a trusted local GRUB image,
 a contiguous RAM bank starting at 1 MiB, and SeaBIOS's reserved ACPI bank
 immediately above it within the first GiB. Additional RAM is ignored. There
-is no RTC handoff, framebuffer, SMBIOS copy, pstore, command line, slot
+is no RTC handoff, SMBIOS copy, pstore, arbitrary command line, slot
 selection or signature verification in this bridge. It is outside the UEFI
-release and certification paths. No networking, cloud image import or
-hardware deployment has been tested. Do not deploy the image.
+release and certification paths. The 2026-12-13 internal design review
+(ledger 12414) is conditional. Local boot tests establish neither DigitalOcean
+provisioning compatibility nor suitability for production.

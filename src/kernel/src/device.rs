@@ -1414,6 +1414,8 @@ pub enum BindRefusal {
 /// has.
 #[derive(Debug)]
 pub struct DeviceNode {
+    #[cfg(ferrix_linux_abi = "off")]
+    pub(crate) legacy_nic: Option<arch::bios::Nic>,
     /// Where it was found.
     location: Location,
     /// What its configuration space said, for a PCI function.
@@ -1589,6 +1591,8 @@ impl DeviceNode {
     /// A node with nothing in it yet.
     pub const fn empty(location: Location) -> Self {
         DeviceNode {
+            #[cfg(ferrix_linux_abi = "off")]
+            legacy_nic: None,
             location,
             pci: None,
             dma_on: AtomicBool::new(false),
@@ -2374,6 +2378,19 @@ impl DeviceNode {
         reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
     )]
     fn set_bus_master(&self, on: bool) -> Result<(), &'static str> {
+        #[cfg(ferrix_linux_abi = "off")]
+        if let Some(nic) = &self.legacy_nic {
+            let mut state = self.config.lock();
+            if on
+                && (self.refused.load(Ordering::Acquire)
+                    || (nic.verify)(state.bus_master).is_some())
+            {
+                return Err("unavailable BIOS NIC");
+            }
+            (nic.change)(on);
+            state.bus_master = on;
+            return Ok(());
+        }
         if self.config_phys().is_none() {
             return Ok(());
         }
@@ -2594,6 +2611,15 @@ impl DeviceNode {
         reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
     )]
     fn refuse(&self) {
+        #[cfg(ferrix_linux_abi = "off")]
+        if let Some(nic) = &self.legacy_nic {
+            let mut state = self.config.lock();
+            self.refused.store(true, Ordering::Release);
+            (nic.change)(false);
+            state.bus_master = false;
+            self.dma_on.store(false, Ordering::Release);
+            return;
+        }
         match self.config_writes() {
             Ok(mut config) => {
                 self.refused.store(true, Ordering::Release);
@@ -2639,6 +2665,10 @@ impl DeviceNode {
         reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
     )]
     pub fn breach(&self) -> Option<Breach> {
+        #[cfg(ferrix_linux_abi = "off")]
+        if let Some(nic) = &self.legacy_nic {
+            return (nic.verify)(self.config.lock().bus_master);
+        }
         let _placed = self.config_phys()?;
         let breach = {
             // Under the lock, so no kernel sequence is half written, and so

@@ -743,6 +743,27 @@ impl<'t, T: Tables> Acpi<'t, T> {
         self.root_address
     }
 
+    /// True only when a nonempty, integral root and every referenced table
+    /// validate, and no MCFG exists. Ordinary lookup skips unreadable entries,
+    /// so its failure cannot authorize a legacy configuration probe.
+    #[must_use]
+    pub fn confirmed_no_mcfg(&self) -> bool {
+        let Ok(root) = self.root() else { return false };
+        root.table().checksum_valid()
+            && !root.is_empty()
+            && root
+                .table()
+                .body()
+                .len()
+                .is_multiple_of(root.kind().entry_width())
+            && root.entries().all(|pa| {
+                pa != 0
+                    && read_table(self.tables, pa).is_ok_and(|table| {
+                        table.checksum_valid() && table.signature() != MCFG_SIGNATURE
+                    })
+            })
+    }
+
     /// Read and validate the root table itself.
     pub fn root(&self) -> Result<RootTable<'t>, AcpiError> {
         let table = read_table(self.tables, self.root_address)?;

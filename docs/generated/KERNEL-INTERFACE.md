@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3167 declarations in the core's files, 221 in the item's; 282 checks-only.
+3171 declarations in the core's files, 221 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -99,6 +99,7 @@ checks above is `pub` for raised checks (F3).
 | `write_combining_processors` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `aarch64` | mod | item, load, bin |  |
 | `armv7a` | mod | item, load, bin |  |
+| `bios` | mod | bin |  |
 | `fast_check` | mod | item (checks) | pub for raised checks |
 | `speculation_check` | mod | item, bin (checks) | pub for raised checks |
 | `x86_64` | mod | item, load, bin |  |
@@ -881,6 +882,14 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `drive_native_words` | fn | load (checks) | checks-only |
 | `drive_system_call` | fn | load (checks) | checks-only |
+
+### `arch::bios`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `bios_diagnostic` | fn | bin |  |
+| `BiosInventory` | struct | - |  |
+| `BiosInventory::wait` | method | item, load, bin |  |
 
 ### `arch::fast_check`
 

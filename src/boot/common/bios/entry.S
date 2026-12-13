@@ -3,6 +3,10 @@
 .balign 8
 header:
 .long 0xe85250d6, 0, end_header-header, -(0xe85250d6 + end_header-header)
+# Optional Multiboot2 linear framebuffer, used by the diagnostic console.
+.short 5, 1
+.long 20, 1024, 768, 32
+.balign 8
 .short 0, 0
 .long 8
 end_header:

@@ -62,6 +62,7 @@ use ferrix_virtio_net::{
     Teardown, Transport,
 };
 
+mod wire;
 ferrix_rt::entry!(main);
 
 /// A page, on every architecture this runs on.
@@ -569,7 +570,7 @@ struct Registers {
     /// Whether the device has MSI-X entries.
     msix: bool,
     /// The interrupt both queues arrive on.
-    interrupt: Interrupt<Kernel>,
+    interrupt: Option<Interrupt<Kernel>>,
 }
 
 impl CommonConfig for Registers {
@@ -633,15 +634,18 @@ impl Transport for Registers {
     }
 
     fn acknowledge_interrupt(&mut self) -> u8 {
+        let Some(interrupt) = &self.interrupt else {
+            return self.isr.read(0);
+        };
         if self.msix {
             // Re-arm the entry; a failure here leaves the next interrupt
             // undelivered, which the serve loop's next wait shows as a hang,
             // and nothing better can be done from inside the driver.
-            let _ = self.interrupt.ack();
+            let _ = interrupt.ack();
             ferrix_virtio_net::ISR_QUEUE
         } else {
             let status: u8 = self.isr.read(0);
-            let _ = self.interrupt.ack();
+            let _ = interrupt.ack();
             status
         }
     }
@@ -770,6 +774,11 @@ fn started(boot: &Channel<Kernel>) -> Result<Started, Step> {
     let received = boot
         .read(&mut bytes, &mut handles)
         .map_err(|_| Step::Start)?;
+    if received.handles == 1 && bytes.get(..received.bytes) == Some(b"FX-WIRE2") {
+        let nic = Device::from_owned(OwnedHandle::from_raw(Kernel, handles[0]));
+        wire::serve(boot, &nic)?;
+        return Err(Step::Ended);
+    }
     if received.handles != 2 {
         return Err(Step::Start);
     }
@@ -782,8 +791,12 @@ fn started(boot: &Channel<Kernel>) -> Result<Started, Step> {
 }
 
 /// Map the registers `device_info` describes and claim the interrupt.
-fn registers(device: &Device<Kernel>, info: &DeviceInfo) -> Result<Registers, Step> {
-    let interrupt = device.interrupt(0).map_err(|_| Step::Registers)?;
+fn registers(device: &Device<Kernel>, info: &DeviceInfo, polling: bool) -> Result<Registers, Step> {
+    let interrupt = if polling {
+        None
+    } else {
+        Some(device.interrupt(0).map_err(|_| Step::Registers)?)
+    };
     Ok(Registers {
         common: Block::map(device, &info.common)?,
         notify: Block::map(device, &info.notify)?,
@@ -804,10 +817,9 @@ fn bring_up(
     registers: Registers,
     port: &Port<Kernel>,
 ) -> Result<Adapter, Step> {
-    registers
-        .interrupt
-        .bind(port, KEY_INTERRUPT)
-        .map_err(|_| Step::Registers)?;
+    if let Some(irq) = &registers.interrupt {
+        irq.bind(port, KEY_INTERRUPT).map_err(|_| Step::Registers)?;
+    }
     let receive_rings = Pinned::new(device, QUEUE_PAGES)?;
     let transmit_rings = Pinned::new(device, QUEUE_PAGES)?;
     let area = Pinned::new(device, AREA_PAGES)?;
@@ -1076,7 +1088,7 @@ fn run(boot: &Channel<Kernel>) -> Result<(), Step> {
     if !VIRTIO_NET_IDS.contains(&info.device_id) {
         return Err(Step::Identity);
     }
-    let registers = registers(&device, &info)?;
+    let registers = registers(&device, &info, false)?;
     let port = port::create(Kernel).map_err(|_| Step::Ring)?;
     let mut adapter = bring_up(&device, registers, &port)?;
     let mut ring = open_ring(&device, &control, &adapter, port)?;

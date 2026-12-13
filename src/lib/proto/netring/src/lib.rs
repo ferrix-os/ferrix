@@ -94,6 +94,7 @@
 
 use core::fmt;
 
+pub mod batch;
 pub mod bell;
 pub mod control;
 pub mod driver;

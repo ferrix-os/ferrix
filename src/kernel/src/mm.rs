@@ -495,6 +495,22 @@ fn take_frames(order: u8, floor: reservation::Floor) -> Option<Frame> {
 /// taken, so two processors cannot both pass the test on the last frames
 /// above it. Charging is the caller's, and stays outside the lock.
 fn allocate_program_frames(order: u8, owner: u32) -> Option<Frame> {
+    let allocation = try_program_frames(order, owner);
+    #[cfg(ferrix_linux_abi = "off")]
+    if allocation.is_none() {
+        let _ = PROGRAM_REFUSALS.fetch_add(1, Ordering::Relaxed);
+    }
+    allocation
+}
+#[cfg(ferrix_linux_abi = "off")]
+static PROGRAM_REFUSALS: AtomicU64 = AtomicU64::new(0);
+/// Program-frame requests refused since boot.
+#[cfg(ferrix_linux_abi = "off")]
+pub fn program_refusals() -> u64 {
+    PROGRAM_REFUSALS.load(Ordering::Relaxed)
+}
+
+fn try_program_frames(order: u8, owner: u32) -> Option<Frame> {
     let entry = reservation_for(owner);
     if entry == reservation::NONE {
         // No reservation to draw from, the path of nearly every frame: the floor

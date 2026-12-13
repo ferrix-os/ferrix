@@ -18,16 +18,16 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
 | High (`H.*`) | 203 | 147 | 56 |
-| Low (`L.*`) | 1612 | 1330 | 282 |
+| Low (`L.*`) | 1614 | 1330 | 284 |
 
-3667 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
+3676 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
 | Product functions | Count |
 |---|---:|
-| Named by a low-level requirement | 3676 |
+| Named by a low-level requirement | 3685 |
 | Accessors, covered by the requirement they serve | 1628 |
 | Check code in a product file | 135 |
-| Named by none | 1259 |
+| Named by none | 1260 |
 
 Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
 
@@ -42,9 +42,9 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
 | No in-kernel check in the image; a host test names it | 21 | 235 |
 | Named only by in-kernel checks the image does not hold | 66 | 547 |
 | Named by an in-kernel check the record does not cover | 0 | 1 |
-| Named by no check (the baseline) | 56 | 219 |
+| Named by no check (the baseline) | 56 | 220 |
 | Not asked of this image: scoped to a flag value the profile does not have | 1 | 19 |
-| Not asked of this image: the unit is another architecture's | 0 | 249 |
+| Not asked of this image: the unit is another architecture's | 0 | 250 |
 
 ### Check code in product files
 
@@ -1856,6 +1856,8 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.x86_64.94` | mask_interrupt and unmask_interrupt shall refuse every line on x86-64, whose devices mask their own MSI-X entries. | Both answer an error for any line number. | H.IRQ.2 | `arch::x86_64::mask_interrupt`, `arch::x86_64::unmask_interrupt` | *baselined* | — | — | — | not asked (architecture) |
 | `L.x86_64.95` | service_interrupts shall signal no end of interrupt for the spurious vector. | A spurious interrupt provoked on purpose is answered without an EOI, and the next real interrupt is delivered. | H.IRQ.3 | `arch::x86_64::service_interrupts` | *baselined* | — | — | — | not asked (architecture) |
 | `L.x86_64.96` | console_receive_irq and enable_console_receive shall route the serial port's receive interrupt, so that a byte typed arrives through the ring by interrupt. | On q35 the receive interrupt is installed, and a byte typed on the serial port arrives by interrupt, not by polling. | H.IRQ.3 | `arch::x86_64::console_receive_irq`, `arch::x86_64::enable_console_receive`, `arch::x86_64::msi::allocate_vector` | *baselined* | — | — | — | not asked (architecture) |
+| `L.x86_64.289` | Only the explicitly selected non-UEFI x86-64 no-claim diagnostic with checks running, no personality, no filesystem and Linux ABI off shall enter the persistent diagnostic loop. It shall retain BOOT-UNCHECKED, announce readiness after startup and sleep between reports until external power-off or reset. | On the opted-in BIOS disk observe BOOT-UNCHECKED, DIAGNOSTIC-READY and a second report after a timer wake. Without the option the BIOS smoke tests reach POWER-OFF and return status 33. | H.BOOT.2 | `arch::bios::bios_diagnostic`, `arch::bios::BiosInventory::wait` | *baselined* | — | — | — | — |
+| `L.x86_64.290` | The BIOS diagnostic may probe PCI selector CF8 only after validating the ACPI root and all listed tables and finding no MCFG. Only bridge 8086:1237 at 00:00.0 admits further reads. Each aligned segment-zero read below offset 256 shall save and restore the selector under an IRQ lock without writing CFC or granting access. | Host ACPI tests reject missing or malformed tables and a present MCFG. Inspect the bridge guard and transaction. Compare i440FX inventory with QEMU and observe the skip on Q35. | H.BOOT.4 | `arch::x86_64::diagnostic::inventory`, `arch::x86_64::diagnostic::inl`, `arch::x86_64::diagnostic::Ports::read8`, `arch::x86_64::diagnostic::Ports::read16`, `arch::x86_64::diagnostic::Ports::read32`, `arch::x86_64::diagnostic::Ports::write16`, `arch::x86_64::diagnostic::Ports::write32` | *baselined* | — | — | — | not asked (architecture) |
 | `L.x86_64.97` | init_console shall bring up the 16550 so that the kernel's lines reach the serial port. | cargo xtask test-boot reads FERRIX-BOOT-OK from the x86-64 guest's serial output. | H.BOOT.2 | `arch::x86_64::init_console`, `arch::x86_64::console::init`, `arch::x86_64::console::write_register`, `arch::x86_64::console::read_register`, `arch::x86_64::console::write_byte`, `arch::x86_64::console::transmit_room`, `arch::x86_64::cpu::outb`, `arch::x86_64::cpu::inb` | `tools/common/xtask/src/qemu.rs::test_boot_lines` | xtask gate | xtask gate | xtask gate | not asked (architecture) |
 | `L.x86_64.98` | shutdown shall announce the power-off, drain the console and power the machine off, and shall say so where the power-off write returned. | After init exits, FERRIX-POWER-OFF is printed with no FERRIX-POWER-OFF-FAILED after it, QEMU exits by itself with status 33, and init's exit line is in the log (F-46). | H.BOOT.6 | `arch::x86_64::shutdown`, `arch::x86_64::power_off`, `arch::x86_64::cpu::debug_exit`, `arch::x86_64::cpu::outl`, `console::announce_power_off`, `console::announce_power_off_failed` | `tools/common/xtask/src/init_file.rs::test` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.x86_64.212` | At interrupt bring-up the kernel shall record what entering S5 needs -- the FADT's PM1a and PM1b control ports, SLP_TYPa and SLP_TYPb from the DSDT's Name (_S5, Package) -- all of it or nothing: nothing on a hardware-reduced machine, for a PM1 control block absent, outside I/O space or past 16 bits, a PM1_CNT_LEN under 2, a DSDT that fails its signature, length or checksum, and no single constant _S5 package. SMI_CMD and ACPI_ENABLE are recorded with them, an SMI_CMD past 16 bits as none (no handoff). | ferrix-acpi's host tests: q35's and a firmware's _S5 bytes read, every constant encoding and PkgLength size, every truncation and arbitrary bytes no answer and no panic, a method, a string and disagreeing packages no answer, and each fail-closed case of the FADT and the DSDT recording nothing. | H.BOOT.6 | `arch::x86_64::record_sleep_registers` | `src/lib/platform/acpi/src/tests.rs::reads_q35s_and_a_firmwares_s5`, `src/lib/platform/acpi/src/tests.rs::reads_every_constant_encoding`, `src/lib/platform/acpi/src/tests.rs::reads_a_package_length_of_every_size`, `src/lib/platform/acpi/src/tests.rs::every_truncation_is_no_answer`, `src/lib/platform/acpi/src/tests.rs::only_a_named_package_answers`, `src/lib/platform/acpi/src/tests.rs::two_packages_must_agree`, `src/lib/platform/acpi/src/tests.rs::arbitrary_bytes_never_panic`, `src/lib/platform/acpi/src/tests.rs::q35s_sleep_control`, `src/lib/platform/acpi/src/tests.rs::sleep_control_fails_closed`, `src/lib/platform/acpi/src/tests.rs::sleep_control_reads_the_dsdt` | host test | host test | host test | not asked (architecture) |

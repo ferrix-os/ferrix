@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1893,
+  "unreached": 1889,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -1727,10 +1727,6 @@
         "fn ferrix_filter_quiet": {
           "digest": "54c4085686307c80",
           "offsets": [1, 2]
-        },
-        "fn kmain": {
-          "digest": "0c6fd0d6ac6944d6",
-          "offsets": [21, 29, 67, 83]
         },
         "fn publish_devices": {
           "digest": "16aadb624036e0b5",

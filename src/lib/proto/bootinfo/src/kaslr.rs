@@ -58,6 +58,8 @@ pub const SOURCE_COUNTER: u32 = 3;
 /// [`Kaslr::source`]: firmware's True Random Number Generator, asked through
 /// Arm's SMCCC `TRNG_RND64` (DEN0098), which the Pixel 7's TF-A answers.
 pub const SOURCE_SMCCC_TRNG: u32 = 4;
+/// Processor seed instruction, used when RDRAND is absent or not ready.
+pub const SOURCE_RDSEED: u32 = 5;
 
 /// What the loader did about layout randomisation.
 ///
@@ -109,6 +111,7 @@ impl Kaslr {
         self.state == KASLR_MOVED
             && (self.source == SOURCE_FIRMWARE_RNG
                 || self.source == SOURCE_CPU_RNG
+                || self.source == SOURCE_RDSEED
                 || self.source == SOURCE_SMCCC_TRNG)
     }
 
@@ -133,6 +136,7 @@ impl Kaslr {
         match self.source {
             SOURCE_FIRMWARE_RNG => "EFI_RNG",
             SOURCE_CPU_RNG => "RDRAND",
+            SOURCE_RDSEED => "RDSEED",
             SOURCE_COUNTER => "the cycle counter, which is guessable and so not KASLR",
             SOURCE_SMCCC_TRNG => "SMCCC TRNG",
             _ => "nothing",

@@ -2038,19 +2038,6 @@
       "file": "main.rs",
       "category": "failure-path",
       "match": "Err(problem) => fatal!(",
-      "why": "The failure arm in `kmain`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `INTERRUPT_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves.",
-      "anchors": [
-        {
-          "item": "fn kmain",
-          "digest": "0c6fd0d6ac6944d6",
-          "offsets": [21]
-        }
-      ]
-    },
-    {
-      "file": "main.rs",
-      "category": "failure-path",
-      "match": "Err(problem) => fatal!(",
       "why": "The failure arm in `check_timer_and_start_clocks`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE3_TIMER` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves.",
       "anchors": [
         {

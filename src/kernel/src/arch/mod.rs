@@ -13,6 +13,9 @@ pub mod armv7a;
 #[cfg(target_arch = "x86_64")]
 pub mod x86_64;
 
+#[cfg(ferrix_linux_abi = "off")]
+pub mod bios;
+
 // Side-channel defences: what every architecture shares, its boot check, and
 // each architecture's own half, which the shared part reaches by one name.
 // `docs/certification/SPECULATION.md`.

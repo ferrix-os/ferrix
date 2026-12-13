@@ -217,17 +217,25 @@ impl Bare {
     ///
     /// `Err` with why, the start given back.
     pub fn start(&self, entry: u64, stack: u64, argument: u64) -> Result<(), &'static str> {
+        self.start_tracked(entry, stack, argument).map(|_| ())
+    }
+
+    /// Keep a reference to the first thread so a supervisor can sample CPU time.
+    pub fn start_tracked(
+        &self,
+        entry: u64,
+        stack: u64,
+        argument: u64,
+    ) -> Result<Arc<ThreadRef>, &'static str> {
         if self.started.swap(true, Ordering::AcqRel) {
             return Err("the process has already started");
         }
         if self.core.is_terminated() {
             return Err("the process has already ended");
         }
-        if let Err(why) = self.spawn(entry, stack, argument).map(|_| ()) {
+        self.spawn(entry, stack, argument).inspect_err(|_| {
             self.started.store(false, Ordering::Release);
-            return Err(why);
-        }
-        Ok(())
+        })
     }
 
     /// A thread of this process at `entry` on `stack`, with `argument`.

@@ -14,8 +14,9 @@
     "'Convenient in assembly' is not a reason. 'Faster in assembly' is not a",
     "reason either -- measure it, then argue it in the entry."
   ],
-  "max_total_lines": 2350,
+  "max_total_lines": 2354,
   "//max_total_lines": [
+    "2354 for the opt-in BIOS diagnostic (design ledger 12414). Three header directives request a framebuffer and one IN reads PCI selector/data. See docs/ASSEMBLY.md.",
     "2350 since 2026-12-13, 2261 + 83 + 6 for the QEMU x86-64 BIOS prototype. Reviewed: ledger 12406 (2026-12-13, OK IF B1-B3), 2350/2350. bios-final.log BOOT-OK and linuxless-final.log BOOT-UNCHECKED, both status 33. See the two src/boot/common/bios entries and docs/ASSEMBLY.md.",
     "2261 since 2026-12-09, 2245 + 16 (d10s, WINE-ON-MAX §1.6, L.x86_64.287): FERRIX_SYSRET_TARGET in x86_64/syscall.rs, the guard on RCX before each of the three sysretq that return to 64-bit code; see that file's entry.",
     "2245 since 2026-11-05, 2181 + 64 (K1's fast path's cases, ledger 7216 V.1-V.7, 7249): small images in restricted-check, the check program, that load FS and GS and keep vectors across calls, and its one direct channel call; nothing in ring 0.",
@@ -102,8 +103,13 @@
       "reason": "sfence after the panic screen's last store on a framebuffer mapped write-combining (ferrix.efifb, docs/DISPLAY.md section 8), so the picture leaves the fill buffers before the processor halts. The kernel target has SSE off, so core::arch's _mm_sfence cannot be called; a store fence has no other Rust spelling (atomic fences are mfence or nothing). 3 since 2026-10-17 (fbcon-wc-early, L.x86_64.176, consultant ledger line 1994): clflush over every line of the framebuffer window and the mfence after it, before the window's first store, so no line firmware's own mapping left lies beside the kernel's write-combining one; _mm_clflush and _mm_mfence need SSE2, which the kernel target has off."
     },
     {
+      "file": "src/kernel/src/arch/x86_64/diagnostic.rs",
+      "max_lines": 1,
+      "reason": "The BIOS diagnostic needs one x86 IN instruction to save the PCI selector and read a configuration dword on i440FX."
+    },
+    {
       "file": "src/boot/common/bios/entry.S",
-      "max_lines": 83,
+      "max_lines": 86,
       "reason": "GRUB starts the x86-64 BIOS bridge in 32-bit protected mode without a stack. The Multiboot2 header, entry registers, descriptor table, temporary paging structures, control registers, legacy PIC masks and far jump must be in place before calling Rust in long mode. The same object supplies the two embedded input files and their boundary symbols."
     },
     {

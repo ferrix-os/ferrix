@@ -51,7 +51,7 @@ The [QEMU prototype](../src/boot/common/bios/README.md) starts where GRUB
 leaves the CPU, in 32-bit protected mode without a usable stack. Its
 `entry.S` masks the BIOS timer interrupt on the legacy PIC, checks for NX
 and long mode, sets up the GDT and a temporary identity map, and makes the
-far jump to 64-bit code. It installs a stack before calling Rust. Its 83
+far jump to 64-bit code. It installs a stack before calling Rust. Its 86
 lines include the Multiboot2 header, the bootstrap tables and the labels
 around the kernel and initramfs. The six lines counted in `main.rs` are
 the serial port instructions, the halt on failure and the final CR3,
@@ -63,6 +63,13 @@ bringing the total to 2350 of 2350. The four-processor run in `bios-final.log`
 reported `FERRIX-BOOT-OK`. The one-processor Linux-free diagnostic in
 `linuxless-final.log` reported `FERRIX-BOOT-UNCHECKED`. Both exited with
 QEMU status 33.
+
+The persistent diagnostic (2026-12-13 design review, ledger 12414) adds
+three Multiboot2 header directives for the optional RGB mode. One x86 IN
+instruction reads the PCI address or data port in diagnostic.rs. It reuses
+the existing OUT primitive to select and restore CF8. These four lines
+bring the measured assembly count to 2354. The diagnostic has no assurance
+claim and the design review is conditional.
 
 ### Android boot on the Pixel 7
 

@@ -121,6 +121,11 @@ pub fn init(info: &BootInfo, trng: &[u8]) -> Seeding {
     }
 }
 
+/// Refuse web key provisioning until the entropy threshold is reached.
+pub(crate) fn ready_for_signing() -> bool {
+    RNG.lock().seeded()
+}
+
 /// Fill `bytes` from the generator.
 pub fn fill(bytes: &mut [u8]) {
     for piece in bytes.chunks_mut(CHUNK) {

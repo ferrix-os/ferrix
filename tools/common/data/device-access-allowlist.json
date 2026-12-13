@@ -24,8 +24,9 @@
     "is here to catch."
   ],
 
-  "max_register_sites": 50,
+  "max_register_sites": 56,
   "//max_register_sites": [
+    "56 for the opt-in BIOS diagnostic (design ledger 12414). Six sites for PCI enumeration only, scoped to diagnostic.rs.",
     "The cap that binds. Register access is a fixed cost here: a console per",
     "architecture, the x86 port primitives and their few users, the MMIO",
     "accessors themselves, and PCI configuration space. 34 sites today; the",
@@ -57,6 +58,12 @@
   ],
 
   "files": [
+    {
+      "file": "src/kernel/src/arch/x86_64/diagnostic.rs",
+      "kind": "register",
+      "max_sites": 6,
+      "reason": "Read-only PCI inventory in the BIOS diagnostic. The inl primitive and save/select/read/restore sequence write only the CF8 selector under an IRQ lock. No CFC writes or published device nodes."
+    },
     {
       "file": "src/kernel/src/arch/x86_64/mmio.rs",
       "kind": "register",

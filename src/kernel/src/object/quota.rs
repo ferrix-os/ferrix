@@ -648,12 +648,29 @@ pub fn charge(index: u32, resource: Resource, amount: u64) -> Result<(), Exceede
                 let _ = refused.fetch_add(1, Ordering::Relaxed);
             }
             uncharge_below(index, at, resource, amount);
+            #[cfg(ferrix_linux_abi = "off")]
+            if let Some(counter) = REFUSED.get(resource.at()) {
+                let _ = counter.fetch_add(1, Ordering::Relaxed);
+            }
             record_refused(index, at, resource, amount, limit);
             return Err(Exceeded);
         }
         at = slot.parent.load(Ordering::Acquire);
     }
     Ok(())
+}
+
+// Only charge failures touch these counters. The root job itself does
+// not own a quota slot and cannot be queried for its descendants' failures.
+#[cfg(ferrix_linux_abi = "off")]
+static REFUSED: [AtomicU64; RESOURCES] = [const { AtomicU64::new(0) }; RESOURCES];
+
+/// Aggregate quota charge refusals since boot, including exited jobs.
+#[cfg(ferrix_linux_abi = "off")]
+pub fn refused_charges(resource: Resource) -> u64 {
+    REFUSED
+        .get(resource.at())
+        .map_or(0, |v| v.load(Ordering::Relaxed))
 }
 
 /// The audit record of a charge to `index` that the limit at `at` refused

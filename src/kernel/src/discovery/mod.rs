@@ -35,6 +35,8 @@
 
 pub use ferrix_kernel_core::discovery::board;
 pub(crate) use ferrix_kernel_core::discovery::description;
+#[cfg(ferrix_linux_abi = "off")]
+pub mod appliance;
 pub mod devmgr;
 pub(crate) mod first_image;
 pub mod first_image_check;

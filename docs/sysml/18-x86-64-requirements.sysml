@@ -2598,6 +2598,36 @@ package FerrixX8664Requirements {
                 "arch::x86_64::enable_console_receive",
                 "arch::x86_64::msi::allocate_vector");
         }
+        requirement <'L.x86_64.289'> biosDiagnosticKeepsItsConsole : ItemLowLevel {
+            attribute :>> statement = "Only the explicitly selected non-UEFI x86-64
+                no-claim diagnostic with checks running, no personality, no filesystem
+                and Linux ABI off shall enter the persistent diagnostic loop. It shall
+                retain BOOT-UNCHECKED, announce readiness after startup and sleep
+                between reports until external power-off or reset.";
+            attribute :>> criterion = "On the opted-in BIOS disk observe BOOT-UNCHECKED,
+                DIAGNOSTIC-READY and a second report after a timer wake. Without the
+                option the BIOS smoke tests reach POWER-OFF and return status 33.";
+            attribute :>> parent = "H.BOOT.2";
+            attribute :>> unit = ("arch::bios::bios_diagnostic", "arch::bios::BiosInventory::wait");
+        }
+        requirement <'L.x86_64.290'> biosInventoryRequiresAbsentMcfg : ItemLowLevel {
+            attribute :>> statement = "The BIOS diagnostic may probe PCI selector CF8
+                only after validating the ACPI root and all listed tables and finding
+                no MCFG. Only bridge 8086:1237 at 00:00.0 admits further reads. Each
+                aligned segment-zero read below offset 256 shall save and restore
+                the selector under an IRQ lock without writing CFC or granting access.";
+            attribute :>> criterion = "Host ACPI tests reject missing or malformed
+                tables and a present MCFG. Inspect the bridge guard and transaction.
+                Compare i440FX inventory with QEMU and observe the skip on Q35.";
+            attribute :>> parent = "H.BOOT.4";
+            attribute :>> unit = ("arch::x86_64::diagnostic::inventory",
+                "arch::x86_64::diagnostic::inl",
+                "arch::x86_64::diagnostic::Ports::read8",
+                "arch::x86_64::diagnostic::Ports::read16",
+                "arch::x86_64::diagnostic::Ports::read32",
+                "arch::x86_64::diagnostic::Ports::write16",
+                "arch::x86_64::diagnostic::Ports::write32");
+        }
         requirement <'L.x86_64.97'> theConsoleCarriesTheBoot : ItemLowLevel {
             attribute :>> statement = "init_console shall bring up the 16550 so that
                 the kernel's lines reach the serial port.";

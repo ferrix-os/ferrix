@@ -78,6 +78,35 @@ fn bytes_cross_a_connection_in_both_directions() {
 }
 
 #[test]
+fn one_transmit_pass_keeps_different_stream_lengths_separate() {
+    let mut wire = Wire::new();
+    let listener = wire.two.open_tcp(Family::V4);
+    wire.two.bind(listener, at(TWO, 80)).expect("bound");
+    wire.two.listen(listener, 4).expect("listening");
+    let mut pair = || {
+        let client = wire.one.open_tcp(Family::V4);
+        wire.one
+            .connect(client, at(TWO, 80), wire.now)
+            .expect("connect");
+        wire.settle();
+        (client, wire.two.accept(listener).expect("accept"))
+    };
+    let (a, first) = pair();
+    let (b, second) = pair();
+    let long = body(1400);
+    for (x, y) in [
+        (long.as_slice(), b"x".as_slice()),
+        (b"y".as_slice(), long.as_slice()),
+    ] {
+        assert_eq!(wire.one.send(a, x, None, wire.now), Ok(x.len()));
+        assert_eq!(wire.one.send(b, y, None, wire.now), Ok(y.len()));
+        wire.settle();
+        assert_eq!(wire.drain(Host::Two, first), x);
+        assert_eq!(wire.drain(Host::Two, second), y);
+    }
+}
+
+#[test]
 fn a_connection_crosses_a_link_and_resolves_its_peer_first() {
     let mut wire = Wire::new();
     let listener = wire.two.open_tcp(Family::V4);
@@ -631,4 +660,82 @@ fn a_refused_connection_is_an_error_not_an_end() {
         wire.one.recv(client, &mut out, false).map(|got| got.bytes),
         Err(Error::Refused)
     );
+}
+
+/// Keep one real conversation open while a one-place listener is at
+/// capacity. Only the two in-memory stacks and their virtual clock run.
+fn listener_pressure(pending: bool) {
+    let mut wire = Wire::new();
+    let local = at(TWO, 8085);
+    let listener = wire.two.open_tcp(Family::V4);
+    wire.two.bind(listener, local).expect("bound");
+    wire.two.listen(listener, 1).expect("listening");
+
+    let existing = wire.one.open_tcp(Family::V4);
+    wire.one.connect(existing, local, wire.now).expect("first");
+    wire.exchange();
+    let served = wire.two.accept(listener).expect("first accepted");
+
+    let waiting = wire.one.open_tcp(Family::V4);
+    if pending {
+        // Simulate one lost reply on the test wire. The first client
+        // has already populated both neighbour caches.
+        wire.lose.push(wire.frames + 1);
+    }
+    wire.one.connect(waiting, local, wire.now).expect("second");
+    wire.exchange();
+    let Some(Socket::Listen(queue)) = wire.two.socket(listener) else {
+        panic!("lost listener");
+    };
+    assert_eq!(queue.pending.len(), usize::from(pending));
+    assert_eq!(queue.ready.len(), usize::from(!pending));
+
+    let sockets = wire.two.sockets.len();
+    let drops = wire.two.counters().no_socket;
+    let newcomer = wire.one.open_tcp(Family::V4);
+    wire.one.connect(newcomer, local, wire.now).expect("third");
+    wire.exchange();
+    assert_eq!(wire.two.counters().no_socket, drops + 1);
+    assert_eq!(wire.two.sockets.len(), sockets);
+
+    // Bytes on the established connection still cross before the clock moves.
+    assert_eq!(
+        wire.one.send(existing, b"still served", None, wire.now),
+        Ok(12)
+    );
+    wire.exchange();
+    assert_eq!(wire.drain(Host::Two, served), b"still served");
+
+    // Return to normal delivery. Check the existing queue and fresh admissions.
+    let mut admitted = 0;
+    for _ in 0..200 {
+        if let Ok(id) = wire.two.accept(listener) {
+            assert_eq!(state(&wire.two, id), Some(State::Established));
+            admitted += 1;
+            if admitted == 2 {
+                break;
+            }
+        }
+        wire.advance(100);
+        wire.exchange();
+    }
+    assert_eq!(admitted, 2, "both clients finish after capacity returns");
+    assert_eq!(state(&wire.one, waiting), Some(State::Established));
+    assert_eq!(state(&wire.one, newcomer), Some(State::Established));
+    let fresh = wire.one.open_tcp(Family::V4);
+    wire.one.connect(fresh, local, wire.now).expect("fresh");
+    wire.exchange();
+    let recovered = wire.two.accept(listener).expect("listener recovered");
+    assert_eq!(state(&wire.two, recovered), Some(State::Established));
+    assert_eq!(state(&wire.one, fresh), Some(State::Established));
+}
+
+#[test]
+fn pending_queue_pressure_preserves_established_service_and_recovers() {
+    listener_pressure(true);
+}
+
+#[test]
+fn ready_queue_pressure_preserves_established_service_and_recovers() {
+    listener_pressure(false);
 }

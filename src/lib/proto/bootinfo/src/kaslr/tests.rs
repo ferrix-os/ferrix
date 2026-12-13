@@ -158,6 +158,12 @@ fn a_loader_that_moved_nothing_says_why() {
     };
     assert!(moved.is_random());
     assert_eq!(moved.source_text(), "EFI_RNG");
+    let seeded = Kaslr {
+        source: SOURCE_RDSEED,
+        ..moved
+    };
+    assert!(seeded.is_random());
+    assert_eq!(seeded.source_text(), "RDSEED");
     let guessed = Kaslr {
         source: SOURCE_COUNTER,
         ..moved

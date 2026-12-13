@@ -1,5 +1,6 @@
 //! M5's calls (`docs/microkernel/M5-LIFT.md` §2), answered under
-//! `personality=user` alone: no other kernel has a linuxd to serve.
+//! `personality=user`. The Linux-free appliance also has the two clocks
+//! and bounded reads from the seeded kernel random generator.
 //! Two take a handle only the kernel's start of linuxd gives: a restricted
 //! program's native number reaches this dispatch, and without the handle it
 //! reaches neither the log nor the keyboard.
@@ -8,6 +9,30 @@ use super::{Errno, NativeCall, Process};
 
 #[cfg(not(ferrix_personality = "user"))]
 pub(super) fn call(_call: NativeCall, _process: &Process, _a: &[u64; 6]) -> Result<usize, Errno> {
+    #[cfg(ferrix_linux_abi = "off")]
+    if matches!(_call, NativeCall::RandomFill) {
+        use ferrix_native_abi::status;
+        if !crate::random::ready_for_signing() {
+            return Err(status::BAD_STATE);
+        }
+        let mut bytes = [0u8; 4096];
+        let count = usize::try_from(_a[1]).map_err(|_| status::INVALID_ARGS)?;
+        let out = bytes.get_mut(..count).ok_or(status::INVALID_ARGS)?;
+        crate::random::fill(out);
+        crate::syscall::uaccess::copy_to_user(_process.caller_space(), _a[0], out)
+            .map_err(|_| status::FAULT)?;
+        return Ok(0);
+    }
+    #[cfg(ferrix_linux_abi = "off")]
+    if matches!(_call, NativeCall::ClockRead) {
+        return match _a[0] {
+            0 => Ok(crate::timer::now_nanos() as usize),
+            1 => crate::timer::wall_seconds()
+                .and_then(|v| usize::try_from(v).ok())
+                .ok_or(ferrix_native_abi::status::BAD_STATE),
+            _ => Err(ferrix_native_abi::status::INVALID_ARGS),
+        };
+    }
     Err(Errno::ENOSYS)
 }
 

@@ -20,6 +20,14 @@ pub mod clock;
 pub mod console;
 pub(crate) mod copy_mc;
 pub mod cpu;
+#[cfg(all(
+    ferrix_level = "none",
+    ferrix_personality = "none",
+    ferrix_fs = "none",
+    ferrix_checks = "on",
+    ferrix_linux_abi = "off"
+))]
+pub(super) mod diagnostic;
 pub mod exception_check;
 pub(crate) mod rehome_check;
 // CHECKS-ONLY: syscall/build_check.rs
