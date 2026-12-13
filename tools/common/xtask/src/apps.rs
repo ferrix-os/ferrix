@@ -1564,9 +1564,8 @@ mod tests {
         );
         std::fs::remove_dir_all(&root).unwrap();
 
-        // The apps in this tree: fuzzel and hyprlock both have an example
-        // named probe, so they never share a directory; the heaviest,
-        // waybar, goes first, to the first directory.
+        // Fuzzel and hyprlock both have an example named probe, so
+        // their check directories must always differ.
         let apps = super::discover().unwrap();
         let dirs = super::check_dirs(&apps).unwrap();
         let dir_of = |name: &str| {
@@ -1574,12 +1573,18 @@ mod tests {
             dirs.get(index).unwrap().clone()
         };
         assert_ne!(dir_of("fuzzel"), dir_of("hyprlock"));
-        // Which directory the lighter apps share is the balance of their
-        // lockfiles' weights, which a dependency added in the tree moves
-        // (ferrix-slots on ferrix-sha256 moved fuzzel): only the rules
-        // above are held, not one app's place.
+        // A dependency change can put a different app first. Independently
+        // count packages and break ties in discovery order, as assign does.
+        let heaviest = apps
+            .iter()
+            .filter(|app| app.recipe.build == super::Build::Cargo)
+            .min_by_key(|app| {
+                let lock = std::fs::read_to_string(app.dir.join("Cargo.lock")).unwrap();
+                std::cmp::Reverse(lock.lines().filter(|line| *line == "[[package]]").count())
+            })
+            .unwrap();
         assert_eq!(
-            dir_of("waybar"),
+            dir_of(heaviest.name()),
             crate::paths::target_dir().join("apps-check")
         );
     }
