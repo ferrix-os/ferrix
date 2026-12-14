@@ -24,8 +24,9 @@
     "is here to catch."
   ],
 
-  "max_register_sites": 56,
+  "max_register_sites": 65,
   "//max_register_sites": [
+    "65 including nine existing configuration accesses in the web boot. Two locked CF8 save/select/restore sequences and three CFC writes. The NIC data path remains in ring 3.",
     "56 for the opt-in BIOS diagnostic (design ledger 12414). Six sites for PCI enumeration only, scoped to diagnostic.rs.",
     "The cap that binds. Register access is a fixed cost here: a console per",
     "architecture, the x86 port primitives and their few users, the MMIO",
@@ -63,6 +64,12 @@
       "kind": "register",
       "max_sites": 6,
       "reason": "Read-only PCI inventory in the BIOS diagnostic. The inl primitive and save/select/read/restore sequence write only the CF8 selector under an IRQ lock. No CFC writes or published device nodes."
+    },
+    {
+      "file": "src/kernel/src/arch/x86_64/diagnostic/web.rs",
+      "kind": "register",
+      "max_sites": 9,
+      "reason": "BIOS web admission of the single trusted virtual NIC. The IRQ lock covers two CF8 save/select/restore sequences. CFC writes are restricted to the command halfword, BAR sizing while decode is off, and the validated MSI-X control halfword. No packet I/O."
     },
     {
       "file": "src/kernel/src/arch/x86_64/mmio.rs",

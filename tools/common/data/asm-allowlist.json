@@ -115,7 +115,7 @@
     {
       "file": "src/boot/common/bios/main.rs",
       "max_lines": 6,
-      "reason": "COM1 port I/O, halting the processor on refusal, and changing CR3 and RSP before jumping to the kernel with the direct-map BootInfo pointer in RDI. No Rust function can return through the displaced stack."
+      "reason": "Byte port I/O shared by COM1 and the web boot RTC reader, halting the processor on refusal, and changing CR3 and RSP before jumping to the kernel with the direct-map BootInfo pointer in RDI. No Rust function can return through the displaced stack."
     },
     {
       "file": "src/boot/common/uefi/src/arch/aarch64.rs",

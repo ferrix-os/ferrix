@@ -25,18 +25,30 @@ unsafe extern "C" {
     static initrd_end: u8;
 }
 
+/// # Safety
+/// The boot CPU must own the port and the device must permit a byte read.
+unsafe fn read_byte(port: u16) -> u8 {
+    let value;
+    // SAFETY: the caller owns this readable byte port.
+    unsafe { asm!("in al, dx", in("dx") port, out("al") value, options(nostack, preserves_flags)) }
+    value
+}
+
+/// # Safety
+/// The boot CPU must own the port and the device must accept this byte.
+unsafe fn write_byte(port: u16, value: u8) {
+    // SAFETY: the caller owns this writable byte port.
+    unsafe { asm!("out dx, al", in("dx") port, in("al") value, options(nostack, preserves_flags)) }
+}
+
 fn serial(text: &str) {
     for byte in text.bytes() {
         // SAFETY: GRUB configured COM1 at 115200 baud. Only this CPU is running.
         unsafe {
-            loop {
-                let ready: u8;
-                asm!("in al, dx", in("dx") 0x3fdu16, out("al") ready);
-                if ready & 32 != 0 {
-                    break;
-                }
+            while read_byte(0x3fd) & 32 == 0 {
+                core::hint::spin_loop();
             }
-            asm!("out dx, al", in("dx") 0x3f8u16, in("al") byte);
+            write_byte(0x3f8, byte);
         }
     }
 }
@@ -103,14 +115,12 @@ fn random() -> Result<([u64; 3], u32)> {
 /// matching snapshots outside the once-per-second update interval.
 fn rtc() -> Option<i64> {
     fn read(index: u8) -> u8 {
-        let value: u8;
         // SAFETY: this is the only executing CPU, with interrupts masked.
         // Select the RTC register, then read the data port. No CMOS writes.
         unsafe {
-            asm!("out 0x70, al", in("al") index, options(nostack,preserves_flags));
-            asm!("in al, 0x71", out("al") value, options(nostack,preserves_flags));
+            write_byte(0x70, index);
+            read_byte(0x71)
         }
-        value
     }
     let snapshot = || [9, 8, 7, 4, 2, 0, 11].map(read);
     for _ in 0..4096 {
