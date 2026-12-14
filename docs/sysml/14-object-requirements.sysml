@@ -3163,6 +3163,7 @@ package FerrixObjectRequirements {
             attribute :>> parent = "H.OBJ.25";
             attribute :>> unit = ("object::bare::Bare::new",
                 "object::bare::Bare::start",
+                "object::bare::Bare::start_tracked",
                 "object::bare::run_thread",
                 "object::process::Process::in_region");
         }

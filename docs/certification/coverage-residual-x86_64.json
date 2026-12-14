@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1889,
+  "unreached": 1884,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -830,10 +830,6 @@
           "digest": "739c0e190cf64090",
           "offsets": [0, 1, 2]
         },
-        "fn DeviceNode::breach": {
-          "digest": "7e152e4fc2d51194",
-          "offsets": [17, 27, 32]
-        },
         "fn DeviceNode::describe": {
           "digest": "fb4d713b6bdb5d50",
           "offsets": [21, 22, 30, 32, 35, 36, 37, 38, 40, 41]
@@ -860,10 +856,6 @@
         },
         "fn DeviceNode::reads_log": {
           "digest": "612c8cf42c8cbada",
-          "offsets": [2]
-        },
-        "fn DeviceNode::vector": {
-          "digest": "fb08f68391aec90a",
           "offsets": [2]
         },
         "fn DeviceNode::withhold_lines": {
@@ -1140,10 +1132,6 @@
         "fn Finder for Enumeration::failure": {
           "digest": "67ffc13f4f405ffa",
           "offsets": [0, 1, 4]
-        },
-        "fn Finder for Enumeration::find": {
-          "digest": "70fc8483a258ab99",
-          "offsets": [9]
         },
         "fn Finder for Enumeration::name": {
           "digest": "f108a6c896bc49df",

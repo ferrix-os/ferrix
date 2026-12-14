@@ -609,14 +609,14 @@ impl crate::Clock for IrqClock {
     }
 }
 
-fn irq_disk(
-    deliver: bool,
-) -> (
+type IrqDisk = (
     Shared,
     Ahci<Regs, IrqClock, Mem>,
     Rc<Cell<u64>>,
     Rc<Cell<usize>>,
-) {
+);
+
+fn irq_disk(deliver: bool) -> IrqDisk {
     let m = Rc::new(RefCell::new(Model::new(100, 512)));
     let now = Rc::new(Cell::new(0));
     let acks = Rc::new(Cell::new(0));

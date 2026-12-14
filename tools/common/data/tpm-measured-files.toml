@@ -230,6 +230,14 @@ class = "forward"
 why = "sealed_file's own parameter, passed on: it is called with DESCRIPTION, partition.image() and first_process's path"
 
 [[call]]
+file = "src/kernel/src/discovery/appliance.rs"
+function = "load"
+argument = "name"
+count = 1
+class = "forward"
+why = "Service::start_in passes name through from the BIOS appliance's fixed literals net, web, signer, fg-lode and fg-identity"
+
+[[call]]
 file = "src/kernel/src/linuxd_start.rs"
 function = "load"
 argument = "path"

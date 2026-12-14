@@ -122,6 +122,7 @@ pub fn init(info: &BootInfo, trng: &[u8]) -> Seeding {
 }
 
 /// Refuse web key provisioning until the entropy threshold is reached.
+#[cfg(ferrix_linux_abi = "off")]
 pub(crate) fn ready_for_signing() -> bool {
     RNG.lock().seeded()
 }

@@ -273,7 +273,9 @@ impl Stack {
         if header.emit(&mut bytes).is_err() {
             return Err(Error::Unreachable);
         }
+        self.egress.try_reserve(1).map_err(|_| Error::NoMemory)?;
         self.count_sent(interface, (bytes.len() + packet.len()).max(MIN_FRAME));
+        // NOALLOC: one slot reserved before accounting this packet.
         self.egress.push_back(crate::stack::Pending {
             packet: Outgoing {
                 interface,

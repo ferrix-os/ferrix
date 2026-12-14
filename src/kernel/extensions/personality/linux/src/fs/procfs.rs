@@ -750,6 +750,21 @@ impl Tree {
         ordinal
     }
 
+    /// The live interest endpoint accepts whole writes at offset zero only.
+    fn guard_snapshot(self, snapshot: Snapshot) -> Snapshot {
+        #[cfg(ferrix_load_built = "lift")]
+        if self
+            .entry()
+            .is_some_and(|(entry, _)| entry.name == b"ferrix-lode-interest")
+        {
+            let mut guarded = snapshot.only_at_start();
+            guarded.interest = true;
+            guarded.splices = false;
+            return guarded;
+        }
+        snapshot
+    }
+
     /// The entries of the directory this names: [`TOP`] for the root.
     fn entries(self) -> Option<&'static [Entry<Kernel>]> {
         if self == Tree::ROOT {
@@ -1048,19 +1063,7 @@ impl Node {
                     refusal,
                     splices,
                 )
-                .map(|snapshot| {
-                    #[cfg(ferrix_load_built = "lift")]
-                    if tree
-                        .entry()
-                        .is_some_and(|(entry, _)| entry.name == b"ferrix-lode-interest")
-                    {
-                        let mut guarded = snapshot.only_at_start();
-                        guarded.interest = true;
-                        guarded.splices = false;
-                        return Some(guarded);
-                    }
-                    Some(snapshot)
-                }),
+                .map(|snapshot| Some(tree.guard_snapshot(snapshot))),
                 _ => Ok(None),
             },
             Place::Entry(pid, index) => match PER_PROCESS.get(index).map(|entry| &entry.content) {
@@ -1779,7 +1782,8 @@ fn list_root(
         .map(|process| (pidns::name_in(ns, &process), process))
         .filter(|(name, _)| *name != 0)
         .collect();
-    visible.sort_by_key(|(name, _)| *name);
+    // Visible PIDs are unique within this namespace. Sorting in place needs no scratch allocation.
+    visible.sort_unstable_by_key(|(name, _)| *name);
     for (name, process) in visible {
         let pid = u64::from(name);
         if pid < from {

@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3171 declarations in the core's files, 221 in the item's; 282 checks-only.
+3177 declarations in the core's files, 223 in the item's; 282 checks-only.
 
 ## ferrix-kernel-core
 
@@ -99,7 +99,7 @@ checks above is `pub` for raised checks (F3).
 | `write_combining_processors` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `aarch64` | mod | item, load, bin |  |
 | `armv7a` | mod | item, load, bin |  |
-| `bios` | mod | bin |  |
+| `bios` | mod | item, bin |  |
 | `fast_check` | mod | item (checks) | pub for raised checks |
 | `speculation_check` | mod | item, bin (checks) | pub for raised checks |
 | `x86_64` | mod | item, load, bin |  |
@@ -888,6 +888,8 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `bios_diagnostic` | fn | bin |  |
+| `web_nic` | fn | item |  |
+| `web_requested` | fn | item, bin |  |
 | `BiosInventory` | struct | - |  |
 | `BiosInventory::wait` | method | item, load, bin |  |
 
@@ -1237,7 +1239,7 @@ checks above is `pub` for raised checks (F3).
 | `FpuArea` | struct | load (checks) | checks-only |
 | `UserState` | struct | load |  |
 | `FpuArea::legacy` | field | load | pub for raised checks; type unobtainable from product API |
-| `FpuArea::initial` | method | load |  |
+| `FpuArea::initial` | method | item, load |  |
 | `UserState::avx` | method | load (checks) | checks-only |
 | `UserState::avx_mut` | method | load (checks) | checks-only |
 | `UserState::capture` | method | load |  |
@@ -1439,6 +1441,7 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `mark_ready` | fn | bin |  |
 | `recent` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `try_lode_record` | fn | item |  |
 | `write` | fn | item, load |  |
 | `write_bytes` | fn | item, load |  |
 | `write_raw` | fn | load |  |
@@ -1659,7 +1662,7 @@ checks above is `pub` for raised checks (F3).
 | `DeviceNode::tpm_crb` | method | item |  |
 | `DeviceNode::tree_binding` | method | item |  |
 | `DeviceNode::vector` | method | item, load |  |
-| `DeviceNode::vector_count` | method | item, load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `DeviceNode::vector_count` | method | item, load |  |
 | `DeviceNode::verify_config` | method | item, load |  |
 | `DeviceNode::wants_certified` | method | item, load |  |
 | `DeviceNode::yielded` | method | item, load, bin |  |
@@ -2070,6 +2073,7 @@ checks above is `pub` for raised checks (F3).
 | `outstanding_promise` | fn | load (checks) | checks-only |
 | `print_frame_delta` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `program_floor` | fn | load |  |
+| `program_refusals` | fn | item |  |
 | `reclaim_boot_memory` | fn | bin |  |
 | `release_frame` | fn | load |  |
 | `reservation_bind` | fn | load |  |
@@ -2115,9 +2119,9 @@ checks above is `pub` for raised checks (F3).
 | `GivenBack::holds` | field | item, load |  |
 | `GivenBack::largest_batch` | field | load |  |
 | `GivenBack::longest_hold_nanos` | field | load |  |
-| `GivenBack::managed` | field | load |  |
+| `GivenBack::managed` | field | item, load |  |
 | `GivenBack::watermark` | field | load, bin |  |
-| `Reclaimed::total` | method | load, bin |  |
+| `Reclaimed::total` | method | item, load, bin |  |
 | `Stats::free_frames` | field | item, load, bin |  |
 | `Stats::left_out_as_bad` | field | bin |  |
 | `Stats::managed_frames` | field | item, load, bin |  |
@@ -2296,6 +2300,7 @@ checks above is `pub` for raised checks (F3).
 | `Bare::spawn` | method | item, load |  |
 | `Bare::spawn_with` | method | item |  |
 | `Bare::start` | method | item, load, bin |  |
+| `Bare::start_tracked` | method | item |  |
 | `BareThread::object` | method | item, load, bin |  |
 | `BareThread::process_of` | method | item, load |  |
 | `ThreadRef::has_ended` | method | item |  |
@@ -2323,7 +2328,7 @@ checks above is `pub` for raised checks (F3).
 | `Endpoint::observe` | method | item, load |  |
 | `Endpoint::pair` | method | item, load |  |
 | `Endpoint::park` | method | item, load |  |
-| `Endpoint::peer_closed` | method | load |  |
+| `Endpoint::peer_closed` | method | item, load |  |
 | `Endpoint::peer_has_room` | method | load |  |
 | `Endpoint::read` | method | item, load, bin |  |
 | `Endpoint::read_small` | method | item, load |  |
@@ -2435,7 +2440,7 @@ checks above is `pub` for raised checks (F3).
 | `Job::display_name` | method | load |  |
 | `Job::domain` | method | item, load |  |
 | `Job::draws_from` | method | item, load |  |
-| `Job::events` | method | load, bin |  |
+| `Job::events` | method | item, load, bin |  |
 | `Job::freeze_requested` | method | load |  |
 | `Job::freezing` | method | load |  |
 | `Job::frozen_seen` | method | load |  |
@@ -2761,6 +2766,7 @@ checks above is `pub` for raised checks (F3).
 | `load` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `on_job_release` | fn | load |  |
 | `parent_of` | fn | load |  |
+| `refused_charges` | fn | item |  |
 | `uncharge` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `Exceeded` | struct | - |  |
 | `Quota` | struct | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -2770,7 +2776,7 @@ checks above is `pub` for raised checks (F3).
 | `Quota::new` | method | item, load, bin |  |
 | `Quota::set_limit` | method | item, load |  |
 | `Quota::usage` | method | item, load, bin |  |
-| `Resource::ALL` | associated const | load |  |
+| `Resource::ALL` | associated const | item, load |  |
 | `Usage::limit` | field | item, load |  |
 | `Usage::refused` | field | item, load, bin |  |
 | `Usage::used` | field | item, load |  |
@@ -3045,7 +3051,7 @@ checks above is `pub` for raised checks (F3).
 | `call_left` | fn | item |  |
 | `charge_running` | fn | item, load |  |
 | `cpu_report` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `cpu_times` | fn | load |  |
+| `cpu_times` | fn | item, load |  |
 | `current` | fn | item, load |  |
 | `current_id` | fn | load |  |
 | `current_runtime` | fn | load |  |
@@ -3131,11 +3137,11 @@ checks above is `pub` for raised checks (F3).
 | `Summary` | struct | - |  |
 | `BoxedUserState` | type | load |  |
 | `CpuReport::worst_overrun` | field | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `CpuTime::busy_ns` | field | load |  |
-| `CpuTime::idle_ns` | field | load |  |
+| `CpuTime::busy_ns` | field | item, load |  |
+| `CpuTime::idle_ns` | field | item, load |  |
 | `CpuTime::runnable` | field | item, load |  |
 | `CpuTime::switches` | field | item, load, bin |  |
-| `PreparedTask::launch` | method | load, bin |  |
+| `PreparedTask::launch` | method | item, load, bin |  |
 | `PreparedTask::try_launch` | method | load |  |
 | `Summary::switches` | field | item, load, bin |  |
 | `SyncPlaced::COUNT` | associated const | load (checks) |  |
@@ -3846,7 +3852,7 @@ checks above is `pub` for raised checks (F3).
 | `AddressSpace::regions` | method | item, load, bin |  |
 | `AddressSpace::remap` | method | load |  |
 | `AddressSpace::replace_shared_code` | method | load |  |
-| `AddressSpace::resident` | method | load |  |
+| `AddressSpace::resident` | method | item, load |  |
 | `AddressSpace::resident_pages` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `AddressSpace::root_table` | method | item, load |  |
 | `AddressSpace::route` | method | load |  |
@@ -3876,7 +3882,7 @@ checks above is `pub` for raised checks (F3).
 | `Resident::anon` | field | load |  |
 | `Resident::file` | field | item, load, bin |  |
 | `Resident::shmem` | field | load |  |
-| `Resident::total` | method | load, bin |  |
+| `Resident::total` | method | item, load, bin |  |
 | `WindowPages::physical` | field | load, bin |  |
 | `WindowPages::whole` | field | item, load, bin |  |
 | `WindowPages::whole_len` | field | load |  |
@@ -4110,6 +4116,7 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
+| `appliance` | mod | bin |  |
 | `devmgr` | mod | load, bin |  |
 | `firmware` | mod | load, bin |  |
 | `firmware` | mod | load, bin |  |
@@ -4123,6 +4130,12 @@ checks above is `pub` for raised checks (F3).
 | `fdt` | re-export | load, bin |  |
 | `finder` | re-export | bin |  |
 | `tree` | re-export | bin |  |
+
+### `discovery::appliance`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `serve` | fn | bin |  |
 
 ### `discovery::devmgr`
 

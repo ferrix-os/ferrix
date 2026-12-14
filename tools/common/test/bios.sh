@@ -35,12 +35,24 @@ if [[ "${1:-}" == --linuxless-web ]]; then
     # Separate native NIC, web/TLS and signing processes.
     mkdir -p "$out/native"
     test -n "${CARGO_TARGET_DIR:-}"
-    (cd src/user/apps/ferrgate && cargo build --locked --offline --manifest-path deploy/bios/Cargo.toml \
+    # Require exactly one app providing both appliance manifests.
+    providers=()
+    for app in src/user/apps/*; do
+        if [[ -f $app/app.toml && -f $app/deploy/bios/Cargo.toml && -f $app/deploy/lode/Cargo.toml ]]; then
+            providers+=("$app")
+        fi
+    done
+    if (( ${#providers[@]} != 1 )); then
+        echo "Expected exactly one BIOS web app, found ${#providers[@]}" >&2
+        exit 1
+    fi
+    web_app=${providers[0]}
+    (cd "$web_app" && cargo build --locked --offline --manifest-path deploy/bios/Cargo.toml \
         --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static"]')
     live=()
     if [[ -n ${FERRGATE_LODE_ADDR:-} ]]; then live=(--features live); fi
     # No SIMD state on this freestanding target. Use the scalar backends.
-    cargo build --locked --offline "${live[@]}" --manifest-path src/user/apps/ferrgate/deploy/lode/Cargo.toml \
+    cargo build --locked --offline "${live[@]}" --manifest-path "$web_app/deploy/lode/Cargo.toml" \
         --target x86_64-unknown-none --config 'target.x86_64-unknown-none.rustflags=["-C","relocation-model=static","--cfg","curve25519_dalek_backend=\"serial\"","--cfg","poly1305_force_soft","--cfg","chacha20_force_soft"]'
     programs=(net web signer fg-lode)
     archive=()

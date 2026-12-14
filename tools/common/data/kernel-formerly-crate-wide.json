@@ -1164,10 +1164,6 @@
       "ledger": 6426
     },
     {
-      "item": "device.rs: DeviceNode::vector_count (method)",
-      "before": "pub(crate)"
-    },
-    {
       "item": "device.rs: FORCED_INTEL_GPU (static)",
       "before": "pub(crate)"
     },

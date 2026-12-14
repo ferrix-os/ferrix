@@ -44,16 +44,15 @@ impl ConfigSpace for Ports {
         }
         let selector = 0x8000_0000 | (u32::from(address.requester_id()) << 8) | u32::from(offset);
         let _guard = SELECTOR.lock();
-        // SAFETY: (DEVICE) this diagnostic is the only CF8/CFC user. The
-        // IRQ lock covers save, select, read and restore. Only the selector
-        // is written, never the configuration data port.
-        unsafe {
-            let saved = inl(ADDRESS);
-            cpu::outl(ADDRESS, selector);
-            let value = inl(DATA);
-            cpu::outl(ADDRESS, saved);
-            value
-        }
+        // SAFETY: (DEVICE) the IRQ lock gives exclusive access to CF8.
+        let saved = unsafe { inl(ADDRESS) };
+        // SAFETY: (DEVICE) select the validated aligned config dword under the lock.
+        unsafe { cpu::outl(ADDRESS, selector) };
+        // SAFETY: (DEVICE) CFC reads the selected dword without writing it.
+        let value = unsafe { inl(DATA) };
+        // SAFETY: (DEVICE) restore the original selector before releasing the lock.
+        unsafe { cpu::outl(ADDRESS, saved) };
+        value
     }
 
     // Only shared borrows are passed to the walker. No writes are supported.

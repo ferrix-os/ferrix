@@ -320,6 +320,9 @@ a finding here; they are BACKLOG rows.
 
 | Script | Writes | In the item? | Class |
 |---|---|---|---|
+| `run-replica.sh`, `lode-bios.py` | Assemble and exercise local BIOS web and log relay guests with temporary credentials. Their checks concern the experimental appliance only. | no, development images | T3 |
+| `measure-replica.py` | Checks responses and measures recovery under load on the test replica. | no, development performance checks | T2 |
+| `ferrousli-std.sh` | Builds the guest C runtime and links the Rust guest programs against it. | guest programs only | T3 |
 | `bios.sh` (`tools/common/test/`) | builds the experimental QEMU GRUB BIOS image and checks the bridge handoff, VT-d and completion markers in both automatic modes, or builds and verifies the persistent diagnostic QCOW2 disk | no, experimental loader only | T3 |
 | `mkbootimg.py` (`src/boot/vendor/google/pixel7/`) | wraps the Pixel 7's second-stage loader in the version 4 Android boot image the phone's bootloader starts; run by hand (the directory's `HANDOVER.md`). Nothing checks its output but the phone's boot | no — the Pixel 7 loader | T3 |
 | `gen-display-modes-edid-tables.py` (`tools/common/gen/`) | prints the established, DMT and CTA-861 mode tables of `src/lib/drivers/display/modes/src/edid_tables.rs` from a Linux tree's `drm_edid.c` (v6.18 was used); the output is committed by hand. It has no `--check` and no step runs it: **the committed file is held to its generator by nobody** | no — the display drivers' mode library, which `certification-item.json` does not name | T3 |

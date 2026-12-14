@@ -131,7 +131,7 @@ def computed_calls(
                 if CONSTANT.fullmatch(argument):
                     continue
                 key = (
-                    listed_name(str(source.relative_to(root)), parts),
+                    listed_name(source.relative_to(root).as_posix(), parts),
                     enclosing_function(text, match.start()),
                     argument,
                 )
