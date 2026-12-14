@@ -452,6 +452,7 @@ package FerrixDeviceRequirements {
                 "device::DeviceNode::config_write", "device::config_access",
                 "device::ConfigState::first_refusal", "device::MappedConfig::read",
                 "device::DeviceNode::verify_config", "device::DeviceNode::breach",
+                "device::DeviceNode::entry_breach",
                 "device::DeviceNode::hello_accepted", "device::DeviceNode::refuse",
                 "device::config_breach",
                 "device::command_breach", "device::bar_breach", "device::msi_breach",

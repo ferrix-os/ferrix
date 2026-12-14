@@ -8,7 +8,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1889 | 394 | 270 | **1225** |
+| x86_64 | coverage | 1884 | 394 | 265 | **1225** |
 | aarch64 | debug | 624 | 306 | 157 | **161** |
 | armv7a | debug | 967 | 408 | 345 | **214** |
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1889** unreached statements, coverage profile.
+**1884** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -28,7 +28,7 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when the kernel is stopping | 139 | 7% |
 | Reached only when something has already failed | 64 | 3% |
 | Run, and credited to another line | 5 | 0% |
-| Hardware the measured machine does not have | 270 | 14% |
+| Hardware the measured machine does not have | 265 | 14% |
 | Needs a test | 1225 | 65% |
 
 ### x86_64: Unreachable on the measured architecture — 186 statements
@@ -107,14 +107,14 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `user/space.rs` |
 
-### x86_64: Hardware the measured machine does not have — 270 statements
+### x86_64: Hardware the measured machine does not have — 265 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 102 | `core` | `device.rs` |
-| 83 | `item` | `discovery/pci.rs` |
+| 98 | `core` | `device.rs` |
+| 82 | `item` | `discovery/pci.rs` |
 | 41 | `core` | `iommu/vtd.rs` |
 | 12 | `core` | `arch/x86_64/speculation.rs` |
 | 6 | `core` | `discovery/fdt.rs` |

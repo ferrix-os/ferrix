@@ -111,6 +111,11 @@
       "what": "stage 10's TPM node, pushed once onto the device list before any program runs (TPM-SEALED-KEYS.md section 4)",
       "sites": 1
     },
+    "discovery/appliance.rs": {
+      "bucket": "nojob",
+      "what": "The no-claim BIOS web supervisor handles restart orchestration and periodic messages outside service jobs. start_in switches to the owner for load. No post-seal allocation authority is claimed.",
+      "sites": 16
+    },
     "discovery/first_image.rs": {
       "bucket": "boot",
       "what": "the first images' segments",
@@ -119,7 +124,7 @@
     "discovery/pci.rs": {
       "bucket": "boot",
       "what": "enumeration; a function's drop gives back",
-      "sites": 15
+      "sites": 17
     },
     "discovery/pci/virtio.rs": {
       "bucket": "boot",

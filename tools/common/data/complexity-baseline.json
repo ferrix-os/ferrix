@@ -39,6 +39,16 @@
       "lines": 34,
       "recursive": false
     },
+    "arch/x86_64/diagnostic/web.rs::discover": {
+      "complexity": 38,
+      "lines": 81,
+      "recursive": false
+    },
+    "arch/x86_64/diagnostic/web.rs::msix_route": {
+      "complexity": 24,
+      "lines": 33,
+      "recursive": false
+    },
     "arch/x86_64/mce/decode.rs::action": {
       "complexity": 19,
       "lines": 15,
@@ -72,6 +82,31 @@
     "device.rs::publish": {
       "complexity": 14,
       "lines": 60,
+      "recursive": false
+    },
+    "discovery/appliance.rs::drain": {
+      "complexity": 31,
+      "lines": 45,
+      "recursive": false
+    },
+    "discovery/appliance.rs::launch": {
+      "complexity": 18,
+      "lines": 71,
+      "recursive": false
+    },
+    "discovery/appliance.rs::poll": {
+      "complexity": 15,
+      "lines": 35,
+      "recursive": false
+    },
+    "discovery/appliance.rs::start_services": {
+      "complexity": 19,
+      "lines": 40,
+      "recursive": false
+    },
+    "discovery/appliance.rs::update": {
+      "complexity": 9,
+      "lines": 79,
       "recursive": false
     },
     "discovery/devmgr.rs::request": {
@@ -130,7 +165,7 @@
       "recursive": false
     },
     "linuxd_start.rs::boot_page": {
-      "complexity": 15,
+      "complexity": 13,
       "lines": 62,
       "recursive": false
     },
@@ -160,8 +195,8 @@
       "recursive": false
     },
     "main.rs::kmain": {
-      "complexity": 10,
-      "lines": 86,
+      "complexity": 9,
+      "lines": 76,
       "recursive": false
     },
     "main.rs::start_scheduler": {
@@ -565,8 +600,8 @@
       "recursive": false
     },
     "syscall/native/lift.rs::call": {
-      "complexity": 76,
-      "lines": 170,
+      "complexity": 69,
+      "lines": 157,
       "recursive": false
     },
     "syscall/native/region.rs::answer": {

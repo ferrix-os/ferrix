@@ -132,11 +132,7 @@ impl Watch {
                 Err(ReadError::Failed(Error::ShouldWait)) => {
                     if let Some(word) = self.pending.take() {
                         self.received = true;
-                        super::set_interest(if interest::active(word, now).is_some() {
-                            word
-                        } else {
-                            0
-                        });
+                        super::set_interest(interest::active(word, now).map_or(0, |_| word));
                     }
                     return;
                 }

@@ -555,7 +555,8 @@ impl Finder for Enumeration {
         #[cfg(ferrix_linux_abi = "off")]
         if self.web && self.hosts.is_empty() && self.report.refused == 0 {
             if let Some(node) = crate::arch::bios::web_nic(cx.reserved) {
-                nodes.push(node);
+                crate::fallible::try_reserve(nodes, 1).map_err(|_| Failed)?;
+                crate::fallible::push_within(nodes, node).map_err(|_| Failed)?;
             } else {
                 crate::println!("  web      expected modern VirtIO NIC at 00:03.0 unavailable");
             }

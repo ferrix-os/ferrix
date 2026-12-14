@@ -1064,6 +1064,7 @@ package FerrixMemoryRequirements {
                 block of two is free; a single frame is given at one above it.";
             attribute :>> parent = "H.QUOTA.13";
             attribute :>> unit = ("mm::allocate_program_frames",
+                "mm::try_program_frames",
                 "mm::allocate_user_frame", "mm::allocate_user_run");
         }
         requirement <'L.mm.73'> aProgramsTablesStopAtTheWatermark : ItemLowLevel {

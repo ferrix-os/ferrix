@@ -18,8 +18,7 @@ use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::signals::Signals;
 
 fn send(to: &Endpoint, data: &[u8], object: Object, rights: Rights) -> Result<(), &'static str> {
-    let mut bytes = fallible::try_with_capacity(data.len()).map_err(|_| "boot data")?;
-    bytes.extend_from_slice(data);
+    let bytes = fallible::try_to_vec(data).map_err(|_| "boot data")?;
     let mut handles = fallible::try_with_capacity(1).map_err(|_| "boot handle")?;
     fallible::push_within(&mut handles, (object, rights)).map_err(|_| "handle limit")?;
     to.write(Sender::KERNEL, bytes, 1, || Ok::<_, ()>(handles))
@@ -41,6 +40,7 @@ fn load(
     let h = bare
         .core()
         .with_handles(|t| {
+            // FALLIBLE: handle insertion reports failure to the boot caller.
             t.insert(
                 Object::Channel(boot),
                 Rights::READ | Rights::WRITE | Rights::WAIT,
@@ -148,9 +148,7 @@ impl Logger {
             if data.len() != 512 || !data.starts_with(b"FXLODE01") {
                 return None;
             }
-            let mut bytes = fallible::try_with_capacity(64).ok()?;
-            bytes.extend_from_slice(&data[8..72]);
-            Some(bytes)
+            fallible::try_to_vec(data.get(8..72)?).ok()
         })
         .flatten()
             && let Ok((client, server)) = Endpoint::pair()
@@ -212,8 +210,82 @@ impl Logger {
             crate::println!("  lode     channel retired, queued logs may be lost");
         }
     }
-    fn poll(&mut self, now: u64, status: &Endpoint, events: Option<&Arc<Port>>, maintenance: bool) {
+    fn report_pin(public: &str) {
+        if !public.is_empty() {
+            crate::println!("  lode-pin {public}");
+        }
+    }
+
+    fn drain(&mut self, now: u64, status: &Endpoint) {
         use crate::object::channel::ReadError;
+        let Some((_, control)) = &self.active else {
+            return;
+        };
+        let mut pressure = false;
+        for _ in 0..2 {
+            match control.read(1024, 0, false) {
+                Ok(msg) if msg.bytes.as_slice() == b"FX-WARN1" => pressure = true,
+                // Only the current logger can request this pipe. Neither
+                // endpoint gets TRANSFER. No destination or private key in ring 0.
+                Ok(ref msg)
+                    if msg.bytes.starts_with(b"FX-LIVE1")
+                        && let Some(hex) = msg.bytes.get(8..)
+                        && (hex.is_empty() || (320..=900).contains(&hex.len()))
+                        && hex.len() % 2 == 0
+                        && hex.iter().all(u8::is_ascii_hexdigit) =>
+                {
+                    if self.live_attached || now < self.next_live {
+                        continue;
+                    }
+                    self.next_live = now.saturating_add(1_000_000_000);
+                    let io = Rights::READ | Rights::WRITE | Rights::WAIT;
+                    if let Ok((a, b)) = Endpoint::pair()
+                            // Deliver to the logger last. Until then it
+                            // retries on a bounded timer, even on a partial handoff.
+                            && send(status, b"FX-LIVE1", Object::Channel(b), io).is_ok()
+                            && send(control, b"FX-LIVE1", Object::Channel(a), io).is_ok()
+                            && let Ok(public) = core::str::from_utf8(hex)
+                    {
+                        self.live_attached = true;
+                        Self::report_pin(public);
+                    }
+                }
+                Ok(msg)
+                    if msg.bytes.starts_with(b"{")
+                        && msg.bytes.ends_with(b"}")
+                        && msg.bytes.iter().all(|b| (32..127).contains(b)) =>
+                {
+                    if !crate::console::try_lode_record(&msg.bytes) {
+                        pressure = true;
+                        self.serial_drops = self.serial_drops.saturating_add(1);
+                    }
+                }
+                Err(ReadError::Empty) => break,
+                _ => {
+                    self.retire(now);
+                    break;
+                }
+            }
+        }
+        // Only a fixed warning lease, no handles or caller-supplied
+        // deadline. The status FIFO orders it before a replacement.
+        if pressure && self.active.is_some() && now >= self.next_interest {
+            self.next_interest = now.saturating_add(1_000_000_000);
+            if let Ok(end) = u32::try_from(now / 1_000_000_000 + 2)
+                && let Some(base) = end.checked_mul(8)
+                && let Ok(mut msg) = fallible::try_with_capacity(8)
+            {
+                // NOALLOC: four of the eight bytes reserved above.
+                msg.extend_from_slice(b"INT\x01");
+                // NOALLOC: the remaining four bytes of the reservation.
+                msg.extend_from_slice(&(base | 4).to_le_bytes());
+                let _ = status.write(Sender::KERNEL, msg, 0, || {
+                    Ok::<_, ()>(alloc::vec::Vec::new())
+                });
+            }
+        }
+    }
+    fn poll(&mut self, now: u64, status: &Endpoint, events: Option<&Arc<Port>>, maintenance: bool) {
         if let Some((s, control)) = &self.active {
             if s.process.core().is_terminated() {
                 self.retire(now);
@@ -233,69 +305,7 @@ impl Logger {
             if !maintenance || !control.readable_or_closed() {
                 return;
             }
-            let mut pressure = false;
-            for _ in 0..2 {
-                match control.read(1024, 0, false) {
-                    Ok(msg) if msg.bytes.as_slice() == b"FX-WARN1" => pressure = true,
-                    // Only the current logger can request this pipe. Neither
-                    // endpoint gets TRANSFER. No destination or private key in ring 0.
-                    Ok(ref msg)
-                        if msg.bytes.starts_with(b"FX-LIVE1")
-                            && let Some(hex) = msg.bytes.get(8..)
-                            && (hex.is_empty() || (320..=900).contains(&hex.len()))
-                            && hex.len() % 2 == 0
-                            && hex.iter().all(u8::is_ascii_hexdigit) =>
-                    {
-                        if self.live_attached || now < self.next_live {
-                            continue;
-                        }
-                        self.next_live = now.saturating_add(1_000_000_000);
-                        let io = Rights::READ | Rights::WRITE | Rights::WAIT;
-                        if let Ok((a, b)) = Endpoint::pair()
-                            // Deliver to the logger last. Until then it
-                            // retries on a bounded timer, even on a partial handoff.
-                            && send(status, b"FX-LIVE1", Object::Channel(b), io).is_ok()
-                            && send(control, b"FX-LIVE1", Object::Channel(a), io).is_ok()
-                            && let Ok(public) = core::str::from_utf8(hex)
-                        {
-                            self.live_attached = true;
-                            if !public.is_empty() {
-                                crate::println!("  lode-pin {public}");
-                            }
-                        }
-                    }
-                    Ok(msg)
-                        if msg.bytes.starts_with(b"{")
-                            && msg.bytes.ends_with(b"}")
-                            && msg.bytes.iter().all(|b| (32..127).contains(b)) =>
-                    {
-                        if !crate::console::try_lode_record(&msg.bytes) {
-                            pressure = true;
-                            self.serial_drops = self.serial_drops.saturating_add(1);
-                        }
-                    }
-                    Err(ReadError::Empty) => break,
-                    _ => {
-                        self.retire(now);
-                        break;
-                    }
-                }
-            }
-            // Only a fixed warning lease, no handles or caller-supplied
-            // deadline. The status FIFO orders it before a replacement.
-            if pressure && self.active.is_some() && now >= self.next_interest {
-                self.next_interest = now.saturating_add(1_000_000_000);
-                if let Ok(end) = u32::try_from(now / 1_000_000_000 + 2)
-                    && let Some(base) = end.checked_mul(8)
-                    && let Ok(mut msg) = fallible::try_with_capacity(8)
-                {
-                    msg.extend_from_slice(b"INT\x01");
-                    msg.extend_from_slice(&(base | 4).to_le_bytes());
-                    let _ = status.write(Sender::KERNEL, msg, 0, || {
-                        Ok::<_, ()>(alloc::vec::Vec::new())
-                    });
-                }
-            }
+            self.drain(now, status);
             return;
         }
         if now < self.retry || status.peer_closed() {
@@ -324,10 +334,20 @@ impl Logger {
         }
     }
 }
-fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
-    // Exclude deliberate boot failures. Keep one baseline across web restarts.
-    let boot_quota = crate::object::quota::Resource::ALL.map(crate::object::quota::refused_charges);
-    let boot_frames = mm::program_refusals();
+// The wire layout has six counters, one per quota, one frame counter,
+// four five-word service records and two logger counters.
+const SAMPLE_WORDS: usize = 6 + crate::object::quota::Resource::ALL.len() + 1 + 4 * 5 + 2;
+const SAMPLE_BYTES: usize = SAMPLE_WORDS * 8;
+const _: () = assert!(SAMPLE_BYTES == 272, "BIOS sample wire size changed");
+
+type Started = (
+    &'static Arc<device::DeviceNode>,
+    Arc<Endpoint>,
+    Arc<Endpoint>,
+    [Service; 3],
+    Arc<Endpoint>,
+);
+fn start_services(view: &BootView<'_>) -> Result<Started, &'static str> {
     let nic = device::devices()
         .iter()
         .find(|node| {
@@ -362,8 +382,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
     let driver = Service::start(b"net", nic_boot)
         .inspect_err(|_| signer.process.kill(job::KILLED_STATUS))?;
 
-    let mut logger = Logger::default();
-    let (web, mut status) = start_web(&net_control, &key_control).inspect_err(|_| {
+    let (web, status) = start_web(&net_control, &key_control).inspect_err(|_| {
         driver.process.kill(job::KILLED_STATUS);
         signer.process.kill(job::KILLED_STATUS);
         let _ = nic.disable_dma();
@@ -371,14 +390,236 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
     crate::println!(
         "  web      native ring 3: net (one trusted NIC), web (HTTP/TLS), signer (keys only), fg-lode (logs)"
     );
-    let mut services = [driver, web, signer];
+
+    Ok((nic, net_control, key_control, [driver, web, signer], status))
+}
+
+fn wait(
+    events: Option<&Arc<Port>>,
+    status: &Arc<Endpoint>,
+    check_at: u64,
+    report_at: u64,
+    generation: u64,
+    watching: &mut bool,
+) {
+    let start = crate::timer::now_nanos();
+    if start < check_at {
+        if let Some(port) = events {
+            // A stale event cannot disarm a replacement status reader.
+            if !*watching
+                && start >= report_at
+                && !status.peer_closed()
+                && let Ok(o) =
+                    Observer::new(port, generation, Signals::READABLE | Signals::PEER_CLOSED)
+            {
+                *watching = status.observe(o).is_ok();
+            }
+            let _ = port
+                .waiters()
+                .wait_trusting_until(|| !port.is_empty(), check_at);
+            while let Some(p) = port.take() {
+                if p.key == generation {
+                    *watching = false;
+                }
+            }
+        } else {
+            sched::sleep_for(check_at - start);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Samples {
+    boot_quota: [u64; crate::object::quota::Resource::ALL.len()],
+    boot_frames: u64,
+    peaks: [u64; 3],
+    high: u64,
+    previous: Option<(u64, u64)>,
+    sample_at: u64,
+}
+impl Samples {
+    fn update(
+        &mut self,
+        now: u64,
+        services: &[Service; 3],
+        starts: [u64; 3],
+        logger: &mut Logger,
+        status: &Endpoint,
+    ) {
+        let managed = mm::managed_frames();
+        let free = mm::free_frames();
+        self.high = self.high.max(managed.saturating_sub(free));
+        let resident = services
+            .each_ref()
+            .map(|s| s.process.core().own_space().resident().total());
+        for (peak, value) in self.peaks.iter_mut().zip(resident) {
+            *peak = (*peak).max(value);
+        }
+        let log_rss = logger
+            .active
+            .as_ref()
+            .map_or(0, |(s, _)| s.process.core().own_space().resident().total());
+        logger.peak = logger.peak.max(log_rss);
+        if now < self.sample_at {
+            return;
+        }
+        self.sample_at = now.saturating_add(1_000_000_000);
+        let Ok(times) = sched::cpu_times() else {
+            return;
+        };
+        let (busy, idle, switches) = times.iter().fold((0u64, 0u64, 0u64), |(b, i, s), cpu| {
+            (
+                b.saturating_add(cpu.busy_ns),
+                i.saturating_add(cpu.idle_ns),
+                s.saturating_add(cpu.switches),
+            )
+        });
+        let Some((b, i)) = self.previous.replace((busy, idle)) else {
+            return;
+        };
+        let running = busy.saturating_sub(b);
+        let total = running.saturating_add(idle.saturating_sub(i));
+        let Some(load) = running.saturating_mul(10_000).checked_div(total) else {
+            return;
+        };
+        let Ok(mut sample) = fallible::try_with_capacity(SAMPLE_BYTES) else {
+            return;
+        };
+        for n in [managed, free, load, now / 1_000_000, switches, self.high] {
+            // NOALLOC: within the fixed SAMPLE_BYTES reservation above.
+            sample.extend_from_slice(&n.to_le_bytes());
+        }
+        for (resource, initial) in crate::object::quota::Resource::ALL
+            .into_iter()
+            .zip(self.boot_quota)
+        {
+            let refused = crate::object::quota::refused_charges(resource).saturating_sub(initial);
+            // NOALLOC: within the fixed SAMPLE_BYTES reservation above.
+            sample.extend_from_slice(&refused.to_le_bytes());
+        }
+        // NOALLOC: within the fixed SAMPLE_BYTES reservation above.
+        sample.extend_from_slice(
+            &mm::program_refusals()
+                .saturating_sub(self.boot_frames)
+                .to_le_bytes(),
+        );
+        for (((service, rss), peak), started) in
+            services.iter().zip(resident).zip(self.peaks).zip(starts)
+        {
+            let cpu = service.thread.task().map_or(0, |t| t.runtime());
+            for n in [
+                now.saturating_sub(service.at) / 1_000_000,
+                cpu,
+                rss,
+                peak,
+                started.saturating_sub(1),
+            ] {
+                // NOALLOC: within the fixed SAMPLE_BYTES reservation above.
+                sample.extend_from_slice(&n.to_le_bytes());
+            }
+        }
+        let (age, cpu) = logger.active.as_ref().map_or((0, 0), |(s, _)| {
+            (
+                now.saturating_sub(s.at) / 1_000_000,
+                s.thread.task().map_or(0, |t| t.runtime()),
+            )
+        });
+        for n in [
+            age,
+            cpu,
+            log_rss,
+            logger.peak,
+            logger.starts.saturating_sub(1),
+        ] {
+            // NOALLOC: within the fixed SAMPLE_BYTES reservation above.
+            sample.extend_from_slice(&n.to_le_bytes());
+        }
+        // NOALLOC: within the fixed SAMPLE_BYTES reservation above.
+        sample.extend_from_slice(&logger.resets.to_le_bytes());
+        // NOALLOC: within the fixed SAMPLE_BYTES reservation above.
+        sample.extend_from_slice(&logger.serial_drops.to_le_bytes());
+        let _ = status.write(Sender::KERNEL, sample, 0, || {
+            Ok::<_, ()>(alloc::vec::Vec::new())
+        });
+    }
+}
+
+#[derive(Default)]
+struct Restarts {
+    recent: [Option<u64>; 3],
+    next_retry: u64,
+}
+
+impl Restarts {
+    fn try_web(
+        &mut self,
+        now: u64,
+        web: &Service,
+        status: &Endpoint,
+        net: &Endpoint,
+        keys: &Endpoint,
+    ) -> Option<(Service, Arc<Endpoint>)> {
+        // Wait for handle disposal. A queued request or reply from a former
+        // peer must never cross over to a replacement.
+        if now < self.next_retry || !status.peer_closed() || !web.process.core().exit().is_closed()
+        {
+            return None;
+        }
+        if let Some(first) = self.recent[0]
+            && now.saturating_sub(first) < 60_000_000_000
+        {
+            self.next_retry = first.saturating_add(60_000_000_000);
+            crate::println!("  web      restart cooldown");
+            return None;
+        }
+        crate::println!(
+            "  web      web exit {:?}, restarting",
+            web.process.core().exit_status()
+        );
+        self.recent.rotate_left(1);
+        self.recent[2] = Some(now);
+        match start_web(net, keys) {
+            Ok(pair) => {
+                self.next_retry = 0;
+                Some(pair)
+            }
+            Err(reason) => {
+                crate::println!("  web      restart failed: {reason}");
+                self.next_retry = now.saturating_add(1_000_000_000);
+                None
+            }
+        }
+    }
+}
+
+fn report(now: u64, status: &Endpoint, report_at: &mut u64) {
+    if now >= *report_at && status.readable_or_closed() {
+        *report_at = now.saturating_add(100_000_000);
+        if let Ok(msg) = status.read(160, 0, false)
+            && msg.bytes.iter().all(|b| (32..127).contains(b))
+        {
+            crate::println!(
+                "  web      {}",
+                core::str::from_utf8(&msg.bytes).unwrap_or_default()
+            );
+        }
+    }
+}
+
+fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
+    // Exclude deliberate boot failures. Keep one baseline across web restarts.
+    let boot_quota = crate::object::quota::Resource::ALL.map(crate::object::quota::refused_charges);
+    let boot_frames = mm::program_refusals();
+    let (nic, net_control, key_control, mut services, mut status) = start_services(view)?;
+    let mut logger = Logger::default();
+
     let mut starts = [1u64; 3];
-    let mut recent = [None; 3];
-    let mut next_retry = 0;
-    let mut peaks = [0u64; 3];
-    let mut high = 0u64;
-    let mut previous = None;
-    let mut sample_at = 0;
+    let mut restarts = Restarts::default();
+    let mut samples = Samples {
+        boot_quota,
+        boot_frames,
+        ..Samples::default()
+    };
     let events = Port::new().ok();
     for service in &services {
         service.watch(events.as_ref());
@@ -388,30 +629,14 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
     let mut watching = false;
     let mut seen_irq = false;
     loop {
-        let start = crate::timer::now_nanos();
-        if start < check_at {
-            if let Some(port) = &events {
-                // A stale event cannot disarm a replacement status reader.
-                if !watching
-                    && start >= report_at
-                    && !status.peer_closed()
-                    && let Ok(o) =
-                        Observer::new(port, starts[1], Signals::READABLE | Signals::PEER_CLOSED)
-                {
-                    watching = status.observe(o).is_ok();
-                }
-                let _ = port
-                    .waiters()
-                    .wait_trusting_until(|| !port.is_empty(), check_at);
-                while let Some(p) = port.take() {
-                    if p.key == starts[1] {
-                        watching = false;
-                    }
-                }
-            } else {
-                sched::sleep_for(check_at - start);
-            }
-        }
+        wait(
+            events.as_ref(),
+            &status,
+            check_at,
+            report_at,
+            starts[1],
+            &mut watching,
+        );
         let now = crate::timer::now_nanos();
         let maintenance = now >= check_at;
         logger.poll(now, &status, events.as_ref(), maintenance);
@@ -419,91 +644,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
             // Preserve the console drain budget, RSS peak resolution and PCI
             // readback cadence independently of the notification rate.
             check_at = now.saturating_add(100_000_000);
-            let managed = mm::managed_frames();
-            let free = mm::free_frames();
-            high = high.max(managed.saturating_sub(free));
-            let resident = services
-                .each_ref()
-                .map(|s| s.process.core().own_space().resident().total());
-            for (peak, value) in peaks.iter_mut().zip(resident) {
-                *peak = (*peak).max(value);
-            }
-            let log_rss = logger
-                .active
-                .as_ref()
-                .map_or(0, |(s, _)| s.process.core().own_space().resident().total());
-            logger.peak = logger.peak.max(log_rss);
-            if now >= sample_at {
-                sample_at = now.saturating_add(1_000_000_000);
-                if let Ok(times) = sched::cpu_times() {
-                    let (busy, idle, switches) =
-                        times.iter().fold((0u64, 0u64, 0u64), |(b, i, s), cpu| {
-                            (
-                                b.saturating_add(cpu.busy_ns),
-                                i.saturating_add(cpu.idle_ns),
-                                s.saturating_add(cpu.switches),
-                            )
-                        });
-                    if let Some((b, i)) = previous.replace((busy, idle)) {
-                        let running = busy.saturating_sub(b);
-                        let total = running.saturating_add(idle.saturating_sub(i));
-                        if let Some(load) = running.saturating_mul(10_000).checked_div(total) {
-                            // One bounded, best-effort sample. No process identifiers or addresses.
-                            const BYTES: usize = 34 * 8;
-                            if let Ok(mut sample) = fallible::try_with_capacity(BYTES) {
-                                for n in [managed, free, load, now / 1_000_000, switches, high] {
-                                    sample.extend_from_slice(&n.to_le_bytes());
-                                }
-                                for (resource, initial) in crate::object::quota::Resource::ALL
-                                    .into_iter()
-                                    .zip(boot_quota)
-                                {
-                                    let refused = crate::object::quota::refused_charges(resource)
-                                        .saturating_sub(initial);
-                                    sample.extend_from_slice(&refused.to_le_bytes());
-                                }
-                                sample.extend_from_slice(
-                                    &mm::program_refusals()
-                                        .saturating_sub(boot_frames)
-                                        .to_le_bytes(),
-                                );
-                                for (i, service) in services.iter().enumerate() {
-                                    let cpu = service.thread.task().map_or(0, |t| t.runtime());
-                                    for n in [
-                                        now.saturating_sub(service.at) / 1_000_000,
-                                        cpu,
-                                        resident[i],
-                                        peaks[i],
-                                        starts[i].saturating_sub(1),
-                                    ] {
-                                        sample.extend_from_slice(&n.to_le_bytes());
-                                    }
-                                }
-                                let (age, cpu) = logger.active.as_ref().map_or((0, 0), |(s, _)| {
-                                    (
-                                        now.saturating_sub(s.at) / 1_000_000,
-                                        s.thread.task().map_or(0, |t| t.runtime()),
-                                    )
-                                });
-                                for n in [
-                                    age,
-                                    cpu,
-                                    log_rss,
-                                    logger.peak,
-                                    logger.starts.saturating_sub(1),
-                                ] {
-                                    sample.extend_from_slice(&n.to_le_bytes());
-                                }
-                                sample.extend_from_slice(&logger.resets.to_le_bytes());
-                                sample.extend_from_slice(&logger.serial_drops.to_le_bytes());
-                                let _ = status.write(Sender::KERNEL, sample, 0, || {
-                                    Ok::<_, ()>(alloc::vec::Vec::new())
-                                });
-                            }
-                        }
-                    }
-                }
-            }
+            samples.update(now, &services, starts, &mut logger, &status);
             if !seen_irq
                 && nic.vector_count() != 0
                 && net_control.readable_or_closed()
@@ -514,17 +655,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                 crate::println!("  net      first MSI-X port wake");
             }
         }
-        if now >= report_at && status.readable_or_closed() {
-            report_at = now.saturating_add(100_000_000);
-            if let Ok(msg) = status.read(160, 0, false)
-                && msg.bytes.iter().all(|b| (32..127).contains(b))
-            {
-                crate::println!(
-                    "  web      {}",
-                    core::str::from_utf8(&msg.bytes).unwrap_or_default()
-                );
-            }
-        }
+        report(now, &status, &mut report_at);
         let driver_dead = services[0].process.core().is_terminated();
         let signer_dead = services[2].process.core().is_terminated();
         let web_dead = services[1].process.core().is_terminated();
@@ -532,47 +663,20 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
             if !web_dead {
                 continue;
             }
-            // Wait for handle disposal before issuing a replacement. A
-            // queued request or reply from a former peer cannot cross over.
-            if now < next_retry
-                || !status.peer_closed()
-                || !services[1].process.core().exit().is_closed()
+            if let Some((replacement, reports)) =
+                restarts.try_web(now, &services[1], &status, &net_control, &key_control)
             {
-                continue;
+                logger.retire(now);
+                replacement.watch(events.as_ref());
+                watching = false;
+                report_at = 0;
+                services[1] = replacement;
+                status = reports;
+                starts[1] = starts[1].saturating_add(1);
+                samples.peaks[1] = 0;
+                samples.sample_at = 0;
             }
-            if recent[0].is_none_or(|t| now.saturating_sub(t) >= 60_000_000_000) {
-                crate::println!(
-                    "  web      web exit {:?}, restarting",
-                    services[1].process.core().exit_status()
-                );
-                recent.rotate_left(1);
-                recent[2] = Some(now);
-                match start_web(&net_control, &key_control) {
-                    Ok((replacement, reports)) => {
-                        logger.retire(now);
-                        replacement.watch(events.as_ref());
-                        watching = false;
-                        report_at = 0;
-                        services[1] = replacement;
-                        status = reports;
-                        starts[1] = starts[1].saturating_add(1);
-                        peaks[1] = 0;
-                        next_retry = 0;
-                        sample_at = 0;
-                        continue;
-                    }
-                    Err(reason) => {
-                        crate::println!("  web      restart failed: {reason}");
-                        next_retry = now.saturating_add(1_000_000_000);
-                        continue;
-                    }
-                }
-            } else {
-                // Keep healthy peers and the signing key during a crash loop.
-                next_retry = recent[0].unwrap_or(now).saturating_add(60_000_000_000);
-                crate::println!("  web      restart cooldown");
-                continue;
-            }
+            continue;
         }
         crate::println!(
             "  web      stopped: driver {:?}, server {:?}, signer {:?}",

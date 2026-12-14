@@ -40,7 +40,7 @@ impl Batch {
     }
     /// Which part of the buffer to send.
     pub fn bytes(&self) -> &[u8] {
-        &self.storage[..self.used]
+        self.storage.get(..self.used).unwrap_or_default()
     }
     /// Frames in this message.
     pub const fn count(&self) -> usize {
@@ -57,10 +57,11 @@ impl Batch {
         }
         let end = self.used.checked_add(n.checked_add(2)?)?;
         let dst = self.storage.get_mut(self.used..end)?;
-        dst[..2].copy_from_slice(&u16::try_from(n).ok()?.to_le_bytes());
+        let (length, frame) = dst.split_first_chunk_mut::<2>()?;
+        *length = u16::try_from(n).ok()?.to_le_bytes();
         self.used = end;
         self.count += 1;
-        dst.get_mut(2..)
+        Some(frame)
     }
     /// The fixed length counter report shares this transport.
     pub fn counter(&self) -> u64 {
@@ -141,7 +142,7 @@ mod tests {
         assert_eq!(m.take_frame().unwrap(), [42; 14]);
         assert_eq!(m.take_frame().unwrap(), [24; 14]);
         let buf = m.buffer();
-        for pair in buf[..17 * 16].chunks_exact_mut(16) {
+        for pair in buf[..17 * 16].as_chunks_mut::<16>().0 {
             pair[..2].copy_from_slice(&14u16.to_le_bytes());
         }
         assert!(!m.decode(17 * 16));

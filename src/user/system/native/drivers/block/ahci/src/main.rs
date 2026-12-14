@@ -303,18 +303,11 @@ impl Probe for Sata {
         // as they come.
         let ahead = match (device.dma(WINDOW_PAGES), device.dma(WINDOW_PAGES)) {
             (Ok(first), Ok(second)) => Some(Ahead {
-                windows: [
-                    Window {
-                        buffer: first,
-                        lba: 0,
-                        count: 0,
-                    },
-                    Window {
-                        buffer: second,
-                        lba: 0,
-                        count: 0,
-                    },
-                ],
+                windows: [first, second].map(|buffer| Window {
+                    buffer,
+                    lba: 0,
+                    count: 0,
+                }),
                 filling: None,
                 last_end: u64::MAX,
             }),

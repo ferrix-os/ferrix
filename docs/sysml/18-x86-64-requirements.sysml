@@ -2615,10 +2615,16 @@ package FerrixX8664Requirements {
                 only after validating the ACPI root and all listed tables and finding
                 no MCFG. Only bridge 8086:1237 at 00:00.0 admits further reads. Each
                 aligned segment-zero read below offset 256 shall save and restore
-                the selector under an IRQ lock without writing CFC or granting access.";
+                the selector under an IRQ lock without writing CFC or granting access.
+                Only the separate no-claim web boot may configure the single
+                validated virtual NIC. It shall serialize and restore the selector,
+                restrict writes to COMMAND, BAR sizing while decode is off and
+                the validated MSI-X control halfword, and check readback.";
             attribute :>> criterion = "Host ACPI tests reject missing or malformed
                 tables and a present MCFG. Inspect the bridge guard and transaction.
-                Compare i440FX inventory with QEMU and observe the skip on Q35.";
+                Compare i440FX inventory with QEMU and observe the skip on Q35.
+                Inspect the web admission and readback guards and check that
+                the inventory path retains no configuration write authority.";
             attribute :>> parent = "H.BOOT.4";
             attribute :>> unit = ("arch::x86_64::diagnostic::inventory",
                 "arch::x86_64::diagnostic::inl",
@@ -2626,7 +2632,18 @@ package FerrixX8664Requirements {
                 "arch::x86_64::diagnostic::Ports::read16",
                 "arch::x86_64::diagnostic::Ports::read32",
                 "arch::x86_64::diagnostic::Ports::write16",
-                "arch::x86_64::diagnostic::Ports::write32");
+                "arch::x86_64::diagnostic::Ports::write32",
+                "arch::x86_64::diagnostic::web::Config::write",
+                "arch::x86_64::diagnostic::web::Config::write16",
+                "arch::x86_64::diagnostic::web::Config::write32",
+                "arch::x86_64::diagnostic::web::command",
+                "arch::x86_64::diagnostic::web::enable_msix",
+                "arch::x86_64::diagnostic::web::changed",
+                "arch::x86_64::diagnostic::web::change",
+                "arch::x86_64::diagnostic::web::discover",
+                "arch::x86_64::diagnostic::web::nic_transport",
+                "arch::x86_64::diagnostic::web::msix_route",
+                "device::DeviceNode::bios_vector");
         }
         requirement <'L.x86_64.97'> theConsoleCarriesTheBoot : ItemLowLevel {
             attribute :>> statement = "init_console shall bring up the 16550 so that

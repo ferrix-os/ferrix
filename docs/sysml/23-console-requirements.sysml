@@ -56,7 +56,8 @@ package FerrixConsoleRequirements {
                 raise both.";
             attribute :>> parent = "H.BOOT.8";
             attribute :>> unit = ("console::write_as", "console::emit", "console::drain",
-                "console::mark_ready");
+                "console::mark_ready",
+                "console::try_lode_record");
         }
         requirement <'L.console.2'> aLineIsWholeOnThePort : ItemLowLevel {
             attribute :>> statement = "write_as shall put a formatted line into the
