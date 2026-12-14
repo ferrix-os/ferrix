@@ -23,7 +23,11 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -noenc \
   -subj '/CN=live.ferrix-os.org' -addext 'subjectAltName=DNS:live.ferrix-os.org' \
   -days 1 -keyout "$ldir/privkey.pem" -out "$ldir/cert.pem"
 openssl x509 -in "$ldir/cert.pem" -pubkey -noout | openssl pkey -pubin -outform DER -out "$lab/spki.der"
-openssl rand -out "$lab/metrics.key" 32
+for purpose in metrics boot activate acme; do
+    openssl rand -out "$lab/$purpose.key" 32
+done
+export FERRGATE_BOOT_KEY="$lab/boot.key" FERRGATE_ACTIVATE_KEY="$lab/activate.key"
+export FERRGATE_ACME_KEY="$lab/acme.key"
 "$py" -c 'import secrets; print(secrets.token_urlsafe(32), end="")' > "$lab/account.txt"
 export FERRGATE_CHAIN="$ldir/cert.pem" FERRGATE_SPKI="$lab/spki.der"
 export FERRGATE_METRICS_KEY="$lab/metrics.key" FERRGATE_ACME_ACCOUNT="$lab/account.txt"

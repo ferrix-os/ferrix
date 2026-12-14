@@ -66,7 +66,8 @@ def run(work, children):
         for command in ("new-device", "new-issuer"):
             sp.run([live, command, pki], check=True)
         env["FERRGATE_LODE_AUTHORITY"] = str(pki / "issuer.pub")
-    for name in ("FERRGATE_METRICS_KEY", "FERRGATE_SITE", "FERRGATE_ACME_ACCOUNT"):
+    for name in ("FERRGATE_BOOT_KEY", "FERRGATE_ACTIVATE_KEY", "FERRGATE_ACME_KEY",
+                 "FERRGATE_METRICS_KEY", "FERRGATE_SITE", "FERRGATE_ACME_ACCOUNT"):
         env.pop(name, None)
     sp.run(["bash", "tools/common/test/bios.sh", "--linuxless-web"],
            env=env, cwd=ROOT, check=True)

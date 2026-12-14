@@ -30,14 +30,14 @@ commit = "4cd45a66a5848ba4daa404f38bf0dad4b1b622a8"
 [website]
 path = "docs/website"
 repo = "https://github.com/ferrix-os/ferrix-os.github.io"
-commit = "281aa4a139168d4b08656c7572112edcb405f57d"
+commit = "749aab0a92b726440c0daa31e10b34ac049a305c"
 
 # Every program a person starts: Ferrix's own and those ported onto
 # ferrousli, one folder an app (docs/APPS.md).
 [apps]
 path = "src/user/apps"
 repo = "https://github.com/ferrix-os/apps"
-commit = "6b2223bfc44e7ab43ee06b1a9f442f8ec17bfa1a"
+commit = "faae12ef37a9e898193715c3a6a273673f1c340c"
 
 # tole, the UI framework (docs/UI-FRAMEWORK.md), beside the compositor's
 # workspace, whose `text` and `toolkit` crates it reaches by path. The apps
