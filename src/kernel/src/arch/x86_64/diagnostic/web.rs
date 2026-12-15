@@ -170,6 +170,18 @@ fn change(on: bool) {
     }
 }
 
+// A disabled device without the dedicated layout can still poll. Once
+// BAR1 probing begins, a failed validation must reject the device.
+fn private_layout(id: &Identity, t: &capability::MsiX, bars: &[u32; 6]) -> bool {
+    t.table.bar == 1
+        && t.pending.bar == 1
+        && bars[1] & 15 == 0
+        && bars[0] & 1 != 0
+        && bars[2] == 0
+        && bars[3] == 0
+        && !id.multifunction
+}
+
 // Only BAR1's private page may contain the table and pending bits. It
 // never enters the list of BARs exposed through device_info or map_device.
 fn msix_route(
@@ -188,13 +200,7 @@ fn msix_route(
     if !(0x40..=0xf4).contains(&cap.offset)
         || cap.offset & 3 != 0
         || t.enabled
-        || t.table.bar != 1
-        || t.pending.bar != 1
-        || bars[1] & 15 != 0
-        || bars[0] & 1 == 0
-        || bars[2] != 0
-        || bars[3] != 0
-        || id.multifunction
+        || !private_layout(id, &t, bars)
     {
         return None;
     }
@@ -235,6 +241,27 @@ fn nic_transport(a: Address) -> Option<virtio::Transport> {
     Some(transport)
 }
 
+// Invalid or already enabled interrupt state rejects the NIC. A missing
+// MSI-X capability on a quiescent NIC is a valid polling configuration.
+fn inactive_interrupts(a: Address) -> Option<Option<(capability::Capability, capability::MsiX)>> {
+    if let Some(cap) = capability::find(&Ports, a, capability::ID_MSI).ok()?
+        && Ports.read16(a, cap.offset + 2) & 1 != 0
+    {
+        return None;
+    }
+    let msix = capability::find(&Ports, a, capability::ID_MSIX).ok()?;
+    let candidate = if let Some(cap) = msix {
+        let table = capability::MsiX::read(&Ports, cap).ok()?;
+        if table.enabled || table.table.bar == 4 || table.pending.bar == 4 {
+            return None;
+        }
+        Some((cap, table))
+    } else {
+        None
+    };
+    Some(candidate)
+}
+
 pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
     let host = Address::new(0, 0, 0, 0)?;
     let a = Address::new(0, 0, 3, 0)?;
@@ -253,18 +280,7 @@ pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
         return None;
     }
     let transport = nic_transport(a)?;
-    if let Some(cap) = capability::find(&Ports, a, capability::ID_MSI).ok()?
-        && Ports.read16(a, cap.offset + 2) & 1 != 0
-    {
-        return None;
-    }
-    let msix = capability::find(&Ports, a, capability::ID_MSIX).ok()?;
-    if let Some(cap) = msix {
-        let table = capability::MsiX::read(&Ports, cap).ok()?;
-        if table.enabled || table.table.bar == 4 || table.pending.bar == 4 {
-            return None;
-        }
-    }
+    let candidate = inactive_interrupts(a)?;
     let mut config = Config(a);
     let bars = core::array::from_fn(|i| Ports.read32(a, 0x10 + 4 * i as u16));
     let off = COMMAND_INTERRUPT_DISABLE;
@@ -285,8 +301,9 @@ pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
     {
         return None;
     }
-    let route = if option_env!("FERRIX_BIOS_NET").is_some_and(|s| s == "msix")
-        && let Some(cap) = msix
+    let route = if option_env!("FERRIX_BIOS_NET") != Some("poll")
+        && let Some((cap, table)) = candidate
+        && private_layout(&id, &table, &bars)
     {
         Some(msix_route(&mut config, &id, cap, &bars, &region, reserved)?)
     } else {
@@ -324,7 +341,7 @@ pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
     });
     if let Some((cap, t, r)) = route {
         node.bios_vector(a, (cap, t), r, reserved)?;
-        crate::println!("  web      {a} VirtIO network, MSI-X experiment, trusted DMA driver");
+        crate::println!("  web      {a} VirtIO network, MSI-X, trusted DMA driver");
     } else {
         crate::println!("  web      {a} VirtIO network, polling, trusted DMA driver");
     }

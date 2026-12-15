@@ -5,11 +5,15 @@ cd "$(dirname "$0")/../../.."
 src=src/boot/common/bios
 out=build/x86_64/bios
 options=()
-# Keep the experimental interrupt image separate from every normal build.
+# Normal web builds select MSI-X at discovery. Keep comparison images separate.
 unset FERRIX_BIOS_NET
 if [[ ${1:-} == --linuxless-web-msix ]]; then
     export FERRIX_BIOS_NET=msix
     out="$out-msix"
+    set -- --linuxless-web
+elif [[ ${1:-} == --linuxless-web-poll ]]; then
+    export FERRIX_BIOS_NET=poll
+    out="$out-poll"
     set -- --linuxless-web
 fi
 case "${1:-}" in
@@ -20,7 +24,7 @@ case "${1:-}" in
         if [[ "$1" == --linuxless-console ]]; then out="$out-console"; fi
         options=(--set linux_abi=off --set personality=none --set fs=none --no-claim)
         ;;
-    *) echo "usage: $0 [--linuxless-diagnostic|--linuxless-console|--linuxless-web|--linuxless-web-msix]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--linuxless-diagnostic|--linuxless-console|--linuxless-web|--linuxless-web-msix|--linuxless-web-poll]" >&2; exit 2 ;;
 esac
 mkdir -p "$out/iso/boot/grub"
 rustc --edition 2024 --test "$src/multiboot.rs" -o "$out/map-test"
@@ -105,6 +109,7 @@ GRUB
     g=$(realpath "${GRUB_PC_DIR:-/usr/lib/grub/i386-pc}")
     name=ferrix-bios-linuxless-$mode.qcow2
     if [[ ${FERRIX_BIOS_NET:-} == msix ]]; then name=ferrix-bios-linuxless-web-msix.qcow2; fi
+    if [[ ${FERRIX_BIOS_NET:-} == poll ]]; then name=ferrix-bios-linuxless-web-poll.qcow2; fi
     work=$(mktemp -d "$out/disk.XXXXXXXX")
     trap 'rm -rf -- "$work"' EXIT
     (

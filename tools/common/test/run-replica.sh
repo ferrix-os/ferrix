@@ -35,12 +35,21 @@ export FERRGATE_SITE="$lab/pages" FERRGATE_CIDR=142.93.111.12/20 FERRGATE_GATEWA
 sh docs/website/build.sh "$FERRGATE_SITE"
 mode=--linuxless-web
 image=build/x86_64/bios-linuxless-web/ferrix-bios-linuxless-web.qcow2
+nic=virtio-net-pci,netdev=e0,addr=03.0
+expect_irq=yes
 case "${2:-}" in
+    --poll)
+        mode=--linuxless-web-poll
+        image=build/x86_64/bios-poll-linuxless-web/ferrix-bios-linuxless-web-poll.qcow2
+        expect_irq=no ;;
+    --no-vectors)
+        nic+=,vectors=0
+        expect_irq=no ;;
     --msix)
         mode=--linuxless-web-msix
         image=build/x86_64/bios-msix-linuxless-web/ferrix-bios-linuxless-web-msix.qcow2 ;;
     "") ;;
-    *) echo "expected an output directory and optional --msix" >&2; exit 2 ;;
+    *) echo "expected an output directory and optional --msix, --poll or --no-vectors" >&2; exit 2 ;;
 esac
 bash tools/common/test/bios.sh "$mode" >"$out/build.log" 2>&1 || { tail -25 "$out/build.log"; exit 1; }
 sha256sum "$image" > "$out/image.sha256"
@@ -50,7 +59,7 @@ qemu-system-x86_64 -machine pc-i440fx-6.1 -accel kvm -cpu host -smp 1 -m 512 \
   -drive file="$image",if=none,id=os,format=qcow2,snapshot=on \
   -device virtio-blk-pci,drive=os,bootindex=1,addr=06.0 \
   -netdev user,id=e0,restrict=on,net=142.93.96.0/20,host=142.93.96.1,hostfwd=tcp:127.0.0.1:18088-142.93.111.12:80,hostfwd=tcp:127.0.0.1:18453-142.93.111.12:443 \
-  -device virtio-net-pci,netdev=e0,addr=03.0 -netdev user,id=e1,restrict=on \
+  -device "$nic" -netdev user,id=e1,restrict=on \
   -device virtio-net-pci,netdev=e1,addr=04.0 >"$out/qemu.log" 2>&1 &
 vm=$!
 cp docs/website/edge/unlock.py "$lab/"
@@ -63,11 +72,22 @@ done
 [[ ${#fp} == 32 ]]
 "$py" "$lab/unlock.py" --local --fingerprint "$fp"
 sleep 2
+# Require ALPN and connection reuse. --http2 alone allows HTTP/1 fallback.
+host=live.ferrix-os.org
+curl -q -fsS --noproxy '*' --http2 --max-time 8 --cacert "$ldir/cert.pem" \
+  --resolve "$host:18453:127.0.0.1" -H "Host: $host" \
+  -w '%{http_version} %{http_code} %{num_connects}\n' \
+  -o /dev/null "https://$host:18453/health.txt" \
+  -o /dev/null "https://$host:18453/metrics.json" >"$out/http2.log"
+printf '2 200 1\n2 200 0\n' | diff -u - "$out/http2.log"
 "$py" tools/common/test/measure-replica.py "$ldir/cert.pem" "$out/results.json" | tee "$out/benchmark.log"
 
-if [[ $mode == --linuxless-web-msix ]]; then
+if [[ $expect_irq == yes ]]; then
     grep -Fq 'first MSI-X port wake' "$out/boot.log" || { echo 'No IRQ observed' >&2; exit 1; }
-    "$py" - "$out/results.json" <<'PY'
+else
+    grep -Fq 'VirtIO network, polling' "$out/boot.log" || { echo 'Polling not observed' >&2; exit 1; }
+fi
+"$py" - "$out/results.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as results:
     report = json.load(results)
@@ -78,4 +98,3 @@ for phase in ('baseline', 'demand', 'normal'):
 if report['recovery']['confirmedBySeconds'] is None:
     sys.exit('Recovery missed')
 PY
-fi

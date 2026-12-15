@@ -116,26 +116,31 @@ minute. HTTP startup does not wait for logging. See the pinned Ferrgate
 configuration values. Resource margins and failure coverage remain
 open under the conditional BIOS review.
 
-## Interrupt experiment for the Linux-free web replica
+## Network interrupts for the Linux-free BIOS web image
 
-The ordinary BIOS web image still polls. For an isolated i440FX KVM
-replica, supply the existing GRUB, mtools, Rust target and Python HPKE
-prerequisites and use an unused results directory for each run.
+The ordinary web image tries MSI-X on the admitted i440FX NIC at
+00:03.0. If there is no MSI-X capability or the disabled device lacks
+the dedicated BAR layout, the same image uses polling. An active MSI
+or MSI-X capability, MSI-X structures in the driver aperture or failed
+safety checks during BAR probing still reject the NIC.
+
+Use separate results directories to check the default, the same build
+with no vectors, and a forced polling control on the original device.
 
 ```sh
-bash tools/common/test/run-replica.sh /tmp/ferrix-poll
-bash tools/common/test/run-replica.sh /tmp/ferrix-msix --msix
+bash tools/common/test/run-replica.sh /tmp/ferrix-auto
+bash tools/common/test/run-replica.sh /tmp/ferrix-absent --no-vectors
+bash tools/common/test/run-replica.sh /tmp/ferrix-poll --poll
 ```
 
-The latter selects `bios.sh --linuxless-web-msix` and writes a separate
-image in `build/x86_64/bios-msix-linuxless-web`. The two boot options and
-trusted DMA assumption are unchanged. The test requires the driver's
-first MSI-X port packet report, correct HTTP outcomes and recovery.
-The packet can be consumed during a busy pass or a blocking wait.
+The default replica requires the first MSI-X port wake. Polling cases
+require the polling boot message. Each run uses curl with HTTP/2 support to
+check two HTTPS responses on one connection, then checks HTTP outcomes
+and recovery.
+The older --msix variant remains available with its separate image path.
+The --linuxless-web-poll build is a diagnostic control.
 
-Only the opt-in image considers the disabled MSI-X capability of
-the admitted NIC at 00:03.0. Absent MSI-X retains polling. An unsupported
-table layout rejects the NIC. BAR1 must be a dedicated 4 KiB memory page
+BAR1 must be a dedicated 4 KiB memory page
 with disjoint vector table and pending array. Only BAR4 enters the
 driver's apertures. The kernel masks all entries and offers entry zero
 to both queues. Its private config path controls the enable bit and
@@ -151,4 +156,4 @@ For 60 loopback health requests spaced by 45 ms, median and p95 round
 trips were 0.82 and 11.80 ms with MSI-X, 1.28 and 10.79 ms with polling.
 These are short local observations. They do not predict hosted latency,
 validate a cloud PCI layout or establish deployment or certification
-approval. Keep the experiment isolated.
+approval.
