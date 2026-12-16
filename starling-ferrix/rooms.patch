@@ -1,0 +1,253 @@
+--- a/deploy/ferrix/src/bin/starling.rs
++++ b/deploy/ferrix/src/bin/starling.rs
+@@ -1,4 +1,4 @@
+-//! Native lab server. Guest sessions in one room, Opus over UDP or TLS.
++//! Native lab server. Two rooms share one access policy and account volume.
+ #![no_std]
+ #![no_main]
+ #![deny(unsafe_code)]
+@@ -38,6 +38,12 @@
+ };
+ ferrix_rt::entry!(main);
+ type Wire = channel::Channel<Kernel>;
++const ROOT: u32 = 0;
++const LOUNGE: u32 = 1;
++const ROOMS: [(u32, &str); 2] = [(ROOT, "Root"), (LOUNGE, "Lounge")];
++fn known_room(room: u32) -> bool {
++    ROOMS.iter().any(|&(id, _)| id == room)
++}
+ #[derive(Default)]
+ struct Client {
+     input: BytesMut,
+@@ -82,7 +88,7 @@
+         let mut s = RoutingSnapshot::new();
+         for u in self.clients.values().filter_map(|c| c.user.as_ref()) {
+             let id = SessionId(u.session.unwrap());
+-            s = s.with_member(id, ChannelId(0));
++            s = s.with_member(id, ChannelId(u.channel_id.unwrap_or(ROOT)));
+             if u.self_mute == Some(true)
+                 || u.self_deaf == Some(true)
+                 || self.db.permissions(u) & Perm::SPEAK.bits() == 0
+@@ -169,15 +175,18 @@
+                 opus: Some(true),
+             }),
+         )?;
+-        send(
+-            w,
+-            id,
+-            M::ChannelState(tcp::ChannelState {
+-                channel_id: Some(0),
+-                name: Some("Root".into()),
+-                ..Default::default()
+-            }),
+-        )?;
++        for (room, name) in ROOMS {
++            send(
++                w,
++                id,
++                M::ChannelState(tcp::ChannelState {
++                    channel_id: Some(room),
++                    parent: (room != ROOT).then_some(ROOT),
++                    name: Some(name.into()),
++                    ..Default::default()
++                }),
++            )?;
++        }
+         for u in self.clients.values().filter_map(|c| c.user.clone()) {
+             send(w, id, M::UserState(u))?;
+         }
+@@ -256,7 +265,7 @@
+             )?,
+             _ if c.user.is_none() => return None,
+             M::PermissionQuery(query) => {
+-                let rights = if query.channel_id.unwrap_or(0) == 0 {
++                let rights = if known_room(query.channel_id.unwrap_or(ROOT)) {
+                     self.db.permissions(c.user.as_ref()?)
+                 } else {
+                     0
+@@ -288,7 +297,7 @@
+                                     &self.link,
+                                     peer,
+                                     M::PermissionQuery(tcp::PermissionQuery {
+-                                        channel_id: Some(0),
++                                        channel_id: user.channel_id,
+                                         permissions: Some(permissions),
+                                         flush: Some(true),
+                                     }),
+@@ -334,7 +343,6 @@
+                 }
+
+                 let actor = user.session;
+-                let public = msg.channel_id.contains(&0) || msg.tree_id.contains(&0);
+                 let plain = match filter::check(&msg.message, false, 1024, 0) {
+                     filter::Verdict::Deliver => msg.message,
+                     filter::Verdict::Rewritten(s) => s,
+@@ -350,15 +358,20 @@
+                 for (&dest, peer) in &self.clients {
+                     if let Some(u) = &peer.user
+                         && dest != id
+-                        && (public || msg.session.contains(&u.session?))
+                     {
++                        let room = u.channel_id?;
++                        let in_tree = msg.tree_id.contains(&ROOT) || msg.tree_id.contains(&room);
++                        let in_room = msg.channel_id.contains(&room);
++                        if !in_tree && !in_room && !msg.session.contains(&u.session?) {
++                            continue;
++                        }
+                         let mut out = tcp::TextMessage {
+                             actor,
+                             message: text.clone(),
+                             ..Default::default()
+                         };
+-                        if public {
+-                            out.channel_id.push(0)
++                        if in_tree || in_room {
++                            out.channel_id.push(room)
+                         } else {
+                             out.session.push(u.session?)
+                         }
+@@ -368,6 +381,16 @@
+             }
+             M::UserState(u) => {
+                 let state = c.user.as_mut()?;
++                // Session IDs on the wire are not authorization to move another peer.
++                if u.session.is_some() && u.session != state.session {
++                    return deny(&self.link, id, Perm::MOVE);
++                }
++                if let Some(room) = u.channel_id {
++                    if !known_room(room) || self.db.permissions(state) & Perm::ENTER.bits() == 0 {
++                        return deny(&self.link, id, Perm::ENTER);
++                    }
++                    state.channel_id = Some(room);
++                }
+                 if let Some(v) = u.self_mute {
+                     state.self_mute = Some(v)
+                 }
+--- a/deploy/ferrix/clients.py
++++ b/deploy/ferrix/clients.py
+@@ -14,7 +14,7 @@
+ import tempfile
+ if not manual and 'STARLING_TEST_VOLUME' not in os.environ:
+  with tempfile.TemporaryDirectory(dir=here/'private') as path:
+-  for stage in ['create','restart','clients','udp']:
++  for stage in ['create','restart','clients','udp','rooms']:
+    print('Boot',stage,flush=True)
+    sp.run([sys.executable,__file__,str(image)],env=dict(os.environ,STARLING_TEST_VOLUME=path,STAGE=stage),check=True)
+  sys.exit(0)
+@@ -44,7 +44,7 @@
+   p.wait()
+  else:
+   stage=os.environ['STAGE']
+-  script={'clients':'check.py','udp':'udp.py'}.get(stage,'accounts.py')
++  script={'clients':'check.py','udp':'udp.py','rooms':'rooms.py'}.get(stage,'accounts.py')
+   sp.run(['venv/bin/python','-u',here/script,stage],timeout=100,check=True)
+   assert 'account store mapped' in log.read_text(errors='replace')
+   assert 'app stopped' not in log.read_text(errors='replace')
+--- a/deploy/ferrix/udp.py
++++ b/deploy/ferrix/udp.py
+@@ -13,10 +13,18 @@
+   self.voice.settimeout(2)
+   self.voice.connect(addr)
+   self.crypto=CryptStateOCB2()
++  self.channels={}
++  self.users={}
+   self.send(0,pb.Version(version=0x10500 if modern else 0x10400))
+   self.send(2,pb.Authenticate(username=name,password=password,opus=True))
+   while True:
+    t,b=self.read()
++   if t==7:
++    channel=pb.ChannelState.FromString(b)
++    self.channels[channel.channel_id]=channel
++   if t==9:
++    user=pb.UserState.FromString(b)
++    self.users[user.session]=user
+    if t==15:
+     setup=pb.CryptSetup.FromString(b)
+     self.crypto.set_key(setup.key,bytearray(setup.client_nonce),bytearray(setup.server_nonce))
+--- /dev/null
++++ b/deploy/ferrix/rooms.py
+@@ -0,0 +1,84 @@
++"""Verify room membership and routing through real TLS and encrypted UDP peers."""
++import socket
++
++from udp import Peer, packet_for, pb
++
++
++def expect(peer, kind, message_type):
++    for _ in range(32):
++        tag, body = peer.read()
++        if tag == kind:
++            return message_type.FromString(body)
++        # Never skip a leaked chat message, audio frame or unexpected denial.
++        assert tag not in (1, 11, 12), tag
++    raise AssertionError(kind)
++
++
++def move(peer, room):
++    peer.send(9, pb.UserState(session=peer.session, channel_id=room))
++    for _ in range(16):
++        state = expect(peer, 9, pb.UserState)
++        if state.session == peer.session:
++            assert state.channel_id == room
++            return
++    raise AssertionError('missing move acknowledgement')
++
++
++def silent(peer):
++    peer.voice.settimeout(0.35)
++    try:
++        peer.recv()
++    except socket.timeout:
++        return
++    finally:
++        peer.voice.settimeout(2)
++    raise AssertionError('audio crossed a room boundary')
++
++
++def check():
++    a = Peer('First')
++    assert set(a.channels) == {0, 1}
++    assert a.channels[1].parent == 0 and a.channels[1].name == 'Lounge'
++    move(a, 1)
++    b = Peer('Second')
++    assert b.users[a.session].channel_id == 1
++    c = Peer('Third')
++    for peer in (a, b, c):
++        peer.ping()
++    for room in (0, 1, 99):
++        b.send(20, pb.PermissionQuery(channel_id=room))
++        query = expect(b, 20, pb.PermissionQuery)
++        assert query.channel_id == room
++        assert query.permissions == (b.perms if room != 99 else 0)
++    b.send(9, pb.UserState(session=a.session, channel_id=0))
++    assert expect(b, 12, pb.PermissionDenied).permission == 32
++    b.send(9, pb.UserState(channel_id=99))
++    assert expect(b, 12, pb.PermissionDenied).permission == 4
++    move(c, 1)
++    a.voice.send(packet_for(a))
++    assert c.recv()[1] == a.session
++    silent(b)
++    a.send(11, pb.TextMessage(channel_id=[1], message='lounge'))
++    b.send(11, pb.TextMessage(channel_id=[0], message='root'))
++    assert expect(c, 11, pb.TextMessage).message == 'lounge'
++    # Ordered control messages provide a barrier for the negative checks.
++    c.send(11, pb.TextMessage(tree_id=[0], message='tree'))
++    for peer in (a, b):
++        assert expect(peer, 11, pb.TextMessage).message == 'tree'
++    a.send(11, pb.TextMessage(session=[b.session], message='direct'))
++    assert expect(b, 11, pb.TextMessage).message == 'direct'
++    move(a, 0)
++    a.voice.send(packet_for(a))
++    assert b.recv()[1] == a.session
++    silent(c)
++    a.send(11, pb.TextMessage(channel_id=[0], message='back'))
++    assert expect(b, 11, pb.TextMessage).message == 'back'
++    a.send(11, pb.TextMessage(tree_id=[0], message='end'))
++    assert expect(c, 11, pb.TextMessage).message == 'end'
++    for peer in (a, b, c):
++        peer.close()
++    print('Room sync, permissions, self moves, text, tree, DM and UDP isolation OK')
++
++
++if __name__ == '__main__':
++    check()

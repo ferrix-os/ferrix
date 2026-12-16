@@ -1,0 +1,78 @@
+Private rehearsal only. No public certificate or external forwarding.
+X509v3 Subject Alternative Name:
+    DNS:demo.ferrix-os.org, DNS:container.demo.ferrix-os.org, DNS:localhost, IP Address:127.0.0.1
+site='demo.ferrix-os.org'
+alt='container.'+site
+    second=json.loads(web(alt,'/')[:-1])
+    assert second['count']>first['count']
+<a id="appLink" href="https://container.demo.ferrix-os.org/" hidden>Open counter at container.demo.ferrix-os.org ↗</a>
+baa43bcd2db103dc05e3ae2282a6b18a0753e2fb5183c3894d945a97af6d4152  demo-preview.sh
+378721902b6b664ddac1cfd03fd6da533b828695ce9bd031b02361d94f7cdf4a  demo-container/netport/full/server.elf
+2e30f728e68a55e69197f65207db60c8fec2a22c85f988b058d578ef54cd705e  volume/fx/build/x86_64/demo-container/KERNEL.ELF
+45d518b2bcc21e35e24232e0adcae76ad2c0aef55ad351383bab4fe398bf28a0  volume/fx/build/x86_64/demo-container/native/web
+e3bd03eafe6be49c3feb205458e09b9fa8b6d72e61407e0080403344a4706a4b  volume/fx/build/x86_64/demo-container/native/signer
+8928eb7059d656b52ad64cec4f977edefe2ea6947dd91e9e7e5c7e35f3db0b82  volume/fx/build/x86_64/demo-container/native/starling-counter
+faa8d854f7d345c600c1902d2c4153089c3931260f6e1ec1131c71e74d1a0178  volume/fx/build/x86_64/demo-container/native/native-app
+1dbd4075d6954930e025bdc659c8e87d7572117eb8829d6692dd5d5951fd9174  volume/fx/build/x86_64/demo-container/ferrix-bios-linuxless-web.qcow2
+PASS 461 files identical to b5921315cd9074191176eb50579fd368534adcb1 (Cargo.toml, Cargo.lock, crates/)
+PASS original main.rs body, Ferrix entry wrapper in separate build directory
+Private guest kvm NICs 1
+Private boot 1
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+HTTP/2 health, status, nonce and second vhost OK 4
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+HTTP/2 health, status, nonce and second vhost OK 6
+PASS authenticated SuperUser
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+PASS plugin registry query
+PASS Live Doc invite
+PASS Friends self-notepad room
+PASS invalid Live Doc token rejected
+PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+PASS registration of a separate client certificate
+HTTP/2 health, status, nonce and second vhost OK 8
+PASS both signed-in plugin info messages
+HTTP/2 health, status, nonce and second vhost OK 10
+HTTP/2 health, status, nonce and second vhost OK 12
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 14
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+Private boot 2
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS stable server certificate after restart
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+HTTP/2 health, status, nonce and second vhost OK 4
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+HTTP/2 health, status, nonce and second vhost OK 6
+PASS authenticated SuperUser
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+PASS plugin registry query
+PASS Live Doc invite
+PASS Friends self-notepad room
+PASS invalid Live Doc token rejected
+PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+PASS registered client certificate and account ID after cold boot
+HTTP/2 health, status, nonce and second vhost OK 8
+PASS both signed-in plugin info messages
+HTTP/2 health, status, nonce and second vhost OK 10
+HTTP/2 health, status, nonce and second vhost OK 12
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 14
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+Existing DigitalOcean image archive
+ferrix-h2-msix-20261215-f89b8e27d578.qcow2: OK

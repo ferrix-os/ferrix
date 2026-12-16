@@ -1,0 +1,26 @@
+Private loopback only, KVM 512 MiB, full upstream Starling server on Ferrix
+cb9b65abc6af101e1047656cfa0b8f994502392fdb664f1530e2843db5b6c713  netport/full/server.elf
+2e30f728e68a55e69197f65207db60c8fec2a22c85f988b058d578ef54cd705e  volume/fx/build/x86_64/combined-test/KERNEL.ELF
+8cd13f3be47639c9d247e6815df14d520ca9ca48d60a25fed749c6ee2bc65f71  volume/fx/build/x86_64/combined-test/native/web
+8f05c72e91a356d41422781208f5ea1c565d1abfc624f45ec17d50ce4e4c4221  volume/fx/build/x86_64/combined-test/native/starling-counter
+855a8a5d0087d44c02a78bb2b100a8d15bf4a6899529c4d966cd9019a2b6f94c  volume/fx/build/x86_64/combined-test/native/native-app
+713ac8af6f2d86aea9b475dab8f0ea7eb7ed2d2de4654637196dbf36baa315fa  server-combined.py
+1fba5d95252e6822756ec03058642d533d27da404465ceb9abaf462278ab21d6  server-session.py
+FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: linux_abi=off
+  native   isolated counter started
+  native   isolated app started: 256 MiB, 96 tasks, 2048 objects, 80 ms/100 ms
+  web      STARLING-LOGIN
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+HTTP/2 health, status, nonce and second vhost OK 4
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+HTTP/2 health, status, nonce and second vhost OK 6
+HTTP/2 health, status, nonce and second vhost OK 8
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 10
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off

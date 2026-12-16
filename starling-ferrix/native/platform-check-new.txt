@@ -1,0 +1,14 @@
+PASS 461 files identical to b5921315cd9074191176eb50579fd368534adcb1 (Cargo.toml, Cargo.lock, crates/)
+Generated platform delta: crates/runtime/src/transport/mod.rs
+PASS original main.rs body, Ferrix entry wrapper in separate build directory
+error: The target OS is "unknown" or "none", so it's unsupported by the errno crate.
+error: could not compile `errno` (lib) due to 1 previous error
+error: could not compile `io-extras` (lib) due to 7 previous errors
+error: could not compile `wasmtime` (lib) due to 3 previous errors
+error: could not compile `filetime` (lib) due to 14 previous errors
+error: could not compile `abi_stable` (lib) due to 1 previous error
+See /dev/shm/starling-network.uinJmmhr/netport/platform-check.log
+Checking -p starling-runtime -p starling-gateway -p starling-operator-api -p starling-audit -p starling-context-actions -p starling-directory -p starling-files -p starling-gifs -p starling-health -p starling-invites -p starling-link-preview -p starling-metadata -p starling-moderation -p starling-onboarding -p starling-pchat -p starling-permissions -p starling-push -p starling-render -p starling-screenshare -p starling-server-config -p starling-session-lifecycle -p starling-session-view -p starling-social -p starling-text -p starling-userdata -p starling-voice
+
+warning: `ring` (lib) generated 11 warnings (run `cargo fix --lib -p ring` to apply 11 suggestions)
+    Finished `release` profile [optimized] target(s) in 0.22s

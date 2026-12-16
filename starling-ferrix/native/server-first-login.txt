@@ -1,0 +1,39 @@
+Private KVM, disposable disk, pinned Starling b5921315, 2026-12-16
+cb9b65abc6af101e1047656cfa0b8f994502392fdb664f1530e2843db5b6c713  netport/full/server.elf
+f512b5e9a98dd74c69420e9da116aa5da9a11bc4d65768061444c1b368250665  server-entry.rs
+49b747a3f80799d97f4de8df31c814ce35cfacc2cd77f3c1f09a6f0a84ff12b7  mumble-probe.rs
+0f72c9d09e4301551f1874b6971b4ac544a04bd25f50ea3509f8dc8e6dec12a3  server-sys.py
+1ffb3caccb417d1061e226a0be2400e54828b09eff29b9e511648a22410341e2  ferrix-fs.rs
+    Finished `release` profile [optimized] target(s) in 13.88s
+PASS atomic replacement, sparse write, lock exclusion, directory cycle rejection
+PASS restart, binary data, concurrent append, recursive removal
+PASS independent SQLite integrity and orphan reclamation
+PASS catalog-write PAL stage 111
+PASS starling PAL stage 112 PAL stage 118
+database objects 29
+FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: linux_abi=off
+  native   isolated app started: 256 MiB, 96 tasks, 2048 objects, 80 ms/100 ms
+  web      PAL stage 112
+  web      PAL stage 200
+  web      PAL stage 102
+  web      PAL stage 201
+  web      PAL stage 202
+  web      PAL stage 203
+  web      PAL stage 204
+  web      PAL stage 210
+  web      PAL stage 207
+  web      PAL stage 102
+  web      PAL stage 201
+  web      PAL stage 202
+  web      PAL stage 203
+  web      PAL stage 204
+  web      PAL stage 210
+  web      PAL stage 207
+  web      PAL stage 102
+  web      PAL stage 201
+  web      PAL stage 202
+  web      PAL stage 203
+  web      PAL stage 205
+  web      PAL stage 206
+  web      PAL stage 118
+204,210 = login rejected before account service became available. 202 = TLS, 203 = Authenticate sent, 205 = ServerSync, 206 = Version, ChannelState, UserState, CryptSetup and ServerSync observed.

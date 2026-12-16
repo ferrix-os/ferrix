@@ -1,0 +1,60 @@
+Private loopback tests on two boots of one disposable raw disk, no production keys
+9c2528a81682cb6c3b15d832935408afb0d21b7da95e753a5408f69cb6a9d4ec  netport/full/server.elf
+2e30f728e68a55e69197f65207db60c8fec2a22c85f988b058d578ef54cd705e  volume/fx/build/x86_64/combined-test/KERNEL.ELF
+8cd13f3be47639c9d247e6815df14d520ca9ca48d60a25fed749c6ee2bc65f71  volume/fx/build/x86_64/combined-test/native/web
+8f05c72e91a356d41422781208f5ea1c565d1abfc624f45ec17d50ce4e4c4221  volume/fx/build/x86_64/combined-test/native/starling-counter
+b6c0bd88ce28800bf4d658e17c7b27b85f7617edfbc4fbb247378e0e2ddb42a0  volume/fx/build/x86_64/combined-test/native/native-app
+6ee0b7976cdda84d3ed689b3ac78ebc8b3ae7f7c661df6845f07ed2a3a5fd980  server-combined.py
+1fba5d95252e6822756ec03058642d533d27da404465ceb9abaf462278ab21d6  server-session.py
+c0b21e7c2524d7fafcc1dbe950289cb7ccdc0a3955da3e4aef1ab81f134b4f59  server-admin.py
+a959f1e0c64ab378321f90c57ae590afa1a8915cefba8311a981aac941b3e2d4  server-entry.rs
+a8345f4180c2f45a7e4a089daa45618312f94981142c281e52ab8f32eeaa3698  split-kernel.py
+FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: linux_abi=off
+  native   isolated counter started
+  native   isolated app started: 256 MiB, 96 tasks, 2048 objects, 80 ms/100 ms
+  web      STARLING-LOGIN
+Private boot 1
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+HTTP/2 health, status, nonce and second vhost OK 4
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+HTTP/2 health, status, nonce and second vhost OK 6
+HTTP/2 health, status, nonce and second vhost OK 8
+PASS authenticated SuperUser
+Effective root permissions 0x3fffef7
+Effective root permissions 0x2000b0e
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+HTTP/2 health, status, nonce and second vhost OK 10
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 12
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off
+Private boot 2
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS stable server certificate after restart
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+HTTP/2 health, status, nonce and second vhost OK 4
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+HTTP/2 health, status, nonce and second vhost OK 6
+HTTP/2 health, status, nonce and second vhost OK 8
+PASS authenticated SuperUser
+Effective root permissions 0x3fffef7
+Effective root permissions 0x2000b0e
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+HTTP/2 health, status, nonce and second vhost OK 10
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 12
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off

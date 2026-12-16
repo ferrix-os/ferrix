@@ -1,0 +1,30 @@
+  build    profile=max level=none personality=user fs=server mitigations=on partition_speculation=exit ipc_fastpath=off restricted_fastpath=off kernel_memory=retyped schedule=windows checks=on program_barrier=switch ssbd=always fault_ahead=off restricted_window=off smt=off runtime_trades=none linux_abi=on runtime_settings=fixed board_glue=on frame=default ; no claim
+STARLING-MAX-INIT
+1 packets transmitted, 1 packets received, 0% packet loss
+STARLING-MAX-NET
+starling 0.2.22
+STARLING-MAX-START
+2026-12-15T20:35:47.332485Z  INFO server: all services started services=24
+2026-12-15T20:35:47.446472Z  INFO server: gateway listening address="0.0.0.0:64738" routes=47 gateway="gw-1"
+Two guests synchronized TLSv1.3
+Channel text OK
+Tunneled Opus decoded 3 frames
+Disconnect OK
+Mumble desktop joined and replied OK
+3495c60a00fe4c3fd722d137e38e28f5f1633ccc06f0870f21f464b337042c74  starling-0.2.22-x86_64.fxpkg.gz
+b2101ec0b1ab15883c4d535f0bcd23eec3c3d2632ecce7f14ba5e74b6c4a92d8  max-target/apps/starling/x86_64/starling-0.2.22-x86_64.fxpkg
+be7ed68d1d365362ca4e360d285e8775ec3e61b9e025025b144111cc49035b51  server/target/x86_64-unknown-linux-musl/release/starling
+
+Max with QEMU user networking and loopback TCP/UDP forwards
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+Restricted user networking control: encrypted UDP ping timed out.
+
+Separate native build
+linux_abi=off, native account volume, stage passed: create
+linux_abi=off, native account volume, stage passed: restart
+linux_abi=off, native account volume, stage passed: clients
+linux_abi=off, native account volume, stage passed: udp
+Room sync, permissions, self moves, text, tree, DM and UDP isolation OK
+linux_abi=off, native account volume, stage passed: rooms

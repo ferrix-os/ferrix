@@ -1,0 +1,40 @@
+Matched deployed native-app 6e7c62f4df9af2676b7703990e369cf96195366e7e4b64f2c4e30849247b7124
+Segment flags 5 file bytes 42009435 memory bytes 42009435
+Segment flags 4 file bytes 6014136 memory bytes 6014136
+Segment flags 6 file bytes 54088 memory bytes 305960
+Pages touched by segment file copies, KiB 46960
+Non-overlapping text symbol bytes 41201749
+Wasm engine and compiler 6942016
+core 4453384
+alloc 2025506
+tokio 1869027
+starling_runtime 1479860
+AWS LC 1420937
+starling_proto_fancy 1374839
+tonic 1027092
+hashbrown 812031
+h2 791530
+prost 661672
+toml 652712
+starling_operator_api 613100
+rustls 524358
+sqlx_core 465906
+dimpl 464549
+str0m 460925
+std 401275
+Private KVM instrumented clone, separate from the deployed image. LAB-MEM fields: mapped bytes, live requested, live rounded, peak requested, occupied stack slots, stack bytes, stack rounded bytes.
+  web      LAB-MEM [44040192, 32008609, 36021248, 32052243, 35, 19922944, 19922944]
+  web      LAB-MEM [51380224, 37376799, 42407744, 37488205, 36, 20447232, 20447232]
+  web      LAB-MEM [51511296, 37516441, 42588464, 37533703, 36, 20447232, 20447232]
+  web      LAB-MEM [54001664, 39012972, 44383376, 39253276, 37, 20971520, 20971520]
+  web      LAB-MEM [54001664, 39012972, 44383376, 39253276, 37, 20971520, 20971520]
+  web      LAB-MEM [54001664, 39029314, 44407768, 39253276, 37, 20971520, 20971520]
+  web      LAB-MEM [54001664, 39029314, 44407768, 39253276, 37, 20971520, 20971520]
+  web      LAB-MEM [54001664, 39029314, 44407768, 39253276, 37, 20971520, 20971520]
+  web      LAB-MEM [54067200, 38509697, 43889760, 39253276, 36, 20447232, 20447232]
+  web      LAB-MEM [54067200, 38509697, 43889760, 39253276, 36, 20447232, 20447232]
+Service RSS and CPU healthy [('net', 760, 166790762, 0), ('web', 2456, 52284738, 0), ('signer', 612, 61964924, 0), ('lode', 0, 0, 2), ('starling', 70348, 5249782870, 0), ('counter', 28, 37755042, 0), ('starling-blk', 736, 792046121, 0)]
+PASS service rows healthy
+Service RSS and CPU healthy [('net', 760, 275354317, 0), ('web', 2488, 57910989, 0), ('signer', 612, 105870085, 0), ('lode', 0, 0, 2), ('starling', 70416, 5296771609, 0), ('counter', 28, 80141466, 0), ('starling-blk', 736, 832548549, 0)]
+PASS service rows healthy
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm

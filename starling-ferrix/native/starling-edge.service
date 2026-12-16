@@ -1,0 +1,23 @@
+[Unit]
+Description=Starling TCP and UDP ingress
+After=network-online.target ferrix-starling.service
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/oracle-edge.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=48M
+TasksMax=8
+LimitNOFILE=512
+
+[Install]
+WantedBy=multi-user.target

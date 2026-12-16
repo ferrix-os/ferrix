@@ -1,0 +1,21 @@
+FX_IMAGE=release FX_TEST_BOOTS=1 python3 -u server-combined.py admin
+37f265b3a8ea03a235b8ee0cc2ea7a92727aad36fc2074aed39eef4aceb1a4d9  netport/full/server.elf
+bb4f3ffd04daf369476dd841919abc07c30df5fcbf12f987ba8daf807813485f  server-admin.py
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS anonymous protobuf ping, legacy silent
+HTTP/2 health, status, nonce and second vhost OK 4
+PASS authenticated SuperUser
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+PASS plugin registry query
+Reply opaque fancy-live-doc Invite
+PASS Live Doc invite
+Reply opaque fancy-live-doc SharedWith
+Reply opaque fancy-friends friends.room
+PASS Friends self-notepad room
+HTTP/2 health, status, nonce and second vhost OK 6
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 8
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off

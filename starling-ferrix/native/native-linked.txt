@@ -1,0 +1,49 @@
+44d85d39e06743139b115ca95dabf8cf9b9aea72e4d11537463e85174b094056  netport/full-out/x86_64-ferrix-none/release/starling
+   text	   data	    bss	    dec	    hex	filename
+45412995	  50760	 119720	45583475	2b78c73	netport/full-out/x86_64-ferrix-none/release/starling
+
+Elf file type is EXEC (Executable file)
+Entry point 0x400000
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x25d36eb 0x25d36eb R E 0x1000
+  LOAD           0x25d5000 0x00000000029d4000 0x00000000029d4000 0x57bb98 0x57bb98 R   0x1000
+  LOAD           0x2b51000 0x0000000002f50000 0x0000000002f50000 0x00c648 0x029a08 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text
+   01     .rodata
+   02     .data .got .init_array .fini_array .bss
+
+There is no dynamic section in this file.
+                 w OPENSSL_memory_alloc
+                 w OPENSSL_memory_free
+                 w OPENSSL_memory_get_size
+                 w OPENSSL_memory_realloc
+                 w sdallocx
+                 w ZSTD_trace_compress_begin
+                 w ZSTD_trace_compress_end
+                 w ZSTD_trace_decompress_begin
+                 w ZSTD_trace_decompress_end
+    Finished `release` profile [optimized] target(s) in 13.91s
+FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: linux_abi=off
+  native   isolated app started: 64 MiB, 12 tasks, 256 objects, 80 ms/100 ms
+  web      PAL stage 91
+  web      PAL stage 92
+  web      PAL stage 93
+  web      PAL stage 94
+  web      PAL stage 98
+  web      PAL stage 101
+  web      PAL stage 101
+  web      PAL stage 101
+  web      PAL stage 101
+  web      PAL stage 101
+  web      PAL stage 101
+  web      PAL stage 101
+  web      PAL stage 101
+  web      PAL stage 101
+  web      PAL stage 101
+FAIL 101 = loopback TCP port 64738 unavailable, no server readiness established

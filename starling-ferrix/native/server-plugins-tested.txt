@@ -1,0 +1,72 @@
+Two private KVM boots, 1 CPU, 512 MiB. Isolated temporary disk. Starling b5921315.
+FX_TEST_BOOTS=2 python3 -u server-combined.py session udp admin plugins
+7fa9af28b233574bf33c84ab4ce87d01b1433e855d7d1587a453af211749faa0  netport/full/server.elf
+2e30f728e68a55e69197f65207db60c8fec2a22c85f988b058d578ef54cd705e  volume/fx/build/x86_64/combined-test/KERNEL.ELF
+8cd13f3be47639c9d247e6815df14d520ca9ca48d60a25fed749c6ee2bc65f71  volume/fx/build/x86_64/combined-test/native/web
+8f05c72e91a356d41422781208f5ea1c565d1abfc624f45ec17d50ce4e4c4221  volume/fx/build/x86_64/combined-test/native/starling-counter
+1124d5232878134ee6b2b90b6a6300ec7a4cf08de3573936a0e3235767fd4927  volume/fx/build/x86_64/combined-test/native/native-app
+fe01904fae042df2607c044ebdae05c1cfbc0e7745033d2aefff09cd65f6e47b  server-combined.py
+1fba5d95252e6822756ec03058642d533d27da404465ceb9abaf462278ab21d6  server-session.py
+c0b21e7c2524d7fafcc1dbe950289cb7ccdc0a3955da3e4aef1ab81f134b4f59  server-admin.py
+a433e759a3409167b6885d4c44a747c69f4b3acaf6f31c716aad7f1203fa60ac  server-plugins.py
+51b9f0a6235b825dee8cd23e8a107141df4c833ce6b54d9a6e6826d7abce06c5  server-entry.rs
+a8345f4180c2f45a7e4a089daa45618312f94981142c281e52ab8f32eeaa3698  split-kernel.py
+b586a7b24a5bf78f474fddae869e2676dbc6a44a15e1ac71d9d1e7b98c21b0f2  plugin-link.py
+82c5979642231d3ea81809001b5917bc53fa7c2928e8baaba32f7247aef7ab28  bundled.rs
+FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: linux_abi=off
+  native   isolated counter started
+  native   isolated app started: 256 MiB, 96 tasks, 2048 objects, 80 ms/100 ms
+  web      STARLING-LOGIN
+Private boot 1
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+HTTP/2 health, status, nonce and second vhost OK 4
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+HTTP/2 health, status, nonce and second vhost OK 6
+HTTP/2 health, status, nonce and second vhost OK 8
+PASS authenticated SuperUser
+Effective root permissions 0x3fffef7
+Effective root permissions 0x2000b0e
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+Plugin advertised fancy-friends 0.1.0
+Plugin advertised fancy-live-doc 0.1.0
+PASS both signed-in plugin info messages
+HTTP/2 health, status, nonce and second vhost OK 10
+HTTP/2 health, status, nonce and second vhost OK 12
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 14
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off
+Private boot 2
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS stable server certificate after restart
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+HTTP/2 health, status, nonce and second vhost OK 4
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+HTTP/2 health, status, nonce and second vhost OK 6
+HTTP/2 health, status, nonce and second vhost OK 8
+PASS authenticated SuperUser
+Effective root permissions 0x3fffef7
+Effective root permissions 0x2000b0e
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+Plugin advertised fancy-friends 0.1.0
+Plugin advertised fancy-live-doc 0.1.0
+PASS both signed-in plugin info messages
+HTTP/2 health, status, nonce and second vhost OK 10
+HTTP/2 health, status, nonce and second vhost OK 12
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 14
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off

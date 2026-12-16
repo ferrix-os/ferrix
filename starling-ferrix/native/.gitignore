@@ -1,0 +1,9 @@
+/.voice-libs/
+*.qcow2
+*.raw
+*.elf
+*.pem
+*.key
+*.db
+/private/
+/__pycache__/

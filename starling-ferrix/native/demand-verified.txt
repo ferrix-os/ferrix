@@ -1,0 +1,128 @@
+Nazuna x86 KVM 512 MiB Linux ABI off 2026-12-16
+demand-before
+PASS server readiness 7.895
+RAM login managed 515120 free 439592 sample_min_free 439592 rss 62908 boot_ms 8141
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+PASS authenticated SuperUser
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+PASS plugin registry query
+PASS Live Doc invite
+PASS Friends self-notepad room
+PASS invalid Live Doc token rejected
+PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+PASS registration of a separate client certificate
+PASS both signed-in plugin info messages
+HTTP/3 health over QUIC OK
+PASS service rows healthy
+RAM idle managed 515120 free 431300 sample_min_free 431172 rss 70492 boot_ms 17357
+RAM idle managed 515120 free 431244 sample_min_free 431172 rss 70548 boot_ms 18627
+RAM idle managed 515120 free 431244 sample_min_free 431172 rss 70548 boot_ms 19902
+RAM idle managed 515120 free 431240 sample_min_free 431172 rss 70548 boot_ms 21170
+RAM idle managed 515120 free 431260 sample_min_free 431172 rss 70548 boot_ms 22438
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+PASS server readiness 7.291
+RAM login managed 515120 free 435012 sample_min_free 435012 rss 67204 boot_ms 7546
+PASS stable server certificate after restart
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+PASS authenticated SuperUser
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+PASS plugin registry query
+PASS Live Doc invite
+PASS Friends self-notepad room
+PASS invalid Live Doc token rejected
+PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+PASS registered client certificate and account ID after cold boot
+PASS both signed-in plugin info messages
+HTTP/3 health over QUIC OK
+PASS service rows healthy
+RAM idle managed 515120 free 432680 sample_min_free 432592 rss 69232 boot_ms 17266
+RAM idle managed 515120 free 432680 sample_min_free 432592 rss 69232 boot_ms 18534
+RAM idle managed 515120 free 432680 sample_min_free 432592 rss 69232 boot_ms 19808
+RAM idle managed 515120 free 432680 sample_min_free 432592 rss 69232 boot_ms 21079
+RAM idle managed 515120 free 432684 sample_min_free 432592 rss 69236 boot_ms 22351
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+demand-final
+PASS server readiness 9.392
+RAM login managed 515104 free 463688 sample_min_free 463688 rss 37884 boot_ms 9637
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+PASS authenticated SuperUser
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+PASS plugin registry query
+PASS Live Doc invite
+PASS Friends self-notepad room
+PASS invalid Live Doc token rejected
+PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+PASS registration of a separate client certificate
+PASS both signed-in plugin info messages
+HTTP/3 health over QUIC OK
+PASS service rows healthy
+RAM idle managed 515104 free 458748 sample_min_free 458724 rss 42628 boot_ms 19439
+RAM idle managed 515104 free 458748 sample_min_free 458724 rss 42628 boot_ms 20716
+RAM idle managed 515104 free 458748 sample_min_free 458724 rss 42628 boot_ms 21991
+RAM idle managed 515104 free 458744 sample_min_free 458724 rss 42628 boot_ms 23266
+RAM idle managed 515104 free 458756 sample_min_free 458724 rss 42632 boot_ms 24534
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+PASS server readiness 8.04
+RAM login managed 515104 free 466940 sample_min_free 466940 rss 34880 boot_ms 8274
+PASS stable server certificate after restart
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+PASS authenticated SuperUser
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+PASS plugin registry query
+PASS Live Doc invite
+PASS Friends self-notepad room
+PASS invalid Live Doc token rejected
+PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+PASS registered client certificate and account ID after cold boot
+PASS both signed-in plugin info messages
+HTTP/3 health over QUIC OK
+PASS service rows healthy
+RAM idle managed 515104 free 460868 sample_min_free 460772 rss 40572 boot_ms 17544
+RAM idle managed 515104 free 460868 sample_min_free 460772 rss 40572 boot_ms 18812
+RAM idle managed 515104 free 460868 sample_min_free 460772 rss 40572 boot_ms 20088
+RAM idle managed 515104 free 460864 sample_min_free 460772 rss 40572 boot_ms 21361
+RAM idle managed 515104 free 460880 sample_min_free 460772 rss 40572 boot_ms 22634
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+  DEMAND detached=11724 freeKiB=460804
+  DEMAND reads=4577
+  DEMAND detached=11724 freeKiB=460804
+  DEMAND reads=4385
+Private guest kvm NICs 1
+PASS control clean STARLING-LOGIN
+PASS control identity medium identity
+PASS control truncated medium size
+PASS control altered hash mismatch
+PASS control swapped hash mismatch
+PASS service rows web
+PASS supervised exit web
+  native   isolated app started: 256 MiB, 96 tasks, 2048 objects, 80 ms/100 ms
+  web      STARLING-LOGIN
+  TEST-EXIT 119
+  native   isolated app started: 256 MiB, 96 tasks, 2048 objects, 80 ms/100 ms
+  web      STARLING-LOGIN
+50553ab75d95131020516d4cab62d575fc94b3e72d49ca5e70463ef26afe5e29  volume/fx/build/x86_64/cached-test/KERNEL.ELF
+6e7c62f4df9af2676b7703990e369cf96195366e7e4b64f2c4e30849247b7124  volume/fx/build/x86_64/cached-test/native/native-app
+2d5d7dbbcddfd79ea9d8271edda7b40dc1274a4b55e31b1b58bf6e37cad3bbc4  volume/fx/build/x86_64/demand-test/KERNEL.ELF
+6e7c62f4df9af2676b7703990e369cf96195366e7e4b64f2c4e30849247b7124  volume/fx/build/x86_64/demand-test/native/native-app
+458f21bdbc1135fb7c60bc844d7fb4cc911331480177cef9b45918a1cce710ba  volume/fx/build/x86_64/demand-exit-test/KERNEL.ELF
+6e7c62f4df9af2676b7703990e369cf96195366e7e4b64f2c4e30849247b7124  volume/fx/build/x86_64/demand-exit-test/native/native-app

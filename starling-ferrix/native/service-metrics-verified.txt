@@ -1,0 +1,84 @@
+PASS sample sizes, no handles, tag and three presence flags
+f8ba0d437cd2c73c464651e09efea45e642295bcb0d4ee5865e3b84ff8026474  service-metrics.py
+9578dd506e2fc5415a28b2700973344f8955d03723e722545c307e01b57a5119  dashboard-metrics.py
+e104c8e011c8b44092e37c1bbf481028dec9f5a9ab85be682e0c80290c626493  server-combined.py
+d63a5d513b0d383a41fc85899101ec52b6292fc2b11d5e96b017450ab5c7ec9c  check-exits.py
+b87e0a215be06ed218a0d5d4c59e1e803790c3bf1c07a8fadd56071a80de51fa  oracle-metrics.qcow2
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 2
+metrics-kvm.log:PASS server readiness
+metrics-kvm.log:PASS anonymous protobuf ping, legacy silent
+metrics-kvm.log:PASS two external verified TLS logins and distinct sessions
+metrics-kvm.log:PASS user sync, channel message and direct reply
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 4
+metrics-kvm.log:Direct UDP authenticated Opus OK 1920
+metrics-kvm.log:UDP replay dropped
+metrics-kvm.log:Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 6
+metrics-kvm.log:PASS authenticated SuperUser
+metrics-kvm.log:PASS unprivileged ACL request rejected 1
+metrics-kvm.log:PASS administrator ACL query
+metrics-kvm.log:PASS administrative kick
+metrics-kvm.log:PASS plugin registry query
+metrics-kvm.log:PASS Live Doc invite
+metrics-kvm.log:PASS Friends self-notepad room
+metrics-kvm.log:PASS invalid Live Doc token rejected
+metrics-kvm.log:PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+metrics-kvm.log:PASS registration of a separate client certificate
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 8
+metrics-kvm.log:PASS both signed-in plugin info messages
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 10
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 12
+metrics-kvm.log:HTTP/3 health over QUIC OK
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 14
+metrics-kvm.log:Service RSS and CPU healthy [('net', 760, 163445355, 0), ('web', 2452, 53794397, 0), ('signer', 612, 64422215, 0), ('lode', 0, 0, 2), ('starling', 70492, 4658436704, 0), ('counter', 28, 34231691, 0), ('starling-blk', 736, 771931608, 0)]
+metrics-kvm.log:PASS service rows healthy
+metrics-kvm.log:PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 2
+metrics-kvm.log:PASS server readiness
+metrics-kvm.log:PASS stable server certificate after restart
+metrics-kvm.log:PASS anonymous protobuf ping, legacy silent
+metrics-kvm.log:PASS two external verified TLS logins and distinct sessions
+metrics-kvm.log:PASS user sync, channel message and direct reply
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 4
+metrics-kvm.log:Direct UDP authenticated Opus OK 1920
+metrics-kvm.log:UDP replay dropped
+metrics-kvm.log:Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 6
+metrics-kvm.log:PASS authenticated SuperUser
+metrics-kvm.log:PASS unprivileged ACL request rejected 1
+metrics-kvm.log:PASS administrator ACL query
+metrics-kvm.log:PASS administrative kick
+metrics-kvm.log:PASS plugin registry query
+metrics-kvm.log:PASS Live Doc invite
+metrics-kvm.log:PASS Friends self-notepad room
+metrics-kvm.log:PASS invalid Live Doc token rejected
+metrics-kvm.log:PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+metrics-kvm.log:PASS registered client certificate and account ID after cold boot
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 8
+metrics-kvm.log:PASS both signed-in plugin info messages
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 10
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 12
+metrics-kvm.log:HTTP/3 health over QUIC OK
+metrics-kvm.log:HTTP/2 health, status, nonce and second vhost OK 14
+metrics-kvm.log:Service RSS and CPU healthy [('net', 760, 165093336, 0), ('web', 2444, 52044299, 0), ('signer', 612, 62376271, 0), ('lode', 0, 0, 2), ('starling', 69264, 2972587127, 0), ('counter', 28, 36241539, 0), ('starling-blk', 736, 385204468, 0)]
+metrics-kvm.log:PASS service rows healthy
+metrics-kvm.log:PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+metrics-exits.log:HTTP/2 health, status, nonce and second vhost OK 2
+metrics-exits.log:HTTP/2 health, status, nonce and second vhost OK 4
+metrics-exits.log:Service RSS and CPU server [('net', 760, 195896817, 0), ('web', 2328, 13223325, 0), ('signer', 612, 79168197, 0), ('lode', 0, 0, 2), ('starling', 0, 0, 0), ('counter', 28, 65222235, 0), ('starling-blk', 736, 702280232, 0)]
+metrics-exits.log:PASS service rows server
+metrics-exits.log:PASS supervised exit server
+metrics-exits.log:HTTP/2 health, status, nonce and second vhost OK 2
+metrics-exits.log:Service RSS and CPU counter [('net', 760, 173852380, 0), ('web', 2312, 10061573, 0), ('signer', 612, 69439227, 0), ('lode', 88, 28910375, 2), ('starling', 68208, 4602384157, 0), ('counter', 0, 0, 0), ('starling-blk', 736, 740247143, 0)]
+metrics-exits.log:PASS service rows counter
+metrics-exits.log:PASS supervised exit counter
+metrics-exits.log:HTTP/2 health, status, nonce and second vhost OK 2
+metrics-exits.log:HTTP/2 health, status, nonce and second vhost OK 4
+metrics-exits.log:Service RSS and CPU disk [('net', 760, 196604189, 0), ('web', 2316, 12908353, 0), ('signer', 612, 80592738, 0), ('lode', 0, 0, 2), ('starling', 0, 0, 0), ('counter', 28, 72876315, 0), ('starling-blk', 0, 0, 0)]
+metrics-exits.log:PASS service rows disk
+metrics-exits.log:PASS supervised exit disk
+metrics-exits.log:HTTP/2 health, status, nonce and second vhost OK 2
+metrics-exits.log:HTTP/2 health, status, nonce and second vhost OK 2
+metrics-exits.log:Service RSS and CPU web [('net', 760, 214728639, 0), ('web', 2308, 8052662, 1), ('signer', 612, 87976482, 0), ('lode', 0, 0, 2), ('starling', 67312, 2687223491, 1), ('counter', 28, 21513255, 1), ('starling-blk', 736, 1067659234, 0)]
+metrics-exits.log:PASS service rows web
+metrics-exits.log:PASS supervised exit web

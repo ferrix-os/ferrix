@@ -1,0 +1,73 @@
+Private rehearsal only. No public certificate or external forwarding.
+X509v3 Subject Alternative Name:
+    DNS:demo.ferrix-os.org, DNS:nginx.demo.ferrix-os.org, DNS:localhost, IP Address:127.0.0.1
+61e6522b6eb08ef8a30853c90d4297b593c7ad3eb60684cb2b007860b13e3652  demo-preview.sh
+378721902b6b664ddac1cfd03fd6da533b828695ce9bd031b02361d94f7cdf4a  demo-preview/netport/full/server.elf
+2e30f728e68a55e69197f65207db60c8fec2a22c85f988b058d578ef54cd705e  volume/fx/build/x86_64/demo-preview/KERNEL.ELF
+4690f5dc5eccae5494552acbf346dc1c0ccbc92b0ddd272c0527c2b00b202a0f  volume/fx/build/x86_64/demo-preview/native/web
+c19307abb194c07ecfb4934dbe61c794a9df6e6afa5428eaf1c338a52870b376  volume/fx/build/x86_64/demo-preview/native/signer
+3bf1b21cbe7e36c8d9478b3b56538c7d6ee36231a9c81ba41ee05ad076cb467f  volume/fx/build/x86_64/demo-preview/native/starling-counter
+faa8d854f7d345c600c1902d2c4153089c3931260f6e1ec1131c71e74d1a0178  volume/fx/build/x86_64/demo-preview/native/native-app
+863c9dcca11854f3a413292a41250ddc5bdf2555b61b1e5550ee76688baff5cf  volume/fx/build/x86_64/demo-preview/ferrix-bios-linuxless-web.qcow2
+PASS 461 files identical to b5921315cd9074191176eb50579fd368534adcb1 (Cargo.toml, Cargo.lock, crates/)
+PASS original main.rs body, Ferrix entry wrapper in separate build directory
+Private guest kvm NICs 1
+Private boot 1
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+HTTP/2 health, status, nonce and second vhost OK 4
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+HTTP/2 health, status, nonce and second vhost OK 6
+PASS authenticated SuperUser
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+PASS plugin registry query
+PASS Live Doc invite
+PASS Friends self-notepad room
+PASS invalid Live Doc token rejected
+PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+PASS registration of a separate client certificate
+HTTP/2 health, status, nonce and second vhost OK 8
+PASS both signed-in plugin info messages
+HTTP/2 health, status, nonce and second vhost OK 10
+HTTP/2 health, status, nonce and second vhost OK 12
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 14
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+Private boot 2
+HTTP/2 health, status, nonce and second vhost OK 2
+PASS server readiness
+PASS stable server certificate after restart
+PASS anonymous protobuf ping, legacy silent
+PASS two external verified TLS logins and distinct sessions
+PASS user sync, channel message and direct reply
+HTTP/2 health, status, nonce and second vhost OK 4
+Direct UDP authenticated Opus OK 1920
+UDP replay dropped
+Modern protobuf UDP ping and bidirectional legacy/modern Opus OK
+HTTP/2 health, status, nonce and second vhost OK 6
+PASS authenticated SuperUser
+PASS unprivileged ACL request rejected 1
+PASS administrator ACL query
+PASS administrative kick
+PASS plugin registry query
+PASS Live Doc invite
+PASS Friends self-notepad room
+PASS invalid Live Doc token rejected
+PASS Live Doc WSS edit, broadcast and fresh subscriber sync
+PASS registered client certificate and account ID after cold boot
+HTTP/2 health, status, nonce and second vhost OK 8
+PASS both signed-in plugin info messages
+HTTP/2 health, status, nonce and second vhost OK 10
+HTTP/2 health, status, nonce and second vhost OK 12
+HTTP/3 health over QUIC OK
+HTTP/2 health, status, nonce and second vhost OK 14
+PASS native cohost 512 MiB, 1 CPU, linux_abi=off kvm
+Existing DigitalOcean image archive
+ferrix-h2-msix-20261215-f89b8e27d578.qcow2: OK

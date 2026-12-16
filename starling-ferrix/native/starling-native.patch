@@ -1,0 +1,5167 @@
+diff --git a/crates/crypto/Cargo.toml b/crates/crypto/Cargo.toml
+--- a/crates/crypto/Cargo.toml
++++ b/crates/crypto/Cargo.toml
+@@ -10,7 +10,21 @@
+ # `rustls` rather than `tokio-rustls`: this crate needs the protocol-version
+ # *types* to express a floor, not an async acceptor. Depending on the async
+ # wrapper here would put a runtime behind a domain crate for no reason.
+-[dependencies]
++[target.'cfg(target_os = "none")'.dependencies]
++tracing = { version = "0.1", default-features = false }
++aes.workspace = true
++chacha20 = { version = "0.10.1", default-features = false }
++chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
++hkdf.workspace = true
++sha2 = { version = "0.11", default-features = false }
++zeroize.workspace = true
++starling-gate.workspace = true
++starling-proto.workspace = true
++subtle = { version = "2", default-features = false }
++thiserror = { version = "2", default-features = false }
++rustls = { version = "0.23", default-features = false, features = ["tls12"] }
++
++[target.'cfg(not(target_os = "none"))'.dependencies]
+ aes.workspace = true
+ chacha20.workspace = true
+ rand.workspace = true
+diff --git a/crates/crypto/src/cipher.rs b/crates/crypto/src/cipher.rs
+--- a/crates/crypto/src/cipher.rs
++++ b/crates/crypto/src/cipher.rs
+@@ -23,7 +23,7 @@
+ /// agree on which cipher is in use, so a value may never be reused for a
+ /// different algorithm. `0` is reserved for OCB2, because that is what every
+ /// existing Mumble client uses without negotiating anything.
+-pub trait VoiceCipherSpec: std::fmt::Debug + Send + Sync {
++pub trait VoiceCipherSpec: ::core::fmt::Debug + Send + Sync {
+     /// Human-readable name, for logs and the admin API.
+     fn name(&self) -> &'static str;
+
+diff --git a/crates/crypto/src/keys.rs b/crates/crypto/src/keys.rs
+--- a/crates/crypto/src/keys.rs
++++ b/crates/crypto/src/keys.rs
+@@ -31,7 +31,13 @@
+ //! the seam reports what it can do rather than assuming murmur's answer works
+ //! everywhere.
+
++#[cfg(target_os = "none")]
++use alloc::boxed::Box;
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
++#[cfg(not(target_os = "none"))]
+ use rand::TryRng;
++#[cfg(not(target_os = "none"))]
+ use rand::rngs::SysRng;
+ use starling_gate::CipherChoice;
+ use zeroize::{Zeroize, ZeroizeOnDrop};
+@@ -49,8 +55,8 @@
+     server_salt: [u8; SALT_LEN],
+ }
+
+-impl std::fmt::Debug for VoiceKeys {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++impl ::core::fmt::Debug for VoiceKeys {
++    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+         f.debug_struct("VoiceKeys")
+             .field("key", &format_args!("[{} bytes]", self.key.len()))
+             .field("client_salt", &format_args!("[{SALT_LEN} bytes]"))
+@@ -67,6 +73,7 @@
+     /// [`KeyGenerationFailed`] if the OS entropy source is unavailable. Refusing
+     /// the connection is the only safe response; falling back to a weaker source
+     /// would be a silent downgrade of every session it produced.
++    #[cfg(not(target_os = "none"))]
+     pub fn generate() -> Result<Self, KeyGenerationFailed> {
+         let mut rng = SysRng;
+         let mut keys = Self {
+@@ -375,8 +382,8 @@
+ /// AES-128's key length, and OCB2's nonce length.
+ pub const OCB2_KEY_LEN: usize = 16;
+
+-impl std::fmt::Debug for LegacyKeys {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++impl ::core::fmt::Debug for LegacyKeys {
++    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+         f.debug_struct("LegacyKeys")
+             .field("key", &format_args!("[{OCB2_KEY_LEN} bytes]"))
+             .field("client_nonce", &format_args!("[{OCB2_KEY_LEN} bytes]"))
+@@ -391,6 +398,7 @@
+     /// # Errors
+     ///
+     /// [`KeyGenerationFailed`] if the OS entropy source is unavailable.
++    #[cfg(not(target_os = "none"))]
+     pub fn generate() -> Result<Self, KeyGenerationFailed> {
+         let mut rng = SysRng;
+         let mut keys = Self {
+@@ -466,6 +474,7 @@
+     /// [`KeyGenerationFailed`] if the OS entropy source is unavailable. Refusing
+     /// is the only safe response: a weaker fallback would silently downgrade
+     /// every session it produced.
++    #[cfg(not(target_os = "none"))]
+     pub fn generate(choice: CipherChoice) -> Result<Self, KeyGenerationFailed> {
+         match choice {
+             CipherChoice::Ocb2Aes128 => LegacyKeys::generate().map(Self::Legacy),
+diff --git a/crates/crypto/src/lib.rs b/crates/crypto/src/lib.rs
+--- a/crates/crypto/src/lib.rs
++++ b/crates/crypto/src/lib.rs
+@@ -1,3 +1,5 @@
++#![cfg_attr(target_os = "none", no_std)]
++
+ //! Per-peer security negotiation (Abstract Factory + Strategy).
+ //!
+ //! # The problem
+@@ -45,11 +47,16 @@
+ //! legacy branch, [`modern`] and [`voice`] for the Fancy one, with the TLS
+ //! floor enforced either way.
+
++#[cfg(target_os = "none")]
++extern crate alloc;
++
+ mod cipher;
++#[cfg(not(target_os = "none"))]
+ pub mod identity;
+ pub mod keys;
+ pub mod modern;
+ pub mod ocb2;
++#[cfg(not(target_os = "none"))]
+ pub mod peer_cert;
+ mod policy;
+ pub mod profile;
+@@ -66,6 +73,7 @@
+ };
+ pub use modern::XChaCha20Voice;
+ pub use ocb2::Ocb2;
++#[cfg(not(target_os = "none"))]
+ pub use peer_cert::{AcceptAnyClientCertificate, PeerCertificate};
+ pub use policy::{CompatibilityFirst, ModernOnly, SecurityPolicy};
+ pub use profile::{
+diff --git a/crates/crypto/src/modern.rs b/crates/crypto/src/modern.rs
+--- a/crates/crypto/src/modern.rs
++++ b/crates/crypto/src/modern.rs
+@@ -38,6 +38,8 @@
+ use crate::session::{VoiceError, VoiceSession};
+ use crate::stream::VoiceCipher;
+ use crate::voice::Direction;
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
+
+ /// Bytes a packet grows by: the wire counter plus the tag.
+ pub const OVERHEAD: usize = crate::voice::WIRE_COUNTER_BYTES + crate::session::TAG_LEN;
+@@ -128,9 +130,9 @@
+     }
+ }
+
+-impl std::fmt::Debug for XChaCha20Voice {
++impl ::core::fmt::Debug for XChaCha20Voice {
+     /// Prints no key material; both halves are already opaque.
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+         f.debug_struct("XChaCha20Voice")
+             .field("sending", &self.sending)
+             .field("receiving", &self.receiving)
+diff --git a/crates/crypto/src/ocb2/block.rs b/crates/crypto/src/ocb2/block.rs
+--- a/crates/crypto/src/ocb2/block.rs
++++ b/crates/crypto/src/ocb2/block.rs
+@@ -176,12 +176,12 @@
+     }
+ }
+
+-impl std::fmt::Debug for BlockCipher {
++impl ::core::fmt::Debug for BlockCipher {
+     /// Prints no key material.
+     ///
+     /// `aes`'s own `Debug` is already opaque, but relying on that would make
+     /// this type's safety depend on a dependency's formatting choice.
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+         f.write_str("BlockCipher(aes128)")
+     }
+ }
+diff --git a/crates/crypto/src/ocb2/core.rs b/crates/crypto/src/ocb2/core.rs
+--- a/crates/crypto/src/ocb2/core.rs
++++ b/crates/crypto/src/ocb2/core.rs
+@@ -22,6 +22,8 @@
+ //! the pair a mitigation rather than an obfuscation.
+
+ use super::block::{BLOCK_LEN, Block, BlockCipher};
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
+
+ /// The three-byte authentication tag, truncated from a full block.
+ ///
+diff --git a/crates/crypto/src/ocb2/iv.rs b/crates/crypto/src/ocb2/iv.rs
+--- a/crates/crypto/src/ocb2/iv.rs
++++ b/crates/crypto/src/ocb2/iv.rs
+@@ -158,7 +158,7 @@
+
+         let (restore, arrival) = match (wire.cmp(&expected), diff) {
+             // Late, no wrap: an older packet caught up.
+-            (std::cmp::Ordering::Less, d) if (-LATE_TOLERANCE..0).contains(&d) => (
++            (::core::cmp::Ordering::Less, d) if (-LATE_TOLERANCE..0).contains(&d) => (
+                 true,
+                 Arrival {
+                     lost: 0,
+@@ -167,7 +167,7 @@
+             ),
+
+             // Late, across a wrap: the high bytes must come *down*.
+-            (std::cmp::Ordering::Greater, d) if (-LATE_TOLERANCE..0).contains(&d) => {
++            (::core::cmp::Ordering::Greater, d) if (-LATE_TOLERANCE..0).contains(&d) => {
+                 borrow(&mut nonce.0[1..]);
+                 (
+                     true,
+@@ -179,7 +179,7 @@
+             }
+
+             // A gap, no wrap.
+-            (std::cmp::Ordering::Greater, d) if d > 0 => (
++            (::core::cmp::Ordering::Greater, d) if d > 0 => (
+                 false,
+                 Arrival {
+                     lost: u32::from(wire - expected - 1),
+@@ -188,7 +188,7 @@
+             ),
+
+             // A gap across a wrap.
+-            (std::cmp::Ordering::Less, d) if d > 0 => {
++            (::core::cmp::Ordering::Less, d) if d > 0 => {
+                 carry(&mut nonce.0[1..]);
+                 (
+                     false,
+@@ -201,7 +201,7 @@
+
+             // The byte just accepted, arriving again: the immediate replay,
+             // and the only one the fast path above cannot catch.
+-            (std::cmp::Ordering::Equal, _) => return Err(NonceError::Replay),
++            (::core::cmp::Ordering::Equal, _) => return Err(NonceError::Replay),
+
+             // Further away than loss or reordering explains.
+             _ => return Err(NonceError::OutOfRange),
+diff --git a/crates/crypto/src/ocb2/mod.rs b/crates/crypto/src/ocb2/mod.rs
+--- a/crates/crypto/src/ocb2/mod.rs
++++ b/crates/crypto/src/ocb2/mod.rs
+@@ -25,6 +25,8 @@
+ //! ciphertext       as long as the plaintext
+ //! ```
+
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
+ mod block;
+ mod core;
+ mod iv;
+@@ -222,9 +224,9 @@
+     }
+ }
+
+-impl std::fmt::Debug for Ocb2 {
++impl ::core::fmt::Debug for Ocb2 {
+     /// Prints no key or nonce material.
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+         f.debug_struct("Ocb2")
+             .field("suspected_forgeries", &self.suspected_forgeries)
+             .finish_non_exhaustive()
+diff --git a/crates/crypto/src/policy.rs b/crates/crypto/src/policy.rs
+--- a/crates/crypto/src/policy.rs
++++ b/crates/crypto/src/policy.rs
+@@ -1,5 +1,9 @@
+ //! Choosing a suite for a peer (Abstract Factory).
+
++#[cfg(target_os = "none")]
++use alloc::boxed::Box;
++#[cfg(target_os = "none")]
++use alloc::string::ToString;
+ use tracing::debug;
+
+ use starling_gate::{Capability, Gate};
+@@ -17,7 +21,7 @@
+ ///    announced capabilities only (never on a guess) is what guarantees this.
+ /// 3. [`Self::refuses`] must agree with [`Self::negotiate`]: a peer that is
+ ///    refused gets `None`, and one that is not gets `Some`.
+-pub trait SecurityPolicy: std::fmt::Debug + Send + Sync {
++pub trait SecurityPolicy: ::core::fmt::Debug + Send + Sync {
+     /// A short name for logs and the admin API.
+     fn name(&self) -> &'static str;
+
+diff --git a/crates/crypto/src/profile.rs b/crates/crypto/src/profile.rs
+--- a/crates/crypto/src/profile.rs
++++ b/crates/crypto/src/profile.rs
+@@ -21,6 +21,8 @@
+ //! a combination the wire can express, and a factory that returned the two
+ //! separately would let a caller build it. [`VoiceProfile::new`] cannot.
+
++#[cfg(target_os = "none")]
++use alloc::boxed::Box;
+ use starling_gate::{CipherChoice, Gate, MumbleVersion, UdpFormat};
+
+ use crate::cipher::{Ocb2Aes128Spec, VoiceCipherSpec, XChaCha20Poly1305Spec};
+@@ -183,7 +185,7 @@
+ ///
+ /// A trait so a deployment can install a stricter factory without the connection
+ /// code changing: it asks for a profile and either gets one or a reason.
+-pub trait ProfileFactory: std::fmt::Debug + Send + Sync {
++pub trait ProfileFactory: ::core::fmt::Debug + Send + Sync {
+     /// A short name for logs and the admin API.
+     fn name(&self) -> &'static str;
+
+diff --git a/crates/crypto/src/session.rs b/crates/crypto/src/session.rs
+--- a/crates/crypto/src/session.rs
++++ b/crates/crypto/src/session.rs
+@@ -18,6 +18,8 @@
+ //! Splitting it this way is what moves `HChaCha20` off the per-packet path
+ //! without inventing a construction that needs its own analysis.
+
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
+ use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+ use chacha20poly1305::{ChaCha20Poly1305, Nonce};
+ use hkdf::Hkdf;
+@@ -85,9 +87,9 @@
+     stats: crate::stream::CryptStats,
+ }
+
+-impl std::fmt::Debug for VoiceSession {
++impl ::core::fmt::Debug for VoiceSession {
+     /// Hand-written so key material cannot reach a log through a derive.
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+         f.debug_struct("VoiceSession")
+             .field("direction", &self.direction)
+             .field("highest_received", &self.window.highest())
+diff --git a/crates/crypto/src/stream.rs b/crates/crypto/src/stream.rs
+--- a/crates/crypto/src/stream.rs
++++ b/crates/crypto/src/stream.rs
+@@ -20,6 +20,8 @@
+ //! here. Those are per-implementation tests, not shared ones.
+
+ use crate::session::VoiceError;
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
+
+ /// Cumulative receive-side counters: murmur's `CryptState` statistics.
+ ///
+@@ -72,7 +74,7 @@
+ /// `&mut self` on both halves is deliberate: a cipher that could seal through a
+ /// shared reference would let two callers draw the same counter, which is nonce
+ /// reuse. The type system says no.
+-pub trait VoiceCipher: std::fmt::Debug + Send {
++pub trait VoiceCipher: ::core::fmt::Debug + Send {
+     /// A short name for logs and the admin API.
+     fn name(&self) -> &'static str;
+
+diff --git a/crates/crypto/src/suite.rs b/crates/crypto/src/suite.rs
+--- a/crates/crypto/src/suite.rs
++++ b/crates/crypto/src/suite.rs
+@@ -15,7 +15,7 @@
+ /// A suite must be usable end-to-end by any peer it is selected for. A
+ /// [`SecurityPolicy`](super::SecurityPolicy) that hands a suite to a peer that
+ /// cannot speak it is a bug in the policy, not in the suite.
+-pub trait SecuritySuite: std::fmt::Debug + Send + Sync {
++pub trait SecuritySuite: ::core::fmt::Debug + Send + Sync {
+     /// Human-readable name, for logs and the admin API.
+     fn name(&self) -> &'static str;
+
+diff --git a/crates/gate/src/lib.rs b/crates/gate/src/lib.rs
+--- a/crates/gate/src/lib.rs
++++ b/crates/gate/src/lib.rs
+@@ -1,3 +1,5 @@
++#![cfg_attr(target_os = "none", no_std)]
++
+ //! `starling-gate`: what a peer is allowed to be given.
+ //!
+ //! One table maps each capability to the Fancy Mumble version that introduced
+@@ -17,6 +19,11 @@
+ //! for everything: [`Gate::allows`] is `false` for every capability, so a new
+ //! capability is opt-in by construction and cannot be handed to a client that
+ //! never claimed it.
++
++#[cfg(target_os = "none")]
++extern crate alloc;
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
+
+ pub mod version;
+ pub mod voice;
+diff --git a/crates/gate/src/version.rs b/crates/gate/src/version.rs
+--- a/crates/gate/src/version.rs
++++ b/crates/gate/src/version.rs
+@@ -42,8 +42,8 @@
+     }
+ }
+
+-impl std::fmt::Display for FancyVersion {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++impl core::fmt::Display for FancyVersion {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         let (major, minor, patch) = self.parts();
+         write!(f, "{major}.{minor}.{patch}")
+     }
+diff --git a/crates/gate/src/voice.rs b/crates/gate/src/voice.rs
+--- a/crates/gate/src/voice.rs
++++ b/crates/gate/src/voice.rs
+@@ -129,8 +129,8 @@
+     }
+ }
+
+-impl std::fmt::Display for MumbleVersion {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++impl core::fmt::Display for MumbleVersion {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         let (major, minor, patch) = self.parts();
+         write!(f, "{major}.{minor}.{patch}")
+     }
+diff --git a/crates/proto/classic/Cargo.toml b/crates/proto/classic/Cargo.toml
+--- a/crates/proto/classic/Cargo.toml
++++ b/crates/proto/classic/Cargo.toml
+@@ -7,10 +7,15 @@
+ license.workspace = true
+ publish.workspace = true
+
+-[dependencies]
++[target.'cfg(not(target_os = "none"))'.dependencies]
+ bytes.workspace = true
+ prost.workspace = true
+ thiserror.workspace = true
++
++[target.'cfg(target_os = "none")'.dependencies]
++bytes = { version = "1", default-features = false }
++prost = { version = "0.14.4", features = ["derive"], default-features = false }
++thiserror = { version = "2", default-features = false }
+
+ [build-dependencies]
+ prost-build.workspace = true
+diff --git a/crates/proto/classic/src/codec.rs b/crates/proto/classic/src/codec.rs
+--- a/crates/proto/classic/src/codec.rs
++++ b/crates/proto/classic/src/codec.rs
+@@ -210,7 +210,7 @@
+ fn decode_proto(
+     kind: TcpMessageType,
+     payload: &[u8],
+-) -> std::result::Result<ControlMessage, prost::DecodeError> {
++) -> core::result::Result<ControlMessage, prost::DecodeError> {
+     use TcpMessageType as T;
+     Ok(match kind {
+         // Handled by the caller; listed so the match stays exhaustive and a new
+diff --git a/crates/proto/classic/src/error.rs b/crates/proto/classic/src/error.rs
+--- a/crates/proto/classic/src/error.rs
++++ b/crates/proto/classic/src/error.rs
+@@ -22,4 +22,4 @@
+ }
+
+ /// Convenience alias for wire results.
+-pub type Result<T> = std::result::Result<T, Error>;
++pub type Result<T> = core::result::Result<T, Error>;
+diff --git a/crates/proto/classic/src/lib.rs b/crates/proto/classic/src/lib.rs
+--- a/crates/proto/classic/src/lib.rs
++++ b/crates/proto/classic/src/lib.rs
+@@ -1,3 +1,5 @@
++#![cfg_attr(target_os = "none", no_std)]
++
+ //! `starling-proto`: the Mumble wire protocol, server side.
+ //!
+ //! This crate is deliberately I/O-free and state-free. It knows how to turn
+diff --git a/crates/proto/classic/src/version.rs b/crates/proto/classic/src/version.rs
+--- a/crates/proto/classic/src/version.rs
++++ b/crates/proto/classic/src/version.rs
+@@ -96,8 +96,8 @@
+ /// nothing fails on. Both paths encode *this*.
+ pub const MUMBLE_VERSION: Version = Version::new(1, 6, 0);
+
+-impl std::fmt::Display for Version {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++impl core::fmt::Display for Version {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
+     }
+ }
+diff --git a/crates/proto/fancy/Cargo.toml b/crates/proto/fancy/Cargo.toml
+--- a/crates/proto/fancy/Cargo.toml
++++ b/crates/proto/fancy/Cargo.toml
+@@ -7,7 +7,7 @@
+ license.workspace = true
+ publish.workspace = true
+
+-[dependencies]
++[target.'cfg(not(target_os = "none"))'.dependencies]
+ starling-proto.workspace = true
+ bitflags.workspace = true
+ prost.workspace = true
+@@ -17,6 +17,14 @@
+ # body once it reaches 128 bytes (`Mumble.proto`, ChannelState field 10).
+ sha1.workspace = true
+
++[target.'cfg(target_os = "none")'.dependencies]
++starling-proto.workspace = true
++bitflags.workspace = true
++prost = { version = "0.14.4", features = ["derive"], default-features = false }
++# For the SHA-1 of a channel description, which murmur sends in place of the
++# body once it reaches 128 bytes (`Mumble.proto`, ChannelState field 10).
++sha1 = { version = "0.11", default-features = false }
++
+ [build-dependencies]
+ tonic-prost-build.workspace = true
+
+diff --git a/crates/proto/fancy/build.rs b/crates/proto/fancy/build.rs
+--- a/crates/proto/fancy/build.rs
++++ b/crates/proto/fancy/build.rs
+@@ -88,9 +88,13 @@
+         .compile_protos(&primitives, &includes)?;
+
+     files.sort();
++    let native = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("none");
+     let mut config = tonic_prost_build::configure()
+-        .build_client(true)
+-        .build_server(true);
++        .build_client(!native)
++        .build_server(!native);
++    if native {
++        config = config.btree_map(".");
++    }
+     for (_, package, module) in PRIMITIVES {
+         config = config.extern_path(*package, *module);
+     }
+diff --git a/crates/proto/fancy/src/channel.rs b/crates/proto/fancy/src/channel.rs
+--- a/crates/proto/fancy/src/channel.rs
++++ b/crates/proto/fancy/src/channel.rs
+@@ -8,6 +8,8 @@
+ //! Services may not link each other (`docs/ARCHITECTURE.md`), and this is
+ //! proto-level anyway - a `Channel` in, a `ChannelState` out.
+
++#[cfg(target_os = "none")]
++use alloc::{borrow::ToOwned, vec::Vec};
+ use starling_proto::proto::tcp;
+
+ use crate::metadata::Channel;
+diff --git a/crates/proto/fancy/src/lib.rs b/crates/proto/fancy/src/lib.rs
+--- a/crates/proto/fancy/src/lib.rs
++++ b/crates/proto/fancy/src/lib.rs
+@@ -1,3 +1,5 @@
++#![cfg_attr(target_os = "none", no_std)]
++
+ //! `starling-proto-fancy`: everything on the wire that upstream Mumble does
+ //! not define.
+ //!
+@@ -14,6 +16,9 @@
+ //! `starling-proto`, and nothing in this crate can reach it. That split is what
+ //! makes "never break a native Mumble client" structural rather than a rule
+ //! someone has to remember.
++
++#[cfg(target_os = "none")]
++extern crate alloc;
+
+ pub mod channel;
+ pub mod identity;
+diff --git a/crates/proto/fancy/src/page.rs b/crates/proto/fancy/src/page.rs
+--- a/crates/proto/fancy/src/page.rs
++++ b/crates/proto/fancy/src/page.rs
+@@ -5,6 +5,8 @@
+ //! duplicating live here instead, including the one they all got wrong.
+
+ use crate::fancy::wire::{Cursor, PageInfo};
++#[cfg(target_os = "none")]
++use alloc::string::String;
+
+ /// How many entries to return for a requested `limit`.
+ ///
+diff --git a/crates/proto/fancy/src/perm.rs b/crates/proto/fancy/src/perm.rs
+--- a/crates/proto/fancy/src/perm.rs
++++ b/crates/proto/fancy/src/perm.rs
+@@ -10,6 +10,8 @@
+ //! engine to do it. The engine that evaluates these stays in
+ //! `starling-permissions`.
+
++#[cfg(target_os = "none")]
++use alloc::{borrow::ToOwned, string::String, vec::Vec};
+ use bitflags::bitflags;
+
+ bitflags! {
+diff --git a/crates/runtime/Cargo.toml b/crates/runtime/Cargo.toml
+--- a/crates/runtime/Cargo.toml
++++ b/crates/runtime/Cargo.toml
+@@ -7,7 +7,10 @@
+ license.workspace = true
+ publish.workspace = true
+
+-[dependencies]
++[target.'cfg(target_os = "none")'.dependencies]
++serde = { version = "1", default-features = false, features = ["alloc","derive"] }
++
++[target.'cfg(not(target_os = "none"))'.dependencies]
+ starling-proto.workspace = true
+ starling-proto-fancy.workspace = true
+
+diff --git a/crates/runtime/src/breaker.rs b/crates/runtime/src/breaker.rs
+--- a/crates/runtime/src/breaker.rs
++++ b/crates/runtime/src/breaker.rs
+@@ -9,8 +9,11 @@
+ //! an unhealthy essential service rejects logins, an unhealthy optional one is
+ //! invisible.
+
++#[cfg(target_os = "none")]
++use alloc::sync::Arc;
++use core::sync::atomic::{AtomicU64, Ordering};
++#[cfg(not(target_os = "none"))]
+ use std::sync::Arc;
+-use std::sync::atomic::{AtomicU64, Ordering};
+
+ /// What a breaker is doing right now.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+diff --git a/crates/runtime/src/lib.rs b/crates/runtime/src/lib.rs
+--- a/crates/runtime/src/lib.rs
++++ b/crates/runtime/src/lib.rs
+@@ -1,3 +1,5 @@
++#![cfg_attr(target_os = "none", no_std)]
++
+ //! `starling-runtime`: the one common standalone crate.
+ //!
+ //! Every service is a library crate plus a one-line binary:
+@@ -23,67 +25,119 @@
+ //! The in-process design got health, tracing, restart semantics and version
+ //! skew for free (§8). Each of those is a module here, so a service author pays
+ //! for none of them again.
++#[cfg(target_os = "none")]
++extern crate alloc;
+
+ pub mod breaker;
+ /// Asking `session-view` about a session a roster has not heard of yet.
++#[cfg(not(target_os = "none"))]
+ mod catch_up;
++#[cfg(not(target_os = "none"))]
+ pub mod channel;
++#[cfg(not(target_os = "none"))]
+ pub mod channel_modes;
++#[cfg(not(target_os = "none"))]
+ pub mod config;
++#[cfg(not(target_os = "none"))]
+ pub mod control;
++#[cfg(not(target_os = "none"))]
+ pub mod data_key;
++#[cfg(not(target_os = "none"))]
+ pub mod greeting;
++#[cfg(not(target_os = "none"))]
+ pub mod greeting_binary;
++#[cfg(not(target_os = "none"))]
+ pub mod health;
++#[cfg(not(target_os = "none"))]
+ pub mod health_rpc;
++#[cfg(not(target_os = "none"))]
+ pub mod ids;
++#[cfg(not(target_os = "none"))]
+ pub mod inflight;
++#[cfg(not(target_os = "none"))]
+ pub mod inproc;
++#[cfg(not(target_os = "none"))]
+ pub mod listen;
++#[cfg(not(target_os = "none"))]
+ pub mod live;
++#[cfg(not(target_os = "none"))]
+ pub mod livery;
++#[cfg(not(target_os = "none"))]
+ pub mod log;
++#[cfg(not(target_os = "none"))]
+ pub mod metrics;
++#[cfg(not(target_os = "none"))]
+ pub mod names;
+ /// Telling systemd what this process is doing.
++#[cfg(not(target_os = "none"))]
+ pub mod notify;
++#[cfg(not(target_os = "none"))]
+ pub mod operator_scope;
++#[cfg(not(target_os = "none"))]
+ pub mod permit;
++#[cfg(not(target_os = "none"))]
+ pub mod plane;
++#[cfg(not(target_os = "none"))]
+ pub mod pressure;
+ /// This process's own memory, descriptors and threads.
++#[cfg(not(target_os = "none"))]
+ pub mod process;
+ pub mod ratelimit;
++#[cfg(not(target_os = "none"))]
+ pub mod roster;
++#[cfg(not(target_os = "none"))]
+ pub mod serve;
++#[cfg(not(target_os = "none"))]
+ pub mod settings;
++#[cfg(not(target_os = "none"))]
+ pub mod shutdown;
++#[cfg(not(target_os = "none"))]
+ pub mod storage;
++#[cfg(not(target_os = "none"))]
+ pub mod telemetry;
+ #[cfg(feature = "testing")]
++#[cfg(not(target_os = "none"))]
+ pub mod testing;
+ pub mod tier;
++#[cfg(not(target_os = "none"))]
+ pub mod trail;
++#[cfg(not(target_os = "none"))]
+ pub mod transport;
+
+ pub use breaker::{Breaker, BreakerState};
++#[cfg(not(target_os = "none"))]
+ pub use channel::{ChannelError, Resolver};
++#[cfg(not(target_os = "none"))]
+ pub use config::{Config, ConfigError, ServiceConfig};
++#[cfg(not(target_os = "none"))]
+ pub use health::{Health, Readiness};
++#[cfg(not(target_os = "none"))]
+ pub use ids::{Uuid7, now_ms};
++#[cfg(not(target_os = "none"))]
+ pub use inproc::Broker;
++#[cfg(not(target_os = "none"))]
+ pub use live::{ConfigCell, Outcome as ReloadOutcome, ReloadError};
++#[cfg(not(target_os = "none"))]
+ pub use metrics::{Counter, Metrics};
++#[cfg(not(target_os = "none"))]
+ pub use names::{NameRule, is_channel_name, is_user_name};
++#[cfg(not(target_os = "none"))]
+ pub use permit::{Permit, permission_denied, refused};
++#[cfg(not(target_os = "none"))]
+ pub use plane::{Actions, ClientService, Fanout, Inbound, Plane};
+ pub use ratelimit::{Rate, Throttled, TokenBucket};
++#[cfg(not(target_os = "none"))]
+ pub use serve::{Serve, ServiceContext, ServiceError, context, run, serve, spawn};
++#[cfg(not(target_os = "none"))]
+ pub use settings::{Settings, over_limit};
++#[cfg(not(target_os = "none"))]
+ pub use shutdown::Shutdown;
++#[cfg(not(target_os = "none"))]
+ pub use storage::{Store, StoreError};
+ pub use tier::Tier;
++#[cfg(not(target_os = "none"))]
+ pub use trail::{Record, Trail};
++#[cfg(not(target_os = "none"))]
+ pub use transport::{MalformedEndpoint, Transport};
+
+ /// The server's release version, `Cargo.toml`'s `[workspace.package] version`.
+diff --git a/crates/runtime/src/ratelimit.rs b/crates/runtime/src/ratelimit.rs
+--- a/crates/runtime/src/ratelimit.rs
++++ b/crates/runtime/src/ratelimit.rs
+@@ -14,9 +14,14 @@
+ //! * a refusal is **returned**, never swallowed, the caller decides whether to
+ //!   tell a Fancy client or keep the silence a legacy client expects
+
+-use std::fmt;
+-use std::str::FromStr;
+-use std::time::Duration;
++#[cfg(target_os = "none")]
++use alloc::{
++    format,
++    string::{String, ToString},
++};
++use core::fmt;
++use core::str::FromStr;
++use core::time::Duration;
+
+ use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+diff --git a/crates/services/permissions/src/evaluate.rs b/crates/services/permissions/src/evaluate.rs
+--- a/crates/services/permissions/src/evaluate.rs
++++ b/crates/services/permissions/src/evaluate.rs
+@@ -10,9 +10,32 @@
+ //! memory: the database is a durable record of the control plane, never a read
+ //! path for it (`docs/STORAGE.md` L7).
+
++#[cfg(target_os = "none")]
++use alloc::{
++    borrow::ToOwned,
++    collections::{BTreeMap as HashMap, BTreeSet as HashSet},
++    string::String,
++    sync::Arc,
++    vec,
++    vec::Vec,
++};
++#[cfg(target_os = "none")]
++use core::cell::RefCell as Mutex;
++#[cfg(not(target_os = "none"))]
+ use std::collections::{HashMap, HashSet};
++#[cfg(not(target_os = "none"))]
+ use std::sync::{Arc, Mutex};
+
++#[cfg(target_os = "none")]
++trait SingleThreadLock<T> {
++    fn lock(&self) -> Result<core::cell::RefMut<'_, T>, core::cell::BorrowMutError>;
++}
++#[cfg(target_os = "none")]
++impl<T> SingleThreadLock<T> for Mutex<T> {
++    fn lock(&self) -> Result<core::cell::RefMut<'_, T>, core::cell::BorrowMutError> {
++        self.try_borrow_mut()
++    }
++}
+ use starling_proto::proto::tcp;
+ use starling_proto_fancy::identity;
+ use starling_proto_fancy::permissions::{AclEntry, AclSet, Group, Subject};
+@@ -31,6 +54,7 @@
+ /// also session 1 negated, so on a murmur server the first session to connect
+ /// is in every group any guest is in. Naming the cases costs nothing.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++#[cfg_attr(target_os = "none", derive(Ord, PartialOrd))]
+ pub enum Member {
+     /// A registered account, held until removed or until the server restarts.
+     Account(u64),
+@@ -84,6 +108,7 @@
+     /// On [`Acls`] rather than on the service, so the one query that turns
+     /// stored bytes into a live table has one home: a second copy of it is how
+     /// a store and its reader come to disagree about an encoding.
++    #[cfg(not(target_os = "none"))]
+     pub async fn load(&self, store: &starling_runtime::storage::Store) -> usize {
+         use prost::Message as _;
+         use sqlx::Row as _;
+@@ -303,7 +328,10 @@
+     /// Every channel in `scope` that any table holds something for, ascending.
+     #[must_use]
+     pub fn channels(&self, scope: u32) -> Vec<u32> {
++        #[cfg(not(target_os = "none"))]
+         let mut held = std::collections::BTreeSet::new();
++        #[cfg(target_os = "none")]
++        let mut held = alloc::collections::BTreeSet::new();
+         if let Ok(inner) = self.inner.lock() {
+             held.extend(inner.keys().filter(|key| key.0 == scope).map(|key| key.1));
+         }
+diff --git a/crates/services/permissions/src/group.rs b/crates/services/permissions/src/group.rs
+--- a/crates/services/permissions/src/group.rs
++++ b/crates/services/permissions/src/group.rs
+@@ -31,6 +31,8 @@
+ //! grants one, so implementing the lookup would be implementing a read of a
+ //! table nothing writes.
+
++#[cfg(target_os = "none")]
++use alloc::{format, string::String, vec::Vec};
+ use starling_proto_fancy::identity;
+ use starling_proto_fancy::permissions::{Group, Subject};
+
+diff --git a/crates/services/permissions/src/presentation.rs b/crates/services/permissions/src/presentation.rs
+--- a/crates/services/permissions/src/presentation.rs
++++ b/crates/services/permissions/src/presentation.rs
+@@ -7,8 +7,13 @@
+ //! An unset field stays absent on the wire, as murmur sends it, so a classic
+ //! client reads a styled role exactly as an unstyled one.
+
++#[cfg(target_os = "none")]
++use crate::over_limit;
++#[cfg(target_os = "none")]
++use alloc::{borrow::ToOwned, string::String, vec::Vec};
+ use starling_proto::proto::tcp::acl::{ChanGroup, chan_group::KeyValue};
+ use starling_proto_fancy::permissions::{AclSet, RoleMetadata, RolePresentation};
++#[cfg(not(target_os = "none"))]
+ use starling_runtime::over_limit;
+
+ /// What `group` says about its looks, or `None` when it says nothing.
+diff --git a/crates/services/text/src/filter.rs b/crates/services/text/src/filter.rs
+--- a/crates/services/text/src/filter.rs
++++ b/crates/services/text/src/filter.rs
+@@ -33,6 +33,11 @@
+ //! other text: with HTML off, that audience gets the words of the fallback
+ //! ("(edited)" before an edit, a file's name) and none of its markup.
+
++#[cfg(target_os = "none")]
++use crate::over_limit;
++#[cfg(target_os = "none")]
++use alloc::{borrow::ToOwned, format, string::String, string::ToString, vec::Vec};
++#[cfg(not(target_os = "none"))]
+ use starling_runtime::over_limit;
+
+ /// What the server decided about one message body.
+diff --git a/crates/services/userdata/src/secret.rs b/crates/services/userdata/src/secret.rs
+--- a/crates/services/userdata/src/secret.rs
++++ b/crates/services/userdata/src/secret.rs
+@@ -19,6 +19,8 @@
+ // `KeyInit` carries `new_from_slice` from hmac 0.13 on; `Mac` still carries
+ // `update`/`finalize`. HMAC keeps its own variable-length key handling, so
+ // nothing about how these keys are accepted has changed.
++#[cfg(target_os = "none")]
++use alloc::{string::String, vec::Vec};
+ use hmac::{Hmac, KeyInit, Mac};
+ use sha1::Sha1;
+ use sha2::{Sha256, Sha384};
+@@ -119,6 +121,7 @@
+ impl Secret {
+     /// Derive a secret for `password` with a fresh salt.
+     #[must_use]
++    #[cfg(not(target_os = "none"))]
+     pub fn new(password: &str) -> Self {
+         let mut salt = [0_u8; 16];
+         fill_random(&mut salt);
+@@ -402,6 +405,7 @@
+ /// predictable second factor is worse than none, the account is trusted more
+ /// for having one.
+ #[must_use]
++#[cfg(not(target_os = "none"))]
+ pub fn new_totp_secret() -> Vec<u8> {
+     use rand::RngExt as _;
+     let mut rng = rand::rng();
+@@ -489,6 +493,7 @@
+     binary % 1_000_000
+ }
+
++#[cfg(not(target_os = "none"))]
+ fn fill_random(buffer: &mut [u8]) {
+     use rand::Rng as _;
+     // The thread generator is seeded from the operating system and reseeds
+diff --git a/crates/services/voice/Cargo.toml b/crates/services/voice/Cargo.toml
+--- a/crates/services/voice/Cargo.toml
++++ b/crates/services/voice/Cargo.toml
+@@ -7,7 +7,17 @@
+ license.workspace = true
+ publish.workspace = true
+
+-[dependencies]
++[target.'cfg(target_os = "none")'.dependencies]
++starling-proto.workspace = true
++starling-crypto.workspace = true
++starling-gate.workspace = true
++starling-runtime.workspace = true
++prost = { version = "0.14.4", default-features = false, features = ["derive"] }
++bytes = { version = "1", default-features = false }
++thiserror = { version = "2", default-features = false }
++tracing = { version = "0.1", default-features = false }
++
++[target.'cfg(not(target_os = "none"))'.dependencies]
+ starling-proto.workspace = true
+ starling-proto-fancy.workspace = true
+ starling-runtime.workspace = true
+diff --git a/crates/services/voice/src/bandwidth.rs b/crates/services/voice/src/bandwidth.rs
+--- a/crates/services/voice/src/bandwidth.rs
++++ b/crates/services/voice/src/bandwidth.rs
+@@ -16,6 +16,9 @@
+ //! And `max_bandwidth` is quoted in **bits** per second, as every Mumble
+ //! setting of that name is, so the budget is a *eighth* of it.
+
++#[cfg(target_os = "none")]
++use alloc::collections::BTreeMap as HashMap;
++#[cfg(not(target_os = "none"))]
+ use std::collections::HashMap;
+
+ use starling_runtime::ratelimit::{Rate, TokenBucket};
+diff --git a/crates/services/voice/src/lib.rs b/crates/services/voice/src/lib.rs
+--- a/crates/services/voice/src/lib.rs
++++ b/crates/services/voice/src/lib.rs
+@@ -1,3 +1,5 @@
++#![cfg_attr(target_os = "none", no_std)]
++
+ //! `voice`: audio routing, and the only service that mints ciphers.
+ //!
+ //! **Audio needs no hop.** murmur already binds TCP and UDP as two independent
+@@ -19,6 +21,8 @@
+ //! transcoded** (Starling is an SFU, not an MCU) and the real per-packet cost
+ //! is **N seals, not one**, because every listener needs the frame under their
+ //! own key.
++#[cfg(target_os = "none")]
++extern crate alloc;
+
+ pub mod bandwidth;
+ pub mod packet;
+@@ -29,13 +33,19 @@
+ pub mod targets;
+ pub mod varint;
+
++#[cfg(not(target_os = "none"))]
+ pub mod service;
++#[cfg(not(target_os = "none"))]
+ pub mod socket;
++#[cfg(not(target_os = "none"))]
+ pub mod tree;
++#[cfg(not(target_os = "none"))]
+ pub mod tunnel;
++#[cfg(not(target_os = "none"))]
+ pub mod view;
+
+ #[cfg(test)]
++#[cfg(not(target_os = "none"))]
+ mod testing;
+
+ pub use bandwidth::Bandwidth;
+@@ -44,9 +54,14 @@
+ pub use ports::{AudioSource, ChannelId, ConnId, Datagrams, FrameSink, SessionId, Stuck};
+ pub use router::{PeerCrypt, Router, RouterStats};
+ pub use routing::{REGULAR_SPEECH, RoutingSnapshot, SERVER_LOOPBACK, Target};
++#[cfg(not(target_os = "none"))]
+ pub use service::VoiceService;
++#[cfg(not(target_os = "none"))]
+ pub use socket::VoiceSocket;
+ pub use targets::{MAX_TARGET, ShoutTarget, TargetError, TargetRegistry, VoiceTarget};
++#[cfg(not(target_os = "none"))]
+ pub use tree::ChannelTree;
++#[cfg(not(target_os = "none"))]
+ pub use tunnel::GatewayTunnel;
++#[cfg(not(target_os = "none"))]
+ pub use view::SessionCache;
+diff --git a/crates/services/voice/src/packet.rs b/crates/services/voice/src/packet.rs
+--- a/crates/services/voice/src/packet.rs
++++ b/crates/services/voice/src/packet.rs
+@@ -24,6 +24,8 @@
+ //! frame, and the sender field has to be *overwritten* with the true session on
+ //! the way out, or any peer could impersonate any other by writing someone
+ //! else's id. Those two fields are the whole reason for this module.
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
+
+ use crate::ports::SessionId;
+ use bytes::Bytes;
+@@ -221,7 +223,7 @@
+ /// The strategy the whole module exists to make swappable. Both implementations
+ /// are stateless and zero-sized, so holding one per peer costs nothing and the
+ /// call is monomorphic behind the `dyn`.
+-pub trait AudioCodec: std::fmt::Debug + Send + Sync {
++pub trait AudioCodec: core::fmt::Debug + Send + Sync {
+     /// A name for logs.
+     fn name(&self) -> &'static str;
+
+diff --git a/crates/services/voice/src/peer.rs b/crates/services/voice/src/peer.rs
+--- a/crates/services/voice/src/peer.rs
++++ b/crates/services/voice/src/peer.rs
+@@ -13,8 +13,12 @@
+ //! pure function of bytes, so every peer on the same format shares one static.
+ //!
+ //! [`codec_for`]: crate::packet::codec_for
+-
+-use std::net::SocketAddr;
++#[cfg(target_os = "none")]
++use alloc::boxed::Box;
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
++
++use core::net::SocketAddr;
+
+ use crate::ports::SessionId;
+ use crate::ports::{ConnId, FrameSink};
+@@ -212,9 +216,9 @@
+     }
+ }
+
+-impl std::fmt::Debug for VoicePeer {
++impl core::fmt::Debug for VoicePeer {
+     /// Prints no cipher state, which is key material.
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         f.debug_struct("VoicePeer")
+             .field("conn", &self.conn)
+             .field("session", &self.session)
+diff --git a/crates/services/voice/src/ports.rs b/crates/services/voice/src/ports.rs
+--- a/crates/services/voice/src/ports.rs
++++ b/crates/services/voice/src/ports.rs
+@@ -9,7 +9,7 @@
+ //! *now* is worthless in a millisecond, so neither awaits and neither hands the
+ //! frame back for a retry against a peer that is already not keeping up.
+
+-use std::net::SocketAddr;
++use core::net::SocketAddr;
+
+ use bytes::Bytes;
+
+@@ -23,8 +23,8 @@
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+ pub struct SessionId(pub u32);
+
+-impl std::fmt::Display for SessionId {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++impl core::fmt::Display for SessionId {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         write!(f, "{}", self.0)
+     }
+ }
+@@ -33,8 +33,8 @@
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+ pub struct ChannelId(pub u32);
+
+-impl std::fmt::Display for ChannelId {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++impl core::fmt::Display for ChannelId {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         write!(f, "{}", self.0)
+     }
+ }
+@@ -69,7 +69,7 @@
+ pub struct Stuck;
+
+ /// Somewhere a datagram can be written.
+-pub trait Datagrams: std::fmt::Debug + Send + Sync {
++pub trait Datagrams: core::fmt::Debug + Send + Sync {
+     /// Send one datagram. Never blocks: **UDP would block means drop, never
+     /// queue** (`docs/ARCHITECTURE.md` §5).
+     fn send_to(&self, addr: SocketAddr, bytes: Bytes);
+@@ -79,7 +79,7 @@
+ ///
+ /// This is the tunnelled audio path, which is per client rather than per
+ /// listener, the only audio that reaches the control plane at all.
+-pub trait FrameSink: std::fmt::Debug + Send + Sync {
++pub trait FrameSink: core::fmt::Debug + Send + Sync {
+     /// Try to queue a frame without blocking.
+     ///
+     /// # Errors
+diff --git a/crates/services/voice/src/router.rs b/crates/services/voice/src/router.rs
+--- a/crates/services/voice/src/router.rs
++++ b/crates/services/voice/src/router.rs
+@@ -24,14 +24,22 @@
+ //! A datagram arrives with a source address and a claim. Neither is evidence.
+ //! The peer is whoever's key authenticates the packet, which is why the address
+ //! index is a *hint* that narrows the search and never a conclusion.
+-
++#[cfg(target_os = "none")]
++use alloc::boxed::Box;
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
++
++#[cfg(target_os = "none")]
++use alloc::collections::BTreeMap as HashMap;
++use core::net::{IpAddr, SocketAddr};
++#[cfg(not(target_os = "none"))]
+ use std::collections::HashMap;
+-use std::net::{IpAddr, SocketAddr};
+
+ use crate::bandwidth::Bandwidth;
+ use crate::ports::SessionId;
+ use crate::ports::{AudioSource, ConnId, Datagrams};
+ use bytes::Bytes;
++#[cfg(not(target_os = "none"))]
+ use starling_runtime::ids::now_ms;
+ use tracing::debug;
+
+@@ -148,7 +156,7 @@
+             }
+             _ => {
+                 self.last_ms = Some(now);
+-                Some(std::mem::take(&mut self.suppressed))
++                Some(core::mem::take(&mut self.suppressed))
+             }
+         }
+     }
+@@ -160,6 +168,7 @@
+ /// The voice service's whole state, and the packet path over it.
+ #[derive(Debug)]
+ pub struct Router {
++    clock: fn() -> u64,
+     snapshot: RoutingSnapshot,
+     peers: HashMap<ConnId, VoicePeer>,
+     /// The connection a session's audio belongs to.
+@@ -209,8 +218,20 @@
+ impl Router {
+     /// A router with nobody connected, sending datagrams through `datagrams`.
+     #[must_use]
++    #[cfg(not(target_os = "none"))]
+     pub fn new(datagrams: Box<dyn Datagrams>, details: ServerDetails) -> Self {
++        Self::with_clock(datagrams, details, now_ms)
++    }
++
++    /// Build a router with a monotonic millisecond clock supplied by its platform.
++    #[must_use]
++    pub fn with_clock(
++        datagrams: Box<dyn Datagrams>,
++        details: ServerDetails,
++        clock: fn() -> u64,
++    ) -> Self {
+         Self {
++            clock,
+             snapshot: RoutingSnapshot::new(),
+             peers: HashMap::new(),
+             by_session: HashMap::new(),
+@@ -299,7 +320,7 @@
+         // Armed on a re-key too, not just the first attach: the fresh cipher
+         // drops the peer back to tunnelling until a datagram re-proves the
+         // path, so "never bound since" starts over.
+-        let _ = self.unbound_since.insert(conn, now_ms());
++        let _ = self.unbound_since.insert(conn, (self.clock)());
+         let _ = self.peers.insert(conn, peer);
+     }
+
+@@ -518,7 +539,7 @@
+             return;
+         };
+         let (session, codec) = (peer.session(), peer.codec().name());
+-        if let Some(suppressed) = self.malformed_gate.admit(now_ms()) {
++        if let Some(suppressed) = self.malformed_gate.admit((self.clock)()) {
+             debug!(
+                 %conn,
+                 session = %session,
+@@ -572,7 +593,7 @@
+     /// exactly when an operator is asking why somebody's UDP does not work.
+     fn report_unattributed(&mut self, from: AudioSource, len: usize) {
+         let AudioSource::Datagram(addr) = from else {
+-            if let Some(suppressed) = self.noise_gate.admit(now_ms()) {
++            if let Some(suppressed) = self.noise_gate.admit((self.clock)()) {
+                 debug!(
+                     ?from,
+                     len, suppressed, "tunnelled audio could not be decrypted"
+@@ -595,7 +616,7 @@
+             .unwrap_or_default();
+
+         if tried.is_empty() {
+-            if let Some(suppressed) = self.noise_gate.admit(now_ms()) {
++            if let Some(suppressed) = self.noise_gate.admit((self.clock)()) {
+                 debug!(
+                     %addr,
+                     len,
+@@ -608,7 +629,7 @@
+             return;
+         }
+
+-        if let Some(suppressed) = self.desync_gate.admit(now_ms()) {
++        if let Some(suppressed) = self.desync_gate.admit((self.clock)()) {
+             tracing::warn!(
+                 %addr,
+                 len,
+@@ -764,7 +785,7 @@
+             from,
+             packet.opus.len(),
+             self.details.max_bandwidth,
+-            now_ms(),
++            (self.clock)(),
+         ) {
+             self.stats.over_bandwidth = self.stats.over_bandwidth.saturating_add(1);
+             return;
+diff --git a/crates/services/voice/src/routing.rs b/crates/services/voice/src/routing.rs
+--- a/crates/services/voice/src/routing.rs
++++ b/crates/services/voice/src/routing.rs
+@@ -15,7 +15,14 @@
+ //!
+ //! murmur solves the same problem with a read-write lock (`qrwlVoiceThread`);
+ //! this is the same idea with the lock replaced by an atomic swap.
+-
++#[cfg(target_os = "none")]
++use alloc::vec;
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
++
++#[cfg(target_os = "none")]
++use alloc::collections::{BTreeMap as HashMap, BTreeSet as HashSet};
++#[cfg(not(target_os = "none"))]
+ use std::collections::{HashMap, HashSet};
+
+ use crate::ports::{ChannelId, SessionId};
+diff --git a/crates/services/voice/src/targets.rs b/crates/services/voice/src/targets.rs
+--- a/crates/services/voice/src/targets.rs
++++ b/crates/services/voice/src/targets.rs
+@@ -19,7 +19,12 @@
+ //! | *shout* | to a channel, optionally its links and children |
+ //!
+ //! One target can be both at once, and upstream sends the union.
+-
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
++
++#[cfg(target_os = "none")]
++use alloc::collections::BTreeMap as HashMap;
++#[cfg(not(target_os = "none"))]
+ use std::collections::HashMap;
+
+ use crate::ports::{ChannelId, SessionId};
+diff --git a/crates/services/voice/src/varint.rs b/crates/services/voice/src/varint.rs
+--- a/crates/services/voice/src/varint.rs
++++ b/crates/services/voice/src/varint.rs
+@@ -25,6 +25,8 @@
+ //! varint is either a bug or an attack. Decoding them anyway costs four lines
+ //! and means a hostile peer cannot desynchronise the reader: skipping a byte it
+ //! did not understand would make every subsequent field in the packet garbage.
++#[cfg(target_os = "none")]
++use alloc::vec::Vec;
+
+ /// A varint could not be read.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+diff --git a/deploy/native/Cargo.lock b/deploy/native/Cargo.lock
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/Cargo.lock
+@@ -0,0 +1,2906 @@
++# This file is automatically @generated by Cargo.
++# It is not intended for manual editing.
++version = 4
++
++[[package]]
++name = "aead"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
++dependencies = [
++ "crypto-common 0.2.2",
++ "inout",
++]
++
++[[package]]
++name = "aes"
++version = "0.9.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8eb277bec05f56a0e0591f155a484cbd0f4f07ff2905051a48c72f004f7ed58"
++dependencies = [
++ "cipher",
++ "cpubits",
++ "cpufeatures 0.3.0",
++]
++
++[[package]]
++name = "aho-corasick"
++version = "1.1.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba"
++dependencies = [
++ "memchr",
++]
++
++[[package]]
++name = "allocator-api2"
++version = "0.2.21"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
++
++[[package]]
++name = "anyhow"
++version = "1.0.104"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
++
++[[package]]
++name = "asn1-rs"
++version = "0.7.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b7f43a50ac4fdca5df8e885c21b835997f0a1cdee65494a6847694a98652d9d8"
++dependencies = [
++ "asn1-rs-derive",
++ "asn1-rs-impl",
++ "displaydoc",
++ "nom",
++ "num-traits",
++ "rusticata-macros",
++ "thiserror",
++ "time",
++]
++
++[[package]]
++name = "asn1-rs-derive"
++version = "0.6.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3109e49b1e4909e9db6515a30c633684d68cdeaa252f215214cb4fa1a5bfee2c"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++ "synstructure",
++]
++
++[[package]]
++name = "asn1-rs-impl"
++version = "0.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7b18050c2cd6fe86c3a76584ef5e0baf286d038cda203eb6223df2cc413565f7"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "async-trait"
++version = "0.1.92"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.3",
++]
++
++[[package]]
++name = "atoi"
++version = "2.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f28d99ec8bfea296261ca1af174f24225171fea9664ba9003cbebee704810528"
++dependencies = [
++ "num-traits",
++]
++
++[[package]]
++name = "atomic-waker"
++version = "1.1.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
++
++[[package]]
++name = "autocfg"
++version = "1.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
++
++[[package]]
++name = "aws-lc-rs"
++version = "1.18.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ce2b2dcc879c3bae0d371e77c99f2238400ef24ec001394befa67b6e543add9e"
++dependencies = [
++ "aws-lc-sys",
++ "zeroize",
++]
++
++[[package]]
++name = "aws-lc-sys"
++version = "0.44.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f09fae7be8bb3174e05c6afdb34199e6dc0c7c04ba9fa237b1967adfbde27483"
++dependencies = [
++ "cc",
++ "cmake",
++ "dunce",
++ "fs_extra",
++ "pkg-config",
++]
++
++[[package]]
++name = "axum"
++version = "0.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
++dependencies = [
++ "axum-core",
++ "bytes",
++ "futures-util",
++ "http",
++ "http-body",
++ "http-body-util",
++ "itoa",
++ "matchit",
++ "memchr",
++ "mime",
++ "percent-encoding",
++ "pin-project-lite",
++ "serde_core",
++ "sync_wrapper",
++ "tower",
++ "tower-layer",
++ "tower-service",
++]
++
++[[package]]
++name = "axum-core"
++version = "0.5.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "08c78f31d7b1291f7ee735c1c6780ccde7785daae9a9206026862dab7d8792d1"
++dependencies = [
++ "bytes",
++ "futures-core",
++ "http",
++ "http-body",
++ "http-body-util",
++ "mime",
++ "pin-project-lite",
++ "sync_wrapper",
++ "tower-layer",
++ "tower-service",
++]
++
++[[package]]
++name = "base64"
++version = "0.22.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
++
++[[package]]
++name = "bit-vec"
++version = "0.9.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
++dependencies = [
++ "serde",
++]
++
++[[package]]
++name = "bitflags"
++version = "2.13.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da"
++dependencies = [
++ "serde_core",
++]
++
++[[package]]
++name = "block-buffer"
++version = "0.10.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
++dependencies = [
++ "generic-array",
++]
++
++[[package]]
++name = "block-buffer"
++version = "0.12.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "bumpalo"
++version = "3.20.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
++
++[[package]]
++name = "byteorder"
++version = "1.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
++
++[[package]]
++name = "bytes"
++version = "1.12.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
++
++[[package]]
++name = "cc"
++version = "1.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5d262e149917187838d5b42777c8253bcb64500067342904e7d429499a6f277e"
++dependencies = [
++ "find-msvc-tools",
++ "jobserver",
++ "libc",
++ "shlex",
++]
++
++[[package]]
++name = "cfg-if"
++version = "1.0.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
++
++[[package]]
++name = "chacha20"
++version = "0.10.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
++dependencies = [
++ "cfg-if",
++ "cipher",
++ "cpufeatures 0.3.0",
++ "rand_core",
++]
++
++[[package]]
++name = "chacha20poly1305"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
++dependencies = [
++ "aead",
++ "chacha20",
++ "cipher",
++ "poly1305",
++]
++
++[[package]]
++name = "cipher"
++version = "0.5.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
++dependencies = [
++ "block-buffer 0.12.1",
++ "crypto-common 0.2.2",
++ "inout",
++]
++
++[[package]]
++name = "cmake"
++version = "0.1.58"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
++dependencies = [
++ "cc",
++]
++
++[[package]]
++name = "cmov"
++version = "0.5.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
++
++[[package]]
++name = "const-oid"
++version = "0.10.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
++
++[[package]]
++name = "cpubits"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae"
++
++[[package]]
++name = "cpufeatures"
++version = "0.2.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
++dependencies = [
++ "libc",
++]
++
++[[package]]
++name = "cpufeatures"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8b2a41393f66f16b0823bb79094d54ac5fbd34ab292ddafb9a0456ac9f87d201"
++dependencies = [
++ "libc",
++]
++
++[[package]]
++name = "crc"
++version = "3.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5eb8a2a1cd12ab0d987a5d5e825195d372001a4094a0376319d5a0ad71c1ba0d"
++dependencies = [
++ "crc-catalog",
++]
++
++[[package]]
++name = "crc-catalog"
++version = "2.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "217698eaf96b4a3f0bc4f3662aaa55bdf913cd54d7204591faa790070c6d0853"
++
++[[package]]
++name = "crossbeam-queue"
++version = "0.3.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "803d13fb3b09d88be9f4dbc29062c66b19bf7170867ceb746d2a8689bf6c7a26"
++dependencies = [
++ "crossbeam-utils",
++]
++
++[[package]]
++name = "crossbeam-utils"
++version = "0.8.22"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17"
++
++[[package]]
++name = "crypto-common"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
++dependencies = [
++ "generic-array",
++ "typenum",
++]
++
++[[package]]
++name = "crypto-common"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
++dependencies = [
++ "getrandom 0.4.3",
++ "hybrid-array",
++ "rand_core",
++]
++
++[[package]]
++name = "ctutils"
++version = "0.4.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "261af4dc7a06ea8a527a8717d8cbba3417530d6ea14e1edb3de6b67806be474f"
++dependencies = [
++ "cmov",
++]
++
++[[package]]
++name = "data-encoding"
++version = "2.11.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
++
++[[package]]
++name = "der-parser"
++version = "10.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "07da5016415d5a3c4dd39b11ed26f915f52fc4e0dc197d87908bc916e51bc1a6"
++dependencies = [
++ "asn1-rs",
++ "displaydoc",
++ "nom",
++ "num-bigint",
++ "num-traits",
++ "rusticata-macros",
++]
++
++[[package]]
++name = "deranged"
++version = "0.5.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7cd812cc2bc1d69d4764bd80df88b4317eaef9e773c75226407d9bc0876b211c"
++
++[[package]]
++name = "digest"
++version = "0.10.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
++dependencies = [
++ "block-buffer 0.10.4",
++ "crypto-common 0.1.7",
++]
++
++[[package]]
++name = "digest"
++version = "0.11.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
++dependencies = [
++ "block-buffer 0.12.1",
++ "const-oid",
++ "crypto-common 0.2.2",
++ "ctutils",
++]
++
++[[package]]
++name = "displaydoc"
++version = "0.2.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.3",
++]
++
++[[package]]
++name = "dotenvy"
++version = "0.15.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
++
++[[package]]
++name = "dunce"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
++
++[[package]]
++name = "either"
++version = "1.17.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9e5e8f6c15a24b9a3ee5efec809ccd006d3b30e8b3bb63c39af737c7f87daa1d"
++dependencies = [
++ "serde",
++]
++
++[[package]]
++name = "equivalent"
++version = "1.0.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
++
++[[package]]
++name = "errno"
++version = "0.3.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
++dependencies = [
++ "libc",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "etcetera"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "de48cc4d1c1d97a20fd819def54b890cadde72ed3ad0c614822a0a433361be96"
++dependencies = [
++ "cfg-if",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "event-listener"
++version = "5.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2"
++dependencies = [
++ "parking",
++ "pin-project-lite",
++]
++
++[[package]]
++name = "fastrand"
++version = "2.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
++
++[[package]]
++name = "ferrix-errno"
++version = "0.1.0"
++
++[[package]]
++name = "ferrix-linux-abi"
++version = "0.1.0"
++dependencies = [
++ "ferrix-errno",
++]
++
++[[package]]
++name = "ferrix-native"
++version = "0.3.1"
++dependencies = [
++ "ferrix-linux-abi",
++ "ferrix-native-abi",
++]
++
++[[package]]
++name = "ferrix-native-abi"
++version = "0.1.0"
++dependencies = [
++ "ferrix-errno",
++]
++
++[[package]]
++name = "ferrix-rt"
++version = "0.3.1"
++dependencies = [
++ "ferrix-linux-abi",
++ "ferrix-native",
++ "ferrix-native-abi",
++]
++
++[[package]]
++name = "ferrix-std"
++version = "0.3.1"
++dependencies = [
++ "ferrix-rt",
++]
++
++[[package]]
++name = "find-msvc-tools"
++version = "0.1.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "26b73573e6edcd2af0cdf47bd6cb58f0b3839491263c314eaad1ccf24430e1de"
++
++[[package]]
++name = "fixedbitset"
++version = "0.5.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
++
++[[package]]
++name = "flume"
++version = "0.12.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be"
++dependencies = [
++ "futures-core",
++ "futures-sink",
++ "spin",
++]
++
++[[package]]
++name = "fnv"
++version = "1.0.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
++
++[[package]]
++name = "foldhash"
++version = "0.1.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
++
++[[package]]
++name = "foldhash"
++version = "0.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
++
++[[package]]
++name = "form_urlencoded"
++version = "1.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
++dependencies = [
++ "percent-encoding",
++]
++
++[[package]]
++name = "fs_extra"
++version = "1.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "42703706b716c37f96a77aea830392ad231f44c9e9a67872fa5548707e11b11c"
++
++[[package]]
++name = "futures-channel"
++version = "0.3.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "262590f4fe6afeb0bc83be1daa64e52657fe185690a958af7f3ad0e92085c5ae"
++dependencies = [
++ "futures-core",
++ "futures-sink",
++]
++
++[[package]]
++name = "futures-core"
++version = "0.3.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2cd50c473c80f6d7c3670a752354b8e569b1a7cbfdc0419ec88e5edad85e0dc7"
++
++[[package]]
++name = "futures-executor"
++version = "0.3.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6754879cc9f2c66f88c6e5c35344bb0bdb0708b0352b1201815667c7eabc7458"
++dependencies = [
++ "futures-core",
++ "futures-task",
++ "futures-util",
++]
++
++[[package]]
++name = "futures-intrusive"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1d930c203dd0b6ff06e0201a4a2fe9149b43c684fd4420555b26d21b1a02956f"
++dependencies = [
++ "futures-core",
++ "lock_api",
++ "parking_lot",
++]
++
++[[package]]
++name = "futures-io"
++version = "0.3.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4577ecaa3c4f96589d473f679a71b596316f6641bc350038b962a5daf0085d7a"
++
++[[package]]
++name = "futures-sink"
++version = "0.3.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e34418ac499d6305c2fb5ad0ed2f6ac998c5f8ca209b4510f7f94242c647e307"
++
++[[package]]
++name = "futures-task"
++version = "0.3.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b231ed28831efb4a61a08580c4bc233ec56bc009f4cd8f52da2c3cb97df0c109"
++
++[[package]]
++name = "futures-util"
++version = "0.3.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a77a90a256fce34da66415271e30f94ee91c57b04b8a2c042d9cf3220179deaa"
++dependencies = [
++ "futures-core",
++ "futures-io",
++ "futures-sink",
++ "futures-task",
++ "memchr",
++ "pin-project-lite",
++ "slab",
++]
++
++[[package]]
++name = "generic-array"
++version = "0.14.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
++dependencies = [
++ "typenum",
++ "version_check",
++]
++
++[[package]]
++name = "getrandom"
++version = "0.2.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
++dependencies = [
++ "cfg-if",
++ "libc",
++ "wasi",
++]
++
++[[package]]
++name = "getrandom"
++version = "0.4.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
++dependencies = [
++ "cfg-if",
++ "libc",
++ "r-efi",
++ "rand_core",
++]
++
++[[package]]
++name = "h2"
++version = "0.4.16"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a9f37a958b41b3b19ee2707c06439c0e9e547e847223eb791ecb0cb821c65e27"
++dependencies = [
++ "atomic-waker",
++ "bytes",
++ "fnv",
++ "futures-core",
++ "futures-sink",
++ "http",
++ "indexmap",
++ "slab",
++ "tokio",
++ "tokio-util",
++ "tracing",
++]
++
++[[package]]
++name = "hashbrown"
++version = "0.15.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
++dependencies = [
++ "foldhash 0.1.5",
++]
++
++[[package]]
++name = "hashbrown"
++version = "0.16.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
++dependencies = [
++ "allocator-api2",
++ "equivalent",
++ "foldhash 0.2.0",
++]
++
++[[package]]
++name = "hashbrown"
++version = "0.17.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
++
++[[package]]
++name = "hashlink"
++version = "0.11.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "824e001ac4f3012dd16a264bec811403a67ca9deb6c102fc5049b32c4574b35f"
++dependencies = [
++ "hashbrown 0.16.1",
++]
++
++[[package]]
++name = "heck"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
++
++[[package]]
++name = "hex"
++version = "0.4.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
++
++[[package]]
++name = "hkdf"
++version = "0.13.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018"
++dependencies = [
++ "hmac",
++]
++
++[[package]]
++name = "hmac"
++version = "0.13.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
++dependencies = [
++ "digest 0.11.3",
++]
++
++[[package]]
++name = "http"
++version = "1.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "918d3568bebf352712bc2ef3d46a8bcf1a75b373be6539de198e9105cbbf9ce0"
++dependencies = [
++ "bytes",
++ "itoa",
++]
++
++[[package]]
++name = "http-body"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ca2a8f2913ee65f60facd6a5905613afaa448497a0230cc41ce022d93290bc2c"
++dependencies = [
++ "bytes",
++ "http",
++]
++
++[[package]]
++name = "http-body-util"
++version = "0.1.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e9f41fd6a08e4d4ec69df65976da761afd5ad5e58a9d4acb46bd1c953a9e3ff2"
++dependencies = [
++ "bytes",
++ "futures-core",
++ "http",
++ "http-body",
++ "pin-project-lite",
++]
++
++[[package]]
++name = "httparse"
++version = "1.10.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
++
++[[package]]
++name = "httpdate"
++version = "1.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
++
++[[package]]
++name = "hybrid-array"
++version = "0.4.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "707114b52a152fa7bdb290cd7cd5912d9467273b6d74e21b8d81aca1f8533f6b"
++dependencies = [
++ "typenum",
++]
++
++[[package]]
++name = "hyper"
++version = "1.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d22053281f852e11534f5198498373cbb59295120a20771d90f7ed1897490a72"
++dependencies = [
++ "atomic-waker",
++ "bytes",
++ "futures-channel",
++ "futures-core",
++ "h2",
++ "http",
++ "http-body",
++ "httparse",
++ "httpdate",
++ "itoa",
++ "pin-project-lite",
++ "smallvec",
++ "tokio",
++ "want",
++]
++
++[[package]]
++name = "hyper-timeout"
++version = "0.5.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2b90d566bffbce6a75bd8b09a05aa8c2cb1fabb6cb348f8840c9e4c90a0d83b0"
++dependencies = [
++ "hyper",
++ "hyper-util",
++ "pin-project-lite",
++ "tokio",
++ "tower-service",
++]
++
++[[package]]
++name = "hyper-util"
++version = "0.1.20"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "96547c2556ec9d12fb1578c4eaf448b04993e7fb79cbaad930a656880a6bdfa0"
++dependencies = [
++ "bytes",
++ "futures-channel",
++ "futures-util",
++ "http",
++ "http-body",
++ "hyper",
++ "libc",
++ "pin-project-lite",
++ "socket2",
++ "tokio",
++ "tower-service",
++ "tracing",
++]
++
++[[package]]
++name = "icu_collections"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2984d1cd16c883d7935b9e07e44071dca8d917fd52ecc02c04d5fa0b5a3f191c"
++dependencies = [
++ "displaydoc",
++ "potential_utf",
++ "utf8_iter",
++ "yoke",
++ "zerofrom",
++ "zerovec",
++]
++
++[[package]]
++name = "icu_locale_core"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92219b62b3e2b4d88ac5119f8904c10f8f61bf7e95b640d25ba3075e6cac2c29"
++dependencies = [
++ "displaydoc",
++ "litemap",
++ "tinystr",
++ "writeable",
++ "zerovec",
++]
++
++[[package]]
++name = "icu_normalizer"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c56e5ee99d6e3d33bd91c5d85458b6005a22140021cc324cea84dd0e72cff3b4"
++dependencies = [
++ "icu_collections",
++ "icu_normalizer_data",
++ "icu_properties",
++ "icu_provider",
++ "smallvec",
++ "zerovec",
++]
++
++[[package]]
++name = "icu_normalizer_data"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "da3be0ae77ea334f4da67c12f149704f19f81d1adf7c51cf482943e84a2bad38"
++
++[[package]]
++name = "icu_properties"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bee3b67d0ea5c2cca5003417989af8996f8604e34fb9ddf96208a033901e70de"
++dependencies = [
++ "icu_collections",
++ "icu_locale_core",
++ "icu_properties_data",
++ "icu_provider",
++ "zerotrie",
++ "zerovec",
++]
++
++[[package]]
++name = "icu_properties_data"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8e2bbb201e0c04f7b4b3e14382af113e17ba4f63e2c9d2ee626b720cbce54a14"
++
++[[package]]
++name = "icu_provider"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "139c4cf31c8b5f33d7e199446eff9c1e02decfc2f0eec2c8d71f65befa45b421"
++dependencies = [
++ "displaydoc",
++ "icu_locale_core",
++ "writeable",
++ "yoke",
++ "zerofrom",
++ "zerotrie",
++ "zerovec",
++]
++
++[[package]]
++name = "idna"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de"
++dependencies = [
++ "idna_adapter",
++ "smallvec",
++ "utf8_iter",
++]
++
++[[package]]
++name = "idna_adapter"
++version = "1.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
++dependencies = [
++ "icu_normalizer",
++ "icu_properties",
++]
++
++[[package]]
++name = "indexmap"
++version = "2.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d466e9454f08e4a911e14806c24e16fba1b4c121d1ea474396f396069cf949d9"
++dependencies = [
++ "equivalent",
++ "hashbrown 0.17.1",
++]
++
++[[package]]
++name = "inout"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4250ce6452e92010fdf7268ccc5d14faa80bb12fc741938534c58f16804e03c7"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "itertools"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
++dependencies = [
++ "either",
++]
++
++[[package]]
++name = "itoa"
++version = "1.0.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
++
++[[package]]
++name = "jobserver"
++version = "0.1.35"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
++dependencies = [
++ "getrandom 0.4.3",
++ "libc",
++]
++
++[[package]]
++name = "js-sys"
++version = "0.3.104"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0e0c1080212aad755ea003d18543e8768dd432c48819efd73a7bf1e39b7a5a3a"
++dependencies = [
++ "cfg-if",
++ "futures-util",
++ "wasm-bindgen",
++]
++
++[[package]]
++name = "lazy_static"
++version = "1.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
++
++[[package]]
++name = "libc"
++version = "0.2.189"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
++
++[[package]]
++name = "libsqlite3-sys"
++version = "0.37.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b1f111c8c41e7c61a49cd34e44c7619462967221a6443b0ec299e0ac30cfb9b1"
++dependencies = [
++ "cc",
++ "pkg-config",
++ "vcpkg",
++]
++
++[[package]]
++name = "linux-raw-sys"
++version = "0.12.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
++
++[[package]]
++name = "litemap"
++version = "0.8.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92daf443525c4cce67b150400bc2316076100ce0b3686209eb8cf3c31612e6f0"
++
++[[package]]
++name = "lock_api"
++version = "0.4.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
++dependencies = [
++ "scopeguard",
++]
++
++[[package]]
++name = "log"
++version = "0.4.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0ceec5bc11778974d1bcb055b18002eba7f4b3518b6a0081b3af5f21666da9ad"
++
++[[package]]
++name = "matchers"
++version = "0.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
++dependencies = [
++ "regex-automata",
++]
++
++[[package]]
++name = "matchit"
++version = "0.8.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
++
++[[package]]
++name = "md-5"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
++dependencies = [
++ "cfg-if",
++ "digest 0.11.3",
++]
++
++[[package]]
++name = "memchr"
++version = "2.8.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
++
++[[package]]
++name = "mime"
++version = "0.3.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
++
++[[package]]
++name = "minimal-lexical"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
++
++[[package]]
++name = "mio"
++version = "1.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "30d65c71f1ce40ab09135ce117d742b9f8a19ff91a41a8b57ed50bc2de59c427"
++dependencies = [
++ "libc",
++ "wasi",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "multimap"
++version = "0.10.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
++
++[[package]]
++name = "nom"
++version = "7.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d273983c5a657a70a3e8f2a01329822f3b8c8172b73826411a55751e404a0a4a"
++dependencies = [
++ "memchr",
++ "minimal-lexical",
++]
++
++[[package]]
++name = "nu-ansi-term"
++version = "0.50.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
++dependencies = [
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "num-bigint"
++version = "0.4.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367"
++dependencies = [
++ "num-integer",
++ "num-traits",
++]
++
++[[package]]
++name = "num-conv"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
++
++[[package]]
++name = "num-integer"
++version = "0.1.46"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7969661fd2958a5cb096e56c8e1ad0444ac2bbcd0061bd28660485a44879858f"
++dependencies = [
++ "num-traits",
++]
++
++[[package]]
++name = "num-traits"
++version = "0.2.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
++dependencies = [
++ "autocfg",
++]
++
++[[package]]
++name = "oid-registry"
++version = "0.8.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "12f40cff3dde1b6087cc5d5f5d4d65712f34016a03ed60e9c08dcc392736b5b7"
++dependencies = [
++ "asn1-rs",
++]
++
++[[package]]
++name = "once_cell"
++version = "1.21.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
++
++[[package]]
++name = "parking"
++version = "2.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f38d5652c16fde515bb1ecef450ab0f6a219d619a7274976324d5e377f7dceba"
++
++[[package]]
++name = "parking_lot"
++version = "0.12.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
++dependencies = [
++ "lock_api",
++ "parking_lot_core",
++]
++
++[[package]]
++name = "parking_lot_core"
++version = "0.9.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
++dependencies = [
++ "cfg-if",
++ "libc",
++ "redox_syscall",
++ "smallvec",
++ "windows-link",
++]
++
++[[package]]
++name = "pem"
++version = "3.0.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
++dependencies = [
++ "base64",
++ "serde_core",
++]
++
++[[package]]
++name = "percent-encoding"
++version = "2.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
++
++[[package]]
++name = "petgraph"
++version = "0.8.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455"
++dependencies = [
++ "fixedbitset",
++ "hashbrown 0.15.5",
++ "indexmap",
++]
++
++[[package]]
++name = "pin-project"
++version = "1.1.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2466b2336ed02bcdca6b294417127b90ec92038d1d5c4fbeac971a922e0e0924"
++dependencies = [
++ "pin-project-internal",
++]
++
++[[package]]
++name = "pin-project-internal"
++version = "1.1.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c96395f0a926bc13b1c17622aaddda1ecb55d49c8f1bf9777e4d877800a43f8b"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "pin-project-lite"
++version = "0.2.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
++
++[[package]]
++name = "pkg-config"
++version = "0.3.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "19f132c84eca552bf34cab8ec81f1c1dcc229b811638f9d283dceabe58c5569e"
++
++[[package]]
++name = "poly1305"
++version = "0.9.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
++dependencies = [
++ "cpufeatures 0.3.0",
++ "universal-hash",
++]
++
++[[package]]
++name = "potential_utf"
++version = "0.1.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0103b1cef7ec0cf76490e969665504990193874ea05c85ff9bab8b911d0a0564"
++dependencies = [
++ "zerovec",
++]
++
++[[package]]
++name = "powerfmt"
++version = "0.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "439ee305def115ba05938db6eb1644ff94165c5ab5e9420d1c1bcedbba909391"
++
++[[package]]
++name = "prettyplease"
++version = "0.2.37"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
++dependencies = [
++ "proc-macro2",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "proc-macro2"
++version = "1.0.107"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
++dependencies = [
++ "unicode-ident",
++]
++
++[[package]]
++name = "prost"
++version = "0.14.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "528ac67416ff8646872a3c02cad9cc4ee5dc9f9540c9b10771855c95cb2e5ae1"
++dependencies = [
++ "bytes",
++ "prost-derive",
++]
++
++[[package]]
++name = "prost-build"
++version = "0.14.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "03da047801ff44bb6a4d407d4860c05fd70bb81714e6b2f3812603d5b145b042"
++dependencies = [
++ "heck",
++ "itertools",
++ "log",
++ "multimap",
++ "petgraph",
++ "prettyplease",
++ "prost",
++ "prost-types",
++ "pulldown-cmark",
++ "pulldown-cmark-to-cmark",
++ "regex",
++ "syn 2.0.119",
++ "tempfile",
++]
++
++[[package]]
++name = "prost-derive"
++version = "0.14.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b570b25f7617e43d59005d0990ccb79e950a423952cea19671b7a876da390adf"
++dependencies = [
++ "anyhow",
++ "itertools",
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "prost-types"
++version = "0.14.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f94967dc7688f3054c7fac87473ffae4cc4c3904800e2d9f5b857246d8963b0a"
++dependencies = [
++ "prost",
++]
++
++[[package]]
++name = "pulldown-cmark"
++version = "0.13.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
++dependencies = [
++ "bitflags",
++ "memchr",
++ "unicase",
++]
++
++[[package]]
++name = "pulldown-cmark-to-cmark"
++version = "22.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "50793def1b900256624a709439404384204a5dc3a6ec580281bfaac35e882e90"
++dependencies = [
++ "pulldown-cmark",
++]
++
++[[package]]
++name = "quote"
++version = "1.0.47"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
++dependencies = [
++ "proc-macro2",
++]
++
++[[package]]
++name = "r-efi"
++version = "6.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
++
++[[package]]
++name = "rand"
++version = "0.10.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c7f5fa3a058cd35567ef9bfa5e75732bee0f9e4c55fa90477bef2dfcdbc4be80"
++dependencies = [
++ "chacha20",
++ "getrandom 0.4.3",
++ "rand_core",
++]
++
++[[package]]
++name = "rand_core"
++version = "0.10.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
++
++[[package]]
++name = "rcgen"
++version = "0.14.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "57f6d249aad744e274e682777a50283a225a32705394ee6d5fcc01efa25e4055"
++dependencies = [
++ "pem",
++ "ring",
++ "rustls-pki-types",
++ "time",
++ "x509-parser",
++ "yasna",
++]
++
++[[package]]
++name = "redox_syscall"
++version = "0.5.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
++dependencies = [
++ "bitflags",
++]
++
++[[package]]
++name = "regex"
++version = "1.13.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f020237b6c8eed93db2e2cb53c00c60a8e1bc73da7d073199a1180401450218d"
++dependencies = [
++ "aho-corasick",
++ "memchr",
++ "regex-automata",
++ "regex-syntax",
++]
++
++[[package]]
++name = "regex-automata"
++version = "0.4.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ad8553b9b26413251cbf30e620595c7a41b3887f03da04579c0e6b0d6a06b4b2"
++dependencies = [
++ "aho-corasick",
++ "memchr",
++ "regex-syntax",
++]
++
++[[package]]
++name = "regex-syntax"
++version = "0.8.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
++
++[[package]]
++name = "ring"
++version = "0.17.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
++dependencies = [
++ "cc",
++ "cfg-if",
++ "getrandom 0.2.17",
++ "libc",
++ "untrusted",
++ "windows-sys 0.52.0",
++]
++
++[[package]]
++name = "rusticata-macros"
++version = "4.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "faf0c4a6ece9950b9abdb62b1cfcf2a68b3b67a10ba445b3bb85be2a293d0632"
++dependencies = [
++ "nom",
++]
++
++[[package]]
++name = "rustix"
++version = "1.1.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190"
++dependencies = [
++ "bitflags",
++ "errno",
++ "libc",
++ "linux-raw-sys",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "rustls"
++version = "0.23.46"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
++dependencies = [
++ "aws-lc-rs",
++ "log",
++ "once_cell",
++ "ring",
++ "rustls-pki-types",
++ "rustls-webpki",
++ "subtle",
++ "zeroize",
++]
++
++[[package]]
++name = "rustls-pemfile"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dce314e5fee3f39953d46bb63bb8a46d40c2f8fb7cc5a3b6cab2bde9721d6e50"
++dependencies = [
++ "rustls-pki-types",
++]
++
++[[package]]
++name = "rustls-pki-types"
++version = "1.15.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2f4925028c7eb5d1fcdaf196971378ed9d2c1c4efc7dc5d011256f76c99c0a96"
++dependencies = [
++ "zeroize",
++]
++
++[[package]]
++name = "rustls-webpki"
++version = "0.103.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
++dependencies = [
++ "aws-lc-rs",
++ "ring",
++ "rustls-pki-types",
++ "untrusted",
++]
++
++[[package]]
++name = "rustversion"
++version = "1.0.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
++
++[[package]]
++name = "scopeguard"
++version = "1.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
++
++[[package]]
++name = "serde"
++version = "1.0.229"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
++dependencies = [
++ "serde_core",
++ "serde_derive",
++]
++
++[[package]]
++name = "serde_core"
++version = "1.0.229"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
++dependencies = [
++ "serde_derive",
++]
++
++[[package]]
++name = "serde_derive"
++version = "1.0.229"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.3",
++]
++
++[[package]]
++name = "serde_json"
++version = "1.0.151"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
++dependencies = [
++ "itoa",
++ "memchr",
++ "serde",
++ "serde_core",
++ "zmij",
++]
++
++[[package]]
++name = "serde_spanned"
++version = "1.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6662b5879511e06e8999a8a235d848113e942c9124f211511b16466ee2995f26"
++dependencies = [
++ "serde_core",
++]
++
++[[package]]
++name = "sha1"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
++dependencies = [
++ "cfg-if",
++ "cpufeatures 0.3.0",
++ "digest 0.11.3",
++]
++
++[[package]]
++name = "sha2"
++version = "0.10.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
++dependencies = [
++ "cfg-if",
++ "cpufeatures 0.2.17",
++ "digest 0.10.7",
++]
++
++[[package]]
++name = "sha2"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "446ba717509524cb3f22f17ecc096f10f4822d76ab5c0b9822c5f9c284e825f4"
++dependencies = [
++ "cfg-if",
++ "cpufeatures 0.3.0",
++ "digest 0.11.3",
++]
++
++[[package]]
++name = "sharded-slab"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
++dependencies = [
++ "lazy_static",
++]
++
++[[package]]
++name = "shlex"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
++
++[[package]]
++name = "signal-hook-registry"
++version = "1.4.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
++dependencies = [
++ "errno",
++ "libc",
++]
++
++[[package]]
++name = "slab"
++version = "0.4.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
++
++[[package]]
++name = "smallvec"
++version = "1.15.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90"
++dependencies = [
++ "serde",
++]
++
++[[package]]
++name = "socket2"
++version = "0.6.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
++dependencies = [
++ "libc",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "spin"
++version = "0.9.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
++dependencies = [
++ "lock_api",
++]
++
++[[package]]
++name = "sqlx"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "378620ccc25c62c89d8be1c819e76a88d59bdcc3304733330788948e619bfd71"
++dependencies = [
++ "sqlx-core",
++ "sqlx-macros",
++ "sqlx-mysql",
++ "sqlx-postgres",
++ "sqlx-sqlite",
++]
++
++[[package]]
++name = "sqlx-core"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "05b44e85bf579a8eeb4ceaa77a3a523baf2bf0e9bac7e40f405d537b5d2d5ccb"
++dependencies = [
++ "base64",
++ "bytes",
++ "cfg-if",
++ "crc",
++ "crossbeam-queue",
++ "either",
++ "event-listener",
++ "futures-core",
++ "futures-intrusive",
++ "futures-io",
++ "futures-util",
++ "hashbrown 0.16.1",
++ "hashlink",
++ "indexmap",
++ "log",
++ "memchr",
++ "percent-encoding",
++ "rustls",
++ "serde",
++ "serde_json",
++ "sha2 0.10.9",
++ "smallvec",
++ "thiserror",
++ "tokio",
++ "tokio-stream",
++ "tracing",
++ "url",
++ "webpki-roots",
++]
++
++[[package]]
++name = "sqlx-macros"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bd2b84f2bc39a5705ef27ec785a11c934a41bbd4a24941e257927cddc26b60bf"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "sqlx-core",
++ "sqlx-macros-core",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "sqlx-macros-core"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fb8d96de5fdc85a5c4ec813432b523ec637e80ba98f046555f75f7908ddac7c3"
++dependencies = [
++ "cfg-if",
++ "dotenvy",
++ "either",
++ "heck",
++ "hex",
++ "proc-macro2",
++ "quote",
++ "serde",
++ "serde_json",
++ "sha2 0.10.9",
++ "sqlx-core",
++ "sqlx-mysql",
++ "sqlx-postgres",
++ "sqlx-sqlite",
++ "syn 2.0.119",
++ "tokio",
++ "url",
++]
++
++[[package]]
++name = "sqlx-mysql"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "90b8020fe17c5f2c245bfa2505d7ef59c5604839527c740266ad2214acebea27"
++dependencies = [
++ "bitflags",
++ "byteorder",
++ "bytes",
++ "crc",
++ "digest 0.11.3",
++ "dotenvy",
++ "either",
++ "futures-core",
++ "futures-util",
++ "generic-array",
++ "log",
++ "percent-encoding",
++ "serde",
++ "sha1",
++ "sha2 0.11.0",
++ "sqlx-core",
++ "thiserror",
++ "tracing",
++]
++
++[[package]]
++name = "sqlx-postgres"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "87a2bdd6e83f6b3ea525ca9fee568030508b58355a43d0b2c1674d5f79dcd65e"
++dependencies = [
++ "atoi",
++ "base64",
++ "bitflags",
++ "byteorder",
++ "crc",
++ "dotenvy",
++ "etcetera",
++ "futures-channel",
++ "futures-core",
++ "futures-util",
++ "hex",
++ "hkdf",
++ "hmac",
++ "itoa",
++ "log",
++ "md-5",
++ "memchr",
++ "rand",
++ "serde",
++ "serde_json",
++ "sha2 0.11.0",
++ "smallvec",
++ "sqlx-core",
++ "stringprep",
++ "thiserror",
++ "tracing",
++ "whoami",
++]
++
++[[package]]
++name = "sqlx-sqlite"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "488e99c397a62007e4229aec669a179816339afc6d2620ca6fa420dbee2e982c"
++dependencies = [
++ "atoi",
++ "flume",
++ "form_urlencoded",
++ "futures-channel",
++ "futures-core",
++ "futures-executor",
++ "futures-intrusive",
++ "futures-util",
++ "libsqlite3-sys",
++ "log",
++ "percent-encoding",
++ "serde",
++ "sqlx-core",
++ "thiserror",
++ "tracing",
++ "url",
++]
++
++[[package]]
++name = "stable_deref_trait"
++version = "1.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
++
++[[package]]
++name = "starling-crypto"
++version = "0.2.22"
++dependencies = [
++ "aes",
++ "chacha20",
++ "chacha20poly1305",
++ "hkdf",
++ "rand",
++ "rcgen",
++ "rustls",
++ "rustls-pemfile",
++ "sha1",
++ "sha2 0.11.0",
++ "starling-gate",
++ "starling-proto",
++ "subtle",
++ "thiserror",
++ "tracing",
++ "zeroize",
++]
++
++[[package]]
++name = "starling-ferrix-probe"
++version = "0.1.0"
++dependencies = [
++ "bytes",
++ "ferrix-rt",
++ "ferrix-std",
++ "hmac",
++ "prost",
++ "sha1",
++ "sha2 0.11.0",
++ "starling-crypto",
++ "starling-gate",
++ "starling-proto",
++ "starling-proto-fancy",
++ "starling-voice",
++ "subtle",
++ "zeroize",
++]
++
++[[package]]
++name = "starling-gate"
++version = "0.2.22"
++
++[[package]]
++name = "starling-proto"
++version = "0.2.3"
++dependencies = [
++ "bytes",
++ "prost",
++ "prost-build",
++ "thiserror",
++]
++
++[[package]]
++name = "starling-proto-fancy"
++version = "0.2.16"
++dependencies = [
++ "bitflags",
++ "prost",
++ "sha1",
++ "starling-proto",
++ "tonic",
++ "tonic-prost",
++ "tonic-prost-build",
++]
++
++[[package]]
++name = "starling-runtime"
++version = "0.2.22"
++dependencies = [
++ "async-trait",
++ "base64",
++ "hyper-util",
++ "pin-project-lite",
++ "prost",
++ "rand",
++ "regex",
++ "serde",
++ "serde_json",
++ "sha2 0.11.0",
++ "sqlx",
++ "starling-proto",
++ "starling-proto-fancy",
++ "thiserror",
++ "tokio",
++ "tokio-stream",
++ "toml",
++ "tonic",
++ "tower",
++ "tracing",
++ "tracing-subscriber",
++ "uuid",
++ "zeroize",
++]
++
++[[package]]
++name = "starling-voice"
++version = "0.2.3"
++dependencies = [
++ "bytes",
++ "prost",
++ "starling-crypto",
++ "starling-gate",
++ "starling-proto",
++ "starling-proto-fancy",
++ "starling-runtime",
++ "thiserror",
++ "tokio",
++ "tonic",
++ "tracing",
++]
++
++[[package]]
++name = "stringprep"
++version = "0.1.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7b4df3d392d81bd458a8a621b8bffbd2302a12ffe288a9d931670948749463b1"
++dependencies = [
++ "unicode-bidi",
++ "unicode-normalization",
++ "unicode-properties",
++]
++
++[[package]]
++name = "subtle"
++version = "2.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
++
++[[package]]
++name = "syn"
++version = "2.0.119"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "unicode-ident",
++]
++
++[[package]]
++name = "syn"
++version = "3.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "53e9bae58849f64dfa4f5d5ae372c8341f7305f82a3868709269343628b659a3"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "unicode-ident",
++]
++
++[[package]]
++name = "sync_wrapper"
++version = "1.0.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0bf256ce5efdfa370213c1dabab5935a12e49f2c58d15e9eac2870d3b4f27263"
++
++[[package]]
++name = "synstructure"
++version = "0.13.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "728a70f3dbaf5bab7f0c4b1ac8d7ae5ea60a4b5549c8a5914361c99147a709d2"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "tempfile"
++version = "3.27.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
++dependencies = [
++ "fastrand",
++ "getrandom 0.4.3",
++ "once_cell",
++ "rustix",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "thiserror"
++version = "2.0.20"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ec86235f5fcc2a73650310756d2ac5b138a5780bbbdfae3eeccec992c435ba4f"
++dependencies = [
++ "thiserror-impl",
++]
++
++[[package]]
++name = "thiserror-impl"
++version = "2.0.20"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bc04cd3e1236dd4a98afca4569f2deb3f120e5422a4023be2cb683f8486292af"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.3",
++]
++
++[[package]]
++name = "thread_local"
++version = "1.1.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
++dependencies = [
++ "cfg-if",
++]
++
++[[package]]
++name = "time"
++version = "0.3.55"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
++dependencies = [
++ "deranged",
++ "num-conv",
++ "powerfmt",
++ "serde_core",
++ "time-core",
++ "time-macros",
++]
++
++[[package]]
++name = "time-core"
++version = "0.1.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
++
++[[package]]
++name = "time-macros"
++version = "0.2.32"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
++dependencies = [
++ "num-conv",
++ "time-core",
++]
++
++[[package]]
++name = "tinystr"
++version = "0.8.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c8323304221c2a851516f22236c5722a72eaa19749016521d6dff0824447d96d"
++dependencies = [
++ "displaydoc",
++ "zerovec",
++]
++
++[[package]]
++name = "tinyvec"
++version = "1.12.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bb4ebadaa0af04fab11ae01eb5f9fdb5f9c5b875506e210e71c07873528baa7f"
++dependencies = [
++ "tinyvec_macros",
++]
++
++[[package]]
++name = "tinyvec_macros"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
++
++[[package]]
++name = "tokio"
++version = "1.54.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
++dependencies = [
++ "bytes",
++ "libc",
++ "mio",
++ "pin-project-lite",
++ "signal-hook-registry",
++ "socket2",
++ "tokio-macros",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "tokio-macros"
++version = "2.7.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.3",
++]
++
++[[package]]
++name = "tokio-stream"
++version = "0.1.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a3d06f0b082ba57c26b79407372e57cf2a1e28124f78e9479fe80322cf53420b"
++dependencies = [
++ "futures-core",
++ "pin-project-lite",
++ "tokio",
++ "tokio-util",
++]
++
++[[package]]
++name = "tokio-util"
++version = "0.7.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "494815d09bf52b5548659851081238f0ca39ff638363907596da739561c62c52"
++dependencies = [
++ "bytes",
++ "futures-core",
++ "futures-sink",
++ "libc",
++ "pin-project-lite",
++ "tokio",
++]
++
++[[package]]
++name = "toml"
++version = "1.1.4+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3aace63f4bbcdfc2c965b059de67119c89c4017a70d633be6c104910f67056f5"
++dependencies = [
++ "indexmap",
++ "serde_core",
++ "serde_spanned",
++ "toml_datetime",
++ "toml_parser",
++ "toml_writer",
++ "winnow",
++]
++
++[[package]]
++name = "toml_datetime"
++version = "1.1.1+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3165f65f62e28e0115a00b2ebdd37eb6f3b641855f9d636d3cd4103767159ad7"
++dependencies = [
++ "serde_core",
++]
++
++[[package]]
++name = "toml_parser"
++version = "1.1.3+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1d38ac1cf9b95face32296c0a3ede1fdc270627c9d9c02a7274dd6d960dc4d56"
++dependencies = [
++ "winnow",
++]
++
++[[package]]
++name = "toml_writer"
++version = "1.1.2+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
++
++[[package]]
++name = "tonic"
++version = "0.14.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ac2a5518c70fa84342385732db33fb3f44bc4cc748936eb5833d2df34d6445ef"
++dependencies = [
++ "async-trait",
++ "axum",
++ "base64",
++ "bytes",
++ "h2",
++ "http",
++ "http-body",
++ "http-body-util",
++ "hyper",
++ "hyper-timeout",
++ "hyper-util",
++ "percent-encoding",
++ "pin-project",
++ "socket2",
++ "sync_wrapper",
++ "tokio",
++ "tokio-stream",
++ "tower",
++ "tower-layer",
++ "tower-service",
++ "tracing",
++]
++
++[[package]]
++name = "tonic-build"
++version = "0.14.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c68f61875ac5293cf72e6c8cf0158086428c82c37229e98c840878f1706b0322"
++dependencies = [
++ "prettyplease",
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "tonic-prost"
++version = "0.14.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "50849f68853be452acf590cde0b146665b8d507b3b8af17261df47e02c209ea0"
++dependencies = [
++ "bytes",
++ "prost",
++ "tonic",
++]
++
++[[package]]
++name = "tonic-prost-build"
++version = "0.14.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "654e5643eff75d7f8c99197ce1440ed19a3474eada74c12bbac488b2cafdae27"
++dependencies = [
++ "prettyplease",
++ "proc-macro2",
++ "prost-build",
++ "prost-types",
++ "quote",
++ "syn 2.0.119",
++ "tempfile",
++ "tonic-build",
++]
++
++[[package]]
++name = "tower"
++version = "0.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ebe5ef63511595f1344e2d5cfa636d973292adc0eec1f0ad45fae9f0851ab1d4"
++dependencies = [
++ "futures-core",
++ "futures-util",
++ "indexmap",
++ "pin-project-lite",
++ "slab",
++ "sync_wrapper",
++ "tokio",
++ "tokio-util",
++ "tower-layer",
++ "tower-service",
++ "tracing",
++]
++
++[[package]]
++name = "tower-layer"
++version = "0.3.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e"
++
++[[package]]
++name = "tower-service"
++version = "0.3.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
++
++[[package]]
++name = "tracing"
++version = "0.1.44"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
++dependencies = [
++ "log",
++ "pin-project-lite",
++ "tracing-attributes",
++ "tracing-core",
++]
++
++[[package]]
++name = "tracing-attributes"
++version = "0.1.31"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "tracing-core"
++version = "0.1.36"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
++dependencies = [
++ "once_cell",
++ "valuable",
++]
++
++[[package]]
++name = "tracing-log"
++version = "0.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee855f1f400bd0e5c02d150ae5de3840039a3f54b025156404e34c23c03f47c3"
++dependencies = [
++ "log",
++ "once_cell",
++ "tracing-core",
++]
++
++[[package]]
++name = "tracing-serde"
++version = "0.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "704b1aeb7be0d0a84fc9828cae51dab5970fee5088f83d1dd7ee6f6246fc6ff1"
++dependencies = [
++ "serde",
++ "tracing-core",
++]
++
++[[package]]
++name = "tracing-subscriber"
++version = "0.3.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319"
++dependencies = [
++ "matchers",
++ "nu-ansi-term",
++ "once_cell",
++ "regex-automata",
++ "serde",
++ "serde_json",
++ "sharded-slab",
++ "smallvec",
++ "thread_local",
++ "tracing",
++ "tracing-core",
++ "tracing-log",
++ "tracing-serde",
++]
++
++[[package]]
++name = "try-lock"
++version = "0.2.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
++
++[[package]]
++name = "typenum"
++version = "1.20.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
++
++[[package]]
++name = "unicase"
++version = "2.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dbc4bc3a9f746d862c45cb89d705aa10f187bb96c76001afab07a0d35ce60142"
++
++[[package]]
++name = "unicode-bidi"
++version = "0.3.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
++
++[[package]]
++name = "unicode-ident"
++version = "1.0.24"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
++
++[[package]]
++name = "unicode-normalization"
++version = "0.1.25"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5fd4f6878c9cb28d874b009da9e8d183b5abc80117c40bbd187a1fde336be6e8"
++dependencies = [
++ "tinyvec",
++]
++
++[[package]]
++name = "unicode-properties"
++version = "0.1.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7df058c713841ad818f1dc5d3fd88063241cc61f49f5fbea4b951e8cf5a8d71d"
++
++[[package]]
++name = "universal-hash"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
++dependencies = [
++ "crypto-common 0.2.2",
++ "ctutils",
++]
++
++[[package]]
++name = "untrusted"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
++
++[[package]]
++name = "url"
++version = "2.5.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
++dependencies = [
++ "form_urlencoded",
++ "idna",
++ "percent-encoding",
++ "serde",
++]
++
++[[package]]
++name = "utf8_iter"
++version = "1.0.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6c140620e7ffbb22c2dee59cafe6084a59b5ffc27a8859a5f0d494b5d52b6be"
++
++[[package]]
++name = "uuid"
++version = "1.24.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bf3923a6f5c4c6382e0b653c4117f48d631ea17f38ed86e2a828e6f7412f5239"
++dependencies = [
++ "getrandom 0.4.3",
++ "js-sys",
++ "wasm-bindgen",
++]
++
++[[package]]
++name = "valuable"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
++
++[[package]]
++name = "vcpkg"
++version = "0.2.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
++
++[[package]]
++name = "version_check"
++version = "0.9.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
++
++[[package]]
++name = "want"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bfa7760aed19e106de2c7c0b581b509f2f25d3dacaf737cb82ac61bc6d760b0e"
++dependencies = [
++ "try-lock",
++]
++
++[[package]]
++name = "wasi"
++version = "0.11.1+wasi-snapshot-preview1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
++
++[[package]]
++name = "wasm-bindgen"
++version = "0.2.127"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1b70935747edd64d89de3efa29d73789b806c15798f8e7dca4d8ac356b50ce70"
++dependencies = [
++ "cfg-if",
++ "once_cell",
++ "rustversion",
++ "wasm-bindgen-macro",
++ "wasm-bindgen-shared",
++]
++
++[[package]]
++name = "wasm-bindgen-macro"
++version = "0.2.127"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "77775f8f3f7217702089053b94958f8f54061a3f663417df76e19cbdcca29bc1"
++dependencies = [
++ "quote",
++ "wasm-bindgen-macro-support",
++]
++
++[[package]]
++name = "wasm-bindgen-macro-support"
++version = "0.2.127"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e11d33f857dc2fb11b8bc75aee111aa9cbeb12cd9f25efd3d4c2a3dd4e235284"
++dependencies = [
++ "bumpalo",
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++ "wasm-bindgen-shared",
++]
++
++[[package]]
++name = "wasm-bindgen-shared"
++version = "0.2.127"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7ef64dbcc55df09c7e5a46182d181c2cfa3e925f3da937ea764728b4bbb9dcbf"
++dependencies = [
++ "unicode-ident",
++]
++
++[[package]]
++name = "webpki-roots"
++version = "1.0.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
++dependencies = [
++ "rustls-pki-types",
++]
++
++[[package]]
++name = "whoami"
++version = "2.1.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "998767ef88740d1f5b0682a9c53c24431453923962269c2db68ee43788c5a40d"
++
++[[package]]
++name = "windows-link"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
++
++[[package]]
++name = "windows-sys"
++version = "0.52.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
++dependencies = [
++ "windows-targets",
++]
++
++[[package]]
++name = "windows-sys"
++version = "0.61.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
++dependencies = [
++ "windows-link",
++]
++
++[[package]]
++name = "windows-targets"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973"
++dependencies = [
++ "windows_aarch64_gnullvm",
++ "windows_aarch64_msvc",
++ "windows_i686_gnu",
++ "windows_i686_gnullvm",
++ "windows_i686_msvc",
++ "windows_x86_64_gnu",
++ "windows_x86_64_gnullvm",
++ "windows_x86_64_msvc",
++]
++
++[[package]]
++name = "windows_aarch64_gnullvm"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3"
++
++[[package]]
++name = "windows_aarch64_msvc"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469"
++
++[[package]]
++name = "windows_i686_gnu"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b"
++
++[[package]]
++name = "windows_i686_gnullvm"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
++
++[[package]]
++name = "windows_i686_msvc"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66"
++
++[[package]]
++name = "windows_x86_64_gnu"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78"
++
++[[package]]
++name = "windows_x86_64_gnullvm"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d"
++
++[[package]]
++name = "windows_x86_64_msvc"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
++
++[[package]]
++name = "winnow"
++version = "1.0.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
++
++[[package]]
++name = "writeable"
++version = "0.6.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1ffae5123b2d3fc086436f8834ae3ab053a283cfac8fe0a0b8eaae044768a4c4"
++
++[[package]]
++name = "x509-parser"
++version = "0.18.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d43b0f71ce057da06bc0851b23ee24f3f86190b07203dd8f567d0b706a185202"
++dependencies = [
++ "asn1-rs",
++ "data-encoding",
++ "der-parser",
++ "lazy_static",
++ "nom",
++ "oid-registry",
++ "ring",
++ "rusticata-macros",
++ "thiserror",
++ "time",
++]
++
++[[package]]
++name = "yasna"
++version = "0.6.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b5f6765e852b9b4dc8e2a76843e4d64d1cea8e79bcde0b6901aea8e7c7f08282"
++dependencies = [
++ "bit-vec",
++ "time",
++]
++
++[[package]]
++name = "yoke"
++version = "0.8.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "709fe23a0424b6a435d82152b1bd3fdfb0833487d5fa90d05d42762a9891fef5"
++dependencies = [
++ "stable_deref_trait",
++ "yoke-derive",
++ "zerofrom",
++]
++
++[[package]]
++name = "yoke-derive"
++version = "0.8.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "de844c262c8848816172cef550288e7dc6c7b7814b4ee56b3e1553f275f1858e"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++ "synstructure",
++]
++
++[[package]]
++name = "zerofrom"
++version = "0.1.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272"
++dependencies = [
++ "zerofrom-derive",
++]
++
++[[package]]
++name = "zerofrom-derive"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "11532158c46691caf0f2593ea8358fed6bbf68a0315e80aae9bd41fbade684a1"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++ "synstructure",
++]
++
++[[package]]
++name = "zeroize"
++version = "1.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e13c156562582aa81c60cb29407084cdb54c4164760106ab78e6c5b0858cf64e"
++dependencies = [
++ "zeroize_derive",
++]
++
++[[package]]
++name = "zeroize_derive"
++version = "1.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "zerotrie"
++version = "0.2.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0f9152d31db0792fa83f70fb2f83148effb5c1f5b8c7686c3459e361d9bc20bf"
++dependencies = [
++ "displaydoc",
++ "yoke",
++ "zerofrom",
++]
++
++[[package]]
++name = "zerovec"
++version = "0.11.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "90f911cbc359ab6af17377d242225f4d75119aec87ea711a880987b18cd7b239"
++dependencies = [
++ "yoke",
++ "zerofrom",
++ "zerovec-derive",
++]
++
++[[package]]
++name = "zerovec-derive"
++version = "0.11.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "625dc425cab0dca6dc3c3319506e6593dcb08a9f387ea3b284dbd52a92c40555"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "zmij"
++version = "1.0.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+diff --git a/deploy/native/Cargo.toml.in b/deploy/native/Cargo.toml.in
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/Cargo.toml.in
+@@ -0,0 +1,27 @@
++[package]
++name = "starling-ferrix-probe"
++version = "0.1.0"
++edition = "2024"
++publish = false
++[workspace]
++[dependencies]
++starling-proto = { path = "../../crates/proto/classic" }
++starling-proto-fancy = { path = "../../crates/proto/fancy" }
++starling-crypto = { path = "../../crates/crypto" }
++starling-gate = { path = "../../crates/gate" }
++starling-voice = { path = "../../crates/services/voice" }
++bytes = { version = "1", default-features = false }
++prost = { version = "0.14.4", default-features = false, features = ["derive"] }
++zeroize = { version = "1", default-features = false }
++ferrix-rt = { path = "@FX@/src/user/system/native/rt" }
++ferrix-std = { path = "@FX@/src/user/system/native/std" }
++sha2 = { version = "0.11", default-features = false }
++subtle = { version = "2.6", default-features = false }
++sha1 = {version="0.11", default-features=false}
++hmac = {version="0.13", default-features=false}
++[profile.release]
++opt-level = "s"
++panic = "abort"
++codegen-units = 1
++strip = "symbols"
++
+diff --git a/deploy/native/build.rs b/deploy/native/build.rs
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/build.rs
+@@ -0,0 +1,6 @@
++fn main() {
++    println!(
++        "cargo:rustc-link-arg-bins=-T{}",
++        std::env::var("DEP_FERRIX_RT_LINKER_SCRIPT").unwrap()
++    );
++}
+diff --git a/deploy/native/check.py b/deploy/native/check.py
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/check.py
+@@ -0,0 +1,49 @@
++import os,ssl,time,math,struct,subprocess as sp
++from pymumble_py3 import Mumble
++ctx=ssl.create_default_context(cafile=os.environ['SSL_CERT_FILE'])
++def wrap(sock,**kw):
++ return ctx.wrap_socket(sock,server_hostname='127.0.0.1')
++ssl.wrap_socket=wrap
++def wait(condition):
++ for _ in range(250):
++  if condition():return
++  time.sleep(.05)
++ raise AssertionError('condition timed out')
++a=Mumble('127.0.0.1','Alice')
++b=Mumble('127.0.0.1','Bob')
++audio=[]
++texts=[]
++b.callbacks.set_callback('text_received',lambda msg:texts.append((msg.actor,msg.message)))
++b.callbacks.set_callback('sound_received',lambda user,s:audio.append((user['name'],len(s.pcm),max(abs(x[0]) for x in struct.iter_unpack('<h',s.pcm)))))
++b.set_receive_sound(True)
++a.start()
++wait(lambda:len(a.users)==1)
++b.start()
++wait(lambda:len(b.users)==len(a.users)==2)
++print('connected',a.control_socket.version(),a.users)
++a.channels[0].send_text_message("Hello from Ferrix")
++wait(lambda:len(texts)>0)
++print('text',texts)
++assert texts==[(next(i for i,u in b.users.items() if u["name"]=="Alice"),"Hello from Ferrix")]
++pcm=b''.join(struct.pack('<h',int(10000*math.sin(2*math.pi*440*i/48000))) for i in range(24000))
++a.sound_output.add_sound(pcm)
++wait(lambda:len(audio)>=3 and max(v[2] for v in audio)>1000)
++assert all(v[0]=='Alice' for v in audio)
++print('Opus',audio[:3])
++a.stop()
++wait(lambda:len(b.users)==1)
++print('disconnect OK')
++d=sp.Popen(['xvfb-run','-a','bash',os.path.join(os.path.dirname(__file__),'desktop.sh')])
++try:
++ wait(lambda:any(u['name']=='Desktop' for u in b.users.values()))
++ print('desktop joined',b.users)
++ b.channels[0].send_text_message("Hello desktop from Ferrix")
++ wait(lambda:len(texts)>=2)
++ print('desktop reply',texts[-1])
++ assert texts[-1]==(next(i for i,u in b.users.items() if u['name']=='Desktop'),'Hello Bob from Mumble')
++ assert any(u['name']=='Desktop' for u in b.users.values())
++finally:
++ rc=d.wait(timeout=18)
++ b.stop()
++ assert rc==0
++
+diff --git a/deploy/native/desktop.sh b/deploy/native/desktop.sh
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/desktop.sh
+@@ -0,0 +1,41 @@
++set -eu
++export HOME=$(mktemp -d "$PWD/profile.XXXXXX")
++export LD_LIBRARY_PATH=$PWD/desktop/usr/lib/x86_64-linux-gnu QT_PLUGIN_PATH=$PWD/desktop/usr/lib/x86_64-linux-gnu/qt5/plugins
++# Mumble 1.5 stores its per-host certificate pin as the SHA1 digest of the DER leaf.
++python3 - <<'PY'
++import os,hashlib,ssl,sqlite3,pathlib
++db=pathlib.Path.home()/'.local/share/Mumble/Mumble/mumble.sqlite'
++db.parent.mkdir(parents=True,exist_ok=True)
++cert=ssl.PEM_cert_to_DER_cert(pathlib.Path(os.environ['SSL_CERT_FILE']).read_text())
++with sqlite3.connect(db) as con:
++ con.execute('CREATE TABLE IF NOT EXISTS cert (id INTEGER PRIMARY KEY AUTOINCREMENT, hostname TEXT, port INTEGER, digest TEXT)')
++ con.execute('CREATE UNIQUE INDEX IF NOT EXISTS cert_host_port ON cert(hostname,port)')
++ con.execute("INSERT OR REPLACE INTO cert(hostname,port,digest) VALUES ('127.0.0.1',64738,?)",(hashlib.sha1(cert).hexdigest(),))
++PY
++export SSL_CERT_DIR="$HOME/ca"
++mkdir -p "$SSL_CERT_DIR"
++cp "$SSL_CERT_FILE" "$SSL_CERT_DIR/lab.pem"
++openssl rehash "$SSL_CERT_DIR"
++export XDG_RUNTIME_DIR="$HOME" PIPEWIRE_REMOTE=no-server
++export PULSE_SERVER=unix:$HOME/no-pulse ALSA_CONFIG_PATH="$HOME/null.conf"
++printf 'pcm.!default { type invalid }\n' > "$ALSA_CONFIG_PATH"
++export DBUS_SESSION_BUS_ADDRESS=unix:path=$HOME/missing
++export SPEECHD_ADDRESS=unix_socket:$HOME/missing
++desktop/usr/bin/mumble -m -n 'mumble://Desktop@127.0.0.1:64738/?version=1.5.0' >desktop.log 2>&1 &
++pid=$!
++trap 'kill "$pid" || true' EXIT
++sleep 1
++if id=$(xdotool search --onlyvisible --name '^Audio Tuning Wizard$'|head -1);then
++ if [ -n "$id" ];then xdotool windowfocus "$id" key Escape;fi
++fi
++sleep .6
++id=$(xdotool search --onlyvisible --name '^Certificate Management$'|head -1)
++if [ -n "$id" ];then xdotool windowfocus "$id" key Escape;fi
++sleep 4
++xdotool mousemove 75 419 click 1
++xdotool type 'Hello Bob from Mumble'
++xdotool key Return
++sleep 1
++import -window root screen.png
++convert screen.png -crop 740x440+0+0 trim.png
++sleep 2
+diff --git a/deploy/native/guests.py b/deploy/native/guests.py
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/guests.py
+@@ -0,0 +1,26 @@
++"""No account store means no registration, admin names or ACL updates."""
++from udp import Peer, pb
++
++for name,password in [('SuperUser',''),('sUpErUsEr',''),('Guest','unexpected')]:
++    try:
++        peer=Peer(name,password)
++    except (EOFError,ConnectionResetError):
++        continue
++    peer.close()
++    raise AssertionError('reserved name or password accepted')
++peer=Peer('Guest')
++assert peer.perms==526
++for kind,msg,permission in [
++    (13,pb.ACL(channel_id=0,query=False),1),
++    (11,pb.TextMessage(channel_id=[0], message='/register Test'),0x40000),
++]:
++    peer.send(kind,msg)
++    for _ in range(10):
++        tag,body=peer.read()
++        if tag==12:
++            assert pb.PermissionDenied.FromString(body).permission==permission
++            break
++    else:
++        raise AssertionError('missing denial')
++peer.close()
++print('Guest-only login, reserved names, registration and ACL denial OK')
+diff --git a/deploy/native/rooms.py b/deploy/native/rooms.py
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/rooms.py
+@@ -0,0 +1,84 @@
++"""Verify room membership and routing through real TLS and encrypted UDP peers."""
++import socket
++
++from udp import Peer, packet_for, pb
++
++
++def expect(peer, kind, message_type):
++    for _ in range(32):
++        tag, body = peer.read()
++        if tag == kind:
++            return message_type.FromString(body)
++        # Never skip a leaked chat message, audio frame or unexpected denial.
++        assert tag not in (1, 11, 12), tag
++    raise AssertionError(kind)
++
++
++def move(peer, room):
++    peer.send(9, pb.UserState(session=peer.session, channel_id=room))
++    for _ in range(16):
++        state = expect(peer, 9, pb.UserState)
++        if state.session == peer.session:
++            assert state.channel_id == room
++            return
++    raise AssertionError('missing move acknowledgement')
++
++
++def silent(peer):
++    peer.voice.settimeout(0.35)
++    try:
++        peer.recv()
++    except socket.timeout:
++        return
++    finally:
++        peer.voice.settimeout(2)
++    raise AssertionError('audio crossed a room boundary')
++
++
++def check():
++    a = Peer('First')
++    assert set(a.channels) == {0, 1}
++    assert a.channels[1].parent == 0 and a.channels[1].name == 'Lounge'
++    move(a, 1)
++    b = Peer('Second')
++    assert b.users[a.session].channel_id == 1
++    c = Peer('Third')
++    for peer in (a, b, c):
++        peer.ping()
++    for room in (0, 1, 99):
++        b.send(20, pb.PermissionQuery(channel_id=room))
++        query = expect(b, 20, pb.PermissionQuery)
++        assert query.channel_id == room
++        assert query.permissions == (b.perms if room != 99 else 0)
++    b.send(9, pb.UserState(session=a.session, channel_id=0))
++    assert expect(b, 12, pb.PermissionDenied).permission == 32
++    b.send(9, pb.UserState(channel_id=99))
++    assert expect(b, 12, pb.PermissionDenied).permission == 4
++    move(c, 1)
++    a.voice.send(packet_for(a))
++    assert c.recv()[1] == a.session
++    silent(b)
++    a.send(11, pb.TextMessage(channel_id=[1], message='lounge'))
++    b.send(11, pb.TextMessage(channel_id=[0], message='root'))
++    assert expect(c, 11, pb.TextMessage).message == 'lounge'
++    # Ordered control messages provide a barrier for the negative checks.
++    c.send(11, pb.TextMessage(tree_id=[0], message='tree'))
++    for peer in (a, b):
++        assert expect(peer, 11, pb.TextMessage).message == 'tree'
++    a.send(11, pb.TextMessage(session=[b.session], message='direct'))
++    assert expect(b, 11, pb.TextMessage).message == 'direct'
++    move(a, 0)
++    a.voice.send(packet_for(a))
++    assert b.recv()[1] == a.session
++    silent(c)
++    a.send(11, pb.TextMessage(channel_id=[0], message='back'))
++    assert expect(b, 11, pb.TextMessage).message == 'back'
++    a.send(11, pb.TextMessage(tree_id=[0], message='end'))
++    assert expect(c, 11, pb.TextMessage).message == 'end'
++    for peer in (a, b, c):
++        peer.close()
++    print('Room sync, permissions, self moves, text, tree, DM and UDP isolation OK')
++
++
++if __name__ == '__main__':
++    check()
+diff --git a/deploy/native/src/bin/guest.rs b/deploy/native/src/bin/guest.rs
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/src/bin/guest.rs
+@@ -0,0 +1,14 @@
++//! The cloud demo has no account volume. No password, privileged account or ACL mutation.
++use super::{Perm, tcp};
++pub struct Store;
++impl Store {
++    pub fn login(&self, name: &str, password: &str) -> Option<Option<u32>> {
++        (password.is_empty()
++            && !name.trim().is_empty()
++            && !name.trim().eq_ignore_ascii_case("SuperUser"))
++        .then_some(None)
++    }
++    pub fn permissions(&self, _: &tcp::UserState) -> u32 {
++        (Perm::TRAVERSE | Perm::ENTER | Perm::SPEAK | Perm::TEXT_MESSAGE).bits()
++    }
++}
+diff --git a/deploy/native/src/bin/starling.rs b/deploy/native/src/bin/starling.rs
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/src/bin/starling.rs
+@@ -0,0 +1,500 @@
++//! Native lab server. Two guest rooms share one access policy.
++#![no_std]
++#![no_main]
++#![forbid(unsafe_code)]
++#[path = "guest.rs"]
++mod store;
++use perm::Perm;
++extern crate alloc;
++#[path = "../../../../crates/services/text/src/filter.rs"]
++mod filter;
++fn over_limit(len: usize, limit: u32) -> bool {
++    limit != 0 && len > limit as usize
++}
++
++use starling_proto_fancy::perm;
++
++use alloc::{boxed::Box, collections::BTreeMap, string::String, vec::Vec};
++use bytes::BytesMut;
++use core::net::{IpAddr, Ipv4Addr};
++use ferrix_rt::{
++    Bootstrap, Kernel,
++    native::{Deadline, Object, Signals, channel},
++};
++use ferrix_std as _;
++use starling_ferrix_probe::{Outbound, Tunnel, clock, generate};
++use starling_gate::{Gate, UdpFormat};
++use starling_proto::{ControlMessage as M, codec, proto::tcp};
++use starling_voice::{
++    AudioSource, ChannelId, Router, RoutingSnapshot, ServerDetails, SessionId, VoicePeer,
++};
++ferrix_rt::entry!(main);
++type Wire = channel::Channel<Kernel>;
++const ROOT: u32 = 0;
++const LOUNGE: u32 = 1;
++const ROOMS: [(u32, &str); 2] = [(ROOT, "Root"), (LOUNGE, "Lounge")];
++fn known_room(room: u32) -> bool {
++    ROOMS.iter().any(|&(id, _)| id == room)
++}
++#[derive(Default)]
++struct Client {
++    input: BytesMut,
++    modern: bool,
++    address: [u8; 4],
++    user: Option<tcp::UserState>,
++    voice: Option<Wire>,
++}
++struct Server {
++    db: store::Store,
++    link: Wire,
++    clients: BTreeMap<u32, Client>,
++    router: Router,
++    next: u32,
++}
++fn post(w: &Wire, id: u32, kind: u8, data: &[u8]) -> Option<()> {
++    if data.len() > 4000 {
++        return None;
++    }
++    let mut v = Vec::with_capacity(data.len() + 5);
++    v.push(kind);
++    v.extend(id.to_le_bytes());
++    v.extend(data);
++    w.write(&v).ok()
++}
++fn send(w: &Wire, id: u32, m: M) -> Option<()> {
++    post(w, id, 1, &codec::encode(&m))
++}
++fn deny(w: &Wire, id: u32, p: Perm) -> Option<()> {
++    send(
++        w,
++        id,
++        M::PermissionDenied(tcp::PermissionDenied {
++            permission: Some(p.bits()),
++            channel_id: Some(0),
++            ..Default::default()
++        }),
++    )
++}
++impl Server {
++    fn publish(&mut self) {
++        let mut s = RoutingSnapshot::new();
++        for u in self.clients.values().filter_map(|c| c.user.as_ref()) {
++            let id = SessionId(u.session.unwrap());
++            s = s.with_member(id, ChannelId(u.channel_id.unwrap_or(ROOT)));
++            if u.self_mute == Some(true)
++                || u.self_deaf == Some(true)
++                || self.db.permissions(u) & Perm::SPEAK.bits() == 0
++            {
++                s = s.with_silenced(id);
++            }
++            if u.self_deaf == Some(true) {
++                s = s.with_deaf(id);
++            }
++        }
++        self.router.publish(s);
++    }
++    fn broadcast(&self, m: M) -> Option<()> {
++        let data = codec::encode(&m);
++        for (&id, c) in &self.clients {
++            if c.user.is_some() {
++                post(&self.link, id, 1, &data)?;
++            }
++        }
++        Some(())
++    }
++    fn remove(&mut self, id: u32) {
++        if let Some(u) = self.clients.remove(&id).and_then(|c| c.user) {
++            self.router.detach(id.into());
++            self.publish();
++            let _ = self.broadcast(M::UserRemove(tcp::UserRemove {
++                session: u.session.unwrap(),
++                ..Default::default()
++            }));
++        }
++    }
++    fn login(&mut self, id: u32, name: String, password: &str) -> Option<()> {
++        if name.is_empty()
++            || name.len() > 48
++            || !name
++                .chars()
++                .all(|c| c.is_alphanumeric() || " ._-".contains(c))
++            || self
++                .clients
++                .values()
++                .filter_map(|c| c.user.as_ref())
++                .any(|u| {
++                    u.name
++                        .as_ref()
++                        .is_some_and(|s| s.eq_ignore_ascii_case(&name))
++                })
++        {
++            return None;
++        }
++        let user_id = self.db.login(&name, password)?;
++        let session = self.next;
++        let u = tcp::UserState {
++            session: Some(session),
++            name: Some(name),
++            user_id,
++            channel_id: Some(0),
++            ..Default::default()
++        };
++        let permissions = self.db.permissions(&u);
++        if permissions & Perm::ENTER.bits() == 0 {
++            return None;
++        }
++
++        self.next = self.next.checked_add(1)?;
++        let secrets = generate(Gate::stock().voice_cipher()).ok()?;
++        let (key, client_nonce, server_nonce) = secrets.to_wire();
++        let w = &self.link;
++        send(
++            w,
++            id,
++            M::CryptSetup(tcp::CryptSetup {
++                key: Some(key),
++                client_nonce: Some(client_nonce),
++                server_nonce: Some(server_nonce),
++            }),
++        )?;
++        send(
++            w,
++            id,
++            M::CodecVersion(tcp::CodecVersion {
++                alpha: -2147483637,
++                beta: 0,
++                prefer_alpha: true,
++                opus: Some(true),
++            }),
++        )?;
++        for (room, name) in ROOMS {
++            send(
++                w,
++                id,
++                M::ChannelState(tcp::ChannelState {
++                    channel_id: Some(room),
++                    parent: (room != ROOT).then_some(ROOT),
++                    name: Some(name.into()),
++                    ..Default::default()
++                }),
++            )?;
++        }
++        for u in self.clients.values().filter_map(|c| c.user.clone()) {
++            send(w, id, M::UserState(u))?;
++        }
++        let (tx, rx) = channel::create(Kernel).ok()?;
++        let c = self.clients.get_mut(&id)?;
++        let fmt = if c.modern {
++            UdpFormat::Protobuf
++        } else {
++            UdpFormat::Legacy
++        };
++        self.router.attach(
++            VoicePeer::new(
++                id.into(),
++                SessionId(session),
++                fmt,
++                secrets.server_cipher(),
++                Box::new(Tunnel(tx)),
++            ),
++            IpAddr::V4(Ipv4Addr::from(c.address)),
++        );
++        c.voice = Some(rx);
++        c.user = Some(u.clone());
++        self.publish();
++        self.broadcast(M::UserState(u))?;
++        let w = &self.link;
++        send(
++            w,
++            id,
++            M::ServerSync(tcp::ServerSync {
++                session: Some(session),
++                max_bandwidth: Some(72000),
++                welcome_text: Some("Starling on Ferrix".into()),
++                permissions: Some(permissions.into()),
++            }),
++        )?;
++        send(
++            w,
++            id,
++            M::ServerConfig(tcp::ServerConfig {
++                allow_html: Some(false),
++                message_length: Some(1024),
++                max_users: Some(8),
++                ..Default::default()
++            }),
++        )?;
++        post(w, id, 3, &[])
++    }
++    fn process(&mut self, id: u32, m: M) -> Option<()> {
++        let c = self.clients.get_mut(&id)?;
++        match m {
++            M::Version(v) if c.user.is_none() => {
++                c.modern = v.version_v1.unwrap_or(0) >= 0x10500
++                    || v.version_v2.unwrap_or(0) >= 0x0001_0005_0000_0000;
++                send(
++                    &self.link,
++                    id,
++                    M::Version(tcp::Version {
++                        version_v1: Some(0x10500),
++                        version_v2: Some(0x0001_0005_0000_0000),
++                        release: Some("Starling Ferrix lab".into()),
++                        os: Some("Ferrix".into()),
++                        ..Default::default()
++                    }),
++                )?
++            }
++            M::Authenticate(a) if c.user.is_none() => {
++                self.login(id, a.username?, a.password.as_deref().unwrap_or(""))?
++            }
++            M::Ping(p) => send(
++                &self.link,
++                id,
++                M::Ping(tcp::Ping {
++                    timestamp: p.timestamp,
++                    ..Default::default()
++                }),
++            )?,
++            _ if c.user.is_none() => return None,
++            M::PermissionQuery(query) => {
++                let rights = if known_room(query.channel_id.unwrap_or(ROOT)) {
++                    self.db.permissions(c.user.as_ref()?)
++                } else {
++                    0
++                };
++                send(
++                    &self.link,
++                    id,
++                    M::PermissionQuery(tcp::PermissionQuery {
++                        channel_id: query.channel_id,
++                        permissions: Some(rights),
++                        flush: None,
++                    }),
++                )?;
++            }
++            M::Acl(_) => return deny(&self.link, id, Perm::WRITE),
++            M::TextMessage(msg) if msg.message.len() <= 1024 => {
++                let user = c.user.as_ref()?;
++                if msg.message.starts_with("/register ") {
++                    return deny(&self.link, id, Perm::REGISTER);
++                }
++                if self.db.permissions(user) & Perm::TEXT_MESSAGE.bits() == 0 {
++                    return deny(&self.link, id, Perm::TEXT_MESSAGE);
++                }
++
++                let actor = user.session;
++                let plain = match filter::check(&msg.message, false, 1024, 0) {
++                    filter::Verdict::Deliver => msg.message,
++                    filter::Verdict::Rewritten(s) => s,
++                    filter::Verdict::TooLong => return deny(&self.link, id, Perm::TEXT_MESSAGE),
++                };
++                let text = plain
++                    .replace('&', "&amp;")
++                    .replace('<', "&lt;")
++                    .replace('>', "&gt;");
++                if text.len() > 3000 {
++                    return Some(());
++                }
++                for (&dest, peer) in &self.clients {
++                    if let Some(u) = &peer.user
++                        && dest != id
++                    {
++                        let room = u.channel_id?;
++                        let in_tree = msg.tree_id.contains(&ROOT) || msg.tree_id.contains(&room);
++                        let in_room = msg.channel_id.contains(&room);
++                        if !in_tree && !in_room && !msg.session.contains(&u.session?) {
++                            continue;
++                        }
++                        let mut out = tcp::TextMessage {
++                            actor,
++                            message: text.clone(),
++                            ..Default::default()
++                        };
++                        if in_tree || in_room {
++                            out.channel_id.push(room)
++                        } else {
++                            out.session.push(u.session?)
++                        }
++                        send(&self.link, dest, M::TextMessage(out))?;
++                    }
++                }
++            }
++            M::UserState(u) => {
++                let state = c.user.as_mut()?;
++                // Session IDs on the wire are not authorization to move another peer.
++                if u.session.is_some() && u.session != state.session {
++                    return deny(&self.link, id, Perm::MOVE);
++                }
++                if let Some(room) = u.channel_id {
++                    if !known_room(room) || self.db.permissions(state) & Perm::ENTER.bits() == 0 {
++                        return deny(&self.link, id, Perm::ENTER);
++                    }
++                    state.channel_id = Some(room);
++                }
++                if let Some(v) = u.self_mute {
++                    state.self_mute = Some(v)
++                }
++                if let Some(v) = u.self_deaf {
++                    state.self_deaf = Some(v)
++                }
++                let update = state.clone();
++                self.publish();
++                self.broadcast(M::UserState(update))?;
++            }
++            M::UdpTunnel(data) => {
++                let u = c.user.as_ref()?;
++                if u.self_mute == Some(true) || u.self_deaf == Some(true) || data.len() > 1500 {
++                    return Some(());
++                }
++                self.router.accept(AudioSource::Tunnel(id.into()), &data);
++                self.flush_tunnels();
++            }
++            _ => {}
++        }
++        Some(())
++    }
++    fn flush_tunnels(&self) {
++        let mut b = [0; 2048];
++        for (&dest, peer) in &self.clients {
++            if let Some(rx) = &peer.voice {
++                while let Ok(m) = rx.read(&mut b, &mut []) {
++                    let _ = post(&self.link, dest, 1, &b[..m.bytes]);
++                }
++            }
++        }
++    }
++    fn input(&mut self, id: u32, data: &[u8]) -> Option<()> {
++        if !self.clients.contains_key(&id) {
++            return None;
++        }
++        self.clients
++            .entry(id)
++            .or_default()
++            .input
++            .extend_from_slice(data);
++        loop {
++            let buf = &mut self.clients.get_mut(&id)?.input;
++            if buf.len() < 6 {
++                break;
++            }
++            if u32::from_be_bytes(buf[2..6].try_into().ok()?) > 8192 {
++                return None;
++            }
++            let Some(msg) = codec::decode(buf).ok()? else {
++                break;
++            };
++            self.process(id, msg)?;
++        }
++        Some(())
++    }
++}
++fn main(boot: Bootstrap) -> i32 {
++    let Some(counter) = boot else { return 1 };
++    let mut tag = [0; 8];
++    let mut handles = [ferrix_rt::native::Handle::INVALID];
++    let watch = Signals::READABLE | Signals::PEER_CLOSED;
++    if counter.wait_one(watch, Deadline::Never).is_err() {
++        return 2;
++    }
++    let Ok(first) = counter.read(&mut tag, &mut handles) else {
++        return 3;
++    };
++    if first.bytes != 8 || first.handles != 1 || tag != *b"FX-CHAT1" {
++        return 4;
++    }
++    let link = Wire::from_owned(ferrix_rt::native::OwnedHandle::from_raw(Kernel, handles[0]));
++    let Ok(events) = ferrix_rt::native::port::create(Kernel) else {
++        return 5;
++    };
++    let mut total = 0u64;
++    let db = store::Store;
++    let Ok((tx, udp)) = channel::create(Kernel) else {
++        return 2;
++    };
++    let mut router = Router::with_clock(
++        Box::new(Outbound(tx)),
++        ServerDetails {
++            max_users: 8,
++            max_bandwidth: 72000,
++            ..Default::default()
++        },
++        clock,
++    );
++    router.set_allow_ping(false);
++    let mut server = Server {
++        db,
++        link,
++        router,
++        clients: BTreeMap::new(),
++        next: 1,
++    };
++    let mut b = [0; 2048];
++    let (mut counter_armed, mut voice_armed) = (false, false);
++    loop {
++        // Independent, one-shot wait registrations keep nonce traffic off
++        // the voice channel and avoid a busy loop while both are idle.
++        if !voice_armed {
++            if server.link.wait_async(&events, watch, 1).is_err() {
++                return 6;
++            }
++            voice_armed = true;
++        }
++        if !counter_armed {
++            if counter.wait_async(&events, watch, 2).is_err() {
++                return 7;
++            }
++            counter_armed = true;
++        }
++        let Ok(event) = events.wait(Deadline::Never) else {
++            return 8;
++        };
++        if event.key == 2 {
++            counter_armed = false;
++            let mut reply = [0; 16];
++            let Ok(req) = counter.read(&mut reply[..8], &mut []) else {
++                return 9;
++            };
++            if req.bytes != 8 || req.handles != 0 {
++                return 10;
++            }
++            total = total.saturating_add(1);
++            reply[8..].copy_from_slice(&total.to_le_bytes());
++            if counter.write(&reply).is_err() {
++                return 11;
++            }
++            continue;
++        }
++        voice_armed = false;
++        let Ok(m) = server.link.read(&mut b, &mut []) else {
++            return 4;
++        };
++        if m.bytes < 5 {
++            continue;
++        }
++        let id = u32::from_le_bytes(b[1..5].try_into().unwrap());
++        if b[0] == 2 && m.bytes == 9 && server.clients.len() < 8 {
++            server.clients.insert(
++                id,
++                Client {
++                    address: b[5..9].try_into().unwrap(),
++                    ..Default::default()
++                },
++            );
++        } else if b[0] == 4 && m.bytes > 7 {
++            let addr = core::net::SocketAddr::from((
++                [b[3], b[4], b[5], b[6]],
++                u16::from_be_bytes([b[1], b[2]]),
++            ));
++            server.router.accept_datagram(addr, &b[7..m.bytes]);
++            server.flush_tunnels();
++        } else if b[0] == 0 {
++            server.remove(id)
++        } else if server.input(id, &b[5..m.bytes]).is_none() {
++            server.remove(id);
++            let _ = post(&server.link, id, 0, &[]);
++        }
++        while let Ok(m) = udp.read(&mut b, &mut []) {
++            let _ = server.link.write(&b[..m.bytes]);
++        }
++    }
++}
+diff --git a/deploy/native/src/lib.rs b/deploy/native/src/lib.rs
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/src/lib.rs
+@@ -0,0 +1,86 @@
++//! Native data-plane adapters. Boot supplies the channel capabilities.
++//! Every channel carries one complete frame per message and no handles.
++#![no_std]
++#![forbid(unsafe_code)]
++extern crate alloc;
++use alloc::vec::Vec;
++use bytes::Bytes;
++use core::net::SocketAddr;
++use core::sync::atomic::{AtomicU64, Ordering};
++use ferrix_rt::{
++    Kernel,
++    native::{channel::Channel, lift_calls},
++};
++use starling_crypto::{KeyGenerationFailed, LegacyKeys, VoiceKeys, VoiceSecrets};
++use starling_gate::CipherChoice;
++use starling_voice::{Datagrams, FrameSink, Stuck};
++use zeroize::Zeroizing;
++
++/// Monotonic time for rate limiting, independent of the wall clock.
++pub fn clock() -> u64 {
++    lift_calls::clock_read(Kernel, 0).expect("native monotonic clock") / 1_000_000
++}
++
++/// Mint both directions from the native kernel RNG. Entropy failure stops setup.
++pub fn generate(choice: CipherChoice) -> Result<VoiceSecrets, KeyGenerationFailed> {
++    let mut random = Zeroizing::new([0u8; 64]);
++    for chunk in random.chunks_mut(16) {
++        lift_calls::random_fill(Kernel, chunk).map_err(|_| KeyGenerationFailed)?;
++    }
++    match choice {
++        CipherChoice::XChaCha20Poly1305 => {
++            VoiceKeys::from_wire(&random[..32], &random[32..48], &random[48..])
++                .map(VoiceSecrets::Modern)
++                .map_err(|_| KeyGenerationFailed)
++        }
++        CipherChoice::Ocb2Aes128 => {
++            LegacyKeys::from_wire(&random[..16], &random[16..32], &random[32..48])
++                .map(VoiceSecrets::Legacy)
++                .map_err(|_| KeyGenerationFailed)
++        }
++    }
++}
++
++/// One endpoint per session. The gateway gets a framed Mumble control message.
++pub struct Tunnel(pub Channel<Kernel>);
++impl core::fmt::Debug for Tunnel {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.write_str("Tunnel")
++    }
++}
++impl FrameSink for Tunnel {
++    fn try_send(&self, frame: Bytes) -> Result<(), Stuck> {
++        self.0.write(&frame).map_err(|_| Stuck)
++    }
++}
++
++/// Outbound datagram IPC. A family's byte (4 or 6), big endian port and
++/// 4 or 16 address octets precede the ciphertext. No scoped IPv6 destinations.
++pub struct Outbound(pub Channel<Kernel>);
++impl core::fmt::Debug for Outbound {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.write_str("Outbound")
++    }
++}
++pub static DROPPED: AtomicU64 = AtomicU64::new(0);
++impl Datagrams for Outbound {
++    fn send_to(&self, addr: SocketAddr, bytes: Bytes) {
++        if bytes.len() > 65507
++            || matches!(addr,SocketAddr::V6(v) if v.scope_id()!=0 || v.flowinfo()!=0)
++        {
++            DROPPED.fetch_add(1, Ordering::Relaxed);
++            return;
++        }
++        let mut frame = Vec::with_capacity(19 + bytes.len());
++        frame.push(if addr.is_ipv4() { 4 } else { 6 });
++        frame.extend_from_slice(&addr.port().to_be_bytes());
++        match addr {
++            SocketAddr::V4(v) => frame.extend_from_slice(&v.ip().octets()),
++            SocketAddr::V6(v) => frame.extend_from_slice(&v.ip().octets()),
++        }
++        frame.extend_from_slice(&bytes);
++        if self.0.write(&frame).is_err() {
++            DROPPED.fetch_add(1, Ordering::Relaxed);
++        }
++    }
++}
+diff --git a/deploy/native/udp.py b/deploy/native/udp.py
+new file mode 100644
+--- /dev/null
++++ b/deploy/native/udp.py
+@@ -0,0 +1,115 @@
++"""Two independent native-wire peers. No TCP audio is sent or consumed."""
++import socket, ssl, struct, os, math
++from pymumble_py3.crypto import CryptStateOCB2
++from pymumble_py3 import mumble_pb2 as pb
++import opuslib
++addr=('127.0.0.1',64738)
++ctx=ssl.create_default_context(cafile=os.environ['SSL_CERT_FILE'])
++class Peer:
++ def __init__(self,name,password='',modern=False):
++  self.control=ctx.wrap_socket(socket.create_connection(addr,timeout=20),server_hostname=addr[0])
++  self.stream=self.control.makefile('rb')
++  self.voice=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
++  self.voice.settimeout(2)
++  self.voice.connect(addr)
++  self.crypto=CryptStateOCB2()
++  self.channels={}
++  self.users={}
++  self.send(0,pb.Version(version=0x10500 if modern else 0x10400))
++  self.send(2,pb.Authenticate(username=name,password=password,opus=True))
++  while True:
++   t,b=self.read()
++   if t==7:
++    channel=pb.ChannelState.FromString(b)
++    self.channels[channel.channel_id]=channel
++   if t==9:
++    user=pb.UserState.FromString(b)
++    self.users[user.session]=user
++   if t==15:
++    setup=pb.CryptSetup.FromString(b)
++    self.crypto.set_key(setup.key,bytearray(setup.client_nonce),bytearray(setup.server_nonce))
++   if t==5:
++    sync=pb.ServerSync.FromString(b)
++    self.session=sync.session
++    self.perms=sync.permissions
++    break
++ def send(self,t,p):
++  b=p.SerializeToString()
++  self.control.sendall(struct.pack('!HI',t,len(b))+b)
++ def read(self):
++  h=self.stream.read(6)
++  if not h: raise EOFError
++  t,n=struct.unpack('!HI',h)
++  return t,self.stream.read(n)
++ def ping(self):
++  self.voice.send(self.crypto.encrypt(bytes([32,1]))[:6])
++  assert self.recv()[0]==32
++ def recv(self):
++  b=self.voice.recv(2048)
++  return self.crypto.decrypt(b,len(b)-4)
++ def close(self):
++  self.voice.close()
++  self.stream.close()
++  self.control.close()
++def packet_for(a):
++ pcm=struct.pack('<960h',*(int(9000*math.sin(2*math.pi*440*i/48000)) for i in range(960)))
++ enc=opuslib.Encoder(48000,1,'voip')
++ enc.bitrate=24000
++ payload=enc.encode(pcm,960)
++ assert len(payload)<128
++ # pymumble 1.6.1 returns padded ciphertext. The wire is plaintext length + 4.
++ return a.crypto.encrypt(bytes([128,1,len(payload)])+payload)[:7+len(payload)]
++if __name__=="__main__":
++ a=Peer("VoiceA")
++ b=Peer("VoiceB")
++ a.ping()
++ b.ping()
++ pcm=struct.pack('<960h',*(int(9000*math.sin(2*math.pi*440*i/48000)) for i in range(960)))
++ enc=opuslib.Encoder(48000,1,'voip')
++ enc.bitrate=24000
++ payload=enc.encode(pcm,960)
++ assert len(payload)<128
++ packet=a.crypto.encrypt(bytes([128,1,len(payload)])+payload)[:7+len(payload)]
++ a.voice.send(packet)
++ data=b.recv()
++ assert data==bytes([128,a.session,1,len(payload)])+payload,(data[:9],len(data))
++ out=opuslib.Decoder(48000,1).decode(bytes(data[4:]),960)
++ assert max(struct.unpack('<960h',out))>1000
++ print("Direct UDP authenticated Opus OK",len(out))
++ a.voice.send(packet)
++ b.voice.settimeout(.35)
++ try:b.recv()
++ except socket.timeout:print("UDP replay dropped")
++ else:raise AssertionError('duplicate')
++ # Exercise 1.5 protobuf framing and cross-format fanout with the same Opus payload.
++ import subprocess
++ from google.protobuf import descriptor_pb2,descriptor_pool,message_factory
++ from pathlib import Path
++ here=Path(__file__).resolve().parent
++ proto=here.parents[1]/'crates/proto/classic/proto'
++ fd=descriptor_pb2.FileDescriptorSet.FromString(subprocess.check_output(
++    ['protoc','--descriptor_set_out=/dev/stdout','MumbleUDP.proto'],cwd=proto)).file[0]
++ pool=descriptor_pool.DescriptorPool()
++ pool.Add(fd)
++ factory=message_factory.MessageFactory(pool)
++ def message(name):return factory.GetPrototype(pool.FindMessageTypeByName(fd.package+'.'+name))
++ Audio=message('Audio')
++ Ping=message('Ping')
++ modern=Peer("VoiceModern",modern=True)
++ def transmit(kind,obj):
++  raw=bytes([kind])+obj.SerializeToString()
++  modern.voice.send(modern.crypto.encrypt(raw)[:len(raw)+4])
++ transmit(1,Ping(timestamp=4242))
++ reply=modern.recv()
++ assert reply[0]==1 and Ping.FromString(bytes(reply[1:])).timestamp==4242
++ a.voice.send(packet_for(a))
++ raw=modern.recv()
++ assert raw[0]==0
++ received=Audio.FromString(bytes(raw[1:]))
++ assert received.sender_session==a.session and received.opus_data==payload
++ transmit(0,Audio(frame_number=3,opus_data=payload,target=0))
++ assert a.recv()==bytes([128,modern.session,3,len(payload)])+payload
++ print("Modern protobuf UDP ping and bidirectional legacy/modern Opus OK")
++ modern.close()
++ a.close()
++ b.close()
