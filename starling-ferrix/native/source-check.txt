@@ -1,2 +1,0 @@
-PASS 461 files identical to b5921315cd9074191176eb50579fd368534adcb1 (Cargo.toml, Cargo.lock, crates/)
-PASS original main.rs body, Ferrix entry wrapper in separate build directory

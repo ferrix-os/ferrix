@@ -1,9 +1,0 @@
-Native full all-in-one cargo check, x86_64-ferrix-none target, offline, release, keep-going.
-error: could not compile `abi_stable` (lib) due to 1 previous error
-error: could not compile `errno` (lib) due to 1 previous error
-error: could not compile `filetime` (lib) due to 14 previous errors
-error: could not compile `io-extras` (lib) due to 7 previous errors
-error: could not compile `mio` (lib) due to 47 previous errors
-error: could not compile `socket2` (lib) due to 9 previous errors
-error: could not compile `wasmtime` (lib) due to 3 previous errors
-error[E0433]: cannot find module or crate `libc` in this scope
