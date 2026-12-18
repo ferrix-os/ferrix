@@ -95,6 +95,10 @@ macro_rules! build_flag_word {
             cfg!(ferrix_board_glue = "off"),
             cfg!(ferrix_frame = "default"),
             cfg!(ferrix_frame = "staggered"),
+            cfg!(ferrix_board_watchdog = "gs201"),
+            cfg!(ferrix_board_watchdog = "none"),
+            cfg!(ferrix_board_uart = "stm32"),
+            cfg!(ferrix_board_uart = "none"),
         ]
     };
 }
@@ -131,6 +135,7 @@ use ferrix_speculation as _;
 pub mod arch;
 pub mod audit;
 pub mod backtrace;
+pub mod board_uart;
 pub mod boot_checks;
 pub mod claim;
 pub mod console;
@@ -138,6 +143,7 @@ pub mod device;
 pub mod early;
 pub mod fallible;
 pub mod hooks;
+pub mod hw_watchdog;
 pub mod iommu;
 pub mod irq;
 pub mod mm;
@@ -178,17 +184,6 @@ pub mod discovery {
     pub mod fdt;
     pub mod finder;
     pub mod tree;
-}
-/// What belongs to one system on chip rather than to an architecture: the kernel's part in a board's devices.
-pub mod platform {
-    /// Google's systems on chip.
-    pub mod google {
-        /// The Pixel 7's Tensor G2: the core's part of it.
-        pub mod gs201 {
-            #[allow(dead_code, reason = "only AArch64 has a gs201, the Pixel 7's")]
-            pub(crate) mod watchdog;
-        }
-    }
 }
 /// The system call layer's one core module, `uaccess`; `syscall/mod.rs` is the item's and re-exports it.
 pub mod syscall {

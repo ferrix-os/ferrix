@@ -561,7 +561,8 @@ pub const fn check_distributor() -> Result<DistributorCheck, &'static str> {
 }
 
 // The watchdogs a board's firmware leaves running: found at boot, fed once
-// the scheduler can run a task, fired to reset. Only the Pixel 7's today.
+// the scheduler can run a task, fired to reset: whichever board support
+// registered (`crate::hw_watchdog`), on AArch64 alone today.
 #[cfg(target_arch = "aarch64")]
 pub use aarch64::init_watchdogs;
 #[cfg(target_arch = "aarch64")]

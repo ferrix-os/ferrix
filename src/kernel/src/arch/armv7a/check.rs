@@ -374,10 +374,14 @@ fn console_trees() -> Vec<(Vec<u8>, u64)> {
     first.port("pl011@9000000", "arm,pl011", PL011_AT, Some("okay"));
     trees.push((first.finish(), u64::from(PL011_AT)));
 
-    // And one that is on, an STM32MP15's USART.
-    let mut board = Tree::new();
-    board.port("serial@40010000", "st,stm32h7-uart", USART_AT, None);
-    trees.push((board.finish(), u64::from(USART_AT)));
+    // And one that is on, a board's own port (an STM32MP15's USART), where
+    // board support registered one (`crate::board_uart`): without it the
+    // port is no console, and the trees above already choose around it.
+    if let Some(uart) = crate::board_uart::registered() {
+        let mut board = Tree::new();
+        board.port("serial@40010000", uart.compatible, USART_AT, None);
+        trees.push((board.finish(), u64::from(USART_AT)));
+    }
 
     trees
 }

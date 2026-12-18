@@ -77,7 +77,9 @@
       ],
       "src/kernel/Cargo.toml": [
         "cfg(ferrix_personality = \"kernel\")",
-        "cfg(ferrix_board_glue = \"on\")"
+        "cfg(ferrix_board_glue = \"on\")",
+        "cfg(ferrix_board_watchdog = \"gs201\")",
+        "cfg(ferrix_board_uart = \"stm32\")"
       ]
     },
     "mitigations": "on",
@@ -281,6 +283,7 @@
         "audit.rs",
         "audit/**",
         "backtrace.rs",
+        "board_uart.rs",
         "boot_checks.rs",
         "claim.rs",
         "console.rs",
@@ -293,6 +296,7 @@
         "discovery/finder.rs",
         "discovery/tree.rs",
         "hooks.rs",
+        "hw_watchdog.rs",
         "iommu.rs",
         "iommu/**",
         "irq.rs",
@@ -302,7 +306,6 @@
         "object/**",
         "panic.rs",
         "panic/**",
-        "platform/google/gs201/watchdog.rs",
         "sched/**",
         "signal_frame.rs",
         "smp.rs",
@@ -315,7 +318,9 @@
         "user/**",
         "vmap.rs",
         "watchdog.rs",
-        "kernel_core.rs"
+        "kernel_core.rs",
+        "src/kernel/extensions/board/gs201-watchdog/**",
+        "src/kernel/extensions/board/stm32-usart/**"
       ]
     },
     "item": {
@@ -846,6 +851,8 @@
       "src/kernel/extensions/settings/src",
       "src/kernel/extensions/board/stm32mp1/src",
       "src/kernel/extensions/board/gs201-usb/src",
+      "src/kernel/extensions/board/gs201-watchdog/src",
+      "src/kernel/extensions/board/stm32-usart/src",
       "src/kernel/extensions/device/logctl/src",
       "src/kernel/extensions/device/net-ring/src",
       "src/kernel/extensions/personality/linux/src"
@@ -969,6 +976,26 @@
       "rings": [
         "load"
       ]
+    },
+    "ferrix-kernel-board-gs201-watchdog": {
+      "path": "src/kernel/extensions/board/gs201-watchdog",
+      "root": "src/kernel/extensions/board/gs201-watchdog/src/lib.rs",
+      "rings": [
+        "core"
+      ],
+      "unclassified_deps": {
+        "ferrix-fdt": "F-76 (ledger line 1585): a first-party library this crate's files name and the manifest does not classify; open debt, not an endorsement"
+      }
+    },
+    "ferrix-kernel-board-stm32-usart": {
+      "path": "src/kernel/extensions/board/stm32-usart",
+      "root": "src/kernel/extensions/board/stm32-usart/src/lib.rs",
+      "rings": [
+        "core"
+      ],
+      "unclassified_deps": {
+        "ferrix-bootinfo": "F-76 (ledger line 1585): a first-party library this crate's files name and the manifest does not classify; open debt, not an endorsement"
+      }
     },
     "ferrix-kernel-logctl": {
       "path": "src/kernel/extensions/device/logctl",
@@ -1292,7 +1319,8 @@
     "src/kernel/extensions/device/net-ring/src/interfaces/net_ring/mod.rs": 1,
     "src/kernel/extensions/personality/linux/src/net/mod.rs": 1,
     "src/kernel/extensions/personality/linux/src/net/netlink/mod.rs": 1,
-    "object/channel.rs": 1, "syscall/mod.rs": 3,
+    "object/channel.rs": 1,
+    "syscall/mod.rs": 3,
     "src/kernel/extensions/personality/linux/src/syscall/deliver.rs": 4,
     "src/kernel/extensions/personality/linux/src/syscall/flock.rs": 1,
     "src/kernel/extensions/personality/linux/src/syscall/registry.rs": 1,

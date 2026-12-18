@@ -837,7 +837,7 @@ package FerrixStructure {
             doc /* src/kernel/src/arch/arm_common/pl011.rs. Used by ARMv7-A today. */
         }
         part stm32Usart : Stm32Usart {
-            doc /* src/kernel/src/arch/arm_common/stm32_usart.rs: the board's own UART. */
+            doc /* src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs: the board's own UART, board support out of the core (board_uart=stm32), registered with src/kernel/src/board_uart.rs. */
         }
     }
     part def Gicv2; part def Pl011; part def Stm32Usart;

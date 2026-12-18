@@ -83,6 +83,10 @@ macro_rules! build_flag_word {
             cfg!(ferrix_board_glue = "off"),
             cfg!(ferrix_frame = "default"),
             cfg!(ferrix_frame = "staggered"),
+            cfg!(ferrix_board_watchdog = "gs201"),
+            cfg!(ferrix_board_watchdog = "none"),
+            cfg!(ferrix_board_uart = "stm32"),
+            cfg!(ferrix_board_uart = "none"),
         ]
     };
 }

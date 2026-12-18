@@ -809,7 +809,7 @@
       "total": 22,
       "hit": 0
     },
-    "platform/google/gs201/watchdog.rs": {
+    "src/kernel/extensions/board/gs201-watchdog/src/platform/google/gs201/watchdog.rs": {
       "ring": "core",
       "total": 20,
       "hit": 9

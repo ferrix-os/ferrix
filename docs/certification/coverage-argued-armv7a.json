@@ -15,32 +15,6 @@
   "arch": "armv7a",
   "arguments": [
     {
-      "file": "arch/armv7a/console.rs",
-      "category": "other-architecture",
-      "match": "}",
-      "why": "The end of `write_byte`, to which this build attributes the jump out of its arm for ST's USART, the STM32MP157's console. QEMU's `virt` has a PL011; the USART is the DK1 board's, whose driver `arch/stm32_usart.rs` is argued as that board's as a whole. Which port a tree makes the console is held by the stage 3 machine check to four trees, one an STM32MP15's; the board boots on this port (docs/vendor/st/stm32mp157-dk.md, \"What is actually verified\").",
-      "anchors": [
-        {
-          "item": "fn write_byte",
-          "digest": "0f609bfafb870a93",
-          "offsets": [6]
-        }
-      ]
-    },
-    {
-      "file": "arch/armv7a/console.rs",
-      "category": "other-architecture",
-      "match": "Port::Stm32 => stm32_usart::init(memory, registers.address)?,",
-      "why": "Mapping ST's USART, the STM32MP157's console, when the device tree names one. A command typed at busybox's prompt ran on the board (docs/vendor/st/stm32mp157-dk.md, \"What is actually verified\").",
-      "anchors": [
-        {
-          "item": "fn init",
-          "digest": "7988fcdd84a25215",
-          "offsets": [5]
-        }
-      ]
-    },
-    {
       "file": "arch/armv7a/cpu.rs",
       "category": "absent-hardware",
       "match": "asm!(",

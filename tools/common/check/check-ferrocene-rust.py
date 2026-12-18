@@ -134,7 +134,7 @@ def no_code_problems(flags_text: str, xtask_text: str, tree) -> list[str]:
 # The flags a kernel manifest keys a dependency table on: xtask's cargo.rs
 # MANIFEST_FLAGS and build.rs's list, by name (check-build-flags.py holds the
 # three equal).
-MANIFEST_FLAGS = ("personality", "linux_abi", "board_glue")
+MANIFEST_FLAGS = ("personality", "linux_abi", "board_glue", "board_watchdog", "board_uart")
 
 # What would make the build use another compiler, other flags or nightly
 # features than the ones this gate means.

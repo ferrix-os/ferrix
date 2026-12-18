@@ -53,7 +53,8 @@ These come from `MICROKERNEL.md` §12 and the consultant's conditions on it
    any kernel manifest (`check-build-flags.py` counts both and holds the
    count to `kernel_cargo_features`). Cargo decides such a table from the
    `cfg`s on rustc's command line, so xtask gives the flags a manifest keys
-   on (`MANIFEST_FLAGS`: `personality`, `linux_abi` and `board_glue`) to rustc too, by
+   on (`MANIFEST_FLAGS`: `personality`, `linux_abi`, `board_glue`, `board_watchdog` and
+   `board_uart`) to rustc too, by
    `--config target.<triple>.rustflags`, and `src/kernel/build.rs` refuses a
    build where Cargo saw none, another or two values
    (`docs/microkernel/CORE-WITHOUT-EXTENSIONS.md` §2; ledger 9212 M1, M2).
@@ -146,6 +147,8 @@ explicitly (§4: levels compare standard by standard, so `sc4` covers
 | `linux_abi` | `on`, `off` | whether the kernel offers the Linux ABI beside the native one (`LINUX-ABI-SEPARATION.md` §11.6-11.8); its levels are its placement's, `personality`. `off` compiles the Linux layer (`syscall`'s personality modules, `fs`, `net`, `interfaces`), `stages_check` and the check modules that run a Linux program out; it is build-only and boots nothing useful until that document's §7 rows land (§11.11), and `xtask check` builds it on every architecture | `on` | `on` | `on` | `on` | `on`: all, its level carried by `personality`; `off`: `none`, until a profile carries it with its own evidence, the board glue then classified or cut (cut by `board_glue=off`, E1b) (ledger 3257 (1), 3208 (6)(g)) | `on` | §11.11 (build-only) |
 | `board_glue` | `on`, `off` | whether the kernel contains the board glue, the two parts that tell the item about a board's own peripherals and boot mode (`ferrix-kernel-board-stm32mp1`, the DK1's display, USB host, GPU and SD card and its boot mode; `ferrix-kernel-board-gs201-usb`, the Pixel 7's USB device controller), dependencies of the binary only in its table keyed `cfg(ferrix_board_glue = "on")` (`microkernel/CORE-WITHOUT-EXTENSIONS.md` E1b). `off` compiles neither: such a kernel publishes none of those boards' own peripherals, so no driver is handed one half prepared, keeps no boot mode (reboot's word answers "this machine keeps no boot mode"), names `board_glue=off` on its `build` line and, without the Linux ABI, says at its `hooks` line that it has no board glue. The load in ring 0 requires the boards' registrations, so `off` conflicts with `personality=kernel`; under `personality=user` no glue is installed in either value (M5-LIFT §2), and `off` leaves it uncompiled: that combination resolves at level `none`, but no step of `check` compiles it, only its graph is read (`check-core-without-extensions.py`), and it differs from `fast`'s by two dependencies no user build names in code. What `off` does on the DK1 and the Pixel 7 is argued from the code (`discovery::board::Boards::find`, `power::request_boot_mode`) and shown only on QEMU machines that have neither board (ledger 9647 G2; docs/BACKLOG.md) | `on` | `on` | `on` | `on` | `on`: all; `off`: `none` (ledger 9212 Q1.1) | `on` | E1b |
 | `frame` | `default`, `staggered` | `schedule=windows`' frame (`microkernel/K9.md` §4, §5): `default` is WN.2's, partition 0 for 1 ms at the start of every 10 ms on every processor at once, the frame every image counted for a claim keeps; `staggered` gives processor *k* of *n* partition 0 for the seal's 500 us floor at *k* · 10 ms / *n*, partition 1 before and after, so *n* - 1 of *n* processors serve partition 1 at every instant (K9 §5.3, a 60 Hz game). `staggered` is marked `outside_claims`: refused on every architecture its build's profile names in `claim_architectures`, an ad-hoc build of that profile included, and allowing `none` alone (xtask's `flags::built_for`, its host test `the_staggered_frame_is_outside_every_claim`); so it builds for x86-64 `max`'s development build (`--kernel-profile max --set frame=staggered`) and for no claimed architecture of any profile. Without `schedule=windows` no frame is built and `default` selects nothing. Ledger 11394 K1 (the consultant in the customer's stead, reversible): making `staggered` `max`'s default everywhere waits for the customer | `default` | `default` | `default` | `default` | `default`: all; `staggered`: `none`, `outside_claims` | `default`, `staggered` on x86-64 | K9 §5 |
+| `board_watchdog` | `gs201`, `none` | which board's hardware watchdog the kernel contains support for. The core keeps a list of them (`src/kernel/src/hw_watchdog.rs`) and names no board; the composition root registers what the profile builds in, before `power::init` has the architecture look for watchdogs. `gs201`: `ferrix-kernel-board-gs201-watchdog`, the Pixel 7's two watchdogs that ABL leaves running, fed while the kernel runs and fired to reset it so its `ramoops` log survives, a no-op on a machine without them (AArch64 serves them today). `none`: no watchdog support; on a Pixel 7 such a kernel is reset about half a minute after boot | `gs201` | `gs201` | `gs201` | `gs201` | all | `gs201` | today |
+| `board_uart` | `stm32`, `none` | which board's own console port the kernel contains, beside each architecture's own (the PL011 on the Arm pair). The core keeps one slot for it (`src/kernel/src/board_uart.rs`) and names no board; the composition root registers what the profile builds in before the console is brought up, and the ARMv7-A console offers it by the tree's `compatible` and by `console=`. `stm32`: `ferrix-kernel-board-stm32-usart`, ST's USART on the DK1's STM32MP157. `none`: no board port; such a kernel has no console on a DK1, and the ARMv7-A boot check counts three console trees, not four | `stm32` | `stm32` | `stm32` | `stm32` | all | `stm32` | today |
 
 **`restricted_window=on`, as the resolver takes it (ledger 7224):** with `restricted_fastpath=off`, or `max`'s values:
 refused, "requires restricted_fastpath=on". With any other personality: refused, "requires personality=user". With
@@ -436,7 +439,8 @@ prints `profile=none level=none`.
 hands `src/kernel/build.rs` the chosen words in `FERRIX_BUILD_FLAGS` and the
 declared ones in `FERRIX_FLAG_VALUES`; the script makes them each kernel
 crate's `cfg`s and `--check-cfg`s, as before. The flags a manifest keys a
-dependency table on (`MANIFEST_FLAGS`: `personality`, `linux_abi`, `board_glue`) also
+dependency table on (`MANIFEST_FLAGS`: `personality`, `linux_abi`, `board_glue`,
+`board_watchdog`, `board_uart`) also
 go to rustc for every crate of each kernel target, as `--config
 target.<triple>.rustflags=["--cfg","ferrix_<flag>=\"<value>\"",...]`, which
 joins `.cargo/config.toml`'s array (`RUSTFLAGS` would replace it and stays
@@ -693,6 +697,17 @@ are still validated, not built; `--personality user` is `feature/mk-lift`'s. (Si
   Cargo 1.99.1 reads none for a target table (a key naming an undeclared
   flag resolves without a word) and rustc lints no `--cfg` on its command
   line; `check-build-flags.py` holds every key to the flag file instead.
+* **`board_watchdog` and `board_uart` (2026-12-18, branch `kernel/board-split`; the
+  customer's)**: board support out of the core. The gs201 watchdog
+  (`platform/google/gs201/watchdog.rs`) and the STM32 USART
+  (`arch/arm_common/stm32_usart.rs`) move unchanged into
+  `src/kernel/extensions/board/{gs201-watchdog,stm32-usart}/`, core ring as they were; the core
+  keeps only the interfaces they register with, `hw_watchdog` and `board_uart`, which name no
+  board. Both flags come after `frame` in the flag file, so the flag word gains four bits at its
+  end and the `build` line ends in `board_watchdog=gs201 board_uart=stm32` on every profile's
+  boot; every profile keeps today's behaviour. Both are the fourth and fifth of `MANIFEST_FLAGS`.
+  Owed before landing: the consultant's review (both crates are core ring), the ring-0 budget's
+  new figures, and the boots.
 * **`frame` (2026-12-09, d10w, K9 §5; ledger 11394 OK IF K1-K5 on the design)**: the last flag,
   so the `build` line ends in `frame=default` on every profile's boot and the flag word gains two
   bits at its end. `staggered` is the first value marked `outside_claims` (the flag file's key, the

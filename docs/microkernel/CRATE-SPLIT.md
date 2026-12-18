@@ -51,7 +51,7 @@ item in ring 0, the load in `linuxd` once M5 flips them).
 | `sched/` | core | C | 12,108 | 4,710 | all |
 | `smp.rs`, `smp/` | core | C | 2,233 | 1,088 | all |
 | `user/` | core | C (4 check files raised to L) | 11,665 | 7,633 | all |
-| `platform/google/gs201/watchdog.rs` | core | C | 151 | 0 | all (Pixel 7) |
+| `hw_watchdog.rs`, `board_uart.rs` (the interfaces board support registers with; the gs201 watchdog and the STM32 USART are `board/{gs201-watchdog,stm32-usart}/`, core ring, chosen by `board_watchdog` and `board_uart`, 2026-12-18) | core | C | | 0 | all |
 | `syscall/uaccess.rs` | core | C | 572 | 0 | all |
 | `kernel_core.rs` | core | C root | 173 | | all |
 | `main.rs` | item | B root | 2,242 | | all |

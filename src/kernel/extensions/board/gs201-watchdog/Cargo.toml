@@ -1,0 +1,26 @@
+[package]
+name = "ferrix-kernel-board-gs201-watchdog"
+description = "The Ferrix kernel's gs201 watchdog support (the Pixel 7): board support the composition root registers with the core's hardware-watchdog list"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+# The one build script of the kernel's crates: the build flags as cfgs
+# (docs/BUILD-FLAGS.md rule 6 b, docs/KERNEL-CRATES.md).
+build = "../../../build.rs"
+
+# Board support a profile builds in or leaves out (`board_watchdog`,
+# docs/BUILD-FLAGS.md): its module under src/ at the module path it had in
+# src/kernel/src, the core's tree re-exported beneath it. Core ring, as it was
+# in src/kernel/src: it needs the core alone.
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+ferrix-kernel-core.workspace = true
+ferrix-fdt.workspace = true
+ferrix-sched.workspace = true
+
+[lints]
+workspace = true

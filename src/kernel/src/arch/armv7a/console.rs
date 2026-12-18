@@ -2,35 +2,34 @@
 //!
 //! Two of them, on the machines this architecture runs on, and that is the
 //! whole reason this module exists between the facade and a driver: QEMU's
-//! `virt` and most Arm development boards have a PL011, and the STM32MP157 has
-//! ST's own USART at an address of its own. Both drivers are in
-//! `src/kernel/src/arch/` beside the GIC; what is here is how the machine's
-//! description says which one it has, the `write_byte` and `read_byte` the
-//! kernel's console calls without having to know, and which interrupt the port
-//! receives on.
+//! `virt` and most Arm development boards have a PL011, and a system on chip
+//! may have a port of its own design -- the STM32MP157 has ST's USART at an
+//! address of its own. The PL011's driver is in `src/kernel/src/arch/` beside
+//! the GIC; a board's own port is board support, which registers it with
+//! `crate::board_uart` where the profile builds it in, and is offered here
+//! only then. What is here is how the machine's description says which one it
+//! has, the `write_byte` and `read_byte` the kernel's console calls without
+//! having to know, and which interrupt the port receives on.
 
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use ferrix_bootinfo::option_in;
 use ferrix_fdt::{Fdt, Node};
 
-use crate::arch::arm_common::{pl011, stm32_usart};
+use crate::arch::arm_common::pl011;
+use crate::board_uart;
 use crate::early::{EarlyError, EarlyMemory};
 
 /// The `compatible` string of the Arm primecell UART.
 const PL011: &str = "arm,pl011";
-
-/// The `compatible` string of ST's USART, which every UART on an STM32MP15
-/// declares.
-const STM32_USART: &str = "st,stm32h7-uart";
 
 /// A port this kernel can drive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Port {
     /// The Arm primecell.
     Pl011 = 1,
-    /// ST's USART.
-    Stm32 = 2,
+    /// The board's own, which its support registered (`crate::board_uart`).
+    Board = 2,
 }
 
 impl Port {
@@ -39,18 +38,18 @@ impl Port {
         if node.is_compatible(PL011) {
             return Some(Port::Pl011);
         }
-        if node.is_compatible(STM32_USART) {
-            return Some(Port::Stm32);
-        }
-        None
+        board_uart::registered()
+            .filter(|uart| node.is_compatible(uart.compatible))
+            .map(|_| Port::Board)
     }
 
     /// The port `console=` names, if it names one this kernel can drive.
     fn named(name: &str) -> Option<Port> {
         match name {
             "pl011" => Some(Port::Pl011),
-            "stm32" => Some(Port::Stm32),
-            _ => None,
+            _ => board_uart::registered()
+                .filter(|uart| uart.console == name)
+                .map(|_| Port::Board),
         }
     }
 }
@@ -62,9 +61,15 @@ static PORT: AtomicU8 = AtomicU8::new(0);
 fn port() -> Option<Port> {
     match PORT.load(Ordering::Relaxed) {
         1 => Some(Port::Pl011),
-        2 => Some(Port::Stm32),
+        2 => Some(Port::Board),
         _ => None,
     }
+}
+
+/// The board's registered port, which [`Port::Board`] is: there is no
+/// `Port::Board` without one, since only a registered port is ever chosen.
+fn board() -> Result<&'static board_uart::Uart, EarlyError> {
+    board_uart::registered().ok_or(EarlyError::NoConsole)
 }
 
 /// Bring up the console the device tree names, and map its registers.
@@ -80,7 +85,7 @@ pub(crate) fn init(tree: &Fdt<'_>, memory: &mut EarlyMemory) -> Result<(), Early
     let registers = node.reg().next().ok_or(EarlyError::NoConsole)?;
     match port {
         Port::Pl011 => pl011::init(memory, registers.address)?,
-        Port::Stm32 => stm32_usart::init(memory, registers.address)?,
+        Port::Board => (board()?.init)(memory, registers.address)?,
     }
 
     PORT.store(port as u8, Ordering::Relaxed);
@@ -117,7 +122,11 @@ pub(crate) fn receive_interrupt(tree: &Fdt<'_>) -> Option<u32> {
 pub(crate) fn enable_receive_interrupt() {
     match port() {
         Some(Port::Pl011) => pl011::enable_receive_interrupt(),
-        Some(Port::Stm32) => stm32_usart::enable_receive_interrupt(),
+        Some(Port::Board) => {
+            if let Ok(uart) = board() {
+                (uart.enable_receive_interrupt)();
+            }
+        }
         None => {}
     }
 }
@@ -172,7 +181,11 @@ fn first_enabled<'a>(tree: &Fdt<'a>) -> Option<(Node<'a>, Port)> {
 pub(crate) fn write_byte(byte: u8) {
     match port() {
         Some(Port::Pl011) => pl011::write_byte(byte),
-        Some(Port::Stm32) => stm32_usart::write_byte(byte),
+        Some(Port::Board) => {
+            if let Ok(uart) = board() {
+                (uart.write_byte)(byte);
+            }
+        }
         None => {}
     }
 }
@@ -182,7 +195,11 @@ pub(crate) fn write_byte(byte: u8) {
 pub(crate) fn drain() {
     match port() {
         Some(Port::Pl011) => pl011::drain(),
-        Some(Port::Stm32) => stm32_usart::drain(),
+        Some(Port::Board) => {
+            if let Ok(uart) = board() {
+                (uart.drain)();
+            }
+        }
         None => {}
     }
 }
@@ -195,7 +212,7 @@ pub(crate) fn drain() {
 pub(crate) fn read_byte() -> Option<u8> {
     match port() {
         Some(Port::Pl011) => pl011::read_byte(),
-        Some(Port::Stm32) => stm32_usart::read_byte(),
+        Some(Port::Board) => (board().ok()?.read_byte)(),
         None => None,
     }
 }
@@ -205,7 +222,7 @@ pub(crate) fn read_byte() -> Option<u8> {
 pub(crate) fn transmit_room() -> usize {
     match port() {
         Some(Port::Pl011) => pl011::transmit_room(),
-        Some(Port::Stm32) => stm32_usart::transmit_room(),
+        Some(Port::Board) => board().map_or(0, |uart| (uart.transmit_room)()),
         None => 0,
     }
 }
@@ -215,7 +232,11 @@ pub(crate) fn transmit_room() -> usize {
 pub(crate) fn put(byte: u8) {
     match port() {
         Some(Port::Pl011) => pl011::put(byte),
-        Some(Port::Stm32) => stm32_usart::put(byte),
+        Some(Port::Board) => {
+            if let Ok(uart) = board() {
+                (uart.put)(byte);
+            }
+        }
         None => {}
     }
 }
@@ -225,18 +246,22 @@ pub(crate) fn put(byte: u8) {
 pub(crate) fn transmit_interrupt(on: bool) {
     match port() {
         Some(Port::Pl011) => pl011::transmit_interrupt(on),
-        Some(Port::Stm32) => stm32_usart::transmit_interrupt(on),
+        Some(Port::Board) => {
+            if let Ok(uart) = board() {
+                (uart.transmit_interrupt)(on);
+            }
+        }
         None => {}
     }
 }
 
 /// What the port sends from, for the boot line that says how the console
-/// sends: on an STM32 it is firmware's choice whether the FIFO is on.
+/// sends: on a board's own port its support says (on an STM32 it is
+/// firmware's choice whether the FIFO is on).
 pub fn transmit_buffer() -> &'static str {
     match port() {
         Some(Port::Pl011) => "a PL011's FIFO",
-        Some(Port::Stm32) if stm32_usart::has_fifo() => "an STM32 USART's FIFO",
-        Some(Port::Stm32) => "an STM32 USART's one register, its FIFO off",
+        Some(Port::Board) => board().map_or("no port", |uart| (uart.transmit_buffer)()),
         None => "no port",
     }
 }

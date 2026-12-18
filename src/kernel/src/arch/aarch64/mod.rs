@@ -53,8 +53,8 @@ use ferrix_linux_abi::nr::{self, Syscall};
 use ferrix_linux_abi::types::{self, OpenFlagBits};
 
 use crate::early::{EarlyError, EarlyMemory};
+use crate::hw_watchdog as watchdog;
 use crate::irq::Report;
-use crate::platform::google::gs201::watchdog;
 
 /// Name for log lines.
 pub const NAME: &str = "aarch64";
@@ -1325,10 +1325,11 @@ pub(crate) fn frame_pointer() -> u64 {
 pub fn shutdown() -> ! {
     crate::console::announce_power_off();
     crate::console::drain();
-    // On the Pixel 7, a watchdog reset instead: powered off, the phone would
-    // lose the `ramoops` record that is its whole console. Returns anywhere
-    // else. So on the Pixel the power-off line is followed by a reset, by
-    // design: no gate runs there to read it.
+    // Where board support registered a watchdog that found one, a watchdog
+    // reset instead: on the Pixel 7, powered off, the phone would lose the
+    // `ramoops` record that is its whole console. Returns anywhere else. So
+    // there the power-off line is followed by a reset, by design: no gate
+    // runs there to read it.
     watchdog::reset_now();
     cpu::psci_system_off();
     crate::console::announce_power_off_failed();
@@ -1336,7 +1337,8 @@ pub fn shutdown() -> ! {
 }
 
 /// Find the watchdogs the device tree lists that firmware left running --
-/// the Pixel 7's two -- and feed them once. Nothing elsewhere.
+/// the Pixel 7's two, where board support for them is built in
+/// (`crate::hw_watchdog`) -- and feed them once. Nothing elsewhere.
 pub fn init_watchdogs(tree: &ferrix_fdt::Fdt<'_>) {
     watchdog::init(tree);
 }

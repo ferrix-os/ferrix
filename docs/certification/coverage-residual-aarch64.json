@@ -992,31 +992,6 @@
         }
       }
     },
-    "platform/google/gs201/watchdog.rs": {
-      "ring": "core",
-      "items": {
-        "fn feed": {
-          "digest": "baebb398edccba5c",
-          "offsets": [3]
-        },
-        "fn feed_forever": {
-          "digest": "370e5c738f555164",
-          "offsets": [0, 3]
-        },
-        "fn init": {
-          "digest": "fca94835dde001eb",
-          "offsets": [6, 10, 15, 16, 21]
-        },
-        "fn reset_now": {
-          "digest": "8ca04aca42dc2ba6",
-          "offsets": [12, 14]
-        },
-        "fn start": {
-          "digest": "e7d3487e29234192",
-          "offsets": [7]
-        }
-      }
-    },
     "random.rs": {
       "ring": "item",
       "items": {
@@ -1120,6 +1095,31 @@
         "fn wait_for": {
           "digest": "2e5c3d2fe8a64c9c",
           "offsets": [35]
+        }
+      }
+    },
+    "src/kernel/extensions/board/gs201-watchdog/src/platform/google/gs201/watchdog.rs": {
+      "ring": "core",
+      "items": {
+        "fn feed": {
+          "digest": "baebb398edccba5c",
+          "offsets": [3]
+        },
+        "fn feed_forever": {
+          "digest": "370e5c738f555164",
+          "offsets": [0, 3]
+        },
+        "fn init": {
+          "digest": "fca94835dde001eb",
+          "offsets": [6, 10, 15, 16, 21]
+        },
+        "fn reset_now": {
+          "digest": "8ca04aca42dc2ba6",
+          "offsets": [12, 14]
+        },
+        "fn start": {
+          "digest": "e7d3487e29234192",
+          "offsets": [7]
         }
       }
     },

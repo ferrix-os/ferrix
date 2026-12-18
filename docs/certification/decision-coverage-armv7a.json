@@ -102,7 +102,7 @@
     "acpi.rs": {"ring": "core", "branches": 11, "both": 0, "taken": 1, "not_taken": 0, "unreached": 10, "guards": 0},
     "arch/arm_common/gicv2.rs": {"ring": "core", "branches": 23, "both": 7, "taken": 4, "not_taken": 11, "unreached": 1, "guards": 5},
     "arch/arm_common/pl011.rs": {"ring": "core", "branches": 26, "both": 5, "taken": 3, "not_taken": 13, "unreached": 5, "guards": 8},
-    "arch/arm_common/stm32_usart.rs": {"ring": "core", "branches": 21, "both": 0, "taken": 3, "not_taken": 1, "unreached": 17, "guards": 8},
+    "src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs": {"ring": "core", "branches": 21, "both": 0, "taken": 3, "not_taken": 1, "unreached": 17, "guards": 8},
     "arch/armv7a/console.rs": {"ring": "core", "branches": 43, "both": 14, "taken": 3, "not_taken": 14, "unreached": 12, "guards": 0},
     "arch/armv7a/cpu.rs": {"ring": "core", "branches": 14, "both": 3, "taken": 3, "not_taken": 2, "unreached": 6, "guards": 6},
     "arch/armv7a/mod.rs": {"ring": "core", "branches": 37, "both": 5, "taken": 11, "not_taken": 13, "unreached": 8, "guards": 6},

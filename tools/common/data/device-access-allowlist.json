@@ -48,7 +48,8 @@
     "src/kernel/extensions/personality/linux/src/interfaces/block_ring/",
     "src/kernel/extensions/device/net-ring/src/interfaces/net_ring/",
     "src/kernel/src/early.rs",
-    "src/kernel/src/panic/screen.rs"
+    "src/kernel/src/panic/screen.rs",
+    "src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs"
   ],
   "//register_paths": [
     "The sites ARCHITECTURE.md §1 and §7 permit a device register to be touched:",
@@ -108,10 +109,10 @@
       "reason": "The PL011's data and flag registers, the AArch64 and ARMv7-A console. As the 16550 above."
     },
     {
-      "file": "src/kernel/src/arch/arm_common/stm32_usart.rs",
+      "file": "src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs",
       "kind": "register",
       "max_sites": 3,
-      "reason": "The STM32MP157's USART, the DK1's console. As the 16550 above."
+      "reason": "The STM32MP157's USART, the DK1's console, board support out of the core since 2026-12-18 (board_uart=stm32): the file alone is a permitted path, as the console it was in arch/arm_common. As the 16550 above."
     },
     {
       "file": "src/kernel/src/arch/aarch64/console.rs",

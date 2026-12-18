@@ -724,7 +724,7 @@
       "total": 51,
       "hit": 49
     },
-    "arch/arm_common/stm32_usart.rs": {
+    "src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs": {
       "ring": "core",
       "total": 24,
       "hit": 0
@@ -887,10 +887,6 @@
         "fn check_trap_decoding": {
           "digest": "2884f81a5e7aef96",
           "offsets": [20, 85, 86, 87, 90]
-        },
-        "fn console_trees": {
-          "digest": "73357490e8f6a6ec",
-          "offsets": [2, 3, 7, 8, 9, 10, 11, 15, 16, 17, 18, 19, 25, 26, 27, 28, 29, 30]
         },
         "fn frame": {
           "digest": "3f418e1a1419d28e",

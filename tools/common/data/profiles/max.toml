@@ -59,6 +59,8 @@ linux_abi = "on"
 runtime_settings = "fixed"
 board_glue = "on"
 frame = "default"
+board_watchdog = "gs201"
+board_uart = "stm32"
 
 [boot_options]
 "ferrix.checks" = ["run"]

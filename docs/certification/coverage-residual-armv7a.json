@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 967,
+  "unreached": 959,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -46,68 +46,6 @@
         "fn write_byte": {
           "digest": "b6343887c25d2d53",
           "offsets": [5]
-        }
-      }
-    },
-    "arch/arm_common/stm32_usart.rs": {
-      "ring": "core",
-      "items": {
-        "fn drain": {
-          "digest": "3f6a22c18805116d",
-          "offsets": [3, 6, 7]
-        },
-        "fn enable_receive_interrupt": {
-          "digest": "9326a3b908ac4780",
-          "offsets": [1]
-        },
-        "fn has_fifo": {
-          "digest": "3460865b5856eb25",
-          "offsets": [1, 4]
-        },
-        "fn init": {
-          "digest": "e32d3cddc775d4ca",
-          "offsets": [2, 3]
-        },
-        "fn put": {
-          "digest": "9e7c320fd9f37ea8",
-          "offsets": [1]
-        },
-        "fn read": {
-          "digest": "b967758d67de7b1e",
-          "offsets": [1, 2]
-        },
-        "fn read_byte": {
-          "digest": "f4513add9916b154",
-          "offsets": [1, 5, 8]
-        },
-        "fn transmit_interrupt": {
-          "digest": "644ae8fed1223afe",
-          "offsets": [1, 5, 12]
-        },
-        "fn transmit_room": {
-          "digest": "cce17a5082b5898a",
-          "offsets": [1]
-        },
-        "fn write": {
-          "digest": "5fd4841d846a824f",
-          "offsets": [1, 2]
-        },
-        "fn write_byte": {
-          "digest": "f732d9f7bf24a992",
-          "offsets": [2, 5, 6, 11]
-        }
-      }
-    },
-    "arch/armv7a/console.rs": {
-      "ring": "core",
-      "items": {
-        "fn init": {
-          "digest": "7988fcdd84a25215",
-          "offsets": [5]
-        },
-        "fn write_byte": {
-          "digest": "0f609bfafb870a93",
-          "offsets": [6]
         }
       }
     },
@@ -1335,6 +1273,43 @@
         "fn wait_for": {
           "digest": "2e5c3d2fe8a64c9c",
           "offsets": [35]
+        }
+      }
+    },
+    "src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs": {
+      "ring": "core",
+      "items": {
+        "fn drain": {
+          "digest": "3f6a22c18805116d",
+          "offsets": [3, 6, 7]
+        },
+        "fn enable_receive_interrupt": {
+          "digest": "9326a3b908ac4780",
+          "offsets": [1]
+        },
+        "fn has_fifo": {
+          "digest": "3460865b5856eb25",
+          "offsets": [1, 4]
+        },
+        "fn put": {
+          "digest": "9e7c320fd9f37ea8",
+          "offsets": [1]
+        },
+        "fn read_byte": {
+          "digest": "f4513add9916b154",
+          "offsets": [1, 5, 8]
+        },
+        "fn transmit_interrupt": {
+          "digest": "644ae8fed1223afe",
+          "offsets": [1, 5, 12]
+        },
+        "fn transmit_room": {
+          "digest": "cce17a5082b5898a",
+          "offsets": [1]
+        },
+        "fn write_byte": {
+          "digest": "f732d9f7bf24a992",
+          "offsets": [2, 5, 6, 11]
         }
       }
     },

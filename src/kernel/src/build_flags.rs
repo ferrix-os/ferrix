@@ -27,7 +27,7 @@ struct Flag {
 }
 
 /// The profile, then the level, then every flag in the flag file's order.
-const FLAGS: [Flag; 19 + 2 * cfg!(ferrix_personality = "user") as usize] = [
+const FLAGS: [Flag; 21 + 2 * cfg!(ferrix_personality = "user") as usize] = [
     Flag {
         name: "profile",
         values: &[
@@ -203,6 +203,20 @@ const FLAGS: [Flag; 19 + 2 * cfg!(ferrix_personality = "user") as usize] = [
         values: &[
             (cfg!(ferrix_frame = "default"), "default"),
             (cfg!(ferrix_frame = "staggered"), "staggered"),
+        ],
+    },
+    Flag {
+        name: "board_watchdog",
+        values: &[
+            (cfg!(ferrix_board_watchdog = "gs201"), "gs201"),
+            (cfg!(ferrix_board_watchdog = "none"), "none"),
+        ],
+    },
+    Flag {
+        name: "board_uart",
+        values: &[
+            (cfg!(ferrix_board_uart = "stm32"), "stm32"),
+            (cfg!(ferrix_board_uart = "none"), "none"),
         ],
     },
 ];

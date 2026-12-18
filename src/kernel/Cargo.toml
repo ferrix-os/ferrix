@@ -34,6 +34,17 @@ ferrix-ustack.workspace = true
 ferrix-kernel-board-gs201-usb.workspace = true
 ferrix-kernel-board-stm32mp1.workspace = true
 
+# Board support the core reaches through an interface of its own and the
+# composition root registers, each a profile's choice and keyed by its flag as
+# the table above is: a board's hardware watchdog (`board_watchdog`,
+# `crate::hw_watchdog`) and a board's own console port (`board_uart`,
+# `crate::board_uart`). Under `none` the kernel is built without either.
+[target.'cfg(ferrix_board_watchdog = "gs201")'.dependencies]
+ferrix-kernel-board-gs201-watchdog.workspace = true
+
+[target.'cfg(ferrix_board_uart = "stm32")'.dependencies]
+ferrix-kernel-board-stm32-usart.workspace = true
+
 # The Linux personality built into ring 0, and the parts that need it: only a
 # personality=kernel build depends on them, so a personality=user or =none
 # kernel is built without compiling one (docs/microkernel/

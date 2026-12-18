@@ -122,7 +122,7 @@ What the tree cannot tell, and phase 1 has to find:
 * **DMA.** `DmaShape`'s coherence flag (the DWC3 has no `dma-coherent`). The
   pinned VMOs `vmo_pin`, with `PIN_COHERENT` for uncached memory.
   `arch::clean_for_device` and `arch::flush_for_device`.
-* **The phone's board support.** `src/kernel/src/platform/google/gs201/watchdog.rs` covers the
+* **The phone's board support.** `src/kernel/extensions/board/gs201-watchdog/src/platform/google/gs201/watchdog.rs` covers the
   two watchdogs only. The kernel feeds them while it runs, and ends a run by
   letting one fire (`reset_now`), which keeps the `ramoops` record.
 * **The console.** `src/kernel/src/arch/aarch64/console.rs` has three backends:

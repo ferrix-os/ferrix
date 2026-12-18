@@ -1,0 +1,24 @@
+[package]
+name = "ferrix-kernel-board-stm32-usart"
+description = "The Ferrix kernel's STM32 USART console port (the DK1): board support the composition root offers the console"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+# The one build script of the kernel's crates: the build flags as cfgs
+# (docs/BUILD-FLAGS.md rule 6 b, docs/KERNEL-CRATES.md).
+build = "../../../build.rs"
+
+# Board support a profile builds in or leaves out (`board_uart`,
+# docs/BUILD-FLAGS.md), the core's tree re-exported beneath it. Core ring, as
+# its file was in src/kernel/src/arch/arm_common: it needs the core alone.
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+ferrix-kernel-core.workspace = true
+ferrix-bootinfo.workspace = true
+
+[lints]
+workspace = true

@@ -99,11 +99,11 @@ ferrix_kernel_load::bind_setters!(setters::Absent);
 #[cfg(ferrix_load_built = "ring0")]
 pub mod stages_check;
 
-// What belongs to one system on chip rather than to an architecture: the
-// kernel's part in a board's devices, each found in the device tree at boot
-// and a no-op on a machine without one, grouped by the vendor prefix of the
-// chip's `compatible`. The gs201 is the Pixel 7's Tensor G2; its watchdogs
-// are serviced from `arch::aarch64` alone.
+// What belongs to one system on chip rather than to an architecture is board
+// support, under `src/kernel/extensions/board/`, never in the core or the
+// item: each part is found in the device tree at boot and a no-op on a
+// machine without it, and this file registers the parts the profile builds
+// in (`board_glue`, `board_uart`, `board_watchdog`; `docs/BUILD-FLAGS.md`).
 
 use ferrix_bootinfo::{BootInfo, BootView, KASLR_FIXED_IMAGE, KASLR_MOVED, MemKind, PAGE_SIZE};
 use ferrix_paging::MapError;
@@ -148,6 +148,7 @@ extern "C" fn _start(boot_info: *const BootInfo) -> ! {
     };
 
     let mut memory = EarlyMemory::new(&view);
+    register_board_uart();
     if arch::init_console(&view, &mut memory).is_err() {
         arch::halt()
     }
@@ -156,6 +157,36 @@ extern "C" fn _start(boot_info: *const BootInfo) -> ! {
 
     kmain(&view, &mut memory)
 }
+
+/// Offer the console the board's own port, if the profile builds one in
+/// (`board_uart`, `docs/BUILD-FLAGS.md`): before [`arch::init_console`]
+/// chooses one, which is before anything can be printed. A registration is a
+/// `Once` cell, so this allocates nothing and cannot fail.
+#[cfg(ferrix_board_uart = "stm32")]
+fn register_board_uart() {
+    ferrix_kernel_board_stm32_usart::install();
+}
+
+/// `board_uart=none`: the architecture's own ports alone.
+#[cfg(ferrix_board_uart = "none")]
+const fn register_board_uart() {}
+
+/// Give the core the hardware watchdogs the profile builds board support for
+/// (`board_watchdog`, `docs/BUILD-FLAGS.md`): before [`power::init`] has the
+/// architecture look for them in the device tree and feed them.
+#[cfg(ferrix_board_watchdog = "gs201")]
+fn register_watchdogs() {
+    if let Err(hooks::Full) = ferrix_kernel_board_gs201_watchdog::install() {
+        fatal!(
+            catalog::LOAD_REGISTRATION,
+            "the hardware watchdog list is full: board support registers more than the core expects"
+        );
+    }
+}
+
+/// `board_watchdog=none`: no watchdog is served, and none is looked for.
+#[cfg(ferrix_board_watchdog = "none")]
+const fn register_watchdogs() {}
 
 /// The kernel proper.
 /// What answers the core's system call entries, registered with it: the
@@ -1832,6 +1863,7 @@ fn report_clocks_make_root_job_and_power(view: &BootView<'_>, clocks: &irq::Repo
     // mounted that a power-off must commit, and long before init.
     syscall::rehome_check::stage_shrinker();
     register_load(view);
+    register_watchdogs();
     power::init(view);
     #[cfg(ferrix_load_built = "ring0")]
     fs::btrfs_powerfail::init(view);

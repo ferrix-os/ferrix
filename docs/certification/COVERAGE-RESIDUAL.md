@@ -10,7 +10,7 @@ The statements in the certified item that the measured suite did not reach, on e
 |---|---|---:|---:|---:|---:|
 | x86_64 | coverage | 1884 | 394 | 265 | **1225** |
 | aarch64 | debug | 624 | 306 | 157 | **161** |
-| armv7a | debug | 967 | 408 | 345 | **214** |
+| armv7a | debug | 959 | 400 | 345 | **214** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -385,7 +385,7 @@ Justified. These statements belong to another architecture or another board, and
 |---:|---|---|
 | 72 | `core` | `iommu/vtd.rs` |
 | 20 | `core` | `iommu.rs` |
-| 11 | `core` | `platform/google/gs201/watchdog.rs` |
+| 11 | `core` | `src/kernel/extensions/board/gs201-watchdog/src/platform/google/gs201/watchdog.rs` |
 | 1 | `core` | `arch/speculation.rs` |
 
 ### aarch64: Reached only when the kernel is stopping — 115 statements
@@ -726,20 +726,20 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**967** unreached statements, debug profile.
+**959** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
-| Unreachable on the measured architecture | 156 | 16% |
-| Reached only when the kernel is stopping | 168 | 17% |
+| Unreachable on the measured architecture | 148 | 15% |
+| Reached only when the kernel is stopping | 168 | 18% |
 | Reached only when something has already failed | 65 | 7% |
 | Run, and credited to another line | 19 | 2% |
 | Hardware the measured machine does not have | 345 | 36% |
 | Needs a test | 214 | 22% |
 
-### armv7a: Unreachable on the measured architecture — 156 statements
+### armv7a: Unreachable on the measured architecture — 148 statements
 
 Justified. These statements belong to another architecture or another board, and no run on armv7a can reach them. The same code is ordinary covered code where it belongs, so this justification is per configuration and the other architectures owe their own.
 
@@ -747,9 +747,8 @@ Justified. These statements belong to another architecture or another board, and
 |---:|---|---|
 | 72 | `core` | `iommu/vtd.rs` |
 | 52 | `core` | `iommu.rs` |
-| 24 | `core` | `arch/arm_common/stm32_usart.rs` |
+| 18 | `core` | `src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs` |
 | 5 | `core` | `mm.rs` |
-| 2 | `core` | `arch/armv7a/console.rs` |
 | 1 | `core` | `arch/speculation.rs` |
 
 ### armv7a: Reached only when the kernel is stopping — 168 statements
@@ -872,7 +871,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/task.rs` |
 | 3 | | *and 3 more files* |
 
-### armv7a: argued line by line — 355 statements
+### armv7a: argued line by line — 353 statements
 
 From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -887,8 +886,6 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `arch/arm_common/pl011.rs` | `fn drain` +5 | Hardware the measured machine does not have | The drain's second turn: the port still sending. QEMU's PL011 reports its FIFO empty and not busy at every read; the loop exists for a real port, whose last line would otherwise be cut off by the power-off. |
 | `arch/arm_common/pl011.rs` | `fn read_byte` +8 | Hardware the measured machine does not have | A received byte carrying a framing, parity, break or overrun flag. QEMU's PL011 flags a byte only for a break on its character device, which no gate sends; on a real port it is line noise. The byte is delivered either way. |
 | `arch/arm_common/pl011.rs` | `fn write_byte` +5 | Hardware the measured machine does not have | The wait for room in the transmit FIFO taking a second turn. QEMU's PL011 model sends each byte as it is written and never reports `FR.TXFF`; a real PL011 at 115200 baud fills its sixteen-byte FIFO in 1.4 ms of output. The DK1's console is ST's USART, not a PL011. |
-| `arch/armv7a/console.rs` | `fn init` +5 | Unreachable on the measured architecture | Mapping ST's USART, the STM32MP157's console, when the device tree names one. A command typed at busybox's prompt ran on the board (docs/vendor/st/stm32mp157-dk.md, "What is actually verified"). |
-| `arch/armv7a/console.rs` | `fn write_byte` +6 | Unreachable on the measured architecture | The end of `write_byte`, to which this build attributes the jump out of its arm for ST's USART, the STM32MP157's console. QEMU's `virt` has a PL011; the USART is the DK1 board's, whose driver `arch/stm32_usart.rs` is argued as that board's as a whole. Which port a tree makes the console is held by the stage 3 machine check to four trees, one an STM32MP15's; the board boots on this port (docs/vendor/st/stm32mp157-dk.md, "What is actually verified"). |
 | `arch/armv7a/cpu.rs` | `fn psci_call` +16 | Hardware the measured machine does not have | A PSCI call through the secure monitor, `CPU_ON` for a secondary. As line 181: QEMU answers by `hvc`; the DK1's secure firmware by `smc`, through which the board starts its second processor (`2 online`, docs/vendor/st/stm32mp157-dk.md, "What is actually verified"). |
 | `arch/armv7a/cpu.rs` | `fn psci_system` +14 | Hardware the measured machine does not have | PSCI `SYSTEM_OFF` or `SYSTEM_RESET` through the secure monitor. QEMU's `virt` without EL3 firmware answers PSCI itself through `hvc`, and its tree says so; the DK1's TF-A and OP-TEE answer through `smc`, and the board powers off and resets through this call (`ferrix.onexit=reset` resets the board to U-Boot, docs/vendor/st/stm32mp157-dk.md, "What is actually verified"). |
 | `arch/armv7a/mod.rs` | `fn flush_tlb_page` +3 | Reached only when something has already failed | A page address past 4 GiB asked to be invalidated, which on this architecture cannot be a translation; everything is flushed rather than a truncated page. Every caller passes a virtual address, all of which are below 4 GiB here. |
