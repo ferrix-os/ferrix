@@ -359,6 +359,7 @@ fn check_cpuinfo(ns: &Namespace) -> Result<(), &'static str> {
         ferrix_bootinfo::Arch::AArch64 | ferrix_bootinfo::Arch::Armv7a => {
             &["Features\t:", "CPU architecture: "]
         }
+        ferrix_bootinfo::Arch::Riscv64 => &["hart\t\t: ", "isa\t\t: rv64"],
     };
     for (block, logical) in blocks.iter().zip(online) {
         let first = block.lines().next().unwrap_or_default();

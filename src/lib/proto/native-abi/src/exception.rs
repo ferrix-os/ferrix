@@ -190,6 +190,18 @@ pub struct Armv7aRegisters {
     pub reserved: u32,
 }
 
+/// A RISC-V RV64 thread's registers, as `exception_state` reads and writes
+/// them: 32 words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(C)]
+pub struct Riscv64Registers {
+    /// `x1` to `x31`: `x0` reads as zero and is not kept. `x2` is the stack
+    /// pointer.
+    pub x: [u64; 31],
+    /// The program counter, `sepc` while the thread is in the kernel.
+    pub pc: u64,
+}
+
 pub use crate::arch::Registers;
 
 /// Bytes in [`X86_64Registers`].
@@ -198,6 +210,8 @@ pub const X86_64_REGISTERS_BYTES: usize = 22 * 8;
 pub const AARCH64_REGISTERS_BYTES: usize = 34 * 8;
 /// Bytes in [`Armv7aRegisters`].
 pub const ARMV7A_REGISTERS_BYTES: usize = 18 * 4;
+/// Bytes in [`Riscv64Registers`].
+pub const RISCV64_REGISTERS_BYTES: usize = 32 * 8;
 
 /// The words of a register set, in their order, for copying through a
 /// buffer as native-endian bytes.
@@ -286,6 +300,26 @@ impl Words for Aarch64Registers {
             pc: at(32)?,
             pstate: at(33)?,
         })
+    }
+}
+
+impl Words for Riscv64Registers {
+    const BYTES: usize = RISCV64_REGISTERS_BYTES;
+
+    fn write(&self, out: &mut [u8]) {
+        put64(out, self.x.iter().copied().chain([self.pc]));
+    }
+
+    fn read(bytes: &[u8]) -> Option<Riscv64Registers> {
+        if bytes.len() != Self::BYTES {
+            return None;
+        }
+        let at = |index| word::<8>(bytes, index).map(u64::from_ne_bytes);
+        let mut x = [0_u64; 31];
+        for (index, slot) in x.iter_mut().enumerate() {
+            *slot = at(index)?;
+        }
+        Some(Riscv64Registers { x, pc: at(31)? })
     }
 }
 

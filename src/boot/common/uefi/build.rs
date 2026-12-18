@@ -46,11 +46,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("cargo::rustc-link-arg-bins=/Brepro");
         println!("cargo::rustc-link-arg-bins=/DEBUG:NONE");
     }
-    if std::env::var("CARGO_CFG_TARGET_ARCH")? != "arm" {
-        return Ok(());
-    }
+    // The two loaders rustc has no UEFI target for, linked as an ELF static
+    // PIE by a script of their own and converted to PE by xtask (pe.rs).
+    let script = match std::env::var("CARGO_CFG_TARGET_ARCH")?.as_str() {
+        "arm" => "armv7a.ld",
+        "riscv64" => "riscv64.ld",
+        _ => return Ok(()),
+    };
     let manifest = std::env::var("CARGO_MANIFEST_DIR")?;
-    let script = Path::new(&manifest).join("linker").join("armv7a.ld");
+    let script = Path::new(&manifest).join("linker").join(script);
     println!("cargo::rustc-link-arg-bins=-T{}", script.display());
     // Relink when the script changes, which cargo would not otherwise notice.
     println!("cargo::rerun-if-changed={}", script.display());
@@ -137,6 +141,7 @@ fn trust_policy() -> Result<(), Box<dyn Error>> {
         "x86_64" => 1,
         "aarch64" => 2,
         "arm" => 3,
+        "riscv64" => 4,
         other => return Err(format!("no arch byte for {other}").into()),
     };
     let line = std::env::var("FERRIX_SLOT_BUILD").map_err(|_| {

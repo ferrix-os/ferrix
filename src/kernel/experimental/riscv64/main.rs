@@ -5,7 +5,7 @@ use ferrix_bootinfo::v10::{Arch, BOOTINFO_VERSION, BootInfo, BootView, KernelEnt
 use ferrix_bootinfo::{BOOTINFO_MAGIC, KERNEL_VIRT_BASE, MemKind, PAGE_SIZE, PHYSMAP_BASE};
 extern crate alloc;
 mod memory;
-#[path = "../../src/arch/riscv64/mod.rs"]
+#[path = "machine/mod.rs"]
 mod riscv64;
 mod platform {
     include!(concat!(env!("BOARD_DIR"), "/handoff.rs"));

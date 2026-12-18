@@ -26,9 +26,9 @@
 //! was never moved.
 
 use crate::{
-    Addend, Class, EM_AARCH64, EM_ARM, EM_X86_64, ET_DYN, ET_EXEC, Elf, ElfError,
-    R_AARCH64_RELATIVE, R_ARM_RELATIVE, R_X86_64_RELATIVE, symbols::Section, u16_at, u32_at,
-    u64_at, word_at,
+    Addend, Class, EM_AARCH64, EM_ARM, EM_RISCV, EM_X86_64, ET_DYN, ET_EXEC, Elf, ElfError,
+    R_AARCH64_RELATIVE, R_ARM_RELATIVE, R_RISCV_RELATIVE, R_X86_64_RELATIVE, symbols::Section,
+    u16_at, u32_at, u64_at, word_at,
 };
 
 /// Section type of a relocation table whose entries carry their addend.
@@ -337,6 +337,7 @@ fn dynamic(machine: u16, at: u64, kind: u32, addend: Addend) -> Result<Option<Fi
         EM_X86_64 => R_X86_64_RELATIVE,
         EM_AARCH64 => R_AARCH64_RELATIVE,
         EM_ARM => R_ARM_RELATIVE,
+        EM_RISCV => R_RISCV_RELATIVE,
         other => return Err(ElfError::BadMachine(other)),
     };
     match kind {

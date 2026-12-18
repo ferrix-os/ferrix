@@ -18,6 +18,8 @@ mod armv7a;
 // loader's target expects libc to supply and which the loader does not link.
 #[cfg(target_arch = "arm")]
 mod mem;
+#[cfg(target_arch = "riscv64")]
+mod riscv64;
 #[cfg(target_arch = "x86_64")]
 mod x86_64;
 
@@ -28,6 +30,11 @@ pub(crate) use aarch64::{
 };
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::{
+    ARCH, ELF_CLASS, ELF_MACHINE, clean_dcache, counter, cpu_random, enter_kernel, left_bank_pages,
+    prepare_cpu, switch_code,
+};
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::{
     ARCH, ELF_CLASS, ELF_MACHINE, clean_dcache, counter, cpu_random, enter_kernel, left_bank_pages,
     prepare_cpu, switch_code,
 };
@@ -46,14 +53,18 @@ pub(crate) type PageEncoding = ferrix_paging::aarch64::AArch64;
 /// The page table descriptor layout this machine uses.
 #[cfg(target_arch = "arm")]
 pub(crate) type PageEncoding = ferrix_paging::armv7a::Armv7a;
+/// The page table descriptor layout this machine uses: Sv48.
+#[cfg(target_arch = "riscv64")]
+pub(crate) type PageEncoding = ferrix_paging::riscv64::Riscv64;
 
 /// Whether the identity map needs a root table of its own.
 ///
 /// Both Arm architectures split the address space between two base registers,
 /// so the identity map lives in a separate `TTBR0` tree that the kernel can
 /// drop wholesale once it is running. x86-64 has one tree covering both
-/// halves, and the kernel unmaps the low entries instead.
-#[cfg(target_arch = "x86_64")]
+/// halves, and the kernel unmaps the low entries instead; so has RISC-V, whose
+/// one `satp` translates both.
+#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 pub(crate) const SEPARATE_IDENTITY_TABLE: bool = false;
 /// Whether the identity map needs a root table of its own.
 #[cfg(any(target_arch = "aarch64", target_arch = "arm"))]

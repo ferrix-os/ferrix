@@ -173,6 +173,9 @@ fn relocatable_link(flags: &[(String, String)]) -> Result<&'static [&'static str
         "x86_64" => &["-pie", "--no-dynamic-linker"],
         "aarch64" => &["-pie", "--no-dynamic-linker", "-znotext"],
         "arm" => &["--emit-relocs"],
+        // As AArch64: a static PIE whose read-only data holds absolute
+        // pointers too, the loader applying its R_RISCV_RELATIVE fixups.
+        "riscv64" => &["-pie", "--no-dynamic-linker", "-znotext"],
         other => return Err(format!("the kernel does not know how to move on {other}").into()),
     })
 }

@@ -10,6 +10,9 @@ pub type Registers = crate::exception::Aarch64Registers;
 /// The registers of the architecture this is built for.
 #[cfg(target_arch = "arm")]
 pub type Registers = crate::exception::Armv7aRegisters;
+/// The registers of the architecture this is built for.
+#[cfg(target_arch = "riscv64")]
+pub type Registers = crate::exception::Riscv64Registers;
 
 /// The restricted-mode context of the architecture this is built for.
 #[cfg(not(target_arch = "aarch64"))]

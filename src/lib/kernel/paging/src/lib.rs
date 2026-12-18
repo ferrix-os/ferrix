@@ -46,6 +46,7 @@ pub mod amdvi;
 pub mod armv7a;
 pub mod coherence;
 pub mod mtrr;
+pub mod riscv64;
 pub mod stage2;
 pub mod vtd;
 pub mod x86_64;

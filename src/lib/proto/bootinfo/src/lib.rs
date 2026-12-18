@@ -79,8 +79,10 @@ pub const BOOTINFO_MAGIC: u64 = 0x4645_5252_4958_4249;
 /// the kernel keeps its log in across a reset ([`pstore`]), and
 /// [`MemKind::Pstore`]. Version 9 added [`BootInfo::smbios`] and
 /// [`BootInfo::smbios_len`]: the loader's copy of firmware's SMBIOS entry
-/// point and table (`docs/DMI.md`), and [`MemKind::Smbios`].
-pub const BOOTINFO_VERSION: u32 = 9;
+/// point and table (`docs/DMI.md`), and [`MemKind::Smbios`]. Version 10 added
+/// [`Arch::Riscv64`]: the layout is version 9's, and a version 9 kernel would
+/// read machine number 3 as no [`Arch`] at all, so the number moved.
+pub const BOOTINFO_VERSION: u32 = 10;
 
 /// Bytes at the start of the loader's SMBIOS copy that hold the entry point,
 /// zero-padded past its own length; the structure table follows them.
@@ -767,6 +769,9 @@ pub enum Arch {
     AArch64 = 1,
     /// 32-bit Arm, ARMv7-A with the Large Physical Address Extension.
     Armv7a = 2,
+    /// 64-bit RISC-V, RV64GC in supervisor mode under an SBI, with Sv48
+    /// paging so that [`LAYOUT_64`] holds unchanged (`docs/riscv64.md`).
+    Riscv64 = 3,
 }
 
 impl Arch {
@@ -777,6 +782,7 @@ impl Arch {
             Arch::X86_64 => 62,
             Arch::AArch64 => 183,
             Arch::Armv7a => 40,
+            Arch::Riscv64 => 243,
         }
     }
 
@@ -787,6 +793,7 @@ impl Arch {
             Arch::X86_64 => "x86_64",
             Arch::AArch64 => "aarch64",
             Arch::Armv7a => "armv7a",
+            Arch::Riscv64 => "riscv64",
         }
     }
 }
@@ -1808,7 +1815,10 @@ mod tests {
             BootInfoError::VersionMismatch(8),
             "a version 8 loader writes no SMBIOS fields, and must not be read as one that did"
         );
-        assert_eq!(BOOTINFO_VERSION, 9, "version 9 carries the SMBIOS fields");
+        assert_eq!(
+            BOOTINFO_VERSION, 10,
+            "version 10 carries the SMBIOS fields, and RISC-V"
+        );
     }
 
     #[test]
@@ -2610,6 +2620,8 @@ mod tests {
         assert_eq!(Arch::AArch64.elf_machine(), 183);
         assert_eq!(Arch::Armv7a.elf_machine(), 40);
         assert_eq!(Arch::Armv7a.name(), "armv7a");
+        assert_eq!(Arch::Riscv64.elf_machine(), 243);
+        assert_eq!(Arch::Riscv64.name(), "riscv64");
     }
 
     #[test]

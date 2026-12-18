@@ -68,6 +68,8 @@ pub const EM_ARM: u16 = 40;
 pub const EM_X86_64: u16 = 62;
 /// `e_machine` for AArch64.
 pub const EM_AARCH64: u16 = 183;
+/// `e_machine` for RISC-V, either width: the class says which.
+pub const EM_RISCV: u16 = 243;
 
 /// `p_type`: unused entry.
 pub const PT_NULL: u32 = 0;
@@ -118,6 +120,8 @@ pub const R_X86_64_RELATIVE: u32 = 8;
 pub const R_AARCH64_RELATIVE: u32 = 1027;
 /// `R_ARM_RELATIVE`: add the load bias to the word at the target.
 pub const R_ARM_RELATIVE: u32 = 23;
+/// `R_RISCV_RELATIVE`: the load bias plus the addend, into the target.
+pub const R_RISCV_RELATIVE: u32 = 3;
 
 /// Size of an ELF64 file header.
 pub const EHDR_SIZE: usize = 64;
@@ -726,6 +730,7 @@ impl<'a> Elf<'a> {
             EM_X86_64 => R_X86_64_RELATIVE,
             EM_AARCH64 => R_AARCH64_RELATIVE,
             EM_ARM => R_ARM_RELATIVE,
+            EM_RISCV => R_RISCV_RELATIVE,
             other => return Err(ElfError::BadMachine(other)),
         };
 

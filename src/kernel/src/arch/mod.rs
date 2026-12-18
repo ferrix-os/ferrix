@@ -10,6 +10,8 @@
 pub mod aarch64;
 #[cfg(target_arch = "arm")]
 pub mod armv7a;
+#[cfg(target_arch = "riscv64")]
+pub mod riscv64;
 #[cfg(target_arch = "x86_64")]
 pub mod x86_64;
 
@@ -23,6 +25,8 @@ pub mod bios;
 pub(crate) use aarch64::rehome_check;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::rehome_check;
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::rehome_check;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::rehome_check;
 #[cfg(all(ferrix_fast_restricted, ferrix_checks = "on"))]
@@ -33,6 +37,8 @@ pub mod speculation_check;
 use aarch64::speculation as machine_speculation;
 #[cfg(target_arch = "arm")]
 use armv7a::speculation as machine_speculation;
+#[cfg(target_arch = "riscv64")]
+use riscv64::speculation as machine_speculation;
 pub(crate) use speculation::exit_barrier_built;
 pub(crate) use speculation::exit_barrier_offered;
 pub use speculation::nospec_index;
@@ -76,6 +82,8 @@ pub fn bare_programs() -> (&'static [u8], &'static [u8], Option<&'static [u8]>) 
     use aarch64::{BARE_ARGUMENTS_PROGRAM, BARE_PROGRAM, BARE_SPIN_PROGRAM};
     #[cfg(target_arch = "arm")]
     use armv7a::{BARE_ARGUMENTS_PROGRAM, BARE_PROGRAM, BARE_SPIN_PROGRAM};
+    #[cfg(target_arch = "riscv64")]
+    use riscv64::{BARE_ARGUMENTS_PROGRAM, BARE_PROGRAM, BARE_SPIN_PROGRAM};
     #[cfg(target_arch = "x86_64")]
     use x86_64::{BARE_ARGUMENTS_PROGRAM, BARE_PROGRAM, BARE_SPIN_PROGRAM};
     (BARE_PROGRAM, BARE_SPIN_PROGRAM, BARE_ARGUMENTS_PROGRAM)
@@ -139,6 +147,12 @@ pub use armv7a::exception_check;
 #[cfg(target_arch = "arm")]
 #[doc(hidden)]
 pub use armv7a::programs_check;
+#[cfg(target_arch = "riscv64")]
+#[doc(hidden)]
+pub use riscv64::exception_check;
+#[cfg(target_arch = "riscv64")]
+#[doc(hidden)]
+pub use riscv64::programs_check;
 #[cfg(target_arch = "x86_64")]
 #[doc(hidden)]
 pub use x86_64::exception_check;
@@ -254,6 +268,52 @@ pub use armv7a::{
 };
 #[cfg(all(target_arch = "arm", ferrix_schedule = "windows", ferrix_checks = "on"))]
 pub(crate) use armv7a::{WINDOW_TIMER_HONEST, window_check_under_hypervisor};
+/// As AArch64's.
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::shutdown as power_off;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::{
+    ARCH, COMPAT_USER_END, EPOLL_EVENT_BYTES, Irq, NAME, OPEN_FLAGS, STAT_LAYOUT, TrapFrame,
+    USER_ARGUMENT_PROGRAM, USER_COW_PROGRAM, USER_EXEC_PROGRAM, USER_FAULT_PROGRAM,
+    USER_FORK_PROGRAM, USER_KERNEL_TIME_PROGRAM, USER_MPROTECT_PROGRAM, USER_NAMESPACE_PROGRAM,
+    USER_NATIVE_PROGRAM, USER_SHARED_PROGRAM, USER_SPIN_PROGRAM, USER_TEST_PROGRAM,
+    USER_TEST_STATUS, UserState, audit_arch, counter_hz, enter_user, image_abi, interrupts_enabled,
+    read_console_byte, reset_user_state, resume_user, set_thread_area, syscall_rollback_value,
+    take_console_byte, thread_area, user_base, user_hwcaps, user_platform,
+};
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::{
+    CpuStarter, PageEncoding, ROOT_TAG_SLOTS, SHOOTDOWN_REACHES_EVERY_TAG, advance_past_breakpoint,
+    check_root_tags, classify, console_receive_irq, cpu_local, cpu_local_register, describe_cpus,
+    drain_console, enable_console_receive, flip_user_root, flush_tlb, forbid_user_access,
+    frame_pointer, hardware_id, identity_root, install_user_root, ipi_irq, last_root_write,
+    mask_interrupt, msi_doorbell, permit_user_access, prepare_stack, prepare_user_root,
+    report_trap, restore_user_state, returned_to_service, root_tag_now, save_user_state,
+    send_ipi_to_others, service_interrupts, set_cpu_local, switch_to, system_call, timer_arm,
+    timer_disarm, timer_disarm_fired, timer_irq, uninstall_user_root, unmask_interrupt,
+    user_address_translates,
+};
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::{
+    EMERGENCY_STACKS, KERNEL_STACK_LOWER_GUARD_PAGES, KERNEL_STACK_PAGES, check_stack_entry,
+};
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::{
+    FAST_WRITE_READ, UserRegs, counter_now, decode_compat_syscall, decode_syscall,
+    disable_interrupts, enable_interrupts, hardware_random, msi_allocate, reset, shutdown,
+};
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::{
+    TLB_FLUSH_IS_BROADCAST, USER_STEP_PROGRAM, USER_STEP_STATUS, breakpoint, console,
+    drop_identity_map, halt, identity_map_live, init_console, init_interrupts, init_traps,
+    kernel_write_protected, wait_for_interrupt, wait_for_work,
+};
+#[cfg(all(
+    target_arch = "riscv64",
+    ferrix_schedule = "windows",
+    ferrix_checks = "on"
+))]
+pub(crate) use riscv64::{WINDOW_TIMER_HONEST, window_check_under_hypervisor};
 #[cfg(all(
     target_arch = "x86_64",
     ferrix_schedule = "windows",
@@ -267,6 +327,8 @@ pub(crate) use x86_64::{WINDOW_TIMER_HONEST, window_check_under_hypervisor};
 pub use aarch64::speculation::midr_of;
 #[cfg(target_arch = "arm")]
 pub use armv7a::speculation::midr_of;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::speculation::midr_of;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::{cpuid, user_extended_state};
 // The RAM scrubber's writes that read nothing, its eviction to the point of
@@ -321,27 +383,27 @@ pub(crate) unsafe fn copy_mc(out: &mut [u8], source: u64) -> Copied {
 }
 
 /// ARMv7-A stands down: no write of a whole line reads nothing there.
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
 pub(crate) const fn scrub_ready() -> Result<(), &'static str> {
     Err("ARMv7-A has no write of a whole line that reads nothing")
 }
 
 /// Never reached on ARMv7-A: [`scrub_ready`] refused first.
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
 pub(crate) fn fill_without_reading(_virt: u64, _len: u64, _value: &dyn Fn(u64) -> u64) {}
 
 /// Never reached on ARMv7-A: [`scrub_ready`] refused first.
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
 pub(crate) fn evict_to_coherency(_virt: u64, _len: u64) {}
 
 /// Not asked on ARMv7-A, which stands down whatever it runs on.
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
 pub(crate) const fn is_guest(_view: &ferrix_bootinfo::BootView<'_>) -> bool {
     false
 }
 
 /// Not asked on ARMv7-A, which stands down whatever it runs on.
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
 pub(crate) const fn hypervisor_seen(_view: &ferrix_bootinfo::BootView<'_>) -> bool {
     false
 }
@@ -496,6 +558,8 @@ pub const fn check_boot_options(_view: &ferrix_bootinfo::BootView<'_>) -> Result
 pub use aarch64::selector_skips_total;
 #[cfg(target_arch = "arm")]
 pub use armv7a::selector_skips_total;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::selector_skips_total;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::selector_skips_total;
 
@@ -520,6 +584,8 @@ pub const fn sigpage_code() -> Option<&'static [u8]> {
 pub use aarch64::check_machine;
 #[cfg(target_arch = "arm")]
 pub use armv7a::check_machine;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::check_machine;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::check_machine;
 
@@ -544,6 +610,8 @@ pub struct DistributorCheck {
 pub use aarch64::check_distributor;
 #[cfg(target_arch = "arm")]
 pub use armv7a::check_distributor;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::check_distributor;
 
 /// The distributor check: x86-64 has no GICv2 to check.
 ///
@@ -571,6 +639,10 @@ pub use aarch64::start_watchdogs;
 pub use armv7a::init_watchdogs;
 #[cfg(target_arch = "arm")]
 pub use armv7a::start_watchdogs;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::init_watchdogs;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::start_watchdogs;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::init_watchdogs;
 #[cfg(target_arch = "x86_64")]
@@ -582,6 +654,8 @@ pub use x86_64::start_watchdogs;
 pub use aarch64::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
 #[cfg(target_arch = "arm")]
 pub use armv7a::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
 // The programs stage 13's `CLONE_INTO_CGROUP` and scoped OOM kill checks run.
@@ -589,6 +663,8 @@ pub use x86_64::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
 pub use aarch64::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
 #[cfg(target_arch = "arm")]
 pub use armv7a::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
 // Signal delivery: the register context the way back to user mode loads, the
@@ -609,6 +685,14 @@ pub use armv7a::{
 };
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::{exception_code, fault_signal};
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::{
+    SIGNAL_RED_ZONE, USER_DETHREAD_PROGRAM, USER_EXITS_PROGRAM, USER_HANDOFF_PROGRAM,
+    USER_SIGNAL_PROGRAM, USER_STOPPED_PROGRAM, USER_SYSLOG_PROGRAM, USER_THREAD_PROGRAM,
+    USER_XSTATE_PROGRAM, UserContext, restore_signal_frame, setup_signal_frame,
+};
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::{exception_code, fault_signal};
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::{
     ARCH, COMPAT_USER_END, EPOLL_EVENT_BYTES, Irq, NAME, OPEN_FLAGS, STAT_LAYOUT, TrapFrame,
@@ -663,6 +747,10 @@ pub(crate) use aarch64::{flush_tlb_page, publish_tables, send_ipi_to};
 pub use armv7a::USER_RMAP_PROGRAM;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::{flush_tlb_page, publish_tables, send_ipi_to};
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::USER_RMAP_PROGRAM;
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::{flush_tlb_page, publish_tables, send_ipi_to};
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::USER_RMAP_PROGRAM;
 #[cfg(target_arch = "x86_64")]
@@ -673,6 +761,8 @@ pub(crate) use x86_64::{flush_tlb_page, publish_tables, send_ipi_to};
 pub use aarch64::dma_barrier;
 #[cfg(target_arch = "arm")]
 pub use armv7a::dma_barrier;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::dma_barrier;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::dma_barrier;
 
@@ -688,6 +778,8 @@ pub(crate) use percpu::this_cpu_read;
 pub(crate) use aarch64::mmio;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::mmio;
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::mmio;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::mmio;
 
@@ -696,6 +788,8 @@ pub(crate) use x86_64::mmio;
 pub(crate) use aarch64::init_speculation;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::init_speculation;
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::init_speculation;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::init_speculation;
 
@@ -706,6 +800,8 @@ pub(crate) use x86_64::init_speculation;
 pub use aarch64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 #[cfg(target_arch = "arm")]
 pub use armv7a::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 
@@ -716,6 +812,8 @@ pub use x86_64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 pub use aarch64::ring3_reads_counter;
 #[cfg(target_arch = "arm")]
 pub use armv7a::ring3_reads_counter;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::ring3_reads_counter;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::ring3_reads_counter;
 
@@ -725,6 +823,8 @@ pub use x86_64::ring3_reads_counter;
 pub(crate) use aarch64::{cheap_counter, cheap_counter_is_clock};
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::{cheap_counter, cheap_counter_is_clock};
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::{cheap_counter, cheap_counter_is_clock};
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::{cheap_counter, cheap_counter_is_clock};
 
@@ -838,6 +938,8 @@ pub(crate) fn retire_poisoned(page: u64) {
 pub(crate) use aarch64::check_smt;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::check_smt;
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::check_smt;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::check_smt;
 
@@ -847,6 +949,8 @@ pub(crate) use x86_64::check_smt;
 pub(crate) use aarch64::mpidr;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::mpidr;
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::mpidr;
 
 // Cache maintenance for a device that does not snoop the caches: the
 // DK board's display controller reads a framebuffer straight from memory, so
@@ -856,6 +960,8 @@ pub(crate) use armv7a::mpidr;
 pub use aarch64::clean_for_device;
 #[cfg(target_arch = "arm")]
 pub use armv7a::clean_for_device;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::clean_for_device;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::clean_for_device;
 
@@ -867,6 +973,8 @@ pub use x86_64::clean_for_device;
 pub(crate) use aarch64::write_back_for_reset;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::write_back_for_reset;
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::write_back_for_reset;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::write_back_for_reset;
 
@@ -879,6 +987,8 @@ pub(crate) use x86_64::write_back_for_reset;
 pub(crate) use aarch64::clean_for_walker;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::clean_for_walker;
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::clean_for_walker;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::clean_for_walker;
 
@@ -890,6 +1000,8 @@ pub(crate) use x86_64::clean_for_walker;
 pub use aarch64::flush_for_device;
 #[cfg(target_arch = "arm")]
 pub use armv7a::flush_for_device;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::flush_for_device;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::flush_for_device;
 
@@ -900,6 +1012,8 @@ pub use x86_64::flush_for_device;
 use aarch64::FRAMEBUFFER_FLAGS;
 #[cfg(target_arch = "arm")]
 use armv7a::FRAMEBUFFER_FLAGS;
+#[cfg(target_arch = "riscv64")]
+use riscv64::FRAMEBUFFER_FLAGS;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::{check_hwp_processors, user_combining};
 #[cfg(target_arch = "x86_64")]
@@ -947,6 +1061,8 @@ pub const fn flush_window(_virt: u64, _len: u64) {}
 pub use aarch64::LENDS_FRAMEBUFFER;
 #[cfg(target_arch = "arm")]
 pub use armv7a::LENDS_FRAMEBUFFER;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::LENDS_FRAMEBUFFER;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::LENDS_FRAMEBUFFER;
 
@@ -982,6 +1098,8 @@ pub const fn mtrr_type(_phys: u64, _len: u64) -> Option<u8> {
 pub use aarch64::firmware_entropy;
 #[cfg(target_arch = "arm")]
 pub use armv7a::firmware_entropy;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::firmware_entropy;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::firmware_entropy;
 
@@ -993,6 +1111,8 @@ pub use x86_64::firmware_entropy;
 pub use aarch64::sync_instructions;
 #[cfg(target_arch = "arm")]
 pub use armv7a::sync_instructions;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::sync_instructions;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::sync_instructions;
 
@@ -1003,6 +1123,8 @@ pub(crate) mod inspect;
 pub(crate) use aarch64::inspect::{SWITCH_FRAME, entry_frame};
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::inspect::{SWITCH_FRAME, entry_frame};
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::inspect::{SWITCH_FRAME, entry_frame};
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::inspect::{SWITCH_FRAME, entry_frame};
 
@@ -1020,13 +1142,13 @@ pub use aarch64::restricted::{
     context_bytes as restricted_context_bytes, set_vector_bytes as restricted_set_vector_bytes,
     vector_bytes as restricted_vector_bytes,
 };
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
 pub(crate) use no_restricted::{
     RestrictedState, forget_copy_miss, is_vector_in_kernel, note_copy_miss,
     restricted_before_switch, restricted_fault_exit, restricted_kick_on_trap, restricted_land_copy,
     restricted_lazy_vector_trap,
 };
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
 pub use no_restricted::{
     restricted_context_bytes, restricted_set_vector_bytes, restricted_vector_bytes,
 };
@@ -1089,11 +1211,11 @@ pub use x86_64::restricted::{
     vector_bytes as restricted_vector_bytes,
 };
 /// Whether this architecture has restricted mode and shared processes.
-pub const HAS_RESTRICTED: bool = !cfg!(target_arch = "arm");
+pub const HAS_RESTRICTED: bool = !cfg!(any(target_arch = "arm", target_arch = "riscv64"));
 
 /// What an architecture without restricted mode answers: nothing can enter it,
 /// so its way out is never reached.
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
 mod no_restricted {
     #![allow(clippy::unnecessary_wraps, reason = "the same signatures as x86-64's")]
     use ferrix_errno::Errno;

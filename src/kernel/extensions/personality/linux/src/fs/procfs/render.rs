@@ -164,6 +164,20 @@ pub(super) fn cpuinfo(_: &Kernel) -> Result<Vec<u8>> {
             };
             arm::render(&mut out, machine, &processors, arch::counter_hz());
         }
+        // Linux's RISC-V block (`arch/riscv/kernel/cpu.c`): the hart, the ISA
+        // a program may use (`AT_HWCAP`'s letters) and the paging mode.
+        Arch::Riscv64 => {
+            for cpu in online {
+                out.extend_from_slice(
+                    alloc::format!(
+                        "processor\t: {}\nhart\t\t: {}\nisa\t\t: rv64imafdc\nmmu\t\t: sv48\n\n",
+                        cpu.logical,
+                        cpu.hardware_id
+                    )
+                    .as_bytes(),
+                );
+            }
+        }
     }
     Ok(out)
 }

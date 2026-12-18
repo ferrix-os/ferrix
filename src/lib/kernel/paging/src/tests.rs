@@ -17,6 +17,7 @@ use std::vec::Vec;
 
 use super::aarch64::{AArch64, MAIR_DEVICE, MAIR_EL1, MAIR_NORMAL, MAIR_NORMAL_NC};
 use super::armv7a::{Armv7a, MAIR0, MAIR1};
+use super::riscv64::Riscv64;
 use super::stage2::ArmStage2;
 use super::vtd::{VtdFourLevel, VtdSecondLevel};
 use super::x86_64::X86_64;
@@ -1644,6 +1645,55 @@ fn the_walk_behaves_the_same_on_x86_64() {
 fn the_walk_behaves_the_same_on_aarch64() {
     walk_properties::<AArch64>();
     every_flag_survives_a_descriptor::<AArch64>();
+}
+
+#[test]
+fn the_walk_behaves_the_same_on_riscv64() {
+    walk_properties::<Riscv64>();
+    every_flag_survives_a_descriptor::<Riscv64>();
+}
+
+/// Sv48's descriptor bits, against the privileged specification's table: a
+/// table pointer has R, W and X clear, every leaf carries A, a writable one D,
+/// and the page number sits at bit 10, so `satp` and a walk agree on it.
+#[test]
+fn sv48_descriptors_are_the_specifications() {
+    let table = Riscv64::table_descriptor(PhysAddr(0x8020_3000), MapFlags::KERNEL_DATA);
+    assert_eq!(
+        table,
+        (0x8020_3 << 10) | 1,
+        "a table is its page number and V"
+    );
+    assert!(!Riscv64::is_leaf(table, Level::MEGABYTE));
+    assert_eq!(Riscv64::address(table), PhysAddr(0x8020_3000));
+
+    let code = Riscv64::leaf_descriptor(
+        PhysAddr(0x8020_0000),
+        Level::MEGABYTE,
+        MapFlags::KERNEL_CODE,
+    );
+    assert_eq!(
+        code & 0xFF,
+        0b0110_1011,
+        "V, R, X, G and A; no W, no D, no U"
+    );
+    assert!(Riscv64::is_leaf(code, Level::MEGABYTE));
+
+    let data = Riscv64::leaf_descriptor(PhysAddr(0x8020_0000), Level::PAGE, MapFlags::USER_DATA);
+    assert_eq!(data & 0xFF, 0b1101_0111, "V, R, W, U, A and D; no X, no G");
+    assert_eq!(Riscv64::write_protected(data, Level::PAGE) & 0b100, 0);
+    assert_eq!(
+        Riscv64::write_allowed(Riscv64::write_protected(data, Level::PAGE), Level::PAGE),
+        data
+    );
+
+    assert_eq!(
+        super::riscv64::satp(PhysAddr(0x8040_0000), 0),
+        (9 << 60) | 0x8040_0,
+        "Sv48 is mode 9, and satp holds the root's page number"
+    );
+    assert_eq!(Riscv64::ROOT_LEVEL, Level::ROOT);
+    assert_eq!(Riscv64::VIRT_BITS, 48);
 }
 
 #[test]
