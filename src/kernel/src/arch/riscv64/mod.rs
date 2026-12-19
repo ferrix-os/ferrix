@@ -2381,10 +2381,9 @@ pub fn counter_hz() -> u64 {
     TIMEBASE_HZ.load(Ordering::Relaxed)
 }
 
-/// Programs may read `time` where the SBI lets them (`scounteren`); not
-/// claimed until programs run here.
+/// Programs read `time`: the kernel sets `scounteren.TM` for them.
 pub const fn ring3_reads_counter() -> bool {
-    false
+    true
 }
 
 /// The cheap counter is the clock itself.

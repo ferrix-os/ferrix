@@ -25,3 +25,19 @@ rustflags = ["-C", "link-self-contained=yes", "-C", "target-feature=+crt-static"
 [target.armv7-unknown-linux-musleabihf]
 linker = "rust-lld"
 rustflags = ["-C", "link-self-contained=yes", "-C", "target-feature=+crt-static", "-C", "relocation-model=static", "-C", "target-cpu=cortex-a7"]
+
+[target.riscv64gc-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-C", "link-self-contained=yes", "-C", "target-feature=+crt-static", "-C", "relocation-model=static"]
+
+# ARMv7-A takes the same flags. Hard float rather than the soft-float target
+# the ARM loader and zinc are built for: the root config gives that one the
+# loader's linker script, which cargo would merge into these flags, and a
+# player mixes and resamples its sound in floating point.
+#
+# And for the Cortex-A7, which is the one ARMv7-A core Ferrix runs on: the
+# DK1's, and the one QEMU is given (`tools/common/xtask/src/qemu.rs`). The target's own
+# baseline has no NEON and sixteen double registers, so every loop over
+# pixels was scalar; this core has NEON, thirty-two registers (which the
+# kernel saves for a program on a core that has them) and hardware divide,
+# and the compiler schedules for its pipeline.

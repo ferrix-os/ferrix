@@ -261,6 +261,7 @@ fn the_tables_agree_with_the_kernels_own_numbers() {
         ("i386", Abi::I386),
         ("aarch64", Abi::Aarch64),
         ("arm", Abi::Arm),
+        ("aarch64", Abi::Riscv64),
     ] {
         let theirs = linux_abi(module);
         let mut agreed = 0;

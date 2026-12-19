@@ -109,6 +109,8 @@ pub enum Abi {
     Aarch64,
     /// ARMv7-A's `svc`, EABI.
     Arm,
+    /// RISC-V's `ecall`, with the generic table AArch64's numbers are.
+    Riscv64,
 }
 
 impl Abi {
@@ -119,6 +121,7 @@ impl Abi {
             Abi::I386 => 0x4000_0003,
             Abi::Aarch64 => 0xC000_00B7,
             Abi::Arm => 0x4000_0028,
+            Abi::Riscv64 => 0xC000_00F3,
         }
     }
 
@@ -129,6 +132,7 @@ impl Abi {
             Abi::I386 => "x86",
             Abi::Aarch64 => "arm64",
             Abi::Arm => "arm",
+            Abi::Riscv64 => "riscv64",
         }
     }
 
@@ -138,6 +142,8 @@ impl Abi {
             Abi::I386 => tables::I386,
             Abi::Aarch64 => tables::AARCH64,
             Abi::Arm => tables::ARM,
+            // The generic table: AArch64's numbers are RISC-V's.
+            Abi::Riscv64 => tables::AARCH64,
         }
     }
 
@@ -153,7 +159,7 @@ impl Abi {
 }
 
 /// Every ABI, in the order blocks are laid out.
-pub const ABIS: [Abi; 4] = [Abi::X86_64, Abi::I386, Abi::Aarch64, Abi::Arm];
+pub const ABIS: [Abi; 5] = [Abi::X86_64, Abi::I386, Abi::Aarch64, Abi::Arm, Abi::Riscv64];
 
 /// Whether any ABI's table names the call `name`.
 pub fn is_call(name: &str) -> bool {
