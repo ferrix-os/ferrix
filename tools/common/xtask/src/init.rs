@@ -996,7 +996,13 @@ fn test_arch(arch: Arch, args: &Args, checker: &Checker) -> Result<()> {
     if files.is_empty() {
         return Err(Error::new(format!("init is not built for {arch}")));
     }
-    let busybox = read(&crate::busybox::program(arch)?)?;
+    // ferrousli's busybox, unless `--init` names another: a static busybox where ferrousli
+    // does not run yet (RISC-V), as the customer's rule of 2026-09-23 keeps musl's there.
+    let busybox = match args.init.as_deref() {
+        Some(init) => crate::program_for(init, arch)?,
+        None => crate::busybox::program(arch)?,
+    };
+    let busybox = read(&busybox)?;
     let dirclient = built(arch)?
         .map(|built| read(&built.dirclient))
         .transpose()?

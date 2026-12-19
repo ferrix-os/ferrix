@@ -287,6 +287,9 @@ const SERVED: &[Abi] = &[Abi::Aarch64];
 /// As above, for ARMv7-A.
 #[cfg(target_arch = "arm")]
 const SERVED: &[Abi] = &[Abi::Arm];
+/// As above, for RISC-V.
+#[cfg(target_arch = "riscv64")]
+const SERVED: &[Abi] = &[Abi::Riscv64];
 
 /// The child's first sandboxing step, while it is still root: the mount
 /// namespace and everything in it. Allocates nothing.
