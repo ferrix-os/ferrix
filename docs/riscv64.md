@@ -26,27 +26,29 @@ linux_abi=off board_glue=off checks=off`. Not in any profile or claim; level
 ## What the arch layer does (`src/kernel/src/arch/riscv64/`)
 
 Real: trap vector (`stvec`, `sscratch` convention), interrupts, `tp` as the
-per-CPU register, `time` counter and SBI timer (rate from
+per-CPU register, secondary harts (SBI HSM `hart_start` into an identity page
+of a bring-up copy of the kernel's root; the boot hart from
+`/chosen/boot-hartid`, since OpenSBI boots on any hart), `time` counter and SBI timer (rate from
 `/cpus/timebase-frequency`), IPIs and remote fences through the SBI, the
 context switch, SBI console, power through SRST, hart list from `/cpus`.
 
 Not yet, each stopping with its name through `arch::riscv64::not_yet`: user
-mode (entry, system calls, signals, FP state), secondary harts (needs a
-physical-address trampoline), the PLIC/APLIC, a UART driver, the boot checks'
+mode (entry, system calls, signals, FP state), the PLIC/APLIC, a UART driver, the boot checks'
 programs, ACPI on RISC-V (boot with `acpi=off` for now).
 
 ## Running it
 
 `cargo xtask` builds and boots it like the other architectures
 (`--arch riscv64`, or `rv64`). It is not in `--arch all` until it boots what
-`all`'s rows ask of the others. Until its user mode and secondary harts are
-written it boots in the configuration above, on one processor:
+`all`'s rows ask of the others. Until its user mode is written it boots in the
+configuration above:
 
-    cargo xtask test-boot --arch riscv64 --smp 1 --set personality=none --set fs=none \
+    cargo xtask test-boot --arch riscv64 --set personality=none --set fs=none \
       --set linux_abi=off --set board_glue=off --set checks=off \
       --set board_watchdog=none --set board_uart=none
 
-which ends at `FERRIX-BOOT-UNCHECKED` (the checks are compiled out). The
+which ends at `FERRIX-BOOT-UNCHECKED` (the checks are compiled out); `--smp
+8` brings all eight harts online. The
 loader is built for `riscv64gc-unknown-none-elf` and the kernel and native
 programs for `riscv64imac-unknown-none-elf`, both from rustup's `rust-std`
 for the pinned toolchain (`rustup target add --toolchain 1.99.1
@@ -68,5 +70,5 @@ half it needs:
 1. Done: `pe.rs` and `--arch riscv64` in xtask.
 2. User mode: `enter_user`/`resume_user`, `ecall` system calls, FP state, the
    kernel's `tp` across user entry.
-3. Secondary harts through SBI HSM; the PLIC; a 16550 driver.
+3. Done: secondary harts through SBI HSM. The PLIC; a 16550 driver.
 4. A softcore with Sv48 on the Tang Mega 138K.

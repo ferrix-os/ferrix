@@ -486,6 +486,22 @@ pub unsafe fn init_interrupts(view: &BootView<'_>) -> Result<Report, &'static st
     })
 }
 
+/// The `satp` of the kernel's own tree: what [`drop_identity_map`] read, or
+/// the kernel's root before it ran.
+pub(super) fn kernel_satp() -> u64 {
+    match KERNEL_SATP.load(Ordering::Relaxed) {
+        0 => ferrix_paging::riscv64::satp(ferrix_paging::PhysAddr(crate::mm::root_table()), 0),
+        kernel => kernel,
+    }
+}
+
+/// A secondary hart's own interrupt sources, as [`init_interrupts`] brings up
+/// the boot hart's: the SBI timer, quiet until armed, and the IPI.
+pub(super) fn secondary_interrupts() {
+    sbi::set_timer(u64::MAX);
+    cpu::enable_sources(cpu::SIE_TIMER | cpu::SIE_SOFTWARE);
+}
+
 /// Unmask interrupts on this hart.
 pub fn enable_interrupts() {
     cpu::enable_interrupts();
