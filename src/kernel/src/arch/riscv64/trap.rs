@@ -275,7 +275,27 @@ pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
         return Err("a system call in restricted mode, which RISC-V does not have yet");
     }
     frame.sepc += 4;
-    let [_, _, _, _, _, _, _, _, _, _, a0, a1, a2, a3, a4, a5, _, a7, ..] = frame.x;
+    let [
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        a0,
+        a1,
+        a2,
+        a3,
+        a4,
+        a5,
+        _,
+        a7,
+        ..,
+    ] = frame.x;
     let args = SyscallArgs {
         abi: crate::trap::Abi::Native,
         number: a7 as usize,

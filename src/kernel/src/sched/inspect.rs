@@ -235,13 +235,14 @@ fn first_link(sample: &Sample) -> Option<Link> {
 /// above `last`, inside the stack, and its words readable.
 fn link_at(sample: &Sample, frame: u64, last: u64) -> Option<Link> {
     let word = u64::try_from(size_of::<usize>()).ok()?;
-    let inside = frame >= sample.base && frame.saturating_add(2 * word) <= sample.top;
+    let (start, previous, address) = arch::inspect::FRAME_RECORD.at(frame)?;
+    let inside = start >= sample.base && start.saturating_add(2 * word) <= sample.top;
     if !frame.is_multiple_of(word) || frame <= last || !inside {
         return None;
     }
     Some(Link {
-        previous: word_at(frame)?,
-        address: word_at(frame.checked_add(word)?)?,
+        previous: word_at(previous)?,
+        address: word_at(address)?,
     })
 }
 

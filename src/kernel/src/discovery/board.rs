@@ -138,7 +138,8 @@ fn board_node(
         return None;
     }
     let interrupt = prepared.interrupt;
-    if !crate::device::claim_line(interrupt.id, held) {
+    // A board's line is its GIC's.
+    if !crate::device::claim_line(interrupt.id, crate::device::GIC_FIRST_SHARED, held) {
         crate::console::println!(
             "  {label:<8} {device} is left alone: interrupt {} is taken",
             interrupt.id

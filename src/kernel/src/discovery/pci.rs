@@ -245,7 +245,8 @@ impl Lines {
             function.function(),
             pin,
         )?;
-        device::claim_line(line.id, &mut self.taken).then_some(line)
+        // `ecam_intx` follows an `interrupt-map` into a GIC alone.
+        device::claim_line(line.id, device::GIC_FIRST_SHARED, &mut self.taken).then_some(line)
     }
 }
 

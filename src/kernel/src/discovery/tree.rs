@@ -59,9 +59,7 @@ impl Finder for VirtioMmio {
         let Some(tree) = &self.tree else {
             return Ok(());
         };
-        let gic = tree
-            .interrupt_controller()
-            .is_some_and(|controller| controller.interrupt_cells() == Some(3));
+        let cells = tree.line_controller().map(|(_, cells)| cells);
 
         for found in tree.compatible_nodes(VIRTIO_MMIO_COMPATIBLE) {
             let Some(region) = found.reg().next() else {
@@ -69,8 +67,13 @@ impl Finder for VirtioMmio {
             };
             let mut node = DeviceNode::empty(Location::VirtioMmio(region.address));
             node.mint(region.address, region.size, false, cx.reserved);
-            if gic {
-                add_lines(&mut node, found.gic_interrupts(), &mut cx.held);
+            if let Some(cells) = cells {
+                add_lines(
+                    &mut node,
+                    found.line_interrupts(cells),
+                    device::first_shared_line(cells),
+                    &mut cx.held,
+                );
             }
             fallible::try_push(nodes, node).map_err(|_| {
                 self.out_of_memory = true;
@@ -93,10 +96,11 @@ impl Finder for VirtioMmio {
 fn add_lines(
     node: &mut DeviceNode,
     mut interrupts: impl Iterator<Item = GicInterrupt>,
+    first: u32,
     held: &mut BTreeSet<u32>,
 ) {
     for interrupt in interrupts.by_ref() {
-        if !device::claim_line(interrupt.id, held) {
+        if !device::claim_line(interrupt.id, first, held) {
             node.withhold_lines(1);
             break;
         }
@@ -340,7 +344,8 @@ fn claim_node(node: Node<'_>) -> Result<(), ClaimRefused> {
 }
 
 /// The nodes the kernel's accessors find: the console, the interrupt
-/// controller, the architected timer, PSCI and the `SMMUv3`s.
+/// controller, the architected timer, PSCI, RISC-V's APLICs and IMSICs, and
+/// the `SMMUv3`s.
 #[cfg_attr(
     not(ferrix_personality = "user"),
     allow(
@@ -361,6 +366,14 @@ fn claim_accessor_nodes(tree: &Fdt<'_>) -> Result<(), ClaimRefused> {
             ferrix_fdt::PSCI_COMPATIBLES
                 .iter()
                 .any(|binding| candidate.is_compatible(binding))
+        })
+        .try_for_each(claim_node)?;
+    // RISC-V's AIA: the kernel's controllers at either level, and the
+    // machine level's, which the firmware owns.
+    tree.nodes()
+        .filter(|candidate| {
+            candidate.is_compatible(ferrix_fdt::APLIC_COMPATIBLE)
+                || candidate.is_compatible(ferrix_fdt::IMSIC_COMPATIBLE)
         })
         .try_for_each(claim_node)?;
     tree.compatible_nodes(ferrix_fdt::SMMU_V3_COMPATIBLE)
@@ -629,11 +642,11 @@ pub(crate) struct GenericReport {
 pub(crate) const MAX_GENERIC: usize = 256;
 
 /// The primary interrupt controller, as generic publication mints against
-/// it: its id, if its specifiers are the three cells a GIC's are.
-fn primary_controller(tree: &Fdt<'_>) -> Option<u32> {
-    tree.interrupt_controller()
-        .filter(|gic| gic.interrupt_cells() == Some(3))
-        .map(|gic| gic.node.id())
+/// it: its id and the cells of its specifiers, a GIC's three or an APLIC's
+/// two ([`Fdt::line_controller`]).
+fn primary_controller(tree: &Fdt<'_>) -> Option<(u32, u32)> {
+    tree.line_controller()
+        .map(|(node, cells)| (node.id(), cells))
 }
 
 /// Publish every enabled node of `tree` that has a `compatible`, sits on
@@ -737,8 +750,9 @@ struct Walk<'w, 'a> {
     tree: &'w Fdt<'a>,
     ownership: &'w Ownership,
     reserved: &'w Reserved,
-    /// The primary interrupt controller's id ([`primary_controller`]).
-    primary: Option<u32>,
+    /// The primary interrupt controller's id and specifier cells
+    /// ([`primary_controller`]).
+    primary: Option<(u32, u32)>,
     /// Whether each node's verdict is said on its boot line: the machine's
     /// tree, not a check's made-up one.
     say: bool,
@@ -828,22 +842,26 @@ impl<'a> Walk<'_, 'a> {
                 flags |= identity::FLAG_REGISTERS_WITHHELD;
             }
         }
-        let named = node.interrupts().map_or(0, |cells| cells.count() / 3);
+        let width = self.primary.map_or(3, |(_, cells)| cells);
+        let named = node
+            .interrupts()
+            .map_or(0, |cells| cells.count() / width as usize);
         let on_primary = self.primary.is_some()
             && tree
                 .interrupt_parent(node, ancestors)
                 .map(|parent| parent.id())
-                == self.primary;
+                == self.primary.map(|(id, _)| id);
         let mut minted = 0;
         if on_primary {
-            for interrupt in node.gic_interrupts() {
+            for interrupt in node.line_interrupts(width) {
                 // Only a shared peripheral interrupt no kernel handler and
                 // no other node holds (D8, `L.device.62`): `claim_line` is
                 // the one rule every tree node's lines are minted by. The
                 // first refused ends the list, since a driver asks for its
                 // interrupts by position.
-                if !device::claim_line(interrupt.id, held) {
-                    report.private_refused += usize::from(interrupt.id < FIRST_SHARED_LINE);
+                let first = device::first_shared_line(width);
+                if !device::claim_line(interrupt.id, first, held) {
+                    report.private_refused += usize::from(interrupt.id < first);
                     break;
                 }
                 made.add_line(&interrupt);
@@ -871,8 +889,3 @@ impl<'a> Walk<'_, 'a> {
         Ok(Some(made))
     }
 }
-
-/// The first GIC identifier of a shared peripheral interrupt: below it are
-/// the software-generated and private lines, which `claim_line` never mints
-/// (D8); the walk counts the ones it refused.
-const FIRST_SHARED_LINE: u32 = 32;

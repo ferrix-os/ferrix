@@ -53,10 +53,11 @@ pub(crate) fn walk(start: u64, mut report: impl FnMut(u64)) -> usize {
         if !frame.is_multiple_of(word) || frame < start || frame.saturating_sub(start) > MAX_SPAN {
             break;
         }
-        let (Some(previous), Some(address)) = (
-            read_word(root, frame),
-            read_word(root, frame.saturating_add(word)),
-        ) else {
+        let Some((_, previous, address)) = crate::arch::inspect::FRAME_RECORD.at(frame) else {
+            break;
+        };
+        let (Some(previous), Some(address)) = (read_word(root, previous), read_word(root, address))
+        else {
             break;
         };
         // A return address is an address in kernel code. Anything else means
