@@ -165,6 +165,12 @@ pub mod arch {
         pub use crate::lift::core::arch::aarch64::*;
         pub mod signal;
     }
+    /// RISC-V.
+    #[cfg(target_arch = "riscv64")]
+    pub mod riscv64 {
+        pub use crate::lift::core::arch::riscv64::*;
+        pub mod signal;
+    }
 }
 /// The console: the shim's, and the log ring, which is the same source.
 pub mod console {

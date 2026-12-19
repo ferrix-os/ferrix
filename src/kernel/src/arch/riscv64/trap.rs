@@ -94,9 +94,9 @@ const ECALL_FROM_USER: u64 = 8;
 /// A fetch through a missing or forbidding entry.
 const INSTRUCTION_PAGE_FAULT: u64 = 12;
 /// A load through one.
-const LOAD_PAGE_FAULT: u64 = 13;
+pub(super) const LOAD_PAGE_FAULT: u64 = 13;
 /// A store through one.
-const STORE_PAGE_FAULT: u64 = 15;
+pub(super) const STORE_PAGE_FAULT: u64 = 15;
 
 /// Interrupt codes.
 pub(crate) const INTERRUPT_SOFTWARE: u64 = 1;
@@ -263,18 +263,20 @@ pub fn breakpoint() {
 ///
 /// # Errors
 ///
-/// A system call from supervisor mode, which is a kernel bug, or one made in
-/// restricted mode, which this port does not have yet.
+/// A system call from supervisor mode, which is a kernel bug.
 pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
     use crate::trap::{Outcome, SyscallArgs, system_call as dispatch};
 
     if !frame.came_from_user() {
         return Err("a system call from supervisor mode");
     }
-    if crate::sched::running_restricted() {
-        return Err("a system call in restricted mode, which RISC-V does not have yet");
-    }
+    // Past the `ecall` first: a context restricted mode saves resumes after
+    // it, and a copy's exit steps it back.
     frame.sepc += 4;
+    if let Some(answered) = super::restricted::on_system_call(frame) {
+        return answered;
+    }
+    let restricted = crate::sched::running_restricted();
     let [
         _,
         _,
@@ -305,15 +307,17 @@ pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
 
     // The registered filter looks at the call first, before `rt_sigreturn`
     // is answered below (`docs/SECCOMP.md` §3.3).
-    let outcome = match crate::trap::filter_system_call(&args) {
+    let outcome = match (!restricted)
+        .then(|| crate::trap::filter_system_call(&args))
+        .flatten()
+    {
         Some(outcome) => outcome,
         None => {
             // `rt_sigreturn` replaces the whole frame, `a0` included, so it
             // has no return value to write.
-            let decoded = (!crate::sched::running_bare())
-                .then(|| super::decode_syscall(args.number))
-                .flatten();
-            if let Some(ferrix_linux_abi::nr::Syscall::RtSigreturn) = decoded {
+            if let Some(ferrix_linux_abi::nr::Syscall::RtSigreturn) =
+                super::restricted::decoded_unless_bare(args.number)
+            {
                 let mut context = super::signal::UserContext::from_trap(frame);
                 super::enable_interrupts();
                 if let Some(path) = crate::trap::return_path() {
@@ -332,6 +336,9 @@ pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
         }
     };
 
+    if restricted && super::restricted::call_copy_exit(frame, args.number, &outcome) {
+        return Ok(());
+    }
     match outcome {
         Outcome::Return(value) => frame.x[10] = value as u64,
         Outcome::ReturnWords { value, words } => {

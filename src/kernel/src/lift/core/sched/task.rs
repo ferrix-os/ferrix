@@ -231,6 +231,8 @@ impl Task {
             let (stack, pc) = (context.rsp, context.rip);
             #[cfg(target_arch = "aarch64")]
             let (stack, pc) = (context.sp, context.pc);
+            #[cfg(target_arch = "riscv64")]
+            let (stack, pc) = (context.sp(), context.pc);
             self.call[7].store(stack, Ordering::Relaxed);
             self.call[8].store(pc, Ordering::Relaxed);
         }

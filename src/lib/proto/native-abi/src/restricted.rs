@@ -8,15 +8,15 @@
 //! reason register, the program's number in its own register, and six words
 //! in the registers the program's arguments were in (K1 §2.2).
 //!
-//! | | x86-64 | `AArch64` |
-//! |---|---|---|
-//! | reason ([`Reason`]; zero: the call was refused) | `r12` | `x9` |
-//! | number or vector | `rax` | `x8` |
-//! | words 0 to 5 | `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9` | `x0` to `x5` |
+//! | | x86-64 | `AArch64` | RISC-V |
+//! |---|---|---|---|
+//! | reason ([`Reason`]; zero: the call was refused) | `r12` | `x9` | `t0` |
+//! | number or vector | `rax` | `x8` | `a7` |
+//! | words 0 to 5 | `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9` | `x0` to `x5` | `a0` to `a5` |
 
 /// The top of a restricted space, and the bottom of a region: an address at or
 /// above it is the shared region's, and never reachable from restricted mode.
-/// The same on x86-64 and `AArch64`, whose user half ends at
+/// The same on x86-64, `AArch64` and RISC-V's Sv48, whose user half ends at
 /// `0x8000_0000_0000` (K11 §2.1).
 pub const SHARED_BASE: u64 = 0x7000_0000_0000;
 
@@ -184,6 +184,57 @@ pub struct ContextAarch64 {
     pub tpidrro: u64,
 }
 
+/// A program's registers on RISC-V, as [`ContextX86_64`] is on x86-64: `x1`
+/// to `x31` by number, `tp` (`x4`) among them, and where it resumes. `x0`
+/// is zero and is not held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(C)]
+pub struct ContextRiscv64 {
+    /// `x1` to `x31`: `x[0]` is `ra`, `x[1]` `sp`, `x[3]` `tp`.
+    pub x: [u64; 31],
+    /// `sepc`: where the program resumes.
+    pub pc: u64,
+}
+
+impl ContextRiscv64 {
+    /// The stack pointer, `x2`.
+    #[must_use]
+    pub const fn sp(&self) -> u64 {
+        self.x[1]
+    }
+
+    /// The thread pointer, `x4`.
+    #[must_use]
+    pub const fn tp(&self) -> u64 {
+        self.x[3]
+    }
+
+    /// The context from its bytes, as a call's memory holds them.
+    #[must_use]
+    pub fn from_bytes(bytes: &[u8; 256]) -> ContextRiscv64 {
+        let word = |at: usize| word_at(bytes, at);
+        ContextRiscv64 {
+            x: core::array::from_fn(word),
+            pc: word(31),
+        }
+    }
+
+    /// The context's bytes, as a call's memory holds them.
+    #[must_use]
+    pub fn to_bytes(&self) -> [u8; 256] {
+        let mut bytes = [0_u8; 256];
+        for (out, value) in bytes
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
+            .zip(self.x.iter().chain(core::iter::once(&self.pc)))
+        {
+            out.copy_from_slice(&value.to_ne_bytes());
+        }
+        bytes
+    }
+}
+
 /// Whether `RESTRICTED_CONTINUE` may go back in: a context held, its last exit a kick
 /// or a fault, and a program counter the way back cannot fault on, `user_end` being one
 /// past the last such address (`docs/microkernel/K1.md` §2.1, ledger 6282 R7).
@@ -325,6 +376,10 @@ const _: () = assert!(
     size_of::<ContextAarch64>() == 288,
     "the ABI's AArch64 context"
 );
+const _: () = assert!(
+    size_of::<ContextRiscv64>() == 256,
+    "the ABI's RISC-V context"
+);
 
 pub use crate::arch::{Context, VECTORS_BYTES};
 
@@ -336,3 +391,6 @@ pub const CONTEXT_BYTES: usize = size_of::<Context>();
 pub const VECTORS_BYTES_X86_64: usize = 832;
 /// The bytes of that image on `AArch64`: `V0` to `V31`, `FPCR`, `FPSR`.
 pub const VECTORS_BYTES_AARCH64: usize = 528;
+/// The bytes of that image on RISC-V: `f0` to `f31`, eight bytes each, then
+/// `fcsr` as a whole word.
+pub const VECTORS_BYTES_RISCV64: usize = 264;

@@ -47,7 +47,7 @@ static MXCSR_MASK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64
 const RFLAGS_USER: u64 = 0x202;
 #[cfg(target_arch = "x86_64")]
 const SYSCALL_BYTES: u64 = 2;
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 const SYSCALL_BYTES: u64 = 4;
 
 /// The program's registers as K1 holds them: read once per change, written back
@@ -59,6 +59,20 @@ fn read_context() -> Context {
     })
 }
 
+#[cfg(target_arch = "riscv64")]
+fn to_trap(c: &Context) -> TrapFrame {
+    let mut frame = TrapFrame {
+        sepc: c.pc,
+        ..TrapFrame::default()
+    };
+    frame.x[1..].copy_from_slice(&c.x);
+    frame
+}
+#[cfg(target_arch = "riscv64")]
+fn from_trap(f: &TrapFrame, c: &mut Context) {
+    c.x.copy_from_slice(&f.x[1..]);
+    c.pc = f.sepc;
+}
 #[cfg(target_arch = "aarch64")]
 fn to_trap(c: &Context) -> TrapFrame {
     TrapFrame {
@@ -77,6 +91,10 @@ fn from_trap(f: &TrapFrame, c: &mut Context) {
     c.pc = f.elr;
     c.pstate = f.spsr;
 }
+#[cfg(target_arch = "riscv64")]
+const fn set_call_answer(c: &mut Context, value: u64) {
+    c.x[9] = value;
+}
 #[cfg(target_arch = "aarch64")]
 const fn set_call_answer(c: &mut Context, value: u64) {
     c.x[0] = value;
@@ -85,7 +103,7 @@ const fn set_call_answer(c: &mut Context, value: u64) {
 const fn set_call_answer(c: &mut Context, value: u64) {
     c.rax = value;
 }
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 const fn program_counter(c: &Context) -> u64 {
     c.pc
 }
@@ -211,6 +229,14 @@ fn back_unusual(value: u64, not_a_call: bool, due: bool) -> k1::Exit {
     again_enter(&context)
 }
 
+#[cfg(target_arch = "riscv64")]
+fn fresh(entry: u64, stack: u64, argument: u64, _abi: Abi) -> Context {
+    let mut context = Context::default();
+    context.pc = entry;
+    context.x[1] = stack;
+    context.x[9] = argument;
+    context
+}
 #[cfg(target_arch = "aarch64")]
 fn fresh(entry: u64, stack: u64, argument: u64, _abi: Abi) -> Context {
     let mut context = Context::default();
@@ -257,7 +283,8 @@ fn needs_context(abi: Abi, number: usize) -> bool {
         let mut bits = [0_u64; 8];
         // By AArch64's numbers: clone, clone3, sigaltstack, rt_sigreturn; it has no fork,
         // vfork or arch_prctl.
-        #[cfg(target_arch = "aarch64")]
+        // RISC-V's table is the same generic one.
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
         let numbers = [220_usize, 435, 132, 139, PRCTL];
         #[cfg(target_arch = "x86_64")]
         let numbers = [56_usize, 435, 57, 58, 131, 158, 15, PRCTL];
@@ -321,11 +348,14 @@ const PRCTL: usize = ferrix_linux_abi::nr::x86_64::PRCTL;
 #[cfg(target_arch = "x86_64")]
 const PRCTL_COMPAT: usize = ferrix_linux_abi::nr::i386::PRCTL;
 /// `prctl`'s number in a 64-bit program's table.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 const PRCTL: usize = ferrix_linux_abi::nr::aarch64::PRCTL;
 /// `prctl`'s number in a 32-bit program's table.
 #[cfg(target_arch = "aarch64")]
 const PRCTL_COMPAT: usize = ferrix_linux_abi::nr::arm::PRCTL;
+/// RISC-V has no 32-bit table: a number no call has.
+#[cfg(target_arch = "riscv64")]
+const PRCTL_COMPAT: usize = usize::MAX;
 
 /// After an answered `prctl`: the thread's dispatch may have been turned on or off, and the
 /// entry's options are sticky across `RESUME`, so its way back is made an entry, which asks
@@ -511,7 +541,7 @@ fn not_returned(outcome: Outcome, context: Option<Context>) -> k1::Exit {
 const fn regs_of(frame: TrapFrame) -> UserRegs {
     UserRegs::Trap(frame)
 }
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 const fn regs_of(frame: TrapFrame) -> UserRegs {
     UserRegs(frame)
 }
@@ -522,6 +552,13 @@ fn set_answer_words(context: &mut Context, value: u64, words: [u64; 3]) {
     context.rsi = words[0];
     context.rdx = words[1];
     context.r10 = words[2];
+}
+#[cfg(target_arch = "riscv64")]
+fn set_answer_words(context: &mut Context, value: u64, words: [u64; 3]) {
+    context.x[9] = value;
+    context.x[10] = words[0];
+    context.x[11] = words[1];
+    context.x[12] = words[2];
 }
 #[cfg(target_arch = "aarch64")]
 fn set_answer_words(context: &mut Context, value: u64, words: [u64; 3]) {
@@ -655,7 +692,7 @@ fn fault(exit: &k1::Exit) -> k1::Exit {
 const fn step_past_call(context: &mut Context) {
     context.rip += SYSCALL_BYTES;
 }
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 const fn step_past_call(context: &mut Context) {
     context.pc += SYSCALL_BYTES;
 }
@@ -665,6 +702,21 @@ const fn page_fault_of(vector: u64, code: u64) -> (bool, bool, bool) {
     const PF_WRITE: u64 = 1 << 1;
     const PF_FETCH: u64 = 1 << 4;
     (vector == 14, code & PF_WRITE != 0, code & PF_FETCH != 0)
+}
+/// The exception class, and the syndrome: `WnR` of a data abort; an instruction abort
+/// is a fetch.
+#[cfg(target_arch = "riscv64")]
+const fn page_fault_of(vector: u64, code: u64) -> (bool, bool, bool) {
+    /// `scause`'s three page faults: fetch, load, store.
+    const FETCH: u64 = 12;
+    const LOAD: u64 = 13;
+    const STORE: u64 = 15;
+    let _ = code;
+    (
+        matches!(vector, FETCH | LOAD | STORE),
+        vector == STORE,
+        vector == FETCH,
+    )
 }
 /// The exception class, and the syndrome: `WnR` of a data abort; an instruction abort
 /// is a fetch.
@@ -679,6 +731,25 @@ const fn page_fault_of(vector: u64, code: u64) -> (bool, bool, bool) {
         data && code & WNR != 0,
         vector == INSTRUCTION_ABORT_LOWER,
     )
+}
+
+#[cfg(target_arch = "riscv64")]
+fn signal_for(vector: u64, kind: u64) -> (u32, i32) {
+    use ferrix_linux_abi::types::{SIGBUS, SIGILL, SIGSEGV, SIGTRAP};
+    // By `scause`, as the kernel's own `signal_for_trap` maps them.
+    match vector {
+        12 | 13 | 15 => match kind {
+            2 => (SIGSEGV, 2),
+            3 => (SIGBUS, 2),
+            4 => (SIGBUS, 4),
+            _ => (SIGSEGV, 1),
+        },
+        0 | 4 | 6 => (SIGBUS, 1),
+        1 | 5 | 7 => (SIGSEGV, 2),
+        3 => (SIGTRAP, 1),
+        2 => (SIGILL, 1),
+        _ => (SIGILL, 4),
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -723,7 +794,7 @@ pub fn enter(entry: u64, stack: u64, argument: u64, abi: Abi) -> ! {
     run(again_enter(&context))
 }
 /// A fork child's first entry: its parent's registers, from the system call.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 pub fn resume(regs: &UserRegs) -> ! {
     let mut context = Context::default();
     from_trap(&regs.0, &mut context);
@@ -769,19 +840,19 @@ fn prepare_first() {
 }
 
 /// What K1 holds of this thread, as a record.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 pub fn capture_state() -> UserState {
     let context = with_pending(|context| *context);
     let mut state = UserState::new();
     state.read_context(&context);
-    let mut image = [0_u8; 528];
+    let mut image = [0_u8; ferrix_native::region::VECTORS_BYTES];
     if ferrix_native::region::vectors_read(Kernel, &mut image).is_ok() {
         let _ = state.set_vector_image(&image);
     }
     state
 }
 /// Load `state` as `rt_sigreturn` does: the vectors now, the thread pointer at the next entry.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 pub fn load_state(state: &UserState) {
     with_pending(|context| state.write_context(context));
     load_vectors(state);
@@ -819,13 +890,18 @@ pub fn capture_state() -> UserState {
 pub fn load_vectors(state: &UserState) {
     let _ = ferrix_native::region::vectors_write(Kernel, as_bytes(&state.image()));
 }
-#[cfg(target_arch = "aarch64")]
-const fn as_bytes(image: &[u8; 528]) -> &[u8] {
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+const fn as_bytes(image: &[u8; ferrix_native::region::VECTORS_BYTES]) -> &[u8] {
     image
 }
 #[cfg(target_arch = "x86_64")]
 const fn as_bytes(image: &[u8]) -> &[u8] {
     image
+}
+#[cfg(target_arch = "riscv64")]
+pub fn reset_state() {
+    with_pending(|context| context.x[3] = 0);
+    let _ = ferrix_native::region::vectors_write(Kernel, &UserState::new().image());
 }
 #[cfg(target_arch = "aarch64")]
 pub fn reset_state() {
