@@ -463,6 +463,7 @@ fn faults_and_domains_read_as_recorded(report: &mut Report) -> Result<(), &'stat
             "translation: VtD",
             "translation: SmmuV3",
             "translation: AmdVi",
+            "translation: RiscV",
         ];
         if !names.iter().any(|name| printed.contains(name)) {
             return Err("a device's domain does not print what translates it");

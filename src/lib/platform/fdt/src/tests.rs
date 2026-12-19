@@ -3029,3 +3029,58 @@ fn three_cell_line_interrupts_are_the_gic_decoding() {
     assert_eq!(gic, lines);
     assert!(timer.line_interrupts(4).next().is_none());
 }
+
+/// A RISC-V IOMMU node as QEMU's `virt` machine writes it for
+/// `-device riscv-iommu-pci,addr=1.0`: a child of the host at 00:01.0.
+fn riscv_iommu_node(builder: &mut Builder, phandle: u32) {
+    builder.begin("iommu@8");
+    builder.prop_cells("reg", &[0x800, 0, 0, 0, 0]);
+    builder.prop_u32("phandle", phandle);
+    builder.prop_u32("#iommu-cells", 1);
+    builder.prop_str("compatible", RISCV_PCI_IOMMU_COMPATIBLE);
+    builder.end();
+}
+
+#[test]
+fn a_riscv_iommu_is_the_pci_function_its_node_names_on_its_host() {
+    let blob = tree(|b| {
+        ecam_node(b, 0x3000_0000, 0x1000_0000, |b| {
+            b.prop_cells("iommu-map", &[0, 0x8000, 0, 8, 9, 0x8000, 9, 0xFFF7]);
+            riscv_iommu_node(b, 0x8000);
+        });
+    });
+    let fdt = parse(&blob);
+    let host = hosts(&blob)[0];
+    let units: Vec<RiscvPciIommu> = fdt.riscv_pci_iommus().collect();
+    assert_eq!(
+        units,
+        vec![RiscvPciIommu {
+            host,
+            bus: 0,
+            device: 1,
+            function: 0,
+            phandle: Some(0x8000),
+        }],
+        "00:01.0 on the one host"
+    );
+    let map = fdt.ecam_iommu_map(&host).expect("the host's map");
+    assert_eq!(
+        map.translate(0x10),
+        Some((0x8000, 0x10)),
+        "a device's RID is its ID"
+    );
+    assert_eq!(map.translate(8), None, "the IOMMU's own RID is not mapped");
+}
+
+#[test]
+fn a_riscv_iommu_outside_a_host_is_not_one() {
+    let blob = tree(|b| {
+        riscv_iommu_node(b, 0x8000);
+        ecam_node(b, 0x3000_0000, 0x1000_0000, |_| {});
+    });
+    assert_eq!(
+        parse(&blob).riscv_pci_iommus().count(),
+        0,
+        "a node not below a host names no function"
+    );
+}

@@ -4092,9 +4092,7 @@ fn attach_rng(command: &mut Command, arch: Arch) {
     let rng = match arch {
         Arch::Armv7a => "virtio-rng-pci,disable-legacy=on",
         Arch::X86_64 => "virtio-rng-pci,disable-legacy=on,iommu_platform=on,bus=ferrix.port0",
-        Arch::AArch64 => "virtio-rng-pci,disable-legacy=on,iommu_platform=on",
-        // No IOMMU on the RV64 machine yet, so no device asks for one.
-        Arch::Riscv64 => "virtio-rng-pci,disable-legacy=on",
+        Arch::AArch64 | Arch::Riscv64 => "virtio-rng-pci,disable-legacy=on,iommu_platform=on",
     };
     if arch == Arch::X86_64 {
         let _ = command.args([
@@ -4191,6 +4189,13 @@ fn attach_asked_for(command: &mut Command, arch: Arch, args: &Args, binary: &Pat
 /// AIA's APLIC and IMSIC files, an NS16550A, and virtio-mmio slots, the disk
 /// in one of them as on Arm. No ACPI: the kernel reads the device tree on
 /// RISC-V (docs/riscv64.md).
+///
+/// A RISC-V IOMMU at 00:01.0, which QEMU's tree then names, and every other
+/// PCI function's requests go through: stage 10's domains, as the SMMU on
+/// Arm's `virt`. Before the devices that use it, so it is the function the
+/// tree's `iommu-map` leaves out. `off=false` starts it bare rather than
+/// off, so firmware's own DMA to the PCI disks passes until the kernel
+/// points it at a directory.
 fn riscv_machine(command: &mut Command, args: &Args, image: &Path) {
     let cpu = arm_cpu(Arch::Riscv64);
     let _ = command.args(RISCV_VIRT_MACHINE);
@@ -4202,6 +4207,8 @@ fn riscv_machine(command: &mut Command, args: &Args, image: &Path) {
         &format!("format=raw,file={},if=none,id=disk", display(image)),
         "-device",
         "virtio-blk-device,drive=disk",
+        "-device",
+        "riscv-iommu-pci,addr=1.0,off=false",
     ]);
 }
 
