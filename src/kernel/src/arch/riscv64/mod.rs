@@ -24,6 +24,7 @@ pub mod cpu;
 pub mod exception_check;
 pub(crate) mod inspect;
 pub(crate) mod mmio;
+mod mrif;
 pub mod programs_check;
 pub(crate) mod rehome_check;
 mod sbi;
@@ -2406,15 +2407,17 @@ pub(crate) const fn timer_irq() -> u32 {
     trap::TIMER_IRQ
 }
 
-/// An interrupt a device raises by message: an identity of the boot hart's
-/// IMSIC file (`aia`), which every device may write to, so `_device` does not
-/// choose it.
+/// An interrupt the function whose requester ID is `device` raises by
+/// message: an identity of its own memory-resident interrupt file where a
+/// RISC-V IOMMU isolates its messages (`mrif`), or else an identity of the
+/// boot hart's IMSIC file (`aia`), which every device may write to.
 ///
 /// # Errors
 ///
-/// No IMSIC, or every identity taken.
-pub fn msi_allocate(_device: u32) -> Result<crate::irq::Msi, &'static str> {
-    aia::msi_allocate()
+/// No IMSIC, every identity taken, or what the IOMMU refused.
+pub fn msi_allocate(device: u32) -> Result<crate::irq::Msi, &'static str> {
+    // To the function's own interrupt file where an IOMMU isolates it.
+    mrif::msi_allocate(device).unwrap_or_else(aia::msi_allocate)
 }
 
 /// The interrupt file MSIs are written to, which an IOMMU domain must map.
@@ -2465,7 +2468,13 @@ pub(crate) fn service_interrupts(frame: &mut TrapFrame, handle: fn(u32)) {
             // Each claim takes its identity out of the file as it reads it,
             // so there is nothing to complete after the handler.
             while let Some(number) = aia::claim() {
-                handle(number);
+                match mrif::take_notice(number) {
+                    Some(numbers) => numbers
+                        .into_iter()
+                        .filter(|&number| number != 0)
+                        .for_each(handle),
+                    None => handle(number),
+                }
             }
         }
         _ => not_yet("serving an interrupt this port does not enable"),
