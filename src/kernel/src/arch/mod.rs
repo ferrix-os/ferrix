@@ -170,12 +170,12 @@ pub use aarch64::trap::drive_check::{drive_native_words, drive_system_call};
 #[cfg(all(ferrix_load_built = "ring0", target_arch = "arm"))]
 #[doc(hidden)]
 pub use armv7a::trap::drive_check::{drive_native_words, drive_system_call};
-#[cfg(all(ferrix_load_built = "ring0", target_arch = "x86_64"))]
-#[doc(hidden)]
-pub use x86_64::syscall::check::{drive_native_words, drive_system_call};
 #[cfg(all(ferrix_load_built = "ring0", target_arch = "riscv64"))]
 #[doc(hidden)]
 pub use riscv64::trap::drive_check::{drive_native_words, drive_system_call};
+#[cfg(all(ferrix_load_built = "ring0", target_arch = "x86_64"))]
+#[doc(hidden)]
+pub use x86_64::syscall::check::{drive_native_words, drive_system_call};
 // Drivers for the Arm peripherals both Arm architectures can have: the GICv2,
 // the PL011, and the STM32MP1's USART, which is ARMv7-A's.
 #[cfg(any(target_arch = "aarch64", target_arch = "arm"))]

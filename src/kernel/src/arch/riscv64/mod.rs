@@ -18,6 +18,7 @@ use ferrix_linux_abi::types::{self, OpenFlagBits};
 use crate::early::{EarlyError, EarlyMemory};
 use crate::irq::Report;
 
+pub(crate) mod aia;
 pub mod console;
 pub mod cpu;
 pub mod exception_check;
@@ -244,9 +245,7 @@ pub(crate) const BARE_PROGRAM: &[u8] = &[
 ///
 /// Assembled by LLVM's `llvm-mc` for RV64 without the compressed
 /// instructions, and read back with `llvm-objcopy`.
-pub(crate) const BARE_SPIN_PROGRAM: &[u8] = &[
-    0x6f, 0x00, 0x00, 0x00,
-];
+pub(crate) const BARE_SPIN_PROGRAM: &[u8] = &[0x6f, 0x00, 0x00, 0x00];
 /// No such program here: the case is x86-64's (`L.x86_64.55`, `L.x86_64.68`).
 pub(crate) const BARE_ARGUMENTS_PROGRAM: Option<&[u8]> = None;
 /// A whole program, in machine code, for the self-check to run in user mode.
@@ -290,9 +289,7 @@ pub const USER_TEST_STATUS: i32 = 42;
 ///
 /// Assembled by LLVM's `llvm-mc` for RV64 without the compressed
 /// instructions, and read back with `llvm-objcopy`.
-pub const USER_ARGUMENT_PROGRAM: &[u8] = &[
-    0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00,
-];
+pub const USER_ARGUMENT_PROGRAM: &[u8] = &[0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00];
 /// A program that writes through a null pointer, and exits with 98 if that did
 /// not fault.
 ///
@@ -2257,10 +2254,16 @@ pub unsafe fn init_interrupts(view: &BootView<'_>) -> Result<Report, &'static st
     TIMEBASE_HZ.store(u64::from(hz), Ordering::Relaxed);
     sbi::set_timer(u64::MAX);
     cpu::enable_sources(cpu::SIE_TIMER | cpu::SIE_SOFTWARE);
+    // SAFETY: (DEVICE) once, on the boot hart, interrupts still masked.
+    let aia = unsafe { aia::init(&tree, smp::hardware_id())? };
     Ok(Report {
         counter: "time CSR",
         counter_hz: u64::from(hz),
-        controller: "the hart's own (SBI)",
+        controller: if aia.is_some() {
+            "the hart's own (SBI), and an APLIC sending to IMSIC files"
+        } else {
+            "the hart's own (SBI)"
+        },
         timer: "SBI timer",
         timer_hz: u64::from(hz),
     })
@@ -2281,6 +2284,7 @@ pub(super) fn kernel_satp() -> u64 {
 pub(super) fn secondary_interrupts() {
     sbi::set_timer(u64::MAX);
     cpu::enable_sources(cpu::SIE_TIMER | cpu::SIE_SOFTWARE);
+    aia::init_this_hart();
 }
 
 /// Unmask interrupts on this hart.
@@ -2402,14 +2406,20 @@ pub(crate) const fn timer_irq() -> u32 {
     trap::TIMER_IRQ
 }
 
-/// No MSIs without an interrupt controller driver.
+/// An interrupt a device raises by message: an identity of the boot hart's
+/// IMSIC file (`aia`), which every device may write to, so `_device` does not
+/// choose it.
+///
+/// # Errors
+///
+/// No IMSIC, or every identity taken.
 pub fn msi_allocate(_device: u32) -> Result<crate::irq::Msi, &'static str> {
-    Err("MSIs need the external interrupt controller, not written for RISC-V yet")
+    aia::msi_allocate()
 }
 
-/// No MSI doorbell.
-pub(crate) const fn msi_doorbell() -> Option<u64> {
-    None
+/// The interrupt file MSIs are written to, which an IOMMU domain must map.
+pub(crate) fn msi_doorbell() -> Option<u64> {
+    aia::msi_doorbell()
 }
 
 /// Nothing to check of the machine yet.
@@ -2427,19 +2437,19 @@ pub fn check_distributor() -> Result<super::DistributorCheck, &'static str> {
     })
 }
 
-/// Mask a controller line: no controller driver yet.
+/// Mask a controller line: a wired line at the APLIC (`aia::mask`).
 pub(crate) fn mask_interrupt(number: u32) -> Result<(), &'static str> {
     match number {
         trap::TIMER_IRQ | trap::IPI_IRQ => Ok(()),
-        _ => Err("the external interrupt controller is not written for RISC-V yet"),
+        _ => aia::mask(number),
     }
 }
 
-/// Unmask a controller line: no controller driver yet.
+/// Unmask a controller line, as [`mask_interrupt`].
 pub(crate) fn unmask_interrupt(number: u32) -> Result<(), &'static str> {
     match number {
         trap::TIMER_IRQ | trap::IPI_IRQ => Ok(()),
-        _ => Err("the external interrupt controller is not written for RISC-V yet"),
+        _ => aia::unmask(number),
     }
 }
 
@@ -2451,7 +2461,14 @@ pub(crate) fn service_interrupts(frame: &mut TrapFrame, handle: fn(u32)) {
             cpu::clear_software_pending();
             handle(trap::IPI_IRQ);
         }
-        _ => not_yet("serving an external interrupt"),
+        trap::INTERRUPT_EXTERNAL => {
+            // Each claim takes its identity out of the file as it reads it,
+            // so there is nothing to complete after the handler.
+            while let Some(number) = aia::claim() {
+                handle(number);
+            }
+        }
+        _ => not_yet("serving an interrupt this port does not enable"),
     }
 }
 

@@ -112,8 +112,7 @@ impl UserContext {
     ) -> Result<UserContext, BadFrame> {
         // Stricter than `sigreturn`: `pc` and `sp` are user addresses, and
         // `pc` is at least halfword aligned, as the C extension allows.
-        if !is_user_address(written.pc) || !is_user_address(written.x[1]) || written.pc & 1 != 0
-        {
+        if !is_user_address(written.pc) || !is_user_address(written.x[1]) || written.pc & 1 != 0 {
             return Err(BadFrame);
         }
         let mut next = *self;
@@ -136,7 +135,11 @@ pub fn setup_signal_frame(
     context: &mut UserContext,
     request: &FrameRequest,
 ) -> Result<(), BadFrame> {
-    let frame_at = request.stack.checked_sub(FRAME_BYTES as u64).ok_or(BadFrame)? & !15;
+    let frame_at = request
+        .stack
+        .checked_sub(FRAME_BYTES as u64)
+        .ok_or(BadFrame)?
+        & !15;
     let regs = &context.frame;
 
     let mut frame = FrameBytes::zeroed(FRAME_BYTES)?;

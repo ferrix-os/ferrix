@@ -2925,3 +2925,107 @@ fn threads_of_the_next_core_are_counted_apart() {
         })))
     );
 }
+
+// ---------------------------------------------------------------------------
+// Lines on RISC-V's APLIC: two-cell specifiers
+// ---------------------------------------------------------------------------
+
+/// The phandle the APLIC fixtures give the supervisor domain.
+const APLIC: u32 = 8;
+
+/// QEMU `virt`'s supervisor APLIC as `aia=aplic-imsic` writes it, the root's
+/// `interrupt-parent`, with `interrupts` on a UART and a virtio-mmio slot.
+fn aplic_tree(cells: u32, root_parent: bool) -> Vec<u8> {
+    let mut builder = Builder::new();
+    builder.begin("");
+    builder.prop_u32("#address-cells", 2);
+    builder.prop_u32("#size-cells", 2);
+    if root_parent {
+        builder.prop_u32("interrupt-parent", APLIC);
+    }
+    builder.begin("interrupt-controller@d000000");
+    builder.prop_strings("compatible", &["qemu,aplic", "riscv,aplic"]);
+    builder.prop_u32("phandle", APLIC);
+    builder.prop_u32("#interrupt-cells", cells);
+    builder.prop("interrupt-controller", &[]);
+    builder.prop_cells("reg", &[0, 0x0d00_0000, 0, 0x8000]);
+    builder.end();
+    builder.begin("serial@10000000");
+    builder.prop_str("compatible", "ns16550a");
+    builder.prop_cells("interrupts", &[10, 4]);
+    builder.end();
+    builder.begin("virtio_mmio@10001000");
+    builder.prop_str("compatible", "virtio,mmio");
+    builder.prop_cells("interrupts", &[1, 4, 2, 1, 0, 4]);
+    builder.end();
+    builder.end();
+    builder.build()
+}
+
+#[test]
+fn the_roots_aplic_is_the_line_controller_with_two_cells() {
+    let blob = aplic_tree(2, true);
+    let fdt = parse(&blob);
+    let (node, cells) = fdt.line_controller().unwrap();
+    assert_eq!(cells, 2);
+    assert!(node.is_compatible(APLIC_COMPATIBLE));
+}
+
+#[test]
+fn an_aplic_the_root_does_not_name_or_of_another_width_is_no_line_controller() {
+    for (cells, root_parent) in [(2, false), (3, true), (1, true)] {
+        let blob = aplic_tree(cells, root_parent);
+        let fdt = parse(&blob);
+        assert!(
+            fdt.line_controller().is_none(),
+            "cells {cells}, named by the root {root_parent}"
+        );
+    }
+}
+
+#[test]
+fn two_cell_specifiers_decode_to_the_line_and_its_trigger() {
+    let blob = aplic_tree(2, true);
+    let fdt = parse(&blob);
+    let uart = fdt.find_compatible("ns16550a").unwrap();
+    let lines: Vec<GicInterrupt> = uart.line_interrupts(2).collect();
+    assert_eq!(
+        lines,
+        [GicInterrupt {
+            id: 10,
+            trigger: Some(Trigger::LevelHigh)
+        }]
+    );
+}
+
+#[test]
+fn a_two_cell_list_stops_at_line_zero() {
+    let blob = aplic_tree(2, true);
+    let fdt = parse(&blob);
+    let slot = fdt.find_compatible("virtio,mmio").unwrap();
+    let lines: Vec<GicInterrupt> = slot.line_interrupts(2).collect();
+    assert_eq!(
+        lines,
+        [
+            GicInterrupt {
+                id: 1,
+                trigger: Some(Trigger::LevelHigh)
+            },
+            GicInterrupt {
+                id: 2,
+                trigger: Some(Trigger::EdgeRising)
+            },
+        ]
+    );
+}
+
+#[test]
+fn three_cell_line_interrupts_are_the_gic_decoding() {
+    let blob = virt();
+    let fdt = parse(&blob);
+    let timer = fdt.timer().unwrap();
+    let gic: Vec<GicInterrupt> = timer.gic_interrupts().collect();
+    let lines: Vec<GicInterrupt> = timer.line_interrupts(3).collect();
+    assert_eq!(gic, lines);
+    assert!(timer.line_interrupts(4).next().is_none());
+}

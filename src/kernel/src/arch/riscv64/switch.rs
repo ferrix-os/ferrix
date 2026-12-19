@@ -138,7 +138,8 @@ pub struct UserState {
 }
 
 const _: () = assert!(
-    core::mem::offset_of!(UserState, floats) == 0 && core::mem::offset_of!(UserState, fcsr) == 32 * 8,
+    core::mem::offset_of!(UserState, floats) == 0
+        && core::mem::offset_of!(UserState, fcsr) == 32 * 8,
     "the save sequence stores fcsr after f31"
 );
 

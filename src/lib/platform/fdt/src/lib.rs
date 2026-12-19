@@ -733,6 +733,19 @@ impl<'a> Node<'a> {
         }
     }
 
+    /// The node's `interrupts` as the lines of a controller whose specifiers
+    /// are `cells` wide, as [`Fdt::line_controller`] gives it: three-cell GIC
+    /// specifiers, or two-cell ones (a line number and the trigger flags, as
+    /// an APLIC's are). Stops as [`Node::gic_interrupts`] does, and at once
+    /// for any other width.
+    #[must_use]
+    pub fn line_interrupts(&self, cells: u32) -> LineInterrupts<'a> {
+        LineInterrupts {
+            cells: self.property("interrupts").map(|property| property.cells()),
+            width: cells,
+        }
+    }
+
     /// The words of the node's `interrupts` property. Their meaning is the
     /// interrupt controller's to define, so they are handed over undecoded.
     #[must_use]
@@ -1332,6 +1345,26 @@ impl<'a> Fdt<'a> {
             }
             None
         })
+    }
+
+    /// The controller device lines are minted against, and how many cells its
+    /// specifiers take: the GIC, with three, or else the root's
+    /// `interrupt-parent` if it is an APLIC, with two (RISC-V's `virt`).
+    #[must_use]
+    pub fn line_controller(&self) -> Option<(Node<'a>, u32)> {
+        if let Some(gic) = self.interrupt_controller() {
+            return gic
+                .interrupt_cells()
+                .filter(|&cells| cells == 3)
+                .map(|cells| (gic.node, cells));
+        }
+        let parent = self
+            .root()?
+            .property("interrupt-parent")?
+            .as_u32()
+            .and_then(|phandle| self.node_by_phandle(phandle))?;
+        let cells = parent.property("#interrupt-cells")?.as_u32()?;
+        (parent.is_compatible(APLIC_COMPATIBLE) && cells == 2).then_some((parent, cells))
     }
 
     /// The architected timer node, whose `interrupts` carry the four PPIs the
@@ -2289,14 +2322,10 @@ pub const fn gic_interrupt(kind: u32, number: u32, flags: u32) -> Option<GicInte
     let Some(id) = gic_interrupt_id(kind, number) else {
         return None;
     };
-    let trigger = match flags & 0xF {
-        1 => Some(Trigger::EdgeRising),
-        2 => Some(Trigger::EdgeFalling),
-        4 => Some(Trigger::LevelHigh),
-        8 => Some(Trigger::LevelLow),
-        _ => None,
-    };
-    Some(GicInterrupt { id, trigger })
+    Some(GicInterrupt {
+        id,
+        trigger: trigger_of_flags(flags),
+    })
 }
 
 /// A node's `interrupts`, three cells at a time. See [`Node::gic_interrupts`].
@@ -2313,6 +2342,59 @@ impl Iterator for GicInterrupts<'_> {
         let cells = self.cells.as_mut()?;
         let decoded = match (cells.next(), cells.next(), cells.next()) {
             (Some(kind), Some(number), Some(flags)) => gic_interrupt(kind, number, flags),
+            _ => None,
+        };
+        if decoded.is_none() {
+            self.cells = None;
+        }
+        decoded
+    }
+}
+
+/// The binding of a RISC-V APLIC domain.
+pub const APLIC_COMPATIBLE: &str = "riscv,aplic";
+/// The binding of a RISC-V IMSIC group, a hart's interrupt files.
+pub const IMSIC_COMPATIBLE: &str = "riscv,imsics";
+
+/// The trigger the low four bits of a specifier's flags name, as GIC and
+/// APLIC bindings share them; `None` for zero or more than one.
+const fn trigger_of_flags(flags: u32) -> Option<Trigger> {
+    match flags & 0xF {
+        1 => Some(Trigger::EdgeRising),
+        2 => Some(Trigger::EdgeFalling),
+        4 => Some(Trigger::LevelHigh),
+        8 => Some(Trigger::LevelLow),
+        _ => None,
+    }
+}
+
+/// A node's `interrupts`, a controller's specifier at a time. See
+/// [`Node::line_interrupts`].
+#[derive(Clone, Copy, Debug)]
+pub struct LineInterrupts<'a> {
+    /// What is left of the property, or `None` once finished.
+    cells: Option<Cells<'a>>,
+    /// The cells of one specifier.
+    width: u32,
+}
+
+impl Iterator for LineInterrupts<'_> {
+    type Item = GicInterrupt;
+
+    fn next(&mut self) -> Option<GicInterrupt> {
+        let cells = self.cells.as_mut()?;
+        let decoded = match self.width {
+            3 => match (cells.next(), cells.next(), cells.next()) {
+                (Some(kind), Some(number), Some(flags)) => gic_interrupt(kind, number, flags),
+                _ => None,
+            },
+            2 => match (cells.next(), cells.next()) {
+                (Some(number), Some(flags)) if number != 0 => Some(GicInterrupt {
+                    id: number,
+                    trigger: trigger_of_flags(flags),
+                }),
+                _ => None,
+            },
             _ => None,
         };
         if decoded.is_none() {

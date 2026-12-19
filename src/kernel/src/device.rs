@@ -142,7 +142,24 @@ mod generic_check;
 
 /// GIC interrupt identifiers below this are software-generated or private to
 /// one core, and neither is a device's line.
-const FIRST_SHARED_INTERRUPT: u32 = 32;
+pub const GIC_FIRST_SHARED: u32 = 32;
+
+/// The first number a device's line may have on a controller whose
+/// specifiers are `cells` wide: a GIC's three, [`GIC_FIRST_SHARED`], or an
+/// APLIC's two, whose sources start at 1 (RISC-V's timer and IPI are numbered
+/// above every controller's, `arch::riscv64::trap`).
+pub const fn first_shared_line(cells: u32) -> u32 {
+    if cells == 3 { GIC_FIRST_SHARED } else { 1 }
+}
+
+/// The first number a line of this machine's own controller may have: the
+/// GIC's, or on RISC-V the APLIC's.
+pub(crate) const FIRST_SHARED_INTERRUPT: u32 =
+    if matches!(arch::ARCH, ferrix_bootinfo::Arch::Riscv64) {
+        first_shared_line(2)
+    } else {
+        GIC_FIRST_SHARED
+    };
 
 /// A range of device memory a driver may be given, and nothing else.
 ///
@@ -3321,12 +3338,14 @@ fn trigger_of(trigger: Option<TreeTrigger>) -> Trigger {
     }
 }
 
-/// Whether GIC line `id` may become a PCI function's vector, recording it in
+/// Whether line `id`, on a controller whose shared lines start at `first`
+/// ([`first_shared_line`]), may become a device's vector, recording it in
 /// `taken` if so: a shared peripheral interrupt no kernel handler and no
-/// other function holds, as a device tree node's lines are screened.
-pub fn claim_line(id: u32, taken: &mut BTreeSet<u32>) -> bool {
+/// other node holds, as every device tree node's and PCI function's lines
+/// are screened.
+pub fn claim_line(id: u32, first: u32, taken: &mut BTreeSet<u32>) -> bool {
     // FATAL-ALLOC: boot only: stage 10 builds the device registry once, before any program runs.
-    id >= FIRST_SHARED_INTERRUPT && !irq::is_registered(id) && taken.insert(id)
+    id >= first && !irq::is_registered(id) && taken.insert(id)
 }
 
 /// Memory a page widened for a sub-page BAR could reach: an aperture, an

@@ -1213,6 +1213,13 @@ const UNRESOLVED: &str = " unresolved";
 /// unit.
 const BYPASSING: &str = " bypassing";
 
+/// QEMU's RISC-V `virt` machine as the RV64 port boots it: the device tree
+/// alone, since the kernel reads no ACPI on RISC-V yet, and the AIA's APLIC
+/// and IMSIC files in place of the PLIC, for PCI functions' MSIs
+/// (docs/riscv64.md). The CPU has to have Ssaia and Smaia for them:
+/// [`default_arm_cpu`].
+pub(crate) const RISCV_VIRT_MACHINE: [&str; 2] = ["-machine", "virt,acpi=off,aia=aplic-imsic"];
+
 /// The `virt` machine the Arm architectures boot, with an `SMMUv3` for stage
 /// 10's IOMMU domains, and stage 2 on it, which those domains are made of.
 ///
@@ -1221,10 +1228,6 @@ const BYPASSING: &str = " bypassing";
 /// it offers stage 1 alone unless asked. 9.2's machine sets "nested" itself,
 /// after the global, so asking changes nothing there. Before 8.1 the property
 /// does not exist and QEMU refuses it.
-/// QEMU's RISC-V `virt` machine as the RV64 port boots it: the device tree
-/// alone, since the kernel reads no ACPI on RISC-V yet (docs/riscv64.md).
-pub(crate) const RISCV_VIRT_MACHINE: [&str; 2] = ["-machine", "virt,acpi=off"];
-
 pub(crate) const VIRT_MACHINE: [&str; 4] = [
     "-global",
     "arm-smmuv3.stage=2",
@@ -3708,7 +3711,9 @@ fn say_machine(arch: Arch, accelerator: &str, processors: u32) {
 fn default_arm_cpu(arch: Arch) -> String {
     match arch {
         Arch::AArch64 => "cortex-a72",
-        Arch::Riscv64 => "rv64",
+        // The AIA's CSRs, at both levels: the firmware drives the machine
+        // level's, the kernel the supervisor's.
+        Arch::Riscv64 => "rv64,ssaia=on,smaia=on",
         Arch::X86_64 | Arch::Armv7a => "cortex-a7",
     }
     .to_owned()
@@ -3913,23 +3918,7 @@ fn qemu_command(
                 ]);
             }
         }
-        Arch::Riscv64 => {
-            // QEMU's RISC-V `virt`: OpenSBI in M-mode, EDK2 after it in
-            // S-mode, a PLIC, an NS16550A, and virtio-mmio slots, the disk in
-            // one of them as on Arm. No ACPI: the kernel reads the device
-            // tree on RISC-V (docs/riscv64.md).
-            let cpu = arm_cpu(arch);
-            let _ = command.args(RISCV_VIRT_MACHINE);
-            attach_device_tree(&mut command, args);
-            let _ = command.args([
-                "-cpu",
-                &cpu,
-                "-drive",
-                &format!("format=raw,file={},if=none,id=disk", display(image)),
-                "-device",
-                "virtio-blk-device,drive=disk",
-            ]);
-        }
+        Arch::Riscv64 => riscv_machine(&mut command, args, image),
         Arch::AArch64 | Arch::Armv7a => {
             // The same `virt` machine for both: a GICv2, a PL011 at the same
             // address, the architected timer, a virtio disk. Only the CPU
@@ -4198,6 +4187,24 @@ fn attach_asked_for(command: &mut Command, arch: Arch, args: &Args, binary: &Pat
 /// `test-driver-model`'s tree: QEMU's own, dumped, then edited and given
 /// back, on the device-tree path (`docs/DRIVER-MODEL.md` §8). Both runs see
 /// the same machine, so the tree describes it.
+/// QEMU's RISC-V `virt`: `OpenSBI` in M-mode, EDK2 after it in S-mode, the
+/// AIA's APLIC and IMSIC files, an NS16550A, and virtio-mmio slots, the disk
+/// in one of them as on Arm. No ACPI: the kernel reads the device tree on
+/// RISC-V (docs/riscv64.md).
+fn riscv_machine(command: &mut Command, args: &Args, image: &Path) {
+    let cpu = arm_cpu(Arch::Riscv64);
+    let _ = command.args(RISCV_VIRT_MACHINE);
+    attach_device_tree(command, args);
+    let _ = command.args([
+        "-cpu",
+        &cpu,
+        "-drive",
+        &format!("format=raw,file={},if=none,id=disk", display(image)),
+        "-device",
+        "virtio-blk-device,drive=disk",
+    ]);
+}
+
 fn attach_device_tree(command: &mut Command, args: &Args) {
     if args.device_tree.is_some() || args.dump_device_tree.is_some() {
         let _ = command.args(["-machine", "acpi=off"]);

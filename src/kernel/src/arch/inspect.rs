@@ -35,3 +35,42 @@ pub(crate) struct SwitchFrame {
     /// Where `ferrix_switch` returns to.
     pub(crate) return_address: usize,
 }
+
+/// Where the two words of a frame record are, as byte offsets from the frame
+/// pointer that names it: the caller's frame pointer and the return address.
+/// What `sched::inspect` and `backtrace` follow from one record to the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FrameRecord {
+    /// The caller's frame pointer.
+    pub(crate) previous: i64,
+    /// The return address.
+    pub(crate) return_address: i64,
+}
+
+/// x86-64's, AArch64's and ARMv7-A's: the frame pointer names the record,
+/// the caller's frame pointer first and the return address a word above.
+#[cfg(not(target_arch = "riscv64"))]
+pub(crate) const FRAME_RECORD: FrameRecord = FrameRecord {
+    previous: 0,
+    return_address: size_of::<usize>() as i64,
+};
+
+/// RISC-V's: the frame pointer is the frame's top, the caller's stack
+/// pointer, and the prologue stores the return address one word below it and
+/// the caller's frame pointer two (`sd ra, 8(sp)`, `sd s0, 0(sp)`,
+/// `addi s0, sp, 16`).
+#[cfg(target_arch = "riscv64")]
+pub(crate) const FRAME_RECORD: FrameRecord = FrameRecord {
+    previous: -2 * size_of::<usize>() as i64,
+    return_address: -(size_of::<usize>() as i64),
+};
+
+impl FrameRecord {
+    /// The record named by frame pointer `frame`: where it starts, and its
+    /// two words' addresses, or `None` where they would wrap.
+    pub(crate) fn at(self, frame: u64) -> Option<(u64, u64, u64)> {
+        let previous = frame.checked_add_signed(self.previous)?;
+        let address = frame.checked_add_signed(self.return_address)?;
+        Some((previous.min(address), previous, address))
+    }
+}
