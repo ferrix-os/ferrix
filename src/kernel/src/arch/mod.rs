@@ -1131,8 +1131,8 @@ pub(crate) use riscv64::inspect::{SWITCH_FRAME, entry_frame};
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::inspect::{SWITCH_FRAME, entry_frame};
 
-// Restricted mode (`docs/microkernel/K1.md`): x86-64's and AArch64's; ARMv7-A
-// has none (§8).
+// Restricted mode (`docs/microkernel/K1.md`): x86-64's, AArch64's and
+// RISC-V's; ARMv7-A has none (§8).
 #[cfg(target_arch = "aarch64")]
 pub(crate) use aarch64::restricted::{
     RestrictedState, before_switch as restricted_before_switch,
@@ -1145,15 +1145,27 @@ pub use aarch64::restricted::{
     context_bytes as restricted_context_bytes, set_vector_bytes as restricted_set_vector_bytes,
     vector_bytes as restricted_vector_bytes,
 };
-#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
+#[cfg(target_arch = "arm")]
 pub(crate) use no_restricted::{
     RestrictedState, forget_copy_miss, is_vector_in_kernel, note_copy_miss,
     restricted_before_switch, restricted_fault_exit, restricted_kick_on_trap, restricted_land_copy,
     restricted_lazy_vector_trap,
 };
-#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
+#[cfg(target_arch = "arm")]
 pub use no_restricted::{
     restricted_context_bytes, restricted_set_vector_bytes, restricted_vector_bytes,
+};
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::restricted::{
+    RestrictedState, before_switch as restricted_before_switch,
+    fault_exit as restricted_fault_exit, forget_copy_miss, is_vector_in_kernel,
+    kick_on_trap_frame as restricted_kick_on_trap, land_copy as restricted_land_copy,
+    lazy_vector_trap as restricted_lazy_vector_trap, note_copy_miss,
+};
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::restricted::{
+    context_bytes as restricted_context_bytes, set_vector_bytes as restricted_set_vector_bytes,
+    vector_bytes as restricted_vector_bytes,
 };
 #[cfg(ferrix_restricted_window = "on")]
 pub use x86_64::restricted::window_report;
@@ -1214,11 +1226,11 @@ pub use x86_64::restricted::{
     vector_bytes as restricted_vector_bytes,
 };
 /// Whether this architecture has restricted mode and shared processes.
-pub const HAS_RESTRICTED: bool = !cfg!(any(target_arch = "arm", target_arch = "riscv64"));
+pub const HAS_RESTRICTED: bool = !cfg!(target_arch = "arm");
 
 /// What an architecture without restricted mode answers: nothing can enter it,
 /// so its way out is never reached.
-#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
+#[cfg(target_arch = "arm")]
 mod no_restricted {
     #![allow(clippy::unnecessary_wraps, reason = "the same signatures as x86-64's")]
     use ferrix_errno::Errno;

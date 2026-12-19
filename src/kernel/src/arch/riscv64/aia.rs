@@ -444,7 +444,7 @@ pub(crate) fn msi_allocate() -> Result<crate::irq::Msi, &'static str> {
     }
     let ids = IDS.load(Ordering::Relaxed);
     let number = NEXT_MSI
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
             (next <= ids).then_some(next + 1)
         })
         .map_err(|_| "every interrupt identity of the IMSIC is taken")?;

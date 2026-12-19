@@ -724,3 +724,17 @@ fn tpm_test_is_never_published_while_the_constant_is_false() {
     );
     assert_eq!(BootPage::EMPTY.tpm_test, 0, "the landed kernel's value");
 }
+
+#[test]
+fn a_riscv64_context_reads_back_as_written_and_names_sp_and_tp() {
+    use crate::restricted::ContextRiscv64;
+    let context = ContextRiscv64 {
+        x: core::array::from_fn(|at| 0x1000 + at as u64),
+        pc: 0x4_0000,
+    };
+    let bytes = context.to_bytes();
+    assert_eq!(ContextRiscv64::from_bytes(&bytes), context);
+    assert_eq!(context.sp(), 0x1001, "x2 is the second word");
+    assert_eq!(context.tp(), 0x1003, "x4 is the fourth");
+    assert_eq!(&bytes[248..], &0x4_0000_u64.to_ne_bytes(), "pc last");
+}

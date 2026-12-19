@@ -15,6 +15,8 @@ pub(crate) const VECTOR_DEBUG: u64 = 0;
 pub(crate) const VECTOR_DIVIDE: u64 = 0;
 /// Of a data abort from EL0.
 pub(crate) const VECTOR_PAGE: u64 = 0x24;
+/// Of a store through one: the same vector.
+pub(crate) const VECTOR_STORE: u64 = VECTOR_PAGE;
 /// Of an instruction abort from EL0.
 pub(crate) const VECTOR_FETCH: u64 = 0x20;
 /// What the stop after [`step`]'s is: the same one, retried.

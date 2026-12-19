@@ -16,6 +16,8 @@ pub(crate) const VECTOR_UNDEFINED: u64 = 6;
 pub(crate) const VECTOR_DIVIDE: u64 = 0;
 /// `#PF`'s.
 pub(crate) const VECTOR_PAGE: u64 = 14;
+/// Of a store through one: the same vector.
+pub(crate) const VECTOR_STORE: u64 = VECTOR_PAGE;
 
 global_asm!(
     r#"

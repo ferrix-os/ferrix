@@ -143,6 +143,10 @@ const _: () = assert!(
     "the save sequence stores fcsr after f31"
 );
 
+/// A vector image whose control word has reserved bits set.
+#[derive(Debug)]
+pub(crate) struct BadImage;
+
 impl UserState {
     /// A program's state before it runs: every register zero, rounding to
     /// nearest, no exception flags.
@@ -188,6 +192,44 @@ impl UserState {
     /// records them.
     pub(super) const fn floats(&self) -> (&[u64; 32], u64) {
         (&self.floats, self.fcsr)
+    }
+
+    /// The vector state as its image: `f0` to `f31`, then `fcsr` as a whole
+    /// word (`docs/microkernel/K1.md` §5.2).
+    pub(super) fn vector_image(&self) -> [u8; 264] {
+        let mut image = [0; 264];
+        for (out, value) in image
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
+            .zip(self.floats.iter().chain(core::iter::once(&self.fcsr)))
+        {
+            out.copy_from_slice(&value.to_le_bytes());
+        }
+        image
+    }
+
+    /// Replace the vector state with `image`, whose `fcsr` holds only the
+    /// rounding mode and the five flags.
+    ///
+    /// # Errors
+    ///
+    /// [`BadImage`], with nothing changed.
+    pub(super) fn set_vector_image(&mut self, image: &[u8; 264]) -> Result<(), BadImage> {
+        let (words, _) = image.as_chunks::<8>();
+        let fcsr = words
+            .get(32)
+            .copied()
+            .map(u64::from_le_bytes)
+            .ok_or(BadImage)?;
+        if fcsr & !0xFF != 0 {
+            return Err(BadImage);
+        }
+        for (register, word) in self.floats.iter_mut().zip(words) {
+            *register = u64::from_le_bytes(*word);
+        }
+        self.fcsr = fcsr;
+        Ok(())
     }
 
     /// Replace the floating-point registers, as `rt_sigreturn` does.

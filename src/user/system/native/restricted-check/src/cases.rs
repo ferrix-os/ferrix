@@ -388,7 +388,7 @@ fn faults() -> Result<(), i32> {
     let mut store = at(arch::store());
     arch::set_first(&mut store, READ_ONLY_AT);
     let exit = enter(&store);
-    fault_exit(&exit, arch::VECTOR_PAGE, 32)?;
+    fault_exit(&exit, arch::VECTOR_STORE, 32)?;
     hold(exit.words[2] == FaultKind::Protection as u64, 33)?;
     let mut fetch = at(arch::fetch());
     arch::set_first(&mut fetch, ZERO_AT);
@@ -424,7 +424,7 @@ fn shared_region(given: &Given) -> Result<(), i32> {
     let mut store = at(arch::store());
     arch::set_first(&mut store, data);
     let exit = enter(&store);
-    fault_exit(&exit, arch::VECTOR_PAGE, 42)?;
+    fault_exit(&exit, arch::VECTOR_STORE, 42)?;
     hold(exit.words[2] == FaultKind::NoMapping as u64, 42)?;
     let mut fetch = at(arch::fetch());
     arch::set_first(&mut fetch, code);
@@ -697,7 +697,12 @@ fn answered(number: usize, words: [u64; 6], case: i32) -> Result<u64, i32> {
 /// program back at the call with its number, its registers as the call left them.
 fn missed(exit: &Exit, address: u64, number: usize, case: i32) -> Result<(), i32> {
     let call = IMAGE_AT + arch::sys();
-    fault_exit(exit, arch::VECTOR_PAGE, case)?;
+    // A read's miss or a write's: one vector but on RISC-V.
+    hold(
+        exit.reason == Reason::Fault as u64
+            && (exit.number == arch::VECTOR_PAGE || exit.number == arch::VECTOR_STORE),
+        case,
+    )?;
     hold(
         exit.words[FAULT_KIND] == FaultKind::CallCopy as u64
             && exit.words[1] == address

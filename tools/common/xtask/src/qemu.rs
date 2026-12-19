@@ -768,13 +768,13 @@ const USER_NOT_BUILT: &[(&str, &[Arch], &str, &str)] = &[
     ),
     (
         "config",
-        &[Arch::X86_64, Arch::AArch64],
+        &[Arch::X86_64, Arch::AArch64, Arch::Riscv64],
         "reported whole by device_aperture",
         "device::config_check, in the load",
     ),
     (
         "namespace",
-        &[Arch::X86_64, Arch::AArch64],
+        &[Arch::X86_64, Arch::AArch64, Arch::Riscv64],
         "  mntns   ",
         "stages_check runs a Linux program in the kernel",
     ),

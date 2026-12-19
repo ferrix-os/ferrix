@@ -27,6 +27,7 @@ pub(crate) mod mmio;
 mod mrif;
 pub mod programs_check;
 pub(crate) mod rehome_check;
+pub(crate) mod restricted;
 mod sbi;
 mod signal;
 mod smp;
@@ -76,6 +77,18 @@ pub(crate) type PageEncoding = ferrix_paging::riscv64::Riscv64;
 
 /// No fast path for `channel_write_read` here.
 pub const FAST_WRITE_READ: bool = false;
+
+/// K9's window checks do not judge this architecture's timer, as they do not
+/// AArch64's: the SBI timer's lateness under QEMU's TCG is the host's (WY.11).
+#[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]
+pub(crate) const WINDOW_TIMER_HONEST: bool = false;
+
+/// The host-stall reading of a late stamp is x86-64's: never read here, the
+/// timer not being judged ([`WINDOW_TIMER_HONEST`]).
+#[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]
+pub(crate) const fn window_check_under_hypervisor() -> bool {
+    false
+}
 
 /// The per-CPU record's address: `tp`, while the hart runs the kernel.
 ///
@@ -2256,7 +2269,7 @@ pub unsafe fn init_interrupts(view: &BootView<'_>) -> Result<Report, &'static st
     sbi::set_timer(u64::MAX);
     cpu::enable_sources(cpu::SIE_TIMER | cpu::SIE_SOFTWARE);
     // SAFETY: (DEVICE) once, on the boot hart, interrupts still masked.
-    let aia = unsafe { aia::init(&tree, smp::hardware_id())? };
+    let aia = unsafe { aia::init(&tree, hardware_id())? };
     Ok(Report {
         counter: "time CSR",
         counter_hz: u64::from(hz),
