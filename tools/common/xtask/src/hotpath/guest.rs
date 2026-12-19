@@ -118,7 +118,7 @@ fn split_version(line: &str) -> (Value, Value) {
 fn probe(arch: Arch, binary: &Path, accelerator: &str, model: &str) -> Option<Value> {
     let machine = match arch {
         Arch::X86_64 => crate::qemu::x86_machine(accelerator),
-        Arch::AArch64 | Arch::Armv7a => "virt".to_owned(),
+        Arch::AArch64 | Arch::Armv7a | Arch::Riscv64 => "virt".to_owned(),
     };
     let properties: Vec<&str> = match arch {
         Arch::X86_64 => X86_IDENTITY
@@ -127,6 +127,7 @@ fn probe(arch: Arch, binary: &Path, accelerator: &str, model: &str) -> Option<Va
             .chain(X86_PROPERTIES.iter().map(|&(_, property)| property))
             .collect(),
         Arch::AArch64 | Arch::Armv7a => vec!["midr"],
+        Arch::Riscv64 => Vec::new(),
     };
     let mut script = String::from("{\"execute\":\"qmp_capabilities\"}\n");
     for property in &properties {
@@ -163,6 +164,7 @@ fn probe(arch: Arch, binary: &Path, accelerator: &str, model: &str) -> Option<Va
     }
     Some(match arch {
         Arch::X86_64 => x86_cpu(&answers),
+        Arch::Riscv64 => Value::object::<&str>([]),
         Arch::AArch64 | Arch::Armv7a => Value::object([(
             "midr",
             answers

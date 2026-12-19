@@ -61,11 +61,13 @@ pub(crate) fn build_loader_in(
     let elf = made;
     let bytes = std::fs::read(&elf)
         .map_err(|error| Error::new(format!("reading {}: {error}", elf.display())))?;
-    crate::pe::check_switch(&bytes)?;
+    if arch.loader_has_switch_block() {
+        crate::pe::check_switch(&bytes)?;
+    }
     let image = crate::pe::convert(&bytes)?;
     let efi = elf.with_extension("efi");
     std::fs::write(&efi, &image)?;
-    println!("  converted the loader to PE32, {} KiB", image.len() / 1024);
+    println!("  converted the loader to PE, {} KiB", image.len() / 1024);
     Ok(efi)
 }
 
@@ -157,7 +159,7 @@ pub(crate) fn manifest_cfg_configs(resolved: &crate::flags::Resolved) -> Vec<Str
             Some(format!(r#""--cfg","ferrix_{flag}=\"{value}\"""#))
         })
         .collect();
-    Arch::ALL
+    Arch::EVERY
         .iter()
         .map(|arch| {
             format!(

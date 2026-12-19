@@ -239,7 +239,7 @@ fn prepared(dir: &Path, source: &Path, tool: &Path) -> Result<(PathBuf, PathBuf)
 fn player_flags(arch: Arch) -> String {
     match arch {
         Arch::Armv7a => format!("{} -C target-cpu=cortex-a7", crate::zinc::RUSTFLAGS),
-        Arch::X86_64 | Arch::AArch64 => crate::zinc::RUSTFLAGS.to_owned(),
+        Arch::X86_64 | Arch::AArch64 | Arch::Riscv64 => crate::zinc::RUSTFLAGS.to_owned(),
     }
 }
 

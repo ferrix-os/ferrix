@@ -86,3 +86,27 @@ rustflags = [
     "-C", "link-arg=-znotext",
     "-C", "link-arg=-zmax-page-size=4096",
 ]
+
+# The RV64 kernel, and every native program, as on AArch64: the static model
+# and frame pointers. RISC-V's `medany` code addresses everything PC-relative,
+# so the kernel still links as a static PIE the loader moves (src/kernel/build.rs).
+[target.riscv64imac-unknown-none-elf]
+rustflags = [
+    "-C", "link-arg=-zmax-page-size=4096",
+    "-C", "relocation-model=static",
+    "-C", "force-frame-pointers=yes",
+]
+
+# The RV64 loader: an ELF64 static PIE for `tools/common/xtask/src/pe.rs` to
+# turn into a PE32+, for the ARMv7-A loader's reasons above; its `core` built
+# position-independent, so every absolute address is an R_RISCV_RELATIVE.
+[target.riscv64gc-unknown-none-elf]
+linker = "rust-lld"
+rustflags = [
+    "-C", "linker-flavor=ld.lld",
+    "-C", "relocation-model=pie",
+    "-C", "link-arg=-pie",
+    "-C", "link-arg=--no-dynamic-linker",
+    "-C", "link-arg=-znotext",
+    "-C", "link-arg=-zmax-page-size=4096",
+]

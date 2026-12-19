@@ -582,6 +582,8 @@ dependencies = [
  "ferrix-crng",
  "ferrix-elf",
  "ferrix-kernel-board-gs201-usb",
+ "ferrix-kernel-board-gs201-watchdog",
+ "ferrix-kernel-board-stm32-usart",
  "ferrix-kernel-board-stm32mp1",
  "ferrix-kernel-item",
  "ferrix-kernel-load",
@@ -606,6 +608,23 @@ dependencies = [
  "ferrix-kernel-core",
  "ferrix-kernel-item",
  "ferrix-native-abi",
+]
+
+[[package]]
+name = "ferrix-kernel-board-gs201-watchdog"
+version = "0.3.1"
+dependencies = [
+ "ferrix-fdt",
+ "ferrix-kernel-core",
+ "ferrix-sched",
+]
+
+[[package]]
+name = "ferrix-kernel-board-stm32-usart"
+version = "0.3.1"
+dependencies = [
+ "ferrix-bootinfo",
+ "ferrix-kernel-core",
 ]
 
 [[package]]

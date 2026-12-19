@@ -96,7 +96,7 @@ impl Fingerprint {
         let model = match (arch, binary.as_deref()) {
             (Arch::X86_64, Some(binary)) => qemu::x86_cpu_for(binary, &accelerator),
             (Arch::X86_64, None) => qemu::x86_cpu(&accelerator),
-            (Arch::AArch64 | Arch::Armv7a, _) => qemu::arm_cpu(arch),
+            (Arch::AArch64 | Arch::Armv7a | Arch::Riscv64, _) => qemu::arm_cpu(arch),
         };
         let vm = guest::describe(arch, binary.as_deref(), &accelerator, &model);
         Ok(Fingerprint::new(host::Facts::read().describe(), vm))

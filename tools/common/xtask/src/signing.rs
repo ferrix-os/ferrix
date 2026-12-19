@@ -666,6 +666,7 @@ fn verify_signed_slot(args: &crate::args::Args) -> Result<()> {
         crate::paths::Arch::X86_64 => 1,
         crate::paths::Arch::AArch64 => 2,
         crate::paths::Arch::Armv7a => 3,
+        crate::paths::Arch::Riscv64 => 4,
     };
     let families: Vec<u32> = field("families=")
         .split(',')

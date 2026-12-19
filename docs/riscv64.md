@@ -37,25 +37,35 @@ programs, ACPI on RISC-V (boot with `acpi=off` for now).
 
 ## Running it
 
-Build on a machine with the pinned toolchain (flags as xtask gives them,
-`FERRIX_BUILD_FLAGS`/`FERRIX_FLAG_VALUES` for the configuration above):
+`cargo xtask` builds and boots it like the other architectures
+(`--arch riscv64`, or `rv64`). It is not in `--arch all` until it boots what
+`all`'s rows ask of the others. Until its user mode and secondary harts are
+written it boots in the configuration above, on one processor:
 
-    RUSTC_BOOTSTRAP=1 cargo build --release -p ferrix-boot --target riscv64gc-unknown-none-elf \
-      -Z build-std=core,alloc -Z build-std-features=compiler-builtins-mem \
-      --config 'target.riscv64gc-unknown-none-elf.linker="rust-lld"' \
-      --config 'target.riscv64gc-unknown-none-elf.rustflags=["-C","relocation-model=pie","-C","linker-flavor=ld.lld","-C","link-arg=-pie","-C","link-arg=--no-dynamic-linker","-C","link-arg=-znotext","-C","link-arg=-zmax-page-size=4096"]'
-    RUSTC_BOOTSTRAP=1 cargo build --release -p ferrix-kernel --target riscv64imac-unknown-none-elf \
-      -Z build-std=core,alloc -Z build-std-features=compiler-builtins-mem \
-      --config 'target.riscv64imac-unknown-none-elf.rustflags=["-C","relocation-model=static","-C","force-frame-pointers=yes","--cfg=ferrix_personality=\"none\"","--cfg=ferrix_linux_abi=\"off\"","--cfg=ferrix_board_glue=\"off\"","--cfg=ferrix_board_watchdog=\"none\"","--cfg=ferrix_board_uart=\"none\""]'
+    cargo xtask test-boot --arch riscv64 --smp 1 --set personality=none --set fs=none \
+      --set linux_abi=off --set board_glue=off --set checks=off \
+      --set board_watchdog=none --set board_uart=none
 
-Then `tools/riscv64/elf2pe64.py <loader ELF> $RV_DIR/esp/EFI/BOOT/BOOTRISCV64.EFI`,
-the kernel to `$RV_DIR/esp/FERRIX/KERNEL.ELF`, and `tools/riscv64/run-qemu.sh`
-(needs `qemu-system-riscv64` and `qemu-efi-riscv64`).
+which ends at `FERRIX-BOOT-UNCHECKED` (the checks are compiled out). The
+loader is built for `riscv64gc-unknown-none-elf` and the kernel and native
+programs for `riscv64imac-unknown-none-elf`, both from rustup's `rust-std`
+for the pinned toolchain (`rustup target add --toolchain 1.99.1
+riscv64gc-unknown-none-elf riscv64imac-unknown-none-elf
+riscv64gc-unknown-linux-musl`); `pe.rs` converts the loader's ELF64 to a
+PE32+, and the image writes it as `EFI/BOOT/BOOTRISCV64.EFI` with a long-name
+entry, the one name of the image that is not 8.3. Firmware is QEMU's own
+`edk2-riscv-code.fd` or Debian's `qemu-efi-riscv64`.
+
+What builds for RV64 but does nothing yet, each to be written with the kernel
+half it needs:
+
+* `restricted-check` runs no case (restricted mode, as on ARMv7-A).
+* A native program's Linux calls use the generic table, `nr::riscv64`:
+  AArch64's without `renameat`, so `lode` renames through `renameat2`.
 
 ## Next
 
-1. The converter into `tools/common/xtask/src/pe.rs`, and `--arch riscv64` in
-   xtask (`paths::Arch`, `qemu.rs`), so `cargo xtask run` builds and boots it.
+1. Done: `pe.rs` and `--arch riscv64` in xtask.
 2. User mode: `enter_user`/`resume_user`, `ecall` system calls, FP state, the
    kernel's `tp` across user entry.
 3. Secondary harts through SBI HSM; the PLIC; a 16550 driver.
