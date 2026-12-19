@@ -1087,6 +1087,51 @@ pub mod aarch64 {
     pub const SYNCFS: usize = 267;
 }
 
+/// System call numbers for RV64.
+///
+/// RISC-V uses the generic table of `include/uapi/asm-generic/unistd.h`, as
+/// AArch64 does, so every number is AArch64's with two differences, which
+/// `arch/riscv/include/uapi/asm/unistd.h` makes: it does not define
+/// `__ARCH_WANT_RENAMEAT`, so there is no `renameat` (38), only `renameat2`;
+/// and it adds two calls of its own after `__NR_arch_specific_syscall` (244).
+pub mod riscv64 {
+    pub use super::aarch64::{
+        ACCEPT, ACCEPT4, ACCT, ADJTIMEX, BIND, BRK, CAPGET, CAPSET, CHDIR, CHROOT, CLOCK_ADJTIME,
+        CLOCK_GETRES, CLOCK_GETTIME, CLOCK_NANOSLEEP, CLOCK_SETTIME, CLONE, CLONE3, CLOSE, CONNECT,
+        COPY_FILE_RANGE, DELETE_MODULE, DUP, DUP3, EPOLL_CREATE1, EPOLL_CTL, EPOLL_PWAIT,
+        EPOLL_PWAIT2, EVENTFD2, EXECVE, EXECVEAT, EXIT, EXIT_GROUP, FACCESSAT, FACCESSAT2,
+        FALLOCATE, FCHDIR, FCHMOD, FCHMODAT, FCHOWN, FCHOWNAT, FCNTL, FDATASYNC, FGETXATTR,
+        FINIT_MODULE, FLISTXATTR, FLOCK, FREMOVEXATTR, FSETXATTR, FSTAT, FSTATFS, FSYNC, FTRUNCATE,
+        FUTEX, FUTEX_WAITV, GET_ROBUST_LIST, GETCPU, GETCWD, GETDENTS64, GETEGID, GETEUID, GETGID,
+        GETGROUPS, GETITIMER, GETPEERNAME, GETPGID, GETPID, GETPPID, GETPRIORITY, GETRANDOM,
+        GETRESGID, GETRESUID, GETRLIMIT, GETRUSAGE, GETSID, GETSOCKNAME, GETSOCKOPT, GETTID,
+        GETTIMEOFDAY, GETUID, GETXATTR, INIT_MODULE, INOTIFY_ADD_WATCH, INOTIFY_INIT1,
+        INOTIFY_RM_WATCH, IOCTL, IOPRIO_GET, IOPRIO_SET, KILL, LGETXATTR, LINKAT, LISTEN,
+        LISTXATTR, LLISTXATTR, LREMOVEXATTR, LSEEK, LSETXATTR, MADVISE, MEMBARRIER, MEMFD_CREATE,
+        MINCORE, MKDIRAT, MKNODAT, MLOCK, MLOCK2, MLOCKALL, MMAP, MOUNT, MPROTECT, MREMAP, MSGCTL,
+        MSGGET, MSGRCV, MSGSND, MSYNC, MUNLOCK, MUNLOCKALL, MUNMAP, NAME_TO_HANDLE_AT, NANOSLEEP,
+        NEWFSTATAT, OPENAT, OPENAT2, PERSONALITY, PIDFD_OPEN, PIDFD_SEND_SIGNAL, PIPE2, PIVOT_ROOT,
+        PPOLL, PRCTL, PREAD64, PRLIMIT64, PSELECT6, PWRITE64, READ, READAHEAD, READLINKAT, READV,
+        REBOOT, RECVFROM, RECVMMSG, RECVMSG, REMOVEXATTR, RENAMEAT2, RESTART_SYSCALL, RSEQ,
+        RT_SIGACTION, RT_SIGPENDING, RT_SIGPROCMASK, RT_SIGQUEUEINFO, RT_SIGRETURN, RT_SIGSUSPEND,
+        RT_SIGTIMEDWAIT, SCHED_GET_PRIORITY_MAX, SCHED_GET_PRIORITY_MIN, SCHED_GETAFFINITY,
+        SCHED_GETATTR, SCHED_GETPARAM, SCHED_GETSCHEDULER, SCHED_RR_GET_INTERVAL,
+        SCHED_SETAFFINITY, SCHED_SETATTR, SCHED_SETPARAM, SCHED_SETSCHEDULER, SCHED_YIELD, SECCOMP,
+        SEMCTL, SEMGET, SEMOP, SEMTIMEDOP, SENDFILE, SENDMMSG, SENDMSG, SENDTO, SET_ROBUST_LIST,
+        SET_TID_ADDRESS, SETDOMAINNAME, SETFSGID, SETFSUID, SETGID, SETGROUPS, SETHOSTNAME,
+        SETITIMER, SETNS, SETPGID, SETPRIORITY, SETREGID, SETRESGID, SETRESUID, SETREUID,
+        SETRLIMIT, SETSID, SETSOCKOPT, SETTIMEOFDAY, SETUID, SETXATTR, SHMAT, SHMCTL, SHMDT,
+        SHMGET, SHUTDOWN, SIGALTSTACK, SIGNALFD4, SOCKET, SOCKETPAIR, SPLICE, STATFS, STATX,
+        SWAPOFF, SWAPON, SYMLINKAT, SYNC, SYNCFS, SYSINFO, SYSLOG, TGKILL, TIMERFD_CREATE,
+        TIMERFD_GETTIME, TIMERFD_SETTIME, TIMES, TKILL, TRUNCATE, UMASK, UMOUNT2, UNAME, UNLINKAT,
+        UNSHARE, UTIMENSAT, VHANGUP, WAIT4, WAITID, WRITE, WRITEV,
+    };
+
+    /// Ask which RISC-V extensions and behaviours the processors have.
+    pub const RISCV_HWPROBE: usize = 258;
+    /// Make instruction fetches see the data writes before it.
+    pub const RISCV_FLUSH_ICACHE: usize = 259;
+}
 /// System call numbers for 32-bit ARMv7-A, the EABI table.
 ///
 /// From `arch/arm/include/uapi/asm/unistd-common.h` with `__NR_SYSCALL_BASE`
@@ -3419,6 +3464,18 @@ pub fn from_aarch64(nr: usize) -> Option<Syscall> {
         .or_else(|| aarch64_administration(nr))
         .or_else(|| aarch64_clocks_and_timers(nr))
         .or_else(|| aarch64_signals_and_scheduling(nr))
+}
+
+/// Translate an RV64 system call number: AArch64's, since both use the
+/// generic table, but for `renameat`, which RV64's table does not have
+/// ([`riscv64`]). Its own two calls have no [`Syscall`] yet and answer
+/// `ENOSYS`, as an unknown number does.
+#[must_use]
+pub fn from_riscv64(nr: usize) -> Option<Syscall> {
+    if nr == aarch64::RENAMEAT {
+        return None;
+    }
+    from_aarch64(nr)
 }
 
 /// AArch64 numbers 0 to 99: descriptors, paths and process exit.

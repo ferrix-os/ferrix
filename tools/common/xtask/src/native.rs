@@ -23,7 +23,9 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use ferrix_elf::{EM_AARCH64, EM_ARM, EM_X86_64, ET_EXEC, Elf, PT_DYNAMIC, PT_INTERP, Segment};
+use ferrix_elf::{
+    EM_AARCH64, EM_ARM, EM_RISCV, EM_X86_64, ET_EXEC, Elf, PT_DYNAMIC, PT_INTERP, Segment,
+};
 
 use crate::cargo;
 use crate::paths::{self, Arch};
@@ -603,6 +605,14 @@ const fn expected(arch: Arch) -> Expected {
             trap: &[0x00, 0x00, 0x00, 0xEF],
             step: 4,
         },
+        // mv s0, zero ; mv ra, zero (uncompressed, `.option norvc`) ; ecall,
+        // on any half-word, since the C extension packs instructions so
+        Arch::Riscv64 => Expected {
+            machine: EM_RISCV,
+            start: &[0x13, 0x04, 0x00, 0x00, 0x93, 0x00, 0x00, 0x00],
+            trap: &[0x73, 0x00, 0x00, 0x00],
+            step: 2,
+        },
     }
 }
 
@@ -737,11 +747,12 @@ fn entry_is_the_runtimes(elf: &Elf<'_>, expected: Expected) -> std::result::Resu
 
 /// Whether `text` holds `needle` at an instruction boundary `step` apart.
 fn holds(text: &[u8], needle: &[u8], step: usize) -> bool {
-    if step <= 1 {
-        text.windows(needle.len()).any(|window| window == needle)
-    } else {
-        text.chunks_exact(step).any(|word| word == needle)
-    }
+    // An instruction starts on a multiple of `step`, which on RV64 is shorter
+    // than the four-byte `ecall`: the C extension packs instructions on
+    // half-words.
+    text.windows(needle.len())
+        .step_by(step.max(1))
+        .any(|window| window == needle)
 }
 
 #[cfg(test)]

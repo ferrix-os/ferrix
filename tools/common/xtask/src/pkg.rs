@@ -323,6 +323,7 @@ impl Signer {
             Arch::X86_64 => ("1", "0x0101"),
             Arch::AArch64 => ("2", "0x0201"),
             Arch::Armv7a => ("3", "0x0301"),
+            Arch::Riscv64 => ("4", "0x0401"),
         };
         let input = self.dir.join("payload");
         let output = self.dir.join("manifest");

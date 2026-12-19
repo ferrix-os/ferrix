@@ -14,11 +14,23 @@ pub(crate) enum Arch {
     AArch64,
     /// 32-bit Arm: ARMv7-A with the Large Physical Address Extension.
     Armv7a,
+    /// 64-bit RISC-V: RV64GC with Sv48 paging, on QEMU's `virt` machine
+    /// (docs/riscv64.md).
+    Riscv64,
 }
 
 impl Arch {
     /// Every architecture, in the order `--arch all` takes them.
+    ///
+    /// RV64 is not among them: it is reached by `--arch riscv64` alone until
+    /// its port boots what `--arch all`'s rows ask of the others
+    /// (docs/riscv64.md).
     pub(crate) const ALL: [Arch; 3] = [Arch::X86_64, Arch::AArch64, Arch::Armv7a];
+
+    /// Every architecture there is a kernel target for, RV64 with them: for
+    /// what has to hold for every target whichever one a run builds (the
+    /// manifest flags' `cfg`s, `crate::cargo::manifest_cfg_configs`).
+    pub(crate) const EVERY: [Arch; 4] = [Arch::X86_64, Arch::AArch64, Arch::Armv7a, Arch::Riscv64];
 
     /// Parse the `--arch` value.
     pub(crate) fn parse(name: &str) -> Result<Self> {
@@ -26,8 +38,9 @@ impl Arch {
             "x86_64" | "x86-64" | "amd64" => Ok(Arch::X86_64),
             "aarch64" | "arm64" => Ok(Arch::AArch64),
             "armv7a" | "armv7" | "arm32" | "armhf" => Ok(Arch::Armv7a),
+            "riscv64" | "rv64" => Ok(Arch::Riscv64),
             other => Err(Error::new(format!(
-                "unknown architecture `{other}`; expected x86_64, aarch64, armv7a or all"
+                "unknown architecture `{other}`; expected x86_64, aarch64, armv7a, riscv64 or all"
             ))),
         }
     }
@@ -39,6 +52,8 @@ impl Arch {
             Arch::AArch64
         } else if cfg!(target_arch = "arm") {
             Arch::Armv7a
+        } else if cfg!(target_arch = "riscv64") {
+            Arch::Riscv64
         } else {
             Arch::X86_64
         }
@@ -50,6 +65,7 @@ impl Arch {
             Arch::X86_64 => "x86_64",
             Arch::AArch64 => "aarch64",
             Arch::Armv7a => "armv7a",
+            Arch::Riscv64 => "riscv64",
         }
     }
 
@@ -59,6 +75,9 @@ impl Arch {
             Arch::X86_64 => "x86_64-unknown-none",
             Arch::AArch64 => "aarch64-unknown-none-softfloat",
             Arch::Armv7a => "armv7a-none-eabi",
+            // Soft-float, as AArch64's kernel is: the kernel saves no
+            // floating-point state of its own.
+            Arch::Riscv64 => "riscv64imac-unknown-none-elf",
         }
     }
 
@@ -73,12 +92,21 @@ impl Arch {
             Arch::X86_64 => "x86_64-unknown-uefi",
             Arch::AArch64 => "aarch64-unknown-uefi",
             Arch::Armv7a => "armv7-unknown-linux-musleabi",
+            // No RISC-V UEFI target either: an ELF64 static PIE, as on
+            // ARMv7-A, linked by src/boot/common/uefi/linker/riscv64.ld.
+            Arch::Riscv64 => "riscv64gc-unknown-none-elf",
         }
     }
 
     /// True if the loader rustc produces is an ELF static PIE that has to be
     /// converted to PE32 before firmware can run it.
     pub(crate) const fn loader_is_elf(self) -> bool {
+        matches!(self, Arch::Armv7a | Arch::Riscv64)
+    }
+
+    /// True if the loader carries a switch block that has to run from a copy,
+    /// which `pe::check_switch` checks: ARMv7-A's alone.
+    pub(crate) const fn loader_has_switch_block(self) -> bool {
         matches!(self, Arch::Armv7a)
     }
 
@@ -89,6 +117,7 @@ impl Arch {
             Arch::X86_64 => "BOOTX64.EFI",
             Arch::AArch64 => "BOOTAA64.EFI",
             Arch::Armv7a => "BOOTARM.EFI",
+            Arch::Riscv64 => "BOOTRISCV64.EFI",
         }
     }
 
@@ -98,6 +127,7 @@ impl Arch {
             Arch::X86_64 => "qemu-system-x86_64",
             Arch::AArch64 => "qemu-system-aarch64",
             Arch::Armv7a => "qemu-system-arm",
+            Arch::Riscv64 => "qemu-system-riscv64",
         }
     }
 }
@@ -226,6 +256,18 @@ pub(crate) fn find_firmware(arch: Arch) -> Result<Firmware> {
             &["AAVMF_VARS.fd", "QEMU_VARS.fd", "edk2-aarch64-vars.fd"],
         ),
         Arch::Armv7a => return find_uboot(),
+        Arch::Riscv64 => (
+            &[
+                "edk2-riscv-code.fd",
+                "RISCV_VIRT_CODE.fd",
+                "qemu-efi-riscv64/RISCV_VIRT_CODE.fd",
+            ],
+            &[
+                "edk2-riscv-vars.fd",
+                "RISCV_VIRT_VARS.fd",
+                "qemu-efi-riscv64/RISCV_VIRT_VARS.fd",
+            ],
+        ),
     };
 
     let roots = firmware_search_path();
@@ -500,7 +542,13 @@ mod tests {
         for spelling in ["armv7a", "armv7", "arm32", "armhf"] {
             assert_eq!(Arch::parse(spelling).unwrap(), Arch::Armv7a, "{spelling}");
         }
-        assert!(Arch::parse("riscv64").is_err());
+        for spelling in ["riscv64", "rv64"] {
+            assert_eq!(Arch::parse(spelling).unwrap(), Arch::Riscv64, "{spelling}");
+        }
+        assert!(
+            Arch::parse("riscv").is_err(),
+            "`riscv` alone does not say which width"
+        );
         assert!(
             Arch::parse("arm").is_err(),
             "`arm` alone names too many things to guess which"
@@ -522,6 +570,13 @@ mod tests {
         assert_eq!(Arch::Armv7a.loader_target(), "armv7-unknown-linux-musleabi");
         assert_eq!(Arch::Armv7a.removable_boot_name(), "BOOTARM.EFI");
         assert_eq!(Arch::Armv7a.qemu_binary(), "qemu-system-arm");
+        assert_eq!(
+            Arch::Riscv64.kernel_target(),
+            "riscv64imac-unknown-none-elf"
+        );
+        assert_eq!(Arch::Riscv64.loader_target(), "riscv64gc-unknown-none-elf");
+        assert_eq!(Arch::Riscv64.removable_boot_name(), "BOOTRISCV64.EFI");
+        assert_eq!(Arch::Riscv64.qemu_binary(), "qemu-system-riscv64");
     }
 
     #[test]
@@ -529,7 +584,8 @@ mod tests {
         assert!(Arch::Armv7a.loader_is_elf());
         assert!(!Arch::X86_64.loader_is_elf());
         assert!(!Arch::AArch64.loader_is_elf());
-        for arch in Arch::ALL {
+        assert!(Arch::Riscv64.loader_is_elf());
+        for arch in Arch::EVERY {
             assert_eq!(
                 arch.loader_is_elf(),
                 !arch.loader_target().ends_with("-uefi"),
@@ -539,7 +595,9 @@ mod tests {
     }
 
     #[test]
-    fn every_boot_name_is_a_short_name() {
+    fn every_boot_name_but_rv64s_is_a_short_name() {
+        // RV64's is `BOOTRISCV64.EFI`, which the image writes with a long-name
+        // entry (`fat::long_name_entries`).
         for arch in Arch::ALL {
             let name = arch.removable_boot_name();
             let (stem, extension) = name.split_once('.').unwrap();

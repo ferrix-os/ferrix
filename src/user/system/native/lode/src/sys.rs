@@ -97,14 +97,15 @@ pub(crate) fn unlinkat(dir: usize, path: &[u8]) -> Result<(), Errno> {
     unsafe { call(numbers::UNLINKAT, [dir, path.as_ptr() as usize, 0, 0, 0, 0]) }.map(|_| ())
 }
 
-/// `renameat(dir, from, dir, to)`.
+/// `renameat2(dir, from, dir, to, 0)`: `renameat` with no flags, which every
+/// table has where RV64's has no `renameat`.
 pub(crate) fn renameat(dir: usize, from: &[u8], to: &[u8]) -> Result<(), Errno> {
     let from = c_path(from);
     let to = c_path(to);
     // SAFETY: both are NUL-terminated buffers that live for the call.
     unsafe {
         call(
-            numbers::RENAMEAT,
+            numbers::RENAMEAT2,
             [dir, from.as_ptr() as usize, dir, to.as_ptr() as usize, 0, 0],
         )
     }
@@ -464,14 +465,14 @@ pub(crate) fn wait_any(fds: &[usize], millis: u64) {
     };
 }
 
-/// `renameat` from the working directory.
+/// `renameat2` from the working directory, with no flags.
 pub(crate) fn rename(from: &[u8], to: &[u8]) -> Result<(), Errno> {
     let from = c_path(from);
     let to = c_path(to);
     // SAFETY: both are NUL-terminated buffers that live for the call.
     unsafe {
         call(
-            numbers::RENAMEAT,
+            numbers::RENAMEAT2,
             [
                 AT_FDCWD,
                 from.as_ptr() as usize,

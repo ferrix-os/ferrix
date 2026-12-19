@@ -278,9 +278,10 @@ fn a_name_that_is_not_eight_dot_three_is_refused() {
     assert!(
         Fat32::new(IMAGE_BYTES)
             .unwrap()
-            .add_file("EFI/BOOT/VERYLONGNAME.EFI", b"x")
+            .add_file("EFI/VERYLONGDIRECTORY/BOOT.EFI", b"x")
             .is_err(),
-        "a bad name must fail loudly rather than be truncated"
+        "a directory name that is not 8.3 must fail loudly rather than be truncated; a \
+         long file name is written whole (`a_long_file_name_is_written_before_its_alias`)"
     );
 }
 
@@ -390,4 +391,53 @@ fn the_clusters_a_driver_counts_all_have_fat_entries() {
             "{bytes}: {clusters} clusters is not FAT32"
         );
     }
+}
+
+#[test]
+fn a_long_file_name_gets_an_alias_and_long_name_entries() {
+    let alias = alias_name("BOOTRISCV64.EFI").unwrap();
+    assert_eq!(&alias, b"BOOTRI~1EFI");
+
+    // The checksum as the specification writes it, not as the writer does.
+    let mut sum: u8 = 0;
+    for byte in alias {
+        sum = (if sum & 1 == 1 { 0x80u8 } else { 0 })
+            .wrapping_add(sum >> 1)
+            .wrapping_add(byte);
+    }
+    let entries = long_name_entries("BOOTRISCV64.EFI", &alias).unwrap();
+    assert_eq!(entries.len(), 2, "15 characters and a NUL are two parts");
+    assert_eq!(entries[0][0], 0x42, "the last part first, flagged");
+    assert_eq!(entries[1][0], 0x01);
+    for entry in &entries {
+        assert_eq!(entry[11], 0x0F);
+        assert_eq!(entry[13], sum);
+    }
+    // Part 1 holds "BOOTRISCV64.E", part 2 "FI", a NUL and 0xFFFF padding.
+    let part1: Vec<u8> = [1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30]
+        .iter()
+        .map(|&at| entries[1][at])
+        .collect();
+    assert_eq!(part1, b"BOOTRISCV64.E");
+    assert_eq!(&entries[0][1..7], &[b'F', 0, b'I', 0, 0, 0]);
+    assert_eq!(&entries[0][7..9], &[0xFF, 0xFF]);
+}
+
+#[test]
+fn a_long_file_name_is_written_before_its_alias() {
+    let mut image = Fat32::new(64 * 1024 * 1024).unwrap();
+    image
+        .add_file("EFI/BOOT/BOOTRISCV64.EFI", b"loader")
+        .unwrap();
+    let bytes = image.finish();
+    let alias = bytes
+        .windows(11)
+        .position(|window| window == b"BOOTRI~1EFI")
+        .expect("the alias is written");
+    assert_eq!(
+        bytes[alias - 32 + 11],
+        0x0F,
+        "a long-name entry straight before it"
+    );
+    assert_eq!(bytes[alias - 32], 0x01, "and it is part 1");
 }

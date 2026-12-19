@@ -9,7 +9,7 @@
 //! * The trap instruction and its register assignment, which is the kernel's
 //!   system call entry read from the other side.
 //! * `exit_group`, the same trap with nothing to return to.
-//! * `dsb sy` on the Arm pair, the barrier a driver sharing memory with a
+//! * `dsb sy` on the Arm pair (`fence iorw, iorw` on RV64), the barrier a driver sharing memory with a
 //!   device that does not snoop needs before the device may look.
 //!
 //! The trap is one block per architecture and serves both ABIs: `call` makes
@@ -32,6 +32,8 @@
 mod aarch64;
 #[cfg(target_arch = "arm")]
 mod armv7a;
+#[cfg(target_arch = "riscv64")]
+mod riscv64;
 #[cfg(target_arch = "x86_64")]
 mod x86_64;
 
@@ -43,6 +45,12 @@ pub(crate) use aarch64::{
 };
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::{
+    call, counter, device_barrier, exit, linux, monotonic_nanos, nr, trap_words, unlink,
+};
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::restricted;
+#[cfg(target_arch = "riscv64")]
+pub(crate) use riscv64::{
     call, counter, device_barrier, exit, linux, monotonic_nanos, nr, trap_words, unlink,
 };
 #[cfg(target_arch = "x86_64")]
@@ -62,6 +70,10 @@ pub use aarch64::numbers;
 pub use armv7a::ELF_MACHINE;
 #[cfg(target_arch = "arm")]
 pub use armv7a::numbers;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::ELF_MACHINE;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::numbers;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::ELF_MACHINE;
 #[cfg(target_arch = "x86_64")]

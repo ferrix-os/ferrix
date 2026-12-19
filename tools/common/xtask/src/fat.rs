@@ -6,9 +6,10 @@
 //! and makes the image byte-for-byte reproducible, because every timestamp and
 //! volume ID below is a constant rather than a clock reading.
 //!
-//! Only what a boot image needs: 8.3 names (every path we write fits, so there
-//! are no long-name entries), no fragmentation concerns, and write-once
-//! semantics.
+//! Only what a boot image needs: 8.3 names, and a long-name entry for a file
+//! whose name does not fit one -- `EFI/BOOT/BOOTRISCV64.EFI`, the removable
+//! path the UEFI specification gives RISC-V, is the only such name written --
+//! no fragmentation concerns, and write-once semantics.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,6 +60,9 @@ const ATTR_DIRECTORY: u8 = 0x10;
 const ATTR_ARCHIVE: u8 = 0x20;
 /// Directory-entry attribute: the volume label in the root directory.
 const ATTR_VOLUME_ID: u8 = 0x08;
+/// A long-name entry: read-only, hidden, system and volume label at once, which
+/// is what tells an 8.3 reader to skip it.
+const ATTR_LONG_NAME: u8 = 0x0F;
 
 /// A FAT32 filesystem being built in memory.
 #[derive(Debug)]
@@ -114,9 +118,10 @@ impl Fat32 {
 
     /// Write `data` to `path`, creating parent directories as needed.
     ///
-    /// `path` is slash-separated and each component must fit an 8.3 name; the
+    /// `path` is slash-separated and each directory must fit an 8.3 name; the
     /// boot image's paths (`EFI/BOOT/BOOTX64.EFI`) all do, and a name that does
-    /// not is a mistake worth failing on rather than silently truncating.
+    /// not is a mistake worth failing on rather than silently truncating. The
+    /// file's own name may be longer ([`long_name_entries`]).
     pub(crate) fn add_file(&mut self, path: &str, data: &[u8]) -> Result<()> {
         let mut components = path.split('/').filter(|part| !part.is_empty());
         let Some(mut name) = components.next() else {
@@ -136,7 +141,55 @@ impl Fat32 {
         };
         let size = u32::try_from(data.len())
             .map_err(|_| Error::new(format!("{path} is larger than FAT32 allows")))?;
-        self.add_entry(directory, name, ATTR_ARCHIVE, first, size)
+        if short_name(name).is_ok() {
+            return self.add_entry(directory, name, ATTR_ARCHIVE, first, size);
+        }
+        let alias = alias_name(name)?;
+        if self.holds_short(directory, &alias) {
+            return Err(Error::new(format!(
+                "`{name}`'s short alias is already in its directory; the boot image writes \
+                 one long name per stem"
+            )));
+        }
+        for entry in long_name_entries(name, &alias)? {
+            let offset = self.free_slot(directory)?;
+            let Some(slot) = self.bytes.get_mut(offset..offset + 32) else {
+                return Err(Error::new("directory entry lies outside the image"));
+            };
+            slot.copy_from_slice(&entry);
+        }
+        let entry = directory_entry(&alias, ATTR_ARCHIVE, first, size);
+        let offset = self.free_slot(directory)?;
+        let Some(slot) = self.bytes.get_mut(offset..offset + 32) else {
+            return Err(Error::new("directory entry lies outside the image"));
+        };
+        slot.copy_from_slice(&entry);
+        Ok(())
+    }
+
+    /// Whether `directory` already has an entry whose short name is `name`.
+    fn holds_short(&self, directory: u32, name: &[u8; 11]) -> bool {
+        let mut cluster = directory;
+        loop {
+            let base = self.cluster_offset(cluster);
+            for slot in (0..self.cluster_bytes()).step_by(32) {
+                let Some(entry) = self.bytes.get(base + slot..base + slot + 32) else {
+                    return false;
+                };
+                match entry[0] {
+                    0x00 => return false,
+                    0xE5 => continue,
+                    _ => {}
+                }
+                if entry[11] & ATTR_VOLUME_ID == 0 && entry[0..11] == name[..] {
+                    return true;
+                }
+            }
+            match self.next_in_chain(cluster) {
+                Some(next) => cluster = next,
+                None => return false,
+            }
+        }
     }
 
     // -- geometry ----------------------------------------------------------
@@ -464,6 +517,90 @@ fn short_name(name: &str) -> Result<[u8; 11]> {
         *slot = byte.to_ascii_uppercase();
     }
     Ok(out)
+}
+
+/// The short alias a long name is stored under: the first six characters of
+/// its stem that a short name may hold, `~1`, and the first three of its
+/// extension, as Windows makes the first alias of a stem.
+fn alias_name(name: &str) -> Result<[u8; 11]> {
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    let keep = |byte: &u8| byte.is_ascii_alphanumeric() || b"$%'-_@~`!(){}^#&".contains(byte);
+    let stem: Vec<u8> = stem
+        .bytes()
+        .filter(keep)
+        .map(|b| b.to_ascii_uppercase())
+        .collect();
+    let extension: Vec<u8> = extension
+        .bytes()
+        .filter(keep)
+        .map(|b| b.to_ascii_uppercase())
+        .collect();
+    if stem.is_empty() {
+        return Err(Error::new(format!(
+            "`{name}` has no stem to make a short name of"
+        )));
+    }
+    let mut out = [b' '; 11];
+    let head = stem.len().min(6);
+    out[..head].copy_from_slice(&stem[..head]);
+    out[head] = b'~';
+    out[head + 1] = b'1';
+    for (slot, byte) in out.iter_mut().skip(8).zip(extension.iter().take(3)) {
+        *slot = *byte;
+    }
+    Ok(out)
+}
+
+/// The checksum of a short name that each of its long-name entries carries,
+/// by which a reader knows the long name belongs to the entry after it.
+fn short_name_checksum(name: &[u8; 11]) -> u8 {
+    name.iter()
+        .fold(0u8, |sum, byte| sum.rotate_right(1).wrapping_add(*byte))
+}
+
+/// The long-name entries for `name`, in the order they go in the directory:
+/// the last part first, flagged `0x40`, down to part 1 straight before the
+/// short entry `alias`. Thirteen UCS-2 characters a part, the name ended by a
+/// NUL and padded with 0xFFFF.
+fn long_name_entries(name: &str, alias: &[u8; 11]) -> Result<Vec<[u8; 32]>> {
+    if !name.is_ascii() || name.len() > 255 || name.bytes().any(|b| b"\\/:*?\"<>|".contains(&b)) {
+        return Err(Error::new(format!(
+            "`{name}` is not a name the boot image can write: ASCII, at most 255 bytes, no \
+             reserved character"
+        )));
+    }
+    let mut units: Vec<u16> = name.bytes().map(u16::from).collect();
+    if units.len() % 13 != 0 {
+        units.push(0);
+        while units.len() % 13 != 0 {
+            units.push(0xFFFF);
+        }
+    }
+    let checksum = short_name_checksum(alias);
+    let parts = units.len() / 13;
+    let mut entries = Vec::with_capacity(parts);
+    for part in (0..parts).rev() {
+        let chars = &units[part * 13..part * 13 + 13];
+        let mut entry = [0u8; 32];
+        let sequence = u8::try_from(part + 1).map_err(|_| Error::new("name too long"))?;
+        entry[0] = if part + 1 == parts {
+            sequence | 0x40
+        } else {
+            sequence
+        };
+        entry[11] = ATTR_LONG_NAME;
+        entry[13] = checksum;
+        for (index, unit) in chars.iter().enumerate() {
+            let at = match index {
+                0..=4 => 1 + 2 * index,
+                5..=10 => 14 + 2 * (index - 5),
+                _ => 28 + 2 * (index - 11),
+            };
+            entry[at..at + 2].copy_from_slice(&unit.to_le_bytes());
+        }
+        entries.push(entry);
+    }
+    Ok(entries)
 }
 
 /// Lay out one 32-byte directory entry.

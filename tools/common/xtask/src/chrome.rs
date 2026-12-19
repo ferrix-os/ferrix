@@ -580,6 +580,7 @@ pub(crate) const fn links(arch: Arch) -> &'static [(&'static str, &'static str)]
         Arch::AArch64 => ARM64_LINKS,
         Arch::Armv7a => ARMHF_LINKS,
         Arch::X86_64 => LINKS,
+        Arch::Riscv64 => &[],
     }
 }
 
@@ -594,6 +595,9 @@ pub(crate) fn volume_for(arch: Arch) -> Result<std::path::PathBuf> {
         Arch::X86_64 => volume(),
         Arch::AArch64 => arm64_volume(),
         Arch::Armv7a => armhf_volume(),
+        Arch::Riscv64 => Err(Error::new(
+            "riscv64 has no browser volume: Chrome is built for x86-64 and the Arm pair",
+        )),
     }
 }
 

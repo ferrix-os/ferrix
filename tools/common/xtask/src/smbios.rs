@@ -120,7 +120,7 @@ fn entry_point_kind(arch: Arch, x86_machine: Option<&str>) -> &'static str {
             "(64-bit)"
         }
         Arch::X86_64 => "(32-bit)",
-        Arch::AArch64 | Arch::Armv7a => "(64-bit)",
+        Arch::AArch64 | Arch::Armv7a | Arch::Riscv64 => "(64-bit)",
     }
 }
 

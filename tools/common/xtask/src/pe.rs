@@ -1,12 +1,14 @@
-//! Turning the ARMv7-A loader into a UEFI application.
+//! Turning the ARMv7-A and RV64 loaders into UEFI applications.
 //!
-//! The other two loaders come out of rustc as PE32+ images, because their
-//! targets are UEFI targets. rustc has no 32-bit Arm UEFI target, so this
-//! loader is linked as an ELF32 static PIE by `src/boot/common/uefi/linker/armv7a.ld` and
-//! converted here: each loadable segment becomes a section at the same
-//! address, and each `R_ARM_RELATIVE` relocation becomes a PE base relocation
-//! at the same address. That is what systemd's `elf2efi.py` does for its own
-//! 32-bit Arm stub, for the same reason.
+//! The x86-64 and AArch64 loaders come out of rustc as PE32+ images, because
+//! their targets are UEFI targets. rustc has no 32-bit Arm and no RISC-V UEFI
+//! target, so those two loaders are linked as ELF static PIEs by
+//! `src/boot/common/uefi/linker/armv7a.ld` and `riscv64.ld` and converted here:
+//! each loadable segment becomes a section at the same address, and each
+//! `R_ARM_RELATIVE` or `R_RISCV_RELATIVE` relocation becomes a PE base
+//! relocation at the same address. That is what systemd's `elf2efi.py` does for
+//! its own stubs, for the same reason. An ELF32 Arm image becomes a PE32 with
+//! `HIGHLOW` relocations; an ELF64 RISC-V image a PE32+ with `DIR64` ones.
 //!
 //! The image base is zero, so a relative virtual address *is* a link-time
 //! address and nothing is rebased: firmware loads the image wherever it likes
@@ -19,9 +21,10 @@
 //!
 //! U-Boot and EDK2 both read the machine type, the optional header's magic and
 //! subsystem, the section table and the base relocation directory, and nothing
-//! else of consequence. The machine is `ARMTHUMB_MIXED`, the value the UEFI
-//! specification gives 32-bit Arm; the code inside is Arm-state, and an even
-//! entry point is how an interworking call knows to stay there.
+//! else of consequence. On ARMv7-A the machine is `ARMTHUMB_MIXED`, the value
+//! the UEFI specification gives 32-bit Arm; the code inside is Arm-state, and
+//! an even entry point is how an interworking call knows to stay there. On RV64
+//! it is `RISCV64`.
 //!
 //! # What this refuses
 //!
@@ -31,7 +34,7 @@
 //! file-backed bytes. Each is a build failure with a message, because each
 //! would otherwise be a boot that stops with nothing on the serial port.
 
-use ferrix_elf::{Addend, Class, EM_ARM, Elf};
+use ferrix_elf::{Addend, Class, EM_ARM, EM_RISCV, Elf};
 
 use crate::{Error, Result};
 
@@ -39,8 +42,14 @@ use crate::{Error, Result};
 /// 32-bit Arm image, and what Linux's own 32-bit Arm EFI stub declares.
 const MACHINE_ARMTHUMB_MIXED: u16 = 0x01C2;
 
+/// `IMAGE_FILE_MACHINE_RISCV64`.
+const MACHINE_RISCV64: u16 = 0x5064;
+
 /// `IMAGE_NT_OPTIONAL_HDR32_MAGIC`: a PE32 optional header, not PE32+.
 const PE32_MAGIC: u16 = 0x010B;
+
+/// `IMAGE_NT_OPTIONAL_HDR64_MAGIC`: a PE32+ optional header.
+const PE32_PLUS_MAGIC: u16 = 0x020B;
 
 /// `IMAGE_SUBSYSTEM_EFI_APPLICATION`.
 const SUBSYSTEM_EFI_APPLICATION: u16 = 10;
@@ -65,6 +74,10 @@ const DATA_DIRECTORIES: u32 = 16;
 /// Bytes in a PE32 optional header with sixteen data directories.
 const OPTIONAL_HEADER_SIZE: u32 = 96 + 8 * DATA_DIRECTORIES;
 
+/// Bytes in a PE32+ optional header with sixteen data directories: no
+/// `BaseOfData`, and a 64-bit image base and stack and heap sizes.
+const OPTIONAL_HEADER_SIZE_PLUS: u32 = 112 + 8 * DATA_DIRECTORIES;
+
 /// Bytes in one section header.
 const SECTION_HEADER_SIZE: u32 = 40;
 
@@ -75,10 +88,16 @@ const BASE_RELOCATION_DIRECTORY: u32 = 5;
 const REL_BASED_ABSOLUTE: u16 = 0;
 /// Base relocation type: add the load address to a 32-bit word.
 const REL_BASED_HIGHLOW: u16 = 3;
+/// Base relocation type: add the load address to a 64-bit word.
+const REL_BASED_DIR64: u16 = 10;
 
 /// File characteristics: an executable image, 32-bit, and stripped of the
 /// line numbers, symbols and debug information a COFF file could carry.
 const FILE_CHARACTERISTICS: u16 = 0x0002 | 0x0004 | 0x0008 | 0x0100 | 0x0200;
+
+/// The same for a PE32+ image: `LARGE_ADDRESS_AWARE` where a PE32 says
+/// `32BIT_MACHINE`.
+const FILE_CHARACTERISTICS_PLUS: u16 = 0x0002 | 0x0004 | 0x0008 | 0x0020 | 0x0200;
 
 /// `DYNAMIC_BASE`, because the image can be loaded anywhere, and `NX_COMPAT`,
 /// because no section is both writable and executable, so firmware that
@@ -95,9 +114,42 @@ const SCN_MEM_WRITE: u32 = 0x8000_0000;
 
 /// An error with the context every conversion error shares.
 fn fail(reason: impl std::fmt::Display) -> Error {
-    Error::new(format!(
-        "cannot convert the ARMv7-A loader to PE32: {reason}"
-    ))
+    Error::new(format!("cannot convert the loader to PE: {reason}"))
+}
+
+/// What differs between the two images this converts: an ELF32 Arm loader to
+/// a PE32, and an ELF64 RISC-V loader to a PE32+.
+#[derive(Clone, Copy, Debug)]
+struct Flavor {
+    /// The COFF machine type.
+    machine: u16,
+    /// True for PE32+: 64-bit relocated words and the wider optional header.
+    wide: bool,
+}
+
+impl Flavor {
+    /// Bytes in a relocated word.
+    const fn word(self) -> u32 {
+        if self.wide { 8 } else { 4 }
+    }
+
+    /// The base relocation type that adds the load address to one word.
+    const fn relocation(self) -> u16 {
+        if self.wide {
+            REL_BASED_DIR64
+        } else {
+            REL_BASED_HIGHLOW
+        }
+    }
+
+    /// Bytes in the optional header.
+    const fn optional_header_size(self) -> u32 {
+        if self.wide {
+            OPTIONAL_HEADER_SIZE_PLUS
+        } else {
+            OPTIONAL_HEADER_SIZE
+        }
+    }
 }
 
 /// One section of the image being built.
@@ -128,12 +180,25 @@ impl Section {
     }
 }
 
-/// Convert the ARMv7-A loader's ELF image into a PE32 UEFI application.
+/// Convert the ARMv7-A loader's ELF image into a PE32 UEFI application, or
+/// the RV64 loader's into a PE32+ one.
 pub(crate) fn convert(elf_image: &[u8]) -> Result<Vec<u8>> {
     let elf = Elf::parse(elf_image).map_err(fail)?;
-    if elf.class() != Class::Elf32 || elf.machine() != EM_ARM {
-        return Err(fail("the loader is not a 32-bit Arm image"));
-    }
+    let flavor = match (elf.class(), elf.machine()) {
+        (Class::Elf32, EM_ARM) => Flavor {
+            machine: MACHINE_ARMTHUMB_MIXED,
+            wide: false,
+        },
+        (Class::Elf64, EM_RISCV) => Flavor {
+            machine: MACHINE_RISCV64,
+            wide: true,
+        },
+        _ => {
+            return Err(fail(
+                "the loader is neither a 32-bit Arm nor a 64-bit RISC-V image",
+            ));
+        }
+    };
     if !elf.is_pie() {
         return Err(fail(
             "the loader is not position independent, so firmware could not relocate it",
@@ -142,10 +207,10 @@ pub(crate) fn convert(elf_image: &[u8]) -> Result<Vec<u8>> {
     elf.validate_segments().map_err(fail)?;
 
     let mut sections = segments(&elf)?;
-    let sites = relocation_sites(&elf, &mut sections)?;
+    let sites = relocation_sites(&elf, &mut sections, flavor)?;
     let entry = entry_point(&elf, &sections)?;
 
-    let table = base_relocations(&sites);
+    let table = base_relocations(&sites, flavor);
     let last = sections.last().map_or(SECTION_ALIGNMENT, Section::end);
     let rva = align(last, SECTION_ALIGNMENT)?;
     let size = narrow(table.len() as u64, "the relocation table")?;
@@ -157,7 +222,7 @@ pub(crate) fn convert(elf_image: &[u8]) -> Result<Vec<u8>> {
         characteristics: SCN_CNT_INITIALIZED_DATA | SCN_MEM_READ | SCN_MEM_DISCARDABLE,
     });
 
-    layout(&sections, entry, (rva, size))
+    layout(&sections, entry, (rva, size), flavor)
 }
 
 /// Every loadable segment as a section, checked against the link script.
@@ -174,7 +239,7 @@ fn segments(elf: &Elf<'_>) -> Result<Vec<Section>> {
             return Err(fail(format!(
                 "a segment at {rva:#x} where {next:#x} was expected. The first must start \
                  at {SECTION_ALIGNMENT:#x}, above the headers, and each must follow the \
-                 last on the next page; see src/boot/common/uefi/linker/armv7a.ld"
+                 last on the next page; see src/boot/common/uefi/linker/"
             )));
         }
 
@@ -293,8 +358,9 @@ fn switch_violation(start: u64, end: u64, sites: &[u64]) -> Option<String> {
 /// A `REL` entry's addend is already in the word, which is the only form PE
 /// has. A `RELA` entry's is in the table, so it is written into the word here,
 /// where firmware will find it — the linker left a placeholder there.
-fn relocation_sites(elf: &Elf<'_>, sections: &mut [Section]) -> Result<Vec<u32>> {
+fn relocation_sites(elf: &Elf<'_>, sections: &mut [Section], flavor: Flavor) -> Result<Vec<u32>> {
     let mut sites = Vec::new();
+    let word = u64::from(flavor.word());
 
     for relocation in elf.relocations().map_err(fail)? {
         let relocation = relocation.map_err(fail)?;
@@ -303,7 +369,7 @@ fn relocation_sites(elf: &Elf<'_>, sections: &mut [Section]) -> Result<Vec<u32>>
             .iter_mut()
             .find(|section| {
                 site >= section.rva
-                    && u64::from(site) + 4 <= u64::from(section.rva) + section.data.len() as u64
+                    && u64::from(site) + word <= u64::from(section.rva) + section.data.len() as u64
             })
             .ok_or_else(|| {
                 fail(format!(
@@ -313,11 +379,15 @@ fn relocation_sites(elf: &Elf<'_>, sections: &mut [Section]) -> Result<Vec<u32>>
 
         if let Addend::Explicit(addend) = relocation.addend {
             let at = (site - section.rva) as usize;
-            let word = section
+            let place = section
                 .data
-                .get_mut(at..at + 4)
+                .get_mut(at..at + word as usize)
                 .ok_or_else(|| fail(format!("a relocation at {site:#x} runs off its segment")))?;
-            word.copy_from_slice(&(addend as u32).to_le_bytes());
+            if flavor.wide {
+                place.copy_from_slice(&addend.to_le_bytes());
+            } else {
+                place.copy_from_slice(&(addend as u32).to_le_bytes());
+            }
         }
         sites.push(site);
     }
@@ -347,7 +417,7 @@ fn entry_point(elf: &Elf<'_>, sections: &[Section]) -> Result<u32> {
 /// the block's size, and a 16-bit entry per word — the type in the top four
 /// bits and the offset within the page in the other twelve. A block is padded
 /// to a multiple of four bytes with an entry of the type firmware skips.
-fn base_relocations(sites: &[u32]) -> Vec<u8> {
+fn base_relocations(sites: &[u32], flavor: Flavor) -> Vec<u8> {
     let mut table = Vec::new();
     let page_of = |site: u32| site & !(SECTION_ALIGNMENT - 1);
 
@@ -366,7 +436,7 @@ fn base_relocations(sites: &[u32]) -> Vec<u8> {
         table.extend_from_slice(&(8 + 2 * padded as u32).to_le_bytes());
         for site in block {
             let offset = (site & (SECTION_ALIGNMENT - 1)) as u16;
-            table.extend_from_slice(&((REL_BASED_HIGHLOW << 12) | offset).to_le_bytes());
+            table.extend_from_slice(&((flavor.relocation() << 12) | offset).to_le_bytes());
         }
         if count % 2 == 1 {
             table.extend_from_slice(&REL_BASED_ABSOLUTE.to_le_bytes());
@@ -384,12 +454,17 @@ fn base_relocations(sites: &[u32]) -> Vec<u8> {
 }
 
 /// Lay the finished image out: headers, then each section's bytes.
-fn layout(sections: &[Section], entry: u32, relocations: (u32, u32)) -> Result<Vec<u8>> {
+fn layout(
+    sections: &[Section],
+    entry: u32,
+    relocations: (u32, u32),
+    flavor: Flavor,
+) -> Result<Vec<u8>> {
     let count = u16::try_from(sections.len()).map_err(|_| fail("too many sections"))?;
     let headers = PE_OFFSET
         + 4
         + COFF_HEADER_SIZE
-        + OPTIONAL_HEADER_SIZE
+        + flavor.optional_header_size()
         + u32::from(count) * SECTION_HEADER_SIZE;
     let size_of_headers = align(headers, FILE_ALIGNMENT)?;
     let first = sections.first().map_or(0, |section| section.rva);
@@ -449,15 +524,19 @@ fn layout(sections: &[Section], entry: u32, relocations: (u32, u32)) -> Result<V
 
     // The COFF file header. No timestamp: two builds of the same loader are
     // the same bytes, as the FAT image they go into is.
-    out.u16(MACHINE_ARMTHUMB_MIXED);
+    out.u16(flavor.machine);
     out.u16(count);
     out.u32(0); // TimeDateStamp
     out.u32(0); // PointerToSymbolTable
     out.u32(0); // NumberOfSymbols
-    out.u16(OPTIONAL_HEADER_SIZE as u16);
-    out.u16(FILE_CHARACTERISTICS);
+    out.u16(flavor.optional_header_size() as u16);
+    out.u16(if flavor.wide {
+        FILE_CHARACTERISTICS_PLUS
+    } else {
+        FILE_CHARACTERISTICS
+    });
 
-    optional_header(&mut out, &totals, entry, relocations);
+    optional_header(&mut out, &totals, entry, relocations, flavor);
 
     // The section table.
     for (section, &(pointer, raw)) in sections.iter().zip(&placements) {
@@ -503,18 +582,32 @@ struct Totals {
     size_of_headers: u32,
 }
 
-/// The PE32 optional header: where to enter, how large the image is, what
-/// kind of program it is, and where its relocations are.
-fn optional_header(out: &mut Writer, totals: &Totals, entry: u32, relocations: (u32, u32)) {
-    out.u16(PE32_MAGIC);
+/// The PE32 or PE32+ optional header: where to enter, how large the image is,
+/// what kind of program it is, and where its relocations are.
+fn optional_header(
+    out: &mut Writer,
+    totals: &Totals,
+    entry: u32,
+    relocations: (u32, u32),
+    flavor: Flavor,
+) {
+    out.u16(if flavor.wide {
+        PE32_PLUS_MAGIC
+    } else {
+        PE32_MAGIC
+    });
     out.u16(0); // MajorLinkerVersion, MinorLinkerVersion
     out.u32(totals.code); // SizeOfCode
     out.u32(totals.data); // SizeOfInitializedData
     out.u32(0); // SizeOfUninitializedData: .bss is the tail of .data
     out.u32(entry);
     out.u32(totals.base_of_code);
-    out.u32(totals.base_of_data);
-    out.u32(0); // ImageBase: an RVA is a link-time address
+    if flavor.wide {
+        out.u64(0); // ImageBase: an RVA is a link-time address
+    } else {
+        out.u32(totals.base_of_data);
+        out.u32(0); // ImageBase: an RVA is a link-time address
+    }
     out.u32(SECTION_ALIGNMENT);
     out.u32(FILE_ALIGNMENT);
     for _ in 0..6 {
@@ -527,7 +620,12 @@ fn optional_header(out: &mut Writer, totals: &Totals, entry: u32, relocations: (
     out.u16(SUBSYSTEM_EFI_APPLICATION);
     out.u16(DLL_CHARACTERISTICS);
     for _ in 0..4 {
-        out.u32(0); // stack and heap sizes, which firmware ignores
+        // Stack and heap sizes, which firmware ignores.
+        if flavor.wide {
+            out.u64(0);
+        } else {
+            out.u32(0);
+        }
     }
     out.u32(0); // LoaderFlags
     out.u32(DATA_DIRECTORIES);
@@ -558,6 +656,10 @@ impl Writer {
     }
 
     fn u32(&mut self, value: u32) {
+        self.bytes(&value.to_le_bytes());
+    }
+
+    fn u64(&mut self, value: u64) {
         self.bytes(&value.to_le_bytes());
     }
 

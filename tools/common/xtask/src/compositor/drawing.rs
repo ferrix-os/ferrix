@@ -87,7 +87,7 @@ const ANIMATED_MOVING: Moving<'static> = Moving {
 /// or frames of minutes -- still fails.
 fn frame_bound(arch: Arch) -> u128 {
     let bound = match arch {
-        Arch::Armv7a => 10_000_000,
+        Arch::Armv7a | Arch::Riscv64 => 10_000_000,
         Arch::X86_64 | Arch::AArch64 => 5_000_000,
     };
     if std::env::var_os("FERRIX_QEMU_PLUGIN").is_some() {

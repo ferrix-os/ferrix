@@ -36,6 +36,7 @@ fn target(arch: Arch, i686: bool) -> Result<&'static str> {
         (Arch::X86_64, true) => "i686-unknown-linux-musl",
         (Arch::AArch64, false) => "aarch64-unknown-linux-musl",
         (Arch::Armv7a, false) => "armv7-unknown-linux-musleabi",
+        (Arch::Riscv64, false) => "riscv64gc-unknown-linux-musl",
         (_, true) => {
             return Err(Error::new(format!(
                 "--i686 is a program for the x86-64 kernel, not for {arch}"

@@ -1221,6 +1221,10 @@ const BYPASSING: &str = " bypassing";
 /// it offers stage 1 alone unless asked. 9.2's machine sets "nested" itself,
 /// after the global, so asking changes nothing there. Before 8.1 the property
 /// does not exist and QEMU refuses it.
+/// QEMU's RISC-V `virt` machine as the RV64 port boots it: the device tree
+/// alone, since the kernel reads no ACPI on RISC-V yet (docs/riscv64.md).
+pub(crate) const RISCV_VIRT_MACHINE: [&str; 2] = ["-machine", "virt,acpi=off"];
+
 pub(crate) const VIRT_MACHINE: [&str; 4] = [
     "-global",
     "arm-smmuv3.stage=2",
@@ -2522,7 +2526,7 @@ fn power_off_problem(
 pub(crate) fn power_off_status(arch: Arch) -> i32 {
     match arch {
         Arch::X86_64 => DEBUG_EXIT_SUCCESS,
-        Arch::AArch64 | Arch::Armv7a => 0,
+        Arch::AArch64 | Arch::Armv7a | Arch::Riscv64 => 0,
     }
 }
 
@@ -3702,10 +3706,10 @@ fn say_machine(arch: Arch, accelerator: &str, processors: u32) {
 
 /// xtask's own model for `arch`.
 fn default_arm_cpu(arch: Arch) -> String {
-    if arch == Arch::AArch64 {
-        "cortex-a72"
-    } else {
-        "cortex-a7"
+    match arch {
+        Arch::AArch64 => "cortex-a72",
+        Arch::Riscv64 => "rv64",
+        Arch::X86_64 | Arch::Armv7a => "cortex-a7",
     }
     .to_owned()
 }
@@ -3909,6 +3913,23 @@ fn qemu_command(
                 ]);
             }
         }
+        Arch::Riscv64 => {
+            // QEMU's RISC-V `virt`: OpenSBI in M-mode, EDK2 after it in
+            // S-mode, a PLIC, an NS16550A, and virtio-mmio slots, the disk in
+            // one of them as on Arm. No ACPI: the kernel reads the device
+            // tree on RISC-V (docs/riscv64.md).
+            let cpu = arm_cpu(arch);
+            let _ = command.args(RISCV_VIRT_MACHINE);
+            attach_device_tree(&mut command, args);
+            let _ = command.args([
+                "-cpu",
+                &cpu,
+                "-drive",
+                &format!("format=raw,file={},if=none,id=disk", display(image)),
+                "-device",
+                "virtio-blk-device,drive=disk",
+            ]);
+        }
         Arch::AArch64 | Arch::Armv7a => {
             // The same `virt` machine for both: a GICv2, a PL011 at the same
             // address, the architected timer, a virtio disk. Only the CPU
@@ -4083,6 +4104,8 @@ fn attach_rng(command: &mut Command, arch: Arch) {
         Arch::Armv7a => "virtio-rng-pci,disable-legacy=on",
         Arch::X86_64 => "virtio-rng-pci,disable-legacy=on,iommu_platform=on,bus=ferrix.port0",
         Arch::AArch64 => "virtio-rng-pci,disable-legacy=on,iommu_platform=on",
+        // No IOMMU on the RV64 machine yet, so no device asks for one.
+        Arch::Riscv64 => "virtio-rng-pci,disable-legacy=on",
     };
     if arch == Arch::X86_64 {
         let _ = command.args([
@@ -4353,7 +4376,7 @@ fn attach_display(command: &mut Command, arch: Arch, args: &Args, binary: &Path)
             Arch::AArch64 => {
                 let _ = command.args(["-device", "ramfb"]);
             }
-            Arch::Armv7a => {}
+            Arch::Armv7a | Arch::Riscv64 => {}
         }
     }
     if let Some(port) = args.qmp_port {
