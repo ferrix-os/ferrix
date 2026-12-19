@@ -732,7 +732,15 @@ fn read_in_the_process(_argument: usize) {
 /// The writer: one small write on [`SYNC_PEER`], which wakes the reader with
 /// `Wake::Sync`, from the processor it is pinned to; then it ends, as a
 /// waker that blocks next would leave its processor.
+///
+/// It sleeps first, for less than the check's task does after making it. A
+/// writer on that task's processor can be picked before the task reaches its
+/// sleep, as soon as it is queued, when the task has run longer than the
+/// writer is owed; the write would then find the task waiting there and keep
+/// the reader home every round. Seen on RISC-V under TCG, where the check's
+/// task spends more of its slice before the spawn.
 fn write_from_another_processor(_argument: usize) {
+    crate::sched::sleep_for(2 * POLL_NANOS);
     let peer = SYNC_PEER.lock().clone();
     if let Some(peer) = peer {
         let _ = peer.write_small(Sender::KERNEL, b"sync");

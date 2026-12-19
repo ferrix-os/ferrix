@@ -2449,12 +2449,12 @@ pub(crate) fn map_in(
 /// nothing may be mapped or unmapped through `root` inside them — [`map_in`]
 /// and [`unmap_in`] on `root` have to stay in the slots that are its own.
 ///
-/// x86-64 only, and deliberately not behind a conditional, for the reason
-/// [`clear_root_slots`] gives: `AArch64` splits the halves across two base
-/// registers, so a tree there never needs the kernel's half in it.
+/// x86-64's and RISC-V's, and deliberately not behind a conditional, for the
+/// reason [`clear_root_slots`] gives: `AArch64` splits the halves across two
+/// base registers, so a tree there never needs the kernel's half in it.
 #[allow(
     dead_code,
-    reason = "only x86-64 keeps both halves in one root; see the doc comment"
+    reason = "only x86-64 and RISC-V keep both halves in one root; see the doc comment"
 )]
 pub(crate) fn share_kernel_slots(root: u64, slots: core::ops::Range<usize>) {
     let kernel = ROOT_TABLE.load(Ordering::Relaxed);

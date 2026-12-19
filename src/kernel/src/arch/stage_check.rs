@@ -14,6 +14,8 @@
 pub use super::aarch64::trap::check::check_exception_entry;
 #[cfg(target_arch = "arm")]
 pub use super::armv7a::trap::check::check_exception_entry;
+#[cfg(target_arch = "riscv64")]
+pub use super::riscv64::trap::check::check_exception_entry;
 #[cfg(target_arch = "x86_64")]
 pub use super::x86_64::trap::check::check_exception_entry;
 
@@ -25,12 +27,13 @@ pub use super::armv7a::switch::check::check_switch_state;
 #[cfg(target_arch = "x86_64")]
 pub use super::x86_64::switch::check::check_switch_state;
 
-/// AArch64: no vector-state contract and no record of its own here yet.
+/// AArch64 and RISC-V: no vector-state contract and no record of their own
+/// here yet.
 ///
 /// # Errors
 ///
 /// None.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 pub const fn check_switch_state() -> Result<(), &'static str> {
     Ok(())
 }
