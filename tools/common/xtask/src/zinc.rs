@@ -22,6 +22,7 @@ pub(crate) fn target(arch: Arch) -> Option<&'static str> {
         "x86_64" => Some("x86_64-unknown-linux-musl"),
         "aarch64" => Some("aarch64-unknown-linux-musl"),
         "armv7a" => Some("armv7-unknown-linux-musleabi"),
+        "riscv64" => Some("riscv64gc-unknown-linux-musl"),
         _ => None,
     }
 }

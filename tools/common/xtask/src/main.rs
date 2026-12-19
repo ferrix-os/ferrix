@@ -960,6 +960,23 @@ fn hello_elf(arch: Arch) -> Result<PathBuf> {
             .flat_map(|word| word.to_le_bytes())
             .collect(),
         ),
+        Arch::Riscv64 => (
+            243,
+            [
+                0x0400_0893_u32, // li a7, 64
+                0x0010_0513,     // li a0, 1
+                0x0000_0597,     // auipc a1, 0
+                0x01c5_8593,     // addi a1, a1, 28: the text below
+                0x0120_0613,     // li a2, 18
+                0x0000_0073,     // ecall
+                0x05e0_0893,     // li a7, 94
+                0x02a0_0513,     // li a0, 42
+                0x0000_0073,     // ecall
+            ]
+            .iter()
+            .flat_map(|word| word.to_le_bytes())
+            .collect(),
+        ),
         _ => (
             62,
             vec![
