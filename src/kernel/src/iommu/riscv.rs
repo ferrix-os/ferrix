@@ -86,6 +86,8 @@ const CAP_SV48: u64 = 1 << 10;
 /// CAP: the unit takes flat MSI page tables, and so reads device contexts
 /// in the extended, 64-byte format.
 const CAP_MSI_FLAT: u64 = 1 << 22;
+/// CAP: MSI page table entries may name memory-resident interrupt files.
+const CAP_MSI_MRIF: u64 = 1 << 23;
 /// CAP: physical address bits, bits 37:32.
 const CAP_PAS_SHIFT: u32 = 32;
 
@@ -141,6 +143,23 @@ const FSC_SV48: u64 = 9 << 60;
 const TA_PSCID_SHIFT: u32 = 12;
 /// The largest process-context ID: twenty bits.
 const PSCID_MAX: u32 = (1 << 20) - 1;
+
+/// A device context's `msiptp` mode: a flat MSI page table.
+const MSIPTP_FLAT: u64 = 1 << 60;
+/// Where a device context's `msiptp`, `msi_addr_mask` and
+/// `msi_addr_pattern` sit: words 4, 5 and 6 of the extended format.
+const CONTEXT_MSIPTP: u64 = 32;
+/// An MSI page table entry: valid.
+const MSI_PTE_VALID: u64 = 1;
+/// An MSI page table entry's mode, bits 2:1: a memory-resident interrupt
+/// file.
+const MSI_PTE_MRIF: u64 = 1 << 1;
+/// Where an MRIF entry's file address, in units of 512 bytes, sits.
+const MSI_PTE_MRIF_SHIFT: u32 = 7;
+/// An MRIF entry's second word: bit 10 of the notice's identity.
+const MSI_NOTICE_HIGH: u64 = 1 << 60;
+/// Bytes a memory-resident interrupt file is aligned to.
+pub(crate) const MRIF_ALIGN: u64 = 512;
 
 /// Command: `IOTINVAL.VMA`, function 0 of opcode 1.
 const CMD_IOTINVAL_VMA: u64 = 1;
@@ -239,6 +258,16 @@ pub(crate) struct Unit {
     faults: u64,
     /// The IMSIC page every domain maps, if the machine has one.
     doorbell: Option<u64>,
+    /// Whether MSI page tables may name memory-resident interrupt files:
+    /// the unit isolates each device's messages ([`Unit::route_interrupts`]).
+    mrif: bool,
+    /// Physical address of the tables a device whose messages are routed
+    /// but that has no domain yet translates through: the doorbell alone,
+    /// under process-context ID 0, which no domain is given.
+    doorbell_only: u64,
+    /// Held across every change to a device context, so an attachment, a
+    /// detachment and a routing of messages never interleave.
+    configuring: Gate,
     /// Process-context IDs in use, and the command queue's tail, together.
     /// Held only while they change, never across a wait.
     state: IrqSpinLock<State, arch::Irq>,
@@ -373,6 +402,9 @@ impl Unit {
         let Some(faults) = frames() else {
             return refuse("no frame for its fault queue");
         };
+        let Some(doorbell_only) = frames() else {
+            return refuse("no frame for the doorbell's own tables");
+        };
         let unit = Unit {
             registers,
             directory,
@@ -384,9 +416,19 @@ impl Unit {
             commands,
             faults,
             doorbell,
+            mrif: cap & (CAP_MSI_FLAT | CAP_MSI_MRIF) == CAP_MSI_FLAT | CAP_MSI_MRIF,
+            doorbell_only,
+            configuring: Gate::new(),
             state: IrqSpinLock::new(State::default()),
             commanding: Gate::new(),
         };
+        if let Some(doorbell) = doorbell
+            && unit
+                .map_root(doorbell_only, doorbell, doorbell, DOORBELL)
+                .is_err()
+        {
+            return Err("the doorbell's own tables could not be written");
+        }
         unit.program()?;
         Ok(unit)
     }
@@ -496,7 +538,91 @@ impl Unit {
     /// Whether `device`'s context translates: an attachment holds it.
     pub(crate) fn holds(&self, device: u32) -> bool {
         self.context_of(device)
-            .is_some_and(|context| read_entry(context) & TC_VALID != 0)
+            .is_some_and(|context| self.attached_at(context))
+    }
+
+    /// Whether the context at `context` is a domain's: valid, and through
+    /// tables other than the doorbell's own.
+    fn attached_at(&self, context: u64) -> bool {
+        read_entry(context) & TC_VALID != 0
+            && read_entry(context + 24) != FSC_SV48 | self.doorbell_only >> 12
+    }
+
+    /// Whether the context at `context` routes its device's messages: only an
+    /// extended context has the words.
+    fn routed(&self, context: u64) -> bool {
+        self.context == EXTENDED_CONTEXT && read_entry(context + CONTEXT_MSIPTP) != 0
+    }
+
+    /// Whether the unit isolates each device's messages: it takes MSI page
+    /// tables that name memory-resident interrupt files, and the machine
+    /// has an interrupt file for their notices.
+    pub(crate) fn isolates_interrupts(&self) -> bool {
+        self.mrif && self.doorbell.is_some()
+    }
+
+    /// Send `device`'s messages to the memory-resident interrupt file at
+    /// `file` rather than to the interrupt file they are written to: an MSI
+    /// page table of one entry, matched by the doorbell page alone, whose
+    /// notice is interrupt identity `notice` in the IMSIC file at
+    /// `notice_page`. A device with no domain yet gets the doorbell's own
+    /// tables, so its messages arrive and nothing else does.
+    ///
+    /// Its messages can then set only its own file's pending bits, and
+    /// raise only its own notice: the device's interrupts are isolated.
+    ///
+    /// # Errors
+    ///
+    /// A unit that does not isolate messages, a device the directory does
+    /// not reach, no frame for the table, or a unit that never finished.
+    pub(crate) fn route_interrupts(
+        &self,
+        device: u32,
+        file: u64,
+        notice_page: u64,
+        notice: u32,
+    ) -> Result<(), &'static str> {
+        let Some(doorbell) = self.doorbell.filter(|_| self.mrif) else {
+            return Err("the unit does not isolate messages");
+        };
+        if file % MRIF_ALIGN != 0 || notice >= 1 << 11 {
+            return Err("an interrupt file or a notice the unit cannot name");
+        }
+        let _configuring = self.configuring.enter()?;
+        let context = self.leaf_for(device)?;
+        if self.routed(context) {
+            return Err("the device's messages are already routed");
+        }
+        let table = frames().ok_or("no frame for an MSI page table")?;
+        write_entry(
+            table,
+            MSI_PTE_VALID | MSI_PTE_MRIF | file / MRIF_ALIGN << MSI_PTE_MRIF_SHIFT,
+        );
+        write_entry(
+            table + 8,
+            u64::from(notice & 0x3FF)
+                | notice_page >> 12 << PPN_SHIFT
+                | if notice & 0x400 != 0 {
+                    MSI_NOTICE_HIGH
+                } else {
+                    0
+                },
+        );
+        if read_entry(context) & TC_VALID == 0 {
+            write_entry(context + 8, 0);
+            write_entry(context + 16, 0);
+            write_entry(context + 24, FSC_SV48 | self.doorbell_only >> 12);
+        }
+        // Mask 0: the doorbell's page alone is a message.
+        write_entry(context + CONTEXT_MSIPTP + 8, 0);
+        write_entry(context + CONTEXT_MSIPTP + 16, doorbell >> 12);
+        write_entry(context + CONTEXT_MSIPTP, MSIPTP_FLAT | table >> 12);
+        arch::dma_barrier();
+        write_entry(context, TC_VALID);
+        self.command([
+            CMD_IODIR_INVAL_DDT | IODIR_DV | u64::from(device) << DID_SHIFT,
+            0,
+        ])
     }
 
     /// Give `device` a domain of its own: an empty Sv48 tree with the MSI
@@ -508,8 +634,9 @@ impl Unit {
     /// no process-context ID or no frame left, or a unit that never finished
     /// a command.
     pub(crate) fn attach(&self, device: u32) -> Result<Attached, &'static str> {
+        let _configuring = self.configuring.enter()?;
         let context = self.leaf_for(device)?;
-        if read_entry(context) & TC_VALID != 0 {
+        if self.attached_at(context) {
             return Err("the device already has a domain");
         }
         let root = frames().ok_or("no frame for a domain's tables")?;
@@ -539,7 +666,11 @@ impl Unit {
             return Err("the MSI doorbell could not be mapped");
         }
         // The walk before the valid bit, so the unit never reads a valid
-        // context with a stale table. Words: `tc`, `iohgatp`, `ta`, `fsc`.
+        // context with a stale table. Words: `tc`, `iohgatp`, `ta`, `fsc`;
+        // a routing of the device's messages, in the words after them, is
+        // kept. A context the doorbell's tables held is rewritten while
+        // valid, `ta` before `fsc`: a walk between the two finds the doorbell
+        // alone through either root, which is all both map yet.
         write_entry(context + 8, 0);
         write_entry(context + 16, u64::from(pscid) << TA_PSCID_SHIFT);
         write_entry(context + 24, FSC_SV48 | root >> 12);
@@ -580,12 +711,19 @@ impl Unit {
     ///
     /// A unit that never finished; the tables are then kept.
     pub(crate) fn detach(&self, attached: Attached) -> Result<(), &'static str> {
+        let _configuring = self.configuring.enter()?;
         let context = self
             .context_of(attached.device)
             .ok_or("the device has no context")?;
-        write_entry(context, 0);
-        write_entry(context + 16, 0);
-        write_entry(context + 24, 0);
+        if !self.routed(context) {
+            write_entry(context, 0);
+            write_entry(context + 16, 0);
+            write_entry(context + 24, 0);
+        } else {
+            // Its messages stay routed: back to the doorbell's own tables.
+            write_entry(context + 16, 0);
+            write_entry(context + 24, FSC_SV48 | self.doorbell_only >> 12);
+        }
         arch::dma_barrier();
         self.command([
             CMD_IODIR_INVAL_DDT | IODIR_DV | u64::from(attached.device) << DID_SHIFT,
@@ -623,17 +761,16 @@ impl Unit {
         phys: u64,
         flags: MapFlags,
     ) -> Result<(), MapError> {
+        self.map_root(attached.root, iova, phys, flags)
+    }
+
+    /// [`Unit::map`] into the tables at `root`.
+    fn map_root(&self, root: u64, iova: u64, phys: u64, flags: MapFlags) -> Result<(), MapError> {
         let flags = MapFlags {
             user: true,
             ..flags
         };
-        mm::map_io::<Riscv64>(
-            attached.root,
-            iova,
-            phys,
-            flags,
-            &mut Unpublished::new(true),
-        )
+        mm::map_io::<Riscv64>(root, iova, phys, flags, &mut Unpublished::new(true))
     }
 
     /// Take the page at `iova` out of `attached`'s tables, holding every table

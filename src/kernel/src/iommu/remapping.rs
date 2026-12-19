@@ -679,9 +679,12 @@ pub(crate) fn retarget_message(
 }
 
 /// Whether the function at `function` has its interrupts isolated: the
-/// machine's are, and the unit it is placed behind remaps.
+/// machine's are, and the unit it is placed behind remaps; or a RISC-V
+/// IOMMU sends its messages to an interrupt file of its own.
 pub(crate) fn function_isolated(function: Address) -> bool {
-    interrupts_isolated() && super::remapper_for(function).is_some_and(Remapper::remapping)
+    (interrupts_isolated() && super::remapper_for(function).is_some_and(Remapper::remapping))
+        || (!FORCED_UNISOLATED.load(Ordering::Acquire)
+            && super::riscv_interrupts_isolated(function, BYPASSING.load(Ordering::Acquire)))
 }
 
 /// The vector check R1 aims its forged compatibility-format message at
