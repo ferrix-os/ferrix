@@ -80,6 +80,14 @@ pub mod arch {
             pub mod check;
         }
     }
+    /// RISC-V's raised checks.
+    pub mod riscv64 {
+        /// The trap entry's check.
+        pub mod trap {
+            #[cfg(ferrix_load_built = "ring0")]
+            pub mod check;
+        }
+    }
     /// x86-64's raised checks.
     pub mod x86_64 {
         /// The paranoid entries' check.

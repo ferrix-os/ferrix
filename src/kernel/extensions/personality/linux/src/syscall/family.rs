@@ -182,7 +182,7 @@ pub(crate) fn sys_clone(
             ..CloneRequest::default()
         },
         Syscall::Clone3 => clone3_request(parent, a[0], a[1])?,
-        // `CONFIG_CLONE_BACKWARDS` on both Arm architectures and on i386 puts
+        // `CONFIG_CLONE_BACKWARDS` on both Arm architectures, RISC-V and i386 puts
         // the thread pointer before the child's id pointer; x86-64 has them
         // the other way. The flags are an `unsigned long` Linux narrows to 32
         // bits, so a 64-bit caller cannot reach `clone3`'s flags through here.

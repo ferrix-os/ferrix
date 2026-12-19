@@ -1,2 +1,15 @@
-//! The boot checks' programs_check programs and cases for RISC-V: not written yet
-//! (`docs/riscv64.md`); a checked kernel is not built for this port.
+//! The little programs K15's checks run (`syscall/build_check.rs`,
+//! `fs/btrfs_write_check/mapped_check.rs`), for RISC-V.
+
+// CHECKS-ONLY: syscall/build_check.rs
+/// The same: `mv a0, sp; srli a0, a0, 12; li a7, 94; ecall`.
+pub const USER_STACK_PROGRAM: &[u8] = &[
+    0x13, 0x05, 0x01, 0x00, 0x13, 0x55, 0xc5, 0x00, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00,
+];
+
+// CHECKS-ONLY: syscall/build_check.rs
+/// `lui a1, 0x60000; li a2, 0xab; sb a2, 0(a1); li a0, 0; li a7, 94; ecall`.
+pub const STORE: &[u8] = &[
+    0xb7, 0x05, 0x00, 0x60, 0x13, 0x06, 0xb0, 0x0a, 0x23, 0x80, 0xc5, 0x00, 0x13, 0x05, 0x00, 0x00,
+    0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00,
+];

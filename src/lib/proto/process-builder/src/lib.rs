@@ -517,6 +517,7 @@ pub fn machine_named(arch: &str) -> u16 {
         "x86_64" => ferrix_elf::EM_X86_64,
         "aarch64" => ferrix_elf::EM_AARCH64,
         "arm" => ferrix_elf::EM_ARM,
+        "riscv64" => ferrix_elf::EM_RISCV,
         _ => 0,
     }
 }

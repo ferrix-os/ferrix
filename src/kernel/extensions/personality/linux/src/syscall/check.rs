@@ -1994,7 +1994,7 @@ fn check_uname_names_the_system(process: &Process) -> Result<(), &'static str> {
     // claim to be a 64-bit machine: glibc's loader and every `configure`
     // script size the world by this field.
     let class = match machine {
-        b"x86_64" | b"aarch64" => Class::Elf64,
+        b"x86_64" | b"aarch64" | b"riscv64" => Class::Elf64,
         b"armv7l" => Class::Elf32,
         _ => return Err("the machine name is not one Linux uses"),
     };
@@ -2016,7 +2016,8 @@ fn check_uname_names_the_system(process: &Process) -> Result<(), &'static str> {
 ///
 /// Read back through a second call rather than from the table, because the
 /// layout is the thing most likely to be wrong: three native words and an
-/// 8-byte mask, which is 32 bytes on 64-bit machines and 20 on ARMv7-A. A
+/// 8-byte mask, which is 32 bytes on 64-bit machines and 20 on ARMv7-A, or on
+/// RISC-V, which has no restorer field, two words and the mask in 24. A
 /// handler that wrote the 64-bit layout on a 32-bit build would put the flags
 /// where the program reads the restorer, and a check against the table would
 /// still pass.
@@ -2026,7 +2027,8 @@ fn check_a_signal_disposition_reads_back_as_it_was_set(
     use ferrix_linux_abi::types::{SA_RESTART, SA_RESTORER, SIGINT, SIGKILL, SIGUSR1};
 
     let word = size_of::<usize>();
-    let size = word * 3 + 8;
+    let words = signal::sigaction_words();
+    let size = word * words + 8;
     let at = map_rw(process, PAGE_SIZE)?;
     let old = at + PAGE_SIZE / 2;
     let set = signal::SIGSET_SIZE;
@@ -2034,11 +2036,11 @@ fn check_a_signal_disposition_reads_back_as_it_was_set(
     // The action to install, in this architecture's own layout.
     let mut act = [0_u8; 32];
     let fields = [0x0001_2340_u64, SA_RESTORER | SA_RESTART, 0x0005_6780];
-    for (slot, value) in act.chunks_mut(word).zip(fields) {
+    for (slot, value) in act.chunks_mut(word).zip(fields).take(words) {
         slot.copy_from_slice(value.to_le_bytes().get(..word).ok_or("impossible word")?);
     }
     let mask = (1_u64 << (SIGUSR1 - 1)) | (1_u64 << (SIGKILL - 1));
-    act.get_mut(word * 3..size)
+    act.get_mut(word * words..size)
         .ok_or("impossible sigaction size")?
         .copy_from_slice(&mask.to_le_bytes());
     let act_bytes = act.get(..size).ok_or("impossible sigaction size")?;
@@ -2072,7 +2074,7 @@ fn check_a_signal_disposition_reads_back_as_it_was_set(
         .map_err(|_| "could not read oldact")?;
     let mut expected = act;
     expected
-        .get_mut(word * 3..size)
+        .get_mut(word * words..size)
         .ok_or("impossible sigaction size")?
         .copy_from_slice(&(1_u64 << (SIGUSR1 - 1)).to_le_bytes());
     if back.get(..size) != expected.get(..size) {

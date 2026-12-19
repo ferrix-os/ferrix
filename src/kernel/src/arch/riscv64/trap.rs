@@ -3,13 +3,24 @@
 //! interrupted kernel stack and handing it to `crate::trap::dispatch`.
 //!
 //! `sscratch` tells the entry where it came from: zero while the hart runs the
-//! kernel, the kernel stack's top while it runs a program. The entry swaps it
-//! with `sp`; a zero means the trap interrupted the kernel, whose stack it
-//! keeps. Programs do not run on this port yet (`docs/riscv64.md`), so every
-//! user path below says so and stops.
+//! kernel, and while it runs a program the address just above the frame a
+//! trap from it lands in. The entry swaps it with `sp`; a zero means the trap
+//! interrupted the kernel, whose stack it keeps.
+//!
+//! `tp` is the kernel's per-CPU record and the program's thread pointer, so a
+//! trap from user mode has to find the kernel's before it calls anything.
+//! Every return to user mode leaves it in the word above the frame
+//! ([`TP_SLOT`]), on the stack the next trap lands on, and the entry loads it
+//! from there. The word is rewritten on every return, so a task that moved to
+//! another hart while in the kernel carries that hart's record back out.
 
 use core::arch::global_asm;
 use core::mem::offset_of;
+
+// The entry driven from a built frame, for the load's checks: check code, as
+// AArch64's, read for ring 0 only where the load's checks are built.
+#[cfg(ferrix_load_built = "ring0")]
+pub mod drive_check;
 
 /// The registers a trap saves, and the four CSRs that describe it.
 #[repr(C)]
@@ -37,6 +48,20 @@ const _: () = assert!(
     "the trap frame and the save sequence in the assembly must agree, on a 16-byte stack"
 );
 const _: () = assert!(offset_of!(TrapFrame, sepc) == 32 * 8);
+
+/// Bytes above a user frame, from the frame's top: the kernel's `tp`, then
+/// one word that keeps the stack 16-byte aligned. `sscratch` points past both.
+const TP_SLOT: usize = 16;
+
+/// `sstatus.FS`, the floating-point unit's state: off, initial, clean or
+/// dirty. Programs start it at initial; the hart marks it dirty when they
+/// write a register.
+pub(super) const SSTATUS_FS_INITIAL: u64 = 1 << 13;
+
+/// `sstatus` for a program: user mode (`SPP` clear), interrupts open once
+/// `sret` runs (`SPIE`), the floating-point unit on, and no supervisor access
+/// to user pages (`SUM` clear), which the return path also clears.
+pub(super) const USER_SSTATUS: u64 = super::cpu::SSTATUS_SPIE | SSTATUS_FS_INITIAL;
 
 impl TrapFrame {
     /// Where the trapping instruction is.
@@ -173,9 +198,42 @@ pub(crate) fn report_trap(frame: &TrapFrame) {
     }
 }
 
-/// The signal a user fault becomes: not reached until programs run here.
-pub(crate) fn fault_signal(_frame: &TrapFrame, _trap: &crate::trap::Trap) -> (u32, i32, u64) {
-    super::not_yet("a user fault's signal")
+/// The signal Linux raises for a trap a program's own instruction took and
+/// nothing resolved, as `(signal, si_code, si_addr)`: a page fault `SIGSEGV`
+/// at the address, a misaligned access `SIGBUS`, an access fault `SIGSEGV`,
+/// an `ebreak` `SIGTRAP`, and an illegal instruction or anything else
+/// `SIGILL` at the instruction (`arch/riscv/kernel/traps.c`).
+pub(crate) fn fault_signal(frame: &TrapFrame, trap: &crate::trap::Trap) -> (u32, i32, u64) {
+    use crate::trap::Trap;
+    use ferrix_linux_abi::types::{SIGBUS, SIGILL, SIGSEGV, SIGTRAP};
+
+    /// `SIGSEGV`: nothing mapped at the address.
+    const SEGV_MAPERR: i32 = 1;
+    /// `SIGSEGV`: mapped, and the access refused.
+    const SEGV_ACCERR: i32 = 2;
+    /// `SIGBUS`: a misaligned address.
+    const BUS_ADRALN: i32 = 1;
+    /// `SIGILL`: an illegal opcode.
+    const ILL_ILLOPC: i32 = 1;
+    /// `SIGILL`: an illegal trap.
+    const ILL_ILLTRP: i32 = 4;
+    /// `SIGTRAP`: a breakpoint.
+    const TRAP_BRKPT: i32 = 1;
+
+    /// Exception codes: a misaligned fetch, load and store.
+    const MISALIGNED: [u64; 3] = [0, 4, 6];
+    /// Exception codes: an access fault on a fetch, load and store.
+    const ACCESS_FAULT: [u64; 3] = [1, 5, 7];
+
+    match trap {
+        Trap::PageFault(fault) if fault.present => (SIGSEGV, SEGV_ACCERR, fault.address),
+        Trap::PageFault(fault) => (SIGSEGV, SEGV_MAPERR, fault.address),
+        Trap::Breakpoint => (SIGTRAP, TRAP_BRKPT, frame.sepc),
+        Trap::IllegalInstruction => (SIGILL, ILL_ILLOPC, frame.sepc),
+        _ if MISALIGNED.contains(&frame.code()) => (SIGBUS, BUS_ADRALN, frame.stval),
+        _ if ACCESS_FAULT.contains(&frame.code()) => (SIGSEGV, SEGV_ACCERR, frame.stval),
+        _ => (SIGILL, ILL_ILLTRP, frame.sepc),
+    }
 }
 
 /// Step `sepc` past the `ebreak` a breakpoint trapped on: two bytes for the
@@ -193,13 +251,88 @@ pub fn breakpoint() {
     unsafe { core::arch::asm!("ebreak", options(nomem, nostack)) };
 }
 
-/// Serve a system call: not reached until programs run here.
-pub fn system_call(_frame: &mut TrapFrame) -> Result<(), &'static str> {
-    Err("system calls are not served on RISC-V yet")
+/// Serve a system call made from user mode with `ecall`.
+///
+/// The number is in `a7`, the arguments in `a0` to `a5`, and the result goes
+/// back in `a0`, with any further words in `a1` to `a3`. `sepc` points at the
+/// `ecall` itself, so it is stepped past before the call is served: a restart
+/// steps it back (`UserContext::rewind_syscall`), as Linux does.
+///
+/// Interrupts are open while the call is served, as on the other ports: a
+/// call may block.
+///
+/// # Errors
+///
+/// A system call from supervisor mode, which is a kernel bug, or one made in
+/// restricted mode, which this port does not have yet.
+pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
+    use crate::trap::{Outcome, SyscallArgs, system_call as dispatch};
+
+    if !frame.came_from_user() {
+        return Err("a system call from supervisor mode");
+    }
+    if crate::sched::running_restricted() {
+        return Err("a system call in restricted mode, which RISC-V does not have yet");
+    }
+    frame.sepc += 4;
+    let [_, _, _, _, _, _, _, _, _, _, a0, a1, a2, a3, a4, a5, _, a7, ..] = frame.x;
+    let args = SyscallArgs {
+        abi: crate::trap::Abi::Native,
+        number: a7 as usize,
+        args: [a0, a1, a2, a3, a4, a5],
+        ip: frame.sepc,
+    };
+
+    // The registered filter looks at the call first, before `rt_sigreturn`
+    // is answered below (`docs/SECCOMP.md` §3.3).
+    let outcome = match crate::trap::filter_system_call(&args) {
+        Some(outcome) => outcome,
+        None => {
+            // `rt_sigreturn` replaces the whole frame, `a0` included, so it
+            // has no return value to write.
+            let decoded = (!crate::sched::running_bare())
+                .then(|| super::decode_syscall(args.number))
+                .flatten();
+            if let Some(ferrix_linux_abi::nr::Syscall::RtSigreturn) = decoded {
+                let mut context = super::signal::UserContext::from_trap(frame);
+                super::enable_interrupts();
+                if let Some(path) = crate::trap::return_path() {
+                    (path.sigreturn)(&mut context, true);
+                }
+                super::disable_interrupts();
+                context.store_trap(frame);
+                return Ok(());
+            }
+
+            let regs = UserRegs(*frame);
+            super::enable_interrupts();
+            let outcome = dispatch(&args, Some(&regs));
+            super::disable_interrupts();
+            outcome
+        }
+    };
+
+    match outcome {
+        Outcome::Return(value) => frame.x[10] = value as u64,
+        Outcome::ReturnWords { value, words } => {
+            frame.x[10..14].copy_from_slice(&[value as u64, words[0], words[1], words[2]]);
+        }
+        // `execve`: the registers belong to a program that no longer exists,
+        // so they are replaced rather than returned into.
+        Outcome::Enter { entry, stack, .. } => {
+            frame.x = [0; 32];
+            frame.x[2] = stack;
+            frame.sepc = entry;
+            frame.sstatus = USER_SSTATUS;
+        }
+    }
+    Ok(())
 }
 
-/// A thread's registers, as the kernel keeps them for a program.
+/// A thread's registers, as the kernel keeps them for a program: the whole
+/// trap frame, `tp` included.
 #[derive(Debug, Clone, Copy, Default)]
+#[repr(C, align(16))]
 pub struct UserRegs(pub(super) TrapFrame);
 
 impl UserRegs {
@@ -211,7 +344,8 @@ impl UserRegs {
     }
 
     /// Start the thread on `stack`.
-    pub fn set_stack(&mut self, _state: &mut super::UserState, stack: u64) {
+    pub const fn set_stack(&mut self, state: &mut super::UserState, stack: u64) {
+        let _ = state;
         self.0.x[2] = stack;
     }
 
@@ -221,22 +355,54 @@ impl UserRegs {
     }
 }
 
-/// Enter user mode: not on this port yet.
-///
-/// # Safety
-///
-/// (USER) as the other architectures'.
-pub unsafe fn enter_user(_entry: u64, _stack: u64, _argument: u64, _abi: crate::trap::Abi) -> ! {
-    super::not_yet("entering user mode")
+unsafe extern "C" {
+    /// Copy `frame` onto the running stack and return to user mode with it.
+    fn ferrix_resume_user(frame: *const TrapFrame) -> !;
 }
 
-/// Return to user mode with `regs`: not on this port yet.
+/// Enter user mode for the first time, at `entry` on `stack`, with `argument`
+/// in `a0` and every other register zero. Does not return.
 ///
 /// # Safety
 ///
-/// (USER) as the other architectures'.
-pub unsafe fn resume_user(_regs: &UserRegs) -> ! {
-    super::not_yet("returning to user mode")
+/// (CONTEXT) Must be called by a user task, on its own kernel stack, with its
+/// address space installed; `entry` and `stack` must be addresses inside
+/// that space.
+pub unsafe fn enter_user(entry: u64, stack: u64, argument: u64, abi: crate::trap::Abi) -> ! {
+    // One mode of user code on this architecture.
+    let _ = abi;
+    let mut frame = TrapFrame {
+        sepc: entry,
+        sstatus: USER_SSTATUS,
+        ..TrapFrame::default()
+    };
+    frame.x[2] = stack;
+    frame.x[10] = argument;
+    // SAFETY: (CONTEXT) the caller's guarantee is the assembly's contract.
+    unsafe { ferrix_resume_user(&raw const frame) }
+}
+
+/// Return to user mode with `regs`, a frame a system call from this address
+/// space saved. Does not return. A thread pointer `clone` gave the thread
+/// (`CLONE_SETTLS`) is applied here, since on this architecture `tp` is one
+/// of the frame's registers.
+///
+/// # Safety
+///
+/// (CONTEXT) Must be called by a user task with its address space installed
+/// and its user state loaded, on its own kernel stack.
+pub unsafe fn resume_user(regs: &UserRegs) -> ! {
+    let mut frame = regs.0;
+    // SAFETY: (SHARED) the running task's own record, with interrupts masked.
+    let given = unsafe {
+        super::disable_interrupts();
+        crate::sched::with_own_user_state(super::UserState::take_thread_pointer)
+    };
+    if let Some(Some(pointer)) = given {
+        frame.x[4] = pointer;
+    }
+    // SAFETY: (CONTEXT) the caller's guarantee is the assembly's contract.
+    unsafe { ferrix_resume_user(&raw const frame) }
 }
 
 global_asm!(
@@ -245,16 +411,24 @@ global_asm!(
     .balign 4
     .globl ferrix_trap_vector
 ferrix_trap_vector:
-    // sscratch is zero in the kernel and the kernel stack's top in a program.
+    // sscratch is zero in the kernel, and in a program the top of the frame
+    // a trap lands in plus the kernel-tp slot above it.
     csrrw sp, sscratch, sp
     bnez  sp, 1f
-    // From the kernel: the stack was the kernel's, now in sscratch.
+    // From the kernel: the stack was the kernel's, now in sscratch, and tp
+    // is already the kernel's.
     csrr  sp, sscratch
-1:
     addi  sp, sp, -{frame}
+    sd    x4,  4*8(sp)
+    j     2f
+1:
+    // From a program: its tp into the frame, the kernel's from the slot.
+    addi  sp, sp, -{frame_and_slot}
+    sd    x4,  4*8(sp)
+    ld    x4,  {frame}(sp)
+2:
     sd    x1,  1*8(sp)
     sd    x3,  3*8(sp)
-    sd    x4,  4*8(sp)
     sd    x5,  5*8(sp)
     sd    x6,  6*8(sp)
     sd    x7,  7*8(sp)
@@ -297,16 +471,29 @@ ferrix_trap_vector:
     mv    a0, sp
     call  ferrix_trap_entry
 
+    .globl ferrix_trap_restore
+ferrix_trap_restore:
     ld    t0, 32*8(sp)
     csrw  sepc, t0
     ld    t0, 33*8(sp)
+    andi  t1, t0, {spp}
+    bnez  t1, 3f
+    // Back to a program: no supervisor access to its pages, this hart's
+    // record in the slot, and sscratch past it for the next trap.
+    li    t1, {sum}
+    not   t1, t1
+    and   t0, t0, t1
+    sd    x4,  {frame}(sp)
+    addi  t1, sp, {frame_and_slot}
+    csrw  sscratch, t1
+    j     5f
+3:
+    // Back to the kernel: tp stays this hart's record. The frame's is the
+    // record of the hart the trap was taken on, and a task switched out
+    // under the trap may be resumed on another.
+    sd    x4,  4*8(sp)
+5:
     csrw  sstatus, t0
-    // Back to a program: sscratch is this stack's top for its next trap.
-    andi  t0, t0, {spp}
-    bnez  t0, 2f
-    addi  t0, sp, {frame}
-    csrw  sscratch, t0
-2:
     ld    x1,  1*8(sp)
     ld    x3,  3*8(sp)
     ld    x4,  4*8(sp)
@@ -339,9 +526,30 @@ ferrix_trap_vector:
     ld    x31, 31*8(sp)
     ld    x2,  2*8(sp)
     sret
+
+// void ferrix_resume_user(const TrapFrame *frame): interrupts masked, the
+// frame copied below the running stack with room for the slot above it, and
+// out through the restore above. Never returns.
+    .globl ferrix_resume_user
+ferrix_resume_user:
+    csrci sstatus, {sie}
+    andi  sp, sp, -16
+    addi  sp, sp, -{frame_and_slot}
+    mv    t0, sp
+    addi  t1, a0, {frame}
+4:
+    ld    t2, 0(a0)
+    sd    t2, 0(t0)
+    addi  a0, a0, 8
+    addi  t0, t0, 8
+    bltu  a0, t1, 4b
+    j     ferrix_trap_restore
 "#,
     frame = const FRAME_SIZE,
+    frame_and_slot = const FRAME_SIZE + TP_SLOT,
     spp = const super::cpu::SSTATUS_SPP,
+    sum = const super::cpu::SSTATUS_SUM,
+    sie = const super::cpu::SSTATUS_SIE,
 );
 
 unsafe extern "C" {
@@ -357,7 +565,8 @@ extern "C" fn ferrix_trap_entry(frame: &mut TrapFrame) {
 }
 
 /// Point `stvec` at the vector, in direct mode, with `sscratch` zero: this
-/// hart runs the kernel.
+/// hart runs the kernel. Programs may read `time` (`scounteren.TM`), as
+/// Linux lets them, and no other counter.
 ///
 /// # Safety
 ///
@@ -371,7 +580,9 @@ pub(crate) unsafe fn init() {
         core::arch::asm!(
             "csrw sscratch, zero",
             "csrw stvec, {}",
+            "csrw scounteren, {}",
             in(reg) vector,
+            in(reg) 2_u64,
             options(nostack, preserves_flags),
         );
     }

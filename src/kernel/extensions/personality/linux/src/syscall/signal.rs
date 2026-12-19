@@ -35,8 +35,8 @@
 //! the stride.
 //!
 //! * `struct sigaction`, the kernel's and not the C library's: handler, flags
-//!   and restorer as three words, then the 8-byte mask. All three
-//!   architectures define `SA_RESTORER`, so the field is present on each.
+//!   and restorer as three words, then the 8-byte mask. RISC-V defines no
+//!   `SA_RESTORER`, so there it is handler and flags, then the mask.
 //! * `stack_t`: the stack pointer as a word, the flags as an `int`, the size
 //!   as a word. On a 64-bit machine the `int` is padded to the word, which is
 //!   why the size sits at the second word on both widths.
@@ -1526,20 +1526,36 @@ fn index_of(signal: u32) -> Result<usize, Errno> {
     usize::try_from(signal - 1).map_err(|_| Errno::EINVAL)
 }
 
+/// The words before a `struct sigaction`'s mask: handler, flags and
+/// restorer, or on RISC-V, which has no `SA_RESTORER` (its handlers return
+/// through the vDSO), handler and flags.
+pub(crate) const fn sigaction_words() -> usize {
+    if matches!(arch::ARCH, Arch::Riscv64) {
+        2
+    } else {
+        3
+    }
+}
+
 /// Read a `struct sigaction` from a program calling in `abi`, whose words are
 /// that ABI's: handler, flags, restorer, then the 64-bit mask. The handler is
 /// recorded as that ABI's.
 fn read_sigaction(process: &Process, at: u64, abi: Abi) -> Result<Disposition, Errno> {
     let word = word_of(abi);
+    let words = sigaction_words();
     let mut buffer = [0_u8; 32];
-    let bytes = buffer.get_mut(..word * 3 + 8).ok_or(Errno::EINVAL)?;
+    let bytes = buffer.get_mut(..word * words + 8).ok_or(Errno::EINVAL)?;
     uaccess::copy_from_user(process.space(), at, bytes).map_err(|_| Errno::EFAULT)?;
     let mut mask = [0_u8; 8];
-    mask.copy_from_slice(bytes.get(word * 3..).ok_or(Errno::EINVAL)?);
+    mask.copy_from_slice(bytes.get(word * words..).ok_or(Errno::EINVAL)?);
     Ok(Disposition {
         handler: word_at(bytes, 0, word)?,
         flags: word_at(bytes, word, word)?,
-        restorer: word_at(bytes, word * 2, word)?,
+        restorer: if words == 3 {
+            word_at(bytes, word * 2, word)?
+        } else {
+            0
+        },
         mask: u64::from_le_bytes(mask),
         abi,
     })
@@ -1552,13 +1568,16 @@ fn write_sigaction(
     action: Disposition,
     word: usize,
 ) -> Result<(), Errno> {
+    let words = sigaction_words();
     let mut buffer = [0_u8; 32];
-    let bytes = buffer.get_mut(..word * 3 + 8).ok_or(Errno::EINVAL)?;
+    let bytes = buffer.get_mut(..word * words + 8).ok_or(Errno::EINVAL)?;
     put_word(bytes, 0, action.handler, word)?;
     put_word(bytes, word, action.flags, word)?;
-    put_word(bytes, word * 2, action.restorer, word)?;
+    if words == 3 {
+        put_word(bytes, word * 2, action.restorer, word)?;
+    }
     bytes
-        .get_mut(word * 3..)
+        .get_mut(word * words..)
         .ok_or(Errno::EINVAL)?
         .copy_from_slice(&action.mask.to_le_bytes());
     uaccess::copy_to_user(process.space(), at, bytes).map_err(|_| Errno::EFAULT)
