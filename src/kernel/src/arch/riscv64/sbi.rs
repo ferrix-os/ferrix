@@ -115,7 +115,20 @@ pub(crate) fn remote_sfence_vma(mask: u64, base: u64, start: u64, size: u64) {
 pub(crate) fn hart_start(hart: u64, entry: u64, opaque: u64) -> Result<(), &'static str> {
     match call(HSM, 0, [hart, entry, opaque]).0 {
         0 => Ok(()),
+        -3 => Err("the SBI refused to start a hart: an invalid start address"),
+        -5 => Err("the SBI refused to start a hart: an invalid start address or hart id"),
+        -6 => Err("the SBI refused to start a hart: it is already running"),
         _ => Err("the SBI refused to start a hart"),
+    }
+}
+
+/// Hart `hart`'s state, as the SBI's `hart_get_status` gives it: 0 started,
+/// 1 stopped, 2 and 3 on the way to either, 4 to 6 suspended or on the way.
+/// `None` for a hart the SBI does not know.
+pub(crate) fn hart_status(hart: u64) -> Option<u64> {
+    match call(HSM, 2, [hart, 0, 0]) {
+        (0, status) => Some(status),
+        _ => None,
     }
 }
 
