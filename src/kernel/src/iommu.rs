@@ -81,6 +81,7 @@ pub mod check;
 pub mod gate;
 mod ivrs;
 pub mod remapping;
+pub(crate) mod riscv;
 mod smmuv3;
 pub mod vtd;
 
@@ -115,6 +116,8 @@ pub(crate) enum Kind {
     SmmuV3,
     /// An AMD-Vi unit.
     AmdVi,
+    /// A RISC-V IOMMU.
+    RiscV,
 }
 
 /// One IOMMU.
@@ -197,6 +200,14 @@ pub(crate) fn units(view: &BootView<'_>) -> Vec<Unit> {
                 smmu.region.address,
                 smmu.region.size,
             );
+        }
+        // Where bring-up found each RISC-V IOMMU's registers: firmware put
+        // them in a BAR the tree does not give.
+        for found in PROGRAMMED
+            .get()
+            .map_or(&[][..], |programmed| &programmed.riscv_found)
+        {
+            add(&mut units, Kind::RiscV, found.phys, riscv::WINDOW);
         }
     }
     units
@@ -420,14 +431,28 @@ fn place_tree(tree: &Fdt<'_>, units: &[Unit], function: Address) -> Behind {
         (None, [only]) if only.segment.is_none() => only,
         (None, _) => return Behind::Unresolved,
     };
+    let riscv_found = PROGRAMMED
+        .get()
+        .map_or(&[][..], |programmed| &programmed.riscv_found);
+    // A RISC-V IOMMU's own function, whose DMA its host's map leaves out: its
+    // own unit's, as an AMD-Vi unit's function is (D10).
+    if let Some(found) = riscv_found.iter().find(|found| found.function == function) {
+        return behind(units, found.phys, u32::from(function.requester_id()));
+    }
     let Some(map) = tree.ecam_iommu_map(host) else {
         return Behind::Nothing;
     };
     let Some((phandle, stream)) = map.translate(u32::from(function.requester_id())) else {
         return Behind::Nothing;
     };
-    match tree.smmu_v3s().find(|smmu| smmu.phandle == Some(phandle)) {
-        Some(smmu) => behind(units, smmu.region.address, stream),
+    if let Some(smmu) = tree.smmu_v3s().find(|smmu| smmu.phandle == Some(phandle)) {
+        return behind(units, smmu.region.address, stream);
+    }
+    match riscv_found
+        .iter()
+        .find(|found| found.phandle == Some(phandle))
+    {
+        Some(found) => behind(units, found.phys, stream),
         None => Behind::Unresolved,
     }
 }
@@ -452,6 +477,8 @@ pub(crate) struct Report {
     pub(crate) amdvi: usize,
     /// Root complexes no IVHD entry names, which issue no DMA (D10).
     pub(crate) root_complex: usize,
+    /// RISC-V IOMMUs.
+    pub(crate) riscv: usize,
 }
 
 /// Find every unit, and place every PCI function among `nodes`.
@@ -467,6 +494,7 @@ fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit
     };
     // Counted from the units read, not every IVHD kept from drivers.
     report.amdvi = units.iter().filter(|unit| unit.kind == Kind::AmdVi).count();
+    report.riscv = units.iter().filter(|unit| unit.kind == Kind::RiscV).count();
     let functions: Vec<Address> = nodes
         .iter()
         .filter_map(|node| match node.location() {
@@ -553,6 +581,7 @@ fn translates(unit: &Unit) -> bool {
             .iter()
             .any(|programmed| programmed.phys() == unit.phys && programmed.translating()),
         Kind::SmmuV3 => programmed.smmu_phys.contains(&unit.phys),
+        Kind::RiscV => programmed.riscv_phys.contains(&unit.phys),
         Kind::AmdVi => programmed
             .amdvi
             .iter()
@@ -573,9 +602,10 @@ pub fn report(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) {
     // The AMD-Vi count and the root complexes only where there are any, so
     // every other machine's line is as it was (ledger 3867, 3923).
     let amdvi = Counted(", {} AMD-Vi units", report.amdvi);
+    let riscv = Counted(", {} RISC-V IOMMUs", report.riscv);
     let roots = Counted(", {} root complex", report.root_complex);
     println!(
-        "  iommu    {} VT-d units, {} SMMUv3s{amdvi}; {} PCI functions behind one, {} of them \
+        "  iommu    {} VT-d units, {} SMMUv3s{amdvi}{riscv}; {} PCI functions behind one, {} of them \
          untranslated, {} bypassing{roots}, {} unresolved",
         report.vtd,
         report.smmu_v3,
@@ -760,6 +790,15 @@ pub enum Cause {
     /// An AMD-Vi unit marked failed: a completion wait never stored, or its
     /// command buffer stopped. Stray, as [`Cause::Queue`] is.
     AmdViFailed,
+    /// A RISC-V IOMMU fault other than a refused access, by its cause: a
+    /// device context the unit would not use or that is not there, a
+    /// transaction type it blocks, data corruption. It names a device, and
+    /// no check provokes one, so it counts as stray, as [`Cause::Event`]
+    /// does.
+    RiscV(u16),
+    /// A RISC-V IOMMU fault queue that overflowed, or that the unit could not
+    /// write: faults were lost. Stray, as [`Cause::Lost`] is.
+    RiscVLost,
 }
 
 /// What an interrupt fault reason means, for the log.
@@ -837,6 +876,15 @@ impl core::fmt::Display for Fault {
             ),
             Cause::AmdVi(code) => write!(f, "stream {:#x}, AMD-Vi event {code:#x}", self.stream),
             Cause::AmdViLost => write!(f, "an AMD-Vi event log overflowed: events were lost"),
+            Cause::RiscV(cause) => write!(
+                f,
+                "device {:#x}, RISC-V IOMMU fault {cause} ({})",
+                self.stream,
+                riscv::cause_name(cause)
+            ),
+            Cause::RiscVLost => {
+                write!(f, "a RISC-V IOMMU fault queue overflowed: faults were lost")
+            }
             Cause::AmdViFailed => write!(
                 f,
                 "an AMD-Vi unit's completion wait was never stored, and the unit was marked failed"
@@ -925,6 +973,16 @@ enum Translation {
         /// The IVMD identity domain it is; `None` for any other domain.
         identity: Option<&'static IdentityDomain>,
     },
+    /// A RISC-V IOMMU.
+    RiscV {
+        /// The unit.
+        unit: &'static riscv::Unit,
+        /// The domain on it.
+        attached: riscv::Attached,
+        /// Held across a pin's or an unpin's changes to the tables and the
+        /// unit's wait for them.
+        changing: Gate,
+    },
 }
 
 impl Translation {
@@ -935,7 +993,8 @@ impl Translation {
             Translation::None => None,
             Translation::VtD { changing, .. }
             | Translation::SmmuV3 { changing, .. }
-            | Translation::AmdVi { changing, .. } => Some(changing),
+            | Translation::AmdVi { changing, .. }
+            | Translation::RiscV { changing, .. } => Some(changing),
         }
     }
 
@@ -946,6 +1005,7 @@ impl Translation {
             Translation::VtD { unit, attached, .. } => unit.map(attached, iova, phys, flags),
             Translation::SmmuV3 { unit, attached, .. } => unit.map(attached, iova, phys, flags),
             Translation::AmdVi { unit, attached, .. } => unit.map(attached, iova, phys, flags),
+            Translation::RiscV { unit, attached, .. } => unit.map(attached, iova, phys, flags),
         }
     }
 
@@ -972,6 +1032,7 @@ impl Translation {
             Translation::VtD { unit, attached, .. } => unit.unmap(attached, iova, tables),
             Translation::SmmuV3 { unit, attached, .. } => unit.unmap(attached, iova, tables),
             Translation::AmdVi { unit, attached, .. } => unit.unmap(attached, iova, tables),
+            Translation::RiscV { unit, attached, .. } => unit.unmap(attached, iova, tables),
         }
     }
 
@@ -985,6 +1046,8 @@ impl Translation {
             Translation::SmmuV3 { unit, attached, .. } => unit.flush(attached, after_map),
             // After a map too: a unit may cache an entry not present.
             Translation::AmdVi { unit, attached, .. } => unit.flush(attached, wait),
+            // After a map too, as AMD-Vi's.
+            Translation::RiscV { unit, attached, .. } => unit.flush(attached),
         }
     }
 
@@ -995,6 +1058,7 @@ impl Translation {
             Translation::VtD { unit, attached, .. } => unit.resolve(attached, iova),
             Translation::SmmuV3 { unit, attached, .. } => unit.resolve(attached, iova),
             Translation::AmdVi { unit, attached, .. } => unit.resolve(attached, iova),
+            Translation::RiscV { unit, attached, .. } => unit.resolve(attached, iova),
         }
     }
 
@@ -1005,6 +1069,7 @@ impl Translation {
             Translation::VtD { attached, .. } => Some(attached.stream()),
             Translation::SmmuV3 { attached, .. } => Some(attached.stream()),
             Translation::AmdVi { attached, .. } => Some(attached.stream()),
+            Translation::RiscV { attached, .. } => Some(attached.stream()),
         }
     }
 
@@ -1015,6 +1080,7 @@ impl Translation {
             Translation::VtD { unit, .. } => recorded(counted(unit.take_fault())),
             Translation::SmmuV3 { unit, .. } => recorded(counted(unit.take_fault())),
             Translation::AmdVi { unit, .. } => recorded(counted(unit.take_fault())),
+            Translation::RiscV { unit, .. } => recorded(counted(unit.take_fault())),
         }
     }
 
@@ -1028,7 +1094,7 @@ impl Translation {
     fn identity(&self) -> Option<&'static IdentityDomain> {
         match self {
             Translation::VtD { identity, .. } | Translation::AmdVi { identity, .. } => *identity,
-            Translation::None | Translation::SmmuV3 { .. } => None,
+            Translation::None | Translation::SmmuV3 { .. } | Translation::RiscV { .. } => None,
         }
     }
 
@@ -1043,6 +1109,7 @@ impl Translation {
             Translation::VtD { unit, attached, .. } => unit.detach(*attached),
             Translation::SmmuV3 { unit, attached, .. } => unit.detach(*attached),
             Translation::AmdVi { unit, attached, .. } => unit.detach(*attached),
+            Translation::RiscV { unit, attached, .. } => unit.detach(*attached),
         }
     }
 }
@@ -1557,6 +1624,27 @@ pub struct Programmed {
     amdvi_places: Vec<ivrs::Placing>,
     /// The IVMDs' identity domains, each with its unit's index in `amdvi`.
     amdvi_identity: Vec<(usize, IdentityDomain)>,
+    /// RISC-V IOMMUs translating.
+    riscv: Vec<riscv::Unit>,
+    /// Their registers' physical addresses, in the same order.
+    riscv_phys: Vec<u64>,
+    /// Every RISC-V IOMMU the tree names whose registers were found, brought
+    /// up or not: what keeps them from drivers and places functions.
+    riscv_found: Vec<RiscvFound>,
+    /// The requester IDs each host's `iommu-map` sends to them, the unit an
+    /// index into `riscv`.
+    riscv_streams: Vec<StreamMap>,
+}
+
+/// A RISC-V IOMMU the tree names, and where its registers are.
+#[derive(Clone, Copy, Debug)]
+struct RiscvFound {
+    /// Its own PCI function.
+    function: Address,
+    /// The phandle a host's `iommu-map` names it by.
+    phandle: Option<u32>,
+    /// Physical address of its registers.
+    phys: u64,
 }
 
 impl Programmed {
@@ -1987,6 +2075,8 @@ pub struct BringUp {
     pub smmu_v3: usize,
     /// AMD-Vi units now translating.
     pub(crate) amdvi: usize,
+    /// RISC-V IOMMUs now translating.
+    pub riscv: usize,
     /// Units left alone.
     pub refused: usize,
     /// Why the last of them was.
@@ -2017,6 +2107,8 @@ pub fn bring_up(view: &BootView<'_>) -> BringUp {
             let off = amdvi_off_asked(view);
             ivrs::bring_up(&table, view.regions(), off, &mut programmed, &mut report);
         }
+    } else if let Description::Tree(tree) = description::of(view) {
+        bring_up_riscv(&tree, &mut programmed, &mut report);
     }
     let _ = PROGRAMMED.call_once(|| programmed);
     report
@@ -2300,6 +2392,66 @@ fn bring_up_smmu(table: &iort::Iort<'_>, programmed: &mut Programmed, report: &m
     }
 }
 
+/// Find every RISC-V IOMMU the tree names as a PCI function, turn
+/// translation on for each, and record the requester IDs each host's
+/// `iommu-map` sends to it.
+///
+/// A unit is found before PCI enumeration, through its host's configuration
+/// window ([`riscv::locate`]); one found is kept from drivers whether or not
+/// it comes up.
+fn bring_up_riscv(tree: &Fdt<'_>, programmed: &mut Programmed, report: &mut BringUp) {
+    let doorbell = arch::msi_doorbell();
+    for unit in tree.riscv_pci_iommus() {
+        let segment = unit.host.segment.unwrap_or(0);
+        let Some(function) = Address::new(segment, unit.bus, unit.device, unit.function) else {
+            continue;
+        };
+        let phys = match riscv::locate(tree, &unit) {
+            Ok(phys) => phys,
+            Err(why) => {
+                report.refused += 1;
+                report.why = Some(why);
+                continue;
+            }
+        };
+        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
+        programmed.riscv_found.push(RiscvFound {
+            function,
+            phandle: unit.phandle,
+            phys,
+        });
+        let opened = match riscv::Unit::open(phys, doorbell) {
+            Ok(opened) => opened,
+            Err(why) => {
+                report.refused += 1;
+                report.why = Some(why);
+                continue;
+            }
+        };
+        let index = programmed.riscv.len();
+        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
+        programmed.riscv.push(opened);
+        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
+        programmed.riscv_phys.push(phys);
+        report.riscv += 1;
+        let Some(map) = tree.ecam_iommu_map(&unit.host) else {
+            continue;
+        };
+        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
+        programmed.riscv_streams.extend(
+            map.entries()
+                .filter(|entry| unit.phandle == Some(entry.phandle))
+                .map(|entry| StreamMap {
+                    segment,
+                    first: entry.rid_base,
+                    count: u64::from(entry.length),
+                    stream: entry.id_base,
+                    unit: index,
+                }),
+        );
+    }
+}
+
 /// The functions a DRHD's single-hop endpoint scopes name.
 fn endpoints<'a>(unit: &dmar::Drhd<'a>) -> impl Iterator<Item = Address> + 'a {
     let segment = unit.segment;
@@ -2318,6 +2470,8 @@ pub fn would_translate(function: Address) -> bool {
     PROGRAMMED.get().is_some_and(|programmed| {
         vtd_unit_for(programmed, function).is_some_and(vtd::Unit::translating)
             || amdvi_unit_for(programmed, function).is_some_and(amdvi::Unit::translating)
+            || (riscv_stream_for(programmed, function).is_some()
+                && claims(false, function, function, &BRIDGES.lock()) == topology::Behind::Own)
             || (smmu_stream_for(programmed, function).is_some()
                 && claims(false, function, function, &BRIDGES.lock()) == topology::Behind::Own)
     })
@@ -2416,6 +2570,12 @@ fn domain_placed(programmed: &'static Programmed, function: Address) -> Option<D
         })
     } else if let Some((unit, stream)) = smmu_stream_for(programmed, function) {
         unit.attach(stream).map(|attached| Translation::SmmuV3 {
+            unit,
+            attached,
+            changing: Gate::new(),
+        })
+    } else if let Some((unit, stream)) = riscv_stream_for(programmed, function) {
+        unit.attach(stream).map(|attached| Translation::RiscV {
             unit,
             attached,
             changing: Gate::new(),
@@ -2598,6 +2758,25 @@ fn smmu_stream_for(
     })
 }
 
+/// The RISC-V IOMMU a host's `iommu-map` sends `function`'s requests to, and
+/// the device ID it arrives as.
+fn riscv_stream_for(
+    programmed: &'static Programmed,
+    function: Address,
+) -> Option<(&'static riscv::Unit, u32)> {
+    let requester = u32::from(function.requester_id());
+    programmed.riscv_streams.iter().find_map(|map| {
+        let offset = requester.checked_sub(map.first)?;
+        if map.segment != function.segment() || u64::from(offset) >= map.count {
+            return None;
+        }
+        Some((
+            programmed.riscv.get(map.unit)?,
+            map.stream.checked_add(offset)?,
+        ))
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Faults
 // ---------------------------------------------------------------------------
@@ -2753,6 +2932,10 @@ pub(crate) fn audit_faults() -> FaultAudit {
             drain(|| recorded(counted(unit.take_fault())), &mut audit);
         }
         for unit in &programmed.smmu {
+            audit.translating += 1;
+            drain(|| recorded(counted(unit.take_fault())), &mut audit);
+        }
+        for unit in &programmed.riscv {
             audit.translating += 1;
             drain(|| recorded(counted(unit.take_fault())), &mut audit);
         }

@@ -1940,6 +1940,73 @@ impl Iterator for SmmuV3s<'_> {
     }
 }
 
+/// The binding for a RISC-V IOMMU that is a PCI function of its host bridge.
+pub const RISCV_PCI_IOMMU_COMPATIBLE: &str = "riscv,pci-iommu";
+
+/// A RISC-V IOMMU the tree describes as a PCI function: a child of an ECAM
+/// host's node whose `reg` names the function. Its registers are in the
+/// function's first BAR, which the tree does not give: firmware assigned it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RiscvPciIommu {
+    /// The host bridge the function is on.
+    pub host: EcamHost,
+    /// The function's bus.
+    pub bus: u8,
+    /// Its device number, 0 to 31.
+    pub device: u8,
+    /// Its function number, 0 to 7.
+    pub function: u8,
+    /// The phandle an `iommu-map` names it by, if it has one.
+    pub phandle: Option<u32>,
+}
+
+/// Every enabled RISC-V PCI IOMMU directly below an ECAM host. See
+/// [`Fdt::riscv_pci_iommus`].
+#[derive(Clone, Copy, Debug)]
+pub struct RiscvPciIommus<'a> {
+    /// The walk.
+    nodes: Nodes<'a>,
+    /// The host the walk is inside, with its node's depth.
+    host: Option<(EcamHost, usize)>,
+}
+
+impl Iterator for RiscvPciIommus<'_> {
+    type Item = RiscvPciIommu;
+
+    fn next(&mut self) -> Option<RiscvPciIommu> {
+        loop {
+            let node = self.nodes.next()?;
+            if self.host.is_some_and(|(_, depth)| node.depth <= depth) {
+                self.host = None;
+            }
+            if let Some(host) = ecam_host(&node) {
+                self.host = Some((host, node.depth));
+                continue;
+            }
+            let Some((host, depth)) = self.host else {
+                continue;
+            };
+            if node.depth != depth + 1
+                || !node.is_compatible(RISCV_PCI_IOMMU_COMPATIBLE)
+                || !node.is_enabled()
+            {
+                continue;
+            }
+            // `phys.hi`: bus in bits 23:16, device 15:11, function 10:8.
+            let Some(high) = node.property("reg").and_then(|reg| reg.cells().next()) else {
+                continue;
+            };
+            return Some(RiscvPciIommu {
+                host,
+                bus: (high >> 16) as u8,
+                device: ((high >> 11) & 0x1F) as u8,
+                function: ((high >> 8) & 0x7) as u8,
+                phandle: node.phandle(),
+            });
+        }
+    }
+}
+
 /// One entry of an `iommu-map`: `length` requester IDs from `rid_base` arrive
 /// at the IOMMU `phandle` names as the IDs from `id_base`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -2063,6 +2130,16 @@ impl<'a> Fdt<'a> {
     pub const fn smmu_v3s(&self) -> SmmuV3s<'a> {
         SmmuV3s {
             nodes: self.compatible_nodes(SMMU_V3_COMPATIBLE),
+        }
+    }
+
+    /// Every enabled RISC-V IOMMU that is a PCI function directly below an
+    /// ECAM host, in tree order.
+    #[must_use]
+    pub const fn riscv_pci_iommus(&self) -> RiscvPciIommus<'a> {
+        RiscvPciIommus {
+            nodes: self.nodes(),
+            host: None,
         }
     }
 

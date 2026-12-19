@@ -404,10 +404,19 @@ fn kmain(view: &BootView<'_>, memory: &mut EarlyMemory) -> ! {
     // and sweeps the kernel's mappings, so the bus windows this maps have to
     // be given back first.
     let iommu = iommu::bring_up(view);
-    println!(
-        "  iommu    {} VT-d units and {} SMMUv3s translating, {} remapping only, {} left alone",
-        iommu.vtd, iommu.smmu_v3, iommu.remapping_only, iommu.refused
-    );
+    // The RISC-V count only where there is one, so every other machine's
+    // line is as it was.
+    if iommu.riscv == 0 {
+        println!(
+            "  iommu    {} VT-d units and {} SMMUv3s translating, {} remapping only, {} left alone",
+            iommu.vtd, iommu.smmu_v3, iommu.remapping_only, iommu.refused
+        );
+    } else {
+        println!(
+            "  iommu    {} RISC-V IOMMUs translating, {} left alone",
+            iommu.riscv, iommu.refused
+        );
+    }
     if let Some(why) = iommu.why {
         println!("  iommu    a unit was left alone: {why}");
     }
