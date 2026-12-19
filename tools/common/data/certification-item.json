@@ -1041,6 +1041,11 @@
         "crate": "ferrix-kernel-raised-checks"
       },
       {
+        "file": "arch/riscv64/trap/check.rs",
+        "file_ring": "core",
+        "crate": "ferrix-kernel-raised-checks"
+      },
+      {
         "file": "arch/stage_check.rs",
         "file_ring": "core",
         "crate": "ferrix-kernel-raised-checks"
