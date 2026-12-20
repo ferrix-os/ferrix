@@ -148,7 +148,7 @@ pub const GIC_FIRST_SHARED: u32 = 32;
 /// specifiers are `cells` wide: a GIC's three, [`GIC_FIRST_SHARED`], or an
 /// APLIC's two, whose sources start at 1 (RISC-V's timer and IPI are numbered
 /// above every controller's, `arch::riscv64::trap`).
-pub const fn first_shared_line(cells: u32) -> u32 {
+pub(crate) const fn first_shared_line(cells: u32) -> u32 {
     if cells == 3 { GIC_FIRST_SHARED } else { 1 }
 }
 

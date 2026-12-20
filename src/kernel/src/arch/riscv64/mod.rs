@@ -75,6 +75,7 @@ pub const EPOLL_EVENT_BYTES: usize = 16;
 /// The descriptor layout: Sv48.
 pub(crate) type PageEncoding = ferrix_paging::riscv64::Riscv64;
 
+// CHECKS-ONLY: object/fast_path_check.rs; home: in crate
 /// No fast path for `channel_write_read` here.
 pub const FAST_WRITE_READ: bool = false;
 
@@ -126,9 +127,9 @@ pub fn init_console(view: &BootView<'_>, memory: &mut EarlyMemory) -> Result<(),
 ///
 /// # Safety
 ///
-/// (TRAP) the kernel's text is mapped.
+/// (ENTRY) the kernel's text is mapped.
 pub unsafe fn init_traps() {
-    // SAFETY: (TRAP) the caller's contract.
+    // SAFETY: (ENTRY) the caller's contract.
     unsafe { trap::init() };
 }
 
@@ -183,6 +184,7 @@ pub const fn audit_arch(abi: crate::trap::Abi) -> u32 {
     0xC000_00F3
 }
 
+// CHECKS-ONLY: syscall/seccomp_check.rs, trap/rehome_check.rs; home: in crate
 /// What a restarted call's first argument goes back to: the argument.
 pub const fn syscall_rollback_value(
     abi: crate::trap::Abi,
@@ -262,6 +264,7 @@ pub(crate) const BARE_PROGRAM: &[u8] = &[
 pub(crate) const BARE_SPIN_PROGRAM: &[u8] = &[0x6f, 0x00, 0x00, 0x00];
 /// No such program here: the case is x86-64's (`L.x86_64.55`, `L.x86_64.68`).
 pub(crate) const BARE_ARGUMENTS_PROGRAM: Option<&[u8]> = None;
+// CHECKS-ONLY: fs/exec_check.rs, syscall/check.rs, syscall/init_calls_check.rs; home: super
 /// A whole program, in machine code, for the self-check to run in user mode.
 ///
 /// `write(1, "hello from EL0\n", 15)` then `exit_group(42)`, using the generic
@@ -290,8 +293,10 @@ pub const USER_TEST_PROGRAM: &[u8] = &[
     0x73, 0x00, 0x00, 0x00, 0x6f, 0x00, 0x00, 0x00, 0x68, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x66, 0x72,
     0x6f, 0x6d, 0x20, 0x45, 0x4c, 0x30, 0x0a,
 ];
+// CHECKS-ONLY: fs/exec_check.rs, syscall/check.rs; home: super
 /// The status the test program exits with.
 pub const USER_TEST_STATUS: i32 = 42;
+// CHECKS-ONLY: fs/namespace_check.rs, fs/pidns_check.rs, syscall/check.rs, object/check.rs, object/exception_check.rs, object/sender_check.rs, syscall/build_check.rs, syscall/native_check.rs; home: super
 /// A program that exits with whatever its first argument register held when it
 /// entered user mode: the start argument a native process's bootstrap handle
 /// arrives in.
@@ -304,6 +309,7 @@ pub const USER_TEST_STATUS: i32 = 42;
 /// Assembled by LLVM's `llvm-mc` for RV64 without the compressed
 /// instructions, and read back with `llvm-objcopy`.
 pub const USER_ARGUMENT_PROGRAM: &[u8] = &[0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00];
+// CHECKS-ONLY: syscall/check.rs, object/check.rs, object/exception_check.rs; home: super
 /// A program that writes through a null pointer, and exits with 98 if that did
 /// not fault.
 ///
@@ -325,6 +331,7 @@ pub const USER_FAULT_PROGRAM: &[u8] = &[
     0x13, 0x05, 0x00, 0x00, 0x23, 0x30, 0xa5, 0x00, 0x93, 0x08, 0xe0, 0x05, 0x13, 0x05, 0x20, 0x06,
     0x73, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: syscall/init_calls_check.rs; home: super
 /// A program that takes its bootstrap handle with `process_bootstrap`, closes
 /// it with `handle_close`, and exits with what the close returned: 0 when it
 /// was given a handle, `-EBADF & 0xFF` (247) when `process_bootstrap`
@@ -347,6 +354,7 @@ pub const USER_BOOTSTRAP_PROGRAM: &[u8] = &[
     0xb7, 0x18, 0x00, 0x00, 0x93, 0x88, 0x38, 0x03, 0x73, 0x00, 0x00, 0x00, 0xb7, 0x18, 0x00, 0x00,
     0x73, 0x00, 0x00, 0x00, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: fs/cgroupfs/creator_check.rs; home: super
 /// A program that asks `getuid` who it runs as and exits with the answer, so
 /// its exit status is the low byte of its real user id: 0 for root, 232 for
 /// uid 1000. Made with `process_create` by a uid-1000 process in the check of
@@ -365,6 +373,7 @@ pub const USER_BOOTSTRAP_PROGRAM: &[u8] = &[
 pub const USER_GETUID_PROGRAM: &[u8] = &[
     0x93, 0x08, 0xe0, 0x0a, 0x73, 0x00, 0x00, 0x00, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program that forks, has its child exit with 23, waits for it, and exits
 /// with the child's exit code plus one: 24 when `fork`, the child's copy of
 /// its parent's registers and `wait4`'s status word are all right, 99 when
@@ -412,6 +421,7 @@ pub const USER_FORK_PROGRAM: &[u8] = &[
     0x1b, 0x55, 0x85, 0x00, 0x1b, 0x05, 0x15, 0x00, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00,
     0x93, 0x08, 0xe0, 0x05, 0x13, 0x05, 0x30, 0x06, 0x73, 0x00, 0x00, 0x00, 0x6f, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program that asks `clone` for namespaces and must be refused: exits with
 /// 44 when both calls answer `EINVAL`, 98 when the first was allowed and 97
 /// when the second was.
@@ -468,6 +478,7 @@ pub const USER_NAMESPACE_PROGRAM: &[u8] = &[
     0x13, 0x05, 0xc0, 0x02, 0x6f, 0x00, 0x00, 0x01, 0x13, 0x05, 0x20, 0x06, 0x6f, 0x00, 0x80, 0x00,
     0x13, 0x05, 0x10, 0x06, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00, 0x73, 0x00, 0x10, 0x00,
 ];
+// CHECKS-ONLY: fs/cgroupfs/delegation_check.rs; home: super
 /// A program that starts a child in a cgroup with `clone3`'s
 /// `CLONE_INTO_CGROUP`, and has the child read its own `/proc/self/cgroup` as
 /// the first thing it does: exits with 44 when the child found itself in
@@ -628,6 +639,7 @@ pub const USER_INTO_CGROUP_PROGRAM: &[u8] = &[
     0x72, 0x6f, 0x75, 0x70, 0x00, 0x30, 0x3a, 0x3a, 0x2f, 0x63, 0x68, 0x65, 0x63, 0x6b, 0x2d, 0x67,
     0x0a,
 ];
+// CHECKS-ONLY: fs/cgroupfs/oom_check.rs; home: super
 /// A program that maps 8 MiB of anonymous memory and writes a byte to each
 /// page of it: stage 13's scoped OOM kill check runs it in a cgroup whose
 /// `memory.max` is far smaller, where it must be ended by `SIGKILL` part of
@@ -670,6 +682,7 @@ pub const USER_OOM_PROGRAM: &[u8] = &[
     0xe3, 0x6c, 0xb5, 0xfe, 0x13, 0x05, 0x00, 0x00, 0x6f, 0x00, 0x80, 0x00, 0x13, 0x05, 0x10, 0x00,
     0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00, 0x73, 0x00, 0x10, 0x00,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program that narrows its own mapping and writes through it: ended by
 /// `SIGSEGV` when right, and exiting with 1 when the write went through.
 ///
@@ -724,6 +737,7 @@ pub const USER_MPROTECT_PROGRAM: &[u8] = &[
     0x13, 0x05, 0x10, 0x06, 0x6f, 0x00, 0x80, 0x00, 0x13, 0x05, 0x20, 0x06, 0x93, 0x08, 0xe0, 0x05,
     0x73, 0x00, 0x00, 0x00, 0x6f, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: syscall/check.rs, syscall/bare_side_check.rs; home: super
 /// A program that forks with two private pages holding `A` and has each side
 /// write one of them while the other still shares it: 61 when neither write
 /// reaches the other side.
@@ -882,6 +896,7 @@ pub const USER_COW_PROGRAM: &[u8] = &[
     0x6f, 0x00, 0x80, 0x00, 0x13, 0x05, 0x20, 0x06, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00,
     0x6f, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program that forks with a two-page `MAP_SHARED` anonymous mapping and a
 /// one-page `MAP_PRIVATE` one: 62 when the child's writes to the shared pages
 /// reach the parent and its write to the private page does not.
@@ -1002,6 +1017,7 @@ pub const USER_SHARED_PROGRAM: &[u8] = &[
     0x6f, 0x00, 0x00, 0x01, 0x13, 0x05, 0x10, 0x06, 0x6f, 0x00, 0x80, 0x00, 0x13, 0x05, 0x20, 0x06,
     0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00, 0x6f, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program that makes threads, and exits with 42 when `clone` with
 /// `CLONE_VM` alone is `ENOSYS`; a thread made with `CLONE_THREAD` ran in its
 /// process's memory, ended alone through `exit`, had its tid written to
@@ -1140,6 +1156,7 @@ pub const USER_THREAD_PROGRAM: &[u8] = &[
     0x73, 0x00, 0x00, 0x00, 0x13, 0x05, 0x30, 0x06, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00,
     0x73, 0x10, 0x00, 0xc0,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program whose last two threads call `exit` at the same instant: the main
 /// thread makes one thread, which marks itself ready and spins on a go word;
 /// the main thread spins until it sees ready, sets go, and both call `exit`
@@ -1203,6 +1220,7 @@ pub const USER_EXITS_PROGRAM: &[u8] = &[
     0x93, 0x02, 0x10, 0x00, 0x23, 0xa0, 0x54, 0x00, 0x13, 0x05, 0x70, 0x00, 0x93, 0x08, 0xd0, 0x05,
     0x73, 0x00, 0x00, 0x00, 0x73, 0x10, 0x00, 0xc0,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program that blocks in `syslog`'s read, which the check keeps from ever
 /// returning by parking the reader past the log: for the check that a program
 /// killed there with no signal is still released. Exits 1 if the read returns.
@@ -1227,6 +1245,7 @@ pub const USER_SYSLOG_PROGRAM: &[u8] = &[
     0x13, 0x06, 0x00, 0x04, 0x73, 0x00, 0x00, 0x00, 0x13, 0x05, 0x10, 0x00, 0x93, 0x08, 0xe0, 0x05,
     0x73, 0x00, 0x00, 0x00, 0x73, 0x10, 0x00, 0xc0,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program whose second thread replaces the program while its first waits:
 /// the main thread makes a thread with `CLONE_CHILD_CLEARTID` and waits in
 /// `FUTEX_WAIT` on a word nobody wakes, for ever; the thread calls
@@ -1299,6 +1318,7 @@ pub const USER_DETHREAD_PROGRAM: &[u8] = &[
     0x73, 0x00, 0x00, 0x00, 0x73, 0x10, 0x00, 0xc0, 0x2f, 0x65, 0x78, 0x65, 0x63, 0x2d, 0x74, 0x61,
     0x72, 0x67, 0x65, 0x74, 0x00,
 ];
+// CHECKS-ONLY: fs/cgroupfs/cpu_check.rs, fs/cgroupfs/freeze_check.rs, syscall/check.rs; home: super
 /// A program of three threads on a page at `0x6000_0000`: the main thread
 /// counts at 0 and a second thread at 4, each for ever, and a third waits in
 /// `FUTEX_WAIT` with no timeout on the word at 8, recording at 12 what the wait
@@ -1394,6 +1414,7 @@ pub const USER_STOPPED_PROGRAM: &[u8] = &[
     0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0xd0, 0x05, 0x73, 0x00, 0x00, 0x00, 0x13, 0x05, 0x00, 0x06,
     0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00, 0x73, 0x10, 0x00, 0xc0,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program of two threads with two handlers, on a page at `0x6000_0000`:
 /// `SIGUSR1`'s handler writes `gettid()` at 0; `SIGUSR2`'s, whose mask blocks
 /// `SIGUSR1`, waits in 10 ms timed futex waits -- 300 at most -- for that word
@@ -1532,6 +1553,7 @@ pub const USER_HANDOFF_PROGRAM: &[u8] = &[
     0x63, 0x96, 0x00, 0x00, 0x93, 0x08, 0xb0, 0x08, 0x73, 0x00, 0x00, 0x00, 0x67, 0x80, 0x00, 0x00,
     0x13, 0x05, 0x00, 0x06, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00, 0x73, 0x10, 0x00, 0xc0,
 ];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program that signals itself and exits with what its handler did: 77 when
 /// the handler ran on a frame of its own, saw the right `siginfo` and mask, and
 /// `rt_sigreturn` put back the registers the frame held -- including the one
@@ -1626,6 +1648,7 @@ pub const USER_SIGNAL_PROGRAM: &[u8] = &[
     0x63, 0x96, 0x00, 0x00, 0x93, 0x08, 0xb0, 0x08, 0x73, 0x00, 0x00, 0x00, 0x67, 0x80, 0x00, 0x00,
     0x13, 0x05, 0x20, 0x06, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00, 0x6f, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: syscall/check.rs, syscall/init_calls_check.rs; home: super
 /// A program that `execve`s `/exec-target` and, if that returns, exits with
 /// the error number: the target's own status when it exists, 2 (`ENOENT`) when
 /// it does not.
@@ -1655,13 +1678,17 @@ pub const USER_EXEC_PROGRAM: &[u8] = &[
     0x6f, 0x00, 0x00, 0x00, 0x2f, 0x65, 0x78, 0x65, 0x63, 0x2d, 0x74, 0x61, 0x72, 0x67, 0x65, 0x74,
     0x00,
 ];
+// CHECKS-ONLY: stages_check.rs; home: super
 /// No single-step on RISC-V's supervisor mode.
 pub const USER_STEP_PROGRAM: &[u8] = &[];
+// CHECKS-ONLY: stages_check.rs; home: super
 /// As [`USER_STEP_PROGRAM`].
 pub const USER_STEP_STATUS: i32 = 0;
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// x86-64's `XSAVE` signal-frame check has no counterpart here: the
 /// frame carries no `XSAVE` header to poison.
 pub const USER_XSTATE_PROGRAM: &[u8] = &[];
+// CHECKS-ONLY: syscall/check.rs, object/check.rs, object/space_check.rs; home: super
 /// A program that spins, then writes a tagged line and exits with a status it
 /// reads out of its own image.
 ///
@@ -1711,6 +1738,7 @@ pub const USER_SPIN_PROGRAM: &[u8] = &[
     0x6f, 0x00, 0x00, 0x00, 0x73, 0x70, 0x69, 0x6e, 0x6e, 0x69, 0x6e, 0x67, 0x20, 0x74, 0x61, 0x73,
     0x6b, 0x20, 0x3f, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: object/check.rs; home: super
 /// The stage 9 exit test's program: one side of a conversation over a channel,
 /// spoken entirely in the native ABI.
 ///
@@ -1895,6 +1923,7 @@ pub const USER_NATIVE_PROGRAM: &[u8] = &[
     0x73, 0x00, 0x00, 0x00, 0x63, 0x16, 0x05, 0x00, 0x13, 0x05, 0x00, 0x00, 0x6f, 0x00, 0x80, 0x00,
     0x13, 0x05, 0x0a, 0x00, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00, 0x6f, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: fs/mmap_check.rs, user/rmap_check.rs; home: super
 /// The reverse map check's program, as x86-64's `USER_RMAP_PROGRAM` describes
 /// it: role from the argument count, a sixteen-byte slot per role in the
 /// control page at `0x7000_1000`, and commands 0 to 4.
@@ -1974,8 +2003,10 @@ pub const USER_RMAP_PROGRAM: &[u8] = &[
     0x6f, 0xf0, 0xdf, 0xf6, 0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0xe0, 0x05, 0x73, 0x00, 0x00, 0x00,
     0x6f, 0x00, 0x00, 0x00,
 ];
+// CHECKS-ONLY: syscall/vdso_check.rs; home: super
 /// No clock program to check the vDSO with: it has no clock.
 pub const USER_VDSO_PROGRAM: &[u8] = &[];
+// CHECKS-ONLY: syscall/check.rs; home: super
 /// A program for the kernel-time checks (`syscall::check`, `L.sched.80` to
 /// `L.sched.82`): `calls` `getppid` calls in a loop, then `pages` anonymous
 /// pages mapped and each touched once, a page fault each, then a spin of
@@ -2052,6 +2083,7 @@ pub fn read_console_byte() -> Option<u8> {
     crate::console::input::read_byte(console::read_byte)
 }
 
+// CHECKS-ONLY: iommu/domain_check.rs; home: in crate
 /// One byte from the console's port directly.
 pub fn take_console_byte() -> Option<u8> {
     console::read_byte()
@@ -2257,7 +2289,7 @@ static TIMEBASE_HZ: AtomicU64 = AtomicU64::new(0);
 ///
 /// # Safety
 ///
-/// (TRAP) [`init_traps`] has run.
+/// (ENTRY) [`init_traps`] has run.
 pub unsafe fn init_interrupts(view: &BootView<'_>) -> Result<Report, &'static str> {
     let tree = crate::discovery::fdt::open(view)?;
     let hz = tree
@@ -2311,6 +2343,7 @@ pub fn disable_interrupts() {
     cpu::disable_interrupts();
 }
 
+// CHECKS-ONLY: stages_check.rs; home: in crate
 /// Wait for an interrupt with interrupts unmasked, the idle loop's wait.
 pub fn wait_for_work() {
     // `wfi` wakes on a pending interrupt even while SIE is clear, so the
@@ -2320,6 +2353,7 @@ pub fn wait_for_work() {
     cpu::enable_interrupts();
 }
 
+// CHECKS-ONLY: syscall/seccomp/user_dispatch_check.rs, sched/check.rs; home: in crate
 /// Whether interrupts are unmasked on this hart.
 pub fn interrupts_enabled() -> bool {
     cpu::read_sstatus() & cpu::SSTATUS_SIE != 0
@@ -2366,6 +2400,7 @@ unsafe impl ferrix_sync::IrqControl for Irq {
     }
 }
 
+// CHECKS-ONLY: stages_check.rs; home: in crate
 /// Wait for an interrupt.
 pub fn wait_for_interrupt() {
     cpu::wfi();
@@ -2381,6 +2416,7 @@ pub fn counter_hz() -> u64 {
     TIMEBASE_HZ.load(Ordering::Relaxed)
 }
 
+// CHECKS-ONLY: interfaces/block_ring/hop_check.rs; home: in crate
 /// Programs read `time`: the kernel sets `scounteren.TM` for them.
 pub const fn ring3_reads_counter() -> bool {
     true

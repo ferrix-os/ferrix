@@ -31,13 +31,13 @@ pub struct TrapFrame {
     pub x: [u64; 32],
     /// Where to return to: the trapping instruction, or for a system call the
     /// one after it once the call has been served.
-    pub sepc: u64,
+    pub(crate) sepc: u64,
     /// The interrupted mode's status: `SPP` and `SPIE` are what `sret` reads.
-    pub sstatus: u64,
+    pub(crate) sstatus: u64,
     /// Why: bit 63 set for an interrupt, the code below it.
-    pub scause: u64,
+    pub(crate) scause: u64,
     /// The faulting address or instruction, for the causes that have one.
-    pub stval: u64,
+    pub(crate) stval: u64,
 }
 
 /// Bytes of a [`TrapFrame`], as the entry sequence counts them.
@@ -244,9 +244,10 @@ pub(crate) const fn advance_past_breakpoint(frame: &mut TrapFrame) {
     frame.sepc += if frame.stval & 0xFFFF == 0x9002 { 2 } else { 4 };
 }
 
+// CHECKS-ONLY: object/exception_check.rs, stages_check.rs; home: in crate
 /// Trap into the kernel's own breakpoint handler.
 pub fn breakpoint() {
-    // SAFETY: (TRAP) `ebreak` takes the breakpoint exception, which the
+    // SAFETY: (PROBE) `ebreak` takes the breakpoint exception, which the
     // handler steps past and returns from.
     unsafe { core::arch::asm!("ebreak", options(nomem, nostack)) };
 }
@@ -265,7 +266,7 @@ pub fn breakpoint() {
 ///
 /// A system call from supervisor mode, which is a kernel bug.
 pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
-    use crate::trap::{Outcome, SyscallArgs, system_call as dispatch};
+    use crate::trap::system_call as dispatch;
 
     if !frame.came_from_user() {
         return Err("a system call from supervisor mode");
@@ -277,33 +278,7 @@ pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
         return answered;
     }
     let restricted = crate::sched::running_restricted();
-    let [
-        _,
-        _,
-        _,
-        _,
-        _,
-        _,
-        _,
-        _,
-        _,
-        _,
-        a0,
-        a1,
-        a2,
-        a3,
-        a4,
-        a5,
-        _,
-        a7,
-        ..,
-    ] = frame.x;
-    let args = SyscallArgs {
-        abi: crate::trap::Abi::Native,
-        number: a7 as usize,
-        args: [a0, a1, a2, a3, a4, a5],
-        ip: frame.sepc,
-    };
+    let args = call_of(frame);
 
     // The registered filter looks at the call first, before `rt_sigreturn`
     // is answered below (`docs/SECCOMP.md` §3.3).
@@ -313,21 +288,12 @@ pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
     {
         Some(outcome) => outcome,
         None => {
-            // `rt_sigreturn` replaces the whole frame, `a0` included, so it
-            // has no return value to write.
             if let Some(ferrix_linux_abi::nr::Syscall::RtSigreturn) =
                 super::restricted::decoded_unless_bare(args.number)
             {
-                let mut context = super::signal::UserContext::from_trap(frame);
-                super::enable_interrupts();
-                if let Some(path) = crate::trap::return_path() {
-                    (path.sigreturn)(&mut context, true);
-                }
-                super::disable_interrupts();
-                context.store_trap(frame);
+                sigreturn(frame);
                 return Ok(());
             }
-
             let regs = UserRegs(*frame);
             super::enable_interrupts();
             let outcome = dispatch(&args, Some(&regs));
@@ -335,10 +301,40 @@ pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
             outcome
         }
     };
-
     if restricted && super::restricted::call_copy_exit(frame, args.number, &outcome) {
         return Ok(());
     }
+    answer(frame, outcome);
+    Ok(())
+}
+
+/// The call a program's `ecall` makes: its number in `a7`, its words in
+/// `a0` to `a5`.
+fn call_of(frame: &TrapFrame) -> crate::trap::SyscallArgs {
+    let x = &frame.x;
+    crate::trap::SyscallArgs {
+        abi: crate::trap::Abi::Native,
+        number: x[17] as usize,
+        args: [x[10], x[11], x[12], x[13], x[14], x[15]],
+        ip: frame.sepc,
+    }
+}
+
+/// `rt_sigreturn`, which replaces the whole frame, `a0` included, and so has
+/// no return value to write.
+fn sigreturn(frame: &mut TrapFrame) {
+    let mut context = super::signal::UserContext::from_trap(frame);
+    super::enable_interrupts();
+    if let Some(path) = crate::trap::return_path() {
+        (path.sigreturn)(&mut context, true);
+    }
+    super::disable_interrupts();
+    context.store_trap(frame);
+}
+
+/// Write `outcome` into the frame the program resumes from.
+fn answer(frame: &mut TrapFrame, outcome: crate::trap::Outcome) {
+    use crate::trap::Outcome;
     match outcome {
         Outcome::Return(value) => frame.x[10] = value as u64,
         Outcome::ReturnWords { value, words } => {
@@ -353,7 +349,6 @@ pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
             frame.sstatus = USER_SSTATUS;
         }
     }
-    Ok(())
 }
 
 /// A thread's registers, as the kernel keeps them for a program: the whole
@@ -597,11 +592,11 @@ extern "C" fn ferrix_trap_entry(frame: &mut TrapFrame) {
 ///
 /// # Safety
 ///
-/// (TRAP) the vector's code is mapped executable for as long as traps can be
+/// (ENTRY) the vector's code is mapped executable for as long as traps can be
 /// taken, which the kernel's text is.
 pub(crate) unsafe fn init() {
     let vector = ferrix_trap_vector as *const () as usize as u64;
-    // SAFETY: (TRAP) the caller's contract; direct mode is the low two bits
+    // SAFETY: (ENTRY) the caller's contract; direct mode is the low two bits
     // clear, which the vector's alignment gives.
     unsafe {
         core::arch::asm!(

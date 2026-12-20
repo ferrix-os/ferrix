@@ -863,19 +863,6 @@
       "file": "iommu.rs",
       "category": "other-architecture",
       "match": "for structure in table.structures() {",
-      "why": "The loop over the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn units",
-          "digest": "b393e547ae0d64cb",
-          "offsets": [6]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "for structure in table.structures() {",
       "why": "Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
       "anchors": [
         {
@@ -921,110 +908,6 @@
           "item": "fn place_iort",
           "digest": "ae054c7809cb1a59",
           "offsets": [15]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "absent-hardware",
-      "match": "(None, [only]) if only.segment.is_none() => only,",
-      "why": "A single PCI host whose device tree node names no linux,pci-domain: virt's names one.",
-      "anchors": [
-        {
-          "item": "fn place_tree",
-          "digest": "e8dc483a1004c087",
-          "offsets": [7]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "absent-hardware",
-      "match": "Behind::Nothing => report.bypassing += 1,",
-      "why": "A function the firmware puts behind no unit, or describes in a way this cannot follow: virt's IORT, and its device tree's iommu-map on the device-tree boots, put every PCI function behind its SMMUv3 (on ARMv7-A the unit is described and the functions placed behind it; the kernel leaves it alone there).",
-      "anchors": [
-        {
-          "item": "fn discover",
-          "digest": "10dc9525baf7b1bf",
-          "offsets": [29, 30]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "defensive",
-      "match": "for &function in &functions {",
-      "why": "A machine described by neither ACPI nor a device tree: the loader hands over one or the other on every architecture, and stage 1's hand-off check refuses a boot without either.",
-      "anchors": [
-        {
-          "item": "fn discover",
-          "digest": "10dc9525baf7b1bf",
-          "offsets": [73]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "unit: &'static vtd::Unit,",
-      "why": "The VT-d variant's fields, printed only for a domain a VT-d unit translates, which no Arm machine has.",
-      "anchors": [
-        {
-          "item": "enum Translation",
-          "digest": "64fe8df617665c3a",
-          "offsets": [4]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "attached: vtd::Attached,",
-      "why": "The VT-d variant's fields, printed only for a domain a VT-d unit translates, which no Arm machine has.",
-      "anchors": [
-        {
-          "item": "enum Translation",
-          "digest": "64fe8df617665c3a",
-          "offsets": [5]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "changing: Gate,",
-      "why": "The VT-d variant's fields, printed only for a domain a VT-d unit translates, which no Arm machine has.",
-      "anchors": [
-        {
-          "item": "enum Translation",
-          "digest": "64fe8df617665c3a",
-          "offsets": [6]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "Translation::VtD { attached, .. } => Some(attached.stream())",
-      "why": "The VT-d arm, for a domain a VT-d unit translates, which no Arm machine has.",
-      "anchors": [
-        {
-          "item": "fn Translation::stream",
-          "digest": "59e2eb6e7a1e0517",
-          "offsets": [3]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "Translation::VtD { unit, attached, .. } => unit.detach(*atta",
-      "why": "The VT-d arm, for a domain a VT-d unit translates, which no Arm machine has.",
-      "anchors": [
-        {
-          "item": "fn Translation::detach",
-          "digest": "ef104cd0ca0a989a",
-          "offsets": [6]
         }
       ]
     },
@@ -1168,19 +1051,6 @@
           "item": "fn endpoints",
           "digest": "b40752a6010e35c5",
           "offsets": [4, 5]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "unit.attach(function).map(|attached| Translation::VtD {",
-      "why": "The VT-d branch, for the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn domain_placed",
-          "digest": "92c68db9cec16c6d",
-          "offsets": [5]
         }
       ]
     },

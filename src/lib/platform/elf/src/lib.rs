@@ -123,6 +123,22 @@ pub const R_ARM_RELATIVE: u32 = 23;
 /// `R_RISCV_RELATIVE`: the load bias plus the addend, into the target.
 pub const R_RISCV_RELATIVE: u32 = 3;
 
+/// The relative relocation's type on `machine`, the only type a static PIE
+/// holds.
+///
+/// # Errors
+///
+/// [`ElfError::BadMachine`] for a machine with none here.
+const fn relative_type(machine: u16) -> Result<u32, ElfError> {
+    match machine {
+        EM_X86_64 => Ok(R_X86_64_RELATIVE),
+        EM_AARCH64 => Ok(R_AARCH64_RELATIVE),
+        EM_ARM => Ok(R_ARM_RELATIVE),
+        EM_RISCV => Ok(R_RISCV_RELATIVE),
+        other => Err(ElfError::BadMachine(other)),
+    }
+}
+
 /// Size of an ELF64 file header.
 pub const EHDR_SIZE: usize = 64;
 /// Size of an ELF64 program header.
@@ -726,13 +742,7 @@ impl<'a> Elf<'a> {
             return Ok(Relocations::EMPTY);
         }
 
-        let expected = match self.header.machine {
-            EM_X86_64 => R_X86_64_RELATIVE,
-            EM_AARCH64 => R_AARCH64_RELATIVE,
-            EM_ARM => R_ARM_RELATIVE,
-            EM_RISCV => R_RISCV_RELATIVE,
-            other => return Err(ElfError::BadMachine(other)),
-        };
+        let expected = relative_type(self.header.machine)?;
 
         // DT_RELA and DT_REL are link-time addresses; find the file bytes
         // behind them.

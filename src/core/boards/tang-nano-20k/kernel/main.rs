@@ -1,7 +1,7 @@
 //! Experimental dual-hart Ferrix kernel entry for the Nano fixed map.
 #![no_std]
 #![no_main]
-use ferrix_bootinfo::v10::{Arch, BOOTINFO_VERSION, BootInfo, BootView, KernelEntry};
+use ferrix_bootinfo::{Arch, BOOTINFO_VERSION, BootInfo, BootView, KernelEntry};
 use ferrix_bootinfo::{BOOTINFO_MAGIC, KERNEL_VIRT_BASE, MemKind, PAGE_SIZE, PHYSMAP_BASE};
 extern crate alloc;
 mod memory;

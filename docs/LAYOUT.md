@@ -41,11 +41,21 @@ built by xtask from inside its directory.
 | Path | What |
 |---|---|
 | `src/boot/common/bios/` | Experimental x86-64 GRUB Multiboot2 bridge for local QEMU. Built separately by `tools/common/test/bios.sh`. |
-| `src/boot/common/uefi/` | The UEFI loader (`ferrix-boot`) for x86-64, AArch64 and ARMv7-A. Reads the kernel, builds the address space, leaves firmware. |
+| `src/boot/common/uefi/` | The UEFI loader (`ferrix-boot`) for x86-64, AArch64, ARMv7-A and RV64. Reads the kernel, builds the address space, leaves firmware. |
 | `src/boot/vendor/google/pixel7/` | The second-stage loader the Pixel 7's Android bootloader starts, and `mkbootimg.py`. |
 
 Only `src/boot/*` and `src/kernel/` are freestanding;
 `tools/common/xtask/src/workspace.rs` holds that list.
+
+## `src/core/`
+
+Hardware: processor logic and the boards it is wired into, with no Ferrix
+kernel source (`src/core/boards/tang-nano-20k/review.md`, 2026-12-17).
+
+| Path | What |
+|---|---|
+| `src/core/riscv64/` | The synthesizable RV64 softcore (Verilog). |
+| `src/core/boards/tang-nano-20k/` | The Tang Nano 20K's wiring, constraints, test benches and build glue (`kernel.py`, `verify.py`, the shell scripts), and in `kernel/` the fixed-map experimental RV64 kernel `kernel.py` builds: a crate of its own, outside `src/kernel/` and so outside every kernel walker, since it is no part of Ferrix's kernel. Ferrix's own RV64 port is `src/kernel/src/arch/riscv64/` (`docs/riscv64.md`). |
 
 ## `src/kernel/`
 

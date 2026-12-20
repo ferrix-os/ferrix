@@ -36,6 +36,7 @@ pub(crate) const fn interrupt_pending() -> bool {
     false
 }
 
+// CHECKS-ONLY: stages_check.rs; home: in crate
 /// What the console sends from, for the boot line.
 pub fn transmit_buffer() -> &'static str {
     "the SBI's console, synchronous"

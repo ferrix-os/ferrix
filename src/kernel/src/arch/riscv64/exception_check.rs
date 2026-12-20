@@ -70,6 +70,7 @@ pub fn exit_with(registers: &mut Registers, pc: u64, status: u64) {
     registers.x[at(10)] = status;
 }
 
+// CHECKS-ONLY: object/exception_check.rs
 /// The program counter.
 pub fn pc(registers: &Registers) -> u64 {
     registers.pc
@@ -101,6 +102,7 @@ pub fn forgeries(base: &Registers) -> Vec<(Registers, &'static str)> {
     forged
 }
 
+// CHECKS-ONLY: object/exception_check.rs
 /// Register sets a supervisor's write must be accepted.
 pub fn accepted(base: &Registers) -> Vec<(Registers, &'static str)> {
     let mut accepted = Vec::new();

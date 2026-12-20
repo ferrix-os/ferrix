@@ -32,7 +32,7 @@ pub mod platform {
 use platform::google::gs201::watchdog;
 
 /// The gs201's two watchdogs, as the core's list serves them.
-pub static WATCHDOG: hw_watchdog::Watchdog = hw_watchdog::Watchdog {
+pub(crate) static WATCHDOG: hw_watchdog::Watchdog = hw_watchdog::Watchdog {
     name: "gs201",
     init: watchdog::init,
     start: watchdog::start,

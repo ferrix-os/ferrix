@@ -52,7 +52,7 @@ version="0.1.0"
 edition="2024"
 [[bin]]
 name="kernel"
-path="../../../../kernel/experimental/riscv64/main.rs"
+path="../kernel/main.rs"
 [dependencies]
 sha2={version="=0.10.9",default-features=false,features=["force-soft"]}
 ferrix-bootinfo={path="../../../../lib/proto/bootinfo"}

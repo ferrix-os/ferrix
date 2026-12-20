@@ -5,8 +5,9 @@ machine (OpenSBI, then EDK2), and the kernel brings up stages 1 to 12 and
 powers off, in the minimal configuration: `personality=none fs=none
 linux_abi=off board_glue=off checks=off`. Not in any profile or claim; level
 `none`. Separate from the Tang Nano 20K fixed-map experiment
-(`src/kernel/experimental/riscv64/`, whose machine-mode assembly now sits in
-`machine/` beside it).
+(`src/core/boards/tang-nano-20k/kernel/`, beside the board that builds it,
+with its machine-mode assembly in `machine/`; out of `src/kernel/`, which holds
+Ferrix's kernel source alone).
 
 ## Decisions (customer, 2026-12-18)
 

@@ -58,6 +58,10 @@ pub fn register(uart: &'static Uart) {
 }
 
 /// The board's port, if one was registered.
-pub fn registered() -> Option<&'static Uart> {
+#[cfg_attr(
+    not(target_arch = "arm"),
+    expect(dead_code, reason = "only the ARMv7-A console offers a board's port")
+)]
+pub(crate) fn registered() -> Option<&'static Uart> {
     UART.get().copied()
 }
