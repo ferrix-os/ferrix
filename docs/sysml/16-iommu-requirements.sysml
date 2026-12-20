@@ -1208,15 +1208,20 @@ package FerrixIommuRequirements {
                 whose entry is not valid until the function's first vector routes its
                 messages to its own file, so no message reaches the IMSIC file as the
                 device wrote it.";
-            attribute :>> criterion = "Boot, check M1 (device::check::check_unrouted_riscv)
-                on QEMU's edu behind the RISC-V IOMMU: given its translated domain and not
-                yet routed, its message naming a fresh identity through the doorbell its
-                domain maps is refused as MSI PTE not valid and the identity is not pending
-                in the IMSIC file; its interrupts read isolated, and not isolated with its
-                context's MSI page table taken out or with a function counted as bypassing.
-                Its line is required on the RV64 checked boot. Controls: no MSI page table
-                named at attach (the message reaches the file); the answer read from the
-                unit's capability alone (isolated with no MSI page table).";
+            attribute :>> criterion = "Boot, check M1 on QEMU's edu behind the RISC-V
+                IOMMU. Before its routing (device::check::check_unrouted_riscv): given its
+                translated domain, its message naming another function's minted vector
+                through the doorbell its domain maps is refused as MSI PTE not valid and
+                that vector is not pending in the IMSIC file; its interrupts read isolated,
+                and not isolated with its context's MSI page table taken out or with a
+                function counted as bypassing. After its routing
+                (device::check::check_routed_riscv): its message to the doorbell with
+                another function's minted vector number as its data leaves that vector not
+                pending in the IMSIC file, and the unit records no fault. Both lines are
+                required on the RV64 checked boot. Controls: no MSI page table named at
+                attach (the message reaches the file); the answer read from the unit's
+                capability alone (isolated with no MSI page table); the routed entry made a
+                write-through to the IMSIC file (the other function's vector arrives).";
             attribute :>> parent = "H.DMA.9";
             attribute :>> unit = ("iommu::riscv_interrupts_isolated", "iommu::riscv_isolating",
                 "iommu::route_interrupt_file", "iommu::routes_interrupts",
