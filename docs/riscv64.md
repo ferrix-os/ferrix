@@ -1,10 +1,18 @@
 # RISC-V RV64 port (QEMU `virt`)
 
-Status, 2026-12-18: the real UEFI loader and kernel boot on QEMU's `virt`
-machine (OpenSBI, then EDK2), and the kernel brings up stages 1 to 12 and
-powers off, in the minimal configuration: `personality=none fs=none
-linux_abi=off board_glue=off checks=off`. Not in any profile or claim; level
-`none`. Separate from the Tang Nano 20K fixed-map experiment
+Status, 2026-12-20: the UEFI loader and the kernel boot the max profile on
+QEMU's `virt` machine (OpenSBI, then EDK2). On `--kernel-profile max` the
+rows AArch64 max passed at its flip (`docs/microkernel/FLIP.md`) pass:
+test-boot, test-linuxd, test-init, test-shell, test-vfs, test-threads
+`--smp 2`, test-seat, test-btrfs and test-net. Landed on develop at 69c6e7d10
+(ledger 12594, 12612). test-vfs's last command, F-153, passed at 88c8a27e2
+(ledger 12623). RV64 is not in `--arch all` yet (`Arch::ALL` in
+`tools/common/xtask/src/paths.rs`), and no certification claim names it.
+No hardware has run it: the open item is BACKLOG P3's "RV64's interrupt
+isolation on hardware". The handover for the FPGA work is
+`docs/handover/2026-12-20-rv64-fpga.md`.
+
+It is separate from the Tang Nano 20K fixed-map experiment
 (`src/core/boards/tang-nano-20k/kernel/`, beside the board that builds it,
 with its machine-mode assembly in `machine/`; out of `src/kernel/`, which holds
 Ferrix's kernel source alone).
@@ -20,56 +28,109 @@ Ferrix's kernel source alone).
   the two software PTE bits record device/uncached.
 * **Boot protocol version 10**: `Arch::Riscv64 = 3`, ELF machine 243.
 * **Kernel target `riscv64imac-unknown-none-elf`** (soft-float, as AArch64's
-  kernel); the loader is `riscv64gc-unknown-none-elf`. Both build `core` and
-  `alloc` from `rust-src` (`-Z build-std`, `RUSTC_BOOTSTRAP=1` on the pinned
-  1.99.1), since rust-std for RISC-V is not installed.
+  kernel); the loader is `riscv64gc-unknown-none-elf`. At first both built
+  `core` and `alloc` from `rust-src` (`-Z build-std`). Now both come from
+  rustup's `rust-std` for the pinned 1.99.1 (see "Running it").
+
+## Decision (customer, 2026-12-19)
+
+* **Interrupt isolation stays strict on RV64.** AArch64's partial rule is
+  not used, and `ferrix.unisolated` is never allowed under max.
 
 ## What the arch layer does (`src/kernel/src/arch/riscv64/`)
 
-Real: trap vector (`stvec`, `sscratch` convention), interrupts, `tp` as the
-per-CPU register, secondary harts (SBI HSM `hart_start` into an identity page
-of a bring-up copy of the kernel's root; the boot hart from
-`/chosen/boot-hartid`, since OpenSBI boots on any hart), `time` counter and SBI timer (rate from
-`/cpus/timebase-frequency`), IPIs and remote fences through the SBI, the
-context switch, SBI console, power through SRST, hart list from `/cpus`.
+* **Traps and CPUs.** The trap vector (`stvec`, the `sscratch`
+  convention), `tp` as the per-CPU register, and the context switch with the
+  F and D state.
+* **Secondary harts.** They start through SBI HSM `hart_start`, into an
+  identity page of a bring-up copy of the kernel's root. The boot hart comes
+  from `/chosen/boot-hartid`, since OpenSBI boots on any hart.
+* **The SBI.** The `time` counter and the SBI timer (rate from
+  `/cpus/timebase-frequency`), IPIs and remote fences, power through SRST,
+  and the console through the legacy `putchar` and `getchar` (`console.rs`).
+  The hart list comes from `/cpus`.
+* **User mode.** Entry and return, `ecall` system calls on the generic
+  table (`nr::riscv64`), signals with the D extension's frame (`signal.rs`),
+  and restricted mode (`restricted.rs`, a port of AArch64's). RISC-V has
+  separate load (13) and store (15) page-fault causes, and
+  `restricted-check` tests both.
+* **Interrupts: the AIA** (`aia.rs`). An APLIC in MSI mode, one S-mode
+  IMSIC file per hart, and 2-cell interrupt specifiers. The hart needs Ssaia
+  and Smaia.
+* **The RISC-V IOMMU** (`src/kernel/src/iommu/riscv.rs`). A 2-level device
+  directory, extended 64-byte contexts, first stage Sv48 with a PSCID, and
+  an MSI page table per device. The unit's own PCI function is behind a unit
+  of its own, as with AMD-Vi, so no function is left bypassing.
+* **Interrupt isolation** (`mrif.rs`, L.iommu.111). Each function's
+  messages go to a memory-resident interrupt file of its own. The unit then
+  raises only the notice the kernel chose. The doorbell is mapped at
+  attach, with its MSI page-table entry not valid until routing (ledger
+  12594 B1). The rule is strict, by the customer's decision of 2026-12-19.
 
-Not yet, each stopping with its name through `arch::riscv64::not_yet`: user
-mode (entry, system calls, signals, FP state), the PLIC/APLIC, a UART driver, the boot checks'
-programs, ACPI on RISC-V (boot with `acpi=off` for now).
+Not written yet:
+
+* **The PLIC.** An interrupt the port does not enable stops the kernel
+  with `not_yet`.
+* **A UART driver.** There is none for the 16550 on `virt` or for a
+  softcore's UART: the console is the SBI's.
+* **ACPI on RISC-V.** Boot with `acpi=off`: the kernel reads the device
+  tree.
+
+### The MRIF layout (open, BACKLOG P3)
+
+QEMU 9.2 and 10.2 place identity *n*'s pending doubleword at `(n / 64) * 8`.
+The specification places it at `(n / 64) * 16`. The two agree for the first
+group alone, so `mrif::LOCALS` holds a file to identities 1 to 63. No unit
+that follows the specification has run it, nor a real APLIC or IMSIC.
 
 ## Running it
 
 `cargo xtask` builds and boots it like the other architectures
-(`--arch riscv64`, or `rv64`). It is not in `--arch all` until it boots what
-`all`'s rows ask of the others. Until its user mode is written it boots in the
-configuration above:
+(`--arch riscv64`, or `rv64`):
 
-    cargo xtask test-boot --arch riscv64 --set personality=none --set fs=none \
-      --set linux_abi=off --set board_glue=off --set checks=off \
-      --set board_watchdog=none --set board_uart=none
+    cargo xtask test-boot --arch riscv64 --kernel-profile max
+    cargo xtask test-vfs --arch riscv64 --kernel-profile max --memory 768 \
+      --init "$HOME/.local/share/ferrix/busybox/{arch}/bin/busybox.static"
 
-which ends at `FERRIX-BOOT-UNCHECKED` (the checks are compiled out); `--smp
-8` brings all eight harts online. The
-loader is built for `riscv64gc-unknown-none-elf` and the kernel and native
-programs for `riscv64imac-unknown-none-elf`, both from rustup's `rust-std`
-for the pinned toolchain (`rustup target add --toolchain 1.99.1
-riscv64gc-unknown-none-elf riscv64imac-unknown-none-elf
-riscv64gc-unknown-linux-musl`); `pe.rs` converts the loader's ELF64 to a
-PE32+, and the image writes it as `EFI/BOOT/BOOTRISCV64.EFI` with a long-name
-entry, the one name of the image that is not 8.3. Firmware is QEMU's own
-`edk2-riscv-code.fd` or Debian's `qemu-efi-riscv64`.
+* The rows that run busybox take `--init` with Alpine's riscv64
+  `busybox-static`, since ferrousli has no riscv64 port.
+* A max `test-boot` ends at `FERRIX-BOOT-UNCHECKED`, as on the other
+  architectures under max. gate.sh reads that line as FAILED, so the row
+  stays out of batch gate files.
+* The minimal configuration still boots, for a machine with no AIA or
+  IOMMU. It ends at `FERRIX-BOOT-UNCHECKED` too (the checks are compiled
+  out). `--smp 8` brings all eight harts online.
 
-What builds for RV64 but does nothing yet, each to be written with the kernel
-half it needs:
+      cargo xtask test-boot --arch riscv64 --set personality=none --set fs=none \
+        --set linux_abi=off --set board_glue=off --set checks=off \
+        --set board_watchdog=none --set board_uart=none
 
-* `restricted-check` runs no case (restricted mode, as on ARMv7-A).
-* A native program's Linux calls use the generic table, `nr::riscv64`:
-  AArch64's without `renameat`, so `lode` renames through `renameat2`.
+The machine (`riscv_machine` in `tools/common/xtask/src/qemu.rs`) is
+`virt,acpi=off,aia=aplic-imsic`, with the CPU `rv64,ssaia=on,smaia=on` and a
+RISC-V IOMMU, `riscv-iommu-pci,addr=1.0,off=false`. `off=false` starts the
+unit bare, so firmware's own DMA to the PCI disks passes until the kernel
+points it at a directory. With the unit off, EDK2 hangs.
+
+The loader is built for `riscv64gc-unknown-none-elf`. The kernel and native
+programs are built for `riscv64imac-unknown-none-elf`, and the Linux
+programs for `riscv64gc-unknown-linux-musl`. All three come from rustup's
+`rust-std` for the pinned toolchain:
+
+    rustup target add --toolchain 1.99.1 riscv64gc-unknown-none-elf \
+      riscv64imac-unknown-none-elf riscv64gc-unknown-linux-musl
+
+`pe.rs` converts the loader's ELF64 to a PE32+. The image writes it as
+`EFI/BOOT/BOOTRISCV64.EFI` with a long-name entry, the one name in the image
+that is not 8.3. The firmware is QEMU's own `edk2-riscv-code.fd` or Debian's
+`qemu-efi-riscv64`.
 
 ## Next
 
 1. Done: `pe.rs` and `--arch riscv64` in xtask.
-2. User mode: `enter_user`/`resume_user`, `ecall` system calls, FP state, the
-   kernel's `tp` across user entry.
-3. Done: secondary harts through SBI HSM. The PLIC; a 16550 driver.
-4. A softcore with Sv48 on the Tang Mega 138K.
+2. Done: user mode, `ecall`, signals and FP state.
+3. Done: secondary harts, the AIA, and the RISC-V IOMMU with MRIF
+   isolation. Not done: the PLIC, and a 16550 driver.
+4. Done: the max profile and its rows.
+5. `--arch all`, once the customer wants RV64's rows in every run.
+6. Hardware: a softcore with Sv48 on the Tang Mega 138K. See
+   `docs/handover/2026-12-20-rv64-fpga.md` for what it has to provide.
