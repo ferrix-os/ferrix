@@ -1622,8 +1622,12 @@ package FerrixSchedRequirements {
                 beside nice -20 spinners, failure line `the threads test's sched-policy step
                 (linuxd beside nice -20 spinners) did not end` or the step's own. The cpu.weight refusal:
                 object::rehome_check::check_the_weight under windows, failure line `a
-                job's weight was accepted under windows`. Controls: programs' levels not
-                beneath the servers'; cpu.weight accepted.";
+                job's weight was accepted under windows`; and at the interface a Linux program
+                writes, test-vfs's cgroup2 quota row under windows, where `echo 200 >
+                cpu.weight` must say `cpu.weight refused` and the weight read back 100, failure
+                line: its output is missing `cpu.weight refused`, or it came out of order. Controls: programs' levels not
+                beneath the servers'; cpu.weight accepted; cgroupfs's set_weight answering the
+                refused write as taken (F-153).";
             attribute :>> parent = "H.SCHED.26";
             attribute :>> unit = ("sched::windows::level_of", "ferrix_sched_windows::level_of", "object::quota::unshared");
         }

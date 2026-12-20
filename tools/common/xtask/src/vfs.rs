@@ -706,7 +706,9 @@ exit 8
 
 /// Root mounts cgroup2, enables `pids`, `memory` and `cpu` for the root's
 /// children, and makes `q` with `pids.max` 10, `memory.max` 64M and
-/// `cpu.weight` 200, which read back as Linux prints them. A shell moves
+/// `cpu.weight` 200, which read back as Linux prints them. Under
+/// `schedule=windows` the weight write is refused and says so, and the
+/// weight reads back 100 ([`QUOTA_UNDER_WINDOWS`]). A shell moves
 /// itself into `q` and forks `sleep`s in a loop until a fork is refused,
 /// reading `pids.current` after each and keeping the most it saw. How many
 /// forks that takes depends on the shell -- zinc runs a thread beside each
@@ -722,7 +724,7 @@ mkdir /tmp/cq/q || exit 3
 cat /tmp/cq/q/cgroup.controllers
 echo 10 > /tmp/cq/q/pids.max || exit 4
 echo 64M > /tmp/cq/q/memory.max || exit 5
-echo 200 > /tmp/cq/q/cpu.weight || exit 6
+echo 200 2>/dev/null > /tmp/cq/q/cpu.weight || echo "cpu.weight refused"
 cat /tmp/cq/q/pids.max /tmp/cq/q/memory.max /tmp/cq/q/cpu.weight
 sh -c 'echo $$ > /tmp/cq/q/cgroup.procs || exit 1
 n=0
@@ -1432,17 +1434,40 @@ impl Utilities {
     }
 }
 
+/// [`QUOTA_SCRIPT`]'s row under `schedule=windows`, which has no fair class
+/// to weigh: the `cpu.weight` write is refused, as L.sched.169 says, and the
+/// weight reads back 100, the default. Where the write is taken this row
+/// fails on the missing refusal (F-153).
+const QUOTA_UNDER_WINDOWS: Expect = Expect::Lines(&[
+    "cpu memory pids",
+    "cpu.weight refused",
+    "10",
+    "67108864",
+    "100",
+    "a fork refused within pids.max",
+    "pids.events counted it",
+    "removed",
+]);
+
 /// [`APPLETS`], with the permissions row's expectation in the words of the
-/// utilities the image carries. [`APPLETS`] itself holds uutils' words, what
-/// an `x86_64` image prints.
+/// utilities the image carries, and the cgroup2 quota row's the build's
+/// scheduler answers ([`QUOTA_UNDER_WINDOWS`]). [`APPLETS`] itself holds
+/// uutils' words, what an `x86_64` image prints.
 pub(crate) fn applets(utilities: Utilities) -> Vec<Command> {
-    let fixed = crate::flags::this_run()
+    let run = crate::flags::this_run();
+    let fixed = run
+        .as_ref()
         .is_ok_and(|flags| flags.value("runtime_settings") == Some("fixed"));
+    let windows = run.is_ok_and(|flags| flags.value("schedule") == Some("windows"));
     APPLETS
         .iter()
         .map(|command| match utilities {
             Utilities::Busybox if command.argv == PERMISSIONS => Command {
                 expect: PERMISSIONS_UNDER_BUSYBOX,
+                ..*command
+            },
+            _ if windows && command.argv.get(2) == Some(&QUOTA_SCRIPT) => Command {
+                expect: QUOTA_UNDER_WINDOWS,
                 ..*command
             },
             _ if fixed => fixed_settings(*command),
