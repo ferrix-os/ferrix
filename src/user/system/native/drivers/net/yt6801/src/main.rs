@@ -542,7 +542,7 @@ struct Monotonic {
 
 impl Clock for Monotonic {
     fn now_nanos(&self) -> u64 {
-        ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+        ferrix_rt::monotonic_nanos().unwrap_or(0)
     }
 
     fn pause(&mut self, nanos: u64) {
@@ -982,7 +982,7 @@ fn serve(
     control: &Channel<Kernel>,
 ) -> Result<(), Step> {
     let mut serve = Serve::new();
-    let now = || ferrix_rt::linux::monotonic_nanos().unwrap_or(0);
+    let now = || ferrix_rt::monotonic_nanos().unwrap_or(0);
     let mut interrupted = false;
     // Whether this turn follows a wait that ended at its deadline.
     let mut polled = false;

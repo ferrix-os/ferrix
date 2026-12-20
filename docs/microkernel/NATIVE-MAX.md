@@ -349,6 +349,7 @@ it goes back once, as text.
 | §5 reworked (12674) | OK IF S1-S4 | Folded: §5 (2), (5), (6), D6. The code built needs its own review before take: `check` at the landing hash, the self-test's FIRED lines through `gate.sh control --expect`, `max`'s boots (AArch64, x86-64 dev) with devmgr and its drivers up and `present`'s four, PASSED through `gate.sh` |
 | N0 and N1 joint design (12683, `NATIVE-N0-N1.md`) | OK IF J1-J11 | Folded into `NATIVE-N0-N1.md`; J1 is D8 here |
 | The `appliance` flag, after D8 (12699) | OK IF A1-A6 | Folded: `NATIVE-N0-N1.md` §2, §6 |
+| The traits' code (12713) | OK IF P1-P7 | P1: the Intel tag kept on Linux's `getrandom`. P2, P3: texts. P4: aliases counted, two plants, the record re-made (298 to 325). P5: the evidence, on the landing hash. P6: the `Native` and `Linux` backends are not compiled by `check` while `FERRIX_PROGRAM_ABI` is unset; clippy under `=native` and `=linux` on the four kernel targets, and `=bogus` refused, join `check` in the selector's commit (§5 (4)), the commit that first builds an image with either. P7 (N0-N1 §4 (1)'s jobs, §6's stop key) is folded before N0's code |
 | §5, the traits (12659) | NOT YET: B1 (keyed on `load_built`, not `linux_abi`), B2 (one ABI per backend), B3 (N2c is an image-build check, no item change) | Folded: §5 (2), (4), (5), (6), (7), N2c, D6; C1-C7 in §5 |
 
 ## Where it stands
@@ -364,10 +365,15 @@ as one design (`NATIVE-N0-N1.md`) OK IF J1-J11 (ledger 12683)**, folded; D8 deci
 (`src/lib/proto/sys`: `Clock`, `Exit`, `Random`, `Memory`, `Power`, `System`); `ferrix-rt`'s
 `Native`, `Linux` and `Transitional` backends (`rt/src/system.rs`), `ferrix_rt::System` chosen by
 `ferrix_program_abi` from `FERRIX_PROGRAM_ABI` and `Transitional` while it is unset; the 66 clock
-reads, `ferrix-std`'s clock and random and the Intel driver's random tag moved onto it,
-`rt::linux::monotonic_nanos` removed, `rt::exit` through `Exit`; `check-program-abi.py` and its
-record (298 ways to Linux past the traits in 29 files at the start), `--self-test` FIRED on each of
-its four plants. Not yet: xtask passing the selector (§5 (4), after the review), `munmap` and
+reads and `ferrix-std`'s clock and random moved onto it; `rt::linux::monotonic_nanos` kept as a
+forwarder to the `System`'s clock for the apps beside the tree, which call it there; `rt::exit`
+through `Exit`. The Intel driver's random tag stays on Linux's `getrandom` (ledger 12713 P1): under
+`max` and `fast` that is `ENOSYS`, so no object is tagged there, and the `System`'s generator would
+tag objects of 1 MiB and more, a change of the display path that needs an Intel GPU to show.
+`check-program-abi.py` and its record: 298 ways to Linux past the traits in 29 files as first
+counted, 325 once the module and functions imported under other names are counted as well (lode +25)
+and the Intel tag kept (+2), both allowed by ledger 12713 (P1, P4); `--self-test` FIRED on each of
+its six plants. Not yet: xtask passing the selector (§5 (4), after the review), `munmap` and
 `reboot_restart` onto `Memory` and `Power` (N2d), `Log` and `Endpoint`. Owed before any code: the ids reserved and N0 and N1 as one
 design (NM14). K16's *Where it stands* carries W1's wording too, for a docs batch. No flag,
 profile, id or kernel code exists.

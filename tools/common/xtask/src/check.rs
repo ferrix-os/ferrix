@@ -698,6 +698,19 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
         "kernel interface",
         &[&["tools/common/gen/kernel-interface.py", "--check"]],
     ),
+    // A native program asks the system through ferrix-sys's traits, which
+    // ferrix_rt::System answers with the backend its image is built with;
+    // a way to Linux past them works only where the kernel answers Linux
+    // calls. A debt register: each file's count shrinks freely and grows
+    // only with a ledger line that allows it (ledger 12674 S4)
+    // (docs/microkernel/NATIVE-MAX.md section 5 (5), ledger 12659 C5).
+    (
+        "program abi",
+        &[
+            &["tools/common/check/check-program-abi.py"],
+            &["tools/common/check/check-program-abi.py", "--self-test"],
+        ],
+    ),
 ];
 
 /// Run the gate set.

@@ -1,0 +1,16 @@
+[package]
+name = "ferrix-sys"
+description = "What a native program asks of the system, as traits: one source over the native ABI or Linux's, the backend chosen when ferrix-rt is compiled (docs/microkernel/NATIVE-MAX.md section 5)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The error type alone: traits and types, no call and no `cfg` (NATIVE-MAX
+# section 5 (1)).
+[dependencies]
+ferrix-errno.workspace = true
+
+[lints]
+workspace = true

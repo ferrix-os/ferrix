@@ -323,13 +323,13 @@ pub(crate) struct Time {
 
 impl Clock for Time {
     fn now_us(&mut self) -> u64 {
-        let now = ferrix_rt::linux::monotonic_nanos().unwrap_or(0);
+        let now = ferrix_rt::monotonic_nanos().unwrap_or(0);
         steps::reset_if_due(now);
         now / 1_000
     }
 
     fn delay_us(&mut self, us: u32) {
-        let now = ferrix_rt::linux::monotonic_nanos().unwrap_or(0);
+        let now = ferrix_rt::monotonic_nanos().unwrap_or(0);
         steps::reset_if_due(now);
         let until = now.saturating_add(u64::from(us) * 1_000);
         let _ = self.idle.wait(Deadline::At(until));
@@ -976,7 +976,7 @@ fn stay(time: &Time) -> Result<core::convert::Infallible, Step> {
         let deadline = steps::reset_at_nanos().map_or(Deadline::Never, Deadline::At);
         match time.idle.wait(deadline) {
             Err(ferrix_rt::native::error::Error::TimedOut) => {
-                steps::reset_if_due(ferrix_rt::linux::monotonic_nanos().unwrap_or(0));
+                steps::reset_if_due(ferrix_rt::monotonic_nanos().unwrap_or(0));
             }
             Err(_) => return Err(Step::Port),
             Ok(_) => {}
@@ -1001,7 +1001,7 @@ fn serving_power(
         backend.platform().forcewake_per_access(
             all,
             uncore::FORCEWAKE_RENDER | uncore::FORCEWAKE_GT,
-            ferrix_rt::linux::monotonic_nanos().unwrap_or(0),
+            ferrix_rt::monotonic_nanos().unwrap_or(0),
         );
         ferrix_rt::info!(
             "intel: forcewake per access from here, each domain released 1 ms after its last use, so the GT can enter RC6"
@@ -1011,7 +1011,7 @@ fn serving_power(
         freqtest(backend, steps);
     }
     if steps.freqlog {
-        backend.set_freqlog(true, ferrix_rt::linux::monotonic_nanos().unwrap_or(0));
+        backend.set_freqlog(true, ferrix_rt::monotonic_nanos().unwrap_or(0));
         ferrix_rt::notice!(
             "intel: freqlog: one line a second while serving (ferrix.intelgpu.freqlog)"
         );
@@ -1237,7 +1237,7 @@ impl Probe {
         backend: &mut ferrix_intel_xelp::backend::XelpBackend<P>,
         idle: Port<Kernel>,
     ) -> Self {
-        let at = ferrix_rt::linux::monotonic_nanos().unwrap_or(0);
+        let at = ferrix_rt::monotonic_nanos().unwrap_or(0);
         Probe {
             idle,
             last: backend.frequency_sample().unwrap_or_default(),
@@ -1258,7 +1258,7 @@ impl Probe {
         for n in 0..count {
             let end = self.at.saturating_add(every_ms * 1_000_000);
             loop {
-                let now = ferrix_rt::linux::monotonic_nanos().unwrap_or(0);
+                let now = ferrix_rt::monotonic_nanos().unwrap_or(0);
                 steps::reset_if_due(now);
                 if now >= end {
                     break;
@@ -1269,9 +1269,9 @@ impl Probe {
                     .min(now.saturating_add(1_000_000))
                     .max(now);
                 let _ = self.idle.wait(Deadline::At(until));
-                backend.service(ferrix_rt::linux::monotonic_nanos().unwrap_or(0), false);
+                backend.service(ferrix_rt::monotonic_nanos().unwrap_or(0), false);
             }
-            let now = ferrix_rt::linux::monotonic_nanos().unwrap_or(0);
+            let now = ferrix_rt::monotonic_nanos().unwrap_or(0);
             let Some(sample) = backend.frequency_sample() else {
                 return;
             };

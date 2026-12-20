@@ -54,12 +54,15 @@ pub use arch::ELF_MACHINE;
 pub mod interest;
 pub mod linux;
 pub mod log;
+pub mod system;
 
 #[allow(unused_imports, unreachable_pub, reason = "ARMv7-A has none of these")]
 pub use arch::modes::*;
 pub use ferrix_native as native;
 use ferrix_native::channel::Channel;
 use ferrix_native::{Handle, OwnedHandle, Raw, Syscall};
+pub use ferrix_sys as sys;
+pub use system::{BACKEND, System, monotonic_nanos, random_fill};
 
 /// The exit status a panic ends the process with: 101, as Rust's `std` uses.
 pub const PANIC_STATUS: i32 = 101;
@@ -85,15 +88,9 @@ impl Syscall for Kernel {
     }
 }
 
-/// End the process with `status`.
-///
-/// The native ABI's own exit, where the process is one no personality holds
-/// (`docs/microkernel/K11.md` §2.2), and otherwise, refused that, Linux's
-/// `exit_group`: a native program started by the Linux personality is a
-/// process like any other, and is ended the same way whichever ABI it speaks.
+/// End the process with `status`, through [`System`]'s [`sys::Exit`].
 pub fn exit(status: i32) -> ! {
-    let _ = native::region::thread_exit(Kernel, status, true);
-    arch::exit(status)
+    sys::Exit::exit(System::default(), status)
 }
 
 /// The processor's free-running counter, when a program may read it: the

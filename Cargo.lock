@@ -1322,6 +1322,7 @@ dependencies = [
  "ferrix-linux-abi",
  "ferrix-native",
  "ferrix-native-abi",
+ "ferrix-sys",
 ]
 
 [[package]]
@@ -1499,6 +1500,13 @@ version = "0.3.1"
 [[package]]
 name = "ferrix-sync"
 version = "0.1.0"
+
+[[package]]
+name = "ferrix-sys"
+version = "0.3.1"
+dependencies = [
+ "ferrix-errno",
+]
 
 [[package]]
 name = "ferrix-sysfs"

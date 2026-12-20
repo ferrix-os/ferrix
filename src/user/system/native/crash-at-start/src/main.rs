@@ -69,7 +69,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
             .ok()
             .map(|pin| (memory, pin))
     });
-    let millis = ferrix_rt::linux::monotonic_nanos().unwrap_or(0) / 1_000_000;
+    let millis = ferrix_rt::monotonic_nanos().unwrap_or(0) / 1_000_000;
     let pin = if pinned.is_some() {
         "pinned 1 page"
     } else {

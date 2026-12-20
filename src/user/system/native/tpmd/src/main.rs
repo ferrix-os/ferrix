@@ -125,7 +125,7 @@ struct Monotonic(Port<Kernel>);
 
 impl Clock for Monotonic {
     fn now(&mut self) -> u64 {
-        ferrix_rt::linux::monotonic_nanos().unwrap_or(u64::MAX)
+        ferrix_rt::monotonic_nanos().unwrap_or(u64::MAX)
     }
 
     fn pause(&mut self) {
