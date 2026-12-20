@@ -86,7 +86,7 @@ fn park() -> i32 {
 }
 
 fn now() -> u64 {
-    ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+    ferrix_rt::monotonic_nanos().unwrap_or(0)
 }
 
 /// Events on their way to the keeper.

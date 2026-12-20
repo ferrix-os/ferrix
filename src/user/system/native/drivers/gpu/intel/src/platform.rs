@@ -72,15 +72,9 @@ pub(crate) const TAGGED_BYTES: usize = 1 << 20;
 /// Eight random bytes from the kernel's generator, `None` if it refused.
 fn random_tag() -> Option<u64> {
     let mut bytes = [0_u8; 8];
-    // SAFETY: `bytes` is this frame's own eight bytes, writable for the
-    // whole call, and the kernel writes at most its length into it.
-    let got = unsafe {
-        ferrix_rt::linux::call(
-            ferrix_rt::linux::numbers::GETRANDOM,
-            [bytes.as_mut_ptr().addr(), bytes.len(), 0, 0, 0, 0],
-        )
-    };
-    (got == Ok(bytes.len())).then(|| u64::from_ne_bytes(bytes))
+    ferrix_rt::random_fill(&mut bytes)
+        .ok()
+        .map(|()| u64::from_ne_bytes(bytes))
 }
 
 struct Pinned {

@@ -735,7 +735,7 @@ fn time_copies(screen: &Screen, card_base: usize) {
     let row = screen.width * PIXEL;
     let mut times = [0_u64; TIMED_FRAMES];
     for time in &mut times {
-        let Ok(before) = ferrix_rt::linux::monotonic_nanos() else {
+        let Ok(before) = ferrix_rt::monotonic_nanos() else {
             return;
         };
         for line in 0..screen.height {
@@ -754,7 +754,7 @@ fn time_copies(screen: &Screen, card_base: usize) {
             }
         }
         shown();
-        let Ok(after) = ferrix_rt::linux::monotonic_nanos() else {
+        let Ok(after) = ferrix_rt::monotonic_nanos() else {
             return;
         };
         *time = after.saturating_sub(before);

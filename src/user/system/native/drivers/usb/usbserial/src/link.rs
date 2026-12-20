@@ -149,7 +149,7 @@ impl Link {
     }
 
     fn wait(&self, nanos: u64) {
-        let until = ferrix_rt::linux::monotonic_nanos()
+        let until = ferrix_rt::monotonic_nanos()
             .unwrap_or(0)
             .saturating_add(nanos);
         let _ = self.channel.wait_one(
@@ -173,7 +173,7 @@ impl Link {
             self.gone = true;
             return Err(LinkError::Gone);
         }
-        let until = ferrix_rt::linux::monotonic_nanos()
+        let until = ferrix_rt::monotonic_nanos()
             .unwrap_or(0)
             .saturating_add(CONTROL_PATIENCE);
         loop {
@@ -191,7 +191,7 @@ impl Link {
             if self.gone {
                 return Err(LinkError::Gone);
             }
-            if ferrix_rt::linux::monotonic_nanos().unwrap_or(0) >= until {
+            if ferrix_rt::monotonic_nanos().unwrap_or(0) >= until {
                 return Err(LinkError::Timeout);
             }
             self.wait(CONTROL_PATIENCE / 20);
@@ -317,6 +317,6 @@ impl Usb for Link {
     }
 
     fn now(&self) -> u64 {
-        ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+        ferrix_rt::monotonic_nanos().unwrap_or(0)
     }
 }

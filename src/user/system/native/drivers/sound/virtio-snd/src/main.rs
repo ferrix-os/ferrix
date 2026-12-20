@@ -428,7 +428,7 @@ impl Transport for Registers {
     /// Sleep a little rather than spin: the device's answer comes from
     /// QEMU's main loop, which a spinning processor only takes time from.
     fn spin(&mut self) {
-        match ferrix_rt::linux::monotonic_nanos() {
+        match ferrix_rt::monotonic_nanos() {
             Ok(now) => {
                 let _ = self.nap.wait(Deadline::At(now.saturating_add(NAP_NANOS)));
             }
@@ -708,7 +708,7 @@ fn watch(driver: &Snd) -> Deadline {
     if driver.in_flight() == 0 {
         return Deadline::Never;
     }
-    match ferrix_rt::linux::monotonic_nanos() {
+    match ferrix_rt::monotonic_nanos() {
         Ok(now) => Deadline::At(now.saturating_add(WATCH_NANOS)),
         Err(_) => Deadline::Never,
     }

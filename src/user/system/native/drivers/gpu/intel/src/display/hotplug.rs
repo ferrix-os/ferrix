@@ -182,7 +182,7 @@ pub(crate) struct Monotonic;
 
 impl Clock for Monotonic {
     fn now_us(&mut self) -> u64 {
-        ferrix_rt::linux::monotonic_nanos().unwrap_or(0) / 1_000
+        ferrix_rt::monotonic_nanos().unwrap_or(0) / 1_000
     }
 
     fn delay_us(&mut self, us: u32) {

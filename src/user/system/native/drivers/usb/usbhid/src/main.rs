@@ -344,7 +344,7 @@ struct Time {
 
 impl Clock for Time {
     fn now_nanos(&self) -> u64 {
-        ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+        ferrix_rt::monotonic_nanos().unwrap_or(0)
     }
 
     fn sleep_nanos(&mut self, nanos: u64) {
@@ -586,7 +586,7 @@ impl<H: Controller<Clock = Time>> Driver<H> {
     /// which the kernel starts init at, so a compositor that reads
     /// `/dev/input` once finds the keyboard (`docs/INPUT.md` §7.3).
     fn serve(&mut self, boot: &Channel<Kernel>, settle: u64) -> Result<(), Step> {
-        let clock = || ferrix_rt::linux::monotonic_nanos().map_err(|_| Step::Events);
+        let clock = || ferrix_rt::monotonic_nanos().map_err(|_| Step::Events);
         let until = clock()?.saturating_add(settle);
         let mut interrupted = false;
         // A notification arriving during the initial settle interval must
@@ -843,7 +843,7 @@ impl<H: Controller<Clock = Time>> Driver<H> {
     fn opened_control(&mut self) -> Option<Channel<Kernel>> {
         if !self.opened_read {
             self.opened_read = true;
-            let until = ferrix_rt::linux::monotonic_nanos()
+            let until = ferrix_rt::monotonic_nanos()
                 .ok()?
                 .saturating_add(1_000_000_000);
             let boot = self.boot.as_ref()?;
@@ -1106,7 +1106,7 @@ impl fmt::Display for Lost {
 
 /// Wait for the core's answer to HELLO: the node's number on READY.
 fn ready(control: &Channel<Kernel>) -> Option<u32> {
-    let until = ferrix_rt::linux::monotonic_nanos()
+    let until = ferrix_rt::monotonic_nanos()
         .ok()?
         .saturating_add(READY_PATIENCE);
     let _ = control

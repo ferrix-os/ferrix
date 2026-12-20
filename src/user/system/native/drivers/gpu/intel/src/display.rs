@@ -609,12 +609,12 @@ fn map_screen(
 
 /// Milliseconds of `CLOCK_MONOTONIC`.
 fn now_ms() -> u64 {
-    ferrix_rt::linux::monotonic_nanos().unwrap_or(0) / 1_000_000
+    ferrix_rt::monotonic_nanos().unwrap_or(0) / 1_000_000
 }
 
 /// Nanoseconds of `CLOCK_MONOTONIC`.
 fn now_ns() -> u64 {
-    ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+    ferrix_rt::monotonic_nanos().unwrap_or(0)
 }
 
 /// The loop's wake-up at `at_ns`.

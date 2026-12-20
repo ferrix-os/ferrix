@@ -49,7 +49,7 @@ pub fn enabled(level: Level) -> bool {
     }
     let word = INTEREST.load(Ordering::Relaxed);
     if word != 0 {
-        if let Some(max) = linux::monotonic_nanos()
+        if let Some(max) = crate::monotonic_nanos()
             .ok()
             .and_then(|now| crate::interest::active(word, now))
         {

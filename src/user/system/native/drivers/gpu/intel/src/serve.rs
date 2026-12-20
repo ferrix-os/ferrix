@@ -71,7 +71,7 @@ fn with_wake(port: &Port<Kernel>, deadline: Option<u64>) -> Option<u64> {
     if due == 0 {
         return deadline;
     }
-    if ferrix_rt::linux::monotonic_nanos().unwrap_or(0) >= due {
+    if ferrix_rt::monotonic_nanos().unwrap_or(0) >= due {
         WAKE_AT.store(0, Ordering::Relaxed);
         let _ = port.queue(KEY_WAKE, [0, 0]);
         return deadline;
@@ -531,7 +531,7 @@ impl ChardevHost {
 
 /// `CLOCK_MONOTONIC` in nanoseconds.
 fn now_ns() -> u64 {
-    ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+    ferrix_rt::monotonic_nanos().unwrap_or(0)
 }
 
 impl<M: AsVmo> Host<M> for ChardevHost {
@@ -668,7 +668,7 @@ impl<M: AsVmo> Host<M> for ChardevHost {
     }
 
     fn now_ns(&self) -> u64 {
-        ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+        ferrix_rt::monotonic_nanos().unwrap_or(0)
     }
 
     fn privileged(&self, _request: u64) -> bool {
@@ -765,7 +765,7 @@ const HANDED_NANOS: u64 = 30_000_000_000;
 /// [`CHARDEV_CONTROL_MARK`], where the kernel has retired the call; `None`
 /// when none comes.
 fn handed_control(boot: &Channel<Kernel>) -> Option<Channel<Kernel>> {
-    let until = ferrix_rt::linux::monotonic_nanos()
+    let until = ferrix_rt::monotonic_nanos()
         .ok()?
         .saturating_add(HANDED_NANOS);
     let _ = boot

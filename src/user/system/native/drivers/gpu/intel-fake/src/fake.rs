@@ -147,6 +147,6 @@ impl<M> Backend for Fake<M> {
 
     fn timestamp(&mut self) -> u64 {
         // The command streamer's clock at 19.2 MHz, from the monotonic one.
-        ferrix_rt::linux::monotonic_nanos().unwrap_or(0) / 1000 * 192 / 10
+        ferrix_rt::monotonic_nanos().unwrap_or(0) / 1000 * 192 / 10
     }
 }

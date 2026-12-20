@@ -609,7 +609,7 @@ fn pump(driver: &mut Console, listener: &mut Listener, waits: &Port<Kernel>) -> 
     let mut to_port = Staged::new();
     let mut to_client = Staged::new();
     loop {
-        let deadline = linux::monotonic_nanos()
+        let deadline = ferrix_rt::monotonic_nanos()
             .map_err(|_| Step::Events)?
             .saturating_add(TICK_NANOS);
         match waits.wait(Deadline::At(deadline)) {

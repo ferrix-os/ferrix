@@ -264,7 +264,7 @@ fn watch(busy: bool) -> Deadline {
     if !busy {
         return Deadline::Never;
     }
-    match ferrix_rt::linux::monotonic_nanos() {
+    match ferrix_rt::monotonic_nanos() {
         Ok(now) => Deadline::At(now.saturating_add(WATCH_NANOS)),
         Err(_) => Deadline::Never,
     }

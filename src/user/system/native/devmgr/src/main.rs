@@ -421,9 +421,7 @@ fn policy_for(kind: Kind, location: u32) -> Policy {
 
 /// Monotonic now, if the clock answers.
 fn now() -> Option<Instant> {
-    ferrix_rt::linux::monotonic_nanos()
-        .ok()
-        .map(Instant::from_nanos)
+    ferrix_rt::monotonic_nanos().ok().map(Instant::from_nanos)
 }
 
 /// A start [`serve`] makes once its time comes: a restart, or the start on
@@ -787,7 +785,7 @@ const ENDED_PATIENCE_NANOS: u64 = 1_000_000_000;
 /// controller with no disk behind it). One whose exit cannot be seen in
 /// time, or with no clock to bound the wait, did not.
 fn stopped_idle(process: &Process<Kernel>) -> bool {
-    let Ok(now) = ferrix_rt::linux::monotonic_nanos() else {
+    let Ok(now) = ferrix_rt::monotonic_nanos() else {
         return false;
     };
     let deadline = Deadline::At(now.saturating_add(ENDED_PATIENCE_NANOS));
@@ -2115,7 +2113,7 @@ fn loads(job: &Job<Kernel>, image: &Vmo<Kernel>, program: &str) -> bool {
     let loaded = match build(&scratch, image, program, ferrix_rt::ELF_MACHINE) {
         Ok(built) => {
             let _ = scratch.kill();
-            let deadline = ferrix_rt::linux::monotonic_nanos().map_or(Deadline::Never, |now| {
+            let deadline = ferrix_rt::monotonic_nanos().map_or(Deadline::Never, |now| {
                 Deadline::At(now.saturating_add(TRIAL_PATIENCE_NANOS))
             });
             // A trial that is not gone in time refuses the update with
@@ -2153,7 +2151,7 @@ fn swap(
     // update that could not be timed or kept. A copy rather than a second
     // handle, so no handle in devmgr is passed on with the rights it holds
     // (P6, `budget_tests`), and each device keeps its image apart.
-    let Ok(now) = ferrix_rt::linux::monotonic_nanos() else {
+    let Ok(now) = ferrix_rt::monotonic_nanos() else {
         return Outcome::Unanswered;
     };
     let Some(mine) = copy_image(&image.vmo, image.length) else {
@@ -2836,7 +2834,7 @@ fn core_control(
     }
     // A bound, so that a hung server costs this driver's start and no other's
     // (ledger 6027, CO.3): the driver is then not started, on its line.
-    let deadline = ferrix_rt::linux::monotonic_nanos().map_or(Deadline::Never, |now| {
+    let deadline = ferrix_rt::monotonic_nanos().map_or(Deadline::Never, |now| {
         Deadline::At(now.saturating_add(CORE_PATIENCE_NANOS))
     });
     let _ = channel
@@ -2997,7 +2995,7 @@ const TREE_NANOS: u64 = 5_000_000_000;
 /// then not quiesced and nothing is started on it again.
 fn end_job_tree(job: &Job<Kernel>, location: u32) -> bool {
     let _ = job.kill();
-    let now = ferrix_rt::linux::monotonic_nanos().unwrap_or(0);
+    let now = ferrix_rt::monotonic_nanos().unwrap_or(0);
     let ended = job
         .wait_one(Signals::EMPTY, Deadline::At(now.saturating_add(TREE_NANOS)))
         .is_ok();
@@ -3607,7 +3605,7 @@ const SETTLE_NANOS: u64 = 5_000_000_000;
 /// [`SETTLE_NANOS`]: whichever comes first. What it says is not read; a
 /// driver that says nothing costs the boot the wait and no more.
 fn await_settled(bootstrap: &Channel<Kernel>) {
-    let Ok(now) = ferrix_rt::linux::monotonic_nanos() else {
+    let Ok(now) = ferrix_rt::monotonic_nanos() else {
         return;
     };
     let _ = bootstrap.wait_one(

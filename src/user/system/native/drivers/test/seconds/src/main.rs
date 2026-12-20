@@ -87,7 +87,7 @@ const SECOND: u64 = 1_000_000_000;
 const PATIENCE: u64 = 6 * SECOND;
 
 fn now() -> u64 {
-    ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+    ferrix_rt::monotonic_nanos().unwrap_or(0)
 }
 
 impl SecondsCounter {

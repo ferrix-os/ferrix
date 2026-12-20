@@ -222,10 +222,7 @@ fn defer_write(offset: u32, value: u32) {
                 u64::from(offset) << 32 | u64::from(value),
                 Ordering::Relaxed,
             );
-            when.store(
-                ferrix_rt::linux::monotonic_nanos().unwrap_or(0),
-                Ordering::Relaxed,
-            );
+            when.store(ferrix_rt::monotonic_nanos().unwrap_or(0), Ordering::Relaxed);
             DEFERRED_LEN.store(at + 1, Ordering::Relaxed);
         }
         _ => ferrix_rt::debug!("usbdev: write {offset:#06x} = {value:#010x}"),
@@ -383,7 +380,7 @@ struct Time {
 
 impl Clock for Time {
     fn now_nanos(&self) -> u64 {
-        ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+        ferrix_rt::monotonic_nanos().unwrap_or(0)
     }
 
     fn sleep_nanos(&mut self, nanos: u64) {
