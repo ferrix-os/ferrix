@@ -337,7 +337,8 @@ package FerrixDeviceRequirements {
             attribute :>> unit = ("discovery::tree::VirtioMmio::find",
                 "discovery::tree::add_lines", "discovery::board::Boards::find",
                 "discovery::board::board_node",
-                "device::DeviceNode::add_line", "device::DeviceNode::bind_board");
+                "device::DeviceNode::add_line", "device::DeviceNode::bind_board",
+                "device::first_shared_line");
         }
         requirement <'L.device.19'> aTreeNodeDescribed : ItemLowLevel {
             attribute :>> statement = "DeviceNode::describe shall report a device

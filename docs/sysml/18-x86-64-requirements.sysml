@@ -2643,6 +2643,8 @@ package FerrixX8664Requirements {
                 "arch::x86_64::diagnostic::web::discover",
                 "arch::x86_64::diagnostic::web::nic_transport",
                 "arch::x86_64::diagnostic::web::msix_route",
+                "arch::x86_64::diagnostic::web::private_layout",
+                "arch::x86_64::diagnostic::web::inactive_interrupts",
                 "device::DeviceNode::bios_vector");
         }
         requirement <'L.x86_64.97'> theConsoleCarriesTheBoot : ItemLowLevel {

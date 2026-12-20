@@ -14,7 +14,7 @@
     "'Convenient in assembly' is not a reason. 'Faster in assembly' is not a",
     "reason either -- measure it, then argue it in the entry."
   ],
-  "max_total_lines": 2354,
+  "max_total_lines": 2803,
   "//max_total_lines": [
     "2354 for the opt-in BIOS diagnostic (design ledger 12414). Three header directives request a framebuffer and one IN reads PCI selector/data. See docs/ASSEMBLY.md.",
     "2350 since 2026-12-13, 2261 + 83 + 6 for the QEMU x86-64 BIOS prototype. Reviewed: ledger 12406 (2026-12-13, OK IF B1-B3), 2350/2350. bios-final.log BOOT-OK and linuxless-final.log BOOT-UNCHECKED, both status 33. See the two src/boot/common/bios entries and docs/ASSEMBLY.md.",
@@ -63,7 +63,8 @@
     "1659 since 2026-10-17 (cr0-ne, L.x86_64.178): x86-64 cpu.rs's `mov` to CR0 (+1), with which every processor sets CR0.NE and MP and clears EM and TS at its bring-up rather than keeping firmware's; a control register has no Rust spelling, as CR3's and CR4's writes beside it.",
     "1705 since 2026-10-17 (rfds-bhi, F-85, L.x86_64.180, consultant ledger line 2294 (3)) for Branch History Injection on x86-64: syscall.rs +33, for ferrix_clear_bhb, Linux's clear_bhb_loop of calls, taken jumps and an lfence whose branch structure is the defence, and a second SYSCALL entry that runs it after the same save, now a macro both entries use, which LSTAR selects so no branch can carry a system call past the loop; trap.rs +10, for the call of the loop from the ordinary and the paranoid ring-3 entries behind the plan's byte and an lfence; speculation.rs +3, for the boot check's call of it. The tree went from 1659 to 1705.",
     "1732 since 2026-10-29 (power-seat, ACPI S5, L.x86_64.213, consultant ledger line 4704): x86-64 cpu.rs's `outw` and `inw` (+2), the PM1 control blocks' 16-bit accesses.",
-    "1734 since 2026-10-30 (mce-log, L.x86_64.228, consultant ledger line 4772, M2): x86-64 trap.rs's paranoid entry tests for vector 18 as it does for 1 (+2, a cmpq and a je), so a machine check from ring 3 moves to the task's kernel stack as a #DB does; the frame's move is the existing code."
+    "1734 since 2026-10-30 (mce-log, L.x86_64.228, consultant ledger line 4772, M2): x86-64 trap.rs's paranoid entry tests for vector 18 as it does for 1 (+2, a cmpq and a je), so a machine check from ring 3 moves to the task's kernel stack as a #DB does; the frame's move is the existing code.",
+    "2803 since 2026-12-20 (RISC-V RV64, docs/riscv64.md): the port's eleven files, each as its x86-64 and AArch64 counterpart and argued in its own entry (+449): the loader's switch (14), the kernel's CPU primitives (18), SBI calls (14), the IMSIC's indirect CSRs (3), the secondary hart entry (17), the context switch and the user FPU's save (123), the trap vector and the way to U-mode (124), the lift's counter and fence.i (2), linuxd's stack switch (4), the native runtime (52), and K1's restricted-mode images (78). The develop commits that added the first seven (6548a82c2, a5d727e12) left them off this list."
   ],
   "max_ratio": 0.06,
   "//max_ratio": [
@@ -271,6 +272,61 @@
       "file": "src/user/system/native/rt/src/arch/x86_64.rs",
       "max_lines": 47,
       "reason": "`_start`: `ferrix_enter_user` enters a process with `SYSRET` and the stack a multiple of 16 with no return address, where a function expects to be entered by a `call` eight bytes below that; the stack is aligned, RBP zeroed, and `ferrix_rt_start` called with the bootstrap handle still in RDI. The trap: `SYSCALL` with the number in RAX, arguments in RDI, RSI, RDX, R10, R8, R9 and RCX and R11 destroyed, as `ferrix_syscall_stub` in src/kernel/src/arch/x86_64/syscall.rs defines -- the instruction and a line per register operand, for a call and for `exit_group`, because the register assignment is the contract."
+    },
+    {
+      "file": "src/boot/common/uefi/src/arch/riscv64.rs",
+      "max_lines": 14,
+      "reason": "The loader's switch into the kernel on RV64, as x86-64's and AArch64's: SIE cleared in sstatus, sfence.vma, the satp write that turns Sv48 on, sfence.vma again, then the stack pointer, s0 and ra zeroed, the boot information in a0 and the jump, run across the instant the translation regime changes; and `rdtime` for the loader's clock. A CSR has no Rust spelling, and no Rust function can span the satp write."
+    },
+    {
+      "file": "src/kernel/src/arch/riscv64/cpu.rs",
+      "max_lines": 18,
+      "reason": "CPU primitives, one instruction each, as AArch64's cpu.rs: the sstatus, sie and sip CSR reads and writes that mask, unmask and acknowledge supervisor interrupts, `wfi`, `sfence.vma` (whole and per page) for TLB maintenance, and `rdtime`. A CSR access and a TLB fence have no Rust spelling."
+    },
+    {
+      "file": "src/kernel/src/arch/riscv64/sbi.rs",
+      "max_lines": 14,
+      "reason": "The SBI calls to the machine-mode firmware (OpenSBI): `ecall` with the extension in a7, the function in a6 and the arguments in a0-a2, the error and value back in a0 and a1 (the SBI specification's calling convention), for the timer, HSM hart start, IPIs, remote fences and system reset. As AArch64's `hvc` for PSCI: the instruction and its register assignment are the contract."
+    },
+    {
+      "file": "src/kernel/src/arch/riscv64/aia.rs",
+      "max_lines": 3,
+      "reason": "The AIA's indirectly addressed IMSIC interrupt file (docs/riscv64.md): siselect and sireg written to reach eidelivery, eithreshold and the enable bits, and the `csrrw stopei` that claims the top pending interrupt in one instruction, as a GIC's ICC_IAR1_EL1 read does. A CSR has no Rust spelling."
+    },
+    {
+      "file": "src/kernel/src/arch/riscv64/smp.rs",
+      "max_lines": 17,
+      "reason": "The secondary hart entry, as AArch64's smp.rs: SBI HSM hart_start begins a hart at a physical address with translation off and no stack, so its first instructions load the start block (satp, stack, target, record), clear tp, write satp with an sfence.vma on either side, zero s0 and ra, and jump to a virtual address only the new root maps. No Rust function can be entered with translation off and no stack."
+    },
+    {
+      "file": "src/kernel/src/arch/riscv64/switch.rs",
+      "max_lines": 123,
+      "reason": "The context switch (`ferrix_switch`, `ferrix_task_entry`), as AArch64's switch.rs in RISC-V registers: ra, sp, s0-s11 saved and loaded, the callee-saved set the psABI leaves the callee to keep; and the floating-point unit's save and restore for a user task (`ferrix_user_save`/`ferrix_user_restore`: f0-f31 and fcsr, with sstatus.FS turned on first, since the kernel itself is built without floats). A register set has no Rust spelling."
+    },
+    {
+      "file": "src/kernel/src/arch/riscv64/trap.rs",
+      "max_lines": 124,
+      "reason": "The stvec vector and its save/restore path, as AArch64's VBAR_EL1 table: RISC-V enters one address in direct mode with every interrupted register live, so `ferrix_trap_vector` swaps sp with sscratch to find the kernel stack when the trap came from U-mode, saves x1-x31, sepc, sstatus, scause and stval to a TrapFrame, and `ferrix_trap_restore` and `ferrix_resume_user` undo it to an `sret`, the way to U-mode, into a context built first. Also `ebreak` for the boot test, and the stvec, sscratch and scounteren writes at init. No Rust function can run before the registers are saved."
+    },
+    {
+      "file": "src/kernel/src/lift/core/arch/riscv64/mod.rs",
+      "max_lines": 2,
+      "reason": "M5, RV64's shim, as AArch64's: `rdtime` behind a fence for the counter, open to U-mode under scounteren.TM, and `fence.i` for a program's new code. x86-64 reads the TSC by intrinsic; RISC-V's counter and instruction fence have none in stable Rust."
+    },
+    {
+      "file": "src/user/system/native/linuxd/src/arch/riscv64.rs",
+      "max_lines": 4,
+      "reason": "M5, the same four lines as x86-64's and AArch64's on RV64: `sp` set, frame pointer (s0) zeroed, a jump-and-link that never returns, and `ebreak` should it. A stack switch has no Rust spelling."
+    },
+    {
+      "file": "src/user/system/native/rt/src/arch/riscv64.rs",
+      "max_lines": 52,
+      "reason": "A native program's side of the kernel's entry on RV64, as AArch64's: `_start` (the kernel enters with `sret`, not a call, so ra and s0 are zeroed and the stack aligned before the first Rust function, the bootstrap handle left in a0); the trap, `ecall` with the number in a7 and the arguments in a0-a5, the contract in src/kernel/src/arch/riscv64/trap.rs, a line per register operand for a call and for `exit_group`; the counter's `rdtime` behind a fence; and the copy window (`ferrix_program_copy` to its landing), whose bounds the kernel matches a fault's sepc against, as on the other architectures."
+    },
+    {
+      "file": "src/user/system/native/restricted-check/src/arch/riscv64.rs",
+      "max_lines": 78,
+      "reason": "K1's boot check on RV64: the same images as x86-64's and AArch64's in RISC-V (an ecall, a load, a store and a fetch that fault, an undefined instruction, a spin, a step by ebreak, the rdtime bench, the floating-point image, the compat image), each a way out the kernel must handle, and a copy in the copy window. RISC-V has separate load (13) and store (15) page faults, so the store image is its own case. An instruction that faults on purpose has no Rust spelling."
     }
   ]
 }

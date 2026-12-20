@@ -22,7 +22,7 @@ pub mod platform {
     /// ST's systems on chip, by their vendor prefix `st`.
     pub mod st {
         /// The STM32 family's own peripherals.
-        pub mod stm32 {
+        pub(crate) mod stm32 {
             pub(crate) mod usart;
         }
     }
@@ -35,7 +35,7 @@ use platform::st::stm32::usart;
 const COMPATIBLE: &str = "st,stm32h7-uart";
 
 /// ST's USART, as the console drives a board's port.
-pub static UART: board_uart::Uart = board_uart::Uart {
+pub(crate) static UART: board_uart::Uart = board_uart::Uart {
     compatible: COMPATIBLE,
     console: "stm32",
     init: usart::init,

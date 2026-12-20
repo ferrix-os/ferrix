@@ -270,6 +270,22 @@ fn ferrix_fast_write_read(a: &[u64; 6]) -> trap::Fast {
     syscall::native::fast_write_read(a)
 }
 
+/// Stage 10's line for what [`iommu::bring_up`] did. The RISC-V count only
+/// where there is one, so every other machine's line is as it was.
+fn print_bring_up(iommu: &iommu::BringUp) {
+    if iommu.riscv == 0 {
+        println!(
+            "  iommu    {} VT-d units and {} SMMUv3s translating, {} remapping only, {} left alone",
+            iommu.vtd, iommu.smmu_v3, iommu.remapping_only, iommu.refused
+        );
+    } else {
+        println!(
+            "  iommu    {} RISC-V IOMMUs translating, {} left alone",
+            iommu.riscv, iommu.refused
+        );
+    }
+}
+
 fn kmain(view: &BootView<'_>, memory: &mut EarlyMemory) -> ! {
     verify_hand_off(view, memory);
     // Whether the rest of the stages check what they bring up. Read here,
@@ -404,19 +420,7 @@ fn kmain(view: &BootView<'_>, memory: &mut EarlyMemory) -> ! {
     // and sweeps the kernel's mappings, so the bus windows this maps have to
     // be given back first.
     let iommu = iommu::bring_up(view);
-    // The RISC-V count only where there is one, so every other machine's
-    // line is as it was.
-    if iommu.riscv == 0 {
-        println!(
-            "  iommu    {} VT-d units and {} SMMUv3s translating, {} remapping only, {} left alone",
-            iommu.vtd, iommu.smmu_v3, iommu.remapping_only, iommu.refused
-        );
-    } else {
-        println!(
-            "  iommu    {} RISC-V IOMMUs translating, {} left alone",
-            iommu.riscv, iommu.refused
-        );
-    }
+    print_bring_up(&iommu);
     if let Some(why) = iommu.why {
         println!("  iommu    a unit was left alone: {why}");
     }

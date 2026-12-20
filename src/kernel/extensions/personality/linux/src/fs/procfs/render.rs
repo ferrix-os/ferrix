@@ -166,15 +166,21 @@ pub(super) fn cpuinfo(_: &Kernel) -> Result<Vec<u8>> {
         }
         // Linux's RISC-V block (`arch/riscv/kernel/cpu.c`): the hart, the ISA
         // a program may use (`AT_HWCAP`'s letters) and the paging mode.
+        // Reserved first, so a program reading the file meets ENOMEM rather
+        // than a stopped machine: a block is at most `RISCV_BLOCK` bytes,
+        // two 20-digit numbers in it, and nothing below reallocates.
         Arch::Riscv64 => {
+            const RISCV_BLOCK: usize = 96;
+            let blocks = online.clone().count();
+            out.try_reserve(blocks.saturating_mul(RISCV_BLOCK))
+                .map_err(|_| Errno::ENOMEM)?;
             for cpu in online {
-                out.extend_from_slice(
-                    alloc::format!(
+                put(
+                    &mut out,
+                    format_args!(
                         "processor\t: {}\nhart\t\t: {}\nisa\t\t: rv64imafdc\nmmu\t\t: sv48\n\n",
-                        cpu.logical,
-                        cpu.hardware_id
-                    )
-                    .as_bytes(),
+                        cpu.logical, cpu.hardware_id
+                    ),
                 );
             }
         }

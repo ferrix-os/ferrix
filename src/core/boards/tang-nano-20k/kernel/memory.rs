@@ -1,7 +1,7 @@
 //! Experimental SDRAM allocator bring-up. Boot hart only, interrupts masked during allocator use.
 use super::{reg, serial, write};
 use core::alloc::{GlobalAlloc, Layout};
-use ferrix_bootinfo::{PAGE_SIZE, PHYSMAP_BASE, v10::BootView};
+use ferrix_bootinfo::{BootView, PAGE_SIZE, PHYSMAP_BASE};
 use ferrix_frame::{Frames, PageEntry};
 use ferrix_heap::{Backing, Heap, Request};
 

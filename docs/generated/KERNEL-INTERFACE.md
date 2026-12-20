@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3177 declarations in the core's files, 223 in the item's; 282 checks-only.
+3465 declarations in the core's files, 223 in the item's; 336 checks-only.
 
 ## ferrix-kernel-core
 
@@ -25,6 +25,8 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `CORE_FLAG_WORD` | const | bin |  |
 | `flag_word` | fn | item, load |  |
+| `install` | fn | bin |  |
+| `install` | fn | bin |  |
 | `build_flag_word` | macro | item, load, bin |  |
 | `fatal` | macro | item, load, bin |  |
 | `println` | macro | item, load, bin |  |
@@ -32,22 +34,25 @@ checks above is `pub` for raised checks (F3).
 | `arch` | mod | item, load, bin |  |
 | `audit` | mod | item, load, bin |  |
 | `backtrace` | mod | bin (checks) | pub for raised checks |
+| `board_uart` | mod | core |  |
 | `boot_checks` | mod | item, load (checks) | pub for raised checks |
 | `claim` | mod | item, load |  |
-| `console` | mod | item, load, bin |  |
+| `console` | mod | core, item, load, bin |  |
 | `device` | mod | item, load, bin |  |
 | `discovery` | mod | item, load, bin |  |
-| `early` | mod | bin |  |
+| `early` | mod | core, bin |  |
 | `fallible` | mod | item, load, bin |  |
-| `hooks` | mod | item, load, bin |  |
+| `hooks` | mod | core, item, load, bin |  |
+| `hw_watchdog` | mod | core |  |
 | `iommu` | mod | item, load, bin |  |
 | `irq` | mod | item, load, bin |  |
 | `mm` | mod | item, load, bin |  |
-| `mmio` | mod | item, load |  |
+| `mmio` | mod | core, item, load |  |
 | `object` | mod | item, load, bin |  |
 | `panic` | mod | item, load, bin |  |
-| `platform` | mod | bin |  |
-| `sched` | mod | item, load, bin |  |
+| `platform` | mod | core, item, load, bin |  |
+| `platform` | mod | core, item, load, bin |  |
+| `sched` | mod | core, item, load, bin |  |
 | `signal_frame` | mod | load |  |
 | `smp` | mod | item, load, bin |  |
 | `sync` | mod | item, load, bin |  |
@@ -55,9 +60,17 @@ checks above is `pub` for raised checks (F3).
 | `timer` | mod | item, load, bin |  |
 | `trap` | mod | item, load, bin |  |
 | `user` | mod | item, load, bin |  |
-| `vmap` | mod | item, load, bin |  |
-| `watchdog` | mod | item, load, bin |  |
-| `watchdog` | mod | item, load, bin |  |
+| `vmap` | mod | core, item, load, bin |  |
+| `watchdog` | mod | core, item, load, bin |  |
+| `watchdog` | mod | core, item, load, bin |  |
+| `board_uart` | re-export | core |  |
+| `console` | re-export | core, item, load, bin |  |
+| `early` | re-export | core, bin |  |
+| `hooks` | re-export | core, item, load, bin |  |
+| `hw_watchdog` | re-export | core |  |
+| `mmio` | re-export | core, item, load |  |
+| `sched` | re-export | core, item, load, bin |  |
+| `vmap` | re-export | core, item, load, bin |  |
 
 ### `arch`
 
@@ -101,11 +114,14 @@ checks above is `pub` for raised checks (F3).
 | `armv7a` | mod | item, load, bin |  |
 | `bios` | mod | item, bin |  |
 | `fast_check` | mod | item (checks) | pub for raised checks |
+| `riscv64` | mod | item, load, bin |  |
 | `speculation_check` | mod | item, bin (checks) | pub for raised checks |
 | `x86_64` | mod | item, load, bin |  |
 | `ARCH` | re-export | item, load, bin |  |
 | `ARCH` | re-export | item, load, bin |  |
 | `ARCH` | re-export | item, load, bin |  |
+| `ARCH` | re-export | item, load, bin |  |
+| `COMPAT_USER_END` | re-export | load |  |
 | `COMPAT_USER_END` | re-export | load |  |
 | `COMPAT_USER_END` | re-export | load |  |
 | `COMPAT_USER_END` | re-export | load |  |
@@ -113,6 +129,8 @@ checks above is `pub` for raised checks (F3).
 | `EPOLL_EVENT_BYTES` | re-export | load |  |
 | `EPOLL_EVENT_BYTES` | re-export | load |  |
 | `EPOLL_EVENT_BYTES` | re-export | load |  |
+| `EPOLL_EVENT_BYTES` | re-export | load |  |
+| `FAST_WRITE_READ` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `FAST_WRITE_READ` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `FAST_WRITE_READ` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `FAST_WRITE_READ` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -120,120 +138,160 @@ checks above is `pub` for raised checks (F3).
 | `Irq` | re-export | load, bin |  |
 | `Irq` | re-export | load, bin |  |
 | `Irq` | re-export | load, bin |  |
+| `Irq` | re-export | load, bin |  |
+| `LENDS_FRAMEBUFFER` | re-export | item |  |
 | `LENDS_FRAMEBUFFER` | re-export | item |  |
 | `LENDS_FRAMEBUFFER` | re-export | item |  |
 | `LENDS_FRAMEBUFFER` | re-export | item |  |
 | `NAME` | re-export | load, bin |  |
 | `NAME` | re-export | load, bin |  |
 | `NAME` | re-export | load, bin |  |
+| `NAME` | re-export | load, bin |  |
+| `OPEN_FLAGS` | re-export | load |  |
 | `OPEN_FLAGS` | re-export | load |  |
 | `OPEN_FLAGS` | re-export | load |  |
 | `OPEN_FLAGS` | re-export | load |  |
 | `SIGNAL_RED_ZONE` | re-export | load |  |
 | `SIGNAL_RED_ZONE` | re-export | load |  |
 | `SIGNAL_RED_ZONE` | re-export | load |  |
+| `SIGNAL_RED_ZONE` | re-export | load |  |
+| `STAT_LAYOUT` | re-export | load |  |
 | `STAT_LAYOUT` | re-export | load |  |
 | `STAT_LAYOUT` | re-export | load |  |
 | `STAT_LAYOUT` | re-export | load |  |
 | `TLB_FLUSH_IS_BROADCAST` | re-export | bin |  |
 | `TLB_FLUSH_IS_BROADCAST` | re-export | bin |  |
 | `TLB_FLUSH_IS_BROADCAST` | re-export | bin |  |
+| `TLB_FLUSH_IS_BROADCAST` | re-export | bin |  |
+| `TrapFrame` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `TrapFrame` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `TrapFrame` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `TrapFrame` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_ARGUMENT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_ARGUMENT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_ARGUMENT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_ARGUMENT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_BOOTSTRAP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_BOOTSTRAP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_BOOTSTRAP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_BOOTSTRAP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_COW_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_COW_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_COW_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_COW_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_DETHREAD_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_DETHREAD_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_DETHREAD_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_DETHREAD_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_EXEC_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_EXEC_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_EXEC_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_EXEC_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_EXITS_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_EXITS_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_EXITS_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_EXITS_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_FAULT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_FAULT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_FAULT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_FAULT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_FORK_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_FORK_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_FORK_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_FORK_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_GETUID_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_GETUID_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_GETUID_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_GETUID_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_HANDOFF_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_HANDOFF_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_HANDOFF_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_HANDOFF_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_INTO_CGROUP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_INTO_CGROUP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_INTO_CGROUP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_INTO_CGROUP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_KERNEL_TIME_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_KERNEL_TIME_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_KERNEL_TIME_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_KERNEL_TIME_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_MPROTECT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_MPROTECT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_MPROTECT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_MPROTECT_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_NAMESPACE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_NAMESPACE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_NAMESPACE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_NAMESPACE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_NATIVE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_NATIVE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_NATIVE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_NATIVE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_OOM_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_OOM_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_OOM_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_OOM_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_RMAP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_RMAP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_RMAP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_RMAP_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_SHARED_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SHARED_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SHARED_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SHARED_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SIGNAL_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SIGNAL_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SIGNAL_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_SIGNAL_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_SPIN_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SPIN_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SPIN_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SPIN_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_STEP_PROGRAM` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_STEP_PROGRAM` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_STEP_PROGRAM` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_STEP_PROGRAM` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_STEP_STATUS` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_STEP_STATUS` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_STEP_STATUS` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_STEP_STATUS` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_STOPPED_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_STOPPED_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_STOPPED_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_STOPPED_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_SYSLOG_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SYSLOG_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SYSLOG_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_SYSLOG_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_TEST_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_TEST_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_TEST_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_TEST_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_TEST_STATUS` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_TEST_STATUS` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_TEST_STATUS` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_TEST_STATUS` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_THREAD_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_THREAD_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_THREAD_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_THREAD_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_VDSO_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_VDSO_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_VDSO_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_VDSO_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_XSTATE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_XSTATE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_XSTATE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `USER_XSTATE_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `UserContext` | re-export | load |  |
 | `UserContext` | re-export | load |  |
 | `UserContext` | re-export | load |  |
 | `UserContext` | re-export | load |  |
 | `UserRegs` | re-export | item, load, bin |  |
 | `UserRegs` | re-export | item, load, bin |  |
 | `UserRegs` | re-export | item, load, bin |  |
+| `UserRegs` | re-export | item, load, bin |  |
+| `UserState` | re-export | load |  |
 | `UserState` | re-export | load |  |
 | `UserState` | re-export | load |  |
 | `UserState` | re-export | load |  |
@@ -242,14 +300,18 @@ checks above is `pub` for raised checks (F3).
 | `audit_arch` | re-export | load |  |
 | `audit_arch` | re-export | load |  |
 | `audit_arch` | re-export | load |  |
+| `audit_arch` | re-export | load |  |
 | `barrier_decisions_on` | re-export | item, load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `breakpoint` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `breakpoint` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `breakpoint` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `breakpoint` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `check_boot_options` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `check_distributor` | re-export | bin |  |
 | `check_distributor` | re-export | bin |  |
+| `check_distributor` | re-export | bin |  |
 | `check_hwp_processors` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `check_machine` | re-export | bin |  |
 | `check_machine` | re-export | bin |  |
 | `check_machine` | re-export | bin |  |
 | `check_machine` | re-export | bin |  |
@@ -257,12 +319,16 @@ checks above is `pub` for raised checks (F3).
 | `clean_for_device` | re-export | load |  |
 | `clean_for_device` | re-export | load |  |
 | `clean_for_device` | re-export | load |  |
+| `clean_for_device` | re-export | load |  |
+| `console` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `console` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `console` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `console` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `counter_hz` | re-export | load |  |
 | `counter_hz` | re-export | load |  |
 | `counter_hz` | re-export | load |  |
+| `counter_hz` | re-export | load |  |
+| `counter_now` | re-export | item, load |  |
 | `counter_now` | re-export | item, load |  |
 | `counter_now` | re-export | item, load |  |
 | `counter_now` | re-export | item, load |  |
@@ -270,9 +336,12 @@ checks above is `pub` for raised checks (F3).
 | `decode_compat_syscall` | re-export | item, load |  |
 | `decode_compat_syscall` | re-export | item, load |  |
 | `decode_compat_syscall` | re-export | item, load |  |
+| `decode_compat_syscall` | re-export | item, load |  |
 | `decode_syscall` | re-export | item, load |  |
 | `decode_syscall` | re-export | item, load |  |
 | `decode_syscall` | re-export | item, load |  |
+| `decode_syscall` | re-export | item, load |  |
+| `disable_interrupts` | re-export | item, load |  |
 | `disable_interrupts` | re-export | item, load |  |
 | `disable_interrupts` | re-export | item, load |  |
 | `disable_interrupts` | re-export | item, load |  |
@@ -281,27 +350,36 @@ checks above is `pub` for raised checks (F3).
 | `dma_barrier` | re-export | item |  |
 | `dma_barrier` | re-export | item |  |
 | `dma_barrier` | re-export | item |  |
+| `dma_barrier` | re-export | item |  |
+| `drive_native_words` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `drive_native_words` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `drive_native_words` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `drive_native_words` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `drive_system_call` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `drive_system_call` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `drive_system_call` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `drive_system_call` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `drop_identity_map` | re-export | bin |  |
 | `drop_identity_map` | re-export | bin |  |
 | `drop_identity_map` | re-export | bin |  |
 | `drop_identity_map` | re-export | bin |  |
 | `enable_interrupts` | re-export | item, load, bin |  |
 | `enable_interrupts` | re-export | item, load, bin |  |
 | `enable_interrupts` | re-export | item, load, bin |  |
+| `enable_interrupts` | re-export | item, load, bin |  |
+| `enter_user` | re-export | load |  |
 | `enter_user` | re-export | load |  |
 | `enter_user` | re-export | load |  |
 | `enter_user` | re-export | load |  |
 | `exception_check` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `exception_check` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `exception_check` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `exception_check` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `firmware_entropy` | re-export | bin |  |
 | `firmware_entropy` | re-export | bin |  |
 | `firmware_entropy` | re-export | bin |  |
+| `firmware_entropy` | re-export | bin |  |
+| `flush_for_device` | re-export | item |  |
 | `flush_for_device` | re-export | item |  |
 | `flush_for_device` | re-export | item |  |
 | `flush_for_device` | re-export | item |  |
@@ -311,30 +389,40 @@ checks above is `pub` for raised checks (F3).
 | `halt` | re-export | bin |  |
 | `halt` | re-export | bin |  |
 | `halt` | re-export | bin |  |
+| `halt` | re-export | bin |  |
+| `hardware_random` | re-export | item |  |
 | `hardware_random` | re-export | item |  |
 | `hardware_random` | re-export | item |  |
 | `hardware_random` | re-export | item |  |
 | `identity_map_live` | re-export | bin |  |
 | `identity_map_live` | re-export | bin |  |
 | `identity_map_live` | re-export | bin |  |
+| `identity_map_live` | re-export | bin |  |
+| `image_abi` | re-export | load |  |
 | `image_abi` | re-export | load |  |
 | `image_abi` | re-export | load |  |
 | `image_abi` | re-export | load |  |
 | `init_console` | re-export | bin |  |
 | `init_console` | re-export | bin |  |
 | `init_console` | re-export | bin |  |
+| `init_console` | re-export | bin |  |
+| `init_interrupts` | re-export | bin |  |
 | `init_interrupts` | re-export | bin |  |
 | `init_interrupts` | re-export | bin |  |
 | `init_interrupts` | re-export | bin |  |
 | `init_traps` | re-export | bin |  |
 | `init_traps` | re-export | bin |  |
 | `init_traps` | re-export | bin |  |
+| `init_traps` | re-export | bin |  |
+| `init_watchdogs` | re-export | item |  |
 | `init_watchdogs` | re-export | item |  |
 | `init_watchdogs` | re-export | item |  |
 | `init_watchdogs` | re-export | item |  |
 | `interrupts_enabled` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `interrupts_enabled` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `interrupts_enabled` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `interrupts_enabled` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `kernel_write_protected` | re-export | bin |  |
 | `kernel_write_protected` | re-export | bin |  |
 | `kernel_write_protected` | re-export | bin |  |
 | `kernel_write_protected` | re-export | bin |  |
@@ -342,12 +430,15 @@ checks above is `pub` for raised checks (F3).
 | `leave_hook_armed_by` | re-export | bin |  |
 | `midr_of` | re-export | load |  |
 | `midr_of` | re-export | load |  |
+| `midr_of` | re-export | load |  |
+| `msi_allocate` | re-export | item |  |
 | `msi_allocate` | re-export | item |  |
 | `msi_allocate` | re-export | item |  |
 | `msi_allocate` | re-export | item |  |
 | `mtrr_type` | re-export | item |  |
 | `nospec_index` | re-export | item |  |
 | `power_claim` | re-export | item |  |
+| `power_off` | re-export | item, load |  |
 | `power_off` | re-export | item, load |  |
 | `power_off` | re-export | item, load |  |
 | `power_off` | re-export | item, load |  |
@@ -359,7 +450,9 @@ checks above is `pub` for raised checks (F3).
 | `programs_check` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `programs_check` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `programs_check` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `programs_check` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `read_boot_options` | re-export | bin |  |
+| `read_console_byte` | re-export | item, load |  |
 | `read_console_byte` | re-export | item, load |  |
 | `read_console_byte` | re-export | item, load |  |
 | `read_console_byte` | re-export | item, load |  |
@@ -370,36 +463,48 @@ checks above is `pub` for raised checks (F3).
 | `reset` | re-export | item, load |  |
 | `reset` | re-export | item, load |  |
 | `reset` | re-export | item, load |  |
+| `reset` | re-export | item, load |  |
+| `reset_user_state` | re-export | load |  |
 | `reset_user_state` | re-export | load |  |
 | `reset_user_state` | re-export | load |  |
 | `reset_user_state` | re-export | load |  |
 | `restore_signal_frame` | re-export | load |  |
 | `restore_signal_frame` | re-export | load |  |
 | `restore_signal_frame` | re-export | load |  |
+| `restore_signal_frame` | re-export | load |  |
+| `restricted_context_bytes` | re-export | item |  |
 | `restricted_context_bytes` | re-export | item |  |
 | `restricted_context_bytes` | re-export | item |  |
 | `restricted_context_bytes` | re-export | item |  |
 | `restricted_set_vector_bytes` | re-export | item |  |
 | `restricted_set_vector_bytes` | re-export | item |  |
 | `restricted_set_vector_bytes` | re-export | item |  |
+| `restricted_set_vector_bytes` | re-export | item |  |
+| `restricted_vector_bytes` | re-export | item |  |
 | `restricted_vector_bytes` | re-export | item |  |
 | `restricted_vector_bytes` | re-export | item |  |
 | `restricted_vector_bytes` | re-export | item |  |
 | `resume_user` | re-export | load |  |
 | `resume_user` | re-export | load |  |
 | `resume_user` | re-export | load |  |
+| `resume_user` | re-export | load |  |
+| `ring3_reads_counter` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `ring3_reads_counter` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `ring3_reads_counter` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `ring3_reads_counter` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `selector_skips_total` | re-export | item |  |
 | `selector_skips_total` | re-export | item |  |
 | `selector_skips_total` | re-export | item |  |
+| `selector_skips_total` | re-export | item |  |
+| `set_thread_area` | re-export | load |  |
 | `set_thread_area` | re-export | load |  |
 | `set_thread_area` | re-export | load |  |
 | `set_thread_area` | re-export | load |  |
 | `setup_signal_frame` | re-export | load |  |
 | `setup_signal_frame` | re-export | load |  |
 | `setup_signal_frame` | re-export | load |  |
+| `setup_signal_frame` | re-export | load |  |
+| `shutdown` | re-export | item, load |  |
 | `shutdown` | re-export | item, load |  |
 | `shutdown` | re-export | item, load |  |
 | `shutdown` | re-export | item, load |  |
@@ -409,14 +514,18 @@ checks above is `pub` for raised checks (F3).
 | `start_watchdogs` | re-export | bin |  |
 | `start_watchdogs` | re-export | bin |  |
 | `start_watchdogs` | re-export | bin |  |
+| `start_watchdogs` | re-export | bin |  |
 | `switch_barriers` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `switch_barriers_on` | re-export | item, load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `sync_instructions` | re-export | load |  |
 | `sync_instructions` | re-export | load |  |
 | `sync_instructions` | re-export | load |  |
+| `sync_instructions` | re-export | load |  |
 | `syscall_rollback_value` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `syscall_rollback_value` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `syscall_rollback_value` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `syscall_rollback_value` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `take_console_byte` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `take_console_byte` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `take_console_byte` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `take_console_byte` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -424,7 +533,9 @@ checks above is `pub` for raised checks (F3).
 | `thread_area` | re-export | load |  |
 | `thread_area` | re-export | load |  |
 | `thread_area` | re-export | load |  |
+| `thread_area` | re-export | load |  |
 | `thread_core` | re-export | load |  |
+| `user_base` | re-export | load |  |
 | `user_base` | re-export | load |  |
 | `user_base` | re-export | load |  |
 | `user_base` | re-export | load |  |
@@ -433,18 +544,24 @@ checks above is `pub` for raised checks (F3).
 | `user_hwcaps` | re-export | item, load |  |
 | `user_hwcaps` | re-export | item, load |  |
 | `user_hwcaps` | re-export | item, load |  |
+| `user_hwcaps` | re-export | item, load |  |
+| `user_platform` | re-export | load |  |
 | `user_platform` | re-export | load |  |
 | `user_platform` | re-export | load |  |
 | `user_platform` | re-export | load |  |
 | `vdso_can_read_counter` | re-export | item, load |  |
 | `vdso_can_read_counter` | re-export | item, load |  |
 | `vdso_can_read_counter` | re-export | item, load |  |
+| `vdso_can_read_counter` | re-export | item, load |  |
+| `vdso_spec` | re-export | load |  |
 | `vdso_spec` | re-export | load |  |
 | `vdso_spec` | re-export | load |  |
 | `vdso_spec` | re-export | load |  |
 | `wait_for_interrupt` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `wait_for_interrupt` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `wait_for_interrupt` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `wait_for_interrupt` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `wait_for_work` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `wait_for_work` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `wait_for_work` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `wait_for_work` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -915,6 +1032,203 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `this_cpu_add` | fn | load |  |
 | `this_cpu_add` | fn | load |  |
+
+### `arch::riscv64`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `ARCH` | const | item, load, bin |  |
+| `COMPAT_USER_END` | const | load |  |
+| `EPOLL_EVENT_BYTES` | const | load |  |
+| `FAST_WRITE_READ` | const | load (checks) | checks-only |
+| `LENDS_FRAMEBUFFER` | const | item |  |
+| `NAME` | const | load, bin |  |
+| `OPEN_FLAGS` | const | load |  |
+| `STAT_LAYOUT` | const | load |  |
+| `TLB_FLUSH_IS_BROADCAST` | const | bin |  |
+| `USER_ARGUMENT_PROGRAM` | const | load (checks) | checks-only |
+| `USER_BOOTSTRAP_PROGRAM` | const | load (checks) | checks-only |
+| `USER_COW_PROGRAM` | const | load (checks) | checks-only |
+| `USER_DETHREAD_PROGRAM` | const | load (checks) | checks-only |
+| `USER_EXEC_PROGRAM` | const | load (checks) | checks-only |
+| `USER_EXITS_PROGRAM` | const | load (checks) | checks-only |
+| `USER_FAULT_PROGRAM` | const | load (checks) | checks-only |
+| `USER_FORK_PROGRAM` | const | load (checks) | checks-only |
+| `USER_GETUID_PROGRAM` | const | load (checks) | checks-only |
+| `USER_HANDOFF_PROGRAM` | const | load (checks) | checks-only |
+| `USER_INTO_CGROUP_PROGRAM` | const | load (checks) | checks-only |
+| `USER_KERNEL_TIME_PROGRAM` | const | load (checks) | checks-only |
+| `USER_MPROTECT_PROGRAM` | const | load (checks) | checks-only |
+| `USER_NAMESPACE_PROGRAM` | const | load (checks) | checks-only |
+| `USER_NATIVE_PROGRAM` | const | load (checks) | checks-only |
+| `USER_OOM_PROGRAM` | const | load (checks) | checks-only |
+| `USER_RMAP_PROGRAM` | const | load (checks) | checks-only |
+| `USER_SHARED_PROGRAM` | const | load (checks) | checks-only |
+| `USER_SIGNAL_PROGRAM` | const | load (checks) | checks-only |
+| `USER_SPIN_PROGRAM` | const | load (checks) | checks-only |
+| `USER_STEP_PROGRAM` | const | bin (checks) | checks-only |
+| `USER_STEP_STATUS` | const | bin (checks) | checks-only |
+| `USER_STOPPED_PROGRAM` | const | load (checks) | checks-only |
+| `USER_SYSLOG_PROGRAM` | const | load (checks) | checks-only |
+| `USER_TEST_PROGRAM` | const | load (checks) | checks-only |
+| `USER_TEST_STATUS` | const | load (checks) | checks-only |
+| `USER_THREAD_PROGRAM` | const | load (checks) | checks-only |
+| `USER_VDSO_PROGRAM` | const | load (checks) | checks-only |
+| `USER_XSTATE_PROGRAM` | const | load (checks) | checks-only |
+| `audit_arch` | fn | load |  |
+| `check_distributor` | fn | bin |  |
+| `check_machine` | fn | bin |  |
+| `clean_for_device` | fn | load |  |
+| `counter_hz` | fn | load |  |
+| `counter_now` | fn | item, load |  |
+| `decode_compat_syscall` | fn | item, load |  |
+| `decode_syscall` | fn | item, load |  |
+| `disable_interrupts` | fn | item, load |  |
+| `dma_barrier` | fn | item |  |
+| `drop_identity_map` | fn | bin |  |
+| `enable_interrupts` | fn | item, load, bin |  |
+| `firmware_entropy` | fn | bin |  |
+| `flush_for_device` | fn | item |  |
+| `halt` | fn | bin |  |
+| `hardware_random` | fn | item |  |
+| `identity_map_live` | fn | bin |  |
+| `image_abi` | fn | load |  |
+| `init_console` | fn | bin |  |
+| `init_interrupts` | fn | bin |  |
+| `init_traps` | fn | bin |  |
+| `init_watchdogs` | fn | item |  |
+| `interrupts_enabled` | fn | load (checks) | checks-only |
+| `kernel_write_protected` | fn | bin |  |
+| `msi_allocate` | fn | item |  |
+| `read_console_byte` | fn | item, load |  |
+| `reset` | fn | item, load |  |
+| `ring3_reads_counter` | fn | load (checks) | checks-only |
+| `selector_skips_total` | fn | item |  |
+| `set_thread_area` | fn | load |  |
+| `shutdown` | fn | item, load |  |
+| `start_watchdogs` | fn | bin |  |
+| `sync_instructions` | fn | load |  |
+| `syscall_rollback_value` | fn | load (checks) | checks-only |
+| `take_console_byte` | fn | load (checks) | checks-only |
+| `thread_area` | fn | load |  |
+| `user_base` | fn | load |  |
+| `user_hwcaps` | fn | item, load |  |
+| `user_platform` | fn | load |  |
+| `vdso_can_read_counter` | fn | item, load |  |
+| `vdso_spec` | fn | load |  |
+| `wait_for_interrupt` | fn | bin (checks) | checks-only |
+| `wait_for_work` | fn | bin (checks) | checks-only |
+| `console` | mod | bin (checks) | pub for raised checks |
+| `cpu` | mod | load |  |
+| `exception_check` | mod | load (checks) | pub for raised checks |
+| `programs_check` | mod | load (checks) | pub for raised checks |
+| `switch` | mod | load |  |
+| `trap` | mod | item, load, bin |  |
+| `SIGNAL_RED_ZONE` | re-export | load |  |
+| `TrapFrame` | re-export | load (checks) |  |
+| `UserContext` | re-export | load |  |
+| `UserRegs` | re-export | item, load, bin |  |
+| `UserState` | re-export | load |  |
+| `breakpoint` | re-export | bin (checks) |  |
+| `enter_user` | re-export | load |  |
+| `reset_user_state` | re-export | load |  |
+| `restore_signal_frame` | re-export | load |  |
+| `resume_user` | re-export | load |  |
+| `setup_signal_frame` | re-export | load |  |
+| `system_call` | re-export | item, load |  |
+| `Irq` | struct | load, bin |  |
+
+### `arch::riscv64::console`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `transmit_buffer` | fn | bin (checks) | checks-only |
+
+### `arch::riscv64::exception_check`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `BREAKPOINT_CODE` | const | load (checks) | checks-only |
+| `BREAKPOINT_KIND` | const | load (checks) | checks-only |
+| `BREAKPOINT_PC_AT_TRAP` | const | load (checks) | checks-only |
+| `BREAKPOINT_PROGRAM` | const | load (checks) | checks-only |
+| `BREAKPOINT_SKIP` | const | load (checks) | checks-only |
+| `FAULT_AT` | const | load (checks) | checks-only |
+| `FAULT_EXIT_AT` | const | load (checks) | checks-only |
+| `accepted` | fn | load (checks) | checks-only |
+| `exit_with` | fn | load (checks) | checks-only |
+| `forgeries` | fn | load (checks) | checks-only |
+| `pc` | fn | load (checks) | checks-only |
+| `set_pc` | fn | load (checks) | checks-only |
+
+### `arch::riscv64::programs_check`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `STORE` | const | load (checks) | checks-only |
+| `USER_STACK_PROGRAM` | const | load (checks) | checks-only |
+
+### `arch::riscv64::restricted`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `context_bytes` | fn | item |  |
+| `set_vector_bytes` | fn | item |  |
+| `vector_bytes` | fn | item |  |
+
+### `arch::riscv64::signal`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `SIGNAL_RED_ZONE` | const | load |  |
+| `restore_signal_frame` | fn | load |  |
+| `setup_signal_frame` | fn | load |  |
+| `UserContext` | struct | load |  |
+| `UserContext::from_trap` | method | load (checks) |  |
+| `UserContext::rewind_syscall` | method | load |  |
+| `UserContext::set_syscall_result` | method | load |  |
+| `UserContext::stack_pointer` | method | load |  |
+| `UserContext::syscall_result` | method | load |  |
+
+### `arch::riscv64::speculation`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `midr_of` | fn | load |  |
+
+### `arch::riscv64::switch`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `reset_user_state` | fn | load |  |
+| `UserState` | struct | load |  |
+| `UserState::capture` | method | load |  |
+| `UserState::new` | method | item, load, bin |  |
+| `UserState::set_thread_area` | method | load |  |
+| `UserState::set_thread_pointer` | method | load |  |
+
+### `arch::riscv64::trap`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `breakpoint` | fn | bin (checks) | checks-only |
+| `enter_user` | fn | load |  |
+| `resume_user` | fn | load |  |
+| `system_call` | fn | item, load |  |
+| `drive_check` | mod | load (checks) | pub for raised checks |
+| `TrapFrame` | struct | load (checks) |  |
+| `UserRegs` | struct | item, load, bin |  |
+| `TrapFrame::x` | field | load |  |
+| `UserRegs::for_child` | method | load |  |
+| `UserRegs::set_stack` | method | load |  |
+| `UserRegs::stack_pointer` | method | load |  |
+
+### `arch::riscv64::trap::drive_check`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `drive_native_words` | fn | load (checks) | checks-only |
+| `drive_system_call` | fn | load (checks) | checks-only |
 
 ### `arch::speculation`
 
@@ -1409,6 +1723,24 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `image_start` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 
+### `board_uart`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `register` | fn | core |  |
+| `Uart` | struct | core |  |
+| `Uart::compatible` | field | core |  |
+| `Uart::console` | field | core, item, load, bin |  |
+| `Uart::drain` | field | core, item, load |  |
+| `Uart::enable_receive_interrupt` | field | core |  |
+| `Uart::init` | field | core, item, load, bin |  |
+| `Uart::put` | field | core, item, load |  |
+| `Uart::read_byte` | field | core |  |
+| `Uart::transmit_buffer` | field | core, bin |  |
+| `Uart::transmit_interrupt` | field | core |  |
+| `Uart::transmit_room` | field | core |  |
+| `Uart::write_byte` | field | core |  |
+
 ### `boot_checks`
 
 | Item | Kind | Named by | Note |
@@ -1454,7 +1786,7 @@ checks above is `pub` for raised checks (F3).
 | `pstore` | mod | item, load, bin |  |
 | `screen` | mod | item, load, bin |  |
 | `screen` | mod | item, load, bin |  |
-| `println` | re-export | item, load, bin |  |
+| `println` | re-export | core, item, load, bin |  |
 | `println_unlogged` | re-export | bin |  |
 
 ### `console::input`
@@ -1547,6 +1879,7 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `EXPLICIT_BIND` | const | item, load |  |
+| `GIC_FIRST_SHARED` | const | item |  |
 | `INTEL_GPU_OPTION` | const | bin |  |
 | `BindRefusal` | enum | item, load |  |
 | `ConfigRefusal` | enum | item |  |
@@ -1816,11 +2149,11 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
-| `EarlyError` | enum | bin |  |
-| `EarlyMemory` | struct | bin |  |
-| `EarlyMemory::map_device` | method | item, load, bin |  |
+| `EarlyError` | enum | core, bin |  |
+| `EarlyMemory` | struct | core, bin |  |
+| `EarlyMemory::map_device` | method | core, item, load, bin |  |
 | `EarlyMemory::map_framebuffer` | method | bin |  |
-| `EarlyMemory::new` | method | item, load, bin |  |
+| `EarlyMemory::new` | method | core, item, load, bin |  |
 | `EarlyMemory::read_physical_byte` | method | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `EarlyMemory::translate` | method | bin |  |
 
@@ -1853,12 +2186,25 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
-| `Full` | struct | item, load, bin |  |
+| `Full` | struct | core, item, load, bin |  |
 | `Hooks` | struct | item, load |  |
 | `Hooks::iter` | method | item, load, bin |  |
 | `Hooks::len` | method | item, load, bin |  |
 | `Hooks::new` | method | item, load, bin |  |
 | `Hooks::register` | method | item, load, bin |  |
+
+### `hw_watchdog`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `init` | fn | item, load, bin |  |
+| `register` | fn | core |  |
+| `start` | fn | item, load, bin |  |
+| `Watchdog` | struct | core |  |
+| `Watchdog::init` | field | core, item, load, bin |  |
+| `Watchdog::name` | field | core, item, load, bin |  |
+| `Watchdog::reset_now` | field | core |  |
+| `Watchdog::start` | field | core, item, load, bin |  |
 
 ### `iommu`
 
@@ -1894,7 +2240,7 @@ checks above is `pub` for raised checks (F3).
 | `route` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `stray_deliveries` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `PROGRAMMED` | static | load (checks) | checks-only |
-| `BringUp` | struct | - |  |
+| `BringUp` | struct | bin |  |
 | `Domain` | struct | item, load |  |
 | `Fault` | struct | item, load |  |
 | `IdentityDomain` | struct | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -1902,6 +2248,7 @@ checks above is `pub` for raised checks (F3).
 | `Programmed` | struct | - | checks-only |
 | `BringUp::refused` | field | item, load, bin |  |
 | `BringUp::remapping_only` | field | bin |  |
+| `BringUp::riscv` | field | load, bin |  |
 | `BringUp::smmu_v3` | field | bin |  |
 | `BringUp::vtd` | field | load, bin |  |
 | `BringUp::why` | field | item, load, bin |  |
@@ -2237,14 +2584,14 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
-| `Mmio` | struct | item, load |  |
-| `Mmio::at` | method | item, load, bin |  |
+| `Mmio` | struct | core, item, load |  |
+| `Mmio::at` | method | core, item, load, bin |  |
 | `Mmio::read16` | method | item, load |  |
-| `Mmio::read32` | method | item, load |  |
+| `Mmio::read32` | method | core, item, load |  |
 | `Mmio::read8` | method | item |  |
 | `Mmio::unmapped` | method | item, load |  |
 | `Mmio::write16` | method | item, load |  |
-| `Mmio::write32` | method | item, load |  |
+| `Mmio::write32` | method | core, item, load |  |
 | `Mmio::write8` | method | item |  |
 
 ### `object`
@@ -3029,13 +3376,14 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
-| `google` | mod | bin |  |
+| `google` | mod | item, load, bin |  |
+| `st` | mod | bin |  |
 
 ### `platform::google`
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
-| `gs201` | mod | bin |  |
+| `gs201` | mod | item, load, bin |  |
 
 ### `sched`
 
@@ -3081,10 +3429,10 @@ checks above is `pub` for raised checks (F3).
 | `set_in_call_masked` | fn | item |  |
 | `set_request` | fn | load |  |
 | `set_weight` | fn | load |  |
-| `sleep_for` | fn | item, load |  |
+| `sleep_for` | fn | core, item, load |  |
 | `sleep_until` | fn | load |  |
 | `sleepers_here` | fn | load (checks) | checks-only |
-| `spawn` | fn | item, load |  |
+| `spawn` | fn | core, item, load |  |
 | `spawn_check` | fn | bin (checks) | checks-only |
 | `spawn_in_group` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `spawn_on` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -4009,7 +4357,7 @@ checks above is `pub` for raised checks (F3).
 | `free_stack` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `free_stacks` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `init` | fn | bin |  |
-| `map_device` | fn | item, load |  |
+| `map_device` | fn | core, item, load |  |
 | `unmap_device` | fn | item, load |  |
 | `usage` | fn | load, bin |  |
 | `Buffer` | struct | item, load |  |
@@ -4033,8 +4381,8 @@ checks above is `pub` for raised checks (F3).
 | `release` | fn | load |  |
 | `served` | fn | load |  |
 | `set_timeout` | fn | load |  |
-| `start` | fn | bin |  |
-| `start` | fn | bin |  |
+| `start` | fn | core, bin |  |
+| `start` | fn | core, bin |  |
 | `stop_for_shutdown` | fn | item, load |  |
 | `stop_for_shutdown` | fn | item, load |  |
 | `time_left` | fn | load |  |

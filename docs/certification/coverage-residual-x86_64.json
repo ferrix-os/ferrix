@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1884,
+  "unreached": 1814,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -890,10 +890,6 @@
           "digest": "54875cc86892016c",
           "offsets": [0, 2]
         },
-        "fn claim_line": {
-          "digest": "7acebd426676bfc5",
-          "offsets": [0, 1, 2]
-        },
         "fn intel_gpu_allowed": {
           "digest": "71221c1ec596cf4e",
           "offsets": [0, 2]
@@ -975,10 +971,6 @@
         "fn board_clock": {
           "digest": "62d37aac3642a728",
           "offsets": [2, 4, 6]
-        },
-        "fn board_node": {
-          "digest": "a53df983bc7a41e2",
-          "offsets": [6, 7, 8, 9, 10, 15, 16, 17, 18, 21, 27, 28, 37]
         }
       }
     },
@@ -1149,10 +1141,6 @@
           "digest": "b351a565a78bd731",
           "offsets": [1]
         },
-        "fn Lines::line": {
-          "digest": "bf76ee5f7ae73101",
-          "offsets": [1, 2, 5, 7, 8, 9, 12]
-        },
         "fn Lines::of": {
           "digest": "2ffb9dc78b28cb39",
           "offsets": [4, 5]
@@ -1257,10 +1245,6 @@
           "digest": "58184a3dbb4b4775",
           "offsets": [0, 1, 3]
         },
-        "fn Finder for VirtioMmio::find": {
-          "digest": "93740f4e7aae7e63",
-          "offsets": [5, 6, 7, 8, 11, 12, 13, 14, 16, 17]
-        },
         "fn Finder for VirtioMmio::name": {
           "digest": "2e845e8dd583abc5",
           "offsets": [0, 2]
@@ -1268,10 +1252,6 @@
         "fn VirtioMmio::new": {
           "digest": "5591913399bf0649",
           "offsets": [2]
-        },
-        "fn add_lines": {
-          "digest": "6014ea1b18ff76e4",
-          "offsets": [0, 5, 6, 12, 13]
         }
       }
     },
@@ -1331,18 +1311,6 @@
     "iommu.rs": {
       "ring": "core",
       "items": {
-        "enum Cause": {
-          "digest": "a8b2cc7b6f9ada72",
-          "offsets": [8, 9]
-        },
-        "enum Translation": {
-          "digest": "64fe8df617665c3a",
-          "offsets": [10, 11, 12]
-        },
-        "fn Display for Fault::fmt": {
-          "digest": "b870804b82e18a85",
-          "offsets": [25, 29]
-        },
         "fn Display for Unhonoured::fmt": {
           "digest": "aba48f798ff90ce9",
           "offsets": [0, 1, 2, 3]
@@ -1363,18 +1331,6 @@
           "digest": "46fe147ef99f572d",
           "offsets": [4]
         },
-        "fn Translation::detach": {
-          "digest": "ef104cd0ca0a989a",
-          "offsets": [7]
-        },
-        "fn Translation::flush": {
-          "digest": "c18c13902fdc439f",
-          "offsets": [4]
-        },
-        "fn Translation::take_fault": {
-          "digest": "d89697c1ef49a0cd",
-          "offsets": [4]
-        },
         "fn announce_intel_gpu": {
           "digest": "b02a0b2022f332e7",
           "offsets": [3, 10, 14, 15]
@@ -1382,10 +1338,6 @@
         "fn attach_identities": {
           "digest": "85d21a833b68dbe7",
           "offsets": [5, 6, 14, 15, 22, 23]
-        },
-        "fn audit_faults": {
-          "digest": "2034eb6827d05256",
-          "offsets": [13, 14]
         },
         "fn bring_up_smmu": {
           "digest": "ef3dc91c8668783e",
@@ -1399,17 +1351,9 @@
           "digest": "84dd094dac4f5b93",
           "offsets": [4]
         },
-        "fn discover": {
-          "digest": "10dc9525baf7b1bf",
-          "offsets": [29, 30, 68, 69, 70, 73, 74]
-        },
         "fn domain_for": {
           "digest": "f3e2d7d245fd569e",
           "offsets": [2, 19, 20, 21, 27, 29, 32, 38]
-        },
-        "fn domain_placed": {
-          "digest": "92c68db9cec16c6d",
-          "offsets": [11, 12]
         },
         "fn drain": {
           "digest": "fc8536376ff8409d",
@@ -1426,10 +1370,6 @@
         "fn place_iort": {
           "digest": "ae054c7809cb1a59",
           "offsets": [1, 2, 3, 5, 8, 11, 13, 15, 17]
-        },
-        "fn place_tree": {
-          "digest": "e8dc483a1004c087",
-          "offsets": [1, 4, 5, 7, 10, 13, 16]
         },
         "fn plan_rmrrs": {
           "digest": "2e32adb96b0810a7",
@@ -1458,10 +1398,6 @@
         "fn smmu_stream_for": {
           "digest": "865e600219da1a81",
           "offsets": [4, 5, 6, 7, 11]
-        },
-        "fn units": {
-          "digest": "b393e547ae0d64cb",
-          "offsets": [13, 14, 31, 32]
         },
         "fn vtd_placed": {
           "digest": "069af6f36e2fd61f",

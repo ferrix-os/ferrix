@@ -351,7 +351,9 @@ class Recording(gate.Resolver):
         return found
 
 
-def crates_of(manifest, files, read, exists):
+def crates_of(manifest, files, read, exists, packages=None):
+    """The ring of the one crate holding each file; with `packages`, that
+    crate's package as well, into it."""
     entries = {k: v for k, v in manifest.get("kernel_crates", {}).items() if not k.startswith("//")}
     reached, _ = gate.kernel_crate_files(entries, read, exists, files)
     rank_of = {}
@@ -363,6 +365,8 @@ def crates_of(manifest, files, read, exists):
     for rel, crates in reached.items():
         if len(crates) == 1:
             crate[rel] = ring_name[rank_of[crates[0]]]
+            if packages is not None:
+                packages[rel] = crates[0]
     return crate
 
 
@@ -379,7 +383,18 @@ BORNLESS_MOST = 544
 
 def analyse(manifest, files, read, exists, register=None):
     """(entries of core and item files, crate of each file, problems)."""
-    crate = crates_of(manifest, files, read, exists)
+    package: dict[str, str] = {}
+    crate = crates_of(manifest, files, read, exists, package)
+
+    # Who names a declaration from above: a crate of a higher ring, or, by a
+    # path that resolves to it, another crate of its own ring -- the board
+    # glue's core-ring parts name the core's registries (ledger line 1531,
+    # D5). A bare token from a crate of the same ring is no evidence: a field
+    # of the same name would count.
+    def above(other, file, by_path):
+        ring, holder = other
+        return RANK[ring] > RANK[crate[file]] or (
+            by_path and RANK[ring] == RANK[crate[file]] and holder != package.get(file))
     entries: list[Entry] = []
     for rel in files:
         if crate.get(rel) in ("core", "item"):
@@ -398,9 +413,9 @@ def analyse(manifest, files, read, exists, register=None):
     names = {p.replace("-", "_") for p in manifest.get("kernel_crates", {}) if not p.startswith("//")}
     path_named: dict[tuple, dict[str, set[bool]]] = defaultdict(lambda: defaultdict(set))
     for ref in refs:
-        mine = crate.get(ref.file)
-        if mine is None:
+        if crate.get(ref.file) is None:
             continue
+        mine = (crate[ref.file], package.get(ref.file))
         rec = Recording(modules, names)
         rec.resolve(ref.module, ref.segments, ref.is_use)
         for module, name in rec.seen:
@@ -411,9 +426,9 @@ def analyse(manifest, files, read, exists, register=None):
     # a range's dots.
     tail_named: dict[str, dict[str, set[bool]]] = defaultdict(lambda: defaultdict(set))
     for rel in files:
-        mine = crate.get(rel)
-        if mine is None:
+        if crate.get(rel) is None:
             continue
+        mine = (crate[rel], package.get(rel))
         test = gate.is_test_file(rel, manifest)
         toks = [t for t, _ in rustlex.tokens(rustlex.mask(read(rel)))]
         for i, tok in enumerate(toks):
@@ -422,24 +437,32 @@ def analyse(manifest, files, read, exists, register=None):
                 if i and toks[i - 1] == "::":
                     tail_named[tok][mine].add(test)
     for e in entries:
-        mine = RANK[crate[e.file]]
+        # (naming crate, by a resolved path) -> whether each naming file is a test
+        source: dict[tuple, set[bool]] = defaultdict(set)
         if e.kind in ("method", "field", "macro", "associated const", "associated type", "foreign fn",
                       "foreign static"):
-            source = token_named.get(e.name, {})
+            # A member's token counts from a crate of the same ring that names
+            # its type by path: a struct literal's fields, a method call.
+            owner = path_named.get((e.module, e.container.split(" ")[0]), {}) if e.container else {}
+            for other, tests in token_named.get(e.name, {}).items():
+                source[(other, other in owner)] |= tests
         elif set(e.module) & ISAS:
             # One architecture's twin of a name the facade binds per
             # architecture: the resolver follows one binding's path to its
             # end, so the name is looked for as a token too.
-            source = dict(path_named.get((e.module, e.name), {}))
+            for other, tests in path_named.get((e.module, e.name), {}).items():
+                source[(other, True)] |= tests
             for other, tests in token_named.get(e.name, {}).items():
-                source[other] = source.get(other, set()) | tests
+                source[(other, False)] |= tests
         else:
-            source = path_named.get((e.module, e.name), {})
-            if not any(RANK[o] > RANK[crate[e.file]] for o in source):
-                source = tail_named.get(e.name, {})
-        for other, tests in source.items():
-            if RANK[other] > mine:
-                e.named_by.add(other)
+            for other, tests in path_named.get((e.module, e.name), {}).items():
+                source[(other, True)] |= tests
+            if not any(above(o, e.file, by_path) for o, by_path in source):
+                for other, tests in tail_named.get(e.name, {}).items():
+                    source[(other, False)] |= tests
+        for (other, by_path), tests in source.items():
+            if above(other, e.file, by_path):
+                e.named_by.add(other[0])
                 if False in tests:
                     e.named_by_checks_only = False
     problems = []

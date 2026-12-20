@@ -48,11 +48,6 @@ pub fn register(watchdog: &'static Watchdog) -> Result<(), Full> {
     WATCHDOGS.register(watchdog)
 }
 
-/// How many kinds of watchdog are registered.
-pub fn registered() -> usize {
-    WATCHDOGS.len()
-}
-
 /// Find and feed every registered kind's watchdogs that `tree` lists.
 pub fn init(tree: &Fdt<'_>) {
     for watchdog in WATCHDOGS.iter() {
@@ -69,7 +64,11 @@ pub fn start() {
 
 /// Reset the machine through a watchdog, if any registered kind found one;
 /// return if none did.
-pub fn reset_now() {
+#[cfg_attr(
+    not(target_arch = "aarch64"),
+    expect(dead_code, reason = "only AArch64 resets through a watchdog")
+)]
+pub(crate) fn reset_now() {
     for watchdog in WATCHDOGS.iter() {
         (watchdog.reset_now)();
     }

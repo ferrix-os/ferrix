@@ -484,17 +484,16 @@ pub(crate) struct Report {
 /// Find every unit, and place every PCI function among `nodes`.
 fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit>, Vec<Placement>) {
     let units = units(view);
+    // Each kind counted from the units read: AMD-Vi's not from every IVHD kept
+    // from drivers.
+    let count = |kind: Kind| units.iter().filter(|unit| unit.kind == kind).count();
     let mut report = Report {
-        vtd: units.iter().filter(|unit| unit.kind == Kind::VtD).count(),
-        smmu_v3: units
-            .iter()
-            .filter(|unit| unit.kind == Kind::SmmuV3)
-            .count(),
+        vtd: count(Kind::VtD),
+        smmu_v3: count(Kind::SmmuV3),
+        amdvi: count(Kind::AmdVi),
+        riscv: count(Kind::RiscV),
         ..Report::default()
     };
-    // Counted from the units read, not every IVHD kept from drivers.
-    report.amdvi = units.iter().filter(|unit| unit.kind == Kind::AmdVi).count();
-    report.riscv = units.iter().filter(|unit| unit.kind == Kind::RiscV).count();
     let functions: Vec<Address> = nodes
         .iter()
         .filter_map(|node| match node.location() {

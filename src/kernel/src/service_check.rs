@@ -393,7 +393,7 @@ fn failures_read_as_they_are_documented(report: &mut Report) -> Result<(), &'sta
     Ok(())
 }
 
-/// A DMA fault reads as its unit recorded it, whichever of the five causes it
+/// A DMA fault reads as its unit recorded it, whichever of the seven causes it
 /// was, and a domain prints as what translates it: the words the boot's fault
 /// audit and a failed domain check put in the log.
 ///
@@ -439,6 +439,25 @@ fn faults_and_domains_read_as_recorded(report: &mut Report) -> Result<(), &'stat
         || known != "stream 0x10, SMMUv3 event 0x10 (F_TRANSLATION)"
     {
         return Err("an SMMUv3 event does not read as its type");
+    }
+    // A RISC-V IOMMU fault other than a refused access, by the
+    // specification's name for its cause, and a lost one as such.
+    let riscv = [
+        (
+            format!("{}", fault(false, Cause::RiscV(258))),
+            "device 0x10, RISC-V IOMMU fault 258 (DDT entry not valid)",
+        ),
+        (
+            format!("{}", fault(false, Cause::RiscV(300))),
+            "device 0x10, RISC-V IOMMU fault 300 (reserved)",
+        ),
+        (
+            format!("{}", fault(false, Cause::RiscVLost)),
+            "a RISC-V IOMMU fault queue overflowed: faults were lost",
+        ),
+    ];
+    if riscv.iter().any(|(said, wanted)| said != wanted) {
+        return Err("a RISC-V IOMMU fault does not read as its cause");
     }
 
     let untranslated = Domain::untranslated();

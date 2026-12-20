@@ -118,13 +118,13 @@ package FerrixIommuRequirements {
 
         requirement <'L.iommu.7'> translationIsOn : ItemLowLevel {
             attribute :>> scope = "personality=kernel";
-            attribute :>> statement = "bring_up shall turn translation on for the
-                VT-d units a DMAR describes and the SMMUv3s an IORT describes that it
-                can drive.";
-            attribute :>> criterion = "On x86-64 (VT-d) and AArch64 (SMMUv3) the
-                entropy device's write outside its domain is refused and recorded by
-                its unit, which a unit does only while translating: 1 or more
-                out-of-domain writes faulted (the `pci` line).";
+            attribute :>> statement = "bring_up shall turn translation on for the VT-d
+                units a DMAR describes, the SMMUv3s an IORT describes, and the RISC-V
+                IOMMUs a device tree names as PCI functions, that it can drive.";
+            attribute :>> criterion = "On x86-64 (VT-d), AArch64 (SMMUv3) and RV64
+                (RISC-V IOMMU) the entropy device's write outside its domain is refused
+                and recorded by its unit, which a unit does only while translating: 1 or
+                more out-of-domain writes faulted (the `pci` line).";
             attribute :>> parent = "H.DMA.2";
             attribute :>> unit = ("iommu::bring_up", "iommu::bring_up_vtd",
                 "iommu::bring_up_smmu", "iommu::vtd::Unit::open",
@@ -135,7 +135,12 @@ package FerrixIommuRequirements {
                 "iommu::smmuv3::Unit::open", "iommu::smmuv3::Unit::program",
                 "iommu::smmuv3::Unit::enable", "iommu::smmuv3::Unit::control",
                 "iommu::smmuv3::Unit::command", "iommu::smmuv3::Unit::wait",
-                "iommu::smmuv3::frames", "iommu::smmuv3::write64");
+                "iommu::smmuv3::frames", "iommu::smmuv3::write64",
+                "iommu::bring_up_riscv", "iommu::riscv::locate", "iommu::riscv::bar",
+                "iommu::riscv::on_bus", "iommu::riscv::Unit::open",
+                "iommu::riscv::Unit::program", "iommu::riscv::Unit::command",
+                "iommu::riscv::Unit::wait", "iommu::riscv::frames",
+                "iommu::riscv::write64");
         }
         requirement <'L.iommu.8'> aUnitItCannotDriveIsLeftAlone : ItemLowLevel {
             attribute :>> statement = "bring_up shall leave alone, count and say why,
@@ -157,27 +162,31 @@ package FerrixIommuRequirements {
                 "iommu::vtd::say_refused");
         }
         requirement <'L.iommu.9'> noDomainReachesNothing : ItemLowLevel {
-            attribute :>> statement = "Once a unit translates, a function behind it
-                with no domain shall reach nothing: VT-d finds no context entry, and
-                every SMMUv3 stream table entry is valid and aborting until a domain
-                is attached.";
+            attribute :>> statement = "Once a unit translates, a function behind it with
+                no domain shall reach nothing: VT-d finds no context entry, and every
+                SMMUv3 stream table entry is valid and aborting until a domain is
+                attached, and a RISC-V IOMMU's directory holds no valid device context
+                until one is.";
             attribute :>> criterion = "A DMA by a function behind a translating unit
                 that has been given no domain is refused and recorded against its
                 stream.";
             attribute :>> parent = "H.DMA.3";
             attribute :>> unit = ("iommu::vtd::Unit::enable", "iommu::smmuv3::Unit::open",
-                "iommu::smmuv3::write_entry");
+                "iommu::smmuv3::write_entry",
+                "iommu::riscv::Unit::open", "iommu::riscv::write_entry");
         }
         requirement <'L.iommu.10'> aFunctionGetsADomainOnItsUnit : ItemLowLevel {
             attribute :>> scope = "personality=kernel";
             attribute :>> statement = "domain_for shall give a function the DMAR puts
-                behind a translating VT-d unit a domain on that unit as its source
-                ID, and one an IORT root complex sends to a translating SMMUv3 a
-                domain on it as the stream the mapping gives.";
-            attribute :>> criterion = "On x86-64 and AArch64 the entropy device's
+                behind a translating VT-d unit a domain on that unit as its source ID,
+                one an IORT root complex sends to a translating SMMUv3 a domain on it as
+                the stream the mapping gives, and one a device tree host's iommu-map
+                sends to a translating RISC-V IOMMU a domain on it as the device ID the
+                map gives.";
+            attribute :>> criterion = "On x86-64, AArch64 and RV64 the entropy device's
                 domain names a stream, and its unit records the probe's refused write
-                against that stream: 1 or more out-of-domain writes faulted (the
-                `pci` line).";
+                against that stream: 1 or more out-of-domain writes faulted (the `pci`
+                line).";
             attribute :>> parent = "H.DMA.3";
             attribute :>> unit = ("iommu::domain_for", "iommu::domain_placed", "iommu::vtd_placed",
                 "iommu::vtd_unit_for",
@@ -185,7 +194,12 @@ package FerrixIommuRequirements {
                 "iommu::Translation::stream", "iommu::vtd::Unit::attach",
                 "iommu::vtd::Unit::install", "iommu::vtd::read_entry",
                 "iommu::vtd::write_entry", "iommu::smmuv3::Unit::attach",
-                "iommu::smmuv3::read_entry", "iommu::smmuv3::write_entry");
+                "iommu::smmuv3::read_entry", "iommu::smmuv3::write_entry",
+                "iommu::riscv_stream_for", "iommu::function_of",
+                "iommu::riscv::Unit::attach", "iommu::riscv::Unit::leaf_for",
+                "iommu::riscv::Unit::context_of", "iommu::riscv::Unit::split",
+                "iommu::riscv::Unit::attached_at", "iommu::riscv::Unit::map_root",
+                "iommu::riscv::read_entry", "iommu::riscv::write_entry");
         }
         requirement <'L.iommu.11'> noUnitNoTranslation : ItemLowLevel {
             attribute :>> statement = "domain_for shall give an untranslated domain
@@ -229,19 +243,22 @@ package FerrixIommuRequirements {
             attribute :>> parent = "H.DMA.3";
             attribute :>> unit = ("iommu::Domain::drop", "iommu::Translation::detach",
                 "iommu::vtd::Unit::detach", "iommu::smmuv3::Unit::detach",
-                "iommu::smmuv3::Unit::release");
+                "iommu::smmuv3::Unit::release",
+                "iommu::riscv::Unit::detach");
         }
         requirement <'L.iommu.15'> detachGivesBackWhatAttachTook : ItemLowLevel {
-            attribute :>> statement = "detach shall return a domain's identifier or
-                VMID and its root table, and on an SMMUv3 the doorbell's tables, only
-                after the unit has forgotten the domain, and shall keep them when the
-                unit never answers.";
+            attribute :>> statement = "detach shall return a domain's identifier or VMID
+                and its root table, and on an SMMUv3 or a RISC-V IOMMU the doorbell's
+                tables, only after the unit has forgotten the domain, and shall keep
+                them when the unit never answers.";
             attribute :>> criterion = "Attaching and detaching a domain N times
                 leaves the free-frame count and the identifiers in use as they were;
                 a detach whose invalidation times out frees 0 frames.";
             attribute :>> parent = ("H.DMA.8", "H.MEM.9");
             attribute :>> unit = ("iommu::vtd::Unit::detach", "iommu::smmuv3::Unit::detach",
-                "iommu::smmuv3::Unit::release");
+                "iommu::smmuv3::Unit::release",
+                "iommu::riscv::Unit::detach", "iommu::riscv::Unit::release",
+                "iommu::riscv::Unit::forget");
         }
         requirement <'L.iommu.16'> aDomainInUseStaysAttached : ItemLowLevel {
             attribute :>> statement = "A translated domain dropped while pages are
@@ -364,7 +381,8 @@ package FerrixIommuRequirements {
             attribute :>> parent = "H.DMA.8";
             attribute :>> unit = ("iommu::Domain::unpin", "iommu::Translation::flush",
                 "iommu::vtd::Unit::flush", "iommu::vtd::Unit::invalidate_iotlb",
-                "iommu::smmuv3::Unit::flush", "iommu::smmuv3::Unit::command");
+                "iommu::smmuv3::Unit::flush", "iommu::smmuv3::Unit::command",
+                "iommu::riscv::Unit::forget", "iommu::riscv::Unit::command");
         }
         requirement <'L.iommu.27'> emptiedTablesWaitForTheFlush : ItemLowLevel {
             attribute :>> statement = "A table an unpin or an undone pin empties
@@ -394,7 +412,8 @@ package FerrixIommuRequirements {
                 that may block.";
             attribute :>> parent = "H.SCHED.1";
             attribute :>> unit = ("iommu::gate::poll", "iommu::vtd::Unit::wait",
-                "iommu::smmuv3::Unit::wait");
+                "iommu::smmuv3::Unit::wait",
+                "iommu::riscv::Unit::wait");
         }
     }
 
@@ -453,14 +472,17 @@ package FerrixIommuRequirements {
 
         requirement <'L.iommu.34'> faultsReadAsRecorded : ItemLowLevel {
             attribute :>> statement = "A fault shall print as its unit recorded it: a
-                refused access by its stream, page and direction, an SMMUv3 event by
-                its type's name, an event queue's overflow and a VT-d unit's lost
+                refused access by its stream, page and direction, an SMMUv3 event by its
+                type's name, a RISC-V IOMMU fault other than a refused access by its
+                cause's name, an event or fault queue's overflow and a VT-d unit's lost
                 fault as such.";
-            attribute :>> criterion = "A refused read and a refused write, a lost
-                SMMUv3 event, a VT-d overflow and SMMUv3 events 0x10 and 0xFF each
-                print the words given for them, 0xFF as reserved.";
+            attribute :>> criterion = "A refused read and a refused write, a lost SMMUv3
+                event, a VT-d overflow and SMMUv3 events 0x10 and 0xFF, RISC-V IOMMU
+                causes 258 and 300 and a lost RISC-V fault each print the words given
+                for them, 0xFF and 300 as reserved.";
             attribute :>> parent = "H.DMA.6";
-            attribute :>> unit = ("iommu::Fault::fmt", "iommu::smmuv3::event_name");
+            attribute :>> unit = ("iommu::Fault::fmt", "iommu::smmuv3::event_name",
+                "iommu::riscv::cause_name");
         }
         requirement <'L.iommu.35'> aVtdFaultIsReadWhole : ItemLowLevel {
             attribute :>> scope = "personality=kernel";
@@ -478,15 +500,17 @@ package FerrixIommuRequirements {
         requirement <'L.iommu.36'> anSmmuFaultIsRead : ItemLowLevel {
             attribute :>> scope = "personality=kernel";
             attribute :>> statement = "An SMMUv3's take_fault shall answer a
-                translation, address size, access flag or permission event as a
-                refused access by its stream, page and direction.";
-            attribute :>> criterion = "On AArch64 the probe reads its fault back as a
-                write by the entropy device's stream to the probe's page: 1 or more
-                out-of-domain writes faulted (the `pci` line).";
+                translation, address size, access flag or permission event, and a RISC-V
+                IOMMU's access or page fault, as a refused access by its stream or
+                device ID, page and direction.";
+            attribute :>> criterion = "On AArch64 and RV64 the probe reads its fault
+                back as a write by the entropy device's stream to the probe's page: 1 or
+                more out-of-domain writes faulted (the `pci` line).";
             attribute :>> parent = "H.DMA.2";
             attribute :>> unit = ("iommu::smmuv3::Unit::take_fault",
                 "iommu::smmuv3::read_entry", "iommu::Translation::take_fault",
-                "iommu::Domain::take_fault");
+                "iommu::Domain::take_fault",
+                "iommu::riscv::Unit::take_fault", "iommu::riscv::read_entry");
         }
         requirement <'L.iommu.37'> aLostVtdFaultIsReported : ItemLowLevel {
             attribute :>> statement = "A VT-d unit's take_fault shall clear each
@@ -1158,21 +1182,28 @@ package FerrixIommuRequirements {
                 "iommu::recorded", "iommu::interrupt_reason_name");
         }
         requirement <'L.iommu.55'> isolationIsTheWholeMachines : ItemLowLevel {
-            attribute :>> statement = "The machine's interrupts shall count as
-                isolated exactly when every unit its DMAR lists, refused ones
-                included, remaps with CFIS read clear, and stage 10's discovery
-                placed no PCI function behind no unit; a device's, when the
-                machine's are and the unit it is placed behind as its own requester
-                remaps. Before discovery they are not isolated.";
-            attribute :>> criterion = "Host test: the rule over a list of units,
-                one refused, one with CFIS set, and a function bypassing, each
-                clears it. On x86-64 check R10 reads device_isolation 0x3 for edu,
-                and bit 1 clear while the check forces the machine's interrupts not
-                isolated.";
+            attribute :>> statement = "The machine's interrupts shall count as isolated
+                exactly when every unit its DMAR lists, refused ones included, remaps
+                with CFIS read clear, and stage 10's discovery placed no PCI function
+                behind no unit; a device's, when the machine's are and the unit it is
+                placed behind as its own requester remaps; or, on RV64, when the RISC-V
+                IOMMU that places the device as its own requester sends its messages to
+                a memory-resident interrupt file of its own and no PCI function bypasses
+                every unit. Before discovery they are not isolated.";
+            attribute :>> criterion = "Host test: the rule over a list of units, one
+                refused, one with CFIS set, and a function bypassing, each clears it. On
+                x86-64 check R10 reads device_isolation 0x3 for edu, and bit 1 clear
+                while the check forces the machine's interrupts not isolated. On RV64
+                device_isolation reads 0x3 for the first PCI function, its messages
+                routed to an interrupt file of its own.";
             attribute :>> parent = "H.DMA.9";
             attribute :>> unit = ("iommu::remapping::interrupts_isolated",
                 "iommu::remapping::function_isolated", "iommu::remapping::note_bypassing",
-                "iommu::report", "iommu::programmed_unit_for");
+                "iommu::report", "iommu::programmed_unit_for",
+                "iommu::riscv_interrupts_isolated", "iommu::riscv_isolating",
+                "iommu::route_interrupt_file", "iommu::riscv::Unit::route_interrupts",
+                "iommu::riscv::Unit::routed",
+                "iommu::riscv::Unit::isolates_interrupts");
         }
     }
     package AmdVi {

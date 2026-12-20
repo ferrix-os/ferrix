@@ -23,8 +23,7 @@
     "register access 'memory' to get it past this gate is the thing the reviewer",
     "is here to catch."
   ],
-
-  "max_register_sites": 65,
+  "max_register_sites": 71,
   "//max_register_sites": [
     "65 including nine existing configuration accesses in the web boot. Two locked CF8 save/select/restore sequences and three CFC writes. The NIC data path remains in ring 3.",
     "56 for the opt-in BIOS diagnostic (design ledger 12414). Six sites for PCI enumeration only, scoped to diagnostic.rs.",
@@ -37,9 +36,11 @@
     "ledger lines 4704 and 4722): the 16-bit port primitives outw/inw in cpu.rs",
     "(+4, 7 to 11) and the power-off's own accesses in x86_64/mod.rs (+3, 4 to",
     "7: PM1's read and write, SMI_CMD's handoff). Not a device: the machine's own power-off, the",
-    "reset register's sibling, written only as the last act of reboot(2)."
+    "reset register's sibling, written only as the last act of reboot(2).",
+    "71 since 2026-12-20 (RISC-V RV64, docs/riscv64.md): RV64's mmio.rs (+6, 65 to 71),",
+    "the six MMIO accessors every register access in the port goes through, as",
+    "x86-64's; volatile, since RISC-V has no load or store form a hypervisor cannot emulate."
   ],
-
   "register_paths": [
     "src/kernel/src/arch/",
     "src/kernel/src/iommu/",
@@ -58,7 +59,6 @@
     "rings; the pre-MMU early console; and the framebuffer a panic draws on when",
     "there is nothing left to trust. Every other path is a driver's job."
   ],
-
   "files": [
     {
       "file": "src/kernel/src/arch/x86_64/diagnostic.rs",
@@ -257,6 +257,24 @@
       "kind": "memory",
       "max_sites": 2,
       "reason": "Reading a stack word while walking frames, where the frame may be corrupt and the read must not be reordered with the fault handling around it."
+    },
+    {
+      "file": "src/kernel/src/arch/riscv64/mmio.rs",
+      "kind": "register",
+      "max_sites": 6,
+      "reason": "The MMIO accessors themselves, as RV64 makes them: src/kernel/src/mmio.rs's six functions, one volatile load or store each, as x86-64's. Volatile rather than assembly, as on x86-64 and unlike the Arm pair: RISC-V has no load or store with writeback or pairs for the compiler to pick, so every form volatile compiles to is one a trapping hypervisor can emulate from the faulting instruction."
+    },
+    {
+      "file": "src/kernel/src/arch/riscv64/smp.rs",
+      "kind": "memory",
+      "max_sites": 1,
+      "reason": "The secondary harts' bring-up tree copies the kernel root's upper half, page table entries read through the direct map as mm.rs reads them; the MMU walks them, no device is involved."
+    },
+    {
+      "file": "src/kernel/src/iommu/riscv.rs",
+      "kind": "shared",
+      "max_sites": 2,
+      "reason": "The RISC-V IOMMU's device directory, process contexts and command and fault queues: RAM the unit walks and writes itself (docs/riscv64.md), one eight-byte read and one write. As vtd.rs, volatile because the unit observes the access, not because the address is a register; its registers go through src/kernel/src/mmio.rs."
     }
   ]
 }

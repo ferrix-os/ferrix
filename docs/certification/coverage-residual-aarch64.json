@@ -9,7 +9,7 @@
   ],
   "arch": "aarch64",
   "profile": "debug",
-  "unreached": 624,
+  "unreached": 606,
   "files": {
     "arch/aarch64/console.rs": {
       "ring": "core",
@@ -340,10 +340,6 @@
           "digest": "fc0417c103be2fd5",
           "offsets": [1, 2, 5, 8, 9]
         },
-        "fn claim_line": {
-          "digest": "7acebd426676bfc5",
-          "offsets": [1]
-        },
         "fn trigger_of": {
           "digest": "f5fa3a7fe17d8ce1",
           "offsets": [1]
@@ -454,10 +450,6 @@
           "digest": "b351a565a78bd731",
           "offsets": [1]
         },
-        "fn Lines::line": {
-          "digest": "bf76ee5f7ae73101",
-          "offsets": [1, 2, 5, 7, 8, 9]
-        },
         "fn Space::unmapped": {
           "digest": "b944454195d0a92b",
           "offsets": [4]
@@ -567,21 +559,9 @@
     "iommu.rs": {
       "ring": "core",
       "items": {
-        "enum Translation": {
-          "digest": "64fe8df617665c3a",
-          "offsets": [4, 5, 6]
-        },
         "fn Domain::unpin_waiting": {
           "digest": "8c6b74c26ad9c5af",
           "offsets": [15, 19, 22]
-        },
-        "fn Translation::detach": {
-          "digest": "ef104cd0ca0a989a",
-          "offsets": [6]
-        },
-        "fn Translation::stream": {
-          "digest": "59e2eb6e7a1e0517",
-          "offsets": [3]
         },
         "fn bring_up_smmu": {
           "digest": "ef3dc91c8668783e",
@@ -594,14 +574,6 @@
         "fn count_if_stray": {
           "digest": "84dd094dac4f5b93",
           "offsets": [4]
-        },
-        "fn discover": {
-          "digest": "10dc9525baf7b1bf",
-          "offsets": [29, 30, 73]
-        },
-        "fn domain_placed": {
-          "digest": "92c68db9cec16c6d",
-          "offsets": [5]
         },
         "fn drain": {
           "digest": "fc8536376ff8409d",
@@ -618,14 +590,6 @@
         "fn place_iort": {
           "digest": "ae054c7809cb1a59",
           "offsets": [15]
-        },
-        "fn place_tree": {
-          "digest": "e8dc483a1004c087",
-          "offsets": [7]
-        },
-        "fn units": {
-          "digest": "b393e547ae0d64cb",
-          "offsets": [6]
         }
       }
     },

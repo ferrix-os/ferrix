@@ -1550,8 +1550,9 @@ fn unisolated_problem(arch: Arch, lines: &[String]) -> Option<String> {
 /// Why a boot on a machine whose IOMMU translates still failed the stage 10
 /// exit criterion's out-of-domain check, if it did.
 ///
-/// On the machines this tool boots, x86-64 and AArch64 send the entropy
-/// device's DMA through a translated domain. ARMv7-A does not — U-Boot keeps
+/// On the machines this tool boots, x86-64, AArch64 and RV64 send the entropy
+/// device's DMA through a translated domain (RV64's through its RISC-V IOMMU,
+/// found from the device tree, which is RV64's only description). ARMv7-A does not — U-Boot keeps
 /// its virtio devices from offering the platform's translation, which the exit
 /// criterion states as degraded trusted mode — so it is not asked.
 ///
@@ -1582,7 +1583,12 @@ fn fault_problem(arch: Arch, lines: &[String], user_kernel: bool) -> Option<Stri
             line.trim()
         ));
     }
-    if let Some(line) = lines.iter().find(|line| line.contains(DEVICE_TREE_HOSTS)) {
+    // RV64's PCI always comes from the device tree, and its RISC-V IOMMU is
+    // brought up there, so the write is required of it.
+    if let Some(line) = lines
+        .iter()
+        .find(|line| arch != Arch::Riscv64 && line.contains(DEVICE_TREE_HOSTS))
+    {
         println!(
             "  {arch}: the out-of-domain write check was skipped: PCI came from the device \
              tree, where no SMMUv3 is brought up (`{}`)",

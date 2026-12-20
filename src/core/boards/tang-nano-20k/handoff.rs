@@ -1,5 +1,5 @@
 // Compiled to the FPGA's read-only BootInfo and region table.
-use ferrix_bootinfo::v10::{Arch, BOOTINFO_VERSION, BootInfo};
+use ferrix_bootinfo::{Arch, BOOTINFO_VERSION, BootInfo};
 use ferrix_bootinfo::{
     BOOTINFO_MAGIC, Framebuffer, KASLR_DECLINED, KERNEL_VIRT_BASE, Kaslr, LAYOUT, MemKind,
     MemRegion, PHYSMAP_BASE,

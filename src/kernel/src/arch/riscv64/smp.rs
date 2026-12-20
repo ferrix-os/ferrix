@@ -103,6 +103,7 @@ pub(crate) fn describe_cpus(view: &BootView<'_>) -> Result<Described, &'static s
             continue;
         }
         if let Some(region) = node.reg().next() {
+            // FATAL-ALLOC: boot only: stage 4 lists the processors firmware describes, once.
             ids.push(region.address);
         }
     }
@@ -110,6 +111,7 @@ pub(crate) fn describe_cpus(view: &BootView<'_>) -> Result<Described, &'static s
     let boot = boot_hart(&tree, &ids).ok_or("the device tree lists no enabled hart")?;
     // The boot hart first, as `Described` wants it.
     ids.retain(|&id| id != boot);
+    // FATAL-ALLOC: boot only: stage 4 lists the processors firmware describes, once.
     ids.insert(0, boot);
     BOOT_HART.store(boot, Ordering::Relaxed);
     Ok(Described {
