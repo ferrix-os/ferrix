@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3465 declarations in the core's files, 223 in the item's; 336 checks-only.
+3473 declarations in the core's files, 223 in the item's; 336 checks-only.
 
 ## ferrix-kernel-core
 
@@ -428,6 +428,10 @@ checks above is `pub` for raised checks (F3).
 | `kernel_write_protected` | re-export | bin |  |
 | `last_domain_on` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `leave_hook_armed_by` | re-export | bin |  |
+| `lift_reads_counter` | re-export | item |  |
+| `lift_reads_counter` | re-export | item |  |
+| `lift_reads_counter` | re-export | item |  |
+| `lift_reads_counter` | re-export | item |  |
 | `midr_of` | re-export | load |  |
 | `midr_of` | re-export | load |  |
 | `midr_of` | re-export | load |  |
@@ -549,10 +553,10 @@ checks above is `pub` for raised checks (F3).
 | `user_platform` | re-export | load |  |
 | `user_platform` | re-export | load |  |
 | `user_platform` | re-export | load |  |
-| `vdso_can_read_counter` | re-export | item, load |  |
-| `vdso_can_read_counter` | re-export | item, load |  |
-| `vdso_can_read_counter` | re-export | item, load |  |
-| `vdso_can_read_counter` | re-export | item, load |  |
+| `vdso_can_read_counter` | re-export | load |  |
+| `vdso_can_read_counter` | re-export | load |  |
+| `vdso_can_read_counter` | re-export | load |  |
+| `vdso_can_read_counter` | re-export | load |  |
 | `vdso_spec` | re-export | load |  |
 | `vdso_spec` | re-export | load |  |
 | `vdso_spec` | re-export | load |  |
@@ -635,6 +639,7 @@ checks above is `pub` for raised checks (F3).
 | `init_watchdogs` | fn | item |  |
 | `interrupts_enabled` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `kernel_write_protected` | fn | bin |  |
+| `lift_reads_counter` | fn | item |  |
 | `msi_allocate` | fn | item |  |
 | `read_console_byte` | fn | item, load |  |
 | `reset` | fn | item, load, bin |  |
@@ -649,7 +654,7 @@ checks above is `pub` for raised checks (F3).
 | `user_base` | fn | load |  |
 | `user_hwcaps` | fn | item, load |  |
 | `user_platform` | fn | load |  |
-| `vdso_can_read_counter` | fn | item, load |  |
+| `vdso_can_read_counter` | fn | load |  |
 | `vdso_spec` | fn | load |  |
 | `wait_for_interrupt` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `wait_for_work` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -843,6 +848,7 @@ checks above is `pub` for raised checks (F3).
 | `init_watchdogs` | fn | item |  |
 | `interrupts_enabled` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `kernel_write_protected` | fn | bin |  |
+| `lift_reads_counter` | fn | item |  |
 | `msi_allocate` | fn | item |  |
 | `read_console_byte` | fn | item, load |  |
 | `reset` | fn | item, load, bin |  |
@@ -858,7 +864,7 @@ checks above is `pub` for raised checks (F3).
 | `user_base` | fn | load |  |
 | `user_hwcaps` | fn | item, load |  |
 | `user_platform` | fn | load |  |
-| `vdso_can_read_counter` | fn | item, load |  |
+| `vdso_can_read_counter` | fn | load |  |
 | `vdso_spec` | fn | load |  |
 | `wait_for_interrupt` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `wait_for_work` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -1099,6 +1105,7 @@ checks above is `pub` for raised checks (F3).
 | `init_watchdogs` | fn | item |  |
 | `interrupts_enabled` | fn | load (checks) | checks-only |
 | `kernel_write_protected` | fn | bin |  |
+| `lift_reads_counter` | fn | item |  |
 | `msi_allocate` | fn | item |  |
 | `read_console_byte` | fn | item, load |  |
 | `reset` | fn | item, load |  |
@@ -1114,7 +1121,7 @@ checks above is `pub` for raised checks (F3).
 | `user_base` | fn | load |  |
 | `user_hwcaps` | fn | item, load |  |
 | `user_platform` | fn | load |  |
-| `vdso_can_read_counter` | fn | item, load |  |
+| `vdso_can_read_counter` | fn | load |  |
 | `vdso_spec` | fn | load |  |
 | `wait_for_interrupt` | fn | bin (checks) | checks-only |
 | `wait_for_work` | fn | bin (checks) | checks-only |
@@ -1125,11 +1132,11 @@ checks above is `pub` for raised checks (F3).
 | `switch` | mod | load |  |
 | `trap` | mod | item, load, bin |  |
 | `SIGNAL_RED_ZONE` | re-export | load |  |
-| `TrapFrame` | re-export | load (checks) |  |
+| `TrapFrame` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `UserContext` | re-export | load |  |
 | `UserRegs` | re-export | item, load, bin |  |
 | `UserState` | re-export | load |  |
-| `breakpoint` | re-export | bin (checks) |  |
+| `breakpoint` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `enter_user` | re-export | load |  |
 | `reset_user_state` | re-export | load |  |
 | `restore_signal_frame` | re-export | load |  |
@@ -1184,7 +1191,7 @@ checks above is `pub` for raised checks (F3).
 | `restore_signal_frame` | fn | load |  |
 | `setup_signal_frame` | fn | load |  |
 | `UserContext` | struct | load |  |
-| `UserContext::from_trap` | method | load (checks) |  |
+| `UserContext::from_trap` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `UserContext::rewind_syscall` | method | load |  |
 | `UserContext::set_syscall_result` | method | load |  |
 | `UserContext::stack_pointer` | method | load |  |
@@ -1216,7 +1223,7 @@ checks above is `pub` for raised checks (F3).
 | `resume_user` | fn | load |  |
 | `system_call` | fn | item, load |  |
 | `drive_check` | mod | load (checks) | pub for raised checks |
-| `TrapFrame` | struct | load (checks) |  |
+| `TrapFrame` | struct | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `UserRegs` | struct | item, load, bin |  |
 | `TrapFrame::x` | field | load |  |
 | `UserRegs::for_child` | method | load |  |
@@ -1334,6 +1341,7 @@ checks above is `pub` for raised checks (F3).
 | `init_watchdogs` | fn | item |  |
 | `interrupts_enabled` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `kernel_write_protected` | fn | bin |  |
+| `lift_reads_counter` | fn | item |  |
 | `pat_at_entry` | fn | item (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `power_claim` | fn | item |  |
 | `power_off` | fn | item, load |  |
@@ -1395,7 +1403,7 @@ checks above is `pub` for raised checks (F3).
 | `thread_area` | re-export | load |  |
 | `user_base` | re-export | load |  |
 | `user_combining` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `vdso_can_read_counter` | re-export | item, load |  |
+| `vdso_can_read_counter` | re-export | load |  |
 | `vdso_spec` | re-export | load |  |
 | `BASE_WRITES_FORBIDDEN` | static | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `Irq` | struct | load, bin |  |
@@ -1612,7 +1620,7 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `USER_VDSO_PROGRAM` | const | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `vdso_can_read_counter` | fn | item, load |  |
+| `vdso_can_read_counter` | fn | load |  |
 | `vdso_spec` | fn | load |  |
 
 ### `audit`

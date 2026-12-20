@@ -145,6 +145,11 @@ fn check_msi(nodes: &[Arc<DeviceNode>], report: &mut Report) -> Result<(), Failu
         return Err(fail("a vector past the one MSI message was minted"));
     }
     report.refusals += 1;
+    // Behind a RISC-V IOMMU, before edu's first vector routes its messages:
+    // the window between its domain and its routing.
+    if let Some(line) = check_unrouted_riscv(node, nodes).map_err(fail)? {
+        crate::println!("  iommu    {line}");
+    }
     let Some(first) = node.vector(0) else {
         return Ok(());
     };
@@ -196,6 +201,133 @@ fn check_msi(nodes: &[Arc<DeviceNode>], report: &mut Report) -> Result<(), Failu
         crate::println!("  remap    {line}");
     }
     Ok(())
+}
+
+/// Check M1, on QEMU's `edu` behind a RISC-V IOMMU that isolates messages
+/// (RV64's), before its first vector is minted: `None` where no such unit
+/// places it.
+///
+/// * **The window**: `edu` given its translated domain and not yet routed
+///   sends a message naming another function's vector -- the first MSI-X
+///   table's entry 0, minted by [`check_msix`], an identity of the IMSIC
+///   file that only that function's own interrupt file's notice ever makes
+///   the kernel take -- through the doorbell its domain maps. The unit
+///   refuses it with "MSI PTE not valid", recorded as `edu`'s, and nothing
+///   arrives on that vector: no message reaches the file as the device
+///   wrote it.
+/// * **The answer reads the context**: `edu`'s interrupts read isolated;
+///   with the MSI page table taken out of its context, as a unit that names
+///   none leaves it, they read not isolated; and with a function counted as
+///   bypassing every unit, not isolated either.
+///
+/// `edu`'s capability is left masked, with no message, for its mint.
+///
+/// Verifies: L.iommu.111
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
+)]
+fn check_unrouted_riscv(
+    node: &DeviceNode,
+    nodes: &[Arc<DeviceNode>],
+) -> Result<Option<alloc::string::String>, &'static str> {
+    use crate::iommu::{Cause, riscv};
+
+    let Location::Pci(function) = node.location() else {
+        return Ok(None);
+    };
+    let Some((unit, device)) = crate::iommu::riscv_isolating(function) else {
+        return Ok(None);
+    };
+    let msi = node.msi.as_ref().ok_or("edu has no MSI capability")?;
+    let doorbell = crate::arch::msi_doorbell().ok_or("no doorbell to send a message to")?;
+    if node.domain_made().is_some() {
+        return Err("edu had a domain before its messages' window was checked");
+    }
+    let (other, vector, _, _) = minted_elsewhere(node, nodes)?;
+    let data = u16::try_from(vector.number()).map_err(|_| "a vector past a message's data")?;
+    let interrupt =
+        Interrupt::new(vector).map_err(|_| "the other function's vector could not be claimed")?;
+    let domain = node.domain().map_err(|_| "no memory for edu's domain")?;
+    if !domain.translated() {
+        return Err("edu's domain on a RISC-V IOMMU is not translated");
+    }
+    let registers = node
+        .apertures()
+        .first()
+        .and_then(|aperture| vmap::map_device(aperture.phys(), 0x1000).ok())
+        .ok_or("edu's registers could not be mapped")?;
+    let edu = Mmio::at(registers);
+    node.enable_dma()?;
+    let result = (|| {
+        // The window.
+        domain.provoke(doorbell);
+        {
+            let mut config = node.config_writes()?;
+            msi.msi
+                .program(&mut config, ConfigWrites::FUNCTION, doorbell, data);
+        }
+        msi.set_masked(node, false)?;
+        edu.write32(EDU_RAISE, 1);
+        let deadline = timer::now_nanos().saturating_add(MSI_WAIT_NANOS);
+        let mut refused = false;
+        while timer::now_nanos() <= deadline && !interrupt.is_pending() {
+            if let Some(fault) = domain.take_fault() {
+                // By its stream: QEMU's record of a refused message holds
+                // no address (`iommu::provoked`).
+                refused = domain.stream() == Some(fault.stream)
+                    && fault.cause == Cause::RiscV(riscv::MSI_PTE_NOT_VALID);
+                break;
+            }
+            core::hint::spin_loop();
+        }
+        let grace = timer::now_nanos().saturating_add(GRACE_NANOS);
+        while timer::now_nanos() <= grace && !interrupt.is_pending() {
+            core::hint::spin_loop();
+        }
+        edu.write32(EDU_ACKNOWLEDGE, 1);
+        msi.set_masked(node, true)?;
+        {
+            let mut config = node.config_writes()?;
+            msi.msi.program(&mut config, ConfigWrites::FUNCTION, 0, 0);
+        }
+        msi.set_masked(node, true)?;
+        if interrupt.is_pending() {
+            return Err(
+                "edu's message naming another function's vector, before its routing, reached \
+                 the IMSIC file",
+            );
+        }
+        if !refused {
+            return Err("edu's message before its routing was not refused as MSI PTE not valid");
+        }
+        // The answer reads the context. RV64's rule itself, with no function
+        // bypassing: stage 10 counts those only once its discovery ends.
+        if !crate::iommu::riscv_interrupts_isolated(function, 0) {
+            return Err("edu's interrupts read not isolated with its messages confined");
+        }
+        let word = unit.unname_for_check(device)?;
+        let unnamed = crate::iommu::riscv_interrupts_isolated(function, 0);
+        unit.rename_for_check(device, word)?;
+        if unnamed {
+            return Err("edu's interrupts read isolated with no MSI page table in its context");
+        }
+        if crate::iommu::riscv_interrupts_isolated(function, 1) {
+            return Err("edu's interrupts read isolated with a function bypassing every unit");
+        }
+        Ok(alloc::format!(
+            "edu's message before its routing, naming {}'s vector {} through the doorbell its \
+             domain maps, refused as MSI PTE not valid and never arriving; its interrupts read \
+             isolated, and not with its context's MSI page table taken out or a function \
+             bypassing",
+            other.location(),
+            vector.number()
+        ))
+    })();
+    let _ = node.disable_dma();
+    let _ = vmap::unmap_device(registers);
+    drop(interrupt);
+    result.map(Some)
 }
 
 /// The data of a compatibility-format message in delivery mode NMI (bits

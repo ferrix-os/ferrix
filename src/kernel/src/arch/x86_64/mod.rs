@@ -2632,6 +2632,12 @@ pub const fn start_watchdogs() {}
 mod vdso;
 pub use vdso::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 
+/// Whether the lift reads the counter itself, and so is told its rate: when
+/// the vDSO can, the counter being the TSC.
+pub fn lift_reads_counter() -> bool {
+    vdso_can_read_counter()
+}
+
 // Stage 13's scoped OOM kill check's program, last for the same reason.
 /// A program that maps 8 MiB of anonymous memory and writes a byte to each
 /// page of it: stage 13's scoped OOM kill check runs it in a cgroup whose

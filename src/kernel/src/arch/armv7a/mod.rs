@@ -1720,6 +1720,12 @@ pub fn vdso_can_read_counter() -> bool {
     false
 }
 
+/// Whether the lift reads the counter itself, and so is told its rate: when
+/// the vDSO can, which it cannot here.
+pub fn lift_reads_counter() -> bool {
+    vdso_can_read_counter()
+}
+
 /// The signal return page's code: this architecture has no vDSO its C
 /// libraries could read, so a handler without `SA_RESTORER` returns through
 /// this page instead, as Linux's ARM `sigpage` (F-48).

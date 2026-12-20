@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 920,
+  "unreached": 918,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -619,10 +619,6 @@
         "fn place_iort": {
           "digest": "ae054c7809cb1a59",
           "offsets": [1, 2, 3, 5, 8, 11, 13, 15]
-        },
-        "fn provoked": {
-          "digest": "059e0920ba902e78",
-          "offsets": [7, 11]
         },
         "fn smmu_stream_for": {
           "digest": "865e600219da1a81",

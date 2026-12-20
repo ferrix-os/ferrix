@@ -676,9 +676,11 @@ _FIX = {
     "fs.rs": "pub mod check;\npub fn open() { crate::syscall::dispatch(); let _ = crate::mm::secret().again().inner; "
              "crate::mm::Node.probe(); let _ = crate::mm::LIMIT; }\n",
     "stages_check.rs": "fn s() {}\n",
+    # A second crate of the core's ring, as the board glue's core parts are.
+    "glue.rs": "fn g() {}\n",
 }
 _MANIFEST = {
-    "rings": {"core": {"members": ["kernel_core.rs", "mm.rs"]},
+    "rings": {"core": {"members": ["kernel_core.rs", "mm.rs", "glue.rs"]},
               "item": {"members": ["kernel_item.rs", "main.rs", "syscall/mod.rs", "stages_check.rs"]},
               "load": {"members": ["kernel_load.rs", "fs.rs", "fs/check.rs"]}},
     "test_file_patterns": ["check.rs", "*_check.rs"],
@@ -687,6 +689,7 @@ _MANIFEST = {
         "ferrix-kernel-core": {"path": "k/core", "root": "kernel_core.rs", "rings": ["core"]},
         "ferrix-kernel-item": {"path": "k/item", "root": "kernel_item.rs", "rings": ["item"]},
         "ferrix-kernel-load": {"path": "k/load", "root": "kernel_load.rs", "rings": ["load"]},
+        "ferrix-kernel-glue": {"path": "k/glue", "root": "glue.rs", "rings": ["core"]},
     },
 }
 _CASES = [
@@ -702,6 +705,21 @@ _CASES = [
     ("a pub item no crate above names",
      {"mm.rs": _FIX["mm.rs"] + "pub fn unused() {}\n"}, "pub fn unused is named by no crate above"),
 ]
+
+
+# A crate of the same ring counts as naming an item from above only by a
+# path that resolves to it (ledger 12594, C2): (what, change, refused).
+_SAME_RING = [
+    ("a sibling crate of the same ring naming it by path",
+     {"mm.rs": _FIX["mm.rs"] + "pub fn shared() {}\n",
+      "glue.rs": "fn g() { ferrix_kernel_core::mm::shared(); }\n"}, False),
+    ("a sibling crate of the same ring naming it as a bare token",
+     {"mm.rs": _FIX["mm.rs"] + "pub fn shared() {}\n",
+      "glue.rs": "fn g() { let shared = 0; let _ = shared; }\n"}, True),
+    ("the declaring crate naming it by its own path",
+     {"mm.rs": _FIX["mm.rs"] + "pub fn shared() {}\nfn own() { crate::mm::shared(); }\n"}, True),
+]
+_SHARED_UNNAMED = "pub fn shared is named by no crate above"
 
 
 _REGISTER = {"entries": [{"item": "mm.rs: checked (fn)", "before": "pub(crate)"}]}
@@ -748,6 +766,10 @@ def self_test() -> list[str]:
         _, _, found, _ = _run_fixture(dict(_FIX, **change))
         if not any(expect in p for p in found):
             failures.append(f"{what} passed: {found}")
+    for what, change, refused in _SAME_RING:
+        _, _, found, _ = _run_fixture(dict(_FIX, **change))
+        if any(_SHARED_UNNAMED in p for p in found) != refused:
+            failures.append(f"{what} was {'not ' if refused else ''}refused: {found}")
     for what, register, change, expect in _REGISTER_CASES:
         _, _, found, _ = _run_fixture(dict(_FIX, **(change or {})), register)
         if not any(expect in p for p in found):

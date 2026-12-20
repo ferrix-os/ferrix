@@ -1661,7 +1661,7 @@ fn sv48_descriptors_are_the_specifications() {
     let table = Riscv64::table_descriptor(PhysAddr(0x8020_3000), MapFlags::KERNEL_DATA);
     assert_eq!(
         table,
-        (0x8020_3 << 10) | 1,
+        ((0x8020_3000 >> 12) << 10) | 1,
         "a table is its page number and V"
     );
     assert!(!Riscv64::is_leaf(table, Level::MEGABYTE));
@@ -1688,8 +1688,8 @@ fn sv48_descriptors_are_the_specifications() {
     );
 
     assert_eq!(
-        super::riscv64::satp(PhysAddr(0x8040_0000), 0),
-        (9 << 60) | 0x8040_0,
+        riscv64::satp(PhysAddr(0x8040_0000), 0),
+        (9 << 60) | (0x8040_0000 >> 12),
         "Sv48 is mode 9, and satp holds the root's page number"
     );
     assert_eq!(Riscv64::ROOT_LEVEL, Level::ROOT);

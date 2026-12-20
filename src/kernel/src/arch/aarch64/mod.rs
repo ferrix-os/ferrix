@@ -1724,6 +1724,12 @@ pub fn vdso_can_read_counter() -> bool {
     false
 }
 
+/// Whether the lift reads the counter itself, and so is told its rate: when
+/// the vDSO can, which it cannot here.
+pub fn lift_reads_counter() -> bool {
+    vdso_can_read_counter()
+}
+
 /// No clock program to check the vDSO with: it has no clock.
 pub const USER_VDSO_PROGRAM: &[u8] = &[];
 

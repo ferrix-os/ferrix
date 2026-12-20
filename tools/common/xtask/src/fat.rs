@@ -173,7 +173,11 @@ impl Fat32 {
         loop {
             let base = self.cluster_offset(cluster);
             for slot in (0..self.cluster_bytes()).step_by(32) {
-                let Some(entry) = self.bytes.get(base + slot..base + slot + 32) else {
+                let Some(entry) = self
+                    .bytes
+                    .get(base + slot..base + slot + 32)
+                    .and_then(|entry| <&[u8; 32]>::try_from(entry).ok())
+                else {
                     return false;
                 };
                 match entry[0] {
@@ -541,10 +545,10 @@ fn alias_name(name: &str) -> Result<[u8; 11]> {
         )));
     }
     let mut out = [b' '; 11];
-    let head = stem.len().min(6);
-    out[..head].copy_from_slice(&stem[..head]);
-    out[head] = b'~';
-    out[head + 1] = b'1';
+    // At most six of the stem and `~1`: eight, the short stem's whole width.
+    for (slot, byte) in out.iter_mut().zip(stem.iter().take(6).chain(b"~1")) {
+        *slot = *byte;
+    }
     for (slot, byte) in out.iter_mut().skip(8).zip(extension.iter().take(3)) {
         *slot = *byte;
     }
@@ -570,17 +574,16 @@ fn long_name_entries(name: &str, alias: &[u8; 11]) -> Result<Vec<[u8; 32]>> {
         )));
     }
     let mut units: Vec<u16> = name.bytes().map(u16::from).collect();
-    if units.len() % 13 != 0 {
+    if !units.len().is_multiple_of(13) {
         units.push(0);
-        while units.len() % 13 != 0 {
+        while !units.len().is_multiple_of(13) {
             units.push(0xFFFF);
         }
     }
     let checksum = short_name_checksum(alias);
     let parts = units.len() / 13;
     let mut entries = Vec::with_capacity(parts);
-    for part in (0..parts).rev() {
-        let chars = &units[part * 13..part * 13 + 13];
+    for (part, chars) in units.as_chunks::<13>().0.iter().enumerate().rev() {
         let mut entry = [0u8; 32];
         let sequence = u8::try_from(part + 1).map_err(|_| Error::new("name too long"))?;
         entry[0] = if part + 1 == parts {
@@ -596,7 +599,9 @@ fn long_name_entries(name: &str, alias: &[u8; 11]) -> Result<Vec<[u8; 32]>> {
                 5..=10 => 14 + 2 * (index - 5),
                 _ => 28 + 2 * (index - 11),
             };
-            entry[at..at + 2].copy_from_slice(&unit.to_le_bytes());
+            if let Some(slot) = entry.get_mut(at..at + 2) {
+                slot.copy_from_slice(&unit.to_le_bytes());
+            }
         }
         entries.push(entry);
     }

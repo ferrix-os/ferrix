@@ -820,6 +820,16 @@ pub use riscv64::ring3_reads_counter;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::ring3_reads_counter;
 
+// Whether the lift reads the counter itself, and so is told its rate.
+#[cfg(target_arch = "aarch64")]
+pub use aarch64::lift_reads_counter;
+#[cfg(target_arch = "arm")]
+pub use armv7a::lift_reads_counter;
+#[cfg(target_arch = "riscv64")]
+pub use riscv64::lift_reads_counter;
+#[cfg(target_arch = "x86_64")]
+pub use x86_64::lift_reads_counter;
+
 // The counter the kernel-time stamps read at every entry from user mode and
 // every return (`sched::vtime`), and whether it is the clock's and cheap.
 #[cfg(target_arch = "aarch64")]

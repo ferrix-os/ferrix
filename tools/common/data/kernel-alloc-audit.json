@@ -31,6 +31,26 @@
       "what": "the distributor's, CPU interface's and V2M's windows, at bring-up",
       "sites": 4
     },
+    "arch/riscv64/aia.rs": {
+      "bucket": "boot",
+      "what": "the APLIC domain's window, mapped once at bring-up",
+      "sites": 1
+    },
+    "arch/riscv64/mrif.rs": {
+      "bucket": "pool",
+      "what": "a function's interrupt file, one frame, and its record, made at its first vector and kept for the node's life: the pool, as a domain's tables are",
+      "sites": 5
+    },
+    "arch/riscv64/restricted.rs": {
+      "bucket": "job",
+      "what": "a task's restricted state, boxed on its first entry, in the call of a job's own task",
+      "sites": 1
+    },
+    "arch/riscv64/smp.rs": {
+      "bucket": "boot",
+      "what": "processors listed and started at bring-up, as AArch64's are",
+      "sites": 6
+    },
     "arch/x86_64/apic.rs": {
       "bucket": "boot",
       "what": "I/O APIC windows and the mask: quiesce_io_apics' one caller is init at bring-up, line 418, so no panic path reaches it",
@@ -144,7 +164,7 @@
     "iommu.rs": {
       "bucket": "job",
       "what": "pin_with's list: the pinning driver's job",
-      "sites": 25
+      "sites": 29
     },
     "iommu/amdvi.rs": {
       "bucket": "pool",
@@ -154,6 +174,11 @@
     "iommu/ivrs.rs": {
       "bucket": "boot",
       "what": "AMD-Vi's tables, marked FATAL-ALLOC, bring-up",
+      "sites": 9
+    },
+    "iommu/riscv.rs": {
+      "bucket": "pool",
+      "what": "unit tables and its registers' window at open (boot); a domain's root and ID per attach, an MSI page table per attach or routing: the pool, as amdvi",
       "sites": 9
     },
     "iommu/smmuv3.rs": {

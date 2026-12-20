@@ -616,6 +616,26 @@
       "before": "pub(crate)"
     },
     {
+      "item": "arch/riscv64/mod.rs: TrapFrame (re-export)",
+      "born": "RV64",
+      "ledger": 12594
+    },
+    {
+      "item": "arch/riscv64/mod.rs: breakpoint (re-export)",
+      "born": "RV64",
+      "ledger": 12594
+    },
+    {
+      "item": "arch/riscv64/signal.rs: UserContext::from_trap (method)",
+      "born": "RV64",
+      "ledger": 12594
+    },
+    {
+      "item": "arch/riscv64/trap.rs: TrapFrame (struct)",
+      "born": "RV64",
+      "ledger": 12594
+    },
+    {
       "item": "arch/speculation.rs: CheckHook (struct)",
       "before": "pub(crate)"
     },
