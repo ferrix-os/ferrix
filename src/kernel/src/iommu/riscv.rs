@@ -35,6 +35,13 @@
 //! kernel sends MSIs to at its own address, or the device's interrupts stop
 //! the moment translation is on, as on an `SMMUv3`.
 //!
+//! A unit that isolates messages never leaves that page reachable as it
+//! is: every context it makes valid names an MSI page table, whose one
+//! entry is not valid until [`Unit::route_interrupts`] points it at the
+//! device's own interrupt file. Until then a write to the doorbell is a
+//! message the unit refuses, never one that reaches the IMSIC file with the
+//! identity the device chose.
+//!
 //! # Coherent with the processors
 //!
 //! The directory, the queues and the tables are written through the cached
@@ -149,22 +156,65 @@ const MSIPTP_FLAT: u64 = 1 << 60;
 /// Where a device context's `msiptp`, `msi_addr_mask` and
 /// `msi_addr_pattern` sit: words 4, 5 and 6 of the extended format.
 const CONTEXT_MSIPTP: u64 = 32;
+/// `msiptp`'s page number of the table, bits 43:0.
+const MSIPTP_PPN: u64 = (1 << 44) - 1;
 /// An MSI page table entry: valid.
 const MSI_PTE_VALID: u64 = 1;
 /// An MSI page table entry's mode, bits 2:1: a memory-resident interrupt
 /// file.
+#[cfg_attr(
+    not(target_arch = "riscv64"),
+    expect(
+        dead_code,
+        reason = "only RV64 routes a function's messages to an interrupt file"
+    )
+)]
 const MSI_PTE_MRIF: u64 = 1 << 1;
 /// Where an MRIF entry's file address, in units of 512 bytes, sits.
+#[cfg_attr(
+    not(target_arch = "riscv64"),
+    expect(
+        dead_code,
+        reason = "only RV64 routes a function's messages to an interrupt file"
+    )
+)]
 const MSI_PTE_MRIF_SHIFT: u32 = 7;
 /// An MRIF entry's second word: bit 10 of the notice's identity.
+#[cfg_attr(
+    not(target_arch = "riscv64"),
+    expect(
+        dead_code,
+        reason = "only RV64 routes a function's messages to an interrupt file"
+    )
+)]
 const MSI_NOTICE_HIGH: u64 = 1 << 60;
+/// Fault cause: a message to the doorbell found its MSI page table entry
+/// not valid, as a device's does before it is routed.
+pub(crate) const MSI_PTE_NOT_VALID: u16 = 262;
 /// Bytes a memory-resident interrupt file is aligned to.
+#[cfg_attr(
+    not(target_arch = "riscv64"),
+    expect(
+        dead_code,
+        reason = "only RV64 routes a function's messages to an interrupt file"
+    )
+)]
 pub(crate) const MRIF_ALIGN: u64 = 512;
 
 /// Command: `IOTINVAL.VMA`, function 0 of opcode 1.
 const CMD_IOTINVAL_VMA: u64 = 1;
 /// `IOTINVAL`: only the process-context ID in bits 31:12.
 const IOTINVAL_PSCV: u64 = 1 << 32;
+/// Command: `IOTINVAL.GVMA`, function 1 of opcode 1. With no guest and no
+/// address named, every cached second-stage and MSI page table entry.
+#[cfg_attr(
+    not(target_arch = "riscv64"),
+    expect(
+        dead_code,
+        reason = "only RV64 routes a function's messages to an interrupt file"
+    )
+)]
+const CMD_IOTINVAL_GVMA: u64 = 1 | 1 << 7;
 /// Command: `IOFENCE.C`, function 0 of opcode 2.
 const CMD_IOFENCE_C: u64 = 2;
 /// Command: `IODIR.INVAL_DDT`, function 0 of opcode 3.
@@ -536,6 +586,13 @@ impl Unit {
     }
 
     /// Whether `device`'s context translates: an attachment holds it.
+    #[cfg_attr(
+        not(target_arch = "riscv64"),
+        expect(
+            dead_code,
+            reason = "only RV64 routes a function's messages to an interrupt file"
+        )
+    )]
     pub(crate) fn holds(&self, device: u32) -> bool {
         self.context_of(device)
             .is_some_and(|context| self.attached_at(context))
@@ -548,10 +605,72 @@ impl Unit {
             && read_entry(context + 24) != FSC_SV48 | self.doorbell_only >> 12
     }
 
-    /// Whether the context at `context` routes its device's messages: only an
-    /// extended context has the words.
+    /// Whether the context at `context` routes its device's messages: its
+    /// MSI page table's entry is valid.
     fn routed(&self, context: u64) -> bool {
-        self.context == EXTENDED_CONTEXT && read_entry(context + CONTEXT_MSIPTP) != 0
+        self.msi_table(context)
+            .is_some_and(|table| read_entry(table) & MSI_PTE_VALID != 0)
+    }
+
+    /// The MSI page table the context at `context` names, if it names one:
+    /// only an extended context has the words.
+    fn msi_table(&self, context: u64) -> Option<u64> {
+        if self.context != EXTENDED_CONTEXT {
+            return None;
+        }
+        let msiptp = read_entry(context + CONTEXT_MSIPTP);
+        (msiptp != 0).then_some((msiptp & MSIPTP_PPN) << 12)
+    }
+
+    /// Name `table` as the context at `context`'s MSI page table, matched
+    /// by the doorbell's page alone. The context must not be valid yet, or
+    /// name a table already.
+    fn name_msi_table(context: u64, table: u64, doorbell: u64) {
+        // Mask 0: the doorbell's page alone is a message.
+        write_entry(context + CONTEXT_MSIPTP + 8, 0);
+        write_entry(context + CONTEXT_MSIPTP + 16, doorbell >> 12);
+        write_entry(context + CONTEXT_MSIPTP, MSIPTP_FLAT | table >> 12);
+    }
+
+    /// For a check: take the MSI page table out of `device`'s context, as a
+    /// unit that names none leaves it, and answer the word to put back with
+    /// [`Unit::rename_for_check`]. The unit is not told: the check makes the
+    /// device send nothing meanwhile, and reads only the context.
+    ///
+    /// # Errors
+    ///
+    /// A device with no extended context, or a unit busy past its patience.
+    pub(crate) fn unname_for_check(&self, device: u32) -> Result<u64, &'static str> {
+        let _configuring = self.configuring.enter()?;
+        let context = self
+            .context_of(device)
+            .filter(|_| self.context == EXTENDED_CONTEXT)
+            .ok_or("the device has no extended context")?;
+        let word = read_entry(context + CONTEXT_MSIPTP);
+        write_entry(context + CONTEXT_MSIPTP, 0);
+        Ok(word)
+    }
+
+    /// Put back the word [`Unit::unname_for_check`] took from `device`'s
+    /// context.
+    ///
+    /// # Errors
+    ///
+    /// A unit busy past its patience, or a device with no context.
+    pub(crate) fn rename_for_check(&self, device: u32, word: u64) -> Result<(), &'static str> {
+        let _configuring = self.configuring.enter()?;
+        let context = self.context_of(device).ok_or("the device has no context")?;
+        write_entry(context + CONTEXT_MSIPTP, word);
+        Ok(())
+    }
+
+    /// Whether `device`'s messages can reach only its own interrupt file: its
+    /// context is not valid, so it reaches nothing, or names an MSI page
+    /// table, so a write to the doorbell is routed to its file or refused.
+    pub(crate) fn confines_messages(&self, device: u32) -> bool {
+        self.context_of(device).is_none_or(|context| {
+            read_entry(context) & TC_VALID == 0 || self.msi_table(context).is_some()
+        })
     }
 
     /// Whether the unit isolates each device's messages: it takes MSI page
@@ -575,6 +694,13 @@ impl Unit {
     ///
     /// A unit that does not isolate messages, a device the directory does
     /// not reach, no frame for the table, or a unit that never finished.
+    #[cfg_attr(
+        not(target_arch = "riscv64"),
+        expect(
+            dead_code,
+            reason = "only RV64 routes a function's messages to an interrupt file"
+        )
+    )]
     pub(crate) fn route_interrupts(
         &self,
         device: u32,
@@ -585,7 +711,7 @@ impl Unit {
         let Some(doorbell) = self.doorbell.filter(|_| self.mrif) else {
             return Err("the unit does not isolate messages");
         };
-        if file % MRIF_ALIGN != 0 || notice >= 1 << 11 {
+        if !file.is_multiple_of(MRIF_ALIGN) || notice >= 1 << 11 {
             return Err("an interrupt file or a notice the unit cannot name");
         }
         let _configuring = self.configuring.enter()?;
@@ -593,11 +719,14 @@ impl Unit {
         if self.routed(context) {
             return Err("the device's messages are already routed");
         }
-        let table = frames().ok_or("no frame for an MSI page table")?;
-        write_entry(
-            table,
-            MSI_PTE_VALID | MSI_PTE_MRIF | file / MRIF_ALIGN << MSI_PTE_MRIF_SHIFT,
-        );
+        // A domain's context names its table already, its entry not valid.
+        let named = self.msi_table(context);
+        let table = match named {
+            Some(table) => table,
+            None => frames().ok_or("no frame for an MSI page table")?,
+        };
+        // The notice before the valid bit: a unit reading the entry while
+        // it changes finds it not valid, or whole.
         write_entry(
             table + 8,
             u64::from(notice & 0x3FF)
@@ -608,21 +737,27 @@ impl Unit {
                     0
                 },
         );
+        arch::dma_barrier();
+        write_entry(
+            table,
+            MSI_PTE_VALID | MSI_PTE_MRIF | (file / MRIF_ALIGN) << MSI_PTE_MRIF_SHIFT,
+        );
         if read_entry(context) & TC_VALID == 0 {
             write_entry(context + 8, 0);
             write_entry(context + 16, 0);
             write_entry(context + 24, FSC_SV48 | self.doorbell_only >> 12);
         }
-        // Mask 0: the doorbell's page alone is a message.
-        write_entry(context + CONTEXT_MSIPTP + 8, 0);
-        write_entry(context + CONTEXT_MSIPTP + 16, doorbell >> 12);
-        write_entry(context + CONTEXT_MSIPTP, MSIPTP_FLAT | table >> 12);
+        if named.is_none() {
+            Self::name_msi_table(context, table, doorbell);
+        }
         arch::dma_barrier();
         write_entry(context, TC_VALID);
         self.command([
             CMD_IODIR_INVAL_DDT | IODIR_DV | u64::from(device) << DID_SHIFT,
             0,
-        ])
+        ])?;
+        // The specification lets a unit cache an entry that was not valid.
+        self.command([CMD_IOTINVAL_GVMA, 0])
     }
 
     /// Give `device` a domain of its own: an empty Sv48 tree with the MSI
@@ -664,6 +799,19 @@ impl Unit {
         {
             self.release(attached);
             return Err("the MSI doorbell could not be mapped");
+        }
+        // On a unit that isolates messages the context names an MSI page
+        // table before it is valid, its entry not valid until the device is
+        // routed: the doorbell is mapped, but no write to it is a message
+        // the unit lets through as it was written.
+        let unnamed = self.isolates_interrupts() && self.msi_table(context).is_none();
+        if unnamed {
+            let (Some(doorbell), Some(table)) = (self.doorbell, frames()) else {
+                self.unmap_doorbell(&attached);
+                self.release(attached);
+                return Err("no frame for an MSI page table");
+            };
+            Self::name_msi_table(context, table, doorbell);
         }
         // The walk before the valid bit, so the unit never reads a valid
         // context with a stale table. Words: `tc`, `iohgatp`, `ta`, `fsc`;
@@ -730,15 +878,22 @@ impl Unit {
             0,
         ])?;
         self.forget(&attached)?;
-        if let Some(doorbell) = self.doorbell {
-            // The device reaches nothing and the unit has forgotten its
-            // translations: nothing walks these tables any more.
-            let mut tables = mm::UnlinkedTables::of(mm::TableOwner::Device);
-            let _ = self.unmap(&attached, doorbell, &mut tables);
-            tables.release();
-        }
+        // The device reaches nothing and the unit has forgotten its
+        // translations: nothing walks these tables any more.
+        self.unmap_doorbell(&attached);
         self.release(attached);
         Ok(())
+    }
+
+    /// Take the doorbell out of `attached`'s tables and give back the tables
+    /// that held it. Only once nothing walks them: no valid context names
+    /// them, or the unit has forgotten them.
+    fn unmap_doorbell(&self, attached: &Attached) {
+        if let Some(doorbell) = self.doorbell {
+            let mut tables = mm::UnlinkedTables::of(mm::TableOwner::Device);
+            let _ = self.unmap(attached, doorbell, &mut tables);
+            tables.release();
+        }
     }
 
     /// Give back `attached`'s process-context ID and root table.

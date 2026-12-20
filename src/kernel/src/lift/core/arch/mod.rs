@@ -15,6 +15,9 @@ pub use speculation::HARDENED;
 pub use speculation::switch_barriers;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::*;
+// The vDSO is lift_reuse's file in the composition root's `arch::x86_64`.
+#[cfg(target_arch = "x86_64")]
+pub use crate::arch::x86_64::vdso::{vdso_can_read_counter, vdso_spec};
 /// Which `struct stat` the stat calls fill in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatLayout {

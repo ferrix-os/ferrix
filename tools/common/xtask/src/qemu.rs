@@ -435,6 +435,7 @@ pub(crate) fn judge(
         devmgr_problem(lines),
         unisolated_problem(arch, lines),
         msi_problem(arch, lines),
+        riscv_window_problem(arch, lines),
         held_off_problem(arch, lines),
         (!args.amd_vi)
             .then(|| gate("cleaning", cleaning_problem(arch, lines)))
@@ -630,16 +631,18 @@ fn entropy_problem(lines: &[String], by_msix: bool, user_kernel: bool) -> Option
 /// vector and saw both of its unmasked deliveries.
 const MSI_DELIVERED: &str = "MSI capabilities (1 vectors minted, 2 deliveries)";
 
-/// Why an x86-64 boot did not run stage 10's MSI check whole, if it did not.
+/// Why an x86-64 or RV64 boot did not run stage 10's MSI check whole, if it
+/// did not.
 ///
 /// `device::check::check_msi` passes on a machine without QEMU's `edu`, and
-/// does nothing when `edu`'s vector cannot be minted; every x86-64 machine
-/// this tool boots has `edu` behind a root port (`attach_rng`), so here the
-/// check must have minted its vector and seen both deliveries.
+/// does nothing when `edu`'s vector cannot be minted; every x86-64 and RV64
+/// machine this tool boots has `edu` (`attach_rng`), so here the check must
+/// have minted its vector and seen both deliveries: on RV64 through the
+/// interrupt file its RISC-V IOMMU routes its messages to.
 ///
 /// Verifies: L.device.22
 fn msi_problem(arch: Arch, lines: &[String]) -> Option<String> {
-    if arch != Arch::X86_64 {
+    if !matches!(arch, Arch::X86_64 | Arch::Riscv64) {
         return None;
     }
     let Some(line) = lines.iter().find(|line| line.contains("  devices  ")) else {
@@ -652,6 +655,27 @@ fn msi_problem(arch: Arch, lines: &[String]) -> Option<String> {
         ));
     }
     None
+}
+
+/// What check M1 prints when it passed (`device::check::check_unrouted_riscv`).
+const RISCV_WINDOW_PASSED: &str = "edu's message before its routing, naming";
+
+/// Why an RV64 boot did not run check M1, if it did not: every RV64 machine
+/// this tool boots puts `edu` behind its RISC-V IOMMU (`attach_rng`), which
+/// isolates messages, so the check must have run and passed. Without it a
+/// device's message in the window between its domain and its routing could
+/// reach the IMSIC file unseen.
+///
+/// Verifies: L.iommu.111
+fn riscv_window_problem(arch: Arch, lines: &[String]) -> Option<String> {
+    if arch != Arch::Riscv64 || lines.iter().any(|line| line.contains(RISCV_WINDOW_PASSED)) {
+        return None;
+    }
+    Some(
+        "check M1 never said edu's message before its routing was refused \
+         (device::check::check_unrouted_riscv)"
+            .to_owned(),
+    )
 }
 
 /// What stage 10's held-off check prints when it passed.
@@ -4093,13 +4117,21 @@ fn attach_firmware_data(command: &mut Command, arch: Arch) {
 /// below a bridge gets a translated domain. A second root port holds QEMU's
 /// `edu` device, which has MSI and no MSI-X, for stage 10's MSI check
 /// (`device::check::check_msi`), and the root bus a `pci-testdev` with an
-/// 8 GiB BAR for `device_aperture`'s (`device::config_check`).
+/// 8 GiB BAR for `device_aperture`'s (`device::config_check`). RV64's root
+/// bus, behind its RISC-V IOMMU, holds an `edu` too, for the same MSI check
+/// and check M1 before it (`device::check::check_unrouted_riscv`).
 fn attach_rng(command: &mut Command, arch: Arch) {
     let rng = match arch {
         Arch::Armv7a => "virtio-rng-pci,disable-legacy=on",
         Arch::X86_64 => "virtio-rng-pci,disable-legacy=on,iommu_platform=on,bus=ferrix.port0",
         Arch::AArch64 | Arch::Riscv64 => "virtio-rng-pci,disable-legacy=on,iommu_platform=on",
     };
+    if arch == Arch::Riscv64 {
+        // QEMU's `edu`, which has MSI and no MSI-X, behind the RISC-V IOMMU
+        // as every function on the root bus: stage 10's MSI check, and check
+        // M1 before it (`device::check::check_unrouted_riscv`).
+        let _ = command.args(["-device", "edu"]);
+    }
     if arch == Arch::X86_64 {
         let _ = command.args([
             "-device",

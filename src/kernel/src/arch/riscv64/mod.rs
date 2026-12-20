@@ -2603,6 +2603,13 @@ pub const fn vdso_can_read_counter() -> bool {
     false
 }
 
+/// Whether the lift reads the counter itself, and so is told its rate:
+/// always. The lift reads `time` under `scounteren.TM`, and the timebase is
+/// named only by the device tree, so the kernel is its one way to the rate.
+pub const fn lift_reads_counter() -> bool {
+    true
+}
+
 /// The hardware identifier the Arm ports call MPIDR: the hart id.
 pub(crate) fn mpidr() -> u64 {
     hardware_id()

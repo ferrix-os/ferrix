@@ -1075,7 +1075,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!((off.profile.as_str(), off.level.as_str()), ("none", "none"));
-        assert!(off.cfg_words().ends_with(" board_glue=off frame=default"));
+        // By word, not by the line's end: flags declared after `frame`
+        // (board_watchdog, board_uart) follow it.
+        let words = off.cfg_words();
+        let words: Vec<&str> = words.split_whitespace().collect();
+        assert!(
+            words.contains(&"board_glue=off") && words.contains(&"frame=default"),
+            "{words:?}"
+        );
         assert!(off.boot_line().ends_with("; no claim"));
     }
 

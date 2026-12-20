@@ -10,7 +10,7 @@ The statements in the certified item that the measured suite did not reach, on e
 |---|---|---:|---:|---:|---:|
 | x86_64 | coverage | 1814 | 377 | 253 | **1184** |
 | aarch64 | debug | 606 | 298 | 147 | **161** |
-| armv7a | debug | 920 | 388 | 318 | **214** |
+| armv7a | debug | 918 | 388 | 316 | **214** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -701,7 +701,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**920** unreached statements, debug profile.
+**918** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -711,7 +711,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | Reached only when the kernel is stopping | 168 | 18% |
 | Reached only when something has already failed | 64 | 7% |
 | Run, and credited to another line | 19 | 2% |
-| Hardware the measured machine does not have | 318 | 35% |
+| Hardware the measured machine does not have | 316 | 34% |
 | Needs a test | 214 | 23% |
 
 ### armv7a: Unreachable on the measured architecture — 137 statements
@@ -788,7 +788,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `console/input.rs` |
 | 1 | `core` | `mm.rs` |
 
-### armv7a: Hardware the measured machine does not have — 318 statements
+### armv7a: Hardware the measured machine does not have — 316 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
@@ -798,7 +798,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 47 | `item` | `discovery/pci.rs` |
 | 44 | `core` | `device.rs` |
 | 40 | `core` | `console/screen.rs` |
-| 18 | `core` | `iommu.rs` |
+| 16 | `core` | `iommu.rs` |
 | 15 | `core` | `discovery/acpi.rs` |
 | 5 | `item` | `main.rs` |
 | 4 | `core` | `arch/armv7a/smp.rs` |
@@ -846,7 +846,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/task.rs` |
 | 3 | | *and 3 more files* |
 
-### armv7a: argued line by line — 321 statements
+### armv7a: argued line by line — 319 statements
 
 From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -974,8 +974,6 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `iommu.rs` | `fn place_iort` +15 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
 | `iommu.rs` | `fn place_iort` +5 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
 | `iommu.rs` | `fn place_iort` +8 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn provoked` +11 | Hardware the measured machine does not have | Asked only of a fault a unit recorded, for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
-| `iommu.rs` | `fn provoked` +7 | Hardware the measured machine does not have | Asked only of a fault a unit recorded, for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn smmu_stream_for` +11, +12 | Unreachable on the measured architecture | Streams recorded from the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
 | `iommu.rs` | `fn smmu_stream_for` +5, +6, +7 | Unreachable on the measured architecture | Streams recorded from the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
 | `iommu.rs` | `struct Fault` +2 | Hardware the measured machine does not have | A fault record, made only by a unit translating a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |

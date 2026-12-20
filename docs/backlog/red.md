@@ -102,3 +102,8 @@ Done; removed from the backlog on 2026-10-16.
 
 (since: landed on develop as b3ff44a7f, 2026-10-22; the branch is gone from origin's heads.)
 
+### red-015
+
+| Item | Owner |
+|---|---|
+| **Open (2026-12-20, rv64-max; F-153 reserved by the consultant, Minor, ledger 12594).** `cargo xtask test-vfs --kernel-profile max` fails command 19 of 24 on AArch64 (develop a5d727e12) and RV64 (`feature/rv64-max`): `echo 200 > cpu.weight` succeeds and `cat cpu.weight` reads 100. Under `schedule=windows`, which `max` builds, L.sched.169 says a cpu.weight write shall be refused, and `Job::set_cpu_weight` refuses it (answers `false`, the weight unchanged); cgroupfs's `set_weight` (`src/kernel/extensions/personality/linux/src/fs/cgroupfs.rs`) ignores that answer and returns `Ok`, so the shell sees the write taken. `object::rehome_check::check_the_weight` checks `Job::set_cpu_weight` alone, never the cgroupfs write. Closes when the write answers with the refusal and a check of the write itself, with a control that FIRED, holds it; `test-vfs`'s step then expects the refusal under `windows`. | open |

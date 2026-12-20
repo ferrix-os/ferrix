@@ -1971,10 +1971,6 @@
           "digest": "4ca6a9454d2bfca1",
           "offsets": [9]
         },
-        "fn check_msi": {
-          "digest": "8e0ccf0643b2c062",
-          "offsets": [1, 2, 3, 14, 17, 18, 21, 22, 25, 28, 31, 34, 35, 36, 39, 42, 52, 55, 57, 58, 59, 62]
-        },
         "fn check_msix": {
           "digest": "3dba0a17e7f14fab",
           "offsets": [5, 8, 11, 12, 15, 16, 19, 24, 27, 28, 29]

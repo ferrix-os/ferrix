@@ -2759,6 +2759,13 @@ fn smmu_stream_for(
 
 /// The function whose requester ID is `requester` on segment 0, the only
 /// one the RISC-V port enumerates.
+#[cfg_attr(
+    not(target_arch = "riscv64"),
+    expect(
+        dead_code,
+        reason = "only RV64 routes a function's messages to an interrupt file"
+    )
+)]
 fn function_of(requester: u32) -> Option<Address> {
     let [bus, devfn] = u16::try_from(requester).ok()?.to_be_bytes();
     Address::new(0, bus, devfn >> 3, devfn & 7)
@@ -2773,6 +2780,13 @@ fn function_of(requester: u32) -> Option<Address> {
 /// # Errors
 ///
 /// What the unit refused.
+#[cfg_attr(
+    not(target_arch = "riscv64"),
+    expect(
+        dead_code,
+        reason = "only RV64 routes a function's messages to an interrupt file"
+    )
+)]
 pub(crate) fn route_interrupt_file(
     requester: u32,
     file: u64,
@@ -2787,7 +2801,7 @@ pub(crate) fn route_interrupt_file(
 /// The RISC-V IOMMU that isolates `function`'s messages, and the device ID
 /// it sees the function as: one that places it as its own requester and
 /// takes memory-resident interrupt files.
-fn riscv_isolating(function: Address) -> Option<(&'static riscv::Unit, u32)> {
+pub(crate) fn riscv_isolating(function: Address) -> Option<(&'static riscv::Unit, u32)> {
     let programmed = PROGRAMMED.get()?;
     riscv_stream_for(programmed, function)
         .filter(|(unit, _)| unit.isolates_interrupts())
@@ -2796,15 +2810,24 @@ fn riscv_isolating(function: Address) -> Option<(&'static riscv::Unit, u32)> {
 
 /// Whether a RISC-V IOMMU would isolate the messages of the function whose
 /// requester ID is `requester` ([`route_interrupt_file`]).
+#[cfg_attr(
+    not(target_arch = "riscv64"),
+    expect(
+        dead_code,
+        reason = "only RV64 routes a function's messages to an interrupt file"
+    )
+)]
 pub(crate) fn routes_interrupts(requester: u32) -> bool {
     function_of(requester).is_some_and(|function| riscv_isolating(function).is_some())
 }
 
-/// Whether a RISC-V IOMMU isolates `function`'s interrupts: it routes the
-/// function's messages to an interrupt file of its own, and no PCI function
-/// bypasses every unit, so none can write the IMSIC directly.
+/// Whether a RISC-V IOMMU isolates `function`'s interrupts: its context
+/// lets its messages reach only an interrupt file of its own, or nothing
+/// ([`riscv::Unit::confines_messages`]), and no PCI function bypasses every
+/// unit, so none can write the IMSIC directly.
 pub(crate) fn riscv_interrupts_isolated(function: Address, bypassing: usize) -> bool {
-    bypassing == 0 && riscv_isolating(function).is_some()
+    bypassing == 0
+        && riscv_isolating(function).is_some_and(|(unit, device)| unit.confines_messages(device))
 }
 
 /// The RISC-V IOMMU a host's `iommu-map` sends `function`'s requests to, and
@@ -2916,6 +2939,14 @@ fn provoked(fault: Fault) -> bool {
             .lock()
             .iter()
             .any(|&(stream, provoked)| fault.stream == stream && reason == provoked);
+    }
+    // A message a RISC-V IOMMU's MSI page table refused, by its stream
+    // alone: QEMU's record of one holds address 0, not the doorbell's.
+    if fault.cause == Cause::RiscV(riscv::MSI_PTE_NOT_VALID) {
+        return PROVOKED
+            .lock()
+            .iter()
+            .any(|&(stream, _)| fault.stream == stream);
     }
     matches!(fault.cause, Cause::Access | Cause::Overflow)
         && PROVOKED

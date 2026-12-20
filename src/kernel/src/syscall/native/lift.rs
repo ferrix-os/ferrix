@@ -148,15 +148,12 @@ mod served {
             1 => crate::timer::wall_seconds()
                 .and_then(|seconds| usize::try_from(seconds).ok())
                 .ok_or(status::BAD_STATE),
-            // RV64's timebase is named only by the device tree, so the lift,
-            // which reads `time` under `scounteren.TM`, has no other way to it.
-            2 => Ok(
-                if crate::arch::vdso_can_read_counter() || cfg!(target_arch = "riscv64") {
-                    crate::timer::counter_hz() as usize
-                } else {
-                    0
-                },
-            ),
+            // The counter's rate, to a lift that reads the counter itself.
+            2 => Ok(if crate::arch::lift_reads_counter() {
+                crate::timer::counter_hz() as usize
+            } else {
+                0
+            }),
             3 => Ok(crate::arch::user_hwcaps().0 as usize),
             4 => Ok(crate::arch::user_hwcaps().1 as usize),
             5 => crate::smp::this_cpu()

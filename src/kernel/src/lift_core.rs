@@ -147,9 +147,10 @@ pub mod hooks;
 pub mod signal_frame;
 /// The architecture modules: the shim's, and the files that are the same source.
 pub mod arch {
+    // x86-64's vDSO answers, `vdso::vdso_can_read_counter` and `vdso_spec`,
+    // come through the shim's facade (`lift::core::arch`), so this root keeps
+    // one conditional per architecture (ledger 7088).
     pub use crate::lift::core::arch::*;
-    #[cfg(target_arch = "x86_64")]
-    pub use x86_64::vdso::{vdso_can_read_counter, vdso_spec};
     /// x86-64.
     #[cfg(target_arch = "x86_64")]
     pub mod x86_64 {

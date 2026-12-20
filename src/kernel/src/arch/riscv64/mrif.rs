@@ -62,6 +62,11 @@ struct File {
 /// its node's life, as the IMSIC's identities are.
 static FILES: IrqSpinLock<Vec<File>, super::Irq> = IrqSpinLock::new(Vec::new());
 
+/// Held across the making of a file, which waits on the IOMMU and so cannot
+/// be made under [`FILES`]: two first vectors for one function then make
+/// one file, never two, and the room reserved for it is still there.
+static MAKING: crate::iommu::gate::Gate = crate::iommu::gate::Gate::new();
+
 /// A vector for the function whose requester ID is `device`, sent to its
 /// own interrupt file, or `None` when no IOMMU isolates its messages, and
 /// its messages go straight to the IMSIC ([`aia::msi_allocate`]).
@@ -82,12 +87,21 @@ fn allocate(device: u32, doorbell: u64) -> Result<Msi, &'static str> {
     let number = aia::msi_allocate()?.number;
     let mut files = FILES.lock();
     if !files.iter().any(|file| file.device == device) {
-        crate::fallible::try_reserve(&mut files, 1)
-            .map_err(|_| "no memory to record an interrupt file")?;
         drop(files);
-        let file = make(device, doorbell)?;
+        let _making = MAKING.enter()?;
+        // Looked at again inside: another vector of the function may have
+        // made its file while this one waited.
         files = FILES.lock();
-        let _ = crate::fallible::push_within(&mut files, file);
+        if !files.iter().any(|file| file.device == device) {
+            crate::fallible::try_reserve(&mut files, 1)
+                .map_err(|_| "no memory to record an interrupt file")?;
+            drop(files);
+            let file = make(device, doorbell)?;
+            files = FILES.lock();
+            // Room reserved above, and only a holder of MAKING pushes.
+            crate::fallible::push_within(&mut files, file)
+                .map_err(|_| "no room to record an interrupt file")?;
+        }
     }
     let file = files
         .iter_mut()

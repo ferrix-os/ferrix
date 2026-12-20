@@ -258,7 +258,7 @@ package FerrixIommuRequirements {
             attribute :>> unit = ("iommu::vtd::Unit::detach", "iommu::smmuv3::Unit::detach",
                 "iommu::smmuv3::Unit::release",
                 "iommu::riscv::Unit::detach", "iommu::riscv::Unit::release",
-                "iommu::riscv::Unit::forget");
+                "iommu::riscv::Unit::forget", "iommu::riscv::Unit::unmap_doorbell");
         }
         requirement <'L.iommu.16'> aDomainInUseStaysAttached : ItemLowLevel {
             attribute :>> statement = "A translated domain dropped while pages are
@@ -1182,28 +1182,48 @@ package FerrixIommuRequirements {
                 "iommu::recorded", "iommu::interrupt_reason_name");
         }
         requirement <'L.iommu.55'> isolationIsTheWholeMachines : ItemLowLevel {
-            attribute :>> statement = "The machine's interrupts shall count as isolated
-                exactly when every unit its DMAR lists, refused ones included, remaps
-                with CFIS read clear, and stage 10's discovery placed no PCI function
-                behind no unit; a device's, when the machine's are and the unit it is
-                placed behind as its own requester remaps; or, on RV64, when the RISC-V
-                IOMMU that places the device as its own requester sends its messages to
-                a memory-resident interrupt file of its own and no PCI function bypasses
-                every unit. Before discovery they are not isolated.";
-            attribute :>> criterion = "Host test: the rule over a list of units, one
-                refused, one with CFIS set, and a function bypassing, each clears it. On
-                x86-64 check R10 reads device_isolation 0x3 for edu, and bit 1 clear
-                while the check forces the machine's interrupts not isolated. On RV64
-                device_isolation reads 0x3 for the first PCI function, its messages
-                routed to an interrupt file of its own.";
+            attribute :>> statement = "The machine's interrupts shall count as
+                isolated exactly when every unit its DMAR lists, refused ones
+                included, remaps with CFIS read clear, and stage 10's discovery
+                placed no PCI function behind no unit; a device's, when the
+                machine's are and the unit it is placed behind as its own requester
+                remaps. Before discovery they are not isolated.";
+            attribute :>> criterion = "Host test: the rule over a list of units,
+                one refused, one with CFIS set, and a function bypassing, each
+                clears it. On x86-64 check R10 reads device_isolation 0x3 for edu,
+                and bit 1 clear while the check forces the machine's interrupts not
+                isolated.";
             attribute :>> parent = "H.DMA.9";
             attribute :>> unit = ("iommu::remapping::interrupts_isolated",
                 "iommu::remapping::function_isolated", "iommu::remapping::note_bypassing",
-                "iommu::report", "iommu::programmed_unit_for",
-                "iommu::riscv_interrupts_isolated", "iommu::riscv_isolating",
-                "iommu::route_interrupt_file", "iommu::riscv::Unit::route_interrupts",
-                "iommu::riscv::Unit::routed",
-                "iommu::riscv::Unit::isolates_interrupts");
+                "iommu::report", "iommu::programmed_unit_for");
+        }
+        requirement <'L.iommu.111'> aRiscVDevicesMessagesReachItsFileAlone : ItemLowLevel {
+            attribute :>> statement = "On RV64 a PCI function's interrupts shall count as
+                isolated exactly when the RISC-V IOMMU that places it as its own requester
+                takes memory-resident interrupt files, the function's device context lets
+                its messages reach only an interrupt file of its own or nothing (it is not
+                valid, or it names an MSI page table), and no PCI function bypasses every
+                unit. Every context such a unit makes valid shall name an MSI page table,
+                whose entry is not valid until the function's first vector routes its
+                messages to its own file, so no message reaches the IMSIC file as the
+                device wrote it.";
+            attribute :>> criterion = "Boot, check M1 (device::check::check_unrouted_riscv)
+                on QEMU's edu behind the RISC-V IOMMU: given its translated domain and not
+                yet routed, its message naming a fresh identity through the doorbell its
+                domain maps is refused as MSI PTE not valid and the identity is not pending
+                in the IMSIC file; its interrupts read isolated, and not isolated with its
+                context's MSI page table taken out or with a function counted as bypassing.
+                Its line is required on the RV64 checked boot. Controls: no MSI page table
+                named at attach (the message reaches the file); the answer read from the
+                unit's capability alone (isolated with no MSI page table).";
+            attribute :>> parent = "H.DMA.9";
+            attribute :>> unit = ("iommu::riscv_interrupts_isolated", "iommu::riscv_isolating",
+                "iommu::route_interrupt_file", "iommu::routes_interrupts",
+                "iommu::riscv::Unit::route_interrupts", "iommu::riscv::Unit::routed",
+                "iommu::riscv::Unit::isolates_interrupts",
+                "iommu::riscv::Unit::confines_messages", "iommu::riscv::Unit::msi_table",
+                "iommu::riscv::Unit::name_msi_table");
         }
     }
     package AmdVi {
