@@ -1332,20 +1332,24 @@ fn set_idle(job: &Job, data: &[u8]) -> Result<()> {
 }
 
 /// Set `job`'s `cpu.weight`, from either file that does, and record it.
-/// `EINVAL` while its `cpu.idle` is set, as `sched_group_set_shares` refuses.
+/// `EINVAL` while its `cpu.idle` is set, as `sched_group_set_shares` refuses,
+/// and `EINVAL` where the job takes no weight -- every job under
+/// `schedule=windows`, which has no fair class to weigh (L.sched.169) -- so
+/// a write the kernel refused is never answered as taken (F-153).
 fn set_weight(job: &Job, weight: u32) -> Result<()> {
     if job.cpu_idle() {
         return Err(Errno::EINVAL);
     }
-    if job.set_cpu_weight(weight) {
-        audit::limit_set(
-            audit::CGROUP_LIMIT,
-            writer(),
-            job.id(),
-            ferrix_audit::resource::CPU_WEIGHT,
-            u64::from(weight),
-        );
+    if !job.set_cpu_weight(weight) {
+        return Err(Errno::EINVAL);
     }
+    audit::limit_set(
+        audit::CGROUP_LIMIT,
+        writer(),
+        job.id(),
+        ferrix_audit::resource::CPU_WEIGHT,
+        u64::from(weight),
+    );
     Ok(())
 }
 
