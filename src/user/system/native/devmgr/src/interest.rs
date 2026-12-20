@@ -67,7 +67,7 @@ impl Broker {
         for _ in 0..8 {
             match rx.read(&mut buf, &mut []) {
                 Ok(msg) => {
-                    let now = ferrix_rt::linux::monotonic_nanos().unwrap_or_default();
+                    let now = ferrix_rt::monotonic_nanos().unwrap_or_default();
                     if let Some((id, word)) =
                         interest::parse_request(buf.get(..msg.bytes).unwrap_or_default(), now)
                         && let Some(slot) = self.leases.get_mut(id)
@@ -115,8 +115,7 @@ impl Broker {
                 sink.delay = 0;
                 continue;
             }
-            let at =
-                *now.get_or_insert_with(|| ferrix_rt::linux::monotonic_nanos().unwrap_or_default());
+            let at = *now.get_or_insert_with(|| ferrix_rt::monotonic_nanos().unwrap_or_default());
             let effective = if interest::active(word, at).is_some() {
                 word
             } else {

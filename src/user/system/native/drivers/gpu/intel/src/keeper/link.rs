@@ -228,7 +228,7 @@ impl<'a> Link<'a> {
                     return true;
                 }
                 Err(Error::ShouldWait) => {
-                    let until = ferrix_rt::linux::monotonic_nanos()
+                    let until = ferrix_rt::monotonic_nanos()
                         .unwrap_or(0)
                         .saturating_add(ferrix_intel_xelp::remote::keeper::TDR_NS);
                     let _ = worker.channel.wait_one(
@@ -394,7 +394,7 @@ impl KeeperLink for Link<'_> {
     }
 
     fn now_ns(&mut self) -> u64 {
-        ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+        ferrix_rt::monotonic_nanos().unwrap_or(0)
     }
 
     fn say(&mut self, level: Level, line: fmt::Arguments<'_>) {

@@ -68,7 +68,7 @@ const LABEL: core::ops::Range<usize> = 0x12b..0x22b;
 
 /// The nanoseconds since boot.
 pub(crate) fn now() -> u64 {
-    ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+    ferrix_rt::monotonic_nanos().unwrap_or(0)
 }
 
 /// A driver that was given its channel and has not said HELLO.

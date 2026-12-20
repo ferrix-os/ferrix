@@ -413,14 +413,14 @@ impl Clock {
     /// Read both now.
     fn start() -> Clock {
         Clock {
-            nanos: linux::monotonic_nanos().unwrap_or(0),
+            nanos: ferrix_rt::monotonic_nanos().unwrap_or(0),
             ticks: ferrix_rt::counter().unwrap_or(0),
         }
     }
 
     /// Nanoseconds per thousand ticks since [`Clock::start`].
     fn stop(&self) -> u64 {
-        let nanos = linux::monotonic_nanos()
+        let nanos = ferrix_rt::monotonic_nanos()
             .unwrap_or(0)
             .saturating_sub(self.nanos);
         let ticks = ferrix_rt::counter()

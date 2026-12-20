@@ -196,7 +196,7 @@ fn linux_exit(status: i32) -> ! {
 
 /// Sleep about `nanos`, on a port nothing posts to.
 fn sleep(nanos: u64) {
-    let now = linux::monotonic_nanos().unwrap_or(0);
+    let now = ferrix_rt::monotonic_nanos().unwrap_or(0);
     if let Ok(port) = port::create(Kernel) {
         let _ = port.wait(Deadline::At(now.saturating_add(nanos)));
     }

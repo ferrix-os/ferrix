@@ -1,0 +1,40 @@
+{
+  "//": [
+    "Each native program file's ways to Linux past ferrix-sys's traits,",
+    "as tools/common/check/check-program-abi.py counts them. A debt",
+    "register (ledger 12674 S4): a count may fall and is then lowered",
+    "here; it rises only with a ledger line that allows it, named in",
+    "the commit (docs/microkernel/NATIVE-MAX.md section 5 (5))."
+  ],
+  "files": {
+    "src/user/system/native/devmgr-events/src/main.rs": 16,
+    "src/user/system/native/devmgr/src/main.rs": 6,
+    "src/user/system/native/drivers/console/vport/src/main.rs": 15,
+    "src/user/system/native/drivers/display/efifb/src/main.rs": 2,
+    "src/user/system/native/drivers/gpu/intel/src/display.rs": 1,
+    "src/user/system/native/drivers/gpu/intel/src/display/blit.rs": 1,
+    "src/user/system/native/drivers/gpu/intel/src/keeper/link.rs": 1,
+    "src/user/system/native/drivers/gpu/intel/src/platform.rs": 5,
+    "src/user/system/native/drivers/gpu/intel/src/serve.rs": 1,
+    "src/user/system/native/drivers/gpu/intel/src/steps.rs": 7,
+    "src/user/system/native/drivers/power/x86/src/main.rs": 9,
+    "src/user/system/native/drivers/usb/usbdev/src/adb.rs": 14,
+    "src/user/system/native/drivers/usb/usbdev/src/main.rs": 1,
+    "src/user/system/native/drivers/usb/usbhid/src/main.rs": 6,
+    "src/user/system/native/drivers/usb/usbserial/src/main.rs": 5,
+    "src/user/system/native/drivers/usb/usbserial/src/tty.rs": 12,
+    "src/user/system/native/drvupdated/src/main.rs": 13,
+    "src/user/system/native/ipc-bench/src/main.rs": 19,
+    "src/user/system/native/ipc-equiv/src/main.rs": 18,
+    "src/user/system/native/lode/src/arch/mod.rs": 13,
+    "src/user/system/native/lode/src/cli.rs": 13,
+    "src/user/system/native/lode/src/sys.rs": 95,
+    "src/user/system/native/mce-victim/src/main.rs": 2,
+    "src/user/system/native/memkeep/src/main.rs": 17,
+    "src/user/system/native/memscrub/src/main.rs": 11,
+    "src/user/system/native/restricted-check/src/arch/x86_64.rs": 1,
+    "src/user/system/native/restricted-check/src/cases.rs": 2,
+    "src/user/system/native/rt/src/log.rs": 6,
+    "src/user/system/native/rt/src/log/watch.rs": 13
+  }
+}

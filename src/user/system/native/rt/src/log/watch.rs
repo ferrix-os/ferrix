@@ -48,7 +48,7 @@ impl Watch {
         if self.name.is_empty() {
             return false;
         }
-        let Ok(now) = linux::monotonic_nanos() else {
+        let Ok(now) = crate::monotonic_nanos() else {
             return false;
         };
         if now < self.next {

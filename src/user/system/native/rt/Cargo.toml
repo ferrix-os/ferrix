@@ -15,6 +15,7 @@ links = "ferrix-rt"
 ferrix-linux-abi.workspace = true
 ferrix-native.workspace = true
 ferrix-native-abi.workspace = true
+ferrix-sys.workspace = true
 
 [lints]
 workspace = true

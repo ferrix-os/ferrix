@@ -267,7 +267,7 @@ fn change_level(rest: &[String]) -> i32 {
         }
         let mut stream = ferrix_rt::log::Watch::new(source);
         for _ in 0..10 {
-            stream.tick(ferrix_rt::linux::monotonic_nanos().unwrap_or_default());
+            stream.tick(ferrix_rt::monotonic_nanos().unwrap_or_default());
             if stream.received() {
                 use ferrix_rt::log::{Level, enabled};
                 let level = if enabled(Level::Debug) {

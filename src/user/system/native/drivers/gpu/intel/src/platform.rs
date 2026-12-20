@@ -70,6 +70,12 @@ pub(crate) struct Memory {
 pub(crate) const TAGGED_BYTES: usize = 1 << 20;
 
 /// Eight random bytes from the kernel's generator, `None` if it refused.
+///
+/// Linux's `getrandom` alone, as before ferrix-sys's traits: under max and
+/// fast the kernel answers it ENOSYS, so no object is tagged there. Asking
+/// `ferrix_rt::System` would tag objects of [`TAGGED_BYTES`] and more under
+/// those profiles, a change of the display path to be made, and run on an
+/// Intel GPU, by a landing of its own (ledger 12713 P1).
 fn random_tag() -> Option<u64> {
     let mut bytes = [0_u8; 8];
     // SAFETY: `bytes` is this frame's own eight bytes, writable for the

@@ -33,35 +33,13 @@ pub(crate) fn monotonic_nanos() -> u64 {
     if usize::BITS < 64 {
         crate::process::abort();
     }
-    ferrix_rt::linux::monotonic_nanos().expect("monotonic clock unavailable")
+    ferrix_rt::monotonic_nanos().expect("monotonic clock unavailable")
 }
 
-/// Fill `out` with the kernel's random bytes: `RANDOM_FILL`, or Linux's
-/// `getrandom` for a native program the Linux personality started, whose
-/// kernel may not answer the native call. Whether it was filled.
+/// Fill `out` with the kernel's random bytes, through `ferrix_rt::System`.
+/// Whether it was filled.
 pub(crate) fn random_fill(out: &mut [u8]) -> bool {
-    if lift_calls::random_fill(Kernel, out).is_ok() {
-        return true;
-    }
-    let mut filled = 0;
-    while let Some(rest) = out.get_mut(filled..) {
-        if rest.is_empty() {
-            return true;
-        }
-        // SAFETY: `rest` is borrowed mutably for the call, and the kernel
-        // writes at most its length into it.
-        let result = unsafe {
-            ferrix_rt::linux::call(
-                ferrix_rt::linux::numbers::GETRANDOM,
-                [rest.as_mut_ptr().addr(), rest.len(), 0, 0, 0, 0],
-            )
-        };
-        match result {
-            Ok(count) if (1..=rest.len()).contains(&count) => filled += count,
-            _ => return false,
-        }
-    }
-    true
+    ferrix_rt::random_fill(out).is_ok()
 }
 
 /// Wait until the monotonic clock reads `deadline`: a port nothing is ever

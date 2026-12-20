@@ -308,30 +308,16 @@ pub fn unlink(path: &[u8]) -> Result<usize, Errno> {
     decode(result)
 }
 
-/// Nanoseconds on `CLOCK_MONOTONIC`, which is the clock a native
-/// `Deadline::At` names.
-///
-/// This is here so that a driver waiting on a native port can say "for the
-/// next ten milliseconds" -- the kernel takes only absolute deadlines, so a
-/// relative wait is this plus the interval.
+/// Nanoseconds on the monotonic clock native deadlines name: kept under
+/// this name for the apps beside this tree (`docs/APPS.md`), which call it
+/// here and change nothing outside their own folders. It is
+/// [`crate::monotonic_nanos`], the clock of [`crate::System`], and no Linux
+/// call of its own; a program in this tree calls that one, which
+/// `check-program-abi.py` holds it to.
 ///
 /// # Errors
 ///
-/// Whatever the kernel answers. A `timespec` is two words of the
-/// architecture's width, so the reading itself is `crate::arch`'s.
+/// The backend's answer when the clock cannot be read.
 pub fn monotonic_nanos() -> Result<u64, Errno> {
-    // Natively first: a kernel with no Linux layer has only this one, and the
-    // hybrid answers it ENOSYS, which is what falls through.
-    if let Ok(nanos) = ferrix_native::lift_calls::clock_read(crate::Kernel, 0) {
-        return Ok(nanos);
-    }
-    let mut nanos = 0_u64;
-    match decode(arch::monotonic_nanos(&mut nanos)) {
-        Ok(_) => Ok(nanos),
-        // A native process in a kernel with no Linux ABI asks the native clock.
-        Err(Errno::ENOSYS) => {
-            ferrix_native::lift_calls::clock_read(crate::Kernel, 0).map_err(|_| Errno::ENOSYS)
-        }
-        Err(why) => Err(why),
-    }
+    crate::monotonic_nanos()
 }

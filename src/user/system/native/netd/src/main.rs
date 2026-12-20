@@ -138,7 +138,7 @@ impl RingMemory for Memory {
 }
 
 fn now() -> u64 {
-    ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+    ferrix_rt::monotonic_nanos().unwrap_or(0)
 }
 
 /// The wire's driver, this side of its ring.

@@ -417,7 +417,7 @@ fn refusals(device: &Device<Kernel>, claim: &Channel<Kernel>) {
 
 /// The monotonic clock, in nanoseconds.
 fn now() -> u64 {
-    ferrix_rt::linux::monotonic_nanos().unwrap_or(0)
+    ferrix_rt::monotonic_nanos().unwrap_or(0)
 }
 
 /// A value, or `-` for one not read.

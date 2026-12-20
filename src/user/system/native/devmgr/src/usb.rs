@@ -205,7 +205,7 @@ impl Children {
         // budget, once it is seen.
         if let Some(process) = child.process.take() {
             if !child.dead {
-                let until = ferrix_rt::linux::monotonic_nanos()
+                let until = ferrix_rt::monotonic_nanos()
                     .unwrap_or(0)
                     .saturating_add(ENDED_PATIENCE);
                 let _ = process.wait_one(Signals::TERMINATED, Deadline::At(until));
