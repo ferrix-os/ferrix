@@ -189,6 +189,18 @@ fn check_msi(nodes: &[Arc<DeviceNode>], report: &mut Report) -> Result<(), Failu
             return Err(fail(what));
         }
     }
+    // Behind a RISC-V IOMMU, with edu's messages routed by its first
+    // vector's mint: a message naming another function's vector stays in its
+    // own interrupt file. Before `deliver`, whose message is edu's own local
+    // identity and so could not tell a routed entry from a write-through one.
+    match check_routed_riscv(node, Mmio::at(registers), nodes) {
+        Ok(Some(line)) => crate::println!("  iommu    {line}"),
+        Ok(None) => {}
+        Err(what) => {
+            let _ = vmap::unmap_device(registers);
+            return Err(fail(what));
+        }
+    }
     let delivered = deliver(node, Mmio::at(registers), first);
     let forged = delivered
         .is_ok()
@@ -201,6 +213,103 @@ fn check_msi(nodes: &[Arc<DeviceNode>], report: &mut Report) -> Result<(), Failu
         crate::println!("  remap    {line}");
     }
     Ok(())
+}
+
+/// Check M1's routed half, on QEMU's `edu` behind a RISC-V IOMMU that
+/// isolates messages (RV64's), once its first vector is minted and so its
+/// messages routed to its own interrupt file: `None` where no such unit
+/// places it.
+///
+/// `edu`'s message is programmed to the doorbell it was minted with and, as
+/// its data, another function's vector number -- the first MSI-X table's
+/// entry 0, [`minted_elsewhere`]'s -- and raised. The MSI page table's
+/// entry sends the write into `edu`'s own file, where that number is no
+/// identity of a vector of `edu`'s, so nothing arrives on the other
+/// function's vector and the unit records no fault. An entry that wrote
+/// the message through to the IMSIC file as the device wrote it would
+/// deliver the other function's vector. Whether `edu`'s own notice was the
+/// only identity raised is not read: the kernel's notice handler takes it
+/// as it comes.
+///
+/// `edu`'s minted message is programmed back, masked.
+///
+/// Verifies: L.iommu.111
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
+)]
+fn check_routed_riscv(
+    node: &DeviceNode,
+    edu: Mmio,
+    nodes: &[Arc<DeviceNode>],
+) -> Result<Option<alloc::string::String>, &'static str> {
+    let Location::Pci(function) = node.location() else {
+        return Ok(None);
+    };
+    if crate::iommu::riscv_isolating(function).is_none() {
+        return Ok(None);
+    }
+    let msi = node.msi.as_ref().ok_or("edu has no MSI capability")?;
+    let Some((minted, minted_data)) = node.config_writes()?.state.msi else {
+        return Err("edu's minted message was not recorded");
+    };
+    let (other, vector, _, _) = minted_elsewhere(node, nodes)?;
+    let data = u16::try_from(vector.number()).map_err(|_| "a vector past a message's data")?;
+    if data == minted_data {
+        return Err("another function's vector number is edu's own identity");
+    }
+    let interrupt =
+        Interrupt::new(vector).map_err(|_| "the other function's vector could not be claimed")?;
+    let domain = node.domain().map_err(|_| "no memory for edu's domain")?;
+    if !domain.translated() {
+        return Err("edu's domain on a RISC-V IOMMU is not translated");
+    }
+    node.enable_dma()?;
+    let result = (|| {
+        {
+            let mut config = node.config_writes()?;
+            msi.msi
+                .program(&mut config, ConfigWrites::FUNCTION, minted, data);
+        }
+        msi.set_masked(node, false)?;
+        edu.write32(EDU_RAISE, 1);
+        let deadline = timer::now_nanos().saturating_add(MSI_WAIT_NANOS);
+        let mut faulted = false;
+        while timer::now_nanos() <= deadline && !interrupt.is_pending() {
+            if domain.take_fault().is_some() {
+                faulted = true;
+                break;
+            }
+            core::hint::spin_loop();
+        }
+        let grace = timer::now_nanos().saturating_add(GRACE_NANOS);
+        while timer::now_nanos() <= grace && !interrupt.is_pending() {
+            core::hint::spin_loop();
+        }
+        edu.write32(EDU_ACKNOWLEDGE, 1);
+        restore(node, msi, minted, minted_data)?;
+        if interrupt.is_pending() {
+            return Err(
+                "edu's message naming another function's vector, after its routing, reached \
+                 the IMSIC file",
+            );
+        }
+        if faulted {
+            return Err(
+                "edu's routed message naming another function's vector was faulted, not kept \
+                 in its own file",
+            );
+        }
+        Ok(alloc::format!(
+            "edu's message after its routing, naming {}'s vector {} as its data, kept to its \
+             own interrupt file: never arriving, and no fault",
+            other.location(),
+            vector.number()
+        ))
+    })();
+    let _ = node.disable_dma();
+    drop(interrupt);
+    result.map(Some)
 }
 
 /// Check M1, on QEMU's `edu` behind a RISC-V IOMMU that isolates messages

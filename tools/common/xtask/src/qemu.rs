@@ -660,22 +660,36 @@ fn msi_problem(arch: Arch, lines: &[String]) -> Option<String> {
 /// What check M1 prints when it passed (`device::check::check_unrouted_riscv`).
 const RISCV_WINDOW_PASSED: &str = "edu's message before its routing, naming";
 
+/// What check M1's routed half prints when it passed.
+const RISCV_ROUTED_PASSED: &str = "edu's message after its routing, naming";
+
 /// Why an RV64 boot did not run check M1, if it did not: every RV64 machine
 /// this tool boots puts `edu` behind its RISC-V IOMMU (`attach_rng`), which
-/// isolates messages, so the check must have run and passed. Without it a
-/// device's message in the window between its domain and its routing could
-/// reach the IMSIC file unseen.
+/// isolates messages, so both halves must have run and passed. Without the
+/// first a device's message in the window between its domain and its
+/// routing could reach the IMSIC file unseen; without the second, one after
+/// its routing, written through as the device wrote it.
 ///
 /// Verifies: L.iommu.111
 fn riscv_window_problem(arch: Arch, lines: &[String]) -> Option<String> {
-    if arch != Arch::Riscv64 || lines.iter().any(|line| line.contains(RISCV_WINDOW_PASSED)) {
+    if arch != Arch::Riscv64 {
         return None;
     }
-    Some(
-        "check M1 never said edu's message before its routing was refused \
-         (device::check::check_unrouted_riscv)"
-            .to_owned(),
-    )
+    if !lines.iter().any(|line| line.contains(RISCV_WINDOW_PASSED)) {
+        return Some(
+            "check M1 never said edu's message before its routing was refused \
+             (device::check::check_unrouted_riscv)"
+                .to_owned(),
+        );
+    }
+    if !lines.iter().any(|line| line.contains(RISCV_ROUTED_PASSED)) {
+        return Some(
+            "check M1 never said edu's routed message naming another function's vector \
+             stayed in its own file (device::check::check_routed_riscv)"
+                .to_owned(),
+        );
+    }
+    None
 }
 
 /// What stage 10's held-off check prints when it passed.
@@ -5952,8 +5966,8 @@ mod tests {
         SUCCESS_MARKER, UNCHECKED_MARKER, X2APIC_ALL, amdvi_problem, blocks_compatibility_format,
         cleaning_problem, config_problem, devmgr_problem, entropy_problem, fallback_problem,
         fault_problem, held_off_problem, iommu_problem, msi_problem, namespace_problem,
-        parse_qemu_version, power_off_problem, queue_problem, remap_problem, runs_problem,
-        send_lines, unisolated_problem, user_gate, version_translates, walk_problem,
+        parse_qemu_version, power_off_problem, queue_problem, remap_problem, riscv_window_problem,
+        runs_problem, send_lines, unisolated_problem, user_gate, version_translates, walk_problem,
         xstate_problem,
     };
 
@@ -6672,6 +6686,23 @@ mod tests {
         assert!(msi_problem(Arch::X86_64, &lines(&["FERRIX-BOOT-OK"])).is_some());
         let arm = devices("0 MSI capabilities (0 vectors minted, 0 deliveries)");
         assert_eq!(msi_problem(Arch::AArch64, &arm), None, "no edu on Arm");
+    }
+
+    #[test]
+    fn an_rv64_boot_needs_both_halves_of_check_m1() {
+        let window = "  iommu    edu's message before its routing, naming pci 0000:00:03.0's vector 99 through the doorbell its domain maps, refused as MSI PTE not valid and never arriving";
+        let routed = "  iommu    edu's message after its routing, naming pci 0000:00:03.0's vector 99 as its data, kept to its own interrupt file: never arriving, and no fault";
+        assert_eq!(
+            riscv_window_problem(Arch::Riscv64, &lines(&[window, routed])),
+            None
+        );
+        assert!(riscv_window_problem(Arch::Riscv64, &lines(&[window])).is_some());
+        assert!(riscv_window_problem(Arch::Riscv64, &lines(&[routed])).is_some());
+        assert_eq!(
+            riscv_window_problem(Arch::AArch64, &lines(&[])),
+            None,
+            "no RISC-V IOMMU"
+        );
     }
 
     #[test]
