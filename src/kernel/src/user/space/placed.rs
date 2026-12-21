@@ -1,5 +1,5 @@
 //! Ring 0 installs checked leaves. The owner of a window keeps the VMOs
-//! until AddressSpace::drop has torn down its tables.
+//! until `AddressSpace::drop` has torn down its tables.
 use super::*;
 
 /// The most objects one window's pages may come from.

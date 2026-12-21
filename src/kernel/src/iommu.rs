@@ -1060,36 +1060,36 @@ enum Translation {
     },
 }
 
+// Each backend has its own Unit and Attached types. Match them together
+// so every common operation handles the same set of compiled backends.
+// Keep flush separate: each backend has its own invalidation contract.
+macro_rules! translated {
+    ($domain:expr, $none:expr, |$($field:ident),+| $operation:expr) => {
+        match $domain {
+            Translation::None => $none,
+            #[cfg(ferrix_iommu_pc)]
+            Translation::VtD { $($field,)+ .. } => $operation,
+            #[cfg(ferrix_iommu_smmu)]
+            Translation::SmmuV3 { $($field,)+ .. } => $operation,
+            #[cfg(ferrix_iommu_pc)]
+            Translation::AmdVi { $($field,)+ .. } => $operation,
+            #[cfg(ferrix_iommu_riscv)]
+            Translation::RiscV { $($field,)+ .. } => $operation,
+        }
+    };
+}
+
 impl Translation {
     /// The lock a translated domain holds across a pin's or an unpin's
     /// changes, or `None` for an untranslated one.
     fn changing(&self) -> Option<&Gate> {
-        match self {
-            Translation::None => None,
-            #[cfg(ferrix_iommu_pc)]
-            Translation::VtD { changing, .. } | Translation::AmdVi { changing, .. } => {
-                Some(changing)
-            }
-            #[cfg(ferrix_iommu_smmu)]
-            Translation::SmmuV3 { changing, .. } => Some(changing),
-            #[cfg(ferrix_iommu_riscv)]
-            Translation::RiscV { changing, .. } => Some(changing),
-        }
+        translated!(self, None, |changing| Some(changing))
     }
 
     /// Map the page at `phys` at `iova`.
     fn map(&self, iova: u64, phys: u64, flags: MapFlags) -> Result<(), MapError> {
-        match self {
-            Translation::None => Ok(()),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::VtD { unit, attached, .. } => unit.map(attached, iova, phys, flags),
-            #[cfg(ferrix_iommu_smmu)]
-            Translation::SmmuV3 { unit, attached, .. } => unit.map(attached, iova, phys, flags),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::AmdVi { unit, attached, .. } => unit.map(attached, iova, phys, flags),
-            #[cfg(ferrix_iommu_riscv)]
-            Translation::RiscV { unit, attached, .. } => unit.map(attached, iova, phys, flags),
-        }
+        translated!(self, Ok(()), |unit, attached| unit
+            .map(attached, iova, phys, flags))
     }
 
     /// The VT-d unit and domain behind a translated domain whose pins are
@@ -1097,7 +1097,6 @@ impl Translation {
     #[cfg(ferrix_iommu_pc)]
     fn vtd(&self) -> Option<(&'static vtd::Unit, &vtd::Attached)> {
         match self {
-            #[cfg(ferrix_iommu_pc)]
             Translation::VtD { unit, attached, .. } => Some((unit, attached)),
             _ => None,
         }
@@ -1118,17 +1117,8 @@ impl Translation {
     /// Take the page at `iova` out of the tables, holding every table that
     /// empties in `tables` until the unit's flush has completed.
     fn unmap(&self, iova: u64, tables: &mut mm::UnlinkedTables) -> Result<(), MapError> {
-        match self {
-            Translation::None => Ok(()),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::VtD { unit, attached, .. } => unit.unmap(attached, iova, tables),
-            #[cfg(ferrix_iommu_smmu)]
-            Translation::SmmuV3 { unit, attached, .. } => unit.unmap(attached, iova, tables),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::AmdVi { unit, attached, .. } => unit.unmap(attached, iova, tables),
-            #[cfg(ferrix_iommu_riscv)]
-            Translation::RiscV { unit, attached, .. } => unit.unmap(attached, iova, tables),
-        }
+        translated!(self, Ok(()), |unit, attached| unit
+            .unmap(attached, iova, tables))
     }
 
     /// Make the unit forget what it cached, after an unmap or a map. `wait`
@@ -1152,47 +1142,18 @@ impl Translation {
 
     /// Where an access to `iova` lands.
     fn resolve(&self, iova: u64) -> Option<u64> {
-        match self {
-            Translation::None => Some(iova),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::VtD { unit, attached, .. } => unit.resolve(attached, iova),
-            #[cfg(ferrix_iommu_smmu)]
-            Translation::SmmuV3 { unit, attached, .. } => unit.resolve(attached, iova),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::AmdVi { unit, attached, .. } => unit.resolve(attached, iova),
-            #[cfg(ferrix_iommu_riscv)]
-            Translation::RiscV { unit, attached, .. } => unit.resolve(attached, iova),
-        }
+        translated!(self, Some(iova), |unit, attached| unit
+            .resolve(attached, iova))
     }
 
     /// The stream the unit sees the domain's device as.
     fn stream(&self) -> Option<u32> {
-        match self {
-            Translation::None => None,
-            #[cfg(ferrix_iommu_pc)]
-            Translation::VtD { attached, .. } => Some(attached.stream()),
-            #[cfg(ferrix_iommu_smmu)]
-            Translation::SmmuV3 { attached, .. } => Some(attached.stream()),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::AmdVi { attached, .. } => Some(attached.stream()),
-            #[cfg(ferrix_iommu_riscv)]
-            Translation::RiscV { attached, .. } => Some(attached.stream()),
-        }
+        translated!(self, None, |attached| Some(attached.stream()))
     }
 
     /// The next fault the domain's unit recorded, for any device.
     fn take_fault(&self) -> Option<Fault> {
-        match self {
-            Translation::None => None,
-            #[cfg(ferrix_iommu_pc)]
-            Translation::VtD { unit, .. } => recorded(counted(unit.take_fault())),
-            #[cfg(ferrix_iommu_smmu)]
-            Translation::SmmuV3 { unit, .. } => recorded(counted(unit.take_fault())),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::AmdVi { unit, .. } => recorded(counted(unit.take_fault())),
-            #[cfg(ferrix_iommu_riscv)]
-            Translation::RiscV { unit, .. } => recorded(counted(unit.take_fault())),
-        }
+        translated!(self, None, |unit| recorded(counted(unit.take_fault())))
     }
 
     /// The RMRR pages the domain holds for good: empty but for an RMRR's
@@ -1222,17 +1183,7 @@ impl Translation {
         if !self.held().is_empty() {
             return Err("an RMRR's identity domain is never detached");
         }
-        match self {
-            Translation::None => Ok(()),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::VtD { unit, attached, .. } => unit.detach(*attached),
-            #[cfg(ferrix_iommu_smmu)]
-            Translation::SmmuV3 { unit, attached, .. } => unit.detach(*attached),
-            #[cfg(ferrix_iommu_pc)]
-            Translation::AmdVi { unit, attached, .. } => unit.detach(*attached),
-            #[cfg(ferrix_iommu_riscv)]
-            Translation::RiscV { unit, attached, .. } => unit.detach(*attached),
-        }
+        translated!(self, Ok(()), |unit, attached| unit.detach(*attached))
     }
 }
 

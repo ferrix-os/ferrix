@@ -1094,7 +1094,7 @@ fn memory_spans(regions: &[Region]) -> impl Iterator<Item = (u64, u64)> + Clone 
 /// is already something else's.
 pub fn decoding_refusal(
     mut own: impl Iterator<Item = (u64, u64)> + Clone,
-    others: impl Iterator<Item = (u64, u64)> + Clone,
+    others: &(impl Iterator<Item = (u64, u64)> + Clone),
     reserved: &Reserved,
 ) -> Option<&'static str> {
     if own.clone().next().is_none() {
@@ -1143,7 +1143,7 @@ fn turn_decoding_on(
     let others = spans
         .iter()
         .filter_map(|&(owner, span)| (owner != address).then_some(span));
-    if let Some(why) = decoding_refusal(own, others, reserved) {
+    if let Some(why) = decoding_refusal(own, &others, reserved) {
         crate::println!("  pci      {address}: firmware left memory decoding off; left off: {why}");
         return false;
     }

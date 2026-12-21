@@ -20,7 +20,8 @@
 //! # The document
 //!
 //! `tools/common/gen/gen-panic-catalog.py` reads this file, checks it — codes well
-//! formed and unique, every entry listed in [`ALL`], every path in `see` real —
+//! formed and unique, every code paired with its published name in
+//! `tools/common/data/panic-codes.txt`, every path in `see` real —
 //! and renders it into `docs/generated/PANICS.md`, so the explanations can be
 //! read without a machine that has just stopped. Its `--check` fails when the
 //! document is stale.
@@ -1216,6 +1217,7 @@ pub static SECONDARY_START: Explanation = Explanation {
 
 /// For x86-64's bring-up, when a processor's record does not hold the
 /// tables asking the processor answers.
+#[cfg(target_arch = "x86_64")]
 pub(crate) static TABLES_NOT_NOTED: Explanation = Explanation {
     code: "FX-0409",
     title: "a processor's record does not hold its GDT and RSP0",
@@ -1398,6 +1400,7 @@ pub(crate) static ATTENTION_WITHOUT_WORK: Explanation = Explanation {
 
 /// For `sched::direct`, when the direct switch of step 4's fast path finds
 /// the task it hands over to running, queued or not holding its slots.
+#[cfg(ferrix_fast_ipc)]
 pub(crate) static FAST_PATH_NOT_ASLEEP: Explanation = Explanation {
     code: "FX-0530",
     title: "the fast path's direct switch found its parked task awake (A1)",
@@ -1424,6 +1427,7 @@ pub(crate) static FAST_PATH_NOT_ASLEEP: Explanation = Explanation {
 
 /// For `object::channel::Endpoint::send_direct`, when a reader is parked
 /// beside a message or on a closed end.
+#[cfg(ferrix_fast_ipc)]
 pub(crate) static FAST_PATH_PARK_BROKEN: Explanation = Explanation {
     code: "FX-0531",
     title: "a reader was parked beside a message or on a closed end (A2)",
@@ -1443,6 +1447,7 @@ pub(crate) static FAST_PATH_PARK_BROKEN: Explanation = Explanation {
 
 /// For `sched::direct`, when the direct switch is asked to switch from or to
 /// the idle task.
+#[cfg(ferrix_fast_ipc)]
 pub(crate) static FAST_PATH_IDLE_TASK: Explanation = Explanation {
     code: "FX-0532",
     title: "the fast path's direct switch involved the idle task (A4)",
@@ -2833,6 +2838,7 @@ pub(crate) static STAGE10_REMAP: Explanation = Explanation {
 /// For `secondary_start` in `arch/x86_64/smp.rs` (and, as stage 3's error,
 /// `apic::init` on the boot processor), when a processor's local APIC is
 /// locked in x2APIC mode.
+#[cfg(target_arch = "x86_64")]
 pub(crate) static X2APIC_LOCKED: Explanation = Explanation {
     code: "FX-0408",
     title: "a processor's local APIC is locked in x2APIC mode",
@@ -2856,6 +2862,7 @@ pub(crate) static X2APIC_LOCKED: Explanation = Explanation {
 
 /// For `pcid::require_on_secondary`, when a secondary lacks the PCIDs the boot
 /// processor turned on.
+#[cfg(target_arch = "x86_64")]
 pub(crate) static SECONDARY_WITHOUT_PCID: Explanation = Explanation {
     code: "FX-0410",
     title: "a processor has no PCIDs and the boot processor turned them on",
@@ -4360,6 +4367,7 @@ pub(crate) static MACHINE_CHECK: Explanation = Explanation {
 
 /// For `ferrix_paranoid_entry` in `arch/x86_64/paranoid.rs`, a second entry
 /// onto an interrupt stack its first is still using.
+#[cfg(target_arch = "x86_64")]
 pub(crate) static NESTED_INTERRUPT_STACK: Explanation = Explanation {
     code: "FX-9006",
     title: "an exception nested on its own interrupt stack",
@@ -4571,252 +4579,3 @@ pub(crate) static WATCHDOG_STARVED: Explanation = Explanation {
     ],
     see: "src/kernel/src/watchdog.rs; src/kernel/extensions/personality/linux/src/fs/watchdog.rs; docs/POSTMORTEM.md 6.11",
 };
-
-/// Every entry, in code order.
-#[expect(
-    dead_code,
-    reason = "tools/common/gen/gen-panic-catalog.py checks every entry is listed here; the kernel names entries directly"
-)]
-pub(crate) static ALL: &[&Explanation] = &[
-    &SHOOTDOWN_TIMEOUT,
-    &GRACE_PERIOD_TIMEOUT,
-    &SHOOTDOWN_TURN_TIMEOUT,
-    &SPACE_SET_WITHOUT_RECORD,
-    &PRIVATE_OBJECT_SHARED,
-    &LOAD_REGISTRATION,
-    &BOOT_OUT_OF_MEMORY,
-    &ALLOCATION_ABORTED,
-    &SPACE_IDS_EXHAUSTED,
-    &HEAP_DRAIN_UNDER_CACHE_LOCK,
-    &HEAP_LINKS_DISAGREE,
-    &ROOT_JOB_UNMADE,
-    &MAX_UNCOVERED_PROCESSOR,
-    &STAGE1_HANDOFF,
-    &MEMORY_BRING_UP,
-    &VMAP_ARENA_BRING_UP,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE2_ALLOCATORS,
-    &STAGE2_FINISH_MEMORY,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE3_TRAPS,
-    &STAGE3_TIMER,
-    &INTERRUPT_BRING_UP,
-    &TIMER_REGISTRATION,
-    &CONSOLE_INPUT,
-    &RANDOM_GENERATOR,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &SPECULATION_DEFENCES,
-    &STAGE3_MACHINE,
-    &AUDIT_STORE,
-    &TSC_AUX,
-    &PROCESSOR_DISCOVERY,
-    &SECONDARY_START,
-    &SECONDARY_GDT,
-    &SECONDARY_NO_RECORD,
-    &SECONDARY_RECORD_MISMATCH,
-    &PROCESSORS_MISSING,
-    &STAGE4_SMP,
-    &X2APIC_LOCKED,
-    &TABLES_NOT_NOTED,
-    &SECONDARY_WITHOUT_PCID,
-    &SCHEDULER_BRING_UP,
-    &STAGE5_SCHEDULER,
-    &SCHEDULE_WITH_PREEMPTION_HELD,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &CONSOLE_OUTPUT,
-    &CONSOLE_LOG,
-    &PREEMPT_COUNT_WITHOUT_RECORD,
-    &ATTENTION_WITHOUT_WORK,
-    &FAST_PATH_NOT_ASLEEP,
-    &FAST_PATH_PARK_BROKEN,
-    &FAST_PATH_IDLE_TASK,
-    &FAST_PATH_CONTINUATION_MASKED,
-    &TASK_SLOT_RETURNED_TWICE,
-    &ENDPOINT_CLOSED_MASKED,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE5_TASK_VIEW,
-    &BLOCK_IN_AN_INTERRUPT,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE6_USER_MEMORY,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE6_REVERSE_MAP,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE7_SYSCALLS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE7_SEMAPHORES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE7_SHARED_MEMORY,
-    &STAGE8_ROOT,
-    &STAGE8_FILESYSTEM,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &CONSOLE_DESCRIPTORS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_PATH_CALLS,
-    &STAGE8_PSEUDO_FILESYSTEMS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &SYSRQ_CRASH,
-    &STAGE8_PIPES_AND_FILESYSTEM_CALLS,
-    &STAGE8_FILE_MAPPINGS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_PROGRAM_FILES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_MADVISE,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_MEMFD,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_EPOLL,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_EVENTFD,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_TIMERFD,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_SIGNALFD,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_MOUNT_FLAGS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_BINDS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_MOUNT_NAMESPACES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_USER_NAMESPACES,
-    &SYSFS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_PID_NAMESPACES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_SMALL_NAMESPACES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_NETWORK_NAMESPACES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_PROC_ACCESS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_CRASH_HOLD,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_MOUNT_PERMISSIONS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_OBJECTS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_ALLOCATION,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_REFUSALS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &SERVICES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_QUOTAS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_KMEM,
-    &SPECULATION_DOMAIN_LEAVE_MAY_NOT_WAIT,
-    &CHECK_HOOK_LEFT_ARMED,
-    &SMBIOS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_TIME_NAMESPACES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_ADDRESS_WAIT,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_TICKETS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_TIMERS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_RESERVE,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_PAGER,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_SPACES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_EXCEPTIONS,
-    #[cfg(ferrix_fast_restricted)]
-    &MARK_WITH_NO_ROOT_WRITE,
-    #[cfg(ferrix_fast_restricted)]
-    &FLIP_WITH_NO_NORMAL_ROOT,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_REGIONS,
-    &STAGE9_LEVELS,
-    &FRAME_UNSEALED,
-    &VECTOR_IN_THE_KERNEL,
-    #[cfg(ferrix_restricted_window = "on")]
-    &WINDOW_HELD,
-    &STAGE9_BUILD,
-    &STAGE6_REHOMED_MEMORY,
-    &STAGE6_REHOMED_OBJECTS,
-    &STAGE6_REHOMED_CACHE,
-    &ITEM_REHOMED_CALLS,
-    &STAGE9_REBIND,
-    &STAGE9_BARE,
-    #[cfg(ferrix_personality = "user")]
-    &WINDOW_UNMAP,
-    &STAGE10_AUTHORITY,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE9_SEALING,
-    &FIRST_PROCESSES,
-    &PARTITION_DESCRIPTION,
-    &PARTITION_MANAGER_ENDED,
-    &RETYPED,
-    &SCHEDULE_EDF,
-    &SCHEDULE_WINDOWS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &BOOT_CHECK_WORKER,
-    &RECLAIM_IN_RECLAIM,
-    &BLOCK_HOLDING_AN_IRQ_LOCK,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE8_RSS_KEPT,
-    &RSS_COUNT_BROKEN,
-    &CACHE_COUNT_BROKEN,
-    &ANON_MERGE_BROKEN,
-    #[cfg(ferrix_kernel_memory = "retyped")]
-    &RETYPED_UNCOUNTED,
-    #[cfg(ferrix_kernel_memory = "retyped")]
-    &RETYPED_UNLISTED,
-    #[cfg(ferrix_kernel_memory = "retyped")]
-    &BOOT_TABLE_GREW,
-    &STAGE10_PCI,
-    &STAGE10_DEVICES,
-    &STAGE10_IOMMU,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE10_RING,
-    &STAGE10_DRIVER,
-    &STAGE10_DEVMGR,
-    &STAGE10_DMA_FAULT,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &LOG_CONTROL,
-    &DEVMGR_BY_INIT,
-    &STAGE10_DISTRIBUTOR,
-    &STAGE10_CONFIG,
-    &STAGE10_REMAP,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE10_CHARDEV,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE10_DISPLAY_COPIES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE10_DISPLAY_MODES,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE11_MOUNT,
-    &NET_CORE,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &NET_RING,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &NETLINK,
-    &STAGE12_WRITE,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &ROOT_PID1,
-    &RELEASE,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_CGROUPFS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_SECCOMP,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_SECCOMP_FILTERS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &STAGE13_USER_DISPATCH,
-    &INIT_EXITED,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &INIT_CALLS,
-    #[cfg(not(ferrix_shape = "micro"))]
-    &INIT_INPUTS,
-    &UNHANDLED_PAGE_FAULT,
-    &SYSTEM_CALL_TRAP,
-    &ILLEGAL_INSTRUCTION,
-    &UNEXPECTED_EXCEPTION,
-    &MACHINE_CHECK,
-    &NESTED_INTERRUPT_STACK,
-    &KERNEL_STACK_OVERFLOW,
-    &WATCHDOG_STARVED,
-];
