@@ -1258,6 +1258,7 @@ pub(crate) unsafe fn write_cr3(root: u64) {
 ///
 /// (SHARED) `GS`'s base must point at readable memory. Until the kernel writes it, it
 /// points wherever firmware left it.
+#[inline]
 pub(crate) unsafe fn read_gs_word() -> u64 {
     let word: u64;
     // SAFETY: (SHARED) the caller guarantees the base is readable.

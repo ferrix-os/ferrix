@@ -50,6 +50,30 @@ impl VirtioMmio {
     }
 }
 
+/// Keep the large device node separate from the tree iterator on ARMv7-A.
+#[inline(never)]
+fn add_virtio(
+    found: &Node<'_>,
+    cells: Option<u32>,
+    cx: &mut Context<'_>,
+    nodes: &mut Vec<DeviceNode>,
+) -> Result<(), AllocError> {
+    let Some(region) = found.reg().next() else {
+        return Ok(());
+    };
+    let mut node = DeviceNode::empty(Location::VirtioMmio(region.address));
+    node.mint(region.address, region.size, false, cx.reserved);
+    if let Some(cells) = cells {
+        add_lines(
+            &mut node,
+            found.line_interrupts(cells),
+            device::first_shared_line(cells),
+            &mut cx.held,
+        );
+    }
+    fallible::try_push(nodes, node)
+}
+
 impl Finder for VirtioMmio {
     fn name(&self) -> &'static str {
         "tree"
@@ -62,20 +86,7 @@ impl Finder for VirtioMmio {
         let cells = tree.line_controller().map(|(_, cells)| cells);
 
         for found in tree.compatible_nodes(VIRTIO_MMIO_COMPATIBLE) {
-            let Some(region) = found.reg().next() else {
-                continue;
-            };
-            let mut node = DeviceNode::empty(Location::VirtioMmio(region.address));
-            node.mint(region.address, region.size, false, cx.reserved);
-            if let Some(cells) = cells {
-                add_lines(
-                    &mut node,
-                    found.line_interrupts(cells),
-                    device::first_shared_line(cells),
-                    &mut cx.held,
-                );
-            }
-            fallible::try_push(nodes, node).map_err(|_| {
+            add_virtio(&found, cells, cx, nodes).map_err(|_| {
                 self.out_of_memory = true;
                 Failed
             })?;

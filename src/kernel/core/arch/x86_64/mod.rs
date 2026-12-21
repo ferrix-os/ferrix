@@ -183,6 +183,7 @@ pub(crate) unsafe fn set_cpu_local(address: u64) {
 ///
 /// (SHARED) [`set_cpu_local`] must have run on this CPU. Before it has, `GS` points
 /// wherever firmware left it and the load below reads from there.
+#[inline]
 pub(crate) unsafe fn cpu_local() -> u64 {
     // SAFETY: (SHARED) the caller guarantees `GS` points at a per-CPU record, whose
     // first word is its own address.
@@ -2440,11 +2441,13 @@ pub fn wait_for_interrupt() {
 }
 
 /// The free-running counter.
+#[inline]
 pub fn counter_now() -> u64 {
     clock::counter_now()
 }
 
 /// How fast it counts.
+#[inline]
 pub fn counter_hz() -> u64 {
     clock::counter_hz()
 }
@@ -2471,6 +2474,7 @@ pub(crate) fn cheap_counter() -> u64 {
 }
 
 /// Fire the timer interrupt once, `nanos` from now.
+#[inline]
 pub(crate) fn timer_arm(nanos: u64) {
     apic::arm(nanos);
 }

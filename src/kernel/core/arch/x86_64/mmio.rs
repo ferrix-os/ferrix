@@ -47,6 +47,7 @@ pub(crate) unsafe fn write16(at: u64, value: u16) {
 /// # Safety
 ///
 /// (DEVICE) as [`read8`].
+#[inline]
 pub(crate) unsafe fn read32(at: u64) -> u32 {
     // SAFETY: (DEVICE) the caller's.
     unsafe { core::ptr::read_volatile(at as *const u32) }
@@ -57,6 +58,7 @@ pub(crate) unsafe fn read32(at: u64) -> u32 {
 /// # Safety
 ///
 /// (DEVICE) as [`read8`].
+#[inline]
 pub(crate) unsafe fn write32(at: u64, value: u32) {
     // SAFETY: (DEVICE) the caller's.
     unsafe { core::ptr::write_volatile(at as *mut u32, value) };

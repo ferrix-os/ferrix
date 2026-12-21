@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 848,
+  "unreached": 847,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -1286,15 +1286,6 @@
         "fn ProgramFile::read_exact_at": {
           "digest": "c77ba49692822445",
           "offsets": [1]
-        }
-      }
-    },
-    "timer.rs": {
-      "ring": "core",
-      "items": {
-        "fn ticks_to_nanos": {
-          "digest": "579dc10e0b9edc62",
-          "offsets": [2]
         }
       }
     },

@@ -1292,9 +1292,21 @@ fn check_widening() -> Result<(), &'static str> {
     // ranges are only compared, never mapped.
     const AT: u64 = 0x7f00_0000_0000;
     const BAR: u64 = 2048;
+
+    // Build one node at a time, keeping the pair off the ARMv7-A boot stack.
+    #[inline(never)]
+    fn append(
+        nodes: &mut Vec<DeviceNode>,
+        location: Location,
+    ) -> Result<&mut DeviceNode, &'static str> {
+        crate::fallible::try_push(nodes, DeviceNode::empty(location)).map_err(|_| "no memory")?;
+        nodes.last_mut().ok_or("no device node after append")
+    }
+
     let address = Address::new(0, 0, 0, 0).ok_or("no PCI address")?;
-    let candidate = || {
-        let mut node = DeviceNode::empty(Location::Pci(address));
+    let candidate = || -> Result<Vec<DeviceNode>, &'static str> {
+        let mut nodes = crate::fallible::try_with_capacity(2).map_err(|_| "no memory")?;
+        let node = append(&mut nodes, Location::Pci(address))?;
         node.assigned[5] = Some((AT, BAR));
         // FATAL-ALLOC: boot only: stage 10 builds the device registry once, before any program runs.
         node.apertures.push(Aperture {
@@ -1307,7 +1319,7 @@ fn check_widening() -> Result<(), &'static str> {
                 wide: false,
             },
         });
-        node
+        Ok(nodes)
     };
     let widened = |mut nodes: Vec<DeviceNode>, reserved: &Reserved| {
         let occupied = occupants(&nodes);
@@ -1318,29 +1330,32 @@ fn check_widening() -> Result<(), &'static str> {
             .is_some_and(|aperture| aperture.len == PAGE_SIZE)
     };
     let nothing = Reserved::synthetic(None, &[]).map_err(|_| "no memory")?;
-    if !widened(alloc::vec![candidate()], &nothing) {
+    if !widened(candidate()?, &nothing) {
         return Err("a BAR shorter than a page and alone in it was not widened to the page");
     }
     let neighbour = AT + BAR;
-    let mut tree = DeviceNode::empty(Location::Tree(neighbour));
+    let mut nodes = candidate()?;
+    let tree = append(&mut nodes, Location::Tree(neighbour))?;
     tree.mint(neighbour, 256, false, &nothing);
-    if widened(alloc::vec![candidate(), tree], &nothing) {
+    if widened(nodes, &nothing) {
         return Err("a BAR was widened over another node's aperture");
     }
-    let mut table = DeviceNode::empty(Location::Pci(address));
+    let mut nodes = candidate()?;
+    let table = append(&mut nodes, Location::Pci(address))?;
     // FATAL-ALLOC: boot only: stage 10 builds the device registry once, before any program runs.
     table.interrupt_tables.push((neighbour, BAR));
-    if widened(alloc::vec![candidate(), table], &nothing) {
+    if widened(nodes, &nothing) {
         return Err("a BAR was widened over another function's withheld MSI-X table");
     }
-    let mut undecoded = DeviceNode::empty(Location::Pci(address));
+    let mut nodes = candidate()?;
+    let undecoded = append(&mut nodes, Location::Pci(address))?;
     undecoded.assigned[0] = Some((neighbour, BAR));
     undecoded.undecoded = true;
-    if widened(alloc::vec![candidate(), undecoded], &nothing) {
+    if widened(nodes, &nothing) {
         return Err("a BAR was widened over an undecoded function's assigned BAR");
     }
     let reserved = Reserved::synthetic(None, &[(neighbour, 256)]).map_err(|_| "no memory")?;
-    if widened(alloc::vec![candidate()], &reserved) {
+    if widened(candidate()?, &reserved) {
         return Err("a BAR was widened over a reserved range");
     }
     Ok(())

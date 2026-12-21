@@ -5978,7 +5978,7 @@ mod tests {
     fn fallbacks_fail_a_reference_boot() {
         let line = |text: &str| format!("    3.20 | {text}");
         let tcg = line(
-            "  clock    WARNING: the HPET is the clock, three device reads a reading, and no \
+            "  clock    WARNING: the HPET is the clock, normally two device reads a reading, and no \
              clock in the vDSO (every clock_gettime is a system call): CPUID reports no \
              invariant TSC",
         );

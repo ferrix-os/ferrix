@@ -330,8 +330,9 @@ pub(crate) struct CpuQueue {
     pub(crate) exec_start: u64,
     /// What this CPU's scheduling has done.
     pub(crate) stats: Stats,
-    /// The last few picks, while a window is open.
-    pub(crate) trace: [Pick; TRACE_PICKS],
+    /// The last twelve picks while a window is open. Reserve them once at
+    /// boot so queue construction fits even on stacks without probes.
+    pub(crate) trace: alloc::boxed::Box<[Pick]>,
     /// Where the next one goes.
     pub(crate) trace_next: usize,
     /// What its charges have kept back of `cpu.stat`'s time, for the slots
@@ -357,7 +358,8 @@ impl CpuQueue {
             load_updated: 0,
             exec_start: 0,
             stats: Stats::default(),
-            trace: [Pick::default(); TRACE_PICKS],
+            trace: crate::fallible::try_boxed_filled(Pick::default(), TRACE_PICKS)
+                .map_err(|_| "no memory for the scheduler's pick trace")?,
             trace_next: 0,
             pending: crate::object::quota::Pending::new(),
         })
@@ -443,6 +445,7 @@ impl CpuQueue {
     /// as used in user mode when `user`: the tick that cut it found the
     /// processor there. Tick accounting, as `cpu.stat` has had it since
     /// Linux was young.
+    #[inline]
     pub(crate) fn account_in(&mut self, now: u64, user: bool) {
         let _ = self.account_with(now, user, None);
     }
@@ -682,7 +685,7 @@ impl CpuQueue {
     }
 
     /// How many entries, tasks and timer arms, this processor's sleeper set
-    /// holds: for the checks.
+    /// holds, including timer arms with an early firing allowance.
     pub(crate) fn sleepers_len(&self) -> usize {
         self.sleepers.len()
     }
@@ -854,6 +857,7 @@ impl CpuQueue {
     }
 
     /// What should run now: the fair class's choice, or the idle task.
+    #[inline]
     pub(crate) fn pick_next(&mut self) -> Option<Arc<Task>> {
         #[cfg(any(ferrix_schedule = "edf", ferrix_schedule = "windows"))]
         self.fair.note_time(crate::timer::now_nanos());
@@ -889,6 +893,7 @@ impl CpuQueue {
     /// Busy is "the fair queue had something runnable", not "a task was
     /// current": the idle task is current when there is nothing to do, and
     /// counting it would make every processor read as permanently full.
+    #[inline]
     pub(crate) fn account_load(&mut self, now: u64) {
         let elapsed = now.saturating_sub(self.load_updated);
         if elapsed == 0 {
@@ -985,7 +990,13 @@ impl CpuQueue {
             now,
         );
         match first {
-            Some(at) => crate::timer::after_from(at.saturating_sub(now).max(MIN_ARM_NS), now),
+            Some(at) => {
+                let delay = at.saturating_sub(now).max(MIN_ARM_NS);
+                #[cfg(ferrix_schedule = "windows")]
+                crate::timer::arm_from(delay, now, Some(MIN_ARM_NS));
+                #[cfg(not(ferrix_schedule = "windows"))]
+                crate::timer::after_from(delay, now);
+            }
             None => crate::timer::stop(),
         }
         #[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]

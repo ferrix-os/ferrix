@@ -176,6 +176,7 @@ const X2APIC_ICR: u32 = 0x830;
 static X2APIC: AtomicBool = AtomicBool::new(false);
 
 /// Whether the local APICs run in x2APIC mode.
+#[inline]
 pub(crate) fn x2apic() -> bool {
     X2APIC.load(Ordering::Relaxed)
 }
@@ -335,6 +336,7 @@ static TIMER_HZ: AtomicU64 = AtomicU64::new(0);
 
 /// The local APIC's register window, in xAPIC mode. Only [`read_reg`],
 /// [`write_reg`], [`id`] and [`issue`] use it.
+#[inline]
 fn lapic() -> Mmio {
     let base = LAPIC.load(Ordering::Relaxed);
     if base == 0 {
@@ -361,6 +363,7 @@ fn read_reg(offset: u64) -> u32 {
 }
 
 /// Write local APIC register `offset`, as [`read_reg`] reads it.
+#[inline]
 fn write_reg(offset: u64, value: u32) {
     if x2apic() {
         // SAFETY: (SYSREG) as in `read_reg`; the values written are the
@@ -802,7 +805,10 @@ pub(crate) fn arm(nanos: u64) {
     if hz == 0 {
         return;
     }
-    let ticks = u128::from(nanos) * u128::from(hz) / 1_000_000_000;
+    let ticks = match nanos.checked_mul(hz) {
+        Some(product) => u128::from(product / 1_000_000_000),
+        None => u128::from(nanos) * u128::from(hz) / 1_000_000_000,
+    };
     // At least one tick: a zero initial count stops the timer rather than
     // firing immediately, which would be an interrupt that never arrives.
     let count = u32::try_from(ticks.max(1)).unwrap_or(u32::MAX);
@@ -810,8 +816,11 @@ pub(crate) fn arm(nanos: u64) {
     // The vector is unmasked once and left so: rewriting it at every arm was
     // a second exit under a hypervisor for a register that had not changed.
     // Unknown (no per-CPU record yet) is written, as before.
-    let unmasked = lvt_unmasked();
-    if !unmasked.is_some_and(|flag| flag.swap(true, Ordering::Relaxed)) {
+    // Avoid a locked exchange on every arm of an already live vector.
+    // Keep the exchange before the first write, including during boot.
+    let unmasked = lvt_unmasked()
+        .is_some_and(|flag| flag.load(Ordering::Relaxed) || flag.swap(true, Ordering::Relaxed));
+    if !unmasked {
         write_reg(LAPIC_LVT_TIMER, TIMER_VECTOR as u32);
     }
     write_reg(LAPIC_TIMER_ICR, count);
@@ -830,6 +839,7 @@ pub(crate) fn disarm() {
 static LVT_UNMASKED: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 256];
 
 /// This processor's flag in [`LVT_UNMASKED`], once processors have records.
+#[inline]
 fn lvt_unmasked() -> Option<&'static AtomicBool> {
     crate::smp::this_cpu().and_then(|cpu| LVT_UNMASKED.get(cpu.logical))
 }

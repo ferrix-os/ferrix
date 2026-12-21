@@ -122,6 +122,13 @@ fn full_debug_config(profile: &str, full: bool) -> Option<&'static str> {
     (profile == "debug" && full).then_some("profile.dev.debug=true")
 }
 
+/// The x86 window scheduler has to finish dispatch before the absolute
+/// close even in debug boots (FX-0971). Keep its cross-module switch
+/// path together. Retain the checked arithmetic and debug assertions.
+fn optimize_dispatch(arch: Arch, profile: &str, schedule: Option<&str>) -> bool {
+    arch == Arch::X86_64 && profile == "debug" && schedule == Some("windows")
+}
+
 /// The environment the kernel's build script reads its flags from
 /// (`src/kernel/build.rs`): the resolved `cfg`s, and every declared flag
 /// and value for `--check-cfg`.
@@ -254,6 +261,15 @@ fn kernel(arch: Arch, release: bool) -> Result<(Build, PathBuf)> {
     if let Some(config) = full_debug_config(profile, FULL_DEBUG.load(Ordering::Relaxed)) {
         println!("  with --gdb: the full DWARF");
         build = build.args(["--config", config]);
+    }
+    if optimize_dispatch(arch, profile, flags.value("schedule")) {
+        println!("  optimizing kernel-core for window dispatch");
+        build = build.args([
+            "--config",
+            "profile.dev.package.ferrix-kernel-core.opt-level=3",
+            "--config",
+            "profile.dev.package.ferrix-kernel-core.codegen-units=1",
+        ]);
     }
     for (key, value) in flag_environment(flags) {
         build = build.env(key, value);
@@ -791,6 +807,17 @@ mod tests {
         assert_eq!(profile_for(true, false, false), "release");
         assert_eq!(profile_for(true, false, true), "release", "traced as built");
         assert_eq!(profile_for(true, true, true), "iterate");
+    }
+
+    #[test]
+    fn only_x86_debug_windows_changes_codegen() {
+        let windows = Some("windows");
+        assert!(optimize_dispatch(Arch::X86_64, "debug", windows));
+        assert!(!optimize_dispatch(Arch::AArch64, "debug", windows));
+        assert!(!optimize_dispatch(Arch::X86_64, "debug", Some("fair")));
+        for profile in ["coverage", "release", "iterate"] {
+            assert!(!optimize_dispatch(Arch::X86_64, profile, windows));
+        }
     }
 
     #[test]

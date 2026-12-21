@@ -1155,10 +1155,6 @@
           "digest": "ce69586b8806f43b",
           "offsets": [1, 2]
         },
-        "fn run": {
-          "digest": "9633babccbe0741b",
-          "offsets": [0, 3, 4, 7, 8]
-        },
         "fn sources_decided": {
           "digest": "c62f23e64fe4b182",
           "offsets": [19, 24, 25, 26, 27, 31, 32, 39, 40, 71, 72]
@@ -1978,10 +1974,6 @@
         "fn check_vectors": {
           "digest": "56a78916282c232b",
           "offsets": [0, 4, 5, 6, 8, 10]
-        },
-        "fn check_widening": {
-          "digest": "8f79c2db70622168",
-          "offsets": [4, 5, 6, 7, 8, 18, 19, 20, 21, 22, 26, 27, 28, 29, 33, 35, 38, 39, 40, 43, 44, 45, 46, 49, 50]
         },
         "fn deliver": {
           "digest": "6f1f20273b402052",
@@ -4787,10 +4779,6 @@
           "digest": "9a44ddde5bf66cfc",
           "offsets": [0, 1, 4, 5, 6, 9]
         },
-        "fn reads": {
-          "digest": "bf5c2263c21897e9",
-          "offsets": [0, 1, 2, 3, 4, 5, 8, 9]
-        },
         "fn requests": {
           "digest": "3770cc70699e1c4c",
           "offsets": [1, 4, 7, 8, 9, 11, 13, 14, 19, 20]
@@ -5144,10 +5132,6 @@
         "fn check_dev_shm_holds_a_file": {
           "digest": "1bee511ee3fa0fa8",
           "offsets": [1, 2, 5, 12, 13, 17, 18, 22, 23, 25, 28, 33, 34, 38, 39, 40, 43, 44, 45, 46]
-        },
-        "fn check_devmgr_reads_past_a_heap_block": {
-          "digest": "f5cd460e99c95cc6",
-          "offsets": [3, 4, 11, 12, 14, 16, 17, 18, 19, 22, 25, 27, 28, 29, 30, 33, 34, 37, 42]
         },
         "fn check_fionbio_reaches_pipes_and_sockets": {
           "digest": "a39f14674fc3e7ce",

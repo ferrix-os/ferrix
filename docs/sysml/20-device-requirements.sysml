@@ -335,7 +335,8 @@ package FerrixDeviceRequirements {
                 console; one clear of both is published.";
             attribute :>> parent = ("H.DMA.5", "H.IRQ.1");
             attribute :>> unit = ("discovery::tree::VirtioMmio::find",
-                "discovery::tree::add_lines", "discovery::board::Boards::find",
+                "discovery::tree::add_virtio", "discovery::tree::add_lines",
+                "discovery::board::Boards::find",
                 "discovery::board::board_node",
                 "device::DeviceNode::add_line", "device::DeviceNode::bind_board",
                 "device::first_shared_line");

@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1696,
+  "unreached": 1688,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -49,10 +49,6 @@
         },
         "fn read_reg": {
           "digest": "000e42da2b70383e",
-          "offsets": [2]
-        },
-        "fn write_reg": {
-          "digest": "ccab47e82f37ad36",
           "offsets": [2]
         },
         "fn xapic_locked": {
@@ -2015,10 +2011,6 @@
           "digest": "90e14c2eceb6287b",
           "offsets": [3]
         },
-        "fn nothing_due_here": {
-          "digest": "ed462f089b5ba90e",
-          "offsets": [2, 6, 13, 15]
-        },
         "fn preemption_held": {
           "digest": "23000bc7fc7422b8",
           "offsets": [2]
@@ -2046,14 +2038,6 @@
         "fn set_in_call_masked": {
           "digest": "27db1ca28b33eb6c",
           "offsets": [0, 1, 4]
-        },
-        "fn set_task_group": {
-          "digest": "c433217a78747bf9",
-          "offsets": [10]
-        },
-        "fn throttled_here": {
-          "digest": "77bf210aa075da43",
-          "offsets": [6, 13]
         },
         "fn yield_now": {
           "digest": "16459487f19b66bd",

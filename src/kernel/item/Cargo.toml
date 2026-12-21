@@ -20,8 +20,6 @@ ferrix-kernel-interfaces.workspace = true
 ferrix-kernel-driver-catalog.workspace = true
 ferrix-kernel-pci-hosts.workspace = true
 ferrix-kernel-first-image.workspace = true
-ferrix-kernel-partition-memory.workspace = true
-ferrix-kernel-partition-devices.workspace = true
 ferrix-kernel-boot-authority.workspace = true
 ferrix-kernel-core.workspace = true
 ferrix-audit.workspace = true
@@ -44,6 +42,10 @@ ferrix-cpio.workspace = true
 ferrix-partition-desc.workspace = true
 ferrix-virtio.workspace = true
 ferrix-vma.workspace = true
+
+[target.'cfg(ferrix_personality = "user")'.dependencies]
+ferrix-kernel-partition-memory.workspace = true
+ferrix-kernel-partition-devices.workspace = true
 
 [target.'cfg(ferrix_personality = "kernel")'.dependencies]
 ferrix-vfs.workspace = true

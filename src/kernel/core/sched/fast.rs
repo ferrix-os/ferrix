@@ -5,7 +5,7 @@
 
 use core::sync::atomic::Ordering;
 
-use super::{MOVES, NEED_RESCHED, RUNNING_SEEN, Task};
+use super::{MOVES, NEED_RESCHED, RUNNING, Task};
 use crate::arch;
 use crate::object::quota;
 
@@ -59,11 +59,11 @@ pub(crate) fn quiet(task: &Task, cpu: usize) -> bool {
     // SAFETY: (SHARED) both tables exist before any thread runs, one slot a processor.
     let resched = unsafe { NEED_RESCHED.get().unwrap_unchecked() };
     // SAFETY: as above.
-    let seen = unsafe { RUNNING_SEEN.get().unwrap_unchecked() };
+    let seen = unsafe { RUNNING.get().unwrap_unchecked() };
     // SAFETY: as above.
     let resched = unsafe { resched.get_unchecked(cpu) };
     // SAFETY: as above.
-    let seen = unsafe { seen.get_unchecked(cpu) };
+    let seen = &unsafe { seen.get_unchecked(cpu) }.seen;
     (!resched.load(Ordering::Relaxed))
         & (seen.load(Ordering::Relaxed) == MOVES.load(Ordering::Acquire))
         & (task.work().load(Ordering::Acquire) == 0)

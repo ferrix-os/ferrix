@@ -510,3 +510,22 @@ fn every_programs_level_is_beneath_every_servers() {
         }
     }
 }
+
+#[test]
+fn a_late_pick_keeps_the_original_window_end() {
+    let mut class = two_window_class();
+    add(&mut class, Task(10, 5, 1));
+    add(&mut class, Task(20, 5, 1));
+    for end in [ms(4), ms(14)] {
+        class.note_time(end - 40_000);
+        assert!(class.pick_next().is_some());
+        assert_eq!(class.decision_at(), Some(end));
+        assert_eq!(class.decision_in_ns(), Some(40_000));
+        assert_eq!(class.window_at(end), Now::Gap);
+        assert_eq!(class.decision_at(), Some(end));
+        class.note_time(end);
+        assert!(class.should_preempt());
+        assert!(class.pick_next().is_none());
+        assert_eq!(class.decision_at(), Some(end + ms(2)));
+    }
+}

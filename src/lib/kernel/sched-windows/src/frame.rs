@@ -92,6 +92,7 @@ impl Row {
     }
 
     /// Its windows in offset order.
+    #[inline]
     pub fn windows(&self) -> impl Iterator<Item = Window> + '_ {
         self.windows.iter().flatten().copied()
     }
@@ -126,6 +127,7 @@ impl Row {
     /// The window at `phase` into the major frame: its partition and where it ends, or for a
     /// gap, `None` and where the next window starts (or the frame's end). One compare a window.
     #[must_use]
+    #[inline]
     pub fn at(&self, phase: u64, major_ns: u64) -> (Option<u8>, u64) {
         for window in self.windows() {
             let end = window.end_ns().unwrap_or(u64::MAX);
@@ -233,6 +235,7 @@ impl Part {
     /// At `now`: the partition whose window it is (`None` in a gap, or before the epoch),
     /// and the absolute time that answer ends.
     #[must_use]
+    #[inline]
     pub fn at(&self, now: u64) -> (Option<u8>, u64) {
         if now < self.epoch {
             return (None, self.epoch);

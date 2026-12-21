@@ -234,6 +234,9 @@ const LARGE_DRIVER_BYTES: usize = 4 * 1024 * 1024 + 3 * 4096 + 17;
 /// Verifies: L.device.49
 fn check_devmgr_reads_past_a_heap_block() -> Result<(), &'static str> {
     const PATH: &[u8] = b"/tmp/stage8-large-driver";
+    // Keep the page-sized write buffer off the unprobed ARMv7-A stack.
+    let mut chunk = crate::fallible::try_filled(0_u8, 4096)
+        .map_err(|_| "no memory for the driver file write buffer")?;
     let ns = fs::namespace();
     let ctx = ns.context();
     let create = OpenFlags {
@@ -246,7 +249,6 @@ fn check_devmgr_reads_past_a_heap_block() -> Result<(), &'static str> {
     let file = ns
         .open(&ctx, None, PATH, &create, 0o600)
         .map_err(|_| "a file could not be created under /tmp")?;
-    let mut chunk = [0_u8; 4096];
     let mut at = 0;
     while at < LARGE_DRIVER_BYTES {
         let len = chunk.len().min(LARGE_DRIVER_BYTES - at);

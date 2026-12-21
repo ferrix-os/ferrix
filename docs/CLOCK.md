@@ -14,7 +14,7 @@ to them: the Pixel 7's crosvm and the DK1 are not affected.
 The kernel has two counters to choose from. The TSC is read with one
 instruction, in ring 3 as well, which is what lets the vDSO answer
 `clock_gettime` without a system call. The HPET is a device: one reading is
-three loads from its register window (§6). Until this change the rule was
+normally two loads from its register window (§6). Until this change the rule was
 one line: *the TSC if `CPUID.80000007H:EDX[8]` says it is invariant,
 otherwise the HPET*.
 
@@ -199,7 +199,7 @@ When row 4 is the answer the boot prints a warning beside the `clock`
 line, with the cost and the reason, for example under plain TCG:
 
 ```
-  clock    WARNING: the HPET is the clock, three device reads a reading, and no clock in the vDSO (every clock_gettime is a system call): CPUID reports no invariant TSC, under a hypervisor (TCGTCGTCGTCG) which offers nothing this kernel can ask; give the guest invtsc (QEMU: -cpu ...,migratable=off,+invtsc; libvirt: migratable='off' and <feature policy='require' name='invtsc'/>)
+  clock    WARNING: the HPET is the clock, normally two device reads a reading, and no clock in the vDSO (every clock_gettime is a system call): CPUID reports no invariant TSC, under a hypervisor (TCGTCGTCGTCG) which offers nothing this kernel can ask; give the guest invtsc (QEMU: -cpu ...,migratable=off,+invtsc; libvirt: migratable='off' and <feature policy='require' name='invtsc'/>)
   clock    HPET at 100.000 MHz
 ```
 
@@ -225,7 +225,7 @@ and given back: multiplier ..., shift ..., stable, ... Hz stated against
 the counter's ...` instead. No other boot line changes; the Arm boots have
 none of this.
 
-## 6. The HPET's three reads stay three
+## 6. Reading the HPET across a carry
 
 The study suggested one 64-bit load where `main_counter` makes three 32-bit
 ones (high, low, high again). Checked, and not done:
@@ -240,9 +240,15 @@ ones (high, low, high again). Checked, and not done:
   24.04 ships QEMU 8.2.
 * The kernel cannot tell which it runs on.
 
-So the cheaper read is not safe everywhere the three-read one is, and the
-gain (22 us to about 7) is no longer the point once the HPET is the last
-resort and says so.
+Calibration still uses high, low, high. For the running 64-bit HPET,
+adoption reads the first high word before publishing the base address.
+Each processor takes that seed or a previously published high word,
+reads the low word and checks the high word on the device. Equal highs
+bracket a whole sample. On a mismatch the new high starts the next pair
+and the old low is discarded. A stale seed only costs a retry. The
+counter must keep running without a reset or full 64-bit wrap. The boot
+check `running_counter_whole` exercises a stale seed, a carry on retry
+and a fresh seed.
 
 ## 7. Not built: the full paravirtual clock
 

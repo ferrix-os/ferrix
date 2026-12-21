@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1696 | 344 | 221 | **1131** |
+| x86_64 | coverage | 1688 | 344 | 221 | **1123** |
 | aarch64 | debug | 571 | 279 | 133 | **159** |
-| armv7a | debug | 848 | 343 | 293 | **212** |
+| armv7a | debug | 847 | 343 | 293 | **211** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1696** unreached statements, coverage profile.
+**1688** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -29,7 +29,7 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when something has already failed | 59 | 3% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 221 | 13% |
-| Needs a test | 1131 | 67% |
+| Needs a test | 1123 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
 
@@ -132,7 +132,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `iommu.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### x86_64: Needs a test — 1131 statements
+### x86_64: Needs a test — 1123 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -156,13 +156,13 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 24 | `item` | `init.rs` |
 | 23 | `core` | `arch/x86_64/cpu.rs` |
 | 21 | `core` | `arch/x86_64/msrlog/decode.rs` |
-| 20 | `core` | `sched/mod.rs` |
 | 19 | `core` | `iommu.rs` |
-| 17 | `core` | `arch/x86_64/apic.rs` |
+| 16 | `core` | `arch/x86_64/apic.rs` |
 | 15 | `core` | `arch/x86_64/framebuffer.rs` |
 | 15 | `core` | `iommu/remapping.rs` |
 | 15 | `core` | `sched/wait.rs` |
 | 15 | `core` | `user/space.rs` |
+| 13 | `core` | `discovery/board.rs` |
 | 246 | | *and 47 more files* |
 
 ### x86_64: argued line by line — 213 statements
@@ -662,7 +662,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**848** unreached statements, debug profile.
+**847** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -673,7 +673,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | Reached only when something has already failed | 60 | 7% |
 | Run, and credited to another line | 19 | 2% |
 | Hardware the measured machine does not have | 293 | 35% |
-| Needs a test | 212 | 25% |
+| Needs a test | 211 | 25% |
 
 ### armv7a: Unreachable on the measured architecture — 96 statements
 
@@ -774,7 +774,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `discovery/fdt.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### armv7a: Needs a test — 212 statements
+### armv7a: Needs a test — 211 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -805,7 +805,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `irq.rs` |
 | 1 | `core` | `sched/mod.rs` |
 | 1 | `core` | `sched/task.rs` |
-| 4 | | *and 4 more files* |
+| 3 | | *and 3 more files* |
 
 ### armv7a: argued line by line — 269 statements
 

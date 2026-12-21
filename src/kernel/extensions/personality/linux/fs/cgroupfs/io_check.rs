@@ -97,7 +97,8 @@ fn reads(group: &Group, disk: &Arc<dyn BlockDevice>, pieces: usize) -> Checked<u
     let started = crate::timer::now_nanos();
     group
         .as_task(|| {
-            let mut buf = [0_u8; PIECE];
+            // Keep the full page and its initialization inside the timed group.
+            let mut buf = crate::fallible::try_filled(0_u8, PIECE).map_err(|_| Errno::ENOMEM)?;
             (0..pieces).try_for_each(|piece| disk.read((piece * PIECE / 512) as u64, &mut buf))
         })
         .map_err(|_| "io check: a read of the disk failed")?;
