@@ -2449,6 +2449,35 @@ pub fn insert_new(process: &Process, object: Object, rights: Rights) -> Result<u
     }
 }
 
+fn waitable_object(process: &Process, handle: Handle) -> Result<Object, Errno> {
+    process.with_handles(|table| {
+        let (object, rights) = table.get(handle).map_err(table_error)?;
+        if !rights.contains(Rights::WAIT) {
+            return Err(status::ACCESS_DENIED);
+        }
+        Ok(object.clone())
+    })
+}
+
+/// Only trust notifications for the signal transitions accounted for here.
+fn waits_on_notifications(object: &Object, wanted: Signals) -> bool {
+    // ThreadRef::mark_ended publishes the level with Release before
+    // waking this queue. has_ended uses Acquire on the listed recheck.
+    if matches!(object, Object::Thread(_)) {
+        return wanted == Signals::TERMINATED;
+    }
+    // A writer publishes under the inbox lock. Drop sets the peer-closed
+    // flag before waking this queue. signals() takes the lock and reads the
+    // flag with acquire ordering. Direct delivery cannot bypass
+    // a listed reader (channel::sendable). A kill or exec posts END,
+    // paired with the fence in wait_trusting_until, as in port_wait.
+    // An unlisted waiter still rechecks on allocation failure (F-23).
+    let inputs = Signals::READABLE | Signals::PEER_CLOSED;
+    matches!(object, Object::Channel(_))
+        && wanted != Signals::NONE
+        && wanted.intersection(inputs) == wanted
+}
+
 /// `object_wait_one`.
 ///
 /// Levels, not events: a signal already asserted ends the wait at once, which
@@ -2469,23 +2498,16 @@ fn object_wait_one(
 ) -> Result<usize, Errno> {
     let process = caller.core();
     let wanted = Signals::from_register(signals).ok_or(status::INVALID_ARGS)?;
-    let object = process.with_handles(|table| {
-        let (object, rights) = table.get(handle).map_err(table_error)?;
-        if !rights.contains(Rights::WAIT) {
-            return Err(status::ACCESS_DENIED);
-        }
-        Ok(object.clone())
-    })?;
-    let deadline = if deadline_at == 0 {
-        u64::MAX
+    let object = waitable_object(process, handle)?;
+    let deadline = address_deadline(process, deadline_at)?.unwrap_or(u64::MAX);
+    let notified = waits_on_notifications(&object, wanted);
+    let leaving = || must_leave(caller) || (notified && crate::sched::work::own_end());
+    let ready = || object.signals().intersects(wanted) || leaving();
+    let satisfied = if notified {
+        object.waiters().wait_trusting_until(ready, deadline)
     } else {
-        read_u64(process, deadline_at)?
+        object.waiters().wait_until_deadline(ready, deadline)
     };
-
-    let satisfied = object.waiters().wait_until_deadline(
-        || object.signals().intersects(wanted) || must_leave(caller),
-        deadline,
-    );
     let observed = object.signals();
     object::dispose([object]);
 
@@ -2493,7 +2515,7 @@ fn object_wait_one(
         uaccess::copy_to_user(process.own_space(), observed_at, &observed.0.to_ne_bytes())
             .map_err(fault)?;
     }
-    if must_leave(caller) {
+    if leaving() {
         return Err(Errno::EINTR);
     }
     if satisfied {

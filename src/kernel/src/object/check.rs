@@ -1799,9 +1799,29 @@ fn stage_deadline(side: &Side, nanos: u64) -> Result<(), &'static str> {
 /// of this. So the deadline is two minutes, the message arrives after twenty
 /// milliseconds, and the wait has to come back in between.
 ///
-/// Verifies: L.object.3, L.object.22, H.OBJ.11
+/// Verifies: L.object.3, L.object.22, L.object.422, L.object.423, H.OBJ.11
 fn check_a_wait_is_woken_by_what_it_waits_for(counter: &mut Counter) -> Result<(), &'static str> {
     let side = Side::new()?;
+    let thread = object::bare::thread_object_at(0).ok_or("no join target")?;
+    let target = side
+        .process
+        .with_handles(|t| t.insert(Object::Thread(thread), Rights::THREAD))
+        .map_err(|_| "no join handle")?;
+    let end = crate::timer::now_nanos().saturating_add(12_000_000);
+    side.put(DEADLINE, &end.to_ne_bytes())?;
+    if side.call(
+        nr::OBJECT_WAIT_ONE,
+        &[
+            reg(target),
+            u64::from(Signals::TERMINATED.0),
+            DEADLINE,
+            OBSERVED,
+        ],
+    ) != Err(status::TIMED_OUT)
+        || crate::timer::now_nanos() < end
+    {
+        return Err("thread join missed its finite deadline or timed out early");
+    }
     let (near, far) = side.channel()?;
     let readable = u64::from((Signals::READABLE | Signals::PEER_CLOSED).0);
     let wait = |signals: u64| {
@@ -1818,6 +1838,16 @@ fn check_a_wait_is_woken_by_what_it_waits_for(counter: &mut Counter) -> Result<(
         "a wait on an empty channel said it was ready",
         counter,
     )?;
+
+    // A future deadline must actually arm the timer on an otherwise
+    // quiet channel. The already-expired case above cannot show that.
+    let until = crate::timer::now_nanos().saturating_add(12_000_000);
+    side.put(DEADLINE, &until.to_ne_bytes())?;
+    if wait(u64::from(Signals::READABLE.0)) != Err(status::TIMED_OUT)
+        || crate::timer::now_nanos() < until
+    {
+        return Err("channel input missed its finite deadline or timed out early");
+    }
 
     WRITTEN_AT.store(0, Ordering::Release);
     *WAKER.lock() = Some((Arc::clone(&side.process), near));

@@ -146,7 +146,12 @@ driver's apertures. The kernel masks all entries and offers entry zero
 to both queues. Its private config path controls the enable bit and
 function mask. Interrupt binding precedes queue activation. The driver
 acknowledges dequeued interrupts and drains both queues. A 100 ms
-deadline covers missed notifications. Web replacement keeps the NIC
+deadline covers missed device notifications. With a one-shot channel
+registration armed, a watchdog pass still drains both rings but skips
+an empty channel read. The registration reserves space for the packet
+that signals input or peer closure. Without MSI-X there is no such
+registration, so the existing polling fallback is unchanged.
+Web replacement keeps the NIC
 and uses a new channel notification key. Driver death stops the guest
 service and does not trigger a device restart.
 
@@ -157,3 +162,80 @@ trips were 0.82 and 11.80 ms with MSI-X, 1.28 and 10.79 ms with polling.
 These are short local observations. They do not predict hosted latency,
 validate a cloud PCI layout or establish deployment or certification
 approval.
+
+## Idle CPU on the private Ferrgate replica
+
+Measured on 2026-12-21 with one x86-64 KVM vCPU and 1 GiB, i440FX,
+a VirtIO NIC and an isolated user network. The build started from max
+with the Linux ABI, personality and filesystem off, heap memory, fair
+scheduling and no claim. The boot line says `profile=none`. This is the
+four-service replica (net, web, signer and Lode). It omits the additional
+Starling, counter and disk services on the public Oracle guest.
+
+| Network mode | Guest busy before | Guest busy after | Switches/s before | Switches/s after |
+|---|---:|---:|---:|---:|
+| MSI-X confirmed by first port wake | 1.201% | 0.390% | 641 | 46 |
+| No vectors, confirmed polling | 1.651% | 1.089% | 1,159 | 273 |
+
+Two boots per cell, in opposite orders. Sum the scheduler busy and idle
+deltas over both intervals, divide busy by their sum. Each interval began
+at the first sample after 12 s uptime and ended at least 30 s later. A
+temporary probe in Samples::update reported the deltas after the interval.
+An HTTPS metrics request and connection close preceded each quiet period,
+and a fresh successful HTTPS request followed it. No client polled during
+the measurement. The host was shared and load varied. These are guest
+measurements, not host CPU or a prediction for the public VM.
+
+The original product files were from c65acf92f. The first fixed pair used
+e9985214b and the repeat used 43375517a. The latter factors the same wait
+policy into helpers. Both used the same pinned apps with the local ferrix-sys
+path dependency resolved offline in both appliance lock files. The later
+traceability and compile-time assertion edits do not change runtime logic.
+
+### Seven-service Starling replica
+
+The four-service numbers above describe the earlier paired-read version.
+The separate demo build uses the Starling overlay on 85fa76093, the
+native lab from apps d7287b8 and Starling b5921315. It adds Starling,
+counter and starling-blk. With one KVM CPU, 1 GiB, MSI-X, UEFI and
+VirtIO-SCSI, two original boots measured 2.812% and 2.389% busy. Two
+boots with the final overlay measured 0.592% and 0.559%. Summing the
+deltas gives 2.601% to 0.575% and 1,799 to 70 switches/s. The final
+overlay uses the same fixed readback for the disk as for the NIC.
+
+The probe started after 20 s uptime and measured at least 30 s per boot.
+The guest reached Starling login, served both HTTP/2 hosts and reported
+all seven services without restarts before and after the quiet interval.
+The lab uses disposable keys, a fresh database and local logging.
+The shared host load varied. This Linux-free demo also reports
+`profile=none`. These measurements apply only to the private replica.
+
+### Where it stands
+
+The kernel trusts channel notifications for nonempty subsets of
+READABLE and PEER_CLOSED, and thread notifications for TERMINATED alone.
+A listed waiter sleeps to its actual deadline. A waiter that could not
+be listed still rechecks after 5 ms (F-23). Other waits retain their
+previous policy. The checks cover write, peer close, worker exit, a
+second join, kill, finite deadline and quiet waits. The old sliced
+policy fails the quiet checks. L.object.422 and L.object.423 remain
+in the raised object checks until those checks move down with M5.
+
+Web readback saves and restores the PCI selector once per device,
+reducing port operations from 48 to 22 with MSI-X and 28 to 16 without
+it. Diagnostic inventory still saves and restores on each dword. The
+100 ms supervision cadence, PCI checks and missed IRQ recovery remain.
+VirtIO configuration events do not cover arbitrary PCI command, BAR
+or MSI-X changes. A separate BIOS and VirtIO-blk run timed 301 checks
+over 30.05 s, with 46.5 ms in NIC and 33.6 ms in disk verification.
+Those elapsed times can include host descheduling.
+
+The no-vector driver still polls with a delay capped at 8 ms to bound
+receive latency. DMA transfers buffers in both modes. Only an interrupt
+can notify the sleeping driver of an unsolicited receive without polling
+on this transport.
+
+Internal design and code reviews are recorded in the 2026-12-21
+idle-native ledger entries 12738 through 12742, 12744, 12746 and 12748, conditional on
+the evidence and outstanding landing gates. No deployment or certification
+claim follows from the replica.

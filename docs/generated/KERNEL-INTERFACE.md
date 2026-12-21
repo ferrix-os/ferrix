@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3473 declarations in the core's files, 223 in the item's; 336 checks-only.
+3473 declarations in the core's files, 224 in the item's; 337 checks-only.
 
 ## ferrix-kernel-core
 
@@ -2658,7 +2658,7 @@ checks above is `pub` for raised checks (F3).
 | `Bare::start_tracked` | method | item |  |
 | `BareThread::object` | method | item, load, bin |  |
 | `BareThread::process_of` | method | item, load |  |
-| `ThreadRef::has_ended` | method | item |  |
+| `ThreadRef::has_ended` | method | item, load |  |
 | `ThreadRef::in_region` | method | item |  |
 | `ThreadRef::level` | method | item, load |  |
 | `ThreadRef::task` | method | item, load, bin |  |
@@ -4692,7 +4692,7 @@ checks above is `pub` for raised checks (F3).
 | `dispatch_with` | fn | bin |  |
 | `report_unanswered` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `unanswered` | fn | load |  |
-| `bare_side_check` | mod | bin (checks) | pub for raised checks |
+| `bare_side_check` | mod | load, bin (checks) | pub for raised checks |
 | `native` | mod | load, bin |  |
 | `program` | mod | load |  |
 | `region_check` | mod | bin |  |
@@ -4707,6 +4707,7 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `run` | fn | bin (checks) | checks-only |
+| `with_join_target` | fn | load (checks) | checks-only |
 | `Report` | struct | load, bin |  |
 | `Report::cases` | field | load, bin |  |
 | `Report::shares` | field | load, bin |  |

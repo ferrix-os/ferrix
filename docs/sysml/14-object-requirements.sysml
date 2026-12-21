@@ -2452,6 +2452,38 @@ package FerrixObjectRequirements {
                 "object::port::Port::queue_interrupt", "object::port::Port::put_back",
                 "object::interrupt::Line::fire");
         }
+        requirement <'L.object.423'> threadJoinSleepsUntilTermination : ItemLowLevel {
+            attribute :>> statement = "A listed object_wait_one for TERMINATED
+                alone on a thread shall sleep without periodic rechecks until
+                termination, cancellation or its deadline.";
+            attribute :>> criterion = "A listed joiner blocks at most once in
+                25 ms with a live worker. Ending the worker permits two joins
+                and killing the joiner interrupts the wait under a 10 s watchdog.
+                A live level with a future deadline times out no earlier.";
+            attribute :>> parent = "H.OBJ.11";
+            attribute :>> unit = ("syscall::native::object_wait_one",
+                "syscall::native::waits_on_notifications",
+                "sched::wait::WaitQueue::wait_trusting_until",
+                "sched::wait::WaitQueue::wait_sliced");
+        }
+
+        requirement <'L.object.422'> channelInputSleepsUntilAnEvent : ItemLowLevel {
+            attribute :>> statement = "For a channel wait on READABLE, PEER_CLOSED
+                or both, object_wait_one shall set no periodic recheck while
+                listed. A message, peer closure or termination shall wake the
+                waiter to test its condition. A finite deadline still bounds
+                the wait. An unlisted waiter retains the 5 ms recheck.";
+            attribute :>> criterion = "A listed waiter on both signals with
+                no deadline blocks at most once in 25 ms without traffic, then
+                ends on a write, peer close or kill under a 10 s watchdog.
+                An empty channel answers TIMED_OUT at an expired deadline
+                and no earlier than a future deadline.";
+            attribute :>> parent = "H.OBJ.11";
+            attribute :>> unit = ("syscall::native::object_wait_one",
+                "syscall::native::waits_on_notifications",
+                "sched::wait::WaitQueue::wait_trusting_until",
+                "sched::wait::WaitQueue::wait_sliced");
+        }
         requirement <'L.object.248'> aSealedJobRefusesMoves : ItemLowLevel {
             attribute :>> statement = "Process::move_to shall refuse to move a
                 started process out of a sealed job or into one, leaving it in
