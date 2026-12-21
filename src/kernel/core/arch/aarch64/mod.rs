@@ -14,6 +14,7 @@ pub mod console;
 mod cpu;
 pub(crate) mod rehome_check;
 pub use cpu::dma_barrier;
+pub(crate) mod catalog;
 pub mod exception_check;
 mod gic;
 pub(crate) mod mmio;

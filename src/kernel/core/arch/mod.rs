@@ -15,10 +15,11 @@ pub mod riscv64;
 #[cfg(target_arch = "x86_64")]
 pub mod x86_64;
 
-/// Only x86-64 currently has processor-specific panic entries.
+#[cfg(target_arch = "aarch64")]
+pub(crate) use aarch64::catalog as panic_catalog;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_64::catalog as panic_catalog;
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 pub(crate) mod panic_catalog {}
 
 #[cfg(ferrix_linux_abi = "off")]

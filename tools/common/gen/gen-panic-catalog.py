@@ -2,7 +2,7 @@
 """Render the panic catalog into a document, and check it on the way.
 
 A kernel panic prints the site's own sentence and, when the site names one, an
-entry from the shared, non-micro or x86-64 catalog. The Rust entries are the source of
+entry from the shared, non-micro or architecture catalog. The Rust entries are the source of
 truth because they are what the machine prints. This writes the same entries as
 `docs/generated/PANICS.md`, so they can be read, searched and linked without a
 machine that has just stopped.
@@ -41,6 +41,7 @@ import textwrap
 
 SOURCE = pathlib.Path("src/kernel/core/panic/catalog.rs")
 FULL = SOURCE.with_suffix("") / "full.rs"
+ARM = pathlib.Path("src/kernel/core/arch/aarch64/catalog.rs")
 X86 = pathlib.Path("src/kernel/core/arch/x86_64/catalog.rs")
 OUTPUT = pathlib.Path("docs/generated/PANICS.md")
 COMMAND = "python3 tools/common/gen/gen-panic-catalog.py"
@@ -202,7 +203,7 @@ def render(entries: list[dict]) -> str:
     lines = [
         "# Ferrix — panic codes",
         "",
-        f"> Generated from {SOURCE.as_posix()}, {FULL.as_posix()} and {X86.as_posix()} by tools/common/gen/gen-panic-catalog.py. Do not edit: "
+        f"> Generated from {SOURCE.as_posix()}, {FULL.as_posix()}, {ARM.as_posix()} and {X86.as_posix()} by tools/common/gen/gen-panic-catalog.py. Do not edit: "
         f"change the catalog and regenerate with `{COMMAND}`.",
         "",
         wrap(
@@ -266,7 +267,11 @@ def self_test(root: pathlib.Path) -> int:
     registry = (root / REGISTRY).read_text(encoding="utf-8").splitlines()
     shared = parse(source)
     full = parse((root / FULL).read_text(encoding="utf-8"), FULL)
+    arm = parse((root / ARM).read_text(encoding="utf-8"), ARM)
     x86 = parse((root / X86).read_text(encoding="utf-8"), X86)
+    if not validate(shared + full + x86, registry, root):
+        failures.append("missing AArch64 catalog accepted")
+    shared += arm
     if not validate(shared + x86, registry, root):
         failures.append("missing non-micro catalog accepted")
     if validate(shared + full + x86, registry, root):
@@ -285,7 +290,7 @@ def self_test(root: pathlib.Path) -> int:
         ("renamed", first.replace(STATIC.search(first).group(1), "OTHER_NAME", 1)),
     ):
         try:
-            if not validate(parse(source.replace(first, replacement, 1)) + full + x86, registry, root):
+            if not validate(parse(source.replace(first, replacement, 1)) + arm + full + x86, registry, root):
                 failures.append(f"{label} entry accepted")
         except CatalogError:
             pass
@@ -299,7 +304,7 @@ def self_test(root: pathlib.Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description=f"Render {SOURCE}, {FULL} and {X86} into {OUTPUT}.",
+        description=f"Render {SOURCE}, {FULL}, {ARM} and {X86} into {OUTPUT}.",
     )
     parser.add_argument(
         "--check",
@@ -320,6 +325,7 @@ def main() -> int:
     try:
         entries = parse((root / SOURCE).read_text(encoding="utf-8"))
         entries.extend(parse((root / FULL).read_text(encoding="utf-8"), FULL))
+        entries.extend(parse((root / ARM).read_text(encoding="utf-8"), ARM))
         entries.extend(parse((root / X86).read_text(encoding="utf-8"), X86))
         registry = (root / REGISTRY).read_text(encoding="utf-8").splitlines()
     except (CatalogError, OSError) as error:
