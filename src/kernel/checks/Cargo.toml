@@ -15,7 +15,7 @@ build = "../build.rs"
 # the load's did, so each file is found where it is and stays in its ring by
 # path; only the binary names this crate (check-crate-layering.sh).
 [lib]
-path = "../src/kernel_raised.rs"
+path = "../core/kernel_raised.rs"
 
 [dependencies]
 ferrix-kernel-core.workspace = true

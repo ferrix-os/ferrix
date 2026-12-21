@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 918,
+  "unreached": 848,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -345,29 +345,9 @@
     "discovery/devmgr.rs": {
       "ring": "item",
       "items": {
-        "fn devmgr_start": {
-          "digest": "cff5e567885afcc0",
-          "offsets": [0, 1, 2, 3, 4, 6, 7, 8, 25, 26]
-        },
-        "fn forget_devmgr": {
-          "digest": "c24b12c8c6fddf41",
-          "offsets": [6, 7, 8, 11]
-        },
-        "fn handed_only_to_devmgr": {
-          "digest": "0fd0f7509bcd7711",
-          "offsets": [7, 9, 13, 16, 19, 25, 28, 31, 34]
-        },
-        "fn listen": {
-          "digest": "607fd2e7d2ff130b",
-          "offsets": [9, 12, 36, 37, 46]
-        },
         "fn make_drivers_job": {
           "digest": "36fd0b603515fb25",
           "offsets": [0, 1, 2, 4]
-        },
-        "fn may_start_again": {
-          "digest": "992e1fb1500396af",
-          "offsets": [0, 3, 6, 9, 13, 14, 17]
         },
         "fn no_files": {
           "digest": "ec580832d111d0c4",
@@ -385,13 +365,46 @@
           "digest": "9b9e1f6eb72214a1",
           "offsets": [28, 29, 30]
         },
+        "fn start_program": {
+          "digest": "849f6b422369c55e",
+          "offsets": [10]
+        },
+        "fn starter_and_job": {
+          "digest": "a74b081bee28b50b",
+          "offsets": [1, 2, 3, 8, 9, 10]
+        },
+        "fn write_devices": {
+          "digest": "99b1b62882319f41",
+          "offsets": [97]
+        }
+      }
+    },
+    "discovery/devmgr/hybrid.rs": {
+      "ring": "item",
+      "items": {
+        "fn devmgr_start": {
+          "digest": "cff5e567885afcc0",
+          "offsets": [0, 1, 2, 3, 4, 6, 7, 8, 25, 26]
+        },
+        "fn forget_devmgr": {
+          "digest": "c24b12c8c6fddf41",
+          "offsets": [6, 7, 8, 11]
+        },
+        "fn handed_only_to_devmgr": {
+          "digest": "0fd0f7509bcd7711",
+          "offsets": [7, 9, 13, 16, 19, 25, 28, 31, 34]
+        },
+        "fn listen": {
+          "digest": "607fd2e7d2ff130b",
+          "offsets": [9, 12, 36, 37, 46]
+        },
+        "fn may_start_again": {
+          "digest": "992e1fb1500396af",
+          "offsets": [0, 3, 6, 9, 13, 14, 17]
+        },
         "fn report": {
           "digest": "3375134f3fe32a04",
           "offsets": [9, 13, 24]
-        },
-        "fn report_request": {
-          "digest": "a0819a21ae57083f",
-          "offsets": [13]
         },
         "fn report_then_listen": {
           "digest": "a5c2e529f8ba5a7b",
@@ -404,22 +417,6 @@
         "fn start_in": {
           "digest": "773e9b2d4c9b500c",
           "offsets": [1, 5, 10, 11, 15, 16, 20, 24, 26, 32, 36, 37, 38, 40]
-        },
-        "fn start_program": {
-          "digest": "849f6b422369c55e",
-          "offsets": [10]
-        },
-        "fn starter_and_job": {
-          "digest": "a74b081bee28b50b",
-          "offsets": [1, 2, 3, 8, 9, 10]
-        },
-        "fn wait_reported": {
-          "digest": "8f5ea82ed5b11c66",
-          "offsets": [1]
-        },
-        "fn write_devices": {
-          "digest": "99b1b62882319f41",
-          "offsets": [97]
         }
       }
     },
@@ -455,21 +452,9 @@
           "digest": "b944454195d0a92b",
           "offsets": [4]
         },
-        "fn buses_overlap": {
-          "digest": "f52381fbf8649ed7",
-          "offsets": [1]
-        },
         "fn check_function": {
           "digest": "6c4351c2daf4701c",
           "offsets": [30, 49, 73]
-        },
-        "fn check_host": {
-          "digest": "6f5cb51bf3f7b59c",
-          "offsets": [12, 39]
-        },
-        "fn hosts": {
-          "digest": "772e9f7850c5b5d5",
-          "offsets": [4, 5, 6, 7, 8, 9, 10, 15, 40, 43, 49, 52, 53, 54, 57]
         },
         "fn keep_ats_off": {
           "digest": "b343f36cd34cf965",
@@ -572,10 +557,6 @@
           "digest": "95d7e48972208737",
           "offsets": [2]
         },
-        "fn Domain::pin_with": {
-          "digest": "d6be348994901652",
-          "offsets": [22, 23, 25]
-        },
         "fn Domain::provoke": {
           "digest": "6a354bdab11aa4e7",
           "offsets": [0]
@@ -588,18 +569,6 @@
           "digest": "6703ff59f8ecc0cd",
           "offsets": [3]
         },
-        "fn Domain::unpin_waiting": {
-          "digest": "8c6b74c26ad9c5af",
-          "offsets": [13, 14, 15, 19, 22, 24]
-        },
-        "fn bring_up_smmu": {
-          "digest": "ef3dc91c8668783e",
-          "offsets": [3, 4, 7, 8, 9, 11, 14, 17, 22, 23, 26, 30, 31, 33, 35, 37]
-        },
-        "fn bring_up_vtd": {
-          "digest": "8aa286a4afa89429",
-          "offsets": [10, 11, 41, 55]
-        },
         "fn count_if_stray": {
           "digest": "84dd094dac4f5b93",
           "offsets": [2, 4]
@@ -607,22 +576,6 @@
         "fn drain": {
           "digest": "fc8536376ff8409d",
           "offsets": [0, 1, 3, 7, 9, 12]
-        },
-        "fn endpoints": {
-          "digest": "b40752a6010e35c5",
-          "offsets": [1, 2, 4, 5]
-        },
-        "fn explicit_dmar": {
-          "digest": "c974cb112bbd3f80",
-          "offsets": [6, 7, 10, 13]
-        },
-        "fn place_iort": {
-          "digest": "ae054c7809cb1a59",
-          "offsets": [1, 2, 3, 5, 8, 11, 13, 15]
-        },
-        "fn smmu_stream_for": {
-          "digest": "865e600219da1a81",
-          "offsets": [5, 6, 7, 11, 12]
         },
         "struct Fault": {
           "digest": "e2a2adf920c46fcc",
@@ -1220,7 +1173,7 @@
         }
       }
     },
-    "src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs": {
+    "src/kernel/extensions/board/stm32-usart/platform/st/stm32/usart.rs": {
       "ring": "core",
       "items": {
         "fn drain": {
@@ -1254,6 +1207,15 @@
         "fn write_byte": {
           "digest": "f732d9f7bf24a992",
           "offsets": [2, 5, 6, 11]
+        }
+      }
+    },
+    "src/kernel/services/pci-hosts/lib.rs": {
+      "ring": "item",
+      "items": {
+        "fn buses_overlap": {
+          "digest": "f52381fbf8649ed7",
+          "offsets": [1]
         }
       }
     },
@@ -1384,10 +1346,6 @@
           "digest": "24c8f08ee04cc31e",
           "offsets": [15]
         },
-        "fn AddressSpace::map_shared_code_near": {
-          "digest": "b2ace1e0bf846a95",
-          "offsets": [11]
-        },
         "fn AddressSpace::new": {
           "digest": "2971d12f309a99f4",
           "offsets": [6]
@@ -1402,13 +1360,18 @@
         }
       }
     },
+    "user/space/linux_policy.rs": {
+      "ring": "core",
+      "items": {
+        "fn AddressSpace::map_shared_code_near": {
+          "digest": "b2ace1e0bf846a95",
+          "offsets": [11]
+        }
+      }
+    },
     "user/vmo.rs": {
       "ring": "core",
       "items": {
-        "fn Vmo::hold": {
-          "digest": "b858c03eda545514",
-          "offsets": [21]
-        },
         "fn Vmo::holds_any": {
           "digest": "494a4ea27f360c9e",
           "offsets": [2]

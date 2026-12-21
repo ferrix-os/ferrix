@@ -743,7 +743,7 @@ fn pid_one(outside: &[String], host: &str) -> ! {
 /// eight times, each with one more page of ballast touched first and one page shorter, the room
 /// at its end the same: every place among the eight is an end once.
 ///
-/// Eight is `AHEAD_PAGES` (`src/kernel/src/user/space.rs`, the pages `write_ahead` commits past a
+/// Eight is `AHEAD_PAGES` (`src/kernel/core/user/space.rs`, the pages `write_ahead` commits past a
 /// walking fault: seven) plus the fault's own page. A wider window there needs more walks here.
 fn walk_to_the_limit() {
     // `AHEAD_PAGES` plus one: a fault and the pages it brings along.

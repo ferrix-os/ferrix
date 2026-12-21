@@ -50,12 +50,12 @@ Detail kept out of [`docs/BACKLOG.md`](../BACKLOG.md), which holds a short line 
 - `stage13-timens` (worktree `timens`): most of stage 13's time namespaces
   staged (30 files, `fs/timens_check.rs`, `syscall/timens.rs`, vdso, futex,
   timerfd and procfs integration), blocked on an unresolved merge conflict
-  in `src/kernel/src/panic/catalog.rs` — both sides add an adjacent catalog
+  in `src/kernel/core/panic/catalog.rs` — both sides add an adjacent catalog
   entry, FX-0907 and FX-0910. Left: take both entries, then regenerate
   `docs/generated/PANICS.md` and the two certification coverage JSONs that
   depend on it, before this can be committed.
 
-- (since 2026-10-23: origin carries it as `park/stage13-timens`, and `refs/archive/2026-10-23/stage13-timens`; FX-0907 and FX-0910 are both in `src/kernel/src/panic/catalog.rs` on develop, from other landings.)
+- (since 2026-10-23: origin carries it as `park/stage13-timens`, and `refs/archive/2026-10-23/stage13-timens`; FX-0907 and FX-0910 are both in `src/kernel/core/panic/catalog.rs` on develop, from other landings.)
 
 ### br-005
 

@@ -24,7 +24,7 @@ attributes, each a string or a parenthesised list of strings:
     }
 
 `unit` (low level only) names the code, `path::function` or
-`path::Type::method` relative to src/kernel/src -- `mm::zero_frame`,
+`path::Type::method` relative to src/kernel/core -- `mm::zero_frame`,
 `object::quota::Quota::charge` -- and must be the item's product code. A
 library crate the manifest's `crates` puts in the `core` or `item` ring is
 named the same way from its src/, led by the crate's name:
@@ -42,7 +42,7 @@ with an underscore in xtask, which denies it)
 
 on a function in one of three places, and nowhere else:
 
-  * an in-kernel check, in a src/kernel/src file the manifest's
+  * an in-kernel check, in a src/kernel/core file the manifest's
     `test_file_patterns` call verification (check.rs, *_check.rs, ...);
   * a host test under src/lib/, a function carrying `#[test]`;
   * an xtask gate, the function in tools/common/xtask/src that implements it (the one a
@@ -91,7 +91,7 @@ only if its check's lines were executed in that architecture's coverage run.
 suite reached, in the `verification` map of coverage-<arch>.json. The matrix
 reads a kernel check as *reached* when any statement of its function was,
 *not reached* when none was, *not built* when its file is another
-architecture's (src/kernel/src/arch/<isa>/) or the run's line table does not hold
+architecture's (src/kernel/core/arch/<isa>/) or the run's line table does not hold
 it, and *not measured* when the evidence predates the map. A host test or an
 xtask gate is not a per-architecture run and says so.
 
@@ -145,7 +145,7 @@ import rustlex  # noqa: E402  (after the path insert)
 from sysml import load, parse_text  # noqa: E402
 from sysml.parser import split_top_level  # noqa: E402
 
-KERNEL_SRC = ROOT / "src" / "kernel" / "src"
+KERNEL_SRC = ROOT / "src" / "kernel" / "core"
 LIBS = ROOT / "src" / "lib"
 XTASK_SRC = ROOT / "tools" / "common" / "xtask" / "src"
 MODEL_DIR = ROOT / "docs" / "sysml"
@@ -160,7 +160,7 @@ PROFILE_DIR = ROOT / "tools" / "common" / "data" / "profiles"
 
 ARCHES = ("x86_64", "aarch64", "armv7a")
 ARCH_LABEL = {"x86_64": "x86-64", "aarch64": "AArch64", "armv7a": "ARMv7-A"}
-# Directories of src/kernel/src built for only some architectures. `#[cfg(target_arch)]`
+# Directories of src/kernel/core built for only some architectures. `#[cfg(target_arch)]`
 # is allowed only under arch/ (a house rule a gate enforces), so a file's path
 # is what decides which kernels contain it.
 ARCH_ONLY = {
@@ -483,10 +483,10 @@ def item_crate_modules() -> dict[tuple[str, ...], str]:
 
 
 class Units:
-    """Resolve `path::function` against src/kernel/src and the item's library
+    """Resolve `path::function` against src/kernel/core and the item's library
     crates, product code of the item only.
 
-    A kernel file is keyed by its path under src/kernel/src (`mm.rs`), a
+    A kernel file is keyed by its path under src/kernel/core (`mm.rs`), a
     crate's by its path from the repository's root (`src/lib/fs/btrfs/format/src/
     volume.rs`), which no kernel path can be."""
 
@@ -545,6 +545,13 @@ class Units:
         for module, path in self.crates().items():
             if path == rel:
                 return module
+        # Linked item crates each have a lib.rs. Keep their namespaces
+        # distinct without taking them out of kernel ring classification.
+        if rel.startswith(("src/kernel/services/", "src/kernel/interfaces/")):
+            for package, entry in boundary.load_manifest()["kernel_crates"].items():
+                if not package.startswith("//") and rel.startswith(entry["path"] + "/") and entry["path"] != "src/kernel":
+                    path = rel.removeprefix(entry["path"] + "/")
+                    return (package.replace("-", "_"),) + boundary.module_of_file(path)
         return boundary.module_of_file(rel)
 
     def module_files(self) -> dict[tuple[str, ...], str]:
@@ -557,7 +564,7 @@ class Units:
         count = len(self.files())
         if self._module_files is None or self._module_files[0] != count:
             crate_files = set(self.crates().values())
-            out = {boundary.module_of_file(rel): rel for rel in self.files() if rel not in crate_files}
+            out = {self.module_of(rel): rel for rel in self.files() if rel not in crate_files}
             out.update(self.crates())
             self._module_files = (count, out)
         return self._module_files[1]
@@ -586,7 +593,7 @@ class Units:
                 rel, rest = modules[module], segments[cut:]
                 break
         else:
-            return "names no module of src/kernel/src or of an item crate"
+            return "names no module of src/kernel/core or of an item crate"
         if rel not in self.product():
             return f"{rel} is not the item's product code"
         if len(rest) == 1:
@@ -820,7 +827,7 @@ def reach(verifier: Verifier, arch: str, evidence: dict | None, spans) -> str:
         return "host test"
     if verifier.kind == "gate":
         return "xtask gate"
-    rel = verifier.file.removeprefix("src/kernel/src/")
+    rel = verifier.file.removeprefix("src/kernel/core/")
     if arch not in built_for(rel):
         return "not built"
     if evidence is None:
@@ -1960,7 +1967,7 @@ def self_test() -> list[str]:
         failures.append(f"ratchet: {problems}")
 
     spans = functions_in(_CHECK)
-    checker = Verifier("kernel", "src/kernel/src/mm/check.rs", "frames_read_zero", 9, ["H.MEM.1"])
+    checker = Verifier("kernel", "src/kernel/core/mm/check.rs", "frames_read_zero", 9, ["H.MEM.1"])
     spans_of = lambda rel: spans  # noqa: E731
     cases = [
         ("x86_64", None, "not measured"),
@@ -1971,7 +1978,7 @@ def self_test() -> list[str]:
     for arch, evidence, want in cases:
         if reach(checker, arch, evidence, spans_of) != want:
             failures.append(f"reach: {evidence} gave {reach(checker, arch, evidence, spans_of)}, expected {want}")
-    armed = Verifier("kernel", "src/kernel/src/arch/x86_64/trap/check.rs", "frames_read_zero", 9, [])
+    armed = Verifier("kernel", "src/kernel/core/arch/x86_64/trap/check.rs", "frames_read_zero", 9, [])
     if reach(armed, "aarch64", {"x": {}}, spans_of) != "not built":
         failures.append("reach: an x86-64 check counted on AArch64")
     if best(["not built", "reached", "not reached"]) != "reached":
@@ -1991,7 +1998,7 @@ def self_test() -> list[str]:
         "measured_on": whole,
         "arch": "aarch64",
         "cargo_profile": "debug",
-        "checks": {"src/kernel/src/mm/check.rs": {"held": ["frames_read_zero"], "absent": ["dropped"]}},
+        "checks": {"src/kernel/core/mm/check.rs": {"held": ["frames_read_zero"], "absent": ["dropped"]}},
     }
     flags_of = lambda profile: {"personality": "user", "kernel_memory": "retyped"} if profile == "max" else None  # noqa: E731
     image, wrong = read_image("built-checks-max-aarch64.json", record, flags_of)
@@ -2012,7 +2019,7 @@ def self_test() -> list[str]:
         if refused is not None or not any(want in problem for problem in wrong):
             failures.append(f"image: {name} with {want!r} wanted: got {wrong}")
     if image is not None:
-        kernel = lambda function: Verifier("kernel", "src/kernel/src/mm/check.rs", function, 1, [])  # noqa: E731
+        kernel = lambda function: Verifier("kernel", "src/kernel/core/mm/check.rs", function, 1, [])  # noqa: E731
         host = Verifier("host", "src/lib/x/src/lib.rs", "t", 1, [])
         gate = Verifier("gate", "tools/common/xtask/src/x.rs", "g", 1, [])
         plain = Requirement("L.mm.1", "low", "n", "s", "c", [], ["mm::zero"], "m", 1)
@@ -2242,7 +2249,7 @@ def main() -> int:
             )
             status = 1
     elif status == 0:
-        OUTPUT.write_text(text, encoding="utf-8")
+        OUTPUT.write_text(text, encoding="utf-8", newline="\n")
 
     if args.report:
         for unit in coverage.unnamed:

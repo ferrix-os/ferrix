@@ -53,7 +53,7 @@ Three decisions, each answering one link of the `Task -> Thread -> Process`
 chain.
 
 **1. The core process is a type of its own, and the POSIX process contains
-it.** `src/kernel/src/object/process.rs` holds `Process { space, pid, started,
+it.** `src/kernel/core/object/process.rs` holds `Process { space, pid, started,
 handles, membership, counted, exit }` -- what the core enforces or reports,
 and nothing else -- with `Exit`, `ProcessRef` and `Control`, which are what a
 native handle to a process holds. The personality's `syscall::process::
@@ -147,9 +147,9 @@ files, with no edge left behind.
 
 ### The trap
 
-The obvious reading of F-01 is "move `Process` to `src/kernel/src/object/
+The obvious reading of F-01 is "move `Process` to `src/kernel/core/object/
 process.rs`". **That is the wrong change and it would make the item worse.**
-`Process` is not a clean core type. Read `src/kernel/extensions/personality/linux/src/syscall/process.rs:65` —
+`Process` is not a clean core type. Read `src/kernel/extensions/personality/linux/syscall/process.rs:65` —
 its fields include:
 
 | Field | Belongs to |
@@ -174,7 +174,7 @@ item got structurally worse, which is the failure mode worth naming loudest.
 Split it. A core object holding what the core enforces, and a personality
 extension holding what POSIX needs.
 
-1. `src/kernel/src/object/process.rs` — `Process { space, pid, started, handles }`,
+1. `src/kernel/core/object/process.rs` — `Process { space, pid, started, handles }`,
    plus `pid()`, `space()`, `with_handles()` and job membership. This is what
    `object/`, `sched/` and `trap.rs` consume.
 2. The personality keeps a `PosixProcess` (name it as the tree prefers) holding
@@ -307,7 +307,7 @@ wants, via an arch-owned enum or a plain discriminant the personality maps.
 **Done 2026-09-26.** F-05 closed on 2026-09-25 and F-04 on 2026-09-26, and
 F-08, which had no order of its own, went with it: power, init and `devmgr`
 took the same shape, an interface the item defines and the load ring
-registers into. `src/kernel/src/hooks.rs` is the list type the item keeps
+registers into. `src/kernel/core/hooks.rs` is the list type the item keeps
 registrations in, and `main.rs`'s `register_load` is the one place they are
 made, in bring-up order, with a check that each was (FX-0006). FINDINGS.md
 F-04 and F-08 say what moved and what the gate still cannot see.
@@ -558,7 +558,7 @@ the per-subsystem slices. What step 3 should know:
 **Step 3 done 2026-09-27: the pilot, `object/`.** 103 low-level
 requirements, `L.object.1` to `L.object.103`, in
 `docs/sysml/14-object-requirements.sysml`, one package per file of
-`src/kernel/src/object/`. **78 are verified**, by 49 check functions and 4 host
+`src/kernel/core/object/`. **78 are verified**, by 49 check functions and 4 host
 tests newly tagged (and one tag added to a check tagged already) in object/'s own check files and in
 `syscall/native_check.rs`, `syscall/init_calls_check.rs`,
 `fs/cgroupfs/{native,delegation,controllers,oom}_check.rs`,
@@ -922,8 +922,8 @@ What this slice found, for review:
 
 **Step 4, the x86-64, trap and system-call-entry slice, done 2026-09-27.**
 128 low-level requirements in `docs/sysml/18-x86-64-requirements.sysml`, in
-three id spaces: `L.x86_64.1` to `.119` for `src/kernel/src/arch/x86_64/`,
-`L.trap.1` to `.6` for `src/kernel/src/trap.rs`, and `L.syscall.1` to `.3` for
+three id spaces: `L.x86_64.1` to `.119` for `src/kernel/core/arch/x86_64/`,
+`L.trap.1` to `.6` for `src/kernel/core/trap.rs`, and `L.syscall.1` to `.3` for
 `syscall/mod.rs`'s dispatcher (`dispatch_with`, `native_call`,
 `unanswered`); one package per part -- descriptors, user state, processors,
 paranoid entries, speculation, timers, both ABIs' signal frames, the
@@ -1292,7 +1292,7 @@ reads:
   writable and executable");
 * `parent` -- one or more ids of the level above (`L.*` → `H.*`, `H.*` → `O.*`,
   `ASR-*` or `G.*`);
-* `unit` (low level only) -- `path::function` in `src/kernel/src`, which the gate
+* `unit` (low level only) -- `path::function` in `src/kernel/core`, which the gate
   resolves with `tools/common/check/rustlex.py`, so a renamed function breaks the
   trace loudly instead of silently.
 
@@ -1552,7 +1552,7 @@ tree; a native supervisor sets the same limits through a job handle.
 
 ### The counters: one quota slot per job, in a table of atomics
 
-Every job but the tree's root gets a **slot** (`src/kernel/src/object/quota.rs`):
+Every job but the tree's root gets a **slot** (`src/kernel/core/object/quota.rs`):
 for each resource a use count, a limit and a count of refusals, plus the
 CPU weight and load, all atomics. A slot names its parent's by index.
 
@@ -2045,7 +2045,7 @@ resolves every `argued_by`.
 ### Verify
 
 `cargo xtask check` (the "unsafe audit" and "safety requirements" steps). The
-tagging commits are comment-only; `git diff main -- src/kernel/src` filtered to
+tagging commits are comment-only; `git diff main -- src/kernel/core` filtered to
 lines that are not comments is empty.
 
 ---

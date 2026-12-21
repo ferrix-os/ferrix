@@ -10,7 +10,7 @@ build = "../../../../build.rs"
 
 [lib]
 name = "ferrix_kernel_load"
-path = "../src/lib.rs"
+path = "../lib.rs"
 
 [dependencies]
 ferrix-kernel-core = { package = "ferrix-lift-core", path = "../../../../lift/core" }

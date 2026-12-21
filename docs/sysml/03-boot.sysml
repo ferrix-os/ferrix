@@ -234,12 +234,12 @@ package FerrixBoot {
     }
 
     // -----------------------------------------------------------------------
-    // The kernel's bring-up (src/kernel/src/main.rs)
+    // The kernel's bring-up (src/kernel/core/main.rs)
     // -----------------------------------------------------------------------
 
     #implemented part def EarlyMemory {
         @stage { number = 1; }
-        doc /* src/kernel/src/early.rs: a pool of sixteen page tables carved from
+        doc /* src/kernel/core/early.rs: a pool of sixteen page tables carved from
              * the kernel image, enough to map a console and a framebuffer
              * before there is an allocator. On AArch64 the console is an MMIO
              * register that has to be mapped as device memory before a byte
@@ -255,11 +255,11 @@ package FerrixBoot {
              * each failure panics with its own message so the boot test
              * fails with a reason rather than a timeout. The marker at the end
              * reads FERRIX-BOOT-OK stages 1-12. ferrix.checks=skip (a
-             * desktop's image, src/kernel/src/checks.rs) keeps every bring-up
+             * desktop's image, src/kernel/core/checks.rs) keeps every bring-up
              * step and leaves out the checks, and the marker then reads
              * FERRIX-BOOT-UNCHECKED, which no boot test accepts. Stages 1 to
              * 5 are broken down into their checks below; from stage 6 on each step names the
-             * check function in src/kernel/src/main.rs, in the order kmain calls
+             * check function in src/kernel/core/main.rs, in the order kmain calls
              * them, which is not the stages' order. */
         in info : BootInfo;
 
@@ -393,7 +393,7 @@ package FerrixBoot {
         then action finishMemory : FinishMemory;
         then action reportSuccess;
         then action startInit {
-            doc /* init::run (src/kernel/src/init.rs), after the marker on
+            doc /* init::run (src/kernel/core/init.rs), after the marker on
                  * purpose: cargo xtask test-boot stops QEMU at the marker, so
                  * the boot test is the same whether or not a program is built
                  * in. */
@@ -566,7 +566,7 @@ package FerrixBoot {
     }
 
     // -----------------------------------------------------------------------
-    // Traps (src/kernel/src/trap.rs)
+    // Traps (src/kernel/core/trap.rs)
     // -----------------------------------------------------------------------
 
     enum def TrapKind {

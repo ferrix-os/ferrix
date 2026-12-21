@@ -29,7 +29,7 @@ with its own row (`xtask`, whose commands are held below, `vtier` and
 reach: a program of another ending run by an interpreter it does not
 name (none on 2026-12-09), and the parts of a Cargo package one by one.
 Outside `tools/common/` only `.py` and `.sh` are read: there the
-executable bit is set on Rust sources by accident (`src/kernel/src/sched/`)
+executable bit is set on Rust sources by accident (`src/kernel/core/sched/`)
 and `#!` opens Rust inner attributes.
 
   a row        a table row of TOOLS.md whose first cell names it: its file
@@ -389,7 +389,7 @@ def program_self_test() -> tuple[int, int]:
         ("data under tools/common", "tools/common/data/new.json", False, b"{\n", False),
         ("a header", "tools/common/test/new.h", False, b"/*", False),
         ("a source of a Cargo package there", "tools/common/pkg/src/lib.rs", False, b"//", False),
-        ("a Rust source outside tools/common, executable", "src/kernel/src/new.rs", True, b"#!", False),
+        ("a Rust source outside tools/common, executable", "src/kernel/core/new.rs", True, b"#!", False),
     ]
     for name, path, executable, head, wanted in rule:
         cases += 1

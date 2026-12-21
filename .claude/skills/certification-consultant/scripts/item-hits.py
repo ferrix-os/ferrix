@@ -6,7 +6,7 @@
 For each commit, every changed file is classified the way
 docs/CONVENTIONS.md, "Changes to the certified item go through review", does:
 
-  core / item   a src/kernel/src file in that ring of certification-item.json
+  core / item   a registered kernel source file in that ring of certification-item.json
   crate:<ring>  a file of a src/lib crate the manifest's `crates` puts in core or item
   load+unsafe   a load-ring kernel file whose diff adds `unsafe`
   evidence      docs/certification/, docs/sysml/, tools/common/data/, or the manifest
@@ -28,7 +28,6 @@ from pathlib import Path
 
 ROOT = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
 CHECKER = ROOT / "tools" / "common" / "check" / "check-item-boundary.py"
-KERNEL = "src/kernel/src/"
 EVIDENCE = ("docs/certification/", "docs/sysml/", "tools/common/data/")
 REVIEWED = re.compile(r"review|consultant|cert(ification)? ok", re.IGNORECASE)
 
@@ -59,6 +58,7 @@ def main() -> int:
         if isinstance(info, dict) and info.get("ring") in ("core", "item")
     }
     rings = manifest["rings"]
+    roots = tuple(r + "/" for r in checker.kernel_roots.roots(manifest))
 
     def ring_of(rel: str) -> str | None:
         hits = [n for n, r in rings.items() if any(checker.matches(p, rel) for p in r["members"])]
@@ -73,8 +73,8 @@ def main() -> int:
             tag = None
             if path == "tools/common/data/certification-item.json" or path.startswith(EVIDENCE):
                 tag = "evidence"
-            elif path.startswith(KERNEL) and path.endswith(".rs"):
-                rel = path[len(KERNEL):]
+            elif path.startswith(roots) and path.endswith(".rs"):
+                rel = checker.kernel_roots.kernel_name(path, manifest)
                 ring = ring_of(rel)
                 if ring in ("core", "item") or (ring and "/" in ring):
                     tag = ring

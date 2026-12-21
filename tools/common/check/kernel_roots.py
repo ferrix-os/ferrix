@@ -1,11 +1,9 @@
 """The kernel's source roots, read from one record (docs/microkernel/CRATE-SPLIT.md S0).
 
 `certification-item.json`'s `kernel_source_roots.roots` lists the directories whose
-Rust files are kernel source. Today that is `src/kernel/src` alone; each optional
-part moved out of `src/kernel/src` adds its crate's `src/` there, under
-`kernel_source_roots.parts_place` (the customer's name, 2026-11-05, DECISIONS.md):
-that record is the one place the directory is named. Every tool that
-walks kernel files takes them from here, never from a literal of its own, so a
+Rust files are kernel source. The primary root is the shared source tree.
+Each optional part adds its package directory under `kernel_source_roots.parts_place`.
+Every tool that walks kernel files takes them from here, never from a literal of its own, so a
 part added to the record is walked by every one of them (ledger 7346 (4), (5)).
 
 A walker calls `note_walked(tool, paths)` with the files it read. When
@@ -27,7 +25,7 @@ MANIFEST = ROOT / "tools" / "common" / "data" / "certification-item.json"
 EXTRA_ENV = "FERRIX_KERNEL_ROOTS_EXTRA"
 
 
-PRIMARY = "src/kernel/src"
+PRIMARY = "src/kernel/core"
 
 
 def _record(manifest: dict | None) -> dict:
@@ -54,14 +52,14 @@ def place_problems(place, why) -> list[str]:
 
 
 def _packaged(root: str) -> bool:
-    return (ROOT / root).parent.joinpath("Cargo.toml").is_file()
+    return (ROOT / root).joinpath("Cargo.toml").is_file()
 
 
 def root_problems(listed, place: str, has_package=_packaged, unpackaged=()) -> list[str]:
-    """What is wrong with a roots list (ledger 7429 Q.2, 7445 B.1): src/kernel/src
-    first, every other root under `place`, none nested in another or under
-    src/kernel/src, none ending in /. A part's root is `<place>/<name>/src` or
-    `<place>/<group>/<name>/src` with its package's Cargo.toml directly above
+    """What is wrong with a roots list (ledger 7429 Q.2, 7445 B.1): src/kernel/core
+    first, contracts and single-level services or parts under `place`, none nested in another or under
+    src/kernel/core, none ending in /. A part's root is `<place>/<name>` or
+    `<place>/<group>/<name>` with its package's Cargo.toml directly in
     it (ledger 7608 S1.5); `unpackaged` names roots exempt from the package
     (the guard's fixture part, which is never built)."""
     if not listed or any(not isinstance(r, str) or not r or r.endswith("/") for r in listed):
@@ -72,15 +70,22 @@ def root_problems(listed, place: str, has_package=_packaged, unpackaged=()) -> l
     for r in listed:
         if r != PRIMARY and r.startswith(PRIMARY + "/"):
             problems.append(f"kernel_source_roots.roots: {r} is under {PRIMARY}")
+        elif r == "src/kernel/interfaces" or r.startswith("src/kernel/services/"):
+            if r != "src/kernel/interfaces" and (
+                len(r.split("/")) != 4 or r.split("/")[-1] in ("", ".", "..", "src")
+            ):
+                problems.append(f"kernel_source_roots.roots: invalid service package {r}")
+            elif not has_package(r):
+                problems.append(f"kernel_source_roots.roots: {r} has no Cargo.toml in it")
         elif r != PRIMARY and not r.startswith(place + "/"):
             problems.append(f"kernel_source_roots.roots: {r} is not under parts_place {place}")
         elif r != PRIMARY:
             segments = r[len(place) + 1:].split("/")
-            if segments[-1] != "src" or len(segments) not in (2, 3) or "" in segments:
-                problems.append(f"kernel_source_roots.roots: {r} is not {place}/<name>/src "
-                                f"or {place}/<group>/<name>/src")
+            if len(segments) not in (1, 2) or any(s in ("", ".", "..", "src") for s in segments):
+                problems.append(f"kernel_source_roots.roots: {r} is not {place}/<name> "
+                                f"or {place}/<group>/<name>")
             elif r not in unpackaged and not has_package(r):
-                problems.append(f"kernel_source_roots.roots: {r} has no Cargo.toml directly above it")
+                problems.append(f"kernel_source_roots.roots: {r} has no Cargo.toml in it")
         for other in listed:
             if other != r and r.startswith(other + "/"):
                 problems.append(f"kernel_source_roots.roots: {r} is nested in {other}")
@@ -105,7 +110,7 @@ def fixture_root(manifest: dict | None = None) -> str:
     """check-kernel-roots.py's fixture part's root: placed as a part is, under
     parts_place, so rule 4 and every walker are shown a root under src/kernel/
     (ledger 7429 Q.1). It is a root only in the guard's fixture run."""
-    return f"{parts_place(manifest)}/fixture/kernel-roots/src"
+    return f"{parts_place(manifest)}/fixture/kernel-roots"
 
 
 def roots(manifest: dict | None = None) -> list[str]:
@@ -113,7 +118,7 @@ def roots(manifest: dict | None = None) -> list[str]:
     record = _record(manifest)
     listed = record["roots"]
     # check-kernel-roots.py's fixture run adds its fixture part's root here, so that
-    # every walker is shown to walk a root beyond src/kernel/src before any part
+    # every walker is shown to walk a root beyond src/kernel/core before any part
     # exists. It only adds: a check never walks less for it.
     extra = [r for r in os.environ.get(EXTRA_ENV, "").split(":") if r]
     every = list(listed) + [r for r in extra if r not in listed]
@@ -164,13 +169,13 @@ def outside(*covered: str, manifest: dict | None = None) -> tuple[str, ...]:
     A directory holds a root only by a whole path component: `src/kernel` does
     not hold `src/kernelx` (ledger 7346 (4)). Under src/kernel/ itself a part's
     root is held by `src/kernel`: a tool that must see every root outside
-    src/kernel/src takes `others()` instead (ledger 7429 Q.1)."""
+    src/kernel/core takes `others()` instead (ledger 7429 Q.1)."""
     return tuple(r for r in roots(manifest)
                  if not any(r == c or r.startswith(c.rstrip("/") + "/") for c in covered))
 
 
 def others(manifest: dict | None = None) -> list[str]:
-    """Every root but src/kernel/src: the optional parts' (and, in the guard's
+    """Every root but src/kernel/core: the optional parts' (and, in the guard's
     fixture run, the fixture's)."""
     return [r for r in roots(manifest) if r != PRIMARY]
 

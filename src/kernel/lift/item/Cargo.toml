@@ -10,7 +10,7 @@ build = "../../build.rs"
 
 [lib]
 name = "ferrix_kernel_item"
-path = "../../src/lift_item.rs"
+path = "../../core/lift_item.rs"
 
 [dependencies]
 ferrix-rt.workspace = true

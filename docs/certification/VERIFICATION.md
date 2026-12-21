@@ -739,7 +739,7 @@ half as far from 100%.
 * *Inlining.* A branch is attributed to the innermost source line, so an
   inlined kernel function's decision is that function's, and `core`'s inlined
   into the item are outside it -- 65,658, 75,795 and 69,560 branches in
-  `core`, `alloc` and `src/lib/` -- everything outside `src/kernel/src` -- as
+  `core`, `alloc` and `src/lib/` -- everything outside `src/kernel/core` -- as
   outside the item as their statements are.
 * *Aliasing.* The upper bound credits a successor some other edge entered;
   the lower bound can still be fooled by an indirect jump or an interrupt or

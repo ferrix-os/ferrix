@@ -126,7 +126,7 @@ def arch_of(elf: Path) -> str:
 def lines_by_file(table: dict, roots, is_ours) -> dict[str, set[int]]:
     """The image's statement lines per kernel source file, the file named from
     the repository's root. The line table names a kernel file through its
-    crate's directory (the core's `mm.rs` as `<kernel>/core/../src/mm.rs`),
+    crate's directory (the item's `syscall/mod.rs` as `<kernel>/item/../core/syscall/mod.rs`),
     under whatever directory the build ran in. `roots` are the kernel's
     source roots (kernel_roots.roots()); `is_ours(path)` says whether the
     tree has the file, so that a library's file under a directory of the same
@@ -340,13 +340,13 @@ def closing(problems: list[str], other_build: bool, summary: str, record: str) -
 
 def self_test() -> int:
     table = {
-        "/build/kernel/core/../src/mm/check.rs": {12: [0x1000], 40: [0x1040]},
-        "kernel/parts/linux/src/fs/check.rs": {7: [0x2000]},
-        "/rustc/abc/library/kernel/src/mod.rs": {12: [0x3000]},
-        "/build/notkernel/src/x.rs": {1: [0x4000]},
+        "/build/kernel/item/../core/mm/check.rs": {12: [0x1000], 40: [0x1040]},
+        "kernel/parts/linux/fs/check.rs": {7: [0x2000]},
+        "/rustc/abc/library/kernel/core/mod.rs": {12: [0x3000]},
+        "/build/notkernel/core/x.rs": {1: [0x4000]},
     }
-    ours = {"kernel/src/mm/check.rs", "kernel/parts/linux/src/fs/check.rs"}
-    lines = lines_by_file(table, ["kernel/src", "kernel/parts/linux/src"], lambda file: file in ours)
+    ours = {"kernel/core/mm/check.rs", "kernel/parts/linux/fs/check.rs"}
+    lines = lines_by_file(table, ["kernel/core", "kernel/parts/linux"], lambda file: file in ours)
     failed = []
     if set(lines) != ours:
         failed.append(f"the line table's files were read as {sorted(lines)}")
@@ -361,22 +361,22 @@ def self_test() -> int:
     if built_where({"/a", "/b"})["directory"] is not None:
         failed.append("two build directories were given as one")
     functions = {
-        "kernel/src/mm/check.rs": [("zeroed", 10, 20, ""), ("sealed", 30, 35, ""), ("inlined", 38, 44, "")],
-        "kernel/src/object/check.rs": [("quota", 5, 9, "")],
-        "kernel/parts/linux/src/fs/check.rs": [("mounted", 1, 9, ""), ("mounted", 20, 29, "")],
+        "kernel/core/mm/check.rs": [("zeroed", 10, 20, ""), ("sealed", 30, 35, ""), ("inlined", 38, 44, "")],
+        "kernel/core/object/check.rs": [("quota", 5, 9, "")],
+        "kernel/parts/linux/fs/check.rs": [("mounted", 1, 9, ""), ("mounted", 20, 29, "")],
     }
     tagged = [
-        ("kernel/src/mm/check.rs", "zeroed", 10),
-        ("kernel/src/mm/check.rs", "sealed", 30),
-        ("kernel/src/mm/check.rs", "inlined", 38),
-        ("kernel/src/object/check.rs", "quota", 5),
-        ("kernel/parts/linux/src/fs/check.rs", "mounted", 20),
+        ("kernel/core/mm/check.rs", "zeroed", 10),
+        ("kernel/core/mm/check.rs", "sealed", 30),
+        ("kernel/core/mm/check.rs", "inlined", 38),
+        ("kernel/core/object/check.rs", "quota", 5),
+        ("kernel/parts/linux/fs/check.rs", "mounted", 20),
     ]
     checks = sort_checks(tagged, lines, lambda file: functions[file])
     wanted = {
-        "kernel/parts/linux/src/fs/check.rs": {"held": [], "absent": ["mounted"]},
-        "kernel/src/mm/check.rs": {"held": ["inlined", "zeroed"], "absent": ["sealed"]},
-        "kernel/src/object/check.rs": {"held": [], "absent": ["quota"]},
+        "kernel/parts/linux/fs/check.rs": {"held": [], "absent": ["mounted"]},
+        "kernel/core/mm/check.rs": {"held": ["inlined", "zeroed"], "absent": ["sealed"]},
+        "kernel/core/object/check.rs": {"held": [], "absent": ["quota"]},
     }
     if checks != wanted:
         failed.append(f"the checks were sorted as {checks}")
@@ -386,10 +386,10 @@ def self_test() -> int:
     if differences(record, record):
         failed.append("a record differs from itself")
     plants = [
-        ("a check the image lost", {"kernel/src/mm/check.rs": {"held": ["inlined"], "absent": ["sealed", "zeroed"]}}, "zeroed: the record says held, this image absent"),
-        ("a check the image gained", {"kernel/src/object/check.rs": {"held": ["quota"], "absent": []}}, "quota: the record says absent, this image held"),
-        ("a check tagged since", {"kernel/src/object/check.rs": {"held": [], "absent": ["quota", "newer"]}}, "newer: the record says not a tagged check, this image absent"),
-        ("a check file gone", {"kernel/src/object/check.rs": {"held": [], "absent": []}}, "quota: the record says absent, this image not a tagged check"),
+        ("a check the image lost", {"kernel/core/mm/check.rs": {"held": ["inlined"], "absent": ["sealed", "zeroed"]}}, "zeroed: the record says held, this image absent"),
+        ("a check the image gained", {"kernel/core/object/check.rs": {"held": ["quota"], "absent": []}}, "quota: the record says absent, this image held"),
+        ("a check tagged since", {"kernel/core/object/check.rs": {"held": [], "absent": ["quota", "newer"]}}, "newer: the record says not a tagged check, this image absent"),
+        ("a check file gone", {"kernel/core/object/check.rs": {"held": [], "absent": []}}, "quota: the record says absent, this image not a tagged check"),
     ]
     for name, change, expected in plants:
         found = {"arch": "aarch64", "cargo_profile": "debug", "checks": {**wanted, **change}}

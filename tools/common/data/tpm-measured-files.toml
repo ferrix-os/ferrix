@@ -182,7 +182,7 @@ class = "isolated"
 why = "the Linux personality's root switch, inside linuxd"
 
 [[call]]
-file = "src/kernel/src/boot_authority.rs"
+file = "src/kernel/core/boot_authority.rs"
 function = "first_process"
 argument = "path"
 count = 1
@@ -190,7 +190,7 @@ class = "forward"
 why = "first_process's own parameter, passed on: it is called with MANAGER_PATH alone"
 
 [[call]]
-file = "src/kernel/src/boot_authority.rs"
+file = "src/kernel/core/boot_authority.rs"
 function = "manager_transfers"
 argument = "partition.image()"
 count = 1
@@ -198,7 +198,7 @@ class = "digest"
 why = "a row's image path from the description; the manager compares the sealed image with the row's digest (K14)"
 
 [[call]]
-file = "src/kernel/src/boot_authority.rs"
+file = "src/kernel/core/boot_authority.rs"
 function = "push_handed"
 argument = "path"
 count = 1
@@ -206,7 +206,7 @@ class = "digest"
 why = "a service row's handed image or data file, its path and digest from the description; the manager compares the sealed file with the row's digest before it hands it on (NS-4a)"
 
 [[call]]
-file = "src/kernel/src/boot_authority.rs"
+file = "src/kernel/core/boot_authority.rs"
 function = "push_handed"
 argument = "public"
 count = 1
@@ -214,7 +214,7 @@ class = "public"
 why = "a service row's public data file (11632 T5): named without a digest, handed read-only and not executable to the naming unit alone, never parsed by item code"
 
 [[call]]
-file = "src/kernel/src/boot_authority.rs"
+file = "src/kernel/core/boot_authority.rs"
 function = "read_file"
 argument = "name"
 count = 1
@@ -222,7 +222,7 @@ class = "isolated"
 why = "boot_authority::read_file, the reader devmgr's start goes through: devmgr's program, the drivers' MANIFEST and the drivers it names, all devmgr's side"
 
 [[call]]
-file = "src/kernel/src/boot_authority.rs"
+file = "src/kernel/core/boot_authority.rs"
 function = "sealed_file"
 argument = "path"
 count = 1
@@ -230,7 +230,7 @@ class = "forward"
 why = "sealed_file's own parameter, passed on: it is called with DESCRIPTION, partition.image() and first_process's path"
 
 [[call]]
-file = "src/kernel/src/discovery/appliance.rs"
+file = "src/kernel/core/discovery/appliance.rs"
 function = "load"
 argument = "name"
 count = 1
@@ -238,7 +238,7 @@ class = "forward"
 why = "Service::start_in passes name through from the BIOS appliance's fixed literals net, web, signer, fg-lode and fg-identity"
 
 [[call]]
-file = "src/kernel/src/linuxd_start.rs"
+file = "src/kernel/core/linuxd_start.rs"
 function = "load"
 argument = "path"
 count = 1
@@ -246,7 +246,7 @@ class = "isolated"
 why = "linuxd's image and a further Linux partition's, for the Linux side"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/btrfs_check.rs"
+file = "{parts}/personality/linux/fs/btrfs_check.rs"
 function = "run"
 argument = "&path"
 count = 1
@@ -254,7 +254,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/btrfs_write_check.rs"
+file = "{parts}/personality/linux/fs/btrfs_write_check.rs"
 function = "verify"
 argument = "missing"
 count = 1
@@ -262,7 +262,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/check.rs"
+file = "{parts}/personality/linux/fs/check.rs"
 function = "check_the_archive_unpacked_intact"
 argument = "symlink"
 count = 1
@@ -270,7 +270,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/mountperm_check.rs"
+file = "{parts}/personality/linux/fs/mountperm_check.rs"
 function = "options_of"
 argument = "path.as_bytes()"
 count = 1
@@ -278,7 +278,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/namespace_check.rs"
+file = "{parts}/personality/linux/fs/namespace_check.rs"
 function = "fill_newroot"
 argument = "&old(b\"old-only\")"
 count = 1
@@ -286,7 +286,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/namespace_check.rs"
+file = "{parts}/personality/linux/fs/namespace_check.rs"
 function = "first_pivot"
 argument = "&old(b\"old-only\")"
 count = 1
@@ -294,7 +294,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/namespace_check.rs"
+file = "{parts}/personality/linux/fs/namespace_check.rs"
 function = "only_the_new_tree"
 argument = "gone"
 count = 1
@@ -302,7 +302,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/namespace_check.rs"
+file = "{parts}/personality/linux/fs/namespace_check.rs"
 function = "own_mountinfo"
 argument = "format!(\"/proc/{pid}/mountinfo\").as_bytes()"
 count = 1
@@ -310,7 +310,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/netns_check.rs"
+file = "{parts}/personality/linux/fs/netns_check.rs"
 function = "listing"
 argument = "path"
 count = 1
@@ -318,7 +318,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/pidns_check.rs"
+file = "{parts}/personality/linux/fs/pidns_check.rs"
 function = "in_procfs"
 argument = "kernel_number.as_bytes()"
 count = 1
@@ -326,7 +326,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/pidns_check.rs"
+file = "{parts}/personality/linux/fs/pidns_check.rs"
 function = "procs_of"
 argument = "path.as_bytes()"
 count = 1
@@ -334,7 +334,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/pidns_check.rs"
+file = "{parts}/personality/linux/fs/pidns_check.rs"
 function = "status_line"
 argument = "path"
 count = 1
@@ -342,7 +342,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/procaccess_check.rs"
+file = "{parts}/personality/linux/fs/procaccess_check.rs"
 function = "ask"
 argument = "path.as_bytes()"
 count = 1
@@ -350,7 +350,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/procaccess_check.rs"
+file = "{parts}/personality/linux/fs/procaccess_check.rs"
 function = "fdinfo"
 argument = "format!(\"{own}/{fd}\").as_bytes()"
 count = 1
@@ -358,7 +358,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/smallns_check.rs"
+file = "{parts}/personality/linux/fs/smallns_check.rs"
 function = "read_as"
 argument = "path"
 count = 1
@@ -366,7 +366,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/timens_check.rs"
+file = "{parts}/personality/linux/fs/timens_check.rs"
 function = "made_and_written"
 argument = "path.as_bytes()"
 count = 2
@@ -374,7 +374,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/userns_check.rs"
+file = "{parts}/personality/linux/fs/userns_check.rs"
 function = "seen_from_outside"
 argument = "format!(\"/proc/{pid}/status\").as_bytes()"
 count = 1
@@ -382,7 +382,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/userns_check.rs"
+file = "{parts}/personality/linux/fs/userns_check.rs"
 function = "seen_from_outside"
 argument = "uid_map.as_bytes()"
 count = 1
@@ -390,7 +390,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/userns_check.rs"
+file = "{parts}/personality/linux/fs/userns_check.rs"
 function = "status"
 argument = "format!(\"/proc/{pid}/status\").as_bytes()"
 count = 1
@@ -398,7 +398,7 @@ class = "check"
 why = "a Linux personality check's read of linuxd's file tree, built into check images only"
 
 [[call]]
-file = "{parts}/personality/linux/src/fs/userns_check.rs"
+file = "{parts}/personality/linux/fs/userns_check.rs"
 function = "user_namespace"
 argument = "uid_map.as_bytes()"
 count = 1

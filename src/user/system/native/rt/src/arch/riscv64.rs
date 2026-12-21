@@ -1,6 +1,6 @@
 //! RV64.
 //!
-//! The kernel's entry is `trap` in `src/kernel/src/arch/riscv64/trap.rs`:
+//! The kernel's entry is `trap` in `src/kernel/core/arch/riscv64/trap.rs`:
 //! `ecall` from U-mode, the number in A7, the arguments in A0 to A5, and the
 //! result back in A0. Every other register comes back as it went.
 
@@ -65,7 +65,7 @@ pub(crate) fn call(raw: &Raw<'_>) -> usize {
 ///
 /// The same instruction and the same registers as [`call`]: the kernel picks
 /// the ABI by the number's range and by nothing else (`dispatch` in
-/// `src/kernel/src/syscall/mod.rs`).
+/// `src/kernel/core/syscall/mod.rs`).
 ///
 /// # Safety
 ///

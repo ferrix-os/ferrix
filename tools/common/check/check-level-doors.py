@@ -21,8 +21,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 FILES = (
-    "src/kernel/src/syscall/native.rs",
-    "src/kernel/src/syscall/native/region.rs",
+    "src/kernel/core/syscall/native.rs",
+    "src/kernel/core/syscall/native/region.rs",
 )
 # Function name, and why it needs no door of its own.
 NOT_DOORS = {

@@ -3,7 +3,7 @@
 //!
 //! * [`Native`]: the native ABI's calls alone, which is what a kernel built
 //!   with `personality=user` or `none` answers a native program: it answers
-//!   every Linux number `ENOSYS` (`NoLinux`, `src/kernel/src/main.rs`).
+//!   every Linux number `ENOSYS` (`NoLinux`, `src/kernel/core/main.rs`).
 //! * [`Linux`]: Linux's calls alone, which a kernel built with
 //!   `personality=kernel` answers.
 //! * [`Transitional`]: today's run-time choice, named: the native call

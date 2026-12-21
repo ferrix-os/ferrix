@@ -19,7 +19,7 @@
 //!   the archive's entry takes the name and nothing in the directory is
 //!   lost. Only an unpack onto a filesystem that already holds files meets
 //!   it: the kernel's install onto a btrfs root a user has written to
-//!   (`src/kernel/extensions/personality/linux/src/fs/root_disk.rs`). [`unpack_over`] names each one.
+//!   (`src/kernel/extensions/personality/linux/fs/root_disk.rs`). [`unpack_over`] names each one.
 //! * **Hard links.** newc gives every name of a multiply-linked file the same
 //!   inode number and puts the data on one of them, conventionally the last.
 //!   The first name creates the file; later names link to it, and any that
@@ -77,7 +77,7 @@ pub const SET_ASIDE: &[u8] = b".ferrix-old";
 
 /// The directory an image carries pid 1's inputs under: the program, the
 /// script for its `sh -c` and the list of commands that `cargo xtask` once
-/// compiled into the kernel (`src/kernel/src/init.rs`). Read from the archive
+/// compiled into the kernel (`src/kernel/core/init.rs`). Read from the archive
 /// by the kernel, never created in a filesystem it is unpacked into.
 pub const INIT_INPUTS: &[u8] = b".ferrix";
 
@@ -286,7 +286,7 @@ pub struct Removed {
 /// the namespace refuses to remove (`ENOTEMPTY`), as it refuses one with a
 /// filesystem mounted on it (`EBUSY`). Pid 1's inputs, which nothing
 /// unpacked, are passed over. What the kernel gives the tmpfs root's pages
-/// back with once `/` is on a disk (`src/kernel/extensions/personality/linux/src/fs/mod.rs`); a file
+/// back with once `/` is on a disk (`src/kernel/extensions/personality/linux/fs/mod.rs`); a file
 /// still open or mapped lives on as any removed file does.
 ///
 /// # Errors

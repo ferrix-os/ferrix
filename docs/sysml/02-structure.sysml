@@ -243,12 +243,12 @@ package FerrixStructure {
         // -- Runs today, stages 1 to 4 --------------------------------------
         part arch : ArchLayer;
         #implemented part printer : Console {
-            doc /* src/kernel/src/console.rs: println over the arch console, behind
+            doc /* src/kernel/core/console.rs: println over the arch console, behind
                  * a lock that a panicking CPU waits a bounded time for, so a
                  * fault while printing still produces its FERRIX-PANIC line.
                  * It keeps its last 4 KiB in a lock-free ring, which a panic
                  * draws on the firmware framebuffer when there is one
-                 * (src/kernel/src/panic/screen.rs): the second in-kernel output
+                 * (src/kernel/core/panic/screen.rs): the second in-kernel output
                  * device, write-only and used for nothing else. */
         }
         #implemented part early : EarlyMemory;
@@ -312,7 +312,7 @@ package FerrixStructure {
              * shell since 2026-09-18 is zinc. What breaks the cycle "the root
              * filesystem needs a block driver that lives on the root
              * filesystem"; a btrfs root, on a boot that has one, is installed
-             * from the same archive (src/kernel/extensions/personality/linux/src/fs/root_disk.rs). */
+             * from the same archive (src/kernel/extensions/personality/linux/fs/root_disk.rs). */
         part devmgr : UserBinary {
             attribute :>> staticMusl = false;
             doc /* /sbin/devmgr, a native program on src/user/system/native/rt. */
@@ -344,7 +344,7 @@ package FerrixStructure {
                  * native program on src/user/system/native/rt over src/lib/drivers/sound/virtio-snd. */
         }
         part init : UserBinary {
-            doc /* The program the kernel starts first (src/kernel/src/init.rs):
+            doc /* The program the kernel starts first (src/kernel/core/init.rs):
                  * /bin/zinc unless a build names another with --init, or a
                  * list of commands run in turn. */
         }
@@ -465,7 +465,7 @@ package FerrixStructure {
     // -----------------------------------------------------------------------
 
     abstract part def ArchFacade {
-        doc /* src/kernel/src/arch/mod.rs: the one module generic code reaches the
+        doc /* src/kernel/core/arch/mod.rs: the one module generic code reaches the
              * CPU through. Each architecture exports the same set of names;
              * the facade re-exports whichever one the build is for. Adding an
              * architecture is a third cfg branch, not a second facade. */
@@ -593,11 +593,11 @@ package FerrixStructure {
             doc /* x86-64: SYSCALL leaves the return address in rcx and does
                  * not switch the stack, so entry swaps to the kernel stack
                  * through swapgs before anything can be pushed
-                 * (src/kernel/src/arch/x86_64/syscall.rs). */
+                 * (src/kernel/core/arch/x86_64/syscall.rs). */
         }
         #implemented part iommu : IommuDriver {
             @stage { number = 10; }
-            doc /* The unit drivers live in src/kernel/src/iommu rather than under
+            doc /* The unit drivers live in src/kernel/core/iommu rather than under
                  * arch/: VT-d and the SMMUv3, each found from what the DMAR,
                  * the IORT or the device tree describes. What the facade
                  * gained for device interrupts is MSI (msi_allocate,
@@ -618,7 +618,7 @@ package FerrixStructure {
     #implemented part def X86_64Arch :> ArchFacade {
         attribute :>> NAME = "x86_64";
         attribute :>> TLB_FLUSH_IS_BROADCAST = false;
-        doc /* src/kernel/src/arch/x86_64. Target x86_64-unknown-none, kernel code
+        doc /* src/kernel/core/arch/x86_64. Target x86_64-unknown-none, kernel code
              * model, no red zone, soft float. Machine description: ACPI. */
 
         part gdt : Gdt {
@@ -669,7 +669,7 @@ package FerrixStructure {
         }
         #implemented part vtd : IommuDriver {
             @stage { number = 10; }
-            doc /* src/kernel/src/iommu/vtd.rs: legacy mode, checked against QEMU's
+            doc /* src/kernel/core/iommu/vtd.rs: legacy mode, checked against QEMU's
                  * intel_iommu.c -- a root table per unit, a context table per
                  * bus, a second-level table per domain -- programmed before
                  * PCI enumeration, so a function behind it reaches only what
@@ -688,7 +688,7 @@ package FerrixStructure {
     #implemented part def AArch64Arch :> ArchFacade {
         attribute :>> NAME = "aarch64";
         attribute :>> TLB_FLUSH_IS_BROADCAST = true;
-        doc /* src/kernel/src/arch/aarch64. Target aarch64-unknown-none-softfloat.
+        doc /* src/kernel/core/arch/aarch64. Target aarch64-unknown-none-softfloat.
              * Machine description: ACPI (MADT, FADT for the PSCI conduit,
              * GTDT for the timer interrupt). */
 
@@ -732,7 +732,7 @@ package FerrixStructure {
         }
         #implemented part smmu : IommuDriver {
             @stage { number = 10; }
-            doc /* src/kernel/src/iommu/smmuv3.rs: every SMMUv3 the IORT describes,
+            doc /* src/kernel/core/iommu/smmuv3.rs: every SMMUv3 the IORT describes,
                  * checked against QEMU's smmuv3.c -- a linear stream table
                  * aborting until a domain is attached, stage 2 per stream,
                  * the command queue polled and the event queue on -- with the
@@ -749,7 +749,7 @@ package FerrixStructure {
     #implemented part def Armv7aArch :> ArchFacade {
         attribute :>> NAME = "armv7a";
         attribute :>> TLB_FLUSH_IS_BROADCAST = true;
-        doc /* src/kernel/src/arch/armv7a: the Cortex-A7 of the STM32MP157, run on
+        doc /* src/kernel/core/arch/armv7a: the Cortex-A7 of the STM32MP157, run on
              * QEMU virt under U-Boot. Target armv7a-none-eabi with LPAE.
              * Machine description: device tree only. Joined after stage 3
              * without a second loader, a second facade or a line of bootstrap
@@ -825,7 +825,7 @@ package FerrixStructure {
              * architectures, gated by cfg(any(aarch64, arm)) inside the arch
              * directory where the layering check permits it. */
         part gicv2 : Gicv2 {
-            doc /* src/kernel/src/arch/arm_common/gicv2.rs: distributor (machine-wide) and CPU
+            doc /* src/kernel/core/arch/arm_common/gicv2.rs: distributor (machine-wide) and CPU
                  * interface (per core). 0..16 software-generated, 16..32
                  * private peripheral, 32.. shared. IPIs through GICD_SGIR.
                  * Private interrupts' enable bits are banked per core, so the
@@ -834,10 +834,10 @@ package FerrixStructure {
                  * included, which is what stage 5 found missing. */
         }
         part pl011 : Pl011 {
-            doc /* src/kernel/src/arch/arm_common/pl011.rs. Used by ARMv7-A today. */
+            doc /* src/kernel/core/arch/arm_common/pl011.rs. Used by ARMv7-A today. */
         }
         part stm32Usart : Stm32Usart {
-            doc /* src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs: the board's own UART, board support out of the core (board_uart=stm32), registered with src/kernel/src/board_uart.rs. */
+            doc /* src/kernel/extensions/board/stm32-usart/platform/st/stm32/usart.rs: the board's own UART, board support out of the core (board_uart=stm32), registered with src/kernel/core/board_uart.rs. */
         }
     }
     part def Gicv2; part def Pl011; part def Stm32Usart;
@@ -1024,7 +1024,7 @@ package FerrixStructure {
                  * store the kernel supplies, pipes and socket buffers, the
                  * permission rules as pure functions, initramfs unpacking and
                  * the getdents64 packer. The kernel's filesystem is built on
-                 * it (src/kernel/src/fs). */
+                 * it (src/kernel/core/fs). */
         }
         #implemented part procfs : LibraryCrate {
             attribute :>> path = "src/lib/fs/common/procfs";
@@ -1303,7 +1303,7 @@ package FerrixStructure {
             attribute :>> forbidsUnsafe = true;
             attribute :>> hostTests = 7;
             doc /* The audit record's 64-byte layout, shared by the kernel's
-                 * store (src/kernel/src/audit.rs) and the reader it hands the
+                 * store (src/kernel/core/audit.rs) and the reader it hands the
                  * records to (docs/certification/AUDIT.md §2): the classes,
                  * the events, the configuration keys, and the start-up
                  * record that carries the boot's 128-bit audit id and both
@@ -1320,7 +1320,7 @@ package FerrixStructure {
                  * both capability lists with a visited set, MSI-X, the bus
                  * walk without recursion or allocation, and virtio's PCI
                  * transport. The kernel's enumeration walks with it
-                 * (src/kernel/src/discovery/pci.rs). The pci_walk fuzz target requires
+                 * (src/kernel/core/discovery/pci.rs). The pci_walk fuzz target requires
                  * every walk to end and sizing to restore every register. */
         }
         #implemented part nativeAbi : LibraryCrate {
@@ -1387,7 +1387,7 @@ package FerrixStructure {
             @stage { number = 11; }
             doc /* The block core's request queue: merging, flush and FUA
                  * barriers no request crosses, deadline scheduling. In front
-                 * of every block ring in the kernel (src/kernel/src/interfaces/block_ring).
+                 * of every block ring in the kernel (src/kernel/core/interfaces/block_ring).
                  * Checked against a model by the block_queue fuzz target. */
         }
         #implemented part blkRing : LibraryCrate {
@@ -1477,7 +1477,7 @@ package FerrixStructure {
             doc /* Text and filled rectangles on a linear framebuffer, with an
                  * embedded Spleen 8x16 font, clipped rather than refused and
                  * allocating nothing: what the panic screen
-                 * (src/kernel/src/panic/screen.rs) draws with, and
+                 * (src/kernel/core/panic/screen.rs) draws with, and
                  * the term app (ferrix-os/apps) as well. */
         }
         #implemented part qr : LibraryCrate {

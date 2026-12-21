@@ -326,7 +326,7 @@ pub(crate) fn package(entries: &[ports::File]) -> Result<Vec<u8>> {
 }
 
 /// Where an image carries pid 1's inputs: the kernel reads them from the
-/// archive and nothing unpacks them (`src/kernel/src/init.rs`,
+/// archive and nothing unpacks them (`src/kernel/core/init.rs`,
 /// `src/lib/fs/common/vfs/src/initramfs.rs`).
 pub(crate) const INIT_DIRECTORY: &str = ".ferrix/init";
 
@@ -1475,7 +1475,7 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
     /// one zero page, so a change on either side fails here.
     #[test]
     fn the_lists_framing_is_the_kernels() {
-        let kernel = include_str!("../../../../src/kernel/src/object/sealing_check.rs");
+        let kernel = include_str!("../../../../src/kernel/core/object/sealing_check.rs");
         let hex = |d: [u8; 32]| d.iter().map(|b| format!("{b:02x}")).collect::<String>();
         let zero = hex(certified_digest(&[0; 4096]));
         assert!(kernel.contains(&format!("\"{zero}\"")), "{zero}");

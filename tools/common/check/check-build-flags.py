@@ -328,7 +328,7 @@ def literal_problems(rust_files: list[tuple[str, str]], registry: dict) -> list[
     return problems
 
 
-KERNEL_TABLE = "src/kernel/src/build_flags.rs"
+KERNEL_TABLE = "src/kernel/core/build_flags.rs"
 TABLE_ENTRY = re.compile(r'name:\s*"([a-z0-9_]+)"|cfg!\(\s*ferrix_([a-z0-9_]+)\s*=\s*"([a-z0-9_]+)"\s*\)\s*,\s*"([a-z0-9_]+)"')
 
 
@@ -359,7 +359,7 @@ def kernel_table_problems(source: str, flag_file: dict, profiles: list[str]) -> 
     return problems
 
 
-KERNEL_WORD = "src/kernel/src/kernel_core.rs"
+KERNEL_WORD = "src/kernel/core/kernel_core.rs"
 WORD_ENTRY = re.compile(r'cfg!\(\s*ferrix_([a-z0-9_]+)\s*=\s*"([a-z0-9_]+)"\s*\)')
 
 
@@ -401,7 +401,7 @@ def flag_word_problems(source: str, flag_file: dict, profiles: list[str]) -> lis
 # name it: build_flags.rs's table and kernel_core.rs's flag word, as
 # lift_core.rs's is under linuxd (docs/microkernel/M5-LIFT.md §1).
 MANIFEST = ROOT / "tools" / "common" / "data" / "certification-item.json"
-COMPOSITION_ROOT = "src/kernel/src/main.rs"
+COMPOSITION_ROOT = "src/kernel/core/main.rs"
 
 
 BUILD_SCRIPT = "src/kernel/build.rs"
@@ -410,6 +410,9 @@ XTASK = "tools/common/xtask/src/"
 # derived from. The flags' own cfgs are emitted in one loop, as `ferrix_{name}`,
 # and are the flag file's.
 DERIVED = {
+    "ferrix_iommu_pc": "IOMMU backend from the micro shape and target (TINY-KERNEL.md, Cut 1)",
+    "ferrix_iommu_smmu": "IOMMU backend from the micro shape and target (TINY-KERNEL.md, Cut 1)",
+    "ferrix_iommu_riscv": "IOMMU backend from the micro shape and target (TINY-KERNEL.md, Cut 1)",
     "ferrix_load_built": "where a crate finds the load (ring0, none, lift): from personality and the package "
                          "(docs/microkernel/M5-LIFT.md section 1; ledger 5714 (2))",
     "ferrix_shape": "what a crate is built into (micro, hybrid): from personality and the package "
@@ -477,7 +480,7 @@ def removable_flags() -> set[str]:
 def composition_root_problems(rust_files: list[tuple[str, str]], flags: set[str]) -> list[str]:
     """Rule 6e over (path, source) pairs."""
     names = {f"ferrix_{flag}" for flag in flags}
-    allowed = {COMPOSITION_ROOT, KERNEL_TABLE, KERNEL_WORD, "src/kernel/src/lift_core.rs"}
+    allowed = {COMPOSITION_ROOT, KERNEL_TABLE, KERNEL_WORD, "src/kernel/core/lift_core.rs"}
     problems = []
     for rel, source in rust_files:
         if not rel.startswith(KERNEL) or rel in allowed:
@@ -760,7 +763,7 @@ def self_test() -> list[str]:
     files = [
         ("src/lib/x/src/lib.rs", '#[cfg(ferrix_mitigations = "off")]\nfn a() {}\n'),
         ("src/lib/y/src/lib.rs", '// cfg(ferrix_checks = "off") in a comment\nfn b() {}\n'),
-        ("src/kernel/src/k.rs", 'const X: bool = cfg!(ferrix_checks = "off");\n'),
+        ("src/kernel/core/k.rs", 'const X: bool = cfg!(ferrix_checks = "off");\n'),
         ("src/user/z/build.rs", 'fn main() { println!("cargo::rustc-check-cfg=cfg(ferrix_auth_sabotage)"); }\n'),
         ("src/user/w/src/main.rs", 'fn w() { let _ = std::env::var("CARGO_CFG_FERRIX_CHECKS"); }\n'),
     ]
@@ -772,7 +775,7 @@ def self_test() -> list[str]:
     if not any("src/user/w" in p for p in problems):
         failures.append("a build script's read of a flag was not found")
     reader = (
-        "src/kernel/src/r.rs",
+        "src/kernel/core/r.rs",
         'const OPTION: &str = "ferrix.checks";\n'
         'fn r(v: &V) { v.option(OPTION); v.flag("nosmp"); option_in(t.bootargs()?, OPTION); v.flag(name); v.option("ferrix.new"); }\n',
     )
@@ -782,8 +785,8 @@ def self_test() -> list[str]:
     if not any("ferrix.new" in p for p in problems) or not any("cannot name" in p for p in problems):
         failures.append(f"an undeclared or unnamed read was not refused: {problems}")
     qualified = [
-        ("src/kernel/src/arch/apic.rs", 'pub(crate) const OPTION: &str = "ferrix.apic";\n'),
-        ("src/kernel/src/arch/mod.rs", 'fn m(v: &V) { v.option(apic::OPTION); v.option(other::OPTION); }\n'),
+        ("src/kernel/core/arch/apic.rs", 'pub(crate) const OPTION: &str = "ferrix.apic";\n'),
+        ("src/kernel/core/arch/mod.rs", 'fn m(v: &V) { v.option(apic::OPTION); v.option(other::OPTION); }\n'),
         ("src/lib/proto/bootinfo/src/pstore.rs", 'pub const OPTION: &str = "ferrix.pstore";\nfn s(c: &str) { crate::option_in(c, OPTION); }\n'),
     ]
     problems, counts = option_problems(qualified, {"ferrix.apic": {}, "ferrix.pstore": {}}, {})
@@ -797,8 +800,8 @@ def self_test() -> list[str]:
     found = literal_problems(scanned, {"ferrix.pstore": {}})
     if len(found) != 1 or "ferrix.newopt" not in found[0]:
         failures.append(f"the general literal scan missed an undeclared option or refused a declared, listed or test one: {found}")
-    forwarded = ("src/kernel/src/f.rs", 'let flag = |name: &str| view.flag(name) || flag_in(args, name);\nif flag("noactlr") {}\n')
-    problems, counts = option_problems([forwarded], {"noactlr": {}}, {"src/kernel/src/f.rs": "flag"})
+    forwarded = ("src/kernel/core/f.rs", 'let flag = |name: &str| view.flag(name) || flag_in(args, name);\nif flag("noactlr") {}\n')
+    problems, counts = option_problems([forwarded], {"noactlr": {}}, {"src/kernel/core/f.rs": "flag"})
     if problems or counts != {"noactlr": 1}:
         failures.append(f"a forwarder's read was not followed: {problems} {counts}")
     word_file = {"levels": {"none": {}, "sc4": {}}, "flags": {"checks": {"values": {"on": {}, "off": {}}}}}
@@ -818,10 +821,10 @@ def self_test() -> list[str]:
         if not flag_word_problems(broken, word_file, ["none"]):
             failures.append(f"the flag word check passed {what}")
     rooted = [
-        ("src/kernel/src/main.rs", '#[cfg(ferrix_runtime_settings = "live")]\nconst A: u8 = 0;\n'),
-        ("src/kernel/src/build_flags.rs", 'const B: bool = cfg!(ferrix_runtime_settings = "live");\n'),
-        ("src/kernel/src/fs/x.rs", '#[cfg(ferrix_runtime_settings = "live")]\nfn x() {}\n'),
-        ("src/kernel/src/fs/y.rs", '#[cfg(ferrix_linux_abi = "on")]\nfn y() {}\n'),
+        ("src/kernel/core/main.rs", '#[cfg(ferrix_runtime_settings = "live")]\nconst A: u8 = 0;\n'),
+        ("src/kernel/core/build_flags.rs", 'const B: bool = cfg!(ferrix_runtime_settings = "live");\n'),
+        ("src/kernel/core/fs/x.rs", '#[cfg(ferrix_runtime_settings = "live")]\nfn x() {}\n'),
+        ("src/kernel/core/fs/y.rs", '#[cfg(ferrix_linux_abi = "on")]\nfn y() {}\n'),
     ]
     found = composition_root_problems(rooted, {"runtime_settings"})
     if len(found) != 1 or "fs/x.rs" not in found[0]:
@@ -870,7 +873,7 @@ def self_test() -> list[str]:
               'fn b() { println!("cargo::rustc-cfg=ferrix_{name}=\\"{value}\\""); }\n')
     one = {"ferrix_load_built": "the load's place"}
     clean = derived_problems(script, {"flags": {"fs": {}}}, {"fast": {"flags": {"fs": "server"}}},
-                             [("src/kernel/src/k.rs", '#[cfg(ferrix_load_built = "ring0")]\nfn k() {}\n')],
+                             [("src/kernel/core/k.rs", '#[cfg(ferrix_load_built = "ring0")]\nfn k() {}\n')],
                              [("tools/common/xtask/src/cargo.rs", "// ferrix_load_built is build.rs's\n")], one)
     if clean:
         failures.append(f"a derived cfg emitted, listed and named only by the kernel was refused: {clean}")

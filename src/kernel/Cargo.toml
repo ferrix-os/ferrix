@@ -9,7 +9,7 @@ publish.workspace = true
 
 [[bin]]
 name = "ferrix-kernel"
-path = "src/main.rs"
+path = "core/main.rs"
 
 # What the binary is built from under every flag: the item, which re-exports
 # the core, and the libraries its own code names.

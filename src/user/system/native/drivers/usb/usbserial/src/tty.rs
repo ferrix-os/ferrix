@@ -1,7 +1,7 @@
 //! A serial adapter's terminal: a pseudoterminal this process holds the
 //! master of, its slave named by a link in `/tmp` (`docs/USB-SERIAL.md` §3).
 //!
-//! `/dev` is a fixed table nothing can be added to (`src/kernel/src/fs/
+//! `/dev` is a fixed table nothing can be added to (`src/kernel/core/fs/
 //! devfs.rs`), and the kernel forwards no character device of a ring-3
 //! driver but NVIDIA's (`ferrix_chardevctl::node`). A pseudoterminal is the
 //! terminal the kernel already gives a program, line discipline, `termios`

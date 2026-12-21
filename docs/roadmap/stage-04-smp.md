@@ -103,7 +103,7 @@ The boot marker read `FERRIX-BOOT-OK stages 1-5` when this landed.
   (Since: x2APIC mode and the MADT's x2APIC entries, a05192a23, 2026-10-16.)
 * GICv3, still, as at stage 3. IPIs went through GICv2's `GICD_SGIR`. (Since:
   a GICv3 is driven, with `ICC_SGI1R_EL1` for IPIs, 499381a2b, 2026-09-26, and
-  its ITS, a8680955f, the same day; `src/kernel/src/arch/aarch64/gic/gicv3.rs`.)
+  its ITS, a8680955f, the same day; `src/kernel/core/arch/aarch64/gic/gicv3.rs`.)
 * The PSCI parking protocol, for firmware without PSCI. It is refused, not
   guessed at.
 * Taking a processor offline. Nothing does, and the per-CPU records and

@@ -79,7 +79,7 @@ package FerrixArmv7aRequirements {
     }
 
     package Switch {
-        doc /* src/kernel/src/arch/armv7a/switch.rs and trap.rs: the user state
+        doc /* src/kernel/core/arch/armv7a/switch.rs and trap.rs: the user state
              * the switch moves that no trap saves (docs/OPAQUE-KERNEL.md §9.14;
              * the consultant's verdict, ledger 2026-10-08 line 582, R1-R9). */
 

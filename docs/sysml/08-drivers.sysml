@@ -19,7 +19,7 @@ package FerrixDrivers {
 
     #implemented part def AcpiAccess {
         @stage { number = 3; }
-        doc /* src/kernel/src/discovery/acpi.rs: the one place a physical address firmware
+        doc /* src/kernel/core/discovery/acpi.rs: the one place a physical address firmware
              * wrote becomes a reference the parser reads, through the direct
              * map, refusing addresses or lengths outside it. src/lib/platform/acpi never
              * dereferences a pointer: RSDP, XSDT/RSDT, MADT, FADT fixed
@@ -34,7 +34,7 @@ package FerrixDrivers {
 
     #implemented part def FdtAccess {
         @stage { number = 1; }
-        doc /* src/kernel/src/discovery/fdt.rs: the loader's copy of firmware's tree, read
+        doc /* src/kernel/core/discovery/fdt.rs: the loader's copy of firmware's tree, read
              * through the direct map from DeviceTree memory that nothing
              * reclaims, so the borrow is honestly 'static. src/lib/platform/fdt: nodes,
              * properties, reg, interrupts, compatible, stdout-path, the
@@ -49,7 +49,7 @@ package FerrixDrivers {
 
     #implemented part def MmioWindows {
         @stage { number = 3; }
-        doc /* src/kernel/src/mmio.rs: the one place that says read_volatile and
+        doc /* src/kernel/core/mmio.rs: the one place that says read_volatile and
              * write_volatile. A window with no base reads zero and discards
              * writes, so "never mapped" is a value rather than a null
              * dereference. */
@@ -64,7 +64,7 @@ package FerrixDrivers {
     #implemented part def DeviceNode {
         @stage { number = 10; }
         doc /* What the kernel creates per device found, and hands devmgr a
-             * handle to. src/kernel/src/device.rs: one per PCI function and per
+             * handle to. src/kernel/core/device.rs: one per PCI function and per
              * virtio,mmio tree node, published at boot. Apertures and vectors
              * are Aperture and Vector tokens only this module mints, and
              * IoMapping and Interrupt take those rather than numbers, so a
@@ -84,7 +84,7 @@ package FerrixDrivers {
         @stage { number = 10; }
         doc /* ACPI on x86-64 and AArch64 under EDK2, device tree on ARMv7-A
              * and where AArch64 firmware offers one; PCIe bus walk from
-             * either. src/kernel/src/discovery/pci.rs: MCFG (src/lib/platform/acpi) or
+             * either. src/kernel/core/discovery/pci.rs: MCFG (src/lib/platform/acpi) or
              * pci-host-ecam-generic (src/lib/platform/fdt), ECAM mapped a bus at a time,
              * the src/lib/platform/pci walk with every BAR sized and every capability
              * list walked, in the boot test on all three architectures.
@@ -109,7 +109,7 @@ package FerrixDrivers {
         @stage { number = 10; }
         doc /* Scoped to one device: the device addresses a DMA VMO gets come
              * from here, so a driver cannot DMA over the kernel or over
-             * another driver. src/kernel/src/iommu.rs's Domain, one per device
+             * another driver. src/kernel/core/iommu.rs's Domain, one per device
              * node, made the first time it is asked for: a pin gives each
              * page a device address and an unpin takes them back. A
              * translated domain maps each pinned page at its own physical
@@ -131,7 +131,7 @@ package FerrixDrivers {
              * and their device scopes) and iort module (root complex to
              * SMMUv3 stream IDs), tested against QEMU's own table builders,
              * and the device tree's arm,smmu-v3 nodes and iommu-map.
-             * src/kernel/src/iommu.rs places every PCI function behind a unit
+             * src/kernel/core/iommu.rs places every PCI function behind a unit
              * before any is programmed, counting what it cannot follow as
              * unresolved rather than bypassing. VT-d on x86-64 and the
              * SMMUv3 under ACPI on AArch64 translate from before PCI
@@ -190,8 +190,8 @@ package FerrixDrivers {
              * virtqueue (driver and device halves, over abstract shared
              * memory) is the first of these. Between kernel and driver:
              * src/lib/proto/blkring (docs/BLOCK-RING.md) and src/lib/proto/netring
-             * (docs/NET-RING.md), with src/kernel/src/interfaces/block_ring and
-             * src/kernel/extensions/device/net-ring/src/interfaces/net_ring as the kernel's
+             * (docs/NET-RING.md), with src/kernel/core/interfaces/block_ring and
+             * src/kernel/extensions/device/net-ring/interfaces/net_ring as the kernel's
              * ends and doorbells as port packets. The display and input drivers need none: frames do
              * not move, and their control channels carry the rest. */
         ref part memory : Vmo;
@@ -209,7 +209,7 @@ package FerrixDrivers {
              * DEVICES messages holding a job, every device node twice and
              * every image /lib/drivers/MANIFEST lists -- the drivers, and
              * drvupdated in the images that carry it (DrvUpdated below) --
-             * (src/kernel/src/discovery/devmgr.rs, src/lib/proto/devmgr-proto); it matches
+             * (src/kernel/core/discovery/devmgr.rs, src/lib/proto/devmgr-proto); it matches
              * virtio-blk, virtio-net, virtio-gpu, virtio-input and the
              * virtio-serial port by a table of its own, starts each driver
              * with START, waits for every one but the port driver to be
@@ -228,7 +228,7 @@ package FerrixDrivers {
         #implemented action quiesceOnDeath {
             doc /* device_quiesce after a driver's TERMINATED: the kernel waits
                  * for the block, display and render cores to let the device go
-                 * (src/kernel/src/claim.rs), then DIED. */
+                 * (src/kernel/core/claim.rs), then DIED. */
         }
         #inProgress action updateDriver {
             doc /* An image root sent through drvupdated put on a device that
@@ -474,7 +474,7 @@ package FerrixDrivers {
              * starts devmgr from stage 10's boot check, and devmgr starts the
              * drivers; on a boot with a btrfs root disk the kernel then
              * mounts it and moves every process after onto it, as Linux's
-             * switch_root does (src/kernel/extensions/personality/linux/src/fs/root_disk.rs), and starts init
+             * switch_root does (src/kernel/extensions/personality/linux/fs/root_disk.rs), and starts init
              * last, after the boot marker. Linux's answer, for the same
              * reason. The test boots keep the tmpfs root, so only cargo
              * xtask run mounts a root disk and moves onto it. pivot_root

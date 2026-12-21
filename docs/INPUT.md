@@ -195,7 +195,7 @@ monotonic timestamps.
 
 ### 2.5 The table
 
-"Ferrix today" is `main` at `aa47c0c6`, read from `src/kernel/src/syscall` and
+"Ferrix today" is `main` at `aa47c0c6`, read from `src/kernel/core/syscall` and
 `src/lib/proto/linux-abi`; `card0` is branch `display-core`.
 
 | Call | Needed by | Ferrix today | Iteration |
@@ -247,7 +247,7 @@ lands without further change.
 
 ### 3.1 Who owns the events: the core, per device, with a queue per open
 
-**The input core** (`src/kernel/extensions/personality/linux/src/interfaces/input`) has one task per input device, as the
+**The input core** (`src/kernel/extensions/personality/linux/interfaces/input`) has one task per input device, as the
 display core has one per card. It holds what the driver said the device is,
 the device's current state (keys down, axis values, LEDs, switches), and the
 opens of its node, each with a queue of `input_event`s.
@@ -655,7 +655,7 @@ wrong answer rather than a failing test:
   every temporary up. The frame was larger than the stack and the first push
   double-faulted. `Hello::decode_into` now decodes onto the heap, and each
   large value has a frame of its own held apart by `#[inline(never)]`
-  (`src/kernel/extensions/personality/linux/src/interfaces/input/mod.rs`, `judge`).
+  (`src/kernel/extensions/personality/linux/interfaces/input/mod.rs`, `judge`).
 * **`EVIOCGBIT` of a type with no bitmap is `EINVAL`.**
   `evdev_handle_get_bits` switches on the type, and `EV_REP`, `EV_PWR` and
   `EV_FF_STATUS` are not in the switch. A consumer that asked for every type
@@ -759,7 +759,7 @@ to the input core as §3.2's protocol says. It ran on an STM32MP157D-DK1 on
 ### 7.1 What the kernel does, and what it gives
 
 As for the LTDC (`docs/DISPLAY.md` §6), the kernel does what is shared with
-the rest of the chip and nothing more (`src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/usb.rs`): it
+the rest of the chip and nothing more (`src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/usb.rs`): it
 turns on the USBH and USBPHY clocks, releases both resets, brings up the PWR
 block's 1.8 V and 1.1 V regulators, and starts the USB PHY's PLL from the
 HSE. Each value is what U-Boot's `usb start` writes on this board, read back
@@ -800,7 +800,7 @@ which the core hears as the device going (`event<N> is gone`); its number is
 free again, and `event<N>` numbers are always the lowest free, so a device
 whose driver dies alone and is started again comes back under the number it
 had. When two die together, the first to come back takes the lower number. Each
-channel is one of the node's claims (`src/kernel/src/claim.rs`), and a quiesce
+channel is one of the node's claims (`src/kernel/core/claim.rs`), and a quiesce
 waits until every one of a dead driver's has gone. devmgr does wait, a
 bounded five seconds, for the driver to say on its bootstrap channel that
 its first enumeration has settled -- what was plugged in at boot found and

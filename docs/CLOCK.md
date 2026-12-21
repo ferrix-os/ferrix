@@ -3,7 +3,7 @@
 Version 1. Written on 2026-10-10, the day a study of a software-GL game
 found the kernel running on the HPET under a hypervisor without saying so
 (`~/.local/share/ferrix/steam-race/softgl-gap.md` on the gate host). The
-code is `src/kernel/src/arch/x86_64/clock.rs`; its requirements are
+code is `src/kernel/core/arch/x86_64/clock.rs`; its requirements are
 `L.x86_64.38` to `L.x86_64.41` and `L.x86_64.166` to `L.x86_64.171`
 (`docs/sysml/18-x86-64-requirements.sysml`). AArch64 and ARMv7-A read the
 generic timer, whose rate the architecture states, and none of this applies
@@ -43,9 +43,9 @@ when the HPET was the counter, the boot did not say what that costs.
 
 ## 2. What "stable" has to mean
 
-The kernel's clock is `counter * 10^9 / hz` (`src/kernel/src/timer.rs`), and
+The kernel's clock is `counter * 10^9 / hz` (`src/kernel/core/timer.rs`), and
 the vDSO computes the same number from `rdtsc` and the frequency word of its
-data page (`src/kernel/src/arch/x86_64/vdso.rs`, `src/lib/kernel/vdso`). The
+data page (`src/kernel/core/arch/x86_64/vdso.rs`, `src/lib/kernel/vdso`). The
 data page holds a mode, a frequency and the real-time offset, each one word
 written once at boot: there is no sequence count, no per-processor base and
 no rate that changes. For that arithmetic to be a clock, the TSC must be
@@ -262,7 +262,7 @@ without TSC scaling; on rows 1, 3 and 5 it could never be.
 
 `L.x86_64.38` is reworded to the order of §3 and stays baselined, its
 criterion unchanged. `L.x86_64.39` to `41` are unchanged. The checks are
-`src/kernel/src/arch/x86_64/clock/check.rs`, run with stage 3's.
+`src/kernel/core/arch/x86_64/clock/check.rs`, run with stage 3's.
 
 | Id | Shall | Check |
 |---|---|---|

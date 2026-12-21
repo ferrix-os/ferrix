@@ -73,7 +73,7 @@ non-comment lines of
 1. every file rustc's dep-info lists for `ferrix_kernel_core`, `ferrix_kernel_item`, `ferrix_kernel`
    and the board crates in the budget builds (see section 7),
    as `check-kernel-shape.py` does today, less the files it calls checks, **and any generated file rustc reads
-   outside `src/kernel/src`, which the tool skips today and Cut 0 counts**; and
+   outside `src/kernel/core`, which the tool skips today and Cut 0 counts**; and
 2. **every library file with at least one line of machine code in the image**, by the image's own `.debug_line`,
    whole file. A library in ring 0 is ring 0. Whole files, so that an `errno` does not bring 5,387 lines of
    `ferrix-linux-abi` in free: the cheap way down is to split the crate. Which files have code moves with opt-level:
@@ -618,7 +618,7 @@ I cannot name the last 2,700. IOMMU out (1,400) breaks G4's translation claim; a
 
 **What it costs in redone evidence.**
 
-* **Requirements.** `Verifies:` tags in `src/kernel/src` name 1,034 ids (by grep today): `object` 309, `syscall` 174, `arch` 168, `user` 128, `mm` 56, `device` 46, `iommu` 42, `sched` 41. Estimate: 450 to 600 of those stop
+* **Requirements.** `Verifies:` tags in `src/kernel/core` name 1,034 ids (by grep today): `object` 309, `syscall` 174, `arch` 168, `user` 128, `mm` 56, `device` 46, `iommu` 42, `sched` 41. Estimate: 450 to 600 of those stop
   applying to this shape, scoped *under `personality=kernel`* by `BUILD-FLAGS.md` rule 7, never reused; 250 to 350 new ones.
 * **Checks.** 16,300 to 17,700 lines in ring 0 today; about half go with their code and new ones are written: 3,000 to 4,000 lines (estimate). New ids, new controls FIRED.
 * **Coverage.** Nothing carries: a new file is new. M7 owes the whole item afresh, **so doing this before M7's evidence wastes no evidence**; doing it after would discard all of it. F2 "should start only after M6, on the code that stays": this is that.
@@ -700,7 +700,7 @@ down in the same commit. Sizes are estimates, AArch64 `max` / x86-64 `fast`. Poi
 | `mkt0-c-max-alone` | `include_str!("sched/reserve.rs")` under `cfg(ferrix_kernel_memory = "retyped")`, so under `max`'s values alone | control: FIRED (host): ring0-budget: max aarch64 release: count B rose to 58,773 against 58,668 (+105) |
 | `mkt0-c-aarch64-alone` | `include_str!("arch/x86_64/framebuffer.rs")` under `cfg(target_arch = "aarch64")` | control: FIRED (host): ring0-budget: user aarch64 release: count B rose to 58,697 against 58,599 (+98) |
 | `mkt0-c-no-line-table` | `debug = false` in `[profile.release]` | control: FIRED (host): ring0-budget: user x86_64 release: no .debug_line in /home/sebastian/.local/share/ferrix/target-gate-slot-2/x86_64-unknown-none/release/ferrix-kernel: the budget fails closed |
-| `mkt0-c-short-dep-info` | the tool's dep-info list drops `/object/` | control: FIRED (host): ring0-budget: user x86_64 release: the dep-info is short: the image's line table names src/kernel/src/object/bare.rs, rustc's list does not |
+| `mkt0-c-short-dep-info` | the tool's dep-info list drops `/object/` | control: FIRED (host): ring0-budget: user x86_64 release: the dep-info is short: the image's line table names src/kernel/core/object/bare.rs, rustc's list does not |
 | `mkt0-c-relabel` | `include_str!("arch/stage_check.rs")`: a file whose path holds `_check` read anew. gate.sh cannot rename a file, so this stands for a product file renamed: the same reviewed list catches both (TK.4 (b), not met to the letter) | control: FIRED (host): ring0-budget: user x86_64 release: arch/stage_check.rs: read as a check, and tools/common/data/ring0-budget.json's list of check files does not name it |
 | `mkt0c-c-fall` | the user x86-64 baseline's A raised past 1% | control: FIRED (host): ring0-budget: user x86_64 release: count A fell to 92,047 against 93,800 (-1.9%), past 1% with no edit of tools/common/data/ring0-budget.json: lower the baseline |
 | `mkt0c-c-rise-no-ledger` | `max` AArch64's baseline A raised by one, `rise.ledger` unchanged | control: FIRED (host): ring0-budget: user x86_64 release: tools/common/data/ring0-budget.json: the baseline rose (max aarch64 a 86209 to 86210) and names no new ledger line: a rise is an explicit edit naming one (M.7) |
@@ -786,3 +786,5 @@ About 300 lines of Python, one JSON, one gate row, 80 lines of xtask. No kernel 
 * **Third review OK IF TT.1-TT.12 (ledger 7508), folded and diff-checked OK IF TF.1-TF.4 (ledger 7525), whose four edits are in, then OK IF TG.1 (ledger 7534), made**: TT.9 owed per cut (§3.0 rule 7), TT.10 owed before Cut 2's code (§7).
 * **D10 and D11 answered, 2026-11-05**: "D10: yes"; "D11: yes, but try to keep the performance on the desktop build the same as it is now, i still want to play endfield with decent performance". §3.0 makes the second a rule over every cut.
 * **Revised for D5, D7, D8, D9 and D11** (§3.0, §3.1, §3.2, §3.6, §3.7, §4, §7), reviewed OK IF TR.1-TR.22 (ledger 7383) and folded: AArch64 `max` by the budget **37,952**, over the accepted 36k by about 1,700, **34,568 with D2's static board**, and 36k assured by neither. On x86-64, if the N150 becomes `max`'s, about 42,100, not computed with a static board.
+
+* **2026-12-21, local review of `codex/max-dedup` on c65acf92f.** [The reduction pass](MAX-REDUCTION.md) shares mapping, VMO and scheduler code and measures 115 fewer product lines on AArch64 max. A separate development build without the direct VFS dependencies measured 4,955 fewer lines. Its text grew. The internal review is conditional on reference gates, post-rebase coverage checks and a ledger entry. No landing or budget update is recorded here.

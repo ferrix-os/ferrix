@@ -30,13 +30,13 @@ fn serial() -> Vec<String> {
         "",
         "FERRIX-PANIC init exited",
         "  kaslr     slide 0x1000",
-        "  see       src/kernel/src/power.rs",
+        "  see       src/kernel/core/power.rs",
         "  pstore    written back for the next boot",
     ])
 }
 
 /// What boot 1's kernel logged of that.
-const LOGGED: &[u8] = b"\nFerrix 0.1.0 on x86_64\n  pstore   mirroring the log to 0x1000000, 1024 KiB, boot 1; 40 bytes so far\n\nFERRIX-PANIC init exited\n  see       src/kernel/src/power.rs\n";
+const LOGGED: &[u8] = b"\nFerrix 0.1.0 on x86_64\n  pstore   mirroring the log to 0x1000000, 1024 KiB, boot 1; 40 bytes so far\n\nFERRIX-PANIC init exited\n  see       src/kernel/core/power.rs\n";
 
 #[test]
 fn the_log_less_its_unlogged_lines_passes() {
@@ -147,7 +147,7 @@ fn a_region_that_stops_early_fails() {
 
 #[test]
 fn a_region_without_the_log_so_far_fails() {
-    let late = b"  pstore   mirroring the log to 0x1000000, 1024 KiB, boot 1; 40 bytes so far\n\nFERRIX-PANIC init exited\n  see       src/kernel/src/power.rs\n";
+    let late = b"  pstore   mirroring the log to 0x1000000, 1024 KiB, boot 1; 40 bytes so far\n\nFERRIX-PANIC init exited\n  see       src/kernel/core/power.rs\n";
     let problem = region_problem(&serial(), &region(1, late)).unwrap();
     assert!(problem.contains("does not start with"), "{problem}");
 }

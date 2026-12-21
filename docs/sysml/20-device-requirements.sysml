@@ -2,8 +2,8 @@
  * Ferrix — SysML v2 model, part 20: the low-level requirements of a
  * device's claim, its node, and its quiesce.
  *
- * What each unit of src/kernel/src/claim.rs and src/kernel/src/device.rs does, and
- * the quiesce in src/kernel/src/syscall/native.rs, as `ItemLowLevel`
+ * What each unit of src/kernel/core/claim.rs and src/kernel/core/device.rs does, and
+ * the quiesce in src/kernel/core/syscall/native.rs, as `ItemLowLevel`
  * requirements (part 13 defines the format): a device claimed through its
  * core's control channels, the number its node is published under, the
  * apertures and vectors a node hands out and nothing past them, the MSI-X
@@ -37,7 +37,7 @@ package FerrixDeviceRequirements {
     private import FerrixItemRequirements::*;
 
     package Claims {
-        doc /* src/kernel/src/claim.rs: a device claimed through a core's control
+        doc /* src/kernel/core/claim.rs: a device claimed through a core's control
              * channel, which a quiesce waits out, and the numbers the cores'
              * nodes are published under. */
 
@@ -130,7 +130,7 @@ package FerrixDeviceRequirements {
     }
 
     package Nodes {
-        doc /* src/kernel/src/device.rs: the apertures and vectors a node hands
+        doc /* src/kernel/core/device.rs: the apertures and vectors a node hands
              * out, the nodes published, and the bus mastering a node's DMA
              * is switched with. */
 
@@ -155,7 +155,7 @@ package FerrixDeviceRequirements {
             attribute :>> parent = ("H.MEM.10", "H.DMA.5");
             attribute :>> unit = ("device::DeviceNode::mint", "device::Reserved::covers",
                 "device::Aperture::overlaps", "discovery::pci::decoding_refusal",
-                "discovery::pci::turn_decoding_on", "discovery::pci::decoding_after",
+                "discovery::pci::turn_decoding_on", "discovery::pci::check_host",
                 "discovery::pci::memory_spans", "discovery::pci::examine_all");
         }
         requirement <'L.device.2'> anApertureGrantsExactlyItsRange : ItemLowLevel {
@@ -566,7 +566,7 @@ package FerrixDeviceRequirements {
     }
 
     package Quiesce {
-        doc /* The quiesce in src/kernel/src/syscall/native.rs: every core that
+        doc /* The quiesce in src/kernel/core/syscall/native.rs: every core that
              * serves a device waited out, its DMA turned off, and the claims
              * a core keeps past its driver let go, before the next driver is
              * given it. */
@@ -1053,7 +1053,7 @@ package FerrixDeviceRequirements {
     }
 
     package DevmgrStart {
-        doc /* The kernel's half of starting devmgr (src/kernel/src/discovery/
+        doc /* The kernel's half of starting devmgr (src/kernel/core/discovery/
              * devmgr.rs): reading its program and the drivers its manifest
              * names. Added by initrd-limit (consultant OK IF, ledger 3034,
              * condition 3) after the N150 box's Intel GPU driver grew past the

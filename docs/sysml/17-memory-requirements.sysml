@@ -5,13 +5,13 @@
  * requirements (part 13 defines the format, part 14 is the pilot this
  * copies), in two id spaces.
  *
- *  - `L.mm.<n>`: the kernel's own memory -- src/kernel/src/mm.rs and mm/ (the
+ *  - `L.mm.<n>`: the kernel's own memory -- src/kernel/core/mm.rs and mm/ (the
  *    frame allocator's glue, the heap, the kernel's page tables, the
  *    allocation reserve, page tables unlinked and waiting for their
  *    shootdown), vmap.rs (the kernel address arena, device windows and
  *    kernel stacks) and early.rs (the mapper stage 1 runs before there is an
  *    allocator);
- *  - `L.user.<n>`: what a program's memory is made of -- src/kernel/src/user/
+ *  - `L.user.<n>`: what a program's memory is made of -- src/kernel/core/user/
  *    vmo.rs (memory objects: their pages, copy-on-write, sharing and
  *    retirement) and user/space.rs (address spaces: mappings, faults,
  *    protection, unmapping and its shootdown, and the charge for them).
@@ -41,7 +41,7 @@ package FerrixMemoryRequirements {
     private import FerrixItemRequirements::*;
 
     package MemoryManagement {
-        doc /* src/kernel/src/mm.rs: the frame allocator's interface, the kernel heap's
+        doc /* src/kernel/core/mm.rs: the frame allocator's interface, the kernel heap's
              * page supply and allocator, the kernel's and other trees' page tables,
              * and frame zeroing and copying. The buddy allocator and the heap
              * themselves are src/lib/kernel/frame and src/lib/kernel/heap, whose host tests
@@ -1090,7 +1090,7 @@ package FerrixMemoryRequirements {
     }
 
     package Reservations {
-        doc /* src/kernel/src/mm/reservation.rs: frames the kernel promises a
+        doc /* src/kernel/core/mm/reservation.rs: frames the kernel promises a
              * job (K12, docs/microkernel/K12.md). F stands for the free
              * frames, W for the watermark and O for the outstanding promise,
              * the sum over the reservations of size less drawn. */
@@ -1232,7 +1232,7 @@ package FerrixMemoryRequirements {
     }
 
     package AllocationReserve {
-        doc /* src/kernel/src/mm/reserve.rs: each processor's allocation reserve, which
+        doc /* src/kernel/core/mm/reserve.rs: each processor's allocation reserve, which
              * lets an Arc or a map insert that has started finish (finding F-23). */
 
         requirement <'L.mm.35'> aSectionCompletesOnTheReserve : ItemLowLevel {
@@ -1288,7 +1288,7 @@ package FerrixMemoryRequirements {
     }
 
     package UnlinkedTables {
-        doc /* src/kernel/src/mm/unlinked.rs: page tables an unmap has unlinked from a
+        doc /* src/kernel/core/mm/unlinked.rs: page tables an unmap has unlinked from a
              * live tree, held from the allocator until the shootdown or the unit's
              * invalidation that covers them (finding F-36). */
 
@@ -1328,7 +1328,7 @@ package FerrixMemoryRequirements {
     }
 
     package KernelArena {
-        doc /* src/kernel/src/vmap.rs: the kernel's dynamic address space -- anonymous
+        doc /* src/kernel/core/vmap.rs: the kernel's dynamic address space -- anonymous
              * allocations, device windows, buffers and guard-paged kernel stacks.
              * check_failed_device_map and check_invariants are check code in this
              * product file (mm-draft-A-notes.md). */
@@ -1510,7 +1510,7 @@ package FerrixMemoryRequirements {
     }
 
     package EarlyMemory {
-        doc /* src/kernel/src/early.rs: physical memory and page tables before there is
+        doc /* src/kernel/core/early.rs: physical memory and page tables before there is
              * a frame allocator -- the loader's tables extended from a pool of
              * sixteen frames in .bss. read_physical_byte and translate serve only
              * stage 1's checks, which are in main.rs (mm-draft-A-notes.md). */
@@ -1605,7 +1605,7 @@ package FerrixMemoryRequirements {
     }
 
     package VirtualMemoryObjects {
-        doc /* src/kernel/src/user/vmo.rs: the pageable memory object -- a sparse
+        doc /* src/kernel/core/user/vmo.rs: the pageable memory object -- a sparse
              * list of frames committed on first touch, shared by a fork until
              * a write copies, held in place for a device, moved by mremap, cut
              * by a file's truncation -- and the three phases a page leaves it
@@ -1945,7 +1945,7 @@ package FerrixMemoryRequirements {
             attribute :>> criterion = "Of a 4-page object, hold of 2 pages from
                 page 3 and hold of 0 pages from page 0 are both refused.";
             attribute :>> parent = "H.DMA.3";
-            attribute :>> unit = "user::vmo::Vmo::hold";
+            attribute :>> unit = ("user::vmo::Vmo::hold", "user::vmo::Vmo::prepare_hold");
         }
         requirement <'L.user.27'> heldPagesComeBack : ItemLowLevel {
             attribute :>> statement = "Holding pages, copying them for a hold or a
@@ -2174,7 +2174,7 @@ package FerrixMemoryRequirements {
     }
 
     package AddressSpaces {
-        doc /* src/kernel/src/user/space.rs: a process's address space -- the region
+        doc /* src/kernel/core/user/space.rs: a process's address space -- the region
              * map and the page tables under it, the mappings of VMOs, files,
              * devices and windows, demand faults and copy-on-write, protect,
              * unmap, mremap and madvise, and the shootdown every takedown of a
@@ -2573,6 +2573,7 @@ package FerrixMemoryRequirements {
                 leaves the keeper at 1.";
             attribute :>> parent = "H.MEM.9";
             attribute :>> unit = ("user::space::AddressSpace::map_window",
+                "user::space::AddressSpace::insert_device",
                 "user::space::AddressSpace::unmap",
                 "user::space::AddressSpace::give_back",
                 "user::space::AddressSpace::drop_unnamed", "user::space::still_named",
@@ -2910,8 +2911,8 @@ package FerrixMemoryRequirements {
                 as ELF, and a write through with_page and a protect to read-write
                 are each refused on both pages, 4 of 4.";
             attribute :>> parent = "H.MEM.18";
-            attribute :>> unit = ("user::space::AddressSpace::map_shared_code",
-                "user::space::AddressSpace::map_shared_code_near",
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::map_shared_code",
+                "user::space::linux_policy::AddressSpace::map_shared_code_near",
                 "user::space::AddressSpace::add_region",
                 "user::space::AddressSpace::with_page", "user::space::permits",
                 "user::space::AddressSpace::protect");
@@ -2931,8 +2932,8 @@ package FerrixMemoryRequirements {
                 unchanged, and a grandchild in its parent's namespace keeps its
                 parent's view (the `timens` line).";
             attribute :>> parent = "H.MEM.18";
-            attribute :>> unit = ("user::space::AddressSpace::replace_shared_code",
-                "user::space::AddressSpace::map_shared_code_near");
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::replace_shared_code",
+                "user::space::linux_policy::AddressSpace::map_shared_code_near");
         }
         requirement <'L.user.131'> theVdsoIsClearOfWinesRange : ItemLowLevel {
             attribute :>> statement = "map_shared_code shall map a two-page object to
@@ -2946,8 +2947,8 @@ package FerrixMemoryRequirements {
                 image at exec::VDSO_END less a page, outside Wine's range, with the
                 stack's guard the next region above it (the `vdso` line).";
             attribute :>> parent = "H.SCHED.9";
-            attribute :>> unit = ("user::space::AddressSpace::map_shared_code",
-                "user::space::AddressSpace::map_shared_code_near");
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::map_shared_code",
+                "user::space::linux_policy::AddressSpace::map_shared_code_near");
         }
         requirement <'L.user.77'> aSpaceFindsItsTrampoline : ItemLowLevel {
             attribute :>> statement = "shared_code_at shall answer where
@@ -2958,7 +2959,7 @@ package FerrixMemoryRequirements {
                 the trampoline at the mapped image plus the trampoline's offset (the
                 `vdso` line).";
             attribute :>> parent = "H.TRAP.4";
-            attribute :>> unit = "user::space::AddressSpace::shared_code_at";
+            attribute :>> unit = "user::space::linux_policy::AddressSpace::shared_code_at";
         }
         requirement <'L.user.78'> aSharedWordIsOneFutexAcrossFork : ItemLowLevel {
             attribute :>> statement = "shared_object_at shall name, for an address in a
@@ -3285,7 +3286,7 @@ package FerrixMemoryRequirements {
                 "user::space::AddressSpace::add_file",
                 "user::space::AddressSpace::map_window",
                 "user::space::AddressSpace::map_object",
-                "user::space::AddressSpace::map_shared_code",
+                "user::space::linux_policy::AddressSpace::map_shared_code",
                 "user::space::AddressSpace::add_fresh",
                 "user::space::AddressSpace::drop_fresh",
                 "user::space::AddressSpace::move_private",
@@ -3337,7 +3338,7 @@ package FerrixMemoryRequirements {
             attribute :>> parent = "H.MEM.1";
             attribute :>> unit = ("user::space::AddressSpace::fill_file_page",
                 "user::space::AddressSpace::fill_file_pages",
-                "user::space::AddressSpace::fill_file_page_alone");
+                "user::space::linux_policy::AddressSpace::fill_file_page_alone");
         }
         requirement <'L.user.104'> aFaultIsResolvedWithNoPreemptionLockHeld : ItemLowLevel {
             attribute :>> statement = "fault shall stop a debug kernel, naming the
@@ -3376,7 +3377,7 @@ package FerrixMemoryRequirements {
                 unmapping it leaves the space's regions as they were (the sweep's
                 page scenario, the `sweep` line).";
             attribute :>> parent = "H.MEM.18";
-            attribute :>> unit = "user::space::AddressSpace::map_code_page";
+            attribute :>> unit = "user::space::linux_policy::AddressSpace::map_code_page";
         }
         requirement <'L.user.169'> aSpaceIsLeftOnlyInAnOrderAShootdownSees : ItemLowLevel {
             doc /* docs/PCID.md section 3; the consultant's P2, ledger line 4734. */
@@ -3714,7 +3715,7 @@ package FerrixMemoryRequirements {
                 the kept-apart mark and the free-range test each left out.";
             attribute :>> parent = ("H.MEM.1", "H.MEM.9");
             attribute :>> unit = ("user::space::Layout::map_anonymous_beside",
-                "user::space::Layout::map_anywhere_beside",
+                "user::space::linux_policy::Layout::map_anywhere_beside",
                 "user::space::AddressSpace::place_beside",
                 "user::space::range_free",
                 "user::space::own_line",
@@ -4044,14 +4045,14 @@ package FerrixMemoryRequirements {
             attribute :>> statement = "first_image::load shall refuse an image with a page that would be writable and executable, with nothing mapped.";
             attribute :>> criterion = "An RWX segment and two segments sharing a page: WriteExecute, no region left (the `build` line).";
             attribute :>> parent = "H.MEM.27";
-            attribute :>> unit = ("discovery::first_image::load", "discovery::first_image::flags_of");
+            attribute :>> unit = ("discovery::first_image::load", "ferrix_kernel_first_image::flags_of");
         }
 
         requirement <'L.user.202'> theFirstImageRefusesWhatCannotRun : ItemLowLevel {
             attribute :>> statement = "first_image::load shall refuse another machine or class, a PT_INTERP, an entry or a segment outside user space, a truncated header and no loadable segment, without a stop.";
             attribute :>> criterion = "Seven malformed images, each refused (the `build` line).";
             attribute :>> parent = "H.MEM.27";
-            attribute :>> unit = ("discovery::first_image::load", "discovery::first_image::moved");
+            attribute :>> unit = ("discovery::first_image::load", "ferrix_kernel_first_image::moved");
         }
 
         requirement <'L.user.203'> theFirstStackIsPlaced : ItemLowLevel {
@@ -4065,7 +4066,7 @@ package FerrixMemoryRequirements {
             attribute :>> statement = "ferrix-elf's parse, validate_segments_within and load_span shall refuse a header or segment outside the image.";
             attribute :>> criterion = "ferrix-elf's host tests and the elf_parse fuzz target, gate-level rows.";
             attribute :>> parent = "H.MEM.27";
-            attribute :>> unit = ("discovery::first_image::elf_bytes");
+            attribute :>> unit = ("ferrix_kernel_first_image::elf_bytes");
         }
 
         requirement <'L.user.205'> firstImageHasOneCaller : ItemLowLevel {
@@ -4304,8 +4305,8 @@ package FerrixMemoryRequirements {
     }
 
     package PagerBackedObjects {
-        doc /* src/kernel/src/object/pager.rs and the pager-backed half of
-             * src/kernel/src/user/vmo.rs and user/space.rs: K3, pager-backed
+        doc /* src/kernel/core/object/pager.rs and the pager-backed half of
+             * src/kernel/core/user/vmo.rs and user/space.rs: K3, pager-backed
              * VMOs (docs/microkernel/K3.md; MICROKERNEL.md section 3; the
              * consultant's OK IF, ledger 2858). An absent page of such an
              * object is its pager's: a fault on it, or a kernel copy into

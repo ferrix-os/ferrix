@@ -11,10 +11,10 @@ publish.workspace = true
 build = "../../build.rs"
 
 # An optional part (docs/microkernel/CRATE-SPLIT.md §2.1, S1): its root is
-# src/lib.rs, its modules under src/ at the module path they had in
-# src/kernel/src, so `crate::settings::uts` names what it named before.
+# lib.rs, its modules at the module path they had in
+# src/kernel/core, so `crate::settings::uts` names what it named before.
 [lib]
-path = "src/lib.rs"
+path = "lib.rs"
 
 [dependencies]
 ferrix-audit.workspace = true

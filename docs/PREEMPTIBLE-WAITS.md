@@ -3,7 +3,7 @@
 Design for review, 2026-10-24. Finding F-95, Major (consultant ledger line
 3822): "woken ring-3 tasks are kept off every processor for 1-3 s under a
 saturating ring-3 workload". The core ring is touched (`src/lib/kernel/sync`,
-`src/kernel/src/user/**`), so this design is reviewed before any code (I4).
+`src/kernel/core/user/**`), so this design is reviewed before any code (I4).
 
 ## 1. What was measured
 

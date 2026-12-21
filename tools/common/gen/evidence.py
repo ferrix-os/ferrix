@@ -32,7 +32,7 @@ import anchors  # noqa: E402
 import kernel_roots  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
-KERNEL = ROOT / "src" / "kernel" / "src"
+KERNEL = ROOT / "src" / "kernel" / "core"
 FORMAT = "anchors-1"
 
 

@@ -22,7 +22,7 @@ fleet's other gates ran beside it. So the figures are upper bounds. Their
 proportions are what they are for.
 
 **A: a standard item gate after a one-line kernel change** (`touch
-src/kernel/src/main.rs`):
+src/kernel/core/main.rs`):
 
 | Step | Wall | Load | Where it goes |
 |---|---:|---:|---|
@@ -118,7 +118,7 @@ is followed by the 5 s power-off grace before QEMU is stopped (cost 3). The
 
 ## Where the time goes: the five likely costs
 
-From a read of `tools/common/xtask/src` and `src/kernel/src` (file and line in the survey,
+From a read of `tools/common/xtask/src` and `src/kernel/core` (file and line in the survey,
 kept in the owner's handover), checked against the timings above:
 
 1. **The kernel crate rebuilds whenever a gate embeds a different init.**
@@ -634,7 +634,7 @@ disk), so the figures are a loaded host's; the logs and the scripts are in
 |---|---:|---:|---:|---:|
 | Cold, new target dir (components cloned) | 107 s | | | |
 | No-op | 33.0 s | 3.4 s | 0.3 s | **28.8 s** |
-| One string in `src/kernel/src/main.rs` changed | 125.1 s | 6.3 s | 53.4 s | **65.1 s** |
+| One string in `src/kernel/core/main.rs` changed | 125.1 s | 6.3 s | 53.4 s | **65.1 s** |
 | `test-boot --arch x86_64`, no-op, to `FERRIX-BOOT-OK` | 75.1 s | 3.9 s | | **22.6 s**, then 1.5 s copying the writable btrfs disk, then a 46 s boot |
 
 **The image write is the largest cost a warm build has.** `fat.rs` builds
@@ -727,7 +727,7 @@ and load (31-36) as the baseline:
 | Run | Before | After | Image written |
 |---|---:|---:|---:|
 | No-op `build --arch x86_64` | 33.0 s | **5.2 s** | 0 KiB |
-| One string in `src/kernel/src/main.rs` | 125.1 s | **30.3 s** (25.5 s of it the kernel) | 192 KiB |
+| One string in `src/kernel/core/main.rs` | 125.1 s | **30.3 s** (25.5 s of it the kernel) | 192 KiB |
 | No image there yet | | 7.8 s | 177,280 KiB, the 173 MiB of data |
 
 **The same file as a fresh write.** After the kernel edit, the patched image
@@ -1046,7 +1046,7 @@ comparison below alternates its two sides edit by edit and also gives the
 processor time (`user`) and the bytes written (`/usr/bin/time %O`), which
 the load does not move. The edit is `~/ferrix-logs/bs-a/scripts/edit.sh`:
 a new `let _ = core::hint::black_box(N_u32);` in `sys_eventfd`
-(`src/kernel/extensions/personality/linux/src/syscall/eventfd.rs`, load ring), clean for rustfmt and
+(`src/kernel/extensions/personality/linux/syscall/eventfd.rs`, load ring), clean for rustfmt and
 clippy; logs and scripts in `~/ferrix-logs/bs-a/`.
 
 ### Where an edit's compile goes (x86-64, debug)
@@ -1112,7 +1112,7 @@ programs' line tables) where it carried 145 and 29 MB.
 
 **The debug coverage build changes slightly.** The code is not byte for
 byte the same (x86-64 `.text` 6,608,708 bytes against 6,603,684), so the
-statement rows `coverage-report.py` counts in `src/kernel/src` differ in a
+statement rows `coverage-report.py` counts in `src/kernel/core` differ in a
 few places, at the same source:
 
 | Architecture | Rows, full DWARF | Rows, line tables | Only before | Only after | In the residual |

@@ -55,7 +55,7 @@ kernel source (`src/core/boards/tang-nano-20k/review.md`, 2026-12-17).
 | Path | What |
 |---|---|
 | `src/core/riscv64/` | The synthesizable RV64 softcore (Verilog). |
-| `src/core/boards/tang-nano-20k/` | The Tang Nano 20K's wiring, constraints, test benches and build glue (`kernel.py`, `verify.py`, the shell scripts), and in `kernel/` the fixed-map experimental RV64 kernel `kernel.py` builds: a crate of its own, outside `src/kernel/` and so outside every kernel walker, since it is no part of Ferrix's kernel. Ferrix's own RV64 port is `src/kernel/src/arch/riscv64/` (`docs/riscv64.md`). |
+| `src/core/boards/tang-nano-20k/` | The Tang Nano 20K's wiring, constraints, test benches and build glue (`kernel.py`, `verify.py`, the shell scripts), and in `kernel/` the fixed-map experimental RV64 kernel `kernel.py` builds: a crate of its own, outside `src/kernel/` and so outside every kernel walker, since it is no part of Ferrix's kernel. Ferrix's own RV64 port is `src/kernel/core/arch/riscv64/` (`docs/riscv64.md`). |
 
 ## `src/kernel/`
 
@@ -69,21 +69,21 @@ holds the core's and the item's files, the shim and the crate roots. `checks/` i
 manifest, root `src/kernel_raised.rs`: the core and item check files that need
 the load, which only the binary links (`docs/microkernel/CRATE-SPLIT.md` S5). Its source paths are load-bearing: the certification
 evidence (`docs/certification/coverage-*.json`) and the baselines in
-`tools/common/data/` anchor to `src/kernel/src/**` by file and line, so a file moved
-inside `src/kernel/src` means regenerating that evidence, and every file has a
+`tools/common/data/` anchor to `src/kernel/core/**` by file and line, so a file moved
+inside `src/kernel/core` means regenerating that evidence, and every file has a
 ring in `tools/common/data/certification-item.json`.
 
 | Directory | Holds |
 |---|---|
-| `src/kernel/src/arch/<isa>/` | What one instruction set architecture defines: entry and traps, context switch, signal frames, bringing up the other processors, speculation defences, the architected timer, and the interrupt controller a core reaches through system registers (`aarch64/gic/`, x86's APIC) |
-| `src/kernel/src/arch/arm_common/` | Drivers for Arm peripherals both Arm architectures can have: the GICv2, the PL011 and the STM32MP1's USART |
-| `src/kernel/src/platform/<vendor>/<soc>/` | The kernel's part in one system on chip's devices, found in the device tree at boot: `google/gs201` (the Pixel 7's watchdog, core ring); the load ring's board glue, `st/stm32mp1` (the DK1) and `google/gs201/usb`, is in the parts `src/kernel/extensions/board/{stm32mp1,gs201-usb}/` since S2, the vendor being the prefix of the chip's device-tree `compatible`. Declared inline in the root of the crate that holds each file (`kernel_core.rs`, `kernel_load.rs`), and each file has its own ring |
-| `src/kernel/src/discovery/` | Finding what the machine has and handing it to ring 3: `acpi` and `fdt` reach the firmware's description of the machine, `pci` walks the buses it describes, and `devmgr` starts `devmgr` with what was found. The parsers are the host-testable crates in `src/lib/platform/`; what the kernel does for a running driver (device nodes, IOMMU domains, interrupts) stays outside |
-| `src/kernel/extensions/personality/linux/src/interfaces/` | The kernel's end (in the Linux personality since S5b, 2026-11-12; at `src/kernel/src/interfaces/` before) of each ring-3 driver's protocol, not a driver: `block_ring`, `display`, `render`, `input`, `audio` (and `logctl` and `net_ring`, parts since S3 and S4). Each checks its channel against the protocol crate in `src/lib/proto/` and publishes what the driver serves (a disk, a card, an event node). The drivers themselves are processes under `src/user/system/native/drivers/` |
-| `src/kernel/src/` otherwise | Everything the architecture does not change: memory, scheduling, objects and the system-call core; the filesystems, sockets and Linux system calls are the Linux personality's, in `src/kernel/extensions/personality/linux/src/` |
-| `src/kernel/extensions/<group>/<name>/` | The optional parts (`docs/microkernel/CRATE-SPLIT.md`): each a crate with its own `Cargo.toml`, `src/lib.rs` and its files under `src/` at the module path they had in `src/kernel/src`, its lift twin (if linuxd builds it) in `lift/`. A part that is its own group sits at `<name>/`: `settings/` (`ferrix-kernel-settings`, S1); `board/stm32mp1/` and `board/gs201-usb/` (`ferrix-kernel-board-*`, S2) hold the board glue, `device/logctl/` (`ferrix-kernel-logctl`, S3) the log's control channel, `device/net-ring/` (`ferrix-kernel-net-ring`, S4, the first part on the load) a network driver's ring. Each part's `src/` is a root in `kernel_source_roots`, its files in the `load` ring by one line |
+| `src/kernel/core/arch/<isa>/` | What one instruction set architecture defines: entry and traps, context switch, signal frames, bringing up the other processors, speculation defences, the architected timer, and the interrupt controller a core reaches through system registers (`aarch64/gic/`, x86's APIC) |
+| `src/kernel/core/arch/arm_common/` | Drivers for Arm peripherals both Arm architectures can have: the GICv2, the PL011 and the STM32MP1's USART |
+| `src/kernel/core/platform/<vendor>/<soc>/` | The kernel's part in one system on chip's devices, found in the device tree at boot: `google/gs201` (the Pixel 7's watchdog, core ring); the load ring's board glue, `st/stm32mp1` (the DK1) and `google/gs201/usb`, is in the parts `src/kernel/extensions/board/{stm32mp1,gs201-usb}/` since S2, the vendor being the prefix of the chip's device-tree `compatible`. Declared inline in the root of the crate that holds each file (`kernel_core.rs`, `kernel_load.rs`), and each file has its own ring |
+| `src/kernel/core/discovery/` | Finding what the machine has and handing it to ring 3: `acpi` and `fdt` reach the firmware's description of the machine, `pci` walks the buses it describes, and `devmgr` starts `devmgr` with what was found. The parsers are the host-testable crates in `src/lib/platform/`; what the kernel does for a running driver (device nodes, IOMMU domains, interrupts) stays outside |
+| `src/kernel/extensions/personality/linux/interfaces/` | The kernel's end (in the Linux personality since S5b, 2026-11-12; at `src/kernel/core/interfaces/` before) of each ring-3 driver's protocol, not a driver: `block_ring`, `display`, `render`, `input`, `audio` (and `logctl` and `net_ring`, parts since S3 and S4). Each checks its channel against the protocol crate in `src/lib/proto/` and publishes what the driver serves (a disk, a card, an event node). The drivers themselves are processes under `src/user/system/native/drivers/` |
+| `src/kernel/core/` otherwise | Everything the architecture does not change: memory, scheduling, objects and the system-call core; the filesystems, sockets and Linux system calls are the Linux personality's, in `src/kernel/extensions/personality/linux/` |
+| `src/kernel/extensions/<group>/<name>/` | The optional parts (`docs/microkernel/CRATE-SPLIT.md`): each a crate with its own `Cargo.toml`, `src/lib.rs` and its files under `src/` at the module path they had in `src/kernel/core`, its lift twin (if linuxd builds it) in `lift/`. A part that is its own group sits at `<name>/`: `settings/` (`ferrix-kernel-settings`, S1); `board/stm32mp1/` and `board/gs201-usb/` (`ferrix-kernel-board-*`, S2) hold the board glue, `device/logctl/` (`ferrix-kernel-logctl`, S3) the log's control channel, `device/net-ring/` (`ferrix-kernel-net-ring`, S4, the first part on the load) a network driver's ring. Each part's `src/` is a root in `kernel_source_roots`, its files in the `load` ring by one line |
 
-`#[cfg(target_arch)]` appears only under `src/kernel/src/arch/`
+`#[cfg(target_arch)]` appears only under `src/kernel/core/arch/`
 (`tools/common/check/check-crate-layering.sh`, rule 4). So a driver that only one
 architecture can compile lives under that architecture, and one under
 `platform/` compiles everywhere and does nothing on a machine without its

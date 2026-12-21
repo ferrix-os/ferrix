@@ -36,7 +36,7 @@ import evidence  # noqa: E402
 ROOT = evidence.ROOT
 CERT = ROOT / "docs" / "certification"
 ARCHES = ("x86_64", "aarch64", "armv7a")
-SRC = "src/kernel/src/"
+SRC = "src/kernel/core/"
 EVIDENCE = tuple(f"coverage-{kind}{arch}.json" for arch in ARCHES for kind in ("", "residual-", "argued-"))
 
 
@@ -104,7 +104,7 @@ def main():
         for file in moved:
             print(f"carry-coverage: {name}: anchors carried into {file} (moved there, A4)")
         if text is not None:
-            (CERT / name).write_text(text, encoding="utf-8")
+            (CERT / name).write_text(text, encoding="utf-8", newline="\n")
             written += 1
     if options.check:
         for line in dropped_all:

@@ -1585,7 +1585,7 @@ Linux. The first namespace is frozen, so it is always `EACCES`.
 
 **Where each clock read applies them**, found by `grep now_nanos
 realtime_nanos Clock:: CLOCK_MONOTONIC CLOCK_BOOTTIME TIMER_ABSTIME` over
-`src/kernel/src`; every other `now_nanos` is the kernel's own deadline on the
+`src/kernel/core`; every other `now_nanos` is the kernel's own deadline on the
 host clock and stays unshifted:
 
 | Site | Shift |

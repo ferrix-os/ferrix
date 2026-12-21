@@ -46,10 +46,10 @@ virtio-blk is split into: `src/lib/drivers/virtio`'s `net` module for the device
 `src/lib/drivers/net/virtio-net` for the driver logic over two queues, with 22 host tests and
 the `virtio_net` fuzz target. The kernel calls all of it now, below.
 
-**Done — the net core, and `AF_INET` and `AF_INET6` sockets.** `src/kernel/extensions/personality/linux/src/net`
+**Done — the net core, and `AF_INET` and `AF_INET6` sockets.** `src/kernel/extensions/personality/linux/net`
 is `src/lib/network/net` behind one lock and a task that drives it. Nothing sleeps inside
 that lock: every call takes what it needs into a kernel buffer, drops it, and
-only then touches the program's memory, which is `src/kernel/extensions/personality/linux/src/fs/socket.rs`'s
+only then touches the program's memory, which is `src/kernel/extensions/personality/linux/fs/socket.rs`'s
 rule and the same reason. Sockets have no wait queue of their own -- they all
 wait on one, woken whenever the stack moved, and each waiter re-checks its own
 condition; that is a thundering herd in the textbook sense and the right trade
@@ -167,7 +167,7 @@ shim over it, and `udhcpc` and a C library's `getifaddrs` read it directly.
 `bind` gives it a port identifier, and `sendmsg` and `recvmsg` carry requests
 and replies.
 
-`src/kernel/extensions/personality/linux/src/net/netlink` answers dumps of links, addresses, routes and
+`src/kernel/extensions/personality/linux/net/netlink` answers dumps of links, addresses, routes and
 neighbours, and the changes that matter: `RTM_SETLINK` and the `RTM_NEWLINK`
 that `ip link set dev eth0 up` actually sends, `RTM_NEWADDR` and `RTM_DELADDR`,
 `RTM_NEWROUTE` and `RTM_DELROUTE`. An unknown type is `NLMSG_ERROR` with
@@ -244,7 +244,7 @@ into somebody else's packet. The index discipline is `src/lib/proto/blkring`'s, 
 second time rather than shared, which `docs/BACKLOG.md` carries as a debt with
 its reason.
 
-**Done — the kernel's end of the ring.** `src/kernel/extensions/device/net-ring/src/interfaces/net_ring` (`src/kernel/src/interfaces/net_ring` until the crate split's S4) is one task per
+**Done — the kernel's end of the ring.** `src/kernel/extensions/device/net-ring/interfaces/net_ring` (`src/kernel/core/interfaces/net_ring` until the crate split's S4) is one task per
 ring: it waits for the driver's HELLO, checks the rights every handle carries
 exactly rather than at least, holds the two VMOs, adds the interface to the net
 core, and answers READY with its completion port. Then it posts half the ring
@@ -300,11 +300,11 @@ submission while a frame waits, so the ring stays full and answers "do not
 sleep" until the device interrupts. A test pins both.
 
 **Done — the `ifreq` ioctls.** rtnetlink is how an interface is configured and
-`src/kernel/extensions/personality/linux/src/net/netlink` answers it, but `if_nametoindex` — which POSIX.1-2024
+`src/kernel/extensions/personality/linux/net/netlink` answers it, but `if_nametoindex` — which POSIX.1-2024
 specifies, which every program that names an interface goes through, and which
 musl implements as `ioctl(SIOCGIFINDEX)` over an `AF_UNIX` socket — had nothing
 to talk to, so `ip` could not find a device that was right there.
-`src/kernel/extensions/personality/linux/src/net/ifreq.rs` is the index, the flags, the address, the mask, the
+`src/kernel/extensions/personality/linux/net/ifreq.rs` is the index, the flags, the address, the mask, the
 broadcast and peer addresses, the MTU, the hardware address, the queue length
 and `SIOCGIFCONF`. `sys_ioctl` sends what a socket's own family did not know to
 it whatever the family, as Linux's `sock_ioctl` passes it to `dev_ioctl`, so
@@ -329,7 +329,7 @@ the answer; and `/proc/net/dev` and `arp -n` show what the traffic left behind.
 **Done — `AF_UNIX` names.** `bind`, `listen`, `connect` and `accept` on a
 local socket, over both namespaces Linux has. A pathname is a node in the
 filesystem: `bind` creates an `S_IFSOCK` node exactly as `mknod` would, and
-`src/kernel/extensions/personality/linux/src/fs/sockname.rs` maps that node — its device and inode numbers, not
+`src/kernel/extensions/personality/linux/fs/sockname.rs` maps that node — its device and inode numbers, not
 the path, because two paths can name one node — to the socket. `connect` walks
 the path like any other, which is what makes the permissions on the
 directories above it mean something. An abstract name, a `sun_path` starting
@@ -374,11 +374,11 @@ stage 3's timer check.
 `src/lib/kernel/crng` is the generator: ChaCha20 with fast key erasure, its block
 function checked against RFC 8439's vector and OpenSSL's keystream. Every
 64-byte block replaces the key with its first half and hands out the second.
-`src/kernel/src/random.rs` seeds it from firmware's bytes, credited 256 bits, and
+`src/kernel/core/random.rs` seeds it from firmware's bytes, credited 256 bits, and
 from the CPU's `RDSEED` or `RDRAND` on x86-64, or `RNDR` on AArch64, at 32 bits
 a word. On AArch64 it also asks firmware's True Random Number Generator
 through SMCCC (`TRNG_RND64`, Arm DEN0098) for 48 bytes, credited in full, once
-PSCI and SMCCC 1.1 say it is safe to ask (`src/kernel/src/arch/aarch64/trng.rs`).
+PSCI and SMCCC 1.1 say it is safe to ask (`src/kernel/core/arch/aarch64/trng.rs`).
 It also mixes in timer jitter, credited nothing, and mixes the counter
 into every read. `getrandom`, `/dev/random`, `/dev/urandom` and `AT_RANDOM` all
 read it. A boot says what it had:

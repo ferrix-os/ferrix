@@ -18,7 +18,7 @@ Since 2026-10-02 that includes the item's library crates, `ferrix-btrfs` and
 trees reach, with any inline `#[cfg(test)] mod` blanked, since tests are
 verification. Their functions are keyed by the path from the repository root
 (`src/lib/fs/btrfs/format/src/tree.rs::search`), the kernel's by the path under
-`src/kernel/src`, so the two cannot collide. Recursion matters more there, not
+`src/kernel/core`, so the two cannot collide. Recursion matters more there, not
 less: a B-tree walk is the natural place to write it, and on a kernel stack
 with no guard page it has to be bounded by the tree's level, not by the data.
 
@@ -74,7 +74,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rustlex  # noqa: E402  (after the path insert)
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
-KERNEL_SRC = ROOT / "src" / "kernel" / "src"
+KERNEL_SRC = ROOT / "src" / "kernel" / "core"
 BASELINE = ROOT / "tools" / "common" / "data" / "complexity-baseline.json"
 
 # Only functions at or above these are recorded; below them the tree is not

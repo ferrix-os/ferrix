@@ -36,7 +36,7 @@ entries, all verified to hold what was put in them.
 
 **Done — the virtual half, and the tidying the physical half was owed.**
 
-* `src/kernel/src/vmap.rs` — an arena over `KERNEL_VMAP_BASE` that hands out
+* `src/kernel/core/vmap.rs` — an arena over `KERNEL_VMAP_BASE` that hands out
   virtual ranges with an unmapped guard page either side, and guard-paged
   kernel stacks on top of it. Free ranges are coalesced with their neighbours,
   so a stack allocated and freed a thousand times does not fragment the arena

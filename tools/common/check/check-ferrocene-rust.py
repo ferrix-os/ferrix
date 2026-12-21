@@ -102,7 +102,7 @@ KERNEL_TARGETS = (
 # build-flags.toml; and xtask's check.rs carries the same entry for its
 # kernel lint (ledger 10948 N1, N2).
 NO_CODE_ON = (
-    ("schedule", "windows", "armv7a", "armv7a-none-eabi", "src/kernel/src/arch/armv7a/mod.rs",
+    ("schedule", "windows", "armv7a", "armv7a-none-eabi", "src/kernel/core/arch/armv7a/mod.rs",
      '#[cfg(ferrix_schedule = "windows")]\n'
      'compile_error!("schedule=windows is not built for ARMv7-A'),
 )
@@ -251,8 +251,8 @@ def ensure_toolchain(rustup: str, env: dict) -> None:
 
 
 def ring_of_file(path: str, kernel_rings: dict[str, str], crate_rings: list[tuple[str, str]]) -> str:
-    if path.startswith("src/kernel/src/"):
-        return kernel_rings.get(path[len("src/kernel/src/"):], "unclassified") + " ring"
+    if path.startswith("src/kernel/core/"):
+        return kernel_rings.get(path[len("src/kernel/core/"):], "unclassified") + " ring"
     for directory, ring in crate_rings:
         if path.startswith(directory.rstrip("/") + "/"):
             return ring

@@ -196,12 +196,12 @@ values.default = { allows = ["sc4", "present", "sc2", "none"], lands = "M3", bui
 values.staggered = { allows = ["none"], lands = "K9 §5 (ledger 11394)", built = "yes", built_on = ["x86_64"], requires = ["schedule=windows"], outside_claims = true }
 
 [flags.board_watchdog]
-why = "which board's hardware watchdog the kernel contains support for: board support the core reaches only through its own list (`src/kernel/src/hw_watchdog.rs`), registered by the composition root. `gs201` builds in ferrix-kernel-board-gs201-watchdog, the Pixel 7's two watchdogs that ABL leaves running, fed while the kernel runs and fired to reset it so its ramoops log survives; it is a no-op on a machine without them. `none` builds in no watchdog support: on a Pixel 7 such a kernel is reset by the watchdog about half a minute after boot"
+why = "which board's hardware watchdog the kernel contains support for: board support the core reaches only through its own list (`src/kernel/core/hw_watchdog.rs`), registered by the composition root. `gs201` builds in ferrix-kernel-board-gs201-watchdog, the Pixel 7's two watchdogs that ABL leaves running, fed while the kernel runs and fired to reset it so its ramoops log survives; it is a no-op on a machine without them. `none` builds in no watchdog support: on a Pixel 7 such a kernel is reset by the watchdog about half a minute after boot"
 values.gs201 = { allows = ["sc4", "present", "sc2", "none"], lands = "today", built = "yes" }
 values.none = { allows = ["sc4", "present", "sc2", "none"], lands = "today", built = "yes" }
 
 [flags.board_uart]
-why = "which board's own console port the kernel contains, beside each architecture's own (the PL011 on the Arm pair): board support the core reaches only through `src/kernel/src/board_uart.rs`, registered by the composition root before the console comes up. `stm32` builds in ferrix-kernel-board-stm32-usart, ST's USART on the DK1's STM32MP157, offered by the ARMv7-A console when the device tree describes one and by `console=stm32`. `none` builds in no board port: such a kernel has no console on a DK1"
+why = "which board's own console port the kernel contains, beside each architecture's own (the PL011 on the Arm pair): board support the core reaches only through `src/kernel/core/board_uart.rs`, registered by the composition root before the console comes up. `stm32` builds in ferrix-kernel-board-stm32-usart, ST's USART on the DK1's STM32MP157, offered by the ARMv7-A console when the device tree describes one and by `console=stm32`. `none` builds in no board port: such a kernel has no console on a DK1"
 values.stm32 = { allows = ["sc4", "present", "sc2", "none"], lands = "today", built = "yes" }
 values.none = { allows = ["sc4", "present", "sc2", "none"], lands = "today", built = "yes" }
 
@@ -418,4 +418,4 @@ why = "who starts devmgr (docs/INIT.md §7.3); retires with DEVMGR_START at M5"
 # A call that reads an option through a name the check cannot see as a
 # literal: the file, and the local function every read goes through there.
 [boot_option_forwarders]
-"src/kernel/src/arch/armv7a/smp.rs" = "flag"
+"src/kernel/core/arch/armv7a/smp.rs" = "flag"

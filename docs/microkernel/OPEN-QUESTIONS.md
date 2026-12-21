@@ -363,7 +363,7 @@ bytes: `ferrix_fdt` 64,568, `ferrix_native_abi` 47,588, `ferrix_paging` 45,922, 
 | `object/oom.rs` (cgroup `memory.max`, a policy), `sched/inspect.rs` | 326, 158 | Whether a user kernel has either at all |
 | PCI enumeration to devmgr: `pci.rs`, `devmgr.rs` | About 2,000, and `ferrix_pci` | A design: §2.1 keeps PCI host bridges, and ECAM would be granted before any IOMMU rule covers it. The customer's "keep the kernel slim" favours it |
 
-Counting only `src/kernel/src` and leaving FDT where a board needs it, that is about 7,000 lines on either
+Counting only `src/kernel/core` and leaving FDT where a board needs it, that is about 7,000 lines on either
 architecture, to perhaps 56,500 on x86-64 and 51,000 on AArch64, by inference.
 `schedule=windows` may take the fair scheduler out and adds K9, net unknown.
 

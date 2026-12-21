@@ -53,7 +53,7 @@ separate design omits Sv39. The earlier full-port verdict remains in effect.
 * Keep existing profiles intact. Gate Arch::Riscv64 (3), its name and ELF
   machine 243 on riscv64. Validate raw discriminants before creating Rust
   enum values. Reject a valid but mismatched architecture before handoff.
-* Use the original self_check and check_early_mapper in src/kernel/src/main.rs.
+* Use the original self_check and check_early_mapper in src/kernel/core/main.rs.
   Bind translation and write protection to the actual FPGA map. Demonstrate
   correct image translation, rejection of a writable text window for the
   correct reason, and no residual window. Test writes through every alias,
@@ -101,7 +101,7 @@ unchanged. This permits implementation, pending evidence.
   page per active class. Show failing controls for alignment and return.
 * Capture simulation controls and hardware serial results. Report only
   experimental memory and allocator bring-up. The fixed map cannot establish
-  normal finish_memory in src/kernel/src/main.rs, which requires identity
+  normal finish_memory in src/kernel/core/main.rs, which requires identity
   map retirement, the W^X sweep and boot memory reclamation.
 
 This internal review grants no landing or configuration approval. The
@@ -186,7 +186,7 @@ No landing approval or changes to shared profiles are covered.
 
 **OK if** the isolated build keeps the earlier protections and meets the
 conditions below. This review covers the board experiment before code.
-The reference checks are in src/kernel/src/smp/check.rs and main.rs.
+The reference checks are in src/kernel/core/smp/check.rs and main.rs.
 
 * Boot hart 1 once, at a fixed locked entry after publication of its
   claimed frames and initialized record. Verify separate hart IDs and
@@ -257,14 +257,14 @@ worker assumption only for the new scheduler. No landing is covered.
   resumption of all six non-yielding tasks, including register canaries.
   Charge actual elapsed task time in the queue's units. Compare independent
   per-hart runtime measurements against weighted shares with a bound set
-  before testing. The reference in src/kernel/src/sched/check.rs uses two
+  before testing. The reference in src/kernel/core/sched/check.rs uses two
   nice 0 and one nice −3 spinner per hart over 150 ms. Report deviations,
   switches, completed tasks and steals. Inject timer loss and bad context
   restore with an independent timeout and capture hardware serial results.
 
 This is an experimental subset. Initial remote claims do not demonstrate
 active migration, periodic balancing or the scheduler-dependent shootdown
-tests in src/kernel/src/main.rs. No full stage 5 or assurance claim follows.
+tests in src/kernel/core/main.rs. No full stage 5 or assurance claim follows.
 The gate-host ledger is unavailable locally.
 
 ## Experimental stage 6 user entry, 2026-12-17
@@ -413,13 +413,13 @@ needed. This is a local design review pending a diff and evidence.
   board-specific tool location in docs/LAYOUT.md. Keep generated binaries,
   dependencies and personal device state out of the source tree.
 * tools/common/check/check-item-boundary.py walks every Rust file under
-  src/kernel/src even behind cfg. The manifest assigns arch/** to core.
+  src/kernel/core even behind cfg. The manifest assigns arch/** to core.
   The checker also requires exactly one owning kernel crate by mod edges.
   A second overlapping ring or a standalone Cargo build cannot fix this.
 * Place real RV64 entry, trap and context assembly under
-  src/kernel/src/arch/riscv64 and its linker script under src/kernel/linker.
+  src/kernel/core/arch/riscv64 and its linker script under src/kernel/linker.
   If adding Rust there, use a real target-gated riscv64 module reached by
-  src/kernel/src/arch/mod.rs from kernel_core.rs and exercised by the port.
+  src/kernel/core/arch/mod.rs from kernel_core.rs and exercised by the port.
   Keep the core interface independent of the VFS, shell and board harness.
   Without a facade edit, keep assembly there and put the Rust bindings
   with the separate experimental build. Review the assembly manually

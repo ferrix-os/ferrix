@@ -623,7 +623,7 @@ const EQUIV_SCRIPT: &str = r#"/sbin/ipc-equiv
 "#;
 
 /// The stage-9 line that says which path `channel_write_read` takes
-/// (the build flag `ipc_fastpath`, `src/kernel/src/fastpath.rs`).
+/// (the build flag `ipc_fastpath`, `src/kernel/core/fastpath.rs`).
 const FASTPATH_LINE: &str = "ipc fast path for channel_write_read:";
 
 /// Set in the child that builds and boots one image of [`test_ipc_equiv`].

@@ -570,6 +570,22 @@ fn levelling_forgives_every_lag_and_keeps_the_average() {
 }
 
 #[test]
+fn ordered_uses_the_whole_word_and_breaks_ties_by_id() {
+    let mut set = Ordered::new();
+    for (id, word) in [(3, 5), (1, 0), (4, u64::MAX), (2, 5), (5, 1 << 63)] {
+        set.insert(id, word, id, EntityState::new(1024), slot());
+        assert_eq!(set.check(), Ok(set.len()));
+    }
+    assert_eq!(set.remove(3).unwrap().1, 3);
+    assert_eq!(set.check(), Ok(set.len()));
+    for id in [1, 2, 5, 4] {
+        assert_eq!(set.pop_first().unwrap().0, id);
+        assert_eq!(set.check(), Ok(set.len()));
+    }
+    assert!(set.is_empty());
+}
+
+#[test]
 fn virtual_time_that_wraps_still_orders() {
     let mut queue = queue();
     queue.enqueue(1, 1, EntityState::new(1024), slot()).unwrap();
@@ -1887,7 +1903,7 @@ struct ModelJob {
 /// The index the model's "no job" is, as the kernel's `quota::NONE`.
 const MODEL_NONE: u32 = u32::MAX;
 
-/// `quota::adjust` (src/kernel/src/object/quota.rs) on the model: the load
+/// `quota::adjust` (src/kernel/core/object/quota.rs) on the model: the load
 /// changes, and every job above whose busy or idle state that flipped. A
 /// model of the kernel's code, which this crate cannot call: a drift between
 /// the two is caught only by review (as the slot model's is, ledger line

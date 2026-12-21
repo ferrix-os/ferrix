@@ -91,7 +91,7 @@ virtio-net driver stopped on a "corrupt" ring about every 35 minutes.
 An emulator runs one store at a time and cannot show a torn read, so the
 kernel's side is shown by its object code. In release kernels built from
 bdccab15d (and 11d006073 before it; the hashes this paragraph first named, 18e60878d and d497b8aec, are the same commits before a rewrite), the aligned path of `Pages::read_u32` and
-`Pages::write_u32` (now in `src/kernel/extensions/device/net-ring/src/interfaces/net_ring/mod.rs`) (each kept out of line) is one 32-bit access to the frame:
+`Pages::write_u32` (now in `src/kernel/extensions/device/net-ring/interfaces/net_ring/mod.rs`) (each kept out of line) is one 32-bit access to the frame:
 `movl (%rax,%rsi),%eax` and `movl %edx,(%rax,%rsi)` on x86-64, `ldr w0,[x8,x9]`
 and `str w2,[x8,x9]` on AArch64, `ldr r0,[r0,r1]` and `str r2,[r0,r1]` on
 ARMv7-A, each naturally aligned and so single-copy atomic. Their 16-bit
@@ -201,7 +201,7 @@ index, so a driver started again brings `eth0` back as it was, and a socket
 bound to its address or a route through it sees only the carrier come back. A
 HELLO naming something else on that device replaces the parked interface. The
 device's claim is released when the ring's task ends, and a quiesce waits for
-that (`src/kernel/src/claim.rs`).
+that (`src/kernel/core/claim.rs`).
 
 ## 8. What is not here
 

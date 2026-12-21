@@ -8,7 +8,7 @@ Status: design, OK IF 1-10 (the certification consultant, ledger line 4914,
 ## 1. Why
 
 Every kernel allocation and free takes one lock, `mm::HEAP`, an `IrqSpinLock`
-around the whole heap (`src/kernel/src/mm.rs`, `KernelAllocator`). On the N150
+around the whole heap (`src/kernel/core/mm.rs`, `KernelAllocator`). On the N150
 a sampled profile of Arknights: Endfield's shader warm-up (a never-land IP
 sampler, branch `diag/kernel-profile-b`) put about a fifth of the game's
 kernel time there: `KernelAllocator::alloc` 10 %, and 12 % in reserved

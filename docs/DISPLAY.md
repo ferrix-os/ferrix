@@ -766,7 +766,7 @@ divider and nothing else of PLL4.
 
 **Who does what.**
 
-* **The kernel, once, at boot** (`src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1.rs`): the parts every
+* **The kernel, once, at boot** (`src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1.rs`): the parts every
   peripheral on the chip shares, which no driver may hold. It checks PLL4's Q
   output is 74.25 MHz within half a percent and the HSI is running undivided;
   turns on the LTDC's clock and I2C1's, and puts I2C1's kernel clock on the
@@ -1023,7 +1023,7 @@ symbolic link (`fs::read_file_beneath`, `openat2`'s `RESOLVE_NO_SYMLINKS`),
 so a link planted there is `ELOOP`. Linux's loader is laxer on both; the
 certification consultant asked for it (2026-09-26), since the bytes are
 handed to every program that opens the card. Stage 8's boot check holds
-the kernel half. `src/kernel/extensions/personality/linux/src/interfaces/display/edid.rs` reads the option
+the kernel half. `src/kernel/extensions/personality/linux/interfaces/display/edid.rs` reads the option
 from the loader's command line when a driver's HELLO is accepted, before
 READY, once per card: that is Linux's connector probe. The connector is
 named as Linux names one, `Virtual-1` or `HDMI-A-1`, numbered per card
@@ -1691,7 +1691,7 @@ SET_MODE   core -> driver, 40 bytes, not answered
   the nearest source pixel (`ferrix_displayctl::scale`, host-tested), so an
   integer ratio (960x540 on 1920x1080) is exact.
 
-### 9.3 The core (`src/kernel/extensions/personality/linux/src/interfaces/display`)
+### 9.3 The core (`src/kernel/extensions/personality/linux/interfaces/display`)
 
 What the kernel does with a list, and nothing more: it holds it, finds the
 entry a request names, and sends that entry back.
@@ -1859,7 +1859,7 @@ itself at another mode gets it from the person's `monitor =` line.
 
 ### 9.8 Certification
 
-`src/kernel/extensions/personality/linux/src/interfaces/display` is in the load ring, which carries no
+`src/kernel/extensions/personality/linux/interfaces/display` is in the load ring, which carries no
 assurance claim; the change adds no `unsafe`, no syscall and no
 countermeasure. The certification consultant reviewed the design before any
 kernel code: **OK IF (1)-(10)**, ledger line 3117 (conditions 3118, rulings

@@ -2,9 +2,8 @@
 """Render the panic catalog into a document, and check it on the way.
 
 A kernel panic prints the site's own sentence and, when the site names one, an
-entry from `src/kernel/src/panic/catalog.rs` and its full module: a stable code, a title, what the
-failed check establishes, and the likely causes. That file is the source of
-truth, because it is what the machine prints. This writes the same entries as
+entry from the shared, non-micro or x86-64 catalog. The Rust entries are the source of
+truth because they are what the machine prints. This writes the same entries as
 `docs/generated/PANICS.md`, so they can be read, searched and linked without a
 machine that has just stopped.
 
@@ -14,8 +13,8 @@ Validated before anything is written, and failing either way:
   * no code in `WITHDRAWN` is given to any entry but the one that published
     it: a code once printed by a release keeps its meaning for good, so a
     reader's search for it never lands on another failure;
-  * every `pub` or `pub(crate)` static of type `Explanation` is listed in `ALL`, once,
-    and `ALL` names nothing else and is in code order;
+  * each Explanation declaration parses exactly once and has its published
+    name and code in tools/common/data/panic-codes.txt, in code order;
   * every title and meaning says something, and every entry has a cause;
   * every path `see` mentions exists in the repository. A pointer to a file
     that was renamed is worse than none: it sends the reader nowhere at the
@@ -40,7 +39,9 @@ import re
 import sys
 import textwrap
 
-SOURCE = pathlib.Path("src/kernel/src/panic/catalog.rs")
+SOURCE = pathlib.Path("src/kernel/core/panic/catalog.rs")
+FULL = SOURCE.with_suffix("") / "full.rs"
+X86 = pathlib.Path("src/kernel/core/arch/x86_64/catalog.rs")
 OUTPUT = pathlib.Path("docs/generated/PANICS.md")
 COMMAND = "python3 tools/common/gen/gen-panic-catalog.py"
 
@@ -49,10 +50,9 @@ STATIC = re.compile(
     r"pub(?:\(crate\))?\s+static\s+(\w+)\s*:\s*Explanation\s*=\s*Explanation\s*\{(.*?)\n\};",
     re.DOTALL,
 )
-ALL_LIST = re.compile(
-    r"pub(?:\(crate\))?\s+static\s+ALL\s*:\s*&\[&Explanation\]\s*=\s*&\[(.*?)\];",
-    re.DOTALL,
-)
+REGISTRY = pathlib.Path("tools/common/data/panic-codes.txt")
+# Count declarations independently, even if an initializer stops matching STATIC.
+DECLARATION = re.compile(r"(?m)^\s*(?:pub(?:\(crate\))?\s+)?static\s+(\w+)\s*:\s*Explanation\b")
 STRING = r'"((?:[^"\\]|\\.)*)"'
 FIELD = re.compile(rf"\b(code|title|meaning|see)\s*:\s*{STRING}", re.DOTALL)
 CAUSES = re.compile(r"\bcauses\s*:\s*&\[(.*?)\]\s*,", re.DOTALL)
@@ -111,12 +111,12 @@ def unescape(body: str, where: str) -> str:
     return "".join(out)
 
 
-def parse(source: str) -> tuple[list[dict], list[str]]:
+def parse(source: str, path: pathlib.Path = SOURCE) -> list[dict]:
     entries = []
     for match in STATIC.finditer(source):
         name, body = match.group(1), match.group(2)
         line = source.count("\n", 0, match.start()) + 1
-        where = f"{SOURCE}:{line} ({name})"
+        where = f"{path}:{line} ({name})"
         entry: dict = {"name": name, "where": where}
         for field in FIELD.finditer(body):
             key = field.group(1)
@@ -132,18 +132,19 @@ def parse(source: str) -> tuple[list[dict], list[str]]:
                 raise CatalogError(f"{where}: no `{key}`")
         entries.append(entry)
 
-    listed = ALL_LIST.search(source)
-    if listed is None:
-        raise CatalogError(f"{SOURCE}: no `ALL` list")
-    names = re.findall(r"&\s*(\w+)", listed.group(1))
-    return entries, names
+    names = [entry["name"] for entry in entries]
+    if names != DECLARATION.findall(source) or len(set(names)) != len(names):
+        raise CatalogError(f"{path}: missing, duplicate or unparsed Explanation declaration")
+    return entries
 
 
-def validate(entries: list[dict], names: list[str], root: pathlib.Path) -> list[str]:
+def validate(entries: list[dict], registry: list[str], root: pathlib.Path) -> list[str]:
     problems: list[str] = []
     if not entries:
         problems.append(f"{SOURCE}: no entries found")
 
+    if len({entry["name"] for entry in entries}) != len(entries):
+        problems.append("duplicate Explanation name across catalogs")
     seen_codes: dict[str, str] = {}
     for entry in entries:
         where = entry["where"]
@@ -178,21 +179,9 @@ def validate(entries: list[dict], names: list[str], root: pathlib.Path) -> list[
             elif not (root / path).exists():
                 problems.append(f"{where}: `see` names {path}, which does not exist")
 
-    declared = [entry["name"] for entry in entries]
-    for name in declared:
-        count = names.count(name)
-        if count == 0:
-            problems.append(f"{SOURCE}: {name} is not listed in ALL")
-        elif count > 1:
-            problems.append(f"{SOURCE}: {name} is listed in ALL {count} times")
-    for name in names:
-        if name not in declared:
-            problems.append(f"{SOURCE}: ALL lists {name}, which is not an Explanation")
-
-    by_name = {entry["name"]: entry["code"] for entry in entries}
-    codes = [by_name[name] for name in names if name in by_name]
-    if codes != sorted(codes):
-        problems.append(f"{SOURCE}: ALL is not in code order")
+    published = sorted(f"{entry['code']} {entry['name']}" for entry in entries)
+    if registry != published:
+        problems.append(f"{REGISTRY}: expected each published code and name once in code order")
     return problems
 
 
@@ -207,14 +196,13 @@ def wrap(text: str, first: str = "", rest: str = "") -> str:
     )
 
 
-def render(entries: list[dict], names: list[str]) -> str:
-    by_name = {entry["name"]: entry for entry in entries}
-    ordered = [by_name[name] for name in names]
+def render(entries: list[dict]) -> str:
+    ordered = sorted(entries, key=lambda entry: entry["code"])
 
     lines = [
         "# Ferrix — panic codes",
         "",
-        f"> Generated from {SOURCE.as_posix()} by tools/common/gen/gen-panic-catalog.py. Do not edit: "
+        f"> Generated from {SOURCE.as_posix()} and {X86.as_posix()} by tools/common/gen/gen-panic-catalog.py. Do not edit: "
         f"change the catalog and regenerate with `{COMMAND}`.",
         "",
         wrap(
@@ -270,10 +258,34 @@ def self_test(root: pathlib.Path) -> int:
     }
     failures = []
     for name, wanted in (("ANOTHER_MEANING", True), ("SPARE_ACROSS_A_WAIT", False)):
-        problems = validate([dict(entry, name=name, code="FX-0975")], [name], root)
+        problems = validate([dict(entry, name=name, code="FX-0975")], [f"FX-0975 {name}"], root)
         fired = any("is withdrawn" in problem for problem in problems)
         if fired != wanted:
             failures.append(f"FX-0975 under {name}: withdrawn rule fired={fired}, wanted {wanted}")
+    source = (root / SOURCE).read_text(encoding="utf-8")
+    registry = (root / REGISTRY).read_text(encoding="utf-8").splitlines()
+    shared = parse(source)
+    x86 = parse((root / X86).read_text(encoding="utf-8"), X86)
+    if validate(shared + x86, registry, root):
+        failures.append("complete catalog refused")
+    if not validate(shared, registry, root):
+        failures.append("missing architecture catalog accepted")
+    duplicate = dict(x86[0], name=shared[0]["name"])
+    combined = shared + [duplicate] + x86[1:]
+    if not any("duplicate Explanation name" in p for p in validate(combined, registry, root)):
+        failures.append("duplicate name across catalogs accepted")
+    first = STATIC.search(source).group()
+    for label, replacement in (
+        ("deleted", ""),
+        ("duplicate", first + "\n" + first),
+        ("malformed", first.replace("= Explanation", "= Broken", 1)),
+        ("renamed", first.replace(STATIC.search(first).group(1), "OTHER_NAME", 1)),
+    ):
+        try:
+            if not validate(parse(source.replace(first, replacement, 1)) + x86, registry, root):
+                failures.append(f"{label} entry accepted")
+        except CatalogError:
+            pass
     for failure in failures:
         print(f"gen-panic-catalog --self-test: {failure}", file=sys.stderr)
     if failures:
@@ -284,7 +296,7 @@ def self_test(root: pathlib.Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description=f"Render {SOURCE} into {OUTPUT}.",
+        description=f"Render {SOURCE} and {X86} into {OUTPUT}.",
     )
     parser.add_argument(
         "--check",
@@ -302,29 +314,23 @@ def main() -> int:
     root = repository_root()
     if arguments.self_test:
         return self_test(root)
-    source_path = root / SOURCE
     try:
-        source = source_path.read_text(encoding="utf-8")
-        source_path = source_path.with_suffix("") / "full.rs"
-        source += "\n" + source_path.read_text(encoding="utf-8")
-    except OSError as error:
-        print(f"gen-panic-catalog: cannot read {source_path}: {error}", file=sys.stderr)
-        return 1
-
-    try:
-        entries, names = parse(source)
-    except CatalogError as error:
+        entries = parse((root / SOURCE).read_text(encoding="utf-8"))
+        entries.extend(parse((root / FULL).read_text(encoding="utf-8"), FULL))
+        entries.extend(parse((root / X86).read_text(encoding="utf-8"), X86))
+        registry = (root / REGISTRY).read_text(encoding="utf-8").splitlines()
+    except (CatalogError, OSError) as error:
         print(f"gen-panic-catalog: {error}", file=sys.stderr)
         return 1
 
-    problems = validate(entries, names, root)
+    problems = validate(entries, registry, root)
     if problems:
         print("gen-panic-catalog: the catalog is not fit to publish.\n", file=sys.stderr)
         for problem in problems:
             print(f"  {problem}", file=sys.stderr)
         return 1
 
-    text = render(entries, names)
+    text = render(entries)
     output = root / OUTPUT
 
     if arguments.check:

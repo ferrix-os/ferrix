@@ -6,7 +6,7 @@ stage 11. `docs/ARCHITECTURE.md` §7 is the architecture; this is the protocol
 between the kernel and `devmgr`, and between `devmgr` and the drivers it
 starts. The kernel's half of it — `device_info`, `device_quiesce`, bus
 mastering at the first pin, START — is on develop; `devmgr` the program, on
-`ferrix-rt`, is `src/user/system/native/devmgr`, started by `src/kernel/src/discovery/devmgr.rs`; the
+`ferrix-rt`, is `src/user/system/native/devmgr`, started by `src/kernel/core/discovery/devmgr.rs`; the
 messages are `src/lib/proto/devmgr-proto`.
 
 ## 1. What devmgr is, and what it is not
@@ -209,7 +209,7 @@ PUBLISHED  kernel -> devmgr, 16 bytes
 A device's pin budget bounds what its drivers' pins hold: a pin past the
 budget is refused `LIMIT_REACHED`, and one that would take the device's
 quarantined, kept and live pages past twice it `QUARANTINE_FULL`
-(`docs/NVIDIA.md` §12.2, `src/kernel/src/object/pin.rs`). The budget is the
+(`docs/NVIDIA.md` §12.2, `src/kernel/core/object/pin.rs`). The budget is the
 node's, and survives every driver's death and `devmgr`'s own restart.
 `devmgr` sets it with `device_set_limit` (0x1057), which needs `SET_LIMIT`,
 before the driver starts: the kernel refuses a change under live pins.
@@ -332,7 +332,7 @@ refuses a new ring for it (`ALREADY_BOUND`). `devmgr`:
    has ended: the kernel then waits, bounded, for the ring to let the device
    go, since the driver's end of the channel is provably closed. The net
    ring, display, render, input and sound cores are waited for the same way
-   (`src/kernel/src/claim.rs`), so a quiesced device has no claim left on it and
+   (`src/kernel/core/claim.rs`), so a quiesced device has no claim left on it and
    a driver started again gets its channel. Only a driver still holding its end gets `BAD_STATE`, which
    `devmgr` never retries; a core that has not let go within the kernel's
    patience answers `TIMED_OUT`, which `devmgr` retries until it succeeds,
@@ -362,7 +362,7 @@ DIED     devmgr -> kernel, 16 bytes
    it (hyprix does) opens it again; a program holding a dead sound card gets
    `EBADFD`. A dead driver's pins on a translated domain stay mapped, their
    frames held, until the core accepts the next driver's HELLO, which it
-   sends after resetting the device (`src/kernel/src/object/pin.rs`, finding
+   sends after resetting the device (`src/kernel/core/object/pin.rs`, finding
    F-38): QEMU writes a dead driver's buffers late, and those writes must
    not reach frames the allocator has handed on. A core that restarts a new
    kind calls `object::pin::quarantine_release` where it accepts a HELLO. A
@@ -716,7 +716,7 @@ row is beside it, not on the path.
 `devmgr` owns two facts sysfs shows (`docs/SYSFS.md` §2): which drivers it
 can start, and which drives which device. It tells the kernel both on the
 bootstrap channel, and the kernel keeps what it was told
-(`src/kernel/src/discovery/devmgr.rs`). A device is named by its place among the devices
+(`src/kernel/core/discovery/devmgr.rs`). A device is named by its place among the devices
 the DEVICES messages carried, in order, and a driver by its place among
 their names: a device tree node has no PCI address to be told apart by.
 

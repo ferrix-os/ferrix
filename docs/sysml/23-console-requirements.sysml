@@ -1,7 +1,7 @@
 /*
  * Ferrix — SysML v2 model, part 23: the low-level requirements of console.
  *
- * What each unit of src/kernel/src/console.rs and src/kernel/src/console/ does, as
+ * What each unit of src/kernel/core/console.rs and src/kernel/core/console/ does, as
  * `ItemLowLevel` requirements (part 13 defines the format, part 14 is the
  * pilot this copies): the kernel's lines to the port, whole and in order;
  * the way a failure report gets past a lock nobody will release; the
@@ -10,7 +10,7 @@
  * interrupt fills; the kernel log every byte is recorded in, what it
  * promises a reader and what it keeps out; and the boot console drawn on the
  * framebuffer. The ports themselves are each architecture's
- * (src/kernel/src/arch/<isa>/console.rs) and belong to the arch slices; the two
+ * (src/kernel/core/arch/<isa>/console.rs) and belong to the arch slices; the two
  * of their functions that decide *which* console the kernel writes to, and
  * whose checks test that, are here too (`Ports`), at the coordinator's asking.
  *
@@ -719,7 +719,7 @@ package FerrixConsoleRequirements {
     }
 
     package Pstore {
-        doc /* src/kernel/src/console/pstore.rs: the kernel log kept across a reset
+        doc /* src/kernel/core/console/pstore.rs: the kernel log kept across a reset
              * in a region of RAM the loader gives, which the next boot's loader
              * reports (docs/POSTMORTEM.md section 3; the consultant's OK IF Q1-Q16,
              * ledger line 1238). The region's format is ferrix-bootinfo's
@@ -850,7 +850,7 @@ package FerrixConsoleRequirements {
     }
 
     package PanicReset {
-        doc /* `ferrix.panic=reset` (src/kernel/src/panic/reset.rs), the N150
+        doc /* `ferrix.panic=reset` (src/kernel/core/panic/reset.rs), the N150
              * stop-gap of 2026-10-17 (consultant ledger line 2143): the reset a
              * failure report ends in when asked. Its own family, L.panic, since
              * panic.rs had no low-level ids; here beside the pstore it exists
@@ -915,8 +915,8 @@ package FerrixConsoleRequirements {
     }
 
     package Watchdog {
-        doc /* `ferrix.watchdog=on` (src/kernel/src/watchdog.rs, the core;
-             * /dev/watchdog in src/kernel/extensions/personality/linux/src/fs/watchdog.rs, the load):
+        doc /* `ferrix.watchdog=on` (src/kernel/core/watchdog.rs, the core;
+             * /dev/watchdog in src/kernel/extensions/personality/linux/fs/watchdog.rs, the load):
              * a deadline a privileged program arms and feeds, and a report
              * when no feed comes (docs/POSTMORTEM.md §6.11; consultant
              * ledger lines 7925 and 8078). Software only: the chipset's TCO

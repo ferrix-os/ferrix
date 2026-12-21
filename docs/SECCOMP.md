@@ -316,7 +316,7 @@ and Linux's `kernel/seccomp.c` and `net/core/filter.c` at 551c722f
 
 ## 2. Ferrix today
 
-Read on 813d1ea8. Paths are under `src/kernel/src/` unless given.
+Read on 813d1ea8. Paths are under `src/kernel/core/` unless given.
 
 **The way in.**
 * **One dispatcher for every entry.** Each architecture's entry fills a
@@ -1645,8 +1645,8 @@ unmeasured is `enter_compat_after_execve(entry, stack)` in
 * SR2 is stricter than Linux: a number with bits above the 32nd is dispatched
   as no call, where Linux masks it and runs the low half. `docs/BACKLOG.md`
   has the row.
-* `FX-1302` sits in `catalog::ALL` in code order, not in numeric order beside
-  `FX-1301`; the generated page sorts.
+* The host registry in `tools/common/data/panic-codes.txt` pairs FX-1302
+  with its original name. The generated catalogue sorts entries by code.
 
 Evidence: the `seccomp` boot line (FX-1302, `syscall/seccomp_check.rs`),
 which drives each entry of the architecture through
@@ -2084,7 +2084,7 @@ Linux's `prctl(PR_SET_SYSCALL_USER_DISPATCH)`, for Proton's Wine
 (stage 23, E5.3). The design and its review are in the certification
 consultant's ledger, line 2323 (OK IF (1) to (12)); the design document
 is `~/.local/share/ferrix/n150-linux/sud-design.md` on the gate host.
-Code: `src/kernel/extensions/personality/linux/src/syscall/seccomp/user_dispatch.rs` (load ring), its
+Code: `src/kernel/extensions/personality/linux/syscall/seccomp/user_dispatch.rs` (load ring), its
 boot check `user_dispatch_check.rs`, and the guest program `src/tests/sud`
 (`cargo xtask test-sud`).
 

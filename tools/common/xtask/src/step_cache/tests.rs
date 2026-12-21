@@ -405,7 +405,7 @@ fn the_item_paths_come_from_the_classification() {
     // place is put (ledger 7445 Q-A (4)).
     let parts = format!("{}/", crate::workspace::KERNEL_PARTS_PLACE);
     assert!(item.contains(&parts), "{parts} in {item:?}");
-    let part_file = format!("{parts}device/logctl/src/lib.rs");
+    let part_file = format!("{parts}device/logctl/lib.rs");
     assert!(
         item.iter().any(|path| part_file.starts_with(path.as_str())),
         "{part_file} under {item:?}"
@@ -699,7 +699,7 @@ fn the_item_digest_changes_with_every_file_of_the_item_and_its_tools() {
         "src/lib/fs/btrfs/format/".to_owned(),
     ];
     for directory in [
-        "src/kernel/src",
+        "src/kernel/core",
         "src/lib/fs/btrfs/format",
         "src/user",
         "docs/sysml",
@@ -709,7 +709,7 @@ fn the_item_digest_changes_with_every_file_of_the_item_and_its_tools() {
     for directory in ITEM_KEYED_ROOTS {
         std::fs::create_dir_all(root.join(directory)).unwrap();
     }
-    std::fs::write(root.join("src/kernel/src/main.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(root.join("src/kernel/core/main.rs"), "fn main() {}\n").unwrap();
     std::fs::write(root.join(ITEM_CRATE_FILE), "pub fn a() {}\n").unwrap();
     std::fs::write(root.join(CLASSIFICATION), "{}\n").unwrap();
     std::fs::write(root.join("docs/sysml/a.sysml"), "package a;\n").unwrap();
@@ -720,18 +720,18 @@ fn the_item_digest_changes_with_every_file_of_the_item_and_its_tools() {
     type Change = fn(&Path);
     let changes: [(&str, Change); 8] = [
         ("an item file's bytes", |root| {
-            std::fs::write(root.join("src/kernel/src/main.rs"), "fn main() { }\n").unwrap();
+            std::fs::write(root.join("src/kernel/core/main.rs"), "fn main() { }\n").unwrap();
         }),
         ("an item crate's file", |root| {
             std::fs::write(root.join(ITEM_CRATE_FILE), "pub fn b() {}\n").unwrap();
         }),
         ("a new file in the item", |root| {
-            std::fs::write(root.join("src/kernel/src/new.rs"), "").unwrap();
+            std::fs::write(root.join("src/kernel/core/new.rs"), "").unwrap();
         }),
         ("a file renamed", |root| {
             std::fs::rename(
-                root.join("src/kernel/src/main.rs"),
-                root.join("src/kernel/src/mian.rs"),
+                root.join("src/kernel/core/main.rs"),
+                root.join("src/kernel/core/mian.rs"),
             )
             .unwrap();
         }),
@@ -772,7 +772,7 @@ fn the_item_digest_changes_with_every_file_of_the_item_and_its_tools() {
     std::fs::write(root.join("tools/common/check/__pycache__/a.pyc"), "x").unwrap();
     assert_eq!(item_digest(&root, &item).unwrap(), base);
     // A pipe in the item fails it rather than blocking.
-    let fifo = root.join("src/kernel/src/fifo");
+    let fifo = root.join("src/kernel/core/fifo");
     assert!(
         Command::new("mkfifo")
             .arg(&fifo)

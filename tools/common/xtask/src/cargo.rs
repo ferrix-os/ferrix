@@ -292,7 +292,7 @@ fn kernel(arch: Arch, release: bool) -> Result<(Build, PathBuf)> {
 }
 
 /// A built kernel, and what the initramfs of an image of it must carry for
-/// pid 1 under `.ferrix/init/` (`src/kernel/src/init.rs`): a program, a
+/// pid 1 under `.ferrix/init/` (`src/kernel/core/init.rs`): a program, a
 /// script for its `sh -c`, or a list of commands. Until 2026-10-04 these were
 /// compiled into the kernel, so that each test's init was a kernel of its
 /// own; now one kernel serves every test, and an image is written from both

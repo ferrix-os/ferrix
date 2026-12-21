@@ -6,7 +6,7 @@
 //! `tools/common/check/check-fallible-alloc.py` holds it to that: every helper
 //! here answers [`Error::OutOfMemory`] instead.
 //!
-//! Two mechanisms, the kernel's own (`src/kernel/src/fallible.rs`):
+//! Two mechanisms, the kernel's own (`src/kernel/core/fallible.rs`):
 //!
 //! * a `Vec` is reserved with `try_reserve` before it grows, through
 //!   `ferrix_fallible`;

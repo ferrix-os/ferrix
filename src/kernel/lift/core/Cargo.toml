@@ -10,7 +10,7 @@ build = "../../build.rs"
 
 [lib]
 name = "ferrix_kernel_core"
-path = "../../src/lift_core.rs"
+path = "../../core/lift_core.rs"
 
 [dependencies]
 ferrix-sha256.workspace = true

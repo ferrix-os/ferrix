@@ -29,7 +29,7 @@ exec-once = /bin/pattern gradient two --after one
 ";
 
 /// What the kernel says when it read `ferrix.checks=skip`
-/// (`src/kernel/src/checks.rs`).
+/// (`src/kernel/core/checks.rs`).
 const CHECKS_SKIPPED: &str =
     "checks   ferrix.checks=skip: stages 2 to 12 are brought up and not checked";
 

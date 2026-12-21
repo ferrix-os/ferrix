@@ -16,8 +16,8 @@
 #      by name. Generic kernel code that says `arch::x86_64::` compiles on one
 #      machine and breaks the other, and the break is discovered by whoever
 #      next builds for AArch64 rather than by whoever wrote it.
-#   4. `#[cfg(target_arch)]` appears only under `src/kernel/src/arch/`, the shim's own
-#      `src/kernel/src/lift/core/` and its composition root `lift_core.rs` (one module per
+#   4. `#[cfg(target_arch)]` appears only under `src/kernel/core/arch/`, the shim's own
+#      `src/kernel/core/lift/core/` and its composition root `lift_core.rs` (one module per
 #      architecture, ledger 7088),
 #      `src/boot/common/uefi/src/arch/` and `src/lib/proto/native-abi/src/arch/`. This is rule 3's teeth: without it, "the facade" is a
 #      naming convention that erodes one conditional at a time.
@@ -34,6 +34,13 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 
 status=0
+
+# Git Bash can resolve python3 to the Windows Store launcher even when
+# the interpreter that ran the other kernel walkers is installed as python.
+case "$OSTYPE" in
+    msys*|cygwin*) python=python ;;
+    *) python=python3 ;;
+esac
 
 have() { cargo metadata --no-deps --format-version 1 2>/dev/null | grep -q "\"name\":\"$1\""; }
 
@@ -96,15 +103,15 @@ forbid() {
 # beneath it (docs/KERNEL-CRATES.md). Every rule that keeps something away
 # from "the kernel" names all of them: an anchored `ferrix-kernel` does not
 # match `ferrix-kernel-core`.
-# The kernel's source roots but src/kernel/src (kernel_source_roots, read by
+# The kernel's source roots but src/kernel/core (kernel_source_roots, read by
 # tools/common/check/kernel_roots.py; docs/microkernel/CRATE-SPLIT.md S0): each is
-# an optional part's src/, its package the directory above it. Its lift twin in
+# an optional part's package directory. Its lift twin in
 # that directory's lift/ is linuxd's, not the kernel's, as src/kernel/lift/*'s
 # packages are (the find below stops above them; M5-LIFT.md §8): linuxd links
 # it, and a kernel crate it would be forbidden there (CRATE-SPLIT.md S1). Every
 # root, not those outside src/kernel: the parts live beneath it, deeper than
 # the find below reaches (ledger 7429 Q.1).
-if ! kernel_part_roots_text=$(python3 -I tools/common/check/kernel_roots.py others); then
+if ! kernel_part_roots_text=$("$python" -I tools/common/check/kernel_roots.py others); then
     echo "crate-layering: kernel_roots.py could not read kernel_source_roots" >&2
     exit 1
 fi
@@ -113,7 +120,7 @@ kernel_part_manifests=()
 for part_root in "${kernel_part_roots[@]}"; do
     # The guard's fixture part has no package; a real part's is held to
     # kernel_crates by check-item-boundary.py.
-    manifest="${part_root%/src}/Cargo.toml"
+    manifest="${part_root}/Cargo.toml"
     [[ -f "$manifest" ]] && kernel_part_manifests+=("$manifest")
 done
 kernel_crates=$( { find src/kernel -maxdepth 2 -name Cargo.toml -not -path '*/target/*' 2>/dev/null; printf '%s\n' "${kernel_part_manifests[@]}"; } | sed '/^$/d' | sort \
@@ -135,7 +142,7 @@ forbid ferrix-kernel "kernel"      "ferrix-boot"
 # crate listed there and not in the workspace fails here rather than being
 # passed over (ledger 1565 (2)(c)); one not listed yet (before the split)
 # has no rule to keep.
-listed=$(python3 -c 'import json,sys; print(" ".join(k for k in json.load(open(sys.argv[1]))["kernel_crates"] if not k.startswith("//")))' tools/common/data/certification-item.json)
+listed=$("$python" -c 'import json,sys; print(" ".join(k for k in json.load(open(sys.argv[1]))["kernel_crates"] if not k.startswith("//")))' tools/common/data/certification-item.json)
 for crate in $listed; do
     if ! have "$crate"; then
         echo "LAYERING VIOLATION: $crate is in kernel_crates and not in the workspace; its rules were NOT checked" >&2
@@ -146,7 +153,14 @@ kernel_rule() {
     [[ " $listed " == *" $1 "* ]] && forbid "$@"
     return 0
 }
-kernel_rule ferrix-kernel-core "the kernel's core ring" "ferrix-kernel|ferrix-kernel-item|ferrix-kernel-load|ferrix-boot"
+# cargo tree includes the selected crate itself. Allow that name alone.
+other_kernel_crates=$(printf '%s\n' "$K" | tr '|' '\n' | grep -vx ferrix-kernel-interfaces | paste -sd '|' -)
+kernel_rule ferrix-kernel-interfaces "service contracts" "$other_kernel_crates|ferrix-boot"
+for service in ferrix-kernel-driver-catalog ferrix-kernel-pci-hosts ferrix-kernel-first-image ferrix-kernel-partition-memory ferrix-kernel-partition-devices ferrix-kernel-boot-authority; do
+    forbidden=$(printf '%s\n' "$other_kernel_crates" | tr '|' '\n' | grep -vx "$service" | paste -sd '|' -)
+    kernel_rule "$service" "linked service" "$forbidden|ferrix-boot"
+done
+kernel_rule ferrix-kernel-core "the kernel's core ring" "ferrix-kernel|ferrix-kernel-item|ferrix-kernel-load|ferrix-kernel-interfaces|ferrix-kernel-driver-catalog|ferrix-kernel-pci-hosts|ferrix-kernel-first-image|ferrix-kernel-partition-memory|ferrix-kernel-partition-devices|ferrix-kernel-boot-authority|ferrix-boot"
 kernel_rule ferrix-kernel-item "the kernel's item ring" "ferrix-kernel|ferrix-kernel-load|ferrix-boot"
 kernel_rule ferrix-kernel-load "the kernel's load ring" "ferrix-kernel|ferrix-boot"
 kernel_rule ferrix-kernel-raised-checks "the kernel's raised checks" "ferrix-kernel|ferrix-boot"
@@ -230,16 +244,16 @@ forbid ferrix-blkserve "block driver serve loop" "$K|ferrix-boot"
 # ---------------------------------------------------------------------------
 # 3. Generic kernel code reaches architecture code through the facade.
 #
-# `src/kernel/src/arch/mod.rs` is the facade and is where the architecture names
+# `src/kernel/core/arch/mod.rs` is the facade and is where the architecture names
 # are supposed to appear -- the three architectures', and the drivers the Arm
-# pair share; everything else under src/kernel/src must go through it.
-# linuxd's shim of the core (`src/kernel/src/lift/core`) is that facade's other end,
+# pair share; everything else under src/kernel/core must go through it.
+# linuxd's shim of the core (`src/kernel/core/lift/core`) is that facade's other end,
 # built for one architecture until AArch64's half (docs/microkernel/M5-LIFT.md §3).
 # ---------------------------------------------------------------------------
-if [[ -d src/kernel/src ]]; then
-    offenders=$(grep -rnE '(crate::)?arch::(x86_64|aarch64|armv7a|arm_common)::' src/kernel/src \
+if [[ -d src/kernel/core ]]; then
+    offenders=$(grep -rnE '(crate::)?arch::(x86_64|aarch64|armv7a|arm_common)::' src/kernel/core \
         --include='*.rs' \
-        | grep -vE '^src/kernel/src/(arch/|lift/core/|lift_core\.rs)' || true)
+        | grep -vE '^src/kernel/core/(arch/|lift/core/|lift_core\.rs)' || true)
     if [[ -n "$offenders" ]]; then
         echo "LAYERING VIOLATION: generic kernel code names an architecture module directly:" >&2
         echo "$offenders" | sed 's/^/    /' >&2
@@ -260,21 +274,21 @@ fi
 # The native ABI's per-architecture types are selected in its own `src/arch/`.
 #
 # A native program under `src/user/system/native/` follows the same rule: its crate's
-# `src/arch/` is the facade, as `src/kernel/src/arch/` is the kernel's.
+# `src/arch/` is the facade, as `src/kernel/core/arch/` is the kernel's.
 # ---------------------------------------------------------------------------
-offenders=$(grep -rnE 'cfg[^)]*target_arch' src/kernel/src "${kernel_part_roots[@]}" src/boot/common/uefi/src src/lib src/user/system/native 2>/dev/null \
+offenders=$(grep -rnE 'cfg[^)]*target_arch' src/kernel/core "${kernel_part_roots[@]}" src/boot/common/uefi/src src/lib src/user/system/native 2>/dev/null \
     --include='*.rs' \
-    | grep -vE '^(src/kernel/src/arch/|src/boot/common/uefi/src/arch/|src/lib/proto/native-abi/src/arch/|src/user/system/native/(drivers/[^/]+/)?[^/]+/src/arch/|src/kernel/src/lift_core\.rs|src/kernel/src/lift/core/)' || true)
+    | grep -vE '^(src/kernel/core/arch/|src/boot/common/uefi/src/arch/|src/lib/proto/native-abi/src/arch/|src/user/system/native/(drivers/[^/]+/)?[^/]+/src/arch/|src/kernel/core/lift_core\.rs|src/kernel/core/lift/core/)' || true)
 # The shim's composition root may hold one module per architecture and no more (ledger 7126 L1.1).
-composition_arch=$(grep -cE 'cfg[^)]*target_arch' src/kernel/src/lift_core.rs || true)
+composition_arch=$(grep -cE 'cfg[^)]*target_arch' src/kernel/core/lift_core.rs || true)
 if [[ "$composition_arch" -gt 3 ]]; then
-    echo "LAYERING VIOLATION: src/kernel/src/lift_core.rs holds $composition_arch target_arch conditionals, at most 3" >&2
+    echo "LAYERING VIOLATION: src/kernel/core/lift_core.rs holds $composition_arch target_arch conditionals, at most 3" >&2
     status=1
 fi
 if [[ -n "$offenders" ]]; then
     echo "LAYERING VIOLATION: target_arch conditional outside an arch directory:" >&2
     echo "$offenders" | sed 's/^/    /' >&2
-    echo "    Architecture differences belong in src/kernel/src/arch/<arch>/ behind" >&2
+    echo "    Architecture differences belong in src/kernel/core/arch/<arch>/ behind" >&2
     echo "    the facade, not as a conditional in generic code." >&2
     status=1
 else

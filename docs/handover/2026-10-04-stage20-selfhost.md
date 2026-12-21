@@ -11,12 +11,12 @@ Each test's init program, `sh -c` script and command list moved out of the
 kernel into the image's initramfs under `.ferrix/init/`, so one kernel serves
 every test (`src/kernel/build.rs` embeds nothing):
 
-- `src/kernel/src/init.rs`: `InputEntry`, `set_inputs` (taken once),
+- `src/kernel/core/init.rs`: `InputEntry`, `set_inputs` (taken once),
   `judge` (refusals, each printed and taken as absent), `inputs()`;
   `init::run`'s order unchanged.
-- `src/kernel/src/init_check.rs`: the `inputs` boot check (FX-1503), the
+- `src/kernel/core/init_check.rs`: the `inputs` boot check (FX-1503), the
   verifier of `L.init.2`, `L.init.3`, `H.BOOT.15`.
-- `src/kernel/extensions/personality/linux/src/fs/mod.rs` hands the archive's `.ferrix` entries to
+- `src/kernel/extensions/personality/linux/fs/mod.rs` hands the archive's `.ferrix` entries to
   `set_inputs` (an empty set when there is no initrd) and refuses a root where
   `/.ferrix` exists after the unpack; `fs/root_disk.rs` refuses the same on the
   volume.

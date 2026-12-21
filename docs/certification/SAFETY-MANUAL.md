@@ -30,7 +30,7 @@ still has to happen. It happens at the integrator, and this item's certificate
 | Element | Ferrix certified item, `core` + `item` rings |
 | Size | 79,079 lines of product code: 64,788 in the kernel, 56,644 of it in `core`, and 14,291 in the two btrfs crates ([ITEM.md](ITEM.md) §2, 2026-10-02) |
 | Scope | memory protection, scheduling, capability objects, trap and syscall entry, IOMMU, SMP, device enumeration; since 2026-10-02 the btrfs reader and write path (`ferrix-btrfs`, `ferrix-btrfs-write`) |
-| Not in scope | VFS, the btrfs glue on it (`ferrix-btrfs-vfs`, `src/kernel/extensions/personality/linux/src/fs/btrfs*.rs`), network stack, Linux personality, ring-3 drivers — 64,036 lines of uncertified load in the kernel |
+| Not in scope | VFS, the btrfs glue on it (`ferrix-btrfs-vfs`, `src/kernel/extensions/personality/linux/fs/btrfs*.rs`), network stack, Linux personality, ring-3 drivers — 64,036 lines of uncertified load in the kernel |
 | Reference configuration | x86-64, AArch64, ARMv7-A; release profile; rustc 1.99.1; zero Cargo features; built `--mitigations on`, the default |
 
 The boundary is enforced on every build by `tools/common/check/check-item-boundary.py`, so
@@ -168,7 +168,7 @@ in the system, or provide external means to reach a safe outcome from it.
 ### AoU-3 — the uncertified load is untrusted
 The VFS, the network stack, the Linux personality and all ring-3 drivers are
 outside the element and carry no assurance claim. So is the btrfs glue the
-VFS calls -- `ferrix-btrfs-vfs` and `src/kernel/extensions/personality/linux/src/fs/btrfs*.rs`, its page
+VFS calls -- `ferrix-btrfs-vfs` and `src/kernel/extensions/personality/linux/fs/btrfs*.rs`, its page
 cache, its commit interval and when an `fsync` commits -- though the btrfs
 reader and write path beneath it are in the element since 2026-10-02 (ASR-9).
 The integrator shall not place a safety function in the load, and shall treat
@@ -707,7 +707,7 @@ give `ferrix.efifb` on a configuration a claim is made of; the audit store's
 configuration record (`Config::Efifb`) says whether a boot did.
 
 ### AoU-32 — a reset after a panic is the integrator's choice, with its limits
-`ferrix.panic=reset` (H.FAIL.5, `src/kernel/src/panic/reset.rs`) makes the
+`ferrix.panic=reset` (H.FAIL.5, `src/kernel/core/panic/reset.rs`) makes the
 first panic report end in a reset 10 seconds after its last line, instead of
 the halt of §3: a stop-gap for a machine with no console and nobody at it,
 so that a warm reset keeps the pstore record (AoU-30) for the next boot's
@@ -781,7 +781,7 @@ provides the line, or relies on pstore and says so.
 
 ### AoU-48 — the watchdog reports a starved feeder, and the feeder is the integrator's
 
-`ferrix.watchdog=on` (H.FAIL.14, `src/kernel/src/watchdog.rs`, `docs/POSTMORTEM.md` §6.11) serves
+`ferrix.watchdog=on` (H.FAIL.14, `src/kernel/core/watchdog.rs`, `docs/POSTMORTEM.md` §6.11) serves
 `/dev/watchdog`: a privileged program's open arms a deadline, each write or `WDIOC_KEEPALIVE` moves it,
 and a timeout that passes with no feed ends in a failure report under FX-9008. The reference configuration
 does not give it. An integrator who does accepts that:

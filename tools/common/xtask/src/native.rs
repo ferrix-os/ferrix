@@ -564,7 +564,7 @@ pub(crate) fn refuse_updater(natives: &[Built]) -> Result<()> {
 const PAGE: u64 = 4096;
 
 /// The lowest address the kernel maps anything at: `MMAP_MIN_ADDR` in
-/// `src/kernel/src/user/space.rs`.
+/// `src/kernel/core/user/space.rs`.
 const MMAP_MIN_ADDR: u64 = 0x1_0000;
 
 /// What an architecture's native program must look like.

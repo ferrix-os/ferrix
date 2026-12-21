@@ -554,7 +554,7 @@ fn counter_wav() -> Vec<u8> {
 const RESTARTED: &str = "was started again and published";
 
 /// What the kernel says as a dead driver's quarantined pins go back
-/// (`src/kernel/src/object/pin.rs`), before the count of pages written late.
+/// (`src/kernel/core/object/pin.rs`), before the count of pages written late.
 const RELEASED: &str = "pages a dead driver's device could still write went back";
 
 /// Require, on an architecture whose card is behind a translating IOMMU,

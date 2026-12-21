@@ -39,7 +39,7 @@ review, and §9 where each stands.
   It learns that a task is marked, by whom, and what slice it asks for
   (`keep-kernel-slim`, 2026-10-22). Which tasks those are is decided in
   ring 3, by the holder of §3.1.
-* **Checked.** Each rule has a boot check in `src/kernel/src/sched/` or a
+* **Checked.** Each rule has a boot check in `src/kernel/core/sched/` or a
   test-threads step, and a negative control through
   `gate.sh control --expect` that shows the check fires with the rule
   removed. Arithmetic in `ferrix-sched` has host tests.
@@ -115,7 +115,7 @@ What has changed since 2026-10-25, and how F3 uses it:
   A cpuset controller is backlog row dg-015.
 
 **As built (branch `feature/game-mode-affinity`, code review owed).**
-`src/kernel/src/sched/affinity.rs` holds the rules; its module comment
+`src/kernel/core/sched/affinity.rs` holds the rules; its module comment
 lists every reader of the mask with the lock it holds ((A5)), and
 MEMORY-AND-TIMING §2.2z4 the lock order ((D2), (A10)). Where the build
 says more than the text above:

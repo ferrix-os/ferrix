@@ -123,8 +123,8 @@
     },
     "discovery/devmgr.rs": {
       "bucket": "boot",
-      "what": "devmgr's image VMOs and DEVICES; request, record, note_driver and published are the hybrid's, cut under M6; take_room's three reservations before the seal (K16.9, ledger 10655 B2), after which record's and note_driver's pushes are push_within, refused when full",
-      "sites": 39
+      "what": "devmgr's image VMOs and DEVICES at boot. take_room reserves binding and driver ending slots before the seal (K16.9, ledger 10655 B2). Later record and note_driver use push_within and refuse when full.",
+      "sites": 34
     },
     "discovery/tpm.rs": {
       "bucket": "boot",
@@ -136,7 +136,7 @@
       "what": "The no-claim BIOS web supervisor handles restart orchestration and periodic messages outside service jobs. start_in switches to the owner for load. No post-seal allocation authority is claimed.",
       "sites": 16
     },
-    "discovery/first_image.rs": {
+    "src/kernel/services/first-image/lib.rs": {
       "bucket": "boot",
       "what": "the first images' segments",
       "sites": 1
@@ -144,7 +144,7 @@
     "discovery/pci.rs": {
       "bucket": "boot",
       "what": "enumeration; a function's drop gives back",
-      "sites": 17
+      "sites": 15
     },
     "discovery/pci/virtio.rs": {
       "bucket": "boot",
@@ -164,7 +164,7 @@
     "iommu.rs": {
       "bucket": "job",
       "what": "pin_with's list: the pinning driver's job",
-      "sites": 29
+      "sites": 28
     },
     "iommu/amdvi.rs": {
       "bucket": "pool",
@@ -306,7 +306,7 @@
       "what": "the creator's; delivery allocates nothing",
       "sites": 4
     },
-    "src/kernel/extensions/board/gs201-watchdog/src/platform/google/gs201/watchdog.rs": {
+    "src/kernel/extensions/board/gs201-watchdog/platform/google/gs201/watchdog.rs": {
       "bucket": "boot",
       "what": "R.4's read (ledger 7017, 10421 I1): init's one site, vmap::map_device of each watchdog's window, reached by name only from power::init -> arch::init_watchdogs -> hw_watchdog::init, which calls it through the list main.rs registers it in under board_watchdog=gs201, at bring-up before devices are enumerated and long before linuxd_start's seal, and at that same place on any board whose tree matches a gs201 compatible (on QEMU virt none does, so nothing is mapped); start's task, spawned from kmain before first_processes and so before the seal, runs after it but only feeds and resets by MMIO (feed, reset_now), allocating nothing",
       "sites": 1
@@ -389,12 +389,17 @@
     "user/space.rs": {
       "bucket": "job",
       "what": "regions and tables: the space's owner; fork's copies the forker's",
-      "sites": 76
+      "sites": 69
+    },
+    "user/space/placed.rs": {
+      "bucket": "job",
+      "what": "SpacePlace runs under space.charging_owner. The space's owner pays for the window's bounded list of retained VMOs.",
+      "sites": 1
     },
     "user/vmo.rs": {
       "bucket": "job",
       "what": "the object's payer or charge_target",
-      "sites": 52
+      "sites": 51
     },
     "vmap.rs": {
       "bucket": "pool",

@@ -26,7 +26,7 @@
 //! and never an architecture.
 //!
 //! This is the facade: the one place under `src/user/system/native/` that selects on
-//! `target_arch`, for the reason `src/kernel/src/arch/mod.rs` is the kernel's.
+//! `target_arch`, for the reason `src/kernel/core/arch/mod.rs` is the kernel's.
 
 #[cfg(target_arch = "aarch64")]
 mod aarch64;

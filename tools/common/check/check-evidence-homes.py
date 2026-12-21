@@ -4,7 +4,7 @@ kernel may be verified only from a check that leaves ring 0 with the load.
 
 The load's in-kernel checks go with it at the lift. A requirement whose only
 `Verifies:` tags are in load-ring files would lose its evidence then, without
-anything failing. This step reads every `Verifies:` tag in src/kernel/src, with
+anything failing. This step reads every `Verifies:` tag in src/kernel/core, with
 the item-boundary gate's own classifier, and fails when an id is verified only
 from load-ring files and is not on the shrinking list
 tools/common/data/evidence-orphans.json. An id on the list that has a real home

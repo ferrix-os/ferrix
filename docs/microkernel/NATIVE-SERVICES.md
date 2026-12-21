@@ -15,7 +15,7 @@ IF T1-T4, NS-7 OK IF B1-B4; ND-3, ND-4, ND-5, ND-9 ruled), 11576 on the MVP cut 
 11581 on the MVP re-cut (OK IF R1-R4); §11 lists each condition against its item. Not approved by the customer.** The customer's order
 (2026-12-11): an MVP first, the rest after (§11). Read against `develop` 3042e1065:
 BOOT-AUTHORITY, BTRFSD (BD.3, BD.6), K9 §4, K12, K14, K15, K16, M8 §2, `docs/APPS.md`,
-`docs/NET-RING.md`, `docs/LOGGING.md` §11, `src/kernel/src/{boot_authority.rs,first_rows.rs,
+`docs/NET-RING.md`, `docs/LOGGING.md` §11, `src/kernel/core/{boot_authority.rs,first_rows.rs,
 random.rs,console/log.rs}`, `src/lib/proto/partition-desc`, `src/user/system/native/{partmgr,netd,
 lode,btrfsd}`, `tools/common/xtask/src/{apps.rs,initramfs.rs,kernel_shape.rs}`.
 
@@ -191,7 +191,7 @@ name = "vault"
     the unit, with the steered ports and the assigned ephemeral range;
   * `files`: a `btrfsd` client channel carrying a grant (§6);
   * `log`: a `lode` door (LODE-USER-KERNEL §5).
-* **`first_rows.rs`**: a `SERVICE` role table (`Job` `JOB` with `RESERVE` under retyped memory for
+* **`src/kernel/services/boot-authority/lib.rs`**: a `SERVICE` role table (`Job` `JOB` with `RESERVE` under retyped memory for
   its own children; `DebugLog` `WRITE`; `Image` `IMAGE_RIGHTS` for handed images; `Channel`
   `CHANNEL`), and `MANAGER` gains what it hands on. `promise_for_partitions` counts service rows.
 * **The manager** starts service rows after `lode` and `btrfsd`, in order, measured (K14: it
@@ -270,7 +270,7 @@ that builds children can compare too. Each start writes its audit record (`PROCE
 
 | Reviewed | When |
 |---|---|
-| the manifest schema, the generator's rules, the version 2 format and its parser, `first_rows.rs`'s `SERVICE` table, the manager's links | once, as a design before code, and on every change |
+| the manifest schema, the generator's rules, the version 2 format and its parser, the boot-authority service's `SERVICE` table, the manager's links | once, as a design before code, and on every change |
 | `check-partitions.py` and the policy file | once, as a T2 / TQL-5 tool and its data, and on every change; the controls |
 | **each generated description, as data** | for an image that carries a claim: the rendered description (§4.1 step 7) is a release artefact, checked against the policy by the checker and read by a reviewer, who signs off rows, grants, ports and budgets; never the app's code |
 | the app's code | not at all: QM, outside the item, unless ND-9 |

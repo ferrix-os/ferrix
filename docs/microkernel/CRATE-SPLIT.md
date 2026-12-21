@@ -123,10 +123,10 @@ customer's name for the parts' place (2026-11-05, §2.2).
 ```text
 src/kernel/                           ring 0 under fast/max, and the composition root
   Cargo.toml build.rs linker/         the binary ferrix-kernel (main.rs, stages_check.rs)
-  core/ item/                         ferrix-kernel-core, ferrix-kernel-item
-  checks/                             ferrix-kernel-raised-checks (S5): root in src/, files stay put
+  core/                               shared modules and crate roots, including main.rs
+  item/                               ferrix-kernel-item manifest
+  checks/                             ferrix-kernel-raised-checks (S5): root in core/
   lift/{core,item}/                   the shim's manifests (ferrix-lift-core, -item)
-  src/                                core and item files, the shim, the crate roots
   extensions/                         optional parts; each a crate, built into ring 0 or linuxd
     settings/                 ferrix-kernel-settings         S1  + lift/ twin (ferrix-lift-settings, linuxd's `live`)
     board/stm32mp1/           ferrix-kernel-board-stm32mp1   S2
@@ -143,9 +143,9 @@ src/kernel/                           ring 0 under fast/max, and the composition
     fixture/kernel-roots/     check-kernel-roots.py's planted part (S0): no package, never built
 ```
 
-Each part's directory is a package: `Cargo.toml`, `src/lib.rs`, and the
-moved files under `src/` **at the module path they have today**, so
-`fs/btrfs.rs` becomes `src/kernel/extensions/fs/btrfs/src/fs/btrfs.rs` and
+Each part's directory is a package: `Cargo.toml`, `lib.rs`, and the
+moved files beside the manifest **at the module path they have today**, so
+`fs/btrfs.rs` becomes `src/kernel/extensions/fs/btrfs/fs/btrfs.rs` and
 `crate::fs::btrfs::x` still names it.
 
 **A part's `lib.rs`** (7346 (3)) re-exports the crate below with a glob and
@@ -168,7 +168,7 @@ listed in the landing message (`net_ring` needs 5, `logctl` 4, plus the
 load items they name); every core or item file edited this way is named
 and `kernel-interface --check` runs. A part that linuxd builds has its lift
 twin **in its own directory**, `lift/Cargo.toml`, naming the same
-`src/lib.rs` (M5-LIFT §1's precedent: `ferrix-lift-load` named
+`lib.rs` (M5-LIFT §1's precedent: `ferrix-lift-load` named
 `kernel_load.rs`, the load's root until S5), so one directory holds everything of a part. Every part's
 manifest names the one build script, `src/kernel/build.rs` (ledger 3282
 (K1)), and is a workspace member.
@@ -210,7 +210,7 @@ place under `src/kernel/` (ledger 7429 Q.1-Q.4, 7445). The reasons:
 
 What nesting costs, and S0 covers: `kernel_roots.outside("src/kernel")` holds no
 part, so the layering check and rule 4 take every root (7429 Q.1); a root may
-not nest in another nor sit under `src/kernel/src` (Q.2); a `.rs` under
+not nest in another nor sit under `src/kernel/core` (Q.2); a `.rs` under
 `src/kernel/` that no root holds fails `check-item-boundary.py` (Q.3).
 
 ### 2.3 The rules a part keeps
@@ -270,13 +270,13 @@ not nest in another nor sit under `src/kernel/src` (Q.2); a `.rs` under
 ### 2.5 The record
 
 `certification-item.json` gains one key, `kernel_source_roots`, the list of
-directories whose files are kernel files (`src/kernel/src` and each part's
-`src/`), and each part's entry in `kernel_crates` carries its `path` and
+directories whose files are kernel files (`src/kernel/core` and each part's
+package directory), and each part's entry in `kernel_crates` carries its `path` and
 `root` as the four crates' do. Ring `members` stay relative to
-`src/kernel/src` for files there; a part's files are classed by a new
+`src/kernel/core` for files there; a part's files are classed by a new
 `members` form `<part path>/**`, repo-relative, so a moved file's ring is read
 from one line per part. Every tool that walks kernel files reads
-`kernel_source_roots` instead of its own `src/kernel/src` literal (§3.4).
+`kernel_source_roots` instead of its own `src/kernel/core` literal (§3.4).
 
 ### 2.6 What can't be split clean today, and what would unblock it
 
@@ -331,7 +331,7 @@ from one line per part. Every tool that walks kernel files reads
    the load, or they would change ring by path; but the load's root, once in
    `src/kernel/extensions/`, cannot reach them without `#[path]`. *Unblock (S5):*
    a crate of their own, `ferrix-kernel-raised-checks`, root
-   `src/kernel/src/kernel_raised.rs` (classed `load` as a crate root, as
+   `src/kernel/core/kernel_raised.rs` (classed `load` as a crate root, as
    `kernel_load.rs` is), its package in `src/kernel/checks/`, depending on
    core, item and load; the load's root stops declaring them and the
    binary's root names the new crate where it names them today. Each file
@@ -470,7 +470,7 @@ prints the files it walked, and the guard compares them with its own count
 (7346 (5)).
 
 **The list is built by grep, not by hand** (7346 (4)): every form of the
-literal (`src/kernel`, `src/kernel/`, `src/kernel/src`, `kernel/src`) across
+literal (`src/kernel`, `src/kernel/`, `src/kernel/core`, `kernel/core`) across
 `tools/`, xtask, `.github/` and `scripts/`, each hit classed in S0's message,
 and each tool stating whether it means the `src/kernel` *prefix* (which also
 matched `src/kernel-parts`, by accident, before the customer put the parts
@@ -478,7 +478,7 @@ under `src/kernel/`) or the directory `src/kernel/`. The
 hand list below is the review's starting point, not the list of record:
 `check-item-boundary.py`, `check-crate-layering.sh` (its `find src/kernel
 -maxdepth 2` for kernel crates; rule 4's `cfg(target_arch)` grep at line
-218, which looks under `src/kernel/src` only and so would miss parts),
+218, which looks under `src/kernel/core` only and so would miss parts),
 `check-lift.py`, `check-build-flags.py` (rule 6e), `check-load-ring.py`,
 `check-traceability.py`, `check-fallible-alloc.py`, `check-unsafe-audit.py`,
 `check-kernel-alloc-audit.py`, `check-panic-audit.py` and
@@ -498,16 +498,16 @@ file's change, so a stale cache would pass a row).
 
 **S0's negative controls**, each through `gate.sh control --expect` and each
 to read FIRED (7346 (5), 7429 S.6): (a) a part's planted unchecked `alloc`
-call goes unreported when `check-kernel-alloc-audit.py` walks `src/kernel/src`
+call goes unreported when `check-kernel-alloc-audit.py` walks `src/kernel/core`
 alone (the consultant accepted this audit for (a): `check-fallible-alloc.py`
 reads item-ring files, and a part is never item, 7429 S.6); (b) one scanner
-walking `src/kernel/src` alone, caught by the parity guard; (c) the step
+walking `src/kernel/core` alone, caught by the parity guard; (c) the step
 cache's parts entry dropped, caught by its unit test; (d) the parts' place
 dropped from `check-item-boundary.py`'s kernel places, caught by its
-self-test; (e) rule 4 grepping `src/kernel/src` alone, caught by the guard's
+self-test; (e) rule 4 grepping `src/kernel/core` alone, caught by the guard's
 fixture run; (f) a `.rs` under `src/kernel/` no root holds, refused by
 `check-item-boundary.py` (7429 Q.3). S0 changes no kernel file; its fixture
-part, `src/kernel/extensions/fixture/kernel-roots/src/planted.rs`, is in no
+part, `src/kernel/extensions/fixture/kernel-roots/planted.rs`, is in no
 package and never built.
 
 ## 4. The plan
@@ -543,7 +543,7 @@ their owners.
 | S3 | **Landed** (see *Where it stands*). `logctl` to `device/logctl/`, with its lift twin | 2 | `interfaces/logctl/`, `interfaces/mod.rs`, `main.rs`; about 30 min | S0 |
 | S4a | **Landed** (see *Where it stands*). `PLACED` and `node_of` from `net_ring` into the load's `net::device` (§2.6 item 4a); a code change, reviewed, no move | 2 | none | S0 |
 | S4 | **Landed** (see *Where it stands*). `net_ring` to `device/net-ring/`, with its lift twin | 2 | as S3, plus `stages_check.rs`'s one call and `sysfs.rs`'s five | S3, S4a |
-| S5 | **Landed** (see *Where it stands*). S5a: the raised-checks crate (§2.6 item 5; the record's "26" comment fixed), with the fixes for the three edges it found (E1-E3, §2.6 item 5); then S5b: the whole load to `personality/linux/`, name kept, its lift twin moved with it. After S5, `src/kernel/src` holds only core, item, the shim and crate roots | 5 | every load file: the longest, about 60 min; announced a day ahead | S0, S4 |
+| S5 | **Landed** (see *Where it stands*). S5a: the raised-checks crate (§2.6 item 5; the record's "26" comment fixed), with the fixes for the three edges it found (E1-E3, §2.6 item 5); then S5b: the whole load to `personality/linux/`, name kept, its lift twin moved with it. After S5, `src/kernel/core` holds only core, item, the shim and crate roots | 5 | every load file: the longest, about 60 min; announced a day ahead | S0, S4 |
 | P1 | `fs::DiskFilesystem` seam (no freeze), then btrfs as a part | 5 | `fs/btrfs*` and their callers' lines | S5; seam design review |
 | P2 | `block_ring`'s shared helpers down (no freeze); `fd::DeviceFiles` and `devfs::DeviceNodes` seams (no freeze); then input, audio, block ring as parts | 8 | per part | P1; seam design review |
 | P3 | `procfs::Kernel` down; then the GPU group, the pseudo-filesystems, the net stack, one seam and one part per landing | 20 (a guess, like M5's) | per part | P2; seam design reviews |
@@ -609,8 +609,8 @@ above. The place is the customer's, `src/kernel/extensions/` (2026-11-05,
 
 **S0 landed** (tools only, no kernel file; diff check ledger 7429 S.1-S.8 and
 7445 B.1-B.3). `certification-item.json`'s `kernel_source_roots` lists the
-roots (`src/kernel/src` today) and the place; `tools/common/check/kernel_roots.py`
-reads both and refuses a nested root, one under `src/kernel/src`, one outside
+roots (`src/kernel/core` today) and the place; `tools/common/check/kernel_roots.py`
+reads both and refuses a nested root, one under `src/kernel/core`, one outside
 the place, and a place outside `src/kernel/` without a reason; xtask's one
 constant `KERNEL_PARTS_PLACE` is held to the record by a unit test.
 `check-kernel-roots.py`, in `cargo xtask check`, holds the census (every bare
@@ -622,7 +622,7 @@ part, against `git ls-files`; the walkers it does not run each say in
 `src/kernel/` no root holds; `check-kernel-shape.py` takes a part's file read
 for ring 0 as a breach; `check-crate-layering.sh` reads every root.
 `move-kernel-part.py` does the `git mv`s, the path rewrite and the R100 check
-and lists the records keyed relative to `src/kernel/src`.
+and lists the records keyed relative to `src/kernel/core`.
 
 Not in S0, owed: the mover writes no `lib.rs` or manifest yet; the
 `lib.rs`-shape dry build on `logctl` and `net_ring` (7346 (3)) is evidence of
@@ -632,27 +632,27 @@ S1 to S5 comes back for a diff check with §3's evidence on its landing hash;
 P1 to P3 and P5 each need a design review before code.
 
 **S1 landed** (2026-11-06, mk-crates3). `ferrix-kernel-settings` is the first
-part: `src/kernel/extensions/settings/` holds its manifest, `src/lib.rs` (was
-`src/kernel/src/kernel_settings.rs`) and `src/settings/*.rs`, all ten files
+part: `src/kernel/extensions/settings/` holds its manifest, `lib.rs` (was
+`src/kernel/core/kernel_settings.rs`) and `src/settings/*.rs`, all ten files
 `R100`, and its lift twin `ferrix-lift-settings` in `lift/`, naming the same
-`src/lib.rs`. A part that is a group of its own sits at `<parts_place>/<name>/`
+`lib.rs`. A part that is a group of its own sits at `<parts_place>/<name>/`
 (the mover takes `--part settings`). The record has the root
-`src/kernel/extensions/settings/src`, the `load` line
+`src/kernel/extensions/settings`, the `load` line
 `src/kernel/extensions/settings/**`, and the crate's `path` and repo-relative
 `root`. What the move found in the tools, each fixed in S1: four readers joined
-a kernel file's name onto `src/kernel/src` (`kernel-interface.py`,
+a kernel file's name onto `src/kernel/core` (`kernel-interface.py`,
 `microkernel-surface.py`, `check-traceability.py` twice) and now read through
 `check-item-boundary.py`'s `kernel_path`; `check-item-boundary.py` let a
 part's `lib.rs`, read after `main.rs`, take the tree's `crate` module (which
 read `kernel_item.rs`'s `crate::` paths as load) and looked for a part's
 `mod` files by repo path, not module path; `check-lift.py` walked
-`src/kernel/src` alone for cfg sites, found lift packages only in
+`src/kernel/core` alone for cfg sites, found lift packages only in
 `src/kernel/lift/`, and skipped a kernel manifest that was not there (the
 moved `settings/`) silently, now a problem; `check-crate-layering.sh` took a
 part's lift twin for a kernel crate (linuxd links it); `gate_rows.rs`'s
 quarantine list named the moved file, now through `KERNEL_PARTS_PLACE`, with
 a unit test. Then (consultant ledger 7608 S1.5, S1.6) kernel_roots refuses a part root not
-`<place>/<name>/src` or `<place>/<group>/<name>/src` or without a `Cargo.toml` above it, and
+`<place>/<name>` or `<place>/<group>/<name>` or without a `Cargo.toml` in it, and
 check-lift refuses any `ferrix-kernel-*` dependency of a lift package, a part's twin's included.
 
 **S2 landed** (2026-11-06, mk-crates3). The board glue is two parts:
@@ -716,7 +716,7 @@ it out of ring 0.
 design ledger 7721, OK IF R.1-R.8; diff check ledger 9066, OK IF U.1-U.8, met as the
 landing's message says). The 41 check files
 the load built for the core and the item are `ferrix-kernel-raised-checks`'s:
-its root `src/kernel/src/kernel_raised.rs` declares each where the load's root
+its root `src/kernel/core/kernel_raised.rs` declares each where the load's root
 did, under `ferrix_load_built = "ring0"`, in wrapper modules that re-export the
 load's module of the same name (7721 R.5), over `pub use ferrix_kernel_load::*`;
 its manifest is `src/kernel/checks/`. The files stay where they are and in
@@ -744,16 +744,16 @@ met as the landing's message says). The Linux personality, whole, is the part
 `personality/linux/` (`ferrix-kernel-load`, its name kept): 184 files moved by
 `move-kernel-part.py`, 183 of them `R100` at the module path they had (`fs/`, `interfaces/`,
 `net/`, the load's files of `syscall/`, `seam.rs`, `setters.rs`), the root `kernel_load.rs` as
-the part's `src/lib.rs`, its manifest from `src/kernel/load/` and its lift twin
+the part's `lib.rs`, its manifest from `src/kernel/load/` and its lift twin
 `ferrix-lift-load` from `src/kernel/lift/load/` to the part's `lift/`. One moved file changes a
 line: `fs/btrfs_check.rs`'s `include_str!` of the btrfs fixtures' manifest is a path relative
 to the file, three directories deeper now. The 14 core and item files of `syscall/` and the
-raised checks' root and its 41 files stay in `src/kernel/src`, in their rings by path: after
-S5, `src/kernel/src` holds the core's and the item's files, the shim and the crate roots, and
+raised checks' root and its 41 files stay in `src/kernel/core`, in their rings by path: after
+S5, `src/kernel/core` holds the core's and the item's files, the shim and the crate roots, and
 nothing optional sits in it, which is what the customer asked for. The record: the root
-`src/kernel/extensions/personality/linux/src`, the load ring's members as the one part line
+`src/kernel/extensions/personality/linux`, the load ring's members as the one part line
 beside `kernel_raised.rs` and the earlier parts', `kernel_crates`' path and root, and every
-entry that named a load file relative to `src/kernel/src` by its repository path. What the
+entry that named a load file relative to `src/kernel/core` by its repository path. What the
 move found in the tools: `gate_rows.rs` asked for rows by path prefixes into the moved
 directories (`fs/btrfs`, `interfaces/chardev/`) that the mover's per-file rewrite cannot see,
 now through `workspace.rs`'s `linux_part_file`; `check-fallible-alloc.py`'s six reached load

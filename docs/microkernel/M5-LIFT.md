@@ -22,16 +22,16 @@ deleted, through the consultant as any item change.
 ## 1. The shape
 
 The lift is **one source built twice**. `ferrix-kernel-load`'s root
-(`src/kernel/extensions/personality/linux/src/lib.rs`) and every file under it stay where they are.
+(`src/kernel/extensions/personality/linux/lib.rs`) and every file under it stay where they are.
 A new package compiles the same root as a user-space library, against a shim
 in place of the core and the item:
 
 | Package | Root | What | Depends on |
 |---|---|---|---|
-| `ferrix-kernel-load` | `src/kernel/extensions/personality/linux/src/lib.rs` | as today, in the hybrid kernel | core, item |
-| `ferrix-lift-core`, renamed `ferrix_kernel_core` | `src/kernel/src/lift_core.rs` | the shim: the core's interface as the load names it | `ferrix-rt`'s native layer, native-abi |
-| `ferrix-lift-item`, renamed `ferrix_kernel_item` | `src/kernel/src/lift_item.rs` | the item's interface: `syscall::{Personality, native, program, ...}`, `discovery::devmgr`, `init` | lift-core |
-| `ferrix-lift-load`, lib name `ferrix_kernel_load` | `src/kernel/extensions/personality/linux/src/lib.rs`, **the same file** | the load, built with `ferrix_load_built="lift"` | lift-core, lift-item, the same libraries |
+| `ferrix-kernel-load` | `src/kernel/extensions/personality/linux/lib.rs` | as today, in the hybrid kernel | core, item |
+| `ferrix-lift-core`, renamed `ferrix_kernel_core` | `src/kernel/core/lift_core.rs` | the shim: the core's interface as the load names it | `ferrix-rt`'s native layer, native-abi |
+| `ferrix-lift-item`, renamed `ferrix_kernel_item` | `src/kernel/core/lift_item.rs` | the item's interface: `syscall::{Personality, native, program, ...}`, `discovery::devmgr`, `init` | lift-core |
+| `ferrix-lift-load`, lib name `ferrix_kernel_load` | `src/kernel/extensions/personality/linux/lib.rs`, **the same file** | the load, built with `ferrix_load_built="lift"` | lift-core, lift-item, the same libraries |
 | `linuxd` | `src/user/system/native/linuxd/src/main.rs` | the program: entry, boot (§6), the restricted loop (§4.2), the global allocator | lift-load |
 
 * **`crate::` paths keep working** in load files, as KERNEL-CRATES §1's rule
@@ -112,9 +112,10 @@ no call here makes one. Only what lands is released, in the commit that writes i
 **The `load`-to-kernel seams that vanish**: `register_load`, `ReturnPath`'s Linux
 half, `init::Launcher`, `devmgr::register_reader`, `power::register_flush` and
 the served calls' `register_server` have no caller; `main.rs` under
-`ferrix_load_built="none"` has its own short `register_load`. `DEVMGR_START` and
-the retired calls of MICROKERNEL §3 answer `ENOSYS` there, from the first
-build. `decode_syscall`'s Linux tables and `signal_frame.rs` are not reached
+`ferrix_load_built="none"` has its own short `register_load`. The retired calls of MICROKERNEL §3
+answer `ENOSYS` there. In micro, `DEVMGR_START` validates the starter and job
+in order. Only hybrid issues a starter. A hypothetical valid pair in micro
+would return `NOT_SUPPORTED` (MAX-DEVICES.md). `decode_syscall`'s Linux tables and `signal_frame.rs` are not reached
 in this kernel (§2.1); deleting them from it is M6's.
 
 ## 3. The shim
@@ -506,8 +507,8 @@ objects. `lift/core/bridge.rs` is the edge, a thread per direction:
   driver's kernel port that the kernel refuses as full (`SHOULD_WAIT`) is dropped, and "port
   out" goes on; any other refusal still ends it. The first drop of a bridge and each power of two
   after it print `bridge   bells dropped on a full driver port: N`. The hybrid drops the same
-  bells: net-ring's `Serving::serve` (`extensions/device/net-ring/src/interfaces/net_ring/mod.rs`
-  730-732) and the block ring's driver bell (`personality/linux/src/interfaces/block_ring/mod.rs`
+  bells: net-ring's `Serving::serve` (`extensions/device/net-ring/interfaces/net_ring/mod.rs`
+  730-732) and the block ring's driver bell (`personality/linux/interfaces/block_ring/mod.rs`
   2240-2241), each `let _` on `queue_user`'s Full. **Why no wake is lost.** A full port has a
   packet its driver has not taken, so the driver's next wait returns; and every driver a bell
   reaches through the bridge looks at its ring after any wake, whatever the packet's key, before

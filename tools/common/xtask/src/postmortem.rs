@@ -23,7 +23,7 @@
 //! kernel has none.
 //!
 //! **The reset** (`ferrix.panic=reset`, the stop-gap of
-//! `src/kernel/src/panic/reset.rs`). A third QEMU, kept across a reset as the
+//! `src/kernel/core/panic/reset.rs`). A third QEMU, kept across a reset as the
 //! first, whose command line adds `ferrix.panic=reset` and which nobody
 //! resets: boot 1's report must say the reset is coming, the machine must
 //! reset by itself no sooner than the wait and not much later, and boot 2's
@@ -736,7 +736,7 @@ fn held_lock(
 }
 
 /// The check-only option that faults inside the first report, before its
-/// reset line (`src/kernel/src/panic/reset_check.rs`, `L.panic.4`).
+/// reset line (`src/kernel/core/panic/reset_check.rs`, `L.panic.4`).
 const EARLY_OPTION: &str = "ferrix.check.panic=early";
 /// The check's line as it faults, and the abridged report's.
 const EARLY_FAULTING: &str = "ferrix.check.panic=early: faulting inside the report now";

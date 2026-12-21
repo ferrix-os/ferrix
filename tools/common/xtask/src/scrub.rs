@@ -390,8 +390,8 @@ mod tests {
     /// Verifies: `L.x86_64.243`, `L.aarch64.68`
     #[test]
     fn the_scrub_facade_writes_without_reading_and_evicts_every_line() {
-        let x86 = include_str!("../../../../src/kernel/src/arch/x86_64/scrub.rs");
-        let x86_cpu = include_str!("../../../../src/kernel/src/arch/x86_64/cpu.rs");
+        let x86 = include_str!("../../../../src/kernel/core/arch/x86_64/scrub.rs");
+        let x86_cpu = include_str!("../../../../src/kernel/core/arch/x86_64/cpu.rs");
         let fill = body(x86, "fill_without_reading");
         for needed in [
             "cpu::clflush_line()",
@@ -412,8 +412,8 @@ mod tests {
             assert!(flush.contains(needed), "x86-64's eviction lacks {needed}");
         }
 
-        let arm = include_str!("../../../../src/kernel/src/arch/aarch64/scrub.rs");
-        let arm_cpu = include_str!("../../../../src/kernel/src/arch/aarch64/cpu.rs");
+        let arm = include_str!("../../../../src/kernel/core/arch/aarch64/scrub.rs");
+        let arm_cpu = include_str!("../../../../src/kernel/core/arch/aarch64/cpu.rs");
         let fill = body(arm, "fill_without_reading");
         let zva = fill.find("dc zva").expect("AArch64's fill lacks DC ZVA");
         let barrier = fill.find("dsb ish").expect("AArch64's fill lacks its DSB");

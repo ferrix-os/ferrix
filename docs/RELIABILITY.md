@@ -60,12 +60,12 @@ the catalog entry explaining the failure and says what went wrong there:
 fatal!(catalog::STAGE3_TIMER, "stage 3 self-check failed: {problem}")
 ```
 
-`fatal!` records the entry and panics, and `src/kernel/src/panic.rs` writes the
+`fatal!` records the entry and panics, and `src/kernel/core/panic.rs` writes the
 report:
 
 ```text
 FERRIX-PANIC stage 2 self-check failed: the heap lost an allocation
-  at        src/kernel/src/main.rs:742:5
+  at        src/kernel/core/main.rs:742:5
   on        the boot processor, before any other was started
   stopped   this processor halts here; nothing will recover it
   trace     #0  0xffffffff80002428  __rustc::rust_begin_unwind+0x1b4
@@ -106,7 +106,7 @@ written without choosing the entry that explains it. `unwrap`, `expect`,
 Nothing in `src/lib/` gets `fatal!`. Code that can be a pure function of its input
 returns its errors, and the kernel decides which of them are fatal.
 
-The catalog is `src/kernel/src/panic/catalog.rs`. Each entry has a stable code, a
+The catalog is `src/kernel/core/panic/catalog.rs`. Each entry has a stable code, a
 title, what the failed check establishes, the likely causes, and where to read
 more, and the report prints it below the trace. `tools/common/gen/gen-panic-catalog.py`
 checks the catalog and renders it into `docs/generated/PANICS.md`, so an

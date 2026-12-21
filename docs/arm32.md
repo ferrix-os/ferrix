@@ -35,7 +35,7 @@ saying so first, because each one was the thing most likely not to:
   "with the CPU already in 64-bit mode".
 * **One loader.** `src/boot/common/uefi/` gains a third `arch` file and no second program.
   U-Boot implements enough of UEFI to run it, and so does the board's U-Boot.
-* **One facade.** `src/kernel/src/arch/mod.rs` gains a third `cfg` branch and the
+* **One facade.** `src/kernel/core/arch/mod.rs` gains a third `cfg` branch and the
   same twenty-four symbols. Generic code does not learn the word `arm`.
 * **The `src/lib/` rule.** Every new piece of byte-level logic — ELF32, LPAE
   descriptors, the ELF-to-PE conversion, the device-tree lookups — is written
@@ -231,7 +231,7 @@ right for stage 3 and wrong from stage 10, which needs the tree for the life of
 the system. So the loader copies the blob into an allocation of its own — a new
 `MemKind::DeviceTree`, never reclaimed — and `BootInfo.dtb`/`dtb_len` name the
 copy. AArch64 gets the same treatment for the tree EDK2 offers it, so the field
-means one thing. `src/kernel/src/discovery/fdt.rs` is the generic counterpart of `acpi.rs`:
+means one thing. `src/kernel/core/discovery/fdt.rs` is the generic counterpart of `acpi.rs`:
 it borrows the copy through the direct map with the same bounds discipline and
 hands `src/lib/platform/fdt` a slice.
 
@@ -247,7 +247,7 @@ is how the kernel learns whether `SYSTEM_OFF` is an `smc` or an `hvc`.
 Two drivers are byte-for-byte the same hardware on both ARM machines and are
 currently written under `aarch64/`: the GICv2 register driver (`gic.rs`, minus
 its MADT lookup) and the PL011 (`console.rs`, minus its hard-coded address).
-They move to `src/kernel/src/arch/arm_common/gicv2.rs` and `src/kernel/src/arch/arm_common/pl011.rs`, gated
+They move to `src/kernel/core/arch/arm_common/gicv2.rs` and `src/kernel/core/arch/arm_common/pl011.rs`, gated
 by `#[cfg(any(target_arch = "aarch64", target_arch = "arm"))]` in
 `arch/mod.rs` — a conditional inside the arch directory, which is where the
 layering script permits them. `aarch64/gic.rs` keeps the MADT walk and calls
@@ -275,7 +275,7 @@ exception model has banked registers and processor modes, and the argument in
 ### 7. Names
 
 `armv7a`, everywhere a name is needed: `--arch armv7a`, `build/armv7a/`,
-`Arch::Armv7a`, `src/kernel/src/arch/armv7a/`, `src/boot/common/uefi/src/arch/armv7a.rs`,
+`Arch::Armv7a`, `src/kernel/core/arch/armv7a/`, `src/boot/common/uefi/src/arch/armv7a.rs`,
 `src/lib/kernel/paging/src/armv7a.rs`, the CI matrix, and `armv7a` in the boot log's
 first line. `arm` on its own means too many things, and `arm32` names a width
 rather than an architecture. Accepted spellings for `--arch` are `armv7a`,
@@ -389,8 +389,8 @@ In this order, each step boot-tested on AArch64 as well as ARMv7-A once the
 latter reaches the console:
 
 1. **The shared drivers move** (decision 6). AArch64 boots unchanged.
-2. **`src/kernel/src/discovery/fdt.rs`**, generic, alongside `acpi.rs`.
-3. **`src/kernel/src/arch/armv7a/mod.rs`** — the facade's twenty-four symbols.
+2. **`src/kernel/core/discovery/fdt.rs`**, generic, alongside `acpi.rs`.
+3. **`src/kernel/core/arch/armv7a/mod.rs`** — the facade's twenty-four symbols.
    `init_console` parses the tree, finds the console by `stdout-path` (falling
    back to the first `arm,pl011`), and maps its first `reg` range at
    `KERNEL_VMAP_BASE`. `identity_root` returns `ttbr0_phys`;
@@ -444,7 +444,7 @@ other two.
 
 | Gate | Change |
 |---|---|
-| `tools/common/data/asm-allowlist.json` | Three entries: `src/boot/common/uefi/src/arch/armv7a.rs` (60), `src/kernel/src/arch/armv7a/cpu.rs` (100), `src/kernel/src/arch/armv7a/trap.rs` (90); the `max_total_lines` comment says "all three" |
+| `tools/common/data/asm-allowlist.json` | Three entries: `src/boot/common/uefi/src/arch/armv7a.rs` (60), `src/kernel/core/arch/armv7a/cpu.rs` (100), `src/kernel/core/arch/armv7a/trap.rs` (90); the `max_total_lines` comment says "all three" |
 | `tools/common/check/check-crate-layering.sh` | Rule 3's pattern becomes `arch::(x86_64\|aarch64\|armv7a)::`; the comments say three |
 | `tools/common/xtask/src/check.rs` | Already loops `Arch::ALL` after Phase B: six freestanding clippy passes |
 | `.github/workflows/ci.yml` | The three `targets:` lists gain both triples; `build` and `boot` matrices gain `armv7a`; two clippy steps; `u-boot-qemu` in the apt line |
@@ -552,7 +552,7 @@ it. `docs/BOOT-LOG.md` has U-Boot's lines.
   before its caches are coherent with the other core's. The kernel leaves it
   to the PSCI firmware, which sets it on real boards, because a non-secure
   write can be undefined; the board's first two-core boot is what confirms it.
-* **AArch64 from the device tree.** With `src/kernel/src/discovery/fdt.rs` in the tree, the
+* **AArch64 from the device tree.** With `src/kernel/core/discovery/fdt.rs` in the tree, the
   hard-coded PL011 address in `aarch64/console.rs` could go; it stays, so that
   this port changes AArch64's boot only where the shared design forces it.
 * **The PL011 half of decision 6.** AArch64 is on the shared GICv2 driver;

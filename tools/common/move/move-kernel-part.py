@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Move kernel files out of src/kernel/src into an optional part, line for line
+"""Move kernel files out of src/kernel/core into an optional part, line for line
 (docs/microkernel/CRATE-SPLIT.md §4.1, S0; ledger 7346).
 
-A part keeps the module path its files had: `src/kernel/src/<rel>` becomes
-`<parts_place>/<group>/<name>/src/<rel>` (parts_place from kernel_source_roots). This script does the part of a move
+A part keeps the module path its files had: `src/kernel/core/<rel>` becomes
+`<parts_place>/<group>/<name>/<rel>` (parts_place from kernel_source_roots). This script does the part of a move
 that must be mechanical, and is rerun on a fresh base at landing time:
 
 1. `git mv` each file (or every file under a directory given with a trailing /);
@@ -22,7 +22,7 @@ shape). Nothing is committed.
 Usage:
   move-kernel-part.py --part device/logctl FILE_OR_DIR... [--rewrite] [--dry-run]
   move-kernel-part.py --part settings FILE_OR_DIR...  (a part that is its own group)
-    FILE_OR_DIR: relative to src/kernel/src (`interfaces/logctl/`)
+    FILE_OR_DIR: relative to src/kernel/core (`interfaces/logctl/`)
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "check"))
 import kernel_roots  # noqa: E402  (the parts' place, docs/microkernel/CRATE-SPLIT.md S0)
 
 ROOT = Path(__file__).resolve().parents[3]
-SRC = "src/kernel/src/"
+SRC = "src/kernel/core/"
 PARTS = kernel_roots.parts_place() + "/"
 
 
@@ -62,7 +62,7 @@ def plan(part: str, items: list[str]) -> list[tuple[str, str]]:
             ([old] if old in tracked else [])
         if not found:
             sys.exit(f"move-kernel-part: {old}: no tracked file")
-        out += [(p, f"{PARTS}{part}/src/{p[len(SRC):]}") for p in found]
+        out += [(p, f"{PARTS}{part}/{p[len(SRC):]}") for p in found]
     if len({o for o, _ in out}) != len(out):
         sys.exit("move-kernel-part: a file is named twice")
     return out
@@ -85,7 +85,7 @@ def naming_files(moves: list[tuple[str, str]]) -> list[str]:
 
 
 def relative_records(moves: list[tuple[str, str]]) -> list[str]:
-    """The data files that name a moved file relative to src/kernel/src (rings,
+    """The data files that name a moved file relative to src/kernel/core (rings,
     `lift_cfg_sites`, ...): the sed does not reach those names, so the landing
     edits each by hand and its message lists them."""
     found = set()
@@ -113,7 +113,7 @@ def not_r100(moves: list[tuple[str, str]]) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--part", required=True, help="<group>/<name> (or <name>) under the parts' place (kernel_source_roots.parts_place)")
-    parser.add_argument("items", nargs="+", help="files or directories (with /) relative to src/kernel/src")
+    parser.add_argument("items", nargs="+", help="files or directories (with /) relative to src/kernel/core")
     parser.add_argument("--rewrite", action="store_true", help="run the sed over the files naming a moved path")
     parser.add_argument("--dry-run", action="store_true", help="print the plan, move nothing")
     options = parser.parse_args()
@@ -125,7 +125,7 @@ def main() -> int:
     for path in hits:
         print(f"names a moved path: {path}")
     for path in relative_records(moves):
-        print(f"names a moved file relative to src/kernel/src, edit by hand: {path}")
+        print(f"names a moved file relative to src/kernel/core, edit by hand: {path}")
     if options.dry_run:
         print(f"move-kernel-part: dry run, {len(moves)} file(s), {len(hits)} file(s) naming them")
         return 0

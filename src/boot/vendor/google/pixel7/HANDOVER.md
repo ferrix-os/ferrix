@@ -142,7 +142,7 @@ None of it is pushed.
   | `20b242af` | Loader: hand ABL's framebuffer to the kernel as `BootInfo.framebuffer` |
   | `cf4002c6` | Docs: the screen, and the no-persistent-writes rule |
   | `65a9f5dc` | This handover, rewritten |
-  | `29b6bb5e` | `gs201.rs` into `src/kernel/src/arch/aarch64/`: the owner put it in the certified core ring |
+  | `29b6bb5e` | `gs201.rs` into `src/kernel/core/arch/aarch64/`: the owner put it in the certified core ring |
   | `83f1f8cf` | `gic::init` split for the complexity floor |
   | `73ef630e` | `arch::init_watchdogs`/`start_watchdogs` facade instead of `cfg`s in generic code |
 
@@ -324,7 +324,7 @@ TF-A answers it).
 
 ### Done, for the record
 
-* **The boot console** (`src/kernel/src/console/screen.rs`). With
+* **The boot console** (`src/kernel/core/console/screen.rs`). With
   `ferrix.fbcon` on the command line, the kernel's own lines (the bytes
   `console::recent` keeps, not programs' output) are drawn on the firmware
   framebuffer as they are printed. It picks the largest glyph scale that
@@ -379,7 +379,7 @@ TF-A answers it).
 * **Entropy.** The owner allowed reading the SoC's random source, read
   only. Android's `/sys/class/misc/hw_random/rng_current` said
   `smccc_trng`, so no register of the security block is touched: the kernel
-  asks TF-A through SMCCC (`src/kernel/src/arch/aarch64/trng.rs`), after PSCI
+  asks TF-A through SMCCC (`src/kernel/core/arch/aarch64/trng.rs`), after PSCI
   1.0, `PSCI_FEATURES(SMCCC_VERSION)`, SMCCC 1.1, `TRNG_VERSION` and
   `TRNG_FEATURES(TRNG_RND64)`, and credits each bit. Run 14
   (`$P/run14-trng/`) booted `random   seeded with 448 bits: 8 bytes from

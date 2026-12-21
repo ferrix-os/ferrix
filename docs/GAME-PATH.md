@@ -585,7 +585,7 @@ NVIDIA's `nvkms-kapi.h` for 580.173.02.
 Verified in the tree:
 
 * **One scheduling domain**, `Throughput`, over every processor
-  (`src/kernel/src/sched/mod.rs`): EEVDF with a 3 ms target latency, a
+  (`src/kernel/core/sched/mod.rs`): EEVDF with a 3 ms target latency, a
   queue per processor and work stealing. `SoftRt` and `HardRt` exist as
   names in `src/lib/kernel/sched/src/domain.rs` and as a design in
   `docs/ARCHITECTURE.md` §5; stage 14, which builds them, is not started.
@@ -598,10 +598,10 @@ Verified in the tree:
   ring-3 drivers included (`docs/CGROUPS.md` §12); `memory.max`,
   `memory.high` and reclaim. No `cpuset`, no `memory.min` or `memory.low`.
 * **Memory**: no `mlock` in the system-call table; no compaction and no
-  transparent huge pages were found in `src/kernel/src/mm` (a search, not
+  transparent huge pages were found in `src/kernel/core/mm` (a search, not
   a reading), so there is nothing of that kind to switch off.
 * **Time**: one-shot timers armed for the next deadline, no periodic tick
-  owed (`src/kernel/src/timer.rs`); the TSC as the clock under KVM with an
+  owed (`src/kernel/core/timer.rs`); the TSC as the clock under KVM with an
   invariant TSC, read through the vDSO in 20 ns.
 * **Interrupts**: a device's line belongs to its ring-3 driver, which
   waits on it; an edge MSI is bounded by `STORM_BOUND`

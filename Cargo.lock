@@ -640,6 +640,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrix-kernel-boot-authority"
+version = "0.3.1"
+dependencies = [
+ "ferrix-blkring",
+ "ferrix-kernel-interfaces",
+ "ferrix-native-abi",
+ "ferrix-partition-desc",
+]
+
+[[package]]
 name = "ferrix-kernel-core"
 version = "0.3.1"
 dependencies = [
@@ -669,9 +679,27 @@ dependencies = [
  "ferrix-speculation",
  "ferrix-sync",
  "ferrix-vdso",
- "ferrix-vfs",
  "ferrix-vma",
 ]
+
+[[package]]
+name = "ferrix-kernel-driver-catalog"
+version = "0.3.1"
+dependencies = [
+ "ferrix-kernel-interfaces",
+]
+
+[[package]]
+name = "ferrix-kernel-first-image"
+version = "0.3.1"
+dependencies = [
+ "ferrix-elf",
+ "ferrix-kernel-interfaces",
+]
+
+[[package]]
+name = "ferrix-kernel-interfaces"
+version = "0.3.1"
 
 [[package]]
 name = "ferrix-kernel-item"
@@ -686,7 +714,14 @@ dependencies = [
  "ferrix-elf",
  "ferrix-errno",
  "ferrix-fdt",
+ "ferrix-kernel-boot-authority",
  "ferrix-kernel-core",
+ "ferrix-kernel-driver-catalog",
+ "ferrix-kernel-first-image",
+ "ferrix-kernel-interfaces",
+ "ferrix-kernel-partition-devices",
+ "ferrix-kernel-partition-memory",
+ "ferrix-kernel-pci-hosts",
  "ferrix-linux-abi",
  "ferrix-native-abi",
  "ferrix-objects",
@@ -771,6 +806,28 @@ dependencies = [
  "ferrix-netring",
  "ferrix-netwire",
  "ferrix-sched",
+]
+
+[[package]]
+name = "ferrix-kernel-partition-devices"
+version = "0.3.1"
+dependencies = [
+ "ferrix-kernel-interfaces",
+]
+
+[[package]]
+name = "ferrix-kernel-partition-memory"
+version = "0.3.1"
+dependencies = [
+ "ferrix-kernel-interfaces",
+ "ferrix-partition-desc",
+]
+
+[[package]]
+name = "ferrix-kernel-pci-hosts"
+version = "0.3.1"
+dependencies = [
+ "ferrix-kernel-interfaces",
 ]
 
 [[package]]

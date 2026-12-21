@@ -198,7 +198,7 @@ def workflow_problems(files: dict[str, str]) -> list[str]:
 
 def workflow_files() -> dict[str, str]:
     return {
-        str(p.relative_to(ROOT)): p.read_text()
+        p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8")
         for p in sorted((ROOT / ".github/workflows").glob("*.y*ml"))
     }
 

@@ -291,7 +291,7 @@ OS protection profile is claimed.
 
 Three slices, each reviewed before it lands:
 
-1. **The store** (built): `src/kernel/src/audit.rs`, in the core ring -- the
+1. **The store** (built): `src/kernel/core/audit.rs`, in the core ring -- the
    two rings of static storage under `IrqSpinLock`s, the gapless numbering
    and the lost count, the fairness per budget with its *suppressed n*
    record,

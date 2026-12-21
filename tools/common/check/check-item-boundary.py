@@ -11,7 +11,7 @@ So this gate asserts five things.
 
   1. **Every kernel source file is classified.** A file in no ring fails the
      build. Without this the item grows by accretion -- somebody writes
-     `src/kernel/src/thing.rs`, nobody decides whether it is trusted, and the
+     `src/kernel/core/thing.rs`, nobody decides whether it is trusted, and the
      answer defaults to whatever the reader assumes. A new file should cost
      one line of JSON and the thought that goes with it.
 
@@ -163,7 +163,7 @@ import kernel_roots  # noqa: E402  (after the path insert)
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 MANIFEST = ROOT / "tools" / "common" / "data" / "certification-item.json"
-KERNEL_SRC = ROOT / "src" / "kernel" / "src"
+KERNEL_SRC = ROOT / "src" / "kernel" / "core"
 LIFT_PACKAGES = tuple(json.loads(MANIFEST.read_text(encoding="utf-8")).get("lift_packages", ()))
 
 IDENT = re.compile(r"(?:r#)?[^\W\d]\w*\Z")
@@ -210,7 +210,7 @@ def load_manifest() -> dict:
 def kernel_files() -> list[str]:
     """Every kernel source file, with `/` between its parts on every host: the
     manifest's patterns and the module tree are written that way. A file under
-    src/kernel/src is named relative to it, as every record has it; a file under
+    src/kernel/core is named relative to it, as every record has it; a file under
     another of `kernel_source_roots` (an optional part, docs/microkernel/
     CRATE-SPLIT.md) by its repo-relative path, which a part's ring line
     (`<parts_place>/<group>/<name>/**`, parts_place from kernel_source_roots) matches. The roots come from the
@@ -237,7 +237,7 @@ def kernel_path(rel: str) -> Path:
 
 def module_rel(rel: str) -> str:
     """A kernel file's path within its root: its module path, since a part's
-    files keep the module path they had in src/kernel/src."""
+    files keep the module path they had in src/kernel/core."""
     if rel.startswith("src/"):
         for root in kernel_roots.roots():
             if rel.startswith(root + "/"):
@@ -414,7 +414,7 @@ def parse_file(rel: str, source: str, modules: dict[ModPath, Module], refs: list
         return modules[path]
 
     file_module = module_of_file(rel)
-    # A part's root (`<part>/src/lib.rs`) is a crate root, so its module is the
+    # A part's root (`<part>/lib.rs`) is a crate root, so its module is the
     # one tree's `crate` too; that module's file stays the primary tree's
     # (`main.rs`, whose ring `crate` resolves to), never a part's, whichever
     # file is read last (docs/microkernel/CRATE-SPLIT.md S1).
@@ -1668,7 +1668,7 @@ def _removable_self_test() -> list[str]:
     if not any("does not depend on ferrix-kernel-load" in problem for problem in run(packages=unloaded)):
         failures.append("removable: a crate in the load's table that does not depend on the load passed")
     # The scans over the linked crates (3934 (2), (3)).
-    clean = {"src/kernel/src/hooks.rs": hooks, "src/kernel/src/user.rs": "fn u() { crate::hooks::a() }\n"}
+    clean = {"src/kernel/core/hooks.rs": hooks, "src/kernel/core/user.rs": "fn u() { crate::hooks::a() }\n"}
     if seam_scan_problems(record, clean, "seam.rs"):
         failures.append(f"removable: a clean tree's seam scan was refused: {seam_scan_problems(record, clean, 'seam.rs')}")
     for what, extra, expect in [
@@ -1677,7 +1677,7 @@ def _removable_self_test() -> list[str]:
          "defines a __ferrix_"),
         ("an assembly definer", {"src/lib/x/lib.rs": 'core::arch::global_asm!(".globl __ferrix_hooks_a");\n'},
          "defines a __ferrix_"),
-        ("a call around the wrapper", {"src/kernel/src/user.rs": "fn u() { unsafe { __ferrix_hooks_a() } }\n"},
+        ("a call around the wrapper", {"src/kernel/core/user.rs": "fn u() { unsafe { __ferrix_hooks_a() } }\n"},
          "only the seam's wrappers"),
     ]:
         found = seam_scan_problems(record, {**clean, **extra}, "seam.rs")
@@ -2023,6 +2023,7 @@ def loader_problems(manifest: dict, sources: dict[str, str]) -> list[str]:
     """
     allowed = manifest.get("loader_callers", {})
     rules = (
+        ("image_service", re.compile(r"\b(?:ferrix_kernel_first_image|NativeImage|FirstImageLoader)\b"), "names the first-image service"),
         ("elf_parse", re.compile(r"\bElf::parse\b|\bferrix_elf::Elf\b"), "parses an ELF"),
         ("first_image_load", re.compile(r"\bfirst_image::load(?:_at)?\b"), "calls the kernel's one loader"),
     )
@@ -2044,6 +2045,10 @@ def _loader_self_test() -> list[str]:
         failures.append("loader rule: a planted parser passed")
     if len(loader_problems(manifest, {"b.rs": "first_image::load(s, x);"})) != 1:
         failures.append("loader rule: a planted loader call passed")
+    for source in ("NativeImage::install(s, x, b);", "use ferrix_kernel_first_image as loader;",
+                   "use ferrix_kernel_interfaces::FirstImageLoader as Loader;"):
+        if len(loader_problems(manifest, {"b.rs": source})) != 1:
+            failures.append(f"loader rule: unlisted service access passed: {source}")
     return failures
 
 
@@ -2119,14 +2124,14 @@ def unrooted_kernel_files(paths: list[str], roots: list[str], fixture: str) -> l
 
 
 def _unrooted_self_test() -> list[str]:
-    roots = ["src/kernel/src", f"{PARTS_PLACE}/device/logctl/src"]
-    fixture = f"{PARTS_PLACE}/fixture/kernel-roots/src"
-    paths = ["src/kernel/src/mm.rs", "src/kernel/build.rs", f"{PARTS_PLACE}/device/logctl/src/lib.rs",
+    roots = ["src/kernel/core", f"{PARTS_PLACE}/device/logctl"]
+    fixture = f"{PARTS_PLACE}/fixture/kernel-roots"
+    paths = ["src/kernel/core/mm.rs", "src/kernel/build.rs", f"{PARTS_PLACE}/device/logctl/lib.rs",
              f"{fixture}/planted.rs", f"{PARTS_PLACE}/device/logctl/Cargo.toml"]
     failures = []
     if unrooted_kernel_files(paths, roots, fixture):
         failures.append("unrooted: a tree whose files all sit under a root failed")
-    forgot = f"{PARTS_PLACE}/net/net_ring/src/lib.rs"
+    forgot = f"{PARTS_PLACE}/net/net_ring/lib.rs"
     got = unrooted_kernel_files(paths + [forgot], roots, fixture)
     if len(got) != 1 or forgot not in got[0]:
         failures.append(f"unrooted: a part's file under no root passed: {got}")
@@ -2196,8 +2201,8 @@ _GPU_REFS = {
     "a.rs": "use intel_xelp::regs;\nfn f() { ::i915::go(); exec::run(); xe_ish::x(); }\n",
     "b.rs": "// intel_xelp::regs in a comment\nfn g() { let s = \"i915::x\"; }\n",
 }
-_GPU_PATHS = ["src/exec.rs", "src/interfaces/chardev/mod.rs", "src/interfaces/xe/mod.rs",
-              "src/gpu/i915.rs", "src/intel-xelp", "src/Xelp_regs.rs", "src/flexed.rs"]
+_GPU_PATHS = ["core/exec.rs", "core/interfaces/chardev/mod.rs", "core/interfaces/xe/mod.rs",
+              "core/gpu/i915.rs", "core/intel-xelp", "core/Xelp_regs.rs", "core/flexed.rs"]
 
 
 def _gpu_self_test() -> list[str]:
@@ -2205,10 +2210,10 @@ def _gpu_self_test() -> list[str]:
     _, refs, _ = build(sorted(_GPU_REFS), lambda rel: _GPU_REFS[rel])
     found = gpu_driver_problems(_GPU_PATHS, refs, {"ferrix-kernel": ["ferrix-frame", "intel-xelp", "xenon"]})
     want = [
-        "src/kernel/src/interfaces/xe/mod.rs: the path names an Intel GPU driver",
-        "src/kernel/src/gpu/i915.rs: the path names an Intel GPU driver",
-        "src/kernel/src/intel-xelp: the path names an Intel GPU driver",
-        "src/kernel/src/Xelp_regs.rs: the path names an Intel GPU driver",
+        "src/kernel/core/interfaces/xe/mod.rs: the path names an Intel GPU driver",
+        "src/kernel/core/gpu/i915.rs: the path names an Intel GPU driver",
+        "src/kernel/core/intel-xelp: the path names an Intel GPU driver",
+        "src/kernel/core/Xelp_regs.rs: the path names an Intel GPU driver",
         "ferrix-kernel -> intel-xelp: a kernel crate depends on an Intel GPU driver's crate",
         "a.rs:1: names the crate `intel_xelp`, an Intel GPU driver's",
         "a.rs:2: names the crate `i915`, an Intel GPU driver's",
@@ -2277,8 +2282,8 @@ def self_test() -> list[str]:
     failures += _kernel_place_self_test()
     failures += _unrooted_self_test()
     failures += _gpu_self_test()
-    # S1.7: a part's file at a module path a file of src/kernel/src holds.
-    settings = next((r for r in kernel_roots.roots() if r.endswith("/settings/src")), None)
+    # S1.7: a part's file at a module path a file of src/kernel/core holds.
+    settings = next((r for r in kernel_roots.roots() if r.endswith("/settings")), None)
     if settings is not None:
         shared = shared_module_paths(["settings/uts.rs", f"{settings}/settings/uts.rs", "mm.rs",
                                       f"{settings}/lib.rs"])
@@ -3097,12 +3102,12 @@ def linked_sources() -> dict[str, str]:
         top = Path(package["manifest_path"]).parent
         dirs = {top}
         for target in package.get("targets", []):
-            dirs.add(Path(target["src_path"]).parent)
+            dirs.add(Path(target["src_path"]).resolve().parent)
         for directory in dirs:
             for path in directory.rglob("*.rs"):
                 if "target" in path.parts:
                     continue
-                rel = str(path.relative_to(ROOT))
+                rel = path.relative_to(ROOT).as_posix()
                 texts[rel] = path.read_text(encoding="utf-8", errors="replace")
     return texts
 

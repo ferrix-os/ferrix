@@ -11,12 +11,12 @@ publish.workspace = true
 build = "../../../build.rs"
 
 # An optional part (docs/microkernel/CRATE-SPLIT.md §2.1, S4): its modules
-# under src/ at the module path they had in src/kernel/src
+# at the module path they had in src/kernel/core
 # (interfaces::net_ring). Its lift twin, lift/, builds the same root for
 # linuxd. It names the load (net, block_ring::location_of, the devmgr's
 # publication), the one edge §2.3 allows a part.
 [lib]
-path = "src/lib.rs"
+path = "lib.rs"
 
 [dependencies]
 ferrix-kernel-core.workspace = true

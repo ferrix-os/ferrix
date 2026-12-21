@@ -11,9 +11,9 @@ publish.workspace = true
 build = "../../../build.rs"
 
 # The Linux personality, whole, as one part (docs/microkernel/CRATE-SPLIT.md S5):
-# its root and every load file in the part's src/, at the module path each had.
+# its root and every load file in the part directory, at the module path each had.
 [lib]
-path = "src/lib.rs"
+path = "lib.rs"
 
 [dependencies]
 ferrix-kernel-core.workspace = true

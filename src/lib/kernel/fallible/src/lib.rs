@@ -23,7 +23,7 @@
 //! ordered maps cannot be made fallible from outside the standard library at
 //! all: their allocation happens inside `alloc` with a layout nobody else can
 //! name. The kernel covers those with a per-processor reserve that the global
-//! allocator falls back on (`src/kernel/src/fallible.rs`), and what that reserve
+//! allocator falls back on (`src/kernel/core/fallible.rs`), and what that reserve
 //! must hold is computed here, where it can be checked against the pinned
 //! standard library: [`arc_layout`] is the one allocation `Arc::new` makes,
 //! and [`btree_node_bound`] bounds the nodes a map insert makes. The tests in
@@ -511,7 +511,7 @@ impl fmt::Write for Growing {
 /// nothing else. The host either runs it where those allocations cannot
 /// fail and answers `Ok`, or does not run it and answers [`AllocError`].
 ///
-/// The kernel's is a reserved section (`src/kernel/src/fallible.rs`): it fills
+/// The kernel's is a reserved section (`src/kernel/core/fallible.rs`): it fills
 /// this processor's reserve first, which is where failure is reported, and
 /// serves the insert from the reserve if the heap refuses.
 pub type Section = fn(node: usize, run: &mut dyn FnMut()) -> Result<(), AllocError>;

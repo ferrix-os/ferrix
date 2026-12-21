@@ -12,9 +12,9 @@ build = "../../../build.rs"
 
 # Board support a profile builds in or leaves out (`board_uart`,
 # docs/BUILD-FLAGS.md), the core's tree re-exported beneath it. Core ring, as
-# its file was in src/kernel/src/arch/arm_common: it needs the core alone.
+# its file was in src/kernel/core/arch/arm_common: it needs the core alone.
 [lib]
-path = "src/lib.rs"
+path = "lib.rs"
 
 [dependencies]
 ferrix-kernel-core.workspace = true

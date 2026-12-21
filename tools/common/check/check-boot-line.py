@@ -3,7 +3,7 @@
 boot line with the profile file it was built from.
 
 Every Ferrix kernel prints, early in its boot, one line computed from the
-`cfg`s it was compiled with (`src/kernel/src/build_flags.rs`):
+`cfg`s it was compiled with (`src/kernel/core/build_flags.rs`):
 
     build    profile=present level=present personality=kernel fs=kernel ...
 

@@ -71,7 +71,7 @@ check now requires one contiguous run, and a test sizes a 40-bit decoder.
   `pci-host-ecam-generic` nodes. The two disagree about what their address
   means: an MCFG allocation's is where bus *zero* would be, whatever bus it
   starts at, and a device tree's `reg` is its first bus's. Both parsers hand
-  over the first bus's, so `src/kernel/src/discovery/pci.rs` never has to remember which it
+  over the first bus's, so `src/kernel/core/discovery/pci.rs` never has to remember which it
   read. Where the loader handed over ACPI tables the MCFG is authoritative;
   otherwise the device tree is read. A `bus-range` larger than its window is
   cut to what the window holds, as Linux does.
@@ -96,7 +96,7 @@ ARMv7-A the same 2 from the device tree, reaching a window at
 `0x40_1000_0000` — above 4 GiB, through LPAE.
 
 **Done — device nodes, and the only way to name a device's memory.**
-`src/kernel/src/device.rs`, written to the contract agreed with stage 9: its
+`src/kernel/core/device.rs`, written to the contract agreed with stage 9: its
 `IoMapping` and `Interrupt` take an `Aperture` and a `Vector`, and only this
 module can make either — from a sized memory BAR, from a `virtio,mmio` node's
 `reg` and GIC interrupts, or afterwards from `DeviceNode::aperture`, which
@@ -127,7 +127,7 @@ refusals, at four processors and at two.
 drive devices, but it owns everything a driver stands on — the BAR mappings,
 the capability locations, and the physical memory a device reads and writes —
 and enumeration proves none of that, because it only reads configuration
-space. So once at boot `src/kernel/src/discovery/pci/virtio.rs` plays driver for the
+space. So once at boot `src/kernel/core/discovery/pci/virtio.rs` plays driver for the
 simplest device there is, virtio-rng: it maps the common and notification
 blocks the capabilities name, turns on bus mastering, gives the device a queue
 in a page of its own, asks for 64 bytes, and requires the device to write them
@@ -263,7 +263,7 @@ from delivery to acknowledgement" on x86-64 for the first time. AArch64 mints
 none: its virtio-rng has memory decoding off, which the next item is for.
 
 **Done — where each device's IOMMU is, and virtio's DMA sent through it.**
-`src/kernel/src/iommu.rs` finds every IOMMU firmware describes and places every
+`src/kernel/core/iommu.rs` finds every IOMMU firmware describes and places every
 PCI function behind one, before any unit is programmed:
 
 * on x86-64, by the DMAR's endpoint scopes;
@@ -337,7 +337,7 @@ the entropy check's 64 bytes through its domain, on x86-64, AArch64 and ARMv7-A.
 domain.** On x86-64 the kernel programs the VT-d unit the DMAR describes before
 PCI enumeration, so from the first DMA on, a function behind it reaches only
 what its domain maps and a function with no domain reaches nothing.
-`src/kernel/src/iommu/vtd.rs` drives the unit in legacy mode, checked against
+`src/kernel/core/iommu/vtd.rs` drives the unit in legacy mode, checked against
 QEMU's `intel_iommu.c`: a root table per unit, a context table per bus, a
 context entry per function naming a domain identifier and its second-level
 tables, and register-based invalidation of the context cache and the IOTLB
@@ -391,7 +391,7 @@ addresses on every machine, through a translated domain on x86-64.
 translated domain.** On AArch64 the kernel programs every `SMMUv3` the IORT
 describes before PCI enumeration, so a function an IORT root complex sends to
 one reaches only what its stage-2 domain maps, and one with no domain reaches
-nothing. `src/kernel/src/iommu/smmuv3.rs` drives the unit, checked against QEMU's
+nothing. `src/kernel/core/iommu/smmuv3.rs` drives the unit, checked against QEMU's
 `smmuv3.c` and `smmuv3-internal.h`: a linear stream table of 256 entries, every
 entry valid and aborting until a domain is attached; stage 2 per attached
 stream, with its own VMID, a 39-bit walk from level 1 over 4 KiB pages, 40
@@ -437,7 +437,7 @@ The run recorded when it landed: 1 out-of-domain write faulted on x86-64 and on
 AArch64; ARMv7-A's untranslated domain was not probed.
 
 **Done — both units' waits made with interrupts on.** A VT-d invalidation and
-an `SMMUv3` command are waited for under a gate, `src/kernel/src/iommu/gate.rs`,
+an `SMMUv3` command are waited for under a gate, `src/kernel/core/iommu/gate.rs`,
 instead of inside `IrqSpinLock`s that masked interrupts for up to 100 ms on the
 path every unpin takes. A task waiting to enter a domain's pins and unpins, or
 a unit's commands, sleeps on a wait queue; the one inside polls the unit with
@@ -489,7 +489,7 @@ under KVM, the completion after the fault and no further fault, since VT-d
 keeps one record; ARMv7-A unprobed at four processors and at two.
 
 **Done — the block ring's kernel side, up to a published disk.**
-`src/kernel/extensions/personality/linux/src/interfaces/block_ring` is the glue `docs/BLOCK-RING.md` §8 leaves to the
+`src/kernel/extensions/personality/linux/interfaces/block_ring` is the glue `docs/BLOCK-RING.md` §8 leaves to the
 kernel. A process holding a device with `MANAGE` asks for a ring with
 `block_ring_create` (0x1048) and is answered the driver's end of the ring's
 control channel; the kernel's end goes to a task of its own per ring, which
@@ -690,7 +690,7 @@ again** (`docs/DEVMGR.md` §4). It began as a bug: `kill -9` of `gpu` under
 the desktop took card0 away for good, hyprix ended on `ENODEV`, and it was
 init, so the machine powered off. The kernel had not crashed. Now
 `device_quiesce` also waits for the display and render cores to let a dead
-driver's device go (`src/kernel/src/claim.rs`). Cards and render nodes are
+driver's device go (`src/kernel/core/claim.rs`). Cards and render nodes are
 numbered lowest-free, so the card returns as `card0`. devmgr keeps its device
 handle with `DUPLICATE`, starts the driver again on a duplicate (eight times
 a device at most), and tells the kernel RESTARTED. hyprix treats `ENODEV`, or
@@ -701,7 +701,7 @@ twice under hyprix, and the screen must then be the tiled picture, every
 pixel). A sound driver is started again the same way (2026-09-26), gated by
 `test-audio`'s restart boot. A dead driver's pins on a translated domain stay
 mapped, their frames held, until the device's core accepts the next driver's
-HELLO (`src/kernel/src/object/pin.rs`, finding F-38): QEMU writes a dead
+HELLO (`src/kernel/core/object/pin.rs`, finding F-38): QEMU writes a dead
 driver's buffers late, and those writes must not reach frames handed on.
 Network, input and disk drivers are started again too (2026-09-27, T0 of
 the live kernel update plan): a network interface is parked with its
@@ -724,9 +724,9 @@ repeat.
 
 * *Where things are.* The kernel's interface cores (audio, block ring,
   display, input, logctl, net ring, render) moved to
-  `src/kernel/extensions/personality/linux/src/interfaces/` (b22841d7), since they are what a driver talks
+  `src/kernel/extensions/personality/linux/interfaces/` (b22841d7), since they are what a driver talks
   to, not drivers; and `acpi`, `fdt`, `pci` and `devmgr` to
-  `src/kernel/src/discovery/` (aa78061e), with the board registry beside them.
+  `src/kernel/core/discovery/` (aa78061e), with the board registry beside them.
 * *ACPI or the device tree, decided once* (fa4e88a6): `discovery::description`
   opens ACPI's tables and falls back to the device tree, in the host-tested
   `src/lib/platform/description` (`L.discovery.1`), where each caller used to

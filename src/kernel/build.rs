@@ -66,6 +66,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     // binary links. Any other package naming this script is refused.
     match std::env::var("CARGO_PKG_NAME")?.as_str() {
         "ferrix-kernel" => {}
+        // Pure service crates can also be tested on the host without an image profile.
+        "ferrix-kernel-interfaces"
+        | "ferrix-kernel-driver-catalog"
+        | "ferrix-kernel-pci-hosts"
+        | "ferrix-kernel-first-image"
+        | "ferrix-kernel-partition-memory"
+        | "ferrix-kernel-partition-devices"
+        | "ferrix-kernel-boot-authority" => {
+            if std::env::var("TARGET")? != std::env::var("HOST")? {
+                let _ = build_flags()?;
+            }
+            return Ok(());
+        }
         "ferrix-kernel-core" | "ferrix-kernel-item" | "ferrix-kernel-raised-checks" => {
             let _ = build_flags()?;
             println!("cargo::rerun-if-changed=../build.rs");
@@ -138,7 +151,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-changed=build.rs");
 
     // Pid 1's program, script and commands are not built in: an image carries
-    // them in its initramfs under `.ferrix/init/` (`src/kernel/src/init.rs`),
+    // them in its initramfs under `.ferrix/init/` (`src/kernel/core/init.rs`),
     // so that one kernel serves every test and a different init is a new
     // initramfs rather than a new kernel (stage 20, 2026-10-04).
     Ok(())
@@ -363,6 +376,23 @@ fn load_built(personality: &str) -> Result<(), Box<dyn Error>> {
         "hybrid"
     };
     println!("cargo::rustc-cfg=ferrix_shape=\"{shape}\"");
+    // Only the micro kernels on these two targets narrow the set. In particular
+    // linuxd's lifted crates keep the same build as the hybrid kernel.
+    let target = std::env::var("CARGO_CFG_TARGET_ARCH")?;
+    let arm = shape == "micro" && target == "aarch64";
+    let pc = shape == "micro" && target == "x86_64";
+    println!("cargo::rustc-check-cfg=cfg(ferrix_iommu_pc)");
+    println!("cargo::rustc-check-cfg=cfg(ferrix_iommu_smmu)");
+    println!("cargo::rustc-check-cfg=cfg(ferrix_iommu_riscv)");
+    if !arm {
+        println!("cargo::rustc-cfg=ferrix_iommu_pc");
+    }
+    if !pc {
+        println!("cargo::rustc-cfg=ferrix_iommu_smmu");
+    }
+    if !arm && !pc {
+        println!("cargo::rustc-cfg=ferrix_iommu_riscv");
+    }
     Ok(())
 }
 

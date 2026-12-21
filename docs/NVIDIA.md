@@ -264,8 +264,8 @@ What these lines show:
   size, so the guest cannot change BAR1's size, and does not need to.
 * **There is no MSI-X capability, only MSI** (`05@0x68`). The same holds
   behind a root port, where the PCIe capability (`10@0x78`) appears too.
-  Ferrix delivers only MSI-X (`src/kernel/src/discovery/pci.rs`,
-  `src/kernel/src/arch/x86_64/msi.rs`). So **today the 3060 gets 0
+  Ferrix delivers only MSI-X (`src/kernel/core/discovery/pci.rs`,
+  `src/kernel/core/arch/x86_64/msi.rs`). So **today the 3060 gets 0
   interrupt vectors**, and the boot's `devices` line says
   `0 vectors`. This is prerequisite N0b.
 * **The IOMMU path works when the card is on the root bus.** Placed at
@@ -276,7 +276,7 @@ What these lines show:
   is GSP boot itself, which fetches its firmware from system memory (N1d).
 * **Behind a PCIe root port, where libvirt puts a hostdev by default**, the
   card is one of 5 `unresolved` functions. QEMU's DMAR describes the root
-  ports as *sub-hierarchy* scopes. `place_dmar` (`src/kernel/src/iommu.rs`)
+  ports as *sub-hierarchy* scopes. `place_dmar` (`src/kernel/core/iommu.rs`)
   does not follow those scopes, so it reports them unresolved rather than
   guessing. The card then gets no domain at all. This is prerequisite N0a.
   NVIDIA's driver prefers a slot behind a root port, because it reads the
@@ -532,7 +532,7 @@ Ferrix code.
     domain;
   * `VMO_PIN_ADDRESSES` gives the device addresses. These are
     identity-mapped, each page at its own physical address
-    (`src/kernel/src/iommu.rs`);
+    (`src/kernel/core/iommu.rs`);
   * RM needs no physically contiguous memory on Ampere. GSP's firmware is
     reached through a radix-3 page table of 4 KiB pages.
   
@@ -541,7 +541,7 @@ Ferrix code.
 * **How much is pinned.** GSP boot pins the firmware image and its logs,
   some tens of MiB. After that, every Vulkan or CUDA allocation in system
   memory is pinned too, which can reach gigabytes. Since N0f the pins are
-  bounded by a per-device budget devmgr sets (`src/kernel/src/object/pin.rs`,
+  bounded by a per-device budget devmgr sets (`src/kernel/core/object/pin.rs`,
   §12.2): an eighth of RAM and at least 1 GiB for `nvrm`, in place of the
   quarantine's fixed cap of about 520 MiB, which a crash of a busy `nvrm`
   would have filled before its successor could pin GSP's firmware.
@@ -562,7 +562,7 @@ Ferrix code.
 * **Write-combining.** BAR1, and most of RM's system memory mapped into
   clients, must be write-combined. Uncached BAR1 makes every vertex upload
   a series of single PCIe writes. x86-64 Ferrix does not program the PAT
-  (`src/kernel/src/arch/x86_64/mod.rs`: "Write-combining needs the PAT, which
+  (`src/kernel/core/arch/x86_64/mod.rs`: "Write-combining needs the PAT, which
   is not programmed"). N0c programs it and adds a `write_combining` flag to
   `IoMapping` and to client mappings.
 * **Apertures.** BAR1 is 16 GiB at about 56 TiB. `nvrm` maps only what it
@@ -584,7 +584,7 @@ The existing cores for `/dev/dri`, `/dev/snd` and `/dev/input` decode every
 ioctl in the kernel, copy fixed sizes, and send typed messages to their
 driver. RM's ioctls cannot be decoded that way (§2.2: pointers RM follows
 itself, and UVM's raw numbers). So a new kernel core,
-`src/kernel/extensions/personality/linux/src/interfaces/chardev/`, forwards requests **undecoded**. It
+`src/kernel/extensions/personality/linux/interfaces/chardev/`, forwards requests **undecoded**. It
 sits in the `load` ring beside display and render (§6).
 
 * **Registration.** `nvrm` registers device numbers with the core:
@@ -1799,7 +1799,7 @@ and took the recommended answer for D2, D3 and D5.
 
 * **2026-10-03 — N1e and N1f: `/dev/nvidia*`, and `nvidia-smi`** (branch
   `nvidia-n1d`).
-  * **The chardev core** (`src/kernel/extensions/personality/linux/src/interfaces/chardev`, load ring;
+  * **The chardev core** (`src/kernel/extensions/personality/linux/interfaces/chardev`, load ring;
     design OK IF, ledger 294) forwards open, ioctl and release on major
     195's nodes to `nvrm` undecoded, as §4.4 designs it.
     `src/lib/proto/chardevctl` carries HELLO, READY and REQUEST, and the
@@ -2483,9 +2483,9 @@ on `main` as a docs-only landing before any of the three is written, as
   device's apertures as a count. Its four `DeviceBlock`s carry an address
   and a `u32` length, and they describe only virtio's register blocks or a
   device-tree node's first two windows
-  (`src/kernel/src/device.rs`: `DeviceNode::describe`, where a tree
+  (`src/kernel/core/device.rs`: `DeviceNode::describe`, where a tree
   window's length is cut with `unwrap_or(u32::MAX)`).
-* `device_info` (`src/kernel/src/syscall/native.rs`: `device_info`,
+* `device_info` (`src/kernel/core/syscall/native.rs`: `device_info`,
   `info_bytes`) writes exactly `DEVICE_INFO_BYTES`, 96, and takes no
   length. The struct has no spare byte: 64 bytes of blocks, five `u32`s and
   six `u16`s.
@@ -2757,7 +2757,7 @@ and seven checks are more than the row was sized for.
 
 ### 12.2 N0f: a pin budget per device
 
-**What exists today** (`src/kernel/src/object/pin.rs`):
+**What exists today** (`src/kernel/core/object/pin.rs`):
 
 * A pin closed because its process died goes to a quarantine. Its pages
   stay mapped in the device's domain, and its frames are held and charged
@@ -2955,7 +2955,7 @@ domain under one lock, devmgr's table and its budget rule, and six checks.
 
 **What exists today.**
 
-* `src/kernel/src/iommu/vtd.rs` runs VT-d in legacy mode with
+* `src/kernel/core/iommu/vtd.rs` runs VT-d in legacy mode with
   register-based invalidation (`Unit::invalidate_context`,
   `Unit::invalidate_iotlb`). Its module comment says queued invalidation
   and interrupt remapping are not used.
@@ -2966,10 +2966,10 @@ domain under one lock, devmgr's table and its budget rule, and six checks.
 * `Unit::command` repeats the standing enables in `STANDING`, which
   includes `CFI` (bit 23). A `CFI` that firmware left set would be carried
   into every later `GCMD` write.
-* `src/kernel/src/arch/x86_64/msi.rs`: `msi_allocate` builds a
+* `src/kernel/core/arch/x86_64/msi.rs`: `msi_allocate` builds a
   compatibility-format message from a 64-slot vector bitmap (`TAKEN`,
   vectors 0x40–0x7F). It already takes the requester ID, and ignores it.
-* `src/kernel/src/arch/x86_64/apic.rs`: `IoApicInput::route` writes a
+* `src/kernel/core/arch/x86_64/apic.rs`: `IoApicInput::route` writes a
   compatibility RTE. Its one user is the console's receive line. That line
   is live from stage 3 (`main.rs`: `start_console_input`, before
   `iommu::bring_up`). The kernel's own vectors are `IPI_VECTOR` 0xFD,
@@ -3798,7 +3798,7 @@ the machine away can make one:
   protocol for drivers, which it has not (`docs/DEVMGR.md` §4: a driver is
   killed, and then its device quiesced), and somebody to tell devmgr;
 * the kernel telling drivers at `reboot(2)` is the right end state for a
-  real machine and is an item change (`src/kernel/src/power.rs`).
+  real machine and is an item change (`src/kernel/core/power.rs`).
 
 **The order** is §13.2's first path, with the clients first, since on
 Ferrix they are still alive when the machine is taken away:

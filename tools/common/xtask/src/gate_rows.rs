@@ -79,9 +79,9 @@ const TEST_EXIT_REGIONS: &str = "test-exit-regions --arch x86_64 --release --acc
 /// whose unmap an exit runs over every region, and the sort it orders them
 /// with.
 const UNMAPPED: &[&str] = &[
-    "src/kernel/src/user/space.rs",
-    "src/kernel/src/user/vmo.rs",
-    "src/kernel/src/user/rss.rs",
+    "src/kernel/core/user/space.rs",
+    "src/kernel/core/user/vmo.rs",
+    "src/kernel/core/user/rss.rs",
     "src/lib/kernel/fallible/src/sort.rs",
     "src/lib/kernel/vma/",
     "src/tests/exit-regions/",
@@ -91,12 +91,12 @@ const UNMAPPED: &[&str] = &[
 /// What asks for [`TEST_BTRFS_PRESSURE`]: the page cache and its reclaim,
 /// the frame allocator and its watermark, btrfs, and the job's memory charge.
 const PRESSURED: &[&str] = &[
-    "src/kernel/src/user/cache.rs",
-    "src/kernel/src/user/vmo.rs",
-    "src/kernel/src/mm.rs",
-    "src/kernel/src/mm/",
+    "src/kernel/core/user/cache.rs",
+    "src/kernel/core/user/vmo.rs",
+    "src/kernel/core/mm.rs",
+    "src/kernel/core/mm/",
     "src/lib/fs/btrfs/",
-    "src/kernel/src/object/quota.rs",
+    "src/kernel/core/object/quota.rs",
 ];
 
 /// [`PRESSURED`]'s files of the Linux personality, by their path beneath its
@@ -127,10 +127,10 @@ const TEST_DRIVER_MODEL: &[&str] = &["test-driver-model --arch aarch64 --persona
 /// half of devmgr's start, devmgr's generic match, the test's driver and
 /// the test itself.
 const DRIVER_MODEL: &[&str] = &[
-    "src/kernel/src/discovery/tree.rs",
-    "src/kernel/src/discovery/board.rs",
-    "src/kernel/src/discovery/devmgr.rs",
-    "src/kernel/src/device/generic_check.rs",
+    "src/kernel/core/discovery/tree.rs",
+    "src/kernel/core/discovery/board.rs",
+    "src/kernel/core/discovery/devmgr.rs",
+    "src/kernel/core/device/generic_check.rs",
     "src/user/system/native/devmgr/src/generic.rs",
     "src/user/system/native/drivers/test/seconds/",
     "tools/common/xtask/src/driver_model.rs",
@@ -197,15 +197,15 @@ const TEST_QUARANTINE: &[&str] = &[
 /// policy, or the gate itself.
 fn reaches_quarantine(path: &str) -> bool {
     [
-        "src/kernel/src/smp/service.rs",
-        "src/kernel/src/sched/mod.rs",
-        "src/kernel/src/sched/queue.rs",
-        "src/kernel/src/sched/task.rs",
-        "src/kernel/src/arch/x86_64/msi.rs",
-        "src/kernel/src/iommu/remapping.rs",
-        "src/kernel/src/iommu/vtd.rs",
-        "src/kernel/src/iommu/amdvi.rs",
-        "src/kernel/src/init.rs",
+        "src/kernel/core/smp/service.rs",
+        "src/kernel/core/sched/mod.rs",
+        "src/kernel/core/sched/queue.rs",
+        "src/kernel/core/sched/task.rs",
+        "src/kernel/core/arch/x86_64/msi.rs",
+        "src/kernel/core/iommu/remapping.rs",
+        "src/kernel/core/iommu/vtd.rs",
+        "src/kernel/core/iommu/amdvi.rs",
+        "src/kernel/core/init.rs",
         "src/lib/log/lode/src/quarantine.rs",
         "src/user/system/native/lode/src/quarantine.rs",
         "tools/common/xtask/src/quarantine.rs",
@@ -215,7 +215,7 @@ fn reaches_quarantine(path: &str) -> bool {
         // (docs/microkernel/CRATE-SPLIT.md S1), its place read from the one
         // constant.
         || path.strip_prefix(crate::workspace::KERNEL_PARTS_PLACE)
-            == Some("/settings/src/settings/cpu_online.rs")
+            == Some("/settings/settings/cpu_online.rs")
         || crate::workspace::linux_part_file(path) == Some("fs/sysfs.rs")
         || path.starts_with("src/tests/quarantine/")
 }
@@ -236,9 +236,9 @@ const TEST_SCRUB: &[&str] = &[
 /// the service, or the gate itself.
 fn reaches_scrub(path: &str) -> bool {
     [
-        "src/kernel/src/mm/scrub.rs",
-        "src/kernel/src/arch/x86_64/scrub.rs",
-        "src/kernel/src/arch/aarch64/scrub.rs",
+        "src/kernel/core/mm/scrub.rs",
+        "src/kernel/core/arch/x86_64/scrub.rs",
+        "src/kernel/core/arch/aarch64/scrub.rs",
         "src/lib/platform/smbios/src/lib.rs",
         "src/lib/kernel/frame/src/lib.rs",
         "src/user/system/linux/init/units/memscrub.service",
@@ -285,12 +285,12 @@ const TEST_MCE_COPY: &[&str] = &[
 /// its way out, or the gate.
 fn reaches_mce_copy(path: &str) -> bool {
     [
-        "src/kernel/src/arch/x86_64/copy_mc.rs",
-        "src/kernel/src/arch/x86_64/mce.rs",
-        "src/kernel/src/arch/x86_64/mce/decode.rs",
-        "src/kernel/src/syscall/uaccess.rs",
-        "src/kernel/src/sched/task.rs",
-        "src/kernel/src/trap.rs",
+        "src/kernel/core/arch/x86_64/copy_mc.rs",
+        "src/kernel/core/arch/x86_64/mce.rs",
+        "src/kernel/core/arch/x86_64/mce/decode.rs",
+        "src/kernel/core/syscall/uaccess.rs",
+        "src/kernel/core/sched/task.rs",
+        "src/kernel/core/trap.rs",
         "tools/common/xtask/src/mce_copy.rs",
     ]
     .contains(&path)
@@ -314,10 +314,10 @@ const TEST_MCE_PAGECACHE: &[&str] = &[
 /// the fill loop, the ring-3 and poll paths, or the gate.
 fn reaches_mce_pagecache(path: &str) -> bool {
     [
-        "src/kernel/src/user/cache.rs",
-        "src/kernel/src/user/vmo.rs",
-        "src/kernel/src/arch/x86_64/mce.rs",
-        "src/kernel/src/trap.rs",
+        "src/kernel/core/user/cache.rs",
+        "src/kernel/core/user/vmo.rs",
+        "src/kernel/core/arch/x86_64/mce.rs",
+        "src/kernel/core/trap.rs",
         "tools/common/xtask/src/mce_pagecache.rs",
     ]
     .contains(&path)
@@ -346,10 +346,10 @@ const TEST_MCE_RESTART: &[&str] = &[
 fn reaches_mce_restart(path: &str) -> bool {
     [
         "src/lib/proto/bootinfo/src/pstore.rs",
-        "src/kernel/src/console/pstore.rs",
-        "src/kernel/src/panic.rs",
-        "src/kernel/src/mm.rs",
-        "src/kernel/src/arch/x86_64/mce.rs",
+        "src/kernel/core/console/pstore.rs",
+        "src/kernel/core/panic.rs",
+        "src/kernel/core/mm.rs",
+        "src/kernel/core/arch/x86_64/mce.rs",
         "src/boot/common/uefi/src/badframes.rs",
         "src/boot/common/uefi/src/pstore.rs",
         "src/boot/common/uefi/src/events.rs",
@@ -378,7 +378,7 @@ const TEST_MCE_DRIVER: &[&str] = &[
 /// driver, or the gate.
 fn reaches_mce_driver(path: &str) -> bool {
     [
-        "src/kernel/src/object/pin.rs",
+        "src/kernel/core/object/pin.rs",
         "tools/common/xtask/src/mce_driver.rs",
     ]
     .contains(&path)
@@ -402,9 +402,9 @@ const TEST_MCE_CMCI: &[&str] = &[
 /// or the gate.
 fn reaches_mce_cmci(path: &str) -> bool {
     [
-        "src/kernel/src/arch/x86_64/mce.rs",
-        "src/kernel/src/arch/x86_64/mce/cmci.rs",
-        "src/kernel/src/arch/x86_64/apic.rs",
+        "src/kernel/core/arch/x86_64/mce.rs",
+        "src/kernel/core/arch/x86_64/mce/cmci.rs",
+        "src/kernel/core/arch/x86_64/apic.rs",
         "tools/common/data/qemu/0008-target-i386-CMCI-under-TCG.patch",
         "tools/common/xtask/src/mce_cmci.rs",
     ]
@@ -463,14 +463,14 @@ const TEST_MCE: &[&str] = &[
 /// and guest program (`docs/BACKLOG.md`, *What a landing runs*).
 fn reaches_machine_check(path: &str) -> bool {
     [
-        "src/kernel/src/arch/x86_64/cpu.rs",
-        "src/kernel/src/arch/x86_64/paranoid.rs",
-        "src/kernel/src/arch/x86_64/paranoid/check.rs",
-        "src/kernel/src/arch/x86_64/trap.rs",
-        "src/kernel/src/arch/x86_64/smp.rs",
-        "src/kernel/src/arch/x86_64/mce.rs",
-        "src/kernel/src/arch/x86_64/mce/check.rs",
-        "src/kernel/src/arch/x86_64/mce/decode.rs",
+        "src/kernel/core/arch/x86_64/cpu.rs",
+        "src/kernel/core/arch/x86_64/paranoid.rs",
+        "src/kernel/core/arch/x86_64/paranoid/check.rs",
+        "src/kernel/core/arch/x86_64/trap.rs",
+        "src/kernel/core/arch/x86_64/smp.rs",
+        "src/kernel/core/arch/x86_64/mce.rs",
+        "src/kernel/core/arch/x86_64/mce/check.rs",
+        "src/kernel/core/arch/x86_64/mce/decode.rs",
         "tools/common/xtask/src/machine_check.rs",
     ]
     .contains(&path)
@@ -490,9 +490,9 @@ const TEST_SMT: &[&str] = &[
 /// processors' records and start, x86-64's start and topology, and the Arm
 /// topology readers' kernel side.
 fn reaches_smt(path: &str) -> bool {
-    path == "src/kernel/src/smp.rs"
-        || path.starts_with("src/kernel/src/arch/arm_common/smt")
-        || path.starts_with("src/kernel/src/arch/x86_64/smp")
+    path == "src/kernel/core/smp.rs"
+        || path.starts_with("src/kernel/core/arch/arm_common/smt")
+        || path.starts_with("src/kernel/core/arch/x86_64/smp")
 }
 
 /// The `mitigations=off` row: a build that decides no barrier at a restricted exit,
@@ -503,7 +503,7 @@ const TEST_MITIGATIONS_OFF: &[&str] =
 /// Whether a change to `path` reaches what `mitigations=off` turns off at a
 /// restricted exit: the region check, the speculation decisions, restricted mode.
 fn reaches_mitigations_off(path: &str) -> bool {
-    path == "src/kernel/src/syscall/region_check.rs"
+    path == "src/kernel/core/syscall/region_check.rs"
         || path.ends_with("/speculation.rs")
         || path.ends_with("/restricted.rs")
 }
@@ -581,9 +581,9 @@ fn rows_for(path: &str, image_crates: &BTreeSet<String>, rows: &mut Rows) {
     let reason = |rows: &mut Rows, why: &str| rows.reasons.push(format!("{path}: {why}"));
     // Each judged by its own lines, since a `personality=user` kernel prints
     // FERRIX-BOOT-UNCHECKED (BOOT-AUTHORITY.md BA.13, M6.md §3), on top of the kernel's rows.
-    if path.ends_with("src/kernel/src/boot_authority.rs")
-        || path.ends_with("src/kernel/src/first_rows.rs")
-        || path.ends_with("src/kernel/src/linuxd_start.rs")
+    if path.ends_with("src/kernel/core/boot_authority.rs")
+        || path.ends_with("src/kernel/core/first_rows.rs")
+        || path.ends_with("src/kernel/core/linuxd_start.rs")
         || under("src/user/system/native/partmgr/")
         || under("src/lib/proto/partition-desc/")
     {
@@ -605,8 +605,8 @@ fn rows_for(path: &str, image_crates: &BTreeSet<String>, rows: &mut Rows) {
             "the kernel's shape and its ring-0 budget read rustc's lists by these",
         );
     }
-    if path.ends_with("src/kernel/src/mm/seal.rs")
-        || path.ends_with("src/kernel/src/mm/seal_check.rs")
+    if path.ends_with("src/kernel/core/mm/seal.rs")
+        || path.ends_with("src/kernel/core/mm/seal_check.rs")
     {
         rows.add(&[
             "test-first-processes --personality user --set kernel_memory=retyped",
@@ -864,20 +864,20 @@ fn image_crates() -> Result<BTreeSet<String>> {
 /// (locks, the scheduler, the trap or system-call entry, memory
 /// management)". A `main` that moved in any of these asks for the gate
 /// again, whichever files the branch touches. Each entry is a module of
-/// `src/kernel/src` (its `.rs` and its directory) or, ending in `/`, a
+/// `src/kernel/core` (its `.rs` and its directory) or, ending in `/`, a
 /// directory.
 const CROSS_CUTTING: &[&str] = &[
-    "src/kernel/src/sched",
-    "src/kernel/src/trap",
-    "src/kernel/src/mm",
-    "src/kernel/src/user/",
-    "src/kernel/src/smp",
-    "src/kernel/src/sync",
+    "src/kernel/core/sched",
+    "src/kernel/core/trap",
+    "src/kernel/core/mm",
+    "src/kernel/core/user/",
+    "src/kernel/core/smp",
+    "src/kernel/core/sync",
     "src/lib/kernel/sync/",
 ];
 
 /// The parts of an architecture's code that are the trap and system-call
-/// entry and the switch: `src/kernel/src/arch/<arch>/<one of these>`.
+/// entry and the switch: `src/kernel/core/arch/<arch>/<one of these>`.
 const CROSS_CUTTING_ARCH: &[&str] = &["trap", "syscall", "entry", "switch"];
 
 /// Whether a change to `path` is cross-cutting in BACKLOG's sense.
@@ -891,7 +891,7 @@ fn cross_cutting(path: &str) -> bool {
         }
     });
     let arch = path
-        .strip_prefix("src/kernel/src/arch/")
+        .strip_prefix("src/kernel/core/arch/")
         .and_then(|rest| rest.split_once('/'))
         .is_some_and(|(_, part)| CROSS_CUTTING_ARCH.iter().any(|name| part.starts_with(name)));
     listed || arch
@@ -906,7 +906,7 @@ const MANIFEST: &str = "tools/common/data/certification-item.json";
 /// before `land.sh take` (`docs/CONVENTIONS.md`, *Changes to the certified
 /// item go through review*): the manifest, `docs/certification/`,
 /// `docs/sysml/`, `tools/common/data/`, a kernel file in the `core` or
-/// `item` ring (`members`, relative to `src/kernel/src`, exact or `dir/**`),
+/// `item` ring (`members`, relative to `src/kernel/core`, exact or `dir/**`),
 /// any file of a `core` or `item` crate (`crates`, its directory: sources,
 /// tests and `Cargo.toml` alike), and every path in `added_unsafe`.
 fn needs_review(
@@ -916,7 +916,7 @@ fn needs_review(
     added_unsafe: &[String],
 ) -> Vec<String> {
     let in_ring = |path: &str| {
-        path.strip_prefix("src/kernel/src/")
+        path.strip_prefix("src/kernel/core/")
             .is_some_and(|relative| {
                 members
                     .iter()
@@ -1097,7 +1097,7 @@ mod tests {
 
     #[test]
     fn a_restricted_exits_barrier_owes_the_build_that_decides_none() {
-        let rows = rows_of(&["src/kernel/src/syscall/region_check.rs"]);
+        let rows = rows_of(&["src/kernel/core/syscall/region_check.rs"]);
         assert!(
             rows.commands
                 .iter()
@@ -1120,11 +1120,13 @@ mod tests {
     fn the_moved_cpu_online_entry_still_reaches_quarantine() {
         // CRATE-SPLIT.md S1: the settings part's file keeps its row.
         let moved = format!(
-            "{}/settings/src/settings/cpu_online.rs",
+            "{}/settings/settings/cpu_online.rs",
             crate::workspace::KERNEL_PARTS_PLACE
         );
         assert!(reaches_quarantine(&moved));
-        assert!(!reaches_quarantine("src/kernel/src/settings/cpu_online.rs"));
+        assert!(!reaches_quarantine(
+            "src/kernel/core/settings/cpu_online.rs"
+        ));
     }
 
     #[test]
@@ -1139,7 +1141,7 @@ mod tests {
 
     #[test]
     fn docs_beside_code_change_nothing_about_the_code_row() {
-        let rows = rows_of(&["docs/BACKLOG.md", "src/kernel/src/main.rs"]);
+        let rows = rows_of(&["docs/BACKLOG.md", "src/kernel/core/main.rs"]);
         assert_eq!(rows.commands, IMAGE_ROW);
     }
 
@@ -1159,11 +1161,11 @@ mod tests {
     fn the_page_cache_and_btrfs_add_the_pressure_row_and_other_kernel_code_does_not() {
         for path in [
             &crate::workspace::linux_part_path("fs/pages.rs"),
-            "src/kernel/src/user/cache.rs",
-            "src/kernel/src/mm.rs",
+            "src/kernel/core/user/cache.rs",
+            "src/kernel/core/mm.rs",
             &crate::workspace::linux_part_path("fs/btrfs_write_check.rs"),
             "src/lib/fs/btrfs/vfs/src/rw.rs",
-            "src/kernel/src/object/quota.rs",
+            "src/kernel/core/object/quota.rs",
         ] {
             let rows = rows_of(&[path]);
             assert!(
@@ -1171,15 +1173,15 @@ mod tests {
                 "{path}"
             );
         }
-        let rows = rows_of(&["src/kernel/src/main.rs"]);
+        let rows = rows_of(&["src/kernel/core/main.rs"]);
         assert!(!rows.commands.iter().any(|c| c == TEST_BTRFS_PRESSURE));
     }
 
     #[test]
     fn the_copys_recovery_adds_its_row() {
         for path in [
-            "src/kernel/src/syscall/uaccess.rs",
-            "src/kernel/src/arch/x86_64/copy_mc.rs",
+            "src/kernel/core/syscall/uaccess.rs",
+            "src/kernel/core/arch/x86_64/copy_mc.rs",
             "src/tests/mce-copy/src/main.rs",
         ] {
             let rows = rows_of(&[path]);
@@ -1190,15 +1192,15 @@ mod tests {
                 "{path}"
             );
         }
-        let rows = rows_of(&["src/kernel/src/main.rs"]);
+        let rows = rows_of(&["src/kernel/core/main.rs"]);
         assert!(!rows.commands.iter().any(|c| c == TEST_MCE_COPY[0]));
     }
 
     #[test]
     fn the_scrubber_adds_its_row_and_other_kernel_code_does_not() {
         for path in [
-            "src/kernel/src/mm/scrub.rs",
-            "src/kernel/src/arch/aarch64/scrub.rs",
+            "src/kernel/core/mm/scrub.rs",
+            "src/kernel/core/arch/aarch64/scrub.rs",
             "src/user/system/native/memscrub/src/main.rs",
         ] {
             let rows = rows_of(&[path]);
@@ -1209,7 +1211,7 @@ mod tests {
                 "{path}"
             );
         }
-        let rows = rows_of(&["src/kernel/src/main.rs"]);
+        let rows = rows_of(&["src/kernel/core/main.rs"]);
         assert!(!rows.commands.iter().any(|c| c == TEST_SCRUB[0]));
     }
 
@@ -1230,7 +1232,7 @@ mod tests {
     #[test]
     fn the_kernel_and_the_tool_add_check_fatal_alloc() {
         for path in [
-            "src/kernel/src/object/job.rs",
+            "src/kernel/core/object/job.rs",
             "tools/common/check/check-fatal-alloc-boot.py",
             "tools/common/xtask/src/fatal_alloc.rs",
         ] {
@@ -1247,8 +1249,8 @@ mod tests {
     #[test]
     fn generic_publication_and_devmgrs_start_add_the_driver_model_row() {
         for path in [
-            "src/kernel/src/discovery/tree.rs",
-            "src/kernel/src/discovery/devmgr.rs",
+            "src/kernel/core/discovery/tree.rs",
+            "src/kernel/core/discovery/devmgr.rs",
             "src/user/system/native/devmgr/src/generic.rs",
             "src/user/system/native/drivers/test/seconds/src/main.rs",
             "tools/common/xtask/src/driver_model.rs",
@@ -1277,7 +1279,7 @@ mod tests {
                 assert!(rows.commands.iter().any(|c| c == row), "{path}: {row}");
             }
         }
-        let rows = rows_of(&["src/kernel/src/main.rs"]);
+        let rows = rows_of(&["src/kernel/core/main.rs"]);
         assert!(!rows.commands.iter().any(|c| c == TEST_GPU_RESTART[0]));
     }
 
@@ -1292,7 +1294,7 @@ mod tests {
     fn rows_are_joined_without_repeats() {
         let rows = rows_of(&[
             "src/user/system/linux/auth/authd/src/main.rs",
-            "src/kernel/src/main.rs",
+            "src/kernel/core/main.rs",
         ]);
         assert_eq!(rows.commands.iter().filter(|c| *c == "check").count(), 1);
         assert_eq!(
@@ -1322,7 +1324,7 @@ mod tests {
 
     #[test]
     fn the_first_processes_and_the_servers_have_their_rows() {
-        let rows = rows_of(&["src/kernel/src/boot_authority.rs"]);
+        let rows = rows_of(&["src/kernel/core/boot_authority.rs"]);
         assert!(
             rows.commands
                 .iter()
@@ -1352,25 +1354,25 @@ mod tests {
     #[test]
     fn a_main_moved_in_locks_scheduling_traps_or_memory_is_cross_cutting() {
         for path in [
-            "src/kernel/src/sched/queue.rs",
-            "src/kernel/src/sched.rs",
-            "src/kernel/src/mm.rs",
-            "src/kernel/src/mm/space.rs",
-            "src/kernel/src/trap.rs",
-            "src/kernel/src/sync.rs",
-            "src/kernel/src/smp/ipi.rs",
-            "src/kernel/src/user/copy.rs",
-            "src/kernel/src/arch/x86_64/syscall.rs",
-            "src/kernel/src/arch/aarch64/trap/vectors.rs",
-            "src/kernel/src/arch/armv7a/switch.rs",
+            "src/kernel/core/sched/queue.rs",
+            "src/kernel/core/sched.rs",
+            "src/kernel/core/mm.rs",
+            "src/kernel/core/mm/space.rs",
+            "src/kernel/core/trap.rs",
+            "src/kernel/core/sync.rs",
+            "src/kernel/core/smp/ipi.rs",
+            "src/kernel/core/user/copy.rs",
+            "src/kernel/core/arch/x86_64/syscall.rs",
+            "src/kernel/core/arch/aarch64/trap/vectors.rs",
+            "src/kernel/core/arch/armv7a/switch.rs",
             "src/lib/kernel/sync/src/lib.rs",
         ] {
             assert!(cross_cutting(path), "{path}");
         }
         for path in [
-            "src/kernel/src/mmio.rs",
-            "src/kernel/src/fs/tmpfs.rs",
-            "src/kernel/src/arch/x86_64/cpu.rs",
+            "src/kernel/core/mmio.rs",
+            "src/kernel/core/fs/tmpfs.rs",
+            "src/kernel/core/arch/x86_64/cpu.rs",
             "docs/BACKLOG.md",
         ] {
             assert!(!cross_cutting(path), "{path}");
@@ -1384,10 +1386,10 @@ mod tests {
         let changed: Vec<String> = [
             "src/lib/fs/btrfs/format/Cargo.toml",
             "src/lib/fs/btrfs/vfs/src/lib.rs",
-            "src/kernel/src/audit.rs",
-            "src/kernel/src/arch/x86_64/cpu.rs",
-            "src/kernel/src/fs/tmpfs.rs",
-            "src/kernel/src/net/tcp.rs",
+            "src/kernel/core/audit.rs",
+            "src/kernel/core/arch/x86_64/cpu.rs",
+            "src/kernel/core/fs/tmpfs.rs",
+            "src/kernel/core/net/tcp.rs",
             "docs/certification/ITEM.md",
             "docs/sysml/10-roadmap.sysml",
             "tools/common/data/certification-item.json",
@@ -1396,14 +1398,14 @@ mod tests {
         ]
         .map(str::to_owned)
         .to_vec();
-        let unsafe_added = vec!["src/kernel/src/net/tcp.rs".to_owned()];
+        let unsafe_added = vec!["src/kernel/core/net/tcp.rs".to_owned()];
         assert_eq!(
             needs_review(&changed, &members, &crates, &unsafe_added),
             [
                 "src/lib/fs/btrfs/format/Cargo.toml",
-                "src/kernel/src/audit.rs",
-                "src/kernel/src/arch/x86_64/cpu.rs",
-                "src/kernel/src/net/tcp.rs",
+                "src/kernel/core/audit.rs",
+                "src/kernel/core/arch/x86_64/cpu.rs",
+                "src/kernel/core/net/tcp.rs",
                 "docs/certification/ITEM.md",
                 "docs/sysml/10-roadmap.sysml",
                 "tools/common/data/certification-item.json",
@@ -1413,7 +1415,7 @@ mod tests {
 
     #[test]
     fn the_machine_checks_code_adds_test_mce() {
-        let rows = rows_of(&["src/kernel/src/arch/x86_64/paranoid/check.rs"]);
+        let rows = rows_of(&["src/kernel/core/arch/x86_64/paranoid/check.rs"]);
         assert!(
             rows.commands.ends_with(
                 &TEST_MCE
@@ -1423,11 +1425,11 @@ mod tests {
             )
         );
         assert_eq!(
-            rows_of(&["src/kernel/src/arch/x86_64/pcid.rs"]).commands,
+            rows_of(&["src/kernel/core/arch/x86_64/pcid.rs"]).commands,
             IMAGE_ROW
         );
         assert!(
-            rows_of(&["src/kernel/src/arch/x86_64/apic.rs"])
+            rows_of(&["src/kernel/core/arch/x86_64/apic.rs"])
                 .commands
                 .ends_with(
                     &TEST_MCE_CMCI
@@ -1440,7 +1442,7 @@ mod tests {
 
     #[test]
     fn the_parking_code_adds_the_smt_rows() {
-        let rows = rows_of(&["src/kernel/src/arch/x86_64/smp/topology.rs"]);
+        let rows = rows_of(&["src/kernel/core/arch/x86_64/smp/topology.rs"]);
         assert!(
             rows.commands.ends_with(
                 &TEST_SMT
@@ -1449,7 +1451,7 @@ mod tests {
                     .collect::<Vec<_>>()
             )
         );
-        assert!(rows_of(&["src/kernel/src/smp/check.rs"]).commands == IMAGE_ROW);
+        assert!(rows_of(&["src/kernel/core/smp/check.rs"]).commands == IMAGE_ROW);
     }
 
     #[test]

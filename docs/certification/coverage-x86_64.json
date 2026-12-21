@@ -39,12 +39,12 @@
       "total": 277,
       "hit": 266
     },
-    "src/kernel/extensions/personality/linux/src/syscall/exec.rs": {
+    "src/kernel/extensions/personality/linux/syscall/exec.rs": {
       "ring": "load",
       "total": 209,
       "hit": 171
     },
-    "src/kernel/extensions/personality/linux/src/syscall/process.rs": {
+    "src/kernel/extensions/personality/linux/syscall/process.rs": {
       "ring": "load",
       "total": 637,
       "hit": 612
@@ -64,37 +64,37 @@
       "total": 48,
       "hit": 48
     },
-    "src/kernel/extensions/personality/linux/src/syscall/sem.rs": {
+    "src/kernel/extensions/personality/linux/syscall/sem.rs": {
       "ring": "load",
       "total": 442,
       "hit": 352
     },
-    "src/kernel/extensions/personality/linux/src/syscall/credentials.rs": {
+    "src/kernel/extensions/personality/linux/syscall/credentials.rs": {
       "ring": "load",
       "total": 253,
       "hit": 198
     },
-    "src/kernel/extensions/personality/linux/src/syscall/attributes.rs": {
+    "src/kernel/extensions/personality/linux/syscall/attributes.rs": {
       "ring": "load",
       "total": 215,
       "hit": 167
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/input/evdev.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/input/evdev.rs": {
       "ring": "load",
       "total": 191,
       "hit": 106
     },
-    "src/kernel/extensions/personality/linux/src/fs/epoll.rs": {
+    "src/kernel/extensions/personality/linux/fs/epoll.rs": {
       "ring": "load",
       "total": 331,
       "hit": 310
     },
-    "src/kernel/extensions/personality/linux/src/syscall/epoll.rs": {
+    "src/kernel/extensions/personality/linux/syscall/epoll.rs": {
       "ring": "load",
       "total": 95,
       "hit": 89
     },
-    "src/kernel/extensions/personality/linux/src/fs/portfd.rs": {
+    "src/kernel/extensions/personality/linux/fs/portfd.rs": {
       "ring": "load",
       "total": 42,
       "hit": 36
@@ -134,157 +134,157 @@
       "total": 294,
       "hit": 253
     },
-    "src/kernel/extensions/personality/linux/src/syscall/image.rs": {
+    "src/kernel/extensions/personality/linux/syscall/image.rs": {
       "ring": "load",
       "total": 73,
       "hit": 73
     },
-    "src/kernel/extensions/personality/linux/src/fs/console.rs": {
+    "src/kernel/extensions/personality/linux/fs/console.rs": {
       "ring": "load",
       "total": 84,
       "hit": 42
     },
-    "src/kernel/extensions/personality/linux/src/fs/terminal.rs": {
+    "src/kernel/extensions/personality/linux/fs/terminal.rs": {
       "ring": "load",
       "total": 205,
       "hit": 193
     },
-    "src/kernel/extensions/personality/linux/src/syscall/file.rs": {
+    "src/kernel/extensions/personality/linux/syscall/file.rs": {
       "ring": "load",
       "total": 135,
       "hit": 127
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/chardev/dmabuf.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/chardev/dmabuf.rs": {
       "ring": "load",
       "total": 162,
       "hit": 131
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/chardev/sync.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/chardev/sync.rs": {
       "ring": "load",
       "total": 187,
       "hit": 168
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/display/mod.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/display/mod.rs": {
       "ring": "load",
       "total": 511,
       "hit": 331
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/chardev/mod.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/chardev/mod.rs": {
       "ring": "load",
       "total": 308,
       "hit": 250
     },
-    "src/kernel/extensions/personality/linux/src/syscall/poll.rs": {
+    "src/kernel/extensions/personality/linux/syscall/poll.rs": {
       "ring": "load",
       "total": 154,
       "hit": 148
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/chardev/file.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/chardev/file.rs": {
       "ring": "load",
       "total": 84,
       "hit": 4
     },
-    "src/kernel/extensions/personality/linux/src/syscall/memory.rs": {
+    "src/kernel/extensions/personality/linux/syscall/memory.rs": {
       "ring": "load",
       "total": 233,
       "hit": 179
     },
-    "src/kernel/extensions/personality/linux/src/fs/pty.rs": {
+    "src/kernel/extensions/personality/linux/fs/pty.rs": {
       "ring": "load",
       "total": 203,
       "hit": 134
     },
-    "src/kernel/extensions/personality/linux/src/net/namespace.rs": {
+    "src/kernel/extensions/personality/linux/net/namespace.rs": {
       "ring": "load",
       "total": 90,
       "hit": 82
     },
-    "src/kernel/extensions/personality/linux/src/net/packet.rs": {
+    "src/kernel/extensions/personality/linux/net/packet.rs": {
       "ring": "load",
       "total": 130,
       "hit": 64
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/audio/pcm.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/audio/pcm.rs": {
       "ring": "load",
       "total": 297,
       "hit": 6
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/render/node.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/render/node.rs": {
       "ring": "load",
       "total": 346,
       "hit": 9
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/display/drm.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/display/drm.rs": {
       "ring": "load",
       "total": 649,
       "hit": 399
     },
-    "src/kernel/extensions/personality/linux/src/net/mod.rs": {
+    "src/kernel/extensions/personality/linux/net/mod.rs": {
       "ring": "load",
       "total": 92,
       "hit": 81
     },
-    "src/kernel/extensions/personality/linux/src/fs/devfs.rs": {
+    "src/kernel/extensions/personality/linux/fs/devfs.rs": {
       "ring": "load",
       "total": 367,
       "hit": 250
     },
-    "src/kernel/extensions/personality/linux/src/fs/pages.rs": {
+    "src/kernel/extensions/personality/linux/fs/pages.rs": {
       "ring": "load",
       "total": 160,
       "hit": 143
     },
-    "src/kernel/extensions/personality/linux/src/fs/sysfs.rs": {
+    "src/kernel/extensions/personality/linux/fs/sysfs.rs": {
       "ring": "load",
       "total": 701,
       "hit": 602
     },
-    "src/kernel/extensions/personality/linux/src/fs/procfs.rs": {
+    "src/kernel/extensions/personality/linux/fs/procfs.rs": {
       "ring": "load",
       "total": 430,
       "hit": 380
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs.rs": {
       "ring": "load",
       "total": 535,
       "hit": 485
     },
-    "src/kernel/extensions/personality/linux/src/syscall/shm.rs": {
+    "src/kernel/extensions/personality/linux/syscall/shm.rs": {
       "ring": "load",
       "total": 266,
       "hit": 183
     },
-    "src/kernel/extensions/personality/linux/src/syscall/pidns.rs": {
+    "src/kernel/extensions/personality/linux/syscall/pidns.rs": {
       "ring": "load",
       "total": 149,
       "hit": 116
     },
-    "src/kernel/extensions/personality/linux/src/syscall/system.rs": {
+    "src/kernel/extensions/personality/linux/syscall/system.rs": {
       "ring": "load",
       "total": 175,
       "hit": 143
     },
-    "src/kernel/extensions/personality/linux/src/syscall/userns.rs": {
+    "src/kernel/extensions/personality/linux/syscall/userns.rs": {
       "ring": "load",
       "total": 142,
       "hit": 136
     },
-    "src/kernel/extensions/personality/linux/src/syscall/nsproxy.rs": {
+    "src/kernel/extensions/personality/linux/syscall/nsproxy.rs": {
       "ring": "load",
       "total": 38,
       "hit": 38
     },
-    "src/kernel/extensions/personality/linux/src/syscall/seccomp.rs": {
+    "src/kernel/extensions/personality/linux/syscall/seccomp.rs": {
       "ring": "load",
       "total": 282,
       "hit": 254
     },
-    "src/kernel/extensions/personality/linux/src/fs/pipe.rs": {
+    "src/kernel/extensions/personality/linux/fs/pipe.rs": {
       "ring": "load",
       "total": 236,
       "hit": 197
     },
-    "src/kernel/extensions/personality/linux/src/fs/blkio.rs": {
+    "src/kernel/extensions/personality/linux/fs/blkio.rs": {
       "ring": "load",
       "total": 71,
       "hit": 68
@@ -294,12 +294,12 @@
       "total": 43,
       "hit": 43
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/render/fence.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/render/fence.rs": {
       "ring": "load",
       "total": 27,
       "hit": 0
     },
-    "src/kernel/extensions/personality/linux/src/fs/anon.rs": {
+    "src/kernel/extensions/personality/linux/fs/anon.rs": {
       "ring": "load",
       "total": 29,
       "hit": 18
@@ -309,117 +309,117 @@
       "total": 138,
       "hit": 116
     },
-    "src/kernel/extensions/personality/linux/src/fs/wake.rs": {
+    "src/kernel/extensions/personality/linux/fs/wake.rs": {
       "ring": "load",
       "total": 29,
       "hit": 24
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/render/mod.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/render/mod.rs": {
       "ring": "load",
       "total": 437,
       "hit": 22
     },
-    "src/kernel/extensions/personality/linux/src/fs/signalfd.rs": {
+    "src/kernel/extensions/personality/linux/fs/signalfd.rs": {
       "ring": "load",
       "total": 63,
       "hit": 57
     },
-    "src/kernel/extensions/personality/linux/src/syscall/signalfd.rs": {
+    "src/kernel/extensions/personality/linux/syscall/signalfd.rs": {
       "ring": "load",
       "total": 13,
       "hit": 13
     },
-    "src/kernel/extensions/personality/linux/src/syscall/signal.rs": {
+    "src/kernel/extensions/personality/linux/syscall/signal.rs": {
       "ring": "load",
       "total": 335,
       "hit": 297
     },
-    "src/kernel/extensions/personality/linux/src/syscall/thread.rs": {
+    "src/kernel/extensions/personality/linux/syscall/thread.rs": {
       "ring": "load",
       "total": 84,
       "hit": 70
     },
-    "src/kernel/extensions/personality/linux/src/syscall/kill.rs": {
+    "src/kernel/extensions/personality/linux/syscall/kill.rs": {
       "ring": "load",
       "total": 158,
       "hit": 125
     },
-    "src/kernel/extensions/personality/linux/src/fs/root_disk.rs": {
+    "src/kernel/extensions/personality/linux/fs/root_disk.rs": {
       "ring": "load",
       "total": 142,
       "hit": 37
     },
-    "src/kernel/extensions/personality/linux/src/syscall/registry.rs": {
+    "src/kernel/extensions/personality/linux/syscall/registry.rs": {
       "ring": "load",
       "total": 65,
       "hit": 57
     },
-    "src/kernel/extensions/personality/linux/src/syscall/tty.rs": {
+    "src/kernel/extensions/personality/linux/syscall/tty.rs": {
       "ring": "load",
       "total": 161,
       "hit": 114
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/input/mod.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/input/mod.rs": {
       "ring": "load",
       "total": 165,
       "hit": 121
     },
-    "src/kernel/extensions/personality/linux/src/fs/data_disk.rs": {
+    "src/kernel/extensions/personality/linux/fs/data_disk.rs": {
       "ring": "load",
       "total": 34,
       "hit": 30
     },
-    "src/kernel/extensions/personality/linux/src/fs/home_disk.rs": {
+    "src/kernel/extensions/personality/linux/fs/home_disk.rs": {
       "ring": "load",
       "total": 28,
       "hit": 24
     },
-    "src/kernel/extensions/personality/linux/src/syscall/time.rs": {
+    "src/kernel/extensions/personality/linux/syscall/time.rs": {
       "ring": "load",
       "total": 228,
       "hit": 184
     },
-    "src/kernel/extensions/personality/linux/src/fs/eventfd.rs": {
+    "src/kernel/extensions/personality/linux/fs/eventfd.rs": {
       "ring": "load",
       "total": 83,
       "hit": 70
     },
-    "src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1.rs": {
+    "src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1.rs": {
       "ring": "load",
       "total": 220,
       "hit": 12
     },
-    "src/kernel/extensions/personality/linux/src/fs/nsfs.rs": {
+    "src/kernel/extensions/personality/linux/fs/nsfs.rs": {
       "ring": "load",
       "total": 80,
       "hit": 55
     },
-    "src/kernel/extensions/personality/linux/src/syscall/seccomp/user_dispatch.rs": {
+    "src/kernel/extensions/personality/linux/syscall/seccomp/user_dispatch.rs": {
       "ring": "load",
       "total": 33,
       "hit": 29
     },
-    "src/kernel/extensions/personality/linux/src/net/netlink/mod.rs": {
+    "src/kernel/extensions/personality/linux/net/netlink/mod.rs": {
       "ring": "load",
       "total": 131,
       "hit": 87
     },
-    "src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/usb.rs": {
+    "src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/usb.rs": {
       "ring": "load",
       "total": 85,
       "hit": 0
     },
-    "src/kernel/extensions/personality/linux/src/fs/seam.rs": {
+    "src/kernel/extensions/personality/linux/fs/seam.rs": {
       "ring": "load",
       "total": 14,
       "hit": 14
     },
-    "src/kernel/extensions/personality/linux/src/syscall/fd.rs": {
+    "src/kernel/extensions/personality/linux/syscall/fd.rs": {
       "ring": "load",
       "total": 217,
       "hit": 197
     },
-    "src/kernel/extensions/personality/linux/src/syscall/fsctl.rs": {
+    "src/kernel/extensions/personality/linux/syscall/fsctl.rs": {
       "ring": "load",
       "total": 234,
       "hit": 204
@@ -429,22 +429,22 @@
       "total": 14,
       "hit": 9
     },
-    "src/kernel/extensions/personality/linux/src/syscall/futex.rs": {
+    "src/kernel/extensions/personality/linux/syscall/futex.rs": {
       "ring": "load",
       "total": 190,
       "hit": 179
     },
-    "src/kernel/extensions/personality/linux/src/fs/socket.rs": {
+    "src/kernel/extensions/personality/linux/fs/socket.rs": {
       "ring": "load",
       "total": 454,
       "hit": 390
     },
-    "src/kernel/extensions/personality/linux/src/syscall/limits.rs": {
+    "src/kernel/extensions/personality/linux/syscall/limits.rs": {
       "ring": "load",
       "total": 129,
       "hit": 111
     },
-    "src/kernel/extensions/personality/linux/src/syscall/deliver.rs": {
+    "src/kernel/extensions/personality/linux/syscall/deliver.rs": {
       "ring": "load",
       "total": 133,
       "hit": 107
@@ -454,77 +454,77 @@
       "total": 40,
       "hit": 40
     },
-    "src/kernel/extensions/personality/linux/src/fs/mod.rs": {
+    "src/kernel/extensions/personality/linux/fs/mod.rs": {
       "ring": "load",
       "total": 128,
       "hit": 112
     },
-    "src/kernel/extensions/personality/linux/src/fs/inotify.rs": {
+    "src/kernel/extensions/personality/linux/fs/inotify.rs": {
       "ring": "load",
       "total": 202,
       "hit": 41
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/audio/mod.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/audio/mod.rs": {
       "ring": "load",
       "total": 160,
       "hit": 8
     },
-    "src/kernel/extensions/personality/linux/src/fs/pidfd.rs": {
+    "src/kernel/extensions/personality/linux/fs/pidfd.rs": {
       "ring": "load",
       "total": 34,
       "hit": 11
     },
-    "src/kernel/extensions/personality/linux/src/syscall/path.rs": {
+    "src/kernel/extensions/personality/linux/syscall/path.rs": {
       "ring": "load",
       "total": 319,
       "hit": 260
     },
-    "src/kernel/extensions/personality/linux/src/fs/disk_file.rs": {
+    "src/kernel/extensions/personality/linux/fs/disk_file.rs": {
       "ring": "load",
       "total": 83,
       "hit": 71
     },
-    "src/kernel/extensions/personality/linux/src/syscall/memfd.rs": {
+    "src/kernel/extensions/personality/linux/syscall/memfd.rs": {
       "ring": "load",
       "total": 29,
       "hit": 27
     },
-    "src/kernel/extensions/personality/linux/src/fs/block.rs": {
+    "src/kernel/extensions/personality/linux/fs/block.rs": {
       "ring": "load",
       "total": 6,
       "hit": 2
     },
-    "src/kernel/extensions/personality/linux/src/syscall/compat.rs": {
+    "src/kernel/extensions/personality/linux/syscall/compat.rs": {
       "ring": "load",
       "total": 38,
       "hit": 18
     },
-    "src/kernel/extensions/personality/linux/src/fs/procfs/loadavg.rs": {
+    "src/kernel/extensions/personality/linux/fs/procfs/loadavg.rs": {
       "ring": "load",
       "total": 6,
       "hit": 6
     },
-    "src/kernel/extensions/personality/linux/src/net/device.rs": {
+    "src/kernel/extensions/personality/linux/net/device.rs": {
       "ring": "load",
       "total": 55,
       "hit": 47
     },
-    "src/kernel/extensions/personality/linux/src/net/netns_file.rs": {
+    "src/kernel/extensions/personality/linux/net/netns_file.rs": {
       "ring": "load",
       "total": 39,
       "hit": 21
     },
-    "src/kernel/extensions/personality/linux/src/fs/procfs/render.rs": {
+    "src/kernel/extensions/personality/linux/fs/procfs/render.rs": {
       "ring": "load",
       "total": 551,
       "hit": 500
     },
-    "src/kernel/extensions/personality/linux/src/net/socket.rs": {
+    "src/kernel/extensions/personality/linux/net/socket.rs": {
       "ring": "load",
       "total": 340,
       "hit": 225
     },
-    "src/kernel/extensions/personality/linux/src/syscall/stat.rs": {
+    "src/kernel/extensions/personality/linux/syscall/stat.rs": {
       "ring": "load",
       "total": 151,
       "hit": 135
@@ -534,7 +534,7 @@
       "total": 183,
       "hit": 155
     },
-    "src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/sdmmc.rs": {
+    "src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/sdmmc.rs": {
       "ring": "load",
       "total": 40,
       "hit": 0
@@ -544,12 +544,12 @@
       "total": 229,
       "hit": 197
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/block_ring/mod.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/block_ring/mod.rs": {
       "ring": "load",
       "total": 482,
       "hit": 435
     },
-    "src/kernel/extensions/device/net-ring/src/interfaces/net_ring/mod.rs": {
+    "src/kernel/extensions/device/net-ring/interfaces/net_ring/mod.rs": {
       "ring": "load",
       "total": 205,
       "hit": 186
@@ -559,37 +559,37 @@
       "total": 64,
       "hit": 63
     },
-    "src/kernel/extensions/personality/linux/src/syscall/load.rs": {
+    "src/kernel/extensions/personality/linux/syscall/load.rs": {
       "ring": "load",
       "total": 191,
       "hit": 169
     },
-    "src/kernel/extensions/personality/linux/src/syscall/vdso.rs": {
+    "src/kernel/extensions/personality/linux/syscall/vdso.rs": {
       "ring": "load",
       "total": 46,
       "hit": 41
     },
-    "src/kernel/extensions/personality/linux/src/fs/timerfd.rs": {
+    "src/kernel/extensions/personality/linux/fs/timerfd.rs": {
       "ring": "load",
       "total": 129,
       "hit": 116
     },
-    "src/kernel/extensions/device/logctl/src/interfaces/logctl/mod.rs": {
+    "src/kernel/extensions/device/logctl/interfaces/logctl/mod.rs": {
       "ring": "load",
       "total": 58,
       "hit": 53
     },
-    "src/kernel/extensions/personality/linux/src/syscall/flock.rs": {
+    "src/kernel/extensions/personality/linux/syscall/flock.rs": {
       "ring": "load",
       "total": 194,
       "hit": 159
     },
-    "src/kernel/extensions/personality/linux/src/syscall/family.rs": {
+    "src/kernel/extensions/personality/linux/syscall/family.rs": {
       "ring": "load",
       "total": 277,
       "hit": 221
     },
-    "src/kernel/extensions/board/gs201-usb/src/platform/google/gs201/usb.rs": {
+    "src/kernel/extensions/board/gs201-usb/platform/google/gs201/usb.rs": {
       "ring": "load",
       "total": 26,
       "hit": 2
@@ -599,12 +599,12 @@
       "total": 316,
       "hit": 281
     },
-    "src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/gpu.rs": {
+    "src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/gpu.rs": {
       "ring": "load",
       "total": 58,
       "hit": 0
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/display/edid.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/display/edid.rs": {
       "ring": "load",
       "total": 57,
       "hit": 8
@@ -619,7 +619,7 @@
       "total": 188,
       "hit": 184
     },
-    "src/kernel/extensions/personality/linux/src/syscall/pipe.rs": {
+    "src/kernel/extensions/personality/linux/syscall/pipe.rs": {
       "ring": "load",
       "total": 206,
       "hit": 184
@@ -629,12 +629,12 @@
       "total": 38,
       "hit": 27
     },
-    "src/kernel/extensions/personality/linux/src/net/ifreq.rs": {
+    "src/kernel/extensions/personality/linux/net/ifreq.rs": {
       "ring": "load",
       "total": 159,
       "hit": 37
     },
-    "src/kernel/extensions/personality/linux/src/net/netlink/link.rs": {
+    "src/kernel/extensions/personality/linux/net/netlink/link.rs": {
       "ring": "load",
       "total": 83,
       "hit": 79
@@ -664,22 +664,22 @@
       "total": 862,
       "hit": 830
     },
-    "src/kernel/extensions/personality/linux/src/syscall/timerfd.rs": {
+    "src/kernel/extensions/personality/linux/syscall/timerfd.rs": {
       "ring": "load",
       "total": 35,
       "hit": 34
     },
-    "src/kernel/extensions/personality/linux/src/net/veth.rs": {
+    "src/kernel/extensions/personality/linux/net/veth.rs": {
       "ring": "load",
       "total": 69,
       "hit": 67
     },
-    "src/kernel/extensions/personality/linux/src/syscall/eventfd.rs": {
+    "src/kernel/extensions/personality/linux/syscall/eventfd.rs": {
       "ring": "load",
       "total": 10,
       "hit": 10
     },
-    "src/kernel/extensions/personality/linux/src/fs/btrfs.rs": {
+    "src/kernel/extensions/personality/linux/fs/btrfs.rs": {
       "ring": "load",
       "total": 52,
       "hit": 45
@@ -694,17 +694,17 @@
       "total": 930,
       "hit": 809
     },
-    "src/kernel/extensions/personality/linux/src/syscall/thread_area.rs": {
+    "src/kernel/extensions/personality/linux/syscall/thread_area.rs": {
       "ring": "load",
       "total": 36,
       "hit": 27
     },
-    "src/kernel/extensions/personality/linux/src/fs/partitions.rs": {
+    "src/kernel/extensions/personality/linux/fs/partitions.rs": {
       "ring": "load",
       "total": 49,
       "hit": 12
     },
-    "src/kernel/extensions/personality/linux/src/net/netlink/route.rs": {
+    "src/kernel/extensions/personality/linux/net/netlink/route.rs": {
       "ring": "load",
       "total": 200,
       "hit": 163
@@ -714,17 +714,17 @@
       "total": 72,
       "hit": 71
     },
-    "src/kernel/extensions/personality/linux/src/syscall/launch.rs": {
+    "src/kernel/extensions/personality/linux/syscall/launch.rs": {
       "ring": "load",
       "total": 63,
       "hit": 56
     },
-    "src/kernel/extensions/personality/linux/src/syscall/sockets.rs": {
+    "src/kernel/extensions/personality/linux/syscall/sockets.rs": {
       "ring": "load",
       "total": 488,
       "hit": 451
     },
-    "src/kernel/extensions/personality/linux/src/syscall/namespace.rs": {
+    "src/kernel/extensions/personality/linux/syscall/namespace.rs": {
       "ring": "load",
       "total": 134,
       "hit": 124
@@ -734,12 +734,12 @@
       "total": 99,
       "hit": 93
     },
-    "src/kernel/extensions/personality/linux/src/syscall/sigpage.rs": {
+    "src/kernel/extensions/personality/linux/syscall/sigpage.rs": {
       "ring": "load",
       "total": 13,
       "hit": 7
     },
-    "src/kernel/extensions/personality/linux/src/fs/procfs/debug.rs": {
+    "src/kernel/extensions/personality/linux/fs/procfs/debug.rs": {
       "ring": "load",
       "total": 87,
       "hit": 26
@@ -749,12 +749,12 @@
       "total": 152,
       "hit": 145
     },
-    "src/kernel/extensions/personality/linux/src/fs/sockname.rs": {
+    "src/kernel/extensions/personality/linux/fs/sockname.rs": {
       "ring": "load",
       "total": 37,
       "hit": 36
     },
-    "src/kernel/extensions/personality/linux/src/syscall/linux.rs": {
+    "src/kernel/extensions/personality/linux/syscall/linux.rs": {
       "ring": "load",
       "total": 188,
       "hit": 175
@@ -1919,10 +1919,6 @@
           "digest": "737c14b251811268",
           "offsets": [2, 3]
         },
-        "fn check_decoding_refusals": {
-          "digest": "a6f4da1700af37e3",
-          "offsets": [4, 5, 6, 7, 10, 13, 14, 17]
-        },
         "fn check_dma_switch": {
           "digest": "d284a49cbd55a2f4",
           "offsets": [4, 8, 10, 12, 22, 24, 28, 33, 35, 36, 41, 43, 44, 47, 52, 54, 56, 60]
@@ -1930,10 +1926,6 @@
         "fn check_exclusive": {
           "digest": "db71ed76dd9df043",
           "offsets": [6, 9, 10, 12, 21, 22]
-        },
-        "fn check_forged": {
-          "digest": "2e1c805742ca39be",
-          "offsets": [9, 10, 18, 19, 20, 21, 25, 26, 27, 28, 29, 30, 35, 37, 38, 39, 46, 47, 58, 62, 66, 80, 81, 82, 85, 88, 93, 100, 101, 102]
         },
         "fn check_framebuffer": {
           "digest": "d12a4aef3fa31dea",
@@ -1994,10 +1986,6 @@
         "fn deliver": {
           "digest": "6f1f20273b402052",
           "offsets": [0, 1, 4, 6, 7, 8, 13, 14, 16, 17, 22, 24, 26, 28]
-        },
-        "fn forge": {
-          "digest": "d4bb591597ba9598",
-          "offsets": [8, 19, 21, 22, 23, 25, 29, 30, 32, 38, 42, 43, 44]
         },
         "fn minted_elsewhere": {
           "digest": "e34f6277436acd68",
@@ -2168,29 +2156,9 @@
     "iommu/check.rs": {
       "ring": "core",
       "items": {
-        "fn check_dma_faults": {
-          "digest": "7886c888d4d95ed9",
-          "offsets": [0, 1, 9, 20]
-        },
-        "fn check_fault_events_masked": {
-          "digest": "929568952a19f20b",
-          "offsets": [1]
-        },
-        "fn check_firmware_left_on": {
-          "digest": "5551edb26a9236d7",
-          "offsets": [1, 4]
-        },
-        "fn check_stray_deliveries": {
-          "digest": "9085c165e1cef37c",
-          "offsets": [1, 4, 5, 11]
-        },
         "fn require_attach_refused": {
           "digest": "64b81966f9d3df63",
           "offsets": [7, 10]
-        },
-        "fn require_masked_byte_served": {
-          "digest": "61d1a522a084bc14",
-          "offsets": [0]
         },
         "fn run": {
           "digest": "3fbf02e6bbfaab2e",
@@ -4119,7 +4087,7 @@
         }
       }
     },
-    "src/kernel/extensions/device/logctl/src/interfaces/logctl/check.rs": {
+    "src/kernel/extensions/device/logctl/interfaces/logctl/check.rs": {
       "ring": "load",
       "items": {
         "fn compare": {
@@ -4152,7 +4120,7 @@
         }
       }
     },
-    "src/kernel/extensions/device/net-ring/src/interfaces/net_ring/check.rs": {
+    "src/kernel/extensions/device/net-ring/interfaces/net_ring/check.rs": {
       "ring": "load",
       "items": {
         "fn Driver::check_reply": {
@@ -4249,7 +4217,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/bind_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/bind_check.rs": {
       "ring": "load",
       "items": {
         "fn at": {
@@ -4330,7 +4298,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/btrfs_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/btrfs_check.rs": {
       "ring": "load",
       "items": {
         "fn map_each": {
@@ -4351,7 +4319,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/btrfs_powerfail.rs": {
+    "src/kernel/extensions/personality/linux/fs/btrfs_powerfail.rs": {
       "ring": "load",
       "items": {
         "fn Trailer::decode": {
@@ -4396,7 +4364,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/btrfs_write_check.rs": {
       "ring": "load",
       "items": {
         "fn build": {
@@ -4445,7 +4413,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/reclaim_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/btrfs_write_check/reclaim_check.rs": {
       "ring": "load",
       "items": {
         "fn available_holds_no_dirty_page": {
@@ -4502,7 +4470,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/controllers_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/controllers_check.rs": {
       "ring": "load",
       "items": {
         "fn check_a_fork_past_pids_max": {
@@ -4523,7 +4491,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/cpu_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/cpu_check.rs": {
       "ring": "load",
       "items": {
         "fn beneath": {
@@ -4604,7 +4572,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/creator_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/creator_check.rs": {
       "ring": "load",
       "items": {
         "fn child_of": {
@@ -4633,7 +4601,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/delegation_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/delegation_check.rs": {
       "ring": "load",
       "items": {
         "fn check_a_removed_cgroup": {
@@ -4670,7 +4638,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/events_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/events_check.rs": {
       "ring": "load",
       "items": {
         "fn run": {
@@ -4687,7 +4655,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/freeze_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/freeze_check.rs": {
       "ring": "load",
       "items": {
         "fn born_and_moved": {
@@ -4784,7 +4752,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/io_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/io_check.rs": {
       "ring": "load",
       "items": {
         "fn BlockDevice for RamDisk::read": {
@@ -4841,7 +4809,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/limits_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/limits_check.rs": {
       "ring": "load",
       "items": {
         "fn delegated": {
@@ -4878,7 +4846,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/native_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/native_check.rs": {
       "ring": "load",
       "items": {
         "fn check_a_native_child_is_shown": {
@@ -4927,7 +4895,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/oom_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/oom_check.rs": {
       "ring": "load",
       "items": {
         "fn check_the_kill": {
@@ -4960,7 +4928,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/reclaim_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/reclaim_check.rs": {
       "ring": "load",
       "items": {
         "fn Group::as_task": {
@@ -5057,7 +5025,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/cgroupfs/sealed_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/cgroupfs/sealed_check.rs": {
       "ring": "load",
       "items": {
         "fn check_clones": {
@@ -5086,7 +5054,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/check.rs": {
+    "src/kernel/extensions/personality/linux/fs/check.rs": {
       "ring": "load",
       "items": {
         "fn PageSource for CheckSource::fill_range": {
@@ -5347,7 +5315,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/devfs/check.rs": {
+    "src/kernel/extensions/personality/linux/fs/devfs/check.rs": {
       "ring": "load",
       "items": {
         "fn BlockDevice for CheckDisk::read": {
@@ -5476,7 +5444,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/epoll_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/epoll_check.rs": {
       "ring": "load",
       "items": {
         "fn a_file_changed_after_its_hook_is_reported": {
@@ -5609,7 +5577,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/eventfd_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/eventfd_check.rs": {
       "ring": "load",
       "items": {
         "fn a_blocked_read_is_woken": {
@@ -5702,7 +5670,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/exec_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/exec_check.rs": {
       "ring": "load",
       "items": {
         "fn Inode for ProgramInode::mapping": {
@@ -5771,7 +5739,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/kmem_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/kmem_check.rs": {
       "ring": "load",
       "items": {
         "fn as_task_of": {
@@ -5872,7 +5840,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/memfd_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/memfd_check.rs": {
       "ring": "load",
       "items": {
         "fn add_seals": {
@@ -5961,7 +5929,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/mmap_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/mmap_check.rs": {
       "ring": "load",
       "items": {
         "fn by_number": {
@@ -6038,7 +6006,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/mount_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/mount_check.rs": {
       "ring": "load",
       "items": {
         "fn Page::buffer": {
@@ -6139,7 +6107,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/namespace_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/namespace_check.rs": {
       "ring": "load",
       "items": {
         "fn bubblewrap_as_root": {
@@ -6272,7 +6240,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/netns_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/netns_check.rs": {
       "ring": "load",
       "items": {
         "fn Nl::ask": {
@@ -6517,7 +6485,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/pidns_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/pidns_check.rs": {
       "ring": "load",
       "items": {
         "fn call": {
@@ -6634,7 +6602,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/pipe_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/pipe_check.rs": {
       "ring": "load",
       "items": {
         "fn ended_by": {
@@ -6655,7 +6623,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/procaccess_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/procaccess_check.rs": {
       "ring": "load",
       "items": {
         "fn allowed": {
@@ -6704,7 +6672,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/procfs/check.rs": {
+    "src/kernel/extensions/personality/linux/fs/procfs/check.rs": {
       "ring": "load",
       "items": {
         "fn check_cwd_and_root": {
@@ -6845,7 +6813,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/signalfd_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/signalfd_check.rs": {
       "ring": "load",
       "items": {
         "fn by_number": {
@@ -6942,7 +6910,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/smallns_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/smallns_check.rs": {
       "ring": "load",
       "items": {
         "fn as_caller": {
@@ -7131,7 +7099,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/sysfs/check.rs": {
+    "src/kernel/extensions/personality/linux/fs/sysfs/check.rs": {
       "ring": "load",
       "items": {
         "fn Harness::list": {
@@ -7228,7 +7196,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/timerfd_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/timerfd_check.rs": {
       "ring": "load",
       "items": {
         "fn alarm_refusal": {
@@ -7349,7 +7317,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/fs/userns_check.rs": {
+    "src/kernel/extensions/personality/linux/fs/userns_check.rs": {
       "ring": "load",
       "items": {
         "fn acting": {
@@ -7446,7 +7414,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/block_ring/check.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/block_ring/check.rs": {
       "ring": "load",
       "items": {
         "fn bus_master_toggles": {
@@ -7527,7 +7495,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/block_ring/driver_check.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/block_ring/driver_check.rs": {
       "ring": "load",
       "items": {
         "fn expected": {
@@ -7560,7 +7528,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/block_ring/hop_check.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/block_ring/hop_check.rs": {
       "ring": "load",
       "items": {
         "fn depth_many": {
@@ -7609,7 +7577,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/block_ring/reread_check.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/block_ring/reread_check.rs": {
       "ring": "load",
       "items": {
         "fn Cheating::after_read": {
@@ -7662,7 +7630,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/block_ring/tree_check.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/block_ring/tree_check.rs": {
       "ring": "load",
       "items": {
         "fn accepted": {
@@ -7683,7 +7651,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/block_ring/trip_check.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/block_ring/trip_check.rs": {
       "ring": "load",
       "items": {
         "fn Trace::add": {
@@ -7728,7 +7696,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/chardev/check.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/chardev/check.rs": {
       "ring": "load",
       "items": {
         "const file_info::FILE_INFO": {
@@ -8109,7 +8077,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/interfaces/display/check.rs": {
+    "src/kernel/extensions/personality/linux/interfaces/display/check.rs": {
       "ring": "load",
       "items": {
         "fn modes": {
@@ -8126,7 +8094,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/net/check.rs": {
+    "src/kernel/extensions/personality/linux/net/check.rs": {
       "ring": "load",
       "items": {
         "fn carry": {
@@ -8203,7 +8171,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/net/netlink/check.rs": {
+    "src/kernel/extensions/personality/linux/net/netlink/check.rs": {
       "ring": "load",
       "items": {
         "fn Netlink::open": {
@@ -8264,7 +8232,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/check.rs": {
       "ring": "load",
       "items": {
         "fn Charged::percent": {
@@ -9549,7 +9517,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/deliver/check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/deliver/check.rs": {
       "ring": "load",
       "items": {
         "fn check_the_delivery_cap": {
@@ -9566,7 +9534,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/flock/check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/flock/check.rs": {
       "ring": "load",
       "items": {
         "fn lock_byte": {
@@ -9579,7 +9547,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/init_calls_check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/init_calls_check.rs": {
       "ring": "load",
       "items": {
         "fn call": {
@@ -9692,7 +9660,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/seccomp/user_dispatch_check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/seccomp/user_dispatch_check.rs": {
       "ring": "load",
       "items": {
         "fn edges": {
@@ -9753,7 +9721,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/seccomp_check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/seccomp_check.rs": {
       "ring": "load",
       "items": {
         "fn all": {
@@ -9834,7 +9802,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/seccomp_filters_check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/seccomp_filters_check.rs": {
       "ring": "load",
       "items": {
         "fn Env::install": {
@@ -10027,7 +9995,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/sem_check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/sem_check.rs": {
       "ring": "load",
       "items": {
         "fn Buffer::new": {
@@ -10152,7 +10120,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/shm_check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/shm_check.rs": {
       "ring": "load",
       "items": {
         "fn Buffer::new": {
@@ -10225,7 +10193,7 @@
         }
       }
     },
-    "src/kernel/extensions/personality/linux/src/syscall/vdso_check.rs": {
+    "src/kernel/extensions/personality/linux/syscall/vdso_check.rs": {
       "ring": "load",
       "items": {
         "fn check_a_program_reads_the_clock_through_it": {

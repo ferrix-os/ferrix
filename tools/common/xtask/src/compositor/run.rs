@@ -557,7 +557,7 @@ fn nazuna_defaults(args: &Args, defaults: String) -> Result<String> {
 /// reads after the card owner's `CMDLINE.TXT` (`FERRIX/DEFAULTS.TXT`).
 ///
 /// `ferrix.checks=skip`: every stage is brought up and none of its self-checks
-/// run (`src/kernel/src/checks.rs`). They were most of the DK1's 6.5 s from the
+/// run (`src/kernel/core/checks.rs`). They were most of the DK1's 6.5 s from the
 /// kernel's banner to its marker on 2026-09-24, and a desktop somebody
 /// switches on is not a boot test; the rows that are boot tests never carry
 /// this file, and a boot waited on for `FERRIX-BOOT-OK` that skipped them

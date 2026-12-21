@@ -12,7 +12,7 @@ amd_iommu_types.h}`; QEMU 10.2.1 `hw/i386/amd_iommu.{c,h}` and
 `hw/i386/acpi-build.c` (`build_amd_iommu`), which the boot rows run; the
 VT-d design this follows, `~/.local/share/ferrix/n150-linux/vtd-design.md`
 (never landed in the tree; its verdicts are ledger 2174, 2388, 2392);
-`src/kernel/src/iommu.rs`, `iommu/{vtd,remapping,check,domain_check}.rs`,
+`src/kernel/core/iommu.rs`, `iommu/{vtd,remapping,check,domain_check}.rs`,
 `src/lib/kernel/paging/src/vtd*`, `src/lib/platform/acpi/src/dmar.rs`,
 `docs/INTEL-GPU.md` §4.4, and nazuna's own firmware (§9).
 
@@ -33,7 +33,7 @@ VULNERABILITY-ANALYSIS V-03). On an AMD machine today:
 * the NICs, disks and USB hosts run, untranslated (devmgr gates only
   `Plan::Gpu`, `main.rs:561`).
 
-(since, for all three bullets: `iommu::units` reads the IVRS's IVHD blocks (`src/kernel/src/iommu.rs`, `tables.ivrs()`), remapping has an AMD arm (`Remapper`, `remapping.rs`), and devmgr passes every device through `admit_first` (`src/user/system/native/devmgr/src/main.rs:685`), 63b9f67d4 and 1ecd103da, 2026-10-25.)
+(since, for all three bullets: `iommu::units` reads the IVRS's IVHD blocks (`src/kernel/core/iommu.rs`, `tables.ivrs()`), remapping has an AMD arm (`Remapper`, `remapping.rs`), and devmgr passes every device through `admit_first` (`src/user/system/native/devmgr/src/main.rs:685`), 63b9f67d4 and 1ecd103da, 2026-10-25.)
 
 **What.** A second x86-64 IOMMU driver behind the *same* kernel interface
 VT-d serves (§6): a function behind an AMD-Vi unit gets a translated
@@ -712,11 +712,11 @@ bypassing, 1 root complex, 0 unresolved`.
 | `src/lib/kernel/paging/src/amdvi.rs` + `amdvi/{dte,command,remap,event,unit}.rs` (since: built as `amdvi/{command,event,table,unit}.rs`, 63b9f67d4) | new: encodings and decisions (pure) | +470 |
 | `src/lib/kernel/paging/src/lib.rs` | `table_descriptor_at` default + call site | +12 |
 | `src/lib/kernel/paging/src/unity.rs` | the RMRR identity rules moved, `vtd::rmrr` re-exporting | ±0 (moved) |
-| **kernel** `src/kernel/src/iommu/amdvi.rs` | new: the unit (open, tables, commands, events, attach/detach, map/unmap/flush, IRTEs, identity) | +780 |
-| **kernel** `src/kernel/src/iommu.rs` | `Kind::AmdVi`, placement, `Programmed`, `bring_up_amdvi`, `Translation::AmdVi` arms, `IdentityDomain` generic, audit | +260 |
-| **kernel** `src/kernel/src/iommu/remapping.rs` | `Remapper`, AMD bring-up and console source, `remap_message` (address, data) | +110 |
-| **kernel** `src/kernel/src/arch/x86_64/msi.rs`, `mod.rs` | message data; the line's form | +15 |
-| **kernel** `src/kernel/src/iommu/domain_check.rs`, `check.rs`, `device/check.rs` | A1, A5, A8; R1-R3 on AMD (non-delivery on QEMU) | +260 (check code) |
+| **kernel** `src/kernel/core/iommu/amdvi.rs` | new: the unit (open, tables, commands, events, attach/detach, map/unmap/flush, IRTEs, identity) | +780 |
+| **kernel** `src/kernel/core/iommu.rs` | `Kind::AmdVi`, placement, `Programmed`, `bring_up_amdvi`, `Translation::AmdVi` arms, `IdentityDomain` generic, audit | +260 |
+| **kernel** `src/kernel/core/iommu/remapping.rs` | `Remapper`, AMD bring-up and console source, `remap_message` (address, data) | +110 |
+| **kernel** `src/kernel/core/arch/x86_64/msi.rs`, `mod.rs` | message data; the line's form | +15 |
+| **kernel** `src/kernel/core/iommu/domain_check.rs`, `check.rs`, `device/check.rs` | A1, A5, A8; R1-R3 on AMD (non-delivery on QEMU) | +260 (check code) |
 | **kernel total** | product +1,165, check +260; nothing removed | |
 | `tools/common/xtask` | `--amd-vi`, `AMD_IOMMU`, the AMD trace in `dma_faults.rs`, expected lines | +150 |
 | `docs/sysml/16-iommu-requirements.sysml`, reservations, traceability, SAFETY-MANUAL AoU-12, VULNERABILITY-ANALYSIS V-03, `docs/N150.md` analogue for nazuna | | |

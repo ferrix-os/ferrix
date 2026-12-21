@@ -15,7 +15,7 @@ built when it was written. **Status, 2026-12-21: built and on `develop` since 20
 was built and what it still owes.
 
 Read against `develop` 3042e1065: M8 §2 (`netd`), `docs/NET-RING.md`, BOOT-AUTHORITY §1-§5,
-`src/kernel/src/boot_authority.rs` (`manager_transfers`, the `netd_ends` made for a further Linux
+`src/kernel/core/boot_authority.rs` (`manager_transfers`, the `netd_ends` made for a further Linux
 partition), `src/lib/proto/native-abi/src/lift.rs` (`BootPage`, `net_cores`), `src/user/system/native/
 netd/src/main.rs` (`open_partition`, `CoreOpen`), `src/lib/proto/netswitch`, `src/lib/network/net/src/
 ports.rs` (`FIRST` 32,768, `LAST` 60,999: Linux's default `ip_local_port_range`), `stack.rs`

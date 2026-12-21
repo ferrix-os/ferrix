@@ -5,7 +5,7 @@
 //! `device_info` on the handle, and where its registers are from
 //! `device_aperture`. An aperture is a BAR, or the part of one either side
 //! of the MSI-X table's pages, which the kernel keeps to itself
-//! (`src/kernel/src/device.rs`): [`Device::map_bar`] maps the part that
+//! (`src/kernel/core/device.rs`): [`Device::map_bar`] maps the part that
 //! starts the BAR, which is where a controller's registers are.
 //!
 //! The interrupt is the function's vector 0: its first MSI-X table entry,

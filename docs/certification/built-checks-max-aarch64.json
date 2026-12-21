@@ -22,31 +22,31 @@
   "absent": 607
  },
  "checks": {
-  "src/kernel/extensions/personality/linux/src/fs/btrfs_powerfail.rs": {
+  "src/kernel/extensions/personality/linux/fs/btrfs_powerfail.rs": {
    "held": [],
    "absent": [
     "pass_mapped"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/clean_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/btrfs_write_check/clean_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/mapped_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/btrfs_write_check/mapped_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/poison_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/btrfs_write_check/poison_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/reclaim_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/btrfs_write_check/reclaim_check.rs": {
    "held": [],
    "absent": [
     "cut_then_reclaimed",
@@ -58,19 +58,19 @@
     "write_reclaims_at_max"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/btrfs_write_check/reserve_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/btrfs_write_check/reserve_check.rs": {
    "held": [],
    "absent": [
     "mounted"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/controllers_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/cgroupfs/controllers_check.rs": {
    "held": [],
    "absent": [
     "check_the_files"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/cpu_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/cgroupfs/cpu_check.rs": {
    "held": [],
    "absent": [
     "burst_carried",
@@ -81,40 +81,40 @@
     "throttling"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/delegation_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/cgroupfs/delegation_check.rs": {
    "held": [],
    "absent": [
     "check_a_removed_cgroup"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/freeze_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/cgroupfs/freeze_check.rs": {
    "held": [],
    "absent": [
     "born_and_moved",
     "freeze_a_program"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/io_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/cgroupfs/io_check.rs": {
    "held": [],
    "absent": [
     "after_its_job_went"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/native_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/cgroupfs/native_check.rs": {
    "held": [],
    "absent": [
     "check_a_native_child_is_shown",
     "check_empty"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/oom_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/cgroupfs/oom_check.rs": {
    "held": [],
    "absent": [
     "check_the_kill",
     "run_watched"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/reclaim_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/cgroupfs/reclaim_check.rs": {
    "held": [],
    "absent": [
     "dentries",
@@ -124,7 +124,7 @@
     "tables_and_pages"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/cgroupfs/sealed_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/cgroupfs/sealed_check.rs": {
    "held": [],
    "absent": [
     "check_clones",
@@ -133,7 +133,7 @@
     "make"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/check.rs": {
+  "src/kernel/extensions/personality/linux/fs/check.rs": {
    "held": [],
    "absent": [
     "check_a_store_goes_back_to_its_source",
@@ -142,13 +142,13 @@
     "fault_in_from_source"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/kmem_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/kmem_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/memfd_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/memfd_check.rs": {
    "held": [],
    "absent": [
     "check_a_protected_read_only_mapping_stays_read_only",
@@ -157,7 +157,7 @@
     "check_the_write_seal"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/mmap_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/mmap_check.rs": {
    "held": [],
    "absent": [
     "check_a_fork_keeps_private_copies_apart",
@@ -171,32 +171,32 @@
     "read_maps"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/procfs/check.rs": {
+  "src/kernel/extensions/personality/linux/fs/procfs/check.rs": {
    "held": [],
    "absent": [
     "check_region_totals",
     "check_resident"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/release_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/release_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/sysfs/check.rs": {
+  "src/kernel/extensions/personality/linux/fs/sysfs/check.rs": {
    "held": [],
    "absent": [
     "check_drivers_sealed"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/fs/timens_check.rs": {
+  "src/kernel/extensions/personality/linux/fs/timens_check.rs": {
    "held": [],
    "absent": [
     "vdso_views"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/interfaces/block_ring/check.rs": {
+  "src/kernel/extensions/personality/linux/interfaces/block_ring/check.rs": {
    "held": [],
    "absent": [
     "described",
@@ -205,13 +205,13 @@
     "run"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/interfaces/block_ring/offline_check.rs": {
+  "src/kernel/extensions/personality/linux/interfaces/block_ring/offline_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/interfaces/chardev/check.rs": {
+  "src/kernel/extensions/personality/linux/interfaces/chardev/check.rs": {
    "held": [],
    "absent": [
     "coherent_syscalls",
@@ -220,7 +220,7 @@
     "render_only"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/syscall/check.rs": {
+  "src/kernel/extensions/personality/linux/syscall/check.rs": {
    "held": [],
    "absent": [
     "a_shared_futex_crosses_a_fork",
@@ -255,13 +255,13 @@
     "stop_and_continue"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/syscall/deliver/check.rs": {
+  "src/kernel/extensions/personality/linux/syscall/deliver/check.rs": {
    "held": [],
    "absent": [
     "check_the_delivery_cap"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/syscall/init_calls_check.rs": {
+  "src/kernel/extensions/personality/linux/syscall/init_calls_check.rs": {
    "held": [],
    "absent": [
     "check_an_end_closes_it",
@@ -270,27 +270,27 @@
     "process_statuses"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/syscall/seccomp_check.rs": {
+  "src/kernel/extensions/personality/linux/syscall/seccomp_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/syscall/sem_check.rs": {
-   "held": [],
-   "absent": [
-    "per_job",
-    "run"
-   ]
-  },
-  "src/kernel/extensions/personality/linux/src/syscall/shm_check.rs": {
+  "src/kernel/extensions/personality/linux/syscall/sem_check.rs": {
    "held": [],
    "absent": [
     "per_job",
     "run"
    ]
   },
-  "src/kernel/extensions/personality/linux/src/syscall/vdso_check.rs": {
+  "src/kernel/extensions/personality/linux/syscall/shm_check.rs": {
+   "held": [],
+   "absent": [
+    "per_job",
+    "run"
+   ]
+  },
+  "src/kernel/extensions/personality/linux/syscall/vdso_check.rs": {
    "held": [],
    "absent": [
     "check_a_program_reads_the_clock_through_it",
@@ -300,13 +300,13 @@
     "check_the_vdso"
    ]
   },
-  "src/kernel/src/arch/aarch64/asid/check.rs": {
+  "src/kernel/core/arch/aarch64/asid/check.rs": {
    "held": [],
    "absent": [
     "check_slot_rule"
    ]
   },
-  "src/kernel/src/arch/aarch64/check.rs": {
+  "src/kernel/core/arch/aarch64/check.rs": {
    "held": [
     "check_console_values",
     "check_described_version",
@@ -319,7 +319,7 @@
    ],
    "absent": []
   },
-  "src/kernel/src/arch/aarch64/speculation/check.rs": {
+  "src/kernel/core/arch/aarch64/speculation/check.rs": {
    "held": [
     "check_exit_cover"
    ],
@@ -331,19 +331,19 @@
     "check_part_tables"
    ]
   },
-  "src/kernel/src/arch/aarch64/trap/check.rs": {
+  "src/kernel/core/arch/aarch64/trap/check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/arch/arm_common/smt/check.rs": {
+  "src/kernel/core/arch/arm_common/smt/check.rs": {
    "held": [
     "check_arm_smt"
    ],
    "absent": []
   },
-  "src/kernel/src/arch/armv7a/check.rs": {
+  "src/kernel/core/arch/armv7a/check.rs": {
    "held": [],
    "absent": [
     "check_chosen",
@@ -351,13 +351,13 @@
     "check_user_counter"
    ]
   },
-  "src/kernel/src/arch/armv7a/rehome_check.rs": {
+  "src/kernel/core/arch/armv7a/rehome_check.rs": {
    "held": [],
    "absent": [
     "check_the_token_and_the_rollback"
    ]
   },
-  "src/kernel/src/arch/armv7a/switch/check.rs": {
+  "src/kernel/core/arch/armv7a/switch/check.rs": {
    "held": [],
    "absent": [
     "check_a_changed_register_leaks_nowhere",
@@ -379,20 +379,20 @@
     "run_vector_case"
    ]
   },
-  "src/kernel/src/arch/speculation_check.rs": {
+  "src/kernel/core/arch/speculation_check.rs": {
    "held": [],
    "absent": [
     "check",
     "check_clamp"
    ]
   },
-  "src/kernel/src/arch/x86_64/apic/check.rs": {
+  "src/kernel/core/arch/x86_64/apic/check.rs": {
    "held": [],
    "absent": [
     "require_every_processor"
    ]
   },
-  "src/kernel/src/arch/x86_64/clock/check.rs": {
+  "src/kernel/core/arch/x86_64/clock/check.rs": {
    "held": [],
    "absent": [
     "counter_matches_machine",
@@ -404,7 +404,7 @@
     "time_page_read_whole"
    ]
   },
-  "src/kernel/src/arch/x86_64/cpu/check.rs": {
+  "src/kernel/core/arch/x86_64/cpu/check.rs": {
    "held": [],
    "absent": [
     "check_hwp_processors",
@@ -415,27 +415,27 @@
     "requests_composed"
    ]
   },
-  "src/kernel/src/arch/x86_64/cpu/stage4_check.rs": {
+  "src/kernel/core/arch/x86_64/cpu/stage4_check.rs": {
    "held": [],
    "absent": [
     "check_machine_check_enabled",
     "check_x87_controls"
    ]
   },
-  "src/kernel/src/arch/x86_64/framebuffer/check.rs": {
+  "src/kernel/core/arch/x86_64/framebuffer/check.rs": {
    "held": [],
    "absent": [
     "check_framebuffer_window"
    ]
   },
-  "src/kernel/src/arch/x86_64/gdt/check.rs": {
+  "src/kernel/core/arch/x86_64/gdt/check.rs": {
    "held": [],
    "absent": [
     "require_tables_noted",
     "run"
    ]
   },
-  "src/kernel/src/arch/x86_64/mce/check.rs": {
+  "src/kernel/core/arch/x86_64/mce/check.rs": {
    "held": [],
    "absent": [
     "actions",
@@ -455,7 +455,7 @@
     "vendors"
    ]
   },
-  "src/kernel/src/arch/x86_64/msrlog/check.rs": {
+  "src/kernel/core/arch/x86_64/msrlog/check.rs": {
    "held": [],
    "absent": [
     "checked_read",
@@ -463,7 +463,7 @@
     "periods_chosen"
    ]
   },
-  "src/kernel/src/arch/x86_64/paranoid/check.rs": {
+  "src/kernel/core/arch/x86_64/paranoid/check.rs": {
    "held": [],
    "absent": [
     "check_breakpoints_do_not_nest",
@@ -474,13 +474,13 @@
     "run_with_window_breakpoints"
    ]
   },
-  "src/kernel/src/arch/x86_64/pcid/check.rs": {
+  "src/kernel/core/arch/x86_64/pcid/check.rs": {
    "held": [],
    "absent": [
     "check_slot_rule"
    ]
   },
-  "src/kernel/src/arch/x86_64/powerctl/check.rs": {
+  "src/kernel/core/arch/x86_64/powerctl/check.rs": {
    "held": [],
    "absent": [
     "backstopped",
@@ -499,20 +499,20 @@
     "verified"
    ]
   },
-  "src/kernel/src/arch/x86_64/rehome_check.rs": {
+  "src/kernel/core/arch/x86_64/rehome_check.rs": {
    "held": [],
    "absent": [
     "check_an_image_of_another_machine",
     "check_the_rollback"
    ]
   },
-  "src/kernel/src/arch/x86_64/smp/check.rs": {
+  "src/kernel/core/arch/x86_64/smp/check.rs": {
    "held": [],
    "absent": [
     "check_smt"
    ]
   },
-  "src/kernel/src/arch/x86_64/speculation/check.rs": {
+  "src/kernel/core/arch/x86_64/speculation/check.rs": {
    "held": [],
    "absent": [
     "bhi_decisions",
@@ -522,7 +522,7 @@
     "vector_leak_decisions"
    ]
   },
-  "src/kernel/src/arch/x86_64/switch/check.rs": {
+  "src/kernel/core/arch/x86_64/switch/check.rs": {
    "held": [],
    "absent": [
     "check_32_and_64_bit_programs_keep_their_selectors",
@@ -551,7 +551,7 @@
     "run_vector_case"
    ]
   },
-  "src/kernel/src/arch/x86_64/syscall/check.rs": {
+  "src/kernel/core/arch/x86_64/syscall/check.rs": {
    "held": [],
    "absent": [
     "run",
@@ -559,7 +559,7 @@
     "tsc_aux"
    ]
   },
-  "src/kernel/src/arch/x86_64/trap/check.rs": {
+  "src/kernel/core/arch/x86_64/trap/check.rs": {
    "held": [],
    "absent": [
     "check_arch_prctl_reads",
@@ -576,13 +576,13 @@
     "run"
    ]
   },
-  "src/kernel/src/arch/x86_64/trap/gate_check.rs": {
+  "src/kernel/core/arch/x86_64/trap/gate_check.rs": {
    "held": [],
    "absent": [
     "check_user_gates"
    ]
   },
-  "src/kernel/src/audit/check.rs": {
+  "src/kernel/core/audit/check.rs": {
    "held": [
     "budgets",
     "crowded",
@@ -596,7 +596,7 @@
     "booted"
    ]
   },
-  "src/kernel/src/console/log_check.rs": {
+  "src/kernel/core/console/log_check.rs": {
    "held": [
     "check_pstore_placement"
    ],
@@ -613,7 +613,7 @@
     "wrap_overrun_and_partial"
    ]
   },
-  "src/kernel/src/device/check.rs": {
+  "src/kernel/core/device/check.rs": {
    "held": [
     "check_combining",
     "check_decoding_refusals",
@@ -638,7 +638,7 @@
     "check_binding_follows_profile"
    ]
   },
-  "src/kernel/src/device/config_check.rs": {
+  "src/kernel/core/device/config_check.rs": {
    "held": [],
    "absent": [
     "apertures",
@@ -653,7 +653,7 @@
     "writable"
    ]
   },
-  "src/kernel/src/device/generic_check.rs": {
+  "src/kernel/core/device/generic_check.rs": {
    "held": [
     "check_made_up",
     "check_published",
@@ -662,7 +662,7 @@
    ],
    "absent": []
   },
-  "src/kernel/src/discovery/first_image_check.rs": {
+  "src/kernel/core/discovery/first_image_check.rs": {
    "held": [],
    "absent": [
     "a_good_image",
@@ -671,19 +671,19 @@
     "write_and_execute_are_refused"
    ]
   },
-  "src/kernel/src/discovery/smbios_check.rs": {
+  "src/kernel/core/discovery/smbios_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/init_check.rs": {
+  "src/kernel/core/init_check.rs": {
    "held": [],
    "absent": [
     "check"
    ]
   },
-  "src/kernel/src/iommu/amdvi_check.rs": {
+  "src/kernel/core/iommu/amdvi_check.rs": {
    "held": [
     "check_edu"
    ],
@@ -691,13 +691,13 @@
     "check_tables"
    ]
   },
-  "src/kernel/src/iommu/blocks_check.rs": {
+  "src/kernel/core/iommu/blocks_check.rs": {
    "held": [],
    "absent": [
     "check_runs"
    ]
   },
-  "src/kernel/src/iommu/check.rs": {
+  "src/kernel/core/iommu/check.rs": {
    "held": [
     "check_attach_refused",
     "check_fault_events_masked",
@@ -710,7 +710,7 @@
     "run"
    ]
   },
-  "src/kernel/src/iommu/domain_check.rs": {
+  "src/kernel/core/iommu/domain_check.rs": {
    "held": [],
    "absent": [
     "check_cleaning",
@@ -729,7 +729,7 @@
     "pin_and_unpin"
    ]
   },
-  "src/kernel/src/mm/check.rs": {
+  "src/kernel/core/mm/check.rs": {
    "held": [
     "check_pstore_never_free",
     "check_sealed_image",
@@ -764,7 +764,7 @@
     "reserve_refusals_drain_every_cache"
    ]
   },
-  "src/kernel/src/mm/large_check.rs": {
+  "src/kernel/core/mm/large_check.rs": {
    "held": [],
    "absent": [
     "an_allocation_purges_when_asked",
@@ -777,7 +777,7 @@
     "scoped"
    ]
   },
-  "src/kernel/src/mm/seal_check.rs": {
+  "src/kernel/core/mm/seal_check.rs": {
    "held": [
     "check",
     "check_arena_refusal",
@@ -785,7 +785,7 @@
    ],
    "absent": []
   },
-  "src/kernel/src/object/alloc_check.rs": {
+  "src/kernel/core/object/alloc_check.rs": {
    "held": [],
    "absent": [
     "check_a_close_without_queue_room_drops_in_place",
@@ -797,25 +797,25 @@
     "run"
    ]
   },
-  "src/kernel/src/object/authority_check.rs": {
+  "src/kernel/core/object/authority_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/object/blocks_check.rs": {
+  "src/kernel/core/object/blocks_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/object/channel/check.rs": {
+  "src/kernel/core/object/channel/check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/object/check.rs": {
+  "src/kernel/core/object/check.rs": {
    "held": [],
    "absent": [
     "check_a_bound_interrupt_reaches_its_port",
@@ -851,19 +851,19 @@
     "one_memory_type_per_page"
    ]
   },
-  "src/kernel/src/object/device_copy_check.rs": {
+  "src/kernel/core/object/device_copy_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/object/domain_check.rs": {
+  "src/kernel/core/object/domain_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/object/edge_check.rs": {
+  "src/kernel/core/object/edge_check.rs": {
    "held": [],
    "absent": [
     "check_a_change_fires_only_what_wants_it",
@@ -874,7 +874,7 @@
     "check_subtree_control"
    ]
   },
-  "src/kernel/src/object/exception_check.rs": {
+  "src/kernel/core/object/exception_check.rs": {
    "held": [],
    "absent": [
     "faults",
@@ -882,7 +882,7 @@
     "run"
    ]
   },
-  "src/kernel/src/object/fast_path_check.rs": {
+  "src/kernel/core/object/fast_path_check.rs": {
    "held": [],
    "absent": [
     "check_a_filtered_call",
@@ -901,19 +901,19 @@
     "run"
    ]
   },
-  "src/kernel/src/object/grant_check.rs": {
+  "src/kernel/core/object/grant_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/object/level_check.rs": {
+  "src/kernel/core/object/level_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/object/pager_check.rs": {
+  "src/kernel/core/object/pager_check.rs": {
    "held": [],
    "absent": [
     "case_a_supplied",
@@ -939,7 +939,7 @@
     "second_cycle_across_a_restart"
    ]
   },
-  "src/kernel/src/object/pin/check.rs": {
+  "src/kernel/core/object/pin/check.rs": {
    "held": [],
    "absent": [
     "check_dead_close",
@@ -954,7 +954,7 @@
     "check_twice"
    ]
   },
-  "src/kernel/src/object/quota_check.rs": {
+  "src/kernel/core/object/quota_check.rs": {
    "held": [],
    "absent": [
     "check_a_fork_bomb_meets_its_limit",
@@ -972,7 +972,7 @@
     "run"
    ]
   },
-  "src/kernel/src/object/rehome_check.rs": {
+  "src/kernel/core/object/rehome_check.rs": {
    "held": [
     "check_a_bootstrap_is_given_once",
     "check_a_burst_is_carried",
@@ -994,7 +994,7 @@
    ],
    "absent": []
   },
-  "src/kernel/src/object/reserve_check.rs": {
+  "src/kernel/core/object/reserve_check.rs": {
    "held": [],
    "absent": [
     "a_kernel_promise_is_not_changed_by_a_call",
@@ -1003,20 +1003,20 @@
     "run"
    ]
   },
-  "src/kernel/src/object/sealing_check.rs": {
+  "src/kernel/core/object/sealing_check.rs": {
    "held": [],
    "absent": [
     "region_of_a_measured_job",
     "run"
    ]
   },
-  "src/kernel/src/object/sender_check.rs": {
+  "src/kernel/core/object/sender_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/object/space_check.rs": {
+  "src/kernel/core/object/space_check.rs": {
    "held": [],
    "absent": [
     "a_space_handle_stops_a_raise",
@@ -1025,7 +1025,7 @@
     "run"
    ]
   },
-  "src/kernel/src/object/ticket_check.rs": {
+  "src/kernel/core/object/ticket_check.rs": {
    "held": [],
    "absent": [
     "check_a_reserved_client",
@@ -1038,7 +1038,7 @@
     "run"
    ]
   },
-  "src/kernel/src/object/timer_check.rs": {
+  "src/kernel/core/object/timer_check.rs": {
    "held": [],
    "absent": [
     "arms_leave_a_processor_going_out_of_service",
@@ -1055,7 +1055,7 @@
     "check_what_timer_calls_refuse"
    ]
   },
-  "src/kernel/src/object/write_read_check.rs": {
+  "src/kernel/core/object/write_read_check.rs": {
    "held": [],
    "absent": [
     "check_a_port_wait_is_ended_by_a_kill",
@@ -1064,20 +1064,20 @@
     "run"
    ]
   },
-  "src/kernel/src/sched/affinity_check.rs": {
+  "src/kernel/core/sched/affinity_check.rs": {
    "held": [
     "run"
    ],
    "absent": []
   },
-  "src/kernel/src/sched/borrow_check.rs": {
+  "src/kernel/core/sched/borrow_check.rs": {
    "held": [
     "installed",
     "run"
    ],
    "absent": []
   },
-  "src/kernel/src/sched/check.rs": {
+  "src/kernel/core/sched/check.rs": {
    "held": [
     "a_blocking_look_ends_in_its_switch",
     "a_drained_waiter_survives_its_last_look",
@@ -1095,13 +1095,13 @@
    ],
    "absent": []
   },
-  "src/kernel/src/sched/deadline_check.rs": {
+  "src/kernel/core/sched/deadline_check.rs": {
    "held": [
     "run"
    ],
    "absent": []
   },
-  "src/kernel/src/sched/inspect_check.rs": {
+  "src/kernel/core/sched/inspect_check.rs": {
    "held": [],
    "absent": [
     "a_device_window_reads_as_nothing",
@@ -1109,7 +1109,7 @@
     "chain_is_the_tasks_own"
    ]
   },
-  "src/kernel/src/sched/mark_check.rs": {
+  "src/kernel/core/sched/mark_check.rs": {
    "held": [
     "a_mark_hooked_before_a_wake_is_told",
     "a_mark_is_listed_once",
@@ -1117,7 +1117,7 @@
    ],
    "absent": []
   },
-  "src/kernel/src/sched/preempt_check.rs": {
+  "src/kernel/core/sched/preempt_check.rs": {
    "held": [
     "a_failed_try_leaves_the_count",
     "an_underflow_is_refused",
@@ -1126,25 +1126,25 @@
    ],
    "absent": []
   },
-  "src/kernel/src/sched/rehome_check.rs": {
+  "src/kernel/core/sched/rehome_check.rs": {
    "held": [
     "check_switches_are_counted"
    ],
    "absent": []
   },
-  "src/kernel/src/sched/reserve_check.rs": {
+  "src/kernel/core/sched/reserve_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/sched/slice_check.rs": {
+  "src/kernel/core/sched/slice_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/sched/windows_check.rs": {
+  "src/kernel/core/sched/windows_check.rs": {
    "held": [
     "after_seal",
     "jobs",
@@ -1153,13 +1153,13 @@
    ],
    "absent": []
   },
-  "src/kernel/src/sched/work/check.rs": {
+  "src/kernel/core/sched/work/check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/service_check.rs": {
+  "src/kernel/core/service_check.rs": {
    "held": [],
    "absent": [
     "a_claim_is_refused_while_its_driver_lives",
@@ -1174,7 +1174,7 @@
     "the_last_line_is_kept_for_a_failure_report"
    ]
   },
-  "src/kernel/src/smp/check.rs": {
+  "src/kernel/core/smp/check.rs": {
    "held": [
     "emergency_stacks",
     "everywhere",
@@ -1189,7 +1189,7 @@
    ],
    "absent": []
   },
-  "src/kernel/src/stages_check.rs": {
+  "src/kernel/core/stages_check.rs": {
    "held": [],
    "absent": [
     "check_a_skipped_arm",
@@ -1197,7 +1197,7 @@
     "timer_check"
    ]
   },
-  "src/kernel/src/syscall/bare_side_check.rs": {
+  "src/kernel/core/syscall/bare_side_check.rs": {
    "held": [],
    "absent": [
     "a_fault_is_resolved",
@@ -1215,7 +1215,7 @@
     "user_time_is_not_kernel_time"
    ]
   },
-  "src/kernel/src/syscall/build_check.rs": {
+  "src/kernel/core/syscall/build_check.rs": {
    "held": [],
    "absent": [
     "a_guard",
@@ -1229,7 +1229,7 @@
     "running_is_judged"
    ]
   },
-  "src/kernel/src/syscall/native_check.rs": {
+  "src/kernel/core/syscall/native_check.rs": {
    "held": [],
    "absent": [
     "a_clock_asked_for_badly_is_refused",
@@ -1244,7 +1244,7 @@
     "the_audit_record_is_read_by_its_handle_alone"
    ]
   },
-  "src/kernel/src/syscall/region_check.rs": {
+  "src/kernel/core/syscall/region_check.rs": {
    "held": [
     "a_creator_at_its_task_limit_makes_nothing",
     "a_region_process_past_its_jobs_task_limit_is_refused",
@@ -1255,7 +1255,7 @@
    ],
    "absent": []
   },
-  "src/kernel/src/syscall/rehome_check.rs": {
+  "src/kernel/core/syscall/rehome_check.rs": {
    "held": [
     "check_an_unknown_number_is_enosys",
     "check_described",
@@ -1269,20 +1269,20 @@
     "check_a_combining_object"
    ]
   },
-  "src/kernel/src/syscall/unmap_check.rs": {
+  "src/kernel/core/syscall/unmap_check.rs": {
    "held": [],
    "absent": [
     "check_an_unmap_waits_for_a_copy_holding_its_page"
    ]
   },
-  "src/kernel/src/trap/rehome_check.rs": {
+  "src/kernel/core/trap/rehome_check.rs": {
    "held": [
     "check_a_trap_verdict",
     "check_the_filter_slot"
    ],
    "absent": []
   },
-  "src/kernel/src/user/address_wait_check.rs": {
+  "src/kernel/core/user/address_wait_check.rs": {
    "held": [],
    "absent": [
     "a_deadline_ends_a_wait_and_never_early",
@@ -1299,20 +1299,20 @@
     "wakes_take_the_oldest_and_match_bitsets"
    ]
   },
-  "src/kernel/src/user/alloc_check.rs": {
+  "src/kernel/core/user/alloc_check.rs": {
    "held": [],
    "absent": [
     "end_a_space",
     "run"
    ]
   },
-  "src/kernel/src/user/anon_merge_check.rs": {
+  "src/kernel/core/user/anon_merge_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/user/cache_kept_check.rs": {
+  "src/kernel/core/user/cache_kept_check.rs": {
    "held": [],
    "absent": [
     "a_read_walks_nothing",
@@ -1321,7 +1321,7 @@
     "shares_follow_changes"
    ]
   },
-  "src/kernel/src/user/check.rs": {
+  "src/kernel/core/user/check.rs": {
    "held": [],
    "absent": [
     "check_a_committed_page_is_zeroed",
@@ -1354,7 +1354,7 @@
     "walk_through_installed"
    ]
   },
-  "src/kernel/src/user/dirty_check.rs": {
+  "src/kernel/core/user/dirty_check.rs": {
    "held": [],
    "absent": [
     "a_write_back",
@@ -1363,7 +1363,7 @@
     "run"
    ]
   },
-  "src/kernel/src/user/edge_check.rs": {
+  "src/kernel/core/user/edge_check.rs": {
    "held": [],
    "absent": [
     "check_a_copy_says_why",
@@ -1381,7 +1381,7 @@
     "window_over"
    ]
   },
-  "src/kernel/src/user/madvise_check.rs": {
+  "src/kernel/core/user/madvise_check.rs": {
    "held": [],
    "absent": [
     "check_a_fork_keeps_its_copy",
@@ -1391,7 +1391,7 @@
     "check_refusals"
    ]
   },
-  "src/kernel/src/user/rehome_cache_check.rs": {
+  "src/kernel/core/user/rehome_cache_check.rs": {
    "held": [
     "check_a_mapping_made_at_the_take",
     "check_a_poisoned_page_is_dropped",
@@ -1410,7 +1410,7 @@
    ],
    "absent": []
   },
-  "src/kernel/src/user/rehome_check.rs": {
+  "src/kernel/core/user/rehome_check.rs": {
    "held": [
     "check_a_cut_file_refuses_past_its_end",
     "check_a_disk_file_counts_as_a_file",
@@ -1439,7 +1439,7 @@
     "check_make_combining"
    ]
   },
-  "src/kernel/src/user/rmap_check.rs": {
+  "src/kernel/core/user/rmap_check.rs": {
    "held": [],
    "absent": [
     "check",
@@ -1449,13 +1449,13 @@
     "replace_under_both"
    ]
   },
-  "src/kernel/src/user/rss_check.rs": {
+  "src/kernel/core/user/rss_check.rs": {
    "held": [],
    "absent": [
     "run"
    ]
   },
-  "src/kernel/src/user/rss_kept_check.rs": {
+  "src/kernel/core/user/rss_kept_check.rs": {
    "held": [],
    "absent": [
     "run"

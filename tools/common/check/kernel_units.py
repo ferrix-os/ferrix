@@ -22,12 +22,20 @@ import json
 import os
 import re
 
+import kernel_roots
+
 # Each ring-0 crate and its root file.
 ROOTS = {
     "ferrix_kernel_core": "kernel_core.rs",
     "ferrix_kernel_item": "kernel_item.rs",
     "ferrix_kernel": "main.rs",
 }
+
+# Linked services and their interfaces are ring-0 units too. Keep their full
+# root paths because these packages all use the file name lib.rs.
+for package, entry in json.loads(kernel_roots.MANIFEST.read_text(encoding="utf-8"))["kernel_crates"].items():
+    if not package.startswith("//") and entry["root"].startswith(("src/kernel/services/", "src/kernel/interfaces/")):
+        ROOTS[package.replace("-", "_")] = entry["root"]
 
 UNIT_FILE = re.compile(r"^(?:lib)?(?P<crate>[A-Za-z0-9_]+)-(?P<hash>[0-9a-f]{8,})(?:\.[A-Za-z0-9]+)?$")
 
@@ -106,15 +114,15 @@ def dep_info(directory: str, crate: str, root: str, units: dict[str, list[str]] 
             raise SystemExit(f"kernel-units: cargo's messages name no unit of {crate}: refused")
         path = unit_dep_info(directory, crate, units[crate])
         with open(path, encoding="utf-8", errors="replace") as handle:
-            text = handle.read()
-        if f"/{root}:" not in text and f"src/{root}" not in text:
+            text = handle.read().replace("\\", "/")
+        if f"/{root}:" not in text and f"\n{root}:" not in text and f"src/{root}" not in text:
             raise SystemExit(f"kernel-units: {path} does not list {root}: not {crate}'s dep-info")
         return path
     found = []
     for path in sorted(glob.glob(f"{directory}/deps/{crate}-*.d")):
         with open(path, encoding="utf-8", errors="replace") as handle:
-            text = handle.read()
-        if f"/{root}:" in text or f"src/{root}" in text:
+            text = handle.read().replace("\\", "/")
+        if f"/{root}:" in text or f"\n{root}:" in text or f"src/{root}" in text:
             found.append(path)
     if len(found) > 1:
         raise SystemExit(
