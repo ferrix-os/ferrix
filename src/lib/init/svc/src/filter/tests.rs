@@ -230,16 +230,20 @@ fn parsing_checks_names_against_the_tables() {
     assert!(service.sandbox.filters());
 }
 
-/// `ferrix-linux-abi`'s numbers, as its source writes them: `pub const
-/// NAME: usize = N;` inside `pub mod <abi> {`.
+/// Read each ABI's own `pub const NAME: usize = N;` declarations,
+/// whether the module is in its own file or inline in `nr.rs`.
 fn linux_abi(module: &str) -> Vec<(String, u32)> {
-    let text = include_str!("../../../../proto/linux-abi/src/nr.rs");
-    let header = alloc::format!("pub mod {module} {{");
-    let body = text.split_once(header.as_str()).unwrap().1;
-    body.split_once("\n}\n")
-        .unwrap()
-        .0
-        .lines()
+    let body = match module {
+        "arm" => include_str!("../../../../proto/linux-abi/src/nr/arm.rs"),
+        "i386" => include_str!("../../../../proto/linux-abi/src/nr/i386.rs"),
+        _ => {
+            let text = include_str!("../../../../proto/linux-abi/src/nr.rs");
+            let header = alloc::format!("pub mod {module} {{");
+            let rest = text.split_once(header.as_str()).unwrap().1;
+            rest.split_once("\n}\n").unwrap().0
+        }
+    };
+    body.lines()
         .filter_map(|line| {
             let rest = line.trim().strip_prefix("pub const ")?;
             let (name, value) = rest.split_once(": usize = ")?;

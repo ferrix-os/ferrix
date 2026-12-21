@@ -2618,7 +2618,8 @@ package FerrixX8664Requirements {
                 aligned segment-zero read below offset 256 shall save and restore
                 the selector under an IRQ lock without writing CFC or granting access.
                 Only the separate no-claim web boot may configure the single
-                validated virtual NIC. It shall serialize and restore the selector,
+                validated virtual NIC. It may read back up to ten validated
+                dwords in one transaction. It shall serialize and restore the selector,
                 restrict writes to COMMAND, BAR sizing while decode is off and
                 the validated MSI-X control halfword, and check readback.";
             attribute :>> criterion = "Host ACPI tests reject missing or malformed
@@ -2632,6 +2633,7 @@ package FerrixX8664Requirements {
                 "arch::x86_64::diagnostic::Ports::read8",
                 "arch::x86_64::diagnostic::Ports::read16",
                 "arch::x86_64::diagnostic::Ports::read32",
+                "arch::x86_64::diagnostic::Ports::read_words",
                 "arch::x86_64::diagnostic::Ports::write16",
                 "arch::x86_64::diagnostic::Ports::write32",
                 "arch::x86_64::diagnostic::web::Config::write",

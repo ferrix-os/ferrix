@@ -2,7 +2,7 @@
 """Render the panic catalog into a document, and check it on the way.
 
 A kernel panic prints the site's own sentence and, when the site names one, an
-entry from `src/kernel/src/panic/catalog.rs`: a stable code, a title, what the
+entry from `src/kernel/src/panic/catalog.rs` and its full module: a stable code, a title, what the
 failed check establishes, and the likely causes. That file is the source of
 truth, because it is what the machine prints. This writes the same entries as
 `docs/generated/PANICS.md`, so they can be read, searched and linked without a
@@ -305,8 +305,10 @@ def main() -> int:
     source_path = root / SOURCE
     try:
         source = source_path.read_text(encoding="utf-8")
+        source_path = source_path.with_suffix("") / "full.rs"
+        source += "\n" + source_path.read_text(encoding="utf-8")
     except OSError as error:
-        print(f"gen-panic-catalog: cannot read {SOURCE}: {error}", file=sys.stderr)
+        print(f"gen-panic-catalog: cannot read {source_path}: {error}", file=sys.stderr)
         return 1
 
     try:

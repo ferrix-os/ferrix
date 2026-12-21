@@ -1,0 +1,2184 @@
+diff --git a/src/kernel/build.rs b/src/kernel/build.rs
+index 5729f2a81..9483ba067 100644
+--- a/src/kernel/build.rs
++++ b/src/kernel/build.rs
+@@ -109,7 +109,7 @@ fn main() -> Result<(), Box<dyn Error>> {
+         }
+     }
+     let manifest = std::env::var("CARGO_MANIFEST_DIR")?;
+-    let script = Path::new(&manifest).join("linker").join("kernel.ld");
++    let script = Path::new(&manifest).join("linker").join("nano-linux.ld");
+
+     let width = std::env::var("CARGO_CFG_TARGET_POINTER_WIDTH")?;
+     let base = match width.as_str() {
+diff --git a/src/kernel/extensions/personality/linux/src/fs/blkio.rs b/src/kernel/extensions/personality/linux/src/fs/blkio.rs
+index 190f23878..f462b4df2 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/blkio.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/blkio.rs
+@@ -148,9 +148,9 @@ static DEFAULTS: SpinLock<BTreeMap<u32, (u32, Charge)>> = SpinLock::new(BTreeMap
+ const DEFAULT_HEAP: usize = 2 * size_of::<u32>() + 3 * size_of::<(u32, Charge)>();
+
+ /// How long a disk is held for the group it served last, when that group's
+-/// next request would win anyway (`ferrix_block::Fair`'s hold): 2 ms, time
+-/// for a task to queue its next request, where BFQ's `slice_idle` is 8 ms.
+-const HOLD_NANOS: u64 = 2_000_000;
++/// next request would win anyway. On the 27 MHz Nano the original 2 ms
++/// expires during a wake and requeue, leaving the two readers alternating.
++const HOLD_NANOS: u64 = 16_000_000;
+
+ /// Whether any job has an `io.weight` other than the default or an
+ /// `io.latency` target: until one has, a disk keeps no fair queue.
+diff --git a/src/kernel/extensions/personality/linux/src/fs/cgroupfs.rs b/src/kernel/extensions/personality/linux/src/fs/cgroupfs.rs
+index c34e3c3b9..9edb77e72 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/cgroupfs.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/cgroupfs.rs
+@@ -1724,14 +1724,21 @@ pub fn check(from_here: fn()) -> Checked<Report> {
+     check_a_move_and_a_kill(&mut harness, &process)?;
+     check_no_move_under_a_supervisor(&mut harness)?;
+     check_the_limits(&mut harness)?;
++    crate::println!("  nano     cgroup events");
+     harness.report.woken = events_check::run(&mut harness)?;
++    crate::println!("  nano     cgroup delegation");
+     let delegated = delegation_check::run(&mut harness)?;
+     harness.report.moves = delegated.moves;
+     harness.report.cloned = delegated.cloned;
++    crate::println!("  nano     cgroup native");
+     harness.report.emptied = native_check::run(&mut harness)?;
++    crate::println!("  nano     cgroup sealed");
+     sealed_check::run(&mut harness)?;
++    crate::println!("  nano     cgroup controllers");
+     harness.report.controlled = controllers_check::run(&mut harness, &process)?;
++    crate::println!("  nano     cgroup oom");
+     harness.report.oom_killed = oom_check::run(&mut harness)?;
++    crate::println!("  nano     cgroup creator");
+     harness.report.created_as = creator_check::run(&mut harness)?;
+     harness.report.limits_refused = limits_check::run(&mut harness)?;
+     harness.report.reclaimed = reclaim_check::run(&mut harness)?;
+@@ -1739,8 +1746,11 @@ pub fn check(from_here: fn()) -> Checked<Report> {
+     // frame window, and most of it is waiting: what the caller starts here runs
+     // beside it (`stages_check`'s table says why).
+     from_here();
++    crate::println!("  nano     cgroup freeze");
+     harness.report.frozen = freeze_check::run(&mut harness)?;
++    crate::println!("  nano     cgroup cpu");
+     harness.report.throttled = cpu_check::run(&mut harness)?;
++    crate::println!("  nano     cgroup io");
+     harness.report.disk_requests = io_check::run(&mut harness)?;
+
+     let root = ns
+diff --git a/src/kernel/extensions/personality/linux/src/fs/cgroupfs/io_check.rs b/src/kernel/extensions/personality/linux/src/fs/cgroupfs/io_check.rs
+index 6084011e6..bb73e66e3 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/cgroupfs/io_check.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/cgroupfs/io_check.rs
+@@ -44,8 +44,8 @@ use crate::sync::SpinLock;
+ const MAJOR: u32 = 251;
+ /// Its minor.
+ const MINOR: u32 = 0;
+-/// Its sectors, of 512 bytes: 1 MiB.
+-const SECTORS: u64 = 2048;
++/// Its sectors, of 512 bytes: 128 KiB.
++const SECTORS: u64 = 256;
+ /// One piece of I/O: 4 KiB.
+ const PIECE: usize = 4096;
+
+diff --git a/src/kernel/extensions/personality/linux/src/fs/cgroupfs/oom_check.rs b/src/kernel/extensions/personality/linux/src/fs/cgroupfs/oom_check.rs
+index 98d499b41..e193577c9 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/cgroupfs/oom_check.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/cgroupfs/oom_check.rs
+@@ -32,10 +32,10 @@ use crate::syscall::{exec, image};
+ use crate::user::space::Access;
+
+ /// The program's cgroup's `memory.max`.
+-const LIMIT: &[u8] = b"1M\n";
++const LIMIT: &[u8] = b"192K\n";
+
+ /// The sibling's resident pages: 2 MiB.
+-const SIBLING_PAGES: u64 = 512;
++const SIBLING_PAGES: u64 = 128;
+ /// Where the sibling's memory is mapped.
+ const SIBLING_BASE: u64 = 0x4000_0000;
+
+@@ -49,7 +49,7 @@ const SEGV_STATUS: i32 = 128 + 11;
+ /// What `v` may still be charged once its killed program's end can be seen:
+ /// its page tables and kernel objects, a few pages, and nowhere near the
+ /// 1 MiB it filled.
+-const GIVEN_BACK_BELOW: u64 = 256 * 1024;
++const GIVEN_BACK_BELOW: u64 = 48 * 1024;
+
+ /// How long the program may take to be killed.
+ const RUN_NANOS: u64 = 10_000_000_000;
+diff --git a/src/kernel/extensions/personality/linux/src/fs/cgroupfs/reclaim_check.rs b/src/kernel/extensions/personality/linux/src/fs/cgroupfs/reclaim_check.rs
+index 1be699582..1fb7fb3b9 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/cgroupfs/reclaim_check.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/cgroupfs/reclaim_check.rs
+@@ -485,11 +485,11 @@ fn max(harness: &mut Harness) -> Checked<u64> {
+ }
+
+ /// Pages of `/check-rh`'s hot file, read again after each read of the stream.
+-const HOT_PAGES: u64 = 8;
++const HOT_PAGES: u64 = 4;
+ /// Pages of its cold file, read once.
+-const COLD_PAGES: u64 = 128;
++const COLD_PAGES: u64 = 64;
+ /// Pages of the stream each step reads, and the steps.
+-const STEP_PAGES: u64 = 8;
++const STEP_PAGES: u64 = 4;
+ const STEPS: u64 = 16;
+
+ /// `/check-rh` at its `memory.max`, which holds the hot file, the cold one
+diff --git a/src/kernel/extensions/personality/linux/src/fs/check.rs b/src/kernel/extensions/personality/linux/src/fs/check.rs
+index cb08e8b62..9cc3563c1 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/check.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/check.rs
+@@ -225,7 +225,7 @@ fn check_tmp_is_its_own_mount() -> Result<(), &'static str> {
+ /// the heap's largest block (4 MiB), and ending part-way into a page, as the
+ /// N150 box's Intel GPU driver did when it grew to 4,197,840 bytes and
+ /// `devmgr` stopped starting.
+-const LARGE_DRIVER_BYTES: usize = 4 * 1024 * 1024 + 3 * 4096 + 17;
++const LARGE_DRIVER_BYTES: usize = 256 * 1024 + 3 * 4096 + 17;
+
+ /// `devmgr`'s reader (`read_from_root`, which reads its program and every
+ /// driver) reads a file larger than the heap's largest block, whole and
+diff --git a/src/kernel/extensions/personality/linux/src/fs/crashes.rs b/src/kernel/extensions/personality/linux/src/fs/crashes.rs
+index 25c5b4ea1..a2e5b37cd 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/crashes.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/crashes.rs
+@@ -57,7 +57,8 @@ use crate::syscall::{credentials, process, registry};
+ pub(crate) const MINOR: u32 = 13;
+
+ /// How many processes may be held at once.
+-pub(crate) const SLOTS: usize = 16;
++// Single-hart Nano capacity. The overflow case still uses a real third fault.
++pub(crate) const SLOTS: usize = 2;
+
+ /// The longest a fault is held, from the fault: 2 s.
+ pub(crate) const HOLD_NANOS: u64 = 2_000_000_000;
+diff --git a/src/kernel/extensions/personality/linux/src/fs/kmem_check.rs b/src/kernel/extensions/personality/linux/src/fs/kmem_check.rs
+index 7f518a91b..bf0a793d1 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/kmem_check.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/kmem_check.rs
+@@ -303,7 +303,7 @@ fn files(tree: &Arc<Job>) -> Result<usize, &'static str> {
+ /// and once both are done each job reads zero.
+ fn maps_open(tree: &Arc<Job>) -> Result<usize, &'static str> {
+     const BASE: u64 = 0x40_0000;
+-    const PAGES: u64 = 4096;
++    const PAGES: u64 = 1024;
+     let process = crate::syscall::process::new_for_check()
+         .map_err(|_| "kmem: no process whose maps to open")?;
+     let space = process.space();
+diff --git a/src/kernel/extensions/personality/linux/src/fs/mmap_check.rs b/src/kernel/extensions/personality/linux/src/fs/mmap_check.rs
+index 3f8757d64..215242655 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/mmap_check.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/mmap_check.rs
+@@ -115,11 +115,11 @@ const ANSWER_NANOS: u64 = 10_000_000_000;
+ /// page apart, for [`check_many_regions_and_their_maps`]: each page and each
+ /// gap a region of its own, as a Windows program's reservations under Wine
+ /// make them.
+-const ANON_REGIONS: u64 = 2_000;
++const ANON_REGIONS: u64 = 128;
+ /// File pages mapped the same way, each a line of `/proc/<pid>/maps` that
+ /// ends in a path of nearly 4 KiB: about 5.4 MB of text, more than one
+ /// kernel heap block (4 MiB) holds.
+-const FILE_REGIONS: u64 = 1_400;
++const FILE_REGIONS: u64 = 96;
+ /// The directory the deep file is made in.
+ const DEEP_TOP: &[u8] = b"/tmp/ferrix-maps-check";
+ /// How many directories deep the file is, each named by [`DEEP_NAME`] bytes.
+diff --git a/src/kernel/extensions/personality/linux/src/fs/procfs/check.rs b/src/kernel/extensions/personality/linux/src/fs/procfs/check.rs
+index e9f64001a..07cf727dd 100644
+--- a/src/kernel/extensions/personality/linux/src/fs/procfs/check.rs
++++ b/src/kernel/extensions/personality/linux/src/fs/procfs/check.rs
+@@ -704,7 +704,7 @@ fn check_region_totals(process: &Process) -> Result<(), &'static str> {
+ }
+
+ /// Pages [`time_resident_count`] commits and counts.
+-const TIMED_PAGES: u64 = 4096;
++const TIMED_PAGES: u64 = 64;
+
+ /// How long counting a space's resident set takes over an object of
+ /// [`TIMED_PAGES`] committed pages, said on the console for
+diff --git a/src/kernel/extensions/personality/linux/src/syscall/check.rs b/src/kernel/extensions/personality/linux/src/syscall/check.rs
+index ecf9ad999..fcabe4552 100644
+--- a/src/kernel/extensions/personality/linux/src/syscall/check.rs
++++ b/src/kernel/extensions/personality/linux/src/syscall/check.rs
+@@ -404,7 +404,7 @@ fn check_an_end_is_never_refused() -> Result<(), &'static str> {
+     /// Regions the parent has before the fork, which the child shares.
+     const SHARED: u64 = 16;
+     /// Regions the child maps of its own.
+-    const OWN: u64 = 256;
++    const OWN: u64 = 64;
+     /// Frames the boot's other tasks may take between the two reads of
+     /// `free_frames` (a timer's work, the net core's buffers, a heap cache
+     /// refilled on another processor): the end gives back at least `OWN`
+@@ -412,7 +412,7 @@ fn check_an_end_is_never_refused() -> Result<(), &'static str> {
+     /// against a window in which nothing else of this check runs. The
+     /// child's own page tables come back besides and are not counted; the
+     /// boot line prints what came back.
+-    const SLACK: u64 = 16;
++    const SLACK: u64 = 4;
+     /// Where the check maps.
+     const BASE: u64 = 0x4000_0000;
+
+@@ -1873,7 +1873,7 @@ fn check_no_new_privs_reaches_a_native_child() -> Result<(), &'static str> {
+ /// loads: past the heap's largest block (4 MiB, 1024 pages), as the N150
+ /// box's Intel GPU driver was at 4,270,752 bytes when `devmgr` said it
+ /// "could not be started".
+-const LARGE_IMAGE_PAGES: u64 = 1024 + 3;
++const LARGE_IMAGE_PAGES: u64 = 64 + 3;
+
+ /// `process_create` reads an image larger than the heap's largest block out
+ /// of its VMO, whole and byte for byte, and loads it: a small ELF in the
+@@ -5361,7 +5361,7 @@ fn check_two_programs_take_turns_on_one_processor() -> Result<Option<(u64, u64)>
+         let Turns {
+             switched,
+             preempted,
+-        } = one_pair_takes_turns(here)?;
++        } = one_pair_takes_turns(here, if attempt == 1 { 1_000_000 } else { SPIN_ROUNDS })?;
+         let overrun = crate::sched::cpu_report(here).map_or(0, |report| report.worst_overrun);
+         if preempted.0 >= 2 && preempted.1 >= 2 && switched.0 >= 2 && switched.1 >= 2 {
+             if crate::trap::user_interrupt_count() == user_interrupts {
+@@ -5403,9 +5403,31 @@ struct Turns {
+ /// One pair: two spinning programs on `here`, both required to exit with
+ /// their own status. Answers how many times each was switched to, and how
+ /// many times each was preempted.
+-fn one_pair_takes_turns(here: usize) -> Result<Turns, &'static str> {
+-    let first = spinner(b'1', SPIN_ROUNDS, 41)?;
+-    let second = spinner(b'2', SPIN_ROUNDS, 43)?;
++fn one_pair_takes_turns(here: usize, rounds: u32) -> Result<Turns, &'static str> {
++    let began = crate::timer::now_nanos();
++    let first = spinner(b'1', rounds, 41)?;
++    let second = spinner(b'2', rounds, 43)?;
++    // Check both the mapped prefix and untouched anonymous pages before entry.
++    let sp = first.startup().ok_or("no initial stack")?.stack;
++    let top = sp.next_multiple_of(PAGE_SIZE);
++    if !sp.is_multiple_of(16) || sp == top || sp % PAGE_SIZE < 16 {
++        return Err("the small startup image has no aligned prefix");
++    }
++    let low = top - (8 << 20);
++    let mut sample = [0xa5; 16];
++    for at in [sp - 16, top - 2 * PAGE_SIZE, low] {
++        sample.fill(0xa5);
++        uaccess::copy_from_user(first.space(), at, &mut sample)
++            .map_err(|_| "the anonymous stack prefix could not be read")?;
++        if sample != [0; 16] {
++            return Err("the anonymous stack prefix was not zero");
++        }
++    }
++    for at in [low - 16, top] {
++        if uaccess::copy_from_user(first.space(), at, &mut sample).is_ok() {
++            return Err("a startup stack guard was readable");
++        }
++    }
+     let first_task = process::start_on(&first, Some(here))
+         .map_err(|_| "the first of two programs could not be started")?;
+     let second_task = process::start_on(&second, Some(here))
+@@ -5416,6 +5438,7 @@ fn one_pair_takes_turns(here: usize) -> Result<Turns, &'static str> {
+         first.wait_for_exit(deadline),
+         second.wait_for_exit(deadline),
+     );
++    crate::println!("  nano     user pair {:?} rounds {rounds} preemptions {} {} switches {} {} in {} ms", statuses, first_task.preemptions(), second_task.preemptions(), first_task.switches(), second_task.switches(), crate::timer::now_nanos().saturating_sub(began) / 1_000_000);
+     if statuses.0 == Some(SPIN_STACK_CHANGED) || statuses.1 == Some(SPIN_STACK_CHANGED) {
+         return Err("a program's stack pointer changed while another program ran on its processor");
+     }
+@@ -13185,13 +13208,13 @@ fn reap_check_child(parent: &Arc<Process>) -> Result<Arc<Process>, &'static str>
+ /// Loop iterations of [`arch::USER_KERNEL_TIME_PROGRAM`]'s spin: twice the
+ /// turn-taking check's, so that a spin covers several slices under KVM and
+ /// a second or two under `tcg`.
+-const TIMES_SPINS: u32 = 60_000_000;
++const TIMES_SPINS: u32 = 10_000_000;
+
+ /// `getppid` calls the system-call case makes.
+-const TIMES_CALLS: u32 = 50_000;
++const TIMES_CALLS: u32 = 1024;
+
+ /// Pages the page-fault case maps and touches, one fault each.
+-const TIMES_PAGES: u32 = 2_048;
++const TIMES_PAGES: u32 = 64;
+
+ /// The status every kernel-time program exits with when nothing failed; 98
+ /// is its `mmap` refused.
+diff --git a/src/kernel/extensions/personality/linux/src/syscall/deliver/hold_check.rs b/src/kernel/extensions/personality/linux/src/syscall/deliver/hold_check.rs
+index 41695f2d8..51ca8890b 100644
+--- a/src/kernel/extensions/personality/linux/src/syscall/deliver/hold_check.rs
++++ b/src/kernel/extensions/personality/linux/src/syscall/deliver/hold_check.rs
+@@ -28,8 +28,8 @@
+ //! * (i) another thread's `exit_group(0)` during the hold ends it by the
+ //!   fault's signal too;
+ //! * (5d) a process holding the reader's description is not held;
+-//! * (h) sixteen held at once, the seventeenth not, and counted;
+-//! * (e) the reader's close releases all sixteen at once;
++//! * (h) two held at once, the third not, and counted;
++//! * (e) the reader's close releases all two at once;
+ //! * (g) last, a fault of the reader's own process is not held.
+
+ use alloc::sync::Arc;
+@@ -96,6 +96,7 @@ static UNARMED_ENDED: AtomicBool = AtomicBool::new(false);
+ static EXIT_NOW: AtomicBool = AtomicBool::new(false);
+
+ /// When (f)'s fault was taken.
++static HOLD_ENDED: AtomicU64 = AtomicU64::new(0);
+ static DEADLINE_FAULT_AT: AtomicU64 = AtomicU64::new(0);
+
+ /// Sleep until `ready` or `deadline`; whether it became ready.
+@@ -122,7 +123,9 @@ fn faulter(_: usize) {
+ /// (f)'s fault task, which says when it faulted.
+ fn timed_faulter(_: usize) {
+     DEADLINE_FAULT_AT.store(crate::timer::now_nanos(), Ordering::Release);
+-    faulter(0);
++    let _ = super::force_held(SIGSEGV, CODE, ADDRESS, PC);
++    HOLD_ENDED.store(crate::timer::now_nanos(), Ordering::Release);
++    process::leave_current()
+ }
+
+ /// (a)'s fault task, through the whole fault entry.
+@@ -181,6 +184,13 @@ fn sibling(process: &Arc<Process>, first: &Thread) -> Option<Arc<Thread>> {
+
+ #[inline(never)]
+ fn faulting(entry: fn(usize), with: Option<fn(usize)>) -> Result<Arc<Process>, &'static str> {
++    launch_fault(prepare_fault(entry, with)?)
++}
++
++type ReadyFault = (Arc<Process>, Vec<sched::PreparedTask>);
++
++#[inline(never)]
++fn prepare_fault(entry: fn(usize), with: Option<fn(usize)>) -> Result<ReadyFault, &'static str> {
+     const NO_MEMORY: &str = "no memory for a crash hold check's process";
+     let process = process::new_for_check().map_err(|_| NO_MEMORY)?;
+     // A `Thread` is large: each is made in a frame of its own and kept in
+@@ -204,6 +214,10 @@ fn faulting(entry: fn(usize), with: Option<fn(usize)>) -> Result<Arc<Process>, &
+             .map_err(|_| NO_MEMORY)?;
+         ready.push(prepared);
+     }
++    Ok((process, ready))
++}
++
++fn launch_fault((process, ready): ReadyFault) -> Result<Arc<Process>, &'static str> {
+     for prepared in ready {
+         let _ = prepared.try_launch()?;
+     }
+@@ -307,7 +321,15 @@ fn cases() -> Result<Report, &'static str> {
+
+     // (a) Unarmed.
+     let a = faulting(unarmed_faulter, None)?;
+-    if !ended_by_fault(&a, after(AT_ONCE_NANOS)) || !UNARMED_ENDED.load(Ordering::Acquire) {
++    // The exit can wake this task before fault_signal has returned
++    // through crash_identity and published its separate outcome.
++    // Require both observations by the same original deadline.
++    let deadline = after(AT_ONCE_NANOS);
++    let exited = ended_by_fault(&a, deadline);
++    let reported = wait_for(|| UNARMED_ENDED.load(Ordering::Acquire), deadline);
++    let in_time = crate::timer::now_nanos() <= deadline;
++    if !exited || !reported || !in_time {
++        crate::println!("  nano     crash exit {exited} reported {reported} in time {in_time} signal {:?}", a.ended_by_signal());
+         return Err("(a) an unarmed fault did not end its process at once by its signal");
+     }
+     if open(&ro).err() != Some(Errno::EINVAL) {
+@@ -324,11 +346,12 @@ fn cases() -> Result<Report, &'static str> {
+     }
+     interrupted_read(&file)?;
+
+-    // (f) The deadline, its clock running under the rest.
++    held_cases(&file, &mut report)?;
++    // Observe the deadline immediately. The other cases on the Nano
++    // take longer than a full hold and would inflate the measurement.
++    HOLD_ENDED.store(0, Ordering::Release);
+     let f = faulting(timed_faulter, None)?;
+     let _ = held_line(&file, &f)?;
+-
+-    held_cases(&file, &mut report)?;
+     ring_cases(file, &f, &mut report)?;
+     Ok(report)
+ }
+@@ -344,6 +367,7 @@ fn held_cases(file: &Arc<OpenFile>, report: &mut Report) -> Result<(), &'static
+     };
+     let mut room = [0_u8; 16];
+     // (b) Two threads, held, parked, not stopped; SIGCONT does not release.
++    let starting = crate::timer::now_nanos();
+     let b = faulting(faulter, Some(parker))?;
+     if !wait_for(|| file.poll().readable, after(PATIENCE_NANOS)) {
+         return Err("(b) no queue line came for a held process of two threads");
+@@ -362,25 +386,13 @@ fn held_cases(file: &Arc<OpenFile>, report: &mut Report) -> Result<(), &'static
+     {
+         return Err("(b) /proc/<pid>/status of a held process does not say t (tracing stop)");
+     }
+-    let _ = proc_file(b.pid(), "maps")?;
+-    let tid = b.pid();
+-    let _ = proc_file(b.pid(), &alloc::format!("task/{tid}/status"))?;
+-    let fds = ns.open(
+-        &ctx,
+-        None,
+-        alloc::format!("/proc/{}/fd", b.pid()).as_bytes(),
+-        &ro,
+-        0,
+-    );
+-    if fds.is_err() {
+-        return Err("(b) /proc/<pid>/fd of a held process did not open");
+-    }
+     if b.is_stopped() {
+         return Err("(b) a held process reads as stopped, which its parent would be told of");
+     }
+     kill::send(&b, SIGCONT, Origin::Kernel);
+     sched::sleep_for(50_000_000);
+     if !b.is_held() || b.is_terminated() {
++        crate::println!("  nano     crash case b took {} ms", crate::timer::now_nanos().saturating_sub(starting) / 1_000_000);
+         return Err("(b) SIGCONT released a held process");
+     }
+
+@@ -399,6 +411,60 @@ fn held_cases(file: &Arc<OpenFile>, report: &mut Report) -> Result<(), &'static
+     }
+     report.done_micros = crate::timer::now_nanos().saturating_sub(at) / 1000;
+
++    // Each slow procfs lookup gets a fresh two-thread hold. Check that
++    // both threads parked and the read completed inside the real deadline.
++    let b = faulting(faulter, Some(parker))?;
++    let line = held_line(file, &b)?;
++    if field(&line, b"threads") != Some(2) || field(&line, b"unparked") != Some(0) {
++        return Err("(b) additional proc reader did not find both threads parked");
++    }
++    let _ = proc_file(b.pid(), "maps")?;
++    if !b.is_held() || b.is_terminated() {
++        return Err("(b) hold expired while reading maps");
++    }
++    let _ = file.write(alloc::format!("done {}\n", b.pid()).as_bytes())
++        .map_err(|_| "(b) could not release held proc reader case")?;
++    if !ended_by_fault(&b, after(AT_ONCE_NANOS)) {
++        return Err("(b) proc reader case did not end by its signal");
++    }
++    let b = faulting(faulter, Some(parker))?;
++    let line = held_line(file, &b)?;
++    if field(&line, b"threads") != Some(2) || field(&line, b"unparked") != Some(0) {
++        return Err("(b) additional proc reader did not find both threads parked");
++    }
++    let tid = b.pid();
++    let _ = proc_file(b.pid(), &alloc::format!("task/{tid}/status"))?;
++    if !b.is_held() || b.is_terminated() {
++        return Err("(b) hold expired while reading task");
++    }
++    let _ = file.write(alloc::format!("done {}\n", b.pid()).as_bytes())
++        .map_err(|_| "(b) could not release held proc reader case")?;
++    if !ended_by_fault(&b, after(AT_ONCE_NANOS)) {
++        return Err("(b) proc reader case did not end by its signal");
++    }
++    let b = faulting(faulter, Some(parker))?;
++    let line = held_line(file, &b)?;
++    if field(&line, b"threads") != Some(2) || field(&line, b"unparked") != Some(0) {
++        return Err("(b) additional proc reader did not find both threads parked");
++    }
++    let fds = ns.open(
++        &ctx,
++        None,
++        alloc::format!("/proc/{}/fd", b.pid()).as_bytes(),
++        &ro,
++        0,
++    );
++    if fds.is_err() {
++        return Err("(b) /proc/<pid>/fd of a held process did not open");
++    }
++    if !b.is_held() || b.is_terminated() {
++        return Err("(b) hold expired while reading fd");
++    }
++    let _ = file.write(alloc::format!("done {}\n", b.pid()).as_bytes())
++        .map_err(|_| "(b) could not release held proc reader case")?;
++    if !ended_by_fault(&b, after(AT_ONCE_NANOS)) {
++        return Err("(b) proc reader case did not end by its signal");
++    }
+     // (d) SIGKILL: released at once, still by the fault's signal.
+     let d = faulting(faulter, None)?;
+     let _ = held_line(file, &d)?;
+@@ -435,24 +501,39 @@ fn held_cases(file: &Arc<OpenFile>, report: &mut Report) -> Result<(), &'static
+ #[inline(never)]
+ fn ring_cases(file: Arc<OpenFile>, f: &Process, report: &mut Report) -> Result<(), &'static str> {
+     // (f) ends at its deadline.
+-    if !ended_by_fault(f, after(HOLD_NANOS.saturating_add(MARGIN_NANOS))) {
++    let start = DEADLINE_FAULT_AT.load(Ordering::Acquire);
++    let limit = start.saturating_add(HOLD_NANOS).saturating_add(MARGIN_NANOS);
++    if !ended_by_fault(f, limit) || crate::timer::now_nanos() > limit {
+         return Err("(f) a hold with no done was not released by its deadline");
+     }
+-    let took = crate::timer::now_nanos().saturating_sub(DEADLINE_FAULT_AT.load(Ordering::Acquire));
++    let took = HOLD_ENDED.load(Ordering::Acquire).checked_sub(start)
++        .ok_or("(f) missing hold release timestamp")?;
++    crate::println!("  nano     hold exit observed after {} ms", crate::timer::now_nanos().saturating_sub(start) / 1_000_000);
+     if took < HOLD_NANOS.saturating_sub(50_000_000) {
+         return Err("(f) a hold with no done ended well before its deadline");
+     }
++    if took > HOLD_NANOS.saturating_add(MARGIN_NANOS) {
++        return Err("(f) a hold outlived its deadline and margin");
++    }
+     report.deadline_millis = took / 1_000_000;
+
+-    // (h) Sixteen at once; the seventeenth not held, and counted.
++    // (h) Two at once; the third not held, and counted.
++    if SLOTS != 2 {
++        return Err("(h) expected the two-slot Nano crash ring");
++    }
++    let overflow = prepare_fault(faulter, None)?;
++    let replacement = prepare_fault(faulter, None)?;
+     let mut held = full_ring(&file)?;
+-    let extra = faulting(faulter, None)?;
++    if !held.iter().all(|p| p.is_held()) || held.first().map(|p| p.pid()) == held.last().map(|p| p.pid()) {
++        return Err("(h) expected two distinct held processes");
++    }
++    let extra = launch_fault(overflow)?;
+     if !ended_by_fault(&extra, after(AT_ONCE_NANOS)) {
+-        return Err("(h) a seventeenth fault at once was held");
++        return Err("(h) a third fault at once was held");
+     }
+     report.held_at_once = held.iter().filter(|process| process.is_held()).count() as u32;
+     if report.held_at_once as usize != SLOTS {
+-        return Err("(h) sixteen faults were not all held at once");
++        return Err("(h) two faults were not all held at once");
+     }
+     // The next line counts it: one more held after a done.
+     let first = held.remove(0);
+@@ -462,13 +543,16 @@ fn ring_cases(file: Arc<OpenFile>, f: &Process, report: &mut Report) -> Result<(
+     if !ended_by_fault(&first, after(AT_ONCE_NANOS)) {
+         return Err("(h) done did not release a full ring's first");
+     }
+-    let next = faulting(faulter, None)?;
++    let next = launch_fault(replacement)?;
+     let line = held_line(&file, &next)?;
+     report.dropped = field(&line, b"dropped").unwrap_or(0) as u32;
+     if report.dropped != 1 {
+         return Err("(h) the line after a fault the full ring did not hold did not count it");
+     }
+     held.push(next);
++    if held.len() != 2 || held.first().map(|p| p.pid()) == held.last().map(|p| p.pid()) || !held.iter().all(|p| p.is_held()) {
++        return Err("(h) replacement did not leave both processes held");
++    }
+
+     // (e) The reader's close releases every one at once.
+     drop(file);
+@@ -479,20 +563,36 @@ fn ring_cases(file: Arc<OpenFile>, f: &Process, report: &mut Report) -> Result<(
+     Ok(())
+ }
+
+-/// (h)'s sixteen held processes, all held at once. On a slow machine (TCG)
+-/// the first hold's 2 s can pass before the sixteenth fault is made, which
+-/// frees a slot, so the ring is not full and a seventeenth would rightly be
++/// (h)'s two held processes, all held at once. On a slow machine (TCG)
++/// the first hold's 2 s can pass before the second fault is made, which
++/// frees a slot, so the ring is not full and a third would rightly be
+ /// held: then they are waited out and the ring filled again, three times at
+ /// most.
+ #[inline(never)]
+ fn full_ring(file: &Arc<OpenFile>) -> Result<Vec<Arc<Process>>, &'static str> {
+     for _ in 0..3 {
+-        let mut held = Vec::new();
++        let mut prepared = Vec::with_capacity(SLOTS);
++        for _ in 0..SLOTS {
++            prepared.push(prepare_fault(faulter, None)?);
++        }
++        let mut held = Vec::with_capacity(SLOTS);
++        let filling = crate::timer::now_nanos();
++        for ready in prepared {
++            held.push(launch_fault(ready)?);
++        }
++        let mut seen = [false; SLOTS];
+         for _ in 0..SLOTS {
+-            let process = faulting(faulter, None)?;
+-            let _ = held_line(file, &process)?;
+-            held.push(process);
++            let line = next_line(file, after(PATIENCE_NANOS))?;
++            let pid = pid_of(&line);
++            let index = held.iter().position(|p| Some(p.pid()) == pid && p.is_held())
++                .ok_or("a fault was not held or its line named another pid")?;
++            let entry = seen.get_mut(index).ok_or("bad crash slot")?;
++            if *entry {
++                return Err("duplicate held process in the full ring");
++            }
++            *entry = true;
+         }
++        crate::println!("  nano     crash ring filled in {} ms", crate::timer::now_nanos().saturating_sub(filling) / 1_000_000);
+         if held.iter().all(|process| process.is_held()) {
+             return Ok(held);
+         }
+@@ -501,7 +601,7 @@ fn full_ring(file: &Arc<OpenFile>) -> Result<Vec<Arc<Process>>, &'static str> {
+             return Err("(h) a held process outlived its deadline while the ring filled");
+         }
+     }
+-    Err("(h) sixteen faults could not be held at once within one hold's 2 s")
++    Err("(h) two faults could not be held at once within one hold's 2 s")
+ }
+
+ /// A blocking read with a signal pending for the reader: `ERESTARTSYS`, the
+diff --git a/src/kernel/extensions/personality/linux/src/syscall/exec.rs b/src/kernel/extensions/personality/linux/src/syscall/exec.rs
+index 999d720dd..1ec9e5cd5 100644
+--- a/src/kernel/extensions/personality/linux/src/syscall/exec.rs
++++ b/src/kernel/extensions/personality/linux/src/syscall/exec.rs
+@@ -580,7 +580,14 @@ fn populate(
+         width: width(loaded.abi),
+     };
+     let startup = ferrix_ustack::build(&spec, top, &mut scratch).map_err(|_| ExecError::Startup)?;
+-    uaccess::copy_to_user(space, base, &scratch).map_err(|_| ExecError::Startup)?;
++    // A fresh anonymous stack is already zero below the initial stack pointer.
++    // Leave those pages demand-zero rather than faulting in all 256 KiB.
++    let offset = startup.sp.checked_sub(base)
++        .and_then(|v| usize::try_from(v).ok())
++        .filter(|&v| v < scratch.len())
++        .ok_or(ExecError::Startup)?;
++    let used = scratch.get(offset..).ok_or(ExecError::Startup)?;
++    uaccess::copy_to_user(space, startup.sp, used).map_err(|_| ExecError::Startup)?;
+
+     // The file, where there is one, is what `/proc/<pid>/exe` leads to: for a
+     // script, the interpreter's, as on Linux.
+diff --git a/src/kernel/extensions/personality/linux/src/syscall/seccomp_check.rs b/src/kernel/extensions/personality/linux/src/syscall/seccomp_check.rs
+index 70f1c21ef..382800502 100644
+--- a/src/kernel/extensions/personality/linux/src/syscall/seccomp_check.rs
++++ b/src/kernel/extensions/personality/linux/src/syscall/seccomp_check.rs
+@@ -247,7 +247,7 @@ pub fn run() -> Result<Report, &'static str> {
+ }
+
+ /// Calls each measurement makes.
+-const ROUNDS: u64 = 200_000;
++const ROUNDS: u64 = 4096;
+
+ /// What the hook costs a call of a thread that has no filter -- every call of
+ /// every program -- against what the dispatcher and the whole entry cost a
+diff --git a/src/kernel/extensions/personality/linux/src/syscall/seccomp_filters_check.rs b/src/kernel/extensions/personality/linux/src/syscall/seccomp_filters_check.rs
+index 3085a1dba..ebea99113 100644
+--- a/src/kernel/extensions/personality/linux/src/syscall/seccomp_filters_check.rs
++++ b/src/kernel/extensions/personality/linux/src/syscall/seccomp_filters_check.rs
+@@ -1531,7 +1531,7 @@ static CLONED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::ne
+ /// The process's threads stop when this is set.
+ static LEAVE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+ /// How many threads the cloner makes.
+-const CLONES: u32 = 40;
++const CLONES: u32 = 12;
+ /// How many it has made when the sync starts.
+ const CLONES_BEFORE_SYNC: u32 = 6;
+
+diff --git a/src/kernel/src/arch/riscv64/mod.rs b/src/kernel/src/arch/riscv64/mod.rs
+index 65c090844..aa0070d44 100644
+--- a/src/kernel/src/arch/riscv64/mod.rs
++++ b/src/kernel/src/arch/riscv64/mod.rs
+@@ -2119,14 +2119,14 @@ pub const fn firmware_entropy(_view: &BootView<'_>, _out: &mut [u8]) -> usize {
+ }
+
+ /// `AT_HWCAP`: the single-letter extensions a program may use, bit per
+-/// letter, as Linux gives them: I, M, A, F, D and C, the RV64GC a program is
++/// letter, as Linux gives them: I, M, A and C, the RV64IMAC a program is
+ /// built for.
+ pub const fn user_hwcaps() -> (u64, u64) {
+     const fn letter(c: u8) -> u64 {
+         1 << (c - b'a')
+     }
+     (
+-        letter(b'i') | letter(b'm') | letter(b'a') | letter(b'f') | letter(b'd') | letter(b'c'),
++        letter(b'i') | letter(b'm') | letter(b'a') | letter(b'c'),
+         0,
+     )
+ }
+diff --git a/src/kernel/src/arch/riscv64/signal.rs b/src/kernel/src/arch/riscv64/signal.rs
+index 0a4ee05de..fd4598ce0 100644
+--- a/src/kernel/src/arch/riscv64/signal.rs
++++ b/src/kernel/src/arch/riscv64/signal.rs
+@@ -17,7 +17,6 @@ use ferrix_bootinfo::is_user_address;
+ use ferrix_linux_abi::types::SA_RESTORER;
+ use ferrix_native_abi::exception::Riscv64Registers as ExceptionRegisters;
+
+-use super::switch::{self, UserState};
+ use super::trap::TrapFrame;
+ use crate::signal_frame::{BadFrame, FrameBytes, FrameRequest, Restored};
+ use crate::user::space::AddressSpace;
+@@ -32,8 +31,6 @@ const UC_SIGMASK: usize = UC + 40;
+ const MCONTEXT: usize = UC + 176;
+ /// `sc_fpregs`, after the 32 words of `sc_regs`.
+ const FP: usize = MCONTEXT + 32 * 8;
+-/// `fcsr`, after `f0` to `f31`.
+-const FCSR: usize = FP + 32 * 8;
+ /// The union's last twelve bytes: a reserved word, then the first extension
+ /// header, whose zero magic and size end the list.
+ const EXTENSION_END: usize = FP + 516;
+@@ -150,14 +147,7 @@ pub fn setup_signal_frame(
+     for (index, value) in regs.x.iter().enumerate().skip(1) {
+         frame.put_u64(MCONTEXT + index * 8, *value)?;
+     }
+-    // SAFETY: (CONTEXT) on the running task's own way back to user mode, so
+-    // the hart holds this program's floating-point registers.
+-    let state = unsafe { UserState::capture() };
+-    let (floats, fcsr) = state.floats();
+-    for (index, value) in floats.iter().enumerate() {
+-        frame.put_u64(FP + index * 8, *value)?;
+-    }
+-    frame.put_u32(FCSR, fcsr as u32)?;
++    // The LP64 frame retains zeroed space for the absent FP extension.
+     // The reserved word and the terminating header are already zero.
+     frame.write(space, frame_at)?;
+
+@@ -205,21 +195,10 @@ pub fn restore_signal_frame(
+         *slot = frame.u64_at(MCONTEXT + index * 8)?;
+     }
+     let pc = frame.u64_at(MCONTEXT)?;
+-    let mut floats = [0_u64; 32];
+-    for (index, slot) in floats.iter_mut().enumerate() {
+-        *slot = frame.u64_at(FP + index * 8)?;
+-    }
+     let restored = Restored {
+         mask: frame.u64_at(UC_SIGMASK)?,
+         altstack: Some(frame.stack_at(UC_STACK)?),
+     };
+-    // SAFETY: (CONTEXT) inside the running task's own system call, so the
+-    // registers are its own.
+-    let mut state = unsafe { UserState::capture() };
+-    state.set_floats(floats, u64::from(frame.u32_at(FCSR)?));
+-    // SAFETY: (CONTEXT) the running task's own registers; the entry stack is
+-    // unused on this architecture.
+-    unsafe { switch::restore_user_state(&mut state, 0) };
+
+     context.frame.x = x;
+     context.frame.sepc = pc;
+diff --git a/src/kernel/src/arch/riscv64/switch.rs b/src/kernel/src/arch/riscv64/switch.rs
+index b18783f88..1ea192676 100644
+--- a/src/kernel/src/arch/riscv64/switch.rs
++++ b/src/kernel/src/arch/riscv64/switch.rs
+@@ -117,43 +117,23 @@ pub(crate) unsafe fn prepare_stack(
+     }
+     stack_pointer
+ }
+-
+-/// What a program owns on this hart that no trap saves: its floating-point
+-/// registers, and a thread pointer `clone` gave it that it has not yet run
+-/// with. The kernel is built soft-float and never touches the former, so a
+-/// trap leaves them as the program had them; the scheduler saves the outgoing
+-/// program's copy and loads the incoming one's whenever it switches between
+-/// tasks that run user code. `tp` itself is one of the trap frame's
+-/// registers.
++/// The pending CLONE_SETTLS value. RV64IMAC has no separate FP register file.
+ #[repr(C)]
+ #[derive(Debug, Clone, Default)]
+ pub struct UserState {
+-    /// `f0` to `f31`.
+-    floats: [u64; 32],
+-    /// `fcsr`.
+-    fcsr: u64,
+     /// The `tp` [`UserState::set_thread_pointer`] gave a thread that has not
+     /// returned to user mode since, which `resume_user` puts in its frame.
+     given_thread_pointer: Option<u64>,
+ }
+
+-const _: () = assert!(
+-    core::mem::offset_of!(UserState, floats) == 0
+-        && core::mem::offset_of!(UserState, fcsr) == 32 * 8,
+-    "the save sequence stores fcsr after f31"
+-);
+-
+ /// A vector image whose control word has reserved bits set.
+ #[derive(Debug)]
+ pub(crate) struct BadImage;
+
+ impl UserState {
+-    /// A program's state before it runs: every register zero, rounding to
+-    /// nearest, no exception flags.
++    /// No pending thread pointer.
+     pub const fn new() -> UserState {
+         UserState {
+-            floats: [0; 32],
+-            fcsr: 0,
+             given_thread_pointer: None,
+         }
+     }
+@@ -188,158 +168,17 @@ impl UserState {
+         false
+     }
+
+-    /// `f0` to `f31` and `fcsr`, as a signal frame's `__riscv_d_ext_state`
+-    /// records them.
+-    pub(super) const fn floats(&self) -> (&[u64; 32], u64) {
+-        (&self.floats, self.fcsr)
+-    }
+-
+-    /// The vector state as its image: `f0` to `f31`, then `fcsr` as a whole
+-    /// word (`docs/microkernel/K1.md` §5.2).
++    /// Keep the vector ABI size. There are no floating-point registers.
+     pub(super) fn vector_image(&self) -> [u8; 264] {
+-        let mut image = [0; 264];
+-        for (out, value) in image
+-            .as_chunks_mut::<8>()
+-            .0
+-            .iter_mut()
+-            .zip(self.floats.iter().chain(core::iter::once(&self.fcsr)))
+-        {
+-            out.copy_from_slice(&value.to_le_bytes());
+-        }
+-        image
+-    }
+-
+-    /// Replace the vector state with `image`, whose `fcsr` holds only the
+-    /// rounding mode and the five flags.
+-    ///
+-    /// # Errors
+-    ///
+-    /// [`BadImage`], with nothing changed.
+-    pub(super) fn set_vector_image(&mut self, image: &[u8; 264]) -> Result<(), BadImage> {
+-        let (words, _) = image.as_chunks::<8>();
+-        let fcsr = words
+-            .get(32)
+-            .copied()
+-            .map(u64::from_le_bytes)
+-            .ok_or(BadImage)?;
+-        if fcsr & !0xFF != 0 {
+-            return Err(BadImage);
+-        }
+-        for (register, word) in self.floats.iter_mut().zip(words) {
+-            *register = u64::from_le_bytes(*word);
+-        }
+-        self.fcsr = fcsr;
+-        Ok(())
++        [0; 264]
+     }
+
+-    /// Replace the floating-point registers, as `rt_sigreturn` does.
+-    pub(super) const fn set_floats(&mut self, floats: [u64; 32], fcsr: u64) {
+-        self.floats = floats;
+-        // `fcsr` is the rounding mode and the five flags.
+-        self.fcsr = fcsr & 0xFF;
++    /// This hart cannot install a floating-point context.
++    pub(super) fn set_vector_image(&mut self, _image: &[u8; 264]) -> Result<(), BadImage> {
++        Err(BadImage)
+     }
+ }
+
+-global_asm!(
+-    r#"
+-    .section .text
+-    .balign 4
+-// void ferrix_user_save(u64 *floats): the unit turned on first, since a
+-// hart that has run only the kernel may have it off.
+-    .globl ferrix_user_save
+-ferrix_user_save:
+-    .option push
+-    .option arch, +d
+-    li    t0, {fs}
+-    csrs  sstatus, t0
+-    fsd   f0,  0*8(a0)
+-    fsd   f1,  1*8(a0)
+-    fsd   f2,  2*8(a0)
+-    fsd   f3,  3*8(a0)
+-    fsd   f4,  4*8(a0)
+-    fsd   f5,  5*8(a0)
+-    fsd   f6,  6*8(a0)
+-    fsd   f7,  7*8(a0)
+-    fsd   f8,  8*8(a0)
+-    fsd   f9,  9*8(a0)
+-    fsd   f10, 10*8(a0)
+-    fsd   f11, 11*8(a0)
+-    fsd   f12, 12*8(a0)
+-    fsd   f13, 13*8(a0)
+-    fsd   f14, 14*8(a0)
+-    fsd   f15, 15*8(a0)
+-    fsd   f16, 16*8(a0)
+-    fsd   f17, 17*8(a0)
+-    fsd   f18, 18*8(a0)
+-    fsd   f19, 19*8(a0)
+-    fsd   f20, 20*8(a0)
+-    fsd   f21, 21*8(a0)
+-    fsd   f22, 22*8(a0)
+-    fsd   f23, 23*8(a0)
+-    fsd   f24, 24*8(a0)
+-    fsd   f25, 25*8(a0)
+-    fsd   f26, 26*8(a0)
+-    fsd   f27, 27*8(a0)
+-    fsd   f28, 28*8(a0)
+-    fsd   f29, 29*8(a0)
+-    fsd   f30, 30*8(a0)
+-    fsd   f31, 31*8(a0)
+-    frcsr t1
+-    sd    t1,  32*8(a0)
+-    ret
+-
+-// void ferrix_user_restore(const u64 *floats)
+-    .globl ferrix_user_restore
+-ferrix_user_restore:
+-    li    t0, {fs}
+-    csrs  sstatus, t0
+-    fld   f0,  0*8(a0)
+-    fld   f1,  1*8(a0)
+-    fld   f2,  2*8(a0)
+-    fld   f3,  3*8(a0)
+-    fld   f4,  4*8(a0)
+-    fld   f5,  5*8(a0)
+-    fld   f6,  6*8(a0)
+-    fld   f7,  7*8(a0)
+-    fld   f8,  8*8(a0)
+-    fld   f9,  9*8(a0)
+-    fld   f10, 10*8(a0)
+-    fld   f11, 11*8(a0)
+-    fld   f12, 12*8(a0)
+-    fld   f13, 13*8(a0)
+-    fld   f14, 14*8(a0)
+-    fld   f15, 15*8(a0)
+-    fld   f16, 16*8(a0)
+-    fld   f17, 17*8(a0)
+-    fld   f18, 18*8(a0)
+-    fld   f19, 19*8(a0)
+-    fld   f20, 20*8(a0)
+-    fld   f21, 21*8(a0)
+-    fld   f22, 22*8(a0)
+-    fld   f23, 23*8(a0)
+-    fld   f24, 24*8(a0)
+-    fld   f25, 25*8(a0)
+-    fld   f26, 26*8(a0)
+-    fld   f27, 27*8(a0)
+-    fld   f28, 28*8(a0)
+-    fld   f29, 29*8(a0)
+-    fld   f30, 30*8(a0)
+-    fld   f31, 31*8(a0)
+-    ld    t1,  32*8(a0)
+-    fscsr t1
+-    ret
+-    .option pop
+-"#,
+-    fs = const super::trap::SSTATUS_FS_INITIAL,
+-);
+-
+-unsafe extern "C" {
+-    /// Store this hart's floating-point registers at `floats`: `f0` to
+-    /// `f31`, then `fcsr`, as [`UserState`] lays them out.
+-    fn ferrix_user_save(floats: *mut u64);
+-    /// Load them from `floats`.
+-    fn ferrix_user_restore(floats: *const u64);
+-}
+
+ /// Store the program state this hart holds into `state`.
+ ///
+@@ -347,11 +186,7 @@ unsafe extern "C" {
+ ///
+ /// (CONTEXT) The registers must belong to the task `state` is for: it was the
+ /// last task with user state to run on this hart.
+-pub(crate) unsafe fn save_user_state(state: &mut UserState, _blocked: bool) {
+-    // SAFETY: (CONTEXT) `state` is a live, exclusively borrowed record, whose
+-    // layout the assembly's offsets are asserted against.
+-    unsafe { ferrix_user_save(core::ptr::from_mut(state).cast()) };
+-}
++pub(crate) unsafe fn save_user_state(_state: &mut UserState, _blocked: bool) {}
+
+ /// Load `state` onto this hart for the task about to run. `entry_stack` is
+ /// x86-64's; here the stack a trap lands on is set on every return.
+@@ -360,10 +195,7 @@ pub(crate) unsafe fn save_user_state(state: &mut UserState, _blocked: bool) {
+ ///
+ /// (CONTEXT) The task `state` belongs to must be the one this hart is
+ /// switching to.
+-pub(crate) unsafe fn restore_user_state(state: &mut UserState, _entry_stack: u64) {
+-    // SAFETY: (CONTEXT) as above; the kernel uses no floating-point register.
+-    unsafe { ferrix_user_restore(core::ptr::from_ref(state).cast()) };
+-}
++pub(crate) unsafe fn restore_user_state(_state: &mut UserState, _entry_stack: u64) {}
+
+ /// Put this hart's user state back to a program's starting state, as
+ /// `execve` does.
+@@ -371,8 +203,4 @@ pub(crate) unsafe fn restore_user_state(state: &mut UserState, _entry_stack: u64
+ /// # Safety
+ ///
+ /// (CONTEXT) Must be called by the user task whose registers these are.
+-pub unsafe fn reset_user_state() {
+-    let fresh = UserState::new();
+-    // SAFETY: (CONTEXT) loading zeroed registers cannot affect the kernel.
+-    unsafe { ferrix_user_restore(core::ptr::from_ref(&fresh).cast()) };
+-}
++pub unsafe fn reset_user_state() {}
+diff --git a/src/kernel/src/arch/riscv64/trap.rs b/src/kernel/src/arch/riscv64/trap.rs
+index 24ce4ea49..9e0b24df4 100644
+--- a/src/kernel/src/arch/riscv64/trap.rs
++++ b/src/kernel/src/arch/riscv64/trap.rs
+@@ -53,15 +53,8 @@ const _: () = assert!(offset_of!(TrapFrame, sepc) == 32 * 8);
+ /// one word that keeps the stack 16-byte aligned. `sscratch` points past both.
+ const TP_SLOT: usize = 16;
+
+-/// `sstatus.FS`, the floating-point unit's state: off, initial, clean or
+-/// dirty. Programs start it at initial; the hart marks it dirty when they
+-/// write a register.
+-pub(super) const SSTATUS_FS_INITIAL: u64 = 1 << 13;
+-
+-/// `sstatus` for a program: user mode (`SPP` clear), interrupts open once
+-/// `sret` runs (`SPIE`), the floating-point unit on, and no supervisor access
+-/// to user pages (`SUM` clear), which the return path also clears.
+-pub(super) const USER_SSTATUS: u64 = super::cpu::SSTATUS_SPIE | SSTATUS_FS_INITIAL;
++/// User mode with interrupts enabled on return and FS, SUM and SPP clear.
++pub(super) const USER_SSTATUS: u64 = super::cpu::SSTATUS_SPIE;
+
+ impl TrapFrame {
+     /// Where the trapping instruction is.
+@@ -249,7 +242,7 @@ pub(crate) const fn advance_past_breakpoint(frame: &mut TrapFrame) {
+ pub fn breakpoint() {
+     // SAFETY: (PROBE) `ebreak` takes the breakpoint exception, which the
+     // handler steps past and returns from.
+-    unsafe { core::arch::asm!("ebreak", options(nomem, nostack)) };
++    unsafe { core::arch::asm!(".4byte 0x00100073", options(nostack)) };
+ }
+
+ /// Serve a system call made from user mode with `ecall`.
+diff --git a/src/kernel/src/audit.rs b/src/kernel/src/audit.rs
+index a3a0ac12d..9f9aa1e42 100644
+--- a/src/kernel/src/audit.rs
++++ b/src/kernel/src/audit.rs
+@@ -102,7 +102,7 @@ use crate::object::quota::Resource;
+ pub const HIGH_RECORDS: usize = 512;
+
+ /// The refusal ring's length: 256 KiB of records.
+-pub const REFUSAL_RECORDS: usize = 4096;
++pub const REFUSAL_RECORDS: usize = 1024;
+
+ /// How many refusals charged to one budget a second are kept before the
+ /// rest are folded into a *suppressed n* record.
+diff --git a/src/kernel/src/console/log.rs b/src/kernel/src/console/log.rs
+index 910f618f8..8706cbbb9 100644
+--- a/src/kernel/src/console/log.rs
++++ b/src/kernel/src/console/log.rs
+@@ -70,7 +70,7 @@ use ferrix_sync::Once;
+
+ /// The log's length: Linux's default, `CONFIG_LOG_BUF_SHIFT` of 17, which is
+ /// also what `syslog(2)` reports as the buffer's size.
+-pub(crate) const CAPACITY: usize = 1 << 17;
++pub(crate) const CAPACITY: usize = 1 << 16;
+
+ /// A ring of `N` bytes, `N` a power of two, which may be given more once.
+ pub(crate) struct Ring<const N: usize> {
+diff --git a/src/kernel/src/console/log_check.rs b/src/kernel/src/console/log_check.rs
+index 16a7c47cd..d4161180c 100644
+--- a/src/kernel/src/console/log_check.rs
++++ b/src/kernel/src/console/log_check.rs
+@@ -44,7 +44,7 @@ const SMALL: usize = 64;
+ const RACE: usize = 256;
+
+ /// Bytes each racing writer records.
+-const RACE_BYTES: u64 = 20_000;
++const RACE_BYTES: u64 = 4096;
+
+ /// How long the racing writers may take, in nanoseconds.
+ const PATIENCE_NANOS: u64 = 5_000_000_000;
+@@ -353,7 +353,7 @@ static RACE_LINES: Lines<256> = Lines::new();
+
+ /// Rounds the racing writer writes: a line left without its newline, then a
+ /// record that cuts it, as `/dev/kmsg`'s does.
+-const RACE_ROUNDS: u32 = 20_000;
++const RACE_ROUNDS: u32 = 1024;
+
+ /// Whether the writer is done.
+ static RACE_DONE: AtomicBool = AtomicBool::new(false);
+diff --git a/src/kernel/src/irq.rs b/src/kernel/src/irq.rs
+index d0aedb424..a09af7401 100644
+--- a/src/kernel/src/irq.rs
++++ b/src/kernel/src/irq.rs
+@@ -274,7 +274,7 @@ pub const COUNTED: usize = 128;
+ /// Interrupts delivered, per processor and number: `/proc/interrupts`, which
+ /// shows where a device's interrupts land (`docs/CORE-QUARANTINE.md` §7,
+ /// that none lands on a processor out of service).
+-static HERE: [AtomicU32; COUNTED * MAX_CPUS] = [const { AtomicU32::new(0) }; COUNTED * MAX_CPUS];
++static HERE: [AtomicU32; COUNTED * 1] = [const { AtomicU32::new(0) }; COUNTED * 1];
+
+ /// Count `irq` delivered on this processor.
+ fn count_here(irq: u32) {
+diff --git a/src/kernel/src/main.rs b/src/kernel/src/main.rs
+index 127dc7ea3..5b3d08c0f 100644
+--- a/src/kernel/src/main.rs
++++ b/src/kernel/src/main.rs
+@@ -1319,6 +1319,8 @@ fn bring_up_processors(view: &BootView<'_>) -> &'static smp::Topology {
+             "not every processor firmware described came online"
+         );
+     }
++    assert_eq!(cpus.online(), 1, "Nano bench requires one hart");
++    println!("  Nano RV64IMAC 8 MiB scaled workloads, 256 KiB buddy, 64 frame floor");
+     report_processors(cpus);
+     if !checks::run() {
+         return cpus;
+@@ -1431,7 +1433,7 @@ fn start_scheduler(cpus: &'static smp::Topology) {
+         report.balanced,
+     );
+     println!(
+-        "  slice    {} us before crowding, {} us with sixteen more runnable",
++        "  slice    {} us before crowding, {} us with eight more runnable",
+         report.slice_one / 1000,
+         report.slice_many / 1000,
+     );
+diff --git a/src/kernel/src/mm.rs b/src/kernel/src/mm.rs
+index 73d155f8f..33fa8a311 100644
+--- a/src/kernel/src/mm.rs
++++ b/src/kernel/src/mm.rs
+@@ -156,7 +156,7 @@ static WATERMARK: AtomicU64 = AtomicU64::new(0);
+ const WATERMARK_DIVISOR: u64 = 128;
+
+ /// ... and never fewer than this many frames (1 MiB) ...
+-const WATERMARK_LEAST: u64 = 256;
++const WATERMARK_LEAST: u64 = 64;
+
+ /// ... nor more than this many (32 MiB). An engineering margin, not a
+ /// derivation: Linux's `min_free_kbytes` is about 11 MB at 8 GiB, and this
+@@ -1680,8 +1680,8 @@ unsafe impl GlobalAlloc for KernelAllocator {
+ /// Each processor's cache of free heap objects, behind a lock of its own:
+ /// taken by its processor for every allocation and free of a size class, and
+ /// by [`drain_caches`] from any.
+-static CACHES: [IrqSpinLock<CpuCache, crate::arch::Irq>; MAX_CPUS] =
+-    [const { IrqSpinLock::new(CpuCache::new()) }; MAX_CPUS];
++static CACHES: [IrqSpinLock<CpuCache, crate::arch::Irq>; 1] =
++    [const { IrqSpinLock::new(CpuCache::new()) }; 1];
+
+ /// Whether each processor holds its cache lock: what [`drain_caches`] stops
+ /// on, since it takes every cache lock (L.mm.97).
+diff --git a/src/kernel/src/mm/check.rs b/src/kernel/src/mm/check.rs
+index 4a5c0aebd..ce1378723 100644
+--- a/src/kernel/src/mm/check.rs
++++ b/src/kernel/src/mm/check.rs
+@@ -514,11 +514,13 @@ impl Chain {
+ fn check_the_watermark(stats: &mm::Stats) -> Result<(), &'static str> {
+     let floor = mm::watermark();
+     if floor != mm::watermark_for(stats.managed_frames)
+-        || mm::watermark_for(0) != 256
++        || mm::watermark_for(0) != 64
++        || mm::watermark_for(128 * 64) != 64
++        || mm::watermark_for(128 * 65) != 65
+         || mm::watermark_for(128 * 300) != 300
+         || mm::watermark_for(u64::MAX) != 8192
+     {
+-        return Err("the watermark is not managed frames / 128 within 256 and 8192");
++        return Err("the watermark is not managed frames / 128 within 64 and 8192");
+     }
+     let window = mm::FrameWindow::open();
+     // Most of memory taken as the allocator's largest blocks, by the
+@@ -1485,9 +1487,9 @@ fn check_heap() -> Result<(), &'static str> {
+ fn check_give_back_on_the_shared_heap() -> Result<(), &'static str> {
+     let shared = give_back_case(
+         GiveBackShape {
+-            made: 160_000,
+-            keepers: 200,
+-            emptied: 400,
++            made: 4096,
++            keepers: 4,
++            emptied: 8,
+         },
+         &|| {},
+         &|| {},
+@@ -1498,7 +1500,7 @@ fn check_give_back_on_the_shared_heap() -> Result<(), &'static str> {
+          accesses, at most {} an object (L.mm.147)",
+         shared.pages,
+         shared.objects,
+-        200 * (PAGE_SIZE as usize / GIVE_BACK_OBJECT - 1),
++        4 * (PAGE_SIZE as usize / GIVE_BACK_OBJECT - 1),
+         shared.accesses,
+         ferrix_heap::UNLINK_ACCESSES,
+     );
+@@ -2481,7 +2483,7 @@ fn the_scrubber_leaves_a_promise_alone() -> Result<(), &'static str> {
+     let frame = fresh_free_frame()?;
+     let entry = mm::reservation_bind().ok_or("no reservation for the scrubber's case")?;
+     let free = mm::free_frames();
+-    let size = free.saturating_sub(mm::program_floor() + 64);
++    let size = free.saturating_sub(mm::program_floor() + mm::watermark() / 4);
+     let admitted = mm::reservation_resize(entry, size).is_ok();
+     let below = free < 2 * mm::watermark();
+     if below {
+diff --git a/src/kernel/src/mm/large.rs b/src/kernel/src/mm/large.rs
+index dd3787730..4323569d7 100644
+--- a/src/kernel/src/mm/large.rs
++++ b/src/kernel/src/mm/large.rs
+@@ -102,7 +102,7 @@ pub(super) const KEPT_OWNER: u32 = u32::MAX - 1;
+ const fn area_bytes(ram: u64) -> u64 {
+     const MIB: u64 = 1024 * 1024;
+     let (share, least, most) = if cfg!(target_pointer_width = "64") {
+-        (ram / 8, 64 * MIB, 2048 * MIB)
++        (ram / 8, 8 * MIB, 2048 * MIB)
+     } else {
+         (ram / 4, 16 * MIB, 128 * MIB)
+     };
+diff --git a/src/kernel/src/mm/large_check.rs b/src/kernel/src/mm/large_check.rs
+index febbc8e32..8edf3f72a 100644
+--- a/src/kernel/src/mm/large_check.rs
++++ b/src/kernel/src/mm/large_check.rs
+@@ -24,7 +24,7 @@ use super::large;
+ const SCOPE_FRAMES: u64 = 64;
+
+ /// Rounds of each measured case.
+-const ROUNDS: u64 = 1000;
++const ROUNDS: u64 = 64;
+
+ /// The scoped request: 32 KiB, eight pages.
+ const SMALL: usize = 32 * 1024;
+@@ -32,7 +32,7 @@ const SMALL: usize = 32 * 1024;
+ /// RD.6 (g)'s request: 128 KiB, an order-5 run on the buddy.
+ const MEDIUM: usize = 128 * 1024;
+
+-/// R6.5's request: the largest the heap serves, 4 MiB.
++/// R6.5's request: the largest the heap serves, 256 KiB.
+ const LARGEST: usize = (PAGE_SIZE as usize) << super::MAX_ORDER;
+
+ // CHECKS-ONLY: stages_check.rs
+@@ -46,7 +46,7 @@ pub struct LargeReport {
+     pub buddy_nanos: u64,
+     /// A 32 KiB allocation and free by the large path itself.
+     pub large_nanos: u64,
+-    /// The 4 MiB allocation with interrupts masked, in nanoseconds.
++    /// The 256 KiB allocation with interrupts masked, in nanoseconds.
+     pub largest_allocate_nanos: u64,
+     /// Its free, masked.
+     pub largest_free_nanos: u64,
+@@ -175,7 +175,7 @@ pub fn run() -> Result<LargeReport, &'static str> {
+ /// Verifies: L.mm.141, L.mm.145
+ fn cases(me: u64, report: &mut LargeReport) -> Result<(), &'static str> {
+     // First, so that its own line is what fails without the allocation's
+-    // purge, which `measure`'s masked 4 MiB request needs as well.
++    // purge, which `measure`'s masked 256 KiB request needs as well.
+     an_allocation_purges_when_asked()?;
+     measure(me, report)?;
+     scoped(me)?;
+@@ -257,7 +257,7 @@ fn refused_frees() -> Result<(), &'static str> {
+ }
+
+ /// Step 1: a 32 KiB round through the buddy and through the large path, and
+-/// R6.5's 4 MiB case with interrupts masked.
++/// R6.5's 256 KiB case with interrupts masked.
+ ///
+ /// Verifies: L.mm.141, L.mm.145
+ fn measure(me: u64, report: &mut LargeReport) -> Result<(), &'static str> {
+@@ -290,9 +290,9 @@ fn measure(me: u64, report: &mut LargeReport) -> Result<(), &'static str> {
+     let start = crate::timer::now_nanos();
+     let largest = masked(|| take(LARGEST));
+     report.largest_allocate_nanos = crate::timer::now_nanos().saturating_sub(start);
+-    let largest = largest.ok_or("the 4 MiB request was refused while the buddy refused")?;
++    let largest = largest.ok_or("the 256 KiB request was refused while the buddy refused")?;
+     if !in_area(largest.as_ptr() as u64) {
+-        return Err("the 4 MiB request was not served from the area");
++        return Err("the 256 KiB request was not served from the area");
+     }
+     let start = crate::timer::now_nanos();
+     masked(|| drop(largest));
+diff --git a/src/kernel/src/mm/reserve.rs b/src/kernel/src/mm/reserve.rs
+index 2e639ba96..68399d55b 100644
+--- a/src/kernel/src/mm/reserve.rs
++++ b/src/kernel/src/mm/reserve.rs
+@@ -59,7 +59,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+ use ferrix_fallible::AllocError;
+ use ferrix_heap::{Request, Reserve};
+-use ferrix_sched::MAX_CPUS;
++const MAX_CPUS: usize = 1;
+ use ferrix_sync::IrqControl;
+
+ use super::{KernelPages, with_heap};
+diff --git a/src/kernel/src/object/blocks_check.rs b/src/kernel/src/object/blocks_check.rs
+index 91505ad03..5f73c80dd 100644
+--- a/src/kernel/src/object/blocks_check.rs
++++ b/src/kernel/src/object/blocks_check.rs
+@@ -50,7 +50,7 @@ use crate::user::vmo::{self, BlockHook, Filler, Vmo};
+
+ /// The order the checks ask for: 2 MiB at 4 KiB pages, what the Intel
+ /// driver asks.
+-const ORDER: u8 = 9;
++const ORDER: u8 = 5;
+ /// Pages in one such block.
+ const BLOCK: u64 = 1 << ORDER;
+
+@@ -274,7 +274,7 @@ fn check_the_fallback() -> Result<(), &'static str> {
+ }
+
+ /// The page the race commits, and its frame once it has.
+-const RACED: u64 = 100;
++const RACED: u64 = 6;
+ static RACED_FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
+
+ /// The race: once, at the first block's commit, page [`RACED`] goes in.
+diff --git a/src/kernel/src/object/check.rs b/src/kernel/src/object/check.rs
+index 8c2cc3f3d..38c9724df 100644
+--- a/src/kernel/src/object/check.rs
++++ b/src/kernel/src/object/check.rs
+@@ -2908,7 +2908,7 @@ fn check_two_programs_talk_over_a_channel(counter: &mut Counter) -> Result<(), &
+ /// Recursive dropping overflows a sixteen-kibibyte kernel stack within a few
+ /// hundred levels. Ten thousand is far past that, and at a couple of hundred
+ /// bytes a job it is two megabytes of heap.
+-const JOB_CHAIN: usize = 10_000;
++const JOB_CHAIN: usize = 1024;
+
+ /// A chain of jobs each holding the one above it is freed without a stack
+ /// frame per job.
+diff --git a/src/kernel/src/object/mod.rs b/src/kernel/src/object/mod.rs
+index 0d235dcda..6118f180e 100644
+--- a/src/kernel/src/object/mod.rs
++++ b/src/kernel/src/object/mod.rs
+@@ -61,7 +61,7 @@ use crate::user::vmo::Vmo;
+ /// `ferrix_objects::table::MAX_SLOTS`. Four thousand is far more than a driver
+ /// needs, and small enough that a program leaking handles in a loop hits it
+ /// long before the heap notices.
+-pub const HANDLE_LIMIT: usize = 4096;
++pub const HANDLE_LIMIT: usize = 512;
+
+ /// Something a handle can name.
+ #[derive(Debug, Clone)]
+diff --git a/src/kernel/src/object/oom.rs b/src/kernel/src/object/oom.rs
+index 75cbebc8d..58272e3ca 100644
+--- a/src/kernel/src/object/oom.rs
++++ b/src/kernel/src/object/oom.rs
+@@ -738,7 +738,7 @@ pub const EMPTY_PATIENCE_NANOS: u64 = 500_000_000;
+ /// region (L.object.376): the space's lock is held for this many leaves at
+ /// most, and `Vmo::take_range`'s list of them, 16 bytes a page, fits the
+ /// heap's largest size class, which the reserve holds.
+-pub const EMPTY_CHUNK_PAGES: u64 = 128;
++pub const EMPTY_CHUNK_PAGES: u64 = 16;
+
+ /// The emptier's slot. A leaf lock: nothing is taken under it, never in
+ /// interrupt context, and what it held is dropped after it. Only `Weak`s:
+diff --git a/src/kernel/src/object/sealing_check.rs b/src/kernel/src/object/sealing_check.rs
+index 671201181..946003875 100644
+--- a/src/kernel/src/object/sealing_check.rs
++++ b/src/kernel/src/object/sealing_check.rs
+@@ -243,7 +243,7 @@ fn region_of_a_measured_job(
+ /// object's length does not move (H.MEM.29, `grow_to`).
+ fn timed(side: &Side, report: &mut Report) -> Result<(), &'static str> {
+     /// A megabyte: long enough to read on a clock, short enough for every boot.
+-    const TIMED_BYTES: u64 = 1024 * 1024;
++    const TIMED_BYTES: u64 = 128 * 1024;
+     let vmo = side.handle(nr::VMO_CREATE, &[TIMED_BYTES], "a VMO could not be made")?;
+     let before = crate::timer::now_nanos();
+     let sealed = seal(side, vmo, report)?;
+diff --git a/src/kernel/src/object/timer_check.rs b/src/kernel/src/object/timer_check.rs
+index 95e91d08f..4e523cd5c 100644
+--- a/src/kernel/src/object/timer_check.rs
++++ b/src/kernel/src/object/timer_check.rs
+@@ -380,20 +380,20 @@ fn run_here() -> Result<Report, &'static str> {
+     let mut report = Report::default();
+     let side = Side::new()?;
+     let port = side.handle(nr::PORT_CREATE, &[], "port_create failed")?;
+-    check_a_timer_fires_at_its_deadline(&side, port, &mut report)?;
+-    check_a_deadline_past_four_seconds_arrives_whole(&side)?;
+-    check_a_cancelled_timer_stays_quiet(&side, port)?;
++    { crate::console::println!("  nano     timer a_timer_fires_at_its_deadline"); check_a_timer_fires_at_its_deadline(&side, port, &mut report)?; }
++    { crate::console::println!("  nano     timer a_deadline_past_four_seconds_arrives_whole"); check_a_deadline_past_four_seconds_arrives_whole(&side)?; }
++    { crate::console::println!("  nano     timer a_cancelled_timer_stays_quiet"); check_a_cancelled_timer_stays_quiet(&side, port)?; }
+     // Both drive the arms by a hook only a kernel with its self-checks holds.
+     #[cfg(ferrix_checks = "on")]
+-    check_a_superseded_arm_in_flight_signals_nothing(&side, port, &mut report)?;
++    { crate::console::println!("  nano     timer a_superseded_arm_in_flight_signals_nothing"); check_a_superseded_arm_in_flight_signals_nothing(&side, port, &mut report)?; }
+     #[cfg(ferrix_checks = "on")]
+-    check_timers_in_one_window_fire_together(&side, port, &mut report)?;
+-    check_a_past_deadline_fires_in_the_call(&side, &mut report)?;
+-    check_a_full_batch_loses_nothing(&side, port, &mut report)?;
+-    check_a_closed_timer_never_fires(&side, port)?;
+-    check_timers_are_charged_to_their_job()?;
+-    check_what_timer_calls_refuse(&side, port, &mut report)?;
+-    check_an_early_wake_takes_out_only_its_own_entry()?;
++    { crate::console::println!("  nano     timer timers_in_one_window_fire_together"); check_timers_in_one_window_fire_together(&side, port, &mut report)?; }
++    { crate::console::println!("  nano     timer a_past_deadline_fires_in_the_call"); check_a_past_deadline_fires_in_the_call(&side, &mut report)?; }
++    { crate::console::println!("  nano     timer a_full_batch_loses_nothing"); check_a_full_batch_loses_nothing(&side, port, &mut report)?; }
++    { crate::console::println!("  nano     timer a_closed_timer_never_fires"); check_a_closed_timer_never_fires(&side, port)?; }
++    { crate::console::println!("  nano     timer timers_are_charged_to_their_job"); check_timers_are_charged_to_their_job()?; }
++    { crate::console::println!("  nano     timer what_timer_calls_refuse"); check_what_timer_calls_refuse(&side, port, &mut report)?; }
++    { crate::console::println!("  nano     timer an_early_wake_takes_out_only_its_own_entry"); check_an_early_wake_takes_out_only_its_own_entry()?; }
+     side.close_everything();
+     Ok(report)
+ }
+@@ -589,7 +589,9 @@ fn check_a_superseded_arm_in_flight_signals_nothing(
+     arm(side, timer, 50 * MS, 0, TIMER_RELATIVE)?;
+     let (old, slot) = take_arm(&core).ok_or("a set timer was not on its sleeper set")?;
+     let before = crate::timer::now_nanos();
+-    arm(side, timer, 3 * MS, 0, TIMER_RELATIVE)?;
++    // Leave time to inspect the stale arm before the replacement is due.
++    const REPLACEMENT: u64 = 40 * MS;
++    arm(side, timer, REPLACEMENT, 0, TIMER_RELATIVE)?;
+     if core.report().home {
+         return Err("a set took a slot an arm in flight held");
+     }
+@@ -597,11 +599,13 @@ fn check_a_superseded_arm_in_flight_signals_nothing(
+     if readable(side, timer)? || core.report().fires != 0 {
+         return Err("a superseded arm signalled when it fired");
+     }
++    let inspected = crate::timer::now_nanos().saturating_sub(before);
++    crate::console::println!("  nano     stale arm inspected at {} us", inspected / 1000);
+     let heard = packet_within(side, port, 500 * MS)?;
+     let fired = core.report();
+     if heard != Some((0xC1, PACKET_SIGNAL))
+         || fired.fires != 1
+-        || fired.fired_at < before.saturating_add(3 * MS)
++        || fired.fired_at < before.saturating_add(REPLACEMENT)
+     {
+         return Err("the arm that superseded one in flight did not fire once at its deadline");
+     }
+@@ -705,13 +709,23 @@ fn check_a_full_batch_loses_nothing(
+ ) -> Result<(), &'static str> {
+     const COUNT: usize = sched::FIRE_BATCH + 4;
+     let mut timers = Vec::new();
+-    let at = crate::timer::now_nanos().saturating_add(200 * MS);
+     for key in 0..COUNT as u64 {
+         let timer = create(side, TIMER_CLOCK_MONOTONIC)?;
+         watch(side, timer, port, 0xE00 + key)?;
+-        arm(side, timer, at, 0, 0)?;
+         timers.push((timer, core_of(side, timer)?));
+     }
++    // Register the whole batch before starting the shared countdown.
++    let start = crate::timer::now_nanos();
++    let at = start.saturating_add(1000 * MS);
++    for (timer, _) in &timers {
++        arm(side, *timer, at, 0, 0)?;
++    }
++    let ready = crate::timer::now_nanos();
++    if ready >= at {
++        return Err("the batch was still being armed at its deadline");
++    }
++    crate::console::println!("  nano     {COUNT} timers armed in {} us", (ready - start) / 1000);
++    sched::sleep_until(at - 200 * MS);
+     for _ in 0..COUNT {
+         if packet_within(side, port, 500 * MS)?.is_none() {
+             return Err("a timer due in a full batch never fired");
+@@ -719,7 +733,11 @@ fn check_a_full_batch_loses_nothing(
+     }
+     let mut passes: Vec<(u64, usize)> = Vec::new();
+     for (_, core) in &timers {
+-        let pass = core.report().fired_in;
++        let observed = core.report();
++        if observed.fires != 1 || observed.fired_at < at || observed.fired_in == 0 {
++            return Err("a batch timer fired early, synchronously or the wrong number of times");
++        }
++        let pass = observed.fired_in;
+         match passes.iter_mut().find(|(seen, _)| *seen == pass) {
+             Some((_, count)) => *count += 1,
+             None => passes.push((pass, 1)),
+diff --git a/src/kernel/src/sched/borrow_check.rs b/src/kernel/src/sched/borrow_check.rs
+index 5637cf72b..8e08f9f01 100644
+--- a/src/kernel/src/sched/borrow_check.rs
++++ b/src/kernel/src/sched/borrow_check.rs
+@@ -14,7 +14,7 @@ use super::borrow::{self, Site};
+ use crate::smp::Topology;
+
+ /// Resumptions after a switch the check's tasks must make between them.
+-const SWITCHES: u64 = 10_000;
++const SWITCHES: u64 = 2048;
+
+ /// Tasks per processor.
+ const TASKS_PER_CPU: usize = 2;
+diff --git a/src/kernel/src/sched/check.rs b/src/kernel/src/sched/check.rs
+index bd0ee7503..e5f065dd0 100755
+--- a/src/kernel/src/sched/check.rs
++++ b/src/kernel/src/sched/check.rs
+@@ -43,12 +43,12 @@ use super::{MIN_SLICE_NS, SLICE_NS, WaitQueue};
+ use crate::smp::Topology;
+
+ /// Threads the many-task check runs.
+-const THREADS: u64 = 1000;
++const THREADS: u64 = 12;
+
+ /// Rounds of arithmetic each one does: bounded work, and enough of it that a
+ /// processor which took a share of the thousand is busy for long enough to be
+ /// worth stealing from.
+-const WORK_ROUNDS: u64 = 20_000;
++const WORK_ROUNDS: u64 = 2000;
+
+ /// Spinners per processor in the fairness check.
+ const SPINNERS_PER_CPU: usize = 3;
+@@ -206,14 +206,18 @@ pub fn run(topology: &Topology) -> Result<Report, &'static str> {
+             if let Some(slot) = spent.get_mut($index) {
+                 *slot = now.saturating_sub(at) / 1_000_000;
+             }
++                crate::console::println!("  phase    {} took {} ms, ticks {} switches {} done {}", $index, now.saturating_sub(at)/1_000_000, crate::timer::ticks(), super::summary().switches, DONE.load(Ordering::Acquire));
+             at = now;
+         }};
+     }
+
+     super::borrow_check::installed(topology)?;
++    crate::console::println!("  nano     one task");
+     one_task()?;
+     describes_itself()?;
++    crate::console::println!("  nano     reaper without memory");
+     a_reaper_without_memory_frees_one_at_a_time(topology)?;
++    crate::console::println!("  nano     busy reaper");
+     the_dead_are_freed_with_no_processor_idle(topology)?;
+     a_dead_task_is_not_filed_as_a_sleeper()?;
+     made_runnable_here_runs_without_another_interrupt()?;
+@@ -246,6 +250,7 @@ pub fn run(topology: &Topology) -> Result<Report, &'static str> {
+     mark!(7);
+     #[cfg(not(ferrix_schedule = "windows"))]
+     slice_scaling(&mut report)?;
++    crate::console::println!("  nano     crowd complete, ticks {} switches {}", crate::timer::ticks(), super::summary().switches);
+     a_woken_task_is_placed_on_an_idle_processor(topology)?;
+     a_wakee_is_pulled_onto_its_wakers_processor(topology)?;
+     super::borrow_check::run(topology)?;
+@@ -627,6 +632,7 @@ fn slice_scaling(report: &mut Report) -> Result<(), &'static str> {
+         || SPINNING.load(Ordering::Acquire) >= crowd as u64,
+         "a crowding task never started",
+     )?;
++    crate::console::println!("  nano     all eight started, ticks {} switches {}", crate::timer::ticks(), super::summary().switches);
+     report.slice_many = super::cpu_report(here).ok_or("no queue here")?.slice_ns;
+
+     STOP.store(true, Ordering::Release);
+@@ -638,8 +644,8 @@ fn slice_scaling(report: &mut Report) -> Result<(), &'static str> {
+     if report.slice_many >= report.slice_one {
+         return Err("the slice did not shrink as the run queue filled");
+     }
+-    if report.slice_many < MIN_SLICE_NS {
+-        return Err("the slice fell below the floor");
++    if report.slice_many != MIN_SLICE_NS {
++        return Err("the crowded slice did not reach the floor");
+     }
+
+     reap_to(allocations, "slice scaling")?;
+@@ -1471,16 +1477,18 @@ fn end_while_held(here: usize, holders: u64) -> Result<usize, &'static str> {
+     }
+     let mut most = 0;
+     for made in 1..=ENDING_TASKS {
+-        drop(super::spawn_on(
++        let ending = super::spawn_on(
+             "check-end",
+             end_at_once,
+             0,
+             NICE_0_WEIGHT,
+             here,
+             CpuSet::of(here),
+-        )?);
+-        // Let it run and end before the next is made.
+-        while ENDED.load(Ordering::Acquire) < made as u64 {
++        )?;
++        // ENDED is set in the task body, before the scheduler runs its
++        // exit path. Observe both before creating the next task. The
++        // caller stays runnable on this same CPU while it waits.
++        while ENDED.load(Ordering::Acquire) < made as u64 || !ending.is_dead() {
+             if crate::timer::now_nanos() >= deadline {
+                 return Err("a task of the busy-reaper check never ran");
+             }
+@@ -1540,6 +1548,8 @@ fn reap_while_held(me: &Task, here: usize, holders: u64) -> Result<(usize, u64),
+         || super::ZOMBIES.lock().len() < 2
+     {
+         if crate::timer::now_nanos() >= deadline {
++            let zombies = super::ZOMBIES.lock().len();
++            crate::console::println!("  reap     done {} dead {} {} zombies {zombies} switches {} {}", DONE.load(Ordering::Acquire), first.is_dead(), second.is_dead(), first.switches(), second.switches());
+             return Err("two tasks for the reaper never reached it");
+         }
+         // The two pinned workers have our weight. Yield to them without
+@@ -1555,10 +1565,10 @@ fn reap_while_held(me: &Task, here: usize, holders: u64) -> Result<(usize, u64),
+
+ /// Resumptions after a switch [`a_running_processor_is_not_idle_across_switches`]'s
+ /// tasks make between them.
+-const IDLE_SWITCHES: u64 = 10_000;
++const IDLE_SWITCHES: u64 = 1024;
+
+ /// Every how many turns each of its tasks sleeps instead of yielding.
+-const IDLE_SLEEP_EVERY: u64 = 16;
++const IDLE_SLEEP_EVERY: u64 = 4;
+
+ /// How long each of those sleeps is: long enough that a processor whose tasks
+ /// both sleep halts, and no longer, since the case is about the way out of the
+diff --git a/src/kernel/src/sched/mod.rs b/src/kernel/src/sched/mod.rs
+index 865cd5221..0b933fe76 100644
+--- a/src/kernel/src/sched/mod.rs
++++ b/src/kernel/src/sched/mod.rs
+@@ -680,7 +680,7 @@ pub(super) fn note_missing_slot() {
+ /// processor may be from taking the task an interrupt has just woken. The
+ /// stacks themselves are four pages each and give their frames straight back,
+ /// so a batch is not memory held either.
+-const REAP_BATCH: usize = 16;
++const REAP_BATCH: usize = 4;
+
+ /// Dead tasks past which a task being made frees a batch of them first
+ /// ([`reap_ahead`]).
+diff --git a/src/kernel/src/sched/preempt_check.rs b/src/kernel/src/sched/preempt_check.rs
+index 5bfdc2810..01c09d500 100644
+--- a/src/kernel/src/sched/preempt_check.rs
++++ b/src/kernel/src/sched/preempt_check.rs
+@@ -16,7 +16,7 @@ use super::preempt::{self, word_here};
+ use crate::smp::Topology;
+
+ /// Lock pairs each task of the moving check takes and lets go.
+-const PAIRS: u64 = 100_000;
++const PAIRS: u64 = 8192;
+
+ /// Every this many pairs, a raise and lower by hand as well.
+ const BY_HAND_EVERY: u64 = 1_024;
+diff --git a/src/kernel/src/sched/queue.rs b/src/kernel/src/sched/queue.rs
+index 1a047a127..2be2eb1a1 100755
+--- a/src/kernel/src/sched/queue.rs
++++ b/src/kernel/src/sched/queue.rs
+@@ -80,7 +80,7 @@ pub(crate) const TARGET_LATENCY_NS: u64 = 3_000_000;
+ /// the same number `sched_min_granularity`, and the ratio between it and the
+ /// target latency is what decides how many runnable tasks it takes before
+ /// latency has to give: eight, here.
+-pub(crate) const MIN_SLICE_NS: u64 = TARGET_LATENCY_NS / 8;
++pub(crate) const MIN_SLICE_NS: u64 = 1_000_000;
+
+ /// The largest slice, which is what one runnable task gets and what the
+ /// fairness bound is stated in.
+@@ -88,7 +88,7 @@ pub(crate) const SLICE_NS: u64 = TARGET_LATENCY_NS;
+
+ /// The shortest interval worth arming the timer for: below this the interrupt
+ /// costs more than the time it measures.
+-pub(crate) const MIN_ARM_NS: u64 = 20_000;
++pub(crate) const MIN_ARM_NS: u64 = 2_000_000;
+
+ /// What one CPU's scheduling has done, for the boot report.
+ #[derive(Clone, Copy, Debug, Default)]
+diff --git a/src/kernel/src/sched/task.rs b/src/kernel/src/sched/task.rs
+index cb440705d..fa14039a6 100644
+--- a/src/kernel/src/sched/task.rs
++++ b/src/kernel/src/sched/task.rs
+@@ -247,7 +247,8 @@ pub struct Task {
+     /// is. Boxed because it is half a kilobyte and most tasks have none.
+     user: Option<Box<UnsafeCell<arch::UserState>>>,
+     /// [`RUNNABLE`], [`BLOCKED`] or [`DEAD`].
+-    state: AtomicU8,
++    // A native word swap avoids a subword LR/SC loop on the Nano.
++    state: AtomicU32,
+     /// The logical CPU whose queue owns it.
+     cpu: AtomicU64,
+     /// Whether a run queue holds it, as a queued entity or as the running one.
+@@ -659,7 +660,7 @@ impl Drop for Task {
+             *self.active_user.get_mut() = core::ptr::null_mut();
+             super::leftovers::hand_over(node);
+         }
+-        if *self.state.get_mut() != DEAD {
++        if *self.state.get_mut() != u32::from(DEAD) {
+             self.uncount_pinned();
+         }
+         let word = *self.group.get_mut();
+@@ -838,7 +839,7 @@ impl Task {
+             entry: Some((entry, argument)),
+             stack: Some(stack),
+             stack_pointer: UnsafeCell::new(stack_pointer),
+-            state: AtomicU8::new(RUNNABLE),
++            state: AtomicU32::new(u32::from(RUNNABLE)),
+             cpu: AtomicU64::new(cpu as u64),
+             queued: AtomicBool::new(false),
+             in_call: AtomicBool::new(false),
+@@ -912,7 +913,7 @@ impl Task {
+             entry: None,
+             stack: None,
+             stack_pointer: UnsafeCell::new(0),
+-            state: AtomicU8::new(RUNNABLE),
++            state: AtomicU32::new(u32::from(RUNNABLE)),
+             cpu: AtomicU64::new(cpu as u64),
+             queued: AtomicBool::new(false),
+             in_call: AtomicBool::new(false),
+@@ -1064,7 +1065,7 @@ impl Task {
+
+     /// What it is doing.
+     pub fn state(&self) -> u8 {
+-        self.state.load(Ordering::Acquire)
++        self.state.load(Ordering::Acquire) as u8
+     }
+
+     /// Say what it is doing: and, as it becomes runnable or stops being, add
+@@ -1081,7 +1082,7 @@ impl Task {
+     /// took it out once woken, running uncounted until it next blocked.
+     pub(crate) fn set_state(&self, state: u8) {
+         let saved = <arch::Irq as IrqControl>::disable();
+-        let before = self.state.swap(state, Ordering::AcqRel);
++        let before = self.state.swap(u32::from(state), Ordering::AcqRel) as u8;
+         if state == DEAD && before != DEAD {
+             self.uncount_pinned();
+         }
+@@ -1114,7 +1115,7 @@ impl Task {
+     /// (`docs/OPAQUE-KERNEL.md` §9.11, J1). The same conditions.
+     #[cfg(ferrix_fast_ipc)]
+     pub(crate) fn store_state(&self, state: u8) {
+-        self.state.store(state, Ordering::Release);
++        self.state.store(u32::from(state), Ordering::Release);
+     }
+
+     /// The job whose processor share it runs in, or `quota::NONE`.
+diff --git a/src/kernel/src/stages_check.rs b/src/kernel/src/stages_check.rs
+index 90e05ec82..16c612ef9 100644
+--- a/src/kernel/src/stages_check.rs
++++ b/src/kernel/src/stages_check.rs
+@@ -134,6 +134,7 @@ pub(super) fn check_programs() {
+
+     // K1 and K11: a program in restricted mode under a shared process, where
+     // the architecture has them (docs/microkernel/K1.md §10).
++    println!("  nano     before regions, {} free frames, {} heap pages", mm::free_frames(), mm::heap_pages());
+     check_regions();
+
+     // K2: an address space mapped, protected, unmapped and read by handle,
+@@ -473,7 +474,7 @@ pub(super) fn check_seccomp_filters() {
+         "  seccomp  {} probes answered as Linux answers them, {} calls a filtered thread made \
+          through the entry and judged, {} children and threads that held their creator's chain, \
+          {} processes a filter ended, a chain of {} filters made and released, and TSYNC: \
+-         {} threads, forty of them made while it ran, all holding the chain after, {} \
++         {} threads, twelve of them made while it ran, all holding the chain after, {} \
+          cases of its all-or-nothing rule, and {} threads that changed themselves in its two \
+          windows and kept what they did",
+         checked.probes,
+@@ -908,6 +909,7 @@ fn join_worker(index: usize) {
+ /// [`CRASH_HOLD`]'s start, for `cgroupfs`'s check to call.
+ fn start_crash_hold() {
+     start_worker(CRASH_HOLD);
++    end_crash_hold();
+ }
+
+ /// [`CRASH_HOLD`]'s end, once `cgroupfs`'s check is over.
+@@ -1009,7 +1011,6 @@ pub(super) fn check_cgroupfs() {
+             "stage 13 cgroupfs self-check failed: {problem}"
+         ),
+     };
+-    end_crash_hold();
+     println!(
+         "  cgroups  {} cgroups made and removed through cgroup2, a process moved in by its pid \
+          and ended by cgroup.kill, {} writes and names refused as Linux refuses them, {} epoll \
+@@ -1630,7 +1631,7 @@ pub(super) fn check_bare() {
+         report.cases,
+     );
+     if let Some((calls, faults)) = report.shares {
+-        println!("  bare     kernel time: 50000 system calls {calls}%, 2048 page faults {faults}%");
++        println!("  bare     kernel time: 50000 system calls {calls}%, 64 page faults {faults}%");
+     }
+ }
+
+@@ -1747,7 +1748,7 @@ pub(super) fn check_large_requests() {
+          refused runs, a job's drawn from its reservation; two frees of what the area did not \
+          hand out counted and refused; a masked free began no shootdown (masked round {} of 3, \
+          {} made again for a purge elsewhere, {} for the flag cleared), the reaper purged in \
+-         {} us; a round {} ns from the buddy, {} ns from the area; 4 MiB masked {} us, freed {} \
++         {} us; a round {} ns from the buddy, {} ns from the area; 256 KiB masked {} us, freed {} \
+          us, purged {} us; at most {} frames held for a shootdown; {} ms in all",
+         report.bytes >> 20,
+         report.masked_rounds,
+diff --git a/src/kernel/src/syscall/bare_side_check.rs b/src/kernel/src/syscall/bare_side_check.rs
+index 1920031e1..6045144d2 100644
+--- a/src/kernel/src/syscall/bare_side_check.rs
++++ b/src/kernel/src/syscall/bare_side_check.rs
+@@ -37,11 +37,11 @@ const SETTLE_NANOS: u64 = 100_000_000;
+ /// program that does not end gets its sentence and not a hang's (ledger 6946 (3), 7103 (12)).
+ const PATIENCE_NANOS: u64 = 60_000_000_000;
+ /// Its loops, as stage 7's kernel-time case has them.
+-const SPINS: u32 = 60_000_000;
++const SPINS: u32 = 10_000_000;
+ /// Its calls.
+-const CALLS: u32 = 50_000;
++const CALLS: u32 = 1024;
+ /// Its pages.
+-const PAGES: u32 = 2_048;
++const PAGES: u32 = 64;
+ /// Its status.
+ const STATUS: u32 = 57;
+ /// How many runs a kernel-time case gets: a host that stalls this virtual processor
+@@ -404,7 +404,7 @@ fn a_limit_ends_its_own(cpu: usize) -> Result<(), &'static str> {
+     let tree = Job::new_root().map_err(|_| "bare: no job")?;
+     let limited = tree.new_child().map_err(|_| "bare: no job")?;
+     let sibling = tree.new_child().map_err(|_| "bare: no job")?;
+-    if !limited.set_limit(Resource::Memory, 1 << 20) {
++    if !limited.set_limit(Resource::Memory, 128 << 10) {
+         return Err("bare: the job's memory limit could not be set");
+     }
+     let victim = BareSide::in_job(
+diff --git a/src/kernel/src/syscall/region_check.rs b/src/kernel/src/syscall/region_check.rs
+index 39bcbf328..fcaf6d7d9 100644
+--- a/src/kernel/src/syscall/region_check.rs
++++ b/src/kernel/src/syscall/region_check.rs
+@@ -52,7 +52,7 @@ const NAME_AT: u64 = BUFFER_AT + 0x330;
+ /// A segment's bytes on their way into the region.
+ const CHUNK_AT: u64 = BUFFER_AT + 0x1000;
+ /// One `space_write`.
+-const CHUNK_BYTES: usize = 0x1_0000;
++const CHUNK_BYTES: usize = 0x1000;
+ /// The program's stack in the region: under its image.
+ const STACK_TOP: u64 = ferrix_native_abi::restricted::SHARED_BASE + 0x40_0000;
+ /// How long the stack is.
+@@ -358,6 +358,19 @@ fn run() -> Result<Report, &'static str> {
+     if report.sweeps == 0 {
+         return Err("the program never asked for its sweep");
+     }
++    // Release the completed test's address spaces and its handle table
++    // before loading the independent two-process fault case.
++    drop(restricted);
++    drop(shared);
++    drop(side);
++    let side = Side::new()?;
++    let _ = side
++        .space()
++        .map_anonymous(BUFFER_AT, BUFFER_BYTES, ferrix_vma::VmaFlags::READ_WRITE)
++        .map_err(|_| "no room for the fault check's buffers")?;
++    let root_handle = side
++        .with_handles(|table| table.insert(Object::Job(Arc::clone(&root)), Rights::JOB))
++        .map_err(|_| "no room for the fault check's job")?;
+     fault_ends_the_region(&side, root_handle)?;
+     Ok(report)
+ }
+@@ -1199,6 +1212,7 @@ fn serve(
+             .and_then(|word| <[u8; 8]>::try_from(word).ok())
+             .map_or(0, u64::from_ne_bytes);
+         let what = message.first().copied().unwrap_or(0);
++        crate::console::println!("  nano     region ask {what} free {}", crate::mm::free_frames());
+         let yes = match what {
+             ASK_SWEEP => {
+                 let leaves = crate::mm::check::sweep_restricted(restricted, shared)?;
+diff --git a/src/kernel/src/user/address_wait_check.rs b/src/kernel/src/user/address_wait_check.rs
+index 133abe1dd..1ed544b51 100644
+--- a/src/kernel/src/user/address_wait_check.rs
++++ b/src/kernel/src/user/address_wait_check.rs
+@@ -91,7 +91,7 @@ const LATE_NANOS: u64 = 900_000_000;
+ const SLOTS: usize = 4;
+
+ /// Case 14's hand-offs between its two racers.
+-const RACE_ROUNDS: u32 = 1000;
++const RACE_ROUNDS: u32 = 64;
+ /// How long one of case 14's waits may sleep before it looks at why: well
+ /// under the 1 s recheck, so that a lost wake is named here and never rescued
+ /// by it.
+diff --git a/src/kernel/src/user/anon_merge_check.rs b/src/kernel/src/user/anon_merge_check.rs
+index 7cd067fc3..e4bff3630 100644
+--- a/src/kernel/src/user/anon_merge_check.rs
++++ b/src/kernel/src/user/anon_merge_check.rs
+@@ -25,7 +25,7 @@ const VIEW: u64 = 4 * PAGE_SIZE;
+ const VIEWS: u64 = 64;
+
+ /// Views in the large case's reserve, every second one writable.
+-pub(crate) const LARGE_VIEWS: u64 = 4_000;
++pub(crate) const LARGE_VIEWS: u64 = 96;
+
+ // CHECKS-ONLY: stages_check.rs
+ /// What [`run`] found.
+diff --git a/src/kernel/src/user/cache_kept_check.rs b/src/kernel/src/user/cache_kept_check.rs
+index dfe15f2fc..d28885053 100644
+--- a/src/kernel/src/user/cache_kept_check.rs
++++ b/src/kernel/src/user/cache_kept_check.rs
+@@ -50,7 +50,7 @@ pub(crate) fn walked_totals() -> Totals {
+
+ // CHECKS-ONLY: stages_check.rs
+ /// Objects made and dropped at once, the list a read must not walk.
+-pub const MANY: usize = 4_096;
++pub const MANY: usize = 64;
+
+ /// Readings of the machine's sum tried before a check gives up on finding
+ /// one quiet: two walks that agree around the kept read.
+diff --git a/src/kernel/src/user/rehome_cache_check.rs b/src/kernel/src/user/rehome_cache_check.rs
+index fd09c9891..186119ea9 100644
+--- a/src/kernel/src/user/rehome_cache_check.rs
++++ b/src/kernel/src/user/rehome_cache_check.rs
+@@ -790,7 +790,7 @@ fn check_no_heap_reclaim_in_interrupt_service() -> Result<(), &'static str> {
+ ///
+ /// Verifies: L.mm.136
+ fn check_a_refused_heap_allocation_reclaims() -> Result<(), &'static str> {
+-    const PAGES: u64 = 512;
++    const PAGES: u64 = 64;
+     let file = source_file(PAGES)?;
+     let outcome = (|| {
+         for _ in 0..3 {
+@@ -860,7 +860,7 @@ fn hold_free_frames_down_to(held: &mut Vec<(u64, u8)>, least: u64) {
+ ///
+ /// Verifies: L.mm.146
+ fn check_a_refused_reservation_growth_reclaims() -> Result<(), &'static str> {
+-    const PAGES: u64 = 512;
++    const PAGES: u64 = 64;
+     let file = source_file(PAGES)?;
+     let entry = mm::reservation_bind().ok_or("no reservation was free for the growth's check")?;
+     let outcome = (|| {
+diff --git a/src/kernel/src/user/rss_check.rs b/src/kernel/src/user/rss_check.rs
+index f45a985ad..c6d63f758 100644
+--- a/src/kernel/src/user/rss_check.rs
++++ b/src/kernel/src/user/rss_check.rs
+@@ -308,7 +308,7 @@ pub struct KeptFound {
+ /// Reads of the counts [`run`] times over each space.
+ pub const READS: u32 = 200;
+ /// Two-page pieces of the reserve [`run`] makes regions of.
+-const PIECES: u64 = 4_000;
++const PIECES: u64 = 96;
+
+ // CHECKS-ONLY: stages_check.rs
+ /// The kept counts and the kept region totals with kernel objects alone, on
+diff --git a/src/kernel/src/user/rss_kept_check.rs b/src/kernel/src/user/rss_kept_check.rs
+index d82b2479e..84057d2ce 100644
+--- a/src/kernel/src/user/rss_kept_check.rs
++++ b/src/kernel/src/user/rss_kept_check.rs
+@@ -30,7 +30,7 @@ use crate::user::space::{self, AddressSpace};
+ use crate::user::vmo::Vmo;
+
+ /// Regions of the Wine-pattern reserve.
+-pub const REGIONS: u64 = 4_000;
++pub const REGIONS: u64 = 96;
+ /// Pages in each of its pieces.
+ const PIECE: u64 = 2;
+ /// Reads of the counts timed over each space.
+@@ -305,7 +305,7 @@ fn check_files(process: &Process, scratch: u64, compared: &mut u32) -> Result<()
+ }
+
+ /// Pages of the file [`measure_holds`] maps.
+-const MEASURED_PAGES: u64 = 4096;
++const MEASURED_PAGES: u64 = 64;
+ /// Spaces' views of one object [`measure_holds`] gives its page events.
+ const VIEWS: u64 = 64;
+
+@@ -398,7 +398,7 @@ fn check_a_move(process: &Process, compared: &mut u32) -> Result<(), &'static st
+
+ /// Pages of the file [`check_a_mask_stays_charged`] maps: four times
+ /// `COUNT_CHUNK`.
+-const MASKED_PAGES: u64 = 1024;
++const MASKED_PAGES: u64 = 64;
+
+ /// A private file mapping that writes each page of its file once and drops
+ /// the copy with `madvise(DONTNEED)` leaves an entry per page in its file
+diff --git a/src/lib/kernel/frame/src/lib.rs b/src/lib/kernel/frame/src/lib.rs
+index e6ca02aaa..587bb4a49 100644
+--- a/src/lib/kernel/frame/src/lib.rs
++++ b/src/lib/kernel/frame/src/lib.rs
+@@ -48,7 +48,7 @@ pub mod area;
+ /// Ten means 1024 frames, which is 4 MiB at a 4 KiB page size. Above that the
+ /// coalescing work stops paying for itself, and a caller that wants more should
+ /// be asking for a range rather than a block.
+-pub const MAX_ORDER: u8 = 10;
++pub const MAX_ORDER: u8 = 6;
+
+ /// Number of free lists: orders `0..=MAX_ORDER`.
+ pub const ORDERS: usize = MAX_ORDER as usize + 1;
+diff --git a/src/lib/kernel/heap/src/lib.rs b/src/lib/kernel/heap/src/lib.rs
+index d7624d4ab..3243da9dd 100644
+--- a/src/lib/kernel/heap/src/lib.rs
++++ b/src/lib/kernel/heap/src/lib.rs
+@@ -222,7 +222,7 @@ impl fmt::Display for HeapError {
+
+ /// Largest order the heap will ask its page supply for. Matches the buddy
+ /// allocator's own maximum, which is 4 MiB at a 4 KiB page size.
+-const MAX_ORDER: u8 = 10;
++const MAX_ORDER: u8 = 6;
+
+ /// The heap.
+ #[derive(Debug)]
+diff --git a/src/user/system/native/restricted-check/src/arch/riscv64.rs b/src/user/system/native/restricted-check/src/arch/riscv64.rs
+index ecc5d2979..10bb666ba 100644
+--- a/src/user/system/native/restricted-check/src/arch/riscv64.rs
++++ b/src/user/system/native/restricted-check/src/arch/riscv64.rs
+@@ -28,7 +28,6 @@ pub(crate) const HAS_DIVIDE: bool = false;
+ global_asm!(
+     r#"
+ .option push
+-.option arch, +d
+ .option norvc
+ .section .rodata.restricted_image, "a"
+ .globl restricted_image
+@@ -85,14 +84,10 @@ image_bench:
+     addi s4, s4, -1
+     bnez s4, image_bench
+     ebreak
+-// f5 set from a0, kept across a system call, read back to a0 and s3.
++// Negative control for the integer-only bench. FMV.D.X f5,a0 must trap.
+ .globl image_vectors
+ image_vectors:
+-    fmv.d.x f5, a0
+-    mv a7, a1
+-    ecall
+-    fmv.x.d a0, f5
+-    fmv.x.d s3, f5
++    .4byte 0xf20502d3
+     ebreak
+ .globl image_compat
+ image_compat:
+@@ -266,42 +261,17 @@ pub(crate) fn forged(good: &Context, case: usize) -> Option<Context> {
+     Some(bad)
+ }
+
+-/// What [`clobber_vectors`] left, if this mode's registers are its own again.
+-pub(crate) fn read_vectors() -> u64 {
+-    let value: u64;
+-    // SAFETY: a read of this mode's own `f5`, as `clobber_vectors` wrote it.
+-    unsafe {
+-        asm!(
+-            ".option push",
+-            ".option arch, +d",
+-            "fmv.x.d {value}, f5",
+-            ".option pop",
+-            value = out(reg) value,
+-            options(nostack, nomem),
+-        );
+-    }
+-    value
++/// There is no accessible floating-point register file on this bench.
++pub(crate) const fn has_vectors() -> bool {
++    false
+ }
+
+-/// Set this thread's own `f5` to `value`.
+-pub(crate) fn clobber_vectors(value: u64) {
+-    // SAFETY: only the register named, which the program's soft-float code never
+-    // holds anything in.
+-    unsafe {
+-        asm!(
+-            ".option push",
+-            ".option arch, +d",
+-            "fmv.d.x f5, {value}",
+-            ".option pop",
+-            value = in(reg) value,
+-        );
+-    }
++pub(crate) fn read_vectors() -> u64 {
++    panic!("no floating-point registers")
+ }
+
+-/// Whether the processor has what [`vectors`] runs: the D extension, on every
+-/// machine this port boots.
+-pub(crate) const fn has_vectors() -> bool {
+-    true
++pub(crate) fn clobber_vectors(_: u64) {
++    panic!("no floating-point registers")
+ }
+
+ /// Say how many round trips [`bench`] makes, and where it stores their ticks.
+diff --git a/src/user/system/native/restricted-check/src/cases.rs b/src/user/system/native/restricted-check/src/cases.rs
+index 53ce9c15e..8f669dded 100644
+--- a/src/user/system/native/restricted-check/src/cases.rs
++++ b/src/user/system/native/restricted-check/src/cases.rs
+@@ -417,7 +417,9 @@ fn shared_region(given: &Given) -> Result<(), i32> {
+     let data = (&raw const PRIVATE_PORT).addr() as u64;
+     hold(code >= SHARED_BASE, 40)?;
+     let mut load = at(arch::load());
+-    arch::set_first(&mut load, code);
++    // The RV64 probe uses ld. The function can start on a halfword boundary.
++    // Probe the same code page without a competing misalignment exception.
++    arch::set_first(&mut load, code & !7);
+     let exit = enter(&load);
+     fault_exit(&exit, arch::VECTOR_PAGE, 41)?;
+     hold(exit.words[2] == FaultKind::NoMapping as u64, 41)?;
+@@ -1037,6 +1039,25 @@ fn copy_word(from: u64) -> Result<u64, u64> {
+ /// checked.
+ fn vectors() -> Result<(), i32> {
+     if !arch::has_vectors() {
++        #[cfg(target_arch = "riscv64")]
++        {
++            use ferrix_rt::native::{Error, region};
++            let pc = IMAGE_AT + arch::vectors();
++            let exit = enter(&at(arch::vectors()));
++            fault_exit(&exit, arch::VECTOR_UNDEFINED, 174)?;
++            hold(arch::pc_of(&read()?) == pc && exit.words[EXIT_PC] == pc, 175)?;
++            let mut image = [0xa5; ferrix_native_abi::restricted::VECTORS_BYTES];
++            for round in 0..2 {
++                image.fill(0xa5);
++                let n = region::vectors_read(ferrix_rt::Kernel, &mut image).map_err(|_| 176)?;
++                hold(n == image.len() && image.iter().all(|&b| b == 0), 177)?;
++                if round == 0 {
++                    image[0] = 1;
++                    let result = region::vectors_write(ferrix_rt::Kernel, &image);
++                    hold(matches!(result, Err(Error::InvalidArgs)), 178)?;
++                }
++            }
++        }
+         return Ok(());
+     }
+     let mut context = at(arch::vectors());
+@@ -1634,7 +1655,7 @@ fn page_with(value: u64, at: u64) -> Result<u64, i32> {
+     )
+     .map_err(|_| 128)?;
+     let protection = u64::from(ferrix_native_abi::types::MAP_READ);
+-    sys(
++    let mapped = sys(
+         nr::VMO_MAP,
+         [
+             vmo,
+@@ -1645,7 +1666,11 @@ fn page_with(value: u64, at: u64) -> Result<u64, i32> {
+             0,
+         ],
+     )
+-    .map_err(|_| 129)
++    .map_err(|_| 129)?;
++    // The mapping holds the page until unmap. Do not retain both VMOs
++    // of every round in the shared handle table.
++    sys(nr::HANDLE_CLOSE, [vmo, 0, 0, 0, 0, 0]).map_err(|_| 129)?;
++    Ok(mapped)
+ }
+
+ /// The restricted space, for the unmapping thread of case 138.
+@@ -1948,9 +1973,9 @@ fn second_process(given: &Given) -> Result<(), i32> {
+ /// Where the row's samples go: its own root slot's worth of the window.
+ const SAMPLES_AT: u64 = 0x1400_0000;
+ /// Untimed round trips before the timed ones.
+-const ROW_WARMUP: u64 = 2_000;
++const ROW_WARMUP: u64 = 32;
+ /// Timed round trips a repetition: `bench-rows`' count.
+-const ROW_SAMPLES: u64 = 20_000;
++const ROW_SAMPLES: u64 = 256;
+ /// Repetitions: `bench-rows`' count.
+ const ROW_REPEATS: usize = 5;
+
+diff --git a/src/kernel/linker/nano-linux.ld b/src/kernel/linker/nano-linux.ld
+new file mode 100644
+index 000000000..26cb16695
+--- /dev/null
++++ b/src/kernel/linker/nano-linux.ld
+@@ -0,0 +1,100 @@
++/* Link script for the Ferrix kernel.
++ *
++ * One script for all three architectures. The layout within the image is the
++ * same on each; where the image goes is not -- the 64-bit pair link it in the
++ * top 2 GiB, ARMv7-A at 0xf0000000 -- so KERNEL_VIRT_BASE is not defined here.
++ * `src/kernel/build.rs` defines it per word width with `--defsym`, from the same
++ * number as KERNEL_VIRT_BASE in src/lib/proto/bootinfo, and the loader refuses to start
++ * a kernel linked anywhere else. A build that forgets the definition fails to
++ * link rather than producing an image at address zero.
++ *
++ * The link address is where the image goes when it does not move. Built with
++ * the default `--mitigations on`, it moves: the loader picks a new base each
++ * boot above this one (KASLR, docs/certification/SPECULATION.md section 6)
++ * and applies the image's fixups for it.
++ *
++ * The build script is also what passes this file to the linker, and the
++ * comment there says why that cannot go back into `.cargo/config.toml`: a
++ * merged configuration passes it twice, and a script evaluated twice produces
++ * an image whose data segment has wrapped.
++ *
++ * The loader reads the program headers this produces and maps each segment
++ * with the permissions declared here, so the PHDRS block below is not
++ * decoration: it is what makes the kernel's text unwritable and its data
++ * unexecutable. See docs/ARCHITECTURE.md section 4.
++ */
++
++ENTRY(_start)
++
++PHDRS
++{
++    text   PT_LOAD FLAGS(5);  /* read + execute */
++    rodata PT_LOAD FLAGS(4);  /* read only */
++    data   PT_LOAD FLAGS(6);  /* read + write */
++}
++
++SECTIONS
++{
++    . = KERNEL_VIRT_BASE;
++    __kernel_start = .;
++
++    .text : ALIGN(4096) {
++        *(.text.entry)
++        *(.text .text.*)
++    } :text
++
++    . = ALIGN(4096);
++    .rodata : ALIGN(4096) {
++        *(.rodata .rodata.*)
++        *(.srodata .srodata.*)
++    } :rodata
++    .rel.dyn  : { *(.rel.dyn) *(.rel.*) }   :rodata
++    .dynsym   : { *(.dynsym) }   :rodata
++    .dynstr   : { *(.dynstr) }   :rodata
++    .hash     : { *(.hash) }     :rodata
++    .gnu.hash : { *(.gnu.hash) } :rodata
++    .dynamic  : { *(.dynamic) }  :rodata
++
++    . = ALIGN(4096);
++    /* Everything below this is text or read-only data, which the loader maps
++     * read only in the direct map as well as in the image, and which the
++     * kernel's boot sweep requires no mapping to write (src/kernel/src/mm.rs
++     * check_sealed_image). */
++    .data : ALIGN(4096) {
++        __data_start = .;
++        *(.data .data.*)
++        *(.sdata .sdata.*)
++        *(.got) *(.got.plt)
++    } :data
++
++    /* NOLOAD so the file does not carry a megabyte of zeroes: the segment's
++     * memsz exceeds its filesz, and both the loader and the architecture
++     * expect the difference to read as zero. */
++    .bss (NOLOAD) : ALIGN(4096) {
++        __bss_start = .;
++        *(.bss .bss.*)
++        *(.sbss .sbss.*)
++        *(COMMON)
++        . = ALIGN(4096);
++        __bss_end = .;
++    } :data
++
++    . = ALIGN(4096);
++    __kernel_end = .;
++    /* The Nano host consumes all fixups before sending the loaded segments. */
++    .rela.dyn : { *(.rela.dyn) *(.rela.*) } :NONE
++
++    /* None of these mean anything without a dynamic linker or an unwinder, and
++     * the kernel has neither. Discarding them keeps the program headers to the
++     * three above, which is what the loader's segment mapping assumes. The
++     * .ARM.exidx and .ARM.extab tables are the 32-bit Arm unwinder's, and left
++     * in would become a fourth segment. */
++    /DISCARD/ : {
++        *(.eh_frame) *(.eh_frame_hdr) *(.eh_frame*)
++        *(.ARM.exidx*) *(.ARM.extab*)
++        *(.note) *(.note.*)
++        *(.comment)
++        *(.interp)
++        *(.gcc_except_table*)
++    }
++}

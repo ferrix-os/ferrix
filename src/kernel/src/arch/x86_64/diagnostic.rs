@@ -26,6 +26,31 @@ unsafe fn inl(port: u16) -> u32 {
 
 struct Ports;
 
+impl Ports {
+    // Inventory reads one dword. Only web readback uses a fixed list
+    // of seven or ten, at most 22 port operations under the IRQ lock.
+    fn read_words<const N: usize>(address: Address, offsets: [u16; N]) -> [u32; N] {
+        const { assert!(matches!(N, 1 | 7 | 10), "bounded PCI readback") };
+        if address.segment() != 0 || offsets.iter().any(|o| o & 3 != 0 || *o > 252) {
+            return [u32::MAX; N];
+        }
+        let selector = 0x8000_0000 | (u32::from(address.requester_id()) << 8);
+        let mut words = [0; N];
+        let _guard = SELECTOR.lock();
+        // SAFETY: (DEVICE) the IRQ lock gives exclusive access to CF8.
+        let saved = unsafe { inl(ADDRESS) };
+        for (offset, word) in offsets.into_iter().zip(&mut words) {
+            // SAFETY: (DEVICE) every aligned offset fits the validated function.
+            unsafe { cpu::outl(ADDRESS, selector | u32::from(offset)) };
+            // SAFETY: (DEVICE) CFC reads the dword selected under this lock.
+            *word = unsafe { inl(DATA) };
+        }
+        // SAFETY: (DEVICE) restore the original selector before releasing the lock.
+        unsafe { cpu::outl(ADDRESS, saved) };
+        words
+    }
+}
+
 impl ConfigSpace for Ports {
     fn read8(&self, address: Address, offset: u16) -> u8 {
         (self.read32(address, offset & !3) >> ((offset & 3) * 8)) as u8
@@ -39,20 +64,8 @@ impl ConfigSpace for Ports {
     }
 
     fn read32(&self, address: Address, offset: u16) -> u32 {
-        if address.segment() != 0 || offset >= 256 || offset & 3 != 0 {
-            return u32::MAX;
-        }
-        let selector = 0x8000_0000 | (u32::from(address.requester_id()) << 8) | u32::from(offset);
-        let _guard = SELECTOR.lock();
-        // SAFETY: (DEVICE) the IRQ lock gives exclusive access to CF8.
-        let saved = unsafe { inl(ADDRESS) };
-        // SAFETY: (DEVICE) select the validated aligned config dword under the lock.
-        unsafe { cpu::outl(ADDRESS, selector) };
-        // SAFETY: (DEVICE) CFC reads the selected dword without writing it.
-        let value = unsafe { inl(DATA) };
-        // SAFETY: (DEVICE) restore the original selector before releasing the lock.
-        unsafe { cpu::outl(ADDRESS, saved) };
-        value
+        let [word] = Self::read_words(address, [offset]);
+        word
     }
 
     // Only shared borrows are passed to the walker. No writes are supported.

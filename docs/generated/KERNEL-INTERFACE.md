@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3473 declarations in the core's files, 223 in the item's; 336 checks-only.
+3474 declarations in the core's files, 224 in the item's; 337 checks-only.
 
 ## ferrix-kernel-core
 
@@ -2658,7 +2658,7 @@ checks above is `pub` for raised checks (F3).
 | `Bare::start_tracked` | method | item |  |
 | `BareThread::object` | method | item, load, bin |  |
 | `BareThread::process_of` | method | item, load |  |
-| `ThreadRef::has_ended` | method | item |  |
+| `ThreadRef::has_ended` | method | item, load |  |
 | `ThreadRef::in_region` | method | item |  |
 | `ThreadRef::level` | method | item, load |  |
 | `ThreadRef::task` | method | item, load, bin |  |
@@ -3234,31 +3234,24 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
+| `*` | re-export | - |  |
 | `ANON_MERGE_BROKEN` | static | bin (checks) | checks-only |
 | `AUDIT_STORE` | static | bin |  |
-| `BOOT_CHECK_WORKER` | static | bin (checks) | checks-only |
 | `BOOT_OUT_OF_MEMORY` | static | bin |  |
 | `BOOT_TABLE_GREW` | static | item |  |
 | `CHECK_HOOK_LEFT_ARMED` | static | bin |  |
-| `CONSOLE_DESCRIPTORS` | static | load |  |
 | `CONSOLE_INPUT` | static | bin |  |
 | `CONSOLE_LOG` | static | bin |  |
-| `CONSOLE_OUTPUT` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `DEVMGR_BY_INIT` | static | item |  |
 | `FAST_PATH_CONTINUATION_MASKED` | static | item |  |
 | `FIRST_PROCESSES` | static | item |  |
 | `FRAME_UNSEALED` | static | item |  |
-| `INIT_CALLS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `INIT_EXITED` | static | item |  |
-| `INIT_INPUTS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `INTERRUPT_BRING_UP` | static | bin |  |
 | `ITEM_REHOMED_CALLS` | static | item (checks) | checks-only |
 | `LOAD_REGISTRATION` | static | bin |  |
-| `LOG_CONTROL` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `MEMORY_BRING_UP` | static | bin |  |
-| `NETLINK` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `NET_CORE` | static | bin |  |
-| `NET_RING` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `PARTITION_DESCRIPTION` | static | item |  |
 | `PARTITION_MANAGER_ENDED` | static | item |  |
 | `PROCESSORS_MISSING` | static | bin |  |
@@ -3266,28 +3259,68 @@ checks above is `pub` for raised checks (F3).
 | `RANDOM_GENERATOR` | static | bin |  |
 | `RELEASE` | static | load (checks) | checks-only |
 | `RETYPED` | static | item |  |
-| `ROOT_PID1` | static | load |  |
 | `SCHEDULER_BRING_UP` | static | bin |  |
 | `SCHEDULE_EDF` | static | bin |  |
 | `SCHEDULE_WINDOWS` | static | bin |  |
 | `SECONDARY_START` | static | bin |  |
-| `SERVICES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `SMBIOS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `SPECULATION_DEFENCES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE10_AUTHORITY` | static | load, bin |  |
-| `STAGE10_CHARDEV` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE10_CONFIG` | static | bin |  |
 | `STAGE10_DEVICES` | static | bin |  |
 | `STAGE10_DEVMGR` | static | item, bin |  |
-| `STAGE10_DISPLAY_COPIES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE10_DISPLAY_MODES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE10_DISTRIBUTOR` | static | bin |  |
 | `STAGE10_DRIVER` | static | bin |  |
 | `STAGE10_IOMMU` | static | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE10_PCI` | static | bin |  |
+| `STAGE12_WRITE` | static | bin |  |
+| `STAGE1_HANDOFF` | static | bin |  |
+| `STAGE2_FINISH_MEMORY` | static | bin |  |
+| `STAGE3_MACHINE` | static | bin |  |
+| `STAGE3_TIMER` | static | bin |  |
+| `STAGE4_SMP` | static | bin |  |
+| `STAGE5_SCHEDULER` | static | bin |  |
+| `STAGE6_REHOMED_CACHE` | static | item (checks) | checks-only |
+| `STAGE6_REHOMED_MEMORY` | static | item (checks) | checks-only |
+| `STAGE6_REHOMED_OBJECTS` | static | item (checks) | checks-only |
+| `STAGE8_FILESYSTEM` | static | bin |  |
+| `STAGE8_FILE_MAPPINGS` | static | bin |  |
+| `STAGE8_PIPES_AND_FILESYSTEM_CALLS` | static | bin |  |
+| `STAGE8_PSEUDO_FILESYSTEMS` | static | bin |  |
+| `STAGE8_ROOT` | static | bin |  |
+| `STAGE9_BARE` | static | bin (checks) | checks-only |
+| `STAGE9_BUILD` | static | bin (checks) | checks-only |
+| `STAGE9_LEVELS` | static | bin (checks) | checks-only |
+| `STAGE9_REBIND` | static | bin (checks) | checks-only |
+| `STAGE9_REGIONS` | static | item (checks) | checks-only |
+| `STAGE9_RESERVE` | static | bin (checks) | checks-only; formerly crate-wide, used above only by checks (1531 C1) |
+| `STAGE9_TICKETS` | static | bin (checks) | checks-only |
+| `SYSFS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `TIMER_REGISTRATION` | static | bin |  |
+| `TSC_AUX` | static | bin (checks) | checks-only |
+| `VMAP_ARENA_BRING_UP` | static | bin |  |
+| `WINDOW_UNMAP` | static | bin |  |
+| `Explanation` | struct | - |  |
+
+### `panic::catalog::full`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `BOOT_CHECK_WORKER` | static | bin (checks) | checks-only |
+| `CONSOLE_DESCRIPTORS` | static | load |  |
+| `CONSOLE_OUTPUT` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `INIT_CALLS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `INIT_INPUTS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `LOG_CONTROL` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `NETLINK` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `NET_RING` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `ROOT_PID1` | static | load |  |
+| `SERVICES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `SPECULATION_DEFENCES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `STAGE10_CHARDEV` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `STAGE10_DISPLAY_COPIES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `STAGE10_DISPLAY_MODES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE10_RING` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE11_MOUNT` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE12_WRITE` | static | bin |  |
 | `STAGE13_CGROUPFS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE13_MOUNT_NAMESPACES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE13_MOUNT_PERMISSIONS` | static | bin (checks) | checks-only |
@@ -3300,18 +3333,9 @@ checks above is `pub` for raised checks (F3).
 | `STAGE13_TIME_NAMESPACES` | static | bin (checks) | checks-only |
 | `STAGE13_USER_DISPATCH` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE13_USER_NAMESPACES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE1_HANDOFF` | static | bin |  |
 | `STAGE2_ALLOCATORS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE2_FINISH_MEMORY` | static | bin |  |
-| `STAGE3_MACHINE` | static | bin |  |
-| `STAGE3_TIMER` | static | bin |  |
 | `STAGE3_TRAPS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE4_SMP` | static | bin |  |
-| `STAGE5_SCHEDULER` | static | bin |  |
 | `STAGE5_TASK_VIEW` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE6_REHOMED_CACHE` | static | item (checks) | checks-only |
-| `STAGE6_REHOMED_MEMORY` | static | item (checks) | checks-only |
-| `STAGE6_REHOMED_OBJECTS` | static | item (checks) | checks-only |
 | `STAGE6_REVERSE_MAP` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE6_USER_MEMORY` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE7_SEMAPHORES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -3321,44 +3345,26 @@ checks above is `pub` for raised checks (F3).
 | `STAGE8_CRASH_HOLD` | static | bin (checks) | checks-only |
 | `STAGE8_EPOLL` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE8_EVENTFD` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE8_FILESYSTEM` | static | bin |  |
-| `STAGE8_FILE_MAPPINGS` | static | bin |  |
 | `STAGE8_MADVISE` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE8_MEMFD` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE8_MOUNT_FLAGS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE8_PATH_CALLS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE8_PIPES_AND_FILESYSTEM_CALLS` | static | bin |  |
 | `STAGE8_PROGRAM_FILES` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE8_PSEUDO_FILESYSTEMS` | static | bin |  |
-| `STAGE8_ROOT` | static | bin |  |
 | `STAGE8_RSS_KEPT` | static | bin (checks) | checks-only |
 | `STAGE8_SIGNALFD` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE8_TIMERFD` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE9_ADDRESS_WAIT` | static | bin (checks) | checks-only |
 | `STAGE9_ALLOCATION` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE9_BARE` | static | bin (checks) | checks-only |
-| `STAGE9_BUILD` | static | bin (checks) | checks-only |
 | `STAGE9_EXCEPTIONS` | static | bin (checks) | checks-only |
 | `STAGE9_KMEM` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE9_LEVELS` | static | bin (checks) | checks-only |
 | `STAGE9_OBJECTS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE9_PAGER` | static | bin (checks) | checks-only |
 | `STAGE9_QUOTAS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE9_REBIND` | static | bin (checks) | checks-only |
 | `STAGE9_REFUSALS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `STAGE9_REGIONS` | static | item (checks) | checks-only |
-| `STAGE9_RESERVE` | static | bin (checks) | checks-only; formerly crate-wide, used above only by checks (1531 C1) |
 | `STAGE9_SEALING` | static | bin (checks) | checks-only |
 | `STAGE9_SPACES` | static | bin (checks) | checks-only |
-| `STAGE9_TICKETS` | static | bin (checks) | checks-only |
 | `STAGE9_TIMERS` | static | bin (checks) | checks-only |
-| `SYSFS` | static | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `SYSRQ_CRASH` | static | load |  |
-| `TIMER_REGISTRATION` | static | bin |  |
-| `TSC_AUX` | static | bin (checks) | checks-only |
-| `VMAP_ARENA_BRING_UP` | static | bin |  |
-| `WINDOW_UNMAP` | static | bin |  |
-| `Explanation` | struct | - |  |
 
 ### `panic::reset`
 
@@ -4692,7 +4698,7 @@ checks above is `pub` for raised checks (F3).
 | `dispatch_with` | fn | bin |  |
 | `report_unanswered` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `unanswered` | fn | load |  |
-| `bare_side_check` | mod | bin (checks) | pub for raised checks |
+| `bare_side_check` | mod | load, bin (checks) | pub for raised checks |
 | `native` | mod | load, bin |  |
 | `program` | mod | load |  |
 | `region_check` | mod | bin |  |
@@ -4707,6 +4713,7 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `run` | fn | bin (checks) | checks-only |
+| `with_join_target` | fn | load (checks) | checks-only |
 | `Report` | struct | load, bin |  |
 | `Report::cases` | field | load, bin |  |
 | `Report::shares` | field | load, bin |  |

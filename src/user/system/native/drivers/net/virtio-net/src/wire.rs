@@ -249,6 +249,12 @@ impl Pump<'_> {
         let before = self.free;
         while self.free != 0 {
             let Some(frame) = self.tx.take_frame() else {
+                // The one-shot port registration reserves a packet for
+                // input or peer closure. Until it arrives, a watchdog
+                // pass need only service the device and buffered frames.
+                if self.armed {
+                    break;
+                }
                 match link.read(self.tx.buffer(), &mut []) {
                     Ok(data) if self.tx.decode(data.bytes) => continue,
                     Err(ReadError::Failed(Error::ShouldWait)) => break,

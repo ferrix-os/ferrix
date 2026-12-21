@@ -112,6 +112,24 @@ impl BareSide {
     }
 }
 
+// CHECKS-ONLY: object/write_read_check.rs
+/// Run the join check with a live worker, ending it even on check failure.
+///
+/// # Errors
+///
+/// Returns the launch, join or worker shutdown failure.
+#[doc(hidden)]
+pub fn with_join_target(
+    check: impl FnOnce(&Bare, Arc<crate::object::bare::ThreadRef>) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    let side = BareSide::spinning(Job::new_root().map_err(|_| "join: no job")?)?;
+    let thread = crate::object::bare::spawn_on(&side.host, TEXT, STACK_TOP, 0, None)?;
+    let result = check(&side.host, thread);
+    side.host.end(0);
+    let _ = side.ended()?;
+    result
+}
+
 /// The program, its words, its pages and its stack, in `space`.
 fn put_program(space: &AddressSpace, work: Work) -> Result<(), &'static str> {
     put_text(space, crate::arch::bare_programs().0, work)

@@ -1148,10 +1148,6 @@
           "digest": "9f873be5678f2424",
           "offsets": [3]
         },
-        "fn sweep_w_xor_x": {
-          "digest": "e86e9eda4b9bcc5e",
-          "offsets": [0, 1, 2, 12, 19, 20, 39, 43]
-        },
         "fn warm_vmap": {
           "digest": "c0c197dd6894ccad",
           "offsets": [0, 1, 6]
@@ -1361,10 +1357,6 @@
         "fn check_a_vmo_maps_as_shared_memory": {
           "digest": "ecec901cebed5d88",
           "offsets": [0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 13, 16, 19, 20, 21, 22, 24, 27, 30, 32, 34, 37, 38, 39, 40, 41, 42, 45, 48, 50]
-        },
-        "fn check_a_wait_is_woken_by_what_it_waits_for": {
-          "digest": "40b8ad52796aa143",
-          "offsets": [0, 1, 2, 3, 4, 7, 9, 10, 11, 18, 19, 26, 27, 29, 30, 33, 36, 39, 40, 41, 43, 44, 46, 47, 49, 50, 51, 53, 59, 60, 65, 67]
         },
         "fn check_an_endpoint_is_read_into_pages_shared_by_fork": {
           "digest": "53e729c2ae41efa4",

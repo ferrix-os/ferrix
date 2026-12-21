@@ -303,9 +303,9 @@ over native calls on a handle, **L** the load's own, **N** not named under
 | `object::quota::parent_of` | H | the same; constants the same source |
 | `object::ticket::leave` | H | handles: each Object variant wraps a kernel handle |
 | `panic::catalog` | S | the codes; a linuxd fatal ends the partition (K13's row) |
-| `panic::catalog::CONSOLE_DESCRIPTORS` | S | the codes; a linuxd fatal ends the partition (K13's row) |
-| `panic::catalog::ROOT_PID1` | S | the codes; a linuxd fatal ends the partition (K13's row) |
-| `panic::catalog::SYSRQ_CRASH` | S | the codes; a linuxd fatal ends the partition (K13's row) |
+| `panic::catalog::full::CONSOLE_DESCRIPTORS` | S | the codes; a linuxd fatal ends the partition (K13's row) |
+| `panic::catalog::full::ROOT_PID1` | S | the codes; a linuxd fatal ends the partition (K13's row) |
+| `panic::catalog::full::SYSRQ_CRASH` | S | the codes; a linuxd fatal ends the partition (K13's row) |
 | `panic::fatal` | R | print, then PROCESS_EXIT: a Linux-layer panic is a process fault (§6.4 (d)) |
 | `power` | H | POWER_* plus linuxd's own flush list, run before asking the kernel |
 | `power::Flush` | H | POWER_* plus linuxd's own flush list, run before asking the kernel |

@@ -107,7 +107,20 @@ fn enable_msix() -> bool {
 fn changed(on: bool) -> Option<Breach> {
     let held = HELD.get()?;
     let a = held.config.0;
-    let read = Ports.read16(a, COMMAND);
+    // Read only offsets validated at discovery. Restore CF8 before
+    // comparing so even the first mismatch leaves the selector intact.
+    let (command_word, irq, bars) = if let Some((header, _)) = held.irq {
+        let c = header.offset;
+        let [cmd, id, table, pending, bars @ ..] = Ports::read_words(
+            a,
+            [COMMAND, c, c + 4, c + 8, 0x10, 0x14, 0x18, 0x1c, 0x20, 0x24],
+        );
+        (cmd, [id, table, pending], bars)
+    } else {
+        let [cmd, bars @ ..] = Ports::read_words(a, [COMMAND, 0x10, 0x14, 0x18, 0x1c, 0x20, 0x24]);
+        (cmd, [0; 3], bars)
+    };
+    let read = command_word as u16;
     if read != command(on) {
         return Some(Breach {
             register: Register::Command,
@@ -115,27 +128,27 @@ fn changed(on: bool) -> Option<Breach> {
             minted: command(on).into(),
         });
     }
-    if let Some((header, mut expected)) = held.irq {
-        let cap = header.offset;
+    if let Some((_, expected)) = held.irq {
         let original = (expected.table_size - 1)
             | if expected.function_masked {
                 ferrix_pci::msix::CONTROL_FUNCTION_MASK
             } else {
                 0
             };
-        if held.enabled.load(core::sync::atomic::Ordering::Acquire) {
-            expected.enabled = true;
-            expected.function_masked = false;
-        }
         let minted = if held.enabled.load(core::sync::atomic::Ordering::Acquire) {
             (original | ferrix_pci::msix::CONTROL_ENABLE) & !ferrix_pci::msix::CONTROL_FUNCTION_MASK
         } else {
             original
         };
-        let read = Ports.read16(a, cap + 2);
+        // Discovery admitted this complete capability at a fixed offset.
+        // Sample its ID and all 16 control bits from the same dword. The
+        // table and pending descriptors retain every bit including the BIR.
+        let [word, table, pending] = irq;
+        let read = (word >> 16) as u16;
         if read != minted
-            || Ports.read8(a, cap) != capability::ID_MSIX
-            || capability::MsiX::read(&Ports, header).ok() != Some(expected)
+            || word as u8 != capability::ID_MSIX
+            || capability::BarOffset::from_register(table) != expected.table
+            || capability::BarOffset::from_register(pending) != expected.pending
         {
             return Some(Breach {
                 register: Register::MsixControl,
@@ -144,8 +157,7 @@ fn changed(on: bool) -> Option<Breach> {
             });
         }
     }
-    for (i, &minted) in held.bars.iter().enumerate() {
-        let read = Ports.read32(a, 0x10 + 4 * i as u16);
+    for (i, (read, minted)) in bars.into_iter().zip(held.bars).enumerate() {
         if read != minted {
             return Some(Breach {
                 register: Register::Bar(i as u8),

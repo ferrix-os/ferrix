@@ -1,0 +1,115 @@
+From c3adcffd0f0c7fb1d73e43e099c619582b6b3ff9 Mon Sep 17 00:00:00 2001
+From: SetZero <info@magical.rocks>
+Date: Sun, 20 Dec 2026 22:08:56 +0100
+Subject: [PATCH 1/2] Add an Sv48 option for RV64 (--rv64-mmu sv48)
+
+---
+ src/main/scala/vexiiriscv/Param.scala         |  5 ++++-
+ .../vexiiriscv/memory/MmuCtrlPlugin.scala     | 19 +++++++++++++++++--
+ 2 files changed, 21 insertions(+), 3 deletions(-)
+
+diff --git a/src/main/scala/vexiiriscv/Param.scala b/src/main/scala/vexiiriscv/Param.scala
+index 773657ce..7105fb67 100644
+--- a/src/main/scala/vexiiriscv/Param.scala
++++ b/src/main/scala/vexiiriscv/Param.scala
+@@ -107,6 +107,7 @@ class ParamSimple() {
+   var withDispatcherBuffer = false
+   var hartCount = 1
+   var disableMmu = false
++  var rv64Mmu = "sv39"
+   var asidWidth = 0
+   var vmidWidth = 0
+   var physicalWidth = 32
+@@ -741,6 +742,7 @@ class ParamSimple() {
+     opt[Unit]("with-implicit-ptw-tlb").action { (v, c) => withImplicitPtwTlb = true }
+       .text("Enable the implicit page-table-walk TLB.")
+     opt[Unit]("without-mmu").action { (v, c) => disableMmu = true }
++    opt[String]("rv64-mmu").action { (v, c) => assert(v == "sv39" || v == "sv48", "--rv64-mmu takes sv39 or sv48"); rv64Mmu = v }
+       .text("Disable the MMU.")
+     opt[Unit]("without-mul").action { (v, c) => removeISA("m", "zmmul") }
+       .text("Disable M and Zmmul multiplication extensions.")
+@@ -963,12 +965,13 @@ class ParamSimple() {
+       ),
+       supportSatpMode = withMmu,
+       supportHgatpMode = extension.withRvh && withMmu,
++      rv64Spec = if (rv64Mmu == "sv48") MmuSpec.sv48 else MmuSpec.sv39,
+     )
+     if (withMmu) plugins += new TranslatedDBusAccessPlugin(withPtwTlb = withImplicitPtwTlb)
+     withMmu match {
+       case false => plugins += new vexiiriscv.memory.StaticTranslationPlugin(physicalWidth)
+       case true => plugins += new vexiiriscv.memory.MmuPlugin(
+-        spec = if (xlen == 32) MmuSpec.sv32 else MmuSpec.sv39,
++        spec = if (xlen == 32) MmuSpec.sv32 else if (rv64Mmu == "sv48") MmuSpec.sv48 else MmuSpec.sv39,
+         physicalWidth = physicalWidth,
+         asidWidth = asidWidth,
+         withGuestSfenceCheck = extension.withHypervisor
+diff --git a/src/main/scala/vexiiriscv/memory/MmuCtrlPlugin.scala b/src/main/scala/vexiiriscv/memory/MmuCtrlPlugin.scala
+index 3d7a6331..23ff72c8 100644
+--- a/src/main/scala/vexiiriscv/memory/MmuCtrlPlugin.scala
++++ b/src/main/scala/vexiiriscv/memory/MmuCtrlPlugin.scala
+@@ -67,6 +67,21 @@ object MmuSpec{
+     satpMode   = 8,
+     pteReserved = BigInt("FFC0000000000000", 16)
+   )
++  // Four levels of 512 entries over 48-bit virtual addresses (privileged spec, Sv48).
++  val sv48 = MmuSpec(
++    levels     = List(
++      MmuLevel(virtualWidth = 9, physicalWidth = 9 , virtualOffset =  12, physicalOffset = 12, entryOffset =  10),
++      MmuLevel(virtualWidth = 9, physicalWidth = 9 , virtualOffset =  21, physicalOffset = 21, entryOffset =  19),
++      MmuLevel(virtualWidth = 9, physicalWidth = 9 , virtualOffset =  30, physicalOffset = 30, entryOffset =  28),
++      MmuLevel(virtualWidth = 9, physicalWidth = 17, virtualOffset =  39, physicalOffset = 39, entryOffset =  37)
++    ),
++    entryBytes = 8,
++    virtualWidth   = 48,
++    physicalWidth  = 56,
++    guestPhysicalWidth = 39,
++    satpMode   = 9,
++    pteReserved = BigInt("FFC0000000000000", 16)
++  )
+ }
+
+ case class MmuCtrlParameters(
+@@ -75,11 +90,11 @@ case class MmuCtrlParameters(
+   vmidWidth: Int,
+ )
+
+-class MmuCtrlPlugin(val p: MmuCtrlParameters, supportSatpMode: Boolean, supportHgatpMode: Boolean) extends FiberPlugin {
++class MmuCtrlPlugin(val p: MmuCtrlParameters, supportSatpMode: Boolean, supportHgatpMode: Boolean, rv64Spec: MmuSpec = MmuSpec.sv39) extends FiberPlugin {
+   import p._
+
+   def satpSpec = supportSatpMode match {
+-    case true  => if (Riscv.XLEN.get == 32) MmuSpec.sv32 else MmuSpec.sv39
++    case true  => if (Riscv.XLEN.get == 32) MmuSpec.sv32 else rv64Spec
+     case false => MmuSpec.svbare(physicalWidth)
+   }
+
+--
+2.53.0
+
+
+From 22ac0a1c5c4aa9a6de95990dde9ce18b95f1dfeb Mon Sep 17 00:00:00 2001
+From: SetZero <info@magical.rocks>
+Date: Sun, 20 Dec 2026 22:13:25 +0100
+Subject: [PATCH 2/2] Skip a page-table level whose physical bits lie above the
+ physical width
+
+---
+ src/main/scala/vexiiriscv/memory/MmuPlugin.scala | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/main/scala/vexiiriscv/memory/MmuPlugin.scala b/src/main/scala/vexiiriscv/memory/MmuPlugin.scala
+index 536e0c80..91948740 100644
+--- a/src/main/scala/vexiiriscv/memory/MmuPlugin.scala
++++ b/src/main/scala/vexiiriscv/memory/MmuPlugin.scala
+@@ -550,7 +550,8 @@ class MmuPlugin(var spec : MmuSpec,
+         val levelException = List.fill(spec.levels.size)(False)
+         val nextLevelBase = U(0, MIDDLE_WIDTH bits)
+         for((level, id) <- spec.levels.zipWithIndex) {
+-          nextLevelBase(physCap(level.physicalRange)) := readed(level.entryRange).asUInt.resized
++          if (level.physicalRange.low < MIDDLE_WIDTH.get)
++            nextLevelBase(physCap(level.physicalRange)) := readed(level.entryRange).asUInt.resized
+           levelToPhysicalAddress(id) := 0
+           for((e, eId) <- spec.levels.zipWithIndex){
+             if(eId < id) {
+--
+2.53.0

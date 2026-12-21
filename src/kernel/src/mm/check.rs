@@ -25,11 +25,13 @@ use ferrix_paging::PhysMem;
 // The sweeps at the end of bring-up
 // ---------------------------------------------------------------------------
 
+// Keep the linker-base read in the function audited by check-fatal-alloc-boot.
 /// The W^X sweep after the identity map has gone: no mapping the kernel
 /// holds is both writable and executable, and there are executable ones to
 /// have swept.
 ///
 /// Verifies: H.MEM.4, L.mm.32
+#[inline(never)]
 pub fn sweep_w_xor_x(view: &BootView<'_>) -> Result<(), &'static str> {
     let wx = match check_w_xor_x(view) {
         Ok(report) => report,

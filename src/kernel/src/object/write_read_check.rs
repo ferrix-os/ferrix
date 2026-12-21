@@ -49,6 +49,7 @@ use ferrix_errno::{self as errno, Errno};
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::nr;
 use ferrix_native_abi::rights::Rights;
+use ferrix_native_abi::signals::Signals;
 use ferrix_native_abi::status;
 
 use super::channel::{Endpoint, ReadError, Sender, WriteFailure};
@@ -119,8 +120,11 @@ pub(crate) fn run() -> Result<Report, &'static str> {
     check_the_registers(&mut report)?;
     for ending in [Ending::Message, Ending::Close, Ending::Kill] {
         check_a_wait_is_ended_by(ending)?;
+        check_channel_input_wait(ending)?;
         report.woken += 1;
     }
+    check_thread_join(false)?;
+    check_thread_join(true)?;
     check_a_port_wait_is_ended_by_a_kill()?;
     if crate::smp::count() >= 2 {
         report.moved = check_a_sync_wake_moves_the_reader()?;
@@ -536,6 +540,135 @@ fn wait_in_the_process(_argument: usize) {
         *WAITED.lock() = Some(answer);
     }
     process::exit_current(0)
+}
+
+/// Use the same handoff as the receive-only check. The checks run in
+/// sequence and each joins its waiter before the next one starts.
+fn wait_for_channel_input(_: usize) {
+    let handle = WAITER.lock().take();
+    if let Some(handle) = handle {
+        let mask = Signals::READABLE | Signals::PEER_CLOSED;
+        let answer = arch::drive_native_words(
+            nr::OBJECT_WAIT_ONE,
+            [u64::from(handle.0), u64::from(mask.0), 0, 0, 0, 0],
+        );
+        *WAITED.lock() = Some(answer);
+    }
+    process::exit_current(0)
+}
+
+/// Verifies: L.object.422
+fn check_channel_input_wait(ending: Ending) -> Result<(), &'static str> {
+    let process = process::new_for_check().map_err(|_| "no process for channel input")?;
+    let (own, peer) = Endpoint::pair().map_err(|_| "no channel for input wait")?;
+    let handle = process
+        .with_handles(|table| table.insert(Object::Channel(Arc::clone(&own)), Rights::CHANNEL))
+        .map_err(|_| "no handle for channel input")?;
+    *WAITED.lock() = None;
+    *WAITER.lock() = Some(handle);
+    let task = spawn_in(&process, "channel input", wait_for_channel_input, None)?;
+    let deadline = crate::timer::now_nanos().saturating_add(PATIENCE_NANOS);
+    while own.waiters().listed() == 0 {
+        if task.is_dead() || crate::timer::now_nanos() >= deadline {
+            return Err("channel input waiter never listed");
+        }
+        crate::sched::sleep_for(POLL_NANOS);
+    }
+    // The initial block may follow the listing. Count only voluntary
+    // switches, so preemption of a runnable waiter cannot fail the check.
+    let before = task.voluntary_switches();
+    crate::sched::sleep_for(25_000_000);
+    let blocks = task.voluntary_switches().wrapping_sub(before);
+    if task.is_dead() {
+        return Err("channel input returned before its event");
+    }
+    match ending {
+        Ending::Message => write_small(&peer, b"wake")?,
+        Ending::Close => drop(peer),
+        Ending::Kill => process::kill(&process, KILLED_STATUS),
+    }
+    let bound = crate::timer::now_nanos().saturating_add(WOKEN_WITHIN_NANOS);
+    wait_dead(&task, bound, "channel input missed its wake")?;
+    let result = WAITED.lock().take().map(|(value, _)| value);
+    if ending == Ending::Kill {
+        if result.is_some_and(|v| v != Errno::EINTR.as_return_value()) {
+            return Err("channel input kill did not interrupt the wait");
+        }
+    } else if result != Some(0) {
+        return Err("channel input wait did not report its signal");
+    }
+    if blocks > 1 {
+        return Err("idle channel input blocked repeatedly without an event");
+    }
+    Ok(())
+}
+
+fn join_worker(_: usize) {
+    let handle = WAITER.lock().take();
+    if let Some(handle) = handle {
+        let args = [
+            u64::from(handle.0),
+            u64::from(Signals::TERMINATED.0),
+            0,
+            0,
+            0,
+            0,
+        ];
+        let first = arch::drive_native_words(nr::OBJECT_WAIT_ONE, args);
+        // Joining again must see the level without needing another wake.
+        let result = if first.0 == 0 {
+            arch::drive_native_words(nr::OBJECT_WAIT_ONE, args)
+        } else {
+            first
+        };
+        *WAITED.lock() = Some(result);
+    }
+    process::exit_current(0)
+}
+
+/// Verifies: L.object.423
+fn check_thread_join(kill: bool) -> Result<(), &'static str> {
+    crate::syscall::bare_side_check::with_join_target(|worker, thread| {
+        let process = process::new_for_check().map_err(|_| "join: no process")?;
+        let handle = process
+            .with_handles(|t| t.insert(Object::Thread(Arc::clone(&thread)), Rights::THREAD))
+            .map_err(|_| "join: no handle")?;
+        *WAITED.lock() = None;
+        *WAITER.lock() = Some(handle);
+        let task = spawn_in(&process, "thread join", join_worker, None)?;
+        let deadline = crate::timer::now_nanos().saturating_add(PATIENCE_NANOS);
+        while thread.waiters().listed() == 0 {
+            if task.is_dead() || crate::timer::now_nanos() >= deadline {
+                return Err("joiner never listed");
+            }
+            crate::sched::sleep_for(POLL_NANOS);
+        }
+        let before = task.voluntary_switches();
+        crate::sched::sleep_for(25_000_000);
+        let blocks = task.voluntary_switches().wrapping_sub(before);
+        if task.is_dead() || thread.has_ended() {
+            return Err("join ended before its event");
+        }
+        if kill {
+            process::kill(&process, KILLED_STATUS);
+        } else {
+            worker.end(0);
+        }
+        let bound = crate::timer::now_nanos().saturating_add(WOKEN_WITHIN_NANOS);
+        wait_dead(&task, bound, "thread join did not wake")?;
+        let result = WAITED.lock().take().map(|(value, _)| value);
+        if kill {
+            if result.is_some_and(|v| v != Errno::EINTR.as_return_value()) {
+                return Err("joiner kill did not interrupt wait");
+            }
+        } else if result != Some(0) {
+            return Err("thread join did not observe termination");
+        }
+        if blocks > 1 {
+            return Err("idle thread join blocked repeatedly without an event");
+        }
+        Ok(())
+    })
 }
 
 /// Wait until `task` has ended, by `deadline`.
