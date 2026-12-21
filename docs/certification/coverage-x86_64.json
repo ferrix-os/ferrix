@@ -1155,10 +1155,6 @@
           "digest": "ce69586b8806f43b",
           "offsets": [1, 2]
         },
-        "fn run": {
-          "digest": "9633babccbe0741b",
-          "offsets": [0, 3, 4, 7, 8]
-        },
         "fn sources_decided": {
           "digest": "c62f23e64fe4b182",
           "offsets": [19, 24, 25, 26, 27, 31, 32, 39, 40, 71, 72]

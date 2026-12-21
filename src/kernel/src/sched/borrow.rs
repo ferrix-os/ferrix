@@ -97,6 +97,7 @@ impl RunningSlot {
     /// Name `task`. Only by this processor, with interrupts masked and its
     /// queue lock held, beside the queue's own `current`. `Relaxed`: only
     /// this processor reads it, and in program order after this.
+    #[inline]
     pub(super) fn set(&self, task: &Arc<Task>) {
         let pointer = Arc::as_ptr(task) as usize;
         #[cfg(target_pointer_width = "64")]

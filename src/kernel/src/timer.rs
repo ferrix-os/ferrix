@@ -156,6 +156,7 @@ static REQUESTED: [AtomicU64; PROCESSORS] = [const { AtomicU64::new(0) }; PROCES
 static WRITES: [AtomicU64; PROCESSORS] = [const { AtomicU64::new(0) }; PROCESSORS];
 
 /// Count one write of this processor's timer in [`WRITES`].
+#[inline]
 fn count_write() {
     if let Some(writes) = crate::smp::this_cpu().and_then(|cpu| WRITES.get(cpu.logical)) {
         writes.store(
@@ -175,6 +176,7 @@ pub fn writes_here() -> u64 {
 /// The deadline this processor's one-shot was last asked for ([`REQUESTED`]), zero with none:
 /// read by `schedule=windows`'s boot check alone (ledger 7549 WY.1, WY.9).
 #[cfg(all(ferrix_schedule = "windows", ferrix_checks = "on"))]
+#[inline]
 pub(crate) fn requested_here() -> u64 {
     crate::smp::this_cpu()
         .and_then(|cpu| REQUESTED.get(cpu.logical))
@@ -207,6 +209,15 @@ pub fn after(nanos: u64) {
 /// late that is); the bound kept after an arm is still read after the
 /// write.
 pub fn after_from(nanos: u64, now: u64) {
+    arm_from(nanos, now, None);
+}
+
+/// For a window's absolute deadline, discount time spent selecting
+/// the task before programming a relative countdown. A retained arm
+/// still takes no reading. Keep the original request for the next
+/// comparison and the actual delay for the post-write upper bound.
+#[inline]
+pub(crate) fn arm_from(nanos: u64, now: u64, floor: Option<u64>) {
     debug_assert!(
         !arch::interrupts_enabled(),
         "timer::after_from with interrupts open: an expiry before its record loses the next one"
@@ -228,6 +239,12 @@ pub fn after_from(nanos: u64, now: u64) {
     if !periodic && armed != 0 && (armed <= wanted || requested.load(Ordering::Relaxed) <= wanted) {
         return;
     }
+    let nanos = match floor {
+        Some(minimum) if nanos > minimum => {
+            wanted.saturating_sub(now_nanos()).clamp(minimum, nanos)
+        }
+        _ => nanos,
+    };
     arch::timer_arm(nanos);
     count_write();
     // After the arm, so that what is kept bounds the interrupt from above.
@@ -327,6 +344,7 @@ pub fn now_nanos() -> u64 {
 /// is counted (`sched::vtime::counting`, whose counter is then the clock's):
 /// one reading for a decision's charge, in nanoseconds, and its settle of
 /// kernel time, in ticks.
+#[inline]
 pub(crate) fn now_with_ticks() -> (u64, Option<u64>) {
     if !crate::sched::vtime::counting() {
         return (now_nanos(), None);
@@ -344,6 +362,7 @@ pub(crate) fn counter_ticks_to_nanos(ticks: u64) -> u64 {
 
 /// `ticks` of a `hz` counter in nanoseconds: `ferrix_vdso::counter_nanos`,
 /// whose host tests hold it to the 128-bit formula.
+#[inline]
 fn ticks_to_nanos(ticks: u64, hz: u64) -> u64 {
     ferrix_vdso::counter_nanos(ticks, hz)
 }

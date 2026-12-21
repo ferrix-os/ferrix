@@ -1477,6 +1477,7 @@ package FerrixX8664Requirements {
                 online processor never decrease.";
             attribute :>> parent = "H.SCHED.5";
             attribute :>> unit = ("arch::x86_64::clock::counter_now",
+                "arch::x86_64::clock::running_counter",
                 "arch::x86_64::clock::main_counter");
         }
         requirement <'L.x86_64.41'> vdsoReadsCounterOnlyWhenTsc : ItemLowLevel {

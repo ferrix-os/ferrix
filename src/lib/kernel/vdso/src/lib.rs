@@ -77,6 +77,9 @@ pub const MODE_TSC: u64 = 1;
 /// down, exactly, and `u64::MAX` past what 64 bits hold. The kernel's clock
 /// (`timer::now_nanos`) is this, the [`MODE_TSC`] functions' answer.
 ///
+/// Common integer periods (including a 100 MHz HPET) need only a
+/// saturating multiply. Other rates use the split below.
+///
 /// # Two narrow divisions, not one wide one
 ///
 /// The kernel reads the clock several times on every switch and every wake,
@@ -88,7 +91,17 @@ pub const MODE_TSC: u64 = 1;
 /// the counter agrees with it to the nanosecond. A counter of zero hertz
 /// counts nothing and reads zero.
 #[must_use]
+#[inline]
 pub const fn counter_nanos(ticks: u64, hz: u64) -> u64 {
+    match hz {
+        100_000_000 => ticks.saturating_mul(10),
+        10_000_000 => ticks.saturating_mul(100),
+        1_000_000_000 => ticks,
+        _ => split_nanos(ticks, hz),
+    }
+}
+
+const fn split_nanos(ticks: u64, hz: u64) -> u64 {
     const NANOS: u64 = 1_000_000_000;
     if hz == 0 {
         return 0;

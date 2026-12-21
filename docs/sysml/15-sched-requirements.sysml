@@ -98,9 +98,9 @@ package FerrixSchedRequirements {
             attribute :>> statement = "now_nanos shall convert the counter to
                 nanoseconds as ticks times 10^9 over the counter's rate, rounded
                 down, exactly, and u64::MAX past what 64 bits hold.";
-            attribute :>> criterion = "At 12 counter rates from 1 Hz to u64::MAX
+            attribute :>> criterion = "At 14 counter rates from 1 Hz to u64::MAX
                 and 10 tick values at each, from 0 to u64::MAX across a second's
-                boundaries and the saturation point, the two-division conversion
+                boundaries and the saturation point, the counter conversion
                 equals the 128-bit formula (ferrix-vdso's host test).";
             attribute :>> parent = "H.SCHED.9";
             attribute :>> unit = ("timer::now_nanos", "timer::ticks_to_nanos");

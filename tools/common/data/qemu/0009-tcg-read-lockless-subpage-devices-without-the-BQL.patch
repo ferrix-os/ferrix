@@ -1,0 +1,135 @@
+Subject: [PATCH] accel/tcg: Respect lockless I/O for single subpage reads
+
+The x86 HPET occupies just 0x400 bytes. Its counter is protected by
+a seqlock and the device opts into lockless I/O. TCG caches the page
+wrapper and takes the BQL before the wrapper resolves that device.
+A vCPU reading the counter can therefore block behind the main loop
+even though prepare_mmio_access() needs no lock for the device.
+
+Resolve aligned, single-device loads in the current FlatView and
+use the usual dispatch and byte ordering. Fall back before touching
+the device for an unsupported access. Leave store dispatch unchanged.
+Serialize writes to the stopped counter with the same sequence
+lock as the HPET configuration so readers can detect an update.
+Against QEMU v11.1.0 for the Ferrix Windows build (FX-0971).
+
+diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
+--- a/accel/tcg/cputlb.c
++++ b/accel/tcg/cputlb.c
+@@ -1929,7 +1929,7 @@
+  * @size: number of bytes
+  * @mmu_idx: virtual address context
+  * @ra: return address into tcg generated code, or 0
+- * Context: BQL held
++ * Context: BQL held or a lockless I/O region
+  *
+  * Load @size bytes from @addr, which is memory-mapped i/o.
+  * The bytes are concatenated in big-endian order with @ret_be.
+@@ -1953,6 +1953,7 @@
+         r = memory_region_dispatch_read(mr, mr_offset, &val,
+                                         this_mop, full->attrs);
+         if (unlikely(r != MEMTX_OK)) {
++            BQL_LOCK_GUARD();
+             io_failed(cpu, full, addr, this_size, type, mmu_idx, r, ra);
+         }
+         if (this_size == 8) {
+@@ -1980,6 +1981,15 @@
+
+     section = io_prepare(&mr_offset, cpu, full, addr, ra);
+     mr = section->mr;
++
++    if (mr->subpage && size > 0 && size <= 8 && !(addr & (size - 1))) {
++        MemoryRegion *dev = tcg_lockless_subpage_read(mr, &mr_offset, size,
++                                                      full->attrs);
++        if (dev) {
++            return int_ld_mmio_beN(cpu, full, ret_be, addr, size, mmu_idx,
++                                   type, ra, dev, mr_offset);
++        }
++    }
+
+     BQL_LOCK_GUARD();
+     return int_ld_mmio_beN(cpu, full, ret_be, addr, size, mmu_idx,
+diff --git a/system/physmem.c b/system/physmem.c
+--- a/system/physmem.c
++++ b/system/physmem.c
+@@ -681,6 +681,54 @@
+     cpu->iommu_notifiers = g_array_new(false, true, sizeof(TCGIOMMUNotifier *));
+ }
+
++/*
++ * The TLB caches the page wrapper, not the device. Resolve a single
++ * aligned, non-splitting read under RCU. Leave all other transactions
++ * to subpage_accepts() and subpage_read() under the BQL. The caller's
++ * RCU read section covers both this lookup and the device callback.
++ */
++MemoryRegion *tcg_lockless_subpage_read(MemoryRegion *mr, hwaddr *offset,
++                                       unsigned size, MemTxAttrs attrs)
++{
++    subpage_t *sp = container_of(mr, subpage_t, iomem);
++    AddressSpaceDispatch *d = flatview_to_dispatch(sp->fv);
++    hwaddr addr = *offset;
++    MemoryRegionSection *s;
++    hwaddr xlat;
++    uint16_t index;
++
++    if (attrs.memory || !is_power_of_2(size) || (addr & (size - 1)) ||
++        addr > TARGET_PAGE_SIZE - size) {
++        return NULL;
++    }
++    /*
++     * register_subpage() allocates a distinct section index for each
++     * contiguous range in this immutable FlatView. Equal nonzero endpoints
++     * therefore put the whole access in one section.
++     */
++    index = sp->sub_section[addr];
++    if (index == PHYS_SECTION_UNASSIGNED ||
++        index != sp->sub_section[addr + size - 1]) {
++        return NULL;
++    }
++    s = &d->map.sections[index];
++    mr = s->mr;
++    if (!mr->lockless_io || mr->flush_coalesced_mmio || mr->is_iommu ||
++        mr->alias || mr->ram || !mr->ops || !mr->ops->read ||
++        mr->ops->valid.accepts || size < mr->ops->impl.min_access_size ||
++        size > (mr->ops->impl.max_access_size ?: 4)) {
++        return NULL;
++    }
++    xlat = sp->base + addr - s->offset_within_address_space
++           + s->offset_within_region;
++    if ((xlat & (size - 1)) || memory_access_size(mr, size, xlat) != size ||
++        !memory_region_access_valid(mr, xlat, size, false, attrs)) {
++        return NULL;
++    }
++    *offset = xlat;
++    return mr;
++}
++
+ /* Called from RCU critical section */
+ MemoryRegionSection *
+ address_space_translate_for_iotlb(CPUState *cpu, int asidx, hwaddr orig_addr,
+diff --git a/include/accel/tcg/iommu.h b/include/accel/tcg/iommu.h
+--- a/include/accel/tcg/iommu.h
++++ b/include/accel/tcg/iommu.h
+@@ -21,6 +21,9 @@
+ void tcg_iommu_init_notifier_list(CPUState *cpu);
+ void tcg_iommu_free_notifier_list(CPUState *cpu);
+
++MemoryRegion *tcg_lockless_subpage_read(MemoryRegion *mr, hwaddr *offset,
++                                       unsigned size, MemTxAttrs attrs);
++
+ MemoryRegionSection *address_space_translate_for_iotlb(CPUState *cpu,
+                                                        int asidx,
+                                                        hwaddr addr,
+diff --git a/hw/timer/hpet.c b/hw/timer/hpet.c
+--- a/hw/timer/hpet.c
++++ b/hw/timer/hpet.c
+@@ -557,7 +557,9 @@
+             if (hpet_enabled(s)) {
+                 trace_hpet_ram_write_counter_write_while_enabled();
+             }
++            seqlock_write_begin(&s->state_version);
+             s->hpet_counter = deposit64(s->hpet_counter, shift, len, value);
++            seqlock_write_end(&s->state_version);
+             break;
+         default:
+             trace_hpet_ram_write_invalid();

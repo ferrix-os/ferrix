@@ -29,7 +29,7 @@ version=v11.1.0
 # What `--version` says after the version, and how xtask tells this build
 # from another: `whpx-gva` is 0005, without which a WHPX guest is given one
 # processor (tools/common/xtask/src/qemu.rs, `processors`).
-pkgversion="ferrix: whpx-gva"
+pkgversion="ferrix: whpx-gva tcg-subpage"
 spice_protocol=v0.14.5
 here=$(cd "$(dirname "$0")/../../.." && pwd)
 
@@ -88,11 +88,16 @@ fi
 # WHPX's: the emulator of a memory-mapped I/O exit translates the guest's
 # address with Hyper-V's walk instead of its own, which faulted ring-3
 # drivers with more than one vCPU. 0006 lets pci-testdev stand in for
-# another device's identity, for test-intel-uapi.
+# another device's identity, for test-intel-uapi. 0009 lets TCG read the
+# HPET without waiting for the main loop's global lock (FX-0971). 0010 avoids
+# rounding short Windows waits up to an entire host timer tick.
 for patch in "$here"/tools/common/data/qemu/0001-*.patch \
     "$here"/tools/common/data/qemu/0002-*.patch \
     "$here"/tools/common/data/qemu/0004-*.patch \
-    "$here"/tools/common/data/qemu/0005-*.patch     "$here"/tools/common/data/qemu/0006-*.patch; do
+    "$here"/tools/common/data/qemu/0005-*.patch \
+    "$here"/tools/common/data/qemu/0006-*.patch \
+    "$here"/tools/common/data/qemu/0009-*.patch \
+    "$here"/tools/common/data/qemu/0010-*.patch; do
     if git -C "$src" apply --reverse --check \
         --exclude=tests/qtest/intel-iommu-test.c "$patch" 2>/dev/null; then
         echo "qemu: $(basename "$patch") already applied"

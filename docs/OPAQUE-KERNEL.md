@@ -3784,11 +3784,15 @@ remote reader of a word the switch writes, and the ordering it relies on:
 | `IDLE` | `wake_idle_processors`, `machine_is_quiet` | the set side's fence before the idle loop's look, and the waker's fence after its enqueue; the clear needs none, since a stale bit costs one interrupt. Unchanged |
 | `LAST_ROOT` | `forget_root` (compare-exchange) | none: this processor stores only the root it installs, never the forgotten one (above) |
 | `LAST_DOMAIN` | `leaving_domain` (load); before F-64's fix also `forget_root` (store) | after F-60's fix, none for the leave: each processor checks itself at the grace-period answer. Since F-64's fix no other processor writes it |
-| `RUNNING` | `current_id` from another processor (reports, the failure policy) | none: a whole word, a hint |
-| `RUNNING_GROUP` | a charge made by the running task; reports | written and read by the processor itself with interrupts masked; a remote read is a report |
-| `RUNNING_SEEN` against `MOVES` | `note_moved` increments `MOVES`, then each processor's way out compares | message passing, not a store-buffer pattern (the consultant's correction, 2026-10-05, ledger 382): a move stores the process's new job, then increments `MOVES`, and no mover reads a `RUNNING*` word afterwards; the way out loads `MOVES` (`Acquire`), then reads the job. The `Acquire` load orders the two; the way out also keeps a `SeqCst` fence between seeing a changed `MOVES` and reading the job, paired with the `SeqCst` increment after the job's store, as a second order kept on purpose. The fence runs only when the counts differ, so the common way out stays a load |
+| `RUNNING` (`RunningWords.id`) | `current_id` from another processor (reports, the failure policy) and `affinity::running_outside` for `wait_until_off` | `note_running` publishes with `Release`, the affinity check loads with `Acquire` |
+| `RUNNING_GROUP` (`RunningWords.group`) | a charge made by the running task; reports | written and read by the processor itself with interrupts masked; a remote read is a report |
+| `RUNNING_SEEN` (`RunningWords.seen`) against `MOVES` | `note_moved` increments `MOVES`, then each processor's way out compares | message passing, not a store-buffer pattern (the consultant's correction, 2026-10-05, ledger 382): a move stores the process's new job, then increments `MOVES`, and no mover reads a `RUNNING*` word afterwards; the way out loads `MOVES` (`Acquire`), then reads the job. The `Acquire` load orders the two; the way out also keeps a `SeqCst` fence between seeing a changed `MOVES` and reading the job, paired with the `SeqCst` increment after the job's store, as a second order kept on purpose. The fence runs only when the counts differ, so the common way out stays a load |
 | the space's `CpuMask` | a shootdown's sender | the locked join before the root write and leave after it, unchanged |
 | per-processor counters (`REFILLS_IN_DOMAIN`, `BARRIER_DECISIONS`, `SWITCH_BARRIERS`) | the domain check, reports | none: a whole word, read after the switches it counts, through the check's own synchronisation |
+
+The three running words share a 64-byte aligned record per processor. Each
+field still has its own atomic publication. Reading several fields
+does not give a single snapshot.
 
 
 **The table re-read against the code (2026-10-05, on `step2f` rebased onto
