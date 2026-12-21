@@ -817,6 +817,9 @@ fn main_workspace(root: &std::path::Path, args: &Args) -> Result<bool> {
 /// The main workspace's steps after the tests: whether `--fast` skipped the
 /// cross-target clippies.
 fn after_the_tests(root: &std::path::Path, args: &Args) -> Result<bool> {
+    step("one-shot timer programming", || {
+        python_with("tools/common/check/check-timer-arm.py", &[])
+    })?;
     step("doc tests", host_doctest)?;
     step("documentation", host_doc)?;
 

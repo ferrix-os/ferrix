@@ -146,6 +146,7 @@ impl Load {
     /// processor going idle. The period is closed only when a whole one has
     /// accumulated, so calling this often and calling it rarely give the same
     /// answer.
+    #[inline]
     pub const fn accumulate(&mut self, elapsed_ns: u64, level: u64) {
         let total_ns = self.elapsed_ns.saturating_add(elapsed_ns);
         // **More history than the average remembers: write down the answer.**

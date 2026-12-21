@@ -54,7 +54,7 @@ use ferrix_sync::IrqControl;
 
 use super::queue::CpuQueue;
 use super::task::{RUNNABLE, Task};
-use super::{ACTIVE, IDLE, RUNNING, domain_cpus, kick, move_onto, placeable, queue_of, work};
+use super::{ACTIVE, IDLE, domain_cpus, kick, move_onto, placeable, queue_of, work};
 use crate::arch;
 
 /// Why [`set_affinity`] refused a mask.
@@ -93,6 +93,7 @@ pub(crate) fn mask_for(task: &Task) -> CpuSet {
 /// placer asks beside `placeable(cpu)`. One word and one bit when the
 /// stored mask names `cpu` and `cpu` is in service, for then the mask is the
 /// stored one.
+#[inline]
 pub(crate) fn allowed(task: &Task, cpu: usize) -> bool {
     (task.may_run_on(cpu) && super::in_service(cpu)) || mask_for(task).contains(cpu)
 }
@@ -179,10 +180,8 @@ const SETTER_WAIT_NANOS: u64 = 100_000_000;
 /// Whether `task` is running now on a processor its mask does not allow.
 fn running_outside(task: &Task) -> bool {
     let cpu = task.cpu();
-    let running = RUNNING
-        .get()
-        .and_then(|running| running.get(cpu))
-        .is_some_and(|id| id.load(Ordering::Acquire) == task.id);
+    let running =
+        super::running_words(cpu).is_some_and(|slot| slot.id.load(Ordering::Acquire) == task.id);
     running && !allowed(task, cpu)
 }
 
@@ -242,6 +241,7 @@ static PUSHING: [AtomicBool; MAX_CPUS] = [const { AtomicBool::new(false) }; MAX_
 /// `previous`, the task it runs, is runnable and outside its mask here, so
 /// that it leaves this queue with the switch instead of being queued here
 /// again; marked for `finish_switch` if so.
+#[inline]
 pub(super) fn leaves_with_switch(queue: &CpuQueue, cpu: usize, previous: &Task) -> bool {
     // Not on a processor asked to park: `park_pick` queues the running task
     // again for the evacuation, which moves it.
@@ -257,10 +257,11 @@ pub(super) fn leaves_with_switch(queue: &CpuQueue, cpu: usize, previous: &Task) 
 
 /// For `finish_switch`: whether the task processor `cpu` just switched away
 /// from is to be pushed off.
+#[inline]
 pub(super) fn take_pushing(cpu: usize) -> bool {
     PUSHING
         .get(cpu)
-        .is_some_and(|flag| flag.swap(false, Ordering::Relaxed))
+        .is_some_and(|flag| flag.load(Ordering::Relaxed) && flag.swap(false, Ordering::Relaxed))
 }
 
 /// Tasks moved off a processor their mask excludes: by the pick push, and

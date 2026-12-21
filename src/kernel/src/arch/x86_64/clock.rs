@@ -5,9 +5,9 @@
 //! The **HPET** is a counter in the chipset with a period firmware states
 //! exactly, in femtoseconds, in a table. Nothing has to be calibrated: the
 //! frequency is read, not measured, which means it carries no error at all.
-//! But it lives behind a device window, and [`main_counter`] reads it three
-//! times over to see a 32-bit wrap untorn — so one reading of the clock is
-//! three loads from memory-mapped I/O.
+//! It lives behind a device window. Calibration reads high, low, high.
+//! The running 64-bit clock shares the previous high sample across reads,
+//! so the usual reading costs two loads from memory-mapped I/O.
 //!
 //! The **TSC** is a counter in the CPU, read with one instruction and no bus
 //! cycle at all. Nothing reports its frequency, so it has to be measured
@@ -17,7 +17,7 @@
 //! So an **invariant** TSC is preferred, and the HPET is what it is measured
 //! against. The frequency still comes from the one number firmware states
 //! exactly; what changes is that reading the clock afterwards costs a register
-//! read rather than three trips to a device. On real hardware that is twenty
+//! read rather than repeated trips to a device. On real hardware that is twenty
 //! nanoseconds against a microsecond. Under a hypervisor it is the difference
 //! between a trap into an instruction emulator and no trap whatever, and the
 //! kernel reads this clock twice on every timer tick: at a kilohertz, under
@@ -323,7 +323,11 @@ fn adopt(source: Source, hpet: Option<(u64, u64)>) -> Result<&'static str, &'sta
         Source::Hpet(reason) => {
             let (base, hpet_hz) =
                 hpet.ok_or("the HPET was chosen for the counter and firmware described none")?;
-            HPET.store(base, Ordering::Relaxed);
+            HPET_HIGH.store(
+                Mmio::at(base).read32(HPET_MAIN_COUNTER + 4),
+                Ordering::Relaxed,
+            );
+            HPET.store(base, Ordering::Release);
             HPET_REASON.store(reason.code(), Ordering::Relaxed);
             (THE_HPET, hpet_hz)
         }
@@ -351,7 +355,7 @@ pub(super) const fn choose(
 ) -> Result<Source, &'static str> {
     // Row 1. An invariant TSC is the counter whatever the HPET's width, for
     // the reason this module opens with: the rate still comes from the HPET,
-    // and every later reading costs a register read instead of three loads
+    // and every later reading costs a register read instead of repeated loads
     // from a device window.
     if invariant
         && let Some(HpetFacts {
@@ -578,7 +582,7 @@ pub(crate) fn hpet_reason() -> Option<HpetReason> {
 /// otherwise, so that nothing a hypervisor answers can end the line.
 pub(crate) fn warn_of_hpet(reason: HpetReason) {
     use core::arch::x86_64::__cpuid;
-    let cost = "the HPET is the clock, three device reads a reading, and no clock in the vDSO \
+    let cost = "the HPET is the clock, normally two device reads a reading, and no clock in the vDSO \
                 (every clock_gettime is a system call)";
     let remedy = "give the guest invtsc (QEMU: -cpu ...,migratable=off,+invtsc; libvirt: \
                   migratable='off' and <feature policy='require' name='invtsc'/>)";
@@ -864,6 +868,7 @@ fn write64(regs: Mmio, offset: u64, value: u64) {
 /// and produce a value nearly four billion ticks wrong. Re-reading the high
 /// half and retrying when it changed is the standard answer, and it
 /// terminates: the high half advances once every few minutes.
+#[inline]
 fn main_counter(regs: Mmio) -> u64 {
     loop {
         let high = regs.read32(HPET_MAIN_COUNTER + 4);
@@ -874,13 +879,42 @@ fn main_counter(regs: Mmio) -> u64 {
     }
 }
 
+// Beginning of the high-low-high sequence, shared by readers of the
+// running 64-bit HPET. A stale copy can cause a retry. The low word
+// is always fresh and the closing high word always comes from the device.
+static HPET_HIGH: AtomicU32 = AtomicU32::new(0);
+
 /// The counter's current value.
+#[inline]
 pub(crate) fn counter_now() -> u64 {
-    let base = HPET.load(Ordering::Relaxed);
+    let base = HPET.load(Ordering::Acquire);
     if base == 0 {
         return cpu::rdtsc();
     }
-    main_counter(Mmio::at(base))
+    let regs = Mmio::at(base);
+    running_counter(&HPET_HIGH, |offset| regs.read32(offset))
+}
+
+/// Only for the free-running 64-bit counter, never calibration or a
+/// resettable 32-bit source. The initial high sample precedes the low
+/// read, even when published by another CPU. Equal bracketing highs
+/// exclude a carry until the full counter wraps. A delayed publisher
+/// can cost another iteration, but cannot supply the returned low word.
+#[inline]
+fn running_counter(high: &AtomicU32, mut read: impl FnMut(u64) -> u32) -> u64 {
+    let initial = high.load(Ordering::Acquire);
+    let mut before = initial;
+    loop {
+        let low = read(HPET_MAIN_COUNTER);
+        let after = read(HPET_MAIN_COUNTER + 4);
+        if after == before {
+            if after != initial {
+                high.store(after, Ordering::Release);
+            }
+            return (u64::from(after) << 32) | u64::from(low);
+        }
+        before = after;
+    }
 }
 
 /// Whether the counter is the TSC, which a program can read for itself with
@@ -890,6 +924,7 @@ pub fn counter_is_tsc() -> bool {
 }
 
 /// How fast it counts, or zero before [`init`].
+#[inline]
 pub fn counter_hz() -> u64 {
     COUNTER_HZ.load(Ordering::Relaxed)
 }

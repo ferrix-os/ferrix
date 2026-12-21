@@ -178,32 +178,40 @@ pub(crate) fn locks_here() -> Option<(usize, u32, Option<&'static core::panic::L
     answer
 }
 
-/// The task each processor is running, by identifier, for a reader that must
-/// not take the run queue's lock: [`current_id`]. Zero before the processor
-/// runs one.
-static RUNNING: Once<Vec<AtomicU64>> = Once::new();
+/// The words a switch publishes for this processor. Keep the writes on
+/// one cache line, separate from the other processors. The fields remain
+/// independent atomics: no reader relies on a snapshot of all three.
+#[repr(align(64))]
+struct RunningWords {
+    /// Task identifier for [`current_id`], zero before the first task.
+    id: AtomicU64,
+    /// RUNNING_GROUP: the quota slot, or `quota::NONE` for the root or a kernel task.
+    group: AtomicU32,
+    /// RUNNING_SEEN: the task's last observation of [`MOVES`] (L.sched.51).
+    seen: AtomicU64,
+}
 
-/// The job whose quota the task each processor runs is charged to, by slot,
-/// for a charge made without the run queue's lock: [`running_group`].
-/// `quota::NONE` for a kernel thread and for the root job.
-static RUNNING_GROUP: Once<Vec<AtomicU32>> = Once::new();
+static RUNNING: Once<Vec<RunningWords>> = Once::new();
 
-/// How many moves between jobs the task each processor runs had seen when it
-/// last looked: what lets [`regroup_current`] answer from one word on every
-/// way back to user mode.
-static RUNNING_SEEN: Once<Vec<AtomicU64>> = Once::new();
+#[inline]
+fn running_words(cpu: usize) -> Option<&'static RunningWords> {
+    RUNNING.get()?.get(cpu)
+}
 
-/// Make the per-processor words [`NEXT_BALANCE`], [`RUNNING`] and
-/// [`RUNNING_GROUP`].
+/// Make the per-processor words [`NEXT_BALANCE`] and [`RUNNING`].
 fn per_cpu_words(online: usize) {
     // FATAL-ALLOC: boot only: stage 5 makes each processor's scheduling state once, as the scheduler starts.
     let _ = NEXT_BALANCE.call_once(|| (0..online).map(|_| AtomicU64::new(0)).collect());
-    // FATAL-ALLOC: boot only: stage 5 makes each processor's scheduling state once, as the scheduler starts.
-    let _ = RUNNING.call_once(|| (0..online).map(|_| AtomicU64::new(0)).collect());
-    // FATAL-ALLOC: boot only: stage 5 makes each processor's scheduling state once, as the scheduler starts.
-    let _ = RUNNING_GROUP.call_once(|| (0..online).map(|_| AtomicU32::new(quota::NONE)).collect());
-    // FATAL-ALLOC: boot only: stage 5 makes each processor's scheduling state once, as the scheduler starts.
-    let _ = RUNNING_SEEN.call_once(|| (0..online).map(|_| AtomicU64::new(0)).collect());
+    let _ = RUNNING.call_once(|| {
+        (0..online)
+            .map(|_| RunningWords {
+                id: AtomicU64::new(0),
+                group: AtomicU32::new(quota::NONE),
+                seen: AtomicU64::new(0),
+            })
+            // FATAL-ALLOC: stage 5 cannot start the scheduler without per-CPU state.
+            .collect()
+    });
 }
 
 /// `work` with this processor's published group `group`, as if another job's task had just
@@ -211,7 +219,7 @@ fn per_cpu_words(online: usize) {
 #[cfg(ferrix_kernel_memory = "retyped")]
 pub(crate) fn with_running_group_for_check<R>(group: u32, work: impl FnOnce() -> R) -> R {
     let saved = <arch::Irq as IrqControl>::disable();
-    let slot = this_cpu().and_then(|cpu| RUNNING_GROUP.get()?.get(cpu));
+    let slot = this_cpu().and_then(running_words).map(|slot| &slot.group);
     let before = slot.map(|slot| slot.swap(group, Ordering::AcqRel));
     let done = work();
     if let (Some(slot), Some(before)) = (slot, before) {
@@ -224,14 +232,10 @@ pub(crate) fn with_running_group_for_check<R>(group: u32, work: impl FnOnce() ->
 /// Record that `cpu` now runs task `id`, charged to `group`, which had seen
 /// `seen` moves between jobs.
 fn note_running(cpu: usize, id: TaskId, group: u32, seen: u64) {
-    if let Some(slot) = RUNNING.get().and_then(|running| running.get(cpu)) {
-        slot.store(id, Ordering::Release);
-    }
-    if let Some(slot) = RUNNING_GROUP.get().and_then(|running| running.get(cpu)) {
-        slot.store(group, Ordering::Release);
-    }
-    if let Some(slot) = RUNNING_SEEN.get().and_then(|running| running.get(cpu)) {
-        slot.store(seen, Ordering::Release);
+    if let Some(slot) = running_words(cpu) {
+        slot.id.store(id, Ordering::Release);
+        slot.group.store(group, Ordering::Release);
+        slot.seen.store(seen, Ordering::Release);
     }
 }
 
@@ -245,7 +249,8 @@ fn note_running(cpu: usize, id: TaskId, group: u32, seen: u64) {
 pub fn running_group() -> u32 {
     let saved = <arch::Irq as IrqControl>::disable();
     let group = this_cpu()
-        .and_then(|cpu| RUNNING_GROUP.get()?.get(cpu))
+        .and_then(running_words)
+        .map(|slot| &slot.group)
         .map_or(quota::NONE, |slot| slot.load(Ordering::Acquire));
     <arch::Irq as IrqControl>::restore(saved);
     group
@@ -283,7 +288,8 @@ pub fn regroup_current() {
     // Two loads, and a store only when they differ (2f): only this processor
     // writes its `RUNNING_SEEN`, with interrupts masked.
     let seen = cpu
-        .and_then(|cpu| RUNNING_SEEN.get()?.get(cpu))
+        .and_then(running_words)
+        .map(|slot| &slot.seen)
         .is_none_or(|seen| {
             if seen.load(Ordering::Relaxed) == moves {
                 return true;
@@ -336,9 +342,8 @@ pub(crate) fn nothing_due_here() -> bool {
         return false;
     }
     let moves = MOVES.load(Ordering::Acquire);
-    let moved = RUNNING_SEEN
-        .get()
-        .and_then(|seen| seen.get(cpu))
+    let moved = running_words(cpu)
+        .map(|slot| &slot.seen)
         .is_some_and(|seen| seen.load(Ordering::Relaxed) != moves);
     !moved && !work::anything_due(work::peek()) && !throttled_here(cpu)
 }
@@ -356,9 +361,8 @@ fn throttled_here(cpu: usize) -> bool {
     if !quota::bandwidth_in_use() {
         return false;
     }
-    let group = RUNNING_GROUP
-        .get()
-        .and_then(|groups| groups.get(cpu))
+    let group = running_words(cpu)
+        .map(|slot| &slot.group)
         .map_or(quota::NONE, |slot| slot.load(Ordering::Acquire));
     group != quota::NONE && quota::throttled_until(group, crate::timer::now_nanos()).is_some()
 }
@@ -434,7 +438,7 @@ fn set_task_group(task: &Arc<Task>, index: u32) {
         let mut queue = lock.lock();
         quota::leaving(&mut queue.pending);
         task.set_group(index);
-        if let Some(slot) = RUNNING_GROUP.get().and_then(|running| running.get(cpu)) {
+        if let Some(slot) = running_words(cpu).map(|slot| &slot.group) {
             slot.store(index, Ordering::Release);
         }
     } else {
@@ -486,8 +490,8 @@ pub fn rearm_timers() {
 pub fn current_id() -> Option<TaskId> {
     let saved = <arch::Irq as IrqControl>::disable();
     let id = this_cpu()
-        .and_then(|cpu| RUNNING.get()?.get(cpu))
-        .map(|slot| slot.load(Ordering::Acquire))
+        .and_then(running_words)
+        .map(|slot| slot.id.load(Ordering::Acquire))
         .filter(|&id| id != 0);
     <arch::Irq as IrqControl>::restore(saved);
     id
@@ -574,6 +578,7 @@ fn set_active(cpu: usize, active: bool) {
 /// goes is the full barrier the read-modify-write made at every switch. No
 /// argument rested on it there: `IDLE`'s protocol is the idle loop's set
 /// before its look and a waker's fence after its enqueue, both unchanged.
+#[inline]
 fn set_idle_at_switch(cpu: usize, idle: bool) {
     let Some(bit) = (cpu < 64).then(|| 1u64 << cpu) else {
         return;
@@ -839,12 +844,14 @@ fn next_id() -> TaskId {
 }
 
 /// The run queue of logical processor `cpu`.
+#[inline]
 fn queue_of(cpu: usize) -> Option<&'static SpinLock<CpuQueue>> {
     QUEUES.get()?.get(cpu)
 }
 
 /// Which processor this is, or `None` before the per-processor register is
 /// installed.
+#[inline]
 fn this_cpu() -> Option<usize> {
     crate::smp::this_cpu().map(|cpu| cpu.logical)
 }
@@ -895,6 +902,7 @@ const IN_CALL_PROCESSORS: usize = 256;
 
 /// Whether each task is inside a system call goes with it across the switch
 /// on `cpu` from `previous` to `next`: see [`IN_CALL`].
+#[inline]
 fn carry_in_call(cpu: usize, previous: &Task, next: &Task) {
     if let Some(flag) = IN_CALL.get(cpu) {
         let _ = previous.swap_in_call(flag.load(Ordering::Relaxed));
@@ -1933,6 +1941,7 @@ pub fn current() -> Option<Arc<Task>> {
 /// record names the task the queue holds (`borrow`, the consultant's
 /// condition 1 on 2a). With interrupts masked and `queue`'s lock held, on
 /// `cpu` itself.
+#[inline]
 fn set_current(queue: &mut CpuQueue, cpu: usize, task: Arc<Task>) {
     if let Some(record) = crate::smp::record(cpu) {
         record.running.set(&task);
@@ -2675,6 +2684,9 @@ fn wake_at_home(task: &Arc<Task>, defer: bool) {
 /// the running task keeps this one. `kick` waits for no answer, so it is
 /// sent with this lock held.
 fn wake_sleepers_placing(queue: &mut CpuQueue, cpu: usize, now: u64) {
+    if queue.sleepers_len() == 0 {
+        return;
+    }
     let busy = !queue.is_running_idle();
     let mut placed = 0_u64;
     queue.wake_sleepers(now, |task| {
@@ -2730,6 +2742,7 @@ pub(crate) const RETURNING: u8 = 4;
 static PARK: [AtomicU8; 64] = [const { AtomicU8::new(ACTIVE_STATE) }; 64];
 
 /// Processor `cpu`'s park state.
+#[inline]
 pub(crate) fn park_state(cpu: usize) -> u8 {
     PARK.get(cpu)
         .map_or(ACTIVE_STATE, |state| state.load(Ordering::Acquire))
@@ -4176,9 +4189,8 @@ pub(crate) unsafe fn with_own_task_record<R>(
 
 /// Release the lock the switch handed over, and dispose of what ran before.
 fn finish_switch() {
-    let Some(lock) = this_cpu().and_then(queue_of) else {
-        return;
-    };
+    let Some(cpu) = this_cpu() else { return };
+    let Some(lock) = queue_of(cpu) else { return };
     // SAFETY: (SHARED) this processor holds this lock — either it took it in
     // `choose_next` and switched to here, or the context that switched to
     // this one did and handed it over.
@@ -4189,7 +4201,7 @@ fn finish_switch() {
         borrow::audit(borrow::Site::Switch, queue.current.as_ref());
     }
     let previous = queue.previous.take();
-    let pushing = this_cpu().is_some_and(affinity::take_pushing);
+    let pushing = affinity::take_pushing(cpu);
     let dead = previous.as_ref().is_some_and(|task| task.is_dead());
     // **The last moment a dead task's queue membership means anything.** It is
     // switched away from for good, and anything that still counts it as
@@ -4210,9 +4222,9 @@ fn finish_switch() {
     // (L.sched.99).
     if pushing
         && !dead
-        && let (Some(previous), Some(home)) = (previous.as_ref(), this_cpu())
+        && let Some(previous) = previous.as_ref()
     {
-        affinity::push_off(previous, home);
+        affinity::push_off(previous, cpu);
     }
 
     if let Some(previous) = previous

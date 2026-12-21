@@ -43,6 +43,7 @@ impl Mmio {
     }
 
     /// The address `offset` bytes into the window, or `None` if unmapped.
+    #[inline]
     fn address(self, offset: u64) -> Option<u64> {
         if self.base == 0 {
             return None;
@@ -88,6 +89,7 @@ impl Mmio {
     }
 
     /// Read a 32-bit register.
+    #[inline]
     pub fn read32(self, offset: u64) -> u32 {
         let Some(at) = self.address(offset) else {
             return 0;
@@ -100,6 +102,7 @@ impl Mmio {
     }
 
     /// Write a 32-bit register.
+    #[inline]
     pub fn write32(self, offset: u64, value: u32) {
         let Some(at) = self.address(offset) else {
             return;

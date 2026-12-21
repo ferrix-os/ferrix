@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1814 | 377 | 253 | **1184** |
+| x86_64 | coverage | 1806 | 377 | 253 | **1176** |
 | aarch64 | debug | 606 | 298 | 147 | **161** |
-| armv7a | debug | 918 | 388 | 316 | **214** |
+| armv7a | debug | 917 | 388 | 316 | **213** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1814** unreached statements, coverage profile.
+**1806** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -29,7 +29,7 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when something has already failed | 63 | 3% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 253 | 14% |
-| Needs a test | 1184 | 65% |
+| Needs a test | 1176 | 65% |
 
 ### x86_64: Unreachable on the measured architecture — 170 statements
 
@@ -132,7 +132,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### x86_64: Needs a test — 1184 statements
+### x86_64: Needs a test — 1176 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -159,11 +159,11 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 23 | `core` | `arch/x86_64/cpu.rs` |
 | 23 | `core` | `user/space.rs` |
 | 21 | `core` | `arch/x86_64/msrlog/decode.rs` |
-| 20 | `core` | `sched/mod.rs` |
-| 17 | `core` | `arch/x86_64/apic.rs` |
+| 16 | `core` | `arch/x86_64/apic.rs` |
 | 15 | `core` | `arch/x86_64/framebuffer.rs` |
 | 15 | `core` | `iommu/remapping.rs` |
-| 230 | | *and 44 more files* |
+| 15 | `core` | `sched/wait.rs` |
+| 228 | | *and 44 more files* |
 
 ### x86_64: argued line by line — 247 statements
 
@@ -701,7 +701,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**918** unreached statements, debug profile.
+**917** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -712,7 +712,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | Reached only when something has already failed | 64 | 7% |
 | Run, and credited to another line | 19 | 2% |
 | Hardware the measured machine does not have | 316 | 34% |
-| Needs a test | 214 | 23% |
+| Needs a test | 213 | 23% |
 
 ### armv7a: Unreachable on the measured architecture — 137 statements
 
@@ -813,7 +813,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `discovery/fdt.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### armv7a: Needs a test — 214 statements
+### armv7a: Needs a test — 213 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -844,7 +844,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `irq.rs` |
 | 1 | `core` | `sched/mod.rs` |
 | 1 | `core` | `sched/task.rs` |
-| 3 | | *and 3 more files* |
+| 2 | | *and 2 more files* |
 
 ### armv7a: argued line by line — 319 statements
 

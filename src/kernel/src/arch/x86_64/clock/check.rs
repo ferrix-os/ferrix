@@ -37,9 +37,45 @@ pub(in crate::arch::x86_64) fn run() -> Result<(), &'static str> {
     sources_decided()?;
     time_page_given_back()?;
     time_page_read_whole()?;
+    running_counter_whole()?;
     reason_only_for_the_hpet()?;
     cpuid_rates()?;
     counter_matches_machine()
+}
+
+/// Exercise the clock's actual low/high loop. Start with a stale high,
+/// then carry during the retry. A fresh seed takes only a single pair.
+fn running_counter_whole() -> Result<(), &'static str> {
+    use core::sync::atomic::AtomicU32;
+
+    let high = AtomicU32::new(4);
+    let low = super::HPET_MAIN_COUNTER;
+    let mut reads = [
+        (low, 7),
+        (low + 4, 5),
+        (low, u32::MAX),
+        (low + 4, 6),
+        (low, 2),
+        (low + 4, 6),
+        (low, 3),
+        (low + 4, 6),
+    ]
+    .into_iter();
+    let mut ordered = true;
+    let mut read = |offset| {
+        let (want, value) = reads.next().unwrap_or((u64::MAX, 6));
+        ordered &= offset == want;
+        value
+    };
+    if super::running_counter(&high, &mut read) != (6 << 32) + 2
+        || high.load(Ordering::Relaxed) != 6
+        || super::running_counter(&high, &mut read) != (6 << 32) + 3
+        || !ordered
+        || reads.next().is_some()
+    {
+        return Err("clock: a stale HPET high or a carry tore the running counter");
+    }
+    Ok(())
 }
 
 /// The TSC's rate from made-up `CPUID` leaves 0x15 and 0x16, the last

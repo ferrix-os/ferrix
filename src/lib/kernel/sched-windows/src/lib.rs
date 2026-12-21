@@ -319,19 +319,24 @@ impl<T: Placed> Windows<T> {
     /// in an earlier frame's window.
     #[must_use]
     pub fn window_at(&self, now: u64) -> Now {
-        match self.part {
-            None => Now::Merged,
-            Some(part) => match part.at(self.now.max(now)).0 {
-                Some(partition) => Now::In(partition),
-                None => Now::Gap,
-            },
-        }
+        self.interval_at(now).0
+    }
+
+    // A pick needs both the admitted partition and its deadline. Borrow the
+    // installed row and walk it once, even when several windows name the
+    // same partition. A wake still looks up its own instant.
+    fn interval_at(&self, now: u64) -> (Now, Option<u64>) {
+        let Some(part) = self.part.as_ref() else {
+            return (Now::Merged, None);
+        };
+        let (partition, end) = part.at(self.now.max(now));
+        (partition.map_or(Now::Gap, Now::In), Some(end))
     }
 
     /// When the window at the latest time ends, absolute; `None` with no frame.
     #[must_use]
     pub fn window_until(&self) -> Option<u64> {
-        self.part.map(|part| part.at(self.now).1)
+        self.interval_at(self.now).1
     }
 
     fn may_run(&self, partition: u8) -> bool {
@@ -360,7 +365,11 @@ impl<T: Placed> Windows<T> {
     }
 
     fn best_waiting_at(&self, now: u64) -> Option<usize> {
-        match self.window_at(now) {
+        self.best_in(self.window_at(now))
+    }
+
+    fn best_in(&self, window: Now) -> Option<usize> {
+        match window {
             Now::Merged => self
                 .sets
                 .iter()
@@ -449,13 +458,15 @@ impl<T: Placed> Windows<T> {
 
     /// As the run queue's: put back what runs (before its equals with quantum left, behind
     /// them without), then the window's first; with none, idle.
+    #[inline]
     pub fn pick_next(&mut self) -> Option<&T> {
         self.put_back();
         if let Some(ended) = self.ended_at.take() {
             self.worst_overrun_ns = self.worst_overrun_ns.max(self.now.saturating_sub(ended));
             self.last_overrun = Some((ended, self.now));
         }
-        let at = self.best_waiting()?;
+        let (window, end) = self.interval_at(self.now);
+        let at = self.best_in(window)?;
         let (id, payload, state, slot) = self.sets.get_mut(at)?.pop()?;
         let partition = payload.partition();
         let level = payload.level();
@@ -465,7 +476,7 @@ impl<T: Placed> Windows<T> {
         } else {
             kept
         };
-        let until = self.window_until().unwrap_or(u64::MAX);
+        let until = end.unwrap_or(u64::MAX);
         self.running = Some(Running {
             id,
             payload,
@@ -523,13 +534,12 @@ impl<T: Placed> Windows<T> {
     /// window's end; an idle processor in a frame wakes at its window's end (WN.4).
     #[must_use]
     pub fn decision_in_ns(&self) -> Option<u64> {
-        let window = self
-            .window_until()
-            .map(|until| until.saturating_sub(self.now));
+        let (current, end) = self.interval_at(self.now);
+        let window = end.map(|until| until.saturating_sub(self.now));
         let quantum = self
             .running
             .as_ref()
-            .filter(|_| self.runnable_now())
+            .filter(|_| self.best_in(current).is_some())
             .map(|running| running.left_ns);
         match (window, quantum) {
             (Some(window), Some(quantum)) => Some(window.min(quantum)),
@@ -542,11 +552,11 @@ impl<T: Placed> Windows<T> {
     /// would arm late, past the window's end. From a stale time this is early, never late.
     #[must_use]
     pub fn decision_at(&self) -> Option<u64> {
-        let window = self.window_until();
+        let (current, window) = self.interval_at(self.now);
         let quantum = self
             .running
             .as_ref()
-            .filter(|_| self.runnable_now())
+            .filter(|_| self.best_in(current).is_some())
             .map(|running| self.now.saturating_add(running.left_ns));
         match (window, quantum) {
             (Some(window), Some(quantum)) => Some(window.min(quantum)),
@@ -762,6 +772,11 @@ impl<T: Placed> Windows<T> {
             .as_ref()
             .map_or(0, |running| u64::from(running.state.weight));
         for set in &self.sets {
+            // Most partitions are empty. Avoid entering the recursive
+            // tree walk for each of them on every charge.
+            if set.is_empty() {
+                continue;
+            }
             set.set()
                 .for_each(|_, _, _, weight| sum = sum.saturating_add(u64::from(weight)));
         }
