@@ -30,10 +30,12 @@ pub(crate) fn level_of(weight: u32, program: bool) -> u8 {
 }
 
 impl Placed for Task {
+    #[inline]
     fn level(&self) -> u8 {
         self.level.load(Ordering::Relaxed)
     }
 
+    #[inline]
     fn partition(&self) -> u8 {
         self.partition.load(Ordering::Relaxed)
     }

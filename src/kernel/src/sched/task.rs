@@ -744,6 +744,7 @@ impl Task {
     }
 
     /// Whether it is in restricted mode.
+    #[inline]
     pub(crate) fn is_restricted(&self) -> bool {
         self.restricted_mode.load(Ordering::Relaxed)
     }
@@ -1373,6 +1374,7 @@ impl Task {
     ///
     /// A load and a store: only `carry_in_call` reads or writes it, under the
     /// lock of the queue that owns the task.
+    #[inline]
     pub(crate) fn swap_in_call(&self, in_call: bool) -> bool {
         let was = self.in_call.load(Ordering::Relaxed);
         self.in_call.store(in_call, Ordering::Relaxed);
@@ -1520,6 +1522,7 @@ impl Task {
     /// -- preempted, or yielding -- and voluntary otherwise, as Linux counts
     /// `nivcsw` and `nvcsw`. A load and a store: only the processor
     /// switching away from it counts, under its queue's lock.
+    #[inline]
     pub(crate) fn note_switched_out(&self, still_runnable: bool) {
         if let Some(count) = self.switched_out.get(usize::from(still_runnable)) {
             count.store(
@@ -1596,6 +1599,7 @@ impl Task {
     ///
     /// Loads and stores: only the processor switching to it writes either,
     /// under the lock of the queue that owns it, and readers take one load.
+    #[inline]
     pub(crate) fn note_switch(&self, cpu: usize) {
         let switches = self.switches.load(Ordering::Relaxed).wrapping_add(1);
         self.switches.store(switches, Ordering::Relaxed);
@@ -1694,6 +1698,7 @@ impl Task {
     }
 
     /// Whether it has exited.
+    #[inline]
     pub fn is_dead(&self) -> bool {
         self.state() == DEAD
     }

@@ -1,0 +1,102 @@
+Subject: [PATCH] main-loop: Wait for short Windows deadlines at high resolution
+
+Windows g_poll consumes a whole number of milliseconds. A guest
+can wait over 15 ms for an interrupt due in 1 ms (FX-0971). For
+short waits, account for time spent preparing the poll set, arm
+a high resolution timer and poll for events through the last
+450 us. Keep the BQL released. The timer only wakes the main loop.
+The existing QEMU clocks still decide when a timer expires.
+
+This trades host CPU time for latency. Keep the ordinary path for
+long waits, full wait sets and hosts lacking a high resolution timer.
+Against QEMU v11.1.0 for the Ferrix Windows build.
+
+diff --git a/util/main-loop.c b/util/main-loop.c
+--- a/util/main-loop.c
++++ b/util/main-loop.c
+@@ -461,9 +461,66 @@
+     }
+ }
+
++/*
++ * Use a high-resolution waitable timer for short deadlines. The poll
++ * set shares its wakeup with the timer, so device events can interrupt
++ * the wait as usual. The main loop owns the handle for its lifetime.
++ */
++static int win32_poll_ns(GPollFD *fds, int count, int64_t ns, int64_t start)
++{
++    static HANDLE timer;
++    static bool tried;
++    const int64_t tail = 450000;
++    int64_t left;
++    int ret;
++
++    if (ns <= 0 || ns >= SCALE_MS * 10 || count >= MAXIMUM_WAIT_OBJECTS - 1) {
++        return qemu_poll_ns(fds, count, ns);
++    }
++    if (!tried) {
++        tried = true;
++        timer = CreateWaitableTimerExW(NULL, NULL,
++                                       CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
++                                       TIMER_MODIFY_STATE | SYNCHRONIZE);
++    }
++    if (!timer) {
++        return qemu_poll_ns(fds, count, ns);
++    }
++    left = ns - (get_clock() - start);
++    if (left > tail) {
++        LARGE_INTEGER due;
++
++        due.QuadPart = -DIV_ROUND_UP(left - tail, 100);
++        if (!SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) {
++            return qemu_poll_ns(fds, count, left);
++        }
++        fds[count] = (GPollFD) {
++            .fd = (gintptr)timer,
++            .events = G_IO_IN,
++        };
++        ret = qemu_poll_ns(fds, count + 1, left);
++        if (ret <= 0 || !fds[count].revents) {
++            return ret;
++        }
++        if (--ret) {
++            return ret;
++        }
++    }
++
++    /* A sub-millisecond sleep can take an entire Windows timer tick.
++     * Check for other events through the final fraction of a tick,
++     * outside the BQL. No guest timer is advanced here.
++     */
++    do {
++        ret = qemu_poll_ns(fds, count, 0);
++    } while (!ret && get_clock() - start < ns);
++    return ret;
++}
++
+ static int os_host_main_loop_wait(int64_t timeout)
+ {
+     GMainContext *context = g_main_context_default();
++    int64_t started = get_clock();
+     GPollFD poll_fds[1024 * 2]; /* this is probably overkill */
+     int select_ret = 0;
+     int g_poll_ret, ret, i, n_poll_fds;
+@@ -517,12 +574,17 @@
+         poll_timeout_ns = (int64_t)poll_timeout * (int64_t)SCALE_MS;
+     }
+
++    /* Only the timer-list deadline was sampled before poll setup. */
++    if (poll_timeout_ns >= 0 && (timeout < 0 || poll_timeout_ns < timeout)) {
++        started = get_clock();
++    }
+     poll_timeout_ns = qemu_soonest_timeout(poll_timeout_ns, timeout);
+
+     bql_unlock();
+
+     replay_mutex_unlock();
+
+-    g_poll_ret = qemu_poll_ns(poll_fds, n_poll_fds + w->num, poll_timeout_ns);
++    g_poll_ret = win32_poll_ns(poll_fds, n_poll_fds + w->num,
++                               poll_timeout_ns, started);
+
+     replay_mutex_lock();

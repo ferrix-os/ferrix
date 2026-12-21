@@ -109,6 +109,7 @@ static LOG_FULL: AtomicBool = AtomicBool::new(false);
 
 /// The end of the window open at `at` in the check's own frame on the held processor, from the
 /// check's constants alone, never the class's: the frame's epoch before it begins.
+#[inline]
 fn frame_end(at: u64) -> u64 {
     let epoch = EPOCH.load(Ordering::Acquire);
     if at < epoch {
@@ -119,6 +120,7 @@ fn frame_end(at: u64) -> u64 {
     start + ENDS.into_iter().find(|&end| phase < end).unwrap_or(MAJOR)
 }
 
+#[inline]
 fn on_held() -> bool {
     crate::smp::this_cpu().is_some_and(|cpu| cpu.logical == HELD.load(Ordering::Acquire))
 }
@@ -1540,6 +1542,12 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
     // partition-2 thread inside partition 2's window kicks it. Tried in up to 20 frames, since a
     // look at the phase and the wake are not one instant; a wake that missed the window is the
     // unkicked kind and is not counted here.
+    // Exercise the held CPU's pick recorder during WX.6 so the first
+    // time through it (including translation under TCG) does not fall
+    // between WN.4's pick and the thread's first instruction. Each WN.4
+    // attempt still resets the count after the thread has settled.
+    TRACE_TASK.store(woken.id, Ordering::Relaxed);
+    TRACING.store(true, Ordering::Release);
     let kicked = windows::kicked();
     let epoch = EPOCH.load(Ordering::Acquire);
     for _ in 0..20 {
@@ -1553,6 +1561,7 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
         super::wake(&woken);
         super::sleep_for(MAJOR);
     }
+    TRACING.store(false, Ordering::Release);
     // WN.4: a wake of the partition-2 thread in partition 0's window, on the held processor with
     // nothing of partition 0 to run, sends no kick (the processor stays halted) and the thread
     // first runs at partition 2's window's start in that frame, its delay printed. Tried in up to
@@ -1566,7 +1575,6 @@ pub fn run() -> Result<alloc::string::String, &'static str> {
     let mut missed = (0_u64, 0_u64, 0_u64, 0_u64);
     let mut stalled = 0_u64;
     let mut awake = 0_u64;
-    TRACE_TASK.store(woken.id, Ordering::Relaxed);
     for _ in 0..TRIES {
         // F-150: every attempt wakes the thread asleep. One whose last wake was not waited for
         // (a wake stamped outside partition 0's window) may still be runnable when a stall held

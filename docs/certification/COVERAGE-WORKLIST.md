@@ -12,8 +12,8 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 
 | Module | x86_64 | aarch64 | armv7a | Files |
 |---|---:|---:|---:|---:|
-| [`arch/x86_64`](#archx86_64) | 395 | - | - | 17 |
-| [`sched`](#sched) | 156 | 2 | 2 | 11 |
+| [`arch/x86_64`](#archx86_64) | 394 | - | - | 17 |
+| [`sched`](#sched) | 149 | 2 | 2 | 11 |
 | [`discovery`](#discovery) | 142 | 105 | 125 | 8 |
 | [`syscall`](#syscall) | 115 | 10 | 10 | 3 |
 | [`iommu`](#iommu) | 86 | - | 1 | 2 |
@@ -36,8 +36,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`random`](#random) | 2 | 2 | 2 | 1 |
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
-| [`timer`](#timer) | - | - | 1 | 1 |
-| **Total** | **1184** | **161** | **214** | 76 |
+| **Total** | **1176** | **161** | **213** | 75 |
 
 ---
 
@@ -130,7 +129,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | `arch/x86_64/trap.rs` | `core` | 28 | - | - | 28 | `struct TrapFrame` +4, +5, +6, +7, +8, +9, +10, +11, +12, +13, +14, +15, +16, +17, +18, +19, +20, +21, +22, +23, +24; `fn ferrix_trap_entry` +17, +18, +20, +27; `fn fault_signal` +11; `fn report_trap` +0, +33 |
 | `arch/x86_64/cpu.rs` | `core` | 23 | - | - | 23 | `fn x87_in_use` +4; `fn permit_user_base_writes_for_check` +0, +1, +2; `fn read_preference` +4, +7; `fn hwp_request` +2, +3, +7, +8; `fn enable_hwp` +6, +10, +12, +17, +18, +19; `fn checked_read_resume` +2; `fn checked_write_resume` +2, +7; `fn write_cr4` +0; `fn read_cr3` +6; `fn triple_fault` +0; `fn write_breakpoint_address` +12 |
 | `arch/x86_64/msrlog/decode.rs` | `core` | 21 | - | - | 21 | `fn Units::from_raw` +2, +3, +4; `fn Units::milliwatts` +1; `fn Units::window_millis` +2, +3; `fn limit` +1, +2, +3, +6; `fn vr_current` +1; `fn power_info` +2, +3, +4; `fn reasons` +2, +3; `fn perf_status` +1, +2, +3; `fn thermal` +4, +7 |
-| `arch/x86_64/apic.rs` | `core` | 17 | - | - | 17 | `fn choose_mode` +3, +5, +9; `fn enter_mode` +7, +10, +11, +13; `fn leave_x2apic` +6; `fn xapic_locked` +5, +6, +9; `fn read_reg` +2; `fn write_reg` +2; `fn IoApicInput::route` +9; `fn issue` +4, +5, +6 |
+| `arch/x86_64/apic.rs` | `core` | 16 | - | - | 16 | `fn choose_mode` +3, +5, +9; `fn enter_mode` +7, +10, +11, +13; `fn leave_x2apic` +6; `fn xapic_locked` +5, +6, +9; `fn read_reg` +2; `fn IoApicInput::route` +9; `fn issue` +4, +5, +6 |
 | `arch/x86_64/framebuffer.rs` | `core` | 15 | - | - | 15 | `fn flush_cache_lines` +0, +4; `fn pat` +1; `fn mtrr_type` +0, +1, +4, +5, +6, +11, +12, +13, +14, +15, +17, +18 |
 | `arch/x86_64/syscall.rs` | `core` | 12 | - | - | 12 | `fn point_entry` +1; `fn frame_tail` +6, +12; `fn write_outcome` +0, +1, +5, +6; `fn enter_compat_after_execve` +0, +1, +3, +5; `fn arch_prctl` +23 |
 | `arch/x86_64/powerctl/logic.rs` | `core` | 11 | - | - | 11 | `fn row` +2, +5; `fn packages` +3; `fn refusal` +0, +6, +14, +16; `enum Trip` +0, +3, +4, +5 |
@@ -148,9 +147,9 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 |---|---|---:|---:|---:|---:|---|
 | `sched/direct.rs` | `core` | 39 | - | - | 39 | `fn count` +0, +8; `fn uncount` +10; `fn begin` +0, +1, +2, +3, +4, +10, +14, +30, +33, +34, +35; `fn Direct::queue` +1; `fn Direct::hand_over` +0, +6, +9, +11, +21, +31, +32, +40, +42, +53, +54, +56, +57; `fn Direct::switch` +0, +1, +2, +4, +6, +11, +12, +13, +21, +22; `fn Drop for Direct::drop` +1 |
 | `sched/queue.rs` | `core` | 26 | 0 | 0 | 0 | - |
-| `sched/mod.rs` | `core` | 20 | 2 | 1 | 1 | `fn prepare_user` +38 |
 | `sched/wait.rs` | `core` | 15 | 0 | 0 | 0 | - |
 | `sched/inspect.rs` | `core` | 13 | - | - | 13 | `fn sample` +9; `fn call_of` +0, +1, +2, +4, +5, +7; `fn field` +1; `fn read_call` +1, +3, +6, +11, +14 |
+| `sched/mod.rs` | `core` | 13 | 2 | 1 | 1 | `fn prepare_user` +38 |
 | `sched/preempt.rs` | `core` | 12 | - | - | 12 | `fn start_counting` +8; `fn enable_for_switch` +2; `fn raise_masked` +0, +1, +4; `fn lower_masked` +1, +2, +4; `fn enable_from` +8; `fn unmatched` +0, +1, +3 |
 | `sched/vtime.rs` | `core` | 11 | - | - | 11 | `fn slot` +5; `fn debug_assert_this_cpu` +2, +6; `fn leaving_stamped` +6; `fn direct_switch` +1, +2, +6, +11, +13, +17, +21 |
 | `sched/task.rs` | `core` | 10 | 0 | 1 | 0 | - |
@@ -358,12 +357,4 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `signal_frame.rs` | `core` | 0 | 0 | 1 | 0 | - |
-
----
-
-## `timer`
-
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
-|---|---|---:|---:|---:|---:|---|
-| `timer.rs` | `core` | 0 | 0 | 1 | 0 | - |
 
