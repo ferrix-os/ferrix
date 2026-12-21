@@ -313,8 +313,8 @@
     },
     "sched/mod.rs": {
       "bucket": "job",
-      "what": "a task and its stack: the job's; new_idle_task, adopt_boot_task boot; reap_* free; cpu_times the caller's",
-      "sites": 40
+      "what": "a task and its stack: the job's; new_idle_task, adopt_boot_task and per_cpu_words at boot; reap_* free; cpu_times the caller's",
+      "sites": 38
     },
     "sched/queue.rs": {
       "bucket": "none",
