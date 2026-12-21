@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 865,
+  "unreached": 863,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -459,10 +459,6 @@
         "fn check_function": {
           "digest": "6c4351c2daf4701c",
           "offsets": [30, 49, 73]
-        },
-        "fn check_host": {
-          "digest": "6f5cb51bf3f7b59c",
-          "offsets": [12, 39]
         },
         "fn hosts": {
           "digest": "772e9f7850c5b5d5",

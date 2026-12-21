@@ -1374,6 +1374,14 @@ fn check_decoding_refusals<P: Policy>() -> Result<(), &'static str> {
     if decoding_refusal(&own, &[(AT + 0x2000, PAGE_SIZE)], &nothing).is_none() {
         return Err("decoding was allowed over another function's BAR");
     }
+    let second = [(0, SIZE), (AT + SIZE, PAGE_SIZE)];
+    if decoding_refusal(&own, &second, &nothing).is_none() {
+        return Err("decoding missed a conflict on the second memory BAR");
+    }
+    if decoding_refusal(&own, &second, &ram) != Some("a memory BAR overlaps reserved memory or RAM")
+    {
+        return Err("a BAR conflict hid the reserved memory refusal");
+    }
     Ok(())
 }
 

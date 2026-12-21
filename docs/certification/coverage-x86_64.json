@@ -1919,10 +1919,6 @@
           "digest": "737c14b251811268",
           "offsets": [2, 3]
         },
-        "fn check_decoding_refusals": {
-          "digest": "a6f4da1700af37e3",
-          "offsets": [4, 5, 6, 7, 10, 13, 14, 17]
-        },
         "fn check_dma_switch": {
           "digest": "d284a49cbd55a2f4",
           "offsets": [4, 8, 10, 12, 22, 24, 28, 33, 35, 36, 41, 43, 44, 47, 52, 54, 56, 60]

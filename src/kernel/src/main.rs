@@ -1043,7 +1043,7 @@ impl device::check::Policy for Discovery {
         others: &[(u64, u64)],
         reserved: &device::Reserved,
     ) -> Option<&'static str> {
-        pci::decoding_refusal(own, others, reserved)
+        pci::decoding_refusal(own.iter().copied(), others.iter().copied(), reserved)
     }
     fn may_lend() -> bool {
         firmware::may_lend()

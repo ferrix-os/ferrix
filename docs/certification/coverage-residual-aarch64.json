@@ -9,7 +9,7 @@
   ],
   "arch": "aarch64",
   "profile": "debug",
-  "unreached": 583,
+  "unreached": 579,
   "files": {
     "arch/aarch64/console.rs": {
       "ring": "core",
@@ -458,10 +458,6 @@
         "fn check_function": {
           "digest": "6c4351c2daf4701c",
           "offsets": [30, 49, 82]
-        },
-        "fn check_host": {
-          "digest": "6f5cb51bf3f7b59c",
-          "offsets": [12, 16, 22, 39]
         },
         "fn hosts": {
           "digest": "772e9f7850c5b5d5",
