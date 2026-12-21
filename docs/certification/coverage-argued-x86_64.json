@@ -441,7 +441,7 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
+      "file": "discovery/devmgr/hybrid.rs",
       "category": "defensive",
       "match": "for (_, answer) in PENDING.lock().iter_mut() {",
       "why": "devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it.",
@@ -454,7 +454,7 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
+      "file": "discovery/devmgr/hybrid.rs",
       "category": "defensive",
       "match": "ANSWERED.wake_all();",
       "why": "devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it.",
@@ -480,7 +480,7 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
+      "file": "discovery/devmgr/hybrid.rs",
       "category": "failure-path",
       "match": "_ => return Err(\"devmgr said something other than REPORT fir",
       "why": "A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it.",
@@ -493,7 +493,7 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
+      "file": "discovery/devmgr/hybrid.rs",
       "category": "failure-path",
       "match": "Err(_) => return Err(\"devmgr closed its channel before repor",
       "why": "A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it.",
@@ -506,7 +506,7 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
+      "file": "discovery/devmgr/hybrid.rs",
       "category": "failure-path",
       "match": "return Err(\"devmgr reported nothing within the patience\");",
       "why": "A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it.",
@@ -519,7 +519,7 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
+      "file": "discovery/devmgr/hybrid.rs",
       "category": "defensive",
       "match": "}",
       "why": "The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel.",

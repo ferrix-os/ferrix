@@ -49,6 +49,7 @@ RULES = [
     ("crate::flag_word", "S", "the same"),
     ("crate", "L", "the load's own root"),
     ("device", "H", "DEVICE_INFO; /sys's view of what the kernel published, over devmgr's channel"),
+    ("devmgr_policy", "S", "bind and unbind exchanges over the devmgr channel"),
     ("discovery::board", "N", "board glue: M6"),
     ("discovery::devmgr", "H", "the channel to devmgr (§5); the kernel starts devmgr"),
     ("discovery::fdt", "H", "the read-only firmware VMO (§2.1)"),

@@ -112,9 +112,10 @@ no call here makes one. Only what lands is released, in the commit that writes i
 **The `load`-to-kernel seams that vanish**: `register_load`, `ReturnPath`'s Linux
 half, `init::Launcher`, `devmgr::register_reader`, `power::register_flush` and
 the served calls' `register_server` have no caller; `main.rs` under
-`ferrix_load_built="none"` has its own short `register_load`. `DEVMGR_START` and
-the retired calls of MICROKERNEL §3 answer `ENOSYS` there, from the first
-build. `decode_syscall`'s Linux tables and `signal_frame.rs` are not reached
+`ferrix_load_built="none"` has its own short `register_load`. The retired calls of MICROKERNEL §3
+answer `ENOSYS` there. In micro, `DEVMGR_START` validates the starter and job
+in order. Only hybrid issues a starter. A hypothetical valid pair in micro
+would return `NOT_SUPPORTED` (MAX-DEVICES.md). `decode_syscall`'s Linux tables and `signal_frame.rs` are not reached
 in this kernel (§2.1); deleting them from it is M6's.
 
 ## 3. The shim

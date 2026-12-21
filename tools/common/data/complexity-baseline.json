@@ -109,11 +109,6 @@
       "lines": 79,
       "recursive": false
     },
-    "discovery/devmgr.rs::request": {
-      "complexity": 17,
-      "lines": 44,
-      "recursive": false
-    },
     "discovery/devmgr.rs::start_detached": {
       "complexity": 17,
       "lines": 43,

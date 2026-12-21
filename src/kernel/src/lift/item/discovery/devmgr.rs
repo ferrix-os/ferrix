@@ -17,25 +17,18 @@ use crate::sched::WaitQueue;
 use crate::sync::SpinLock;
 use crate::syscall::native;
 use crate::syscall::native::StartRefused;
-use crate::timer;
 use crate::user::vmo::Vmo;
 use crate::vmap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::convert::Infallible;
 use core::sync::atomic::AtomicBool;
-use core::sync::atomic::AtomicU16;
 use core::sync::atomic::AtomicU64;
-use core::sync::atomic::Ordering;
 use ferrix_blkring::Location;
 use ferrix_blkring::control::DEVICE_RIGHTS;
 use ferrix_bootinfo::BootView;
 use ferrix_bootinfo::PAGE_SIZE;
 use ferrix_bootinfo::option_in;
-use ferrix_devmgr_proto::ANSWER_BUSY;
-use ferrix_devmgr_proto::ANSWER_DONE;
-use ferrix_devmgr_proto::ANSWER_FAILED;
-use ferrix_devmgr_proto::ANSWER_NO_DEVICE;
 use ferrix_devmgr_proto::BUS_PCI;
 use ferrix_devmgr_proto::BUS_PLATFORM;
 use ferrix_devmgr_proto::DEVICES_MAX_BYTES;
@@ -43,7 +36,7 @@ use ferrix_devmgr_proto::Devices;
 use ferrix_devmgr_proto::Message;
 use ferrix_devmgr_proto::NAME_BYTES;
 use ferrix_devmgr_proto::SHORT_BYTES;
-use ferrix_linux_abi::errno::Errno;
+pub(crate) use ferrix_linux_abi::errno::Errno;
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::signals::Signals;
@@ -60,7 +53,7 @@ pub enum Bus {
 }
 /// A row's kill of a device's driver (`settings::driver_bind`).
 pub const KILL_DRIVER: u16 = ferrix_devmgr_proto::KILL_DRIVER;
-const REQUEST_PATIENCE_NANOS: u64 = 30_000_000_000;
+pub(crate) const REQUEST_PATIENCE_NANOS: u64 = 30_000_000_000;
 
 /// What devmgr has said about its drivers, as in the hybrid's `Bindings`.
 struct Bindings {
@@ -73,9 +66,8 @@ static BINDINGS: SpinLock<Bindings> = SpinLock::new(Bindings {
     drivers: Vec::new(),
     bound: Vec::new(),
 });
-static PENDING: SpinLock<Vec<(u16, Option<u32>)>> = SpinLock::new(Vec::new());
-static ANSWERED: WaitQueue = WaitQueue::new();
-static NEXT_TOKEN: AtomicU16 = AtomicU16::new(1);
+pub(crate) static PENDING: SpinLock<Vec<(u16, Option<u32>)>> = SpinLock::new(Vec::new());
+pub(crate) static ANSWERED: WaitQueue = WaitQueue::new();
 
 fn name_bytes(name: &[u8; NAME_BYTES]) -> &[u8] {
     let end = name
@@ -186,59 +178,17 @@ pub fn bound_to(driver: u16) -> Result<Vec<usize>, AllocError> {
     devices.sort_unstable();
     Ok(devices)
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Request {
-    Bind,
-    Unbind,
-}
+pub use crate::devmgr_policy::Request;
 /// As the hybrid's: ask devmgr on its channel, and wait for DONE.
 pub fn request(kind: Request, device: usize, driver: u16) -> Result<(), Errno> {
-    let wire_device = u32::try_from(device).map_err(|_| Errno::ENODEV)?;
-    let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
-    let message = match kind {
-        Request::Bind => Message::Bind {
-            device: wire_device,
-            driver,
-            token,
-        },
-        Request::Unbind => Message::Unbind {
-            device: wire_device,
-            driver,
-            token,
-        },
-    };
-    PENDING.lock().push((token, None));
-    let sent = crate::cores::tell_devmgr(&message.encode());
-    let answered = sent
-        && ANSWERED.wait_until_deadline(
-            || {
-                PENDING
-                    .lock()
-                    .iter()
-                    .any(|(at, answer)| *at == token && answer.is_some())
-            },
-            timer::now_nanos().saturating_add(REQUEST_PATIENCE_NANOS),
-        );
-    let answer = {
-        let mut pending = PENDING.lock();
-        let at = pending.iter().position(|(at, _)| *at == token);
-        at.map(|at| pending.remove(at))
-            .and_then(|(_, answer)| answer)
-    };
-    let result = match (sent, answered, answer) {
-        (false, _, _) => Err(Errno::EIO),
-        (true, false, _) => Err(Errno::ETIMEDOUT),
-        (true, true, Some(ANSWER_DONE)) => Ok(()),
-        (true, true, Some(ANSWER_NO_DEVICE)) => Err(Errno::ENODEV),
-        (true, true, Some(ANSWER_BUSY)) => Err(Errno::EBUSY),
-        (true, true, _) => Err(Errno::EIO),
-    };
-    report_request(kind, device, driver, result);
-    result
+    crate::devmgr_policy::exchange(kind, device, driver, |token, message| {
+        PENDING.lock().push((token, None));
+        Ok(crate::cores::tell_devmgr(&message.encode()))
+    })
 }
 
 /// The console line the hybrid's gives, which a row reads.
-fn report_request(kind: Request, device: usize, driver: u16, result: Result<(), Errno>) {
+pub(crate) fn report_request(kind: Request, device: usize, driver: u16, result: Result<(), Errno>) {
     let what = match kind {
         Request::Bind => "bind",
         Request::Unbind => "unbind",
@@ -298,7 +248,7 @@ pub fn published(location: Location) {
     crate::cores::published(location.raw());
 }
 
-/// The kernel starts devmgr under `personality=user`: linuxd holds no starter (MICROKERNEL §5).
+/// The kernel starts devmgr under `personality=user`: linuxd holds no starter (MICROKERNEL Â§5).
 pub fn starter() -> Option<crate::object::Object> {
     None
 }

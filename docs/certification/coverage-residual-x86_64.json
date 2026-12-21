@@ -977,25 +977,9 @@
     "discovery/devmgr.rs": {
       "ring": "item",
       "items": {
-        "fn devmgr_start": {
-          "digest": "cff5e567885afcc0",
-          "offsets": [9]
-        },
         "fn drivers_job": {
           "digest": "e5d2ea34d9b3093f",
           "offsets": [7, 8]
-        },
-        "fn forget_devmgr": {
-          "digest": "c24b12c8c6fddf41",
-          "offsets": [6, 7, 8, 11]
-        },
-        "fn listen": {
-          "digest": "607fd2e7d2ff130b",
-          "offsets": [36, 39, 46]
-        },
-        "fn may_start_again": {
-          "digest": "992e1fb1500396af",
-          "offsets": [9, 13, 14]
         },
         "fn no_files": {
           "digest": "ec580832d111d0c4",
@@ -1008,6 +992,35 @@
         "fn read_set": {
           "digest": "958da23124766859",
           "offsets": [3, 18, 19, 21, 24]
+        },
+        "fn start_program": {
+          "digest": "849f6b422369c55e",
+          "offsets": [10]
+        },
+        "fn write_devices": {
+          "digest": "99b1b62882319f41",
+          "offsets": [97]
+        }
+      }
+    },
+    "discovery/devmgr/hybrid.rs": {
+      "ring": "item",
+      "items": {
+        "fn devmgr_start": {
+          "digest": "cff5e567885afcc0",
+          "offsets": [9]
+        },
+        "fn forget_devmgr": {
+          "digest": "c24b12c8c6fddf41",
+          "offsets": [6, 7, 8, 11]
+        },
+        "fn listen": {
+          "digest": "607fd2e7d2ff130b",
+          "offsets": [36, 39, 46]
+        },
+        "fn may_start_again": {
+          "digest": "992e1fb1500396af",
+          "offsets": [9, 13, 14]
         },
         "fn report": {
           "digest": "3375134f3fe32a04",
@@ -1024,14 +1037,6 @@
         "fn start_in": {
           "digest": "773e9b2d4c9b500c",
           "offsets": [10, 33, 40]
-        },
-        "fn start_program": {
-          "digest": "849f6b422369c55e",
-          "offsets": [10]
-        },
-        "fn write_devices": {
-          "digest": "99b1b62882319f41",
-          "offsets": [97]
         }
       }
     },

@@ -361,6 +361,8 @@
         "fastpath.rs",
         "discovery/appliance.rs",
         "discovery/devmgr.rs",
+        "discovery/devmgr/hybrid.rs",
+        "devmgr_policy.rs",
         "discovery/first_image.rs",
         "discovery/first_image_check.rs",
         "discovery/firmware.rs",
@@ -1268,6 +1270,7 @@
     ]
   },
   "lift_reuse": {
+    "devmgr_policy.rs": "Bind and unbind exchanges in linuxd and the hybrid item.",
     "//": "Kernel sources the shim compiles by position into linuxd (M5-LIFT §1, ledger 6012 R6): by file, no glob, each with its reason; check-lift.py walks the module tree and the set must equal this. Linuxd's runs are no evidence for any of them.",
     "arch/aarch64/signal.rs": "signal frames, pure, as x86-64's: its register state through the shim's switch.rs",
     "arch/riscv64/signal.rs": "signal frames, pure, as AArch64's: its register state through the shim's switch.rs",

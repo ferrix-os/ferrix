@@ -19,6 +19,8 @@
 
 extern crate alloc;
 
+mod devmgr_policy;
+
 pub use ferrix_kernel_core::*;
 
 /// The shim's own modules, found by position under `src/kernel/src/lift/item`.

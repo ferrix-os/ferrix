@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 867,
+  "unreached": 865,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -345,29 +345,9 @@
     "discovery/devmgr.rs": {
       "ring": "item",
       "items": {
-        "fn devmgr_start": {
-          "digest": "cff5e567885afcc0",
-          "offsets": [0, 1, 2, 3, 4, 6, 7, 8, 25, 26]
-        },
-        "fn forget_devmgr": {
-          "digest": "c24b12c8c6fddf41",
-          "offsets": [6, 7, 8, 11]
-        },
-        "fn handed_only_to_devmgr": {
-          "digest": "0fd0f7509bcd7711",
-          "offsets": [7, 9, 13, 16, 19, 25, 28, 31, 34]
-        },
-        "fn listen": {
-          "digest": "607fd2e7d2ff130b",
-          "offsets": [9, 12, 36, 37, 46]
-        },
         "fn make_drivers_job": {
           "digest": "36fd0b603515fb25",
           "offsets": [0, 1, 2, 4]
-        },
-        "fn may_start_again": {
-          "digest": "992e1fb1500396af",
-          "offsets": [0, 3, 6, 9, 13, 14, 17]
         },
         "fn no_files": {
           "digest": "ec580832d111d0c4",
@@ -385,13 +365,46 @@
           "digest": "9b9e1f6eb72214a1",
           "offsets": [28, 29, 30]
         },
+        "fn start_program": {
+          "digest": "849f6b422369c55e",
+          "offsets": [10]
+        },
+        "fn starter_and_job": {
+          "digest": "a74b081bee28b50b",
+          "offsets": [1, 2, 3, 8, 9, 10]
+        },
+        "fn write_devices": {
+          "digest": "99b1b62882319f41",
+          "offsets": [97]
+        }
+      }
+    },
+    "discovery/devmgr/hybrid.rs": {
+      "ring": "item",
+      "items": {
+        "fn devmgr_start": {
+          "digest": "cff5e567885afcc0",
+          "offsets": [0, 1, 2, 3, 4, 6, 7, 8, 25, 26]
+        },
+        "fn forget_devmgr": {
+          "digest": "c24b12c8c6fddf41",
+          "offsets": [6, 7, 8, 11]
+        },
+        "fn handed_only_to_devmgr": {
+          "digest": "0fd0f7509bcd7711",
+          "offsets": [7, 9, 13, 16, 19, 25, 28, 31, 34]
+        },
+        "fn listen": {
+          "digest": "607fd2e7d2ff130b",
+          "offsets": [9, 12, 36, 37, 46]
+        },
+        "fn may_start_again": {
+          "digest": "992e1fb1500396af",
+          "offsets": [0, 3, 6, 9, 13, 14, 17]
+        },
         "fn report": {
           "digest": "3375134f3fe32a04",
           "offsets": [9, 13, 24]
-        },
-        "fn report_request": {
-          "digest": "a0819a21ae57083f",
-          "offsets": [13]
         },
         "fn report_then_listen": {
           "digest": "a5c2e529f8ba5a7b",
@@ -404,22 +417,6 @@
         "fn start_in": {
           "digest": "773e9b2d4c9b500c",
           "offsets": [1, 5, 10, 11, 15, 16, 20, 24, 26, 32, 36, 37, 38, 40]
-        },
-        "fn start_program": {
-          "digest": "849f6b422369c55e",
-          "offsets": [10]
-        },
-        "fn starter_and_job": {
-          "digest": "a74b081bee28b50b",
-          "offsets": [1, 2, 3, 8, 9, 10]
-        },
-        "fn wait_reported": {
-          "digest": "8f5ea82ed5b11c66",
-          "offsets": [1]
-        },
-        "fn write_devices": {
-          "digest": "99b1b62882319f41",
-          "offsets": [97]
         }
       }
     },
