@@ -48,9 +48,32 @@ The core uses ferrix_errno for ENOMEM. The item compiles the program file reader
 
 Run `python tools/common/check/smoke-max.py --arch aarch64 --boot-only --dep-info target/aarch64-unknown-none-softfloat/debug/ferrix-kernel.d` with the default Cargo target directory. Replace `--boot-only` with `--init PATH` for the extra linuxd and btrfsd rows with a matching static BusyBox. The dependency check is for the changed build only.
 
-AArch64 max TCG passed before the structural changes, after the IOMMU split and after the VFS change. The micro boot explicitly omits Linux-in-kernel checks. The smoke test requires translation, aperture protection, a clean fault audit, refusal of a failed attachment, 20 lift refusals, linuxd startup and Btrfs fill, sync, rewrite, remount and readback. The test rejects 28 altered transcripts and 10 invalid dependency lists.
+AArch64 max TCG passed before the structural changes, after the IOMMU split and after the VFS change. The micro boot explicitly omits Linux-in-kernel checks. The smoke test requires translation, aperture protection, a clean fault audit, refusal of a failed attachment, 20 lift refusals, linuxd startup and Btrfs fill, sync, rewrite, remount and readback. The test rejects 32 altered transcripts and 10 invalid dependency lists.
 
-A local host harness exercised bring_up with mock table lookup and programming callbacks on both backend selections. All 18 cases passed. Disabling the DMAR or IORT guard failed its respective test. AArch64 QEMU refused -acpitable, so this provides no firmware-level injection evidence. The internal review was conditional on the refusal control, requirement mapping, coverage carry and reference gates. The carry dropped 112 anchors as unmeasured. Remaining anchors and generated justification passed local checks. The gate host and review ledger were unavailable.
+A local host harness exercised bring_up with mock table lookup and programming callbacks on both backend selections. All 18 cases passed. Disabling the DMAR or IORT guard failed its respective test. AArch64 QEMU refused -acpitable, so the Arm refusal remains host-tested only. The internal review was conditional on the refusal control, requirement mapping, coverage carry and reference gates. The carry dropped 112 anchors as unmeasured. Remaining anchors and generated justification passed local checks. The gate host and review ledger were unavailable.
+
+#### x86_64 max under TCG
+
+Run these in order, before another xtask replaces the test-boot image. Supply the firmware paths for the QEMU installation in use.
+
+```sh
+python tools/common/check/smoke-max.py --arch x86_64 --boot-only --dep-info target/x86_64-unknown-none/debug/ferrix-kernel.d
+python tools/common/check/smoke-iommu-x86.py --code "$EDK2_CODE" --vars "$EDK2_VARS"
+```
+
+The full boot placed all 15 PCI functions behind VT-d. Interrupt remapping blocked compatibility-format messages and a forged source ID, while the device's own message arrived. The Btrfs rewrite and remount check read back eight files and two directories. The dependency check found the PC backends and no VFS. The additional test-linuxd and test-btrfsd runs with BusyBox passed a static program's write and exit, fork, exec, pipes, signals, tmpfs writes and a served Btrfs volume read and written by a program. The host volume check with data checksums passed.
+
+The second script boots the same kernel on a smaller q35 machine with snapshot drives. It observes only early bring-up. QEMU supplies the ACPI header and checksum. The count below starts at the kernel build line and ends at the bring-up report or panic code.
+
+| Firmware | Expected and observed | QEMU vtd_reg_write events |
+|---|---|---:|
+| VT-d | One translating unit | 33 |
+| VT-d plus IORT with SMMUv3 | FX-1003 naming IORT | 0 |
+| IORT with SMMUv3 alone | FX-1003 naming IORT | 0 |
+| VT-d plus IORT without nodes | FX-1003 naming IORT | 0 |
+| Neither | Zero units, no refusal at bring-up | 0 |
+
+An earlier VT-d control stopped in the WN.4 scheduler check (FX-0971) before bring-up. The five rows passed together on a fresh run. The cause of the earlier failure is unresolved. The refusal result covers readable IORT tables on x86_64. It says nothing about unreadable entries or device-tree injection.
 
 ### 3. Narrow the address-space interface
 

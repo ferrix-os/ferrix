@@ -34,6 +34,12 @@ def check_boot(text, arch):
         r"iommu\s+K14 at no memory: pci .*refused attachment gave no domain and left nothing attached",
         r"FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: personality=user",
     ]
+    if arch == "x86_64":
+        required += [
+            r"iommu\s+vt-d unit .*queue on, remapping on .*CFIS=0 read back",
+            r"remap\s+edu's forged messages refused: .*faulted 0x25 and arrived nowhere, "
+            r".*faulted 0x26 and arrived nowhere; its own remapped message delivered",
+        ]
     if text.count("FERRIX-BOOT-") != 1:
         raise ValueError("expected one complete micro boot")
     for pattern in required:
@@ -80,8 +86,15 @@ btrfs-rw vdc written and remounted: 8 files (10997256 bytes) and 2 directories r
 linuxd   root built
 linuxd   booted
 FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: personality=user"""
+        extra = ()
+        if pc:
+            good += """
+iommu    vt-d unit 0xfed90000: translating (three-level), queue on, remapping on (256 entries), CFIS=0 read back
+remap    edu's forged messages refused: two faulted 0x25 and arrived nowhere, one faulted 0x26 and arrived nowhere; its own remapped message delivered"""
+            extra = (("remapping on (", "remapping off ("), ("0x25", "0x00"),
+                     ("0x26", "0x00"), ("message delivered", "message lost"))
         check_boot(good, arch)
-        for old, new in (("profile=max", "profile=none"), ("4 PCI", "0 PCI"), ("0 of them untranslated", "1 of them untranslated"),
+        for old, new in extra + (("profile=max", "profile=none"), ("4 PCI", "0 PCI"), ("0 of them untranslated", "1 of them untranslated"),
                          ("0 bypassing", "1 bypassing"), ("0 unresolved", "1 unresolved"),
                          ("no domain", "an untranslated domain"), ("0 faults", "1 faults"),
                          ("1 units reserved", "0 units reserved"), ("20 refusals", "19 refusals"),
