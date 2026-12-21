@@ -102,8 +102,10 @@ here is keyed on `personality=none`, so `max` is unchanged by it (J4):
 
 1. **The payer** (`mm::seal::note_payer`) only names the job whose frames each report prints
    (`mm/seal.rs:59-63`); nothing pays through it, and after the seal a task with no job draws on
-   the pool already (`route`). So `seal_native` names the manager's and devmgr's jobs, or none: no
-   new job (J3).
+   the pool already (`route`). So `seal_native` names **no job** (J3; ledger 12713 P7): under
+   `personality=user` the one payer named is `linuxd`'s partition job (`linuxd_start.rs:425`),
+   and under `none` there is no `linuxd`. The report keeps its pool and promise lines; naming the
+   manager's and devmgr's jobs would add lines `max` does not print today. No new job.
 2. **The seal**: `boot_authority::seal()`, as today.
 3. **`watch_refuses_after_the_seal`** (W3) is a check of the seal, not of `linuxd`: it moves from
    `linuxd_start.rs` into `boot_authority.rs` with its CHECKS-ONLY marker, its `checks=on` cfg and
@@ -181,8 +183,10 @@ build of a claiming profile included). Every profile names `off`; the lab's appl
 `--set appliance=on`, which their recipes gain. One starter holds per image: the appliance where
 `on`, the boot authority where `off`, never both. Under `personality=none`
 the boot options that name them, `ferrix.web` and `ferrix.diagnostic`, stop the boot by name (the
-consultant's ruling, 12683 J2); keyed on `personality=none`, not on micro, since under `max` they are
-inert today and a stop there would change `max`. `ferrix.unisolated` is devmgr's own option
+consultant's ruling, 12683 J2); keyed on `all(ferrix_personality = "none", ferrix_appliance =
+"off")`, as above (12699 question 3; 12713 P7), not on micro, since under `max` they are inert
+today and a stop there would change `max`, and not on `none` alone, since under `appliance=on`
+they are the appliance's own. `ferrix.unisolated` is devmgr's own option
 (L.device.58, claimless, carried by every ARMv7-A image) and is not one of them.
 
 ## 7. The other profiles unchanged (NM4)
