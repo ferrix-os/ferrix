@@ -85,7 +85,8 @@
       "status": "met",
       "implemented_by": [
         "src/kernel/src/panic.rs",
-        "src/kernel/src/panic/catalog.rs"
+        "src/kernel/src/panic/catalog.rs",
+        "src/kernel/src/panic/catalog/full.rs"
       ],
       "demonstrated_by": [
         "tools/common/check/check-panic-audit.py"

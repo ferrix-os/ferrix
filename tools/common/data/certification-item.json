@@ -1293,6 +1293,7 @@
     "object/timer.rs": "object model: same code on the arena (M5-LIFT §10)",
     "object/ticket.rs": "K7's ticket, built by position; Task answers no adoption in linuxd (M5-LIFT §10)",
     "panic/catalog.rs": "panic codes, data",
+    "panic/catalog/full.rs": "panic codes for the non-micro shape, data",
     "signal_frame.rs": "signal frames, pure (MICROKERNEL §2.1)",
     "syscall/program.rs": "the program interface, pure",
     "syscall/uaccess.rs": "copies through the shadow (M5-LIFT §10)",

@@ -43,6 +43,13 @@ import kernel_units  # noqa: E402  (the dep-info of the build that is judged)
 from kernel_units import dep_info, named_units  # noqa: E402
 
 ROOTS = kernel_units.ROOTS
+# All six budget builds include these board services. Require their own
+# Cargo artifacts and count every source file, even one LTO optimized away.
+# Other shape checks can build with either service switched off.
+BUDGET_ROOTS = ROOTS | {
+    "ferrix_kernel_board_gs201_watchdog": "board/gs201-watchdog/src/lib.rs",
+    "ferrix_kernel_board_stm32_usart": "board/stm32-usart/src/lib.rs",
+}
 
 # Section 2's list: files that must not be read for ring 0 under this shape.
 LEFT = (
@@ -104,9 +111,10 @@ REAL_SYMBOLS = (
 )
 
 
-def read_files(directory: str, tree: str, units: dict[str, list[str]] | None = None) -> set[str]:
+def read_files(directory: str, tree: str, units: dict[str, list[str]] | None = None,
+               roots: dict[str, str] = ROOTS) -> set[str]:
     files: set[str] = set()
-    for crate, root in ROOTS.items():
+    for crate, root in roots.items():
         path = dep_info(directory, crate, root, units)
         if path is None:
             raise SystemExit(f"check-kernel-shape: no dep-info for {crate} under {directory}")
@@ -182,7 +190,7 @@ def code_lines(path: str) -> int:
 # ---------------------------------------------------------------------------
 # The size ratchet (docs/microkernel/TINY-KERNEL.md §1 and §7, Cut 0; ledger 7256
 # TK.3, TK.4). Count A, ring 0's product lines: every file rustc's dep-info lists for
-# the three ring-0 crates, less the check files, plus every library file the image's
+# the budget builds' ring-0 crates, less the check files, plus every library file the image's
 # own .debug_line names, whole files, no comments. Count B: the crates' files alone.
 # Checks are printed beside, never capped. A rise fails, a fall past 1% with no edit of
 # the baseline fails, and the baseline itself may rise only with a new ledger line.
@@ -409,7 +417,7 @@ def budget(directory: str, name: str, arch: str, tree: str, units: dict[str, lis
     if not os.path.exists(kernel):
         print(f"{say}: no kernel at {kernel}: the budget fails closed")
         return 1
-    read = {tree_relative(path, tree) for path in read_files(directory, tree, units)}
+    read = {tree_relative(path, tree) for path in read_files(directory, tree, units, BUDGET_ROOTS)}
     reviewed = set(plan.get("check_files", []))
     roots = kernel_roots.roots()
     product, checks, outside = 0, 0, []
@@ -571,7 +579,7 @@ def self_test_units() -> list[str]:
         messages = {}
         for name, (unit, time, extra) in built.items():
             lines = []
-            for crate, root in ROOTS.items():
+            for crate, root in BUDGET_ROOTS.items():
                 library = crate != "ferrix_kernel"
                 made = os.path.join(deps, f"lib{crate}-{unit}.rlib" if library else f"{crate}-{unit}")
                 with open(made, "w", encoding="utf-8") as handle:
@@ -599,27 +607,28 @@ def self_test_units() -> list[str]:
 
         def read(units) -> str:
             try:
-                return " ".join(sorted(os.path.basename(path) for path in read_files(directory, "/t", units)))
+                return " ".join(sorted(os.path.basename(path) for path in read_files(directory, "/t", units, BUDGET_ROOTS)))
             except SystemExit as refusal:
                 return f"refused: {refusal}"
 
-        got = read(named_units(messages["user"]))
+        got = read(named_units(messages["user"], BUDGET_ROOTS))
         if "screen.rs" in got or "frame.rs" not in got:
             failures.append(f"with the judged build named, its dep-info was not the one read: {got}")
         got = read(None)
         if not got.startswith("refused") or "not named" not in got:
             failures.append(f"two builds' dep-info and none named was not refused: {got}")
         # A kernel named where no file is: its unit is no file's, and nothing is read for it.
-        gone = named_units(messages["user"]) | {"ferrix_kernel": [os.path.join(directory, "no-kernel")]}
+        gone = named_units(messages["user"], BUDGET_ROOTS) | {"ferrix_kernel": [os.path.join(directory, "no-kernel")]}
         got = read(gone)
         if not got.startswith("refused") or "name 0 units" not in got:
             failures.append(f"a kernel that is no unit's file was not refused: {got}")
-        got = read({crate: files for crate, files in named_units(messages["user"]).items()
-                    if crate != "ferrix_kernel_item"})
-        if not got.startswith("refused") or "ferrix_kernel_item" not in got:
-            failures.append(f"a crate cargo did not name was not refused: {got}")
+        judged = named_units(messages["user"], BUDGET_ROOTS)
+        for missing in BUDGET_ROOTS:
+            got = read({crate: files for crate, files in judged.items() if crate != missing})
+            if not got.startswith("refused") or missing not in got:
+                failures.append(f"a crate cargo did not name was not refused ({missing}): {got}")
         os.remove(os.path.join(deps, "ferrix_kernel_core-" + "1" * 16 + ".d"))
-        got = read(named_units(messages["user"]))
+        got = read(named_units(messages["user"], BUDGET_ROOTS))
         if not got.startswith("refused") or "no dep-info" not in got:
             failures.append(f"a named unit with no dep-info was not refused: {got}")
         for name in glob.glob(f"{deps}/*-{'2' * 16}*"):
@@ -659,7 +668,7 @@ def main() -> int:
     units = None
     if args.units:
         with open(args.units, encoding="utf-8", errors="replace") as handle:
-            units = named_units(handle.read())
+            units = named_units(handle.read(), BUDGET_ROOTS if args.budget else ROOTS)
     if args.budget:
         return budget(args.directory, args.budget, args.arch, tree, units)
     with open(os.path.join(tree, "tools/common/data/certification-item.json"), encoding="utf-8") as handle:

@@ -32,12 +32,12 @@ ROOTS = {
 UNIT_FILE = re.compile(r"^(?:lib)?(?P<crate>[A-Za-z0-9_]+)-(?P<hash>[0-9a-f]{8,})(?:\.[A-Za-z0-9]+)?$")
 
 
-def named_units(messages: str) -> dict[str, list[str]]:
+def named_units(messages: str, roots: dict[str, str] = ROOTS) -> dict[str, list[str]]:
     """The files cargo's own messages name for each ring-0 crate's unit.
 
     `messages` is the standard output of the judged build's cargo call under
     `--message-format=json`: one `compiler-artifact` line a unit, the fresh ones
-    included. A unit is one of ROOTS when its crate and its root file are that
+    included. A unit is one of the requested roots when its crate and its root file are that
     entry's, so a host build of the same name is not taken for it."""
     units: dict[str, list[str]] = {}
     for line in messages.splitlines():
@@ -52,7 +52,7 @@ def named_units(messages: str) -> dict[str, list[str]]:
         target = message.get("target") or {}
         crate = str(target.get("name", "")).replace("-", "_")
         source = str(target.get("src_path", "")).replace("\\", "/")
-        if crate in ROOTS and source.endswith("/" + ROOTS[crate]):
+        if crate in roots and source.endswith("/" + roots[crate]):
             if crate in units:
                 raise SystemExit(
                     f"kernel-units: cargo named two units of {crate} in one build: refused, not guessed"

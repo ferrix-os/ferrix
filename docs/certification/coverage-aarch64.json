@@ -1148,10 +1148,6 @@
           "digest": "9f873be5678f2424",
           "offsets": [3]
         },
-        "fn sweep_w_xor_x": {
-          "digest": "e86e9eda4b9bcc5e",
-          "offsets": [0, 1, 2, 12, 19, 20, 39, 43]
-        },
         "fn warm_vmap": {
           "digest": "c0c197dd6894ccad",
           "offsets": [0, 1, 6]

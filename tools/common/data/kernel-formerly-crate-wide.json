@@ -1746,31 +1746,31 @@
       "ledger": 6131
     },
     {
-      "item": "panic/catalog.rs: CONSOLE_OUTPUT (static)",
+      "item": "panic/catalog/full.rs: CONSOLE_OUTPUT (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: INIT_CALLS (static)",
+      "item": "panic/catalog/full.rs: INIT_CALLS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: INIT_INPUTS (static)",
+      "item": "panic/catalog/full.rs: INIT_INPUTS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: LOG_CONTROL (static)",
+      "item": "panic/catalog/full.rs: LOG_CONTROL (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: NETLINK (static)",
+      "item": "panic/catalog/full.rs: NETLINK (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: NET_RING (static)",
+      "item": "panic/catalog/full.rs: NET_RING (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: SERVICES (static)",
+      "item": "panic/catalog/full.rs: SERVICES (static)",
       "before": "pub(crate)"
     },
     {
@@ -1778,19 +1778,19 @@
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: SPECULATION_DEFENCES (static)",
+      "item": "panic/catalog/full.rs: SPECULATION_DEFENCES (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE10_CHARDEV (static)",
+      "item": "panic/catalog/full.rs: STAGE10_CHARDEV (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE10_DISPLAY_COPIES (static)",
+      "item": "panic/catalog/full.rs: STAGE10_DISPLAY_COPIES (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE10_DISPLAY_MODES (static)",
+      "item": "panic/catalog/full.rs: STAGE10_DISPLAY_MODES (static)",
       "before": "pub(crate)"
     },
     {
@@ -1798,143 +1798,143 @@
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE10_RING (static)",
+      "item": "panic/catalog/full.rs: STAGE10_RING (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE11_MOUNT (static)",
+      "item": "panic/catalog/full.rs: STAGE11_MOUNT (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_CGROUPFS (static)",
+      "item": "panic/catalog/full.rs: STAGE13_CGROUPFS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_MOUNT_NAMESPACES (static)",
+      "item": "panic/catalog/full.rs: STAGE13_MOUNT_NAMESPACES (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_NETWORK_NAMESPACES (static)",
+      "item": "panic/catalog/full.rs: STAGE13_NETWORK_NAMESPACES (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_PID_NAMESPACES (static)",
+      "item": "panic/catalog/full.rs: STAGE13_PID_NAMESPACES (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_PROC_ACCESS (static)",
+      "item": "panic/catalog/full.rs: STAGE13_PROC_ACCESS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_SECCOMP (static)",
+      "item": "panic/catalog/full.rs: STAGE13_SECCOMP (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_SECCOMP_FILTERS (static)",
+      "item": "panic/catalog/full.rs: STAGE13_SECCOMP_FILTERS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_SMALL_NAMESPACES (static)",
+      "item": "panic/catalog/full.rs: STAGE13_SMALL_NAMESPACES (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_USER_DISPATCH (static)",
+      "item": "panic/catalog/full.rs: STAGE13_USER_DISPATCH (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE13_USER_NAMESPACES (static)",
+      "item": "panic/catalog/full.rs: STAGE13_USER_NAMESPACES (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE2_ALLOCATORS (static)",
+      "item": "panic/catalog/full.rs: STAGE2_ALLOCATORS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE3_TRAPS (static)",
+      "item": "panic/catalog/full.rs: STAGE3_TRAPS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE5_TASK_VIEW (static)",
+      "item": "panic/catalog/full.rs: STAGE5_TASK_VIEW (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE6_REVERSE_MAP (static)",
+      "item": "panic/catalog/full.rs: STAGE6_REVERSE_MAP (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE6_USER_MEMORY (static)",
+      "item": "panic/catalog/full.rs: STAGE6_USER_MEMORY (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE7_SEMAPHORES (static)",
+      "item": "panic/catalog/full.rs: STAGE7_SEMAPHORES (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE7_SHARED_MEMORY (static)",
+      "item": "panic/catalog/full.rs: STAGE7_SHARED_MEMORY (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE7_SYSCALLS (static)",
+      "item": "panic/catalog/full.rs: STAGE7_SYSCALLS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_BINDS (static)",
+      "item": "panic/catalog/full.rs: STAGE8_BINDS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_EPOLL (static)",
+      "item": "panic/catalog/full.rs: STAGE8_EPOLL (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_EVENTFD (static)",
+      "item": "panic/catalog/full.rs: STAGE8_EVENTFD (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_MADVISE (static)",
+      "item": "panic/catalog/full.rs: STAGE8_MADVISE (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_MEMFD (static)",
+      "item": "panic/catalog/full.rs: STAGE8_MEMFD (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_MOUNT_FLAGS (static)",
+      "item": "panic/catalog/full.rs: STAGE8_MOUNT_FLAGS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_PATH_CALLS (static)",
+      "item": "panic/catalog/full.rs: STAGE8_PATH_CALLS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_PROGRAM_FILES (static)",
+      "item": "panic/catalog/full.rs: STAGE8_PROGRAM_FILES (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_SIGNALFD (static)",
+      "item": "panic/catalog/full.rs: STAGE8_SIGNALFD (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE8_TIMERFD (static)",
+      "item": "panic/catalog/full.rs: STAGE8_TIMERFD (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE9_ALLOCATION (static)",
+      "item": "panic/catalog/full.rs: STAGE9_ALLOCATION (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE9_KMEM (static)",
+      "item": "panic/catalog/full.rs: STAGE9_KMEM (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE9_OBJECTS (static)",
+      "item": "panic/catalog/full.rs: STAGE9_OBJECTS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE9_QUOTAS (static)",
+      "item": "panic/catalog/full.rs: STAGE9_QUOTAS (static)",
       "before": "pub(crate)"
     },
     {
-      "item": "panic/catalog.rs: STAGE9_REFUSALS (static)",
+      "item": "panic/catalog/full.rs: STAGE9_REFUSALS (static)",
       "before": "pub(crate)"
     },
     {
