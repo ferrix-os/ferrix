@@ -410,6 +410,9 @@ XTASK = "tools/common/xtask/src/"
 # derived from. The flags' own cfgs are emitted in one loop, as `ferrix_{name}`,
 # and are the flag file's.
 DERIVED = {
+    "ferrix_iommu_pc": "IOMMU backend from the micro shape and target (TINY-KERNEL.md, Cut 1)",
+    "ferrix_iommu_smmu": "IOMMU backend from the micro shape and target (TINY-KERNEL.md, Cut 1)",
+    "ferrix_iommu_riscv": "IOMMU backend from the micro shape and target (TINY-KERNEL.md, Cut 1)",
     "ferrix_load_built": "where a crate finds the load (ring0, none, lift): from personality and the package "
                          "(docs/microkernel/M5-LIFT.md section 1; ledger 5714 (2))",
     "ferrix_shape": "what a crate is built into (micro, hybrid): from personality and the package "

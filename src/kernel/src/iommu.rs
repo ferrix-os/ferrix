@@ -58,10 +58,13 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+#[cfg(ferrix_iommu_pc)]
 use ferrix_acpi::dmar::{self, Structure};
+#[cfg(ferrix_iommu_smmu)]
 use ferrix_acpi::iort;
 use ferrix_bootinfo::{BootView, PAGE_SIZE};
 use ferrix_fdt::{EcamHost, Fdt};
+#[cfg(ferrix_iommu_pc)]
 use ferrix_paging::vtd::rmrr::{self, Identity};
 use ferrix_paging::{MapError, MapFlags};
 use ferrix_pci::Address;
@@ -75,36 +78,49 @@ use crate::{arch, mm, println};
 
 // CHECKS-ONLY-METHODS: home: self
 
+#[cfg(ferrix_iommu_pc)]
 pub(crate) mod amdvi;
+#[cfg(ferrix_iommu_pc)]
 pub mod amdvi_check;
 pub mod check;
 pub mod gate;
+#[cfg(ferrix_iommu_pc)]
 mod ivrs;
+#[cfg(ferrix_iommu_pc)]
 pub mod remapping;
+#[cfg(ferrix_iommu_riscv)]
 pub(crate) mod riscv;
+#[cfg(ferrix_iommu_smmu)]
 mod smmuv3;
+#[cfg(ferrix_iommu_pc)]
 pub mod vtd;
 
+#[cfg(ferrix_iommu_pc)]
 pub use remapping::{CHECK_VECTOR, console_vectors, route, stray_deliveries};
+#[cfg(ferrix_iommu_pc)]
 pub(crate) use remapping::{
     LiveLine, close_check_window, function_isolated, nmis, open_check_window,
 };
 
 pub use check::check_dma_faults;
 pub use check::run as check_gate;
+#[cfg(ferrix_iommu_pc)]
 pub use vtd::{Invalidations, invalidations};
 
 use gate::Gate;
 
 /// Bytes of a VT-d unit's registers kept from drivers: the first page, which
 /// holds every register a legacy-mode driver uses. A DRHD gives no length.
+#[cfg(ferrix_iommu_pc)]
 const VTD_WINDOW: u64 = 0x1000;
 
 /// Bytes of an `SMMUv3`'s registers: its two 64 KiB register pages. The IORT
 /// gives no length.
+#[cfg(ferrix_iommu_smmu)]
 const SMMU_V3_WINDOW: u64 = 0x2_0000;
 
 /// A DMAR device scope for everything below a bridge.
+#[cfg(ferrix_iommu_pc)]
 const SCOPE_PCI_SUB_HIERARCHY: u8 = 0x02;
 
 /// What kind of IOMMU a unit is.
@@ -164,6 +180,7 @@ pub(crate) fn units(view: &BootView<'_>) -> Vec<Unit> {
     let machine = description::of(view);
     if let Description::Acpi(firmware) = machine {
         let tables = firmware.acpi();
+        #[cfg(ferrix_iommu_pc)]
         if let Ok(table) = tables.dmar() {
             for structure in table.structures() {
                 if let Structure::Drhd(unit) = structure {
@@ -171,6 +188,7 @@ pub(crate) fn units(view: &BootView<'_>) -> Vec<Unit> {
                 }
             }
         }
+        #[cfg(ferrix_iommu_smmu)]
         if let Ok(table) = tables.iort() {
             for node in table.nodes() {
                 if let Some(smmu) = node.smmu_v3() {
@@ -180,6 +198,7 @@ pub(crate) fn units(view: &BootView<'_>) -> Vec<Unit> {
         }
         // Every IVHD's unit, of every type, kept from drivers: a type not
         // read still names a unit's registers.
+        #[cfg(ferrix_iommu_pc)]
         if let Ok(table) = tables.ivrs() {
             for block in table.blocks() {
                 if let ferrix_acpi::ivrs::Block::Ivhd(unit) = block {
@@ -193,6 +212,7 @@ pub(crate) fn units(view: &BootView<'_>) -> Vec<Unit> {
             }
         }
     } else if let Description::Tree(tree) = machine {
+        #[cfg(ferrix_iommu_smmu)]
         for smmu in tree.smmu_v3s() {
             add(
                 &mut units,
@@ -203,6 +223,7 @@ pub(crate) fn units(view: &BootView<'_>) -> Vec<Unit> {
         }
         // Where bring-up found each RISC-V IOMMU's registers: firmware put
         // them in a BAR the tree does not give.
+        #[cfg(ferrix_iommu_riscv)]
         for found in PROGRAMMED
             .get()
             .map_or(&[][..], |programmed| &programmed.riscv_found)
@@ -249,6 +270,7 @@ fn behind(units: &[Unit], phys: u64, stream: u32) -> Behind {
 /// (`INCLUDE_PCI_ALL`), as its own requester ID: [`topology::place`]
 /// decides, as it does for [`vtd_unit_for`], so the report and the domains
 /// cannot disagree.
+#[cfg(ferrix_iommu_pc)]
 fn place_dmar(
     table: &dmar::Dmar<'_>,
     units: &[Unit],
@@ -271,6 +293,7 @@ fn place_dmar(
 /// What the DMAR's explicit scopes say of `function` (`place_dmar`): the
 /// first unit whose scope reaches it as its own requester, else whether one
 /// reaches it under an alias or a scope's path could not be followed.
+#[cfg(ferrix_iommu_pc)]
 fn explicit_dmar(
     table: &dmar::Dmar<'_>,
     bridges: &[Bridge],
@@ -353,6 +376,7 @@ pub fn learn_bridge(bridge: Bridge) {
 
 /// Where the IORT puts `function`: its segment's root complex, one mapping
 /// on. A mapping to an ITS group is a function no `SMMUv3` translates.
+#[cfg(ferrix_iommu_smmu)]
 fn place_iort(table: &iort::Iort<'_>, units: &[Unit], function: Address) -> Behind {
     let root = table.nodes().find(|node| {
         node.root_complex()
@@ -376,6 +400,7 @@ fn place_iort(table: &iort::Iort<'_>, units: &[Unit], function: Address) -> Behi
 
 /// D10's answer for `function`, from its node's class and bus mastering as
 /// enumeration found them (`iommu/ivrs.rs`).
+#[cfg(ferrix_iommu_pc)]
 fn place_ivrs(
     places: &[ivrs::Placing],
     _units: &[Unit],
@@ -392,6 +417,7 @@ fn place_ivrs(
 
 /// Where the AMD-Vi unit whose own function `function` is, at index `at`
 /// of `places`, puts it (D10, `docs/AMD-VI.md` §9.1).
+#[cfg(ferrix_iommu_pc)]
 fn exempt_unit(places: &[ivrs::Placing], units: &[Unit], function: Address, at: usize) -> Behind {
     places.get(at).map_or(Behind::Unresolved, |unit| {
         behind(units, unit.base, u32::from(function.requester_id()))
@@ -399,6 +425,7 @@ fn exempt_unit(places: &[ivrs::Placing], units: &[Unit], function: Address, at: 
 }
 
 /// Where the IVRS's units put `function` (`iommu/ivrs.rs`).
+#[cfg(ferrix_iommu_pc)]
 fn ivrs_behind(
     places: &[ivrs::Placing],
     units: &[Unit],
@@ -431,11 +458,13 @@ fn place_tree(tree: &Fdt<'_>, units: &[Unit], function: Address) -> Behind {
         (None, [only]) if only.segment.is_none() => only,
         (None, _) => return Behind::Unresolved,
     };
+    #[cfg(ferrix_iommu_riscv)]
     let riscv_found = PROGRAMMED
         .get()
         .map_or(&[][..], |programmed| &programmed.riscv_found);
     // A RISC-V IOMMU's own function, whose DMA its host's map leaves out: its
     // own unit's, as an AMD-Vi unit's function is (D10).
+    #[cfg(ferrix_iommu_riscv)]
     if let Some(found) = riscv_found.iter().find(|found| found.function == function) {
         return behind(units, found.phys, u32::from(function.requester_id()));
     }
@@ -445,9 +474,11 @@ fn place_tree(tree: &Fdt<'_>, units: &[Unit], function: Address) -> Behind {
     let Some((phandle, stream)) = map.translate(u32::from(function.requester_id())) else {
         return Behind::Nothing;
     };
+    #[cfg(ferrix_iommu_smmu)]
     if let Some(smmu) = tree.smmu_v3s().find(|smmu| smmu.phandle == Some(phandle)) {
         return behind(units, smmu.region.address, stream);
     }
+    #[cfg(ferrix_iommu_riscv)]
     match riscv_found
         .iter()
         .find(|found| found.phandle == Some(phandle))
@@ -455,6 +486,8 @@ fn place_tree(tree: &Fdt<'_>, units: &[Unit], function: Address) -> Behind {
         Some(found) => behind(units, found.phys, stream),
         None => Behind::Unresolved,
     }
+    #[cfg(not(ferrix_iommu_riscv))]
+    Behind::Unresolved
 }
 
 /// What discovery found.
@@ -481,28 +514,33 @@ pub(crate) struct Report {
     pub(crate) riscv: usize,
 }
 
-/// Find every unit, and place every PCI function among `nodes`.
-fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit>, Vec<Placement>) {
-    let units = units(view);
+/// Count the units firmware actually describes before placing devices.
+fn unit_report(units: &[Unit]) -> Report {
     // Each kind counted from the units read: AMD-Vi's not from every IVHD kept
     // from drivers.
     let count = |kind: Kind| units.iter().filter(|unit| unit.kind == kind).count();
-    let mut report = Report {
+    Report {
         vtd: count(Kind::VtD),
         smmu_v3: count(Kind::SmmuV3),
         amdvi: count(Kind::AmdVi),
         riscv: count(Kind::RiscV),
         ..Report::default()
-    };
-    let functions: Vec<Address> = nodes
-        .iter()
-        .filter_map(|node| match node.location() {
-            Location::Pci(address) => Some(address),
-            Location::VirtioMmio(_) | Location::Tree(_) => None,
-        })
-        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
-        .collect();
+    }
+}
 
+/// Device locations are immutable. Scan in published order without a boot allocation.
+fn pci_functions(nodes: &[Arc<DeviceNode>]) -> impl Iterator<Item = Address> + '_ {
+    nodes.iter().filter_map(|node| match node.location() {
+        Location::Pci(address) => Some(address),
+        Location::VirtioMmio(_) | Location::Tree(_) => None,
+    })
+}
+
+/// Find every unit, and place every PCI function among `nodes`.
+fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit>, Vec<Placement>) {
+    let units = units(view);
+    let mut report = unit_report(&units);
+    let functions = pci_functions(nodes);
     let mut placements = Vec::new();
     let mut tally = ferrix_paging::vtd::unit::Tally::default();
     let mut record = |function: Address, found: Behind| match found {
@@ -519,55 +557,67 @@ fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit
         Behind::Unresolved => report.unresolved += 1,
     };
 
-    let mut roots = 0;
     let machine = description::of(view);
     if let Description::Acpi(firmware) = machine {
         let tables = firmware.acpi();
+        #[cfg(ferrix_iommu_pc)]
         let dmar = tables.dmar().ok();
+        #[cfg(ferrix_iommu_smmu)]
         let iort = tables.iort().ok();
-        let ivrs = tables.ivrs().ok();
+        #[cfg(ferrix_iommu_pc)]
+        let placing = tables.ivrs().ok().as_ref().map(ivrs::placing);
+        #[cfg(ferrix_iommu_pc)]
         let bridges = BRIDGES.lock();
-        let placing = ivrs.as_ref().map(ivrs::placing);
+        #[cfg(ferrix_iommu_pc)]
         let mut exempt = Vec::new();
-        let mut root_complex = 0;
-        for &function in &functions {
-            let found = match (&dmar, &iort, &placing) {
-                (Some(table), _, _) => place_dmar(table, &units, &bridges, function),
-                (None, Some(table), _) => place_iort(table, &units, function),
-                (None, None, Some(Some(places))) => {
-                    let exemption = place_ivrs(places, &units, &bridges, nodes, function);
-                    if exemption.is_some() {
-                        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
-                        exempt.push(function);
-                    }
-                    match exemption {
-                        Some(ivrs::Exempt::RootComplex) => {
-                            root_complex += 1;
-                            continue;
-                        }
-                        Some(ivrs::Exempt::Unit(at)) => exempt_unit(places, &units, function, at),
-                        None => ivrs_behind(places, &units, &bridges, function),
-                    }
+        for function in functions {
+            #[cfg(ferrix_iommu_pc)]
+            if let Some(table) = &dmar {
+                record(function, place_dmar(table, &units, &bridges, function));
+                continue;
+            }
+            #[cfg(ferrix_iommu_smmu)]
+            if let Some(table) = &iort {
+                record(function, place_iort(table, &units, function));
+                continue;
+            }
+            #[cfg(ferrix_iommu_pc)]
+            if let Some(parsed) = &placing {
+                let Some(places) = parsed else {
+                    record(function, Behind::Unresolved);
+                    continue;
+                };
+                let exemption = place_ivrs(places, &units, &bridges, nodes, function);
+                if exemption.is_some() {
+                    // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
+                    exempt.push(function);
                 }
-                (None, None, Some(None)) => Behind::Unresolved,
-                (None, None, None) => Behind::Nothing,
-            };
-            record(function, found);
+                let found = match exemption {
+                    Some(ivrs::Exempt::RootComplex) => {
+                        report.root_complex += 1;
+                        continue;
+                    }
+                    Some(ivrs::Exempt::Unit(at)) => exempt_unit(places, &units, function, at),
+                    None => ivrs_behind(places, &units, &bridges, function),
+                };
+                record(function, found);
+                continue;
+            }
+            record(function, Behind::Nothing);
         }
+        #[cfg(ferrix_iommu_pc)]
         ivrs::note_exempt(exempt);
-        roots = root_complex;
     } else if let Description::Tree(tree) = machine {
-        for &function in &functions {
+        for function in functions {
             record(function, place_tree(&tree, &units, function));
         }
     } else {
-        for &function in &functions {
+        for function in functions {
             record(function, Behind::Nothing);
         }
     }
     report.behind = tally.behind;
     report.untranslated = tally.untranslated;
-    report.root_complex = roots;
     (report, units, placements)
 }
 
@@ -575,16 +625,26 @@ fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit
 /// programmed, or a VT-d unit it programmed that translates.
 fn translates(unit: &Unit) -> bool {
     PROGRAMMED.get().is_some_and(|programmed| match unit.kind {
+        #[cfg(ferrix_iommu_pc)]
         Kind::VtD => programmed
             .vtd
             .iter()
             .any(|programmed| programmed.phys() == unit.phys && programmed.translating()),
+        #[cfg(ferrix_iommu_smmu)]
         Kind::SmmuV3 => programmed.smmu_phys.contains(&unit.phys),
+        #[cfg(ferrix_iommu_riscv)]
         Kind::RiscV => programmed.riscv_phys.contains(&unit.phys),
+        #[cfg(ferrix_iommu_pc)]
         Kind::AmdVi => programmed
             .amdvi
             .iter()
             .any(|programmed| programmed.phys() == unit.phys && programmed.translating()),
+        #[cfg(not(ferrix_iommu_pc))]
+        Kind::VtD | Kind::AmdVi => false,
+        #[cfg(not(ferrix_iommu_riscv))]
+        Kind::RiscV => false,
+        #[cfg(not(ferrix_iommu_smmu))]
+        Kind::SmmuV3 => false,
     })
 }
 
@@ -597,6 +657,7 @@ fn translates(unit: &Unit) -> bool {
 /// budgets' ceiling is counted.
 pub fn report(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) {
     let (report, units, placements) = discover(view, nodes);
+    #[cfg(ferrix_iommu_pc)]
     remapping::note_bypassing(report.bypassing);
     // The AMD-Vi count and the root complexes only where there are any, so
     // every other machine's line is as it was (ledger 3867, 3923).
@@ -621,6 +682,7 @@ pub fn report(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) {
             );
         }
     }
+    #[cfg(ferrix_iommu_pc)]
     name_functions_without_vectors(nodes);
     // The ceiling on raised pin budgets, a quarter of RAM, counted here at
     // stage 10, checks or not: before devmgr can set a budget, and before
@@ -690,6 +752,7 @@ fn announce_intel_gpu(nodes: &[Arc<DeviceNode>]) {
 /// MSI at all (`L.device.28`): fail-closed for isolation, an availability
 /// loss on a machine whose units do not cover every function
 /// (SAFETY-MANUAL AoU-23).
+#[cfg(ferrix_iommu_pc)]
 fn name_functions_without_vectors(nodes: &[Arc<DeviceNode>]) {
     if !remapping::any_remapping() {
         return;
@@ -750,12 +813,14 @@ pub enum Cause {
     /// and no check provokes one: each is a device's DMA stopped for a reason
     /// other than its address, or tables the kernel wrote that the unit
     /// refused, and either is worse than a refused address.
+    #[cfg(ferrix_iommu_smmu)]
     Event(u8),
     /// An `SMMUv3` event queue that overflowed: the unit had events to record
     /// and no room, and dropped them. It names no stream, and it counts as
     /// stray, as an event does: what was lost is unknown, so none of it can be
     /// shown to be what a check provoked, and the probe provokes one fault
     /// where a full queue is 128 unread.
+    #[cfg(ferrix_iommu_smmu)]
     Lost,
     /// A VT-d unit's primary fault overflow: a fault found the unit's record
     /// full and was dropped. The fault's `stream` and `page` are the full
@@ -794,9 +859,11 @@ pub enum Cause {
     /// transaction type it blocks, data corruption. It names a device, and
     /// no check provokes one, so it counts as stray, as [`Cause::Event`]
     /// does.
+    #[cfg(ferrix_iommu_riscv)]
     RiscV(u16),
     /// A RISC-V IOMMU fault queue that overflowed, or that the unit could not
     /// write: faults were lost. Stray, as [`Cause::Lost`] is.
+    #[cfg(ferrix_iommu_riscv)]
     RiscVLost,
 }
 
@@ -810,6 +877,7 @@ fn interrupt_reason_name(reason: u8) -> &'static str {
         0x24 => "reserved field in the entry",
         0x25 => "compatibility format blocked",
         0x26 => "source ID check",
+        #[cfg(ferrix_iommu_pc)]
         amdvi::INTERRUPT_REFUSED => "an AMD-Vi unit refused the interrupt request",
         _ => "reserved",
     }
@@ -851,12 +919,14 @@ impl core::fmt::Display for Fault {
                 self.page,
                 if self.write { "a write" } else { "a read" }
             ),
+            #[cfg(ferrix_iommu_smmu)]
             Cause::Event(kind) => write!(
                 f,
                 "stream {:#x}, SMMUv3 event {kind:#x} ({})",
                 self.stream,
                 smmuv3::event_name(kind)
             ),
+            #[cfg(ferrix_iommu_smmu)]
             Cause::Lost => write!(f, "an SMMUv3 event queue overflowed: events were lost"),
             Cause::Overflow => write!(
                 f,
@@ -875,12 +945,14 @@ impl core::fmt::Display for Fault {
             ),
             Cause::AmdVi(code) => write!(f, "stream {:#x}, AMD-Vi event {code:#x}", self.stream),
             Cause::AmdViLost => write!(f, "an AMD-Vi event log overflowed: events were lost"),
+            #[cfg(ferrix_iommu_riscv)]
             Cause::RiscV(cause) => write!(
                 f,
                 "device {:#x}, RISC-V IOMMU fault {cause} ({})",
                 self.stream,
                 riscv::cause_name(cause)
             ),
+            #[cfg(ferrix_iommu_riscv)]
             Cause::RiscVLost => {
                 write!(f, "a RISC-V IOMMU fault queue overflowed: faults were lost")
             }
@@ -938,6 +1010,7 @@ enum Translation {
     /// Nobody: a device address is a physical address.
     None,
     /// A VT-d unit.
+    #[cfg(ferrix_iommu_pc)]
     VtD {
         /// The unit.
         unit: &'static vtd::Unit,
@@ -951,6 +1024,7 @@ enum Translation {
         identity: Option<&'static IdentityDomain>,
     },
     /// An `SMMUv3`.
+    #[cfg(ferrix_iommu_smmu)]
     SmmuV3 {
         /// The unit.
         unit: &'static smmuv3::Unit,
@@ -961,6 +1035,7 @@ enum Translation {
         changing: Gate,
     },
     /// An AMD-Vi unit.
+    #[cfg(ferrix_iommu_pc)]
     AmdVi {
         /// The unit.
         unit: &'static amdvi::Unit,
@@ -973,6 +1048,7 @@ enum Translation {
         identity: Option<&'static IdentityDomain>,
     },
     /// A RISC-V IOMMU.
+    #[cfg(ferrix_iommu_riscv)]
     RiscV {
         /// The unit.
         unit: &'static riscv::Unit,
@@ -984,32 +1060,41 @@ enum Translation {
     },
 }
 
+// Each backend has its own Unit and Attached types. Match them together
+// so every common operation handles the same set of compiled backends.
+// Keep flush separate: each backend has its own invalidation contract.
+macro_rules! translated {
+    ($domain:expr, $none:expr, |$($field:ident),+| $operation:expr) => {
+        match $domain {
+            Translation::None => $none,
+            #[cfg(ferrix_iommu_pc)]
+            Translation::VtD { $($field,)+ .. } => $operation,
+            #[cfg(ferrix_iommu_smmu)]
+            Translation::SmmuV3 { $($field,)+ .. } => $operation,
+            #[cfg(ferrix_iommu_pc)]
+            Translation::AmdVi { $($field,)+ .. } => $operation,
+            #[cfg(ferrix_iommu_riscv)]
+            Translation::RiscV { $($field,)+ .. } => $operation,
+        }
+    };
+}
+
 impl Translation {
     /// The lock a translated domain holds across a pin's or an unpin's
     /// changes, or `None` for an untranslated one.
     fn changing(&self) -> Option<&Gate> {
-        match self {
-            Translation::None => None,
-            Translation::VtD { changing, .. }
-            | Translation::SmmuV3 { changing, .. }
-            | Translation::AmdVi { changing, .. }
-            | Translation::RiscV { changing, .. } => Some(changing),
-        }
+        translated!(self, None, |changing| Some(changing))
     }
 
     /// Map the page at `phys` at `iova`.
     fn map(&self, iova: u64, phys: u64, flags: MapFlags) -> Result<(), MapError> {
-        match self {
-            Translation::None => Ok(()),
-            Translation::VtD { unit, attached, .. } => unit.map(attached, iova, phys, flags),
-            Translation::SmmuV3 { unit, attached, .. } => unit.map(attached, iova, phys, flags),
-            Translation::AmdVi { unit, attached, .. } => unit.map(attached, iova, phys, flags),
-            Translation::RiscV { unit, attached, .. } => unit.map(attached, iova, phys, flags),
-        }
+        translated!(self, Ok(()), |unit, attached| unit
+            .map(attached, iova, phys, flags))
     }
 
     /// The VT-d unit and domain behind a translated domain whose pins are
     /// taken down a run at a time, or `None` for every other domain.
+    #[cfg(ferrix_iommu_pc)]
     fn vtd(&self) -> Option<(&'static vtd::Unit, &vtd::Attached)> {
         match self {
             Translation::VtD { unit, attached, .. } => Some((unit, attached)),
@@ -1019,20 +1104,21 @@ impl Translation {
 
     /// Whether a pin's aligned runs are mapped as 2 MiB entries: on a VT-d
     /// unit whose `CAP.SLLPS` offers them (`L.iommu.105`, `L.iommu.106`).
+    #[cfg(ferrix_iommu_pc)]
     fn blocks(&self) -> bool {
         self.vtd().is_some_and(|(unit, _)| unit.blocks())
+    }
+
+    #[cfg(not(ferrix_iommu_pc))]
+    const fn blocks(&self) -> bool {
+        false
     }
 
     /// Take the page at `iova` out of the tables, holding every table that
     /// empties in `tables` until the unit's flush has completed.
     fn unmap(&self, iova: u64, tables: &mut mm::UnlinkedTables) -> Result<(), MapError> {
-        match self {
-            Translation::None => Ok(()),
-            Translation::VtD { unit, attached, .. } => unit.unmap(attached, iova, tables),
-            Translation::SmmuV3 { unit, attached, .. } => unit.unmap(attached, iova, tables),
-            Translation::AmdVi { unit, attached, .. } => unit.unmap(attached, iova, tables),
-            Translation::RiscV { unit, attached, .. } => unit.unmap(attached, iova, tables),
-        }
+        translated!(self, Ok(()), |unit, attached| unit
+            .unmap(attached, iova, tables))
     }
 
     /// Make the unit forget what it cached, after an unmap or a map. `wait`
@@ -1041,75 +1127,63 @@ impl Translation {
     fn flush(&self, after_map: bool, wait: Wait) -> Result<(), &'static str> {
         match self {
             Translation::None => Ok(()),
+            #[cfg(ferrix_iommu_pc)]
             Translation::VtD { unit, attached, .. } => unit.flush(attached, after_map, wait),
+            #[cfg(ferrix_iommu_smmu)]
             Translation::SmmuV3 { unit, attached, .. } => unit.flush(attached, after_map),
             // After a map too: a unit may cache an entry not present.
+            #[cfg(ferrix_iommu_pc)]
             Translation::AmdVi { unit, attached, .. } => unit.flush(attached, wait),
             // After a map too, as AMD-Vi's.
+            #[cfg(ferrix_iommu_riscv)]
             Translation::RiscV { unit, attached, .. } => unit.flush(attached),
         }
     }
 
     /// Where an access to `iova` lands.
     fn resolve(&self, iova: u64) -> Option<u64> {
-        match self {
-            Translation::None => Some(iova),
-            Translation::VtD { unit, attached, .. } => unit.resolve(attached, iova),
-            Translation::SmmuV3 { unit, attached, .. } => unit.resolve(attached, iova),
-            Translation::AmdVi { unit, attached, .. } => unit.resolve(attached, iova),
-            Translation::RiscV { unit, attached, .. } => unit.resolve(attached, iova),
-        }
+        translated!(self, Some(iova), |unit, attached| unit
+            .resolve(attached, iova))
     }
 
     /// The stream the unit sees the domain's device as.
     fn stream(&self) -> Option<u32> {
-        match self {
-            Translation::None => None,
-            Translation::VtD { attached, .. } => Some(attached.stream()),
-            Translation::SmmuV3 { attached, .. } => Some(attached.stream()),
-            Translation::AmdVi { attached, .. } => Some(attached.stream()),
-            Translation::RiscV { attached, .. } => Some(attached.stream()),
-        }
+        translated!(self, None, |attached| Some(attached.stream()))
     }
 
     /// The next fault the domain's unit recorded, for any device.
     fn take_fault(&self) -> Option<Fault> {
-        match self {
-            Translation::None => None,
-            Translation::VtD { unit, .. } => recorded(counted(unit.take_fault())),
-            Translation::SmmuV3 { unit, .. } => recorded(counted(unit.take_fault())),
-            Translation::AmdVi { unit, .. } => recorded(counted(unit.take_fault())),
-            Translation::RiscV { unit, .. } => recorded(counted(unit.take_fault())),
-        }
+        translated!(self, None, |unit| recorded(counted(unit.take_fault())))
     }
 
     /// The RMRR pages the domain holds for good: empty but for an RMRR's
     /// identity domain.
+    #[cfg(ferrix_iommu_pc)]
     fn held(&self) -> &'static [Identity] {
         self.identity().map_or(&[], IdentityDomain::regions)
     }
 
     /// The identity domain it is, an RMRR's or an IVMD's, if it is one.
+    #[cfg(ferrix_iommu_pc)]
     fn identity(&self) -> Option<&'static IdentityDomain> {
         match self {
             Translation::VtD { identity, .. } | Translation::AmdVi { identity, .. } => *identity,
-            Translation::None | Translation::SmmuV3 { .. } | Translation::RiscV { .. } => None,
+            Translation::None => None,
+            #[cfg(ferrix_iommu_smmu)]
+            Translation::SmmuV3 { .. } => None,
+            #[cfg(ferrix_iommu_riscv)]
+            Translation::RiscV { .. } => None,
         }
     }
 
     /// Detach the domain from its unit and give back its tables. An RMRR's
     /// identity domain is never detached (`L.iommu.78`).
     fn detach(&self) -> Result<(), &'static str> {
+        #[cfg(ferrix_iommu_pc)]
         if !self.held().is_empty() {
             return Err("an RMRR's identity domain is never detached");
         }
-        match self {
-            Translation::None => Ok(()),
-            Translation::VtD { unit, attached, .. } => unit.detach(*attached),
-            Translation::SmmuV3 { unit, attached, .. } => unit.detach(*attached),
-            Translation::AmdVi { unit, attached, .. } => unit.detach(*attached),
-            Translation::RiscV { unit, attached, .. } => unit.detach(*attached),
-        }
+        translated!(self, Ok(()), |unit, attached| unit.detach(*attached))
     }
 }
 
@@ -1187,6 +1261,7 @@ impl Domain {
 
     /// The span of the entry that maps `address` in a VT-d domain's tables,
     /// or `None` where nothing does or the domain is not VT-d's.
+    #[cfg(ferrix_iommu_pc)]
     #[doc(hidden)]
     pub fn entry_span(&self, address: u64) -> Option<u64> {
         let (unit, attached) = self.translation.vtd()?;
@@ -1201,6 +1276,7 @@ impl Domain {
     /// # Errors
     ///
     /// The domain is not VT-d's, or the tables refused.
+    #[cfg(ferrix_iommu_pc)]
     #[doc(hidden)]
     pub fn link_empty_table(&self, address: u64) -> Result<(), DomainError> {
         let (unit, attached) = self.translation.vtd().ok_or(DomainError::Tables)?;
@@ -1214,6 +1290,7 @@ impl Domain {
     /// For a VT-d domain, whether its pins' runs are mapped as blocks and
     /// whether the unit's `CAP.SLLPS` bit 34, read now, offers them; `None`
     /// for any other domain.
+    #[cfg(ferrix_iommu_pc)]
     #[doc(hidden)]
     pub fn blocks_wiring(&self) -> Option<(bool, bool)> {
         let (unit, _) = self.translation.vtd()?;
@@ -1337,7 +1414,9 @@ impl Domain {
                 .ok_or(DomainError::OutOfRange)?;
             let _ = crate::fallible::push_within(&mut addresses, phys);
         }
+        #[cfg(ferrix_iommu_pc)]
         let held = self.translation.held();
+        #[cfg(ferrix_iommu_pc)]
         if addresses.iter().any(|&phys| rmrr::held(held, phys)) {
             return Err(DomainError::Reserved);
         }
@@ -1384,10 +1463,15 @@ impl Domain {
     /// Whether a VT-d unit translates this domain: where its invalidations
     /// go through a queue, and [`Wait::Unwritten`] means something.
     pub fn queued(&self) -> bool {
-        matches!(
-            self.translation,
-            Translation::VtD { .. } | Translation::AmdVi { .. }
-        )
+        #[cfg(ferrix_iommu_pc)]
+        {
+            matches!(
+                self.translation,
+                Translation::VtD { .. } | Translation::AmdVi { .. }
+            )
+        }
+        #[cfg(not(ferrix_iommu_pc))]
+        false
     }
 
     /// [`Domain::unpin`], its invalidation waited for as `wait` says:
@@ -1405,7 +1489,9 @@ impl Domain {
         if pinned.domain != self.id {
             return Err((DomainError::Foreign, pinned));
         }
+        #[cfg(ferrix_iommu_pc)]
         let held = self.translation.held();
+        #[cfg(ferrix_iommu_pc)]
         if pinned.addresses.iter().any(|&iova| rmrr::held(held, iova)) {
             return Err((DomainError::Reserved, pinned));
         }
@@ -1438,10 +1524,12 @@ impl Domain {
 }
 
 /// Pages in a run: the 4 KiB pages one 2 MiB entry maps.
+#[cfg(ferrix_iommu_pc)]
 const RUN_PAGES: usize = (mm::IO_RUN / PAGE_SIZE) as usize;
 
 /// Whether `addresses` starts with a run: 512 consecutive pages from a
 /// 2 MiB-aligned address, all of them the pin's own (`L.iommu.106`).
+#[cfg(ferrix_iommu_pc)]
 fn starts_run(addresses: &[u64]) -> bool {
     let Some((&first, run)) = addresses.get(..RUN_PAGES).and_then(<[u64]>::split_first) else {
         return false;
@@ -1468,7 +1556,9 @@ fn map_all(
     while let Some(rest) = addresses.get(done..)
         && let Some(&phys) = rest.first()
     {
+        #[cfg(ferrix_iommu_pc)]
         let mut pages = 1;
+        #[cfg(ferrix_iommu_pc)]
         if let Some((unit, attached)) = translation.vtd().filter(|_| blocks)
             && starts_run(rest)
         {
@@ -1489,6 +1579,8 @@ fn map_all(
                 Err(error) => return Err(unwind(translation, addresses, done, RUN_PAGES, error)),
             }
         }
+        #[cfg(not(ferrix_iommu_pc))]
+        let pages = 1;
         for (at, &phys) in addresses.iter().enumerate().skip(done).take(pages) {
             if let Err(error) = translation.map(phys, phys, flags) {
                 return Err(unwind(translation, addresses, at, 1, error));
@@ -1549,12 +1641,18 @@ fn take_down(
 ) -> Result<(), MapError> {
     let mut rest = addresses;
     while let Some(&first) = rest.first() {
+        #[cfg(ferrix_iommu_pc)]
         let step = if let Some((unit, attached)) = translation.vtd()
             && starts_run(rest)
         {
             unit.unmap_run(attached, first, tables)?;
             RUN_PAGES
         } else {
+            translation.unmap(first, tables)?;
+            1
+        };
+        #[cfg(not(ferrix_iommu_pc))]
+        let step = {
             translation.unmap(first, tables)?;
             1
         };
@@ -1573,6 +1671,7 @@ impl Drop for Domain {
     /// it keeps the claim, so no second domain is ever made over tables
     /// holding this one's pins (`L.iommu.78`).
     fn drop(&mut self) {
+        #[cfg(ferrix_iommu_pc)]
         if let Some(identity) = self.translation.identity() {
             if self.pinned.load(Ordering::Relaxed) == 0 {
                 identity.release();
@@ -1596,46 +1695,62 @@ impl Drop for Domain {
 pub struct Programmed {
     /// VT-d units brought up: translating, or held to remapping only by an
     /// RMRR ([`vtd::Unit::translating`]).
+    #[cfg(ferrix_iommu_pc)]
     pub vtd: Vec<vtd::Unit>,
     /// The functions the DMAR's single-hop endpoint scopes name, with their
     /// unit's index, or `None` for a unit left alone: a function a refused
     /// unit names is that unit's, never the catch-all's.
+    #[cfg(ferrix_iommu_pc)]
     behind: Vec<(Address, Option<usize>)>,
     /// The DMAR's other PCI scopes -- longer paths, and sub-hierarchies --
     /// with their unit's index as `behind` has it: followed through the
     /// bridges enumeration finds, once it has ([`learn_bridge`]).
+    #[cfg(ferrix_iommu_pc)]
     scopes: Vec<(Scope, Option<usize>)>,
     /// Each segment's catch-all unit (`INCLUDE_PCI_ALL`), by index as
     /// `behind` has it.
+    #[cfg(ferrix_iommu_pc)]
     catch_all: Vec<(u16, topology::CatchAll<Option<usize>>)>,
     /// `SMMUv3`s translating.
+    #[cfg(ferrix_iommu_smmu)]
     smmu: Vec<smmuv3::Unit>,
     /// Their registers' physical addresses, in the same order.
+    #[cfg(ferrix_iommu_smmu)]
     smmu_phys: Vec<u64>,
     /// The requester IDs IORT root complexes send to them.
+    #[cfg(ferrix_iommu_smmu)]
     streams: Vec<StreamMap>,
     /// The RMRRs' identity domains, each with its unit's index in `vtd`.
+    #[cfg(ferrix_iommu_pc)]
     identity: Vec<(usize, IdentityDomain)>,
     /// AMD-Vi units brought up: translating, or remapping only.
+    #[cfg(ferrix_iommu_pc)]
     pub(crate) amdvi: Vec<amdvi::Unit>,
     /// The IVRS's units as placement reads them, each with its index in
     /// `amdvi` (`iommu/ivrs.rs`).
+    #[cfg(ferrix_iommu_pc)]
     amdvi_places: Vec<ivrs::Placing>,
     /// The IVMDs' identity domains, each with its unit's index in `amdvi`.
+    #[cfg(ferrix_iommu_pc)]
     amdvi_identity: Vec<(usize, IdentityDomain)>,
     /// RISC-V IOMMUs translating.
+    #[cfg(ferrix_iommu_riscv)]
     riscv: Vec<riscv::Unit>,
     /// Their registers' physical addresses, in the same order.
+    #[cfg(ferrix_iommu_riscv)]
     riscv_phys: Vec<u64>,
     /// Every RISC-V IOMMU the tree names whose registers were found, brought
     /// up or not: what keeps them from drivers and places functions.
+    #[cfg(ferrix_iommu_riscv)]
     riscv_found: Vec<RiscvFound>,
     /// The requester IDs each host's `iommu-map` sends to them, the unit an
     /// index into `riscv`.
+    #[cfg(ferrix_iommu_riscv)]
     riscv_streams: Vec<StreamMap>,
 }
 
 /// A RISC-V IOMMU the tree names, and where its registers are.
+#[cfg(ferrix_iommu_riscv)]
 #[derive(Clone, Copy, Debug)]
 struct RiscvFound {
     /// Its own PCI function.
@@ -1646,6 +1761,7 @@ struct RiscvFound {
     phys: u64,
 }
 
+#[cfg(ferrix_iommu_pc)]
 impl Programmed {
     /// The identity domain an RMRR gave `function`, by the requester
     /// bring-up attached it for, and its unit's index in `vtd`.
@@ -1669,6 +1785,7 @@ impl Programmed {
 /// claim is never lost to a failed allocation and never doubled. The device
 /// node keeps its domain for its life, so a driver that restarts gets the
 /// same one, and nothing is attached again.
+#[cfg(ferrix_iommu_pc)]
 #[derive(Debug)]
 pub struct IdentityDomain {
     /// The function the RMRRs name.
@@ -1686,6 +1803,7 @@ pub struct IdentityDomain {
 
 /// An identity domain's attachment: an RMRR's on a VT-d unit, an IVMD's on
 /// an AMD-Vi unit.
+#[cfg(ferrix_iommu_pc)]
 #[derive(Clone, Copy, Debug)]
 enum Attachment {
     /// On a VT-d unit.
@@ -1694,6 +1812,7 @@ enum Attachment {
     AmdVi(amdvi::Attached),
 }
 
+#[cfg(ferrix_iommu_pc)]
 impl IdentityDomain {
     /// The record of `function`'s identity domain `attached`, holding
     /// `regions`.
@@ -1779,6 +1898,7 @@ impl IdentityDomain {
 
 /// Every RMRR page range an identity domain holds, for the frame
 /// allocator's check (`L.iommu.75`).
+#[cfg(ferrix_iommu_pc)]
 pub fn identity_regions() -> impl Iterator<Item = Identity> {
     PROGRAMMED
         .get()
@@ -1788,6 +1908,7 @@ pub fn identity_regions() -> impl Iterator<Item = Identity> {
 }
 
 /// What a unit's RMRRs ask of its bring-up ([`plan_rmrrs`]).
+#[cfg(ferrix_iommu_pc)]
 #[derive(Debug)]
 enum RmrrPlan {
     /// No RMRR reaches it: it translates.
@@ -1801,6 +1922,7 @@ enum RmrrPlan {
 
 /// An RMRR that holds its unit to remapping only, and why it was not
 /// honoured, if it names a function behind the unit.
+#[cfg(ferrix_iommu_pc)]
 #[derive(Clone, Copy, Debug)]
 struct Held {
     /// The RMRR's scope, as the table places it.
@@ -1810,6 +1932,7 @@ struct Held {
 }
 
 /// Why an RMRR naming a function behind its unit is not honoured.
+#[cfg(ferrix_iommu_pc)]
 #[derive(Clone, Copy, Debug)]
 enum Unhonoured {
     /// The region itself, or a frame the allocator holds
@@ -1819,6 +1942,7 @@ enum Unhonoured {
     Attach(&'static str),
 }
 
+#[cfg(ferrix_iommu_pc)]
 impl core::fmt::Display for Unhonoured {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -1839,6 +1963,7 @@ impl core::fmt::Display for Unhonoured {
 /// (`ferrix_paging::vtd::rmrr::identity`), with every frame outside the
 /// frame allocator, and share no page with the function's other RMRRs.
 /// The first that is not holds the unit, with its reason.
+#[cfg(ferrix_iommu_pc)]
 fn plan_rmrrs(
     table: &dmar::Dmar<'_>,
     unit: &dmar::Drhd<'_>,
@@ -1905,6 +2030,7 @@ fn plan_rmrrs(
 ///
 /// [`rmrr::Refusal::AllocatorFrame`] for the first frame the allocator
 /// holds.
+#[cfg(ferrix_iommu_pc)]
 pub fn frames_outside_allocator(region: Identity) -> Result<(), rmrr::Refusal> {
     for page in region.page_addresses() {
         match mm::frame_state(page / PAGE_SIZE) {
@@ -1924,6 +2050,7 @@ pub fn frames_outside_allocator(region: Identity) -> Result<(), rmrr::Refusal> {
 /// # Errors
 ///
 /// [`vtd::Unit::translate`]'s.
+#[cfg(ferrix_iommu_pc)]
 fn honour_and_translate(
     unit: &vtd::Unit,
     plan: &mut RmrrPlan,
@@ -1949,6 +2076,7 @@ fn honour_and_translate(
 /// The first that could not be made, holding the unit to remapping only.
 /// Those made before it stay attached, and are never handed out: the unit
 /// does not translate, so its functions get untranslated domains.
+#[cfg(ferrix_iommu_pc)]
 fn attach_identities(
     unit: &vtd::Unit,
     functions: &mut Vec<(Address, Vec<Identity>)>,
@@ -1976,6 +2104,7 @@ fn attach_identities(
 }
 
 /// The line for one identity domain an RMRR gave a function behind `unit`.
+#[cfg(ferrix_iommu_pc)]
 fn say_identity(unit: &dmar::Drhd<'_>, identity: &IdentityDomain) {
     for region in identity.regions() {
         println!(
@@ -1992,6 +2121,7 @@ fn say_identity(unit: &dmar::Drhd<'_>, identity: &IdentityDomain) {
 
 /// A DMAR device scope kept past bring-up, whose path is followed only once
 /// enumeration has found the bridges it runs through.
+#[cfg(ferrix_iommu_pc)]
 #[derive(Debug)]
 struct Scope {
     /// The segment of its unit.
@@ -2007,6 +2137,7 @@ struct Scope {
     whole: bool,
 }
 
+#[cfg(ferrix_iommu_pc)]
 impl Scope {
     /// Whether it puts `function` behind its unit as `function`'s own
     /// requester ID, under an alias, or not at all; `None` for a path that
@@ -2039,9 +2170,11 @@ struct StreamMap {
 }
 
 /// Whether `ferrix.vtd=off` was asked, as [`bring_up`] read it.
+#[cfg(ferrix_iommu_pc)]
 static VTD_OFF: AtomicBool = AtomicBool::new(false);
 
 /// Why every VT-d unit was left alone under `ferrix.vtd=off`.
+#[cfg(ferrix_iommu_pc)]
 const VTD_OFF_WHY: &str = "ferrix.vtd=off asked for every unit to be left alone";
 
 /// Whether the command line says `ferrix.vtd=off`
@@ -2054,6 +2187,7 @@ pub fn vtd_off_asked(view: &BootView<'_>) -> bool {
 }
 
 /// Whether [`bring_up`] left every VT-d unit alone for `ferrix.vtd=off`.
+#[cfg(ferrix_iommu_pc)]
 fn vtd_switched_off() -> bool {
     VTD_OFF.load(Ordering::Acquire)
 }
@@ -2090,27 +2224,62 @@ pub struct BringUp {
 /// get untranslated domains. Only the first call does anything.
 pub fn bring_up(view: &BootView<'_>) -> BringUp {
     let mut report = BringUp::default();
+    #[cfg(ferrix_iommu_pc)]
     VTD_OFF.store(vtd_off_asked(view), Ordering::Release);
     let mut programmed = Programmed::default();
     if let Description::Acpi(firmware) = description::of(view) {
         let tables = firmware.acpi();
+        // Reject foreign tables before any unit is programmed, even on a
+        // machine also advertising a supported unit.
+        #[cfg(not(ferrix_iommu_pc))]
+        if tables.find(*b"DMAR").is_ok() || tables.find(*b"IVRS").is_ok() {
+            unsupported_iommu("DMAR or IVRS");
+        }
+        #[cfg(not(ferrix_iommu_smmu))]
+        if tables.find(*b"IORT").is_ok() {
+            unsupported_iommu("IORT");
+        }
+        #[cfg(ferrix_iommu_pc)]
         if let Ok(table) = tables.dmar() {
             bring_up_vtd(&table, view.regions(), &mut programmed, &mut report);
         }
+        #[cfg(ferrix_iommu_smmu)]
         if let Ok(table) = tables.iort() {
             bring_up_smmu(&table, &mut programmed, &mut report);
         }
         // A machine has a DMAR or an IVRS; were there both, the DMAR's units
         // would be the ones remapping's state is recorded for.
+        #[cfg(ferrix_iommu_pc)]
         if let (Err(_), Ok(table)) = (tables.dmar(), tables.ivrs()) {
             let off = amdvi_off_asked(view);
             ivrs::bring_up(&table, view.regions(), off, &mut programmed, &mut report);
         }
     } else if let Description::Tree(tree) = description::of(view) {
+        #[cfg(not(ferrix_iommu_riscv))]
+        if tree.riscv_pci_iommus().next().is_some() {
+            unsupported_iommu("RISC-V IOMMU");
+        }
+        #[cfg(not(ferrix_iommu_smmu))]
+        if tree.smmu_v3s().next().is_some() {
+            unsupported_iommu("SMMUv3");
+        }
+        #[cfg(ferrix_iommu_riscv)]
         bring_up_riscv(&tree, &mut programmed, &mut report);
     }
     let _ = PROGRAMMED.call_once(|| programmed);
     report
+}
+#[cfg(not(ferrix_iommu_riscv))]
+fn unsupported_iommu(kind: &str) -> ! {
+    crate::panic::fatal!(
+        crate::panic::catalog::STAGE10_IOMMU,
+        "unsupported IOMMU description for this kernel: {kind}"
+    );
+}
+
+#[cfg(not(ferrix_iommu_pc))]
+pub(crate) fn function_isolated(_function: Address) -> bool {
+    false
 }
 
 /// Whether the command line says `ferrix.amdvi=off`
@@ -2134,6 +2303,7 @@ pub fn amdvi_off_asked(view: &BootView<'_>) -> bool {
 /// memory, which its line says (`L.iommu.67`).
 ///
 /// With `ferrix.vtd=off` every unit is left alone (`L.iommu.71`).
+#[cfg(ferrix_iommu_pc)]
 fn bring_up_vtd(
     table: &dmar::Dmar<'_>,
     memory: &[ferrix_bootinfo::MemRegion],
@@ -2215,6 +2385,7 @@ fn bring_up_vtd(
 
 /// Record the functions `unit`'s scopes name, against its index in
 /// `programmed.vtd`, or `None` for a unit left alone.
+#[cfg(ferrix_iommu_pc)]
 fn record_scopes(unit: &dmar::Drhd<'_>, index: Option<usize>, programmed: &mut Programmed) {
     programmed
         .behind
@@ -2244,6 +2415,7 @@ fn record_scopes(unit: &dmar::Drhd<'_>, index: Option<usize>, programmed: &mut P
 
 /// A VT-d unit's bring-up line: translating with its walk, or held to
 /// remapping only by an RMRR, with what that leaves its functions' DMA.
+#[cfg(ferrix_iommu_pc)]
 fn say_unit(
     unit: &dmar::Drhd<'_>,
     opened: &vtd::Unit,
@@ -2295,6 +2467,7 @@ fn say_unit(
 
 /// Record each segment's catch-all unit, by its index in `programmed.vtd`
 /// as `indices` gives it (`None` for one left alone).
+#[cfg(ferrix_iommu_pc)]
 fn record_catch_alls(
     table: &dmar::Dmar<'_>,
     indices: &[(u64, Option<usize>)],
@@ -2339,6 +2512,7 @@ fn record_catch_alls(
 /// keeps its virtio devices from offering the platform's DMA translation, so
 /// they would bypass it anyway, which the stage 10 exit criterion states as
 /// degraded trusted mode.
+#[cfg(ferrix_iommu_smmu)]
 fn bring_up_smmu(table: &iort::Iort<'_>, programmed: &mut Programmed, report: &mut BringUp) {
     let doorbell = arch::msi_doorbell();
     let mut offsets: Vec<(u32, usize)> = Vec::new();
@@ -2398,6 +2572,7 @@ fn bring_up_smmu(table: &iort::Iort<'_>, programmed: &mut Programmed, report: &m
 /// A unit is found before PCI enumeration, through its host's configuration
 /// window ([`riscv::locate`]); one found is kept from drivers whether or not
 /// it comes up.
+#[cfg(ferrix_iommu_riscv)]
 fn bring_up_riscv(tree: &Fdt<'_>, programmed: &mut Programmed, report: &mut BringUp) {
     let doorbell = arch::msi_doorbell();
     for unit in tree.riscv_pci_iommus() {
@@ -2452,6 +2627,7 @@ fn bring_up_riscv(tree: &Fdt<'_>, programmed: &mut Programmed, report: &mut Brin
 }
 
 /// The functions a DRHD's single-hop endpoint scopes name.
+#[cfg(ferrix_iommu_pc)]
 fn endpoints<'a>(unit: &dmar::Drhd<'a>) -> impl Iterator<Item = Address> + 'a {
     let segment = unit.segment;
     unit.device_scopes()
@@ -2467,12 +2643,25 @@ fn endpoints<'a>(unit: &dmar::Drhd<'a>) -> impl Iterator<Item = Address> + 'a {
 /// (`topology::claims`, as VT-d's placement), which over-approximates to flagged.
 pub fn would_translate(function: Address) -> bool {
     PROGRAMMED.get().is_some_and(|programmed| {
-        vtd_unit_for(programmed, function).is_some_and(vtd::Unit::translating)
+        #[cfg(ferrix_iommu_pc)]
+        if vtd_unit_for(programmed, function).is_some_and(vtd::Unit::translating)
             || amdvi_unit_for(programmed, function).is_some_and(amdvi::Unit::translating)
-            || (riscv_stream_for(programmed, function).is_some()
-                && claims(false, function, function, &BRIDGES.lock()) == topology::Behind::Own)
-            || (smmu_stream_for(programmed, function).is_some()
-                && claims(false, function, function, &BRIDGES.lock()) == topology::Behind::Own)
+        {
+            return true;
+        }
+        #[cfg(ferrix_iommu_riscv)]
+        if riscv_stream_for(programmed, function).is_some()
+            && claims(false, function, function, &BRIDGES.lock()) == topology::Behind::Own
+        {
+            return true;
+        }
+        #[cfg(ferrix_iommu_smmu)]
+        {
+            smmu_stream_for(programmed, function).is_some()
+                && claims(false, function, function, &BRIDGES.lock()) == topology::Behind::Own
+        }
+        #[cfg(not(ferrix_iommu_smmu))]
+        false
     })
 }
 
@@ -2500,9 +2689,11 @@ pub fn domain_for(function: Address) -> Option<Domain> {
     };
     // An AMD-Vi unit's own function and the root complex (D10): never a
     // domain, so never a pin.
+    #[cfg(ferrix_iommu_pc)]
     if ivrs::is_exempt(function) {
         return None;
     }
+    #[cfg(ferrix_iommu_pc)]
     if let Some((index, identity)) = programmed
         .amdvi_identity
         .iter()
@@ -2514,6 +2705,7 @@ pub fn domain_for(function: Address) -> Option<Domain> {
         }
         return identity.claim_amdvi(unit);
     }
+    #[cfg(ferrix_iommu_pc)]
     if let Some((index, identity)) = programmed.identity_of(function) {
         let unit = programmed.vtd.get(index)?;
         if !topology::agrees(vtd_placed(programmed, function), &Some(index)) {
@@ -2555,42 +2747,53 @@ pub const HELD_TO_K14: bool = cfg!(any(
 /// [`domain_for`] for a function no RMRR gave an identity domain: `None` only
 /// when its unit refused the attachment under [`HELD_TO_K14`].
 fn domain_placed(programmed: &'static Programmed, function: Address) -> Option<Domain> {
-    let translation = if let Some(unit) = vtd_unit_for(programmed, function) {
-        // A unit an RMRR holds to remapping only: its functions' DMA is
-        // untranslated, and the first pin announces degraded trusted mode.
-        if !unit.translating() {
-            return Some(Domain::untranslated());
+    let attach = || {
+        #[cfg(ferrix_iommu_pc)]
+        if let Some(unit) = vtd_unit_for(programmed, function) {
+            // A unit an RMRR holds to remapping only: its functions' DMA is
+            // untranslated, and the first pin announces degraded trusted mode.
+            if !unit.translating() {
+                return None;
+            }
+            return Some(unit.attach(function).map(|attached| Translation::VtD {
+                unit,
+                attached,
+                changing: Gate::new(),
+                identity: None,
+            }));
         }
-        unit.attach(function).map(|attached| Translation::VtD {
-            unit,
-            attached,
-            changing: Gate::new(),
-            identity: None,
-        })
-    } else if let Some((unit, stream)) = smmu_stream_for(programmed, function) {
-        unit.attach(stream).map(|attached| Translation::SmmuV3 {
-            unit,
-            attached,
-            changing: Gate::new(),
-        })
-    } else if let Some((unit, stream)) = riscv_stream_for(programmed, function) {
-        unit.attach(stream).map(|attached| Translation::RiscV {
-            unit,
-            attached,
-            changing: Gate::new(),
-        })
-    } else if let Some(unit) = amdvi_unit_for(programmed, function) {
-        // A unit an IVMD holds to remapping only: untranslated, as VT-d's.
-        if !unit.translating() {
-            return Some(Domain::untranslated());
+        #[cfg(ferrix_iommu_smmu)]
+        if let Some((unit, stream)) = smmu_stream_for(programmed, function) {
+            return Some(unit.attach(stream).map(|attached| Translation::SmmuV3 {
+                unit,
+                attached,
+                changing: Gate::new(),
+            }));
         }
-        unit.attach(function).map(|attached| Translation::AmdVi {
-            unit,
-            attached,
-            changing: Gate::new(),
-            identity: None,
-        })
-    } else {
+        #[cfg(ferrix_iommu_riscv)]
+        if let Some((unit, stream)) = riscv_stream_for(programmed, function) {
+            return Some(unit.attach(stream).map(|attached| Translation::RiscV {
+                unit,
+                attached,
+                changing: Gate::new(),
+            }));
+        }
+        #[cfg(ferrix_iommu_pc)]
+        if let Some(unit) = amdvi_unit_for(programmed, function) {
+            // A unit an IVMD holds to remapping only: untranslated, as VT-d's.
+            if !unit.translating() {
+                return None;
+            }
+            return Some(unit.attach(function).map(|attached| Translation::AmdVi {
+                unit,
+                attached,
+                changing: Gate::new(),
+                identity: None,
+            }));
+        }
+        None
+    };
+    let Some(translation) = attach() else {
         return Some(Domain::untranslated());
     };
     match translation {
@@ -2605,6 +2808,7 @@ fn domain_placed(programmed: &'static Programmed, function: Address) -> Option<D
 /// How many VT-d units are translating, and how many of them read back a
 /// register-based invalidation pending: none ever should, since every
 /// invalidation goes through the queue (check R6).
+#[cfg(ferrix_iommu_pc)]
 pub fn register_invalidations_pending() -> (usize, usize) {
     PROGRAMMED.get().map_or((0, 0), |programmed| {
         (
@@ -2620,6 +2824,7 @@ pub fn register_invalidations_pending() -> (usize, usize) {
 
 /// The VT-d unit the DMAR puts `function` behind as its own requester, if
 /// it is translating.
+#[cfg(ferrix_iommu_pc)]
 fn programmed_unit_for(function: Address) -> Option<&'static vtd::Unit> {
     vtd_unit_for(PROGRAMMED.get()?, function)
 }
@@ -2628,6 +2833,7 @@ fn programmed_unit_for(function: Address) -> Option<&'static vtd::Unit> {
 /// VT-d unit the DMAR puts it behind, or the AMD-Vi unit the IVRS does.
 /// `None` for a function behind neither, under an alias, or exempted by
 /// D10.
+#[cfg(ferrix_iommu_pc)]
 fn remapper_for(function: Address) -> Option<remapping::Remapper> {
     if let Some(unit) = programmed_unit_for(function) {
         return Some(remapping::Remapper::VtD(unit));
@@ -2642,11 +2848,20 @@ fn remapper_for(function: Address) -> Option<remapping::Remapper> {
 /// root complex -- so that it is never given a domain, a vector, or bus
 /// mastering (`DeviceNode::enable_dma`).
 pub(crate) fn dma_exempt(function: Address) -> bool {
-    ivrs::is_exempt(function)
+    #[cfg(ferrix_iommu_pc)]
+    {
+        ivrs::is_exempt(function)
+    }
+    #[cfg(not(ferrix_iommu_pc))]
+    {
+        let _ = function;
+        false
+    }
 }
 
 /// Where the IVRS places `function` among the programmed AMD-Vi units, by
 /// index (`None` for a unit left alone), as bring-up's placings say.
+#[cfg(ferrix_iommu_pc)]
 fn amdvi_placed(
     programmed: &'static Programmed,
     function: Address,
@@ -2663,6 +2878,7 @@ fn amdvi_placed(
 
 /// The AMD-Vi unit the IVRS puts `function` behind as its own requester,
 /// if it was brought up.
+#[cfg(ferrix_iommu_pc)]
 fn amdvi_unit_for(
     programmed: &'static Programmed,
     function: Address,
@@ -2680,6 +2896,7 @@ fn amdvi_unit_for(
 /// A single-hop endpoint scope names it directly; any other scope is
 /// followed through the bridges enumeration found, which a function below a
 /// root port is examined after (`discovery::pci`).
+#[cfg(ferrix_iommu_pc)]
 fn vtd_unit_for(programmed: &'static Programmed, function: Address) -> Option<&'static vtd::Unit> {
     match vtd_placed(programmed, function) {
         topology::Placed::Unit(Some(index)) => programmed.vtd.get(index),
@@ -2691,6 +2908,7 @@ fn vtd_unit_for(programmed: &'static Programmed, function: Address) -> Option<&'
 
 /// Where enumeration places `function` among `programmed`'s VT-d units, by
 /// index (`None` for a unit left alone), as [`vtd_unit_for`] decides.
+#[cfg(ferrix_iommu_pc)]
 fn vtd_placed(
     programmed: &'static Programmed,
     function: Address,
@@ -2740,6 +2958,7 @@ fn vtd_placed(
 
 /// The translating `SMMUv3` an IORT root complex sends `function` to, and the
 /// stream it arrives as.
+#[cfg(ferrix_iommu_smmu)]
 fn smmu_stream_for(
     programmed: &'static Programmed,
     function: Address,
@@ -2759,6 +2978,7 @@ fn smmu_stream_for(
 
 /// The function whose requester ID is `requester` on segment 0, the only
 /// one the RISC-V port enumerates.
+#[cfg(ferrix_iommu_riscv)]
 #[cfg_attr(
     not(target_arch = "riscv64"),
     expect(
@@ -2780,6 +3000,7 @@ fn function_of(requester: u32) -> Option<Address> {
 /// # Errors
 ///
 /// What the unit refused.
+#[cfg(ferrix_iommu_riscv)]
 #[cfg_attr(
     not(target_arch = "riscv64"),
     expect(
@@ -2801,6 +3022,7 @@ pub(crate) fn route_interrupt_file(
 /// The RISC-V IOMMU that isolates `function`'s messages, and the device ID
 /// it sees the function as: one that places it as its own requester and
 /// takes memory-resident interrupt files.
+#[cfg(ferrix_iommu_riscv)]
 pub(crate) fn riscv_isolating(function: Address) -> Option<(&'static riscv::Unit, u32)> {
     let programmed = PROGRAMMED.get()?;
     riscv_stream_for(programmed, function)
@@ -2810,6 +3032,7 @@ pub(crate) fn riscv_isolating(function: Address) -> Option<(&'static riscv::Unit
 
 /// Whether a RISC-V IOMMU would isolate the messages of the function whose
 /// requester ID is `requester` ([`route_interrupt_file`]).
+#[cfg(ferrix_iommu_riscv)]
 #[cfg_attr(
     not(target_arch = "riscv64"),
     expect(
@@ -2825,6 +3048,7 @@ pub(crate) fn routes_interrupts(requester: u32) -> bool {
 /// lets its messages reach only an interrupt file of its own, or nothing
 /// ([`riscv::Unit::confines_messages`]), and no PCI function bypasses every
 /// unit, so none can write the IMSIC directly.
+#[cfg(ferrix_iommu_riscv)]
 pub(crate) fn riscv_interrupts_isolated(function: Address, bypassing: usize) -> bool {
     bypassing == 0
         && riscv_isolating(function).is_some_and(|(unit, device)| unit.confines_messages(device))
@@ -2832,6 +3056,7 @@ pub(crate) fn riscv_interrupts_isolated(function: Address, bypassing: usize) -> 
 
 /// The RISC-V IOMMU a host's `iommu-map` sends `function`'s requests to, and
 /// the device ID it arrives as.
+#[cfg(ferrix_iommu_riscv)]
 fn riscv_stream_for(
     programmed: &'static Programmed,
     function: Address,
@@ -2942,6 +3167,7 @@ fn provoked(fault: Fault) -> bool {
     }
     // A message a RISC-V IOMMU's MSI page table refused, by its stream
     // alone: QEMU's record of one holds address 0, not the doorbell's.
+    #[cfg(ferrix_iommu_riscv)]
     if fault.cause == Cause::RiscV(riscv::MSI_PTE_NOT_VALID) {
         return PROVOKED
             .lock()
@@ -3002,6 +3228,7 @@ pub(crate) struct FaultAudit {
 pub(crate) fn audit_faults() -> FaultAudit {
     let mut audit = FaultAudit::default();
     if let Some(programmed) = PROGRAMMED.get() {
+        #[cfg(ferrix_iommu_pc)]
         for unit in &programmed.vtd {
             if !ferrix_paging::vtd::unit::audited(unit.translating(), unit.remapping()) {
                 continue;
@@ -3011,14 +3238,17 @@ pub(crate) fn audit_faults() -> FaultAudit {
             }
             drain(|| recorded(counted(unit.take_fault())), &mut audit);
         }
+        #[cfg(ferrix_iommu_smmu)]
         for unit in &programmed.smmu {
             audit.translating += 1;
             drain(|| recorded(counted(unit.take_fault())), &mut audit);
         }
+        #[cfg(ferrix_iommu_riscv)]
         for unit in &programmed.riscv {
             audit.translating += 1;
             drain(|| recorded(counted(unit.take_fault())), &mut audit);
         }
+        #[cfg(ferrix_iommu_pc)]
         for unit in &programmed.amdvi {
             if unit.translating() {
                 audit.translating += 1;

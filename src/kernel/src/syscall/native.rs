@@ -1849,14 +1849,7 @@ fn channel_in(
 
 /// The VMO a handle names, if it carries `needed`.
 fn vmo_in(table: &HandleTable, vmo: Handle, needed: Rights) -> Result<Arc<Vmo>, Errno> {
-    let (object, rights) = table.get(vmo).map_err(table_error)?;
-    let Object::Vmo(vmo) = object else {
-        return Err(status::WRONG_TYPE);
-    };
-    if !rights.contains(needed) {
-        return Err(status::ACCESS_DENIED);
-    }
-    Ok(Arc::clone(vmo))
+    vmo_held(table, vmo, needed).map(|(vmo, _)| vmo)
 }
 
 /// [`vmo_in`] for a call that pins: a pager's object or a disk file's is refused

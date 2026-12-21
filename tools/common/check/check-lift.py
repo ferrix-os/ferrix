@@ -16,7 +16,8 @@ what `present` and `desktop` build:
 4. `ferrix_load_built` is derived in `build.rs` alone: no flag table names it.
 5. The lift's packages name no kernel crate as a dependency except by their own
    lib names, and no kernel crate names one of them.
-6. `--plant KIND`, for the controls: pretend a violation of a given kind.
+6. Only the hybrid supervisor issues the devmgr Starter capability.
+7. `--plant KIND`, for the controls: pretend a violation of a given kind.
 """
 from __future__ import annotations
 
@@ -162,7 +163,7 @@ def dependencies(path: Path) -> set[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plant", choices=["unlisted", "unreached", "asm", "site", "flag", "dep"])
+    parser.add_argument("--plant", choices=["unlisted", "unreached", "asm", "site", "flag", "dep", "starter"])
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     listed: dict[str, str] = manifest.get("lift_reuse", {})
@@ -170,6 +171,24 @@ def main() -> int:
     listed = {key: value for key, value in listed.items() if not key.startswith("//")}
     allowed_sites = {key: value for key, value in allowed_sites.items() if not key.startswith("//")}
     problems: list[str] = []
+
+    # Micro validates DEVMGR_START but cannot start a second manager. Flag
+    # new references for review, including imports of the unqualified variant.
+    issuers = []
+    for path in (ROOT / "src/kernel").rglob("*.rs"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            code = line.partition("//")[0].strip()
+            if not re.search(r"\bStarter\b", code):
+                continue
+            if code == "| Object::Starter" or code.startswith("Ok((Object::Starter,"):
+                continue
+            if path == SRC / "object/mod.rs" and code == "Starter,":
+                continue
+            issuers.append((path.relative_to(ROOT).as_posix(), code))
+    if args.plant == "starter":
+        issuers.append(("src/kernel/src/main.rs", "Some(Object::Starter)"))
+    if issuers != [("src/kernel/src/discovery/devmgr/hybrid.rs", "Some(Object::Starter)")]:
+        problems.append(f"review devmgr Starter issuers outside the hybrid-only contract: {issuers}")
 
     reuse = computed_reuse()
     if args.plant == "unlisted":

@@ -72,6 +72,7 @@ pub fn run() -> Result<(), &'static str> {
 // CHECKS-ONLY: iommu/domain_check.rs; home: super
 /// VT-d units on which [`check_firmware_left_on`] left the queue on as
 /// firmware would and saw `open`'s path turn it off.
+#[cfg(ferrix_iommu_pc)]
 #[doc(hidden)]
 pub static FIRMWARE_QUEUES_STOPPED: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
@@ -86,6 +87,7 @@ pub static FIRMWARE_QUEUES_STOPPED: core::sync::atomic::AtomicU64 =
 /// Halts rather than returning, as every other stage's check does.
 ///
 /// Verifies: L.iommu.51
+#[cfg(ferrix_iommu_pc)]
 pub(crate) fn check_firmware_left_on(unit: &super::vtd::Unit) {
     if !crate::boot_checks::run() {
         return;
@@ -107,6 +109,7 @@ pub(crate) fn check_firmware_left_on(unit: &super::vtd::Unit) {
 /// Halts rather than returning, as every other stage's check does.
 ///
 /// Verifies: L.iommu.70
+#[cfg(ferrix_iommu_pc)]
 pub(crate) fn check_fault_events_masked(unit: &super::vtd::Unit) {
     if !unit.fault_events_masked() {
         fatal!(
@@ -132,6 +135,7 @@ pub fn check_dma_faults() -> u64 {
          late faults from the out-of-domain probe",
         audit.stray, audit.stray_events, audit.units, audit.translating, audit.provoked,
     );
+    #[cfg(ferrix_iommu_pc)]
     check_stray_deliveries();
     if audit.stray == 0 {
         return super::dma_faults_read();
@@ -156,6 +160,7 @@ pub fn check_dma_faults() -> u64 {
 /// Halts rather than returning, as every other stage's check does.
 ///
 /// Verifies: `L.x86_64.130`, H.DMA.9
+#[cfg(ferrix_iommu_pc)]
 fn check_stray_deliveries() {
     if !super::remapping::any_remapping() {
         return;
@@ -178,13 +183,16 @@ fn check_stray_deliveries() {
 
 /// The byte looped back while the console's line is masked for its
 /// conversion, which only the service after it can read (G3).
+#[cfg(ferrix_iommu_pc)]
 const MASKED_BYTE: u8 = 0xF5;
 
 /// Whether [`plant_masked_byte`] planted one.
+#[cfg(ferrix_iommu_pc)]
 static PLANTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// Whether [`plant_masked_byte`] found no port to plant one in, so that
 /// [`require_masked_byte_served`] says G3 did not run.
+#[cfg(ferrix_iommu_pc)]
 static NO_PORT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// G3, at bring-up, while the console's line is masked for its conversion,
@@ -199,6 +207,7 @@ static NO_PORT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool:
 /// so (F-149).
 ///
 /// Verifies: `L.x86_64.288`
+#[cfg(ferrix_iommu_pc)]
 pub(crate) fn plant_masked_byte(line: &super::LiveLine) {
     if !crate::boot_checks::run() {
         return;
@@ -226,6 +235,7 @@ pub(crate) fn plant_masked_byte(line: &super::LiveLine) {
 /// Halts rather than returning, as every other stage's check does.
 ///
 /// Verifies: `L.x86_64.130`, `L.x86_64.288`
+#[cfg(ferrix_iommu_pc)]
 pub(crate) fn require_masked_byte_served() {
     if NO_PORT.swap(false, core::sync::atomic::Ordering::Relaxed) {
         let silent = super::remapping::live_line().and_then(|line| (line.silent)());
@@ -252,6 +262,7 @@ pub(crate) fn require_masked_byte_served() {
 
 // CHECKS-ONLY: iommu/domain_check.rs; home: super
 /// Whether [`require_masked_byte_served`] found its byte read.
+#[cfg(ferrix_iommu_pc)]
 #[doc(hidden)]
 pub static MASKED_BYTE_SERVED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
@@ -276,16 +287,23 @@ pub fn require_attach_refused(nodes: &[alloc::sync::Arc<crate::device::DeviceNod
 
 /// Whether the unit `function` is placed behind holds an attachment for it.
 fn unit_holds(programmed: &'static super::Programmed, function: super::Address) -> bool {
+    #[cfg(ferrix_iommu_pc)]
     if let Some(unit) = super::vtd_unit_for(programmed, function) {
         return unit.holds(function);
     }
+    #[cfg(ferrix_iommu_smmu)]
     if let Some((unit, stream)) = super::smmu_stream_for(programmed, function) {
         return unit.holds(stream);
     }
-    super::amdvi_unit_for(programmed, function).is_some_and(|unit| {
-        ferrix_paging::amdvi::table::dma_half(&unit.device_entry(function.requester_id()))
-            != unit.blocked_dma()
-    })
+    #[cfg(ferrix_iommu_pc)]
+    {
+        super::amdvi_unit_for(programmed, function).is_some_and(|unit| {
+            ferrix_paging::amdvi::table::dma_half(&unit.device_entry(function.requester_id()))
+                != unit.blocked_dma()
+        })
+    }
+    #[cfg(not(ferrix_iommu_pc))]
+    false
 }
 
 /// K14 at no memory (ledger 7166 F.3): a function judged translated, whose unit
@@ -318,9 +336,11 @@ fn check_attach_refused(
     let Some((node, function)) = nodes.iter().find_map(|node| {
         translated(node)
             .filter(|&function| {
+                #[cfg(ferrix_iommu_pc)]
+                if programmed.identity_of(function).is_some() || super::dma_exempt(function) {
+                    return false;
+                }
                 node.domain_made().is_none()
-                    && programmed.identity_of(function).is_none()
-                    && !super::ivrs::is_exempt(function)
             })
             .map(|function| (node, function))
     }) else {

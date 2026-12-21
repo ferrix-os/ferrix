@@ -155,7 +155,7 @@ package FerrixDeviceRequirements {
             attribute :>> parent = ("H.MEM.10", "H.DMA.5");
             attribute :>> unit = ("device::DeviceNode::mint", "device::Reserved::covers",
                 "device::Aperture::overlaps", "discovery::pci::decoding_refusal",
-                "discovery::pci::turn_decoding_on", "discovery::pci::decoding_after",
+                "discovery::pci::turn_decoding_on", "discovery::pci::check_host",
                 "discovery::pci::memory_spans", "discovery::pci::examine_all");
         }
         requirement <'L.device.2'> anApertureGrantsExactlyItsRange : ItemLowLevel {

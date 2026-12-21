@@ -669,7 +669,6 @@ dependencies = [
  "ferrix-speculation",
  "ferrix-sync",
  "ferrix-vdso",
- "ferrix-vfs",
  "ferrix-vma",
 ]
 

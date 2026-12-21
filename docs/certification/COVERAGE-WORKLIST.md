@@ -14,13 +14,13 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 |---|---:|---:|---:|---:|
 | [`arch/x86_64`](#archx86_64) | 395 | - | - | 17 |
 | [`sched`](#sched) | 156 | 2 | 2 | 11 |
-| [`discovery`](#discovery) | 142 | 105 | 125 | 8 |
+| [`discovery`](#discovery) | 130 | 50 | 67 | 8 |
 | [`syscall`](#syscall) | 115 | 10 | 10 | 3 |
-| [`iommu`](#iommu) | 86 | - | 1 | 2 |
-| [`user`](#user) | 70 | - | 1 | 3 |
+| [`user`](#user) | 62 | - | 1 | 3 |
 | [`main`](#main) | 58 | 6 | 4 | 1 |
 | [`object`](#object) | 51 | 11 | 32 | 8 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
+| [`iommu`](#iommu) | 34 | - | - | 2 |
 | [`init`](#init) | 24 | 12 | 12 | 1 |
 | [`trap`](#trap) | 11 | - | - | 1 |
 | [`smp`](#smp) | 8 | 4 | 4 | 1 |
@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
 | [`timer`](#timer) | - | - | 1 | 1 |
-| **Total** | **1184** | **161** | **214** | 76 |
+| **Total** | **1112** | **106** | **155** | 76 |
 
 ---
 
@@ -164,9 +164,9 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `discovery/devmgr.rs` | `item` | 24 | 72 | 76 | 12 | `fn start` +2; `fn start_program` +10; `fn read_option` +8, +15; `fn start_in` +10, +40; `fn may_start_again` +9, +13, +14; `fn report_then_listen` +15, +20; `fn listen` +36 |
 | `discovery/pci/virtio.rs` | `item` | 40 | 33 | 49 | 30 | `fn vector` +5, +6; `fn Delivery::arm` +14, +17, +23; `fn refusal` +3, +5, +6; `fn entropy` +9, +18, +24, +33, +36, +37, +42, +50, +63, +83, +91, +93, +102; `fn drive` +25, +29, +34, +59, +83, +88, +96, +103; `fn probe_out_of_domain` +44 |
 | `discovery/firmware.rs` | `item` | 46 | - | - | 46 | `fn FirmwareFramebuffer::new` +3; `fn FirmwareFramebuffer::lend` +1, +2, +3, +4, +7, +8, +9; `fn FirmwareFramebuffer::lend_to` +5, +6, +8, +9; `fn FirmwareFramebuffer::may_lend_here` +4; `fn FirmwareFramebuffer::hold` +0, +2, +3, +6, +7, +11; `fn refuses` +1, +2; `fn Finder for FirmwareFramebuffer::name` +0, +2; `fn Finder for FirmwareFramebuffer::find` +4, +5, +7, +8, +9, +10, +14, +15, +16, +17, +20, +21, +22, +27; `fn Finder for FirmwareFramebuffer::failure` +0, +1, +3; `fn Finder for FirmwareFramebuffer::report` +3, +4, +6, +9, +11; `fn mtrr_name` +1 |
+| `discovery/devmgr.rs` | `item` | 12 | 17 | 18 | 3 | `fn start_program` +10; `fn read_option` +8, +15 |
 | `discovery/board.rs` | `core` | 13 | - | - | 13 | `fn board_clock` +2, +4, +6; `fn Boards::new` +2; `fn Finder for Boards::name` +0, +2; `fn Finder for Boards::find` +4, +5, +6, +7; `fn Finder for Boards::failure` +0, +1, +3 |
 | `discovery/powerctl.rs` | `item` | 7 | - | - | 7 | `fn Finder for Power::name` +0, +2; `fn Finder for Power::find` +2, +3; `fn Finder for Power::failure` +0, +1, +3 |
 | `discovery/tree.rs` | `core` | 6 | - | - | 6 | `fn VirtioMmio::new` +2; `fn Finder for VirtioMmio::name` +0, +2; `fn Finder for VirtioMmio::failure` +0, +1, +3 |
@@ -185,21 +185,12 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ---
 
-## `iommu`
-
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
-|---|---|---:|---:|---:|---:|---|
-| `iommu.rs` | `core` | 71 | 0 | 1 | 0 | - |
-| `iommu/remapping.rs` | `core` | 15 | - | - | 15 | `fn bring_up` +17, +26, +30, +40, +44, +54; `fn prepare_console` +27; `fn unmask_console` +1, +2, +4, +5; `fn finish_console` +12; `fn note_check_vector` +5; `fn note_retired_delivery` +4, +6 |
-
----
-
 ## `user`
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `user/vmo.rs` | `core` | 46 | 0 | 1 | 0 | - |
-| `user/space.rs` | `core` | 23 | 0 | 0 | 0 | - |
+| `user/space.rs` | `core` | 15 | 0 | 0 | 0 | - |
 | `user/cache.rs` | `core` | 1 | - | - | 1 | `fn List::close_up` +2 |
 
 ---
@@ -237,6 +228,15 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | `console/screen.rs` | `core` | 4 | 3 | 0 | 0 | - |
 | `console/log.rs` | `core` | 2 | 0 | 0 | 0 | - |
 | `console/pstore.rs` | `core` | 2 | - | - | 2 | `fn attach` +25; `fn placement` +21 |
+
+---
+
+## `iommu`
+
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
+|---|---|---:|---:|---:|---:|---|
+| `iommu.rs` | `core` | 19 | 0 | 0 | 0 | - |
+| `iommu/remapping.rs` | `core` | 15 | - | - | 15 | `fn bring_up` +17, +26, +30, +40, +44, +54; `fn prepare_console` +27; `fn unmask_console` +1, +2, +4, +5; `fn finish_console` +12; `fn note_check_vector` +5; `fn note_retired_delivery` +4, +6 |
 
 ---
 

@@ -1,4 +1,7 @@
-//! Starting `devmgr`, and what the kernel says to it: `docs/DEVMGR.md` §2.
+//! Micro starts a detached manager and leaves live supervision to linuxd.
+//! The kernel-side report loop and starter below describe hybrid builds.
+//!
+//! Starting `devmgr`, and what the kernel says to it: `docs/DEVMGR.md` Â§2.
 //!
 //! After the boot checks and before `init`, the kernel reads `/sbin/devmgr`
 //! and every driver the initramfs lists in `/lib/drivers/MANIFEST` out of the
@@ -14,11 +17,11 @@
 //! every later start pid 1 asks for is made from those copies, never from a
 //! path: by then `/` may be on a disk whose driver died with the last
 //! `devmgr`, and the tmpfs the files came from given back (`KEPT`,
-//! `docs/RAM-RELEASE.md` §2).
+//! `docs/RAM-RELEASE.md` Â§2).
 //!
 //! The kernel reads the images; it never runs them. An image is memory
 //! `process_create` loads, never a file mapping, which is what keeps a driver
-//! from ever faulting on the disk it serves (`docs/DEVMGR.md` §5).
+//! from ever faulting on the disk it serves (`docs/DEVMGR.md` Â§5).
 //!
 //! The images are read through a [`ReadFile`] the filesystem registers at
 //! bring-up, not by naming the filesystem: `devmgr` is part of the certified
@@ -27,36 +30,64 @@
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::convert::Infallible;
-use core::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
+#[cfg(ferrix_kernel_memory = "retyped")]
+use core::sync::atomic::AtomicU16;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use ferrix_blkring::Location;
 use ferrix_blkring::control::DEVICE_RIGHTS;
 use ferrix_bootinfo::{BootView, PAGE_SIZE, option_in};
-use ferrix_devmgr_proto::{
-    ANSWER_BUSY, ANSWER_DONE, ANSWER_FAILED, ANSWER_NO_DEVICE, BUS_PCI, BUS_PLATFORM,
-    DEVICES_MAX_BYTES, Devices, Message, NAME_BYTES, SHORT_BYTES,
-};
-use ferrix_errno::Errno;
+use ferrix_devmgr_proto::{BUS_PCI, BUS_PLATFORM, DEVICES_MAX_BYTES, Devices, Message, NAME_BYTES};
+pub(crate) use ferrix_errno::Errno;
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::rights::Rights;
-use ferrix_native_abi::signals::Signals;
 use ferrix_native_abi::status;
-use ferrix_native_abi::types::{CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES};
+use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 use ferrix_sync::Once;
 
 #[cfg(not(ferrix_personality = "user"))]
 use super::first_image;
-use crate::fallible::{self, AllocError};
+use crate::fallible;
 use crate::first_rows::{DEVMGR, Held};
-use crate::object::channel::{Endpoint, ReadError, Sender};
+use crate::object::channel::{Endpoint, Sender};
 use crate::object::job::{self, Job};
-use crate::object::process::{Exit, Host, Process, ProcessRef};
+use crate::object::process::{Exit, Host, Process};
 use crate::object::{Object, Transfer};
 use crate::sched::WaitQueue;
 use crate::sync::SpinLock;
 use crate::syscall::native::{self, EntryPoint, StartRefused};
 use crate::user::vmo::Vmo;
-use crate::{device, sched, timer, vmap};
+use crate::{device, sched, vmap};
+
+#[cfg(not(ferrix_shape = "micro"))]
+mod hybrid;
+#[cfg(not(ferrix_shape = "micro"))]
+pub use crate::devmgr_policy::Request;
+#[cfg(not(ferrix_shape = "micro"))]
+pub(crate) use hybrid::{REQUEST_PATIENCE_NANOS, devmgr_start, report_request, starter};
+#[cfg(not(ferrix_shape = "micro"))]
+pub use hybrid::{Report, bound_to, drivers_on, published, request, start, wait_reported};
+
+/// How the driver of the device at `location` ended, if one was noted and
+/// has.
+#[cfg(not(ferrix_shape = "micro"))]
+pub fn driver_ending(location: Location) -> Option<(i32, Option<u32>)> {
+    let exit = DRIVER_ENDINGS
+        .lock()
+        .iter()
+        .find(|(at, _)| *at == location)
+        .map(|(_, exit)| Arc::clone(exit))?;
+    exit.status().map(|status| (status, exit.signal()))
+}
+
+/// Micro has no Starter issuer. Preserve the ABI's handle and job errors
+/// and fail closed if a future issuer ever supplies both capabilities.
+#[cfg(ferrix_shape = "micro")]
+pub(crate) fn devmgr_start(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
+    let [starter, job, ..] = *registers;
+    let _job = starter_and_job(caller.core(), starter, job)?;
+    Err(status::NOT_SUPPORTED)
+}
 
 /// The program.
 const PROGRAM: &[u8] = b"/sbin/devmgr";
@@ -74,25 +105,20 @@ const _: () = assert!(
     "write_devices' stack buffer grew"
 );
 
-/// How long `devmgr` has to start every driver and report: a driver resets
-/// and negotiates with its device, and the kernel's ring task publishes on
-/// HELLO; generous under TCG.
-const REPORT_PATIENCE_NANOS: u64 = 20_000_000_000;
-
 /// The rights of the device handle `devmgr` hands on, the first of each
 /// pair: a driver's, and `SET_LIMIT`, for the device's pin budget, which is
 /// `devmgr`'s to set and never the driver's: every launch path narrows the
 /// handle to exactly a driver's rights before it goes (`docs/NVIDIA.md`
-/// §12.2).
+/// Â§12.2).
 pub(crate) const GIVEN_DEVICE_RIGHTS: Rights = Rights(DEVICE_RIGHTS.0 | Rights::SET_LIMIT.0);
 
 /// The rights of the device handle `devmgr` keeps, the second of each pair:
 /// the first's, and `DUPLICATE`, so a driver that died can be started again
 /// with a handle of its own while `devmgr` keeps this one for the next
-/// quiesce (`docs/DEVMGR.md` §4).
+/// quiesce (`docs/DEVMGR.md` Â§4).
 ///
 /// In a kernel whose nodes need an explicit bind it also has `BIND_DOMAIN`
-/// (`docs/microkernel/K8.md` §2, `L.device.67`, `L.device.71`), the one
+/// (`docs/microkernel/K8.md` Â§2, `L.device.67`, `L.device.71`), the one
 /// handle of the pair that ever does.
 pub(crate) const KEPT_DEVICE_RIGHTS: Rights = Rights(
     GIVEN_DEVICE_RIGHTS.0
@@ -162,11 +188,6 @@ pub fn has_reader() -> bool {
 /// The kernel's end of `devmgr`'s bootstrap channel, once it is started.
 static CHANNEL: SpinLock<Option<Arc<Endpoint>>> = SpinLock::new(None);
 
-/// How long a write to `bind` or `unbind` waits for `devmgr`'s DONE: a bind
-/// starts a driver and waits for it to publish, which takes seconds under
-/// TCG, as REPORT does.
-const REQUEST_PATIENCE_NANOS: u64 = REPORT_PATIENCE_NANOS;
-
 /// The bus a driver drives devices on, as sysfs lists it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bus {
@@ -179,7 +200,7 @@ pub enum Bus {
 /// What `devmgr` has said about drivers: which it has, and which drives
 /// which device. `devmgr` owns these facts -- its table matches devices to
 /// drivers, and it starts and stops them -- and the kernel only keeps what it
-/// was told, for sysfs to show (`docs/SYSFS.md` §3).
+/// was told, for sysfs to show (`docs/SYSFS.md` Â§3).
 #[derive(Debug)]
 struct Bindings {
     /// The drivers the manifest names, in DEVICES' order: a driver's number
@@ -200,13 +221,10 @@ static BINDINGS: SpinLock<Bindings> = SpinLock::new(Bindings {
 
 /// Requests sent and not yet collected: each token, and `devmgr`'s answer
 /// once DONE has come.
-static PENDING: SpinLock<Vec<(u16, Option<u32>)>> = SpinLock::new(Vec::new());
+pub(crate) static PENDING: SpinLock<Vec<(u16, Option<u32>)>> = SpinLock::new(Vec::new());
 
 /// Woken whenever an answer arrives, or `devmgr` goes.
-static ANSWERED: WaitQueue = WaitQueue::new();
-
-/// The next request's token.
-static NEXT_TOKEN: AtomicU16 = AtomicU16::new(1);
+pub(crate) static ANSWERED: WaitQueue = WaitQueue::new();
 
 /// A driver's name, as the manifest gave it: a fixed array, so handing one
 /// out allocates nothing. Reads as the name without its padding.
@@ -221,148 +239,12 @@ impl core::ops::Deref for DriverName {
     }
 }
 
-/// The drivers `devmgr` can start on `bus`: each one's number and name.
-///
-/// # Errors
-///
-/// [`AllocError`] when there is no memory for the list.
-pub fn drivers_on(bus: Bus) -> Result<Vec<(u16, DriverName)>, AllocError> {
-    let bindings = BINDINGS.lock();
-    fallible::try_collect(
-        bindings
-            .drivers
-            .iter()
-            .filter(|(_, on)| *on == bus)
-            .filter_map(|&(driver, _)| {
-                let name = bindings.names.get(usize::from(driver))?;
-                Some((driver, DriverName(*name)))
-            }),
-    )
-}
-
 /// The driver that drives the device with index `device`, if one does.
 pub fn driver_of(device: usize) -> Option<(u16, DriverName)> {
     let bindings = BINDINGS.lock();
     let (_, driver) = bindings.bound.iter().find(|(at, _)| *at == device)?;
     let name = bindings.names.get(usize::from(*driver))?;
     Some((*driver, DriverName(*name)))
-}
-
-/// The devices `driver` drives, by index, ascending.
-///
-/// # Errors
-///
-/// [`AllocError`] when there is no memory for the list.
-pub fn bound_to(driver: u16) -> Result<Vec<usize>, AllocError> {
-    let mut devices: Vec<usize> = fallible::try_collect(
-        BINDINGS
-            .lock()
-            .bound
-            .iter()
-            .filter(|(_, by)| *by == driver)
-            .map(|(device, _)| *device),
-    )?;
-    devices.sort_unstable();
-    Ok(devices)
-}
-
-/// What a write to `bind` or `unbind` asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Request {
-    /// Start the driver on the device.
-    Bind,
-    /// Stop the driver the device has.
-    Unbind,
-}
-
-/// Ask `devmgr` to bind `driver` to the device with index `device`, or to
-/// unbind it, and wait for the answer. The caller has checked what Linux
-/// checks before it asks a driver anything: that the device exists on the
-/// driver's bus, and for an unbind that this driver drives it.
-///
-/// # Errors
-///
-/// `ENODEV` when `devmgr` will not -- no such device, or the driver does not
-/// take it -- or is not there; `EBUSY` when the device already has a
-/// driver; `EIO` when the driver was started and did not publish, or
-/// `devmgr` went; `ETIMEDOUT` when no answer came within the patience.
-pub fn request(kind: Request, device: usize, driver: u16) -> Result<(), Errno> {
-    let channel = CHANNEL.lock().clone().ok_or(Errno::ENODEV)?;
-    let wire_device = u32::try_from(device).map_err(|_| Errno::ENODEV)?;
-    let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
-    let message = match kind {
-        Request::Bind => Message::Bind {
-            device: wire_device,
-            driver,
-            token,
-        },
-        Request::Unbind => Message::Unbind {
-            device: wire_device,
-            driver,
-            token,
-        },
-    };
-    let bytes = fallible::try_to_vec(&message.encode()).map_err(|_| Errno::ENOMEM)?;
-    fallible::try_push(&mut PENDING.lock(), (token, None)).map_err(|_| Errno::ENOMEM)?;
-    let sent = channel.write(Sender::KERNEL, bytes, 0, || Ok::<_, Infallible>(Vec::new()));
-    let answered = sent.is_ok()
-        && ANSWERED.wait_until_deadline(
-            || {
-                PENDING
-                    .lock()
-                    .iter()
-                    .any(|(at, answer)| *at == token && answer.is_some())
-            },
-            timer::now_nanos().saturating_add(REQUEST_PATIENCE_NANOS),
-        );
-    let answer = {
-        let mut pending = PENDING.lock();
-        let at = pending.iter().position(|(at, _)| *at == token);
-        at.map(|at| pending.remove(at))
-            .and_then(|(_, answer)| answer)
-    };
-    let result = match (sent, answered, answer) {
-        (Err(_), _, _) => Err(Errno::EIO),
-        (Ok(_), false, _) => Err(Errno::ETIMEDOUT),
-        (Ok(_), true, Some(ANSWER_DONE)) => Ok(()),
-        (Ok(_), true, Some(ANSWER_NO_DEVICE)) => Err(Errno::ENODEV),
-        (Ok(_), true, Some(ANSWER_BUSY)) => Err(Errno::EBUSY),
-        (Ok(_), true, _) => Err(Errno::EIO),
-    };
-    report_request(kind, device, driver, result);
-    result
-}
-
-/// Say on the console how a request through sysfs went.
-fn report_request(kind: Request, device: usize, driver: u16, result: Result<(), Errno>) {
-    let what = match kind {
-        Request::Bind => "bind",
-        Request::Unbind => "unbind",
-    };
-    let at = device::devices().get(device).map(|node| node.location());
-    let name = BINDINGS
-        .lock()
-        .names
-        .get(usize::from(driver))
-        .map_or(DriverName([0; NAME_BYTES]), |name| DriverName(*name));
-    let name = core::str::from_utf8(&name).unwrap_or("?");
-    match (at, result) {
-        (Some(at), Ok(())) => crate::console::println!(
-            "  devmgr   {what} of {name} and the device at {at}, asked through sysfs: done"
-        ),
-        (Some(at), Err(errno)) => {
-            let said = match errno {
-                Errno::ENODEV => "ENODEV",
-                Errno::EBUSY => "EBUSY",
-                Errno::ETIMEDOUT => "ETIMEDOUT",
-                _ => "EIO",
-            };
-            crate::console::println!(
-                "  devmgr   {what} of {name} and the device at {at}, asked through sysfs: {said}"
-            );
-        }
-        (None, _) => {}
-    }
 }
 
 /// Reports from `devmgr` that there was no memory to record: sysfs does not
@@ -415,72 +297,6 @@ fn record(message: Message) -> bool {
         _ => return false,
     }
     true
-}
-
-/// `devmgr` is gone: nothing it said about drivers holds any longer, and no
-/// request will be answered.
-fn forget_devmgr() {
-    {
-        let mut bindings = BINDINGS.lock();
-        bindings.drivers.clear();
-        bindings.bound.clear();
-    }
-    for (_, answer) in PENDING.lock().iter_mut() {
-        if answer.is_none() {
-            *answer = Some(ANSWER_FAILED);
-        }
-    }
-    ANSWERED.wake_all();
-}
-
-/// What `devmgr` reported, for the boot log.
-#[derive(Debug, Clone, Copy)]
-pub struct Report {
-    /// Device nodes handed over.
-    pub devices: usize,
-    /// Driver images handed over.
-    pub drivers: usize,
-    /// Drivers started whose disks the kernel accepted.
-    pub started: u32,
-    /// Devices that matched a driver and got none.
-    pub failed: u32,
-}
-
-/// Start `devmgr` and wait for its REPORT. `Ok(None)` when the image carries
-/// no `/sbin/devmgr`, which a boot without native programs is.
-///
-/// # Errors
-///
-/// What did not happen, as a sentence: `devmgr` could not be started, or
-/// said nothing in time, or something other than REPORT.
-pub fn start() -> Result<Option<Report>, &'static str> {
-    let Some(files) = read_files()? else {
-        return Ok(None);
-    };
-    let drivers = files.set.names.len();
-    let (kernel_end, devmgr_end) =
-        Endpoint::pair().map_err(|_| "no memory for devmgr's channel")?;
-    let devices = write_devices(
-        &kernel_end,
-        files.images()?,
-        devmgr_job()?,
-        None,
-        None,
-        None,
-    )?;
-    let (process, at) = load(&files.set.image)?;
-    start_program(&process, at, devmgr_end, &kernel_end)?;
-
-    let (started, failed) = report(&kernel_end)?;
-    if sched::spawn("devmgr listener", listen, 0, ferrix_sched::NICE_0_WEIGHT).is_err() {
-        return Err("no task to hear devmgr on");
-    }
-    Ok(Some(Report {
-        devices,
-        drivers,
-        started,
-        failed,
-    }))
 }
 
 /// What `linuxd` is handed of `devmgr` (`docs/microkernel/BOOT-AUTHORITY.md`).
@@ -560,7 +376,7 @@ pub(crate) fn start_detached(
     }))
 }
 
-/// `devmgr`'s death under `personality=user` (`docs/microkernel/BOOT-AUTHORITY.md` §4,
+/// `devmgr`'s death under `personality=user` (`docs/microkernel/BOOT-AUTHORITY.md` Â§4,
 /// BA.8): nothing is left to quiesce its devices through its kept handles, so the
 /// kernel does. The drivers' job is killed and every device it may have driven has its
 /// DMA turned off. A dead driver's pins stay quarantined: no next HELLO is coming, so
@@ -637,7 +453,7 @@ impl Files {
 /// driver manager. After the root's switch the tmpfs those files were read
 /// from is given back (`fs::release`), and the root disk's own driver dies
 /// with a `devmgr`'s job, so no later start could read them from either
-/// (`docs/RAM-RELEASE.md` §2). Only under `ferrix.devmgr=init`: on the
+/// (`docs/RAM-RELEASE.md` Â§2). Only under `ferrix.devmgr=init`: on the
 /// kernel path nothing starts a second `devmgr`.
 ///
 /// The images are VMOs the kernel wrote once and hands with `READ` and
@@ -884,8 +700,8 @@ fn pages_of(bytes: &[u8]) -> u64 {
 }
 
 /// A safety partition's devices never reach devmgr: the filter is the
-/// kernel's (`docs/microkernel/BOOT-AUTHORITY.md` §2). Nor does a TPM's node,
-/// held by the manager or by nobody (`TPM-SEALED-KEYS.md` §4, L.device.91).
+/// kernel's (`docs/microkernel/BOOT-AUTHORITY.md` Â§2). Nor does a TPM's node,
+/// held by the manager or by nobody (`TPM-SEALED-KEYS.md` Â§4, L.device.91).
 #[cfg(ferrix_personality = "user")]
 fn devices_given() -> Result<Vec<Arc<device::DeviceNode>>, &'static str> {
     let mut kept = fallible::try_with_capacity(device::devices().len())
@@ -1044,7 +860,7 @@ fn write_devices(
 }
 
 /// What the kernel hands `devmgr` a driver's image with: read, map executable,
-/// move; no write, no duplicate (`docs/microkernel/K15.md` §2.5, L.object.299).
+/// move; no write, no duplicate (`docs/microkernel/K15.md` Â§2.5, L.object.299).
 pub(crate) const fn image_rights() -> Rights {
     const { DEVMGR.of(Held::Image) }
 }
@@ -1103,9 +919,9 @@ fn start_program(
 }
 
 /// The command-line option that has pid 1 start `devmgr` (`docs/INIT.md`
-/// §7.3, L12): `init`. Without it, or with `kernel`, the kernel starts it at
+/// Â§7.3, L12): `init`. Without it, or with `kernel`, the kernel starts it at
 /// bring-up, as [`start`] does -- the certified configuration
-/// (`docs/certification/ITEM.md` §5).
+/// (`docs/certification/ITEM.md` Â§5).
 const OPTION: &str = "ferrix.devmgr";
 
 /// Whether the command line said `ferrix.devmgr=init`.
@@ -1200,85 +1016,6 @@ pub fn make_drivers_job() -> Result<(), &'static str> {
 /// that holds it. [`drivers_job`] answers it while it is held.
 static DRIVERS_KEPT: SpinLock<Option<Arc<Job>>> = SpinLock::new(None);
 
-/// Whether the one starter there is has been given out.
-static STARTER_GIVEN: AtomicBool = AtomicBool::new(false);
-
-/// The starter, for pid 1's bootstrap channel: once, and only under
-/// `ferrix.devmgr=init`. `None` otherwise.
-pub(crate) fn starter() -> Option<Object> {
-    if !by_init() || STARTER_GIVEN.swap(true, Ordering::AcqRel) {
-        return None;
-    }
-    Some(Object::Starter)
-}
-
-/// The `devmgr` a starter started, and the job it was started in.
-struct Running {
-    /// How it ended, once it has.
-    exit: Arc<Exit>,
-    /// Its job, which holds its drivers' jobs.
-    job: Arc<Job>,
-}
-
-/// The last `devmgr` [`devmgr_start`] started.
-static RUNNING: SpinLock<Option<Running>> = SpinLock::new(None);
-
-/// Whether the `devmgr` a starter started has reported, and the queue
-/// woken when it does, or when it could not.
-static REPORTED: AtomicBool = AtomicBool::new(false);
-static REPORTED_QUEUE: WaitQueue = WaitQueue::new();
-
-/// What a started `devmgr` was handed, for its REPORT line: device nodes,
-/// drivers, and whether they came from the [`KEPT`] set.
-static HANDED: SpinLock<(usize, usize, bool)> = SpinLock::new((0, 0, false));
-
-/// Wait until the `devmgr` pid 1 started has reported, or `deadline` passes.
-/// Whether it reported.
-pub fn wait_reported(deadline: u64) -> bool {
-    REPORTED_QUEUE.wait_until_deadline(|| REPORTED.load(Ordering::Acquire), deadline)
-}
-
-/// `devmgr_start(starter, job)`: start `devmgr` in `job` for the holder of
-/// the starter, and answer a handle to the process (`docs/INIT.md` §7.3).
-/// Every start is checked as it is made ([`handed_only_to_devmgr`]).
-///
-/// The kernel does all of it: reads `devmgr` and the drivers, writes DEVICES
-/// on a channel whose other end becomes `devmgr`'s bootstrap handle, makes
-/// the process in `job` and starts it. The caller gets
-/// [`Rights::PROCESS`] on the process, which starts, waits and reads how it
-/// ended and reaches nothing inside it: no call reads or writes its memory
-/// or takes its handles, and `process_start` on it is `BAD_STATE`, since it
-/// has started. `ALREADY_BOUND` while a `devmgr` it started lives;
-/// `BAD_STATE` after, until every process in that `devmgr`'s job has ended,
-/// and then every device is quiesced before the next one is handed them.
-pub(crate) fn devmgr_start(caller: &dyn Host, registers: &[u64; 6]) -> Result<usize, Errno> {
-    let [starter, job, ..] = *registers;
-    let core = caller.core();
-    let job = starter_and_job(core, starter, job)?;
-    may_start_again()?;
-    let drivers = job.id();
-    let started = start_in(job)?;
-    let handle = native::insert_new(core, Object::Process(started.created), Rights::PROCESS)?;
-    if let Err(problem) = handed_only_to_devmgr(caller, &started.process, &started.end, handle) {
-        crate::panic::fatal!(
-            crate::panic::catalog::DEVMGR_BY_INIT,
-            "devmgr started by pid 1 self-check failed: {problem}"
-        );
-    }
-    crate::audit::record(
-        crate::audit::DEVMGR_STARTED,
-        crate::audit::Outcome::Done,
-        0,
-        crate::audit::Subject::of(core),
-        crate::audit::Target {
-            kind: crate::audit::target::PROCESS,
-            id: u64::from(started.process.core().pid()),
-        },
-        [drivers as u32, (drivers >> 32) as u32, 0],
-    );
-    Ok(handle)
-}
-
 /// The job `devmgr_start` names, when the caller holds the starter with
 /// `MANAGE` and the job with `MANAGE`.
 fn starter_and_job(core: &Process, starter: u64, job: u64) -> Result<Arc<Job>, Errno> {
@@ -1298,157 +1035,6 @@ fn starter_and_job(core: &Process, starter: u64, job: u64) -> Result<Arc<Job>, E
             Err(_) => Err(status::BAD_HANDLE),
         }
     })
-}
-
-/// A `devmgr` [`start_in`] started.
-struct Started {
-    /// The process.
-    process: Arc<dyn Host>,
-    /// What the caller's handle to it is made from.
-    created: ProcessRef,
-    /// Its end of the DEVICES channel, for the check.
-    end: Arc<Endpoint>,
-}
-
-/// Read `devmgr` and its drivers, write DEVICES, make `devmgr` in `job` and
-/// start it, and start the task that hears it.
-fn start_in(job: Arc<Job>) -> Result<Started, Errno> {
-    let files = read_files()
-        .map_err(|_| status::NO_MEMORY)?
-        .ok_or(status::BAD_STATE)?;
-    let drivers = files.set.names.len();
-    let (kernel_end, devmgr_end) = Endpoint::pair().map_err(|_| status::NO_MEMORY)?;
-    let images = files.images().map_err(|_| status::NO_MEMORY)?;
-    let devices = write_devices(&kernel_end, images, Arc::clone(&job), None, None, None)
-        .map_err(|_| status::NO_MEMORY)?;
-    let (process, at) = load(&files.set.image).map_err(|_| status::BAD_STATE)?;
-    let kill = |process: &Arc<dyn Host>| process.kill(job::KILLED_STATUS);
-    if process.core().move_new_to(&job).is_err() {
-        kill(&process);
-        return Err(status::BAD_STATE);
-    }
-    let exit = process.core().exit_record();
-    let Ok(created) = ProcessRef::created(Arc::clone(&process)) else {
-        kill(&process);
-        return Err(status::NO_MEMORY);
-    };
-    let end = Arc::clone(&devmgr_end);
-    start_program(&process, at, devmgr_end, &kernel_end).map_err(|_| status::BAD_STATE)?;
-    *HANDED.lock() = (devices, drivers, files.kept);
-    REPORTED.store(false, Ordering::Release);
-    let replaced = RUNNING.lock().replace(Running { exit, job });
-    drop(replaced);
-    let heard = sched::spawn(
-        "devmgr listener",
-        report_then_listen,
-        0,
-        ferrix_sched::NICE_0_WEIGHT,
-    );
-    if heard.is_err() {
-        crate::console::println!("  devmgr   no task to hear devmgr on");
-    }
-    Ok(Started {
-        process,
-        created,
-        end,
-    })
-}
-
-/// The check `devmgr_start` makes of every start, as the caller: the
-/// channel's `devmgr` end is in `devmgr`'s table and in no handle of the
-/// caller's, `process_start` on the handle the caller got is `BAD_STATE` and
-/// leaves that so, and a second start while it lives is `ALREADY_BOUND`.
-fn handed_only_to_devmgr(
-    caller: &dyn Host,
-    process: &Arc<dyn Host>,
-    end: &Arc<Endpoint>,
-    handle: usize,
-) -> Result<(), &'static str> {
-    let holds = |host: &dyn Host| {
-        host.core().with_handles(|table| {
-            table.handles().any(|(handle, _)| {
-                matches!(table.get(handle), Ok((Object::Channel(held), _)) if Arc::ptr_eq(held, end))
-            })
-        })
-    };
-    if !holds(&**process) {
-        return Err("devmgr does not hold its end of the DEVICES channel");
-    }
-    if holds(caller) {
-        return Err("the caller holds devmgr's end of the DEVICES channel");
-    }
-    let args = crate::trap::SyscallArgs {
-        abi: crate::trap::Abi::Native,
-        number: ferrix_native_abi::nr::PROCESS_START,
-        args: [handle as u64, 0, 0, 0, 0, 0],
-        ip: 0,
-    };
-    if native::dispatch(&args, Some(caller)) != Err(status::BAD_STATE) {
-        return Err("process_start on the handle to a started devmgr was not BAD_STATE");
-    }
-    if holds(caller) {
-        return Err("a call on the process handle gave the caller devmgr's channel");
-    }
-    if may_start_again() != Err(status::ALREADY_BOUND) {
-        return Err("a second devmgr_start while devmgr lives was not ALREADY_BOUND");
-    }
-    if !STARTS_CHECKED.swap(true, Ordering::Relaxed) {
-        crate::console::println!(
-            "  devmgr   pid 1 got only a process handle: devmgr holds its DEVICES end and pid 1 \
-             none, process_start on it BAD_STATE, a second start ALREADY_BOUND"
-        );
-    }
-    Ok(())
-}
-
-/// Whether [`handed_only_to_devmgr`] has said its line.
-static STARTS_CHECKED: AtomicBool = AtomicBool::new(false);
-
-/// Refuse a second `devmgr` while the first lives, or before its drivers
-/// have all ended; and before a new one, quiesce every device, as `devmgr`
-/// quiesces a device whose driver died -- it cannot, having died itself.
-fn may_start_again() -> Result<(), Errno> {
-    {
-        let running = RUNNING.lock();
-        let Some(running) = running.as_ref() else {
-            return Ok(());
-        };
-        if !running.exit.is_closed() {
-            return Err(status::ALREADY_BOUND);
-        }
-        if !running.job.signals().intersects(Signals::EMPTY) {
-            return Err(status::BAD_STATE);
-        }
-    }
-    for node in device::devices() {
-        native::quiesce(node).map_err(|_| status::BAD_STATE)?;
-    }
-    Ok(())
-}
-
-/// The listener of a `devmgr` pid 1 started: its REPORT, said as the
-/// kernel's own start says it, then the checks that the channel went only to
-/// it, then every DIED and RESTARTED after.
-fn report_then_listen(_: usize) {
-    let Some(channel) = CHANNEL.lock().clone() else {
-        return;
-    };
-    let (devices, drivers, kept) = *HANDED.lock();
-    let from = if kept {
-        "; from the kept set, its fingerprint as when it was kept"
-    } else {
-        ""
-    };
-    match report(&channel) {
-        Ok((started, failed)) => crate::console::println!(
-            "  devmgr   started by pid 1: {devices} devices, {drivers} drivers, {started} started, \
-             {failed} failed{from}"
-        ),
-        Err(why) => crate::console::println!("  devmgr   started by pid 1, and then: {why}"),
-    }
-    REPORTED.store(true, Ordering::Release);
-    REPORTED_QUEUE.wake_all();
-    listen(0);
 }
 
 /// The process that last mapped each device's registers or took its interrupt,
@@ -1504,36 +1090,7 @@ pub fn location_of(node: &device::DeviceNode) -> Option<Location> {
     ))
 }
 
-/// How the driver of the device at `location` ended, if one was noted and
-/// has.
-pub fn driver_ending(location: Location) -> Option<(i32, Option<u32>)> {
-    let exit = DRIVER_ENDINGS
-        .lock()
-        .iter()
-        .find(|(at, _)| *at == location)
-        .map(|(_, exit)| Arc::clone(exit))?;
-    exit.status().map(|status| (status, exit.signal()))
-}
-
-/// Tell `devmgr` that the disk of the device at `location` is published.
-/// Nothing, before `devmgr` is started or if it is gone.
-pub fn published(location: Location) {
-    let Some(channel) = CHANNEL.lock().clone() else {
-        return;
-    };
-    let message = Message::Published {
-        location: location.raw(),
-    }
-    .encode();
-    // Not sent when there is no memory to: `devmgr` then treats the driver as
-    // one that never published, as it would a driver that failed.
-    let Ok(bytes) = fallible::try_to_vec(&message) else {
-        return;
-    };
-    let _ = channel.write(Sender::KERNEL, bytes, 0, || Ok::<_, Infallible>(Vec::new()));
-}
-
-/// What the drivers' job has for its kernel objects, until a description says (K16 §4).
+/// What the drivers' job has for its kernel objects, until a description says (K16 Â§4).
 #[cfg(ferrix_kernel_memory = "retyped")]
 const DRIVERS_RESERVATION: u64 = 64 << 20;
 
@@ -1549,7 +1106,7 @@ pub(crate) fn drivers_promised() -> u16 {
 }
 
 /// The name of the job `devmgr` is given, beneath the root job:
-/// `docs/CGROUPS.md` §2.1, and the slice `docs/INIT.md` §5.1 shows drivers in.
+/// `docs/CGROUPS.md` Â§2.1, and the slice `docs/INIT.md` Â§5.1 shows drivers in.
 pub(crate) const DRIVERS_JOB: &str = "drivers.slice";
 
 /// The job `devmgr` makes each driver's job under, named [`DRIVERS_JOB`] in
@@ -1577,7 +1134,7 @@ fn drivers_job() -> Result<Arc<Job>, &'static str> {
         .or_else(|_| root.new_child_as(false, true))
         .or_else(|_| Job::new_root_as(true))
         .map_err(|_| "no memory for the drivers' job")?;
-    // Its partition before anything is in it (K9 §4). An existing named job keeps its own.
+    // Its partition before anything is in it (K9 Â§4). An existing named job keeps its own.
     #[cfg(ferrix_schedule = "windows")]
     if job.partition() != sched::windows::FIRST {
         sched::windows::assign(&job, sched::windows::FIRST)
@@ -1586,7 +1143,7 @@ fn drivers_job() -> Result<Arc<Job>, &'static str> {
     // K14 holds of drivers where the kernel's first processes are measured (BA.4).
     #[cfg(ferrix_personality = "user")]
     job.make_measured();
-    // K16 §4: the drivers' kernel objects are theirs (`docs/microkernel/K16.md`).
+    // K16 Â§4: the drivers' kernel objects are theirs (`docs/microkernel/K16.md`).
     #[cfg(ferrix_kernel_memory = "retyped")]
     {
         job.set_kernel_reservation(DRIVERS_RESERVATION)
@@ -1655,88 +1212,4 @@ pub(crate) fn vmo_of(bytes: &[u8]) -> Result<Arc<Vmo>, &'static str> {
         .seal()
         .map_err(|_| "a driver's image could not be sealed")?;
     Ok(vmo)
-}
-
-/// Wait for REPORT on `channel`.
-fn report(channel: &Endpoint) -> Result<(u32, u32), &'static str> {
-    let deadline = timer::now_nanos().saturating_add(REPORT_PATIENCE_NANOS);
-    loop {
-        match channel.read(CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES, false) {
-            Ok(message) => {
-                crate::object::dispose(message.handles.into_iter().map(|(object, _)| object));
-                // Its drivers, and each one it starts, come before REPORT.
-                match Message::decode(&message.bytes) {
-                    Ok(Message::Report { started, failed }) => return Ok((started, failed)),
-                    Ok(said) if record(said) => continue,
-                    _ => return Err("devmgr said something other than REPORT first"),
-                }
-            }
-            Err(ReadError::Empty) => {}
-            Err(_) => return Err("devmgr closed its channel before reporting"),
-        }
-        let ready = channel.waiters().wait_until_deadline(
-            || {
-                channel
-                    .signals()
-                    .intersects(Signals::READABLE | Signals::PEER_CLOSED)
-            },
-            deadline,
-        );
-        if !ready {
-            return Err("devmgr reported nothing within the patience");
-        }
-    }
-}
-
-/// The kernel's task on `devmgr`'s channel after REPORT: prints each DIED
-/// and RESTARTED.
-fn listen(_: usize) {
-    let Some(channel) = CHANNEL.lock().clone() else {
-        return;
-    };
-    loop {
-        match channel.read(SHORT_BYTES, CHANNEL_MAX_HANDLES, false) {
-            Ok(message) => {
-                crate::object::dispose(message.handles.into_iter().map(|(object, _)| object));
-                match Message::decode(&message.bytes) {
-                    Ok(Message::Died { location, status }) => crate::console::println!(
-                        "  devmgr   the driver of {location:#010x} ended with status {status}; the device is quiesced"
-                    ),
-                    Ok(Message::Restarted { location, restarts }) => crate::console::println!(
-                        "  devmgr   the driver of {location:#010x} was started again and published (restart {restarts})"
-                    ),
-                    Ok(said) => {
-                        let _ = record(said);
-                    }
-                    Err(_) => {}
-                }
-            }
-            Err(ReadError::Empty) => {
-                let _ = channel.waiters().wait_until_deadline(
-                    || {
-                        channel
-                            .signals()
-                            .intersects(Signals::READABLE | Signals::PEER_CLOSED)
-                    },
-                    u64::MAX,
-                );
-            }
-            Err(_) => {
-                // A `devmgr` pid 1 started again has a channel of its own by
-                // now; what this one knew is forgotten only if it is still
-                // the one there is.
-                let current = CHANNEL
-                    .lock()
-                    .as_ref()
-                    .is_some_and(|now| Arc::ptr_eq(now, &channel));
-                if current {
-                    forget_devmgr();
-                }
-                crate::console::println!(
-                    "  devmgr   devmgr is gone; no driver will be started again until it is"
-                );
-                return;
-            }
-        }
-    }
 }

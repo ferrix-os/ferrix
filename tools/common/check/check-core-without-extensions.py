@@ -78,7 +78,7 @@ BOARD_GLUE = ("ferrix-kernel-board-gs201-usb", "ferrix-kernel-board-stm32mp1")
 # tree still names, each with the step that removes it (ledger 9212 O2: E6 is
 # per library, in the landing that removes its last name).
 LINUX_ONLY = {
-    "ferrix-vfs": "user/space.rs's one Errno (ERRNO_ELSEWHERE, at the latest E5), E5 (OpenFile), then E6",
+    "ferrix-vfs": "E5 (OpenFile), then E6",
     "ferrix-vdso": "E3 (the vDSO and counter_nanos), then E6",
     "ferrix-linux-abi": "E3 (the architecture's Linux code), E5 (Syscall, and main.rs's Errno with it), then E6",
 }
@@ -103,7 +103,6 @@ ERRNO = "ferrix-errno"
 DEPENDENCY_FREE = (ERRNO, "ferrix-cgroup-model")
 ERRNO_ELSEWHERE = {
     "main.rs": "NoLinux's ENOSYS: E5, with NoLinux's Syscall beside it",
-    "user/space.rs": "one ENOMEM through ferrix_vfs: the next landing that edits user/space.rs, at the latest E5",
 }
 THROUGH = re.compile(r"\bferrix_linux_abi::(?:errno\b|\{[^}]*\berrno\b)|\bferrix_vfs::(?:Errno\b|\{[^}]*\bErrno\b)")
 LINE = re.compile(r"^(\S+) v\S+(?: \((.*)\))?")

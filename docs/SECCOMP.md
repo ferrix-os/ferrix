@@ -1645,8 +1645,8 @@ unmeasured is `enter_compat_after_execve(entry, stack)` in
 * SR2 is stricter than Linux: a number with bits above the 32nd is dispatched
   as no call, where Linux masks it and runs the low half. `docs/BACKLOG.md`
   has the row.
-* `FX-1302` sits in `catalog::ALL` in code order, not in numeric order beside
-  `FX-1301`; the generated page sorts.
+* The host registry in `tools/common/data/panic-codes.txt` pairs FX-1302
+  with its original name. The generated catalogue sorts entries by code.
 
 Evidence: the `seccomp` boot line (FX-1302, `syscall/seccomp_check.rs`),
 which drives each entry of the architecture through

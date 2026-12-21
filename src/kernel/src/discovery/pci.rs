@@ -701,7 +701,8 @@ fn check_host(
 
     let (examined, spans) = examine_all(&mut space, found, reserved, report)?;
     for (function, (regions, msix, decoding, transport, host_visible)) in examined {
-        let decoding = decoding_after(&mut space, &function, &regions, decoding, &spans, reserved);
+        let decoding =
+            decoding || turn_decoding_on(&mut space, &function, &regions, &spans, reserved);
         // Where the function's configuration space is, which minting one of
         // its MSI-X vectors writes to turn MSI-X on.
         let config_phys = host
@@ -1078,25 +1079,11 @@ fn examine_all(
 type Spans = Vec<(Address, (u64, u64))>;
 
 /// The `(base, size)` of each memory BAR in `regions`, assigned or not.
-fn memory_spans(regions: &[Region]) -> impl Iterator<Item = (u64, u64)> + '_ {
+fn memory_spans(regions: &[Region]) -> impl Iterator<Item = (u64, u64)> + Clone + '_ {
     regions.iter().filter_map(|region| match region.bar {
         bar::Bar::Memory { address, .. } => Some((address, region.size)),
         _ => None,
     })
-}
-
-/// Whether `function` decodes memory once [`turn_decoding_on`] had its say:
-/// `decoding` as firmware left it, or on now. `spans` is every memory BAR of
-/// every function on the host, by function.
-fn decoding_after(
-    space: &mut Space,
-    function: &Function,
-    regions: &[Region],
-    decoding: bool,
-    spans: &[(Address, (u64, u64))],
-    reserved: &Reserved,
-) -> bool {
-    decoding || turn_decoding_on(space, function, regions, spans, reserved)
 }
 
 /// Why memory decoding may not be turned on for a function whose memory BARs
@@ -1106,29 +1093,26 @@ fn decoding_after(
 /// on the host. Firmware's stale assignment is not decoded over memory that
 /// is already something else's.
 pub fn decoding_refusal(
-    own: &[(u64, u64)],
-    others: &[(u64, u64)],
+    mut own: impl Iterator<Item = (u64, u64)> + Clone,
+    others: &(impl Iterator<Item = (u64, u64)> + Clone),
     reserved: &Reserved,
 ) -> Option<&'static str> {
-    if own.is_empty() {
+    if own.clone().next().is_none() {
         return Some("it has no memory BAR");
     }
-    if own.iter().any(|&(base, _)| base == 0) {
+    if own.clone().any(|(base, _)| base == 0) {
         return Some("a memory BAR is not assigned");
     }
     if own
-        .iter()
-        .any(|&(base, size)| reserved.overlaps(base, size))
+        .clone()
+        .any(|(base, size)| reserved.overlaps(base, size))
     {
         return Some("a memory BAR overlaps reserved memory or RAM");
     }
     let overlap = |(base, size): (u64, u64), (from, len): (u64, u64)| {
         from != 0 && base < from.saturating_add(len) && from < base.saturating_add(size)
     };
-    if own
-        .iter()
-        .any(|&mine| others.iter().any(|&other| overlap(mine, other)))
-    {
+    if own.any(|mine| others.clone().any(|other| overlap(mine, other))) {
         return Some("a memory BAR overlaps another function's");
     }
     None
@@ -1151,18 +1135,15 @@ fn turn_decoding_on(
     if function.identity.kind != HeaderKind::Endpoint {
         return false;
     }
-    // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
-    let own: Vec<(u64, u64)> = memory_spans(regions).collect();
-    if own.is_empty() {
+    let own = memory_spans(regions);
+    let count = own.clone().count();
+    if count == 0 {
         return false;
     }
-    let others: Vec<(u64, u64)> = spans
+    let others = spans
         .iter()
-        .filter(|&&(owner, _)| owner != address)
-        .map(|&(_, span)| span)
-        // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
-        .collect();
-    if let Some(why) = decoding_refusal(&own, &others, reserved) {
+        .filter_map(|&(owner, span)| (owner != address).then_some(span));
+    if let Some(why) = decoding_refusal(own, &others, reserved) {
         crate::println!("  pci      {address}: firmware left memory decoding off; left off: {why}");
         return false;
     }
@@ -1172,7 +1153,7 @@ fn turn_decoding_on(
     crate::println!(
         "  pci      {address}: firmware left memory decoding off; {} it on for {} assigned BARs",
         if on { "turned" } else { "could not turn" },
-        own.len()
+        count
     );
     on
 }

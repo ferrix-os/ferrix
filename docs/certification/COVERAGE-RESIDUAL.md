@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1814 | 377 | 253 | **1184** |
-| aarch64 | debug | 606 | 298 | 147 | **161** |
-| armv7a | debug | 918 | 388 | 316 | **214** |
+| x86_64 | coverage | 1707 | 344 | 233 | **1130** |
+| aarch64 | debug | 579 | 279 | 142 | **158** |
+| armv7a | debug | 863 | 343 | 309 | **211** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,27 +18,26 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1814** unreached statements, coverage profile.
+**1707** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
-| Unreachable on the measured architecture | 170 | 9% |
+| Unreachable on the measured architecture | 141 | 8% |
 | Reached only when the kernel is stopping | 139 | 8% |
-| Reached only when something has already failed | 63 | 3% |
+| Reached only when something has already failed | 59 | 3% |
 | Run, and credited to another line | 5 | 0% |
-| Hardware the measured machine does not have | 253 | 14% |
-| Needs a test | 1184 | 65% |
+| Hardware the measured machine does not have | 233 | 14% |
+| Needs a test | 1130 | 66% |
 
-### x86_64: Unreachable on the measured architecture — 170 statements
+### x86_64: Unreachable on the measured architecture — 141 statements
 
 Justified. These statements belong to another architecture or another board, and no run on x86_64 can reach them. The same code is ordinary covered code where it belongs, so this justification is per configuration and the other architectures owe their own.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 135 | `core` | `iommu/smmuv3.rs` |
-| 29 | `core` | `iommu.rs` |
 | 3 | `item` | `main.rs` |
 | 1 | `core` | `arch/speculation.rs` |
 | 1 | `item` | `init.rs` |
@@ -61,7 +60,7 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 6 | `core` | `console/input.rs` |
 | 6 | `core` | `smp.rs` |
 | 4 | `core` | `arch/x86_64/paranoid.rs` |
-| 3 | `item` | `discovery/devmgr.rs` |
+| 3 | `item` | `discovery/devmgr/hybrid.rs` |
 | 3 | `core` | `panic/screen.rs` |
 | 3 | `core` | `sched/preempt.rs` |
 | 2 | `core` | `sched/queue.rs` |
@@ -70,17 +69,16 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `core` | `vmap.rs` |
 
-### x86_64: Reached only when something has already failed — 63 statements
+### x86_64: Reached only when something has already failed — 59 statements
 
 Justified, line by line. Each of these runs only when hardware misbehaves or an invariant the rest of the kernel keeps has broken: a counter that never advances, a reset that did not reset, a table that lost an entry it was just given. A passing run cannot show one without first breaking what it defends against, and removing it would leave the failure unhandled. Each argument below says what would have to go wrong.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 8 | `item` | `syscall/native.rs` |
-| 8 | `core` | `user/space.rs` |
-| 7 | `item` | `discovery/devmgr.rs` |
+| 7 | `core` | `user/space.rs` |
 | 6 | `core` | `object/port.rs` |
-| 5 | `core` | `iommu.rs` |
+| 5 | `item` | `discovery/devmgr/hybrid.rs` |
 | 4 | `core` | `object/pin.rs` |
 | 4 | `core` | `vmap.rs` |
 | 3 | `core` | `object/process.rs` |
@@ -88,13 +86,15 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 3 | `core` | `trap.rs` |
 | 2 | `core` | `arch/x86_64/cpu.rs` |
 | 2 | `core` | `arch/x86_64/mod.rs` |
+| 2 | `item` | `discovery/devmgr.rs` |
+| 2 | `core` | `iommu.rs` |
 | 2 | `core` | `object/interrupt.rs` |
 | 1 | `core` | `arch/x86_64/clock.rs` |
 | 1 | `core` | `arch/x86_64/smp.rs` |
 | 1 | `core` | `console/output.rs` |
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `sched/mod.rs` |
-| 1 | `core` | `user/vmo.rs` |
+| 1 | `core` | `user/space/linux_policy.rs` |
 
 ### x86_64: Run, and credited to another line — 5 statements
 
@@ -107,14 +107,14 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `user/space.rs` |
 
-### x86_64: Hardware the measured machine does not have — 253 statements
+### x86_64: Hardware the measured machine does not have — 233 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 95 | `core` | `device.rs` |
-| 75 | `item` | `discovery/pci.rs` |
+| 56 | `item` | `discovery/pci.rs` |
 | 41 | `core` | `iommu/vtd.rs` |
 | 12 | `core` | `arch/x86_64/speculation.rs` |
 | 6 | `core` | `discovery/fdt.rs` |
@@ -123,16 +123,16 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 3 | `item` | `main.rs` |
 | 2 | `core` | `arch/x86_64/console.rs` |
 | 2 | `core` | `console/output.rs` |
-| 2 | `core` | `iommu.rs` |
 | 1 | `core` | `arch/x86_64/smp.rs` |
 | 1 | `core` | `console.rs` |
 | 1 | `core` | `console/input.rs` |
 | 1 | `core` | `discovery/acpi.rs` |
 | 1 | `item` | `discovery/devmgr.rs` |
 | 1 | `item` | `discovery/smbios.rs` |
+| 1 | `core` | `iommu.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### x86_64: Needs a test — 1184 statements
+### x86_64: Needs a test — 1130 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -140,7 +140,6 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 |---:|---|---|
 | 108 | `item` | `syscall/native.rs` |
 | 93 | `core` | `arch/x86_64/powerctl.rs` |
-| 71 | `core` | `iommu.rs` |
 | 65 | `core` | `arch/x86_64/msrlog.rs` |
 | 58 | `item` | `main.rs` |
 | 46 | `item` | `discovery/firmware.rs` |
@@ -154,18 +153,19 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 28 | `core` | `arch/x86_64/trap.rs` |
 | 26 | `core` | `sched/queue.rs` |
 | 24 | `core` | `console/output.rs` |
-| 24 | `item` | `discovery/devmgr.rs` |
 | 24 | `item` | `init.rs` |
 | 23 | `core` | `arch/x86_64/cpu.rs` |
-| 23 | `core` | `user/space.rs` |
 | 21 | `core` | `arch/x86_64/msrlog/decode.rs` |
 | 20 | `core` | `sched/mod.rs` |
+| 19 | `core` | `iommu.rs` |
 | 17 | `core` | `arch/x86_64/apic.rs` |
 | 15 | `core` | `arch/x86_64/framebuffer.rs` |
 | 15 | `core` | `iommu/remapping.rs` |
-| 230 | | *and 44 more files* |
+| 15 | `core` | `sched/wait.rs` |
+| 15 | `core` | `user/space.rs` |
+| 245 | | *and 46 more files* |
 
-### x86_64: argued line by line — 247 statements
+### x86_64: argued line by line — 213 statements
 
 From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -205,46 +205,23 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | `console/output.rs` | `fn Transmit::queue` +7 | Hardware the measured machine does not have | The ring full when a writer that may not wait queues a byte: the oldest byte is polled out to make room. Only a port slower than its writers fills the ring, and an emulated port sends instantly. |
 | `console/output.rs` | `fn Transmit::unstall` +9 | Reached only when something has already failed | Bytes that have waited a tenth of a second with nothing sent: the transmit interrupt stopped coming. console::output::check requires the stall count to stay where it was, and a working port never takes it. |
 | `console/output.rs` | `fn check` +2 | Hardware the measured machine does not have | A port with no transmit interrupt, where everything is polled: every machine the suite boots gives its console one. |
-| `discovery/devmgr.rs` | `fn forget_devmgr` +11 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
-| `discovery/devmgr.rs` | `fn forget_devmgr` +6, +7, +8 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
-| `discovery/devmgr.rs` | `fn listen` +46 | Reached only when something has already failed | The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel. |
 | `discovery/devmgr.rs` | `fn no_files` +1, +2 | Reached only when something has already failed | The reader of a kernel whose filesystem registered none. Every build registers one before devmgr starts, and register_load refuses to boot without it (LOAD_REGISTRATION), so it is never the one called. |
 | `discovery/devmgr.rs` | `fn read_set` +3 | Hardware the measured machine does not have | An image with no /sbin/devmgr: every image xtask builds carries it. |
-| `discovery/devmgr.rs` | `fn report` +13 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
-| `discovery/devmgr.rs` | `fn report` +24 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
-| `discovery/devmgr.rs` | `fn report` +9 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
+| `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +11 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
+| `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +6, +7, +8 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
+| `discovery/devmgr/hybrid.rs` | `fn listen` +46 | Reached only when something has already failed | The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel. |
+| `discovery/devmgr/hybrid.rs` | `fn report` +13 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
+| `discovery/devmgr/hybrid.rs` | `fn report` +24 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
+| `discovery/devmgr/hybrid.rs` | `fn report` +9 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
 | `discovery/smbios.rs` | `fn Display for Shown::fmt` +2 | Hardware the measured machine does not have | `Shown` writes `-` only for a vendor or product string the table does not have. xtask gives every QEMU boot both through -smbios (tools/common/xtask/src/smbios.rs), and test-boot fails unless the kernel's line names exactly that vendor and product, so no measured run has a table lacking either. The crate's host tests cover a table without the strings (ferrix-smbios: index past the set, count 0). Measured by d1-coverage-2 on 19cb0f3df (consultant ledger line 1809 (B)). |
 | `discovery/smbios.rs` | `fn Refusal::text` +1 | Reached only when the kernel is stopping | `Refusal::text` runs only for the boot line of a table the kernel refused (main.rs: `smbios refused: ...`). Every x86-64 machine the suite boots hands over a table the kernel accepts, 2.8 by default and 3.0 with smbios-entry-point-type=64 (DMI.md section 3.4; d1-boot-kvm-3, d1-boot-kvm-ep64-2), so a passing run never prints a refusal. The refusals themselves are driven by `discovery::smbios_check` by variant, without their words; the loader handing nothing is shown by control d1-ctl2-k1b (FIRED: `smbios none handed over`). Measured by d1-coverage-2 on 19cb0f3df (consultant ledger line 1809 (B)). |
 | `init.rs` | `fn Display for Refusal::fmt` +3 | Hardware the measured machine does not have | A named init that opened and then would not start: an image whose named program is there and is not one the loader takes. The suite's options boot names one that is not there, which is the refusal's other arm. |
 | `init.rs` | `fn read_option` +4 | Unreachable on the measured architecture | `/chosen/bootargs`, read only when the loader handed over a device tree; the x86-64 loader hands over ACPI and never a device tree. |
 | `init.rs` | `fn run_default` +2 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
 | `init.rs` | `fn run_default` +4 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
-| `iommu.rs` | `fn Domain::pin_with` +23 | Hardware the measured machine does not have | A frame above what a translated domain's tables address (TRANSLATED_BITS): RAM that high, which no suite machine has. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +15 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +19 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn bring_up_smmu` +11 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +14 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +17 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +22, +23 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +26 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +3, +4 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +30, +31 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +33 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +35 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +37 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +7, +8, +9 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_vtd` +55 | Reached only when something has already failed | A VT-d unit that would not enable: its functions get untranslated domains. QEMU's unit always enables. |
 | `iommu.rs` | `fn count_if_stray` +4 | Reached only when something has already failed | A stray fault that is not a refused access: an SMMUv3 event of another kind. The audit requires none; a device whose DMA stops for another reason, or tables the unit refused, would be one. |
 | `iommu.rs` | `fn drain` +7 | Reached only when something has already failed | The first stray fault the audit read: a DMA fault no check provoked, which the boot then fails on (STAGE10_DMA_FAULT). |
 | `iommu.rs` | `fn drain` +9 | Hardware the measured machine does not have | The out-of-domain probe's own fault, still recorded when the audit reads the unit: a unit that records it after the probe stopped looking. QEMU's VT-d and SMMUv3 record every fault of the probe's before its completion is seen, and the probe drains them then; every suite boot reports 0 late faults. |
-| `iommu.rs` | `fn place_iort` +1, +2, +3 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +11 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +13 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +15 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +5 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +8 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn smmu_stream_for` +11 | Unreachable on the measured architecture | The stream an SMMUv3 sees, from the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn smmu_stream_for` +4, +5, +6, +7 | Unreachable on the measured architecture | The stream an SMMUv3 sees, from the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
 | `main.rs` | `fn bring_up_memory` +3 | Reached only when the kernel is stopping | The failure arm in `bring_up_memory`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `MEMORY_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn bring_up_processors` +28 | Reached only when the kernel is stopping | The failure arm in `bring_up_processors`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE4_SMP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn bring_up_processors` +3 | Reached only when the kernel is stopping | The failure arm in `bring_up_processors`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `PROCESSOR_DISCOVERY` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
@@ -333,12 +310,11 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | `user/space.rs` | `fn AddressSpace::abandon_region` +22 | Run, and credited to another line | Run whenever a mapping is abandoned part-way: the allocation sweep's `fork` scenario fails the file mapping's table insert after a native object is mapped, and `abandon_region` runs (its lines 637 and 641 are reached). The line's only statement row is on the removal of an entry the set holds, and `abandon_region` is only called for an id that never went into the native set -- a native mapping whose insert failed, or a file mapping -- so the search always ends empty-handed, under the inlined `BTreeSet::remove`'s rows. |
 | `user/space.rs` | `fn AddressSpace::fault_private_file` +19 | Reached only when something has already failed | A private file mapping's region whose file object or shadow is missing from the tables. `map_file` records both under the region's id before the region can fault, and they leave together as the region's id leaves; a fault finding one missing would be the tables and the map disagreeing. |
 | `user/space.rs` | `fn AddressSpace::map_anywhere` +15 | Reached only when something has already failed | `map_anywhere`'s refusal of a place outside the user half. `find_free` answers only places inside the map's window, `MMAP_MIN_ADDR..USER_VIRT_END`, so the place it found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
-| `user/space.rs` | `fn AddressSpace::map_shared_code_near` +11 | Reached only when something has already failed | `map_shared_code`'s refusal of a place outside the user half, as `map_anywhere`'s is. `find_free` answers only places inside the map's window (its contract, `src/lib/kernel/vma/src/lib.rs`), and a space's window is `MMAP_MIN_ADDR..USER_VIRT_END` when built (`AddressSpace::new`) and never raised past `USER_VIRT_END` after (`set_ceiling` refuses it), so the place found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
 | `user/space.rs` | `fn AddressSpace::new` +6 | Reached only when something has already failed | `ferrix_vma::AddressSpace::new` refuses a window whose ends are not page aligned or out of order, and the window here is `MMAP_MIN_ADDR..USER_VIRT_END`, two constants of the layout that are both. Reported rather than panicked on, as the comment says. |
 | `user/space.rs` | `fn copy_on_write` +11 | Reached only when something has already failed | A page found held by a device between the fault reading its reference count and taking it. A pin makes a shared page the object's own first (`Vmo::hold` copies it), so a copy-on-write fault finds a held page only if a pin lands in those few instructions on another processor, which no check can place deterministically. |
 | `user/space.rs` | `fn fault_requested` +4 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
 | `user/space.rs` | `fn fault_requested` +8, +9 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
-| `user/vmo.rs` | `fn Vmo::hold` +21 | Reached only when something has already failed | A page already held four billion times, whose count would wrap. Each hold is a pin a driver made and keeps a handle to, and a process may hold at most HANDLE_LIMIT (4,096) handles, so the count cannot approach the limit; the refusal is what keeps a wrapped count from freeing a page a device still reaches. |
+| `user/space/linux_policy.rs` | `fn AddressSpace::map_shared_code_near` +11 | Reached only when something has already failed | `map_shared_code`'s refusal of a place outside the user half, as `map_anywhere`'s is. `find_free` answers only places inside the map's window (its contract, `src/lib/kernel/vma/src/lib.rs`), and a space's window is `MMAP_MIN_ADDR..USER_VIRT_END` when built (`AddressSpace::new`) and never raised past `USER_VIRT_END` after (`set_ceiling` refuses it), so the place found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
 | `vmap.rs` | `fn check_failed_device_map` +7 | Reached only when the kernel is stopping | `check_failed_device_map`, stage 2's own check, could not map the page it needs as an obstacle, and fails the boot. A passing run never takes it. |
 | `vmap.rs` | `fn free_stacks` +18 | Reached only when something has already failed | A device window among the stacks being freed. Stacks are made only by `allocate_stack`, as anonymous memory, and callers free only stacks they made; the arm frees such a window without giving its frames to the buddy allocator, since they are a device's. |
 | `vmap.rs` | `fn map_device` +13 | Reached only when something has already failed | `map_device`'s window could not be mapped after its span was reserved: the kernel's tables refused, for a table they could not have or a block in the way. Device windows are mapped once each at bring-up, when memory is plentiful, into an arena no block mapping covers. |
@@ -349,27 +325,26 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 
 ## aarch64
 
-**606** unreached statements, debug profile.
+**579** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
-| Unreachable on the measured architecture | 97 | 16% |
-| Reached only when the kernel is stopping | 115 | 19% |
-| Reached only when something has already failed | 77 | 13% |
-| Run, and credited to another line | 9 | 1% |
-| Hardware the measured machine does not have | 147 | 24% |
-| Needs a test | 161 | 27% |
+| Unreachable on the measured architecture | 84 | 15% |
+| Reached only when the kernel is stopping | 115 | 20% |
+| Reached only when something has already failed | 71 | 12% |
+| Run, and credited to another line | 9 | 2% |
+| Hardware the measured machine does not have | 142 | 25% |
+| Needs a test | 158 | 27% |
 
-### aarch64: Unreachable on the measured architecture — 97 statements
+### aarch64: Unreachable on the measured architecture — 84 statements
 
 Justified. These statements belong to another architecture or another board, and no run on aarch64 can reach them. The same code is ordinary covered code where it belongs, so this justification is per configuration and the other architectures owe their own.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 72 | `core` | `iommu/vtd.rs` |
-| 13 | `core` | `iommu.rs` |
 | 11 | `core` | `src/kernel/extensions/board/gs201-watchdog/src/platform/google/gs201/watchdog.rs` |
 | 1 | `core` | `arch/speculation.rs` |
 
@@ -388,26 +363,25 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 6 | `core` | `console/input.rs` |
 | 5 | `core` | `sched/preempt.rs` |
 | 3 | `core` | `console.rs` |
-| 3 | `item` | `discovery/devmgr.rs` |
+| 3 | `item` | `discovery/devmgr/hybrid.rs` |
 | 2 | `core` | `sched/queue.rs` |
 | 1 | `core` | `object/job.rs` |
 | 1 | `core` | `panic/screen.rs` |
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `core` | `vmap.rs` |
 
-### aarch64: Reached only when something has already failed — 77 statements
+### aarch64: Reached only when something has already failed — 71 statements
 
 Justified, line by line. Each of these runs only when hardware misbehaves or an invariant the rest of the kernel keeps has broken: a counter that never advances, a reset that did not reset, a table that lost an entry it was just given. A passing run cannot show one without first breaking what it defends against, and removing it would leave the failure unhandled. Each argument below says what would have to go wrong.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 8 | `item` | `syscall/native.rs` |
-| 7 | `item` | `discovery/devmgr.rs` |
-| 7 | `core` | `iommu.rs` |
 | 7 | `core` | `iommu/smmuv3.rs` |
 | 7 | `core` | `object/port.rs` |
 | 6 | `core` | `user/space.rs` |
 | 6 | `core` | `vmap.rs` |
+| 5 | `item` | `discovery/devmgr/hybrid.rs` |
 | 4 | `core` | `object/pin.rs` |
 | 3 | `core` | `arch/aarch64/gic/gicv3_its.rs` |
 | 3 | `core` | `object/process.rs` |
@@ -415,6 +389,8 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 3 | `core` | `trap.rs` |
 | 2 | `core` | `arch/aarch64/gic.rs` |
 | 2 | `core` | `arch/arm_common/gicv2.rs` |
+| 2 | `item` | `discovery/devmgr.rs` |
+| 2 | `core` | `iommu.rs` |
 | 2 | `core` | `object/interrupt.rs` |
 | 1 | `core` | `arch/aarch64/mod.rs` |
 | 1 | `core` | `console/output.rs` |
@@ -422,7 +398,6 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 1 | `core` | `irq.rs` |
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `sched/mod.rs` |
-| 1 | `core` | `user/vmo.rs` |
 
 ### aarch64: Run, and credited to another line — 9 statements
 
@@ -438,14 +413,14 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### aarch64: Hardware the measured machine does not have — 147 statements
+### aarch64: Hardware the measured machine does not have — 142 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 45 | `core` | `device.rs` |
-| 40 | `item` | `discovery/pci.rs` |
+| 36 | `item` | `discovery/pci.rs` |
 | 25 | `core` | `arch/aarch64/console.rs` |
 | 6 | `core` | `arch/aarch64/gic/gicv3_its.rs` |
 | 4 | `core` | `console/output.rs` |
@@ -456,23 +431,24 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 2 | `core` | `arch/aarch64/gic/gicv3.rs` |
 | 2 | `core` | `arch/aarch64/speculation.rs` |
 | 2 | `core` | `arch/arm_common/gicv2.rs` |
-| 2 | `core` | `iommu.rs` |
 | 1 | `core` | `arch/aarch64/cpu.rs` |
 | 1 | `core` | `arch/aarch64/trng.rs` |
 | 1 | `core` | `console.rs` |
 | 1 | `core` | `console/input.rs` |
 | 1 | `item` | `discovery/devmgr.rs` |
+| 1 | `core` | `iommu.rs` |
 | 1 | `core` | `iommu/smmuv3.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### aarch64: Needs a test — 161 statements
+### aarch64: Needs a test — 158 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 72 | `item` | `discovery/devmgr.rs` |
+| 52 | `item` | `discovery/devmgr/hybrid.rs` |
 | 33 | `item` | `discovery/pci/virtio.rs` |
+| 17 | `item` | `discovery/devmgr.rs` |
 | 12 | `item` | `init.rs` |
 | 6 | `item` | `main.rs` |
 | 6 | `item` | `syscall/native.rs` |
@@ -491,7 +467,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `object/oom.rs` |
 | 1 | `core` | `object/pin.rs` |
 
-### aarch64: argued line by line — 263 statements
+### aarch64: argued line by line — 243 statements
 
 From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -558,38 +534,23 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | `console/output.rs` | `fn wake_writers` +1 | Hardware the measured machine does not have | Wakes writers that waited for room in the transmit ring. An emulated port sends instantly, so no writer ever waits for room on a QEMU machine. |
 | `console/output.rs` | `fn write_waiting` +14 | Hardware the measured machine does not have | A task's write that found no room in the transmit ring and waits for it, woken when the ring drains. An emulated port sends instantly and never leaves the ring full, so on QEMU every chunk fits at once. |
 | `console/output.rs` | `fn write_waiting` +8 | Hardware the measured machine does not have | A task's write that found no room in the transmit ring and waits for it, woken when the ring drains. An emulated port sends instantly and never leaves the ring full, so on QEMU every chunk fits at once. |
-| `discovery/devmgr.rs` | `fn forget_devmgr` +11 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
-| `discovery/devmgr.rs` | `fn forget_devmgr` +6, +7, +8 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
-| `discovery/devmgr.rs` | `fn listen` +46 | Reached only when something has already failed | The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel. |
 | `discovery/devmgr.rs` | `fn no_files` +1, +2 | Reached only when something has already failed | The reader of a kernel whose filesystem registered none. Every build registers one before devmgr starts, and register_load refuses to boot without it (LOAD_REGISTRATION), so it is never the one called. |
 | `discovery/devmgr.rs` | `fn read_set` +3 | Hardware the measured machine does not have | An image with no /sbin/devmgr: every image xtask builds carries it. |
-| `discovery/devmgr.rs` | `fn report` +13 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
-| `discovery/devmgr.rs` | `fn report` +24 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
-| `discovery/devmgr.rs` | `fn report` +9 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
+| `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +11 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
+| `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +6, +7, +8 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
+| `discovery/devmgr/hybrid.rs` | `fn listen` +46 | Reached only when something has already failed | The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel. |
+| `discovery/devmgr/hybrid.rs` | `fn report` +13 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
+| `discovery/devmgr/hybrid.rs` | `fn report` +24 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
+| `discovery/devmgr/hybrid.rs` | `fn report` +9 | Reached only when the kernel is stopping | A failure return of the boot self-check `devmgr::start's wait for REPORT`: taken only when the property its sentence names is broken, and main.rs then stops the machine with FERRIX-PANIC. A passing boot never takes it. |
 | `early.rs` | `fn EarlyMemory::map_window` +14 | Reached only when something has already failed | A device window firmware describes over the kernel's own image. Refused so that a console or framebuffer whose address the device tree or the loader got wrong cannot open a writable window onto the kernel's text. Every machine measured describes its UART and framebuffer apart from the image, and the image is placed by the loader, not by firmware; reaching it needs firmware to describe a device where the kernel was loaded. |
 | `hooks.rs` | `fn Hooks::register` +3 | Run, and credited to another line | Run by every registration the boot makes -- board bindings, flushes, the quiesce servers -- and by the service check's list of two, which takes two and refuses a third. The loop over the slots is unrolled, and the first slots' call_once is inlined with its closure, under line 48's and 50's rows, which are reached; these lines' rows are only in the out-of-line call of the unrolled tail of Hooks<BoardBinding, 8>, for a slot past the ones the boards fill. |
 | `hooks.rs` | `fn Hooks::register` +5 | Run, and credited to another line | Run by every registration the boot makes -- board bindings, flushes, the quiesce servers -- and by the service check's list of two, which takes two and refuses a third. The loop over the slots is unrolled, and the first slots' call_once is inlined with its closure, under line 48's and 50's rows, which are reached; these lines' rows are only in the out-of-line call of the unrolled tail of Hooks<BoardBinding, 8>, for a slot past the ones the boards fill. |
 | `init.rs` | `fn Display for Refusal::fmt` +3 | Hardware the measured machine does not have | A named init that opened and then would not start: an image whose named program is there and is not one the loader takes. The suite's options boot names one that is not there, which is the refusal's other arm. |
 | `init.rs` | `fn run_default` +2 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
 | `init.rs` | `fn run_default` +4 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +15 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +19 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +22 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn bring_up_smmu` +17 | Reached only when something has already failed | An SMMUv3 the IORT describes that would not open or enable: left alone, its functions untranslated. QEMU's unit always enables. |
-| `iommu.rs` | `fn bring_up_smmu` +19 | Reached only when something has already failed | An SMMUv3 the IORT describes that would not open or enable: left alone, its functions untranslated. QEMU's unit always enables. |
-| `iommu.rs` | `fn bring_up_vtd` +10, +11 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +41 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +55 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +58 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
 | `iommu.rs` | `fn count_if_stray` +4 | Reached only when something has already failed | A stray fault that is not a refused access: an SMMUv3 event of another kind. The audit requires none; a device whose DMA stops for another reason, or tables the unit refused, would be one. |
 | `iommu.rs` | `fn drain` +7 | Reached only when something has already failed | The first stray fault the audit read: a DMA fault no check provoked, which the boot then fails on (STAGE10_DMA_FAULT). |
 | `iommu.rs` | `fn drain` +9 | Hardware the measured machine does not have | The out-of-domain probe's own fault, still recorded when the audit reads the unit: a unit that records it after the probe stopped looking. QEMU's VT-d and SMMUv3 record every fault of the probe's before its completion is seen, and the probe drains them then; every suite boot reports 0 late faults. |
-| `iommu.rs` | `fn endpoints` +1, +2 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn endpoints` +4, +5 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +10 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +13 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +6, +7 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn place_iort` +15 | Hardware the measured machine does not have | An IORT that sends a function to an SMMUv1 or v2, which this driver does not program: virt's IORT names only its SMMUv3. |
 | `iommu/smmuv3.rs` | `fn Unit::attach` +2 | Hardware the measured machine does not have | A stream past the table this driver keeps (2^STREAM_BITS entries): a requester ID that large, on a machine with that many PCI functions or a high segment mapping. virt's requester IDs fit. |
 | `iommu/smmuv3.rs` | `fn Unit::attach` +21, +22 | Reached only when something has already failed | No VMID left -- every one of the unit's VMIDs held by a live domain, thousands of them -- or none recordable for want of memory; or an MSI doorbell mapping the tables just made refused. A boot makes a handful of domains. |
 | `iommu/smmuv3.rs` | `fn Unit::attach` +28 | Reached only when something has already failed | No VMID left -- every one of the unit's VMIDs held by a live domain, thousands of them -- or none recordable for want of memory; or an MSI doorbell mapping the tables just made refused. A boot makes a handful of domains. |
@@ -689,7 +650,6 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | `user/space.rs` | `fn copy_on_write` +11 | Reached only when something has already failed | A page found held by a device between the fault reading its reference count and taking it. A pin makes a shared page the object's own first (`Vmo::hold` copies it), so a copy-on-write fault finds a held page only if a pin lands in those few instructions on another processor, which no check can place deterministically. |
 | `user/space.rs` | `fn fault_requested` +4 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
 | `user/space.rs` | `fn fault_requested` +8, +9 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
-| `user/vmo.rs` | `fn Vmo::hold` +21 | Reached only when something has already failed | A page already held four billion times, whose count would wrap. Each hold is a pin a driver made and keeps a handle to, and a process may hold at most HANDLE_LIMIT (4,096) handles, so the count cannot approach the limit; the refusal is what keeps a wrapped count from freeing a page a device still reaches. |
 | `vmap.rs` | `fn check_failed_device_map` +7 | Reached only when the kernel is stopping | `check_failed_device_map`, stage 2's own check, could not map the page it needs as an obstacle, and fails the boot. A passing run never takes it. |
 | `vmap.rs` | `fn free_stacks` +17, +18 | Reached only when something has already failed | A device window among the stacks being freed. Stacks are made only by `allocate_stack`, as anonymous memory, and callers free only stacks they made; the arm frees such a window without giving its frames to the buddy allocator, since they are a device's. On this build the test's own line has its only statement row inside the arm, after the unmap, so it is argued with it; the test runs for every stack freed. |
 | `vmap.rs` | `fn map_device` +13 | Reached only when something has already failed | `map_device`'s window could not be mapped after its span was reserved: the kernel's tables refused, for a table they could not have or a block in the way. Device windows are mapped once each at bring-up, when memory is plentiful, into an arena no block mapping covers. |
@@ -701,27 +661,26 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**918** unreached statements, debug profile.
+**863** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
-| Unreachable on the measured architecture | 137 | 15% |
-| Reached only when the kernel is stopping | 168 | 18% |
-| Reached only when something has already failed | 64 | 7% |
+| Unreachable on the measured architecture | 96 | 11% |
+| Reached only when the kernel is stopping | 168 | 19% |
+| Reached only when something has already failed | 60 | 7% |
 | Run, and credited to another line | 19 | 2% |
-| Hardware the measured machine does not have | 316 | 34% |
-| Needs a test | 214 | 23% |
+| Hardware the measured machine does not have | 309 | 36% |
+| Needs a test | 211 | 24% |
 
-### armv7a: Unreachable on the measured architecture — 137 statements
+### armv7a: Unreachable on the measured architecture — 96 statements
 
 Justified. These statements belong to another architecture or another board, and no run on armv7a can reach them. The same code is ordinary covered code where it belongs, so this justification is per configuration and the other architectures owe their own.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 72 | `core` | `iommu/vtd.rs` |
-| 41 | `core` | `iommu.rs` |
 | 18 | `core` | `src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs` |
 | 5 | `core` | `mm.rs` |
 | 1 | `core` | `arch/speculation.rs` |
@@ -747,30 +706,31 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `core` | `vmap.rs` |
 
-### armv7a: Reached only when something has already failed — 64 statements
+### armv7a: Reached only when something has already failed — 60 statements
 
 Justified, line by line. Each of these runs only when hardware misbehaves or an invariant the rest of the kernel keeps has broken: a counter that never advances, a reset that did not reset, a table that lost an entry it was just given. A passing run cannot show one without first breaking what it defends against, and removing it would leave the failure unhandled. Each argument below says what would have to go wrong.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 10 | `core` | `user/space.rs` |
+| 9 | `core` | `user/space.rs` |
 | 8 | `item` | `syscall/native.rs` |
-| 7 | `item` | `discovery/devmgr.rs` |
 | 6 | `core` | `object/port.rs` |
-| 5 | `core` | `iommu.rs` |
+| 5 | `item` | `discovery/devmgr/hybrid.rs` |
 | 4 | `core` | `vmap.rs` |
 | 3 | `core` | `arch/armv7a/mod.rs` |
 | 3 | `core` | `object/process.rs` |
 | 3 | `core` | `sched/queue.rs` |
 | 3 | `core` | `trap.rs` |
 | 2 | `core` | `arch/arm_common/gicv2.rs` |
+| 2 | `item` | `discovery/devmgr.rs` |
+| 2 | `core` | `iommu.rs` |
 | 2 | `core` | `mm.rs` |
 | 2 | `core` | `object/interrupt.rs` |
 | 2 | `core` | `sched/mod.rs` |
 | 1 | `core` | `console/output.rs` |
 | 1 | `core` | `early.rs` |
 | 1 | `core` | `object/pin.rs` |
-| 1 | `core` | `user/vmo.rs` |
+| 1 | `core` | `user/space/linux_policy.rs` |
 
 ### armv7a: Run, and credited to another line — 19 statements
 
@@ -788,18 +748,18 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `console/input.rs` |
 | 1 | `core` | `mm.rs` |
 
-### armv7a: Hardware the measured machine does not have — 316 statements
+### armv7a: Hardware the measured machine does not have — 309 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 125 | `core` | `iommu/smmuv3.rs` |
-| 47 | `item` | `discovery/pci.rs` |
+| 45 | `item` | `discovery/pci.rs` |
 | 44 | `core` | `device.rs` |
 | 40 | `core` | `console/screen.rs` |
-| 16 | `core` | `iommu.rs` |
 | 15 | `core` | `discovery/acpi.rs` |
+| 11 | `core` | `iommu.rs` |
 | 5 | `item` | `main.rs` |
 | 4 | `core` | `arch/armv7a/smp.rs` |
 | 4 | `core` | `console/output.rs` |
@@ -813,15 +773,16 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `discovery/fdt.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### armv7a: Needs a test — 214 statements
+### armv7a: Needs a test — 211 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 76 | `item` | `discovery/devmgr.rs` |
+| 56 | `item` | `discovery/devmgr/hybrid.rs` |
 | 49 | `item` | `discovery/pci/virtio.rs` |
 | 21 | `core` | `object/pin.rs` |
+| 18 | `item` | `discovery/devmgr.rs` |
 | 12 | `item` | `init.rs` |
 | 8 | `item` | `syscall/native.rs` |
 | 4 | `core` | `console.rs` |
@@ -840,13 +801,12 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `arch/armv7a/mod.rs` |
 | 1 | `core` | `arch/armv7a/speculation.rs` |
 | 1 | `core` | `console/input.rs` |
-| 1 | `core` | `iommu.rs` |
 | 1 | `core` | `irq.rs` |
 | 1 | `core` | `sched/mod.rs` |
 | 1 | `core` | `sched/task.rs` |
 | 3 | | *and 3 more files* |
 
-### armv7a: argued line by line — 319 statements
+### armv7a: argued line by line — 269 statements
 
 From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -918,11 +878,11 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `console/screen.rs` | `fn start` +7 | Hardware the measured machine does not have | The boot console started on a framebuffer: ARMv7-A's virt has none. |
 | `console/screen.rs` | `fn stop` +4 | Hardware the measured machine does not have | Stopping a boot console that is drawing: ARMv7-A's virt has no framebuffer for one to draw on. |
 | `console/screen.rs` | `fn stop` +6 | Hardware the measured machine does not have | Stopping a boot console that is drawing: ARMv7-A's virt has no framebuffer for one to draw on. |
-| `discovery/devmgr.rs` | `fn forget_devmgr` +11 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
-| `discovery/devmgr.rs` | `fn forget_devmgr` +6, +7, +8 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
-| `discovery/devmgr.rs` | `fn listen` +46 | Reached only when something has already failed | The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel. |
 | `discovery/devmgr.rs` | `fn no_files` +1, +2 | Reached only when something has already failed | The reader of a kernel whose filesystem registered none. Every build registers one before devmgr starts, and register_load refuses to boot without it (LOAD_REGISTRATION), so it is never the one called. |
 | `discovery/devmgr.rs` | `fn read_set` +3 | Hardware the measured machine does not have | An image with no /sbin/devmgr: every image xtask builds carries it. |
+| `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +11 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
+| `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +6, +7, +8 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
+| `discovery/devmgr/hybrid.rs` | `fn listen` +46 | Reached only when something has already failed | The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel. |
 | `early.rs` | `fn EarlyMemory::map_window` +14 | Reached only when something has already failed | A device window firmware describes over the kernel's own image. Refused so that a console or framebuffer whose address the device tree or the loader got wrong cannot open a writable window onto the kernel's text. Every machine measured describes its UART and framebuffer apart from the image, and the image is placed by the loader, not by firmware; reaching it needs firmware to describe a device where the kernel was loaded. |
 | `early.rs` | `fn EarlyMemory::translate` +0 | Run, and credited to another line | `EarlyMemory::translate` runs at every boot: stage 1's `check_early_mapper` and `check_no_early_window_wraps` (main.rs) call it, inlined, and its body's rows there are reached. Its opening and closing lines have their only statement rows in the out-of-line copy, which on this machine no caller uses. |
 | `early.rs` | `fn EarlyMemory::translate` +3 | Run, and credited to another line | `EarlyMemory::translate` runs at every boot: stage 1's `check_early_mapper` and `check_no_early_window_wraps` (main.rs) call it, inlined, and its body's rows there are reached. Its opening and closing lines have their only statement rows in the out-of-line copy, which on this machine no caller uses. |
@@ -932,30 +892,9 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `init.rs` | `fn run_default` +2 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
 | `init.rs` | `fn run_default` +4 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
 | `iommu.rs` | `fn Domain::clear_faults` +2 | Hardware the measured machine does not have | Faults cleared only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
-| `iommu.rs` | `fn Domain::pin_with` +22 | Hardware the measured machine does not have | The pin's translated branch, taken only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
-| `iommu.rs` | `fn Domain::pin_with` +23 | Hardware the measured machine does not have | A frame above what a translated domain's tables address (TRANSLATED_BITS): RAM that high, which no suite machine has. |
-| `iommu.rs` | `fn Domain::pin_with` +25 | Hardware the measured machine does not have | The pin's translated branch, taken only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn Domain::provoke_interrupt` +5 | Hardware the measured machine does not have | The out-of-domain probe's fault, provoked only through a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn Domain::provoke` +0 | Hardware the measured machine does not have | The out-of-domain probe's fault, provoked only through a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn Domain::take_fault` +3 | Hardware the measured machine does not have | A domain's fault, read only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +13, +14 | Hardware the measured machine does not have | The unpin's translated branch, taken only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +15 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +19 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +22 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn bring_up_smmu` +11 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +14 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +17 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +22, +23 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +26 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +3, +4 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +30, +31 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +33 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +35 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +37 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +7, +8, +9 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_vtd` +10, +11 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +41 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +55 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
 | `iommu.rs` | `fn count_if_stray` +2 | Hardware the measured machine does not have | Counts a fault a unit recorded, only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn count_if_stray` +4 | Reached only when something has already failed | A stray fault that is not a refused access: an SMMUv3 event of another kind. The audit requires none; a device whose DMA stops for another reason, or tables the unit refused, would be one. |
 | `iommu.rs` | `fn drain` +0, +1 | Hardware the measured machine does not have | Reads a unit's faults, only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
@@ -963,19 +902,6 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `iommu.rs` | `fn drain` +3 | Hardware the measured machine does not have | Reads a unit's faults, only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn drain` +7 | Reached only when something has already failed | The first stray fault the audit read: a DMA fault no check provoked, which the boot then fails on (STAGE10_DMA_FAULT). |
 | `iommu.rs` | `fn drain` +9 | Hardware the measured machine does not have | The out-of-domain probe's own fault, still recorded when the audit reads the unit: a unit that records it after the probe stopped looking. QEMU's VT-d and SMMUv3 record every fault of the probe's before its completion is seen, and the probe drains them then; every suite boot reports 0 late faults. |
-| `iommu.rs` | `fn endpoints` +1, +2 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn endpoints` +4, +5 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +10 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +13 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +6, +7 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn place_iort` +1, +2, +3 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +11 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +13 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +15 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +5 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +8 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn smmu_stream_for` +11, +12 | Unreachable on the measured architecture | Streams recorded from the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn smmu_stream_for` +5, +6, +7 | Unreachable on the measured architecture | Streams recorded from the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
 | `iommu.rs` | `struct Fault` +2 | Hardware the measured machine does not have | A fault record, made only by a unit translating a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `main.rs` | `fn bring_up_memory` +3 | Reached only when the kernel is stopping | The failure arm in `bring_up_memory`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `MEMORY_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn bring_up_processors` +28 | Reached only when the kernel is stopping | The failure arm in `bring_up_processors`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE4_SMP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
@@ -1068,12 +994,11 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `user/space.rs` | `fn AddressSpace::fault_private_file` +10 | Reached only when something has already failed | The region `resolve` found to be a private file mapping is gone, or is no longer one, when this takes the space's lock again: `resolve` lets the lock go to call here. Reached only if another thread of the process unmaps or replaces the region in that gap, while this one faults on it; the fault then answers as for an address with nothing mapped, which is what it has become. |
 | `user/space.rs` | `fn AddressSpace::fault_private_file` +18, +19 | Reached only when something has already failed | A private file mapping's region whose file object or shadow is missing from the tables. `map_file` records both under the region's id before the region can fault, and they leave together as the region's id leaves; a fault finding one missing would be the tables and the map disagreeing. |
 | `user/space.rs` | `fn AddressSpace::map_anywhere` +15 | Reached only when something has already failed | `map_anywhere`'s refusal of a place outside the user half. `find_free` answers only places inside the map's window, `MMAP_MIN_ADDR..USER_VIRT_END`, so the place it found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
-| `user/space.rs` | `fn AddressSpace::map_shared_code_near` +11 | Reached only when something has already failed | `map_shared_code`'s refusal of a place outside the user half, as `map_anywhere`'s is. `find_free` answers only places inside the map's window (its contract, `src/lib/kernel/vma/src/lib.rs`), and a space's window is `MMAP_MIN_ADDR..USER_VIRT_END` when built (`AddressSpace::new`) and never raised past `USER_VIRT_END` after (`set_ceiling` refuses it), so the place found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
 | `user/space.rs` | `fn AddressSpace::new` +6 | Reached only when something has already failed | `ferrix_vma::AddressSpace::new` refuses a window whose ends are not page aligned or out of order, and the window here is `MMAP_MIN_ADDR..USER_VIRT_END`, two constants of the layout that are both. Reported rather than panicked on, as the comment says. |
 | `user/space.rs` | `fn copy_on_write` +11 | Reached only when something has already failed | A page found held by a device between the fault reading its reference count and taking it. A pin makes a shared page the object's own first (`Vmo::hold` copies it), so a copy-on-write fault finds a held page only if a pin lands in those few instructions on another processor, which no check can place deterministically. |
 | `user/space.rs` | `fn fault_requested` +4 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
 | `user/space.rs` | `fn fault_requested` +8, +9 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
-| `user/vmo.rs` | `fn Vmo::hold` +21 | Reached only when something has already failed | A page already held four billion times, whose count would wrap. Each hold is a pin a driver made and keeps a handle to, and a process may hold at most HANDLE_LIMIT (4,096) handles, so the count cannot approach the limit; the refusal is what keeps a wrapped count from freeing a page a device still reaches. |
+| `user/space/linux_policy.rs` | `fn AddressSpace::map_shared_code_near` +11 | Reached only when something has already failed | `map_shared_code`'s refusal of a place outside the user half, as `map_anywhere`'s is. `find_free` answers only places inside the map's window (its contract, `src/lib/kernel/vma/src/lib.rs`), and a space's window is `MMAP_MIN_ADDR..USER_VIRT_END` when built (`AddressSpace::new`) and never raised past `USER_VIRT_END` after (`set_ceiling` refuses it), so the place found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
 | `vmap.rs` | `fn check_failed_device_map` +7 | Reached only when the kernel is stopping | `check_failed_device_map`, stage 2's own check, could not map the page it needs as an obstacle, and fails the boot. A passing run never takes it. |
 | `vmap.rs` | `fn free_stacks` +18 | Reached only when something has already failed | A device window among the stacks being freed. Stacks are made only by `allocate_stack`, as anonymous memory, and callers free only stacks they made; the arm frees such a window without giving its frames to the buddy allocator, since they are a device's. |
 | `vmap.rs` | `fn map_device` +13 | Reached only when something has already failed | `map_device`'s window could not be mapped after its span was reserved: the kernel's tables refused, for a table they could not have or a block in the way. Device windows are mapped once each at bring-up, when memory is plentiful, into an arena no block mapping covers. |

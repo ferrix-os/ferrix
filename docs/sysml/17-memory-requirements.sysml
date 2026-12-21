@@ -1945,7 +1945,7 @@ package FerrixMemoryRequirements {
             attribute :>> criterion = "Of a 4-page object, hold of 2 pages from
                 page 3 and hold of 0 pages from page 0 are both refused.";
             attribute :>> parent = "H.DMA.3";
-            attribute :>> unit = "user::vmo::Vmo::hold";
+            attribute :>> unit = ("user::vmo::Vmo::hold", "user::vmo::Vmo::prepare_hold");
         }
         requirement <'L.user.27'> heldPagesComeBack : ItemLowLevel {
             attribute :>> statement = "Holding pages, copying them for a hold or a
@@ -2573,6 +2573,7 @@ package FerrixMemoryRequirements {
                 leaves the keeper at 1.";
             attribute :>> parent = "H.MEM.9";
             attribute :>> unit = ("user::space::AddressSpace::map_window",
+                "user::space::AddressSpace::insert_device",
                 "user::space::AddressSpace::unmap",
                 "user::space::AddressSpace::give_back",
                 "user::space::AddressSpace::drop_unnamed", "user::space::still_named",
@@ -2910,8 +2911,8 @@ package FerrixMemoryRequirements {
                 as ELF, and a write through with_page and a protect to read-write
                 are each refused on both pages, 4 of 4.";
             attribute :>> parent = "H.MEM.18";
-            attribute :>> unit = ("user::space::AddressSpace::map_shared_code",
-                "user::space::AddressSpace::map_shared_code_near",
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::map_shared_code",
+                "user::space::linux_policy::AddressSpace::map_shared_code_near",
                 "user::space::AddressSpace::add_region",
                 "user::space::AddressSpace::with_page", "user::space::permits",
                 "user::space::AddressSpace::protect");
@@ -2931,8 +2932,8 @@ package FerrixMemoryRequirements {
                 unchanged, and a grandchild in its parent's namespace keeps its
                 parent's view (the `timens` line).";
             attribute :>> parent = "H.MEM.18";
-            attribute :>> unit = ("user::space::AddressSpace::replace_shared_code",
-                "user::space::AddressSpace::map_shared_code_near");
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::replace_shared_code",
+                "user::space::linux_policy::AddressSpace::map_shared_code_near");
         }
         requirement <'L.user.131'> theVdsoIsClearOfWinesRange : ItemLowLevel {
             attribute :>> statement = "map_shared_code shall map a two-page object to
@@ -2946,8 +2947,8 @@ package FerrixMemoryRequirements {
                 image at exec::VDSO_END less a page, outside Wine's range, with the
                 stack's guard the next region above it (the `vdso` line).";
             attribute :>> parent = "H.SCHED.9";
-            attribute :>> unit = ("user::space::AddressSpace::map_shared_code",
-                "user::space::AddressSpace::map_shared_code_near");
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::map_shared_code",
+                "user::space::linux_policy::AddressSpace::map_shared_code_near");
         }
         requirement <'L.user.77'> aSpaceFindsItsTrampoline : ItemLowLevel {
             attribute :>> statement = "shared_code_at shall answer where
@@ -2958,7 +2959,7 @@ package FerrixMemoryRequirements {
                 the trampoline at the mapped image plus the trampoline's offset (the
                 `vdso` line).";
             attribute :>> parent = "H.TRAP.4";
-            attribute :>> unit = "user::space::AddressSpace::shared_code_at";
+            attribute :>> unit = "user::space::linux_policy::AddressSpace::shared_code_at";
         }
         requirement <'L.user.78'> aSharedWordIsOneFutexAcrossFork : ItemLowLevel {
             attribute :>> statement = "shared_object_at shall name, for an address in a
@@ -3285,7 +3286,7 @@ package FerrixMemoryRequirements {
                 "user::space::AddressSpace::add_file",
                 "user::space::AddressSpace::map_window",
                 "user::space::AddressSpace::map_object",
-                "user::space::AddressSpace::map_shared_code",
+                "user::space::linux_policy::AddressSpace::map_shared_code",
                 "user::space::AddressSpace::add_fresh",
                 "user::space::AddressSpace::drop_fresh",
                 "user::space::AddressSpace::move_private",
@@ -3337,7 +3338,7 @@ package FerrixMemoryRequirements {
             attribute :>> parent = "H.MEM.1";
             attribute :>> unit = ("user::space::AddressSpace::fill_file_page",
                 "user::space::AddressSpace::fill_file_pages",
-                "user::space::AddressSpace::fill_file_page_alone");
+                "user::space::linux_policy::AddressSpace::fill_file_page_alone");
         }
         requirement <'L.user.104'> aFaultIsResolvedWithNoPreemptionLockHeld : ItemLowLevel {
             attribute :>> statement = "fault shall stop a debug kernel, naming the
@@ -3376,7 +3377,7 @@ package FerrixMemoryRequirements {
                 unmapping it leaves the space's regions as they were (the sweep's
                 page scenario, the `sweep` line).";
             attribute :>> parent = "H.MEM.18";
-            attribute :>> unit = "user::space::AddressSpace::map_code_page";
+            attribute :>> unit = "user::space::linux_policy::AddressSpace::map_code_page";
         }
         requirement <'L.user.169'> aSpaceIsLeftOnlyInAnOrderAShootdownSees : ItemLowLevel {
             doc /* docs/PCID.md section 3; the consultant's P2, ledger line 4734. */
@@ -3714,7 +3715,7 @@ package FerrixMemoryRequirements {
                 the kept-apart mark and the free-range test each left out.";
             attribute :>> parent = ("H.MEM.1", "H.MEM.9");
             attribute :>> unit = ("user::space::Layout::map_anonymous_beside",
-                "user::space::Layout::map_anywhere_beside",
+                "user::space::linux_policy::Layout::map_anywhere_beside",
                 "user::space::AddressSpace::place_beside",
                 "user::space::range_free",
                 "user::space::own_line",

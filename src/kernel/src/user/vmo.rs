@@ -1938,7 +1938,7 @@ impl Vmo {
             let Ok(mut frames) = crate::fallible::try_filled((0, 0), 1) else {
                 return 0;
             };
-            let (taken, _) = state.take_into(index, index.saturating_add(1), &mut frames);
+            let (taken, _) = state.take_into(index, index.saturating_add(1), &mut frames, false);
             drop(state);
             frames.truncate(taken);
             if taken == 1 {
@@ -2260,7 +2260,7 @@ impl Vmo {
                 if clean {
                     state.take_clean_into(start, end, &mut chunk)
                 } else {
-                    state.take_into(start, end, &mut chunk)
+                    state.take_into(start, end, &mut chunk, false)
                 }
             };
             let frames = chunk.get(..taken).unwrap_or(&[]);
@@ -2521,7 +2521,7 @@ impl Vmo {
         }
         let count = state.frames.range(first..end).count();
         let mut frames = crate::fallible::try_filled((0, 0), count).ok()?;
-        let (taken, _) = state.take_into(first, end, &mut frames);
+        let (taken, _) = state.take_into(first, end, &mut frames, false);
         frames.truncate(taken);
         let _ = self.len.fetch_max(end, Ordering::Relaxed);
         Some(Retired {
@@ -2553,7 +2553,7 @@ impl Vmo {
         let (taken, _) = if clean {
             state.take_clean_into(first, end, &mut frames)
         } else {
-            state.take_into(first, end, &mut frames)
+            state.take_into(first, end, &mut frames, false)
         };
         frames.truncate(taken);
         Ok(Retired {
@@ -3117,18 +3117,8 @@ impl Vmo {
         Ok(digest)
     }
 
-    /// [`Vmo::hold`] for a device that only reads: a sealed object's pages
-    /// may be held so, since nothing changes (`L.mm.113`). They are held as
-    /// they are: a sealed frame is never written, so a sharer's copy on write
-    /// reaches nothing of it.
-    ///
-    /// # Errors
-    ///
-    /// As [`Vmo::hold`].
-    pub fn hold_read(self: &Arc<Self>, first: u64, pages: u64) -> Result<Held, VmoError> {
-        if !self.is_sealed() {
-            return self.hold(first, pages);
-        }
+    /// Validate the page span and reserve its frame list before locking pages.
+    fn prepare_hold(&self, first: u64, pages: u64) -> Result<(u64, usize, Vec<Frame>), VmoError> {
         let len = self.len_pages();
         let end = first
             .checked_add(pages)
@@ -3142,6 +3132,22 @@ impl Vmo {
         frames
             .try_reserve_exact(count)
             .map_err(|_| VmoError::OutOfMemory)?;
+        Ok((end, count, frames))
+    }
+
+    /// [`Vmo::hold`] for a device that only reads: a sealed object's pages
+    /// may be held so, since nothing changes (`L.mm.113`). They are held as
+    /// they are: a sealed frame is never written, so a sharer's copy on write
+    /// reaches nothing of it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Vmo::hold`].
+    pub fn hold_read(self: &Arc<Self>, first: u64, pages: u64) -> Result<Held, VmoError> {
+        if !self.is_sealed() {
+            return self.hold(first, pages);
+        }
+        let (end, _, mut frames) = self.prepare_hold(first, pages)?;
         // SEAL: read
         let mut state = self.pages.lock();
         if (first..end).any(|index| state.held.get(&index) == Some(&u32::MAX)) {
@@ -3215,19 +3221,7 @@ impl Vmo {
     ///
     /// As it says: a range past the object, a sealed one, or no memory.
     pub fn hold(self: &Arc<Self>, first: u64, pages: u64) -> Result<Held, VmoError> {
-        let len = self.len_pages();
-        let end = first
-            .checked_add(pages)
-            .filter(|&end| pages > 0 && end <= len)
-            .ok_or(VmoError::OutOfRange {
-                index: first,
-                pages: len,
-            })?;
-        let count = usize::try_from(pages).map_err(|_| VmoError::OutOfMemory)?;
-        let mut frames = Vec::new();
-        frames
-            .try_reserve_exact(count)
-            .map_err(|_| VmoError::OutOfMemory)?;
+        let (end, count, mut frames) = self.prepare_hold(first, pages)?;
 
         // Room for every original a copy could displace, before any is.
         let mut displaced = Retired::with_room(count).map_err(|_| VmoError::OutOfMemory)?;
@@ -3392,7 +3386,8 @@ impl Pages {
 
     /// Take the committed pages of `first..end` that are not held out of
     /// this list, lowest first, into `out` until it is full: how many were
-    /// taken, and the page to go on from if any are left. Allocates nothing:
+    /// taken, and the page to go on from if any are left. With `clean_only`,
+    /// skip dirty and awaiting-clean pages under the same lock. Allocates nothing:
     /// a map's `remove` never does. Inlined, as it was before the counts
     /// were kept: it sits on a task's deepest path (`check-stack-depth`).
     #[inline(always)]
@@ -3401,6 +3396,7 @@ impl Pages {
         first: u64,
         end: u64,
         out: &mut [(u64, Frame)],
+        clean_only: bool,
     ) -> (usize, Option<u64>) {
         let mut taken = 0;
         let mut from = first;
@@ -3409,7 +3405,10 @@ impl Pages {
                 .frames
                 .range(from..end)
                 .map(|(&index, _)| index)
-                .find(|index| !self.held.contains_key(index))
+                .find(|index| {
+                    !self.held.contains_key(index)
+                        && (!clean_only || !self.states.contains_key(index))
+                })
             else {
                 return (taken, None);
             };
@@ -3417,7 +3416,9 @@ impl Pages {
                 return (taken, Some(index));
             };
             if let Some(frame) = self.frames.remove(index) {
-                let _ = self.states.remove(&index);
+                if !clean_only {
+                    let _ = self.states.remove(&index);
+                }
                 *slot = (index, frame);
                 taken += 1;
             }
@@ -3437,27 +3438,7 @@ impl Pages {
         end: u64,
         out: &mut [(u64, Frame)],
     ) -> (usize, Option<u64>) {
-        let mut taken = 0;
-        let mut from = first;
-        while from < end {
-            let Some(index) = self
-                .frames
-                .range(from..end)
-                .map(|(&index, _)| index)
-                .find(|index| !self.held.contains_key(index) && !self.states.contains_key(index))
-            else {
-                return (taken, None);
-            };
-            let Some(slot) = out.get_mut(taken) else {
-                return (taken, Some(index));
-            };
-            if let Some(frame) = self.frames.remove(index) {
-                *slot = (index, frame);
-                taken += 1;
-            }
-            from = index.saturating_add(1);
-        }
-        (taken, None)
+        self.take_into(first, end, out, true)
     }
 }
 

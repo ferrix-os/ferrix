@@ -28,7 +28,7 @@ use crate::user::space::{Access, AddressSpace, FileMapping, FilePlace};
 use crate::user::vmo::{self, Filler, ReclaimHook, Vmo, VmoError};
 
 /// How many cases one run makes: the boot line's count.
-const CASES: u64 = 13;
+const CASES: u64 = 14;
 
 /// Run them, and answer how many cases they are. `Err` names the first thing
 /// that was not true.
@@ -51,6 +51,7 @@ fn cases() -> Result<(), &'static str> {
     check_reclaim_asked()?;
     check_a_written_page_stays()?;
     check_a_mapping_made_at_the_take()?;
+    check_replaced_during_reclaim()?;
     check_totals()?;
     check_read_present_answers_poison()?;
     check_a_poisoned_page_is_dropped()?;
@@ -547,6 +548,90 @@ fn check_a_mapping_made_at_the_take() -> Result<(), &'static str> {
         return Err("a page written at the take did not read back as written");
     }
     drop(held);
+    Ok(())
+}
+
+/// Force a change of backing after selection but before the clean page is
+/// taken. A stale reverse mapping must not remove the replacement leaf.
+fn check_replaced_during_reclaim() -> Result<(), &'static str> {
+    const AT: u64 = 0x20_0000;
+    const ALIAS: u64 = AT + 2 * PAGE_SIZE;
+    static REPLACE: ReclaimHook = ReclaimHook {
+        armed_by: "replace during reclaim",
+        run: |target| {
+            let Some((file, space)) = AT_THE_TAKE.lock().clone() else {
+                return;
+            };
+            if !core::ptr::eq(target, file.as_ref())
+                || space.unmap(AT, PAGE_SIZE).is_err()
+                || space
+                    .map_anonymous(AT, PAGE_SIZE, VmaFlags::READ_WRITE)
+                    .is_err()
+            {
+                return;
+            }
+            let wrote = space.with_page(AT, Access::WRITE, |byte| {
+                // SAFETY: (FRAME) the writable page is locked for the callback.
+                unsafe { core::ptr::write(byte as *mut u8, 0xA7) }
+            });
+            WROTE_AT_THE_TAKE.store(wrote.is_ok(), Ordering::SeqCst);
+        },
+    };
+    let (_root, one, _sibling, _child) = jobs()?;
+    let (file, _) = cached_file(&one, 1)?;
+    let space = AddressSpace::new().map_err(|_| "no space for reclaim replacement")?;
+    for at in [AT, ALIAS] {
+        let mapped = space
+            .map_file(
+                FilePlace::Fixed(at),
+                PAGE_SIZE,
+                VmaFlags::READ,
+                Arc::clone(&file),
+                0,
+                FileMapping {
+                    file: Arc::new(()),
+                    may_write: false,
+                },
+            )
+            .map_err(|_| "cannot map reclaim alias")?;
+        if mapped != at {
+            return Err("wrong reclaim alias address");
+        }
+        space
+            .with_page(at, Access::READ, |_| ())
+            .map_err(|_| "cannot fault reclaim alias")?;
+    }
+    *AT_THE_TAKE.lock() = Some((Arc::clone(&file), Arc::clone(&space)));
+    WROTE_AT_THE_TAKE.store(false, Ordering::SeqCst);
+    vmo::arm_reclaim_hook(&REPLACE);
+    let done = cache::reclaim(one.quota_index(), 1);
+    vmo::disarm_reclaim_hook();
+    let _held = AT_THE_TAKE.lock().take();
+    if !WROTE_AT_THE_TAKE.load(Ordering::SeqCst) || done.stolen != 1 || file.page(0).is_some() {
+        return Err("reclaim did not take the old page after replacement");
+    }
+    let read = |byte: u64| {
+        // SAFETY: (FRAME) both callers hold the readable page for the callback.
+        unsafe { core::ptr::read(byte as *const u8) }
+    };
+    if !matches!(
+        space.with_present_page(AT, Access::READ, read),
+        Ok(Some(0xA7))
+    ) {
+        return Err("reclaim disturbed a replacement mapping");
+    }
+    if !matches!(
+        space.with_present_page(ALIAS, Access::READ, |_| ()),
+        Ok(None)
+    ) {
+        return Err("reclaim left the old alias present");
+    }
+    let byte = space
+        .with_page(ALIAS + 1, Access::READ, read)
+        .map_err(|_| "alias refault failed")?;
+    if byte != pattern(1) {
+        return Err("refault returned stale contents");
+    }
     Ok(())
 }
 

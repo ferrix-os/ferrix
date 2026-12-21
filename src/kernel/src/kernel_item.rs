@@ -26,6 +26,9 @@
 
 extern crate alloc;
 
+#[cfg(not(ferrix_shape = "micro"))]
+mod devmgr_policy;
+
 /// The build flags this crate was compiled with (`build_flag_word!`, ledger
 /// line 3282, (K4)).
 #[allow(

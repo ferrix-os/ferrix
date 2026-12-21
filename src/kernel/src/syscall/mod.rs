@@ -49,6 +49,7 @@
 pub mod bare_side_check;
 pub mod native;
 pub(crate) mod native_side_check;
+#[cfg(not(ferrix_shape = "micro"))]
 pub mod program;
 pub mod region_check;
 #[cfg(not(ferrix_load_built = "lift"))]

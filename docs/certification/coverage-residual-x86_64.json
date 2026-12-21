@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1814,
+  "unreached": 1707,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -977,25 +977,9 @@
     "discovery/devmgr.rs": {
       "ring": "item",
       "items": {
-        "fn devmgr_start": {
-          "digest": "cff5e567885afcc0",
-          "offsets": [9]
-        },
         "fn drivers_job": {
           "digest": "e5d2ea34d9b3093f",
           "offsets": [7, 8]
-        },
-        "fn forget_devmgr": {
-          "digest": "c24b12c8c6fddf41",
-          "offsets": [6, 7, 8, 11]
-        },
-        "fn listen": {
-          "digest": "607fd2e7d2ff130b",
-          "offsets": [36, 39, 46]
-        },
-        "fn may_start_again": {
-          "digest": "992e1fb1500396af",
-          "offsets": [9, 13, 14]
         },
         "fn no_files": {
           "digest": "ec580832d111d0c4",
@@ -1008,6 +992,35 @@
         "fn read_set": {
           "digest": "958da23124766859",
           "offsets": [3, 18, 19, 21, 24]
+        },
+        "fn start_program": {
+          "digest": "849f6b422369c55e",
+          "offsets": [10]
+        },
+        "fn write_devices": {
+          "digest": "99b1b62882319f41",
+          "offsets": [97]
+        }
+      }
+    },
+    "discovery/devmgr/hybrid.rs": {
+      "ring": "item",
+      "items": {
+        "fn devmgr_start": {
+          "digest": "cff5e567885afcc0",
+          "offsets": [9]
+        },
+        "fn forget_devmgr": {
+          "digest": "c24b12c8c6fddf41",
+          "offsets": [6, 7, 8, 11]
+        },
+        "fn listen": {
+          "digest": "607fd2e7d2ff130b",
+          "offsets": [36, 39, 46]
+        },
+        "fn may_start_again": {
+          "digest": "992e1fb1500396af",
+          "offsets": [9, 13, 14]
         },
         "fn report": {
           "digest": "3375134f3fe32a04",
@@ -1024,14 +1037,6 @@
         "fn start_in": {
           "digest": "773e9b2d4c9b500c",
           "offsets": [10, 33, 40]
-        },
-        "fn start_program": {
-          "digest": "849f6b422369c55e",
-          "offsets": [10]
-        },
-        "fn write_devices": {
-          "digest": "99b1b62882319f41",
-          "offsets": [97]
         }
       }
     },
@@ -1157,10 +1162,6 @@
           "digest": "6c4351c2daf4701c",
           "offsets": [30, 49, 69, 77, 82, 83]
         },
-        "fn check_host": {
-          "digest": "6f5cb51bf3f7b59c",
-          "offsets": [12, 16, 22, 27, 39]
-        },
         "fn hold_msix_off": {
           "digest": "3667cf81a07642eb",
           "offsets": [4, 5, 6]
@@ -1172,10 +1173,6 @@
         "fn keep_ats_off": {
           "digest": "b343f36cd34cf965",
           "offsets": [1, 3, 6, 9, 11, 12, 14]
-        },
-        "fn turn_decoding_on": {
-          "digest": "012c4a8c76c5384d",
-          "offsets": [7, 8, 12, 17, 18, 20, 21, 24, 25, 26, 27, 29, 30, 33]
         }
       }
     },
@@ -1315,14 +1312,6 @@
           "digest": "aba48f798ff90ce9",
           "offsets": [0, 1, 2, 3]
         },
-        "fn Domain::pin_with": {
-          "digest": "d6be348994901652",
-          "offsets": [23]
-        },
-        "fn Domain::unpin_waiting": {
-          "digest": "8c6b74c26ad9c5af",
-          "offsets": [15, 19]
-        },
         "fn IdentityDomain::regions": {
           "digest": "c2b196e3e57fdb6f",
           "offsets": [0, 2]
@@ -1335,49 +1324,13 @@
           "digest": "b02a0b2022f332e7",
           "offsets": [3, 10, 14, 15]
         },
-        "fn attach_identities": {
-          "digest": "85d21a833b68dbe7",
-          "offsets": [5, 6, 14, 15, 22, 23]
-        },
-        "fn bring_up_smmu": {
-          "digest": "ef3dc91c8668783e",
-          "offsets": [3, 4, 7, 8, 9, 11, 14, 17, 19, 22, 23, 26, 30, 31, 33, 35, 37]
-        },
-        "fn bring_up_vtd": {
-          "digest": "8aa286a4afa89429",
-          "offsets": [35, 44, 50, 55]
-        },
         "fn count_if_stray": {
           "digest": "84dd094dac4f5b93",
           "offsets": [4]
         },
-        "fn domain_for": {
-          "digest": "f3e2d7d245fd569e",
-          "offsets": [2, 19, 20, 21, 27, 29, 32, 38]
-        },
         "fn drain": {
           "digest": "fc8536376ff8409d",
           "offsets": [3, 6, 7, 9]
-        },
-        "fn honour_and_translate": {
-          "digest": "cc4d11b973d444a8",
-          "offsets": [6, 7, 8, 12, 15]
-        },
-        "fn identity_regions": {
-          "digest": "38535ec4faab02fa",
-          "offsets": [5]
-        },
-        "fn place_iort": {
-          "digest": "ae054c7809cb1a59",
-          "offsets": [1, 2, 3, 5, 8, 11, 13, 15, 17]
-        },
-        "fn plan_rmrrs": {
-          "digest": "2e32adb96b0810a7",
-          "offsets": [8, 9, 13, 14, 22, 27, 29, 31, 34, 38, 41, 45, 52]
-        },
-        "fn record_catch_alls": {
-          "digest": "237e99a1bbdda786",
-          "offsets": [8, 9, 18, 23]
         },
         "fn recorded": {
           "digest": "c7ca2d62a5c9f8b4",
@@ -1386,26 +1339,6 @@
         "fn report_unchecked_faults": {
           "digest": "be2147992c426114",
           "offsets": [0, 1, 7, 10]
-        },
-        "fn say_identity": {
-          "digest": "fc189588639146b1",
-          "offsets": [1, 7]
-        },
-        "fn say_unit": {
-          "digest": "db2d7ac659ac3c53",
-          "offsets": [22, 23, 24, 37]
-        },
-        "fn smmu_stream_for": {
-          "digest": "865e600219da1a81",
-          "offsets": [4, 5, 6, 7, 11]
-        },
-        "fn vtd_placed": {
-          "digest": "069af6f36e2fd61f",
-          "offsets": [31]
-        },
-        "struct IdentityDomain": {
-          "digest": "69a5bc4c916671c0",
-          "offsets": [0, 2, 6]
         }
       }
     },
@@ -2593,21 +2526,9 @@
           "digest": "f3480479596a384b",
           "offsets": [17]
         },
-        "fn AddressSpace::fill_file_pages": {
-          "digest": "1b36b6405e1270cd",
-          "offsets": [22, 23]
-        },
         "fn AddressSpace::map_anywhere": {
           "digest": "24c8f08ee04cc31e",
           "offsets": [15]
-        },
-        "fn AddressSpace::map_code_page": {
-          "digest": "80224fe825c7df3e",
-          "offsets": [14]
-        },
-        "fn AddressSpace::map_shared_code_near": {
-          "digest": "b2ace1e0bf846a95",
-          "offsets": [11]
         },
         "fn AddressSpace::new": {
           "digest": "2971d12f309a99f4",
@@ -2616,10 +2537,6 @@
         "fn AddressSpace::set_ceiling": {
           "digest": "daea3ee4527069b7",
           "offsets": [2]
-        },
-        "fn AddressSpace::shared_code_at": {
-          "digest": "b33da6a7bb8d434e",
-          "offsets": [0, 6, 7, 8, 10]
         },
         "fn commit_page": {
           "digest": "60978d6d812180d0",
@@ -2636,6 +2553,23 @@
         "fn fault_requested": {
           "digest": "446851fb3102b828",
           "offsets": [4, 8, 9]
+        }
+      }
+    },
+    "user/space/linux_policy.rs": {
+      "ring": "core",
+      "items": {
+        "fn AddressSpace::map_code_page": {
+          "digest": "80224fe825c7df3e",
+          "offsets": [14]
+        },
+        "fn AddressSpace::map_shared_code_near": {
+          "digest": "b2ace1e0bf846a95",
+          "offsets": [11]
+        },
+        "fn AddressSpace::shared_code_at": {
+          "digest": "b33da6a7bb8d434e",
+          "offsets": [0, 6, 7, 8, 10]
         }
       }
     },
@@ -2669,10 +2603,6 @@
         "fn Vmo::give_back_run": {
           "digest": "a84508cf879e620e",
           "offsets": [0, 2, 15, 17]
-        },
-        "fn Vmo::hold": {
-          "digest": "b858c03eda545514",
-          "offsets": [21]
         }
       }
     },
