@@ -16,7 +16,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`sched`](#sched) | 156 | 2 | 2 | 11 |
 | [`discovery`](#discovery) | 142 | 105 | 125 | 8 |
 | [`syscall`](#syscall) | 115 | 10 | 10 | 3 |
-| [`user`](#user) | 68 | - | 1 | 3 |
+| [`user`](#user) | 62 | - | 1 | 3 |
 | [`main`](#main) | 58 | 6 | 4 | 1 |
 | [`object`](#object) | 51 | 11 | 32 | 8 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
 | [`timer`](#timer) | - | - | 1 | 1 |
-| **Total** | **1130** | **161** | **213** | 76 |
+| **Total** | **1124** | **161** | **213** | 76 |
 
 ---
 
@@ -190,7 +190,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `user/vmo.rs` | `core` | 46 | 0 | 1 | 0 | - |
-| `user/space.rs` | `core` | 21 | 0 | 0 | 0 | - |
+| `user/space.rs` | `core` | 15 | 0 | 0 | 0 | - |
 | `user/cache.rs` | `core` | 1 | - | - | 1 | `fn List::close_up` +2 |
 
 ---

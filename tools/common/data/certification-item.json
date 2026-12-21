@@ -918,7 +918,6 @@
         "ferrix-pci": "F-76 (ledger line 1585): a first-party library this crate's files name and the manifest does not classify; open debt, not an endorsement",
         "ferrix-qr": "F-76 (ledger line 1585): a first-party library this crate's files name and the manifest does not classify; open debt, not an endorsement",
         "ferrix-vdso": "F-76 (ledger line 1585): a first-party library this crate's files name and the manifest does not classify; open debt, not an endorsement",
-        "ferrix-vfs": "F-76 (ledger line 1585): a first-party library this crate's files name and the manifest does not classify; open debt, not an endorsement",
         "ferrix-vma": "F-76 (ledger line 1585): a first-party library this crate's files name and the manifest does not classify; open debt, not an endorsement"
       }
     },
@@ -1306,6 +1305,8 @@
     "user/mod.rs": "memory objects: same code on the arena (M5-LIFT §10)",
     "user/rss.rs": "memory objects' kept resident counts: same code on the arena (M5-LIFT §10)",
     "user/space.rs": "memory objects: same code on the arena (M5-LIFT §10)",
+    "user/space/linux_policy.rs": "Linux mapping policy and shadow faults on the arena",
+    "user/space/placed.rs": "window methods on the shared AddressSpace type (M5-LIFT §10)",
     "user/vmo.rs": "memory objects: same code on the arena (M5-LIFT §10)",
     "arch/x86_64/vdso.rs": "the vDSO's image: its code is a program's, never run in linuxd"
   },
@@ -1336,7 +1337,8 @@
     "src/kernel/extensions/personality/linux/src/syscall/registry.rs": 1,
     "src/kernel/extensions/personality/linux/src/syscall/seccomp.rs": 1,
     "user/mod.rs": 8,
-    "user/space.rs": 15,
+    "user/space.rs": 14,
+    "user/space/linux_policy.rs": 1,
     "user/vmo.rs": 3,
     "object/mod.rs": 2,
     "syscall/uaccess.rs": 1,

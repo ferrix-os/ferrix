@@ -3964,9 +3964,9 @@ package FerrixObjectRequirements {
             attribute :>> criterion = "lift-calls' window refusals; SPACE_MAP, SPACE_WRITE and SPACE_CLONE
                 refuse it. Control: mkl-c-wmap.";
             attribute :>> parent = ("H.OBJ.30");
-            attribute :>> unit = ("user::space::AddressSpace::open_window",
-                "user::space::AddressSpace::with_placed",
-                "user::space::AddressSpace::window_take_down",
+            attribute :>> unit = ("user::space::placed::AddressSpace::open_window",
+                "user::space::placed::AddressSpace::with_placed",
+                "user::space::placed::AddressSpace::window_take_down",
                 "mm::unmap_placed");
         }
         requirement <'L.object.312'> placedFramesAreTheHandlesOwn : ItemLowLevel {
@@ -3975,7 +3975,7 @@ package FerrixObjectRequirements {
                 that carries EXECUTE, and shall mark the VMO's pages as held.";
             attribute :>> criterion = "lift-calls' place refusals. Control: mkl-c-wx.";
             attribute :>> parent = ("H.OBJ.30");
-            attribute :>> unit = ("user::space::AddressSpace::place",
+            attribute :>> unit = ("user::space::placed::AddressSpace::place",
                 "user::vmo::Vmo::mark_placed");
         }
         requirement <'L.object.313'> aCopyMissComesBackToItsServer : ItemLowLevel {
@@ -4021,8 +4021,8 @@ package FerrixObjectRequirements {
                 demand their step's line.";
 
             attribute :>> parent = ("H.OBJ.30");
-            attribute :>> unit = ("user::space::AddressSpace::fault_around",
-                "user::space::AddressSpace::write_ahead");
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::fault_around",
+                "user::space::linux_policy::AddressSpace::write_ahead");
         }
         requirement <'L.object.309'> aSpaceHandleStopsARaise : ItemLowLevel {
             attribute :>> statement = "While a space handle names a process's space,
@@ -4035,7 +4035,7 @@ package FerrixObjectRequirements {
                 before its start is not, until the handle closes. Control: the test
                 removed from ids_it_may_raise.";
             attribute :>> parent = ("H.MEM.24", "H.MEM.25");
-            attribute :>> unit = ("user::space::AddressSpace::raises_refused",
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::raises_refused",
                 "user::space::AddressSpace::handle_made",
                 "user::space::AddressSpace::handle_gone",
                 "object::space::SpaceRef::of");

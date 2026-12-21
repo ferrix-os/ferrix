@@ -639,11 +639,6 @@
       "lines": 51,
       "recursive": false
     },
-    "user/space.rs::allocate_by_handle": {
-      "complexity": 16,
-      "lines": 45,
-      "recursive": false
-    },
     "user/space.rs::fork": {
       "complexity": 19,
       "lines": 77,
@@ -652,11 +647,6 @@
     "user/space.rs::map_by_handle": {
       "complexity": 28,
       "lines": 72,
-      "recursive": false
-    },
-    "user/space.rs::place": {
-      "complexity": 19,
-      "lines": 53,
       "recursive": false
     },
     "user/space.rs::protect": {
@@ -672,6 +662,11 @@
     "user/space.rs::resolve": {
       "complexity": 15,
       "lines": 50,
+      "recursive": false
+    },
+    "user/space/placed.rs::place": {
+      "complexity": 19,
+      "lines": 53,
       "recursive": false
     },
     "user/vmo.rs::commit_run": {

@@ -224,7 +224,7 @@ fn window(job: Handle, arena: Handle, executable: Handle) -> Result<(), &'static
         crate::sys::process_new(b"lift-check").map_err(|()| "a process for the window's check")?;
     // Never launched, so no last thread will close either handle.
     let _process = ferrix_native::handle::OwnedHandle::from_raw(Kernel, Handle(process));
-    let space = Handle(space);
+    let space = Handle(space.raw());
     let view = ferrix_native::space::Space::from_owned(
         ferrix_native::handle::OwnedHandle::from_raw(Kernel, space),
     );

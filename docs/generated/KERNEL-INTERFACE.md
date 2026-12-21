@@ -4171,7 +4171,6 @@ checks above is `pub` for raised checks (F3).
 | `AddressSpace::domain` | method | item, load |  |
 | `AddressSpace::empty_for_exit` | method | load |  |
 | `AddressSpace::fault` | method | item, load |  |
-| `AddressSpace::fill_file_page_alone` | method | load |  |
 | `AddressSpace::fork` | method | item, load |  |
 | `AddressSpace::granted` | method | item, load, bin |  |
 | `AddressSpace::highest_mapped` | method | load |  |
@@ -4179,47 +4178,37 @@ checks above is `pub` for raised checks (F3).
 | `AddressSpace::install` | method | load, bin |  |
 | `AddressSpace::is_measured` | method | item, load |  |
 | `AddressSpace::is_region` | method | item |  |
-| `AddressSpace::is_window` | method | item |  |
 | `AddressSpace::keep_apart` | method | load |  |
 | `AddressSpace::layout` | method | item, load |  |
 | `AddressSpace::map_anonymous` | method | item, load |  |
 | `AddressSpace::map_by_handle` | method | item, load |  |
-| `AddressSpace::map_code_page` | method | load |  |
 | `AddressSpace::map_file` | method | load |  |
 | `AddressSpace::map_object` | method | item, load |  |
-| `AddressSpace::map_shared_code` | method | load |  |
 | `AddressSpace::map_window` | method | load |  |
 | `AddressSpace::map_window_typed` | method | load |  |
-| `AddressSpace::mapped_file` | method | load |  |
 | `AddressSpace::mark_started` | method | item |  |
 | `AddressSpace::measure` | method | item, load |  |
 | `AddressSpace::new` | method | item, load, bin |  |
 | `AddressSpace::note_image` | method | item |  |
 | `AddressSpace::object` | method | item, load, bin |  |
-| `AddressSpace::open_window` | method | item |  |
 | `AddressSpace::passes` | method | item, load, bin |  |
-| `AddressSpace::place` | method | item, load, bin |  |
 | `AddressSpace::protect` | method | item, load |  |
 | `AddressSpace::protect_by_handle` | method | item, load |  |
-| `AddressSpace::raises_refused` | method | load |  |
 | `AddressSpace::reached` | method | item, load |  |
 | `AddressSpace::region_count` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `AddressSpace::region_totals` | method | load |  |
 | `AddressSpace::regions` | method | item, load, bin |  |
 | `AddressSpace::remap` | method | load |  |
-| `AddressSpace::replace_shared_code` | method | load |  |
 | `AddressSpace::resident` | method | item, load |  |
 | `AddressSpace::resident_pages` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `AddressSpace::root_table` | method | item, load |  |
 | `AddressSpace::route` | method | load |  |
 | `AddressSpace::routed` | method | item |  |
 | `AddressSpace::set_ceiling` | method | load |  |
-| `AddressSpace::shared_code_at` | method | load |  |
 | `AddressSpace::shootdowns_begun` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `AddressSpace::started` | method | item, load, bin |  |
 | `AddressSpace::taint` | method | item |  |
 | `AddressSpace::taint_unless_granted` | method | item |  |
-| `AddressSpace::tainted` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `AddressSpace::try_grant` | method | item, load |  |
 | `AddressSpace::uninstall` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `AddressSpace::unmap` | method | item, load |  |
@@ -4230,7 +4219,6 @@ checks above is `pub` for raised checks (F3).
 | `FileMapping::file` | field | item, load, bin |  |
 | `FileMapping::may_write` | field | load |  |
 | `Layout::map_anonymous_beside` | method | load |  |
-| `Layout::map_anywhere_beside` | method | load |  |
 | `Region::end` | field | item, load, bin |  |
 | `Region::file` | field | item, load, bin |  |
 | `Region::flags` | field | item, load |  |
@@ -4250,6 +4238,28 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `listed` | fn | load |  |
 | `set` | fn | item, load |  |
+
+### `user::space::linux_policy`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `AddressSpace::fill_file_page_alone` | method | load |  |
+| `AddressSpace::map_code_page` | method | load |  |
+| `AddressSpace::map_shared_code` | method | load |  |
+| `AddressSpace::mapped_file` | method | load |  |
+| `AddressSpace::raises_refused` | method | load |  |
+| `AddressSpace::replace_shared_code` | method | load |  |
+| `AddressSpace::shared_code_at` | method | load |  |
+| `AddressSpace::tainted` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `Layout::map_anywhere_beside` | method | load |  |
+
+### `user::space::placed`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `AddressSpace::is_window` | method | item |  |
+| `AddressSpace::open_window` | method | item |  |
+| `AddressSpace::place` | method | item, load, bin |  |
 
 ### `user::space::window_check`
 
