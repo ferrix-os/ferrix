@@ -3,7 +3,8 @@
 Measured on `codex/max-dedup` at `ca8a8979e`, 2026-12-21. The smallest
 split tested removes **165 product lines** from the AArch64 max kernel
 count. The [Cut 3](TINY-KERNEL.md) estimate assumes a different mapping
-interface. No kernel changes from these experiments are in the branch.
+interface. The later placed-space prototype remains on
+`codex/placed-vm-trial` at `6bea9ddce`. This branch keeps the tests.
 
 ## Who calls what
 
@@ -108,3 +109,24 @@ Both development boots passed locally. The x86_64 QEMU build reported
 missing VT-d trace support, so that run cannot account for DMA faults.
 The guest checks observable Linux behavior. It does not force concurrent
 shootdowns, allocation failures or native handle operations.
+
+## Additional regression coverage retained at 01f68643e
+
+* The Linux guest races discard with a kernel copy into the same page in
+  two threads for 64 rounds. It accepts either order, checks both adjacent
+  pages and requires a final discard to read back zero.
+* The fourteenth kernel page-cache case replaces one of two mappings
+  after reclaim picks the page and before reclaim takes it. The replacement
+  must survive, the other translation must disappear and its refault must
+  read the original backing.
+* The linuxd native check verifies private writes through both sides of
+  a clone, inherited read-only protection, survival after source unmap
+  and close, and refusal to clone a placed window. It closes both handles
+  for the never-started window check.
+
+The AArch64 max development boot passed with these tests before the
+prototype. Both x86_64 and AArch64 passed with the prototype. Its paired
+AArch64 release builds counted 62,318 and 62,065 kernel product lines.
+Of the 253-line difference, 95 were already excluded from ring 0. Release
+text grew by 364 bytes. The historical estimate for a full replacement of
+native and shared-region mapping remains unverified.

@@ -244,6 +244,7 @@ test-uvm
 test-vfs
 test-video
 test-vkgears
+test-vm-max
 test-watchdog
 test-wine
 test-wine-dispatch
