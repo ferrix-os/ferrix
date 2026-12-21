@@ -73,7 +73,7 @@ The second script boots the same kernel on a smaller q35 machine with snapshot d
 | VT-d plus IORT without nodes | FX-1003 naming IORT | 0 |
 | Neither | Zero units, no refusal at bring-up | 0 |
 
-An earlier VT-d control stopped in the WN.4 scheduler check (FX-0971) before bring-up. The five rows passed together on a fresh run. The cause of the earlier failure is unresolved. The refusal result covers readable IORT tables on x86_64. It says nothing about unreadable entries or device-tree injection.
+An earlier VT-d control stopped in the WN.4 scheduler check (FX-0971) before bring-up. The five rows passed together on a fresh run. [FX-0971](../backlog/FX-0971.md) tracks the same failure reproduced on the develop baseline and this branch. The refusal result covers readable IORT tables on x86_64. It says nothing about unreadable entries or device-tree injection.
 
 ### 3. Narrow the address-space interface
 
