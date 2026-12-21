@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1814 | 377 | 253 | **1184** |
-| aarch64 | debug | 606 | 298 | 147 | **161** |
-| armv7a | debug | 918 | 388 | 316 | **214** |
+| x86_64 | coverage | 1813 | 376 | 253 | **1184** |
+| aarch64 | debug | 605 | 297 | 147 | **161** |
+| armv7a | debug | 917 | 387 | 316 | **214** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1814** unreached statements, coverage profile.
+**1813** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -26,7 +26,7 @@ The statements in the certified item that the measured suite did not reach, on e
 |---|---:|---:|
 | Unreachable on the measured architecture | 170 | 9% |
 | Reached only when the kernel is stopping | 139 | 8% |
-| Reached only when something has already failed | 63 | 3% |
+| Reached only when something has already failed | 62 | 3% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 253 | 14% |
 | Needs a test | 1184 | 65% |
@@ -70,7 +70,7 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `core` | `vmap.rs` |
 
-### x86_64: Reached only when something has already failed — 63 statements
+### x86_64: Reached only when something has already failed — 62 statements
 
 Justified, line by line. Each of these runs only when hardware misbehaves or an invariant the rest of the kernel keeps has broken: a counter that never advances, a reset that did not reset, a table that lost an entry it was just given. A passing run cannot show one without first breaking what it defends against, and removing it would leave the failure unhandled. Each argument below says what would have to go wrong.
 
@@ -94,7 +94,6 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 1 | `core` | `console/output.rs` |
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `sched/mod.rs` |
-| 1 | `core` | `user/vmo.rs` |
 
 ### x86_64: Run, and credited to another line — 5 statements
 
@@ -165,7 +164,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 15 | `core` | `iommu/remapping.rs` |
 | 230 | | *and 44 more files* |
 
-### x86_64: argued line by line — 247 statements
+### x86_64: argued line by line — 246 statements
 
 From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -338,7 +337,6 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | `user/space.rs` | `fn copy_on_write` +11 | Reached only when something has already failed | A page found held by a device between the fault reading its reference count and taking it. A pin makes a shared page the object's own first (`Vmo::hold` copies it), so a copy-on-write fault finds a held page only if a pin lands in those few instructions on another processor, which no check can place deterministically. |
 | `user/space.rs` | `fn fault_requested` +4 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
 | `user/space.rs` | `fn fault_requested` +8, +9 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
-| `user/vmo.rs` | `fn Vmo::hold` +21 | Reached only when something has already failed | A page already held four billion times, whose count would wrap. Each hold is a pin a driver made and keeps a handle to, and a process may hold at most HANDLE_LIMIT (4,096) handles, so the count cannot approach the limit; the refusal is what keeps a wrapped count from freeing a page a device still reaches. |
 | `vmap.rs` | `fn check_failed_device_map` +7 | Reached only when the kernel is stopping | `check_failed_device_map`, stage 2's own check, could not map the page it needs as an obstacle, and fails the boot. A passing run never takes it. |
 | `vmap.rs` | `fn free_stacks` +18 | Reached only when something has already failed | A device window among the stacks being freed. Stacks are made only by `allocate_stack`, as anonymous memory, and callers free only stacks they made; the arm frees such a window without giving its frames to the buddy allocator, since they are a device's. |
 | `vmap.rs` | `fn map_device` +13 | Reached only when something has already failed | `map_device`'s window could not be mapped after its span was reserved: the kernel's tables refused, for a table they could not have or a block in the way. Device windows are mapped once each at bring-up, when memory is plentiful, into an arena no block mapping covers. |
@@ -349,7 +347,7 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 
 ## aarch64
 
-**606** unreached statements, debug profile.
+**605** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -357,7 +355,7 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 |---|---:|---:|
 | Unreachable on the measured architecture | 97 | 16% |
 | Reached only when the kernel is stopping | 115 | 19% |
-| Reached only when something has already failed | 77 | 13% |
+| Reached only when something has already failed | 76 | 13% |
 | Run, and credited to another line | 9 | 1% |
 | Hardware the measured machine does not have | 147 | 24% |
 | Needs a test | 161 | 27% |
@@ -395,7 +393,7 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `core` | `vmap.rs` |
 
-### aarch64: Reached only when something has already failed — 77 statements
+### aarch64: Reached only when something has already failed — 76 statements
 
 Justified, line by line. Each of these runs only when hardware misbehaves or an invariant the rest of the kernel keeps has broken: a counter that never advances, a reset that did not reset, a table that lost an entry it was just given. A passing run cannot show one without first breaking what it defends against, and removing it would leave the failure unhandled. Each argument below says what would have to go wrong.
 
@@ -422,7 +420,6 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 1 | `core` | `irq.rs` |
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `sched/mod.rs` |
-| 1 | `core` | `user/vmo.rs` |
 
 ### aarch64: Run, and credited to another line — 9 statements
 
@@ -491,7 +488,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `object/oom.rs` |
 | 1 | `core` | `object/pin.rs` |
 
-### aarch64: argued line by line — 263 statements
+### aarch64: argued line by line — 262 statements
 
 From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -689,7 +686,6 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | `user/space.rs` | `fn copy_on_write` +11 | Reached only when something has already failed | A page found held by a device between the fault reading its reference count and taking it. A pin makes a shared page the object's own first (`Vmo::hold` copies it), so a copy-on-write fault finds a held page only if a pin lands in those few instructions on another processor, which no check can place deterministically. |
 | `user/space.rs` | `fn fault_requested` +4 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
 | `user/space.rs` | `fn fault_requested` +8, +9 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
-| `user/vmo.rs` | `fn Vmo::hold` +21 | Reached only when something has already failed | A page already held four billion times, whose count would wrap. Each hold is a pin a driver made and keeps a handle to, and a process may hold at most HANDLE_LIMIT (4,096) handles, so the count cannot approach the limit; the refusal is what keeps a wrapped count from freeing a page a device still reaches. |
 | `vmap.rs` | `fn check_failed_device_map` +7 | Reached only when the kernel is stopping | `check_failed_device_map`, stage 2's own check, could not map the page it needs as an obstacle, and fails the boot. A passing run never takes it. |
 | `vmap.rs` | `fn free_stacks` +17, +18 | Reached only when something has already failed | A device window among the stacks being freed. Stacks are made only by `allocate_stack`, as anonymous memory, and callers free only stacks they made; the arm frees such a window without giving its frames to the buddy allocator, since they are a device's. On this build the test's own line has its only statement row inside the arm, after the unmap, so it is argued with it; the test runs for every stack freed. |
 | `vmap.rs` | `fn map_device` +13 | Reached only when something has already failed | `map_device`'s window could not be mapped after its span was reserved: the kernel's tables refused, for a table they could not have or a block in the way. Device windows are mapped once each at bring-up, when memory is plentiful, into an arena no block mapping covers. |
@@ -701,7 +697,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**918** unreached statements, debug profile.
+**917** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -709,7 +705,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 |---|---:|---:|
 | Unreachable on the measured architecture | 137 | 15% |
 | Reached only when the kernel is stopping | 168 | 18% |
-| Reached only when something has already failed | 64 | 7% |
+| Reached only when something has already failed | 63 | 7% |
 | Run, and credited to another line | 19 | 2% |
 | Hardware the measured machine does not have | 316 | 34% |
 | Needs a test | 214 | 23% |
@@ -747,7 +743,7 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `core` | `vmap.rs` |
 
-### armv7a: Reached only when something has already failed — 64 statements
+### armv7a: Reached only when something has already failed — 63 statements
 
 Justified, line by line. Each of these runs only when hardware misbehaves or an invariant the rest of the kernel keeps has broken: a counter that never advances, a reset that did not reset, a table that lost an entry it was just given. A passing run cannot show one without first breaking what it defends against, and removing it would leave the failure unhandled. Each argument below says what would have to go wrong.
 
@@ -770,7 +766,6 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 1 | `core` | `console/output.rs` |
 | 1 | `core` | `early.rs` |
 | 1 | `core` | `object/pin.rs` |
-| 1 | `core` | `user/vmo.rs` |
 
 ### armv7a: Run, and credited to another line — 19 statements
 
@@ -846,7 +841,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/task.rs` |
 | 3 | | *and 3 more files* |
 
-### armv7a: argued line by line — 319 statements
+### armv7a: argued line by line — 318 statements
 
 From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -1073,7 +1068,6 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `user/space.rs` | `fn copy_on_write` +11 | Reached only when something has already failed | A page found held by a device between the fault reading its reference count and taking it. A pin makes a shared page the object's own first (`Vmo::hold` copies it), so a copy-on-write fault finds a held page only if a pin lands in those few instructions on another processor, which no check can place deterministically. |
 | `user/space.rs` | `fn fault_requested` +4 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
 | `user/space.rs` | `fn fault_requested` +8, +9 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
-| `user/vmo.rs` | `fn Vmo::hold` +21 | Reached only when something has already failed | A page already held four billion times, whose count would wrap. Each hold is a pin a driver made and keeps a handle to, and a process may hold at most HANDLE_LIMIT (4,096) handles, so the count cannot approach the limit; the refusal is what keeps a wrapped count from freeing a page a device still reaches. |
 | `vmap.rs` | `fn check_failed_device_map` +7 | Reached only when the kernel is stopping | `check_failed_device_map`, stage 2's own check, could not map the page it needs as an obstacle, and fails the boot. A passing run never takes it. |
 | `vmap.rs` | `fn free_stacks` +18 | Reached only when something has already failed | A device window among the stacks being freed. Stacks are made only by `allocate_stack`, as anonymous memory, and callers free only stacks they made; the arm frees such a window without giving its frames to the buddy allocator, since they are a device's. |
 | `vmap.rs` | `fn map_device` +13 | Reached only when something has already failed | `map_device`'s window could not be mapped after its span was reserved: the kernel's tables refused, for a table they could not have or a block in the way. Device windows are mapped once each at bring-up, when memory is plentiful, into an arena no block mapping covers. |

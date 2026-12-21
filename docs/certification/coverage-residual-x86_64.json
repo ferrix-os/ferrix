@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1814,
+  "unreached": 1813,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -2669,10 +2669,6 @@
         "fn Vmo::give_back_run": {
           "digest": "a84508cf879e620e",
           "offsets": [0, 2, 15, 17]
-        },
-        "fn Vmo::hold": {
-          "digest": "b858c03eda545514",
-          "offsets": [21]
         }
       }
     },

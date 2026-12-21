@@ -9,7 +9,7 @@
   ],
   "arch": "aarch64",
   "profile": "debug",
-  "unreached": 606,
+  "unreached": 605,
   "files": {
     "arch/aarch64/console.rs": {
       "ring": "core",
@@ -1208,15 +1208,6 @@
         "fn fault_requested": {
           "digest": "446851fb3102b828",
           "offsets": [4, 8, 9]
-        }
-      }
-    },
-    "user/vmo.rs": {
-      "ring": "core",
-      "items": {
-        "fn Vmo::hold": {
-          "digest": "b858c03eda545514",
-          "offsets": [21]
         }
       }
     },

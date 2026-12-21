@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 918,
+  "unreached": 917,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -1405,10 +1405,6 @@
     "user/vmo.rs": {
       "ring": "core",
       "items": {
-        "fn Vmo::hold": {
-          "digest": "b858c03eda545514",
-          "offsets": [21]
-        },
         "fn Vmo::holds_any": {
           "digest": "494a4ea27f360c9e",
           "offsets": [2]

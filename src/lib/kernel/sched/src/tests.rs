@@ -570,6 +570,22 @@ fn levelling_forgives_every_lag_and_keeps_the_average() {
 }
 
 #[test]
+fn ordered_uses_the_whole_word_and_breaks_ties_by_id() {
+    let mut set = Ordered::new();
+    for (id, word) in [(3, 5), (1, 0), (4, u64::MAX), (2, 5), (5, 1 << 63)] {
+        set.insert(id, word, id, EntityState::new(1024), slot());
+        assert_eq!(set.check(), Ok(set.len()));
+    }
+    assert_eq!(set.remove(3).unwrap().1, 3);
+    assert_eq!(set.check(), Ok(set.len()));
+    for id in [1, 2, 5, 4] {
+        assert_eq!(set.pop_first().unwrap().0, id);
+        assert_eq!(set.check(), Ok(set.len()));
+    }
+    assert!(set.is_empty());
+}
+
+#[test]
 fn virtual_time_that_wraps_still_orders() {
     let mut queue = queue();
     queue.enqueue(1, 1, EntityState::new(1024), slot()).unwrap();

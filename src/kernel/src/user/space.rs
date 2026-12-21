@@ -5122,54 +5122,10 @@ impl AddressSpace {
         combining: bool,
     ) -> Result<u64, SpaceError> {
         check_device_range(physical, len, flags, at.unwrap_or(0))?;
-        let held: Arc<dyn Any + Send + Sync> =
-            hold_type(physical, len, MemoryType::of(false, combining))?;
-        let mut inner = self.inner.lock();
-        let at = match at {
-            Some(at) => at,
-            None => inner
-                .map
-                .find_free(len, PAGE_SIZE, None)
-                .ok_or(SpaceError::OutOfMemory)?,
-        };
-        if !is_user_address(at) || at.checked_add(len).is_none_or(|end| end > USER_VIRT_END) {
-            return Err(SpaceError::NotUserRange(at));
-        }
-        let range = PageRange::from_len(at, len).map_err(|_| SpaceError::BadRange)?;
-        // An id, as a window's region has, so the hold is kept beside it.
-        let id = inner.next_id;
-        inner.next_id = inner.next_id.saturating_add(1);
-        let flags = VmaFlags {
-            execute: false,
-            shared: true,
-            grows_down: false,
-            ..flags
-        };
-        let reserved = fallible::reserve().map_err(|_| SpaceError::OutOfMemory)?;
-        inner
-            .map
-            // FALLIBLE: the map's insert refuses with `VmaError::NoMemory`.
-            .insert(
-                range,
-                flags,
-                Backing::Device {
-                    physical,
-                    id,
-                    cached: false,
-                    combining,
-                },
-            )
-            .map_err(map_error)?;
-        let _ = fallible::insert_held(
-            &reserved,
-            &mut inner.files,
-            id,
-            FileMapping {
-                file: held,
-                may_write: false,
-            },
-        );
-        Ok(at)
+        let memory = MemoryType::of(false, combining);
+        let held = hold_type(physical, len, memory)?;
+        let place = at.map_or(FilePlace::Anywhere(None), FilePlace::Fixed);
+        self.insert_device(place, len, physical, flags, memory, held)
     }
 
     /// Map `len` bytes of a window of device memory at `physical`, which
@@ -5233,22 +5189,26 @@ impl AddressSpace {
         keeper: Arc<dyn Any + Send + Sync>,
     ) -> Result<u64, SpaceError> {
         pages.check(len, flags)?;
-        let physical = pages.physical;
         let held = hold_type(pages.whole, pages.whole_len, memory)?;
         let keeper: Arc<dyn Any + Send + Sync> =
             fallible::try_arc(WindowKept { keeper, held }).map_err(|_| SpaceError::OutOfMemory)?;
+        self.insert_device(place, len, pages.physical, flags, memory, keeper)
+    }
+
+    /// Keep the memory type hold (and any window owner) until the last mapping
+    /// goes away. On failure release the space lock before dropping the keeper.
+    fn insert_device(
+        &self,
+        place: FilePlace,
+        len: u64,
+        physical: u64,
+        flags: VmaFlags,
+        memory: MemoryType,
+        keeper: Arc<dyn Any + Send + Sync>,
+    ) -> Result<u64, SpaceError> {
         let mut inner = self.inner.lock();
-        let at = match place {
-            FilePlace::Fixed(at) => at,
-            FilePlace::Anywhere(hint) => inner
-                .map
-                .find_free(len, PAGE_SIZE, hint)
-                .ok_or(SpaceError::OutOfMemory)?,
-        };
-        if !is_user_address(at) || at.checked_add(len).is_none_or(|end| end > USER_VIRT_END) {
-            return Err(SpaceError::NotUserRange(at));
-        }
-        let range = PageRange::from_len(at, len).map_err(|_| SpaceError::BadRange)?;
+        let range = file_placement(&inner.map, place, len)?;
+        let at = range.start();
         let id = inner.next_id;
         inner.next_id = inner.next_id.saturating_add(1);
         let flags = VmaFlags {
@@ -5596,17 +5556,9 @@ impl AddressSpace {
             return Err(SpaceError::BadRange);
         }
         let mut inner = self.inner.lock();
-        let at = match at {
-            Some(at) => at,
-            None => inner
-                .map
-                .find_free(len, PAGE_SIZE, None)
-                .ok_or(SpaceError::OutOfMemory)?,
-        };
-        if !is_user_address(at) || at.checked_add(len).is_none_or(|end| end > USER_VIRT_END) {
-            return Err(SpaceError::NotUserRange(at));
-        }
-        let range = PageRange::from_len(at, len).map_err(|_| SpaceError::BadRange)?;
+        let place = at.map_or(FilePlace::Anywhere(None), FilePlace::Fixed);
+        let range = file_placement(&inner.map, place, len)?;
+        let at = range.start();
         let id = inner.next_id;
         inner.next_id = inner.next_id.saturating_add(1);
         // A second handle's map racing a seal: one of them is refused here,
@@ -6089,17 +6041,9 @@ impl AddressSpace {
             return Err(SpaceError::BadRange);
         }
         let mut inner = self.inner.lock();
-        let at = match at {
-            Some(at) => at,
-            None => inner
-                .map
-                .find_free(len, PAGE_SIZE, None)
-                .ok_or(SpaceError::OutOfMemory)?,
-        };
-        if !is_user_address(at) || at.checked_add(len).is_none_or(|end| end > USER_VIRT_END) {
-            return Err(SpaceError::NotUserRange(at));
-        }
-        let range = PageRange::from_len(at, len).map_err(|_| SpaceError::BadRange)?;
+        let place = at.map_or(FilePlace::Anywhere(None), FilePlace::Fixed);
+        let range = file_placement(&inner.map, place, len)?;
+        let at = range.start();
         let id = inner.next_id;
         inner.next_id = inner.next_id.saturating_add(1);
         let vmo = Vmo::new_anonymous(len / PAGE_SIZE).map_err(|_| SpaceError::OutOfMemory)?;
