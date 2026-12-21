@@ -116,10 +116,29 @@ pub fn run(job: Handle, arena: Handle, executable: Handle) -> Result<u32, &'stat
     )?;
     reserve(job, arena)?;
     window(job, arena, executable)?;
+    devmgr_authority(job, arena)?;
     native_clone()?;
     crate::println!("  vm-max native clone isolation and lifetime ok");
     arch_prctl_answers_nosys()?;
     Ok(20)
+}
+
+/// A detached manager has no starter in linuxd. Keep the two distinct
+/// refusals even if the kernel no longer builds the pid 1 restart path.
+fn devmgr_authority(job: Handle, arena: Handle) -> Result<(), &'static str> {
+    use core::mem::ManuallyDrop;
+    use ferrix_native::handle::OwnedHandle;
+    use ferrix_native::job::Job;
+    // The bootstrap handles remain owned by linuxd.
+    let target = ManuallyDrop::new(Job::from_owned(OwnedHandle::from_raw(Kernel, job)));
+    for (handle, error) in [(NOBODY, Error::BadHandle), (arena, Error::WrongType)] {
+        let starter = ManuallyDrop::new(OwnedHandle::from_raw(Kernel, handle));
+        if ferrix_native::pending::start_devmgr(&starter, &target).err() != Some(error) {
+            return Err("DEVMGR_START without a starter");
+        }
+    }
+    crate::println!("  devmgr   missing and wrong-type starters refused");
+    Ok(())
 }
 
 /// Ordinary native spaces retain their clone contract even when Linux
