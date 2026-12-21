@@ -1294,7 +1294,7 @@ fn check_widening() -> Result<(), &'static str> {
     const BAR: u64 = 2048;
 
     // Build one node at a time, keeping the pair off the ARMv7-A boot stack.
-    #[cfg_attr(target_arch = "arm", inline(never))]
+    #[inline(never)]
     fn append(
         nodes: &mut Vec<DeviceNode>,
         location: Location,

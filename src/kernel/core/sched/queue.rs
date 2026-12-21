@@ -330,11 +330,8 @@ pub(crate) struct CpuQueue {
     pub(crate) exec_start: u64,
     /// What this CPU's scheduling has done.
     pub(crate) stats: Stats,
-    /// The last few picks, while a window is open.
-    #[cfg(not(target_arch = "arm"))]
-    pub(crate) trace: [Pick; TRACE_PICKS],
-    /// ARMv7-A has no stack probes. Keep all twelve picks off its boot stack.
-    #[cfg(target_arch = "arm")]
+    /// The last twelve picks while a window is open. Reserve them once at
+    /// boot so queue construction fits even on stacks without probes.
     pub(crate) trace: alloc::boxed::Box<[Pick]>,
     /// Where the next one goes.
     pub(crate) trace_next: usize,
@@ -361,9 +358,6 @@ impl CpuQueue {
             load_updated: 0,
             exec_start: 0,
             stats: Stats::default(),
-            #[cfg(not(target_arch = "arm"))]
-            trace: [Pick::default(); TRACE_PICKS],
-            #[cfg(target_arch = "arm")]
             trace: crate::fallible::try_boxed_filled(Pick::default(), TRACE_PICKS)
                 .map_err(|_| "no memory for the scheduler's pick trace")?,
             trace_next: 0,

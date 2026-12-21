@@ -318,7 +318,7 @@
     },
     "sched/queue.rs": {
       "bucket": "boot",
-      "what": "stage 5 reserves the fixed ARMv7-A pick trace once per queue before the seal. Run-queue tree inserts remain NOALLOC with node room in the task",
+      "what": "stage 5 reserves the fixed pick trace once per queue before the seal. Run-queue tree inserts remain NOALLOC with node room in the task",
       "sites": 10
     },
     "sched/task.rs": {

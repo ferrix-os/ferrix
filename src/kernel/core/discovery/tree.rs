@@ -51,7 +51,7 @@ impl VirtioMmio {
 }
 
 /// Keep the large device node separate from the tree iterator on ARMv7-A.
-#[cfg_attr(target_arch = "arm", inline(never))]
+#[inline(never)]
 fn add_virtio(
     found: &Node<'_>,
     cells: Option<u32>,
