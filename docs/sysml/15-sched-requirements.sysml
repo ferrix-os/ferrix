@@ -75,10 +75,14 @@ package FerrixSchedRequirements {
              * 2, 3 and 6; the consultant's conditions of 2026-10-02). */
 
         requirement <'L.sched.5'> aSkippedArmIsNeverLate : ItemLowLevel {
-            attribute :>> statement = "timer::after and timer::after_from shall
+            attribute :>> statement = "timer::after, timer::after_from and timer::arm_from shall
                 keep, for each processor, the clock read after the hardware was
-                armed plus the delay asked for, and the deadline that arm was
-                asked for; they shall leave a one-shot armed only when either is
+                armed plus the delay programmed, and the original requested
+                deadline. For a new window arm with a per-processor record,
+                arm_from shall subtract the time elapsed since the decision,
+                clamping the remaining delay to the 20 us floor and the original
+                delay. Relative requests retain their original delay. These
+                functions shall leave a one-shot armed only when either recorded time is
                 no later than the new deadline, and otherwise arm for the new one,
                 so that no interrupt asked for is served later than the hardware's
                 own one-tick rounding of a delay shorter than a tick plus the time
@@ -89,9 +93,11 @@ package FerrixSchedRequirements {
                 for while a 1 s one is armed, and one asked for before a 1 s one,
                 each fire within 200 ms of the 2 ms deadline (the `arm` line); and
                 one 2 ms deadline asked for twice from one clock reading, fired and
-                then stopped, writes the timer once.";
+                then stopped, writes the timer once. With 5500 ns elapsed since
+                a 40000 ns window request, check-timer-arm.py observes 34500 ns
+                programmed and the original deadline retained.";
             attribute :>> parent = "H.SCHED.5";
-            attribute :>> unit = ("timer::after", "timer::after_from", "timer::stop",
+            attribute :>> unit = ("timer::after", "timer::after_from", "timer::arm_from", "timer::stop",
                 "timer::on_tick", "timer::armed_slot");
         }
         requirement <'L.sched.6'> theClockIsTheWideFormula : ItemLowLevel {
@@ -1335,14 +1341,14 @@ package FerrixSchedRequirements {
         }
         requirement <'L.sched.174'> anEarlyExpiryLosesNoDeadline : ItemLowLevel {
             attribute :>> statement = "timer::after shall hold interrupts masked from its clock read to its
-                record, and timer::after_from's callers shall hold them, so that an expiry between the arm
+                record, and callers of timer::after_from and timer::arm_from shall hold them, so that an expiry between the arm
                 and the record cannot leave a deadline on record with nothing armed; a sleeper on an idle
                 processor shall wake at its deadline.";
             attribute :>> criterion = "A task asks an expiry 1 us away and sleeps 20 ms on an otherwise idle
                 processor, two rounds, two processors or more, on one processor not run: each wakes within the case's
                 bound. An unmasked after_from in a dev boot stops on its assertion.";
             attribute :>> parent = "H.SCHED.1";
-            attribute :>> unit = ("timer::after", "timer::after_from");
+            attribute :>> unit = ("timer::after", "timer::after_from", "timer::arm_from");
         }
         requirement <'L.sched.173'> anInterruptMayNotBlock : ItemLowLevel {
             attribute :>> statement = "A task blocking from an interrupt handler shall stop the machine as
@@ -1653,7 +1659,7 @@ package FerrixSchedRequirements {
                 Controls: a quantum past the window (the ask), the one-shot armed later
                 (the timer).";
             attribute :>> parent = "H.SCHED.26";
-            attribute :>> unit = ("sched::queue::CpuQueue::arm_timer");
+            attribute :>> unit = ("sched::queue::CpuQueue::arm_timer", "timer::arm_from");
         }
     }
 }
