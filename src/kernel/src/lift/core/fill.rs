@@ -5,14 +5,15 @@
 use alloc::collections::BTreeMap;
 
 use crate::sync::SpinLock;
+use crate::sys::PlacedSpace;
 
 /// A shadow's root to the kernel's space handle, once it has one.
-static SPACES: SpinLock<BTreeMap<u64, u32>> = SpinLock::new(BTreeMap::new());
+static SPACES: SpinLock<BTreeMap<u64, PlacedSpace>> = SpinLock::new(BTreeMap::new());
 
-pub fn bind(root: u64, space: u32) {
+pub fn bind(root: u64, space: PlacedSpace) {
     let _ = SPACES.lock().insert(root, space);
 }
-pub fn space_of(root: u64) -> Option<u32> {
+pub fn space_of(root: u64) -> Option<PlacedSpace> {
     SPACES.lock().get(&root).copied()
 }
 /// A root frame used again: it names no kernel space now. The handle stays until the
@@ -50,12 +51,12 @@ fn note_short(pages: usize) {
 struct KernelProcess {
     handle: u32,
     threads: u32,
-    space: u32,
+    space: PlacedSpace,
     root: u64,
 }
 static KERNEL_PROCESSES: SpinLock<alloc::vec::Vec<KernelProcess>> =
     SpinLock::new(alloc::vec::Vec::new());
-pub fn note_kernel_process(root: u64, handle: u32, space: u32) {
+pub fn note_kernel_process(root: u64, handle: u32, space: PlacedSpace) {
     KERNEL_PROCESSES.lock().push(KernelProcess {
         handle,
         threads: 1,
@@ -98,7 +99,7 @@ pub fn kernel_process_thread_gone(handle: u32) {
             }
         }
         crate::sys::handle_close(entry.handle);
-        crate::sys::handle_close(entry.space);
+        crate::sys::handle_close(entry.space.raw());
     }
 }
 

@@ -76,7 +76,7 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | Statements | Ring | File |
 |---:|---|---|
 | 8 | `item` | `syscall/native.rs` |
-| 8 | `core` | `user/space.rs` |
+| 7 | `core` | `user/space.rs` |
 | 6 | `core` | `object/port.rs` |
 | 5 | `item` | `discovery/devmgr/hybrid.rs` |
 | 4 | `core` | `object/pin.rs` |
@@ -94,6 +94,7 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 1 | `core` | `console/output.rs` |
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `sched/mod.rs` |
+| 1 | `core` | `user/space/linux_policy.rs` |
 
 ### x86_64: Run, and credited to another line — 5 statements
 
@@ -155,14 +156,14 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 24 | `item` | `init.rs` |
 | 23 | `core` | `arch/x86_64/cpu.rs` |
 | 21 | `core` | `arch/x86_64/msrlog/decode.rs` |
-| 21 | `core` | `user/space.rs` |
 | 20 | `core` | `sched/mod.rs` |
 | 19 | `core` | `iommu.rs` |
 | 17 | `core` | `arch/x86_64/apic.rs` |
 | 15 | `core` | `arch/x86_64/framebuffer.rs` |
 | 15 | `core` | `iommu/remapping.rs` |
 | 15 | `core` | `sched/wait.rs` |
-| 239 | | *and 45 more files* |
+| 15 | `core` | `user/space.rs` |
+| 245 | | *and 46 more files* |
 
 ### x86_64: argued line by line — 213 statements
 
@@ -309,11 +310,11 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | `user/space.rs` | `fn AddressSpace::abandon_region` +22 | Run, and credited to another line | Run whenever a mapping is abandoned part-way: the allocation sweep's `fork` scenario fails the file mapping's table insert after a native object is mapped, and `abandon_region` runs (its lines 637 and 641 are reached). The line's only statement row is on the removal of an entry the set holds, and `abandon_region` is only called for an id that never went into the native set -- a native mapping whose insert failed, or a file mapping -- so the search always ends empty-handed, under the inlined `BTreeSet::remove`'s rows. |
 | `user/space.rs` | `fn AddressSpace::fault_private_file` +19 | Reached only when something has already failed | A private file mapping's region whose file object or shadow is missing from the tables. `map_file` records both under the region's id before the region can fault, and they leave together as the region's id leaves; a fault finding one missing would be the tables and the map disagreeing. |
 | `user/space.rs` | `fn AddressSpace::map_anywhere` +15 | Reached only when something has already failed | `map_anywhere`'s refusal of a place outside the user half. `find_free` answers only places inside the map's window, `MMAP_MIN_ADDR..USER_VIRT_END`, so the place it found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
-| `user/space.rs` | `fn AddressSpace::map_shared_code_near` +11 | Reached only when something has already failed | `map_shared_code`'s refusal of a place outside the user half, as `map_anywhere`'s is. `find_free` answers only places inside the map's window (its contract, `src/lib/kernel/vma/src/lib.rs`), and a space's window is `MMAP_MIN_ADDR..USER_VIRT_END` when built (`AddressSpace::new`) and never raised past `USER_VIRT_END` after (`set_ceiling` refuses it), so the place found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
 | `user/space.rs` | `fn AddressSpace::new` +6 | Reached only when something has already failed | `ferrix_vma::AddressSpace::new` refuses a window whose ends are not page aligned or out of order, and the window here is `MMAP_MIN_ADDR..USER_VIRT_END`, two constants of the layout that are both. Reported rather than panicked on, as the comment says. |
 | `user/space.rs` | `fn copy_on_write` +11 | Reached only when something has already failed | A page found held by a device between the fault reading its reference count and taking it. A pin makes a shared page the object's own first (`Vmo::hold` copies it), so a copy-on-write fault finds a held page only if a pin lands in those few instructions on another processor, which no check can place deterministically. |
 | `user/space.rs` | `fn fault_requested` +4 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
 | `user/space.rs` | `fn fault_requested` +8, +9 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
+| `user/space/linux_policy.rs` | `fn AddressSpace::map_shared_code_near` +11 | Reached only when something has already failed | `map_shared_code`'s refusal of a place outside the user half, as `map_anywhere`'s is. `find_free` answers only places inside the map's window (its contract, `src/lib/kernel/vma/src/lib.rs`), and a space's window is `MMAP_MIN_ADDR..USER_VIRT_END` when built (`AddressSpace::new`) and never raised past `USER_VIRT_END` after (`set_ceiling` refuses it), so the place found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
 | `vmap.rs` | `fn check_failed_device_map` +7 | Reached only when the kernel is stopping | `check_failed_device_map`, stage 2's own check, could not map the page it needs as an obstacle, and fails the boot. A passing run never takes it. |
 | `vmap.rs` | `fn free_stacks` +18 | Reached only when something has already failed | A device window among the stacks being freed. Stacks are made only by `allocate_stack`, as anonymous memory, and callers free only stacks they made; the arm frees such a window without giving its frames to the buddy allocator, since they are a device's. |
 | `vmap.rs` | `fn map_device` +13 | Reached only when something has already failed | `map_device`'s window could not be mapped after its span was reserved: the kernel's tables refused, for a table they could not have or a block in the way. Device windows are mapped once each at bring-up, when memory is plentiful, into an arena no block mapping covers. |
@@ -711,7 +712,7 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 
 | Statements | Ring | File |
 |---:|---|---|
-| 10 | `core` | `user/space.rs` |
+| 9 | `core` | `user/space.rs` |
 | 8 | `item` | `syscall/native.rs` |
 | 6 | `core` | `object/port.rs` |
 | 5 | `item` | `discovery/devmgr/hybrid.rs` |
@@ -729,6 +730,7 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 1 | `core` | `console/output.rs` |
 | 1 | `core` | `early.rs` |
 | 1 | `core` | `object/pin.rs` |
+| 1 | `core` | `user/space/linux_policy.rs` |
 
 ### armv7a: Run, and credited to another line — 19 statements
 
@@ -992,11 +994,11 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `user/space.rs` | `fn AddressSpace::fault_private_file` +10 | Reached only when something has already failed | The region `resolve` found to be a private file mapping is gone, or is no longer one, when this takes the space's lock again: `resolve` lets the lock go to call here. Reached only if another thread of the process unmaps or replaces the region in that gap, while this one faults on it; the fault then answers as for an address with nothing mapped, which is what it has become. |
 | `user/space.rs` | `fn AddressSpace::fault_private_file` +18, +19 | Reached only when something has already failed | A private file mapping's region whose file object or shadow is missing from the tables. `map_file` records both under the region's id before the region can fault, and they leave together as the region's id leaves; a fault finding one missing would be the tables and the map disagreeing. |
 | `user/space.rs` | `fn AddressSpace::map_anywhere` +15 | Reached only when something has already failed | `map_anywhere`'s refusal of a place outside the user half. `find_free` answers only places inside the map's window, `MMAP_MIN_ADDR..USER_VIRT_END`, so the place it found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
-| `user/space.rs` | `fn AddressSpace::map_shared_code_near` +11 | Reached only when something has already failed | `map_shared_code`'s refusal of a place outside the user half, as `map_anywhere`'s is. `find_free` answers only places inside the map's window (its contract, `src/lib/kernel/vma/src/lib.rs`), and a space's window is `MMAP_MIN_ADDR..USER_VIRT_END` when built (`AddressSpace::new`) and never raised past `USER_VIRT_END` after (`set_ceiling` refuses it), so the place found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
 | `user/space.rs` | `fn AddressSpace::new` +6 | Reached only when something has already failed | `ferrix_vma::AddressSpace::new` refuses a window whose ends are not page aligned or out of order, and the window here is `MMAP_MIN_ADDR..USER_VIRT_END`, two constants of the layout that are both. Reported rather than panicked on, as the comment says. |
 | `user/space.rs` | `fn copy_on_write` +11 | Reached only when something has already failed | A page found held by a device between the fault reading its reference count and taking it. A pin makes a shared page the object's own first (`Vmo::hold` copies it), so a copy-on-write fault finds a held page only if a pin lands in those few instructions on another processor, which no check can place deterministically. |
 | `user/space.rs` | `fn fault_requested` +4 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
 | `user/space.rs` | `fn fault_requested` +8, +9 | Reached only when something has already failed | The failure half of the debug assertion that a user page fault is resolved with no preemption-disabling lock held (a fault may sleep for a page from a disk). Every fault path takes its locks inside the resolution, after this; reaching the row is the assertion firing. |
+| `user/space/linux_policy.rs` | `fn AddressSpace::map_shared_code_near` +11 | Reached only when something has already failed | `map_shared_code`'s refusal of a place outside the user half, as `map_anywhere`'s is. `find_free` answers only places inside the map's window (its contract, `src/lib/kernel/vma/src/lib.rs`), and a space's window is `MMAP_MIN_ADDR..USER_VIRT_END` when built (`AddressSpace::new`) and never raised past `USER_VIRT_END` after (`set_ceiling` refuses it), so the place found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract. |
 | `vmap.rs` | `fn check_failed_device_map` +7 | Reached only when the kernel is stopping | `check_failed_device_map`, stage 2's own check, could not map the page it needs as an obstacle, and fails the boot. A passing run never takes it. |
 | `vmap.rs` | `fn free_stacks` +18 | Reached only when something has already failed | A device window among the stacks being freed. Stacks are made only by `allocate_stack`, as anonymous memory, and callers free only stacks they made; the arm frees such a window without giving its frames to the buddy allocator, since they are a device's. |
 | `vmap.rs` | `fn map_device` +13 | Reached only when something has already failed | `map_device`'s window could not be mapped after its span was reserved: the kernel's tables refused, for a table they could not have or a block in the way. Device windows are mapped once each at bring-up, when memory is plentiful, into an arena no block mapping covers. |

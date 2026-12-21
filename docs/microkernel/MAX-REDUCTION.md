@@ -77,7 +77,7 @@ An earlier VT-d control stopped in the WN.4 scheduler check (FX-0971) before bri
 
 ### 3. Narrow the address-space interface
 
-The refactored space and VMO files together contain 6,524 lines. With cache and RSS the four files contain 7,491. This is a review area. The historical Cut 3 estimate in §7 needs a new measurement. The [caller inventory and regression tests](MAX-VM.md) found a 165-line reduction in a trial build. Native clone and boot checks still use the larger operations. Keep owner and permission checks, sealed execute, bounded commit, page-table writes, quota charging and shootdowns in the kernel. A move requires the placed-space invariants in §3.3, tests for races with unmap and reclamation, and a design review before changing the interface.
+The refactored space and VMO files together contain 6,524 lines. With cache and RSS the four files contain 7,491. This is a review area. The historical Cut 3 estimate in §7 needs a new measurement. The [caller inventory and regression tests](MAX-VM.md) measured a 253-line drop in the placed-space prototype, including 95 already excluded from ring 0. Release text grew by 364 bytes. Native clone and boot checks still use the larger operations. Keep owner and permission checks, sealed execute, bounded commit, page-table writes, quota charging and shootdowns in the kernel. A move requires the placed-space invariants in §3.3, tests for races with unmap and reclamation, and a design review before changing the interface.
 
 ### 4. Separate diagnostics and ABI tables from executable proof work
 

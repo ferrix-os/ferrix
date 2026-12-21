@@ -3,8 +3,8 @@
 Measured on `codex/max-dedup` at `ca8a8979e`, 2026-12-21. The smallest
 split tested removes **165 product lines** from the AArch64 max kernel
 count. The [Cut 3](TINY-KERNEL.md) estimate assumes a different mapping
-interface. The later placed-space prototype remains on
-`codex/placed-vm-trial` at `6bea9ddce`. This branch keeps the tests.
+interface. The later [placed-space prototype](#placed-space-prototype-2026-12-21)
+includes the earlier extraction and measures the full cost of the split.
 
 ## Who calls what
 
@@ -110,23 +110,93 @@ missing VT-d trace support, so that run cannot account for DMA faults.
 The guest checks observable Linux behavior. It does not force concurrent
 shootdowns, allocation failures or native handle operations.
 
-## Additional regression coverage retained at 01f68643e
+## Placed-space prototype, 2026-12-21
 
-* The Linux guest races discard with a kernel copy into the same page in
-  two threads for 64 rounds. It accepts either order, checks both adjacent
-  pages and requires a final discard to read back zero.
-* The fourteenth kernel page-cache case replaces one of two mappings
-  after reclaim picks the page and before reclaim takes it. The replacement
-  must survive, the other translation must disappear and its refault must
-  read the original backing.
-* The linuxd native check verifies private writes through both sides of
-  a clone, inherited read-only protection, survival after source unmap
-  and close, and refusal to clone a placed window. It closes both handles
-  for the never-started window check.
+The baseline for this comparison is `01f68643e` with the added tests.
+The experiment on `codex/placed-vm-trial` covers restricted Linux
+processes. They already use `SPACE_WINDOW` and `SPACE_PLACE`. The prototype
+makes successful window conversion a prerequisite for binding a process.
+It keeps native and shared-region mappings on their existing paths.
 
-The AArch64 max development boot passed with these tests before the
-prototype. Both x86_64 and AArch64 passed with the prototype. Its paired
-AArch64 release builds counted 62,318 and 62,065 kernel product lines.
-Of the 253-line difference, 95 were already excluded from ring 0. Release
-text grew by 364 bytes. The historical estimate for a full replacement of
-native and shared-region mapping remains unverified.
+### Regressions covered before the split
+
+* In `user/rehome_cache_check.rs`, map a clean cached page twice. After
+  reclaim selects it and before it takes it, replace one view with private
+  memory and write a sentinel. Require one page stolen, no stale leaf in
+  the other view, the sentinel still present without a fault and the
+  correct byte on refault. This uses the real reclaim hook to fix the
+  interleaving. The boot line now reports 14 page-cache cases.
+* The Linux guest races `MADV_DONTNEED` against `pread` into the same page
+  in two threads for 64 barrier-synchronized rounds. Check both legal
+  outcomes, adjacent sentinels, and zero after the final discard. This
+  allows either syscall to win. It cannot force a particular CPU schedule.
+* In `lift/core/calls_check.rs`, use native handles to clone three private
+  pages. Write through each side, check inherited read-only protection,
+  unmap the first source page, close the source and verify the clone.
+  Require `NOT_SUPPORTED` for cloning the placed window and close both
+  handles for that never-started process. Linux fork alone exercises a
+  different implementation.
+
+### Prototype boundary
+
+The [window implementation](../../src/kernel/src/user/space/placed.rs)
+groups window state and keeps VMO references until after table teardown.
+Ring 0 still checks rights and bounds, commits frames, edits leaves and
+completes shootdowns. The [Linux policy module](../../src/kernel/src/user/space/linux_policy.rs)
+holds layout, helper-page placement, backing lookup and shadow fault
+methods. The extracted method bodies match the original source.
+
+In linuxd, `sys::process_new` used to log a window refusal and continue.
+It now returns an error while the handles are owned. Only success produces
+the non-owning `PlacedSpace` used by the root binding, process record, fill,
+place and unmap paths. The token records successful conversion. It grants
+no rights and says nothing about whether a handle is still live.
+
+A temporary AArch64 control passed a process handle to `SPACE_WINDOW`
+on the first program launch. It observed `WrongType`, then `BadHandle`
+for both handles after automatic cleanup. The failed launch returned
+the stack's task reference, left the root unbound and the bound-process
+field zero. The test retried normally and completed the guest. The
+injection and retry are absent from the prototype.
+
+### Paired AArch64 max measurements
+
+Both sides use the same max flags with checks on. The development pair
+uses the two `test-vm-max` builds. The release pair builds the kernel
+alone in one fresh copy, first from the baseline and then with only the
+kernel split and manifest applied. Use the three kernel dep-info files
+and nonzero library debug lines as in [the reduction report](MAX-REDUCTION.md).
+ELF text is from `llvm-size`. Compare within rows of the same build kind.
+
+| Build | Kernel B | Checks | Libraries | Total A | Text bytes |
+|---|---:|---:|---:|---:|---:|
+| Development baseline | 62,318 | 21,246 | 29,424 | 91,742 | 2,210,568 |
+| Development prototype | 62,065 | 21,246 | 29,424 | 91,489 | 2,211,060 |
+| Release baseline | 62,318 | 21,246 | 28,355 | 90,673 | 2,023,749 |
+| Release prototype | 62,065 | 21,246 | 28,355 | 90,420 | 2,024,113 |
+
+The 253-line drop in B includes 95 lines behind the existing lift-only
+guard on `fault_around` and `write_ahead`. The other moved pieces cover
+168 lines. The net cost of the new structure in retained files is 10
+lines. That leaves **158 lines** after discounting the lift-only block,
+about 0.25% of kernel B. This is a source inventory. Dead-code elimination
+may already have removed more of these functions from the image.
+
+AArch64 max passed before and after the split. x86_64 max passed with
+the split, with the same DMA tracing limitation as above. These are local
+TCG development boots. The release
+kernel text grew by 364 bytes. The paired release builds were not booted.
+The hybrid AArch64 present profile passed a compile check. The local
+coverage carry dropped no anchors and the traceability check passed.
+Its recorded image is still `e9db64e13417`, so it establishes no new
+coverage for this prototype.
+
+### Remaining design work
+
+The native ABI still permits clone, read, write, allocation and protection
+on ordinary spaces. A placed window refuses several of these operations.
+The linuxd arena still needs lazy commitment above `SHARED_BASE`.
+A full Cut 3 would have to provide equivalent native semantics, design a
+bounded shared-region fault path, and cover measured execution, quota
+refusal, pin lifetime and retirement on both architectures. Nothing here
+establishes the historical 6,618-line estimate or completes formal proof.

@@ -80,17 +80,34 @@ pub fn kick(thread: u32) {
         .kick();
     }
 }
-fn space(handle: u32) -> core::mem::ManuallyDrop<Space<Kernel>> {
+/// Non-owning handle to a restricted space that passed SPACE_WINDOW.
+/// The process record owns the handle. The kernel checks rights on every call.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PlacedSpace(u32);
+
+impl PlacedSpace {
+    pub(crate) fn raw(self) -> u32 {
+        self.0
+    }
+}
+
+fn space(handle: PlacedSpace) -> core::mem::ManuallyDrop<Space<Kernel>> {
     core::mem::ManuallyDrop::new(Space::from_owned(OwnedHandle::from_raw(
         Kernel,
-        Handle(handle),
+        Handle(handle.raw()),
     )))
 }
-pub fn space_unmap(handle: u32, virt: u64, len: u64) -> bool {
+pub fn space_unmap(handle: PlacedSpace, virt: u64, len: u64) -> bool {
     space(handle).unmap(virt as usize, len as usize).is_ok()
 }
 /// An arena page into a program's space; the two arena handles are `arena`'s.
-pub fn space_fill(handle: u32, page: u64, physical: u64, write: bool, execute: bool) -> bool {
+pub fn space_fill(
+    handle: PlacedSpace,
+    page: u64,
+    physical: u64,
+    write: bool,
+    execute: bool,
+) -> bool {
     let frame = physical / 4096;
     let (vmo, offset) = if crate::mm::is_foreign(frame) {
         // A page of a VMO a driver holds, a card's buffer: its own VMO, no arena.
@@ -106,7 +123,7 @@ pub fn space_fill(handle: u32, page: u64, physical: u64, write: bool, execute: b
     place(handle, vmo, &[(page, offset, write, execute)]) == 1
 }
 /// `SPACE_PLACE`: how many went in.
-pub fn place(space: u32, vmo: u32, entries: &[(u64, u64, bool, bool)]) -> usize {
+pub fn place(space: PlacedSpace, vmo: u32, entries: &[(u64, u64, bool, bool)]) -> usize {
     use ferrix_native_abi::lift::{PLACE_EXECUTE, PLACE_MOST, PLACE_WRITE};
     let mut bytes = [0_u8; PLACE_MOST * 16];
     for (out, &(page, offset, write, execute)) in bytes.chunks_exact_mut(16).zip(entries) {
@@ -116,7 +133,7 @@ pub fn place(space: u32, vmo: u32, entries: &[(u64, u64, bool, bool)]) -> usize 
         second.copy_from_slice(&offset.to_le_bytes());
     }
     let length = entries.len().min(PLACE_MOST) * 16;
-    match lift_calls::space_place(Kernel, Handle(space), Handle(vmo), &bytes[..length]) {
+    match lift_calls::space_place(Kernel, Handle(space.raw()), Handle(vmo), &bytes[..length]) {
         Ok(done) => done,
         Err(why) => {
             crate::println!("linuxd: the kernel refused a page: {why:?}");
@@ -206,7 +223,7 @@ pub fn set_partition(region: u32, job: u32) {
 }
 /// A kernel process of the region, for a Linux process: answers it and its
 /// restricted space's handles, the space's for `fill`.
-pub fn process_new(name: &[u8]) -> Result<(u32, u32), ()> {
+pub fn process_new(name: &[u8]) -> Result<(u32, PlacedSpace), ()> {
     let region = core::mem::ManuallyDrop::new(region::Region::from_owned(OwnedHandle::from_raw(
         Kernel,
         Handle(REGION.load(Ordering::Acquire)),
@@ -219,8 +236,10 @@ pub fn process_new(name: &[u8]) -> Result<(u32, u32), ()> {
     })?;
     if let Err(why) = lift_calls::space_window(Kernel, space.handle()) {
         crate::println!("linuxd: a process's space is no window: {why:?}");
+        // Both handles are still owned. Nothing may bind or launch this pair.
+        return Err(());
     }
-    let handles = (process.handle().0, space.handle().0);
+    let handles = (process.handle().0, PlacedSpace(space.handle().0));
     core::mem::forget(process);
     core::mem::forget(space);
     Ok(handles)

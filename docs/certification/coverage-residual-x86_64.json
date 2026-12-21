@@ -2538,14 +2538,6 @@
           "digest": "24c8f08ee04cc31e",
           "offsets": [15]
         },
-        "fn AddressSpace::map_code_page": {
-          "digest": "80224fe825c7df3e",
-          "offsets": [14]
-        },
-        "fn AddressSpace::map_shared_code_near": {
-          "digest": "b2ace1e0bf846a95",
-          "offsets": [11]
-        },
         "fn AddressSpace::new": {
           "digest": "2971d12f309a99f4",
           "offsets": [6]
@@ -2553,10 +2545,6 @@
         "fn AddressSpace::set_ceiling": {
           "digest": "daea3ee4527069b7",
           "offsets": [2]
-        },
-        "fn AddressSpace::shared_code_at": {
-          "digest": "b33da6a7bb8d434e",
-          "offsets": [0, 6, 7, 8, 10]
         },
         "fn commit_page": {
           "digest": "60978d6d812180d0",
@@ -2573,6 +2561,23 @@
         "fn fault_requested": {
           "digest": "446851fb3102b828",
           "offsets": [4, 8, 9]
+        }
+      }
+    },
+    "user/space/linux_policy.rs": {
+      "ring": "core",
+      "items": {
+        "fn AddressSpace::map_code_page": {
+          "digest": "80224fe825c7df3e",
+          "offsets": [14]
+        },
+        "fn AddressSpace::map_shared_code_near": {
+          "digest": "b2ace1e0bf846a95",
+          "offsets": [11]
+        },
+        "fn AddressSpace::shared_code_at": {
+          "digest": "b33da6a7bb8d434e",
+          "offsets": [0, 6, 7, 8, 10]
         }
       }
     },
