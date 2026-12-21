@@ -73,9 +73,11 @@
         "cfg, which check-build-flags.py holds, with a table planted in a src/lib",
         "manifest as its control. A key names one declared flag and value, of the",
         "flags xtask gives rustc (MANIFEST_FLAGS); the item keeps VFS only for",
-        "hybrid kernels. The lift has its own manifests."
+        "hybrid kernels and the partition services only for personality=user.",
+        "The lift has its own manifests."
       ],
       "src/kernel/item/Cargo.toml": [
+        "cfg(ferrix_personality = \"user\")",
         "cfg(ferrix_personality = \"kernel\")",
         "cfg(ferrix_personality = \"none\")"
       ],
