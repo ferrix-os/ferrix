@@ -24,6 +24,10 @@ def check_boot(text, arch):
         r"\(interrupt requests' included\), across 1 units that translate or remap",
         r"iommu\s+1 units reserved, none of [1-9]\d* published apertures over one or over the memory map, "
         r"and an aperture minted over one withheld",
+        r"lift-calls\s+20 refusals held",
+        r"btrfs-rw\s+\w+ filled with [1-9]\d* bytes until ENOSPC, synced, emptied and written again",
+        r"btrfs-rw\s+\w+ written and remounted: [1-9]\d* files \([1-9]\d* bytes\) and "
+        r"[1-9]\d* directories read back as they were written",
         r"linuxd\s+root built",
         r"linuxd\s+booted",
         r"iommu\s+K14 at no memory: pci .*refused attachment gave no domain and left nothing attached",
@@ -44,6 +48,9 @@ iommu    {pc} VT-d units, {arm} SMMUv3s; 4 PCI functions behind one, 0 of them u
 iommu    K14 at no memory: pci 0000:00:01.0's refused attachment gave no domain and left nothing attached
 iommu    0 faults recorded in an unchecked boot, 0 of them not a refused DMA access (interrupt requests' included), across 1 units that translate or remap
 iommu    1 units reserved, none of 4 published apertures over one or over the memory map, and an aperture minted over one withheld
+lift-calls 20 refusals held
+btrfs-rw vdc filled with 13299712 bytes until ENOSPC, synced, emptied and written again
+btrfs-rw vdc written and remounted: 8 files (10997256 bytes) and 2 directories read back as they were written
 linuxd   root built
 linuxd   booted
 FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: personality=user"""
@@ -51,7 +58,8 @@ FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux p
         for old, new in (("profile=max", "profile=none"), ("4 PCI", "0 PCI"), ("0 of them untranslated", "1 of them untranslated"),
                          ("0 bypassing", "1 bypassing"), ("0 unresolved", "1 unresolved"),
                          ("no domain", "an untranslated domain"), ("0 faults", "1 faults"),
-                         ("1 units reserved", "0 units reserved"),
+                         ("1 units reserved", "0 units reserved"), ("20 refusals", "19 refusals"),
+                         ("ENOSPC", "EIO"), ("8 files", "0 files"),
                          ("BOOT-UNCHECKED", "BOOT-OK"), ("booted", "failed"), ("root built", "failed")):
             try:
                 check_boot(good.replace(old, new), arch)

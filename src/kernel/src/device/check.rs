@@ -147,6 +147,7 @@ fn check_msi(nodes: &[Arc<DeviceNode>], report: &mut Report) -> Result<(), Failu
     report.refusals += 1;
     // Behind a RISC-V IOMMU, before edu's first vector routes its messages:
     // the window between its domain and its routing.
+    #[cfg(ferrix_iommu_riscv)]
     if let Some(line) = check_unrouted_riscv(node, nodes).map_err(fail)? {
         crate::println!("  iommu    {line}");
     }
@@ -181,6 +182,7 @@ fn check_msi(nodes: &[Arc<DeviceNode>], report: &mut Report) -> Result<(), Failu
         .ok_or_else(|| fail("edu's registers could not be mapped"))?;
     // On the AMD-Vi row, the checks that need edu's DMA, before its domain
     // is made (`iommu/amdvi_check.rs`).
+    #[cfg(ferrix_iommu_pc)]
     match crate::iommu::amdvi_check::check_edu(node, Mmio::at(registers)) {
         Ok(Some(line)) => crate::println!("  iommu    {line}"),
         Ok(None) => {}
@@ -193,6 +195,7 @@ fn check_msi(nodes: &[Arc<DeviceNode>], report: &mut Report) -> Result<(), Failu
     // vector's mint: a message naming another function's vector stays in its
     // own interrupt file. Before `deliver`, whose message is edu's own local
     // identity and so could not tell a routed entry from a write-through one.
+    #[cfg(ferrix_iommu_riscv)]
     match check_routed_riscv(node, Mmio::at(registers), nodes) {
         Ok(Some(line)) => crate::println!("  iommu    {line}"),
         Ok(None) => {}
@@ -202,11 +205,13 @@ fn check_msi(nodes: &[Arc<DeviceNode>], report: &mut Report) -> Result<(), Failu
         }
     }
     let delivered = deliver(node, Mmio::at(registers), first);
+    #[cfg(ferrix_iommu_pc)]
     let forged = delivered
         .is_ok()
         .then(|| check_forged(node, Mmio::at(registers), nodes));
     let _ = vmap::unmap_device(registers);
     report.msi_delivered += delivered.map_err(fail)?;
+    #[cfg(ferrix_iommu_pc)]
     if let Some(forged) = forged
         && let Some(line) = forged.map_err(fail)?
     {
@@ -234,6 +239,7 @@ fn check_msi(nodes: &[Arc<DeviceNode>], report: &mut Report) -> Result<(), Failu
 /// `edu`'s minted message is programmed back, masked.
 ///
 /// Verifies: L.iommu.111
+#[cfg(ferrix_iommu_riscv)]
 #[allow(
     clippy::disallowed_methods,
     reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
@@ -332,6 +338,7 @@ fn check_routed_riscv(
 /// `edu`'s capability is left masked, with no message, for its mint.
 ///
 /// Verifies: L.iommu.111
+#[cfg(ferrix_iommu_riscv)]
 #[allow(
     clippy::disallowed_methods,
     reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
@@ -469,6 +476,7 @@ const GRACE_NANOS: u64 = 2_000_000;
 /// `edu`'s minted message is programmed back, masked, after each.
 ///
 /// Verifies: `L.x86_64.129`, L.iommu.54, H.DMA.9, L.iommu.92
+#[cfg(ferrix_iommu_pc)]
 #[allow(
     clippy::disallowed_methods,
     reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
@@ -589,6 +597,7 @@ fn check_forged(
 }
 
 /// Whether `node`'s messages are remapped by an AMD-Vi unit.
+#[cfg(ferrix_iommu_pc)]
 fn remapped_by_amdvi(node: &DeviceNode) -> bool {
     matches!(
         node.location(),
@@ -604,6 +613,7 @@ fn remapped_by_amdvi(node: &DeviceNode) -> bool {
 
 /// The faults R1 and R2, and R3, are refused with: VT-d's 0x25 and 0x26,
 /// or AMD-Vi's one refusal.
+#[cfg(ferrix_iommu_pc)]
 const fn forged_reasons(amdvi: bool) -> (u8, u8) {
     if amdvi {
         (
@@ -616,6 +626,7 @@ const fn forged_reasons(amdvi: bool) -> (u8, u8) {
 }
 
 /// [`check_forged`]'s line, once R1 to R3 were refused.
+#[cfg(ferrix_iommu_pc)]
 fn forged_line(
     amdvi: bool,
     compatibility_reason: u8,
@@ -648,6 +659,7 @@ fn forged_line(
 /// # Errors
 ///
 /// The capability could not be written or masked.
+#[cfg(ferrix_iommu_pc)]
 #[expect(
     clippy::too_many_arguments,
     reason = "one forged message, every part of it named"

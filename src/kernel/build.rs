@@ -363,6 +363,23 @@ fn load_built(personality: &str) -> Result<(), Box<dyn Error>> {
         "hybrid"
     };
     println!("cargo::rustc-cfg=ferrix_shape=\"{shape}\"");
+    // Only the micro kernels on these two targets narrow the set. In particular
+    // linuxd's lifted crates keep the same build as the hybrid kernel.
+    let target = std::env::var("CARGO_CFG_TARGET_ARCH")?;
+    let arm = shape == "micro" && target == "aarch64";
+    let pc = shape == "micro" && target == "x86_64";
+    println!("cargo::rustc-check-cfg=cfg(ferrix_iommu_pc)");
+    println!("cargo::rustc-check-cfg=cfg(ferrix_iommu_smmu)");
+    println!("cargo::rustc-check-cfg=cfg(ferrix_iommu_riscv)");
+    if !arm {
+        println!("cargo::rustc-cfg=ferrix_iommu_pc");
+    }
+    if !pc {
+        println!("cargo::rustc-cfg=ferrix_iommu_smmu");
+    }
+    if !arm && !pc {
+        println!("cargo::rustc-cfg=ferrix_iommu_riscv");
+    }
     Ok(())
 }
 

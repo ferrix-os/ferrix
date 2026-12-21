@@ -2609,11 +2609,10 @@ pub static STAGE10_DISPLAY_COPIES: Explanation = Explanation {
           src/kernel/extensions/personality/linux/src/interfaces/display/check.rs; docs/DISPLAY.md section 8",
 };
 
-/// For `check_iommu` in `iommu/check.rs`, when its domain check or the
-/// quarantine's fails.
+/// For unsupported firmware at bring-up or a failed domain or quarantine check.
 pub static STAGE10_IOMMU: Explanation = Explanation {
     code: "FX-1003",
-    title: "an IOMMU domain gave a device the wrong addresses",
+    title: "the kernel could not establish IOMMU isolation",
     meaning: "A driver in ring 3 pins the pages it gives a device into that device's IOMMU domain \
               and hands the device the addresses the pin returns, so the domain decides what the \
               device's DMA can reach. `iommu/check.rs`'s check_domains pins two frames through a \
@@ -2622,6 +2621,7 @@ pub static STAGE10_IOMMU: Explanation = Explanation {
               that took it. A domain that gets any of these wrong sends a device's writes \
               somewhere its driver did not choose.",
     causes: &[
+        "Firmware described an IOMMU this kernel cannot drive. Bring-up stopped before programming any unit.",
         "`DeviceNode::domain` built a second domain for a node instead of handing back the first.",
         "An untranslated domain gave an address other than the frame's physical address, which is \
          the address a device must be given while no IOMMU domain is programmed.",
