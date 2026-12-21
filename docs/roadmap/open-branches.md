@@ -36,6 +36,29 @@ Every landing still follows `docs/CONVENTIONS.md` and *What a landing runs* in
 for the rows, gate on nazuna (`fleet/gate.sh`), the certification consultant
 for the item, `land.sh`.
 
+## 2026-12-21: against `develop` 87dfaf589
+
+Counts are `git cherry origin/develop origin/<branch>`, taken the same day: 417
+branches carry commits `develop` lacks by patch id, 288 of them dated
+2026-11-27 or later and 129 older (the older ones are the branches the section
+below lists; none of them moved). Of the 288 recent ones, 283 are `wip/*`
+(*history*): the pre-landing states of work that is on `develop`, saved by the
+night sessions as they rebased and re-gated: `wip/d11p-*` (63), `wip/d11u-*`
+(23), `wip/d11f-*` (23), `wip/d11t-*` (20), `wip/d08a-*` (19), `wip/d10d-*` (17),
+`wip/d08f-*` (17), `wip/d11k-*` (16), `wip/d10s-*` (14), `wip/d10w-*` (12) and
+smaller families. What each became is in `where-it-stands.md`, *Landed
+2026-12-09 to 2026-12-21*; read them, never land them.
+
+The other five:
+
+| Branch | Kind | What became of it |
+|---|---|---|
+| `native-profile` | history | Rebased and landed as e85fdbc07, 6821e85ad and 87dfaf589; the branch is the pre-rebase state. |
+| `feature/starling-native-image` | history | Starling moved to the apps repository (apps 08f179a90); the pin is on `develop` (b30c16138 and after). |
+| `process/generated-docs-untracked` | history | Landed as 6a2da1c5c. |
+| `evidence/live-ferrix-eee77174` | never land | Evidence copy of the live host's build of 2026-12-13. |
+| `park/d11k-key-store` | work | Parked; its parts are NS-7b's (`docs/microkernel/NATIVE-SERVICES.md` §13). |
+
 ## 2026-12-08: against `develop` e29336d25
 
 `develop` and `origin/main` are the same commit (e29336d25, 2026-11-26).

@@ -70,6 +70,12 @@ ferrofetch beside it.*
   Pixel 7, on all eight cores, and on an STM32MP157D-DK1 board. NVIDIA's own
   driver runs as a process on an RTX 3060 passed to a virtual machine. Every
   landing that changes the image boots it on x86-64, AArch64 and ARMv7-A.
+- **RISC-V:** the same kernel boots on 64-bit RISC-V under QEMU, its `max`
+  profile included: user mode, the AIA's interrupt files, PCI behind a RISC-V
+  IOMMU with each device's interrupts kept to its own file, and Linux programs
+  through `linuxd` ([docs/riscv64.md](docs/riscv64.md)). No RISC-V hardware
+  has run it yet; an FPGA softcore for the Tang boards is being built beside
+  it ([the handover](docs/handover/2026-12-20-rv64-fpga.md)).
 - **When hardware fails:** on x86-64, Intel and AMD, Ferrix reads the
   processor's error banks and logs every machine check, corrected ones
   included (`/proc/ferrix-mce`). A bad page a program reads ends that
@@ -95,12 +101,19 @@ ferrofetch beside it.*
   on x86-64 and AArch64, Linux's
   system calls, btrfs and the network switch run as processes (`linuxd`,
   `btrfsd`, `netd`) on kernel objects held by handle, and it runs Linux
-  programs in QEMU on both. The `max` profile builds on AArch64, and since 2026-12-09 on x86-64 as a
-  development build outside its claim, which stays AArch64's
-  ([docs/microkernel/FLIP.md](docs/microkernel/FLIP.md)).
+  programs in QEMU on both. The `max` profile builds on AArch64, on x86-64
+  since 2026-12-09 as a development build outside its claim, which stays
+  AArch64's ([docs/microkernel/FLIP.md](docs/microkernel/FLIP.md)), and on
+  RV64 under QEMU. Under `max` an app can run as a native service, started
+  from its manifest, with its own ports, a key sealed to the TPM and a log
+  budget ([docs/microkernel/NATIVE-SERVICES.md](docs/microkernel/NATIVE-SERVICES.md)).
+  A `native` profile, `max` without `linuxd` in 8 MiB, is designed
+  ([docs/microkernel/NATIVE-MAX.md](docs/microkernel/NATIVE-MAX.md)).
   The build flag `linux_abi=off` leaves the Linux layer out altogether: 1.4 MB
-  of code against 7.4 MB, on x86-64. Neither is the kernel the releases ship,
-  and neither is claimed for anything yet.
+  of code against 7.4 MB, on x86-64. Such a kernel runs a web server on a
+  cloud VM, as a diagnostic build; the website's page for it
+  (`docs/website/status.html`) is on the website's `develop`, not yet published. None of these is the kernel the releases ship,
+  and none is claimed for anything yet.
 
 [The roadmap](docs/roadmap/where-it-stands.md) tracks what is done and what is
 still being built, and [the backlog](docs/BACKLOG.md) what is broken.
@@ -284,6 +297,9 @@ The boot test starts Ferrix on all three architectures:
 ```sh
 cargo xtask test-boot --arch all
 ```
+
+RV64 is not in `all` yet; `cargo xtask test-boot --arch riscv64 --kernel-profile max`
+boots it ([docs/riscv64.md](docs/riscv64.md)).
 
 Other tests compile a program with an unmodified `rustc` inside Ferrix and boot
 an x86-64 image built inside Ferrix. Ferrix has also built its own AArch64

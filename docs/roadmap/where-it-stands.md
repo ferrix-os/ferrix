@@ -1,13 +1,121 @@
 # Where it stands, in full
 
-*reviewed 2026-12-08, to `develop` e29336d25: the first section holds the
-landings of 2026-11-13 to -26, the second those of 2026-11-05 to -13 (reviewed
-to `develop` 2e54146d5 on 2026-11-13), the third those of 2026-10-21 to -31 (reviewed
+*reviewed 2026-12-21, to `develop` 87dfaf589: the first section holds the
+landings of 2026-12-09 to -21; the second those of 2026-11-13 to -26 (reviewed
+to `develop` e29336d25 on 2026-12-08), the third those of 2026-11-05 to -13 (reviewed
+to `develop` 2e54146d5 on 2026-11-13), the fourth those of 2026-10-21 to -31 (reviewed
 to `main` e51fc67fd on 2026-11-02, and the microkernel run's landings of
-2026-11-04 and -05 in its entry) and the fourth those since 2026-10-09 (reviewed
+2026-11-04 and -05 in its entry) and the fifth those since 2026-10-09 (reviewed
 to `main` 2ba25d12a on 2026-10-21); the older sections are corrected where
 `main` has overtaken them. Dates are the day a commit reached `develop` (`main` before 2026-10-24).* The short
 version is on the [overview](README.md).
+
+## Landed 2026-12-09 to 2026-12-21 (`develop` 87dfaf589)
+
+292 commits since e29336d25. `origin/main` was promoted to 567cacaf0 on
+2026-12-13 and stands there; `develop` is 47 landings ahead of it. Each
+entry names the commits; the design document holds the detail, and
+`docs/certification/FINDINGS.md` the consultant's ledger lines.
+
+* **RV64, from nothing to `max` on QEMU** (2026-12-17 to -20;
+  [riscv64.md](../riscv64.md)). The UEFI loader and the kernel boot on QEMU's
+  RISC-V `virt` (a5d727e12), then through `cargo xtask --arch riscv64`
+  (dc7553820): secondary harts (99b4b422c), user mode and signals
+  (0e545f72a), the AIA's APLIC and IMSIC files (9eb6ab8d3), PCI DMA through
+  the RISC-V IOMMU (b6ea82377), PCI interrupts isolated through
+  memory-resident interrupt files (0e3a612aa), linuxd in restricted mode
+  (60e723cfc), init with the riscv64 musl targets (c9261405b) and zinc's
+  RISC-V build (9967b6c5b). `--kernel-profile max` passes the rows AArch64
+  max passed at its flip, test-vfs 24 of 24 once F-153 was fixed
+  (69c6e7d10, 88c8a27e2; ledger 12594, 12612, 12623). The customer kept the
+  strict interrupt-isolation rule on RV64. RV64 is not in `--arch all` and no
+  claim names it; no hardware has run it (BACKLOG P3). Beside it, and no part
+  of Ferrix's kernel: an RV64I softcore and a fixed-map experimental kernel
+  for the Tang Nano 20K FPGA board (6548a82c2, 3bf468f1f;
+  `src/core/boards/tang-nano-20k/`), handed over in
+  [the FPGA handover](../handover/2026-12-20-rv64-fpga.md) (9112becfd).
+  Board code left the core: the Pixel 7's watchdog and the DK1's console
+  port are board support now (59a26fd93).
+* **Native services under `max`: the MVP's platform** (2026-12-11 to -13;
+  [NATIVE-SERVICES.md](../microkernel/NATIVE-SERVICES.md) §11). An app can
+  run as a native service under a user kernel, started by the partition
+  manager from its manifest: description version 2 with `SERVICE` rows and
+  whole-service restart (NS-4a, e03fc642a); an app's `[service]` turned into
+  rows and judged against the platform's policy (NS-5a, 299eb2861); its
+  declared ports steered by `netd` on a kernel-made pair, `linuxd` refusing
+  them, the address by DHCP (NS-6a, 0f6a1dece, 096515049, b88ab5ab1); the
+  apps rules and `cargo xtask test-app` (NS-9a, NS-10a, c45aace24,
+  4e4b46fea); a per-service debug-log budget (NS-12, 881467a10); a TLS key
+  sealed to the TPM under PCR 4, 7 and 9, with the loader measuring what it
+  hands over into PCR 9 (NS-13, 28144d492, 3bc867f94;
+  [TPM-SEALED-KEYS.md](../microkernel/TPM-SEALED-KEYS.md)) and seals that
+  survive updates under an operator's key (NS-14, 3b05de994); the wall clock
+  for native programs (NS-11a, e9f907567); service volumes withheld from
+  `linuxd`, with rooted, read-only channels (NS-7b step 2, 9827c02d9,
+  f218d210b; [BTRFSD-GRANTS.md](../microkernel/BTRFSD-GRANTS.md)). The
+  apps' Ferrgate is the first app that declares a `[service]` (cdd91d7a7). The
+  loader builds reproducibly (ddeb4a0b2). Designed, not built: links between
+  two apps' services ([NATIVE-SERVICES-PEERS.md](../microkernel/NATIVE-SERVICES-PEERS.md),
+  ids reserved by 2001eff70), and on the roadmap the native web apps, large
+  files and the first native app
+  ([native-upstreams.md](native-upstreams.md),
+  [large-files.md](large-files.md),
+  [first-native-app.md](first-native-app.md)).
+* **A Linux-free web appliance** (2026-12-13 to -16). An x86-64 kernel with
+  the Linux ABI off serves Ferrgate, the apps' web server, over VirtIO, with
+  Lode alongside it (6b8e19582, bcbabdc3d), booted through an experimental GRUB
+  Multiboot2 handoff where firmware has no EFI (9f818aaa0,
+  `src/boot/common/bios/`); MSI-X where the device gives vectors
+  (f3bf79761, a6b9f7ec4), its authentication keys in a signer of their own
+  (85fa76093), renewable Lode guest certificates (3b5d64e0d) and Lode's live
+  projections over mutual TLS ([LOGGING.md](../LOGGING.md) §10.2.1,
+  08dd2373d). It is a diagnostic profile (DMA unisolated, the RTC
+  untrusted), claimed for nothing; it runs the website's
+  live host, whose page (`docs/website/status.html`) is on the website's
+  `develop` and not yet published. The Starling server port
+  came and went to the apps repository (b30c16138, 08f179a90).
+* **Rust's `std` for native programs** (00358f1e9, 571cf7bba;
+  [native-std.md](native-std.md)): `ferrix-std` builds on the pinned stable
+  compiler, and `std-hello` passes on `max` x86-64 KVM.
+* **The native profile, designed** (2026-12-20/21;
+  [NATIVE-MAX.md](../microkernel/NATIVE-MAX.md),
+  [NATIVE-N0-N1.md](../microkernel/NATIVE-N0-N1.md)): `max` without `linuxd`,
+  from 8 MiB, with no floating point; reviewed as a design (ledger 12636 to
+  12713), no flag or profile yet (e85fdbc07, 87dfaf589). Its first code: native
+  programs ask the system through `ferrix-sys`'s traits, the backend chosen at
+  build time, and `check-program-abi.py` holds the remaining ways to Linux
+  as a debt register (6821e85ad).
+* **`max` grew** (2026-12-09): it builds on x86-64 as a development build, its
+  claim still AArch64's (e62618ece; [FLIP.md](../microkernel/FLIP.md)); it
+  stops on a processor its exit barrier does not cover (bc39ba03c, F-133);
+  devmgr's tables do not grow after the seal (d2240eb6d); a promise keeps the
+  kernel's share from its programs and btrfsd gives clean pages back
+  (f0b08b926), so the N150's disk and a game's working set pass under `max`
+  (054533ba4, 8c7b116e2). `schedule=windows` gained a staggered frame for a
+  60 Hz game, outside every claim (f2e92905c, ae3f461be). `linuxd` answers
+  Syscall User Dispatch (cff6648f0), 32-bit sigreturn (863ea6d97) and the
+  Intel GPU's render node (5f6debd59), and no longer runs out of threads
+  after 4000 (e536c9e79); Proton caps its addresses under a user kernel
+  (b9ddfef0e).
+* **Certification evidence.** The second DO-178C audit filed F-131 to
+  F-137 (f6d5f81a0); the register's counts are derived from its entries
+  (bf2fc1a82); every script, program and xtask command is held to a tool
+  row (F-135, 0e6871147); a second digest over the kernel's loadable bytes
+  (F-141, 631060bfb). Findings F-131 to F-153 were filed in the window;
+  the register stands at 44 open and 105 closed, of 149
+  ([certification/README.md](../certification/README.md)). Coverage
+  evidence is named by item anchors, not lines
+  ([COVERAGE-ANCHORS.md](../certification/COVERAGE-ANCHORS.md), e772775b0),
+  and `docs/generated` is made, not committed: two generations must agree
+  (6a2da1c5c).
+* **The fleet's process**: one pass for a small additive change, ids
+  claimed in the fleet's ledger (98b7c8a86); a batch's preflight at join and
+  an early close (da16a4b97); the docs passes of 2026-12-09 (bd96fe49e,
+  5af8d4221, 3cd8fdac6).
+* **Drivers and the network**: AHCI completion interrupts, opt-in
+  (c0fc8ed83); USB start-up interrupts and the xHCI watchdog (140e80071); a
+  TCP connection's late bytes answered with a reset (9f5de7f6a); `MAP_FIXED`
+  over an uncuttable range is `ENOMEM` (5bd28f71b).
 
 ## Landed 2026-11-13 to 2026-11-26 (`develop` e29336d25)
 

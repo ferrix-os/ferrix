@@ -9,7 +9,10 @@ steered ports, disjoint ephemeral ranges and "one MAC, one address" as requireme
 customer decided ND-1 (steered ports) and **ND-1b: the machine's address by DHCP in the MVP**, not a
 static one (2026-12-11), so this document also says who runs the DHCP client and how the lease's
 address reaches both `netd`'s steering and a service. No app is named; "a unit" is a native service's
-unit with a `net` link (NATIVE-SERVICES §3.4). Ids to be reserved before code; nothing here is built.
+unit with a `net` link (NATIVE-SERVICES §3.4). Ids to be reserved before code; nothing here was
+built when it was written. **Status, 2026-12-21: built and on `develop` since 2026-12-11** (NS-6a,
+0f6a1dece, 096515049, b88ab5ab1; ids L.object.396-399): the dated entries at the end of §10 say what
+was built and what it still owes.
 
 Read against `develop` 3042e1065: M8 §2 (`netd`), `docs/NET-RING.md`, BOOT-AUTHORITY §1-§5,
 `src/kernel/src/boot_authority.rs` (`manager_transfers`, the `netd_ends` made for a further Linux

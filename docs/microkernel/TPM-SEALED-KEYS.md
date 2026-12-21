@@ -1,6 +1,12 @@
 # A native service's secret, sealed to the TPM
 
-**Design, 2026-12-11 (agent d11k). Docs only: nothing is built, no id is reserved. Reviewed as a
+**Status, 2026-12-21: built and on `develop` since 2026-12-11**: NS-13, the TPM's node, `tpmd`
+over the CRB interface, the `tpm` link and the loader's measurement into PCR 9 (28144d492,
+38a531e39, 3bc867f94; §13), and NS-14, seals that survive updates (3b05de994, §14's *As built*).
+Not built: an operator's own key imported, the key kept and used inside the TPM, the TIS
+interface and AArch64 (§8).
+
+**Design, 2026-12-11 (agent d11k). Written as docs only, before any id was reserved. Reviewed as a
 design: ledger 11632, OK IF T1-T6, folded in below (T2 and T3 owed before code).**
 It replaces NATIVE-SERVICES.md's NS-13 (a `btrfsd` grant on a withheld volume, ledger 11609, now
 parked as `park/d11k-key-store`) as ND-10's answer in the MVP. The customer, 2026-12-11: option (e),

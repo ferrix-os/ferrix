@@ -33,8 +33,10 @@ The test then takes the image Ferrix made from the volume and boots it:
 ## How it is built
 
 Claude sessions write most of the code, each in a separate git worktree. The
-project owner sets priorities, a coordinator handles merges into `main`, and
-a certification consultant reviews changes to the kernel core. The first
+customer sets priorities, a product owner session turns them into tasks and
+lands work on `develop` under a landing lock (`main` moves only by promotion
+from `develop`), and a certification consultant reviews changes to the kernel
+core ([AGENTS.md](../AGENTS.md)). The first
 public commit was on 2026-09-11. `rustc` ran on Ferrix on 2026-09-22; Ferrix
 built and booted its first x86-64 image the next day.
 
@@ -50,7 +52,8 @@ what each session owns and what is left.
 kept current with every landing. In short:
 
 * **The kernel.** Stages 0–12 are in the boot test on all three
-  architectures, which ends in `FERRIX-BOOT-OK stages 1-12`: UEFI hand-off,
+  architectures, which ends in `FERRIX-BOOT-OK stages 1-12`, and RV64 boots
+  them under QEMU with `--arch riscv64` ([docs/riscv64.md](riscv64.md)): UEFI hand-off,
   a buddy allocator and kernel heap, higher-half virtual memory with no
   mapping both writable and executable, traps, interrupts and timers, SMP
   with TLB shootdown and grace periods, preemptive tasks under an EEVDF fair
@@ -61,8 +64,8 @@ kept current with every landing. In short:
   dynamic linking — `PT_INTERP`, position-independent executables, and
   glibc's own `ld-linux`, which is how `rustc` runs.
 * **A native ABI and drivers in ring 3.** Handles, channels, ports, VMOs and
-  jobs (stage 9), and userspace drivers behind an IOMMU (stage 10): VT-d on
-  x86-64, the SMMUv3 on AArch64. virtio-blk, virtio-net, virtio-gpu,
+  jobs (stage 9), and userspace drivers behind an IOMMU (stage 10): VT-d and
+  AMD-Vi on x86-64, the SMMUv3 on AArch64, the RISC-V IOMMU on RV64. virtio-blk, virtio-net, virtio-gpu,
   virtio-input and virtio-console are all ring-3 programs started by
   `devmgr`.
 * **btrfs, read and write.** Mounted from a ring-3 disk driver, written with
@@ -82,13 +85,21 @@ kept current with every landing. In short:
   ([docs/GPU.md](GPU.md)); a terminal running zinc opens at boot.
 * **A board.** ARMv7-A is the Cortex-A7 of the STM32MP157, and Ferrix boots
   an STM32MP157D-DK1 from its SD card ([the board guide](vendor/st/stm32mp157-dk.md)).
+  It has also booted on a Pixel 7 and on an Intel N150 mini PC, which runs
+  Yoru, Steam and Arknights: Endfield on Ferrix's own drivers
+  ([docs/N150.md](N150.md)).
+* **Namespaces, cgroups and seccomp** (stage 13), self-hosting (stage 20),
+  the live ISO with its installer, and the microkernel's build profiles:
+  `fast` and `max`, in which Linux's system calls, btrfs and the network
+  switch run as processes, and native services under `max`
+  ([docs/microkernel/FLIP.md](microkernel/FLIP.md),
+  [NATIVE-SERVICES.md](microkernel/NATIVE-SERVICES.md)).
 
 Still to come, in the roadmap's order: the rest of stage 19 (client pages as
-texture backing and the second-pass effects), namespaces, seccomp and the
-rest of cgroups (13), real-time domains (14), the rest of authentication
-(15), self-hosting (20), bare metal with a GPU of Ferrix's own (21), and the
-rest of Steam (22), whose client already draws its sign-in window through
-[yserver](YSERVER.md), an X server in Rust ([docs/STEAM.md](STEAM.md)).
+texture backing), real-time domains' `HardRt` (14), the rest of Steam (22),
+Endfield's rest (23), the game path (24), the rest of Yoru (25), the native
+profile ([NATIVE-MAX.md](microkernel/NATIVE-MAX.md)) and RV64 on hardware;
+[the roadmap](roadmap/README.md) has the list.
 
 Every boot proves its own claims rather than asserting them: the memory map
 is checked against the loader's allocations, the direct map is checked to
@@ -98,9 +109,12 @@ frame back, four processors increment one counter and must reach exactly
 
 ## No assembly at boot
 
-Every architecture boots via UEFI — EDK2 on the 64-bit pair, U-Boot on
-ARMv7-A — so firmware calls a Rust `efi_main` with a stack set up and the MMU
-on. There is no bootstrap assembly on any of them, which is unusual and is a
+Every architecture boots via UEFI — EDK2 on x86-64 and AArch64, OpenSBI then
+EDK2 on RV64, U-Boot on ARMv7-A — so firmware calls a Rust `efi_main` with a
+stack set up and the MMU on. (An experimental GRUB Multiboot2 bridge for
+x86-64 machines without EFI, `src/boot/common/bios/`, is built separately and
+is in no shipping image, and has bootstrap assembly of its own,
+`docs/ASSEMBLY.md`.) There is no bootstrap assembly on any UEFI path, which is unusual and is a
 direct consequence of choosing UEFI over Multiboot or a bare kernel boot.
 
 The assembly that does exist is confined to constructs the machine defines
@@ -949,7 +963,7 @@ the repository.
 
 | Path | What |
 |---|---|
-| `src/boot/` | The loaders: `src/boot/common/uefi/` for x86-64, AArch64 and ARMv7-A, `src/boot/vendor/google/pixel7/` for the phone. |
+| `src/boot/` | The loaders: `src/boot/common/uefi/` for x86-64, AArch64, ARMv7-A and RV64, `src/boot/vendor/google/pixel7/` for the phone, and the experimental `src/boot/common/bios/` Multiboot2 bridge. |
 | `src/kernel/` | The kernel. |
 | `src/lib/` | Architecture-neutral logic, nearly sixty crates in eight groups: `proto`, `kernel`, `platform`, `fs`, `network`, `drivers`, `init`, `crypto`. Host-testable **by design** — it is the only code `cargo test`, Miri and the fuzzers can reach. Drivers are grouped by function: `block`, `net`, `display`, `gpu`, `input`, `usb`, `sound`, `console`. |
 | `src/user/system/native/` | Ring-3 programs on the native ABI: the runtime, `devmgr`, and one process per driver under `src/user/system/native/drivers/<function>/`. |

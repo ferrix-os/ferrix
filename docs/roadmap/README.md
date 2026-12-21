@@ -1,6 +1,7 @@
 # Ferrix — roadmap
 
-Ferrix is an operating system in Rust for x86-64, AArch64 and ARMv7-A. Its
+Ferrix is an operating system in Rust for x86-64, AArch64 and ARMv7-A, and,
+under QEMU only, RV64 (`docs/riscv64.md`). Its
 first goal, compiling Rust on Ferrix, is met; the goal since is a
 Hyprland-shaped desktop, then Steam, and after Steam a Windows game,
 *Arknights: Endfield* (stage 23, 2026-10-10). This page is the short version; each
@@ -8,12 +9,14 @@ stage has its own page, and the details are linked at the end.
 
 The sidebar marks each stage: ✓ done, ◐ in progress, ○ not started.
 
-## Where it stands (2026-12-08)
+## Where it stands (2026-12-21)
 
 **Done**
 
 - Stages 0–12 run in every boot test on all three architectures; ARMv7-A also
-  boots on an STM32MP157D-DK1 board.
+  boots on an STM32MP157D-DK1 board. RV64 boots them too under QEMU's `virt`,
+  `max` included, reached by `--arch riscv64` and not yet in `--arch all`
+  (2026-12-20, `docs/riscv64.md`).
 - The first goal is met: `rustc` compiles and runs a program on Ferrix
   (stage 16).
 - Display, input and the compositor (stages 17 and 18), networking, dynamic
@@ -99,7 +102,12 @@ The sidebar marks each stage: ✓ done, ◐ in progress, ○ not started.
   Linux programs, K8, K14, `btrfsd`, M6). `fast` builds on AArch64 since
   2026-11-05 and on x86-64 since 2026-11-26; `max` builds on AArch64 since
   2026-11-26 (level none held to sc4, no timing claim) and on x86-64 since
-  2026-12-09 as a development build outside its claim (`docs/microkernel/FLIP.md`). The kernel's optional parts are crates under
+  2026-12-09 as a development build outside its claim (`docs/microkernel/FLIP.md`), and on RV64
+  under QEMU since 2026-12-20. Under `max` an app can run as a native service since
+  2026-12-11, started by the partition manager from its manifest, with steered ports, a TPM-sealed key
+  and a debug-log budget (`docs/microkernel/NATIVE-SERVICES.md`, the MVP's platform; Ferrgate is the
+  first such app). A `native` profile, `max` without `linuxd` from 8 MiB, is designed
+  (`docs/microkernel/NATIVE-MAX.md`, 2026-12-20). The kernel's optional parts are crates under
   `src/kernel/extensions/` (the crate split's S0 to S5b, 2026-11-06 to -12),
   and a kernel with none of them builds with `board_glue=off` (`docs/microkernel/CORE-WITHOUT-EXTENSIONS.md` E1 to E4; E3, E5
   and E6 are not built).
@@ -184,6 +192,15 @@ The sidebar marks each stage: ✓ done, ◐ in progress, ○ not started.
   accepted; v0.3.1 (2026-11-25); CI's six-hour Miri runs cut. No commit reached
   `develop` from 2026-11-27 to 2026-12-08.
 
+- **Since 2026-12-09** (details in [Where it stands](where-it-stands.md)):
+  the RV64 port, from its first boot to `max` on QEMU (2026-12-17 to -20), and
+  an RV64 softcore for the Tang Nano 20K FPGA board beside it; native services
+  under `max` (the MVP's platform, NS-4a to NS-14 but NS-7b's later steps);
+  a Linux-free web appliance serving the website's live host; `ferrix-std` on
+  the stable compiler; the native profile's design and `ferrix-sys`'s traits;
+  findings F-131 to F-153; coverage evidence by item anchors; `docs/generated`
+  no longer committed. `origin/main` was promoted to 567cacaf0 on 2026-12-13.
+
 **Next:** cutting test and gate run time, the customer's priority one
 (`docs/TEST-TIME.md`), then Steam's workarounds and the namespaces under
 them; what is red, parked and waiting is in
@@ -193,8 +210,9 @@ them; what is red, parked and waiting is in
 
 - Stage 14's `HardRt` and exit test are the nearest to it among the stages.
 - [Rust's `std` for native programs](native-std.md) (2026-12-12): a plain
-  `fn main()` and `std` for programs outside `linuxd`, waiting on the
-  customer's choice of toolchain route.
+  `fn main()` and `std` for programs outside `linuxd`. The crate route's first
+  step is built (`ferrix-std` on the pinned stable compiler, 2026-12-13); the
+  toolchain route waits on the customer.
 - [Large files for native services](large-files.md) (2026-12-12): a native
   service serving files from a `btrfsd` grant instead of in-memory data images,
   on NS-7b's design.

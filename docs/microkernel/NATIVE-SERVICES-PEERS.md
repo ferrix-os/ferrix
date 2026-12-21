@@ -4,8 +4,9 @@
 applied here; the first code landing goes to the consultant with the ids reserved and P1's and P4's
 rows. Written against `develop` `a3b223b47`. The roadmap's *Native web apps behind a native web
 server* ([native-upstreams.md](../roadmap/native-upstreams.md), ledger 12208) is its reason;
-`NATIVE-SERVICES.md` (§3.2, §3.4, §4) is what it changes. No ids are reserved yet: the product owner
-allots them after the review (§9).
+`NATIVE-SERVICES.md` (§3.2, §3.4, §4) is what it changes. **Status, 2026-12-21:** its item
+requirements are reserved as L.object.414-419 (2001eff70, 2026-12-12), for the branch
+`peers/cross-app-links`; no code is on `develop`.
 
 ## 1. What it is for, and what it changes
 

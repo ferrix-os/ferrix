@@ -1,6 +1,15 @@
 # Native services: what the platform gives an app that runs as a native service under `max`
 
-**Design, 2026-12-10/11 (agent d11a). Docs only: nothing is built, no id is reserved.
+**Status, 2026-12-21: the MVP's platform is built and on `develop`** (§13): NS-4a (e03fc642a),
+NS-5a (299eb2861), NS-6a (0f6a1dece), NS-9a, NS-10a (`cargo xtask test-app`), NS-12 (881467a10),
+NS-13 (the TPM-sealed key, [TPM-SEALED-KEYS.md](TPM-SEALED-KEYS.md)), and after the MVP NS-14 (seals
+that survive updates), NS-11a (the wall clock, e9f907567) and NS-7b's step 2
+([BTRFSD-GRANTS.md](BTRFSD-GRANTS.md)). The apps' Ferrgate is the first app that declares a
+`[service]` (cdd91d7a7). Not built: NS-1 (`lode` under a user kernel), NS-2, NS-3, NS-4b to NS-6b,
+NS-7b's later steps, NS-8, NS-9b, NS-10b, and the cross-app link
+([NATIVE-SERVICES-PEERS.md](NATIVE-SERVICES-PEERS.md)). The text below is the design as reviewed.
+
+**Design, 2026-12-10/11 (agent d11a). Written as docs only, before any id was reserved.
 Reviewed as a design: ledger 11563 (NS-1 OK IF N1-N5, NS-2 OK IF K1-K4, NS-4 OK IF D1-D5, NS-5 OK
 IF T1-T4, NS-7 OK IF B1-B4; ND-3, ND-4, ND-5, ND-9 ruled), 11576 on the MVP cut (M1-M3), and
 11581 on the MVP re-cut (OK IF R1-R4); §11 lists each condition against its item. Not approved by the customer.** The customer's order
@@ -568,6 +577,17 @@ The customer's, **later**:
 * Owed before the MVP's code: NS-6a's kernel half as its own design to the consultant (M3,
   `NATIVE-SERVICES-NET.md`), before NS-6a's code; the conditions of §11.1's column, ids reserved,
   for each item before its own code.
+* 2026-12-11 to -13: **the MVP's items built and landed** on `develop`, each with its own review
+  and ids: NS-4a's rows (872fdcdf7 reserved, e03fc642a), NS-5a's manifest (0cb469e73, 299eb2861),
+  NS-6a's steering and DHCP ([NATIVE-SERVICES-NET.md](NATIVE-SERVICES-NET.md) §10, 0f6a1dece), NS-9a's
+  apps rules (c45aace24), NS-10a's `test-app` (4e4b46fea), NS-12's log budget (881467a10, F-146),
+  NS-13's TPM-sealed key (28144d492, 3bc867f94) and NS-14 (3b05de994). The apps' pin moved to
+  Ferrgate's `[service]` (cdd91d7a7). F-147 (a restarted `netd` and a unit's end) was filed and
+  closed (5667a8fdd).
+* 2026-12-12/13: NS-11a, the core keeps the wall clock for native programs (e9f907567, ledger
+  12243); NS-7b designed ([BTRFSD-GRANTS.md](BTRFSD-GRANTS.md), ledger 12342) and its step 2 built
+  (9827c02d9, f218d210b); the cross-app link designed (NATIVE-SERVICES-PEERS.md, ledger 12217) and
+  its ids reserved (2001eff70).
 * Not checked: whether K9 can set a level per job at start; `netd`'s cost per frame with a steering
   table; whether `ferrix-pkg`'s manifest reader needs anything beyond its subset for §3.2;
   `linuxd`'s ephemeral range's bounds; that the N150 seeds the generator (from memory, to be read from
