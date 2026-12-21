@@ -10,7 +10,7 @@ manager, a kernel object and call), so nothing here is built before the consulta
 and the customer's approval, and no id is written before it is reserved (CONVENTIONS).
 
 Read against `develop` 3042e1065: BOOT-AUTHORITY, BTRFSD (BD.6), K9 §4, K15 §2.2, M5-LIFT §12,
-FLIP.md, `docs/LOGGING.md` §11, `docs/CORE-QUARANTINE.md` §4, `src/kernel/src/{init.rs,main.rs,
+FLIP.md, `docs/LOGGING.md` §11, `docs/CORE-QUARANTINE.md` §4, `src/kernel/core/{init.rs,main.rs,
 boot_authority.rs,first_rows.rs,console/log.rs}`, `src/user/system/native/{lode,partmgr}`,
 `src/user/system/linux/init/init/src/{main.rs,directory.rs}`, `src/lib/proto/native-abi/src/
 {bootstrap.rs,directory.rs}`, and agent d08b's state of 2026-12-09.
@@ -35,9 +35,9 @@ customer, as a flip precondition nobody owned. The customer has now given it to 
 
 Read in the tree on 3042e1065:
 
-* `src/kernel/src/init.rs`, `give_cpu_service`: the token is written only if `ROOT_CAN_RETURN`
+* `src/kernel/core/init.rs`, `give_cpu_service`: the token is written only if `ROOT_CAN_RETURN`
   is set.
-* `src/kernel/src/main.rs` 1668-1672: `init::root_can_return()` is called only under
+* `src/kernel/core/main.rs` 1668-1672: `init::root_can_return()` is called only under
   `#[cfg(ferrix_runtime_settings = "live")]` **and** `#[cfg(not(ferrix_shape = "micro"))]`.
 * `max.toml` (and `fast.toml`) set `runtime_settings = "fixed"`, and every `personality=user`
   kernel has the micro shape.
@@ -155,7 +155,7 @@ dead `lode` is invisible to it (the door holds).
 
 ## 7. The kernel log's reader
 
-The kernel keeps every byte the console sends in a ring (`src/kernel/src/console/log.rs`) and has
+The kernel keeps every byte the console sends in a ring (`src/kernel/core/console/log.rs`) and has
 two readers, `syslog(2)` in the Linux personality and a log control channel for a driver
 (`logctl`); under the micro shape `LOG_CONTROL_CREATE` is retired and `syslog(2)` is `linuxd`'s own
 ring. So under `max` nothing reads the kernel's lines (d10w's note of 2026-12-09: "dmesg shows

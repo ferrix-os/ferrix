@@ -776,7 +776,7 @@ mod tests {
     /// Verifies: `L.x86_64.232`
     #[test]
     fn bring_up_uses_only_checked_accesses() {
-        let source = include_str!("../../../../src/kernel/src/arch/x86_64/mce.rs");
+        let source = include_str!("../../../../src/kernel/core/arch/x86_64/mce.rs");
         // `bring_up` and the two it calls, `keep_left` and `enable`, up to
         // the vendor test that follows them.
         let start = source.find("pub(super) fn bring_up()").unwrap_or(0);
@@ -808,7 +808,7 @@ mod tests {
     /// Verifies: `L.x86_64.239`
     #[test]
     fn smca_registers_only_in_their_two_functions() {
-        let source = include_str!("../../../../src/kernel/src/arch/x86_64/mce.rs");
+        let source = include_str!("../../../../src/kernel/core/arch/x86_64/mce.rs");
         let mut function = "";
         let mut seen = Vec::new();
         for line in source.lines() {

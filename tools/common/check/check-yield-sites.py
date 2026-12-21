@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kernel_roots  # noqa: E402  (every kernel source root, CRATE-SPLIT.md S0)
 import rustlex  # noqa: E402  (comments and literals blanked)
 
-LINUX = f"{kernel_roots.parts_place()}/personality/linux/src/"
+LINUX = f"{kernel_roots.parts_place()}/personality/linux/"
 NOT_UNDER_WINDOWS = (
     "the load's checks, in ferrix-kernel-load: schedule=windows requires personality=user, whose kernel does not "
     "build that crate (ferrix_load_built = none), which check-kernel-shape.py refuses by any symbol of it in the "
@@ -36,21 +36,21 @@ NOT_UNDER_WINDOWS = (
 # (path from the repository's root, calls, why each stays a yield).
 SITES = (
     # Product sites (WZ.5), K9 §4.1's first table.
-    ("src/kernel/src/sched/mod.rs", 1, "give_way's own yield, under every schedule but windows"),
-    ("src/kernel/src/iommu/gate.rs", 1, "a unit's register: hardware, no task awaited, its caller's deadline"),
-    ("src/kernel/src/sched/affinity.rs", 1, "the awaited runs on another processor; SETTER_WAIT_NANOS"),
-    ("src/kernel/src/lift/item/cores.rs", 1, "linuxd's two cores threads, one level and partition"),
-    ("src/kernel/src/lift/core/sched/wait.rs", 1, "before any task of linuxd: the awaited is at its level or in its own window"),
-    ("src/kernel/src/syscall/native/lift.rs", 1, "ThreadYield: the program's own yield, not a kernel wait"),
+    ("src/kernel/core/sched/mod.rs", 1, "give_way's own yield, under every schedule but windows"),
+    ("src/kernel/core/iommu/gate.rs", 1, "a unit's register: hardware, no task awaited, its caller's deadline"),
+    ("src/kernel/core/sched/affinity.rs", 1, "the awaited runs on another processor; SETTER_WAIT_NANOS"),
+    ("src/kernel/core/lift/item/cores.rs", 1, "linuxd's two cores threads, one level and partition"),
+    ("src/kernel/core/lift/core/sched/wait.rs", 1, "before any task of linuxd: the awaited is at its level or in its own window"),
+    ("src/kernel/core/syscall/native/lift.rs", 1, "ThreadYield: the program's own yield, not a kernel wait"),
     (LINUX + "syscall/linux.rs", 1, "sched_yield: the program's own yield, not a kernel wait"),
-    ("src/kernel/src/sched/reserve.rs", 2, "one yield after a change of class, schedule=edf alone"),
+    ("src/kernel/core/sched/reserve.rs", 2, "one yield after a change of class, schedule=edf alone"),
     # Check-only sites (WZ.6), K9 §4.1's second table: yields that are what the check tests, or a
     # hand-off that waits for nothing.
-    ("src/kernel/src/sched/borrow_check.rs", 1, "the check counts the switches a yield makes: the yield is its subject"),
-    ("src/kernel/src/sched/rehome_check.rs", 2, "two yielders of one level on one processor, the yield its subject"),
-    ("src/kernel/src/sched/check.rs", 6, "three single hand-offs, the idle-switch case, and two equal-level reaper waits that must keep the caller runnable"),
-    ("src/kernel/src/syscall/region_check.rs", 1, "one yield to move off a processor after set_affinity, under partition alone"),
-    ("src/kernel/src/user/check.rs", 1, "the root-swap case's turn between its two tasks of one level: a switch, not a wait"),
+    ("src/kernel/core/sched/borrow_check.rs", 1, "the check counts the switches a yield makes: the yield is its subject"),
+    ("src/kernel/core/sched/rehome_check.rs", 2, "two yielders of one level on one processor, the yield its subject"),
+    ("src/kernel/core/sched/check.rs", 6, "three single hand-offs, the idle-switch case, and two equal-level reaper waits that must keep the caller runnable"),
+    ("src/kernel/core/syscall/region_check.rs", 1, "one yield to move off a processor after set_affinity, under partition alone"),
+    ("src/kernel/core/user/check.rs", 1, "the root-swap case's turn between its two tasks of one level: a switch, not a wait"),
     (LINUX + "syscall/check.rs", 3, NOT_UNDER_WINDOWS),
     (LINUX + "syscall/seccomp_filters_check.rs", 9, NOT_UNDER_WINDOWS),
     (LINUX + "interfaces/block_ring/check.rs", 1, NOT_UNDER_WINDOWS),
@@ -102,14 +102,14 @@ def self_test() -> int:
     assert calls_in("    let pass = sched::yield_now;\n    spin_with(crate::sched::yield_now);\n") == (2, 0)
     assert calls_in("use crate::sched::{self, yield_now};\n") == (0, 0)
     assert calls_in("use crate::sched::yield_now as pass;\n") == (0, 1)
-    assert "another name" in judge({path: calls for path, calls, _ in SITES}, {"src/kernel/src/x.rs": 1})[0]
+    assert "another name" in judge({path: calls for path, calls, _ in SITES}, {"src/kernel/core/x.rs": 1})[0]
     clean = {path: calls for path, calls, _ in SITES}
     assert judge(clean) == []
-    planted = dict(clean, **{"src/kernel/src/object/timer_check.rs": 1})
+    planted = dict(clean, **{"src/kernel/core/object/timer_check.rs": 1})
     assert "does not answer" in judge(planted)[0]
-    more = dict(clean, **{"src/kernel/src/sched/check.rs": 7})
+    more = dict(clean, **{"src/kernel/core/sched/check.rs": 7})
     assert "6 answered" in judge(more)[0]
-    fewer = dict(clean, **{"src/kernel/src/sched/check.rs": 5})
+    fewer = dict(clean, **{"src/kernel/core/sched/check.rs": 5})
     assert "shorten the list" in judge(fewer)[0]
     print("yield-sites: self-test passed: an unlisted call, one too many, one too few and a rename each fail")
     return 0

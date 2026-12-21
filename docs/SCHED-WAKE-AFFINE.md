@@ -3,7 +3,7 @@
 Design, 2026-10-22, stream `wake-affine`. It is an addendum to the EEVDF
 lag design note (ef-sys, 2026-10-21; consultant ledger 2742), and it builds
 on the idle wake placement L.sched.85 (ledger 2658, 2984, 3052). Core ring:
-`src/kernel/src/sched/**` and `ferrix-sched`. The design review comes
+`src/kernel/core/sched/**` and `ferrix-sched`. The design review comes
 before any code.
 
 ## 1. What was measured

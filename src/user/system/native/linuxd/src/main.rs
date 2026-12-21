@@ -10,7 +10,7 @@
 #![no_main]
 // A `runtime_settings = "fixed"` build names the removable settings crate
 // nowhere, so none of it is linked, as the kernel binary's own attribute says
-// (src/kernel/src/main.rs; docs/KERNEL-CRATES.md §6): the manifest lists it
+// (src/kernel/core/main.rs; docs/KERNEL-CRATES.md §6): the manifest lists it
 // in every build, and only this build leaves it unused. A `live` build keeps
 // the lint.
 #![cfg_attr(

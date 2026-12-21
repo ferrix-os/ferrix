@@ -28,7 +28,7 @@ and a second "## F. Organisational" heading with its two lines, pasted into
 confirmed, whose entry lands with its fix: **F-49**, ARMv7-A's
 `psci_system` not declaring `r12` clobbered where `psci_call` does; not yet
 fixed. **F-51**, the manifest's `checks.rs` test-file pattern counting the
-self-check switch (`src/kernel/src/checks.rs`, product code) as verification;
+self-check switch (`src/kernel/core/checks.rs`, product code) as verification;
 closes with W-8's boot slice 21b. **F-74** (2026-10-14, Moderate, the
 certification consultant's ledger 1057), the kernel writing no
 machine-check bank control (`MCG_CTL`, `MCi_CTL`), so whether an
@@ -115,7 +115,7 @@ The finding was that the core named `syscall::process` -- 2,229 lines of
 the core isolates, and the type lived in the personality. It was 10
 references: 2 from the core and 8 from the item ring.
 
-The core half is now `src/kernel/src/object/process.rs`: the address space, the
+The core half is now `src/kernel/core/object/process.rs`: the address space, the
 pid, the start time, the handle table, the job, and how the process ended,
 with `ProcessRef`, `Control` and the pid table. The POSIX process contains it
 and adds the descriptor table, the filesystem context, the signal state,
@@ -142,7 +142,7 @@ boundary.py --report`; the full boot gate row, `test-threads` and `test-jobs`.
 *State: closed.*
 
 **Closed 2026-09-25.** Six of the seven references are gone. The frame types
-`arch/*/signal.rs` needs moved to `src/kernel/src/signal_frame.rs` in the core, and
+`arch/*/signal.rs` needs moved to `src/kernel/core/signal_frame.rs` in the core, and
 the three functions the trap return called are now reached through
 `crate::trap::ReturnPath` — a struct of three function pointers the personality
 registers at boot, held in an `AtomicPtr` rather than a lock because it is read
@@ -181,7 +181,7 @@ architectures with the fault path exercised: the `signal pid N ended by signal
 ### F-03 — architecture modules name the personality's `StatLayout`
 *State: closed.*
 
-**Closed 2026-09-25.** The `StatLayout` enum moved to `src/kernel/src/arch/mod.rs`,
+**Closed 2026-09-25.** The `StatLayout` enum moved to `src/kernel/core/arch/mod.rs`,
 beside the other ABI facts the facade carries; its `impl` stayed in
 `syscall/stat.rs`, which is legal within a crate. Data in the core, behaviour
 in the personality, and the dependency now points downward. 62 upward
@@ -198,7 +198,7 @@ the three from the item that reached the same board for its boot mode
 The registry now keeps a list of `BoardBinding`s: a binding number, a
 `prepare` function that answers with registers, an interrupt, a DMA shape and
 a line for the log, and the one clock a driver may set, if there is one. The
-list is a `Hooks` (`src/kernel/src/hooks.rs`, core), a handful of `Once` cells
+list is a `Hooks` (`src/kernel/core/hooks.rs`, core), a handful of `Once` cells
 read without a lock, because board support waits on the timer while it
 prepares a device. `stm32mp1::install` registers the display, the USB host and
 the GPU, in the order their nodes were published before, and hands power the
@@ -224,7 +224,7 @@ are unchanged.
 **Closed 2026-09-25.** Only the `StillServed` enum was wanted, and it belongs
 to the claim rather than to the ring: a quiesce asks whether anything still
 serves a node, and the answer must not depend on which uncertified subsystem
-happens to be serving it. Moved to `src/kernel/src/claim.rs`; `block_ring`,
+happens to be serving it. Moved to `src/kernel/core/claim.rs`; `block_ring`,
 `render`, `display` and `native` now answer with the core's type.
 
 ### F-06 — core names two item-ring modules
@@ -452,7 +452,7 @@ check files. Of the 1,778 requirements:
 | not asked: the unit is another architecture's | 0 | 248 | 248 |
 
 **Two figures, and what each sees.** The lists see tags by the file they
-are in: 507 ids whose every tag in `src/kernel/src` is in a file of the two
+are in: 507 ids whose every tag in `src/kernel/core` is in a file of the two
 crates that leave with the load, 476 by every tag in the tree, 408 of
 those an AArch64 image's (above). The image sees what was linked: **613**
 requirements asked of `max`'s AArch64 kernel are named only by in-kernel
@@ -463,7 +463,7 @@ above). The other **203 of the 613 are on neither list**, 21 of them
 high-level: their checks sit in files that stay in the kernel's own
 crates, the build compiles them, and the linker drops them because nothing
 in a `personality=user` kernel calls them. `pub mod stages_check;`
-(`src/kernel/src/main.rs` line 100) and each call into it are under
+(`src/kernel/core/main.rs` line 100) and each call into it are under
 `#[cfg(ferrix_load_built = "ring0")]`, and `src/kernel/build.rs`
 (`load_built`) sets `none` for `personality=user`. Three of them, from
 three files, each with one caller in the tree:
@@ -502,7 +502,7 @@ inside the function's lines, the function's own or an inlined copy's. It
 can credit a remnant of a function and cannot miss a check the image
 holds, so 156 is an upper bound and 613 a lower bound. The review read the
 image a second way (ledger 11139): of the 649 recorded functions under
-`src/kernel/src`, none of the 493 absent has a symbol in the image, 116 of
+`src/kernel/core`, none of the 493 absent has a symbol in the image, 116 of
 the 156 held have one, and 40 are held by line rows alone. "An xtask gate
 names it" and "a host test names it" say that such a verifier carries the
 tag, not which build it stands for, so **the rows are not to be added**:
@@ -573,7 +573,7 @@ is the digest the release gate's own log prints for the kernel it booted:
 
 A check file here is a kernel source file whose path contains "check" or
 "test": 34 files in the debug kernel and 28 in the release one, among them
-`src/kernel/src/checks.rs`, the self-check switch (1,256 and 1,344 bytes),
+`src/kernel/core/checks.rs`, the self-check switch (1,256 and 1,344 bytes),
 which is product code (F-51). The check files are in the image because
 `max` is built `checks=on`: the image that boots is the product and its
 self-checks together, in both builds. In the release kernel a check
@@ -627,7 +627,7 @@ a row only when its address lies in the image's loaded text:
 | with a row anywhere in the line table | 125 | 47 | 54, holding 21,152 of 96,109 |
 
 A check file here is one `certification-item.json` classes as verification
-code, which makes `src/kernel/src/checks.rs` product (F-51); by the
+code, which makes `src/kernel/core/checks.rs` product (F-51); by the
 entry's rule, a path that contains "check" or "test", the first row reads
 120 and 34, the 34 of the table above. The entry's 126, 47 and 56 are
 close to the second row and not to the first: they count a file by any row
@@ -1118,7 +1118,7 @@ machine's interrupts are isolated.
 
 An MSI or MSI-X interrupt on x86-64 is a DMA write to the local APICs'
 range, 0xFEEx_xxxx, carrying the vector in its data
-(`src/kernel/src/arch/x86_64/msi.rs`). VT-d does not translate a write to
+(`src/kernel/core/arch/x86_64/msi.rs`). VT-d does not translate a write to
 that range as DMA; only its interrupt remapping, which the kernel did not
 program (`intremap=off` on xtask's machine, and nothing written to the
 unit's interrupt remapping table on any), would check it. So a device whose
@@ -1288,11 +1288,11 @@ F-132), `llvm-nm -C` shows no symbol of either crate. Of the 507 ids, 68 are `L.
 AArch64 image; 49 of the 507 are high-level requirements. Each of them
 counts in the 1,443 "named by a check".
 
-507 and 439 are counts by the tags in `src/kernel/src`, which is all
+507 and 439 are counts by the tags in `src/kernel/core`, which is all
 `check-evidence-homes.py` reads, and so upper bounds. By a `grep` of every
 `/// Verifies:` line in the tree's Rust files at e29336d25 (2026-12-09, at
 the second reader's condition, ledger 11051 P1), 78 of the 507 are also
-tagged outside `src/kernel/src`: 51 in
+tagged outside `src/kernel/core`: 51 in
 `src/kernel/extensions/personality`, which is `ferrix-kernel-load`'s own
 source and no more in `max`'s kernel than the rest of the load (47 of them
 nowhere else), and 31 in xtask's source (14 ids) or in a library's (paging
@@ -1417,7 +1417,7 @@ apart, which this entry's closing condition asks.
 *State: closed.*
 
 
-**Found 2026-11-26, closed 2026-11-26, Moderate** (traced 2026-11-06 by mk-net603, ledger 7576, which filed no finding while no profile built with the code; found again and filed by sebastian-27c, reserved by the certification consultant, ledger 10333 P6; filed and closed by sebastian-27c, branch `sebastian-27c/net603`). Where the code stands: `src/kernel/src/lift/core/bridge.rs`, `ferrix-lift-core`, linked only into `linuxd`, a `personality=user` program; `item-hits.py` reads it unclassified, in no ring of the item. Moderate: `fast` and `personality=user` are claimed built on AArch64 with this code, where one full driver port ends that port's bells for the life of the bridge.
+**Found 2026-11-26, closed 2026-11-26, Moderate** (traced 2026-11-06 by mk-net603, ledger 7576, which filed no finding while no profile built with the code; found again and filed by sebastian-27c, reserved by the certification consultant, ledger 10333 P6; filed and closed by sebastian-27c, branch `sebastian-27c/net603`). Where the code stands: `src/kernel/core/lift/core/bridge.rs`, `ferrix-lift-core`, linked only into `linuxd`, a `personality=user` program; `item-hits.py` reads it unclassified, in no ring of the item. Moderate: `fast` and `personality=user` are claimed built on AArch64 with this code, where one full driver port ends that port's bells for the life of the bridge.
 
 Under a user kernel a device core's bell to its driver crosses linuxd's bridge: the core queues it on a local port and "port out" (`spawn_out`) queues it on the driver's kernel port. `PORT_QUEUE` answers `SHOULD_WAIT` for a full port, and the carrier took any refusal for its end and returned, printing `bridge   a bell refused: ShouldWait`. No bell reached that driver again; virtio-net, which waits with no deadline, was rung only by its device's interrupts, and a connection's SYN sat in the ring (`test-net`'s paced fetch: wget in `SYN_SENT` for 60 s, `paced-fetch 143`; BACKLOG 603). Sightings, all x86-64, none recorded on AArch64: `mkf-s3-net`, `mbl-g5e-net`, `mbl-g7-c1-net`, `mkf3b-net2-x86`, `mkn603-f3`, `n27b-f1-net583`, `n27b-f1-plant4`, `n27c-p-1`, `-2`, `-7`, `-10`, `-12`, `-13`: the bell line in 13 of the 14 paced-fetch failures of 113 logs and in none of the 94 passes.
 
@@ -2218,7 +2218,7 @@ runnable tasks took *n* shares. T.EXHAUST was *not resisted* but for CPU per
 task.
 
 *Now:* every job below the tree's root has a quota slot in a table of atomics
-(`src/kernel/src/object/quota.rs`), charged hierarchically -- a limit anywhere
+(`src/kernel/core/object/quota.rs`), charged hierarchically -- a limit anywhere
 above refuses, and a refused charge takes nothing -- and set through a job
 handle (`job_set_limit`, `job_get_quota`) or cgroupfs:
 
@@ -2688,7 +2688,7 @@ locked: a wake-up from an interrupt handler could stop the machine.
   against a recording allocator, and run under Miri in CI.
 * `Arc` and the ordered maps allocate inside `alloc` with layouts it does not
   publish, and cannot be made fallible. They run in a *reserved section*
-  (`src/kernel/src/mm/reserve.rs`), which first fills this processor's reserve to
+  (`src/kernel/core/mm/reserve.rs`), which first fills this processor's reserve to
   16 objects of every size class and fails there, before anything starts. A
   heap refusal inside the section is then served from the reserve. The depth
   argument is in the module: one `Arc` is one allocation of a layout
@@ -3066,7 +3066,7 @@ the marker instead of shutting down would have passed as a power-off, and
 been reported as data safely on disk.
 
 *Now:* every `arch::shutdown` prints `FERRIX-POWER-OFF` as the kernel's last
-line (`console::announce_power_off` in `src/kernel/src/console.rs`), after
+line (`console::announce_power_off` in `src/kernel/core/console.rs`), after
 `power::finish` or `reboot(2)` has committed every registered `Flush`, and
 before the console drains and the architecture's own power-off write. The
 line is printed from the core rather than from `power.rs`, which is outside
@@ -3123,7 +3123,7 @@ it by design and no gate reads the console.
 
 **Found and closed 2026-09-28** (found by the certification consultant's
 review of `docs/NAMESPACES.md`, reading `docs/INIT.md` §8.2 against
-`src/kernel/extensions/personality/linux/src/syscall/fsctl.rs`; closed by that design's landing N1).
+`src/kernel/extensions/personality/linux/syscall/fsctl.rs`; closed by that design's landing N1).
 
 *Was:* **Minor** (the consultant's "low"). `docs/INIT.md` §8.2, step 2, says
 init "calls `sync`, remounts `/` and `/data` read-only" before `reboot(2)`.
@@ -3498,7 +3498,7 @@ review).
 and `TRACEABILITY.md` reads a requirement as reached on an architecture
 when its verifier's lines are there. Most of those lines are in load-ring
 check files. The devtty landing (5dddc1981, 2026-10-03) put 54 lines into
-`src/kernel/extensions/personality/linux/src/syscall/check.rs`, and console-revoke (0f94a6d1a,
+`src/kernel/extensions/personality/linux/syscall/check.rs`, and console-revoke (0f94a6d1a,
 2026-10-04) another 147; both touched no core or item file, and neither
 carried the evidence. Netns's carry onto `main` (61135f4ba) then took its
 base from a tree after both, which `carry-coverage.py` allowed, so the
@@ -3563,7 +3563,7 @@ ledger line 361, and fixed by po5-c1 and po6-c1 with N12 and N13).
 
 *Was:* **Moderate**, load ring, on the images that run `nvrm`, which is
 `run-nvidia`'s alone; pre-existing since N1e (2026-10-03). The chardev
-core (`src/kernel/src/interfaces/chardev`) keeps a table of a control's
+core (`src/kernel/core/interfaces/chardev`) keeps a table of a control's
 outstanding requests, at most 256, and a queue of what its task has yet
 to write to the driver, reserved when the control is made for 256 requests
 and one release per open file. A request abandoned on a signal left the
@@ -4207,7 +4207,7 @@ the display core landed, not introduced by N6a).
 neither write nor see the pixels": the core hands it each buffer's VMO with
 an ATTACH (displayctl v9, 2026-10-17; one card VMO at READY before) with
 `CARD_VMO_RIGHTS`, `READ | TRANSFER`, never `WRITE` or `MAP`, for it to pin
-read-only. But `vmo_read` (`vmo_copy` in `src/kernel/src/syscall/native.rs`)
+read-only. But `vmo_read` (`vmo_copy` in `src/kernel/core/syscall/native.rs`)
 needs only `READ`, and refuses only a coherent VMO; a buffer's VMO is made by
 `Vmo::new_anonymous` and becomes coherent only after a `PIN_COHERENT` pin,
 which no display driver makes on x86-64. So on x86-64 every display driver --
@@ -4941,7 +4941,7 @@ whose boot line "unaffected (firmware NOT_REQUIRED, AoU-49)" names the
 core. `tools/common/data/profiles/max.toml`'s comment says "`max` stops by
 name on a processor that neither issues the exit barrier nor shows itself"
 unaffected. Read at e29336d25: the kernel names the profile `max` in four
-files and on five lines of `src/kernel/src` (`build_flags.rs` 37 and 251,
+files and on five lines of `src/kernel/core` (`build_flags.rs` 37 and 251,
 `iommu.rs` 2399, which is `HELD_TO_K14`, `kernel_core.rs` 46 and
 `lift_core.rs` 34), none of them a stop; `arch/aarch64/speculation.rs` prints
 "NOT covered: no CSV2, and firmware offers no ARCH_WORKAROUND_1 (AoU-11)"
@@ -6433,7 +6433,7 @@ This is internal review, not independent verification (F-27).
 
 *Closes when* the two reads cannot answer for another task than the caller, and the row that showed it passes where it failed, with a control that fires.
 
-*Closed 2026-12-09 (agent d10g; reviewed: ledger 11524, 11539):* `running_restricted()` and `running_bare()` read the running task's own flags through `sched::with_current`, whose task pointer is one read of this processor's record (`sched::borrow`: one `GS`-relative load on x86-64, the field read with interrupts masked on Arm) and so names this task wherever it then runs; the task's mode is written by the task alone, with interrupts masked (`set_running_restricted`, `fast::set_mode`). The record's byte stays for x86-64's K1 fast resume, which holds its record with interrupts masked; `PerCpu::runs_bare`, then unread, goes. **The row's evidence is statistical:** after, the render-node branch with this fix (branch `d10g/copy-combo`, never to land) passed `test-intel-uapi --personality user` three times of three (`d10g-combo-user-1` to `-3`, wine-suspend losing no signal), where four of six had failed. **The control widened the window to make it fire:** the old two-step read planted back with a 4096-turn spin between the record and the byte. On the fix's first base (develop 5329be32e with the render node) `d10g-copy-ctl3` FIRED by the row's own line, "bridge   a write to the driver failed: BadHandle" (two earlier plants failed the row the same way on lines the control did not name, and are not counted). On the landing code the same exact plant failed the row by a hang in a render-node ioctl and printed no bridge line (`d10g-c3-copy-ctl`, DID NOT FIRE); the plant with a line naming the stale read FIRED (`d10g-c3-copy-ctl2`), its recurrence under the plant. Accepted together as the control (ledger 11539). **The reverse direction:** under a planted widened window, a restricted-mode task's mode was read as normal (`d10g-c3-copy-ctl2`: "the record read said restricted false, the task's own mode true"); whether such a read led a call to name `linuxd`'s shared table or space was not shown, and unplanted it was not observed. An in-kernel check that is not statistical is owed before the requirements' units count as verified by a check (BACKLOG, ledger 11524 X1). The same hazard was looked for at every other site of the 140 `this_cpu()` calls in `src/kernel/src` (ledger 11524 W1): its list is in this landing's commit.
+*Closed 2026-12-09 (agent d10g; reviewed: ledger 11524, 11539):* `running_restricted()` and `running_bare()` read the running task's own flags through `sched::with_current`, whose task pointer is one read of this processor's record (`sched::borrow`: one `GS`-relative load on x86-64, the field read with interrupts masked on Arm) and so names this task wherever it then runs; the task's mode is written by the task alone, with interrupts masked (`set_running_restricted`, `fast::set_mode`). The record's byte stays for x86-64's K1 fast resume, which holds its record with interrupts masked; `PerCpu::runs_bare`, then unread, goes. **The row's evidence is statistical:** after, the render-node branch with this fix (branch `d10g/copy-combo`, never to land) passed `test-intel-uapi --personality user` three times of three (`d10g-combo-user-1` to `-3`, wine-suspend losing no signal), where four of six had failed. **The control widened the window to make it fire:** the old two-step read planted back with a 4096-turn spin between the record and the byte. On the fix's first base (develop 5329be32e with the render node) `d10g-copy-ctl3` FIRED by the row's own line, "bridge   a write to the driver failed: BadHandle" (two earlier plants failed the row the same way on lines the control did not name, and are not counted). On the landing code the same exact plant failed the row by a hang in a render-node ioctl and printed no bridge line (`d10g-c3-copy-ctl`, DID NOT FIRE); the plant with a line naming the stale read FIRED (`d10g-c3-copy-ctl2`), its recurrence under the plant. Accepted together as the control (ledger 11539). **The reverse direction:** under a planted widened window, a restricted-mode task's mode was read as normal (`d10g-c3-copy-ctl2`: "the record read said restricted false, the task's own mode true"); whether such a read led a call to name `linuxd`'s shared table or space was not shown, and unplanted it was not observed. An in-kernel check that is not statistical is owed before the requirements' units count as verified by a check (BACKLOG, ledger 11524 X1). The same hazard was looked for at every other site of the 140 `this_cpu()` calls in `src/kernel/core` (ledger 11524 W1): its list is in this landing's commit.
 
 This is internal review, not independent verification (F-27).
 
@@ -6501,7 +6501,7 @@ This is internal review, not independent verification (F-27).
 
 **Observed** in `cargo xtask test-vfs --kernel-profile max` on AArch64 (develop a5d727e12) and RV64 (`rv64-vfs`, 04aead506). Command 19's `echo 200 > cpu.weight` succeeded and `cat cpu.weight` read 100: "its output is missing `200`, or it came out of order".
 
-**Traced.** L.sched.169 says a cpu.weight write shall be refused under `windows`, which has no fair class to weigh. `Job::set_cpu_weight` does refuse it: it answers `false` and leaves the weight alone. cgroupfs's `set_weight` (`src/kernel/extensions/personality/linux/src/fs/cgroupfs.rs`) skipped its audit record on `false` but returned `Ok` either way, so the shell saw the write taken. `object::rehome_check::check_the_weight` held `Job::set_cpu_weight` alone, never the write a program makes.
+**Traced.** L.sched.169 says a cpu.weight write shall be refused under `windows`, which has no fair class to weigh. `Job::set_cpu_weight` does refuse it: it answers `false` and leaves the weight alone. cgroupfs's `set_weight` (`src/kernel/extensions/personality/linux/fs/cgroupfs.rs`) skipped its audit record on `false` but returned `Ok` either way, so the shell saw the write taken. `object::rehome_check::check_the_weight` held `Job::set_cpu_weight` alone, never the write a program makes.
 
 *Closed 2026-12-20 (agent rv64-max; reviewed: ledger 12623):* `set_weight` answers `EINVAL` when the job takes no weight, as it already did while `cpu.idle` is set. Under `windows` that is every job; otherwise only the tree's root, which has no `cpu.weight` in Linux. test-vfs's cgroup2 quota row now writes the weight with `|| echo "cpu.weight refused"`. Under `windows` it requires that line and a read-back of 100; elsewhere it requires 200, as before. L.sched.169's criterion names the row.
 

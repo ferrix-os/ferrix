@@ -1030,13 +1030,13 @@ number waits for the root cause.
 off unless `ferrix.watchdog=on`, which the reference configuration does not
 give (H.FAIL.14, L.lockup.6-9; SAFETY-MANUAL AoU-48):
 
-* `/dev/watchdog`, 10:130, 0600, Linux's interface (`src/kernel/extensions/personality/linux/src/fs/watchdog.rs`,
+* `/dev/watchdog`, 10:130, 0600, Linux's interface (`src/kernel/extensions/personality/linux/fs/watchdog.rs`,
   the load; S4c's file from `s4-lockup`): an open by a privileged program arms
   with the timeout set (60 s until `WDIOC_SETTIMEOUT`, 1 to 600 s), one
   opener at a time (`EBUSY`); a write or `WDIOC_KEEPALIVE` feeds; the magic
   `V` lets the last release disarm, any other release leaves it armed and
   says so; `WDIOS_DISABLECARD` disarms, `ENABLECARD` arms again.
-* A deadline on the kernel's clock (`src/kernel/src/watchdog.rs`, the core),
+* A deadline on the kernel's clock (`src/kernel/core/watchdog.rs`, the core),
   looked at once a second by the kernel task `watchdog`. Past it: FX-9008,
   naming the opener, its timeout and the time since the last feed, then
   `ferrix.panic`'s halt or reset. A feed or a new timeout moves only an armed

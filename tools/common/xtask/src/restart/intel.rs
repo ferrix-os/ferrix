@@ -180,7 +180,7 @@ exit 0
 "#;
 
 /// The kernel's line for devmgr's DIED, and for its RESTARTED of a driver
-/// that published (`src/kernel/src/discovery/devmgr.rs`).
+/// that published (`src/kernel/core/discovery/devmgr.rs`).
 const DIED: &str = "devmgr   the driver of";
 const DIED_TAIL: &str = "ended with status 137";
 const RESTARTED: &str = "was started again and published (restart";

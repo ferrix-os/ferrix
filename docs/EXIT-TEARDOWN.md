@@ -55,7 +55,7 @@ page empties, with the heap's lock held and interrupts masked (section 2).
 ## 1. What happens now
 
 A process's end (`Process::release`,
-`extensions/personality/linux/src/syscall/process.rs`) empties its user half
+`extensions/personality/linux/syscall/process.rs`) empties its user half
 with one `AddressSpace::unmap(MMAP_MIN_ADDR, PROGRAM_TOP - MMAP_MIN_ADDR)`.
 This happens before any waiter is told, as Linux's `exit_mm` runs before
 `exit_notify`. The order matters: a parent's `wait4` must not return while

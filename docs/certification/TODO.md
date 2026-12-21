@@ -149,7 +149,7 @@ item file through a value, with no name written.
 
 ### 1.1 Split `Process` into a core object and a POSIX extension — **F-01, 10 references; F-06, 3**
 **Done 2026-09-26** (IMPLEMENTATION.md W-1). F-01 and F-06 are closed: the
-core process is `src/kernel/src/object/process.rs`, and nothing under `object/` or
+core process is `src/kernel/core/object/process.rs`, and nothing under `object/` or
 `sched/` names the personality. Seven references are gone.
 
 What to re-check at the next audit, because it is where a later change could
@@ -481,7 +481,7 @@ their heap still charged to their job"*, on pipes).
 ### 4.7 btrfs in the item
 **Decided 2026-10-02** (the customer): the btrfs reader and write path,
 `ferrix-btrfs` and `ferrix-btrfs-write`, are in the item; `ferrix-btrfs-vfs`
-and `src/kernel/src/fs/btrfs*.rs` stay load. Written so far: `H.STORE.1` to
+and `src/kernel/core/fs/btrfs*.rs` stay load. Written so far: `H.STORE.1` to
 `H.STORE.8` (part 13), `L.btrfs.1` to `L.btrfs.107` (part 24), ASR-9, FM-11,
 AoU-15 and AoU-16 (SAFETY-MANUAL.md), O.MEDIA, T.MEDIA, A.STORAGE,
 FDP_SDI.2 and §9.8 (SECURITY-TARGET.md), V-08 and V-09

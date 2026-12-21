@@ -341,8 +341,8 @@ The pieces, each landable on its own:
    by the core (like the card's one big VMO but per resource), attached to
    the device with `ResourceAttachBacking` (the driver already pins for the
    display's `attach`). The node's `MAP` returns an mmap offset into that
-   VMO exactly as `map_dumb` does (`src/kernel/extensions/personality/linux/src/interfaces/display/drm.rs:789`, and
-   `devfs::mapping` at `src/kernel/extensions/personality/linux/src/fs/devfs.rs:938` is the hook — the render
+   VMO exactly as `map_dumb` does (`src/kernel/extensions/personality/linux/interfaces/display/drm.rs:789`, and
+   `devfs::mapping` at `src/kernel/extensions/personality/linux/fs/devfs.rs:938` is the hook — the render
    inode needs its own `mapping()` returning the object's VMO). Testable:
    a program creates a resource, maps it, writes a byte, reads it back.
 
@@ -836,7 +836,7 @@ before a flush is in its channel by the time the flush can be read, so the
 device draws before it shows.
 
 **An upload and a stream return when they are sent**, as they do on Linux
-(`src/kernel/extensions/personality/linux/src/interfaces/render`). `VIRTGPU_TRANSFER_TO_HOST` and `VIRTGPU_EXECBUFFER`
+(`src/kernel/extensions/personality/linux/interfaces/render`). `VIRTGPU_TRANSFER_TO_HOST` and `VIRTGPU_EXECBUFFER`
 send their request and return; the reply is taken by the renderer's task,
 which gives the stream's slot back, and `VIRTGPU_WAIT` -- which answered at
 once, since nothing was ever outstanding -- now waits until everything its
@@ -1370,7 +1370,7 @@ compiles its GLSL with Mesa's virgl driver (§3.8).
 
 | # | what | points |
 |---|---|---|
-| G1 | **The kernel's part**: the GPU's clocks and reset in `src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1.rs`, and a device node with its registers and interrupt, as the LTDC has | 3 |
+| G1 | **The kernel's part**: the GPU's clocks and reset in `src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1.rs`, and a device node with its registers and interrupt, as the LTDC has | 3 |
 | G2 | **`src/user/system/native/drivers/gpu/gc400`, a ring-3 driver**: identify the core (model, revision, features), power it, run a command buffer through the front end, take its completion by interrupt. Proved on the board by a `WAIT`/`LINK` loop and an event | 8 |
 | G3 | **Pixels**: a render target cleared and resolved by the GPU into a buffer the LTDC shows | 8 |
 | G4 | **Drawing**: vertex streams, a depth buffer, the host-compiled shaders, and draws | 8 |
@@ -1391,7 +1391,7 @@ devmgr now counts 8 drivers.
 
 **What was built.**
 
-* `src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/gpu.rs` (G1), a sibling of `platform/st/stm32mp1/usb.rs` rather
+* `src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/gpu.rs` (G1), a sibling of `platform/st/stm32mp1/usb.rs` rather
   than a part of `platform/st/stm32mp1.rs`, which the display's session is changing. It
   finds the enabled `vivante,gc` node at `0x5900_0000`, reads its interrupt
   through `ferrix_fdt`, checks that PLL2 is on and locked and that its Q

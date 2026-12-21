@@ -7,7 +7,7 @@ of the criterion suggests. When `cargo xtask test-vfs` passes on all three
 architectures this has done its job, and what is worth keeping moves into
 stage 8's section of `docs/ROADMAP.md`.
 
-(Since: stage 8 is marked done in `docs/ROADMAP.md` and `cargo xtask test-vfs` exists in `tools/common/xtask/src/main.rs`; the file is kept because `src/kernel/src/init.rs`, `tools/common/xtask/src/vfs.rs` and `docs/roadmap/stage-08-vfs-initramfs-pseudo-filesystems.md` still cite it.)
+(Since: stage 8 is marked done in `docs/ROADMAP.md` and `cargo xtask test-vfs` exists in `tools/common/xtask/src/main.rs`; the file is kept because `src/kernel/core/init.rs`, `tools/common/xtask/src/vfs.rs` and `docs/roadmap/stage-08-vfs-initramfs-pseudo-filesystems.md` still cite it.)
 
 > **Exit:** `busybox ls -R /proc`, `cat /proc/self/maps` and a shell script
 > that manipulates files under tmpfs, all under the boot test.

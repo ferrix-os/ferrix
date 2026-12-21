@@ -55,7 +55,7 @@ survives a reset", is the full text.
 * Architecture: the kernel enumerates devices and drives none of them
   (`docs/ARCHITECTURE.md` §1 and §7; `tools/common/data/device-access-allowlist.json` is
   the gate). The controller is driven by a ring-3 driver. The kernel does only
-  what the chip shares, as `src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/usb.rs` does for the DK1.
+  what the chip shares, as `src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/usb.rs` does for the DK1.
 
 The phone is shared with other sessions (`phone-link-9f`'s PhoneLink app,
 `dev.phonelink`, stays installed, with its data). `adb devices` listing it
@@ -103,14 +103,14 @@ What the tree cannot tell, and phase 1 has to find:
 ## 4. What Ferrix already has
 
 * **The device model.** The kernel publishes a device tree node for a binding
-  it knows (`src/kernel/src/device.rs`: `BoardBinding`, `BoardDevice`,
+  it knows (`src/kernel/core/device.rs`: `BoardBinding`, `BoardDevice`,
   `DmaShape`). `src/user/system/native/devmgr`'s `TREE_DRIVERS` table maps the binding to a
   driver, which `devmgr` starts in a job of its own with the node's
   apertures and interrupt (`docs/DEVMGR.md` §3). Bindings are numbered in
   `src/lib/proto/native-abi/src/types.rs`: `TREE_STM32_HDMI = 1`, `_USBH = 2`,
   `_GPU = 3`. A new one takes 4.
 * **The precedent to copy.** The DK1's USB host:
-  * `src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/usb.rs` turns on clocks, resets, regulators and the
+  * `src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/usb.rs` turns on clocks, resets, regulators and the
     PHY's PLL, with values read back from U-Boot, and publishes the node.
   * `src/user/system/native/drivers/usb/usbhid` drives the EHCI controller.
   * `src/lib/drivers/usb/usb-host` is the host-testable logic, with a register model under
@@ -122,10 +122,10 @@ What the tree cannot tell, and phase 1 has to find:
 * **DMA.** `DmaShape`'s coherence flag (the DWC3 has no `dma-coherent`). The
   pinned VMOs `vmo_pin`, with `PIN_COHERENT` for uncached memory.
   `arch::clean_for_device` and `arch::flush_for_device`.
-* **The phone's board support.** `src/kernel/extensions/board/gs201-watchdog/src/platform/google/gs201/watchdog.rs` covers the
+* **The phone's board support.** `src/kernel/extensions/board/gs201-watchdog/platform/google/gs201/watchdog.rs` covers the
   two watchdogs only. The kernel feeds them while it runs, and ends a run by
   letting one fire (`reset_now`), which keeps the `ramoops` record.
-* **The console.** `src/kernel/src/arch/aarch64/console.rs` has three backends:
+* **The console.** `src/kernel/core/arch/aarch64/console.rs` has three backends:
   PL011, 16550 over MMIO, and the phone's `ramoops` zone. `ferrix-statd`
   writes its `FERRIX-STAT` lines to its standard output, which as pid 1 is
   the console. the `statd` app's README (ferrix-os/apps) has the format. How a ring-3 USB driver
@@ -171,7 +171,7 @@ Each phase ends with something run on the phone and written down here.
    and statd's.
 
    *Decided, and the kernel half built (2026-09-26, branch
-   `pixel7-usb-log`):* a kernel log. `src/kernel/src/console/log.rs` keeps every
+   `pixel7-usb-log`):* a kernel log. `src/kernel/core/console/log.rs` keeps every
    byte the console sends -- the kernel's lines and programs' output, statd's
    included, before CRLF -- in a static 128 KiB ring, less the lines that
    print the kernel's layout. The driver reads it by capability:
@@ -285,7 +285,7 @@ other users asked first; any other offset or block needs a new OK.
 What each part is, now on `main`:
 
 * `src/boot/vendor/google/pixel7/src/usb.rs`: the read-only survey, in every record.
-* `src/kernel/extensions/board/gs201-usb/src/platform/google/gs201/usb.rs`: `TREE_GS201_DWC3 = 4`, published only when
+* `src/kernel/extensions/board/gs201-usb/platform/google/gs201/usb.rs`: `TREE_GS201_DWC3 = 4`, published only when
   `pd-hsi0` reads on and `GSNPSID` names a DWC3; nothing written.
 * `src/lib/drivers/usb/usb-device`: chapter 9 and the CDC-ACM function.
 * `src/lib/drivers/usb/dwc3`: the controller, tested against a register model
@@ -297,10 +297,10 @@ What each part is, now on `main`:
   asks again only once the last piece has gone, so a slow or absent host
   leaves the log in the kernel's ring. What the host sends is dropped.
 * The kernel log (phase 4, designed with the certification agent,
-  ferrix-55): `src/kernel/src/console/log.rs`, a static 128 KiB ring of every
+  ferrix-55): `src/kernel/core/console/log.rs`, a static 128 KiB ring of every
   console byte less the kernel's layout (the KASLR slide, trace frames,
   trap registers); `syslog(2)` reads it, privileged for every action, so
-  `dmesg` works; `src/kernel/extensions/device/logctl/src/interfaces/logctl` serves it over `LOG_CONTROL_CREATE`,
+  `dmesg` works; `src/kernel/extensions/device/logctl/interfaces/logctl` serves it over `LOG_CONTROL_CREATE`,
   which only this controller's node may call, one reader at a time
   (`src/lib/proto/logctl`). Its coverage arguments are staged for ferrix-55's
   next evidence run, not committed.
@@ -368,10 +368,10 @@ and every worktree, branch and target directory of its own removed.
   installs the udev rule above, ModemManager takes the log's first
   seconds.
 * **Where the parts are:** `src/boot/vendor/google/pixel7/src/usb.rs` (survey),
-  `src/kernel/extensions/board/gs201-usb/src/platform/google/gs201/usb.rs` (binding), `src/lib/drivers/usb/dwc3` and
+  `src/kernel/extensions/board/gs201-usb/platform/google/gs201/usb.rs` (binding), `src/lib/drivers/usb/dwc3` and
   `src/lib/drivers/usb/usb-device` (host-tested, `cargo test -p ferrix-dwc3
   -p ferrix-usb-device`), `src/user/system/native/drivers/usb/usbdev` (driver),
-  `src/kernel/src/console/log.rs` and `src/kernel/extensions/device/logctl/src/interfaces/logctl` (the log and its
+  `src/kernel/core/console/log.rs` and `src/kernel/extensions/device/logctl/interfaces/logctl` (the log and its
   reader, in the certified item: ask the certification session before
   changing either), `tools/vendor/google/pixel7/monitor/src/usb.rs` (watcher).
 * **Still in someone else's hands:** the log's coverage arguments, in

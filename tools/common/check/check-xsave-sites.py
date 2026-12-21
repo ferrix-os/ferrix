@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-TREE = ROOT / "src/kernel/src"
+TREE = ROOT / "src/kernel/core"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kernel_roots  # noqa: E402  (every kernel source root, CRATE-SPLIT.md S0)
 HOME = "arch/x86_64/switch.rs"

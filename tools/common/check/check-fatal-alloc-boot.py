@@ -76,13 +76,13 @@ PINNED_START = {
 # Functions an exemption's reason rests on: each must be unreached from every root left
 # after the exemptions, or the run fails by name (10563 R1 (a), R3, R4).
 GUARDS = {
-    "publish": (("src/kernel/src/device.rs", "publish"), ("aarch64", "x86_64"),
+    "publish": (("src/kernel/core/device.rs", "publish"), ("aarch64", "x86_64"),
                 "walks the finders, the Finder impls' only caller"),
-    "start_secondaries": (("src/kernel/src/smp.rs", "start_secondaries"), ("aarch64", "x86_64"),
+    "start_secondaries": (("src/kernel/core/smp.rs", "start_secondaries"), ("aarch64", "x86_64"),
                           "starts the secondary processors"),
-    "cpu_on": (("src/kernel/src/arch/aarch64/smp.rs", "start"), ("aarch64",),
+    "cpu_on": (("src/kernel/core/arch/aarch64/smp.rs", "start"), ("aarch64",),
                "asks PSCI's CPU_ON for one processor"),
-    "sipi": (("src/kernel/src/arch/x86_64/smp.rs", "start"), ("x86_64",),
+    "sipi": (("src/kernel/core/arch/x86_64/smp.rs", "start"), ("x86_64",),
              "sends one processor its INIT and SIPI"),
 }
 # The guards every exemption resting on processor starts needs, per architecture.
@@ -121,14 +121,14 @@ ENTRIES = {
 # Sites with no code in an image, beyond another architecture's arch/ files, each with why
 # (10834 L2): passed as absent, printed and counted; any other absent site fails.
 ABSENT: dict[tuple[str, str, int], str] = {
-    ("aarch64", "src/kernel/src/init.rs", 448): (
+    ("aarch64", "src/kernel/core/init.rs", 448): (
         "no instruction of the AArch64 release image carries this line in its inline chain: "
         "the Once's closure (Vec::from of the option) by reading, not traced further"),
-    ("x86_64", "src/kernel/src/init.rs", 448): (
+    ("x86_64", "src/kernel/core/init.rs", 448): (
         "no instruction of the x86-64 release image carries this line in its inline chain: "
         "the Once's closure (Vec::from of the option) is folded with an identical one, by "
         "reading; AArch64's image holds it"),
-    ("x86_64", "src/kernel/src/arch/x86_64/smp.rs", 93): (
+    ("x86_64", "src/kernel/core/arch/x86_64/smp.rs", 93): (
         "the collect's code carries the iterator chain's lines (88-92) in the x86-64 release "
         "image, not this one, by reading; the same function's other sites map"),
 }
@@ -212,7 +212,7 @@ def marker_sites(root: Path, scanned: list[tuple[str, int]]) -> tuple[list, list
 
 def repo_relative(path: str) -> str:
     """A source path from its checkout's `src/` on, so a slot's build and this tree agree."""
-    path = os.path.normpath(path)
+    path = Path(os.path.normpath(path)).as_posix()
     at = path.find("/src/")
     return path[at + 1 :] if at >= 0 else path
 
@@ -500,7 +500,7 @@ def judge(sites, held, roots, calls, show_paths=False, exempt=None, guards=None,
     ))
     for path, line in absent:
         other = [name for name in ("aarch64", "x86_64", "armv7a") if name != arch]
-        if any(path.startswith(f"src/kernel/src/arch/{name}/") for name in other):
+        if any(path.startswith(f"src/kernel/core/arch/{name}/") for name in other):
             lines.append(f"  not in this image, another architecture's: {path}:{line}")
         elif (arch, path, line) in ABSENT:
             lines.append(f"  not in this image, by ABSENT: {path}:{line}: {ABSENT[(arch, path, line)]}")
@@ -525,7 +525,7 @@ def self_test() -> list[str]:
     _, problems = judge([("f.rs", 9)], held, set(), calls)
     if not problems:
         failed.append("a site with no code, not in ABSENT")
-    lines, problems = judge([("src/kernel/src/arch/x86_64/a.rs", 9)], held, set(), calls, arch="aarch64")
+    lines, problems = judge([("src/kernel/core/arch/x86_64/a.rs", 9)], held, set(), calls, arch="aarch64")
     if problems or not any("another architecture's" in line for line in lines):
         failed.append("another architecture's site passed as absent")
     if not missing_entries({"other"}, "aarch64"):

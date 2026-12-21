@@ -1123,145 +1123,6 @@ pub enum NativeCall {
     ChargeTicket,
 }
 
-/// Every native call, in number order.
-pub const ALL: [NativeCall; 135] = [
-    NativeCall::HandleClose,
-    NativeCall::HandleDuplicate,
-    NativeCall::HandleReplace,
-    NativeCall::ObjectWaitOne,
-    NativeCall::ObjectWaitAsync,
-    NativeCall::ObjectId,
-    NativeCall::ChannelCreate,
-    NativeCall::ChannelWrite,
-    NativeCall::ChannelRead,
-    NativeCall::ChannelWriteRead,
-    NativeCall::ChannelReadAttested,
-    NativeCall::PortCreate,
-    NativeCall::PortQueue,
-    NativeCall::PortWait,
-    NativeCall::PortFd,
-    NativeCall::VmoCreate,
-    NativeCall::VmoRead,
-    NativeCall::VmoWrite,
-    NativeCall::VmoGetSize,
-    NativeCall::VmoMap,
-    NativeCall::VmoPin,
-    NativeCall::VmoPinAddresses,
-    NativeCall::VmoExecutable,
-    NativeCall::JobCreate,
-    NativeCall::JobKill,
-    NativeCall::JobForCgroup,
-    NativeCall::JobSetLimit,
-    NativeCall::JobGetQuota,
-    NativeCall::ProcessCreate,
-    NativeCall::ProcessStart,
-    NativeCall::ProcessGive,
-    NativeCall::ProcessBootstrap,
-    NativeCall::ProcessStatus,
-    NativeCall::ProcessSpace,
-    NativeCall::InterruptCreate,
-    NativeCall::InterruptBind,
-    NativeCall::InterruptAck,
-    NativeCall::IoMappingCreate,
-    NativeCall::IoMappingMap,
-    NativeCall::IoMappingMapCombining,
-    NativeCall::BlockRingCreate,
-    NativeCall::DeviceInfo,
-    NativeCall::DeviceQuiesce,
-    NativeCall::NetRingCreate,
-    NativeCall::DisplayControlCreate,
-    NativeCall::InputControlCreate,
-    NativeCall::RenderControlCreate,
-    NativeCall::DeviceClock,
-    NativeCall::SoundControlCreate,
-    NativeCall::LogControlCreate,
-    NativeCall::DevmgrStart,
-    NativeCall::AuditRead,
-    NativeCall::DeviceAperture,
-    NativeCall::DeviceConfigRead,
-    NativeCall::DeviceConfigWrite,
-    NativeCall::DeviceSetLimit,
-    NativeCall::DeviceGetLimit,
-    NativeCall::DeviceIsolation,
-    NativeCall::ChardevControlCreate,
-    NativeCall::ChardevReply,
-    NativeCall::ChardevCopyIn,
-    NativeCall::ChardevCopyOut,
-    NativeCall::ChardevFile,
-    NativeCall::ChardevDmabufInstall,
-    NativeCall::ChardevDmabufResolve,
-    NativeCall::ChardevSyncInstall,
-    NativeCall::ChardevSyncSignal,
-    NativeCall::ChardevSyncResolve,
-    NativeCall::ChardevDmabufFence,
-    NativeCall::PowerControlCreate,
-    NativeCall::PowerSet,
-    NativeCall::PowerRead,
-    NativeCall::CpuService,
-    NativeCall::MemoryScrub,
-    NativeCall::AddressWait,
-    NativeCall::AddressWake,
-    NativeCall::AddressRequeue,
-    NativeCall::AddressWaitAny,
-    NativeCall::ChargeTicket,
-    NativeCall::TimerCreate,
-    NativeCall::TimerSet,
-    NativeCall::TimerCancel,
-    NativeCall::PagerCreate,
-    NativeCall::PagerCreateVmo,
-    NativeCall::PagerSupply,
-    NativeCall::PagerOp,
-    NativeCall::PagerQueryDirty,
-    NativeCall::SpaceCreate,
-    NativeCall::SpaceMap,
-    NativeCall::SpaceUnmap,
-    NativeCall::SpaceProtect,
-    NativeCall::SpaceAllocate,
-    NativeCall::SpaceRead,
-    NativeCall::SpaceWrite,
-    NativeCall::SpaceClone,
-    NativeCall::ExceptionChannelCreate,
-    NativeCall::ExceptionState,
-    NativeCall::ExceptionResolve,
-    NativeCall::RestrictedEnter,
-    NativeCall::RestrictedResume,
-    NativeCall::RestrictedKick,
-    NativeCall::RestrictedContextRead,
-    NativeCall::RestrictedVectorsRead,
-    NativeCall::RestrictedVectorsWrite,
-    NativeCall::RestrictedCopyWindow,
-    NativeCall::RegionCreate,
-    NativeCall::ProcessCreateShared,
-    NativeCall::ThreadCreate,
-    NativeCall::ThreadExit,
-    NativeCall::HandleToShared,
-    NativeCall::HandleToPrivate,
-    NativeCall::RestrictedContinue,
-    NativeCall::ProcessStartShared,
-    NativeCall::ThreadSelf,
-    NativeCall::ProcessMake,
-    NativeCall::ProcessRun,
-    NativeCall::PagerKeep,
-    NativeCall::PagerTakeUp,
-    NativeCall::DebugWrite,
-    NativeCall::ThreadYield,
-    NativeCall::ClockRead,
-    NativeCall::RandomFill,
-    NativeCall::ConsoleRead,
-    NativeCall::ObjectKind,
-    NativeCall::ThreadAffinity,
-    NativeCall::BootstrapMove,
-    NativeCall::SpaceWindow,
-    NativeCall::SpacePlace,
-    NativeCall::DeviceBindDomain,
-    NativeCall::VmoDigest,
-    NativeCall::ProcessImages,
-    NativeCall::DeviceServed,
-    NativeCall::VmoHold,
-    NativeCall::JobDeclareBuffer,
-    NativeCall::ThreadReserve,
-];
-
 /// Whether `number` is in the native range at all.
 ///
 /// The dispatcher asks this before any Linux table, which is what keeps the
@@ -1269,297 +1130,6 @@ pub const ALL: [NativeCall; 135] = [
 #[must_use]
 pub const fn is_native(number: usize) -> bool {
     number >= FIRST && number <= LAST
-}
-
-/// The call a number names, or `None` for a gap.
-#[must_use]
-#[expect(
-    clippy::too_many_lines,
-    reason = "a table of every native call, one line each: nothing to split"
-)]
-pub const fn decode(number: usize) -> Option<NativeCall> {
-    let call = match number {
-        HANDLE_CLOSE => NativeCall::HandleClose,
-        HANDLE_DUPLICATE => NativeCall::HandleDuplicate,
-        HANDLE_REPLACE => NativeCall::HandleReplace,
-        OBJECT_WAIT_ONE => NativeCall::ObjectWaitOne,
-        OBJECT_WAIT_ASYNC => NativeCall::ObjectWaitAsync,
-        OBJECT_ID => NativeCall::ObjectId,
-        CHANNEL_CREATE => NativeCall::ChannelCreate,
-        CHANNEL_WRITE => NativeCall::ChannelWrite,
-        CHANNEL_READ => NativeCall::ChannelRead,
-        CHANNEL_WRITE_READ => NativeCall::ChannelWriteRead,
-        CHANNEL_READ_ATTESTED => NativeCall::ChannelReadAttested,
-        PORT_CREATE => NativeCall::PortCreate,
-        PORT_QUEUE => NativeCall::PortQueue,
-        PORT_WAIT => NativeCall::PortWait,
-        PORT_FD => NativeCall::PortFd,
-        VMO_CREATE => NativeCall::VmoCreate,
-        VMO_READ => NativeCall::VmoRead,
-        VMO_WRITE => NativeCall::VmoWrite,
-        VMO_GET_SIZE => NativeCall::VmoGetSize,
-        VMO_MAP => NativeCall::VmoMap,
-        VMO_PIN => NativeCall::VmoPin,
-        VMO_PIN_ADDRESSES => NativeCall::VmoPinAddresses,
-        VMO_EXECUTABLE => NativeCall::VmoExecutable,
-        JOB_CREATE => NativeCall::JobCreate,
-        JOB_KILL => NativeCall::JobKill,
-        JOB_FOR_CGROUP => NativeCall::JobForCgroup,
-        JOB_SET_LIMIT => NativeCall::JobSetLimit,
-        JOB_GET_QUOTA => NativeCall::JobGetQuota,
-        PROCESS_CREATE => NativeCall::ProcessCreate,
-        PROCESS_START => NativeCall::ProcessStart,
-        PROCESS_GIVE => NativeCall::ProcessGive,
-        PROCESS_BOOTSTRAP => NativeCall::ProcessBootstrap,
-        PROCESS_STATUS => NativeCall::ProcessStatus,
-        PROCESS_MAKE => NativeCall::ProcessMake,
-        PROCESS_RUN => NativeCall::ProcessRun,
-        PROCESS_SPACE => NativeCall::ProcessSpace,
-        INTERRUPT_CREATE => NativeCall::InterruptCreate,
-        INTERRUPT_BIND => NativeCall::InterruptBind,
-        INTERRUPT_ACK => NativeCall::InterruptAck,
-        IO_MAPPING_CREATE => NativeCall::IoMappingCreate,
-        IO_MAPPING_MAP => NativeCall::IoMappingMap,
-        IO_MAPPING_MAP_COMBINING => NativeCall::IoMappingMapCombining,
-        BLOCK_RING_CREATE => NativeCall::BlockRingCreate,
-        NET_RING_CREATE => NativeCall::NetRingCreate,
-        DISPLAY_CONTROL_CREATE => NativeCall::DisplayControlCreate,
-        INPUT_CONTROL_CREATE => NativeCall::InputControlCreate,
-        RENDER_CONTROL_CREATE => NativeCall::RenderControlCreate,
-        DEVICE_INFO => NativeCall::DeviceInfo,
-        DEVICE_QUIESCE => NativeCall::DeviceQuiesce,
-        DEVICE_CLOCK => NativeCall::DeviceClock,
-        SOUND_CONTROL_CREATE => NativeCall::SoundControlCreate,
-        LOG_CONTROL_CREATE => NativeCall::LogControlCreate,
-        DEVMGR_START => NativeCall::DevmgrStart,
-        AUDIT_READ => NativeCall::AuditRead,
-        DEVICE_APERTURE => NativeCall::DeviceAperture,
-        DEVICE_CONFIG_READ => NativeCall::DeviceConfigRead,
-        DEVICE_CONFIG_WRITE => NativeCall::DeviceConfigWrite,
-        DEVICE_SET_LIMIT => NativeCall::DeviceSetLimit,
-        DEVICE_GET_LIMIT => NativeCall::DeviceGetLimit,
-        DEVICE_ISOLATION => NativeCall::DeviceIsolation,
-        DEVICE_BIND_DOMAIN => NativeCall::DeviceBindDomain,
-        DEVICE_SERVED => NativeCall::DeviceServed,
-        VMO_HOLD => NativeCall::VmoHold,
-        VMO_DIGEST => NativeCall::VmoDigest,
-        PROCESS_IMAGES => NativeCall::ProcessImages,
-        CHARDEV_CONTROL_CREATE => NativeCall::ChardevControlCreate,
-        CHARDEV_REPLY => NativeCall::ChardevReply,
-        CHARDEV_COPY_IN => NativeCall::ChardevCopyIn,
-        CHARDEV_COPY_OUT => NativeCall::ChardevCopyOut,
-        CHARDEV_FILE => NativeCall::ChardevFile,
-        CHARDEV_DMABUF_INSTALL => NativeCall::ChardevDmabufInstall,
-        CHARDEV_DMABUF_RESOLVE => NativeCall::ChardevDmabufResolve,
-        CHARDEV_SYNC_INSTALL => NativeCall::ChardevSyncInstall,
-        CHARDEV_SYNC_SIGNAL => NativeCall::ChardevSyncSignal,
-        CHARDEV_SYNC_RESOLVE => NativeCall::ChardevSyncResolve,
-        CHARDEV_DMABUF_FENCE => NativeCall::ChardevDmabufFence,
-        POWER_CONTROL_CREATE => NativeCall::PowerControlCreate,
-        POWER_SET => NativeCall::PowerSet,
-        POWER_READ => NativeCall::PowerRead,
-        CPU_SERVICE => NativeCall::CpuService,
-        MEMORY_SCRUB => NativeCall::MemoryScrub,
-        TIMER_CREATE => NativeCall::TimerCreate,
-        TIMER_SET => NativeCall::TimerSet,
-        TIMER_CANCEL => NativeCall::TimerCancel,
-        EXCEPTION_CHANNEL_CREATE => NativeCall::ExceptionChannelCreate,
-        EXCEPTION_STATE => NativeCall::ExceptionState,
-        EXCEPTION_RESOLVE => NativeCall::ExceptionResolve,
-        ADDRESS_WAIT => NativeCall::AddressWait,
-        ADDRESS_WAKE => NativeCall::AddressWake,
-        ADDRESS_REQUEUE => NativeCall::AddressRequeue,
-        ADDRESS_WAIT_ANY => NativeCall::AddressWaitAny,
-        SPACE_CREATE => NativeCall::SpaceCreate,
-        SPACE_MAP => NativeCall::SpaceMap,
-        SPACE_UNMAP => NativeCall::SpaceUnmap,
-        SPACE_PROTECT => NativeCall::SpaceProtect,
-        SPACE_ALLOCATE => NativeCall::SpaceAllocate,
-        SPACE_READ => NativeCall::SpaceRead,
-        SPACE_WRITE => NativeCall::SpaceWrite,
-        SPACE_CLONE => NativeCall::SpaceClone,
-        RESTRICTED_ENTER => NativeCall::RestrictedEnter,
-        RESTRICTED_RESUME => NativeCall::RestrictedResume,
-        RESTRICTED_KICK => NativeCall::RestrictedKick,
-        RESTRICTED_CONTEXT_READ => NativeCall::RestrictedContextRead,
-        RESTRICTED_VECTORS_READ => NativeCall::RestrictedVectorsRead,
-        RESTRICTED_VECTORS_WRITE => NativeCall::RestrictedVectorsWrite,
-        RESTRICTED_COPY_WINDOW => NativeCall::RestrictedCopyWindow,
-        DEBUG_WRITE => NativeCall::DebugWrite,
-        OBJECT_KIND => NativeCall::ObjectKind,
-        THREAD_YIELD => NativeCall::ThreadYield,
-        CLOCK_READ => NativeCall::ClockRead,
-        RANDOM_FILL => NativeCall::RandomFill,
-        CONSOLE_READ => NativeCall::ConsoleRead,
-        THREAD_AFFINITY => NativeCall::ThreadAffinity,
-        BOOTSTRAP_MOVE => NativeCall::BootstrapMove,
-        SPACE_WINDOW => NativeCall::SpaceWindow,
-        SPACE_PLACE => NativeCall::SpacePlace,
-        THREAD_RESERVE => NativeCall::ThreadReserve,
-        REGION_CREATE => NativeCall::RegionCreate,
-        PROCESS_CREATE_SHARED => NativeCall::ProcessCreateShared,
-        THREAD_CREATE => NativeCall::ThreadCreate,
-        THREAD_EXIT => NativeCall::ThreadExit,
-        HANDLE_TO_SHARED => NativeCall::HandleToShared,
-        HANDLE_TO_PRIVATE => NativeCall::HandleToPrivate,
-        RESTRICTED_CONTINUE => NativeCall::RestrictedContinue,
-        THREAD_SELF => NativeCall::ThreadSelf,
-        PROCESS_START_SHARED => NativeCall::ProcessStartShared,
-        JOB_DECLARE_BUFFER => NativeCall::JobDeclareBuffer,
-        PAGER_CREATE => NativeCall::PagerCreate,
-        PAGER_KEEP => NativeCall::PagerKeep,
-        PAGER_TAKE_UP => NativeCall::PagerTakeUp,
-        PAGER_CREATE_VMO => NativeCall::PagerCreateVmo,
-        PAGER_SUPPLY => NativeCall::PagerSupply,
-        PAGER_OP => NativeCall::PagerOp,
-        PAGER_QUERY_DIRTY => NativeCall::PagerQueryDirty,
-        CHARGE_TICKET => NativeCall::ChargeTicket,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// The number a call is made with.
-#[must_use]
-#[expect(clippy::too_many_lines, reason = "one arm a call, and nothing else")]
-pub const fn number(call: NativeCall) -> usize {
-    match call {
-        NativeCall::HandleClose => HANDLE_CLOSE,
-        NativeCall::HandleDuplicate => HANDLE_DUPLICATE,
-        NativeCall::HandleReplace => HANDLE_REPLACE,
-        NativeCall::ObjectWaitOne => OBJECT_WAIT_ONE,
-        NativeCall::ObjectWaitAsync => OBJECT_WAIT_ASYNC,
-        NativeCall::ObjectId => OBJECT_ID,
-        NativeCall::ChannelCreate => CHANNEL_CREATE,
-        NativeCall::ChannelWrite => CHANNEL_WRITE,
-        NativeCall::ChannelRead => CHANNEL_READ,
-        NativeCall::ChannelWriteRead => CHANNEL_WRITE_READ,
-        NativeCall::ChannelReadAttested => CHANNEL_READ_ATTESTED,
-        NativeCall::PortCreate => PORT_CREATE,
-        NativeCall::PortQueue => PORT_QUEUE,
-        NativeCall::PortWait => PORT_WAIT,
-        NativeCall::PortFd => PORT_FD,
-        NativeCall::VmoCreate => VMO_CREATE,
-        NativeCall::VmoRead => VMO_READ,
-        NativeCall::VmoWrite => VMO_WRITE,
-        NativeCall::VmoGetSize => VMO_GET_SIZE,
-        NativeCall::VmoMap => VMO_MAP,
-        NativeCall::VmoPin => VMO_PIN,
-        NativeCall::VmoPinAddresses => VMO_PIN_ADDRESSES,
-        NativeCall::VmoExecutable => VMO_EXECUTABLE,
-        NativeCall::JobCreate => JOB_CREATE,
-        NativeCall::JobKill => JOB_KILL,
-        NativeCall::JobForCgroup => JOB_FOR_CGROUP,
-        NativeCall::JobSetLimit => JOB_SET_LIMIT,
-        NativeCall::JobGetQuota => JOB_GET_QUOTA,
-        NativeCall::ProcessCreate => PROCESS_CREATE,
-        NativeCall::ProcessStart => PROCESS_START,
-        NativeCall::ProcessGive => PROCESS_GIVE,
-        NativeCall::ProcessBootstrap => PROCESS_BOOTSTRAP,
-        NativeCall::ProcessStatus => PROCESS_STATUS,
-        NativeCall::ProcessMake => PROCESS_MAKE,
-        NativeCall::ProcessRun => PROCESS_RUN,
-        NativeCall::ProcessSpace => PROCESS_SPACE,
-        NativeCall::InterruptCreate => INTERRUPT_CREATE,
-        NativeCall::InterruptBind => INTERRUPT_BIND,
-        NativeCall::InterruptAck => INTERRUPT_ACK,
-        NativeCall::IoMappingCreate => IO_MAPPING_CREATE,
-        NativeCall::IoMappingMap => IO_MAPPING_MAP,
-        NativeCall::IoMappingMapCombining => IO_MAPPING_MAP_COMBINING,
-        NativeCall::BlockRingCreate => BLOCK_RING_CREATE,
-        NativeCall::NetRingCreate => NET_RING_CREATE,
-        NativeCall::DisplayControlCreate => DISPLAY_CONTROL_CREATE,
-        NativeCall::InputControlCreate => INPUT_CONTROL_CREATE,
-        NativeCall::RenderControlCreate => RENDER_CONTROL_CREATE,
-        NativeCall::DeviceInfo => DEVICE_INFO,
-        NativeCall::DeviceQuiesce => DEVICE_QUIESCE,
-        NativeCall::DeviceClock => DEVICE_CLOCK,
-        NativeCall::SoundControlCreate => SOUND_CONTROL_CREATE,
-        NativeCall::LogControlCreate => LOG_CONTROL_CREATE,
-        NativeCall::DevmgrStart => DEVMGR_START,
-        NativeCall::AuditRead => AUDIT_READ,
-        NativeCall::DeviceAperture => DEVICE_APERTURE,
-        NativeCall::DeviceConfigRead => DEVICE_CONFIG_READ,
-        NativeCall::DeviceConfigWrite => DEVICE_CONFIG_WRITE,
-        NativeCall::DeviceSetLimit => DEVICE_SET_LIMIT,
-        NativeCall::DeviceGetLimit => DEVICE_GET_LIMIT,
-        NativeCall::DeviceIsolation => DEVICE_ISOLATION,
-        NativeCall::DeviceBindDomain => DEVICE_BIND_DOMAIN,
-        NativeCall::DeviceServed => DEVICE_SERVED,
-        NativeCall::VmoHold => VMO_HOLD,
-        NativeCall::VmoDigest => VMO_DIGEST,
-        NativeCall::ProcessImages => PROCESS_IMAGES,
-        NativeCall::ChardevControlCreate => CHARDEV_CONTROL_CREATE,
-        NativeCall::ChardevReply => CHARDEV_REPLY,
-        NativeCall::ChardevCopyIn => CHARDEV_COPY_IN,
-        NativeCall::ChardevCopyOut => CHARDEV_COPY_OUT,
-        NativeCall::ChardevFile => CHARDEV_FILE,
-        NativeCall::ChardevDmabufInstall => CHARDEV_DMABUF_INSTALL,
-        NativeCall::ChardevDmabufResolve => CHARDEV_DMABUF_RESOLVE,
-        NativeCall::ChardevSyncInstall => CHARDEV_SYNC_INSTALL,
-        NativeCall::ChardevSyncSignal => CHARDEV_SYNC_SIGNAL,
-        NativeCall::ChardevSyncResolve => CHARDEV_SYNC_RESOLVE,
-        NativeCall::ChardevDmabufFence => CHARDEV_DMABUF_FENCE,
-        NativeCall::PowerControlCreate => POWER_CONTROL_CREATE,
-        NativeCall::PowerSet => POWER_SET,
-        NativeCall::PowerRead => POWER_READ,
-        NativeCall::CpuService => CPU_SERVICE,
-        NativeCall::MemoryScrub => MEMORY_SCRUB,
-        NativeCall::TimerCreate => TIMER_CREATE,
-        NativeCall::TimerSet => TIMER_SET,
-        NativeCall::TimerCancel => TIMER_CANCEL,
-        NativeCall::ExceptionChannelCreate => EXCEPTION_CHANNEL_CREATE,
-        NativeCall::ExceptionState => EXCEPTION_STATE,
-        NativeCall::ExceptionResolve => EXCEPTION_RESOLVE,
-        NativeCall::AddressWait => ADDRESS_WAIT,
-        NativeCall::AddressWake => ADDRESS_WAKE,
-        NativeCall::AddressRequeue => ADDRESS_REQUEUE,
-        NativeCall::AddressWaitAny => ADDRESS_WAIT_ANY,
-        NativeCall::SpaceCreate => SPACE_CREATE,
-        NativeCall::SpaceMap => SPACE_MAP,
-        NativeCall::SpaceUnmap => SPACE_UNMAP,
-        NativeCall::SpaceProtect => SPACE_PROTECT,
-        NativeCall::SpaceAllocate => SPACE_ALLOCATE,
-        NativeCall::SpaceRead => SPACE_READ,
-        NativeCall::SpaceWrite => SPACE_WRITE,
-        NativeCall::SpaceClone => SPACE_CLONE,
-        NativeCall::RestrictedEnter => RESTRICTED_ENTER,
-        NativeCall::RestrictedResume => RESTRICTED_RESUME,
-        NativeCall::RestrictedKick => RESTRICTED_KICK,
-        NativeCall::RestrictedContextRead => RESTRICTED_CONTEXT_READ,
-        NativeCall::RestrictedVectorsRead => RESTRICTED_VECTORS_READ,
-        NativeCall::RestrictedVectorsWrite => RESTRICTED_VECTORS_WRITE,
-        NativeCall::RestrictedCopyWindow => RESTRICTED_COPY_WINDOW,
-        NativeCall::DebugWrite => DEBUG_WRITE,
-        NativeCall::ObjectKind => OBJECT_KIND,
-        NativeCall::ThreadYield => THREAD_YIELD,
-        NativeCall::ClockRead => CLOCK_READ,
-        NativeCall::RandomFill => RANDOM_FILL,
-        NativeCall::ConsoleRead => CONSOLE_READ,
-        NativeCall::ThreadAffinity => THREAD_AFFINITY,
-        NativeCall::BootstrapMove => BOOTSTRAP_MOVE,
-        NativeCall::SpaceWindow => SPACE_WINDOW,
-        NativeCall::SpacePlace => SPACE_PLACE,
-        NativeCall::ThreadReserve => THREAD_RESERVE,
-        NativeCall::RegionCreate => REGION_CREATE,
-        NativeCall::ProcessCreateShared => PROCESS_CREATE_SHARED,
-        NativeCall::ThreadCreate => THREAD_CREATE,
-        NativeCall::ThreadExit => THREAD_EXIT,
-        NativeCall::HandleToShared => HANDLE_TO_SHARED,
-        NativeCall::HandleToPrivate => HANDLE_TO_PRIVATE,
-        NativeCall::RestrictedContinue => RESTRICTED_CONTINUE,
-        NativeCall::ThreadSelf => THREAD_SELF,
-        NativeCall::ProcessStartShared => PROCESS_START_SHARED,
-        NativeCall::JobDeclareBuffer => JOB_DECLARE_BUFFER,
-        NativeCall::PagerCreate => PAGER_CREATE,
-        NativeCall::PagerKeep => PAGER_KEEP,
-        NativeCall::PagerTakeUp => PAGER_TAKE_UP,
-        NativeCall::PagerCreateVmo => PAGER_CREATE_VMO,
-        NativeCall::PagerSupply => PAGER_SUPPLY,
-        NativeCall::PagerOp => PAGER_OP,
-        NativeCall::PagerQueryDirty => PAGER_QUERY_DIRTY,
-        NativeCall::ChargeTicket => CHARGE_TICKET,
-    }
 }
 
 /// What a native number does when it comes from restricted mode
@@ -1572,151 +1142,6 @@ pub enum FromRestricted {
     Exits,
     /// It is normal mode's: refused `BAD_STATE`, and the thread stays.
     NormalOnly,
-}
-
-/// Every native call's row. An exhaustive match, so a call added without one
-/// does not build: what K1 §2.2 asks of a table, and what a K-row's rule about
-/// restricted code cites.
-#[must_use]
-#[expect(clippy::too_many_lines, reason = "one arm a call, and nothing else")]
-pub const fn from_restricted(call: NativeCall) -> FromRestricted {
-    match call {
-        NativeCall::DeviceServed => FromRestricted::Answered,
-        NativeCall::VmoHold => FromRestricted::Answered,
-        NativeCall::DeviceBindDomain | NativeCall::VmoDigest | NativeCall::ProcessImages => {
-            FromRestricted::Answered
-        }
-        NativeCall::HandleClose => FromRestricted::Answered,
-        NativeCall::HandleDuplicate => FromRestricted::Answered,
-        NativeCall::HandleReplace => FromRestricted::Answered,
-        NativeCall::ObjectWaitOne => FromRestricted::Answered,
-        NativeCall::ObjectWaitAsync => FromRestricted::Answered,
-        NativeCall::ObjectId => FromRestricted::Answered,
-        NativeCall::ChannelCreate => FromRestricted::Answered,
-        NativeCall::ChannelWrite => FromRestricted::Answered,
-        NativeCall::ChannelRead => FromRestricted::Answered,
-        NativeCall::ChannelWriteRead => FromRestricted::Answered,
-        NativeCall::ChannelReadAttested => FromRestricted::Answered,
-        NativeCall::PortCreate => FromRestricted::Answered,
-        NativeCall::PortQueue => FromRestricted::Answered,
-        NativeCall::PortWait => FromRestricted::Answered,
-        NativeCall::PortFd => FromRestricted::Exits,
-        NativeCall::VmoCreate => FromRestricted::Answered,
-        NativeCall::VmoRead => FromRestricted::Answered,
-        NativeCall::VmoWrite => FromRestricted::Answered,
-        NativeCall::VmoGetSize => FromRestricted::Answered,
-        NativeCall::VmoMap => FromRestricted::Answered,
-        NativeCall::VmoPin => FromRestricted::Answered,
-        NativeCall::VmoPinAddresses => FromRestricted::Answered,
-        NativeCall::VmoExecutable => FromRestricted::Answered,
-        NativeCall::JobCreate => FromRestricted::Answered,
-        NativeCall::JobKill => FromRestricted::Answered,
-        NativeCall::JobForCgroup => FromRestricted::Exits,
-        NativeCall::JobSetLimit => FromRestricted::Answered,
-        NativeCall::JobGetQuota => FromRestricted::Answered,
-        NativeCall::ProcessCreate => FromRestricted::Answered,
-        NativeCall::ProcessStart => FromRestricted::Answered,
-        NativeCall::ProcessGive => FromRestricted::Exits,
-        NativeCall::ProcessBootstrap => FromRestricted::Answered,
-        NativeCall::ProcessStatus => FromRestricted::Answered,
-        NativeCall::ProcessSpace => FromRestricted::Answered,
-        NativeCall::InterruptCreate => FromRestricted::Answered,
-        NativeCall::InterruptBind => FromRestricted::Answered,
-        NativeCall::InterruptAck => FromRestricted::Answered,
-        NativeCall::IoMappingCreate => FromRestricted::Answered,
-        NativeCall::IoMappingMap => FromRestricted::Answered,
-        NativeCall::IoMappingMapCombining => FromRestricted::Answered,
-        NativeCall::BlockRingCreate => FromRestricted::Answered,
-        NativeCall::DeviceInfo => FromRestricted::Answered,
-        NativeCall::DeviceQuiesce => FromRestricted::Answered,
-        NativeCall::NetRingCreate => FromRestricted::Answered,
-        NativeCall::DisplayControlCreate => FromRestricted::Answered,
-        NativeCall::InputControlCreate => FromRestricted::Answered,
-        NativeCall::RenderControlCreate => FromRestricted::Answered,
-        NativeCall::DeviceClock => FromRestricted::Answered,
-        NativeCall::SoundControlCreate => FromRestricted::Answered,
-        NativeCall::LogControlCreate => FromRestricted::Answered,
-        NativeCall::DevmgrStart => FromRestricted::NormalOnly,
-        NativeCall::AuditRead => FromRestricted::Answered,
-        NativeCall::DeviceAperture => FromRestricted::Answered,
-        NativeCall::DeviceConfigRead => FromRestricted::Answered,
-        NativeCall::DeviceConfigWrite => FromRestricted::Answered,
-        NativeCall::DeviceSetLimit => FromRestricted::Answered,
-        NativeCall::DeviceGetLimit => FromRestricted::Answered,
-        NativeCall::DeviceIsolation => FromRestricted::Answered,
-        NativeCall::ChardevControlCreate => FromRestricted::Answered,
-        NativeCall::ChardevReply => FromRestricted::Answered,
-        NativeCall::ChardevCopyIn => FromRestricted::Answered,
-        NativeCall::ChardevCopyOut => FromRestricted::Answered,
-        NativeCall::ChardevFile => FromRestricted::Answered,
-        NativeCall::ChardevDmabufInstall => FromRestricted::Answered,
-        NativeCall::ChardevDmabufResolve => FromRestricted::Answered,
-        NativeCall::ChardevSyncInstall => FromRestricted::Answered,
-        NativeCall::ChardevSyncSignal => FromRestricted::Answered,
-        NativeCall::ChardevSyncResolve => FromRestricted::Answered,
-        NativeCall::ChardevDmabufFence => FromRestricted::Answered,
-        NativeCall::PowerControlCreate => FromRestricted::Answered,
-        NativeCall::PowerSet => FromRestricted::Answered,
-        NativeCall::PowerRead => FromRestricted::Answered,
-        NativeCall::CpuService => FromRestricted::Answered,
-        NativeCall::MemoryScrub => FromRestricted::Answered,
-        NativeCall::AddressWait => FromRestricted::Answered,
-        NativeCall::AddressWake => FromRestricted::Answered,
-        NativeCall::AddressRequeue => FromRestricted::Answered,
-        NativeCall::AddressWaitAny => FromRestricted::Answered,
-        NativeCall::TimerCreate => FromRestricted::Answered,
-        NativeCall::TimerSet => FromRestricted::Answered,
-        NativeCall::TimerCancel => FromRestricted::Answered,
-        NativeCall::PagerCreate => FromRestricted::Answered,
-        NativeCall::ChargeTicket => FromRestricted::Answered,
-        NativeCall::PagerKeep => FromRestricted::Answered,
-        NativeCall::PagerTakeUp => FromRestricted::Answered,
-        NativeCall::ProcessMake => FromRestricted::Answered,
-        NativeCall::ProcessRun => FromRestricted::Answered,
-        NativeCall::PagerCreateVmo => FromRestricted::Answered,
-        NativeCall::PagerSupply => FromRestricted::Answered,
-        NativeCall::PagerOp => FromRestricted::Answered,
-        NativeCall::PagerQueryDirty => FromRestricted::Answered,
-        NativeCall::SpaceCreate => FromRestricted::Answered,
-        NativeCall::SpaceMap => FromRestricted::Answered,
-        NativeCall::SpaceUnmap => FromRestricted::Answered,
-        NativeCall::SpaceProtect => FromRestricted::Answered,
-        NativeCall::SpaceAllocate => FromRestricted::Answered,
-        NativeCall::SpaceRead => FromRestricted::Answered,
-        NativeCall::SpaceWrite => FromRestricted::Answered,
-        NativeCall::SpaceClone => FromRestricted::Answered,
-        NativeCall::RestrictedEnter => FromRestricted::NormalOnly,
-        NativeCall::RestrictedResume => FromRestricted::NormalOnly,
-        NativeCall::RestrictedKick => FromRestricted::Answered,
-        NativeCall::RestrictedContextRead => FromRestricted::NormalOnly,
-        NativeCall::RestrictedVectorsRead => FromRestricted::NormalOnly,
-        NativeCall::RestrictedVectorsWrite => FromRestricted::NormalOnly,
-        NativeCall::RestrictedCopyWindow => FromRestricted::NormalOnly,
-        NativeCall::DebugWrite => FromRestricted::NormalOnly,
-        NativeCall::ObjectKind => FromRestricted::NormalOnly,
-        NativeCall::ThreadYield => FromRestricted::NormalOnly,
-        NativeCall::ClockRead => FromRestricted::NormalOnly,
-        NativeCall::RandomFill => FromRestricted::NormalOnly,
-        NativeCall::ConsoleRead => FromRestricted::NormalOnly,
-        NativeCall::ThreadAffinity => FromRestricted::NormalOnly,
-        NativeCall::BootstrapMove => FromRestricted::NormalOnly,
-        NativeCall::SpaceWindow => FromRestricted::NormalOnly,
-        NativeCall::SpacePlace => FromRestricted::NormalOnly,
-        NativeCall::ThreadReserve => FromRestricted::NormalOnly,
-        NativeCall::RegionCreate => FromRestricted::NormalOnly,
-        NativeCall::ProcessCreateShared => FromRestricted::NormalOnly,
-        NativeCall::ThreadCreate => FromRestricted::NormalOnly,
-        NativeCall::ThreadExit => FromRestricted::NormalOnly,
-        NativeCall::HandleToShared => FromRestricted::NormalOnly,
-        NativeCall::HandleToPrivate => FromRestricted::NormalOnly,
-        NativeCall::RestrictedContinue => FromRestricted::NormalOnly,
-        NativeCall::ThreadSelf => FromRestricted::NormalOnly,
-        NativeCall::ProcessStartShared => FromRestricted::NormalOnly,
-        NativeCall::JobDeclareBuffer => FromRestricted::NormalOnly,
-        NativeCall::ExceptionChannelCreate => FromRestricted::Answered,
-        NativeCall::ExceptionState => FromRestricted::Answered,
-        NativeCall::ExceptionResolve => FromRestricted::Answered,
-    }
 }
 
 /// What an answered call does when its copy misses a restricted space that is a
@@ -1732,149 +1157,185 @@ pub enum CopyMiss {
     AnswersFault,
 }
 
-/// Every native call's row: an exhaustive match, so a new number with no row does
-/// not build (N9).
-#[must_use]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one row a native call, with no default"
-)]
-pub const fn copy_miss(call: NativeCall) -> CopyMiss {
-    match call {
-        NativeCall::VmoRead
-        | NativeCall::VmoWrite
-        | NativeCall::VmoGetSize
-        | NativeCall::VmoDigest
-        | NativeCall::ChannelCreate
-        | NativeCall::ChannelWrite
-        | NativeCall::ObjectWaitOne
-        | NativeCall::ObjectWaitAsync
-        | NativeCall::ObjectId
-        | NativeCall::HandleDuplicate
-        | NativeCall::HandleReplace
-        | NativeCall::HandleClose
-        | NativeCall::PortCreate
-        | NativeCall::PortQueue
-        | NativeCall::VmoCreate
-        | NativeCall::ProcessCreate
-        | NativeCall::ProcessStart
-        | NativeCall::ProcessStatus
-        | NativeCall::JobGetQuota
-        | NativeCall::SpaceRead => CopyMiss::Rerun,
-        NativeCall::ChannelRead | NativeCall::ChannelReadAttested | NativeCall::PortWait => {
-            CopyMiss::Restores
+// A single row owns the wire number and both restricted-mode decisions.
+// NativeCall stays independent: a variant without a row fails all three
+// exhaustive matches. The only default is for gaps in the number space.
+macro_rules! native_calls {
+    ($($call:ident => $nr:ident, $restricted:ident, $miss:ident;)+) => {
+        /// Every native call, in number order.
+        pub const ALL: [NativeCall; 135] = [$(NativeCall::$call,)+];
+
+        /// The call a number names, or `None` for a gap.
+        #[must_use]
+        #[deny(unreachable_patterns)]
+        pub const fn decode(number: usize) -> Option<NativeCall> {
+            match number {
+                $(self::$nr => Some(NativeCall::$call),)+
+                _ => None,
+            }
         }
-        NativeCall::ChannelWriteRead
-        | NativeCall::ProcessMake
-        | NativeCall::ProcessRun
-        | NativeCall::PagerKeep
-        | NativeCall::PagerTakeUp
-        | NativeCall::ChargeTicket
-        | NativeCall::ObjectKind
-        | NativeCall::DebugWrite
-        | NativeCall::ThreadYield
-        | NativeCall::ClockRead
-        | NativeCall::RandomFill
-        | NativeCall::ConsoleRead
-        | NativeCall::ThreadAffinity
-        | NativeCall::BootstrapMove
-        | NativeCall::SpaceWindow
-        | NativeCall::SpacePlace
-        | NativeCall::ThreadReserve
-        | NativeCall::PortFd
-        | NativeCall::VmoMap
-        | NativeCall::VmoPin
-        | NativeCall::VmoPinAddresses
-        | NativeCall::VmoExecutable
-        | NativeCall::JobCreate
-        | NativeCall::JobKill
-        | NativeCall::JobForCgroup
-        | NativeCall::JobSetLimit
-        | NativeCall::ProcessGive
-        | NativeCall::ProcessBootstrap
-        | NativeCall::ProcessSpace
-        | NativeCall::InterruptCreate
-        | NativeCall::InterruptBind
-        | NativeCall::InterruptAck
-        | NativeCall::IoMappingCreate
-        | NativeCall::IoMappingMap
-        | NativeCall::IoMappingMapCombining
-        | NativeCall::BlockRingCreate
-        | NativeCall::NetRingCreate
-        | NativeCall::DisplayControlCreate
-        | NativeCall::InputControlCreate
-        | NativeCall::RenderControlCreate
-        | NativeCall::DeviceInfo
-        | NativeCall::DeviceQuiesce
-        | NativeCall::DeviceClock
-        | NativeCall::SoundControlCreate
-        | NativeCall::LogControlCreate
-        | NativeCall::DevmgrStart
-        | NativeCall::AuditRead
-        | NativeCall::DeviceAperture
-        | NativeCall::DeviceConfigRead
-        | NativeCall::DeviceConfigWrite
-        | NativeCall::DeviceSetLimit
-        | NativeCall::DeviceGetLimit
-        | NativeCall::DeviceIsolation
-        | NativeCall::DeviceBindDomain
-        | NativeCall::DeviceServed
-        | NativeCall::VmoHold
-        | NativeCall::ProcessImages
-        | NativeCall::ChardevControlCreate
-        | NativeCall::ChardevReply
-        | NativeCall::ChardevCopyIn
-        | NativeCall::ChardevCopyOut
-        | NativeCall::ChardevFile
-        | NativeCall::ChardevDmabufInstall
-        | NativeCall::ChardevDmabufResolve
-        | NativeCall::ChardevSyncInstall
-        | NativeCall::ChardevSyncSignal
-        | NativeCall::ChardevSyncResolve
-        | NativeCall::ChardevDmabufFence
-        | NativeCall::PowerControlCreate
-        | NativeCall::PowerSet
-        | NativeCall::PowerRead
-        | NativeCall::CpuService
-        | NativeCall::MemoryScrub
-        | NativeCall::TimerCreate
-        | NativeCall::TimerSet
-        | NativeCall::TimerCancel
-        | NativeCall::ExceptionChannelCreate
-        | NativeCall::ExceptionState
-        | NativeCall::ExceptionResolve
-        | NativeCall::AddressWait
-        | NativeCall::AddressWake
-        | NativeCall::AddressRequeue
-        | NativeCall::AddressWaitAny
-        | NativeCall::SpaceCreate
-        | NativeCall::SpaceMap
-        | NativeCall::SpaceUnmap
-        | NativeCall::SpaceProtect
-        | NativeCall::SpaceAllocate
-        | NativeCall::SpaceWrite
-        | NativeCall::SpaceClone
-        | NativeCall::RestrictedEnter
-        | NativeCall::RestrictedResume
-        | NativeCall::RestrictedKick
-        | NativeCall::RestrictedContextRead
-        | NativeCall::RestrictedVectorsRead
-        | NativeCall::RestrictedVectorsWrite
-        | NativeCall::RestrictedCopyWindow
-        | NativeCall::RegionCreate
-        | NativeCall::ProcessCreateShared
-        | NativeCall::ThreadCreate
-        | NativeCall::ThreadExit
-        | NativeCall::HandleToShared
-        | NativeCall::HandleToPrivate
-        | NativeCall::RestrictedContinue
-        | NativeCall::ThreadSelf
-        | NativeCall::ProcessStartShared
-        | NativeCall::JobDeclareBuffer
-        | NativeCall::PagerCreate
-        | NativeCall::PagerCreateVmo
-        | NativeCall::PagerSupply
-        | NativeCall::PagerOp
-        | NativeCall::PagerQueryDirty => CopyMiss::AnswersFault,
-    }
+
+        /// The number a call is made with.
+        #[must_use]
+        pub const fn number(call: NativeCall) -> usize {
+            match call {
+                $(NativeCall::$call => self::$nr,)+
+            }
+        }
+
+        /// The exhaustive restricted-mode policy required by K1 section 2.2.
+        #[must_use]
+        pub const fn from_restricted(call: NativeCall) -> FromRestricted {
+            match call {
+                $(NativeCall::$call => FromRestricted::$restricted,)+
+            }
+        }
+
+        /// The exhaustive copy-miss policy for an answered call (N9).
+        #[must_use]
+        pub const fn copy_miss(call: NativeCall) -> CopyMiss {
+            match call {
+                $(NativeCall::$call => CopyMiss::$miss,)+
+            }
+        }
+    };
+}
+
+native_calls! {
+    // Call => number, restricted-mode action, copy-miss action.
+    HandleClose => HANDLE_CLOSE, Answered, Rerun;
+    HandleDuplicate => HANDLE_DUPLICATE, Answered, Rerun;
+    HandleReplace => HANDLE_REPLACE, Answered, Rerun;
+    ObjectWaitOne => OBJECT_WAIT_ONE, Answered, Rerun;
+    ObjectWaitAsync => OBJECT_WAIT_ASYNC, Answered, Rerun;
+    ObjectId => OBJECT_ID, Answered, Rerun;
+    ChannelCreate => CHANNEL_CREATE, Answered, Rerun;
+    ChannelWrite => CHANNEL_WRITE, Answered, Rerun;
+    ChannelRead => CHANNEL_READ, Answered, Restores;
+    ChannelWriteRead => CHANNEL_WRITE_READ, Answered, AnswersFault;
+    ChannelReadAttested => CHANNEL_READ_ATTESTED, Answered, Restores;
+    PortCreate => PORT_CREATE, Answered, Rerun;
+    PortQueue => PORT_QUEUE, Answered, Rerun;
+    PortWait => PORT_WAIT, Answered, Restores;
+    PortFd => PORT_FD, Exits, AnswersFault;
+    VmoCreate => VMO_CREATE, Answered, Rerun;
+    VmoRead => VMO_READ, Answered, Rerun;
+    VmoWrite => VMO_WRITE, Answered, Rerun;
+    VmoGetSize => VMO_GET_SIZE, Answered, Rerun;
+    VmoMap => VMO_MAP, Answered, AnswersFault;
+    VmoPin => VMO_PIN, Answered, AnswersFault;
+    VmoPinAddresses => VMO_PIN_ADDRESSES, Answered, AnswersFault;
+    VmoExecutable => VMO_EXECUTABLE, Answered, AnswersFault;
+    JobCreate => JOB_CREATE, Answered, AnswersFault;
+    JobKill => JOB_KILL, Answered, AnswersFault;
+    JobForCgroup => JOB_FOR_CGROUP, Exits, AnswersFault;
+    JobSetLimit => JOB_SET_LIMIT, Answered, AnswersFault;
+    JobGetQuota => JOB_GET_QUOTA, Answered, Rerun;
+    ProcessCreate => PROCESS_CREATE, Answered, Rerun;
+    ProcessStart => PROCESS_START, Answered, Rerun;
+    ProcessGive => PROCESS_GIVE, Exits, AnswersFault;
+    ProcessBootstrap => PROCESS_BOOTSTRAP, Answered, AnswersFault;
+    ProcessStatus => PROCESS_STATUS, Answered, Rerun;
+    ProcessSpace => PROCESS_SPACE, Answered, AnswersFault;
+    InterruptCreate => INTERRUPT_CREATE, Answered, AnswersFault;
+    InterruptBind => INTERRUPT_BIND, Answered, AnswersFault;
+    InterruptAck => INTERRUPT_ACK, Answered, AnswersFault;
+    IoMappingCreate => IO_MAPPING_CREATE, Answered, AnswersFault;
+    IoMappingMap => IO_MAPPING_MAP, Answered, AnswersFault;
+    IoMappingMapCombining => IO_MAPPING_MAP_COMBINING, Answered, AnswersFault;
+    BlockRingCreate => BLOCK_RING_CREATE, Answered, AnswersFault;
+    DeviceInfo => DEVICE_INFO, Answered, AnswersFault;
+    DeviceQuiesce => DEVICE_QUIESCE, Answered, AnswersFault;
+    NetRingCreate => NET_RING_CREATE, Answered, AnswersFault;
+    DisplayControlCreate => DISPLAY_CONTROL_CREATE, Answered, AnswersFault;
+    InputControlCreate => INPUT_CONTROL_CREATE, Answered, AnswersFault;
+    RenderControlCreate => RENDER_CONTROL_CREATE, Answered, AnswersFault;
+    DeviceClock => DEVICE_CLOCK, Answered, AnswersFault;
+    SoundControlCreate => SOUND_CONTROL_CREATE, Answered, AnswersFault;
+    LogControlCreate => LOG_CONTROL_CREATE, Answered, AnswersFault;
+    DevmgrStart => DEVMGR_START, NormalOnly, AnswersFault;
+    AuditRead => AUDIT_READ, Answered, AnswersFault;
+    DeviceAperture => DEVICE_APERTURE, Answered, AnswersFault;
+    DeviceConfigRead => DEVICE_CONFIG_READ, Answered, AnswersFault;
+    DeviceConfigWrite => DEVICE_CONFIG_WRITE, Answered, AnswersFault;
+    DeviceSetLimit => DEVICE_SET_LIMIT, Answered, AnswersFault;
+    DeviceGetLimit => DEVICE_GET_LIMIT, Answered, AnswersFault;
+    DeviceIsolation => DEVICE_ISOLATION, Answered, AnswersFault;
+    ChardevControlCreate => CHARDEV_CONTROL_CREATE, Answered, AnswersFault;
+    ChardevReply => CHARDEV_REPLY, Answered, AnswersFault;
+    ChardevCopyIn => CHARDEV_COPY_IN, Answered, AnswersFault;
+    ChardevCopyOut => CHARDEV_COPY_OUT, Answered, AnswersFault;
+    ChardevFile => CHARDEV_FILE, Answered, AnswersFault;
+    ChardevDmabufInstall => CHARDEV_DMABUF_INSTALL, Answered, AnswersFault;
+    ChardevDmabufResolve => CHARDEV_DMABUF_RESOLVE, Answered, AnswersFault;
+    ChardevSyncInstall => CHARDEV_SYNC_INSTALL, Answered, AnswersFault;
+    ChardevSyncSignal => CHARDEV_SYNC_SIGNAL, Answered, AnswersFault;
+    ChardevSyncResolve => CHARDEV_SYNC_RESOLVE, Answered, AnswersFault;
+    ChardevDmabufFence => CHARDEV_DMABUF_FENCE, Answered, AnswersFault;
+    PowerControlCreate => POWER_CONTROL_CREATE, Answered, AnswersFault;
+    PowerSet => POWER_SET, Answered, AnswersFault;
+    PowerRead => POWER_READ, Answered, AnswersFault;
+    CpuService => CPU_SERVICE, Answered, AnswersFault;
+    MemoryScrub => MEMORY_SCRUB, Answered, AnswersFault;
+    AddressWait => ADDRESS_WAIT, Answered, AnswersFault;
+    AddressWake => ADDRESS_WAKE, Answered, AnswersFault;
+    AddressRequeue => ADDRESS_REQUEUE, Answered, AnswersFault;
+    AddressWaitAny => ADDRESS_WAIT_ANY, Answered, AnswersFault;
+    ChargeTicket => CHARGE_TICKET, Answered, AnswersFault;
+    TimerCreate => TIMER_CREATE, Answered, AnswersFault;
+    TimerSet => TIMER_SET, Answered, AnswersFault;
+    TimerCancel => TIMER_CANCEL, Answered, AnswersFault;
+    PagerCreate => PAGER_CREATE, Answered, AnswersFault;
+    PagerCreateVmo => PAGER_CREATE_VMO, Answered, AnswersFault;
+    PagerSupply => PAGER_SUPPLY, Answered, AnswersFault;
+    PagerOp => PAGER_OP, Answered, AnswersFault;
+    PagerQueryDirty => PAGER_QUERY_DIRTY, Answered, AnswersFault;
+    SpaceCreate => SPACE_CREATE, Answered, AnswersFault;
+    SpaceMap => SPACE_MAP, Answered, AnswersFault;
+    SpaceUnmap => SPACE_UNMAP, Answered, AnswersFault;
+    SpaceProtect => SPACE_PROTECT, Answered, AnswersFault;
+    SpaceAllocate => SPACE_ALLOCATE, Answered, AnswersFault;
+    SpaceRead => SPACE_READ, Answered, Rerun;
+    SpaceWrite => SPACE_WRITE, Answered, AnswersFault;
+    SpaceClone => SPACE_CLONE, Answered, AnswersFault;
+    ExceptionChannelCreate => EXCEPTION_CHANNEL_CREATE, Answered, AnswersFault;
+    ExceptionState => EXCEPTION_STATE, Answered, AnswersFault;
+    ExceptionResolve => EXCEPTION_RESOLVE, Answered, AnswersFault;
+    RestrictedEnter => RESTRICTED_ENTER, NormalOnly, AnswersFault;
+    RestrictedResume => RESTRICTED_RESUME, NormalOnly, AnswersFault;
+    RestrictedKick => RESTRICTED_KICK, Answered, AnswersFault;
+    RestrictedContextRead => RESTRICTED_CONTEXT_READ, NormalOnly, AnswersFault;
+    RestrictedVectorsRead => RESTRICTED_VECTORS_READ, NormalOnly, AnswersFault;
+    RestrictedVectorsWrite => RESTRICTED_VECTORS_WRITE, NormalOnly, AnswersFault;
+    RestrictedCopyWindow => RESTRICTED_COPY_WINDOW, NormalOnly, AnswersFault;
+    RegionCreate => REGION_CREATE, NormalOnly, AnswersFault;
+    ProcessCreateShared => PROCESS_CREATE_SHARED, NormalOnly, AnswersFault;
+    ThreadCreate => THREAD_CREATE, NormalOnly, AnswersFault;
+    ThreadExit => THREAD_EXIT, NormalOnly, AnswersFault;
+    HandleToShared => HANDLE_TO_SHARED, NormalOnly, AnswersFault;
+    HandleToPrivate => HANDLE_TO_PRIVATE, NormalOnly, AnswersFault;
+    RestrictedContinue => RESTRICTED_CONTINUE, NormalOnly, AnswersFault;
+    ProcessStartShared => PROCESS_START_SHARED, NormalOnly, AnswersFault;
+    ThreadSelf => THREAD_SELF, NormalOnly, AnswersFault;
+    ProcessMake => PROCESS_MAKE, Answered, AnswersFault;
+    ProcessRun => PROCESS_RUN, Answered, AnswersFault;
+    PagerKeep => PAGER_KEEP, Answered, AnswersFault;
+    PagerTakeUp => PAGER_TAKE_UP, Answered, AnswersFault;
+    DebugWrite => DEBUG_WRITE, NormalOnly, AnswersFault;
+    ThreadYield => THREAD_YIELD, NormalOnly, AnswersFault;
+    ClockRead => CLOCK_READ, NormalOnly, AnswersFault;
+    RandomFill => RANDOM_FILL, NormalOnly, AnswersFault;
+    ConsoleRead => CONSOLE_READ, NormalOnly, AnswersFault;
+    ObjectKind => OBJECT_KIND, NormalOnly, AnswersFault;
+    ThreadAffinity => THREAD_AFFINITY, NormalOnly, AnswersFault;
+    BootstrapMove => BOOTSTRAP_MOVE, NormalOnly, AnswersFault;
+    SpaceWindow => SPACE_WINDOW, NormalOnly, AnswersFault;
+    SpacePlace => SPACE_PLACE, NormalOnly, AnswersFault;
+    DeviceBindDomain => DEVICE_BIND_DOMAIN, Answered, AnswersFault;
+    VmoDigest => VMO_DIGEST, Answered, Rerun;
+    ProcessImages => PROCESS_IMAGES, Answered, AnswersFault;
+    DeviceServed => DEVICE_SERVED, Answered, AnswersFault;
+    VmoHold => VMO_HOLD, Answered, AnswersFault;
+    JobDeclareBuffer => JOB_DECLARE_BUFFER, NormalOnly, AnswersFault;
+    ThreadReserve => THREAD_RESERVE, NormalOnly, AnswersFault;
 }

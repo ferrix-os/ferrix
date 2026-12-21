@@ -39,7 +39,7 @@ package FerrixScheduling {
     }
 
     // -----------------------------------------------------------------------
-    // Interrupts and time (src/kernel/src/irq.rs, src/kernel/src/timer.rs)
+    // Interrupts and time (src/kernel/core/irq.rs, src/kernel/core/timer.rs)
     // -----------------------------------------------------------------------
 
     #implemented part def IrqTable {
@@ -51,7 +51,7 @@ package FerrixScheduling {
              * here is the number. Nothing is ever unregistered: stage 10's
              * Interrupt objects register one kernel handler per line for
              * good and find the line's holder in a table of their own
-             * (src/kernel/src/object/interrupt.rs), so the grace period a
+             * (src/kernel/core/object/interrupt.rs), so the grace period a
              * removal would need is never paid. */
         attribute slots : Natural = 1024;
         attribute delivered : Natural;
@@ -82,7 +82,7 @@ package FerrixScheduling {
     }
 
     // -----------------------------------------------------------------------
-    // Processors (src/kernel/src/smp.rs)
+    // Processors (src/kernel/core/smp.rs)
     // -----------------------------------------------------------------------
 
     #implemented part def PerCpu {
@@ -161,7 +161,7 @@ package FerrixScheduling {
 
     #implemented part def Task {
         @stage { number = 5; }
-        doc /* src/kernel/src/sched/task.rs: a kernel thread — a guard-paged stack,
+        doc /* src/kernel/core/sched/task.rs: a kernel thread — a guard-paged stack,
              * a saved stack pointer, and the bookkeeping that says where it
              * is. Everything about choosing between tasks is src/lib/kernel/sched's.
              * The saved stack pointer is touched only by the CPU that holds
@@ -212,7 +212,7 @@ package FerrixScheduling {
     #implemented part def UserThread {
         @stage { number = 6; }
         doc /* A line of execution through a program, as the scheduler sees
-             * it: src/kernel/src/sched/task.rs's UserThread trait. The thread
+             * it: src/kernel/core/sched/task.rs's UserThread trait. The thread
              * itself is the personality's -- its id, its signals, the address
              * to clear when it ends are none of the scheduler's business --
              * so the scheduler asks it one thing, the process it runs in, to
@@ -222,7 +222,7 @@ package FerrixScheduling {
 
     #implemented part def Tasks {
         @stage { number = 5; }
-        doc /* src/kernel/src/sched/mod.rs: spawn, spawn_on, exit, yield, sleep,
+        doc /* src/kernel/core/sched/mod.rs: spawn, spawn_on, exit, yield, sleep,
              * wake, reap. Preemption happens only on the way out of an
              * interrupt: the timer sets need_resched and returns, and the trap
              * path decides once the controller has been told the interrupt is
@@ -276,7 +276,7 @@ package FerrixScheduling {
 
     #implemented part def WaitQueue {
         @stage { number = 5; }
-        doc /* src/kernel/src/sched/wait.rs. The lost wake-up between a waiter and
+        doc /* src/kernel/core/sched/wait.rs. The lost wake-up between a waiter and
              * a waker is closed by order: a waiter marks itself blocked and
              * joins the queue before its last look at the condition; a waker
              * takes the same lock, so it either sees the waiter or made the
@@ -306,7 +306,7 @@ package FerrixScheduling {
 
     #implemented part def Runqueue {
         @stage { number = 5; }
-        doc /* src/kernel/src/sched/queue.rs: one per CPU, one plain SpinLock taken
+        doc /* src/kernel/core/sched/queue.rs: one per CPU, one plain SpinLock taken
              * with interrupts masked and handed across the switch. Tickless:
              * the timer is armed for the end of the running task's slice or
              * the first sleeper's wake-up, whichever is first, and not at all
@@ -522,7 +522,7 @@ package FerrixScheduling {
         #implemented part loadBalancing : LoadBalancing {
             doc /* Stage 5 left nothing beyond work stealing by an idle
                  * processor; Placement and Balancing above were added after
-                 * it: src/kernel/src/sched/mod.rs's balance(), at most every 16
+                 * it: src/kernel/core/sched/mod.rs's balance(), at most every 16
                  * milliseconds per processor, pulling and pushing over
                  * src/lib/kernel/sched's arithmetic. */
         }
@@ -534,7 +534,7 @@ package FerrixScheduling {
             @stage { number = 7; }
             doc /* Linux sched_setscheduler: SCHED_FIFO/RR to the soft-RT
                  * classes, SCHED_DEADLINE to EDF, SCHED_OTHER/BATCH/IDLE to
-                 * fair. src/kernel/extensions/personality/linux/src/syscall/limits.rs answers it today with
+                 * fair. src/kernel/extensions/personality/linux/syscall/limits.rs answers it today with
                  * the one policy there is a class for: SCHED_OTHER at
                  * priority zero is accepted and every other policy is EINVAL,
                  * refused rather than accepted and ignored, until stage 14
@@ -565,7 +565,7 @@ package FerrixScheduling {
 
     #implemented part def Futex {
         @stage { number = 7; }
-        doc /* src/kernel/extensions/personality/linux/src/syscall/futex.rs: wait, wake and requeue, plain and
+        doc /* src/kernel/extensions/personality/linux/syscall/futex.rs: wait, wake and requeue, plain and
              * with a bitset, with the word read and the waiter listed under
              * one table lock so no wake is lost, and the read under it
              * never faulting. One table. A private futex is keyed by

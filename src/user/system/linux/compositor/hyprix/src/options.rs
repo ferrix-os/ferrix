@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn the_arguments_a_kernel_gives_its_first_program_are_read() {
-        // `src/kernel/src/init.rs` starts the first program as `sh -i` or as
+        // `src/kernel/core/init.rs` starts the first program as `sh -i` or as
         // `sh -c <script>`, and the compositor is that program when it runs
         // as init.
         assert_eq!(

@@ -1248,9 +1248,8 @@ mod tests {
     /// with the control's plant fails `check` and cannot land.
     #[test]
     fn the_landed_r2_passthrough_is_false() {
-        let path = paths::workspace_root()
-            .join(crate::workspace::KERNEL_PARTS_PLACE)
-            .join("personality/linux/src/fs/tpm_test.rs");
+        let path =
+            paths::workspace_root().join(crate::workspace::linux_part_path("fs/tpm_test.rs"));
         let text = std::fs::read_to_string(&path).expect("tpm_test.rs reads");
         let set: Vec<&str> = text
             .lines()

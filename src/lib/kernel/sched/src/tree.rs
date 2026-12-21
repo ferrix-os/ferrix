@@ -66,6 +66,11 @@ pub(crate) struct Key {
 }
 
 impl Key {
+    /// Ordered sets compare the whole word, even across half the integer range.
+    fn plain_order(self, other: Key) -> Ordering {
+        (self.deadline, self.id).cmp(&(other.deadline, other.id))
+    }
+
     /// This key's place relative to `other`.
     fn order(self, other: Key) -> Ordering {
         if self.deadline == other.deadline {
@@ -220,17 +225,21 @@ fn rebalance<T>(mut node: Box<Node<T>>) -> Box<Node<T>> {
 
 /// Insert the detached node `new` into the subtree `link`, returning the new
 /// subtree.
-fn insert<T>(link: Link<T>, mut new: Box<Node<T>>) -> Box<Node<T>> {
+fn insert<T>(
+    link: Link<T>,
+    mut new: Box<Node<T>>,
+    order: impl Fn(Key, Key) -> Ordering + Copy,
+) -> Box<Node<T>> {
     let Some(mut node) = link else {
         new.left = None;
         new.right = None;
         new.update();
         return new;
     };
-    if new.key().order(node.key()) == Ordering::Less {
-        node.left = Some(insert(node.left.take(), new));
+    if order(new.key(), node.key()) == Ordering::Less {
+        node.left = Some(insert(node.left.take(), new, order));
     } else {
-        node.right = Some(insert(node.right.take(), new));
+        node.right = Some(insert(node.right.take(), new, order));
     }
     rebalance(node)
 }
@@ -258,18 +267,22 @@ fn remove_min<T>(mut node: Box<Node<T>>) -> (Link<T>, Box<Node<T>>) {
 /// rather than by a copy of the successor's entity: the entities never move,
 /// which is what lets a caller hold a key across other operations, and what
 /// lets every entity keep the node it arrived in.
-fn remove<T>(link: Link<T>, key: Key) -> (Link<T>, Option<Box<Node<T>>>) {
+fn remove<T>(
+    link: Link<T>,
+    key: Key,
+    order: impl Fn(Key, Key) -> Ordering + Copy,
+) -> (Link<T>, Option<Box<Node<T>>>) {
     let Some(mut node) = link else {
         return (None, None);
     };
-    match key.order(node.key()) {
+    match order(key, node.key()) {
         Ordering::Less => {
-            let (left, found) = remove(node.left.take(), key);
+            let (left, found) = remove(node.left.take(), key, order);
             node.left = left;
             (Some(rebalance(node)), found)
         }
         Ordering::Greater => {
-            let (right, found) = remove(node.right.take(), key);
+            let (right, found) = remove(node.right.take(), key, order);
             node.right = right;
             (Some(rebalance(node)), found)
         }
@@ -385,13 +398,13 @@ impl<T> Tree<T> {
     /// be in the tree, which the run queue's refusal of a second entity with
     /// the same name guarantees. Allocates nothing.
     pub(crate) fn insert(&mut self, node: Box<Node<T>>) {
-        self.root = Some(insert(self.root.take(), node));
+        self.root = Some(insert(self.root.take(), node, Key::order));
         self.len += 1;
     }
 
     /// Take out the entity with `key`, in its node.
     pub(crate) fn remove(&mut self, key: Key) -> Option<Box<Node<T>>> {
-        let (root, found) = remove(self.root.take(), key);
+        let (root, found) = remove(self.root.take(), key, Key::order);
         self.root = root;
         if found.is_some() {
             self.len -= 1;
@@ -482,54 +495,6 @@ const fn plain_key<T>(node: &Node<T>) -> (u64, u64) {
     (node.entity.deadline, node.entity.id)
 }
 
-/// [`insert`], in [`Ordered`]'s plain order.
-fn insert_plain<T>(link: Link<T>, mut new: Box<Node<T>>) -> Box<Node<T>> {
-    let Some(mut node) = link else {
-        new.left = None;
-        new.right = None;
-        new.update();
-        return new;
-    };
-    if plain_key(&new) < plain_key(&node) {
-        node.left = Some(insert_plain(node.left.take(), new));
-    } else {
-        node.right = Some(insert_plain(node.right.take(), new));
-    }
-    rebalance(node)
-}
-
-/// [`remove`], in [`Ordered`]'s plain order.
-fn remove_plain<T>(link: Link<T>, key: (u64, u64)) -> (Link<T>, Option<Box<Node<T>>>) {
-    let Some(mut node) = link else {
-        return (None, None);
-    };
-    match key.cmp(&plain_key(&node)) {
-        Ordering::Less => {
-            let (left, found) = remove_plain(node.left.take(), key);
-            node.left = left;
-            (Some(rebalance(node)), found)
-        }
-        Ordering::Greater => {
-            let (right, found) = remove_plain(node.right.take(), key);
-            node.right = right;
-            (Some(rebalance(node)), found)
-        }
-        Ordering::Equal => {
-            let rest = match (node.left.take(), node.right.take()) {
-                (None, right) => right,
-                (left, None) => left,
-                (Some(left), Some(right)) => {
-                    let (right, mut successor) = remove_min(right);
-                    successor.left = Some(left);
-                    successor.right = right;
-                    Some(rebalance(successor))
-                }
-            };
-            (rest, Some(node))
-        }
-    }
-}
-
 /// Check an [`Ordered`] subtree: plain order strictly between `low` and `high`, heights
 /// and balance; the count it holds.
 fn check_plain<T>(
@@ -609,7 +574,7 @@ impl<T> Ordered<T> {
             request_ns: state.request_ns,
             payload: Some(payload),
         };
-        self.root = Some(insert_plain(self.root.take(), node));
+        self.root = Some(insert(self.root.take(), node, Key::plain_order));
         self.len += 1;
     }
 
@@ -658,7 +623,11 @@ impl<T> Ordered<T> {
     /// Take `id` out.
     pub fn remove(&mut self, id: u64) -> Option<crate::Left<T>> {
         let key = self.key_of(id)?;
-        let (rest, found) = remove_plain(self.root.take(), (key, id));
+        let (rest, found) = remove(
+            self.root.take(),
+            Key { deadline: key, id },
+            Key::plain_order,
+        );
         self.root = rest;
         let node = found?;
         self.len -= 1;

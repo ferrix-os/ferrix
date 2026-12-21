@@ -82,7 +82,7 @@ KERNEL = ROOT / kernel_roots.PRIMARY
 
 
 def kernel_source(file: str) -> Path:
-    """The file an evidence name stands for: relative to src/kernel/src, or a
+    """The file an evidence name stands for: relative to src/kernel/core, or a
     part's repo path under another kernel source root (ledger 7429 S.3), as
     carry-coverage.py keys them."""
     if any(file.startswith(root + "/") for root in kernel_roots.others()):
@@ -740,7 +740,7 @@ def main() -> int:
         return 0
 
     for path, rendered in outputs.items():
-        path.write_text(rendered, encoding="utf-8")
+        path.write_text(rendered, encoding="utf-8", newline="\n")
         print(f"gen-coverage-justification: wrote {path.relative_to(ROOT)}")
     return 0
 

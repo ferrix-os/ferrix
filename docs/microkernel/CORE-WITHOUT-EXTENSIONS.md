@@ -13,7 +13,7 @@ Linux personality, and each manifest says which of its dependencies those are,
 in a table of its own.** This continues `docs/LINUX-ABI-SEPARATION.md` §11.8
 (the customer, 2026-10-23: "only make the include the switch surface") and
 `docs/microkernel/CRATE-SPLIT.md`, which moved the parts out of
-`src/kernel/src` and left the question of who still needs them.
+`src/kernel/core` and left the question of who still needs them.
 
 ## 1. Where it stands (measured on develop c29cca330, x86-64)
 

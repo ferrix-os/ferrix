@@ -77,7 +77,7 @@ conversion (A2).
 
 An anchor is four fields:
 
-* `file`: as the evidence names it today (relative to `src/kernel/src/`, or
+* `file`: as the evidence names it today (relative to `src/kernel/core/`, or
   a part's repository path).
 * `item`: the item's kind and path, and its occurrence among items of that
   kind and path in the file in source order: `fn Process::job`, `fn main`,
@@ -145,7 +145,7 @@ Consequences, each a case of the suite (§6):
 * `#[derive]`: generated code anchors on the derive's attribute line, in the
   deriving item; editing the item drops it.
 * `include!`d or build.rs-generated sources: the kernel's item code uses no
-  `include!` today (`git grep` under `src/kernel/src/`). A statement the
+  `include!` today (`git grep` under `src/kernel/core/`). A statement the
   line table places in a file outside the tree is refused, naming that file.
 
 ## 4. The evidence files
@@ -187,7 +187,7 @@ xtask coverage --release` writes the new form from landing 2 on.
 | Tool | Today | After |
 |---|---|---|
 | `anchors.py` (new, `tools/common/gen/`, T2) | — | items, digests, resolution, the cross-file carry; the one place §3's rules are written |
-| `coverage-report.py` (T2) | writes measured lines; names only files under `src/kernel/src/` | maps each measured line to its anchor on the measured tree and writes anchors; refuses a measured line with no code or in no item, naming it; names a part's file by its repository path (A5 (a)) |
+| `coverage-report.py` (T2) | writes measured lines; names only files under `src/kernel/core/` | maps each measured line to its anchor on the measured tree and writes anchors; refuses a measured line with no code or in no item, naming it; names a part's file by its repository path (A5 (a)) |
 | `gen-coverage-justification.py` (T2) | resolves line + `match`; "Everywhere" and argued-in-residual intersect by line | resolves anchors; `--check` fails on an anchor that does not resolve; "Everywhere" and argued-in-residual compare whole anchors, digest included (A5 (d)) |
 | `carry-coverage.py` (T2) | carries lines through a per-file diff (F-75); `--check` (F-62) | drops the anchors that resolve nowhere and prints them for the landing's message; carries the ones that moved to another file per §3; `--check` becomes "every anchor resolves on the working tree" (A5 (c)); the diff walk goes |
 | `check-traceability.py` (T2) | `reach` looks for a reached line in the check's span | reads the `verification` map through `evidence.py`, resolved to lines of the working tree, and `reach` is unchanged |

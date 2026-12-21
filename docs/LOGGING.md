@@ -121,7 +121,7 @@ What exists and is reused:
 * **The audit record** (`docs/certification/AUDIT.md`): the kernel's FAU
   rings, read by init into `/var/log/audit/<id>.bin`. It stays as it is
   (§15).
-* **The kernel's Unix sockets** (`src/kernel/extensions/personality/linux/src/fs/socket.rs`): stream,
+* **The kernel's Unix sockets** (`src/kernel/extensions/personality/linux/fs/socket.rs`): stream,
   datagram, `SCM_RIGHTS`, `SCM_CREDENTIALS` checked against the sender
   (`EPERM` unless root, as `scm_check_creds`), `SO_PASSCRED`,
   `SO_PEERCRED`, a datagram socket `connect`ed to a bound path. **Not
@@ -1790,7 +1790,7 @@ The Linux front (§5; `front.rs`), made while lode is still root:
 * `/run/systemd/journal/dev-log`, syslog datagrams, and `/dev/log`, a link
   to it in devfs's fixed table beside `fd`, `stdin`, `stdout` and `stderr`
   -- the one kernel change of the log so far, two lines in
-  `src/kernel/extensions/personality/linux/src/fs/devfs.rs` (load ring; `fs` exists only under
+  `src/kernel/extensions/personality/linux/fs/devfs.rs` (load ring; `fs` exists only under
   `linux_abi=on`) and the devfs boot check's expected names. Without lode
   the link dangles and `syslog()` is refused at once, as on Linux without
   journald. RFC 5424 when a datagram says `1 `, RFC 3164 read leniently.
@@ -2247,7 +2247,7 @@ std program against musl as dhcp is, with two programs:
   our three algorithms is copied, with attribution, not the crate.
   Randomness is the kernel's alone, `getrandom(2)` with no flags (on Ferrix
   the kernel's ChaCha20 generator seeded from firmware and the processor,
-  `src/kernel/src/random.rs`); no seeding in user space, no fallback, and a
+  `src/kernel/core/random.rs`); no seeding in user space, no fallback, and a
   failed read fails the handshake or the key. The client must present a
   certificate from the receiver's CA unless `run --allow-unpaired`.
 * **Keys** are made from the kernel's random numbers, written 0600 through

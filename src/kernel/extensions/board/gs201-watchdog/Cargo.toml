@@ -11,11 +11,11 @@ publish.workspace = true
 build = "../../../build.rs"
 
 # Board support a profile builds in or leaves out (`board_watchdog`,
-# docs/BUILD-FLAGS.md): its module under src/ at the module path it had in
-# src/kernel/src, the core's tree re-exported beneath it. Core ring, as it was
-# in src/kernel/src: it needs the core alone.
+# docs/BUILD-FLAGS.md): its module at the module path it had in
+# src/kernel/core, the core's tree re-exported beneath it. Core ring, as it was
+# in src/kernel/core: it needs the core alone.
 [lib]
-path = "src/lib.rs"
+path = "lib.rs"
 
 [dependencies]
 ferrix-kernel-core.workspace = true

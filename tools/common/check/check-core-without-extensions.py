@@ -35,7 +35,7 @@ EXTENSIONS §2):
 6. **The kernel's files name the error numbers through ferrix-errno**
    (CORE-WITHOUT-EXTENSIONS E2), not through ferrix-linux-abi's `errno` or
    ferrix-vfs's `Errno`, which re-export the same items: every file under
-   src/kernel/src but linuxd's shim (lift/), comments included. The files
+   src/kernel/core but linuxd's shim (lift/), comments included. The files
    that still do are data (`ERRNO_ELSEWHERE`), each with the step that takes
    it; a new one fails, and a listed one that no longer does fails until its
    line goes. This rule reads source text, not Cargo's graph.
@@ -78,7 +78,7 @@ BOARD_GLUE = ("ferrix-kernel-board-gs201-usb", "ferrix-kernel-board-stm32mp1")
 # tree still names, each with the step that removes it (ledger 9212 O2: E6 is
 # per library, in the landing that removes its last name).
 LINUX_ONLY = {
-    "ferrix-vfs": "user/space.rs's one Errno (ERRNO_ELSEWHERE, at the latest E5), E5 (OpenFile), then E6",
+    "ferrix-vfs": "E5 (OpenFile), then E6",
     "ferrix-vdso": "E3 (the vDSO and counter_nanos), then E6",
     "ferrix-linux-abi": "E3 (the architecture's Linux code), E5 (Syscall, and main.rs's Errno with it), then E6",
 }
@@ -95,7 +95,7 @@ LINUX_ABI_USERS = {
 KERNEL_CRATES = ("ferrix-kernel", "ferrix-kernel-core", "ferrix-kernel-item")
 # E2 (ledger 9212 Q2.1-Q2.5): the error numbers are ferrix-errno's, a crate
 # with no dependency, which ferrix-linux-abi and ferrix-vfs re-export. The
-# kernel's files (src/kernel/src, but linuxd's lift/) name them through it;
+# kernel's files (src/kernel/core, but linuxd's lift/) name them through it;
 # the files that still name them through ferrix-linux-abi or ferrix-vfs, each
 # with the step that takes it, only shrink.
 ERRNO = "ferrix-errno"
@@ -103,7 +103,6 @@ ERRNO = "ferrix-errno"
 DEPENDENCY_FREE = (ERRNO, "ferrix-cgroup-model")
 ERRNO_ELSEWHERE = {
     "main.rs": "NoLinux's ENOSYS: E5, with NoLinux's Syscall beside it",
-    "user/space.rs": "one ENOMEM through ferrix_vfs: the next landing that edits user/space.rs, at the latest E5",
 }
 THROUGH = re.compile(r"\bferrix_linux_abi::(?:errno\b|\{[^}]*\berrno\b)|\bferrix_vfs::(?:Errno\b|\{[^}]*\bErrno\b)")
 LINE = re.compile(r"^(\S+) v\S+(?: \((.*)\))?")
@@ -193,10 +192,10 @@ def errno_problems(manifest: dict, sources: dict[str, str]) -> list[str]:
     ERRNO_ELSEWHERE's, and a listed file that no longer does fails."""
     problems = free_problems({ERRNO: manifest})
     through = {name for name, text in sources.items() if THROUGH.search(text)}
-    problems += [f"src/kernel/src/{name}: names the error numbers through ferrix-linux-abi or ferrix-vfs; "
+    problems += [f"src/kernel/core/{name}: names the error numbers through ferrix-linux-abi or ferrix-vfs; "
                  f"name them through ferrix_errno (CORE-WITHOUT-EXTENSIONS E2)"
                  for name in sorted(through - set(ERRNO_ELSEWHERE))]
-    problems += [f"src/kernel/src/{name}: no longer names the error numbers through ferrix-linux-abi or "
+    problems += [f"src/kernel/core/{name}: no longer names the error numbers through ferrix-linux-abi or "
                  "ferrix-vfs: take its line out of ERRNO_ELSEWHERE (the list only shrinks)"
                  for name in sorted(set(ERRNO_ELSEWHERE) - through)]
     return problems
@@ -213,7 +212,7 @@ def dependency_tables(manifest: dict) -> list[tuple[str, list[str]]]:
 
 
 def kernel_sources() -> dict[str, str]:
-    """The kernel's files by their name under src/kernel/src, without linuxd's
+    """The kernel's files by their name under src/kernel/core, without linuxd's
     shim (lift/, lift_core.rs, lift_item.rs), which is the personality's."""
     base = ROOT / kernel_roots.PRIMARY
     out = {}
@@ -297,13 +296,13 @@ def self_test() -> list[str]:
         ("a target-specific build-dependency", {"target": {"cfg(x)": {"build-dependencies": {"y": "1"}}}},
          clean_sources, "depends on y ([target.cfg(x).build-dependencies])"),
         ("a file naming them through ferrix-linux-abi", {}, {**clean_sources, "a.rs": "ferrix_linux_abi::errno::Errno"},
-         "src/kernel/src/a.rs: names"),
+         "src/kernel/core/a.rs: names"),
         ("a grouped use through ferrix-linux-abi", {},
-         {**clean_sources, "b.rs": "use ferrix_linux_abi::{nr,\n errno};"}, "src/kernel/src/b.rs: names"),
+         {**clean_sources, "b.rs": "use ferrix_linux_abi::{nr,\n errno};"}, "src/kernel/core/b.rs: names"),
         ("a grouped use through ferrix-vfs", {}, {**clean_sources, "c.rs": "use ferrix_vfs::{Dentry, Errno};"},
-         "src/kernel/src/c.rs: names"),
+         "src/kernel/core/c.rs: names"),
         ("a listed file that no longer names them so", {}, {**clean_sources, "main.rs": "ferrix_errno::Errno"},
-         "src/kernel/src/main.rs: no longer names"),
+         "src/kernel/core/main.rs: no longer names"),
     ]:
         found = free_problems({"ferrix-cgroup-model": {"dependencies": {"ferrix-sync": {}}}}) \
             if manifest is None else errno_problems(manifest, sources)

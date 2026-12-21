@@ -38,7 +38,7 @@ pub(crate) const TIME_NOT_JUDGED: &str = "windows  time NOT JUDGED";
 pub(crate) const UNCHECKED_MARKER: &str = "FERRIX-BOOT-UNCHECKED";
 
 /// What the kernel prints last before it powers the machine off
-/// (`src/kernel/src/console.rs`, `announce_power_off`), matched as a whole
+/// (`src/kernel/core/console.rs`, `announce_power_off`), matched as a whole
 /// line. A QEMU that exits by itself without it was not powered off: a triple
 /// fault under `-no-reboot`, or a reset there, ends it as quietly (F-46).
 const POWER_OFF_MARKER: &str = "FERRIX-POWER-OFF";
@@ -49,7 +49,7 @@ const POWER_OFF_FAILED: &str = "FERRIX-POWER-OFF-FAILED";
 pub(crate) const RESET_OPTION: &str = "ferrix.onexit=reset";
 
 /// The option that has the kernel start pid 1 from the file at `path` in the
-/// image, rather than from the program built into it (`src/kernel/src/init.rs`):
+/// image, rather than from the program built into it (`src/kernel/core/init.rs`):
 /// what `--init-path` puts in `CMDLINE.TXT`, and what a test that boots a
 /// program from a file puts there itself.
 pub(crate) fn init_option(path: &str) -> String {
@@ -1411,7 +1411,7 @@ fn walk_problem(arch: Arch, args: &Args, lines: &[String]) -> Option<String> {
 }
 
 /// What stage 10's run check prints once its cases held on a VT-d domain
-/// whose unit takes 2 MiB entries (`src/kernel/src/iommu/blocks_check.rs`).
+/// whose unit takes 2 MiB entries (`src/kernel/core/iommu/blocks_check.rs`).
 const RUNS: &str = "runs: two aligned runs pinned as 2 MiB entries";
 
 /// Why an x86-64 boot under QEMU's VT-d did not run stage 10's 2 MiB run
@@ -1503,13 +1503,14 @@ const DEVMGR_FAILED: &str = " failed";
 /// without `devmgr` prints that it was not started, which is not a failure.
 fn devmgr_problem(lines: &[String]) -> Option<String> {
     // The kernel's report, not its line for `ferrix.unisolated`, which
-    // comes first on a boot with the word, nor a user kernel's two lines
-    // on starting it (`boot_authority::run`), which come before the count.
+    // comes first on a boot with the word, nor a user kernel's lines
+    // on starting it and checking starter handles, which precede the count.
     let Some(line) = lines.iter().find(|line| {
         line.contains("  devmgr   ")
             && !line.contains("ferrix.unisolated")
             && !line.contains("kept back")
             && !line.contains("started: its channels")
+            && !line.ends_with("devmgr   missing and wrong-type starters refused")
     }) else {
         return Some("the kernel never reported on devmgr".to_owned());
     };
@@ -1596,7 +1597,7 @@ fn unisolated_problem(arch: Arch, lines: &[String]) -> Option<String> {
 ///
 /// Nor is an AArch64 boot that found its PCI hosts in the device tree, which
 /// `FERRIX_ARM_MACHINE=acpi=off` asks for: the kernel brings an `SMMUv3` up
-/// from ACPI's IORT alone (`src/kernel/src/iommu.rs`), so on that path it is
+/// from ACPI's IORT alone (`src/kernel/core/iommu.rs`), so on that path it is
 /// ARMv7-A's case, and says so in the same degraded-trusted-mode line. The
 /// coverage suite boots it for the Pixel 7's path, which has no ACPI.
 ///
@@ -3480,7 +3481,7 @@ pub(crate) fn accelerator_arguments(
 ///
 /// And under KVM and WHPX an invariant TSC, which the host's is and `qemu64`
 /// does not say: without the bit the kernel's clock is the HPET
-/// (`src/kernel/src/arch/x86_64/clock.rs`), and every reading of an emulated HPET
+/// (`src/kernel/core/arch/x86_64/clock.rs`), and every reading of an emulated HPET
 /// is an exit to QEMU. A browser asking the time six thousand times a second,
 /// and the scheduler asking at every switch, spent processors on nothing
 /// else. Under WHPX, on the one processor it runs with, Chrome on the desktop
@@ -3500,7 +3501,7 @@ pub(crate) fn accelerator_arguments(
 /// `qemu64` without AVX, found no string routine it was allowed and spun
 /// forever in its first conversion (`docs/CLAUDE-CODE.md` §3). The kernel
 /// saves AVX with `XSAVE` when the processor has it
-/// (`src/kernel/src/arch/x86_64/cpu.rs`). TCG emulates all of them since
+/// (`src/kernel/core/arch/x86_64/cpu.rs`). TCG emulates all of them since
 /// QEMU 7.2. `XSAVEOPT` with them, as every processor with AVX has it:
 /// QEMU's TCG takes `CR4.OSXSAVE` for a reserved bit unless the model has
 /// one of leaf 0xD's sub-leaf 1 features, and answers the kernel's write of
@@ -5928,7 +5929,7 @@ mod tests {
         assert!(unjudged_time(false, &wn4).is_none());
         assert!(unjudged_time(true, &clean).is_none());
         assert!(unjudged_time(true, &[]).is_none());
-        let kernel = include_str!("../../../../src/kernel/src/sched/windows_check.rs");
+        let kernel = include_str!("../../../../src/kernel/core/sched/windows_check.rs");
         assert!(
             kernel.contains(&format!(
                 "const TIME_NOT_JUDGED: &str = \"{TIME_NOT_JUDGED}\";"
@@ -6331,7 +6332,7 @@ mod tests {
     fn every_literal_of_the_user_tables_is_in_the_source_that_prints_it() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../src");
         let mut text = String::new();
-        for under in ["kernel/src", "user/system/native", "lib"] {
+        for under in ["kernel/core", "user/system/native", "lib"] {
             sources(&root.join(under), &mut text);
         }
         // A string's line continuation: `\`, its newline and the next line's indent.
@@ -6385,15 +6386,19 @@ mod tests {
 
     #[test]
     fn a_user_kernels_devmgr_is_judged_on_its_count_not_its_first_lines() {
+        let refusal = "  devmgr   missing and wrong-type starters refused";
+        assert!(devmgr_problem(&lines(&[refusal])).is_some());
         let boot = lines(&[
             "  devmgr   given 15 devices, 0 of a safety partition's kept back",
             "  devmgr   started: its channels go to linuxd",
+            refusal,
             "  devmgr   4 started, 1 failed",
         ]);
         assert!(devmgr_problem(&boot).is_some());
         let boot = lines(&[
             "  devmgr   given 15 devices, 0 of a safety partition's kept back",
             "  devmgr   started: its channels go to linuxd",
+            refusal,
             "  devmgr   4 started, 0 failed",
         ]);
         assert_eq!(devmgr_problem(&boot), None);
@@ -6840,7 +6845,7 @@ mod tests {
 
     #[test]
     fn the_markers_are_the_ones_the_kernel_prints() {
-        let path = crate::paths::workspace_root().join("src/kernel/src/main.rs");
+        let path = crate::paths::workspace_root().join("src/kernel/core/main.rs");
         let kernel = std::fs::read_to_string(&path).expect("reading the kernel's main.rs");
         for marker in [SUCCESS_MARKER, UNCHECKED_MARKER] {
             assert!(

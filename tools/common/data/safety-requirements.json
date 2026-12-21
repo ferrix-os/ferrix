@@ -23,13 +23,13 @@
       "statement": "A partition shall not read or write memory belonging to another partition or to the element.",
       "status": "met",
       "implemented_by": [
-        "src/kernel/src/user/space.rs",
-        "src/kernel/src/arch/x86_64/cpu.rs::enable_user_access_protection",
-        "src/kernel/src/arch/aarch64/cpu.rs::enable_user_access_protection"
+        "src/kernel/core/user/space.rs",
+        "src/kernel/core/arch/x86_64/cpu.rs::enable_user_access_protection",
+        "src/kernel/core/arch/aarch64/cpu.rs::enable_user_access_protection"
       ],
       "demonstrated_by": [
-        "src/kernel/src/user/check.rs::check_the_processor_walks_an_installed_space",
-        "src/kernel/src/user/check.rs::check_a_region_outside_the_user_half_is_refused"
+        "src/kernel/core/user/check.rs::check_the_processor_walks_an_installed_space",
+        "src/kernel/core/user/check.rs::check_a_region_outside_the_user_half_is_refused"
       ]
     },
     {
@@ -37,11 +37,11 @@
       "statement": "No mapping shall be simultaneously writable and executable.",
       "status": "met",
       "implemented_by": [
-        "src/kernel/src/mm.rs",
-        "src/kernel/src/main.rs::finish_memory"
+        "src/kernel/core/mm.rs",
+        "src/kernel/core/main.rs::finish_memory"
       ],
       "demonstrated_by": [
-        "src/kernel/src/panic/catalog.rs::STAGE2_FINISH_MEMORY"
+        "src/kernel/core/panic/catalog.rs::STAGE2_FINISH_MEMORY"
       ]
     },
     {
@@ -49,11 +49,11 @@
       "statement": "A partition shall reach a resource only through a capability it holds.",
       "status": "met",
       "implemented_by": [
-        "src/kernel/src/object/mod.rs",
-        "src/kernel/src/object/channel.rs"
+        "src/kernel/core/object/mod.rs",
+        "src/kernel/core/object/channel.rs"
       ],
       "demonstrated_by": [
-        "src/kernel/src/object/check.rs"
+        "src/kernel/core/object/check.rs"
       ]
     },
     {
@@ -61,11 +61,11 @@
       "statement": "A device shall not access memory outside the region its driver was granted.",
       "status": "met on x86-64 and AArch64; not provided on ARMv7-A (AoU-6)",
       "implemented_by": [
-        "src/kernel/src/iommu/vtd.rs",
-        "src/kernel/src/iommu/smmuv3.rs"
+        "src/kernel/core/iommu/vtd.rs",
+        "src/kernel/core/iommu/smmuv3.rs"
       ],
       "demonstrated_by": [
-        "src/kernel/src/iommu/gate.rs::waits_with_interrupts_on"
+        "src/kernel/core/iommu/gate.rs::waits_with_interrupts_on"
       ]
     },
     {
@@ -73,10 +73,10 @@
       "statement": "Memory released by one partition shall not be readable by the next.",
       "status": "met",
       "implemented_by": [
-        "src/kernel/src/mm.rs::zero_frame"
+        "src/kernel/core/mm.rs::zero_frame"
       ],
       "demonstrated_by": [
-        "src/kernel/src/user/check.rs::check_a_committed_page_is_zeroed"
+        "src/kernel/core/user/check.rs::check_a_committed_page_is_zeroed"
       ]
     },
     {
@@ -84,9 +84,9 @@
       "statement": "On detecting an inconsistent internal state, the element shall enter its safe state rather than continue.",
       "status": "met",
       "implemented_by": [
-        "src/kernel/src/panic.rs",
-        "src/kernel/src/panic/catalog.rs",
-        "src/kernel/src/panic/catalog/full.rs"
+        "src/kernel/core/panic.rs",
+        "src/kernel/core/panic/catalog.rs",
+        "src/kernel/core/panic/catalog/full.rs"
       ],
       "demonstrated_by": [
         "tools/common/check/check-panic-audit.py"
@@ -97,10 +97,10 @@
       "statement": "Data supplied by a partition shall be validated before use.",
       "status": "met",
       "implemented_by": [
-        "src/kernel/src/syscall/uaccess.rs"
+        "src/kernel/core/syscall/uaccess.rs"
       ],
       "demonstrated_by": [
-        "src/kernel/extensions/personality/linux/src/syscall/check.rs"
+        "src/kernel/extensions/personality/linux/syscall/check.rs"
       ]
     },
     {
@@ -108,10 +108,10 @@
       "statement": "Admission of a real-time workload shall be refused when the set is unschedulable.",
       "status": "partially met -- no worst-case execution time is claimed (AoU-4)",
       "implemented_by": [
-        "src/kernel/src/sched/mod.rs"
+        "src/kernel/core/sched/mod.rs"
       ],
       "demonstrated_by": [
-        "src/kernel/src/sched/check.rs"
+        "src/kernel/core/sched/check.rs"
       ]
     },
     {
@@ -137,64 +137,64 @@
     {
       "id": "FM-1",
       "mitigated_by": [
-        "src/kernel/src/user/space.rs"
+        "src/kernel/core/user/space.rs"
       ]
     },
     {
       "id": "FM-2",
       "mitigated_by": [
-        "src/kernel/src/mm.rs"
+        "src/kernel/core/mm.rs"
       ]
     },
     {
       "id": "FM-3",
       "mitigated_by": [
-        "src/kernel/src/object/mod.rs"
+        "src/kernel/core/object/mod.rs"
       ]
     },
     {
       "id": "FM-4",
       "mitigated_by": [
-        "src/kernel/src/iommu.rs"
+        "src/kernel/core/iommu.rs"
       ]
     },
     {
       "id": "FM-5",
       "mitigated_by": [
-        "src/kernel/src/mm.rs::zero_frame"
+        "src/kernel/core/mm.rs::zero_frame"
       ]
     },
     {
       "id": "FM-6",
       "mitigated_by": [
-        "src/kernel/src/panic.rs"
+        "src/kernel/core/panic.rs"
       ]
     },
     {
       "id": "FM-7",
       "mitigated_by": [
-        "src/kernel/src/object/job.rs"
+        "src/kernel/core/object/job.rs"
       ]
     },
     {
       "id": "FM-8",
       "mitigated_by": [
-        "src/kernel/src/sched/queue.rs"
+        "src/kernel/core/sched/queue.rs"
       ]
     },
     {
       "id": "FM-9",
       "mitigated_by": [
-        "src/kernel/src/vmap.rs::allocate_stack",
-        "src/kernel/src/mm/check.rs::check_stacks"
+        "src/kernel/core/vmap.rs::allocate_stack",
+        "src/kernel/core/mm/check.rs::check_stacks"
       ]
     },
     {
       "id": "FM-10",
       "mitigated_by": [
-        "src/kernel/src/smp.rs::wait_for",
-        "src/kernel/src/smp.rs::patience",
-        "src/kernel/src/smp.rs::take_turn"
+        "src/kernel/core/smp.rs::wait_for",
+        "src/kernel/core/smp.rs::patience",
+        "src/kernel/core/smp.rs::take_turn"
       ]
     },
     {
@@ -210,8 +210,8 @@
     {
       "id": "FM-12",
       "mitigated_by": [
-        "src/kernel/src/object/pager.rs::wait",
-        "src/kernel/src/object/pager.rs::close"
+        "src/kernel/core/object/pager.rs::wait",
+        "src/kernel/core/object/pager.rs::close"
       ]
     }
   ],
@@ -285,8 +285,8 @@
         "FM-6"
       ],
       "argued_by": [
-        "src/kernel/src/mmio.rs",
-        "src/kernel/src/device/check.rs::check_exclusive",
+        "src/kernel/core/mmio.rs",
+        "src/kernel/core/device/check.rs::check_exclusive",
         "tools/common/check/check-device-access.py"
       ]
     },
@@ -299,9 +299,9 @@
         "FM-6"
       ],
       "argued_by": [
-        "src/kernel/src/arch/x86_64/cpu.rs",
-        "src/kernel/src/arch/aarch64/cpu.rs",
-        "src/kernel/src/arch/armv7a/cpu.rs"
+        "src/kernel/core/arch/x86_64/cpu.rs",
+        "src/kernel/core/arch/aarch64/cpu.rs",
+        "src/kernel/core/arch/armv7a/cpu.rs"
       ]
     },
     {
@@ -314,11 +314,11 @@
         "AoU-11"
       ],
       "argued_by": [
-        "src/kernel/src/arch/x86_64/cpu.rs::enable_user_access_protection",
-        "src/kernel/src/arch/aarch64/cpu.rs::enable_user_access_protection",
-        "src/kernel/src/arch/x86_64/speculation.rs",
-        "src/kernel/src/arch/aarch64/speculation.rs",
-        "src/kernel/src/arch/armv7a/speculation.rs",
+        "src/kernel/core/arch/x86_64/cpu.rs::enable_user_access_protection",
+        "src/kernel/core/arch/aarch64/cpu.rs::enable_user_access_protection",
+        "src/kernel/core/arch/x86_64/speculation.rs",
+        "src/kernel/core/arch/aarch64/speculation.rs",
+        "src/kernel/core/arch/armv7a/speculation.rs",
         "docs/certification/SPECULATION.md"
       ]
     },
@@ -333,10 +333,10 @@
         "FM-2"
       ],
       "argued_by": [
-        "src/kernel/src/user/space.rs",
-        "src/kernel/src/mm.rs",
-        "src/kernel/src/main.rs::finish_memory",
-        "src/kernel/src/user/check.rs::check_the_processor_walks_an_installed_space"
+        "src/kernel/core/user/space.rs",
+        "src/kernel/core/mm.rs",
+        "src/kernel/core/main.rs::finish_memory",
+        "src/kernel/core/user/check.rs::check_the_processor_walks_an_installed_space"
       ]
     },
     {
@@ -349,10 +349,10 @@
         "AoU-12"
       ],
       "argued_by": [
-        "src/kernel/src/iommu/vtd.rs",
-        "src/kernel/src/iommu/smmuv3.rs",
-        "src/kernel/src/object/pin.rs",
-        "src/kernel/src/iommu/gate.rs::waits_with_interrupts_on"
+        "src/kernel/core/iommu/vtd.rs",
+        "src/kernel/core/iommu/smmuv3.rs",
+        "src/kernel/core/object/pin.rs",
+        "src/kernel/core/iommu/gate.rs::waits_with_interrupts_on"
       ]
     },
     {
@@ -366,9 +366,9 @@
         "FM-5"
       ],
       "argued_by": [
-        "src/kernel/src/mm.rs::zero_frame",
-        "src/kernel/src/user/vmo.rs",
-        "src/kernel/src/user/check.rs::check_a_committed_page_is_zeroed"
+        "src/kernel/core/mm.rs::zero_frame",
+        "src/kernel/core/user/vmo.rs",
+        "src/kernel/core/user/check.rs::check_a_committed_page_is_zeroed"
       ]
     },
     {
@@ -381,9 +381,9 @@
         "FM-1"
       ],
       "argued_by": [
-        "src/kernel/src/syscall/uaccess.rs::copy_from_user",
-        "src/kernel/src/syscall/uaccess.rs::copy_to_user",
-        "src/kernel/extensions/personality/linux/src/syscall/check.rs"
+        "src/kernel/core/syscall/uaccess.rs::copy_from_user",
+        "src/kernel/core/syscall/uaccess.rs::copy_to_user",
+        "src/kernel/extensions/personality/linux/syscall/check.rs"
       ]
     },
     {
@@ -396,10 +396,10 @@
         "FM-9"
       ],
       "argued_by": [
-        "src/kernel/src/arch/x86_64/switch.rs::switch_to",
-        "src/kernel/src/arch/aarch64/switch.rs::switch_to",
-        "src/kernel/src/arch/armv7a/switch.rs::switch_to",
-        "src/kernel/src/sched/mod.rs::check_invariants"
+        "src/kernel/core/arch/x86_64/switch.rs::switch_to",
+        "src/kernel/core/arch/aarch64/switch.rs::switch_to",
+        "src/kernel/core/arch/armv7a/switch.rs::switch_to",
+        "src/kernel/core/sched/mod.rs::check_invariants"
       ]
     },
     {
@@ -413,11 +413,11 @@
         "FM-9"
       ],
       "argued_by": [
-        "src/kernel/src/arch/x86_64/trap.rs",
-        "src/kernel/src/arch/x86_64/gdt.rs",
-        "src/kernel/src/arch/x86_64/syscall.rs",
-        "src/kernel/src/arch/aarch64/trap.rs",
-        "src/kernel/src/arch/armv7a/trap.rs"
+        "src/kernel/core/arch/x86_64/trap.rs",
+        "src/kernel/core/arch/x86_64/gdt.rs",
+        "src/kernel/core/arch/x86_64/syscall.rs",
+        "src/kernel/core/arch/aarch64/trap.rs",
+        "src/kernel/core/arch/armv7a/trap.rs"
       ]
     },
     {
@@ -429,9 +429,9 @@
         "AoU-2"
       ],
       "argued_by": [
-        "src/kernel/src/arch/aarch64/cpu.rs::hvc_call",
-        "src/kernel/src/arch/armv7a/cpu.rs::psci_call",
-        "src/kernel/src/arch/x86_64/mod.rs::reset"
+        "src/kernel/core/arch/aarch64/cpu.rs::hvc_call",
+        "src/kernel/core/arch/armv7a/cpu.rs::psci_call",
+        "src/kernel/core/arch/x86_64/mod.rs::reset"
       ]
     },
     {
@@ -444,9 +444,9 @@
       ],
       "argued_by": [
         "src/lib/proto/bootinfo/src/lib.rs::validate",
-        "src/kernel/src/discovery/acpi.rs",
-        "src/kernel/src/discovery/fdt.rs",
-        "src/kernel/src/stages_check.rs::check_direct_map"
+        "src/kernel/core/discovery/acpi.rs",
+        "src/kernel/core/discovery/fdt.rs",
+        "src/kernel/core/stages_check.rs::check_direct_map"
       ]
     },
     {
@@ -459,9 +459,9 @@
         "FM-9"
       ],
       "argued_by": [
-        "src/kernel/src/mm.rs::KernelAllocator",
-        "src/kernel/src/vmap.rs::free_stack",
-        "src/kernel/src/mm/check.rs::check_stacks"
+        "src/kernel/core/mm.rs::KernelAllocator",
+        "src/kernel/core/vmap.rs::free_stack",
+        "src/kernel/core/mm/check.rs::check_stacks"
       ]
     },
     {
@@ -474,9 +474,9 @@
       ],
       "argued_by": [
         "src/lib/kernel/sync/src/lib.rs::lock_manually",
-        "src/kernel/src/sched/task.rs",
-        "src/kernel/src/smp.rs",
-        "src/kernel/src/sched/mod.rs::check_invariants"
+        "src/kernel/core/sched/task.rs",
+        "src/kernel/core/smp.rs",
+        "src/kernel/core/sched/mod.rs::check_invariants"
       ]
     },
     {
@@ -488,9 +488,9 @@
         "ASR-6"
       ],
       "argued_by": [
-        "src/kernel/src/user/check.rs::check_the_processor_walks_an_installed_space",
-        "src/kernel/src/arch/x86_64/paranoid/check.rs",
-        "src/kernel/src/mm/check.rs::check_stacks"
+        "src/kernel/core/user/check.rs::check_the_processor_walks_an_installed_space",
+        "src/kernel/core/arch/x86_64/paranoid/check.rs",
+        "src/kernel/core/mm/check.rs::check_stacks"
       ]
     },
     {
@@ -502,8 +502,8 @@
         "FM-6"
       ],
       "argued_by": [
-        "src/kernel/src/trap.rs",
-        "src/kernel/src/main.rs",
+        "src/kernel/core/trap.rs",
+        "src/kernel/core/main.rs",
         "tools/common/check/check-item-boundary.py"
       ]
     }

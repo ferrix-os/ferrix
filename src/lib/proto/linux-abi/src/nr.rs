@@ -1873,370 +1873,365 @@ pub const ARM_PRIVATE_END: usize = arm::ARM_SET_TLS + 1;
 /// [`X86_64_END`], and it moves up as calls are mapped.
 pub const I386_END: usize = i386::FUTEX_WAITV + 1;
 
+// Group by the ABIs that agree on a constant's meaning, never by its
+// number. Each decoder uses only its own constants. Ask every applicable
+// group even for out-of-order calls (e.g. generic socket at 198).
+//
+// Each group expands to a match over the caller's ABI constants. No
+// runtime ABI selector or additional table index is needed.
+macro_rules! syscall_group {
+    ($name:ident { $($number:ident => $variant:ident,)+ }) => {
+        macro_rules! $name {
+            ($abi:ident, $nr:expr) => {
+                match $nr {
+                    $($abi::$number => Some(Syscall::$variant),)+
+                    _ => None,
+                }
+            };
+        }
+    };
+}
+
+syscall_group! { common {
+    ACCEPT4 => Accept4,
+    ADJTIMEX => Adjtimex,
+    BIND => Bind,
+    BRK => Brk,
+    CAPGET => Capget,
+    CAPSET => Capset,
+    CHDIR => Chdir,
+    CHROOT => Chroot,
+    CLOCK_ADJTIME => ClockAdjtime,
+    CLOCK_GETRES => ClockGetres,
+    CLOCK_GETTIME => ClockGettime,
+    CLOCK_NANOSLEEP => ClockNanosleep,
+    CLOCK_SETTIME => ClockSettime,
+    CLONE => Clone,
+    CLOSE => Close,
+    CONNECT => Connect,
+    COPY_FILE_RANGE => CopyFileRange,
+    DUP => Dup,
+    DUP3 => Dup3,
+    EPOLL_CREATE1 => EpollCreate1,
+    EPOLL_CTL => EpollCtl,
+    EPOLL_PWAIT => EpollPwait,
+    EPOLL_PWAIT2 => EpollPwait2,
+    EVENTFD2 => Eventfd2,
+    EXECVE => Execve,
+    EXECVEAT => Execveat,
+    EXIT => Exit,
+    EXIT_GROUP => ExitGroup,
+    FACCESSAT => Faccessat,
+    FACCESSAT2 => Faccessat2,
+    FALLOCATE => Fallocate,
+    FCHDIR => Fchdir,
+    FCHMOD => Fchmod,
+    FCHMODAT => Fchmodat,
+    FCHOWNAT => Fchownat,
+    FCNTL => Fcntl,
+    FDATASYNC => Fdatasync,
+    FGETXATTR => Fgetxattr,
+    FLISTXATTR => Flistxattr,
+    FLOCK => Flock,
+    FREMOVEXATTR => Fremovexattr,
+    FSETXATTR => Fsetxattr,
+    FSYNC => Fsync,
+    FTRUNCATE => Ftruncate,
+    FUTEX => Futex,
+    GETCPU => Getcpu,
+    GETCWD => Getcwd,
+    GETDENTS64 => Getdents64,
+    GETPEERNAME => Getpeername,
+    GETPGID => Getpgid,
+    GETPID => Getpid,
+    GETPPID => Getppid,
+    GETPRIORITY => Getpriority,
+    GETRANDOM => Getrandom,
+    GETRUSAGE => Getrusage,
+    GETSID => Getsid,
+    GETSOCKNAME => Getsockname,
+    GETSOCKOPT => Getsockopt,
+    GETTID => Gettid,
+    GETTIMEOFDAY => Gettimeofday,
+    GETXATTR => Getxattr,
+    GET_ROBUST_LIST => GetRobustList,
+    INOTIFY_ADD_WATCH => InotifyAddWatch,
+    INOTIFY_INIT1 => InotifyInit1,
+    INOTIFY_RM_WATCH => InotifyRmWatch,
+    IOCTL => Ioctl,
+    KILL => Kill,
+    LGETXATTR => Lgetxattr,
+    LINKAT => Linkat,
+    LISTEN => Listen,
+    LISTXATTR => Listxattr,
+    LLISTXATTR => Llistxattr,
+    LREMOVEXATTR => Lremovexattr,
+    LSEEK => Lseek,
+    LSETXATTR => Lsetxattr,
+    MADVISE => Madvise,
+    MEMBARRIER => Membarrier,
+    MEMFD_CREATE => MemfdCreate,
+    MINCORE => Mincore,
+    MKDIRAT => Mkdirat,
+    MKNODAT => Mknodat,
+    MLOCK => Mlock,
+    MLOCK2 => Mlock2,
+    MLOCKALL => Mlockall,
+    MOUNT => Mount,
+    MPROTECT => Mprotect,
+    MREMAP => Mremap,
+    MSYNC => Msync,
+    MUNLOCK => Munlock,
+    MUNLOCKALL => Munlockall,
+    MUNMAP => Munmap,
+    NAME_TO_HANDLE_AT => NameToHandleAt,
+    NANOSLEEP => Nanosleep,
+    OPENAT => Openat,
+    OPENAT2 => Openat2,
+    PIDFD_OPEN => PidfdOpen,
+    PIPE2 => Pipe2,
+    PIVOT_ROOT => PivotRoot,
+    PPOLL => Ppoll,
+    PRCTL => Prctl,
+    PREAD64 => Pread64,
+    PRLIMIT64 => Prlimit64,
+    PSELECT6 => Pselect6,
+    PWRITE64 => Pwrite64,
+    READ => Read,
+    READAHEAD => Readahead,
+    READLINKAT => Readlinkat,
+    READV => Readv,
+    REBOOT => Reboot,
+    RECVFROM => Recvfrom,
+    RECVMMSG => Recvmmsg,
+    RECVMSG => Recvmsg,
+    REMOVEXATTR => Removexattr,
+    RENAMEAT => Renameat,
+    RENAMEAT2 => Renameat2,
+    RESTART_SYSCALL => RestartSyscall,
+    RSEQ => Rseq,
+    RT_SIGACTION => RtSigaction,
+    RT_SIGPENDING => RtSigpending,
+    RT_SIGPROCMASK => RtSigprocmask,
+    RT_SIGRETURN => RtSigreturn,
+    RT_SIGSUSPEND => RtSigsuspend,
+    SCHED_GETAFFINITY => SchedGetaffinity,
+    SCHED_GETATTR => SchedGetattr,
+    SCHED_GETPARAM => SchedGetparam,
+    SCHED_GETSCHEDULER => SchedGetscheduler,
+    SCHED_GET_PRIORITY_MAX => SchedGetPriorityMax,
+    SCHED_GET_PRIORITY_MIN => SchedGetPriorityMin,
+    SCHED_SETAFFINITY => SchedSetaffinity,
+    SCHED_SETATTR => SchedSetattr,
+    SCHED_SETPARAM => SchedSetparam,
+    SCHED_SETSCHEDULER => SchedSetscheduler,
+    SCHED_YIELD => SchedYield,
+    SECCOMP => Seccomp,
+    SEMCTL => Semctl,
+    SEMGET => Semget,
+    SENDMMSG => Sendmmsg,
+    SENDMSG => Sendmsg,
+    SENDTO => Sendto,
+    SETDOMAINNAME => Setdomainname,
+    SETHOSTNAME => Sethostname,
+    SETNS => Setns,
+    SETPGID => Setpgid,
+    SETPRIORITY => Setpriority,
+    SETRLIMIT => Setrlimit,
+    SETSID => Setsid,
+    SETSOCKOPT => Setsockopt,
+    SETTIMEOFDAY => Settimeofday,
+    SETXATTR => Setxattr,
+    SET_ROBUST_LIST => SetRobustList,
+    SET_TID_ADDRESS => SetTidAddress,
+    SHMAT => Shmat,
+    SHMCTL => Shmctl,
+    SHMDT => Shmdt,
+    SHMGET => Shmget,
+    SHUTDOWN => Shutdown,
+    SIGALTSTACK => Sigaltstack,
+    SIGNALFD4 => Signalfd4,
+    SOCKET => Socket,
+    SOCKETPAIR => Socketpair,
+    SPLICE => Splice,
+    STATX => Statx,
+    SYMLINKAT => Symlinkat,
+    SYNC => Sync,
+    SYNCFS => Syncfs,
+    SYSINFO => Sysinfo,
+    SYSLOG => Syslog,
+    TGKILL => Tgkill,
+    TIMERFD_CREATE => TimerfdCreate,
+    TIMERFD_GETTIME => TimerfdGettime,
+    TIMERFD_SETTIME => TimerfdSettime,
+    TIMES => Times,
+    TKILL => Tkill,
+    TRUNCATE => Truncate,
+    UMASK => Umask,
+    UMOUNT2 => Umount2,
+    UNAME => Uname,
+    UNLINKAT => Unlinkat,
+    UNSHARE => Unshare,
+    UTIMENSAT => Utimensat,
+    WAIT4 => Wait4,
+    WAITID => Waitid,
+    WRITE => Write,
+    WRITEV => Writev,
+} }
+
+syscall_group! { wide {
+    FCHOWN => Fchown,
+    FSTAT => Fstat,
+    FSTATFS => Fstatfs,
+    GETEGID => Getegid,
+    GETEUID => Geteuid,
+    GETGID => Getgid,
+    GETGROUPS => Getgroups,
+    GETRESGID => Getresgid,
+    GETRESUID => Getresuid,
+    GETRLIMIT => Getrlimit,
+    GETUID => Getuid,
+    MMAP => Mmap,
+    NEWFSTATAT => Newfstatat,
+    SENDFILE => Sendfile,
+    SETFSGID => Setfsgid,
+    SETFSUID => Setfsuid,
+    SETGID => Setgid,
+    SETGROUPS => Setgroups,
+    SETREGID => Setregid,
+    SETRESGID => Setresgid,
+    SETRESUID => Setresuid,
+    SETREUID => Setreuid,
+    SETUID => Setuid,
+    STATFS => Statfs,
+} }
+
+syscall_group! { narrow {
+    CHOWN32 => Chown,
+    CLOCK_ADJTIME64 => ClockAdjtime64,
+    CLOCK_GETRES_TIME64 => ClockGetresTime64,
+    CLOCK_GETTIME64 => ClockGettime64,
+    CLOCK_NANOSLEEP_TIME64 => ClockNanosleepTime64,
+    CLOCK_SETTIME64 => ClockSettime64,
+    FCHOWN32 => Fchown,
+    FCNTL64 => Fcntl64,
+    FSTAT64 => Fstat64,
+    FSTATAT64 => Fstatat64,
+    FSTATFS64 => Fstatfs64,
+    FTRUNCATE64 => Ftruncate64,
+    FUTEX_TIME64 => FutexTime64,
+    GETEGID32 => Getegid,
+    GETEUID32 => Geteuid,
+    GETGID32 => Getgid,
+    GETGROUPS32 => Getgroups,
+    GETRESGID32 => Getresgid,
+    GETRESUID32 => Getresuid,
+    GETUID32 => Getuid,
+    LCHOWN32 => Lchown,
+    LLSEEK => Llseek,
+    LSTAT64 => Lstat64,
+    MMAP2 => Mmap2,
+    NEWSELECT => Select,
+    PPOLL_TIME64 => PpollTime64,
+    PSELECT6_TIME64 => Pselect6Time64,
+    RECVMMSG_TIME64 => RecvmmsgTime64,
+    SEMTIMEDOP_TIME64 => SemtimedopTime64,
+    SENDFILE64 => Sendfile64,
+    SETFSGID32 => Setfsgid,
+    SETFSUID32 => Setfsuid,
+    SETGID32 => Setgid,
+    SETGROUPS32 => Setgroups,
+    SETREGID32 => Setregid,
+    SETRESGID32 => Setresgid,
+    SETRESUID32 => Setresuid,
+    SETREUID32 => Setreuid,
+    SETUID32 => Setuid,
+    SIGRETURN => Sigreturn,
+    STAT64 => Stat64,
+    STATFS64 => Statfs64,
+    TIMERFD_GETTIME64 => TimerfdGettime64,
+    TIMERFD_SETTIME64 => TimerfdSettime64,
+    TRUNCATE64 => Truncate64,
+    UGETRLIMIT => Getrlimit,
+    UTIMENSAT_TIME64 => UtimensatTime64,
+} }
+
+syscall_group! { legacy {
+    ACCESS => Access,
+    CHMOD => Chmod,
+    CREAT => Creat,
+    DUP2 => Dup2,
+    EPOLL_CREATE => EpollCreate,
+    EPOLL_WAIT => EpollWait,
+    EVENTFD => Eventfd,
+    FORK => Fork,
+    GETPGRP => Getpgrp,
+    INOTIFY_INIT => InotifyInit,
+    LINK => Link,
+    MKDIR => Mkdir,
+    MKNOD => Mknod,
+    OPEN => Open,
+    PAUSE => Pause,
+    PIPE => Pipe,
+    POLL => Poll,
+    READLINK => Readlink,
+    RENAME => Rename,
+    RMDIR => Rmdir,
+    SIGNALFD => Signalfd,
+    SYMLINK => Symlink,
+    UNLINK => Unlink,
+    VFORK => Vfork,
+} }
+
+syscall_group! { except_i386 {
+    ACCEPT => Accept,
+    ACCT => Acct,
+    CLONE3 => Clone3,
+    DELETE_MODULE => DeleteModule,
+    FINIT_MODULE => FinitModule,
+    GETITIMER => Getitimer,
+    INIT_MODULE => InitModule,
+    IOPRIO_GET => IoprioGet,
+    IOPRIO_SET => IoprioSet,
+    MSGCTL => Msgctl,
+    MSGGET => Msgget,
+    MSGRCV => Msgrcv,
+    MSGSND => Msgsnd,
+    PERSONALITY => Personality,
+    PIDFD_SEND_SIGNAL => PidfdSendSignal,
+    RT_SIGQUEUEINFO => RtSigqueueinfo,
+    RT_SIGTIMEDWAIT => RtSigtimedwait,
+    SCHED_RR_GET_INTERVAL => SchedRrGetInterval,
+    SEMOP => Semop,
+    SEMTIMEDOP => Semtimedop,
+    SETITIMER => Setitimer,
+    SWAPOFF => Swapoff,
+    SWAPON => Swapon,
+    VHANGUP => Vhangup,
+} }
+
 /// Translate an x86-64 system call number.
 ///
 /// Returns [`None`] for a number this crate does not know, which the caller
-/// reports as `ENOSYS`. Split into helpers -- the older calls by number range,
-/// the rest by subject -- because one match over the whole table would be both
-/// unreadably long and a `too_many_lines` failure.
+/// reports as `ENOSYS`.
 #[must_use]
 pub fn from_x86_64(nr: usize) -> Option<Syscall> {
-    // Asked in turn, for the reason given on `from_aarch64`.
-    x86_64_file_and_process(nr)
-        .or_else(|| x86_64_metadata_and_ids(nr))
-        .or_else(|| x86_64_threads_and_time(nr))
-        .or_else(|| x86_64_at_family(nr))
-        .or_else(|| x86_64_recent(nr))
-        .or_else(|| x86_64_sockets_and_shm(nr))
-        .or_else(|| x86_64_credentials_and_sessions(nr))
-        .or_else(|| x86_64_administration(nr))
-        .or_else(|| x86_64_clocks_and_timers(nr))
-        .or_else(|| x86_64_signals_and_scheduling(nr))
-}
-
-/// x86-64 numbers 0 to 63: the original UNIX core.
-fn x86_64_file_and_process(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::READ => Syscall::Read,
-        x86_64::WRITE => Syscall::Write,
-        x86_64::OPEN => Syscall::Open,
-        x86_64::CREAT => Syscall::Creat,
-        x86_64::CLOSE => Syscall::Close,
-        x86_64::STAT => Syscall::Stat,
-        x86_64::FSTAT => Syscall::Fstat,
-        x86_64::LSTAT => Syscall::Lstat,
-        x86_64::POLL => Syscall::Poll,
-        x86_64::LSEEK => Syscall::Lseek,
-        x86_64::MMAP => Syscall::Mmap,
-        x86_64::MPROTECT => Syscall::Mprotect,
-        x86_64::MUNMAP => Syscall::Munmap,
-        x86_64::BRK => Syscall::Brk,
-        x86_64::RT_SIGACTION => Syscall::RtSigaction,
-        x86_64::RT_SIGPROCMASK => Syscall::RtSigprocmask,
-        x86_64::RT_SIGRETURN => Syscall::RtSigreturn,
-        x86_64::RESTART_SYSCALL => Syscall::RestartSyscall,
-        x86_64::IOCTL => Syscall::Ioctl,
-        x86_64::PREAD64 => Syscall::Pread64,
-        x86_64::PWRITE64 => Syscall::Pwrite64,
-        x86_64::READV => Syscall::Readv,
-        x86_64::WRITEV => Syscall::Writev,
-        x86_64::ACCESS => Syscall::Access,
-        x86_64::PIPE => Syscall::Pipe,
-        x86_64::SCHED_YIELD => Syscall::SchedYield,
-        x86_64::MREMAP => Syscall::Mremap,
-        x86_64::MSYNC => Syscall::Msync,
-        x86_64::MADVISE => Syscall::Madvise,
-        x86_64::MINCORE => Syscall::Mincore,
-        x86_64::MLOCK => Syscall::Mlock,
-        x86_64::MUNLOCK => Syscall::Munlock,
-        x86_64::MLOCKALL => Syscall::Mlockall,
-        x86_64::MUNLOCKALL => Syscall::Munlockall,
-        x86_64::MLOCK2 => Syscall::Mlock2,
-        x86_64::DUP => Syscall::Dup,
-        x86_64::DUP2 => Syscall::Dup2,
-        x86_64::NANOSLEEP => Syscall::Nanosleep,
-        x86_64::GETPID => Syscall::Getpid,
-        x86_64::SENDFILE => Syscall::Sendfile,
-        x86_64::SPLICE => Syscall::Splice,
-        x86_64::COPY_FILE_RANGE => Syscall::CopyFileRange,
-        x86_64::CLONE => Syscall::Clone,
-        x86_64::FORK => Syscall::Fork,
-        x86_64::VFORK => Syscall::Vfork,
-        x86_64::EXECVE => Syscall::Execve,
-        x86_64::EXIT => Syscall::Exit,
-        x86_64::WAIT4 => Syscall::Wait4,
-        x86_64::KILL => Syscall::Kill,
-        x86_64::UNAME => Syscall::Uname,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// x86-64 numbers 64 to 159: file metadata, credentials and signals.
-fn x86_64_metadata_and_ids(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::FCNTL => Syscall::Fcntl,
-        x86_64::FSYNC => Syscall::Fsync,
-        x86_64::FDATASYNC => Syscall::Fdatasync,
-        x86_64::TRUNCATE => Syscall::Truncate,
-        x86_64::FTRUNCATE => Syscall::Ftruncate,
-        x86_64::GETCWD => Syscall::Getcwd,
-        x86_64::CHDIR => Syscall::Chdir,
-        x86_64::FCHDIR => Syscall::Fchdir,
-        x86_64::RENAME => Syscall::Rename,
-        x86_64::MKDIR => Syscall::Mkdir,
-        x86_64::RMDIR => Syscall::Rmdir,
-        x86_64::LINK => Syscall::Link,
-        x86_64::UNLINK => Syscall::Unlink,
-        x86_64::SYMLINK => Syscall::Symlink,
-        x86_64::READLINK => Syscall::Readlink,
-        x86_64::CHMOD => Syscall::Chmod,
-        x86_64::FCHMOD => Syscall::Fchmod,
-        x86_64::CHOWN => Syscall::Chown,
-        x86_64::FCHOWN => Syscall::Fchown,
-        x86_64::LCHOWN => Syscall::Lchown,
-        x86_64::UMASK => Syscall::Umask,
-        x86_64::GETTIMEOFDAY => Syscall::Gettimeofday,
-        x86_64::GETRLIMIT => Syscall::Getrlimit,
-        x86_64::GETRUSAGE => Syscall::Getrusage,
-        x86_64::SYSINFO => Syscall::Sysinfo,
-        x86_64::GETUID => Syscall::Getuid,
-        x86_64::GETGID => Syscall::Getgid,
-        x86_64::SETUID => Syscall::Setuid,
-        x86_64::SETGID => Syscall::Setgid,
-        x86_64::GETEUID => Syscall::Geteuid,
-        x86_64::GETEGID => Syscall::Getegid,
-        x86_64::SETPGID => Syscall::Setpgid,
-        x86_64::GETPPID => Syscall::Getppid,
-        x86_64::GETGROUPS => Syscall::Getgroups,
-        x86_64::GETRESUID => Syscall::Getresuid,
-        x86_64::GETRESGID => Syscall::Getresgid,
-        x86_64::GETPGID => Syscall::Getpgid,
-        x86_64::RT_SIGSUSPEND => Syscall::RtSigsuspend,
-        x86_64::SIGALTSTACK => Syscall::Sigaltstack,
-        x86_64::MKNOD => Syscall::Mknod,
-        x86_64::STATFS => Syscall::Statfs,
-        x86_64::FSTATFS => Syscall::Fstatfs,
-        x86_64::SCHED_GETPARAM => Syscall::SchedGetparam,
-        x86_64::SCHED_SETSCHEDULER => Syscall::SchedSetscheduler,
-        x86_64::SCHED_GETSCHEDULER => Syscall::SchedGetscheduler,
-        x86_64::PRCTL => Syscall::Prctl,
-        x86_64::ARCH_PRCTL => Syscall::ArchPrctl,
-        x86_64::FLOCK => Syscall::Flock,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// x86-64 numbers 160 to 255: threads, futexes, clocks and epoll.
-fn x86_64_threads_and_time(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::SETRLIMIT => Syscall::Setrlimit,
-        x86_64::SYNC => Syscall::Sync,
-        x86_64::MOUNT => Syscall::Mount,
-        x86_64::UMOUNT2 => Syscall::Umount2,
-        x86_64::GETTID => Syscall::Gettid,
-        x86_64::TKILL => Syscall::Tkill,
-        x86_64::TIME => Syscall::Time,
-        x86_64::FUTEX => Syscall::Futex,
-        x86_64::SCHED_SETAFFINITY => Syscall::SchedSetaffinity,
-        x86_64::SCHED_SETATTR => Syscall::SchedSetattr,
-        x86_64::SCHED_GETATTR => Syscall::SchedGetattr,
-        x86_64::SCHED_GETAFFINITY => Syscall::SchedGetaffinity,
-        x86_64::GETDENTS64 => Syscall::Getdents64,
-        x86_64::SET_TID_ADDRESS => Syscall::SetTidAddress,
-        x86_64::CLOCK_GETTIME => Syscall::ClockGettime,
-        x86_64::CLOCK_GETRES => Syscall::ClockGetres,
-        x86_64::CLOCK_NANOSLEEP => Syscall::ClockNanosleep,
-        x86_64::EXIT_GROUP => Syscall::ExitGroup,
-        x86_64::EPOLL_CREATE => Syscall::EpollCreate,
-        x86_64::EPOLL_WAIT => Syscall::EpollWait,
-        x86_64::EPOLL_CTL => Syscall::EpollCtl,
-        x86_64::TGKILL => Syscall::Tgkill,
-        x86_64::WAITID => Syscall::Waitid,
-        x86_64::READAHEAD => Syscall::Readahead,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// x86-64 numbers 256 to 349: the `*at` family and its contemporaries.
-fn x86_64_at_family(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::OPENAT => Syscall::Openat,
-        x86_64::MKDIRAT => Syscall::Mkdirat,
-        x86_64::MKNODAT => Syscall::Mknodat,
-        x86_64::FCHOWNAT => Syscall::Fchownat,
-        x86_64::NEWFSTATAT => Syscall::Newfstatat,
-        x86_64::UNLINKAT => Syscall::Unlinkat,
-        x86_64::RENAMEAT => Syscall::Renameat,
-        x86_64::LINKAT => Syscall::Linkat,
-        x86_64::SYMLINKAT => Syscall::Symlinkat,
-        x86_64::READLINKAT => Syscall::Readlinkat,
-        x86_64::FCHMODAT => Syscall::Fchmodat,
-        x86_64::FACCESSAT => Syscall::Faccessat,
-        x86_64::PPOLL => Syscall::Ppoll,
-        x86_64::UNSHARE => Syscall::Unshare,
-        x86_64::SET_ROBUST_LIST => Syscall::SetRobustList,
-        x86_64::GET_ROBUST_LIST => Syscall::GetRobustList,
-        x86_64::UTIMENSAT => Syscall::Utimensat,
-        x86_64::EPOLL_PWAIT => Syscall::EpollPwait,
-        x86_64::EVENTFD => Syscall::Eventfd,
-        x86_64::EVENTFD2 => Syscall::Eventfd2,
-        x86_64::SIGNALFD => Syscall::Signalfd,
-        x86_64::SIGNALFD4 => Syscall::Signalfd4,
-        x86_64::EPOLL_CREATE1 => Syscall::EpollCreate1,
-        x86_64::DUP3 => Syscall::Dup3,
-        x86_64::PIPE2 => Syscall::Pipe2,
-        x86_64::PRLIMIT64 => Syscall::Prlimit64,
-        x86_64::NAME_TO_HANDLE_AT => Syscall::NameToHandleAt,
-        x86_64::RENAMEAT2 => Syscall::Renameat2,
-        x86_64::SECCOMP => Syscall::Seccomp,
-        x86_64::GETRANDOM => Syscall::Getrandom,
-        x86_64::MEMFD_CREATE => Syscall::MemfdCreate,
-        x86_64::EXECVEAT => Syscall::Execveat,
-        x86_64::MEMBARRIER => Syscall::Membarrier,
-        x86_64::STATX => Syscall::Statx,
-        x86_64::RSEQ => Syscall::Rseq,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// x86-64 numbers from 350 up: calls added after the number spaces converged.
-fn x86_64_recent(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::INOTIFY_INIT => Syscall::InotifyInit,
-        x86_64::INOTIFY_INIT1 => Syscall::InotifyInit1,
-        x86_64::INOTIFY_ADD_WATCH => Syscall::InotifyAddWatch,
-        x86_64::INOTIFY_RM_WATCH => Syscall::InotifyRmWatch,
-        x86_64::PIDFD_OPEN => Syscall::PidfdOpen,
-        x86_64::PIDFD_SEND_SIGNAL => Syscall::PidfdSendSignal,
-        x86_64::CLONE3 => Syscall::Clone3,
-        x86_64::OPENAT2 => Syscall::Openat2,
-        x86_64::FACCESSAT2 => Syscall::Faccessat2,
-        x86_64::EPOLL_PWAIT2 => Syscall::EpollPwait2,
-        x86_64::FUTEX_WAITV => Syscall::FutexWaitv,
-        x86_64::SETXATTR => Syscall::Setxattr,
-        x86_64::LSETXATTR => Syscall::Lsetxattr,
-        x86_64::FSETXATTR => Syscall::Fsetxattr,
-        x86_64::GETXATTR => Syscall::Getxattr,
-        x86_64::LGETXATTR => Syscall::Lgetxattr,
-        x86_64::FGETXATTR => Syscall::Fgetxattr,
-        x86_64::LISTXATTR => Syscall::Listxattr,
-        x86_64::LLISTXATTR => Syscall::Llistxattr,
-        x86_64::FLISTXATTR => Syscall::Flistxattr,
-        x86_64::REMOVEXATTR => Syscall::Removexattr,
-        x86_64::LREMOVEXATTR => Syscall::Lremovexattr,
-        x86_64::FREMOVEXATTR => Syscall::Fremovexattr,
-        x86_64::PIVOT_ROOT => Syscall::PivotRoot,
-        x86_64::FALLOCATE => Syscall::Fallocate,
-        x86_64::CHROOT => Syscall::Chroot,
-        x86_64::SYNCFS => Syscall::Syncfs,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// x86-64 sockets and System V IPC, wherever they sit in the table.
-fn x86_64_sockets_and_shm(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::SHMGET => Syscall::Shmget,
-        x86_64::SHMAT => Syscall::Shmat,
-        x86_64::SHMCTL => Syscall::Shmctl,
-        x86_64::SOCKET => Syscall::Socket,
-        x86_64::CONNECT => Syscall::Connect,
-        x86_64::ACCEPT => Syscall::Accept,
-        x86_64::SENDTO => Syscall::Sendto,
-        x86_64::RECVFROM => Syscall::Recvfrom,
-        x86_64::SENDMSG => Syscall::Sendmsg,
-        x86_64::RECVMSG => Syscall::Recvmsg,
-        x86_64::SENDMMSG => Syscall::Sendmmsg,
-        x86_64::RECVMMSG => Syscall::Recvmmsg,
-        x86_64::SHUTDOWN => Syscall::Shutdown,
-        x86_64::BIND => Syscall::Bind,
-        x86_64::LISTEN => Syscall::Listen,
-        x86_64::GETSOCKNAME => Syscall::Getsockname,
-        x86_64::GETPEERNAME => Syscall::Getpeername,
-        x86_64::SOCKETPAIR => Syscall::Socketpair,
-        x86_64::SETSOCKOPT => Syscall::Setsockopt,
-        x86_64::GETSOCKOPT => Syscall::Getsockopt,
-        x86_64::SHMDT => Syscall::Shmdt,
-        x86_64::ACCEPT4 => Syscall::Accept4,
-        x86_64::MSGGET => Syscall::Msgget,
-        x86_64::MSGSND => Syscall::Msgsnd,
-        x86_64::MSGRCV => Syscall::Msgrcv,
-        x86_64::MSGCTL => Syscall::Msgctl,
-        x86_64::SEMGET => Syscall::Semget,
-        x86_64::SEMOP => Syscall::Semop,
-        x86_64::SEMCTL => Syscall::Semctl,
-        x86_64::SEMTIMEDOP => Syscall::Semtimedop,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// x86-64 credential changes, capabilities, process groups and sessions.
-fn x86_64_credentials_and_sessions(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::GETPGRP => Syscall::Getpgrp,
-        x86_64::SETSID => Syscall::Setsid,
-        x86_64::SETREUID => Syscall::Setreuid,
-        x86_64::SETREGID => Syscall::Setregid,
-        x86_64::SETGROUPS => Syscall::Setgroups,
-        x86_64::SETRESUID => Syscall::Setresuid,
-        x86_64::SETRESGID => Syscall::Setresgid,
-        x86_64::SETFSUID => Syscall::Setfsuid,
-        x86_64::SETFSGID => Syscall::Setfsgid,
-        x86_64::GETSID => Syscall::Getsid,
-        x86_64::CAPGET => Syscall::Capget,
-        x86_64::CAPSET => Syscall::Capset,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// x86-64 host names, kernel modules, swap, namespaces and accounting.
-fn x86_64_administration(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::SYSLOG => Syscall::Syslog,
-        x86_64::PERSONALITY => Syscall::Personality,
-        x86_64::VHANGUP => Syscall::Vhangup,
-        x86_64::ACCT => Syscall::Acct,
-        x86_64::SWAPON => Syscall::Swapon,
-        x86_64::SWAPOFF => Syscall::Swapoff,
-        x86_64::REBOOT => Syscall::Reboot,
-        x86_64::SETHOSTNAME => Syscall::Sethostname,
-        x86_64::SETDOMAINNAME => Syscall::Setdomainname,
-        x86_64::INIT_MODULE => Syscall::InitModule,
-        x86_64::DELETE_MODULE => Syscall::DeleteModule,
-        x86_64::SETNS => Syscall::Setns,
-        x86_64::FINIT_MODULE => Syscall::FinitModule,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// x86-64 clock setting and tuning, and interval timers.
-fn x86_64_clocks_and_timers(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::GETITIMER => Syscall::Getitimer,
-        x86_64::ALARM => Syscall::Alarm,
-        x86_64::SETITIMER => Syscall::Setitimer,
-        x86_64::TIMES => Syscall::Times,
-        x86_64::ADJTIMEX => Syscall::Adjtimex,
-        x86_64::SETTIMEOFDAY => Syscall::Settimeofday,
-        x86_64::CLOCK_SETTIME => Syscall::ClockSettime,
-        x86_64::CLOCK_ADJTIME => Syscall::ClockAdjtime,
-        x86_64::TIMERFD_CREATE => Syscall::TimerfdCreate,
-        x86_64::TIMERFD_SETTIME => Syscall::TimerfdSettime,
-        x86_64::TIMERFD_GETTIME => Syscall::TimerfdGettime,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// x86-64 descriptor and signal waits, and scheduling priorities.
-fn x86_64_signals_and_scheduling(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        x86_64::SELECT => Syscall::Select,
-        x86_64::PAUSE => Syscall::Pause,
-        x86_64::RT_SIGPENDING => Syscall::RtSigpending,
-        x86_64::RT_SIGTIMEDWAIT => Syscall::RtSigtimedwait,
-        x86_64::RT_SIGQUEUEINFO => Syscall::RtSigqueueinfo,
-        x86_64::GETPRIORITY => Syscall::Getpriority,
-        x86_64::SETPRIORITY => Syscall::Setpriority,
-        x86_64::SCHED_SETPARAM => Syscall::SchedSetparam,
-        x86_64::SCHED_GET_PRIORITY_MAX => Syscall::SchedGetPriorityMax,
-        x86_64::SCHED_GET_PRIORITY_MIN => Syscall::SchedGetPriorityMin,
-        x86_64::SCHED_RR_GET_INTERVAL => Syscall::SchedRrGetInterval,
-        x86_64::IOPRIO_SET => Syscall::IoprioSet,
-        x86_64::IOPRIO_GET => Syscall::IoprioGet,
-        x86_64::PSELECT6 => Syscall::Pselect6,
-        x86_64::GETCPU => Syscall::Getcpu,
-        _ => return None,
-    };
-    Some(call)
+    common!(x86_64, nr)
+        .or(wide!(x86_64, nr))
+        .or(legacy!(x86_64, nr))
+        .or(except_i386!(x86_64, nr))
+        .or(match nr {
+            x86_64::ALARM => Some(Syscall::Alarm),
+            x86_64::ARCH_PRCTL => Some(Syscall::ArchPrctl),
+            x86_64::CHOWN => Some(Syscall::Chown),
+            x86_64::FUTEX_WAITV => Some(Syscall::FutexWaitv),
+            x86_64::LCHOWN => Some(Syscall::Lchown),
+            x86_64::LSTAT => Some(Syscall::Lstat),
+            x86_64::SELECT => Some(Syscall::Select),
+            x86_64::STAT => Some(Syscall::Stat),
+            x86_64::TIME => Some(Syscall::Time),
+            _ => None,
+        })
 }
 
 /// Translate an AArch64 system call number.
@@ -2245,20 +2240,13 @@ fn x86_64_signals_and_scheduling(nr: usize) -> Option<Syscall> {
 /// generic table never assigned, which is the same answer: `ENOSYS`.
 #[must_use]
 pub fn from_aarch64(nr: usize) -> Option<Syscall> {
-    // Each helper is asked in turn rather than selected by range. The grouping
-    // exists to keep any one function under the line limit, and it should not
-    // be able to affect the answer -- when it could, `socket` (198) sat in the
-    // 200..=299 helper and was unreachable, which is the kind of hole a
-    // dispatch table must not have.
-    aarch64_files(nr)
-        .or_else(|| aarch64_signals_and_ids(nr))
-        .or_else(|| aarch64_memory_and_process(nr))
-        .or_else(|| aarch64_recent(nr))
-        .or_else(|| aarch64_sockets_and_shm(nr))
-        .or_else(|| aarch64_credentials_and_sessions(nr))
-        .or_else(|| aarch64_administration(nr))
-        .or_else(|| aarch64_clocks_and_timers(nr))
-        .or_else(|| aarch64_signals_and_scheduling(nr))
+    common!(aarch64, nr)
+        .or(wide!(aarch64, nr))
+        .or(except_i386!(aarch64, nr))
+        .or(match nr {
+            aarch64::FUTEX_WAITV => Some(Syscall::FutexWaitv),
+            _ => None,
+        })
 }
 
 /// Translate an RV64 system call number: AArch64's, since both use the
@@ -2273,689 +2261,25 @@ pub fn from_riscv64(nr: usize) -> Option<Syscall> {
     from_aarch64(nr)
 }
 
-/// AArch64 numbers 0 to 99: descriptors, paths and process exit.
-fn aarch64_files(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        aarch64::GETCWD => Syscall::Getcwd,
-        aarch64::EVENTFD2 => Syscall::Eventfd2,
-        aarch64::EPOLL_CREATE1 => Syscall::EpollCreate1,
-        aarch64::EPOLL_CTL => Syscall::EpollCtl,
-        aarch64::EPOLL_PWAIT => Syscall::EpollPwait,
-        aarch64::DUP => Syscall::Dup,
-        aarch64::DUP3 => Syscall::Dup3,
-        aarch64::FCNTL => Syscall::Fcntl,
-        aarch64::IOCTL => Syscall::Ioctl,
-        aarch64::MKNODAT => Syscall::Mknodat,
-        aarch64::MKDIRAT => Syscall::Mkdirat,
-        aarch64::UNLINKAT => Syscall::Unlinkat,
-        aarch64::SYMLINKAT => Syscall::Symlinkat,
-        aarch64::LINKAT => Syscall::Linkat,
-        aarch64::RENAMEAT => Syscall::Renameat,
-        aarch64::RENAMEAT2 => Syscall::Renameat2,
-        aarch64::UMOUNT2 => Syscall::Umount2,
-        aarch64::MOUNT => Syscall::Mount,
-        aarch64::STATFS => Syscall::Statfs,
-        aarch64::FSTATFS => Syscall::Fstatfs,
-        aarch64::TRUNCATE => Syscall::Truncate,
-        aarch64::FTRUNCATE => Syscall::Ftruncate,
-        aarch64::FACCESSAT => Syscall::Faccessat,
-        aarch64::CHDIR => Syscall::Chdir,
-        aarch64::FCHDIR => Syscall::Fchdir,
-        aarch64::FCHMOD => Syscall::Fchmod,
-        aarch64::FCHMODAT => Syscall::Fchmodat,
-        aarch64::FCHOWNAT => Syscall::Fchownat,
-        aarch64::FCHOWN => Syscall::Fchown,
-        aarch64::OPENAT => Syscall::Openat,
-        aarch64::CLOSE => Syscall::Close,
-        aarch64::PIPE2 => Syscall::Pipe2,
-        aarch64::GETDENTS64 => Syscall::Getdents64,
-        aarch64::LSEEK => Syscall::Lseek,
-        aarch64::READ => Syscall::Read,
-        aarch64::WRITE => Syscall::Write,
-        aarch64::READV => Syscall::Readv,
-        aarch64::WRITEV => Syscall::Writev,
-        aarch64::PREAD64 => Syscall::Pread64,
-        aarch64::PWRITE64 => Syscall::Pwrite64,
-        aarch64::SENDFILE => Syscall::Sendfile,
-        aarch64::SPLICE => Syscall::Splice,
-        aarch64::COPY_FILE_RANGE => Syscall::CopyFileRange,
-        aarch64::PPOLL => Syscall::Ppoll,
-        aarch64::SIGNALFD4 => Syscall::Signalfd4,
-        aarch64::READLINKAT => Syscall::Readlinkat,
-        aarch64::NEWFSTATAT => Syscall::Newfstatat,
-        aarch64::FSTAT => Syscall::Fstat,
-        aarch64::SYNC => Syscall::Sync,
-        aarch64::FSYNC => Syscall::Fsync,
-        aarch64::FDATASYNC => Syscall::Fdatasync,
-        aarch64::UTIMENSAT => Syscall::Utimensat,
-        aarch64::EXIT => Syscall::Exit,
-        aarch64::EXIT_GROUP => Syscall::ExitGroup,
-        aarch64::WAITID => Syscall::Waitid,
-        aarch64::SET_TID_ADDRESS => Syscall::SetTidAddress,
-        aarch64::UNSHARE => Syscall::Unshare,
-        aarch64::FUTEX => Syscall::Futex,
-        aarch64::SET_ROBUST_LIST => Syscall::SetRobustList,
-        aarch64::FLOCK => Syscall::Flock,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// AArch64 numbers 100 to 199: clocks, scheduling, signals and credentials.
-fn aarch64_signals_and_ids(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        aarch64::GET_ROBUST_LIST => Syscall::GetRobustList,
-        aarch64::NANOSLEEP => Syscall::Nanosleep,
-        aarch64::CLOCK_GETTIME => Syscall::ClockGettime,
-        aarch64::CLOCK_GETRES => Syscall::ClockGetres,
-        aarch64::CLOCK_NANOSLEEP => Syscall::ClockNanosleep,
-        aarch64::SCHED_SETSCHEDULER => Syscall::SchedSetscheduler,
-        aarch64::SCHED_GETSCHEDULER => Syscall::SchedGetscheduler,
-        aarch64::SCHED_GETPARAM => Syscall::SchedGetparam,
-        aarch64::SCHED_SETAFFINITY => Syscall::SchedSetaffinity,
-        aarch64::SCHED_SETATTR => Syscall::SchedSetattr,
-        aarch64::SCHED_GETATTR => Syscall::SchedGetattr,
-        aarch64::SCHED_GETAFFINITY => Syscall::SchedGetaffinity,
-        aarch64::SCHED_YIELD => Syscall::SchedYield,
-        aarch64::KILL => Syscall::Kill,
-        aarch64::TKILL => Syscall::Tkill,
-        aarch64::TGKILL => Syscall::Tgkill,
-        aarch64::SIGALTSTACK => Syscall::Sigaltstack,
-        aarch64::RT_SIGSUSPEND => Syscall::RtSigsuspend,
-        aarch64::RT_SIGACTION => Syscall::RtSigaction,
-        aarch64::RT_SIGPROCMASK => Syscall::RtSigprocmask,
-        aarch64::RT_SIGRETURN => Syscall::RtSigreturn,
-        aarch64::RESTART_SYSCALL => Syscall::RestartSyscall,
-        aarch64::SETGID => Syscall::Setgid,
-        aarch64::SETUID => Syscall::Setuid,
-        aarch64::GETRESUID => Syscall::Getresuid,
-        aarch64::GETRESGID => Syscall::Getresgid,
-        aarch64::SETPGID => Syscall::Setpgid,
-        aarch64::GETPGID => Syscall::Getpgid,
-        aarch64::GETGROUPS => Syscall::Getgroups,
-        aarch64::UNAME => Syscall::Uname,
-        aarch64::GETRLIMIT => Syscall::Getrlimit,
-        aarch64::SETRLIMIT => Syscall::Setrlimit,
-        aarch64::GETRUSAGE => Syscall::Getrusage,
-        aarch64::UMASK => Syscall::Umask,
-        aarch64::PRCTL => Syscall::Prctl,
-        aarch64::GETTIMEOFDAY => Syscall::Gettimeofday,
-        aarch64::GETPID => Syscall::Getpid,
-        aarch64::GETPPID => Syscall::Getppid,
-        aarch64::GETUID => Syscall::Getuid,
-        aarch64::GETEUID => Syscall::Geteuid,
-        aarch64::GETGID => Syscall::Getgid,
-        aarch64::GETEGID => Syscall::Getegid,
-        aarch64::GETTID => Syscall::Gettid,
-        aarch64::SYSINFO => Syscall::Sysinfo,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// AArch64 numbers 200 to 299: sockets, memory and process creation.
-fn aarch64_memory_and_process(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        aarch64::BRK => Syscall::Brk,
-        aarch64::MUNMAP => Syscall::Munmap,
-        aarch64::MREMAP => Syscall::Mremap,
-        aarch64::CLONE => Syscall::Clone,
-        aarch64::EXECVE => Syscall::Execve,
-        aarch64::MMAP => Syscall::Mmap,
-        aarch64::MPROTECT => Syscall::Mprotect,
-        aarch64::MSYNC => Syscall::Msync,
-        aarch64::MADVISE => Syscall::Madvise,
-        aarch64::MINCORE => Syscall::Mincore,
-        aarch64::MLOCK => Syscall::Mlock,
-        aarch64::MUNLOCK => Syscall::Munlock,
-        aarch64::MLOCKALL => Syscall::Mlockall,
-        aarch64::MUNLOCKALL => Syscall::Munlockall,
-        aarch64::MLOCK2 => Syscall::Mlock2,
-        aarch64::WAIT4 => Syscall::Wait4,
-        aarch64::PRLIMIT64 => Syscall::Prlimit64,
-        aarch64::NAME_TO_HANDLE_AT => Syscall::NameToHandleAt,
-        aarch64::SECCOMP => Syscall::Seccomp,
-        aarch64::GETRANDOM => Syscall::Getrandom,
-        aarch64::MEMFD_CREATE => Syscall::MemfdCreate,
-        aarch64::EXECVEAT => Syscall::Execveat,
-        aarch64::MEMBARRIER => Syscall::Membarrier,
-        aarch64::STATX => Syscall::Statx,
-        aarch64::RSEQ => Syscall::Rseq,
-        aarch64::READAHEAD => Syscall::Readahead,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// AArch64 numbers from 300 up: calls added after the number spaces converged.
-fn aarch64_recent(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        aarch64::INOTIFY_INIT1 => Syscall::InotifyInit1,
-        aarch64::INOTIFY_ADD_WATCH => Syscall::InotifyAddWatch,
-        aarch64::INOTIFY_RM_WATCH => Syscall::InotifyRmWatch,
-        aarch64::PIDFD_OPEN => Syscall::PidfdOpen,
-        aarch64::PIDFD_SEND_SIGNAL => Syscall::PidfdSendSignal,
-        aarch64::CLONE3 => Syscall::Clone3,
-        aarch64::OPENAT2 => Syscall::Openat2,
-        aarch64::FACCESSAT2 => Syscall::Faccessat2,
-        aarch64::EPOLL_PWAIT2 => Syscall::EpollPwait2,
-        aarch64::FUTEX_WAITV => Syscall::FutexWaitv,
-        aarch64::SETXATTR => Syscall::Setxattr,
-        aarch64::LSETXATTR => Syscall::Lsetxattr,
-        aarch64::FSETXATTR => Syscall::Fsetxattr,
-        aarch64::GETXATTR => Syscall::Getxattr,
-        aarch64::LGETXATTR => Syscall::Lgetxattr,
-        aarch64::FGETXATTR => Syscall::Fgetxattr,
-        aarch64::LISTXATTR => Syscall::Listxattr,
-        aarch64::LLISTXATTR => Syscall::Llistxattr,
-        aarch64::FLISTXATTR => Syscall::Flistxattr,
-        aarch64::REMOVEXATTR => Syscall::Removexattr,
-        aarch64::LREMOVEXATTR => Syscall::Lremovexattr,
-        aarch64::FREMOVEXATTR => Syscall::Fremovexattr,
-        aarch64::PIVOT_ROOT => Syscall::PivotRoot,
-        aarch64::FALLOCATE => Syscall::Fallocate,
-        aarch64::CHROOT => Syscall::Chroot,
-        aarch64::SYNCFS => Syscall::Syncfs,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// AArch64 sockets and System V IPC, wherever they sit in the table.
-fn aarch64_sockets_and_shm(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        aarch64::SHMGET => Syscall::Shmget,
-        aarch64::SHMCTL => Syscall::Shmctl,
-        aarch64::SHMAT => Syscall::Shmat,
-        aarch64::SHMDT => Syscall::Shmdt,
-        aarch64::SOCKET => Syscall::Socket,
-        aarch64::SOCKETPAIR => Syscall::Socketpair,
-        aarch64::BIND => Syscall::Bind,
-        aarch64::LISTEN => Syscall::Listen,
-        aarch64::ACCEPT => Syscall::Accept,
-        aarch64::CONNECT => Syscall::Connect,
-        aarch64::GETSOCKNAME => Syscall::Getsockname,
-        aarch64::GETPEERNAME => Syscall::Getpeername,
-        aarch64::SENDTO => Syscall::Sendto,
-        aarch64::RECVFROM => Syscall::Recvfrom,
-        aarch64::SETSOCKOPT => Syscall::Setsockopt,
-        aarch64::GETSOCKOPT => Syscall::Getsockopt,
-        aarch64::SHUTDOWN => Syscall::Shutdown,
-        aarch64::SENDMSG => Syscall::Sendmsg,
-        aarch64::RECVMSG => Syscall::Recvmsg,
-        aarch64::SENDMMSG => Syscall::Sendmmsg,
-        aarch64::RECVMMSG => Syscall::Recvmmsg,
-        aarch64::ACCEPT4 => Syscall::Accept4,
-        aarch64::MSGGET => Syscall::Msgget,
-        aarch64::MSGSND => Syscall::Msgsnd,
-        aarch64::MSGRCV => Syscall::Msgrcv,
-        aarch64::MSGCTL => Syscall::Msgctl,
-        aarch64::SEMGET => Syscall::Semget,
-        aarch64::SEMOP => Syscall::Semop,
-        aarch64::SEMCTL => Syscall::Semctl,
-        aarch64::SEMTIMEDOP => Syscall::Semtimedop,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// AArch64 credential changes, capabilities, process groups and sessions.
-fn aarch64_credentials_and_sessions(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        aarch64::CAPGET => Syscall::Capget,
-        aarch64::CAPSET => Syscall::Capset,
-        aarch64::SETREGID => Syscall::Setregid,
-        aarch64::SETREUID => Syscall::Setreuid,
-        aarch64::SETRESUID => Syscall::Setresuid,
-        aarch64::SETRESGID => Syscall::Setresgid,
-        aarch64::SETFSUID => Syscall::Setfsuid,
-        aarch64::SETFSGID => Syscall::Setfsgid,
-        aarch64::GETSID => Syscall::Getsid,
-        aarch64::SETSID => Syscall::Setsid,
-        aarch64::SETGROUPS => Syscall::Setgroups,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// AArch64 host names, kernel modules, swap, namespaces and accounting.
-fn aarch64_administration(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        aarch64::VHANGUP => Syscall::Vhangup,
-        aarch64::ACCT => Syscall::Acct,
-        aarch64::PERSONALITY => Syscall::Personality,
-        aarch64::INIT_MODULE => Syscall::InitModule,
-        aarch64::DELETE_MODULE => Syscall::DeleteModule,
-        aarch64::SYSLOG => Syscall::Syslog,
-        aarch64::REBOOT => Syscall::Reboot,
-        aarch64::SETHOSTNAME => Syscall::Sethostname,
-        aarch64::SETDOMAINNAME => Syscall::Setdomainname,
-        aarch64::SWAPON => Syscall::Swapon,
-        aarch64::SWAPOFF => Syscall::Swapoff,
-        aarch64::SETNS => Syscall::Setns,
-        aarch64::FINIT_MODULE => Syscall::FinitModule,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// AArch64 clock setting and tuning, and interval timers.
-fn aarch64_clocks_and_timers(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        aarch64::GETITIMER => Syscall::Getitimer,
-        aarch64::SETITIMER => Syscall::Setitimer,
-        aarch64::CLOCK_SETTIME => Syscall::ClockSettime,
-        aarch64::TIMES => Syscall::Times,
-        aarch64::SETTIMEOFDAY => Syscall::Settimeofday,
-        aarch64::ADJTIMEX => Syscall::Adjtimex,
-        aarch64::CLOCK_ADJTIME => Syscall::ClockAdjtime,
-        aarch64::TIMERFD_CREATE => Syscall::TimerfdCreate,
-        aarch64::TIMERFD_SETTIME => Syscall::TimerfdSettime,
-        aarch64::TIMERFD_GETTIME => Syscall::TimerfdGettime,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// AArch64 descriptor and signal waits, and scheduling priorities.
-fn aarch64_signals_and_scheduling(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        aarch64::IOPRIO_SET => Syscall::IoprioSet,
-        aarch64::IOPRIO_GET => Syscall::IoprioGet,
-        aarch64::PSELECT6 => Syscall::Pselect6,
-        aarch64::SCHED_SETPARAM => Syscall::SchedSetparam,
-        aarch64::SCHED_GET_PRIORITY_MAX => Syscall::SchedGetPriorityMax,
-        aarch64::SCHED_GET_PRIORITY_MIN => Syscall::SchedGetPriorityMin,
-        aarch64::SCHED_RR_GET_INTERVAL => Syscall::SchedRrGetInterval,
-        aarch64::RT_SIGPENDING => Syscall::RtSigpending,
-        aarch64::RT_SIGTIMEDWAIT => Syscall::RtSigtimedwait,
-        aarch64::RT_SIGQUEUEINFO => Syscall::RtSigqueueinfo,
-        aarch64::SETPRIORITY => Syscall::Setpriority,
-        aarch64::GETPRIORITY => Syscall::Getpriority,
-        aarch64::GETCPU => Syscall::Getcpu,
-        _ => return None,
-    };
-    Some(call)
-}
-
 /// Translate a 32-bit ARMv7-A (EABI) system call number.
 ///
 /// Returns [`None`] for a number this crate does not know, which the caller
 /// reports as `ENOSYS`.
 #[must_use]
 pub fn from_arm(nr: usize) -> Option<Syscall> {
-    // Asked in turn, for the reason given on `from_aarch64`.
-    arm_early(nr)
-        .or_else(|| arm_signals_and_mm(nr))
-        .or_else(|| arm_ids_and_at_family(nr))
-        .or_else(|| arm_recent(nr))
-        .or_else(|| arm_sockets_and_shm(nr))
-        .or_else(|| arm_credentials_and_sessions(nr))
-        .or_else(|| arm_administration(nr))
-        .or_else(|| arm_clocks_and_timers(nr))
-        .or_else(|| arm_signals_and_scheduling(nr))
-}
-
-/// ARMv7-A numbers 0 to 99: the calls inherited from the very first Linux/ARM
-/// table -- process lifetime, descriptors and paths.
-fn arm_early(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        arm::RESTART_SYSCALL => Syscall::RestartSyscall,
-        arm::EXIT => Syscall::Exit,
-        arm::FORK => Syscall::Fork,
-        arm::READ => Syscall::Read,
-        arm::WRITE => Syscall::Write,
-        arm::OPEN => Syscall::Open,
-        arm::CREAT => Syscall::Creat,
-        arm::CLOSE => Syscall::Close,
-        arm::LINK => Syscall::Link,
-        arm::UNLINK => Syscall::Unlink,
-        arm::EXECVE => Syscall::Execve,
-        arm::CHDIR => Syscall::Chdir,
-        arm::MKNOD => Syscall::Mknod,
-        arm::CHMOD => Syscall::Chmod,
-        arm::LSEEK => Syscall::Lseek,
-        arm::GETPID => Syscall::Getpid,
-        arm::MOUNT => Syscall::Mount,
-        arm::ACCESS => Syscall::Access,
-        arm::SYNC => Syscall::Sync,
-        arm::KILL => Syscall::Kill,
-        arm::RENAME => Syscall::Rename,
-        arm::MKDIR => Syscall::Mkdir,
-        arm::RMDIR => Syscall::Rmdir,
-        arm::DUP => Syscall::Dup,
-        arm::PIPE => Syscall::Pipe,
-        arm::BRK => Syscall::Brk,
-        arm::UMOUNT2 => Syscall::Umount2,
-        arm::IOCTL => Syscall::Ioctl,
-        arm::FCNTL => Syscall::Fcntl,
-        arm::SETPGID => Syscall::Setpgid,
-        arm::UMASK => Syscall::Umask,
-        arm::DUP2 => Syscall::Dup2,
-        arm::GETPPID => Syscall::Getppid,
-        arm::SETRLIMIT => Syscall::Setrlimit,
-        arm::GETRUSAGE => Syscall::Getrusage,
-        arm::GETTIMEOFDAY => Syscall::Gettimeofday,
-        arm::SYMLINK => Syscall::Symlink,
-        arm::READLINK => Syscall::Readlink,
-        arm::MUNMAP => Syscall::Munmap,
-        arm::TRUNCATE => Syscall::Truncate,
-        arm::FTRUNCATE => Syscall::Ftruncate,
-        arm::FCHMOD => Syscall::Fchmod,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// ARMv7-A numbers 100 to 199: signals, memory, scheduling, and the `64`
-/// forms that replaced calls a 32-bit `off_t` had outgrown.
-fn arm_signals_and_mm(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        arm::WAIT4 => Syscall::Wait4,
-        arm::SYSINFO => Syscall::Sysinfo,
-        arm::FSYNC => Syscall::Fsync,
-        arm::SIGRETURN => Syscall::Sigreturn,
-        arm::CLONE => Syscall::Clone,
-        arm::UNAME => Syscall::Uname,
-        arm::MPROTECT => Syscall::Mprotect,
-        arm::GETPGID => Syscall::Getpgid,
-        arm::FCHDIR => Syscall::Fchdir,
-        arm::LLSEEK => Syscall::Llseek,
-        arm::MSYNC => Syscall::Msync,
-        arm::READV => Syscall::Readv,
-        arm::WRITEV => Syscall::Writev,
-        arm::FDATASYNC => Syscall::Fdatasync,
-        arm::SCHED_GETPARAM => Syscall::SchedGetparam,
-        arm::SCHED_SETSCHEDULER => Syscall::SchedSetscheduler,
-        arm::SCHED_GETSCHEDULER => Syscall::SchedGetscheduler,
-        arm::SCHED_YIELD => Syscall::SchedYield,
-        arm::NANOSLEEP => Syscall::Nanosleep,
-        arm::MREMAP => Syscall::Mremap,
-        arm::POLL => Syscall::Poll,
-        arm::PRCTL => Syscall::Prctl,
-        arm::RT_SIGRETURN => Syscall::RtSigreturn,
-        arm::RT_SIGACTION => Syscall::RtSigaction,
-        arm::RT_SIGPROCMASK => Syscall::RtSigprocmask,
-        arm::RT_SIGSUSPEND => Syscall::RtSigsuspend,
-        arm::PREAD64 => Syscall::Pread64,
-        arm::PWRITE64 => Syscall::Pwrite64,
-        arm::GETCWD => Syscall::Getcwd,
-        arm::SIGALTSTACK => Syscall::Sigaltstack,
-        arm::VFORK => Syscall::Vfork,
-        arm::UGETRLIMIT => Syscall::Getrlimit,
-        arm::MMAP2 => Syscall::Mmap2,
-        arm::TRUNCATE64 => Syscall::Truncate64,
-        arm::FTRUNCATE64 => Syscall::Ftruncate64,
-        arm::STAT64 => Syscall::Stat64,
-        arm::LSTAT64 => Syscall::Lstat64,
-        arm::FSTAT64 => Syscall::Fstat64,
-        arm::LCHOWN32 => Syscall::Lchown,
-        arm::GETUID32 => Syscall::Getuid,
-        arm::FLOCK => Syscall::Flock,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// ARMv7-A numbers 200 to 329: the 32-bit credential calls, futexes, and the
-/// `*at` family.
-fn arm_ids_and_at_family(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        arm::GETGID32 => Syscall::Getgid,
-        arm::GETEUID32 => Syscall::Geteuid,
-        arm::GETEGID32 => Syscall::Getegid,
-        arm::GETGROUPS32 => Syscall::Getgroups,
-        arm::FCHOWN32 => Syscall::Fchown,
-        arm::GETRESUID32 => Syscall::Getresuid,
-        arm::GETRESGID32 => Syscall::Getresgid,
-        arm::CHOWN32 => Syscall::Chown,
-        arm::SETUID32 => Syscall::Setuid,
-        arm::SETGID32 => Syscall::Setgid,
-        arm::GETDENTS64 => Syscall::Getdents64,
-        arm::MADVISE => Syscall::Madvise,
-        arm::MINCORE => Syscall::Mincore,
-        arm::MLOCK => Syscall::Mlock,
-        arm::MUNLOCK => Syscall::Munlock,
-        arm::MLOCKALL => Syscall::Mlockall,
-        arm::MUNLOCKALL => Syscall::Munlockall,
-        arm::MLOCK2 => Syscall::Mlock2,
-        arm::FCNTL64 => Syscall::Fcntl64,
-        arm::GETTID => Syscall::Gettid,
-        arm::TKILL => Syscall::Tkill,
-        arm::SENDFILE64 => Syscall::Sendfile64,
-        arm::SPLICE => Syscall::Splice,
-        arm::COPY_FILE_RANGE => Syscall::CopyFileRange,
-        arm::FUTEX => Syscall::Futex,
-        arm::SCHED_SETAFFINITY => Syscall::SchedSetaffinity,
-        arm::SCHED_SETATTR => Syscall::SchedSetattr,
-        arm::SCHED_GETATTR => Syscall::SchedGetattr,
-        arm::SCHED_GETAFFINITY => Syscall::SchedGetaffinity,
-        arm::EXIT_GROUP => Syscall::ExitGroup,
-        arm::EPOLL_CREATE => Syscall::EpollCreate,
-        arm::EPOLL_CTL => Syscall::EpollCtl,
-        arm::EPOLL_WAIT => Syscall::EpollWait,
-        arm::SET_TID_ADDRESS => Syscall::SetTidAddress,
-        arm::CLOCK_GETTIME => Syscall::ClockGettime,
-        arm::CLOCK_GETRES => Syscall::ClockGetres,
-        arm::CLOCK_NANOSLEEP => Syscall::ClockNanosleep,
-        arm::STATFS64 => Syscall::Statfs64,
-        arm::FSTATFS64 => Syscall::Fstatfs64,
-        arm::TGKILL => Syscall::Tgkill,
-        arm::WAITID => Syscall::Waitid,
-        arm::OPENAT => Syscall::Openat,
-        arm::MKDIRAT => Syscall::Mkdirat,
-        arm::MKNODAT => Syscall::Mknodat,
-        arm::FCHOWNAT => Syscall::Fchownat,
-        arm::FSTATAT64 => Syscall::Fstatat64,
-        arm::UNLINKAT => Syscall::Unlinkat,
-        arm::RENAMEAT => Syscall::Renameat,
-        arm::READAHEAD => Syscall::Readahead,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// ARMv7-A numbers 330 and up, and the ARM-private range: everything added
-/// after the `*at` family, including the time64 calls a current musl actually
-/// issues.
-fn arm_recent(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        arm::LINKAT => Syscall::Linkat,
-        arm::SYMLINKAT => Syscall::Symlinkat,
-        arm::READLINKAT => Syscall::Readlinkat,
-        arm::FCHMODAT => Syscall::Fchmodat,
-        arm::FACCESSAT => Syscall::Faccessat,
-        arm::PPOLL => Syscall::Ppoll,
-        arm::UNSHARE => Syscall::Unshare,
-        arm::SET_ROBUST_LIST => Syscall::SetRobustList,
-        arm::GET_ROBUST_LIST => Syscall::GetRobustList,
-        arm::EPOLL_PWAIT => Syscall::EpollPwait,
-        arm::UTIMENSAT => Syscall::Utimensat,
-        arm::EVENTFD => Syscall::Eventfd,
-        arm::EVENTFD2 => Syscall::Eventfd2,
-        arm::SIGNALFD => Syscall::Signalfd,
-        arm::SIGNALFD4 => Syscall::Signalfd4,
-        arm::EPOLL_CREATE1 => Syscall::EpollCreate1,
-        arm::DUP3 => Syscall::Dup3,
-        arm::PIPE2 => Syscall::Pipe2,
-        arm::PRLIMIT64 => Syscall::Prlimit64,
-        arm::NAME_TO_HANDLE_AT => Syscall::NameToHandleAt,
-        arm::RENAMEAT2 => Syscall::Renameat2,
-        arm::SECCOMP => Syscall::Seccomp,
-        arm::GETRANDOM => Syscall::Getrandom,
-        arm::MEMFD_CREATE => Syscall::MemfdCreate,
-        arm::EXECVEAT => Syscall::Execveat,
-        arm::MEMBARRIER => Syscall::Membarrier,
-        arm::STATX => Syscall::Statx,
-        arm::RSEQ => Syscall::Rseq,
-        arm::CLOCK_GETTIME64 => Syscall::ClockGettime64,
-        arm::CLOCK_NANOSLEEP_TIME64 => Syscall::ClockNanosleepTime64,
-        arm::UTIMENSAT_TIME64 => Syscall::UtimensatTime64,
-        arm::PPOLL_TIME64 => Syscall::PpollTime64,
-        arm::FUTEX_TIME64 => Syscall::FutexTime64,
-        arm::INOTIFY_INIT => Syscall::InotifyInit,
-        arm::INOTIFY_INIT1 => Syscall::InotifyInit1,
-        arm::INOTIFY_ADD_WATCH => Syscall::InotifyAddWatch,
-        arm::INOTIFY_RM_WATCH => Syscall::InotifyRmWatch,
-        arm::PIDFD_OPEN => Syscall::PidfdOpen,
-        arm::PIDFD_SEND_SIGNAL => Syscall::PidfdSendSignal,
-        arm::CLONE3 => Syscall::Clone3,
-        arm::OPENAT2 => Syscall::Openat2,
-        arm::FACCESSAT2 => Syscall::Faccessat2,
-        arm::EPOLL_PWAIT2 => Syscall::EpollPwait2,
-        arm::SETXATTR => Syscall::Setxattr,
-        arm::LSETXATTR => Syscall::Lsetxattr,
-        arm::FSETXATTR => Syscall::Fsetxattr,
-        arm::GETXATTR => Syscall::Getxattr,
-        arm::LGETXATTR => Syscall::Lgetxattr,
-        arm::FGETXATTR => Syscall::Fgetxattr,
-        arm::LISTXATTR => Syscall::Listxattr,
-        arm::LLISTXATTR => Syscall::Llistxattr,
-        arm::FLISTXATTR => Syscall::Flistxattr,
-        arm::REMOVEXATTR => Syscall::Removexattr,
-        arm::LREMOVEXATTR => Syscall::Lremovexattr,
-        arm::FREMOVEXATTR => Syscall::Fremovexattr,
-        arm::PIVOT_ROOT => Syscall::PivotRoot,
-        arm::FALLOCATE => Syscall::Fallocate,
-        arm::CHROOT => Syscall::Chroot,
-        arm::SYNCFS => Syscall::Syncfs,
-        arm::ARM_CACHEFLUSH => Syscall::ArmCacheflush,
-        arm::ARM_SET_TLS => Syscall::ArmSetTls,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// ARMv7-A sockets and System V IPC, wherever they sit in the table.
-fn arm_sockets_and_shm(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        arm::SOCKET => Syscall::Socket,
-        arm::BIND => Syscall::Bind,
-        arm::CONNECT => Syscall::Connect,
-        arm::LISTEN => Syscall::Listen,
-        arm::ACCEPT => Syscall::Accept,
-        arm::GETSOCKNAME => Syscall::Getsockname,
-        arm::GETPEERNAME => Syscall::Getpeername,
-        arm::SOCKETPAIR => Syscall::Socketpair,
-        arm::SEND => Syscall::Send,
-        arm::SENDTO => Syscall::Sendto,
-        arm::RECV => Syscall::Recv,
-        arm::RECVFROM => Syscall::Recvfrom,
-        arm::SHUTDOWN => Syscall::Shutdown,
-        arm::SETSOCKOPT => Syscall::Setsockopt,
-        arm::GETSOCKOPT => Syscall::Getsockopt,
-        arm::SENDMSG => Syscall::Sendmsg,
-        arm::RECVMSG => Syscall::Recvmsg,
-        arm::SENDMMSG => Syscall::Sendmmsg,
-        arm::RECVMMSG => Syscall::Recvmmsg,
-        arm::RECVMMSG_TIME64 => Syscall::RecvmmsgTime64,
-        arm::SHMAT => Syscall::Shmat,
-        arm::SHMDT => Syscall::Shmdt,
-        arm::SHMGET => Syscall::Shmget,
-        arm::SHMCTL => Syscall::Shmctl,
-        arm::ACCEPT4 => Syscall::Accept4,
-        arm::MSGGET => Syscall::Msgget,
-        arm::MSGSND => Syscall::Msgsnd,
-        arm::MSGRCV => Syscall::Msgrcv,
-        arm::MSGCTL => Syscall::Msgctl,
-        arm::SEMGET => Syscall::Semget,
-        arm::SEMOP => Syscall::Semop,
-        arm::SEMCTL => Syscall::Semctl,
-        arm::SEMTIMEDOP => Syscall::Semtimedop,
-        arm::SEMTIMEDOP_TIME64 => Syscall::SemtimedopTime64,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// ARMv7-A credential changes, capabilities, process groups and sessions.
-fn arm_credentials_and_sessions(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        arm::GETPGRP => Syscall::Getpgrp,
-        arm::SETSID => Syscall::Setsid,
-        arm::GETSID => Syscall::Getsid,
-        arm::CAPGET => Syscall::Capget,
-        arm::CAPSET => Syscall::Capset,
-        arm::SETREUID32 => Syscall::Setreuid,
-        arm::SETREGID32 => Syscall::Setregid,
-        arm::SETGROUPS32 => Syscall::Setgroups,
-        arm::SETRESUID32 => Syscall::Setresuid,
-        arm::SETRESGID32 => Syscall::Setresgid,
-        arm::SETFSUID32 => Syscall::Setfsuid,
-        arm::SETFSGID32 => Syscall::Setfsgid,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// ARMv7-A host names, kernel modules, swap, namespaces and accounting.
-fn arm_administration(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        arm::ACCT => Syscall::Acct,
-        arm::SETHOSTNAME => Syscall::Sethostname,
-        arm::SWAPON => Syscall::Swapon,
-        arm::REBOOT => Syscall::Reboot,
-        arm::SYSLOG => Syscall::Syslog,
-        arm::VHANGUP => Syscall::Vhangup,
-        arm::SWAPOFF => Syscall::Swapoff,
-        arm::SETDOMAINNAME => Syscall::Setdomainname,
-        arm::INIT_MODULE => Syscall::InitModule,
-        arm::DELETE_MODULE => Syscall::DeleteModule,
-        arm::PERSONALITY => Syscall::Personality,
-        arm::SETNS => Syscall::Setns,
-        arm::FINIT_MODULE => Syscall::FinitModule,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// ARMv7-A clock setting and tuning, and interval timers, time64 forms included.
-fn arm_clocks_and_timers(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        arm::TIMES => Syscall::Times,
-        arm::SETTIMEOFDAY => Syscall::Settimeofday,
-        arm::SETITIMER => Syscall::Setitimer,
-        arm::GETITIMER => Syscall::Getitimer,
-        arm::ADJTIMEX => Syscall::Adjtimex,
-        arm::CLOCK_SETTIME => Syscall::ClockSettime,
-        arm::CLOCK_ADJTIME => Syscall::ClockAdjtime,
-        arm::CLOCK_SETTIME64 => Syscall::ClockSettime64,
-        arm::CLOCK_ADJTIME64 => Syscall::ClockAdjtime64,
-        arm::CLOCK_GETRES_TIME64 => Syscall::ClockGetresTime64,
-        arm::TIMERFD_CREATE => Syscall::TimerfdCreate,
-        arm::TIMERFD_SETTIME => Syscall::TimerfdSettime,
-        arm::TIMERFD_GETTIME => Syscall::TimerfdGettime,
-        arm::TIMERFD_SETTIME64 => Syscall::TimerfdSettime64,
-        arm::TIMERFD_GETTIME64 => Syscall::TimerfdGettime64,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// ARMv7-A descriptor and signal waits, and scheduling priorities, time64 forms included.
-fn arm_signals_and_scheduling(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        arm::PAUSE => Syscall::Pause,
-        arm::GETPRIORITY => Syscall::Getpriority,
-        arm::SETPRIORITY => Syscall::Setpriority,
-        arm::NEWSELECT => Syscall::Select,
-        arm::SCHED_SETPARAM => Syscall::SchedSetparam,
-        arm::SCHED_GET_PRIORITY_MAX => Syscall::SchedGetPriorityMax,
-        arm::SCHED_GET_PRIORITY_MIN => Syscall::SchedGetPriorityMin,
-        arm::SCHED_RR_GET_INTERVAL => Syscall::SchedRrGetInterval,
-        arm::RT_SIGPENDING => Syscall::RtSigpending,
-        arm::RT_SIGTIMEDWAIT => Syscall::RtSigtimedwait,
-        arm::RT_SIGQUEUEINFO => Syscall::RtSigqueueinfo,
-        arm::IOPRIO_SET => Syscall::IoprioSet,
-        arm::IOPRIO_GET => Syscall::IoprioGet,
-        arm::PSELECT6 => Syscall::Pselect6,
-        arm::GETCPU => Syscall::Getcpu,
-        arm::PSELECT6_TIME64 => Syscall::Pselect6Time64,
-        arm::RT_SIGTIMEDWAIT_TIME64 => Syscall::RtSigtimedwaitTime64,
-        arm::SCHED_RR_GET_INTERVAL_TIME64 => Syscall::SchedRrGetIntervalTime64,
-        _ => return None,
-    };
-    Some(call)
+    common!(arm, nr)
+        .or(narrow!(arm, nr))
+        .or(legacy!(arm, nr))
+        .or(except_i386!(arm, nr))
+        .or(match nr {
+            arm::ARM_CACHEFLUSH => Some(Syscall::ArmCacheflush),
+            arm::ARM_SET_TLS => Some(Syscall::ArmSetTls),
+            arm::RECV => Some(Syscall::Recv),
+            arm::RT_SIGTIMEDWAIT_TIME64 => Some(Syscall::RtSigtimedwaitTime64),
+            arm::SCHED_RR_GET_INTERVAL_TIME64 => Some(Syscall::SchedRrGetIntervalTime64),
+            arm::SEND => Some(Syscall::Send),
+            _ => None,
+        })
 }
 
 /// Translate an i386 system call number: a 32-bit program's, or any
@@ -2969,307 +2293,17 @@ fn arm_signals_and_scheduling(nr: usize) -> Option<Syscall> {
 /// once its handler has been read for that (`docs/I386.md` §3.2).
 #[must_use]
 pub fn from_i386(nr: usize) -> Option<Syscall> {
-    // Asked in turn, for the reason given on `from_aarch64`.
-    i386_early(nr)
-        .or_else(|| i386_middle(nr))
-        .or_else(|| i386_ids_and_at_family(nr))
-        .or_else(|| i386_recent(nr))
-}
-
-/// i386 numbers 0 to 99: the calls inherited from the first Linux table --
-/// process lifetime, descriptors and paths.
-fn i386_early(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        i386::RESTART_SYSCALL => Syscall::RestartSyscall,
-        i386::EXIT => Syscall::Exit,
-        i386::FORK => Syscall::Fork,
-        i386::READ => Syscall::Read,
-        i386::WRITE => Syscall::Write,
-        i386::OPEN => Syscall::Open,
-        i386::CLOSE => Syscall::Close,
-        i386::CREAT => Syscall::Creat,
-        i386::LINK => Syscall::Link,
-        i386::UNLINK => Syscall::Unlink,
-        i386::EXECVE => Syscall::Execve,
-        i386::CHDIR => Syscall::Chdir,
-        i386::MKNOD => Syscall::Mknod,
-        i386::CHMOD => Syscall::Chmod,
-        i386::LSEEK => Syscall::Lseek,
-        i386::GETPID => Syscall::Getpid,
-        i386::MOUNT => Syscall::Mount,
-        i386::PAUSE => Syscall::Pause,
-        i386::ACCESS => Syscall::Access,
-        i386::SYNC => Syscall::Sync,
-        i386::KILL => Syscall::Kill,
-        i386::RENAME => Syscall::Rename,
-        i386::MKDIR => Syscall::Mkdir,
-        i386::RMDIR => Syscall::Rmdir,
-        i386::DUP => Syscall::Dup,
-        i386::PIPE => Syscall::Pipe,
-        i386::TIMES => Syscall::Times,
-        i386::BRK => Syscall::Brk,
-        i386::UMOUNT2 => Syscall::Umount2,
-        i386::IOCTL => Syscall::Ioctl,
-        i386::FCNTL => Syscall::Fcntl,
-        i386::SETPGID => Syscall::Setpgid,
-        i386::UMASK => Syscall::Umask,
-        i386::CHROOT => Syscall::Chroot,
-        i386::DUP2 => Syscall::Dup2,
-        i386::GETPPID => Syscall::Getppid,
-        i386::GETPGRP => Syscall::Getpgrp,
-        i386::SETSID => Syscall::Setsid,
-        i386::SETHOSTNAME => Syscall::Sethostname,
-        i386::GETRUSAGE => Syscall::Getrusage,
-        i386::SYMLINK => Syscall::Symlink,
-        i386::READLINK => Syscall::Readlink,
-        i386::REBOOT => Syscall::Reboot,
-        i386::MUNMAP => Syscall::Munmap,
-        i386::TRUNCATE => Syscall::Truncate,
-        i386::FTRUNCATE => Syscall::Ftruncate,
-        i386::FCHMOD => Syscall::Fchmod,
-        i386::GETPRIORITY => Syscall::Getpriority,
-        i386::SETPRIORITY => Syscall::Setpriority,
-        i386::GETTIMEOFDAY => Syscall::Gettimeofday,
-        i386::SETTIMEOFDAY => Syscall::Settimeofday,
-        i386::TIME => Syscall::Time,
-        i386::ALARM => Syscall::Alarm,
-        i386::SETRLIMIT => Syscall::Setrlimit,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// i386 numbers 100 to 199: signals, memory, scheduling and the 64-bit
-/// file offsets.
-fn i386_middle(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        i386::SYSLOG => Syscall::Syslog,
-        i386::WAIT4 => Syscall::Wait4,
-        i386::SYSINFO => Syscall::Sysinfo,
-        i386::FSYNC => Syscall::Fsync,
-        i386::SIGRETURN => Syscall::Sigreturn,
-        i386::CLONE => Syscall::Clone,
-        i386::SETDOMAINNAME => Syscall::Setdomainname,
-        i386::UNAME => Syscall::Uname,
-        i386::MPROTECT => Syscall::Mprotect,
-        i386::GETPGID => Syscall::Getpgid,
-        i386::FCHDIR => Syscall::Fchdir,
-        i386::LLSEEK => Syscall::Llseek,
-        i386::FLOCK => Syscall::Flock,
-        i386::MSYNC => Syscall::Msync,
-        i386::READV => Syscall::Readv,
-        i386::WRITEV => Syscall::Writev,
-        i386::GETSID => Syscall::Getsid,
-        i386::FDATASYNC => Syscall::Fdatasync,
-        i386::SCHED_SETPARAM => Syscall::SchedSetparam,
-        i386::SCHED_GETPARAM => Syscall::SchedGetparam,
-        i386::SCHED_SETSCHEDULER => Syscall::SchedSetscheduler,
-        i386::SCHED_GETSCHEDULER => Syscall::SchedGetscheduler,
-        i386::SCHED_YIELD => Syscall::SchedYield,
-        i386::SCHED_GET_PRIORITY_MAX => Syscall::SchedGetPriorityMax,
-        i386::SCHED_GET_PRIORITY_MIN => Syscall::SchedGetPriorityMin,
-        i386::MREMAP => Syscall::Mremap,
-        i386::POLL => Syscall::Poll,
-        i386::PRCTL => Syscall::Prctl,
-        i386::RT_SIGRETURN => Syscall::RtSigreturn,
-        i386::RT_SIGACTION => Syscall::RtSigaction,
-        i386::RT_SIGPROCMASK => Syscall::RtSigprocmask,
-        i386::RT_SIGPENDING => Syscall::RtSigpending,
-        i386::RT_SIGSUSPEND => Syscall::RtSigsuspend,
-        i386::PREAD64 => Syscall::Pread64,
-        i386::PWRITE64 => Syscall::Pwrite64,
-        i386::GETCWD => Syscall::Getcwd,
-        i386::CAPGET => Syscall::Capget,
-        i386::CAPSET => Syscall::Capset,
-        i386::SIGALTSTACK => Syscall::Sigaltstack,
-        i386::VFORK => Syscall::Vfork,
-        i386::MMAP2 => Syscall::Mmap2,
-        i386::TRUNCATE64 => Syscall::Truncate64,
-        i386::FTRUNCATE64 => Syscall::Ftruncate64,
-        i386::LCHOWN32 => Syscall::Lchown,
-        i386::GETUID32 => Syscall::Getuid,
-        i386::NANOSLEEP => Syscall::Nanosleep,
-        i386::NEWSELECT => Syscall::Select,
-        i386::ADJTIMEX => Syscall::Adjtimex,
-        i386::SOCKETCALL => Syscall::Socketcall,
-        i386::IPC => Syscall::Ipc,
-        i386::UGETRLIMIT => Syscall::Getrlimit,
-        i386::STAT64 => Syscall::Stat64,
-        i386::LSTAT64 => Syscall::Lstat64,
-        i386::FSTAT64 => Syscall::Fstat64,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// i386 numbers 200 to 299: the `32` credential forms, threads, epoll and
-/// the clocks.
-fn i386_ids_and_at_family(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        i386::GETGID32 => Syscall::Getgid,
-        i386::GETEUID32 => Syscall::Geteuid,
-        i386::GETEGID32 => Syscall::Getegid,
-        i386::SETREUID32 => Syscall::Setreuid,
-        i386::SETREGID32 => Syscall::Setregid,
-        i386::GETGROUPS32 => Syscall::Getgroups,
-        i386::SETGROUPS32 => Syscall::Setgroups,
-        i386::FCHOWN32 => Syscall::Fchown,
-        i386::SETRESUID32 => Syscall::Setresuid,
-        i386::GETRESUID32 => Syscall::Getresuid,
-        i386::SETRESGID32 => Syscall::Setresgid,
-        i386::GETRESGID32 => Syscall::Getresgid,
-        i386::CHOWN32 => Syscall::Chown,
-        i386::SETUID32 => Syscall::Setuid,
-        i386::SETGID32 => Syscall::Setgid,
-        i386::SETFSUID32 => Syscall::Setfsuid,
-        i386::SETFSGID32 => Syscall::Setfsgid,
-        i386::PIVOT_ROOT => Syscall::PivotRoot,
-        i386::MADVISE => Syscall::Madvise,
-        i386::MINCORE => Syscall::Mincore,
-        i386::MLOCK => Syscall::Mlock,
-        i386::MUNLOCK => Syscall::Munlock,
-        i386::MLOCKALL => Syscall::Mlockall,
-        i386::MUNLOCKALL => Syscall::Munlockall,
-        i386::MLOCK2 => Syscall::Mlock2,
-        i386::GETDENTS64 => Syscall::Getdents64,
-        i386::FCNTL64 => Syscall::Fcntl64,
-        i386::GETTID => Syscall::Gettid,
-        i386::READAHEAD => Syscall::Readahead,
-        i386::SETXATTR => Syscall::Setxattr,
-        i386::LSETXATTR => Syscall::Lsetxattr,
-        i386::FSETXATTR => Syscall::Fsetxattr,
-        i386::GETXATTR => Syscall::Getxattr,
-        i386::LGETXATTR => Syscall::Lgetxattr,
-        i386::FGETXATTR => Syscall::Fgetxattr,
-        i386::LISTXATTR => Syscall::Listxattr,
-        i386::LLISTXATTR => Syscall::Llistxattr,
-        i386::FLISTXATTR => Syscall::Flistxattr,
-        i386::REMOVEXATTR => Syscall::Removexattr,
-        i386::LREMOVEXATTR => Syscall::Lremovexattr,
-        i386::FREMOVEXATTR => Syscall::Fremovexattr,
-        i386::TKILL => Syscall::Tkill,
-        i386::SENDFILE64 => Syscall::Sendfile64,
-        i386::SCHED_SETAFFINITY => Syscall::SchedSetaffinity,
-        i386::SCHED_SETATTR => Syscall::SchedSetattr,
-        i386::SCHED_GETATTR => Syscall::SchedGetattr,
-        i386::SCHED_GETAFFINITY => Syscall::SchedGetaffinity,
-        i386::SET_THREAD_AREA => Syscall::SetThreadArea,
-        i386::GET_THREAD_AREA => Syscall::GetThreadArea,
-        i386::EXIT_GROUP => Syscall::ExitGroup,
-        i386::EPOLL_CREATE => Syscall::EpollCreate,
-        i386::EPOLL_CTL => Syscall::EpollCtl,
-        i386::EPOLL_WAIT => Syscall::EpollWait,
-        i386::SET_TID_ADDRESS => Syscall::SetTidAddress,
-        i386::STATFS64 => Syscall::Statfs64,
-        i386::FSTATFS64 => Syscall::Fstatfs64,
-        i386::TGKILL => Syscall::Tgkill,
-        i386::INOTIFY_INIT => Syscall::InotifyInit,
-        i386::INOTIFY_ADD_WATCH => Syscall::InotifyAddWatch,
-        i386::INOTIFY_RM_WATCH => Syscall::InotifyRmWatch,
-        i386::OPENAT => Syscall::Openat,
-        i386::MKDIRAT => Syscall::Mkdirat,
-        i386::MKNODAT => Syscall::Mknodat,
-        i386::FCHOWNAT => Syscall::Fchownat,
-        i386::CLOCK_NANOSLEEP => Syscall::ClockNanosleep,
-        i386::FUTEX => Syscall::Futex,
-        i386::CLOCK_GETTIME => Syscall::ClockGettime,
-        i386::CLOCK_GETRES => Syscall::ClockGetres,
-        i386::CLOCK_SETTIME => Syscall::ClockSettime,
-        i386::WAITID => Syscall::Waitid,
-        _ => return None,
-    };
-    Some(call)
-}
-
-/// i386 numbers 300 and up: the `at` family, the descriptor-making calls
-/// and the time64 set.
-fn i386_recent(nr: usize) -> Option<Syscall> {
-    let call = match nr {
-        i386::UNLINKAT => Syscall::Unlinkat,
-        i386::RENAMEAT => Syscall::Renameat,
-        i386::LINKAT => Syscall::Linkat,
-        i386::SYMLINKAT => Syscall::Symlinkat,
-        i386::READLINKAT => Syscall::Readlinkat,
-        i386::FCHMODAT => Syscall::Fchmodat,
-        i386::FACCESSAT => Syscall::Faccessat,
-        i386::UNSHARE => Syscall::Unshare,
-        i386::SPLICE => Syscall::Splice,
-        i386::GETCPU => Syscall::Getcpu,
-        i386::EPOLL_PWAIT => Syscall::EpollPwait,
-        i386::SIGNALFD => Syscall::Signalfd,
-        i386::TIMERFD_CREATE => Syscall::TimerfdCreate,
-        i386::EVENTFD => Syscall::Eventfd,
-        i386::FALLOCATE => Syscall::Fallocate,
-        i386::SIGNALFD4 => Syscall::Signalfd4,
-        i386::EVENTFD2 => Syscall::Eventfd2,
-        i386::EPOLL_CREATE1 => Syscall::EpollCreate1,
-        i386::DUP3 => Syscall::Dup3,
-        i386::PIPE2 => Syscall::Pipe2,
-        i386::INOTIFY_INIT1 => Syscall::InotifyInit1,
-        i386::PRLIMIT64 => Syscall::Prlimit64,
-        i386::NAME_TO_HANDLE_AT => Syscall::NameToHandleAt,
-        i386::SYNCFS => Syscall::Syncfs,
-        i386::SETNS => Syscall::Setns,
-        i386::RENAMEAT2 => Syscall::Renameat2,
-        i386::SECCOMP => Syscall::Seccomp,
-        i386::GETRANDOM => Syscall::Getrandom,
-        i386::MEMFD_CREATE => Syscall::MemfdCreate,
-        i386::EXECVEAT => Syscall::Execveat,
-        i386::MEMBARRIER => Syscall::Membarrier,
-        i386::COPY_FILE_RANGE => Syscall::CopyFileRange,
-        i386::STATX => Syscall::Statx,
-        i386::CLOCK_GETTIME64 => Syscall::ClockGettime64,
-        i386::CLOCK_SETTIME64 => Syscall::ClockSettime64,
-        i386::CLOCK_GETRES_TIME64 => Syscall::ClockGetresTime64,
-        i386::CLOCK_NANOSLEEP_TIME64 => Syscall::ClockNanosleepTime64,
-        i386::TIMERFD_GETTIME64 => Syscall::TimerfdGettime64,
-        i386::TIMERFD_SETTIME64 => Syscall::TimerfdSettime64,
-        i386::UTIMENSAT_TIME64 => Syscall::UtimensatTime64,
-        i386::PSELECT6_TIME64 => Syscall::Pselect6Time64,
-        i386::PPOLL_TIME64 => Syscall::PpollTime64,
-        i386::FUTEX_TIME64 => Syscall::FutexTime64,
-        i386::SEMGET => Syscall::Semget,
-        i386::SEMCTL => Syscall::Semctl,
-        i386::SEMTIMEDOP_TIME64 => Syscall::SemtimedopTime64,
-        i386::SHMGET => Syscall::Shmget,
-        i386::SHMCTL => Syscall::Shmctl,
-        i386::SHMAT => Syscall::Shmat,
-        i386::SHMDT => Syscall::Shmdt,
-        i386::PIDFD_OPEN => Syscall::PidfdOpen,
-        i386::OPENAT2 => Syscall::Openat2,
-        i386::FACCESSAT2 => Syscall::Faccessat2,
-        i386::EPOLL_PWAIT2 => Syscall::EpollPwait2,
-        i386::FUTEX_WAITV => Syscall::FutexWaitv,
-        i386::PPOLL => Syscall::Ppoll,
-        i386::PSELECT6 => Syscall::Pselect6,
-        i386::UTIMENSAT => Syscall::Utimensat,
-        i386::TIMERFD_SETTIME => Syscall::TimerfdSettime,
-        i386::TIMERFD_GETTIME => Syscall::TimerfdGettime,
-        i386::CLOCK_ADJTIME => Syscall::ClockAdjtime,
-        i386::CLOCK_ADJTIME64 => Syscall::ClockAdjtime64,
-        i386::SOCKET => Syscall::Socket,
-        i386::SOCKETPAIR => Syscall::Socketpair,
-        i386::BIND => Syscall::Bind,
-        i386::CONNECT => Syscall::Connect,
-        i386::LISTEN => Syscall::Listen,
-        i386::ACCEPT4 => Syscall::Accept4,
-        i386::GETSOCKOPT => Syscall::Getsockopt,
-        i386::SETSOCKOPT => Syscall::Setsockopt,
-        i386::GETSOCKNAME => Syscall::Getsockname,
-        i386::GETPEERNAME => Syscall::Getpeername,
-        i386::SENDTO => Syscall::Sendto,
-        i386::SENDMSG => Syscall::Sendmsg,
-        i386::RECVFROM => Syscall::Recvfrom,
-        i386::RECVMSG => Syscall::Recvmsg,
-        i386::SENDMMSG => Syscall::Sendmmsg,
-        i386::RECVMMSG => Syscall::Recvmmsg,
-        i386::RECVMMSG_TIME64 => Syscall::RecvmmsgTime64,
-        i386::SHUTDOWN => Syscall::Shutdown,
-        i386::SET_ROBUST_LIST => Syscall::SetRobustList,
-        i386::GET_ROBUST_LIST => Syscall::GetRobustList,
-        i386::FSTATAT64 => Syscall::Fstatat64,
-        i386::RSEQ => Syscall::Rseq,
-        _ => return None,
-    };
-    Some(call)
+    common!(i386, nr)
+        .or(narrow!(i386, nr))
+        .or(legacy!(i386, nr))
+        .or(match nr {
+            i386::ALARM => Some(Syscall::Alarm),
+            i386::FUTEX_WAITV => Some(Syscall::FutexWaitv),
+            i386::GET_THREAD_AREA => Some(Syscall::GetThreadArea),
+            i386::IPC => Some(Syscall::Ipc),
+            i386::SET_THREAD_AREA => Some(Syscall::SetThreadArea),
+            i386::SOCKETCALL => Some(Syscall::Socketcall),
+            i386::TIME => Some(Syscall::Time),
+            _ => None,
+        })
 }

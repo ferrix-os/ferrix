@@ -14,13 +14,13 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 |---|---:|---:|---:|---:|
 | [`arch/x86_64`](#archx86_64) | 394 | - | - | 17 |
 | [`sched`](#sched) | 149 | 2 | 2 | 11 |
-| [`discovery`](#discovery) | 142 | 105 | 125 | 8 |
+| [`discovery`](#discovery) | 130 | 50 | 67 | 8 |
 | [`syscall`](#syscall) | 115 | 10 | 10 | 3 |
-| [`iommu`](#iommu) | 86 | - | 1 | 2 |
-| [`user`](#user) | 70 | - | 1 | 3 |
+| [`user`](#user) | 62 | - | 1 | 3 |
 | [`main`](#main) | 58 | 6 | 4 | 1 |
 | [`object`](#object) | 51 | 11 | 32 | 8 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
+| [`iommu`](#iommu) | 34 | - | - | 2 |
 | [`init`](#init) | 24 | 12 | 12 | 1 |
 | [`trap`](#trap) | 11 | - | - | 1 |
 | [`smp`](#smp) | 8 | 4 | 4 | 1 |
@@ -36,7 +36,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`random`](#random) | 2 | 2 | 2 | 1 |
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
-| **Total** | **1176** | **161** | **213** | 75 |
+| **Total** | **1104** | **106** | **154** | 75 |
 
 ---
 
@@ -47,7 +47,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | Landing | Architectures | Dropped by the carry | Owed |
 |---|---|---|---|
 | intel-k2, K2: an RMRR honoured with a kernel-held identity domain, so the N150's dmar0 translates (docs/INTEL-GPU.md section 5, vtd-design.md 3.9(b); the consultant's OK IF at ledger lines 2388 and 2392, and 2423 B1) | x86_64, aarch64, armv7a | new code; no coverage run has measured it yet. | Reached by stage 10's check_rmrr_identity and check_rmrr_frames on every x86-64 test-boot: vtd::Unit::attach_identity's success path, IdentityDomain::new/claim/release/claimed, Translation::held and detach's refusal, Domain::pin's and unpin_waiting's Reserved refusals, Drop's identity arm at 0 pins, frames_outside_allocator's both answers, identity_regions. Argued, not reachable by any QEMU boot, since QEMU's DMAR has no RMRR (the O2 patch is a BACKLOG row): (1) bring_up_vtd's Honour plan, honour_and_translate's attach-then-translate arm, attach_identities and say_identity on a real table -- held by the host tests the_boxs_dmar0_has_one_rmrr_to_honour_and_dmar1_none and the_boxs_rmrr_is_honoured_page_for_page (the N150's DMAR and memory map), and by the N150 P1 box row (BACKLOG, intel-k2); (2) plan_rmrrs' Hold arms and say_unit's not-honoured line with its reason (Unhonoured::Refused) -- each refusal held by the ferrix_paging::vtd::rmrr host tests and a_units_later_rmrrs_are_read_too, the line by code review and the box row; (3) Unhonoured::Attach, attach_identities' Err arm, and attach_identity's take-down and 'tables are kept' paths -- reached only when a unit refuses an attach, a map or its flush, which QEMU's never does (the defensive category of the pin unwind beside them); attach_identity's refusal on a translating unit outside checks is reached only by a boot that skips its checks and has an identity plan, the box; (4) domain_for's identity arm for a bring-up identity domain: the misplaced and second-claim lines and their once-only guard (first_refusal) -- the placement decision held by the host test an_identity_domain_is_its_functions_only_where_enumeration_agrees, the claim by the boot check's second claim and the NC5 control, the lines by the box row; Drop's identity arm with pages still pinned -- by code review (2392 (2)); (5) on aarch64 and armv7a no VT-d unit translates, so check_rmrr_identity returns at its first test and the rest is other-architecture. The next coverage run measures (1)-(5) and argues each unreached line in coverage-argued-<arch>.json as named here, then deletes this entry. |
-| panic-reboot, ferrix.panic=reset: the N150 stop-gap reset after a panic's report (src/kernel/src/panic/reset.rs; the consultant's OK IF (1)-(8), ledger line 2143) | x86_64, aarch64, armv7a | new code; no coverage run has measured it yet. | panic/reset.rs read_option's Some(reset), Some(halt) and Some(other) arms, armed's true value, announce, resetting_here and wait_then_reset, panic.rs conclude's reset arms (the stopped line under reset, the announce, the wait and reset after the screen) and abridged's reset arm: reached by test-postmortem's reset and misspelt cases (x86_64 under KVM, aarch64), not by the test-boot rows the coverage harness counts, which give no ferrix.panic; abridged's reset arm only by the R5 control's forced screen fault (a sabotage ref), so it is argued, not measured. read_option's None arm is reached on every boot. ARMv7-A has no test-postmortem case: its rows are argued from the shared code. |
+| panic-reboot, ferrix.panic=reset: the N150 stop-gap reset after a panic's report (src/kernel/core/panic/reset.rs; the consultant's OK IF (1)-(8), ledger line 2143) | x86_64, aarch64, armv7a | new code; no coverage run has measured it yet. | panic/reset.rs read_option's Some(reset), Some(halt) and Some(other) arms, armed's true value, announce, resetting_here and wait_then_reset, panic.rs conclude's reset arms (the stopped line under reset, the announce, the wait and reset after the screen) and abridged's reset arm: reached by test-postmortem's reset and misspelt cases (x86_64 under KVM, aarch64), not by the test-boot rows the coverage harness counts, which give no ferrix.panic; abridged's reset arm only by the R5 control's forced screen fault (a sabotage ref), so it is argued, not measured. read_option's None arm is reached on every boot. ARMv7-A has no test-postmortem case: its rows are argued from the shared code. |
 | os07-lazyvfp, ARMv7-A lazy VFP: FPEXC.EN clear for a task that has not used VFP, its first use, F-68's Thumb pc (docs/OPAQUE-KERNEL.md §9.15; branch os07/lazyvfp; os07-lazyvfp's consultant, design verdict 2026-10-08 ledger line 606, L1-L12) | armv7a | new code; no coverage run has measured it yet. | arch/armv7a/switch.rs capture_vfp, load_user_fp, vfp_on, turn_on, scrub_off, bring_up_vfp, load_own, take_first_use and the lazy branches of save_user_state, restore_user_state and reset_user_state, trap.rs point_at_undefined and ferrix_trap_entry's first use: measure them on the ARMv7-A coverage run (stage 9's lazy line reaches them). Argued, not measured: the D16 scrub and load (bring_up_vfp's 16-double branch and every count != 32 load) and every `count == 0` branch, unreachable in the reference configurations (QEMU's cortex-a7 and the DK1's Cortex-A7 are VFPv4-D32) -- other-configuration rows, no BACKLOG row; vfp_on's register fallback before a processor's per-CPU register is installed, reached by no user task; take_first_use's Disagree arm and ferrix_trap_entry's fault report for it, and capture_vfp's and load_user_fp's fall-back to the record for a task with the bit on a processor whose record is off, each unreachable while I1 holds (the record and the mark are written together, masked) -- defensive rows, argued. |
 | os07-ustate, ARMv7-A user state: 3a's VFP reset ported, TPIDRURO kept in the task, TPIDRURW switched (docs/OPAQUE-KERNEL.md §9.14; branch os07/ustate; os07-ustate's consultant, design verdict 2026-10-08 ledger line 582, R1-R9) | armv7a | new code; no coverage run has measured it yet. | arch/armv7a/switch.rs save_user_state's partial save and restore_user_state's reset, trap.rs answer_set_tls, dispatch_marked and mark_vectors_dead, cpu.rs read_tpidrurw and write_tpidrurw: measure them on the ARMv7-A coverage run (stage 9's vectors and tls lines reach them). Argued, not measured: the D16 branch of the reset (vldmia of d16-d31 skipped) and every `doubles == 0` branch, unreachable in the reference configurations (QEMU's cortex-a7 and the DK1's Cortex-A7 are VFPv4-D32) -- other-configuration rows, no BACKLOG row (answer 4); FPEXC, written once at bring-up and by neither the save nor the reset, is argued, not checked (answer 2). |
 | po7-ipcM step 5, the vector reset by VZEROALL and the x87 by XINUSE (branch po7/step5-vec; po7-ipcM's consultant, design verdict of 2026-10-06, V6, and code verdict W1-W3) | x86_64 | carried from the evidence's own commits, no anchor dropped. | arch/x86_64/switch.rs reset_vectors's fast form and cpu.rs zero_vectors and x87_in_use: the x87-left branch (X87_LEFT) is reached only where XGETBV 1 is offered, the KVM boot (QEMU's TCG reports every component in use, and the gate's TCG model does not offer it), so measure it under KVM or argue it as absent hardware; reset_vectors's fallback XRSTOR of every component is unreachable in the reference configuration (XCR0 x87, SSE and AVX exactly) and gets an argued row, not a BACKLOG row. |
@@ -163,9 +163,9 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `discovery/devmgr.rs` | `item` | 24 | 72 | 76 | 12 | `fn start` +2; `fn start_program` +10; `fn read_option` +8, +15; `fn start_in` +10, +40; `fn may_start_again` +9, +13, +14; `fn report_then_listen` +15, +20; `fn listen` +36 |
 | `discovery/pci/virtio.rs` | `item` | 40 | 33 | 49 | 30 | `fn vector` +5, +6; `fn Delivery::arm` +14, +17, +23; `fn refusal` +3, +5, +6; `fn entropy` +9, +18, +24, +33, +36, +37, +42, +50, +63, +83, +91, +93, +102; `fn drive` +25, +29, +34, +59, +83, +88, +96, +103; `fn probe_out_of_domain` +44 |
 | `discovery/firmware.rs` | `item` | 46 | - | - | 46 | `fn FirmwareFramebuffer::new` +3; `fn FirmwareFramebuffer::lend` +1, +2, +3, +4, +7, +8, +9; `fn FirmwareFramebuffer::lend_to` +5, +6, +8, +9; `fn FirmwareFramebuffer::may_lend_here` +4; `fn FirmwareFramebuffer::hold` +0, +2, +3, +6, +7, +11; `fn refuses` +1, +2; `fn Finder for FirmwareFramebuffer::name` +0, +2; `fn Finder for FirmwareFramebuffer::find` +4, +5, +7, +8, +9, +10, +14, +15, +16, +17, +20, +21, +22, +27; `fn Finder for FirmwareFramebuffer::failure` +0, +1, +3; `fn Finder for FirmwareFramebuffer::report` +3, +4, +6, +9, +11; `fn mtrr_name` +1 |
+| `discovery/devmgr.rs` | `item` | 12 | 17 | 18 | 3 | `fn start_program` +10; `fn read_option` +8, +15 |
 | `discovery/board.rs` | `core` | 13 | - | - | 13 | `fn board_clock` +2, +4, +6; `fn Boards::new` +2; `fn Finder for Boards::name` +0, +2; `fn Finder for Boards::find` +4, +5, +6, +7; `fn Finder for Boards::failure` +0, +1, +3 |
 | `discovery/powerctl.rs` | `item` | 7 | - | - | 7 | `fn Finder for Power::name` +0, +2; `fn Finder for Power::find` +2, +3; `fn Finder for Power::failure` +0, +1, +3 |
 | `discovery/tree.rs` | `core` | 6 | - | - | 6 | `fn VirtioMmio::new` +2; `fn Finder for VirtioMmio::name` +0, +2; `fn Finder for VirtioMmio::failure` +0, +1, +3 |
@@ -184,21 +184,12 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ---
 
-## `iommu`
-
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
-|---|---|---:|---:|---:|---:|---|
-| `iommu.rs` | `core` | 71 | 0 | 1 | 0 | - |
-| `iommu/remapping.rs` | `core` | 15 | - | - | 15 | `fn bring_up` +17, +26, +30, +40, +44, +54; `fn prepare_console` +27; `fn unmask_console` +1, +2, +4, +5; `fn finish_console` +12; `fn note_check_vector` +5; `fn note_retired_delivery` +4, +6 |
-
----
-
 ## `user`
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `user/vmo.rs` | `core` | 46 | 0 | 1 | 0 | - |
-| `user/space.rs` | `core` | 23 | 0 | 0 | 0 | - |
+| `user/space.rs` | `core` | 15 | 0 | 0 | 0 | - |
 | `user/cache.rs` | `core` | 1 | - | - | 1 | `fn List::close_up` +2 |
 
 ---
@@ -236,6 +227,15 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | `console/screen.rs` | `core` | 4 | 3 | 0 | 0 | - |
 | `console/log.rs` | `core` | 2 | 0 | 0 | 0 | - |
 | `console/pstore.rs` | `core` | 2 | - | - | 2 | `fn attach` +25; `fn placement` +21 |
+
+---
+
+## `iommu`
+
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
+|---|---|---:|---:|---:|---:|---|
+| `iommu.rs` | `core` | 19 | 0 | 0 | 0 | - |
+| `iommu/remapping.rs` | `core` | 15 | - | - | 15 | `fn bring_up` +17, +26, +30, +40, +44, +54; `fn prepare_console` +27; `fn unmask_console` +1, +2, +4, +5; `fn finish_console` +12; `fn note_check_vector` +5; `fn note_retired_delivery` +4, +6 |
 
 ---
 

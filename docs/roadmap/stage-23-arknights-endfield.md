@@ -151,11 +151,11 @@ NVIDIA's Vulkan, and Wine's X11 driver against yserver.
   `SIGSYS` delivered, which is S4, on `main` since 2026-10-18.
 * **The certified item.** Steps 1, 3 and 5 change what the kernel answers to
   programs. Part of that is in the certified item's core ring
-  (`src/kernel/src/arch/x86_64/syscall.rs` and whatever else reaches
+  (`src/kernel/core/arch/x86_64/syscall.rs` and whatever else reaches
   `arch/**`, `sched/**`, `user/**`, `mm/**` or `signal_frame.rs`): E1.1, E1.6,
   and of E1.3, E3.6, E5.2 and E5.3 whatever reaches those. Part is in the
   load ring, which carries no assurance claim (the futex, memory and process
-  calls under `src/kernel/extensions/personality/linux/src/syscall/`). Every change to a core or item
+  calls under `src/kernel/extensions/personality/linux/syscall/`). Every change to a core or item
   file, and every load-ring change that adds `unsafe`, a countermeasure or a
   check the evidence relies on, goes to the certification consultant before
   it lands (`docs/CONVENTIONS.md`), with its requirement ids reserved first;
@@ -249,7 +249,7 @@ thread block at `%gs`, and `arch_prctl` answered `ARCH_SET_FS` alone, with
 * **E1.1** `arch_prctl`'s `ARCH_SET_GS`, `ARCH_GET_GS` and `ARCH_GET_FS`: a
   thread's `GS` base kept across a switch, a `fork` and a signal, and a
   kernel address refused, which the paranoid entry's rule depends on
-  (`src/kernel/src/arch/x86_64/paranoid.rs` says so in advance). The channel
+  (`src/kernel/core/arch/x86_64/paranoid.rs` says so in advance). The channel
   round trip's cut that leaves `FS` and `GS` unloaded when both are zero has
   to hold with a base that is not. `FSGSBASE` stays off unless Wine is shown
   to need it. With its requirements, its check and the check's negative
@@ -650,12 +650,12 @@ Checked on `main` 557b939ed; what this page says follows the tree.
 
 * It lists seccomp filters with `SECCOMP_RET_TRAP` as present. They are not:
   the filters landed (S3), and `TRAP` is "not built until `SIGSYS` is
-  delivered" (`src/kernel/extensions/personality/linux/src/syscall/seccomp_filters_check.rs`; S4 in
+  delivered" (`src/kernel/extensions/personality/linux/syscall/seccomp_filters_check.rs`; S4 in
   `docs/roadmap/status.md`'s stage 13 row; since: S4 landed, 6c025174e, and the
   comment has not been changed).
 * It calls `SCM_CREDENTIALS` unclear. The file's header says it is refused,
   and the code takes it on an `AF_UNIX` socket and refuses it elsewhere
-  (`src/kernel/extensions/personality/linux/src/syscall/sockets.rs`); the header is stale.
+  (`src/kernel/extensions/personality/linux/syscall/sockets.rs`); the header is stale.
 * It says the word `fsgsbase` appears nowhere under `arch/x86_64`. It
   appears in three comments there, each saying that `FSGSBASE` stays off for
   programs; the finding stands and the search did not.

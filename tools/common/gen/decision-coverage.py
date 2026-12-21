@@ -43,7 +43,7 @@ not measured, never as covered.
 Each branch is attributed to the file and line the line table gives its
 address -- the innermost source, so a branch of an inlined kernel function is
 that function's, not its caller's -- and to a ring by the boundary gate's
-classifier, as a statement is. A branch in a file outside `src/kernel/src`
+classifier, as a statement is. A branch in a file outside `src/kernel/core`
 (`core`, `alloc`, the `src/lib/` crates) is outside the item, as its statements
 are; the report says how many there were.
 

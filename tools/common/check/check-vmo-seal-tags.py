@@ -18,7 +18,7 @@ import re
 import sys
 from pathlib import Path
 
-FILE = "src/kernel/src/user/vmo.rs"
+FILE = "src/kernel/core/user/vmo.rs"
 # rustfmt splits a chain over lines: `self\n.pages\n.lock()`.
 LOCK = re.compile(r"\bpages\s*\.\s*lock\(\)")
 TAG = re.compile(r"//\s*SEAL:\s*(refused|read|sourced)\b")

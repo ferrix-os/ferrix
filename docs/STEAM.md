@@ -132,7 +132,7 @@ It presents those software frames to yserver with MIT-SHM: Chromium's
 `XShmImagePool` makes a System V segment (`shmget(IPC_PRIVATE, size,
 IPC_CREAT | 0600)`), attaches it, hands yserver its id, and removes it
 while both still have it attached. The kernel answers those calls since
-2026-10-02 (the customer's decision; `src/kernel/extensions/personality/linux/src/syscall/shm.rs`,
+2026-10-02 (the customer's decision; `src/kernel/extensions/personality/linux/syscall/shm.rs`,
 `cargo xtask test-shm`, branch `steam-sysv-shm`); before, they were
 `ENOSYS`, and every frame went through the socket as a core `PutImage`.
 
@@ -261,7 +261,7 @@ rest device-type, and nothing maps write-combining yet (since: `Backing::Device`
 `combining`, and a driver maps a prefetchable aperture write-combining through
 `io_mapping_map_combining`, with the PAT's entry 1 programmed for it, 025bb012e,
 2026-10-02; a user copy through any device window is still `EFAULT`,
-`src/kernel/src/object/device_copy_check.rs`). The space's
+`src/kernel/core/object/device_copy_check.rs`). The space's
 `inner` lock is a spinlock and holds the region across the copy. There is
 no per-CPU temporary mapping area: slots can go after `DEMAND_WINDOW` below
 the vmap arena (mind armv7a's 64 MiB reserve and stage 3's probes there),
@@ -275,7 +275,7 @@ copy, device-type ones stay `EFAULT`.
 `render`, the desktop's user in it, not 0666. Before the mode changes: what
 a user can allocate through the node bounded, and an audit of its calls.
 What the reading found: the node's metadata is `Renderer::metadata`
-(`src/kernel/extensions/personality/linux/src/interfaces/render/mod.rs`), gid 0 like every device node so
+(`src/kernel/extensions/personality/linux/interfaces/render/mod.rs`), gid 0 like every device node so
 far (since: the mode is already `0o660` there, 2026-12-09, but gid is still 0 and
 no `render` group is in any of xtask's `/etc/group` strings: `initramfs.rs`, `init.rs`
 and `auth.rs`, where gid 90 is `auth`); `/etc/group` is written in four places in xtask (`initramfs.rs`,

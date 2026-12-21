@@ -177,13 +177,18 @@ def scope() -> dict[str, tuple[str, str]]:
     for package, directory in kernel_crates(gate).items():
         if package in item_crates or package in TOOLKIT_CRATES:
             continue
-        kinds, found = gate.crate_module_files(ROOT / directory / "src")
-        problems += [f"{directory}/src/{p}" for p in found]
+        # Extension packages keep lib.rs beside Cargo.toml. Other linked
+        # libraries use Cargo's conventional source directory.
+        source = directory if directory in manifest["kernel_source_roots"]["roots"] else f"{directory}/src"
+        kinds, found = gate.crate_module_files(ROOT / source)
+        problems += [f"{source}/{p}" for p in found]
         for rel, kind in sorted(kinds.items()):
             if kind == "product":
-                path = f"{directory}/src/{rel}"
-                if path in out:
-                    continue  # a kernel extension's file, read above as the kernel's
+                path = f"{source}/{rel}"
+                # Source roots with their own Cargo package are also reached
+                # by the dependency walk. The item gate owns their item files.
+                if path in out or ring_of.get(path) in ("core", "item"):
+                    continue
                 out[path] = (package, (ROOT / path).read_text(encoding="utf-8", errors="replace"))
     if problems:
         raise SystemExit("ring0-alloc: cannot list a kernel crate's files:\n  " + "\n  ".join(problems))

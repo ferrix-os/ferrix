@@ -33,7 +33,7 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 import kernel_roots  # noqa: E402  (docs/microkernel/CRATE-SPLIT.md S0)
 import kernel_units  # noqa: E402  (the dep-info of the build that is judged)
 
-SOURCE = "src/kernel/src"
+SOURCE = "src/kernel/core"
 AUDIT = "tools/common/data/kernel-alloc-audit.json"
 BUCKETS = {"boot", "job", "pool", "frames", "none", "nojob"}
 FRAMES = re.compile(
@@ -45,6 +45,7 @@ NOT_BUILT = re.compile(
     r"^(fs/|net/|interfaces/|lift/|lift_|kernel_load|tty|cgroup|init"
     r"|syscall/(?!native|program\.rs|uaccess\.rs|mod\.rs)"
     r"|console/screen\.rs|panic/screen\.rs|discovery/powerctl|discovery/firmware\.rs"
+    r"|discovery/devmgr/hybrid\.rs$|user/space/linux_policy\.rs$"
     r"|arch/x86_64/powerctl)"
 )
 # The board glue's parts: compiled into every kernel with board_glue=on, so rustc
@@ -136,11 +137,17 @@ def self_test(gate) -> int:
     # I2: the board glue is not linked, so not read; nothing else under platform/ is.
     if not NOT_LINKED.match("platform/st/stm32mp1.rs") or NOT_LINKED.match("platform/google/gs201/watchdog.rs"):
         failed.append("the board glue's class")
+    for path in ("discovery/devmgr/hybrid.rs", "user/space/linux_policy.rs"):
+        windows = "C:\\out\\kernel.d: src\\kernel\\core\\" + path.replace("/", "\\")
+        if path not in source_files(windows) or not NOT_BUILT.match(path):
+            failed.append(f"{path}: missed hybrid dependency")
+    if NOT_BUILT.match("user/space/placed.rs") or NOT_BUILT.match("discovery/devmgr.rs"):
+        failed.append("a micro allocation file excluded")
     for what in failed:
         print(f"check-kernel-alloc-audit: self-test: {what} did not fire")
     if failed:
         return 1
-    print("check-kernel-alloc-audit: self-test: 8 planted differences FIRED")
+    print("check-kernel-alloc-audit: self-test: allocation and build dependency controls passed")
     return 0
 
 
@@ -175,6 +182,14 @@ def scan(root: str, gate) -> tuple[dict, list[str]]:
     return found, sorted(unread)
 
 
+def source_files(first: str) -> set[str]:
+    """Read the prerequisites, allowing a Windows drive letter in the target."""
+    paths = (os.path.normpath(token.replace("\\", "/")).replace(os.sep, "/")
+             for token in first.split(": ", 1)[1].split())
+    return {p.split("src/kernel/core/", 1)[1] for p in paths
+            if p.endswith(".rs") and "src/kernel/core/" in p}
+
+
 def built_files(directory: str, units: dict[str, list[str]] | None = None) -> set[str]:
     """What rustc read for ring 0 in the build judged: the units cargo names (`units`,
     kernel_units), or the only build the directory holds."""
@@ -185,10 +200,7 @@ def built_files(directory: str, units: dict[str, list[str]] | None = None) -> se
             continue
         with open(best, encoding="utf-8", errors="replace") as handle:
             first = handle.readline()
-        for token in first.split(":", 1)[1].split():
-            normal = os.path.normpath(token)
-            if normal.endswith(".rs") and "src/kernel/src/" in normal:
-                read.add(normal.split("src/kernel/src/", 1)[1])
+        read.update(source_files(first))
     return read
 
 

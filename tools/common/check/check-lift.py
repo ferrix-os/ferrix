@@ -16,7 +16,8 @@ what `present` and `desktop` build:
 4. `ferrix_load_built` is derived in `build.rs` alone: no flag table names it.
 5. The lift's packages name no kernel crate as a dependency except by their own
    lib names, and no kernel crate names one of them.
-6. `--plant KIND`, for the controls: pretend a violation of a given kind.
+6. Only the hybrid supervisor issues the devmgr Starter capability.
+7. `--plant KIND`, for the controls: pretend a violation of a given kind.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kernel_roots  # noqa: E402  (the optional parts' roots, docs/microkernel/CRATE-SPLIT.md S1)
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
-SRC = ROOT / "src" / "kernel" / "src"
+SRC = ROOT / "src" / "kernel" / "core"
 LIFT = ROOT / "src" / "kernel" / "lift"
 MANIFEST = ROOT / "tools" / "common" / "data" / "certification-item.json"
 FLAGS = ROOT / "tools" / "common" / "data" / "build-flags.toml"
@@ -58,7 +59,7 @@ def strip_comment(line: str) -> str:
 
 
 def file_of(prefix: list[str]) -> Path | None:
-    """The file a module path names under `src/kernel/src`."""
+    """The file a module path names under `src/kernel/core`."""
     base = SRC.joinpath(*prefix)
     for candidate in (base.with_suffix(".rs"), base / "mod.rs"):
         if candidate.is_file():
@@ -110,19 +111,19 @@ def computed_reuse() -> set[str]:
 
 
 def part_dirs() -> list[Path]:
-    """Each optional part's package directory: its root's parent
-    (`<parts_place>/<group>/<name>/src`, docs/microkernel/CRATE-SPLIT.md §2.1)."""
-    return [(ROOT / root).parent for root in kernel_roots.others()]
+    """Each optional part's package directory: the registered root
+    (`<parts_place>/<group>/<name>`, docs/microkernel/CRATE-SPLIT.md §2.1)."""
+    return [ROOT / root for root in kernel_roots.others()]
 
 
 def load_sources() -> list[tuple[str, Path]]:
     """(name, path) of every load-side source a cfg site may sit in: the files
-    under src/kernel/src by their name there, a part's by its repo path, its
-    `src/lib.rs` a crate root as the roots beside main.rs are."""
+    under src/kernel/core by their name there, a part's by its repo path, its
+    `lib.rs` a crate root as the roots beside main.rs are."""
     out = [(path.relative_to(SRC).as_posix(), path) for path in sorted(SRC.rglob("*.rs"))]
     for part in part_dirs():
-        out += [(path.relative_to(ROOT).as_posix(), path) for path in sorted((part / "src").rglob("*.rs"))
-                if path != part / "src" / "lib.rs"]
+        out += [(path.relative_to(ROOT).as_posix(), path) for path in sorted(part.rglob("*.rs"))
+                if path != part / "lib.rs"]
     return out
 
 
@@ -162,7 +163,7 @@ def dependencies(path: Path) -> set[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plant", choices=["unlisted", "unreached", "asm", "site", "flag", "dep"])
+    parser.add_argument("--plant", choices=["unlisted", "unreached", "asm", "site", "flag", "dep", "starter"])
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     listed: dict[str, str] = manifest.get("lift_reuse", {})
@@ -170,6 +171,24 @@ def main() -> int:
     listed = {key: value for key, value in listed.items() if not key.startswith("//")}
     allowed_sites = {key: value for key, value in allowed_sites.items() if not key.startswith("//")}
     problems: list[str] = []
+
+    # Micro validates DEVMGR_START but cannot start a second manager. Flag
+    # new references for review, including imports of the unqualified variant.
+    issuers = []
+    for path in (ROOT / "src/kernel").rglob("*.rs"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            code = line.partition("//")[0].strip()
+            if not re.search(r"\bStarter\b", code):
+                continue
+            if code == "| Object::Starter" or code.startswith("Ok((Object::Starter,"):
+                continue
+            if path == SRC / "object/mod.rs" and code == "Starter,":
+                continue
+            issuers.append((path.relative_to(ROOT).as_posix(), code))
+    if args.plant == "starter":
+        issuers.append(("src/kernel/core/main.rs", "Some(Object::Starter)"))
+    if issuers != [("src/kernel/core/discovery/devmgr/hybrid.rs", "Some(Object::Starter)")]:
+        problems.append(f"review devmgr Starter issuers outside the hybrid-only contract: {issuers}")
 
     reuse = computed_reuse()
     if args.plant == "unlisted":

@@ -94,7 +94,7 @@ fn panicked(why: &str) -> Vec<u8> {
     text.extend_from_slice(b"  init     started\n\n");
     text.extend_from_slice(b"FERRIX-PANIC ");
     text.extend_from_slice(why.as_bytes());
-    text.extend_from_slice(b"\n  at        src/kernel/src/power.rs:180:24\n  code      FX-1501\n");
+    text.extend_from_slice(b"\n  at        src/kernel/core/power.rs:180:24\n  code      FX-1501\n");
     text
 }
 

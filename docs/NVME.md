@@ -253,7 +253,7 @@ Not shown at all, because QEMU is not a drive:
 * **real MSI-X**, interrupt coalescing, and a drive that completes many
   commands per interrupt;
 * **a BAR whose memory decoding firmware left off.** The kernel publishes
-  no aperture for such a BAR (`src/kernel/src/device.rs`), and the driver
+  no aperture for such a BAR (`src/kernel/core/device.rs`), and the driver
   then exits with status 3 (`Registers`). OVMF leaves it on. A PC's
   firmware usually does for a drive it enumerated, but that is not
   promised;

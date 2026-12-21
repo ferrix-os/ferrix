@@ -42,7 +42,7 @@ reference configuration's claim of zero Cargo features in `src/kernel/` and
 | `src/kernel/build.rs` | turns the flags into the kernel crate's `cfg`s and their `--check-cfg`, and links the kernel so the loader can move it (§6) unless `mitigations=off`: a static PIE on x86-64 and AArch64, `--emit-relocs` on ARMv7-A. Built `off`, it is the static fixed-address image it always was. |
 | `tools/common/xtask/src/check.rs` | `cargo xtask check` runs clippy over the kernel for all three architectures in every buildable profile and in the ad-hoc `mitigations=off`, `checks=off` and `linux_abi=off` builds, so code only one setting compiles cannot rot in the other. |
 | `Cargo.toml` | denies `unexpected_cfgs`; the kernel's build script declares the flag's two values, so a misspelt one fails the build, and no other crate can name it. |
-| `src/kernel/src/arch/speculation.rs` | `HARDENED`, the one constant every defence tests. |
+| `src/kernel/core/arch/speculation.rs` | `HARDENED`, the one constant every defence tests. |
 | `src/lib/kernel/sync/src/nospec.rs` | the libraries' clamp, the same in every build since M0: a library reads no build flag (BUILD-FLAGS.md rule 6 b), so `off` keeps these two clamps. |
 
 **What `off` removes:** every clamp of the kernel's own (they become the
@@ -635,9 +635,9 @@ and a panic prints `kaslr     slide 0x…` before its backtrace, which is how
 `xtask`'s symboliser and `tools/common/gen/coverage-report.py` take run-time addresses
 back to link-time ones. The attacker in [SECURITY-TARGET.md](SECURITY-TARGET.md)
 is a program. Since 2026-09-26 the kernel keeps a log of what the console
-sends (`src/kernel/src/console/log.rs`), which `syslog(2)` reads and a ring-3
+sends (`src/kernel/core/console/log.rs`), which `syslog(2)` reads and a ring-3
 driver may stream off the machine (the Pixel 7's USB serial port,
-`src/kernel/extensions/device/logctl/src/interfaces/logctl`). The lines that print the layout are kept out of it
+`src/kernel/extensions/device/logctl/interfaces/logctl`). The lines that print the layout are kept out of it
 (`console::write_unlogged`): the panic's slide and backtrace, a fatal trap's
 headline and registers, stage 2's image, direct-map and page-array addresses,
 and the W^X and sealed-image sweeps' failure lines. They still go to the

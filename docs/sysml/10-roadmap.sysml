@@ -229,7 +229,7 @@ package FerrixRoadmap {
              * repository does not carry.
              *
              * Built: the three number tables in src/lib/proto/linux-abi, the startup
-             * stack in src/lib/kernel/ustack, dispatch in src/kernel/src/syscall, the copy
+             * stack in src/lib/kernel/ustack, dispatch in src/kernel/core/syscall, the copy
              * layer, the ELF loader, and the calls a static binary makes --
              * mmap, mmap2, munmap, mprotect, brk, set_tid_address, read and
              * write/writev on the console, the clocks, getrandom, uname, the
@@ -295,7 +295,7 @@ package FerrixRoadmap {
              * takes down a process tree.
              *
              * Built: the byte-level half, in src/lib/proto/native-abi and src/lib/kernel/objects,
-             * host-tested, fuzzed and under Miri; and in src/kernel/src/object and
+             * host-tested, fuzzed and under Miri; and in src/kernel/core/object and
              * syscall/native, handle tables on every Process, channels carrying
              * handles, VMOs, signals and object_wait_one, Job, ports with
              * object_wait_async, and IoMapping and Interrupt minted from stage

@@ -653,7 +653,7 @@ def write_clippy(block: str, check: bool) -> bool:
     new = text[:start] + block + text[end + len(END):]
     if check:
         return new == text
-    CLIPPY.write_text(new, encoding="utf-8")
+    CLIPPY.write_text(new, encoding="utf-8", newline="\n")
     return True
 
 
@@ -815,7 +815,7 @@ def main() -> int:
             print(f"kernel-interface: {len(entries)} pub declarations, "
                   f"{sum(1 for e in entries if e.checks_only)} checks-only, as listed")
         return status
-    DOC.write_text(text, encoding="utf-8")
+    DOC.write_text(text, encoding="utf-8", newline="\n")
     write_clippy(block, check=False)
     print(f"kernel-interface: wrote {DOC.relative_to(ROOT)} ({len(entries)} declarations)")
     return status

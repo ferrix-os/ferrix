@@ -53,7 +53,7 @@ load files as it reads the item, the ones the item's own `process_create` and
 | `FALLIBLE:` — a first-party method named like a standard one, that reports failure | 13 |
 | `FATAL-ALLOC:` — bring-up, fatal by design (§1.3) | 73 |
 
-Everything else in the item allocates through `src/kernel/src/fallible.rs`, and
+Everything else in the item allocates through `src/kernel/core/fallible.rs`, and
 the gate does not flag it. Its ratchet baseline,
 `tools/common/data/fallible-alloc-baseline.json`, records `process.rs`'s 14 and nothing
 else: a count may fall and not rise, and a new unmarked site fails the build.
@@ -196,7 +196,7 @@ stable parts, in two kinds:
   and refusing global allocator, and run under Miri in CI.
 * **What cannot.** `Arc::new`, `Arc::new_cyclic` and a map insert allocate
   inside `alloc`, with layouts it does not publish. They run in a *reserved
-  section* (`src/kernel/src/mm/reserve.rs`). Entering the section masks this
+  section* (`src/kernel/core/mm/reserve.rs`). Entering the section masks this
   processor's interrupts, then fills its reserve to 16 objects of every heap
   size class, plus one block for an `Arc` too large for a class. It fails
   with `AllocError` if the heap cannot supply them even after the
@@ -696,7 +696,7 @@ not claimed, and is exported to the integrator as AoU-5.
 ### 1.6 Job quotas — F-35 and F-37
 
 What a job's programs hold at once is charged to the job and limited there
-(`src/kernel/src/object/quota.rs`; the design is IMPLEMENTATION.md W-13, and
+(`src/kernel/core/object/quota.rs`; the design is IMPLEMENTATION.md W-13, and
 W-15 for the kernel heap). A job below the tree's root has a slot of
 atomics -- use, limit and refusals for memory (in bytes), objects and
 tasks, and the part of memory that is kernel heap -- and a charge walks the slots from the job up,
@@ -1153,7 +1153,7 @@ Real, and narrower than a WCET:
 ### 2.2a The one bound the item puts on its own waiting
 
 A processor that interrupts the others and waits for each to answer -- a TLB
-shootdown or a grace period, `src/kernel/src/smp.rs` `wait_for` and `take_turn` --
+shootdown or a grace period, `src/kernel/core/smp.rs` `wait_for` and `take_turn` --
 gives up and stops the machine (FX-0001 to FX-0003) if one never answers, and
 waits for one that answers late.
 That bound is a liveness diagnosis, not a safety property: waiting longer never

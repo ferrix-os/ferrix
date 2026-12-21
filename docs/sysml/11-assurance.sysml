@@ -212,33 +212,33 @@ package FerrixAssurance {
             AssemblySite(file = "src/boot/common/uefi/src/arch/x86_64.rs", maxLines = 30),
             AssemblySite(file = "src/boot/common/uefi/src/arch/aarch64.rs", maxLines = 60),
             AssemblySite(file = "src/boot/common/uefi/src/arch/armv7a.rs", maxLines = 63),
-            AssemblySite(file = "src/kernel/src/arch/x86_64/cpu.rs", maxLines = 100),
-            AssemblySite(file = "src/kernel/src/arch/aarch64/cpu.rs", maxLines = 100),
-            AssemblySite(file = "src/kernel/src/arch/armv7a/cpu.rs", maxLines = 102),
-            AssemblySite(file = "src/kernel/src/arch/x86_64/trap.rs", maxLines = 181),
-            AssemblySite(file = "src/kernel/src/arch/aarch64/trap.rs", maxLines = 145),
-            AssemblySite(file = "src/kernel/src/arch/armv7a/trap.rs", maxLines = 130),
-            AssemblySite(file = "src/kernel/src/arch/x86_64/smp.rs", maxLines = 41),
-            AssemblySite(file = "src/kernel/src/arch/aarch64/smp.rs", maxLines = 58),
-            AssemblySite(file = "src/kernel/src/arch/armv7a/smp.rs", maxLines = 40),
-            AssemblySite(file = "src/kernel/src/arch/x86_64/switch.rs", maxLines = 32),
-            AssemblySite(file = "src/kernel/src/arch/aarch64/switch.rs", maxLines = 75),
-            AssemblySite(file = "src/kernel/src/arch/armv7a/switch.rs", maxLines = 67),
-            AssemblySite(file = "src/kernel/src/arch/x86_64/syscall.rs", maxLines = 157),
+            AssemblySite(file = "src/kernel/core/arch/x86_64/cpu.rs", maxLines = 100),
+            AssemblySite(file = "src/kernel/core/arch/aarch64/cpu.rs", maxLines = 100),
+            AssemblySite(file = "src/kernel/core/arch/armv7a/cpu.rs", maxLines = 102),
+            AssemblySite(file = "src/kernel/core/arch/x86_64/trap.rs", maxLines = 181),
+            AssemblySite(file = "src/kernel/core/arch/aarch64/trap.rs", maxLines = 145),
+            AssemblySite(file = "src/kernel/core/arch/armv7a/trap.rs", maxLines = 130),
+            AssemblySite(file = "src/kernel/core/arch/x86_64/smp.rs", maxLines = 41),
+            AssemblySite(file = "src/kernel/core/arch/aarch64/smp.rs", maxLines = 58),
+            AssemblySite(file = "src/kernel/core/arch/armv7a/smp.rs", maxLines = 40),
+            AssemblySite(file = "src/kernel/core/arch/x86_64/switch.rs", maxLines = 32),
+            AssemblySite(file = "src/kernel/core/arch/aarch64/switch.rs", maxLines = 75),
+            AssemblySite(file = "src/kernel/core/arch/armv7a/switch.rs", maxLines = 67),
+            AssemblySite(file = "src/kernel/core/arch/x86_64/syscall.rs", maxLines = 157),
             AssemblySite(file = "src/user/system/native/rt/src/arch/x86_64.rs", maxLines = 20),
             AssemblySite(file = "src/user/system/native/rt/src/arch/aarch64.rs", maxLines = 20),
             AssemblySite(file = "src/user/system/native/rt/src/arch/armv7a.rs", maxLines = 20),
             AssemblySite(file = "src/boot/vendor/google/pixel7/src/entry.rs", maxLines = 130),
-            AssemblySite(file = "src/kernel/src/arch/x86_64/vdso.rs", maxLines = 120),
-            AssemblySite(file = "src/kernel/src/arch/x86_64/speculation.rs", maxLines = 16),
-            AssemblySite(file = "src/kernel/src/arch/aarch64/speculation.rs", maxLines = 16),
-            AssemblySite(file = "src/kernel/src/arch/armv7a/speculation.rs", maxLines = 16)
+            AssemblySite(file = "src/kernel/core/arch/x86_64/vdso.rs", maxLines = 120),
+            AssemblySite(file = "src/kernel/core/arch/x86_64/speculation.rs", maxLines = 16),
+            AssemblySite(file = "src/kernel/core/arch/aarch64/speculation.rs", maxLines = 16),
+            AssemblySite(file = "src/kernel/core/arch/armv7a/speculation.rs", maxLines = 16)
         );
         #implemented attribute syscallEntrySites : AssemblySite[1] {
             @stage { number = 6; }
             doc /* The SYSCALL / SVC trampolines: the last entries the list was
                  * meant to gain. Only x86-64 needed one,
-                 * src/kernel/src/arch/x86_64/syscall.rs, in the list above: on the
+                 * src/kernel/core/arch/x86_64/syscall.rs, in the list above: on the
                  * Arm pair svc arrives through the vector table already
                  * there. */
         }

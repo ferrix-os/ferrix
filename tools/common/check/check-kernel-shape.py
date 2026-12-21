@@ -47,8 +47,8 @@ ROOTS = kernel_units.ROOTS
 # Cargo artifacts and count every source file, even one LTO optimized away.
 # Other shape checks can build with either service switched off.
 BUDGET_ROOTS = ROOTS | {
-    "ferrix_kernel_board_gs201_watchdog": "board/gs201-watchdog/src/lib.rs",
-    "ferrix_kernel_board_stm32_usart": "board/stm32-usart/src/lib.rs",
+    "ferrix_kernel_board_gs201_watchdog": "board/gs201-watchdog/lib.rs",
+    "ferrix_kernel_board_stm32_usart": "board/stm32-usart/lib.rs",
 }
 
 # Section 2's list: files that must not be read for ring 0 under this shape.
@@ -60,15 +60,15 @@ LEFT = (
     "discovery/firmware.rs",
     # The board glue, parts since S2 (docs/microkernel/CRATE-SPLIT.md): their
     # files by their repo paths, and their crates in LEFT_CRATES below.
-    f"{kernel_roots.parts_place()}/board/stm32mp1/src/platform/st/stm32mp1.rs",
-    f"{kernel_roots.parts_place()}/board/gs201-usb/src/platform/google/gs201/usb.rs",
+    f"{kernel_roots.parts_place()}/board/stm32mp1/platform/st/stm32mp1.rs",
+    f"{kernel_roots.parts_place()}/board/gs201-usb/platform/google/gs201/usb.rs",
     # The log's control channel, a part since S3, built only where
     # ferrix_load_built is ring0 or lift (ledger 7630 S3.1).
-    f"{kernel_roots.parts_place()}/device/logctl/src/interfaces/logctl/mod.rs",
-    f"{kernel_roots.parts_place()}/device/logctl/src/interfaces/logctl/check.rs",
+    f"{kernel_roots.parts_place()}/device/logctl/interfaces/logctl/mod.rs",
+    f"{kernel_roots.parts_place()}/device/logctl/interfaces/logctl/check.rs",
     # A network driver's ring, a part since S4, built where logctl is.
-    f"{kernel_roots.parts_place()}/device/net-ring/src/interfaces/net_ring/mod.rs",
-    f"{kernel_roots.parts_place()}/device/net-ring/src/interfaces/net_ring/check.rs",
+    f"{kernel_roots.parts_place()}/device/net-ring/interfaces/net_ring/mod.rs",
+    f"{kernel_roots.parts_place()}/device/net-ring/interfaces/net_ring/check.rs",
 )
 
 # Crates no ring-0 crate of this shape may link.
@@ -190,7 +190,7 @@ def code_lines(path: str) -> int:
 # ---------------------------------------------------------------------------
 # The size ratchet (docs/microkernel/TINY-KERNEL.md §1 and §7, Cut 0; ledger 7256
 # TK.3, TK.4). Count A, ring 0's product lines: every file rustc's dep-info lists for
-# the budget builds' ring-0 crates, less the check files, plus every library file the image's
+# the ring-0 crates including linked services, less the check files, plus every library file the image's
 # own .debug_line names, whole files, no comments. Count B: the crates' files alone.
 # Checks are printed beside, never capped. A rise fails, a fall past 1% with no edit of
 # the baseline fails, and the baseline itself may rise only with a new ledger line.
@@ -377,7 +377,7 @@ def budget_problems(budget: dict, tree: str) -> list[str]:
     if not isinstance(rise.get("ledger"), int) or not rise.get("why"):
         out.append(f"{BUDGET}: `rise` names no ledger line and why (M.7)")
     for listed in budget.get("check_files", []):
-        if not os.path.exists(os.path.join(tree, "src/kernel/src", listed)):
+        if not os.path.exists(os.path.join(tree, "src/kernel/core", listed)):
             out.append(f"{BUDGET}: lists {listed} as a check file, and it is gone: drop it")
     earlier, readable = previous_budget(tree)
     if not readable:
@@ -511,7 +511,8 @@ def kernel_file(path: str, manifest: dict) -> tuple[str, bool] | None:
         if marker in path:
             rest = path.split(marker, 1)[1].replace(os.sep, "/")
             primary = root == kernel_roots.PRIMARY
-            return (rest if primary else f"{root}/{rest}"), not primary
+            optional = root.startswith(kernel_roots.parts_place(manifest) + "/")
+            return (rest if primary else f"{root}/{rest}"), optional
     return None
 
 
@@ -519,6 +520,8 @@ def file_breaches(name: str, part: bool, manifest: dict) -> list[str]:
     breaches = []
     if name in LEFT:
         breaches.append(f"{name}: on M6's list, and rustc read it for ring 0")
+    if name.startswith(("src/kernel/services/", "src/kernel/interfaces/")) and ring_of(manifest, name) != "item":
+        breaches.append(f"{name}: linked service outside the item")
     if part:
         breaches.append(f"{name}: an optional part's file (load, ledger 7346 (10)) rustc read for ring 0")
     elif ring_of(manifest, name) == "load":
@@ -530,25 +533,28 @@ def self_test() -> list[str]:
     place = kernel_roots.parts_place()
     # A part that exists, since kernel_roots refuses a root with no package
     # above it (ledger 7608 S1.5).
-    part_root = f"{place}/settings/src"
+    part_root = f"{place}/settings"
+    linked = "src/kernel/interfaces"
     manifest = {
-        "kernel_source_roots": {"parts_place": place, "roots": ["src/kernel/src", part_root]},
-        "rings": {"core": {"members": ["mm/**"]}, "item": {"members": []},
+        "kernel_source_roots": {"parts_place": place, "roots": ["src/kernel/core", part_root, linked]},
+        "rings": {"core": {"members": ["mm/**"]}, "item": {"members": [f"{linked}/**"]},
                   "load": {"members": ["fs/**", f"{place}/settings/**"]}},
     }
     failures = []
     tree = os.sep + "t"
     cases = (
-        (f"{tree}/src/kernel/src/mm/frame.rs", ("mm/frame.rs", False), False),
-        (f"{tree}/src/kernel/src/fs/pipe.rs", ("fs/pipe.rs", False), True),
+        (f"{tree}/src/kernel/core/mm/frame.rs", ("mm/frame.rs", False), False),
+        (f"{tree}/src/kernel/core/fs/pipe.rs", ("fs/pipe.rs", False), True),
+        (f"{tree}/{linked}/lib.rs", (f"{linked}/lib.rs", False), False),
         (f"{tree}/{part_root}/lib.rs", (f"{part_root}/lib.rs", True), True),
         (f"{tree}/src/lib/kernel/sync/src/lib.rs", None, False),
     )
     # The budget classes a part's file as kernel code, by its repo path (the coordinator's
     # relay of 19d996767: it failed closed on a part's file).
-    roots = ["src/kernel/src", part_root]
-    for relative, want in ((f"{part_root}/lib.rs", ("kernel", f"{part_root}/lib.rs")),
-                           ("src/kernel/src/mm/frame.rs", ("kernel", "mm/frame.rs")),
+    roots = ["src/kernel/core", part_root, linked]
+    for relative, want in ((f"{linked}/lib.rs", ("kernel", f"{linked}/lib.rs")),
+                           (f"{part_root}/lib.rs", ("kernel", f"{part_root}/lib.rs")),
+                           ("src/kernel/core/mm/frame.rs", ("kernel", "mm/frame.rs")),
                            ("src/lib/kernel/sync/src/lib.rs", ("library", "src/lib/kernel/sync/src/lib.rs")),
                            ("src/user/system/native/rt/src/lib.rs", ("foreign", "src/user/system/native/rt/src/lib.rs"))):
         if budget_class(relative, roots) != want:
@@ -586,8 +592,8 @@ def self_test_units() -> list[str]:
                     handle.write(f"{name} {crate}")
                 info = os.path.join(deps, f"{crate}-{unit}.d")
                 with open(info, "w", encoding="utf-8") as handle:
-                    handle.write(f"{made}: src/kernel/src/{root} src/kernel/src/{extra}\n\n"
-                                 f"src/kernel/src/{root}:\nsrc/kernel/src/{extra}:\n")
+                    handle.write(f"{made}: src/kernel/core/{root} src/kernel/core/{extra}\n\n"
+                                 f"src/kernel/core/{root}:\nsrc/kernel/core/{extra}:\n")
                 os.utime(info, (time, time))
                 linked = os.path.join(directory, "ferrix-kernel")
                 if not library and name == "user":
@@ -595,7 +601,7 @@ def self_test_units() -> list[str]:
                 lines.append(json.dumps({
                     "reason": "compiler-artifact", "fresh": True,
                     "target": {"name": "ferrix-kernel" if not library else crate,
-                               "src_path": f"/t/src/kernel/src/{root}"},
+                               "src_path": f"/t/src/kernel/core/{root}"},
                     "filenames": [made] if library else [linked],
                 }))
             # A host unit of a ring-0 crate's name and another root file is not that crate's.

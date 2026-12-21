@@ -88,7 +88,7 @@ def run(directory, name, function):
 
 
 def main():
-    source = (ROOT / "src/kernel/src/timer.rs").read_text(encoding="utf-8")
+    source = (ROOT / "src/kernel/core/timer.rs").read_text(encoding="utf-8")
     start = source.index("pub(crate) fn arm_from(")
     function = source[start:source.index("\n}", start) + 2]
     compensation = "wanted.saturating_sub(now_nanos()).clamp(minimum, nanos)"

@@ -720,6 +720,14 @@ const MAIN_TASKS: &[Task] = &[
         run: |_, args| test_linuxd(args),
     },
     Task {
+        name: "test-vm-max",
+        help_at: 203,
+        help: &[
+            "test-vm-max   Boot --kernel-profile max and check Linux virtual memory through linuxd.",
+        ],
+        run: |_, args| test_vm_max(args),
+    },
+    Task {
         name: "test-refused-fork",
         help_at: 202,
         help: &[
@@ -935,6 +943,94 @@ fn test_linuxd(args: &Args) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Exercise Linux memory operations through linuxd with a static musl guest.
+fn test_vm_max(args: &Args) -> Result<()> {
+    if flags::asked_profile() != "max" || !flags::asked_sets().is_empty() {
+        return Err(Error::new(
+            "test-vm-max requires --kernel-profile max without overrides",
+        ));
+    }
+    for arch in args.arches()? {
+        let target = match arch {
+            Arch::X86_64 => "x86_64-unknown-linux-musl",
+            Arch::AArch64 => "aarch64-unknown-linux-musl",
+            _ => return Err(Error::new("test-vm-max supports x86_64 and aarch64")),
+        };
+        let program = paths::target_dir().join(format!("vm-max-{arch}"));
+        let status = std::process::Command::new("rustc")
+            .args([
+                "--edition=2024",
+                "--target",
+                target,
+                "-C",
+                "linker=rust-lld",
+                "-C",
+                "relocation-model=static",
+                "-C",
+                "panic=abort",
+                "-O",
+            ])
+            .arg(paths::workspace_root().join("tools/common/check/vm-max.rs"))
+            .arg("-o")
+            .arg(&program)
+            .status()
+            .map_err(|error| Error::new(format!("compiling vm-max: {error}")))?;
+        if !status.success() {
+            return Err(Error::new(format!("vm-max build failed for {target}")));
+        }
+        let loader = cargo::build_loader(arch, args.release)?;
+        let kernel = cargo::build_kernel_with_init(arch, args.release, &program, "")?;
+        let natives = native::build(arch, args.release)?;
+        let initramfs = initramfs::build(None, &natives, None, &[])?;
+        let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+        let lines = qemu::watch_lines(arch, &image, &kernel, args, "linuxd   ended")?;
+        if let Some(marker) = missing_vm_marker(&lines) {
+            return Err(Error::new(format!("{arch}: test-vm-max missing {marker}")));
+        }
+        println!("  {arch}: max memory checks passed through linuxd");
+    }
+    Ok(())
+}
+
+const VM_MAX_MARKERS: [&str; 12] = [
+    "profile=max ",
+    "cases of the page cache with kernel objects alone",
+    "vm-max native clone isolation and lifetime ok",
+    "linuxd   booted",
+    "vm-max fork isolation and shared visibility ok",
+    "vm-max anonymous discard and file refault ok",
+    "vm-max protection refusal and restore ok",
+    "vm-max remap rollback growth and retirement ok",
+    "vm-max concurrent discard and refault ok",
+    "vm-max complete",
+    "the shell exited with 0",
+    "linuxd   ended with Some(0)",
+];
+
+fn missing_vm_marker(lines: &[String]) -> Option<&'static str> {
+    let mut lines = lines.iter();
+    VM_MAX_MARKERS
+        .into_iter()
+        .find(|marker| !lines.any(|line| line.contains(*marker)))
+}
+
+#[test]
+fn vm_max_requires_ordered_checks_and_clean_exits() {
+    let good = VM_MAX_MARKERS.map(String::from);
+    assert_eq!(missing_vm_marker(&good), None);
+    for i in 0..good.len() {
+        let mut incomplete = good.clone();
+        incomplete[i].clear();
+        assert_eq!(missing_vm_marker(&incomplete), Some(VM_MAX_MARKERS[i]));
+    }
+    let mut reordered = good.clone();
+    reordered.swap(2, 3);
+    assert!(missing_vm_marker(&reordered).is_some());
+    let mut failed = good;
+    failed[10] = "the shell exited with 1".into();
+    assert!(missing_vm_marker(&failed).is_some());
 }
 
 /// The smallest static Linux program: `write(1, "hello from ring 3\\n")`, then

@@ -45,7 +45,7 @@ DATA = ["pNVRM_ID"]
 # call in the core reaches nvrm's; RM's own copy stays, never called.
 REPLACED = {"osNv_rdcr4": "nvos_rdcr4"}
 # The instructions ring 3 may not execute, as objdump spells them. Ferrix
-# sets CR4.UMIP (src/kernel/src/arch/x86_64/cpu.rs), so the descriptor-table
+# sets CR4.UMIP (src/kernel/core/arch/x86_64/cpu.rs), so the descriptor-table
 # stores fault too. The VMX and SVM instructions are named one by one: a
 # `vm` prefix would also take AVX's vmovaps and vmulps.
 PRIVILEGED = re.compile(

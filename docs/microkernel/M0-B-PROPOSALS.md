@@ -38,7 +38,7 @@ Written against nazuna's local `main` at `c0bded3c7`, and against branch
 part A defines them: `cfg(ferrix_<flag> = "<value>")` set by the kernel's
 build script alone; `build-flags.toml`'s `built = "stand-in"` for a value
 whose code is not built yet; the `build` boot line from
-`src/kernel/src/build_flags.rs`; `check-boot-line.py`, which refuses a
+`src/kernel/core/build_flags.rs`; `check-boot-line.py`, which refuses a
 `--set` boot unless `--no-claim` names it ad hoc; `cargo xtask test-flags`.
 Every part below waits on part A landing. Nothing here is built.
 
@@ -69,7 +69,7 @@ earlier figure itemised.
 The switch is a boot option read at run time, and the fast path's code is in
 every x86-64 image:
 
-* `src/kernel/src/fastpath.rs` (item ring): `fastpath::init` reads
+* `src/kernel/core/fastpath.rs` (item ring): `fastpath::init` reads
   `ferrix.fastpath` once, from the loader's command line and then the device
   tree's `bootargs` (four readings: none, `on`, `off`, other), and for `on`
   alone, where `arch::FAST_WRITE_READ` (true only in
@@ -79,18 +79,18 @@ every x86-64 image:
   SYSCALL entry`. Called from `checks::init` (`checks.rs:80`) and
   `stages_check.rs:1081`. `fastpath::report_counts` prints the counts line
   (`init.rs:667`).
-* `src/kernel/src/trap.rs` (core): `FAST_PATH_ON`, the core's flag (T1),
+* `src/kernel/core/trap.rs` (core): `FAST_PATH_ON`, the core's flag (T1),
   raised by `set_fast_write_read` and read (Acquire) by `fast_path_on` at
   every entry; `fast_write_read`, `fast_write_read_now`; the `unsafe extern
   "Rust"` declaration of `ferrix_fast_write_read` beside `ferrix_filter_quiet`,
   each tied to its alias by a `const _`.
-* `src/kernel/src/main.rs:146-154` (composition root): the hook's
+* `src/kernel/core/main.rs:146-154` (composition root): the hook's
   definition, `#[unsafe(no_mangle)] fn ferrix_fast_write_read`, one call of
   `syscall::native::fast_write_read`.
-* `src/kernel/src/arch/x86_64/syscall.rs:485-505`: `ferrix_syscall_entry`
+* `src/kernel/core/arch/x86_64/syscall.rs:485-505`: `ferrix_syscall_entry`
   tests `rax == CHANNEL_WRITE_READ && trap::fast_path_on()` first, before the
   filter; `frame_tail`, `write_outcome` and `leave` serve both paths.
-* `src/kernel/src/syscall/native.rs`: `fast_write_read` and
+* `src/kernel/core/syscall/native.rs`: `fast_write_read` and
   `fast_write_read_raised` (T2 to T5), `continue_general`, `park_for_reply`;
   `receive_words` parks for a fast writer only when
   `trap::fast_write_read().is_some()` (line 959).
@@ -450,7 +450,7 @@ verdict that says "not decided".
 
 ### 2.1 What there is today
 
-`src/kernel/src/arch/x86_64/speculation.rs`:
+`src/kernel/core/arch/x86_64/speculation.rs`:
 
 * `vector_leak` (line 460), called from `arch/x86_64/mod.rs:325` before
   `XCR0` is written, returns `VectorLeak::SwitchOff` at once when
@@ -579,7 +579,7 @@ does not build, so `off` is built as an ad-hoc `--set smt=off --no-claim`
 variant on x86-64 by `xtask check` (as `checks=off` is) and booted by
 `test-flags`, so it cannot rot.
 
-**Today.** `smp::start_secondaries` (`src/kernel/src/smp.rs:392`) starts
+**Today.** `smp::start_secondaries` (`src/kernel/core/smp.rs:392`) starts
 every processor the firmware lists: `arch::x86_64::smp::describe_cpus`
 takes each enabled MADT local APIC and x2APIC entry, and `CpuStarter::start`
 sends INIT and two SIPIs to each. No CPUID topology leaf is read anywhere in

@@ -1,7 +1,7 @@
 //! x86-64.
 //!
 //! The kernel's entry is `ferrix_syscall_stub` in
-//! `src/kernel/src/arch/x86_64/syscall.rs`: `SYSCALL`, the number in RAX, the
+//! `src/kernel/core/arch/x86_64/syscall.rs`: `SYSCALL`, the number in RAX, the
 //! arguments in RDI, RSI, RDX, R10, R8 and R9 — R10, not RCX, because the
 //! instruction overwrites RCX with the return address and R11 with the flags —
 //! and the result back in RAX. Every other register comes back as it went.
@@ -58,7 +58,7 @@ pub(crate) fn call(raw: &Raw<'_>) -> usize {
 ///
 /// The same instruction and the same registers as [`call`]: the kernel picks
 /// the ABI by the number's range and by nothing else (`dispatch` in
-/// `src/kernel/src/syscall/mod.rs`), so a native program issues a Linux call
+/// `src/kernel/core/syscall/mod.rs`), so a native program issues a Linux call
 /// exactly as it issues one of its own. `exit` below has done this since this
 /// file was written; `docs/CLIPBOARD.md` §5 is what made it worth naming.
 ///

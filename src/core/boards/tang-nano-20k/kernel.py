@@ -20,7 +20,7 @@ with (out/'max-gap.txt').open('w') as report:
 assert profile['flags']['checks']=='on' and profile['flags']['runtime_settings']=='fixed'
 assert profile['flags']['smt']=='off' and profile['flags']['runtime_trades']=='none'
 assert profile['image']['settings_writer']==profile['image']['driver_updates']=='absent'
-main=(src/'kernel/src/main.rs').read_text(encoding='utf8')
+main=(src/'kernel/core/main.rs').read_text(encoding='utf8')
 with (out/'checks.rs').open('w',encoding='utf8') as f:
     for name in ['self_check','check_early_mapper']:
         start=main.index('fn '+name+'(')

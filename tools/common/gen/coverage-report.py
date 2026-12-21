@@ -323,11 +323,11 @@ def relative(path: str) -> str | None:
     """A line-table path as the boundary gate names it; None outside the kernel.
 
     Since the kernel split (docs/KERNEL-CRATES.md) the line table names a file
-    through its crate's manifest directory, `src/kernel/core/../src/mm.rs`,
+    through its crate's manifest directory, `src/kernel/item/../core/syscall/mod.rs`,
     so the path is normalised first."""
     path = posixpath.normpath(path)
-    if "src/kernel/src/" in path:
-        return path.split("src/kernel/src/", 1)[1]
+    if "src/kernel/core/" in path:
+        return path.split("src/kernel/core/", 1)[1]
     # A part's file, named by its repository path as the evidence names it
     # (ledger 12296, A5 (a)): before this, a re-measure dropped the parts'
     # entries, which only S5b's carry had put there.
@@ -783,8 +783,8 @@ def self_test() -> int:
     if len(producers) != 2:
         print(f"coverage-report: self-test: two producers planted, read {producers}")
         failed += 1
-    dirty = stamp(**{**good, "source_clean": False, "changed": ["src/kernel/src/mm.rs", "Cargo.lock"]})
-    if tuple(dirty) != (*STAMP_KEYS, LOADED_KEY, "source_changed") or dirty["source_changed"] != ["Cargo.lock", "src/kernel/src/mm.rs"]:
+    dirty = stamp(**{**good, "source_clean": False, "changed": ["src/kernel/core/mm.rs", "Cargo.lock"]})
+    if tuple(dirty) != (*STAMP_KEYS, LOADED_KEY, "source_changed") or dirty["source_changed"] != ["Cargo.lock", "src/kernel/core/mm.rs"]:
         print(f"coverage-report: self-test: a changed tree's stamp does not name its files: {dirty}")
         failed += 1
     plants = [

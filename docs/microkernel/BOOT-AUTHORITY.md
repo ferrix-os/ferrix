@@ -8,11 +8,11 @@ Ids from mk-authority's block: L.object.320-328. Native calls 0x10C3-0x10C5. Pan
 FX-0952-0954. Everything here is `#[cfg(ferrix_personality = "user")]`, not `ferrix_load_built = "none"`, which `personality=none`
 also sets (BA.1): `present` and `desktop` build none of it.
 
-**Where it stands:** ledger 5896 **OK IF BA.1-BA.13**, 6564 **OK IF Y.1-Y.8**. This commit, in mk-lift's landing on x86_64 under KVM (`personality=user` does not yet build on aarch64): the manager when a description says, devmgr on its own measured host with a measured drivers' job, then `linuxd`; each with its row (`first_rows.rs`, `Rows::judge` at each start, L.object.321); a description's filter; each one's death. **Later landings:** K14 §5's grant (so a device with `FLAG_NEEDS_CERTIFIED` stops the boot here, Y.1), `btrfsd`, `netd` and further partitions, M6's cuts, K16.
+**Where it stands:** ledger 5896 **OK IF BA.1-BA.13**, 6564 **OK IF Y.1-Y.8**. This commit, in mk-lift's landing on x86_64 under KVM (`personality=user` does not yet build on aarch64): the manager when a description says, devmgr on its own measured host with a measured drivers' job, then `linuxd`; each with its row (`boot-authority`, `Rows::judge` at each start, L.object.321); a description's filter; each one's death. **Later landings:** K14 §5's grant (so a device with `FLAG_NEEDS_CERTIFIED` stops the boot here, Y.1), `btrfsd`, `netd` and further partitions, M6's cuts, K16.
 
 **Owed:**
 * **`linuxd` is neither measured nor sealed (Y.2):** its job is plain and its image is loaded from the archive with no seal or digest, against §1 and K14 §3, since it is the QM personality and builds its programs' code at run time on purpose. Until a BACKLOG row decides, a compromised program in `linuxd` can map new code there; nothing of a safety partition's is in its reach. devmgr's job is measured and not sealed.
-* **BA.3 (ledger 6343):** PCI matches location, vendor and device. A device that reaches memory needs a domain of its own, which is the proof that nothing shares its requester id, so that BA.10's listed-driver admission has no held PCI user. It must be alone on its bus and directly below a root port. Across root ports: AoU-45 and a BACKLOG row. A tree device is refused outright until D4's closure is read.
+* **BA.3 (ledger 6343):** The linked `partition-devices` service selects a node through `PartitionDevices`. The kernel supplies topology facts and retains the selected node. PCI matches location, vendor and device. A device that reaches memory needs a domain of its own, which is the proof that nothing shares its requester id, so that BA.10's listed-driver admission has no held PCI user. It must be alone on its bus and directly below a root port. Across root ports: AoU-45 and a BACKLOG row. A tree device is refused outright until D4's closure is read.
 * **BA.7:** `linuxd` holds no audit-read handle here, so FAU_SAR.2 holds by nobody reading and FAU_SAR.1 is unmet in this shape: a BACKLOG row. Nothing in the initramfs VMO it holds is a secret.
 * **BA.9:** `ferrix-cpio` and `ferrix-partition-desc` are in the manifest; `partmgr` and the process builder wait for M7's document set, as `btrfsd`'s do. BACKLOG row.
 * A description with a files role fails closed here: `partmgr` finds its handle count short, since this commit has no file server's channels.
@@ -86,46 +86,48 @@ filter passes). 0x10C3 is `DEVICE_SERVED` (ledger 6542, R9); the one debug log i
 M5-LIFT's 0x10B7 is withdrawn before release, agreed by reading mk-lift's branch (BA.9).
 
 **The rows are one const table in the kernel per role, and handles are built from it, so the check reads the real source (BA.5).**
-`src/kernel/src/first_rows.rs` holds them. Every right given is that table's, in a const expression, so that a kind outside the row does not
+The linked service in `src/kernel/services/boot-authority/lib.rs` holds them.
+`src/kernel/core/first_rows.rs` selects the grant tables and classifies each object for `BootAuthority::judge`.
+`MANY` is the channel handle limit. `MANAGER_CHANNELS` is two plus the maximum link count. Every right given is that table's, in a const expression, so that a kind outside the row does not
 compile; `check-first-rows.py` holds the source's tables to this one and each start site to the source's. The row for a further partition
 comes from M8 (N.9). What a role is given today (the prose table above says what is still owed: init's inputs, audit-read, the time page):
 
-| Role | Kind | Rights |
-|---|---|---|
-| `MANAGER` | `Job` | `Rights::JOB` |
-| `MANAGER` | `DebugLog` | `LOG_TO_PASS_ON` |
-| `MANAGER` | `Description` | `Rights(Rights::READ.0 | Rights::MAP.0 | Rights::TRANSFER.0)` |
-| `MANAGER` | `Image` | `IMAGE_RIGHTS` |
-| `MANAGER` | `Handed` | `HANDED_IMAGE_RIGHTS` |
-| `MANAGER` | `Data` | `HANDED_DATA_RIGHTS` |
-| `MANAGER` | `DeviceKept` | `KEPT_DEVICE_RIGHTS` |
-| `MANAGER` | `Channel` | `Rights::CHANNEL` |
-| `DEVMGR` | `Job` | `DRIVERS_JOB` |
-| `DEVMGR` | `DebugLog` | `LOG_TO_PASS_ON` |
-| `DEVMGR` | `Image` | `IMAGE_RIGHTS` |
-| `DEVMGR` | `DeviceGiven` | `GIVEN_DEVICE_RIGHTS` |
-| `DEVMGR` | `DeviceKept` | `KEPT_DEVICE_RIGHTS` |
-| `DEVMGR` | `Channel` | `Rights::CHANNEL` |
-| `LINUXD` | `Job` | `Rights::JOB` |
-| `LINUXD` | `DebugLog` | `Rights::WRITE` |
-| `LINUXD` | `Region` | `Rights::REGION` |
-| `LINUXD` | `Archive` | `ARCHIVE` |
-| `LINUXD` | `Console` | `Rights::READ` |
-| `LINUXD` | `Channel` | `Rights::CHANNEL` |
-| `FURTHER` | `Job` | `Rights::JOB` |
-| `FURTHER` | `DebugLog` | `Rights::WRITE` |
-| `FURTHER` | `Region` | `Rights::REGION` |
-| `FURTHER` | `Archive` | `ARCHIVE` |
-| `FURTHER` | `Channel` | `Rights::CHANNEL` |
-| `SERVICE` | `Job` | `Rights::JOB` |
-| `SERVICE` | `DebugLog` | `UNIT_LOG_RIGHTS` |
-| `SERVICE` | `Image` | `IMAGE_RIGHTS` |
-| `SERVICE` | `Data` | `UNIT_DATA_RIGHTS` |
-| `SERVICE` | `Channel` | `Rights::CHANNEL` |
-| `SERVICE` | `Network` | `UNIT_NET_RIGHTS` |
-| `TPM` | `DebugLog` | `UNIT_LOG_RIGHTS` |
-| `TPM` | `DeviceGiven` | `TPM_DEVICE_RIGHTS` |
-| `TPM` | `Channel` | `Rights::CHANNEL` |
+| Role | Kind | Rights | Maximum |
+|---|---|---|---|
+| `MANAGER` | `Job` | `Rights::JOB` | `1` |
+| `MANAGER` | `DebugLog` | `LOG_TO_PASS_ON` | `1` |
+| `MANAGER` | `Description` | `Rights(Rights::READ.0 | Rights::MAP.0 | Rights::TRANSFER.0)` | `1` |
+| `MANAGER` | `Image` | `IMAGE_RIGHTS` | `MANY` |
+| `MANAGER` | `Handed` | `HANDED_IMAGE_RIGHTS` | `MANY` |
+| `MANAGER` | `Data` | `HANDED_DATA_RIGHTS` | `MANY` |
+| `MANAGER` | `DeviceKept` | `Self::KEPT_DEVICE_RIGHTS` | `MANY` |
+| `MANAGER` | `Channel` | `Rights::CHANNEL` | `MANAGER_CHANNELS` |
+| `DEVMGR` | `Job` | `Self::DRIVERS_JOB` | `1` |
+| `DEVMGR` | `DebugLog` | `LOG_TO_PASS_ON` | `1` |
+| `DEVMGR` | `Image` | `IMAGE_RIGHTS` | `MANY` |
+| `DEVMGR` | `DeviceGiven` | `Self::GIVEN_DEVICE_RIGHTS` | `MANY` |
+| `DEVMGR` | `DeviceKept` | `Self::KEPT_DEVICE_RIGHTS` | `MANY` |
+| `DEVMGR` | `Channel` | `Rights::CHANNEL` | `3` |
+| `LINUXD` | `Job` | `Rights::JOB` | `1` |
+| `LINUXD` | `DebugLog` | `Rights::WRITE` | `1` |
+| `LINUXD` | `Region` | `Rights::REGION` | `1` |
+| `LINUXD` | `Archive` | `ARCHIVE` | `1` |
+| `LINUXD` | `Console` | `Rights::READ` | `1` |
+| `LINUXD` | `Channel` | `Rights::CHANNEL` | `4` |
+| `FURTHER` | `Job` | `Rights::JOB` | `1` |
+| `FURTHER` | `DebugLog` | `Rights::WRITE` | `1` |
+| `FURTHER` | `Region` | `Rights::REGION` | `1` |
+| `FURTHER` | `Archive` | `ARCHIVE` | `1` |
+| `FURTHER` | `Channel` | `Rights::CHANNEL` | `1` |
+| `SERVICE` | `Job` | `Rights::JOB` | `1` |
+| `SERVICE` | `DebugLog` | `UNIT_LOG_RIGHTS` | `1` |
+| `SERVICE` | `Image` | `IMAGE_RIGHTS` | `4` |
+| `SERVICE` | `Data` | `UNIT_DATA_RIGHTS` | `4` |
+| `SERVICE` | `Channel` | `Rights::CHANNEL` | `32` |
+| `SERVICE` | `Network` | `UNIT_NET_RIGHTS` | `1` |
+| `TPM` | `DebugLog` | `UNIT_LOG_RIGHTS` | `1` |
+| `TPM` | `DeviceGiven` | `TPM_DEVICE_RIGHTS` | `1` |
+| `TPM` | `Channel` | `Rights::CHANNEL` | `8` |
 
 **`SERVICE`** (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a; ledger 11563 D4) is what the
 manager, not the kernel, hands each start of a native service's unit: a measured job of its own
@@ -137,7 +139,7 @@ four handed files at most, and an end of each of its row's `channel` links (at m
 nothing else: no device, no root job, no other app's channel. The kernel hands the manager each handed
 image as `Handed` (`HANDED_IMAGE_RIGHTS`: `IMAGE_RIGHTS` and `DUPLICATE`) and each data or public file
 as `Data` (`HANDED_DATA_RIGHTS`: `READ | MAP | TRANSFER | DUPLICATE`, never `EXECUTE`, ledger 11656 H1),
-so that the manager keeps it and gives each start a duplicate. The table is in `first_rows.rs` as the others are; the kernel judges
+so that the manager keeps it and gives each start a duplicate. The table is in the boot-authority service as the others are; the kernel judges
 no unit's handles, so it is held from two sides: `check-first-rows.py` holds it to this table, and
 `test-services`' units check their own start against it.
 

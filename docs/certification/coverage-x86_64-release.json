@@ -284,7 +284,7 @@
       "total": 1,
       "hit": 1
     },
-    "src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1.rs": {
+    "src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1.rs": {
       "ring": "load",
       "total": 160,
       "hit": 4
@@ -294,7 +294,7 @@
       "total": 346,
       "hit": 301
     },
-    "src/kernel/extensions/device/net-ring/src/interfaces/net_ring/mod.rs": {
+    "src/kernel/extensions/device/net-ring/interfaces/net_ring/mod.rs": {
       "ring": "load",
       "total": 154,
       "hit": 137
@@ -319,7 +319,7 @@
       "total": 224,
       "hit": 181
     },
-    "src/kernel/extensions/device/logctl/src/interfaces/logctl/mod.rs": {
+    "src/kernel/extensions/device/logctl/interfaces/logctl/mod.rs": {
       "ring": "load",
       "total": 32,
       "hit": 27
@@ -1079,22 +1079,22 @@
       "total": 50,
       "hit": 49
     },
-    "src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/sdmmc.rs": {
+    "src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/sdmmc.rs": {
       "ring": "load",
       "total": 32,
       "hit": 0
     },
-    "src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/gpu.rs": {
+    "src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/gpu.rs": {
       "ring": "load",
       "total": 41,
       "hit": 0
     },
-    "src/kernel/extensions/board/stm32mp1/src/platform/st/stm32mp1/usb.rs": {
+    "src/kernel/extensions/board/stm32mp1/platform/st/stm32mp1/usb.rs": {
       "ring": "load",
       "total": 49,
       "hit": 0
     },
-    "src/kernel/extensions/board/gs201-usb/src/platform/google/gs201/usb.rs": {
+    "src/kernel/extensions/board/gs201-usb/platform/google/gs201/usb.rs": {
       "ring": "load",
       "total": 14,
       "hit": 0
@@ -8053,7 +8053,7 @@
         }
       }
     },
-    "src/kernel/extensions/device/logctl/src/interfaces/logctl/check.rs": {
+    "src/kernel/extensions/device/logctl/interfaces/logctl/check.rs": {
       "ring": "load",
       "items": {
         "fn compare": {
@@ -8086,7 +8086,7 @@
         }
       }
     },
-    "src/kernel/extensions/device/net-ring/src/interfaces/net_ring/check.rs": {
+    "src/kernel/extensions/device/net-ring/interfaces/net_ring/check.rs": {
       "ring": "load",
       "items": {
         "fn Driver::check_reply": {

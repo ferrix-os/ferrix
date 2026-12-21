@@ -250,7 +250,7 @@ on a branch is not listed.
   (`net_ring`, f69c9069a, 3f9191c51) and S5 (a crate of the raised checks,
   26cc56c33, then the Linux personality, every load file, to
   `src/kernel/extensions/personality/linux/`, 7c8b87c99, 2026-11-12) are
-  landed. After S5 `src/kernel/src` holds the core, the item, the shim and
+  landed. After S5 `src/kernel/core` holds the core, the item, the shim and
   the crate roots. Open branches rewrite their paths with the sed script
   CRATE-SPLIT.md §4.1 names.
 * **The core without its extensions** (`docs/microkernel/CORE-WITHOUT-EXTENSIONS.md`,
@@ -1052,8 +1052,8 @@ Since the 2026-09-27 wind-down, everything finished is on `main` and pushed:
   `docs/LAYOUT.md`), tests into `src/tests/`, and the kernel's interface
   cores and discovery code into `interfaces/` and `discovery/` (since: the
   Linux interface cores `interfaces/`, `net/` and `fs/` live under
-  `src/kernel/extensions/personality/linux/src/`, 7c8b87c99, 2026-11-12;
-  `discovery/` stays in `src/kernel/src/`).
+  `src/kernel/extensions/personality/linux/`, 7c8b87c99, 2026-11-12;
+  `discovery/` stays in `src/kernel/core/`).
 * **Discovery and drivers** (2026-09-30, stage 10's last section): the
   kernel finds devices through one `Finder` trait, run once in order, and
   ACPI-or-device-tree is decided in one host-tested place. Ring-3 drivers

@@ -11,10 +11,10 @@ publish.workspace = true
 build = "../../../build.rs"
 
 # An optional part (docs/microkernel/CRATE-SPLIT.md §2.1, S2): its modules
-# under src/ at the module path they had in src/kernel/src. Not built into
+# at the module path they had in src/kernel/core. Not built into
 # linuxd (§2.6 item 7, §5 Q3).
 [lib]
-path = "src/lib.rs"
+path = "lib.rs"
 
 [dependencies]
 ferrix-kernel-core.workspace = true

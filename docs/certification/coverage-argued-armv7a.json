@@ -891,7 +891,7 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
+      "file": "discovery/devmgr/hybrid.rs",
       "category": "defensive",
       "match": "for (_, answer) in PENDING.lock().iter_mut() {",
       "why": "devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it.",
@@ -904,7 +904,7 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
+      "file": "discovery/devmgr/hybrid.rs",
       "category": "defensive",
       "match": "ANSWERED.wake_all();",
       "why": "devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it.",
@@ -930,7 +930,7 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
+      "file": "discovery/devmgr/hybrid.rs",
       "category": "defensive",
       "match": "}",
       "why": "The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel.",
@@ -1048,123 +1048,6 @@
     },
     {
       "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "for structure in table.structures() {",
-      "why": "Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn explicit_dmar",
-          "digest": "c974cb112bbd3f80",
-          "offsets": [6, 7]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "if unit.segment != function.segment() {",
-      "why": "Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn explicit_dmar",
-          "digest": "c974cb112bbd3f80",
-          "offsets": [10]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "for scope in unit.device_scopes() {",
-      "why": "Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn explicit_dmar",
-          "digest": "c974cb112bbd3f80",
-          "offsets": [13]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "let root = table.nodes().find(|node| {",
-      "why": "Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn place_iort",
-          "digest": "ae054c7809cb1a59",
-          "offsets": [1, 2, 3]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "let Some(root) = root else {",
-      "why": "Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn place_iort",
-          "digest": "ae054c7809cb1a59",
-          "offsets": [5]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "let Some((stream, reference)) = root.translate(u32::from(fun",
-      "why": "Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn place_iort",
-          "digest": "ae054c7809cb1a59",
-          "offsets": [8]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "match table.node_at(reference) {",
-      "why": "Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn place_iort",
-          "digest": "ae054c7809cb1a59",
-          "offsets": [11]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "Some(next) => match next.smmu_v3() {",
-      "why": "Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn place_iort",
-          "digest": "ae054c7809cb1a59",
-          "offsets": [13]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "None if next.kind == iort::NODE_SMMU_V1_V2 => Behind::Unreso",
-      "why": "Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn place_iort",
-          "digest": "ae054c7809cb1a59",
-          "offsets": [15]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
       "category": "absent-hardware",
       "match": "stream: u32,",
       "why": "A fault record, made only by a unit translating a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway.",
@@ -1225,331 +1108,6 @@
           "item": "fn Domain::clear_faults",
           "digest": "95d7e48972208737",
           "offsets": [2]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "absent-hardware",
-      "match": "if addresses.iter().any(|&phys| phys >> TRANSLATED_BITS != 0",
-      "why": "The pin's translated branch, taken only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway.",
-      "anchors": [
-        {
-          "item": "fn Domain::pin_with",
-          "digest": "d6be348994901652",
-          "offsets": [22]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "absent-hardware",
-      "match": "return Err(DomainError::OutOfRange);",
-      "why": "A frame above what a translated domain's tables address (TRANSLATED_BITS): RAM that high, which no suite machine has.",
-      "anchors": [
-        {
-          "item": "fn Domain::pin_with",
-          "digest": "d6be348994901652",
-          "offsets": [23]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "absent-hardware",
-      "match": "let _held = changing.enter().map_err(DomainError::Unit)?;",
-      "why": "The pin's translated branch, taken only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway.",
-      "anchors": [
-        {
-          "item": "fn Domain::pin_with",
-          "digest": "d6be348994901652",
-          "offsets": [25]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "absent-hardware",
-      "match": "let _held = match changing.enter() {",
-      "why": "The unpin's translated branch, taken only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway.",
-      "anchors": [
-        {
-          "item": "fn Domain::unpin_waiting",
-          "digest": "8c6b74c26ad9c5af",
-          "offsets": [13, 14]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "defensive",
-      "match": "Err(why) => return Err((DomainError::Unit(why), pinned)),",
-      "why": "A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it.",
-      "anchors": [
-        {
-          "item": "fn Domain::unpin_waiting",
-          "digest": "8c6b74c26ad9c5af",
-          "offsets": [15]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "defensive",
-      "match": "return Err((DomainError::Tables, pinned));",
-      "why": "A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it.",
-      "anchors": [
-        {
-          "item": "fn Domain::unpin_waiting",
-          "digest": "8c6b74c26ad9c5af",
-          "offsets": [19]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "defensive",
-      "match": "return Err((DomainError::Unit(why), pinned));",
-      "why": "A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it.",
-      "anchors": [
-        {
-          "item": "fn Domain::unpin_waiting",
-          "digest": "8c6b74c26ad9c5af",
-          "offsets": [22]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "for structure in table.structures() {",
-      "why": "Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn bring_up_vtd",
-          "digest": "8aa286a4afa89429",
-          "offsets": [10, 11]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "let index = programmed.vtd.len();",
-      "why": "Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn bring_up_vtd",
-          "digest": "8aa286a4afa89429",
-          "offsets": [41]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "report.refused += 1;",
-      "why": "Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn bring_up_vtd",
-          "digest": "8aa286a4afa89429",
-          "offsets": [55]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "for node in table.nodes() {",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [3, 4]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "let opened = smmuv3::Unit::open(smmu.base_address, doorbell)",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [7, 8, 9]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "offsets.push((node.offset, programmed.smmu.len()));",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [11]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "report.smmu_v3 += 1;",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [14]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "report.refused += 1;",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [17]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "for node in table.nodes() {",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [22, 23]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "let Ok(segment) = u16::try_from(complex.segment) else {",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [26]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "node.id_mappings()",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [30, 31]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "let &(_, unit) = offsets",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [33]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": ".find(|(offset, _)| *offset == mapping.output_reference)?;",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [35]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "segment,",
-      "why": "Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn bring_up_smmu",
-          "digest": "ef3dc91c8668783e",
-          "offsets": [37]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "let segment = unit.segment;",
-      "why": "Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn endpoints",
-          "digest": "b40752a6010e35c5",
-          "offsets": [1, 2]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": ".filter_map(|scope| scope.endpoint())",
-      "why": "Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine.",
-      "anchors": [
-        {
-          "item": "fn endpoints",
-          "digest": "b40752a6010e35c5",
-          "offsets": [4, 5]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "programmed.streams.iter().find_map(|map| {",
-      "why": "Streams recorded from the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn smmu_stream_for",
-          "digest": "865e600219da1a81",
-          "offsets": [5, 6, 7]
-        }
-      ]
-    },
-    {
-      "file": "iommu.rs",
-      "category": "other-architecture",
-      "match": "programmed.smmu.get(map.unit)?,",
-      "why": "Streams recorded from the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there.",
-      "anchors": [
-        {
-          "item": "fn smmu_stream_for",
-          "digest": "865e600219da1a81",
-          "offsets": [11, 12]
         }
       ]
     },
@@ -2729,7 +2287,7 @@
       ]
     },
     {
-      "file": "user/space.rs",
+      "file": "user/space/linux_policy.rs",
       "category": "defensive",
       "match": "return Err(SpaceError::NotUserRange(at));",
       "why": "`map_shared_code`'s refusal of a place outside the user half, as `map_anywhere`'s is. `find_free` answers only places inside the map's window (its contract, `src/lib/kernel/vma/src/lib.rs`), and a space's window is `MMAP_MIN_ADDR..USER_VIRT_END` when built (`AddressSpace::new`) and never raised past `USER_VIRT_END` after (`set_ceiling` refuses it), so the place found is always inside the half; the check keeps the rule where the mapping is made rather than in the map's contract.",
@@ -2738,19 +2296,6 @@
           "item": "fn AddressSpace::map_shared_code_near",
           "digest": "b2ace1e0bf846a95",
           "offsets": [11]
-        }
-      ]
-    },
-    {
-      "file": "user/vmo.rs",
-      "category": "defensive",
-      "match": "return Err(VmoError::OutOfMemory);",
-      "why": "A page already held four billion times, whose count would wrap. Each hold is a pin a driver made and keeps a handle to, and a process may hold at most HANDLE_LIMIT (4,096) handles, so the count cannot approach the limit; the refusal is what keeps a wrapped count from freeing a page a device still reaches.",
-      "anchors": [
-        {
-          "item": "fn Vmo::hold",
-          "digest": "b858c03eda545514",
-          "offsets": [21]
         }
       ]
     },

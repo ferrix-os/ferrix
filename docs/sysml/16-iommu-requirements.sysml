@@ -1,7 +1,7 @@
 /*
  * Ferrix — SysML v2 model, part 16: the low-level requirements of iommu.
  *
- * What each unit of src/kernel/src/iommu.rs and src/kernel/src/iommu/ does, as
+ * What each unit of src/kernel/core/iommu.rs and src/kernel/core/iommu/ does, as
  * `ItemLowLevel` requirements (part 13 defines the format): where firmware
  * puts each PCI function's DMA, the units the kernel turns translation on
  * for, the domains a driver pins pages into, the gate a wait on a unit is
@@ -35,7 +35,7 @@ package FerrixIommuRequirements {
     private import FerrixItemRequirements::*;
 
     package Discovery {
-        doc /* src/kernel/src/iommu.rs, the first half: every unit firmware
+        doc /* src/kernel/core/iommu.rs, the first half: every unit firmware
              * describes, and where it puts each PCI function's DMA. Read
              * apart from bring-up, which programs units, and printed on every
              * boot whether or not the checks run. */
@@ -60,7 +60,7 @@ package FerrixIommuRequirements {
                 discovery line is printed and counts 1 or more PCI functions behind a
                 unit and 0 unresolved.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::report", "iommu::discover");
+            attribute :>> unit = ("iommu::report", "iommu::unit_report", "iommu::pci_functions", "iommu::discover");
         }
         requirement <'L.iommu.3'> dmarEndpointsArePlaced : ItemLowLevel {
             attribute :>> statement = "place_dmar shall place a function that a
@@ -112,7 +112,7 @@ package FerrixIommuRequirements {
     }
 
     package BringUpAndDomains {
-        doc /* src/kernel/src/iommu.rs, bring-up and domain_for, and the halves of
+        doc /* src/kernel/core/iommu.rs, bring-up and domain_for, and the halves of
              * iommu/vtd.rs and iommu/smmuv3.rs that program a unit and attach a
              * domain to it. */
 
@@ -297,7 +297,7 @@ package FerrixIommuRequirements {
     }
 
     package Pins {
-        doc /* src/kernel/src/iommu.rs, Domain::pin and Domain::unpin: the domain
+        doc /* src/kernel/core/iommu.rs, Domain::pin and Domain::unpin: the domain
              * side of every pin, the same for both kinds of unit, and the
              * unit's flush that ends an unpin. */
 
@@ -418,7 +418,7 @@ package FerrixIommuRequirements {
     }
 
     package Gate {
-        doc /* src/kernel/src/iommu/gate.rs: how an operation waits for a unit
+        doc /* src/kernel/core/iommu/gate.rs: how an operation waits for a unit
              * without masking interrupts. */
 
         requirement <'L.iommu.30'> aWaitEndsAtItsAnswerOrDeadline : ItemLowLevel {
@@ -467,7 +467,7 @@ package FerrixIommuRequirements {
     }
 
     package Faults {
-        doc /* src/kernel/src/iommu.rs, the faults half, and the fault readers of
+        doc /* src/kernel/core/iommu.rs, the faults half, and the fault readers of
              * iommu/vtd.rs and iommu/smmuv3.rs. */
 
         requirement <'L.iommu.34'> faultsReadAsRecorded : ItemLowLevel {
@@ -1100,7 +1100,7 @@ package FerrixIommuRequirements {
     }
 
     package InterruptRemapping {
-        doc /* src/kernel/src/iommu/remapping.rs and the interrupt-remapping half
+        doc /* src/kernel/core/iommu/remapping.rs and the interrupt-remapping half
              * of iommu/vtd.rs: NVIDIA's N0g, docs/NVIDIA.md section 12.3, which
              * closes F-57. */
 

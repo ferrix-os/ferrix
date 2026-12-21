@@ -25,7 +25,7 @@ not for landing.
   it on every landing.
 * **When the kernel runs, the two are entangled.** The native ABI runs
   on top of the Linux personality. Every native process *is* a Linux
-  process (`syscall/process.rs:2193`, the only `impl Host`; since: `Bare`, `src/kernel/src/object/bare.rs`, cb2672199, 2026-11-04, is a second one, and `process.rs` is now `src/kernel/extensions/personality/linux/src/syscall/process.rs`). It is
+  process (`syscall/process.rs:2193`, the only `impl Host`; since: `Bare`, `src/kernel/core/object/bare.rs`, cb2672199, 2026-11-04, is a second one, and `process.rs` is now `src/kernel/extensions/personality/linux/syscall/process.rs`). It is
   loaded by the Linux ELF loader, ended with Linux's `exit_group`, reads the
   clock with `clock_gettime`, logs with `write(2)`, and is killed through
   the Linux signal path. A kernel without the personality builds, but stops

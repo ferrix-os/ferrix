@@ -19,22 +19,38 @@ the plan for (5) to (12).
 
 | Package | Crate root | What it holds | Depends on |
 |---|---|---|---|
-| `ferrix-kernel-core` | `src/kernel/src/kernel_core.rs` | the core ring's files (104k lines) | the libraries it uses today |
-| `ferrix-kernel-item` | `src/kernel/src/kernel_item.rs` | the item ring's files but `main.rs` (14k lines) | core |
-| `ferrix-kernel-load` | `src/kernel/extensions/personality/linux/src/lib.rs` | the load ring's files (122k lines) | core, item |
-| `ferrix-kernel-raised-checks` | `src/kernel/src/kernel_raised.rs` | the check files of §3 (3), raised above their ring (since S5 of the crate split, `microkernel/CRATE-SPLIT.md` §2.6 item 5; before it the load's) | core, item, load |
-| `ferrix-kernel` (the binary) | `src/kernel/src/main.rs` | the composition root, as today, and `stages_check.rs` | core, item, load, raised checks |
+| `ferrix-kernel-core` | `src/kernel/core/kernel_core.rs` | the core ring's files (104k lines) | the libraries it uses today |
+| `ferrix-kernel-item` | `src/kernel/core/kernel_item.rs` | the item ring's files but `main.rs` (14k lines) | core |
+| `ferrix-kernel-load` | `src/kernel/extensions/personality/linux/lib.rs` | the load ring's files (122k lines) | core, item |
+| `ferrix-kernel-raised-checks` | `src/kernel/core/kernel_raised.rs` | the check files of §3 (3), raised above their ring (since S5 of the crate split, `microkernel/CRATE-SPLIT.md` §2.6 item 5; before it the load's) | core, item, load |
+| `ferrix-kernel` (the binary) | `src/kernel/core/main.rs` | the composition root, as today, and `stages_check.rs` | core, item, load, raised checks |
 
-**Every source file stays where it is.** The rings are keyed by path, so are
-the traceability anchors (`path::function` under `src/kernel/src`), the
-coverage evidence and its residual, and the panic catalog's `see` lines; none
-of them changes. The three new root files sit beside `main.rs` and are classed
-in `certification-item.json` with their ring. The packages' manifests are in
-`src/kernel/core/` and `src/kernel/item/`, each naming its
-root with Cargo's `[lib] path` (a manifest key, not a `#[path]` attribute).
+**Source layout.** The binary, core, item, raised checks and lift
+manifests point directly to their Rust roots in `src/kernel/core/`.
+Keeping those roots beside `main.rs` preserves Rust's module lookup.
+A file's ring comes from `certification-item.json`. The shared directory
+contains several rings. Coverage and traceability use paths relative to
+that directory for shared files and repository paths for extensions.
+
+The item selects linked [services](../src/kernel/services/) through static
+[interfaces](../src/kernel/interfaces/). The driver catalog interprets the
+manifest and fingerprints retained images. The item owns the VMOs, checks
+access and reads the pages. PCI host policy assigns segments and rejects
+overlapping bus ranges. Firmware parsing and window validation stay in
+the item. The first-image service validates startup ELF files and requests
+mapping operations through ImageTarget. The kernel selects the images and
+owns the destination spaces. The partition-memory service sizes boot reservations
+for retyped memory. The item retains job enforcement and initramfs release.
+The partition-devices service selects PCI and TPM nodes for the manager.
+The boot-authority service defines first-process rights and checks handle counts.
+The kernel classifies objects, rejects failed grants and selects the bind and memory modes.
+Linked services and contracts count toward
+the item and ring 0 size. [Adapters](../src/kernel/adapters/) remains
+available for a future IPC transport.
+
 Since S5 of the crate split (`docs/microkernel/CRATE-SPLIT.md`) the load is a
 part, `src/kernel/extensions/personality/linux/`, holding its manifest, its
-root `src/lib.rs` (`kernel_load.rs` until then, and so named below where the
+root `lib.rs` (`kernel_load.rs` until then, and so named below where the
 split's history is told) and every load file at the module path it had.
 `build.rs` stays with the binary: it emits only link arguments for binaries,
 and the one `env!` is in `main.rs`.
@@ -102,8 +118,8 @@ resolver (`~/ferrix-logs/bs-a/split/closure.py` and `surface.py`):
 
 None is used. Every module is found by position:
 
-* Each library root is a file in `src/kernel/src`, so its `mod mm;` is
-  `src/kernel/src/mm.rs` or `mm/mod.rs`, as `main.rs`'s is today.
+* Each library root is a file in `src/kernel/core`, so its `mod mm;` is
+  `src/kernel/core/mm.rs` or `mm/mod.rs`, as `main.rs`'s is today.
 * A directory whose files belong to two rings is declared in each crate that
   owns some of it with an **inline module**, which also resolves by position:
   `kernel_load.rs` writes `pub mod syscall { pub use ferrix_kernel_item::syscall::*; pub mod eventfd; ... }`,
@@ -485,7 +501,11 @@ was narrower than `pub(crate)`; the list only shrinks.
 **F-76** (ledger line 1585, Q1): the core's and the item's manifests name
 25 libraries no ring classifies; each crate lists exactly those under
 `unclassified_deps`, F-76's debt register, which the gate holds to the
-manifest and to what the crate's files name.
+manifest and to what the crate's files name. The linked boot-authority
+service now also imports two of those libraries directly. It uses
+`ferrix-blkring` for driver rights and `ferrix-native-abi` for rights and
+channel limits. Both remain dependencies of the item adapter. The conditional review of these two
+edges is recorded in ledger 12760 (2026-12-21). F-76 remains open.
 
 **Shown unchanged against `main`** (line 1477 (7); `main` 814a95809 after
 the rebase, S2's baseline 89a7cf74c for the boots): no function moved
@@ -753,8 +773,8 @@ flag is the configuration record of it (3558 addendum (a)).
 1. **The crate depends on `ferrix-kernel-load`, never the reverse** (and
    on the core, for the flag word). No kernel crate but the binary lists
    it, and only the binary's root names it (3558 (9)). Its root is
-   `src/kernel/src/kernel_<name>.rs`, its files under
-   `src/kernel/src/<name>/`, both in the load ring of
+   `src/kernel/core/kernel_<name>.rs`, its files under
+   `src/kernel/core/<name>/`, both in the load ring of
    `certification-item.json`; it is a fifth entry of `kernel_crates`,
    builds with the one build script (`src/kernel/build.rs`), and its flag
    word is const-asserted equal to the binary's (K4). It defines no

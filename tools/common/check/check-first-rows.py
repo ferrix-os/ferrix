@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Each first process's row, read from the real source (docs/microkernel/BOOT-AUTHORITY.md §3, BA.5).
 
-Three things. `first_rows.rs`'s const tables are what the design's table says, row by
+The boot-authority service's const tables are what the design's table says, row by
 row. No handle given at the kernel's three start sites takes its rights from anywhere
 but those tables. No site gives the root job. L.object.321; a tool of the same class as
 check-partitions, and separate code from what it reads (not F-27's independence).
@@ -11,28 +11,28 @@ import re
 import sys
 from pathlib import Path
 
-ROWS = "src/kernel/src/first_rows.rs"
+ROWS = "src/kernel/services/boot-authority/lib.rs"
 DESIGN = "docs/microkernel/BOOT-AUTHORITY.md"
 SITES = (
-    "src/kernel/src/boot_authority.rs",
-    "src/kernel/src/linuxd_start.rs",
-    "src/kernel/src/discovery/devmgr.rs",
+    "src/kernel/core/boot_authority.rs",
+    "src/kernel/core/linuxd_start.rs",
+    "src/kernel/core/discovery/devmgr.rs",
 )
-GIVING = re.compile(r"\b(give\(\s*&region|push_within\(\s*&mut\s+(?:transfers|more))")
+GIVING = re.compile(r"\b(give\(\s*&region|push_within\(\s*(?:&mut\s+)?(?:transfers|more)\b)")
 
 
-def tables_in_source(text: str) -> dict[str, list[tuple[str, str]]]:
+def tables_in_source(text: str) -> dict[str, list[tuple[str, str, str]]]:
     tables = {}
     for name, body in re.findall(r"pub(?:\(crate\))? const (\w+): Rows = Rows\(&\[(.*?)\]\);", text, re.S):
-        rows = re.findall(r"Row \{\s*held: Held::(\w+),\s*rights: (.*?),\s*most: \w+,?\s*\},", body, re.S)
-        tables[name] = [(held, " ".join(rights.split())) for held, rights in rows]
+        rows = re.findall(r"Row \{\s*held: Held::(\w+),\s*rights: (.*?),\s*most: (\w+),?\s*\},", body, re.S)
+        tables[name] = [(held, " ".join(rights.split()), most) for held, rights, most in rows]
     return tables
 
 
-def tables_in_design(text: str) -> dict[str, list[tuple[str, str]]]:
-    tables: dict[str, list[tuple[str, str]]] = {}
-    for name, held, rights in re.findall(r"^\| `(\w+)` \| `(\w+)` \| `([^`]+)` \|$", text, re.M):
-        tables.setdefault(name, []).append((held, rights))
+def tables_in_design(text: str) -> dict[str, list[tuple[str, str, str]]]:
+    tables: dict[str, list[tuple[str, str, str]]] = {}
+    for name, held, rights, most in re.findall(r"^\| `(\w+)` \| `(\w+)` \| `([^`]+)` \| `(\w+)` \|$", text, re.M):
+        tables.setdefault(name, []).append((held, rights, most))
     return tables
 
 
@@ -51,6 +51,18 @@ def judge_sites(sites: dict[str, str]) -> list[str]:
         for match in GIVING.finditer(text):
             call = call_at(text, match.start())
             line = text.count("\n", 0, match.start()) + 1
+            # The two indirect grants get their rights immediately above the push.
+            prefix = text[:match.start()]
+            if call.endswith(", held))") and re.search(
+                r"for held in \[\s*const \{ DEVMGR\.of\(Held::DeviceGiven\) \},\s*"
+                r"const \{ DEVMGR\.of\(Held::DeviceKept\) \},\s*\] \{\s*let _ = fallible::$", prefix
+            ):
+                continue
+            if call.endswith(", rights))") and re.search(
+                r"let rights = if flags == 0 \{\s*const \{ MANAGER\.of\(Held::Handed\) \}\s*"
+                r"\} else \{\s*const \{ MANAGER\.of\(Held::Data\) \}\s*\};\s*fallible::$", prefix
+            ):
+                continue
             if ".of(Held::" not in call:
                 problems.append(f"{path}:{line}: a handle's rights do not come from a row")
         for match in re.finditer(r"Object::Job\(\s*(?:Arc::clone\(\s*&?)?job::root", text):
@@ -69,25 +81,28 @@ def judge(source: str, design: str, sites: dict[str, str]) -> list[str]:
         if ours is None or theirs is None:
             problems.append(f"{name}: in only one of {ROWS} and {DESIGN}")
         elif ours != theirs:
+            problems.append(f"{name}: row order, rights or counts differ")
             for row in ours:
                 if row not in theirs:
-                    problems.append(f"{name}: {row[0]} with {row[1]} is not in the design")
+                    problems.append(f"{name}: {row[0]} with {row[1]} (limit {row[2]}) is not in the design")
             for row in theirs:
                 if row not in ours:
-                    problems.append(f"{name}: the design's {row[0]} with {row[1]} is not in the source")
+                    problems.append(f"{name}: the design's {row[0]} with {row[1]} (limit {row[2]}) is not in the source")
     return problems + judge_sites(sites)
 
 
 def self_test() -> list[str]:
     source = "pub const A: Rows = Rows(&[\n    Row { held: Held::Job, rights: Rights::JOB, most: 1 },\n]);"
-    design = "| `A` | `Job` | `Rights::JOB` |\n"
+    design = "| `A` | `Job` | `Rights::JOB` | `1` |\n"
     good: dict[str, str] = {"s": "give(&region, Object::DebugLog, const { A.of(Held::Job) })"}
     cases = (
         ("the good one", source, design, good, None),
         ("a row more", source.replace("]);", "    Row { held: Held::Image, rights: X, most: 1 },\n]);"), design, good, "not in the design"),
+        ("a higher limit", source.replace("most: 1", "most: 2"), design, good, "not in the design"),
         ("a right wider", source, design.replace("JOB", "ALL"), good, "not in the design"),
-        ("a role less", source, design + "| `B` | `Job` | `Rights::JOB` |\n", good, "in only one"),
+        ("a role less", source, design + "| `B` | `Job` | `Rights::JOB` | `1` |\n", good, "in only one"),
         ("rights by hand", source, design, {"s": "give(&region, Object::DebugLog, Rights::ALL)"}, "do not come from a row"),
+        ("borrowed transfer", source, design, {"s": "push_within(transfers, (Object::DebugLog, rights))"}, "do not come from a row"),
         ("root job", source, design, {"s": "x(Object::Job(job::root()), y)"}, "root job"),
     )
     failed = []

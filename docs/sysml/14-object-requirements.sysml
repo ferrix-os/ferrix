@@ -1,7 +1,7 @@
 /*
  * Ferrix — SysML v2 model, part 14: the low-level requirements of object/.
  *
- * What each unit of src/kernel/src/object/ does, as `ItemLowLevel` requirements
+ * What each unit of src/kernel/core/object/ does, as `ItemLowLevel` requirements
  * (part 13 defines the format): the core ring's object layer -- what a handle
  * names and how it is dropped, channels, ports, interrupts, I/O mappings,
  * pins, the job quotas, jobs, the core half of a process, and the scoped OOM
@@ -42,7 +42,7 @@ package FerrixObjectRequirements {
     private import FerrixItemRequirements::*;
 
     package ObjectKinds {
-        doc /* src/kernel/src/object/mod.rs: what a handle names, its signals, and
+        doc /* src/kernel/core/object/mod.rs: what a handle names, its signals, and
              * how objects are dropped without recursing. */
 
         requirement <'L.object.1'> aProcessHandleSaysTerminated : ItemLowLevel {
@@ -144,7 +144,7 @@ package FerrixObjectRequirements {
     }
 
     package Channels {
-        doc /* src/kernel/src/object/channel.rs. */
+        doc /* src/kernel/core/object/channel.rs. */
 
         requirement <'L.object.9'> aPairIsTwoObjects : ItemLowLevel {
             attribute :>> statement = "Endpoint::pair shall make two connected ends
@@ -349,7 +349,7 @@ package FerrixObjectRequirements {
     }
 
     package Ports {
-        doc /* src/kernel/src/object/port.rs. */
+        doc /* src/kernel/core/object/port.rs. */
 
         requirement <'L.object.27'> aPortIsOneObject : ItemLowLevel {
             attribute :>> statement = "Port::new shall make an empty port charged as
@@ -439,7 +439,7 @@ package FerrixObjectRequirements {
     }
 
     package Interrupts {
-        doc /* src/kernel/src/object/interrupt.rs. */
+        doc /* src/kernel/core/object/interrupt.rs. */
 
         requirement <'L.object.35'> aLineIsClaimedOnce : ItemLowLevel {
             attribute :>> statement = "Interrupt::new shall claim a line for at most
@@ -556,7 +556,7 @@ package FerrixObjectRequirements {
     }
 
     package IoMappings {
-        doc /* src/kernel/src/object/io_mapping.rs. */
+        doc /* src/kernel/core/object/io_mapping.rs. */
 
         requirement <'L.object.43'> wholePagesOrRefused : ItemLowLevel {
             attribute :>> statement = "IoMapping::new shall refuse an aperture that
@@ -581,7 +581,7 @@ package FerrixObjectRequirements {
     }
 
     package Pins {
-        doc /* src/kernel/src/object/pin.rs. The budget's and the quarantine's
+        doc /* src/kernel/core/object/pin.rs. The budget's and the quarantine's
              * checks, P1 to P5 of docs/NVIDIA.md section 12.2, are in
              * object/pin/check.rs, a child module that may read what pin.rs
              * keeps to itself. Each device has a pin budget B, and live,
@@ -786,7 +786,7 @@ package FerrixObjectRequirements {
     }
 
     package ChardevNodes {
-        doc /* src/kernel/src/interfaces/chardev: the nodes a ring-3 driver
+        doc /* src/kernel/core/interfaces/chardev: the nodes a ring-3 driver
              * serves through the chardev core (docs/NVIDIA.md section 4.4),
              * and the Intel GPU's render-only node (docs/INTEL-GPU.md
              * section 4.2 and 4.4). The core is in the load ring; what the
@@ -816,7 +816,7 @@ package FerrixObjectRequirements {
     }
 
     package QuotaSlots {
-        doc /* src/kernel/src/object/quota.rs: the counters behind FRU_RSA.1. */
+        doc /* src/kernel/core/object/quota.rs: the counters behind FRU_RSA.1. */
 
         requirement <'L.object.50'> aChargeIsHierarchical : ItemLowLevel {
             attribute :>> statement = "quota::charge shall add to the slot and to
@@ -1029,7 +1029,7 @@ package FerrixObjectRequirements {
     }
 
     package Tickets {
-        doc /* src/kernel/src/object/ticket.rs: charging that follows the client
+        doc /* src/kernel/core/object/ticket.rs: charging that follows the client
              * (docs/microkernel/K7.md; OPAQUE-KERNEL.md section 2 point 5; the
              * consultant's OK IF, ledger 2525). A ticket the kernel issues for
              * the caller's own job on one end of a channel, adopted by a server
@@ -1210,7 +1210,7 @@ package FerrixObjectRequirements {
     }
 
     package Jobs {
-        doc /* src/kernel/src/object/job.rs. */
+        doc /* src/kernel/core/object/job.rs. */
 
         requirement <'L.object.63'> everyProcessInOneJob : ItemLowLevel {
             attribute :>> statement = "root shall answer the one job at the top of
@@ -1428,7 +1428,7 @@ package FerrixObjectRequirements {
     }
 
     package Processes {
-        doc /* src/kernel/src/object/process.rs: the core half of a process. */
+        doc /* src/kernel/core/object/process.rs: the core half of a process. */
 
         requirement <'L.object.81'> aProcessStartsCountedAndCharged : ItemLowLevel {
             attribute :>> statement = "Process::new shall make a process counted in
@@ -1661,7 +1661,7 @@ package FerrixObjectRequirements {
     }
 
     package OomKill {
-        doc /* src/kernel/src/object/oom.rs, and the quota reading it starts from. */
+        doc /* src/kernel/core/object/oom.rs, and the quota reading it starts from. */
 
         requirement <'L.object.100'> theKillIsScoped : ItemLowLevel {
             attribute :>> statement = "A user fault refused by a memory limit shall
@@ -2652,7 +2652,7 @@ package FerrixObjectRequirements {
     }
 
     package FastPath {
-        doc /* src/kernel/src/object/channel.rs and src/kernel/src/syscall/native.rs:
+        doc /* src/kernel/core/object/channel.rs and src/kernel/core/syscall/native.rs:
              * channel_write_read's fast path, its park and its continuation
              * (docs/OPAQUE-KERNEL.md §9.7, parts 2 and 3). x86-64 only. */
 
@@ -2969,8 +2969,8 @@ package FerrixObjectRequirements {
     }
 
     package Timers {
-        doc /* src/kernel/src/object/timer.rs, its arms on the sleeper sets of
-            src/kernel/src/sched/queue.rs, and the calls in syscall/native.rs
+        doc /* src/kernel/core/object/timer.rs, its arms on the sleeper sets of
+            src/kernel/core/sched/queue.rs, and the calls in syscall/native.rs
             (docs/microkernel/K10.md). */
 
         requirement <'L.object.213'> aTimerIsChargedToItsJob : ItemLowLevel {
@@ -3114,7 +3114,7 @@ package FerrixObjectRequirements {
     }
 
     package ExceptionChannels {
-        doc /* src/kernel/src/object/exception.rs and syscall/native.rs's
+        doc /* src/kernel/core/object/exception.rs and syscall/native.rs's
              * exception_channel_create: a supervisor attached to a process or
              * a job (docs/microkernel/K4.md section 2.2), and the chain a
              * fault walks to its supervisors (sections 2.3 to 2.7): trap.rs's
@@ -3996,9 +3996,9 @@ package FerrixObjectRequirements {
             attribute :>> criterion = "lift-calls' window refusals; SPACE_MAP, SPACE_WRITE and SPACE_CLONE
                 refuse it. Control: mkl-c-wmap.";
             attribute :>> parent = ("H.OBJ.30");
-            attribute :>> unit = ("user::space::AddressSpace::open_window",
-                "user::space::AddressSpace::with_placed",
-                "user::space::AddressSpace::window_take_down",
+            attribute :>> unit = ("user::space::placed::AddressSpace::open_window",
+                "user::space::placed::AddressSpace::with_placed",
+                "user::space::placed::AddressSpace::window_take_down",
                 "mm::unmap_placed");
         }
         requirement <'L.object.312'> placedFramesAreTheHandlesOwn : ItemLowLevel {
@@ -4007,7 +4007,7 @@ package FerrixObjectRequirements {
                 that carries EXECUTE, and shall mark the VMO's pages as held.";
             attribute :>> criterion = "lift-calls' place refusals. Control: mkl-c-wx.";
             attribute :>> parent = ("H.OBJ.30");
-            attribute :>> unit = ("user::space::AddressSpace::place",
+            attribute :>> unit = ("user::space::placed::AddressSpace::place",
                 "user::vmo::Vmo::mark_placed");
         }
         requirement <'L.object.313'> aCopyMissComesBackToItsServer : ItemLowLevel {
@@ -4053,8 +4053,8 @@ package FerrixObjectRequirements {
                 demand their step's line.";
 
             attribute :>> parent = ("H.OBJ.30");
-            attribute :>> unit = ("user::space::AddressSpace::fault_around",
-                "user::space::AddressSpace::write_ahead");
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::fault_around",
+                "user::space::linux_policy::AddressSpace::write_ahead");
         }
         requirement <'L.object.309'> aSpaceHandleStopsARaise : ItemLowLevel {
             attribute :>> statement = "While a space handle names a process's space,
@@ -4067,7 +4067,7 @@ package FerrixObjectRequirements {
                 before its start is not, until the handle closes. Control: the test
                 removed from ids_it_may_raise.";
             attribute :>> parent = ("H.MEM.24", "H.MEM.25");
-            attribute :>> unit = ("user::space::AddressSpace::raises_refused",
+            attribute :>> unit = ("user::space::linux_policy::AddressSpace::raises_refused",
                 "user::space::AddressSpace::handle_made",
                 "user::space::AddressSpace::handle_gone",
                 "object::space::SpaceRef::of");
@@ -4086,7 +4086,7 @@ package FerrixObjectRequirements {
     }
 
     package Pagers {
-        doc /* src/kernel/src/syscall/native.rs's pager calls, 0x1074 to
+        doc /* src/kernel/core/syscall/native.rs's pager calls, 0x1074 to
              * 0x1078, and the page-request packet (docs/microkernel/K3.md
              * section 4; the consultant's OK IF, ledger 2858). */
 
@@ -4185,7 +4185,7 @@ package FerrixObjectRequirements {
             attribute :>> criterion = "Every personality=user boot runs it; test-first-processes, and a control
                 giving one handle more, which stops the boot; check-first-rows.py holds the tables to the design.";
             attribute :>> parent = "H.DEV.13";
-            attribute :>> unit = ("first_rows::Rows::judge", "first_rows::Rows::of");
+            attribute :>> unit = ("first_rows::Rows::judge", "ferrix_kernel_boot_authority::Rows::judge", "ferrix_kernel_boot_authority::Rows::of");
         }
         requirement <'L.object.322'> noSafetyDeviceToDevmgr : ItemLowLevel {
             attribute :>> statement = "A device a description names shall not be in devmgr's DEVICES.";
@@ -4199,7 +4199,7 @@ package FerrixObjectRequirements {
             attribute :>> criterion = "test-first-processes: a made-up location and a truncated file, each
                 stopping it with its reason.";
             attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("boot_authority::node_of", "boot_authority::start_manager");
+            attribute :>> unit = ("boot_authority::node_of", "ferrix_kernel_partition_devices::Assignment::select", "boot_authority::start_manager");
         }
         requirement <'L.object.324'> theFirstProcessesLogByHandle : ItemLowLevel {
             attribute :>> statement = "Under personality=user, DEBUG_WRITE shall need a handle of
@@ -4211,7 +4211,7 @@ package FerrixObjectRequirements {
                 every personality=user boot and by check-first-rows.py against BOOT-AUTHORITY
                 section 3. Ledger 11750 N1a: item code, not the manager's.";
             attribute :>> parent = "H.DEV.13";
-            attribute :>> unit = ("syscall::native::lift::call", "first_rows::Rows::judge");
+            attribute :>> unit = ("syscall::native::lift::call", "first_rows::Rows::judge", "ferrix_kernel_boot_authority::Rows::judge");
         }
         requirement <'L.object.325'> theDescriptionIsReadWithinItsBounds : ItemLowLevel {
             attribute :>> statement = "ferrix_partition_desc shall accept a well-formed description
@@ -4582,7 +4582,7 @@ package FerrixObjectRequirements {
                 rows. Control: the parser's check removed, and the host test fails.";
             attribute :>> parent = "H.DEV.14";
             attribute :>> unit = (
-                "boot_authority::tpm_node",
+                "boot_authority::node_of", "ferrix_kernel_partition_devices::Assignment::select",
                 "ferrix_partition_desc::Device::check",
                 "ferrix_partition_desc::Device::names_a_place"
             );

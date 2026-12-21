@@ -529,7 +529,7 @@ const AUDITS: &[(&str, &[&[&str]])] = &[
     // Allocation failure is an error the certified item reports, never a
     // stop (finding F-23). An allocating standard-library call in the
     // item's product code is refused unless it goes through
-    // `src/kernel/src/fallible.rs` or is argued at the site; a ratchet
+    // `src/kernel/core/fallible.rs` or is argued at the site; a ratchet
     // over a recorded baseline, like the two above.
     // docs/certification/MEMORY-AND-TIMING.md.
     (

@@ -69,7 +69,7 @@ fn only_a_trace_line_yields_an_address() {
     );
     assert_eq!(trace_address("trace #12 0x10"), Some(0x10));
     assert_eq!(
-        trace_address("  at        src/kernel/src/main.rs:12:5"),
+        trace_address("  at        src/kernel/core/main.rs:12:5"),
         None
     );
     assert_eq!(

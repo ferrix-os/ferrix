@@ -5,7 +5,7 @@ The kernel's allocator returns null when memory has run out, and every
 ordinary `Box`, `Arc`, `Vec` or map turns that null into the allocation error
 handler, which stops the machine. So in the certified item -- the `core` and
 `item` rings of `tools/common/data/certification-item.json`, product code only -- every
-allocation goes through `src/kernel/src/fallible.rs`, which reports failure as an
+allocation goes through `src/kernel/core/fallible.rs`, which reports failure as an
 error its caller can return. This gate is what keeps that true: it finds calls
 to the standard library's allocating APIs in the item's source and fails when
 one is not argued.
@@ -88,7 +88,7 @@ Since 2026-10-02 the item includes two crates outside the kernel,
 `ferrix-btrfs` and `ferrix-btrfs-write` (`crates` in the manifest), and their
 product files are scanned with the same patterns and markers -- every file
 their module trees reach except through `#[cfg(test)] mod`, whose code is host
-tests. A crate cannot reach `src/kernel/src/fallible.rs`, so what counts as
+tests. A crate cannot reach `src/kernel/core/fallible.rs`, so what counts as
 fallible there is:
 
   * the standard library's own fallible forms, `try_reserve` and
@@ -184,7 +184,7 @@ PATTERNS = (CONSTRUCTORS, MACROS, METHODS)
 # then the ELF loader it runs (consultant ledger 5546, answer A, 2026-10-31).
 # The Linux personality's part (docs/microkernel/CRATE-SPLIT.md S5): its files
 # are named by their repository path, the place read from the one record.
-_LINUX = kernel_roots.parts_place() + "/personality/linux/src/"
+_LINUX = kernel_roots.parts_place() + "/personality/linux/"
 REACHED = {
     _LINUX + "syscall/signal.rs": "a process's and a thread's signal state",
     _LINUX + "syscall/thread.rs": "a process's first thread",
@@ -620,7 +620,7 @@ def main() -> int:
     if grown:
         print(
             "fallible-alloc: infallible allocation added to the certified item.\n"
-            "  Use src/kernel/src/fallible.rs, or argue the site with NOALLOC: or\n"
+            "  Use src/kernel/core/fallible.rs, or argue the site with NOALLOC: or\n"
             "  FATAL-ALLOC: (see this script's docstring):",
             file=sys.stderr,
         )
@@ -648,7 +648,7 @@ def main() -> int:
     if grown:
         print(
             "fallible-alloc: infallible allocation added to an item crate, or a crate\n"
-            "  not in the baseline. A crate cannot use src/kernel/src/fallible.rs:\n"
+            "  not in the baseline. A crate cannot use src/kernel/core/fallible.rs:\n"
             "  use try_reserve or ferrix-fallible, or argue the site with NOALLOC:\n"
             "  (see this script's docstring, \"The item's library crates\"):",
             file=sys.stderr,

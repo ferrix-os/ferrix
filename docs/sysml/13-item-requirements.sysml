@@ -55,7 +55,7 @@ package FerrixItemRequirements {
              * breaks the trace loudly. */
         attribute unit : String[1..*] {
             doc /* `path::function` or `path::Type::method`, relative to
-                 * src/kernel/src: `mm::zero_frame`; or, for a library crate
+                 * src/kernel/core: `mm::zero_frame`; or, for a library crate
                  * of the item, the same from the crate's src/ led by the
                  * crate's name: `ferrix_btrfs::volume::Volume::read_node`. */
         }
@@ -2304,7 +2304,7 @@ package FerrixItemRequirements {
              * ASR-9 (FPT_TDC.1, FDP_SDI.2). Their interface below is the
              * `Device` and `WriteDevice` traits the kernel's block layer
              * answers, above it `Volume` and `WriteVolume`; the VFS glue on top
-             * (`ferrix-btrfs-vfs`, src/kernel/src/fs/btrfs*.rs) is load, so
+             * (`ferrix-btrfs-vfs`, src/kernel/core/fs/btrfs*.rs) is load, so
              * these promise what the two crates do at `Volume` and
              * `WriteVolume`, not what a program sees through a mount. The
              * low-level requirements are part 24. Some sit under a requirement

@@ -14,7 +14,7 @@ TPM sealing, in the MVP; the secret unsealed at the service's start into the key
 and used there in software, a key kept inside the TPM being a later option only; and **the loader
 measures the kernel and the boot description into a PCR in the MVP**, the seal's policy including
 it. Read against `develop` 37ce7c037: SIGNING.md §7.2 and §12 Q9, AB-BOOT.md, BOOT-AUTHORITY.md §2,
-§3, §5, §8, K6, `src/boot/common/uefi` (`main.rs`, `slots.rs`), `src/kernel/src/{random.rs,
+§3, §5, §8, K6, `src/boot/common/uefi` (`main.rs`, `slots.rs`), `src/kernel/core/{random.rs,
 discovery/,device.rs,boot_authority.rs}`, `devmgr`, `partmgr`; the N150's Linux records
 (`n150-linux/box-2026-10-16/`: `dmesg.txt`, `iomem.txt`, `dmidecode.txt`).
 
@@ -236,7 +236,7 @@ manager's and the `tpm` links'. Before `ExitBootServices` the firmware and the l
 
 **Its ring**: `tpmd` is QM, as `netd` is (M8 N.6): no safety function depends on it, and an
 assumption of use says so. What R2's claim rests on is the item's: the finder, the node, the
-kernel's filter, `first_rows.rs`'s `TPM` row (`DeviceKept` with `MANAGE`, `DebugLog` `WRITE`,
+kernel's filter, the boot-authority service's `TPM` row (`DeviceKept` with `MANAGE`, `DebugLog` `WRITE`,
 `Channel` `CHANNEL`, nothing else), the description's kind and role in both parsers (D2), and the
 checker's refusals. The loader's measurement is SIGNING's: its decisions in `ferrix-boot-policy`.
 
@@ -420,7 +420,7 @@ start puts it into the start alone.
 | Piece | Points (guesses) |
 |---|---|
 | The loader's measurement (TCG2 binding, the event list in `ferrix-boot-policy`, every boot path, its line) | 4 |
-| The kernel's `TPM2` finder, the `TREE_TPM_CRB` node, `KIND_TPM`, `ROLE_TPM`, the filter, `first_rows.rs`'s row, both parsers, the checker | 5 |
+| The kernel's `TPM2` finder, the `TREE_TPM_CRB` node, `KIND_TPM`, `ROLE_TPM`, the filter, the boot-authority service's row, both parsers, the checker | 5 |
 | `tpmd`: CRB, the command subset, bounded parsing, host tests against recorded transcripts, a fuzz target | 8 |
 | The `tpm` link with NS-4a (the manager's part, K6 checks) and the client crate | 3 |
 | Public data files (no digest, read-only, `public` rows only, the checker) | 2 |

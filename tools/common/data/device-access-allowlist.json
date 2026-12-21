@@ -42,15 +42,15 @@
     "x86-64's; volatile, since RISC-V has no load or store form a hypervisor cannot emulate."
   ],
   "register_paths": [
-    "src/kernel/src/arch/",
-    "src/kernel/src/iommu/",
-    "src/kernel/src/discovery/pci/",
-    "src/kernel/src/mmio.rs",
-    "src/kernel/extensions/personality/linux/src/interfaces/block_ring/",
-    "src/kernel/extensions/device/net-ring/src/interfaces/net_ring/",
-    "src/kernel/src/early.rs",
-    "src/kernel/src/panic/screen.rs",
-    "src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs"
+    "src/kernel/core/arch/",
+    "src/kernel/core/iommu/",
+    "src/kernel/core/discovery/pci/",
+    "src/kernel/core/mmio.rs",
+    "src/kernel/extensions/personality/linux/interfaces/block_ring/",
+    "src/kernel/extensions/device/net-ring/interfaces/net_ring/",
+    "src/kernel/core/early.rs",
+    "src/kernel/core/panic/screen.rs",
+    "src/kernel/extensions/board/stm32-usart/platform/st/stm32/usart.rs"
   ],
   "//register_paths": [
     "The sites ARCHITECTURE.md §1 and §7 permit a device register to be touched:",
@@ -61,220 +61,220 @@
   ],
   "files": [
     {
-      "file": "src/kernel/src/arch/x86_64/diagnostic.rs",
+      "file": "src/kernel/core/arch/x86_64/diagnostic.rs",
       "kind": "register",
       "max_sites": 6,
       "reason": "Read-only PCI inventory in the BIOS diagnostic. The inl primitive and save/select/read/restore sequence write only the CF8 selector under an IRQ lock. No CFC writes or published device nodes."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/diagnostic/web.rs",
+      "file": "src/kernel/core/arch/x86_64/diagnostic/web.rs",
       "kind": "register",
       "max_sites": 9,
       "reason": "BIOS web admission of the single trusted virtual NIC. The IRQ lock covers two CF8 save/select/restore sequences. CFC writes are restricted to the command halfword, BAR sizing while decode is off, and the validated MSI-X control halfword. No packet I/O."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/mmio.rs",
+      "file": "src/kernel/core/arch/x86_64/mmio.rs",
       "kind": "register",
       "max_sites": 8,
-      "reason": "The MMIO accessors themselves, as x86-64 makes them. Every memory-mapped register in the kernel goes through src/kernel/src/mmio.rs's six functions, and they through these, which is the point: one place says what a device access is, and it is the one place a reviewer has to trust. The Arm pair's are one ldr or str each in assembly (src/kernel/src/arch/aarch64/mmio.rs and armv7a/mmio.rs, on the assembly allow-list), because KVM there cannot emulate every form of load volatile may compile to; this check reads volatile and port accesses, so those two are held by the assembly budget instead."
+      "reason": "The MMIO accessors themselves, as x86-64 makes them. Every memory-mapped register in the kernel goes through src/kernel/core/mmio.rs's six functions, and they through these, which is the point: one place says what a device access is, and it is the one place a reviewer has to trust. The Arm pair's are one ldr or str each in assembly (src/kernel/core/arch/aarch64/mmio.rs and armv7a/mmio.rs, on the assembly allow-list), because KVM there cannot emulate every form of load volatile may compile to; this check reads volatile and port accesses, so those two are held by the assembly budget instead."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/cpu.rs",
+      "file": "src/kernel/core/arch/x86_64/cpu.rs",
       "kind": "register",
       "max_sites": 11,
       "reason": "The x86 port primitives, inb/outb/inw/outw/inl/outl, and the asm that implements them. A port cannot be reached by a pointer; the instruction is the only spelling."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/clock.rs",
+      "file": "src/kernel/core/arch/x86_64/clock.rs",
       "kind": "register",
       "max_sites": 8,
       "reason": "The PIT, calibrating the TSC at boot. A timer is an architectural service the scheduler needs before any driver could run, so it stays in the kernel; §1 permits timers."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/mod.rs",
+      "file": "src/kernel/core/arch/x86_64/mod.rs",
       "kind": "register",
       "max_sites": 10,
       "reason": "The keyboard controller's reset pulse, the last resort when a triple fault is the alternative, and the 0x80 post code used as an I/O delay. Since 2026-10-29 the ACPI S5 power-off (L.x86_64.213, ledger 4704): PM1's control blocks read and written once each through one closure, and SMI_CMD's handoff. Since 2026-11-08 (L.x86_64.286, ledger 7973 PR.5): reset's one read of the 8042's status to skip a controller that is absent, and its two writes of 0xCF9 before the triple fault."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/console.rs",
+      "file": "src/kernel/core/arch/x86_64/console.rs",
       "kind": "register",
       "max_sites": 3,
       "reason": "The 16550's data and status ports. The kernel's own console: a panic that cannot print is a panic nobody can read, so this cannot wait for a ring-3 driver."
     },
     {
-      "file": "src/kernel/src/arch/arm_common/pl011.rs",
+      "file": "src/kernel/core/arch/arm_common/pl011.rs",
       "kind": "register",
       "max_sites": 3,
       "reason": "The PL011's data and flag registers, the AArch64 and ARMv7-A console. As the 16550 above."
     },
     {
-      "file": "src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs",
+      "file": "src/kernel/extensions/board/stm32-usart/platform/st/stm32/usart.rs",
       "kind": "register",
       "max_sites": 3,
       "reason": "The STM32MP157's USART, the DK1's console, board support out of the core since 2026-12-18 (board_uart=stm32): the file alone is a permitted path, as the console it was in arch/arm_common. As the 16550 above."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/console.rs",
+      "file": "src/kernel/core/arch/aarch64/console.rs",
       "kind": "register",
       "max_sites": 5,
       "reason": "The AArch64 console's own windows, reached before the MMIO accessors are usable: the ramoops record's header words and its byte store, and the byte registers of the 16550 that is the only console crosvm gives the Pixel 7's guest. The PL011 is arm_common/pl011.rs's, shared with ARMv7-A. 5 rather than 3 for the 16550, which the owner allowed on 2026-09-26."
     },
     {
-      "file": "src/kernel/src/discovery/pci/virtio.rs",
+      "file": "src/kernel/core/discovery/pci/virtio.rs",
       "kind": "register",
       "max_sites": 4,
       "reason": "virtio configuration space in a function's BAR, read during enumeration and by the boot check that proves a translated domain works. §7 permits the kernel to enumerate; the driver that then runs the device is in ring 3. The four sites are that check's ring memory, shared with the device rather than a register: a byte and a whole u16 each way, the u16 one access because the device reads and writes the ring's indices concurrently (F-45)."
     },
     {
-      "file": "src/kernel/src/iommu/vtd.rs",
+      "file": "src/kernel/core/iommu/vtd.rs",
       "kind": "shared",
       "max_sites": 3,
       "reason": "Root and context table entries in RAM the VT-d unit walks itself. Volatile because the unit observes the write, not because the address is a register."
     },
     {
-      "file": "src/kernel/src/iommu/amdvi.rs",
+      "file": "src/kernel/core/iommu/amdvi.rs",
       "kind": "shared",
       "max_sites": 4,
       "reason": "The AMD-Vi unit's device table, interrupt tables, command buffer, event log and completion word: RAM the unit reads and writes itself (docs/AMD-VI.md). Volatile because the unit observes the access, not because the address is a register."
     },
     {
-      "file": "src/kernel/src/iommu/amdvi_check.rs",
+      "file": "src/kernel/core/iommu/amdvi_check.rs",
       "kind": "shared",
       "max_sites": 2,
       "reason": "Stage 10's AMD-Vi checks: the first 64 bytes of a frame the check took, which QEMU's edu device writes by DMA, filled and read back to see whether the write landed (docs/AMD-VI.md section 5.1)."
     },
     {
-      "file": "src/kernel/src/object/pin.rs",
+      "file": "src/kernel/core/object/pin.rs",
       "kind": "shared",
       "max_sites": 1,
       "reason": "A quarantined pin's pages, read whole as they enter the quarantine and as they leave it, to count those a device wrote after its driver died. RAM a device may still write, not a register: volatile because the device may be writing it at the time."
     },
     {
-      "file": "src/kernel/src/iommu/smmuv3.rs",
+      "file": "src/kernel/core/iommu/smmuv3.rs",
       "kind": "shared",
       "max_sites": 3,
       "reason": "Stream table entries in RAM the SMMUv3 walks itself. As vtd.rs."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/gic/gicv3_its.rs",
+      "file": "src/kernel/core/arch/aarch64/gic/gicv3_its.rs",
       "kind": "shared",
       "max_sites": 3,
       "reason": "The GICv3 ITS's command queue and the LPI property table, in RAM the ITS and the redistributor read themselves. As smmuv3.rs: volatile because the interrupt controller observes the write, not because the address is a register."
     },
     {
-      "file": "src/kernel/extensions/personality/linux/src/interfaces/block_ring/mod.rs",
+      "file": "src/kernel/extensions/personality/linux/interfaces/block_ring/mod.rs",
       "kind": "shared",
       "max_sites": 4,
       "reason": "The block ring's pages, which the ring-3 driver maps too. The protocol gives each byte one writer; volatile says the other side's writes are real. This is the seam working as designed, not a breach of it."
     },
     {
-      "file": "src/kernel/extensions/device/net-ring/src/interfaces/net_ring/mod.rs",
+      "file": "src/kernel/extensions/device/net-ring/interfaces/net_ring/mod.rs",
       "kind": "shared",
       "max_sites": 5,
       "reason": "The net ring's pages. As block_ring."
     },
     {
-      "file": "src/kernel/src/user/check.rs",
+      "file": "src/kernel/core/user/check.rs",
       "kind": "memory",
       "max_sites": 13,
       "reason": "Stage 6's boot checks: a page written and read back to prove a mapping, an alias, or a fault. Volatile so the compiler cannot decide the check proved itself."
     },
     {
-      "file": "src/kernel/src/stages_check.rs",
+      "file": "src/kernel/core/stages_check.rs",
       "kind": "memory",
       "max_sites": 5,
       "reason": "The boot checks' probes: demand paging and the kernel image's own bytes. Ordinary RAM, read for real because that is what is being proven."
     },
     {
-      "file": "src/kernel/src/user/anon_merge_check.rs",
+      "file": "src/kernel/core/user/anon_merge_check.rs",
       "kind": "memory",
       "max_sites": 3,
       "reason": "The anonymous mapping check (docs/ANON-MERGE.md, L.user.243): a page of its own space's object written and read through the direct map, to see a reused window reads zero; ordinary RAM, no device."
     },
     {
-      "file": "src/kernel/src/mm/seal_check.rs",
+      "file": "src/kernel/core/mm/seal_check.rs",
       "kind": "memory",
       "max_sites": 2,
       "reason": "K16's seal check: a frame given back is read through the direct map, to see it was zeroed; no device."
     },
     {
-      "file": "src/kernel/src/mm/check.rs",
+      "file": "src/kernel/core/mm/check.rs",
       "kind": "memory",
       "max_sites": 9,
       "reason": "Stage 2's boot checks, moved out of main.rs: a vmap page and a kernel stack written and read back to its last word; the RAM scrubber's check marking a frame it holds and chaining the blocks it takes through their first words (docs/RAM-SCRUBBER.md §7). Ordinary RAM, read for real because that is what is being proven."
     },
     {
-      "file": "src/kernel/src/lift/core/mm/mod.rs",
+      "file": "src/kernel/core/lift/core/mm/mod.rs",
       "kind": "memory",
       "max_sites": 2,
       "reason": "linuxd's shim of the kernel's physical memory (`docs/microkernel/M5-LIFT.md` §3a): the `PhysMem` a page table walker reads and writes, here the arena's own frames through its direct map, one word each way. Volatile as the kernel's own is; no device behind it, and this is a program, not ring 0."
     },
     {
-      "file": "src/kernel/src/mm/scrub.rs",
+      "file": "src/kernel/core/mm/scrub.rs",
       "kind": "memory",
       "max_sites": 1,
       "reason": "The RAM scrubber's read-back of a free frame it claimed, through the direct map, after the pattern was written and evicted to the point of coherency (docs/RAM-SCRUBBER.md §3.1). Ordinary RAM, read for real because that is what is being tested."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/scrub.rs",
+      "file": "src/kernel/core/arch/aarch64/scrub.rs",
       "kind": "memory",
       "max_sites": 1,
       "reason": "The RAM scrubber's pattern stores after DC ZVA, into a free frame it claimed, through the direct map (docs/RAM-SCRUBBER.md §3.2). Ordinary RAM, written for real because that is what is being tested."
     },
     {
-      "file": "src/kernel/src/mm.rs",
+      "file": "src/kernel/core/mm.rs",
       "kind": "memory",
       "max_sites": 5,
       "reason": "Page table entries, through the direct map. The MMU walks them, which is why a write cannot be sunk; no device is involved."
     },
     {
-      "file": "src/kernel/src/mm/large.rs",
+      "file": "src/kernel/core/mm/large.rs",
       "kind": "memory",
       "max_sites": 1,
       "reason": "ARMv7-A's leaf stores in the large-request area, through the direct map, as two 32-bit stores in the order a table walker never sees half of (docs/ROBUSTNESS.md 2.6, ledger 8503 R6F.4): the high word before the valid bit on a map, the valid bit first on a clear. The MMU walks them; no device is involved."
     },
     {
-      "file": "src/kernel/src/early.rs",
+      "file": "src/kernel/core/early.rs",
       "kind": "memory",
       "max_sites": 4,
       "reason": "Page table entries and physical bytes before the kernel's own mappings exist. As mm.rs, earlier."
     },
     {
-      "file": "src/kernel/src/smp/check.rs",
+      "file": "src/kernel/core/smp/check.rs",
       "kind": "memory",
       "max_sites": 4,
       "reason": "Stage 4's cross-processor markers: a word one processor writes and another reads, which must not be held in a register."
     },
     {
-      "file": "src/kernel/src/user/rmap_check.rs",
+      "file": "src/kernel/core/user/rmap_check.rs",
       "kind": "memory",
       "max_sites": 4,
       "reason": "The reverse map check's poison word, written through one mapping and read through another."
     },
     {
-      "file": "src/kernel/src/backtrace.rs",
+      "file": "src/kernel/core/backtrace.rs",
       "kind": "memory",
       "max_sites": 2,
       "reason": "Reading a stack word while walking frames, where the frame may be corrupt and the read must not be reordered with the fault handling around it."
     },
     {
-      "file": "src/kernel/src/arch/riscv64/mmio.rs",
+      "file": "src/kernel/core/arch/riscv64/mmio.rs",
       "kind": "register",
       "max_sites": 6,
-      "reason": "The MMIO accessors themselves, as RV64 makes them: src/kernel/src/mmio.rs's six functions, one volatile load or store each, as x86-64's. Volatile rather than assembly, as on x86-64 and unlike the Arm pair: RISC-V has no load or store with writeback or pairs for the compiler to pick, so every form volatile compiles to is one a trapping hypervisor can emulate from the faulting instruction."
+      "reason": "The MMIO accessors themselves, as RV64 makes them: src/kernel/core/mmio.rs's six functions, one volatile load or store each, as x86-64's. Volatile rather than assembly, as on x86-64 and unlike the Arm pair: RISC-V has no load or store with writeback or pairs for the compiler to pick, so every form volatile compiles to is one a trapping hypervisor can emulate from the faulting instruction."
     },
     {
-      "file": "src/kernel/src/arch/riscv64/smp.rs",
+      "file": "src/kernel/core/arch/riscv64/smp.rs",
       "kind": "memory",
       "max_sites": 1,
       "reason": "The secondary harts' bring-up tree copies the kernel root's upper half, page table entries read through the direct map as mm.rs reads them; the MMU walks them, no device is involved."
     },
     {
-      "file": "src/kernel/src/iommu/riscv.rs",
+      "file": "src/kernel/core/iommu/riscv.rs",
       "kind": "shared",
       "max_sites": 2,
-      "reason": "The RISC-V IOMMU's device directory, process contexts and command and fault queues: RAM the unit walks and writes itself (docs/riscv64.md), one eight-byte read and one write. As vtd.rs, volatile because the unit observes the access, not because the address is a register; its registers go through src/kernel/src/mmio.rs."
+      "reason": "The RISC-V IOMMU's device directory, process contexts and command and fault queues: RAM the unit walks and writes itself (docs/riscv64.md), one eight-byte read and one write. As vtd.rs, volatile because the unit observes the access, not because the address is a register; its registers go through src/kernel/core/mmio.rs."
     }
   ]
 }

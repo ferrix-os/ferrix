@@ -176,7 +176,7 @@ def check(measured: dict[str, int], policy: dict) -> list[str]:
 # ledger line 3075): no line of its files may write an MSR, by the kernel's
 # helper or by the instruction. Comments included, so a write cannot hide
 # behind a doc line either.
-READ_ONLY_MSR_FILES = ("src/kernel/src/arch/x86_64/msrlog.rs", "src/kernel/src/arch/x86_64/msrlog/")
+READ_ONLY_MSR_FILES = ("src/kernel/core/arch/x86_64/msrlog.rs", "src/kernel/core/arch/x86_64/msrlog/")
 MSR_WRITE = re.compile(r"\bwrite_msr\w*|\bwrmsr\b|\bwrmsrns\b")
 
 
@@ -203,21 +203,21 @@ def read_only_msr_problems(root: pathlib.Path) -> list[str]:
 # and the checks -- reach no MSR at all, read or write. cpu.rs's checked write
 # holds exactly one `wrmsr`, at its fixup label; cpu.rs's other `wrmsr`, the
 # unchecked write_msr, is the only other in that file.
-KERNEL = "src/kernel/src"
-CPU_FILE = "src/kernel/src/arch/x86_64/cpu.rs"
-POWER_FILE = "src/kernel/src/arch/x86_64/powerctl.rs"
-POWER_DIR = "src/kernel/src/arch/x86_64/powerctl/"
-CHECK_FILE = "src/kernel/src/arch/x86_64/cpu/check.rs"
+KERNEL = "src/kernel/core"
+CPU_FILE = "src/kernel/core/arch/x86_64/cpu.rs"
+POWER_FILE = "src/kernel/core/arch/x86_64/powerctl.rs"
+POWER_DIR = "src/kernel/core/arch/x86_64/powerctl/"
+CHECK_FILE = "src/kernel/core/arch/x86_64/cpu/check.rs"
 CHECKED_WRITE_CALL = re.compile(r"\bwrite_msr_checked\b(\s*\(\s*([A-Za-z0-9_:]*))?")
 # And the machine check's bring-up (L.x86_64.232, docs/MACHINE-CHECK.md
 # §3.1, the consultant's M12): IA32_MCG_CTL and the banks' registers alone,
 # named through MCG_CTL and bank_msr; and on an AMD SMCA part (L.x86_64.240,
 # docs/MACHINE-CHECK-AMD.md §3, the consultant's A6 and B4) MCA_CONFIG, named
 # `config`, in smca_bank_up alone, the one function that writes it.
-MCE_FILE = "src/kernel/src/arch/x86_64/mce.rs"
+MCE_FILE = "src/kernel/core/arch/x86_64/mce.rs"
 # And CMCI's claim (L.x86_64.249, docs/MACHINE-CHECK-CMCI.md §3.1, ledger
 # 5348): each bank's MCi_CTL2, named through ctl2, in claim alone.
-CMCI_FILE = "src/kernel/src/arch/x86_64/mce/cmci.rs"
+CMCI_FILE = "src/kernel/core/arch/x86_64/mce/cmci.rs"
 CHECKED_WRITE_ARGUMENT = {
     POWER_FILE: {"VR_CURRENT_CONFIG"},
     CHECK_FILE: {"ABSENT"},

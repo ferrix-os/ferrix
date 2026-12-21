@@ -29,7 +29,7 @@
     "2026-09-27, when the count learned to read raw strings: the tree held",
     "1569 lines, not 733, and had for some time. The cap moved to the truth;",
     "the assembly did not grow. 1610 since 2026-09-28, for the device register",
-    "accesses of src/kernel/src/arch/{aarch64,armv7a}/mmio.rs (their entries say",
+    "accesses of src/kernel/core/arch/{aarch64,armv7a}/mmio.rs (their entries say",
     "why), which the tree at 1595 lines had no room for. 1615 since 2026-10-06",
     "(po7-ipcM, docs/OPAQUE-KERNEL.md §9.10, step 5) for x86-64 cpu.rs's",
     "`vzeroall` and `ldmxcsr`, the vector reset of a task woken from a blocking",
@@ -84,27 +84,27 @@
   ],
   "files": [
     {
-      "file": "src/kernel/src/arch/x86_64/copy_mc.rs",
+      "file": "src/kernel/core/arch/x86_64/copy_mc.rs",
       "max_lines": 14,
       "reason": "A system call's copy of a program's memory that a machine check can stop (docs/MACHINE-CHECK-COPY.md section 3.1, L.x86_64.244): one rep movsb at the symbol ferrix_copy_mc_movs and an exit at ferrix_copy_mc_out. The ring-0 handler recovers only when rip is exactly that instruction, and resumes at the exit with rcx -- the bytes left, the processor's own on an interrupted rep movsb -- as the answer; what a machine check does to rip and rcx is the machine's, and no Rust spelling places an instruction at a known address or keeps rcx untouched to a label. Pinned by test-mce-copy's disassembly check."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/scrub.rs",
+      "file": "src/kernel/core/arch/x86_64/scrub.rs",
       "max_lines": 2,
       "reason": "The RAM scrubber's writes that read nothing (docs/RAM-SCRUBBER.md section 3.2, L.x86_64.243): MOVNTI, a non-temporal store with no read for ownership, over every word of a free frame, and SFENCE after them. The kernel target has SSE off, so core::arch's _mm_stream_si64 and _mm_sfence cannot be called; neither store has another Rust spelling."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/scrub.rs",
+      "file": "src/kernel/core/arch/aarch64/scrub.rs",
       "max_lines": 3,
       "reason": "The RAM scrubber's writes that read nothing on AArch64 (docs/RAM-SCRUBBER.md section 3.2, L.aarch64.68): the DCZID_EL0 read for the block size and DZP, DC ZVA, which zeroes a block without a linefill, and the DSB after it. A system register and a cache maintenance instruction have no Rust spelling."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/framebuffer.rs",
+      "file": "src/kernel/core/arch/x86_64/framebuffer.rs",
       "max_lines": 3,
       "reason": "sfence after the panic screen's last store on a framebuffer mapped write-combining (ferrix.efifb, docs/DISPLAY.md section 8), so the picture leaves the fill buffers before the processor halts. The kernel target has SSE off, so core::arch's _mm_sfence cannot be called; a store fence has no other Rust spelling (atomic fences are mfence or nothing). 3 since 2026-10-17 (fbcon-wc-early, L.x86_64.176, consultant ledger line 1994): clflush over every line of the framebuffer window and the mfence after it, before the window's first store, so no line firmware's own mapping left lies beside the kernel's write-combining one; _mm_clflush and _mm_mfence need SSE2, which the kernel target has off."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/diagnostic.rs",
+      "file": "src/kernel/core/arch/x86_64/diagnostic.rs",
       "max_lines": 1,
       "reason": "The BIOS diagnostic needs one x86 IN instruction to save the PCI selector and read a configuration dword on i440FX."
     },
@@ -139,109 +139,109 @@
       "reason": "The Pixel 7 loader is entered under the Linux arm64 boot protocol, not UEFI: ABL jumps to the image's first byte at EL2 with the MMU off and no stack. So it needs what `src/boot/common/uefi/` gets from firmware for free: the 64-byte arm64 Image header ABL reads (a branch, sizes, flags and the arm64 magic at fixed offsets), setting the stack pointer and zeroing .bss before a Rust function can run, the EL2-to-EL1 drop (HCR_EL2, CNTHCTL_EL2, CPTR_EL2, ICC_SRE_EL2, SPSR_EL2/ELR_EL2 and eret), and a VBAR_EL1 table of sixteen entries at fixed 128-byte offsets. At the other end, the switch into the kernel, as src/boot/common/uefi/src/arch/aarch64.rs has it less the MMU-off half, plus CPACR_EL1 and an instruction cache invalidate; and dc ivac, because the loader writes with the caches off and must discard, not clean, what ABL left cached. Also the CurrentEL, HCR_EL2/SCTLR_EL2, generic-timer reads and the PSCI smc, which have no Rust spelling."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/cpu.rs",
+      "file": "src/kernel/core/arch/aarch64/cpu.rs",
       "max_lines": 113,
       "reason": "CPU primitives, one instruction each: `dsb`/`isb` are barriers, `tlbi` is TLB maintenance, `wfi` and `msr daifset` are CPU state, and `hvc` is the PSCI call that powers the machine off. Grows with stage 3 (VBAR_EL1, GIC, the generic timer) and must not grow with anything else."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/mmio.rs",
+      "file": "src/kernel/core/arch/aarch64/mmio.rs",
       "max_lines": 8,
       "reason": "Device register access: one ldrb/ldrh/ldr or strb/strh/str with a bare base register per access, six in all. Under KVM a register access traps and the hypervisor emulates it from the fault's syndrome, which a load or store with writeback, or a pair, does not carry; KVM_RUN then fails with ENOSYS and the guest stops without a word. read_volatile says the access happens, not which instruction makes it, and LLVM folded three reads of one PCI command register into a pre-indexed ldrh, which stopped the Pixel 7's crosvm guest in stage 10. Rust has no spelling for 'this load, and no other form of it'; Linux's readl and writel are assembly for the same reason. x86-64 keeps volatile, since KVM there decodes the instruction itself."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/smp.rs",
+      "file": "src/kernel/core/arch/aarch64/smp.rs",
       "max_lines": 58,
       "reason": "The secondary core entry. PSCI CPU_ON starts a core at a physical address with its MMU off, and everything the kernel runs on is in the upper half: the first instructions have to install MAIR/TCR/TTBR0/TTBR1 and turn the MMU on while executing at an address only an identity map makes meaningful, then branch to a virtual one. The loader's switch again, once per core, and no Rust function can be entered with the MMU off and no stack. PSCI starts a core at the highest non-secure level, which on a machine with EL2 -- TF-A on the Pixel 7 -- is EL2, so the sequence first checks CurrentEL and, at EL2, makes EL1 a plain kernel's level (HCR_EL2, CNTHCTL_EL2, CNTVOFF_EL2, CPTR_EL2, HSTR_EL2, VPIDR/VMPIDR_EL2, ICC_SRE_EL2 where ID_AA64PFR0_EL1 says the GIC has system registers, SCTLR_EL1) and drops to it with an eret, as src/boot/vendor/google/pixel7/src/entry.rs does for the boot core. That drop is the price of starting cores on real firmware rather than QEMU's, and it is register writes and an eret at a physical address: nothing Rust can say. 58 rather than 30 since 2026-09-27, when check-asm-budget.py began counting every line of a raw-string global_asm! instead of the 2 its quotes were on. Unlike the other eight raised that day, this file had grown: the sequence was 26 lines until the EL2 drop (14ea5636) added 32 while the short count hid it. The Pixel 7's TF-A starts cores at EL2, so those 32 are what starting its secondaries takes."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/speculation.rs",
+      "file": "src/kernel/core/arch/aarch64/speculation.rs",
       "max_lines": 16,
       "reason": "The side-channel defences' primitives (docs/certification/SPECULATION.md). The Spectre v1 clamp is `cmp`, `csel` and `csdb`: its whole point is that the bound is enforced by a data dependency the processor cannot predict rather than by a branch, and `csdb` -- which forbids the processor to use a predicted result of the select -- has no Rust spelling; written in Rust, the compiler folds the clamp into the bounds check it follows and it disappears. Also the ID register reads the plan is made from (`MIDR_EL1`, `ID_AA64PFR1_EL1`, `ID_AA64MMFR1_EL1`), the `SCTLR_EL1` write that clears `DSSBS`, and `MSR SSBS`, each a system register access with no Rust spelling."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/switch.rs",
+      "file": "src/kernel/core/arch/aarch64/switch.rs",
       "max_lines": 75,
       "reason": "The same, in AAPCS registers: x19-x28, the frame pointer and the link register, saved in pairs. No floating-point state, because the kernel is built softfloat and never touches the SIMD registers. 75 rather than 30 since 2026-09-27, when check-asm-budget.py began counting every line of a raw-string global_asm! instead of the 4 its quotes were on: the file had not grown, the count had been short."
     },
     {
-      "file": "src/kernel/src/arch/aarch64/trap.rs",
+      "file": "src/kernel/core/arch/aarch64/trap.rs",
       "max_lines": 196,
       "reason": "The `VBAR_EL1` vector table and its save/restore path. The architecture defines a table of sixteen entries at fixed 128-byte offsets, and that layout *is* the interface -- a Rust array of function pointers is not what the CPU reads. Each entry is far too small for a register save, so it stashes two registers, records which entry it is, and branches to the common path. Also `brk`, for the boot test. And the way out to EL0 and back (`ferrix_run_user`, `ferrix_leave_user`): dropping privilege is an `eret` into a context that has to be constructed first -- `SP_EL0`, `ELR_EL1`, `SPSR_EL1` and every general register zeroed -- and the stack pointer has to move to a dedicated entry stack after the last Rust frame and before the `eret`, because at EL1 `sp` is `SP_EL1`, the stack every exception from EL0 lands on. No Rust function can do either. 145 rather than 90 since 2026-09-27, when check-asm-budget.py began counting every line of a raw-string global_asm! instead of the 5 its quotes were on: the file had not grown, the count had been short. 196 since 2026-11-05: the entry's question to the MMU, the move to an emergency stack and the stop with no stack left (F-103, ledger 7033)."
     },
     {
-      "file": "src/kernel/src/arch/armv7a/cpu.rs",
+      "file": "src/kernel/core/arch/armv7a/cpu.rs",
       "max_lines": 107,
       "reason": "CPU primitives, one instruction or one short sequence each. Every ARMv7-A system register is a coprocessor 15 transfer, which Rust has no syntax for -- VBAR, SCTLR, TTBCR, TTBR0 and the generic timer's four registers -- and so are the barriers, the TLB maintenance, the cache maintenance (by line to the point of coherency for devices, and ICIALLUIS and BPIALLIS for code a user page is mapped with), cpsid and cpsie, wfi, and the PSCI call, made with whichever of hvc or smc the device tree names. 102 rather than 100 for the code sync, after the three CTR reads became one; 103 for `dma_barrier`'s `dmb osh`, which orders what a DMA master sees and which `fence` does not emit (F-44); 105 for CNTKCTL's read and write (`allow_user_counter`, L.armv7a.4), what user mode may read of the generic timer, a coprocessor 15 register like the rest; 107 for TPIDRURW's read and write (F-66, L.armv7a.11), the thread ID register a program writes itself and the switch moves at every switch."
     },
     {
-      "file": "src/kernel/src/arch/armv7a/mmio.rs",
+      "file": "src/kernel/core/arch/armv7a/mmio.rs",
       "max_lines": 8,
-      "reason": "AArch64's device register accesses (src/kernel/src/arch/aarch64/mmio.rs), for the same reason, in ARMv7-A's registers: KVM on a 32-bit Arm host emulates a trapped access from its syndrome as well, and a load or store with writeback carries none."
+      "reason": "AArch64's device register accesses (src/kernel/core/arch/aarch64/mmio.rs), for the same reason, in ARMv7-A's registers: KVM on a 32-bit Arm host emulates a trapped access from its syndrome as well, and a load or store with writeback carries none."
     },
     {
-      "file": "src/kernel/src/arch/armv7a/smp.rs",
+      "file": "src/kernel/core/arch/armv7a/smp.rs",
       "max_lines": 40,
       "reason": "The secondary core entry: AArch64's, in coprocessor 15's spelling. PSCI CPU_ON starts a core in SVC mode at a physical address, with its MMU off and no stack, and everything the kernel runs on is in the upper half: the first instructions check the processor mode, load MAIR0/MAIR1, TTBCR and the two 64-bit TTBRs, and turn the MMU on while executing at an address only an identity map makes meaningful, then branch to a virtual one. No Rust function can be entered with the MMU off and no stack."
     },
     {
-      "file": "src/kernel/src/arch/armv7a/speculation.rs",
+      "file": "src/kernel/core/arch/armv7a/speculation.rs",
       "max_lines": 16,
       "reason": "AArch64's clamp in coprocessor 15's world: `cmp`, `movhs` and `csdb` for an index, and `subs`/`sbcs` with two `movhs` for a 64-bit user address held in two registers, for the reason the AArch64 entry gives. Also the `MIDR` read the plan is made from, and `BPIALL` and `ICIALLU`, the branch predictor invalidations the cores Arm lists as affected by Spectre v2 need at a switch of address space; each is a coprocessor 15 transfer."
     },
     {
-      "file": "src/kernel/src/arch/armv7a/switch.rs",
+      "file": "src/kernel/core/arch/armv7a/switch.rs",
       "max_lines": 94,
       "reason": "The same again, and with one thing particular to this architecture: every exception is taken into a mode with its own banked stack pointer, and the trap path keeps everything on the SVC-mode stack -- so a task's context *is* its SVC stack pointer. A ninth register rides along with r4-r11 and the link register as padding, because nine words would leave the stack four-byte aligned where the ABI requires eight at a call. 67 rather than 30 since 2026-09-27, when check-asm-budget.py began counting every line of a raw-string global_asm! instead of the 4 its quotes were on: the file had not grown, the count had been short. 84 since 2026-10-08 (os07-ustate, docs/OPAQUE-KERNEL.md §9.14) for `ferrix_user_fpu_keep` and `ferrix_user_fpu_reset`: a task blocked in a native call that loses the caller-saved VFP registers keeps FPSCR and d8-d15 alone, and its switch back loads those and zeros into the rest -- VFP system register and multiple-register transfers, which the soft-float kernel cannot spell in Rust. 94 since 2026-10-08 (os07-lazyvfp, docs/OPAQUE-KERNEL.md §9.15) for `ferrix_fpu_disable` and `ferrix_fpu_exc` and the `isb` after `ferrix_fpu_enable`'s write: FPEXC.EN is cleared for a program that has never used VFP and set at its first VFP instruction, VFP system register transfers that have no Rust spelling either."
     },
     {
-      "file": "src/kernel/src/arch/armv7a/trap.rs",
+      "file": "src/kernel/core/arch/armv7a/trap.rs",
       "max_lines": 193,
       "reason": "The eight-entry vector table and its save/restore path. The CPU branches to a fixed offset in one of five banked processor modes, with the interrupted registers live and a return address off by a per-exception amount. Each stub corrects the address, stores it and the saved status on the SVC stack with srsdb, and switches to SVC mode with cps, so no other mode ever needs a stack; one common path saves the rest, calls Rust and returns with rfeia. Also bkpt, for the boot test. And the way out to USR mode and back (`ferrix_run_user`, `ferrix_leave_user`): the program's banked stack pointer can only be set from a mode that shares it, the SVC stack pointer has to move to a dedicated entry stack after the last Rust frame and before the privilege drop, and the drop is an `rfeia` of a return address and status built for a program that has never run. No Rust function can do any of it. 130 rather than 90 since 2026-09-27, when check-asm-budget.py began counting every line of a raw-string global_asm! instead of the 6 its quotes were on: the file had not grown, the count had been short. 193 since 2026-11-05: the data abort stub's question to the MMU, the move to an emergency stack and the stop with no stack left (F-103, ledger 7033)."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/cpu.rs",
+      "file": "src/kernel/core/arch/x86_64/cpu.rs",
       "max_lines": 111,
       "reason": "CPU primitives, one instruction each: `out`/`in` reach the I/O address space, which is not memory and has no Rust syntax; `hlt` and `cli` are CPU state; reading and writing CR3 is a control register; `mov` to and from DR0-DR3, DR6 and DR7 is the debug registers the paranoid entry's boot check arms a breakpoint with and its #DB handler reads. Grows with stage 3 (IDT, TSS, APIC) and must not grow with anything else. The one exception, 2026-09-26 (docs/I386.md, I2a): `mov` to and from DS, ES, FS and GS, a 32-bit program's segment selectors, which the switch saves and loads per task -- a segment register has no Rust syntax -- and the `swapgs` pair around a GS load, without which the load would replace the kernel's own GS base: Linux's `load_gs_index`. The second, 2026-10-03 (docs/OPAQUE-KERNEL.md §9.8 2b, the consultant's Q2): `read_gs_at` and `gs_xadd`, one `mov` from and one `xadd` without `lock` to a word of this processor's record as `gs:[offset]`, the preemption count every kernel spin lock raises and lowers. One instruction, so no interrupt and no migration can come between finding this processor's record and changing it; Rust has no segment-relative addressing, and a pointer read first reopens that window. Linux's `this_cpu_add`. The third, 2026-10-06 (docs/OPAQUE-KERNEL.md §9.10, step 5): `vzeroall` and `ldmxcsr`, the reset of the vector registers of a task woken from a blocking native call, which an `XRSTOR` of the whole area did at 70 ns a switch; the kernel is built without SSE and AVX, so no intrinsic for either may be called. The fourth, 2026-10-22 (ferrix.msrlog, L.x86_64.188, the consultant's OK IF of ledger line 3075): `ferrix_rdmsr_checked`, a naked `rdmsr` whose #GP the trap entry resumes at the function's own fault label -- a one-entry exception table. Rust has no spelling for an instruction address a fault handler can match, nor for resuming after a fault; Linux's `rdmsr_safe` is the same `_ASM_EXTABLE` pair. Twelve lines, the cap raised from 1705 to 1717 with it. The fifth, 2026-10-22 (ferrix.vrcurrent, since 2026-10-22 the power core's, arch/x86_64/powerctl.rs, L.x86_64.192, the consultant's OK IF of ledger line 3086, condition 5): `ferrix_wrmsr_checked`, the read's pair for the one register the customer authorised raising (MSR_VR_CURRENT_CONFIG on the N150): a naked `wrmsr` whose #GP the trap entry resumes at its own fault label, as Linux's `wrmsr_safe`; check-device-access.py holds its callers to ferrix.vrcurrent with 0x601 and its boot check with an absent index. Thirteen lines, this file's budget 100 -> 108 and the cap 1717 -> 1730 with it. The sixth, 2026-10-29 (ACPI S5, L.x86_64.213, the consultant's OK IF of ledger line 4704, condition 5): `outw` and `inw`, one 16-bit `out` and one `in`, for the PM1 control blocks, which are 16-bit registers that a byte or a dword access would split or overrun; Linux's acpi_hw_write at width 16. Two lines, this file's budget 108 -> 110 and the cap 1730 -> 1732 with it."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/smp.rs",
+      "file": "src/kernel/core/arch/x86_64/smp.rs",
       "max_lines": 48,
       "reason": "The AP trampoline, and the only 16-bit code in the project. INIT-SIPI-SIPI starts a processor in real mode at the start of a page below 1 MiB, with no stack and nothing but its reset state: there is no 16-bit Rust target, and the sequence that takes it to long mode -- control registers, EFER, a GDT, a far jump into a 64-bit segment -- is defined entirely by what the processor does to its registers along the way. 41 rather than 40 since 2026-09-27, when check-asm-budget.py began counting every line of a raw-string global_asm! instead of the 3 its quotes were on: the file had not grown, the count had been short. 48 since 2026-10-17 (fbcon-wc-early, L.x86_64.127, consultant ledger line 1994): seven lines that write IA32_PAT with X86_PAT before CR0 turns paging on, when the header says the boot processor's table read back so, so no processor translates the write-combining framebuffer window by the power-on table; a wrmsr in real mode has no Rust spelling."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/speculation.rs",
+      "file": "src/kernel/core/arch/x86_64/speculation.rs",
       "max_lines": 16,
       "reason": "The side-channel defences' primitives (docs/certification/SPECULATION.md). The Spectre v1 clamp is `cmp` and `sbb`: the bound enforced by the carry flag as data rather than by a branch the processor can mispredict, which the compiler would otherwise fold into the bounds check it follows. The return stack refill is thirty-two `call`s whose return addresses are left in the predictor and taken off the stack, which is a side effect on a predictor, not a value. `VERW` of a memory operand clears the processor's buffers on an MDS-exposed part only as a side effect of that form. None has a Rust spelling."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/switch.rs",
+      "file": "src/kernel/core/arch/x86_64/switch.rs",
       "max_lines": 32,
       "reason": "The context switch. A function that returns onto a different stack from the one it was called on: the callee-saved registers it restores belong to the context it is in the middle of leaving, and the return address it uses is on a stack that is no longer current. Rust has no way to say that. Six pushes, one store, one load, six pops and a return, plus the trampoline a task starts on -- which exists because the first thing a new task runs has nowhere but registers to read its entry point from. 32 rather than 30 since 2026-09-27, when check-asm-budget.py began counting every line of a raw-string global_asm! instead of the 4 its quotes were on: the file had not grown, the count had been short. Since Q8 (docs/OPAQUE-KERNEL.md 9.11) the switch is a naked function, called directly rather than through the GOT the position-independent kernel calls an assembly symbol through; ferrix_task_entry stays in global_asm!, since nothing calls it and only its address is pushed."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/syscall.rs",
+      "file": "src/kernel/core/arch/x86_64/syscall.rs",
       "max_lines": 191,
       "reason": "The `SYSCALL` entry, the way into ring 3, and the way back out. All three are defined by what the machine does around them rather than by what they compute. `SYSCALL` switches no stack, so the kernel's first instruction after it runs on the user's stack with no free register: the sequence that reaches the per-CPU record through `GS` and moves off that stack has to be written before any Rust function could have a frame. `swapgs` is likewise not a value the compiler can hold -- it is a side effect on how the next memory reference resolves. Entering ring 3 is `sysretq`, which takes the address from RCX and the flags from R11 by the instruction's definition and cannot be reached by returning from a function; the register scrubbing beside it is there so nothing of the kernel's survives the privilege change, which means it has to happen after the last Rust code and before the instruction. Leaving ring 3 restores a stack pointer and the callee-saved registers a C call promised to keep, across a boundary a return cannot cross. 118 rather than 90 since 2026-09-27, when check-asm-budget.py began counting every line of a raw-string global_asm! instead of the 2 its quotes were on: the file had not grown, the count had been short. 124 since 2026-09-26 (docs/I386.md, I1): the `IA32_CSTAR` stub, six lines. Once a 32-bit user code segment exists, any program can far-jump into compatibility mode and issue `SYSCALL`, which on AMD goes to `CSTAR` in ring 0 with the program's stack and nothing saved; left at zero it would be a ring-0 jump to address zero. The stub loads -ENOSYS and returns with `SYSRETL`, the only instruction that returns there, touching no memory and no stack. The i386 program's own first entry takes no new assembly: it resumes a built frame through the trap stub's restore path. 157 since 2026-10-17 (rfds-bhi, F-85, L.x86_64.180): `ferrix_clear_bhb`, Linux 6.18.54's `clear_bhb_loop`, five calls deep with five taken jumps at each depth and an `lfence` -- what overwrites the branch history is the branches themselves, which no compiler may be left to choose or fold -- and a second `SYSCALL` entry that calls it after the same save, now a macro both use, so that on a BHI-affected processor `LSTAR` names an entry with no branch that could be mispredicted past the loop. 191 since 2026-12-09 (d10s, WINE-ON-MAX §1.6, L.x86_64.287): FERRIX_SYSRET_TARGET, sixteen lines, at the stub's way out, `ferrix_resume_user` and `ferrix_enter_user`. On Intel `SYSRET` raises #GP in ring 0 for an RCX that is not canonical, after the program's RSP is loaded; the test has to sit between the last pop of RCX and the load of RSP, on the kernel's stack, at the instruction it guards, where no Rust function runs, and it turns RCX to zero with no register to spare but the one it pushes."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/trap.rs",
+      "file": "src/kernel/core/arch/x86_64/trap.rs",
       "max_lines": 183,
       "reason": "The 256 interrupt entry stubs and the common save/restore path. The CPU enters a handler with the interrupted registers still live and pushes a frame whose shape depends on the vector -- ten of the 256 push an error code and the rest do not -- so no Rust function can be entered and no Rust signature can describe the frame. The stubs are generated by an assembler `.rept`: the same machine code as 256 Rust-emitted blocks, at a twentieth of the lines. Also `int3`, which is how the boot test proves the path works. And the paranoid entry for the NMI, #DB, #MC and the double fault, which arrive on any instruction -- the SYSCALL trampoline's ring-0 stretches on the program's stack and GS included -- so the saved CS cannot say which way round GS is: it reads GS_BASE with rdmsr and swaps only if that is not the kernel's, clears DR7 so no breakpoint fires on its IST stack and restores it after, counts the stack's occupants, and moves a ring-3 #DB's frame onto the task's kernel stack before the ordinary path. Each is a side effect on how the next instruction runs, before or after any Rust frame. 171 rather than 90 since 2026-09-27, when check-asm-budget.py began counting every line of a raw-string global_asm! instead of the 3 its quotes were on: the file had not grown, the count had been short. It was 177 for one landing (docs/I386.md, I1), for six lines that loaded user data into `DS` and `ES` on every return to 32-bit code; since I2a each task keeps its own selectors, loaded by the switch, and the six lines are gone. 181 since 2026-10-17 (rfds-bhi, F-85, L.x86_64.180): the call of `ferrix_clear_bhb` on every trap and interrupt from ring 3 and on an NMI or machine check from ring 3, each behind a test of the plan's byte whose mispredicted way meets an `lfence` (the ordinary entry's SWAPGS fence; one of its own on the paranoid entry), before the handler's first indirect branch. 183 since 2026-10-30 (mce-log, L.x86_64.228, ledger 4772 M2): a test of the vector for 18 beside the one for 1, so a ring-3 machine check's frame moves to the task's kernel stack too."
     },
     {
-      "file": "src/kernel/src/arch/x86_64/vdso.rs",
+      "file": "src/kernel/core/arch/x86_64/vdso.rs",
       "max_lines": 120,
       "reason": "The vDSO's clock_gettime, gettimeofday and time: machine code the kernel copies into a page every program maps, at whatever address it lands. Nothing in it may name an address or call anything outside itself, which compiled Rust cannot promise -- a 128-bit division is a call into compiler_builtins, a bounds check a call to a panic handler, and either would reach into the kernel's image from user mode. Linux compiles its vDSO as a shared object of its own; this is its three functions, rdtsc, and the mul and div that scale the TSC as the kernel's now_nanos does, instead of a second build and link. The boot check runs the bytes copied into every program's page, which is what shows there is no relocation in them."
     },
     {
       "file": "src/user/system/native/rt/src/arch/aarch64.rs",
       "max_lines": 49,
-      "reason": "A native program's side of the kernel's entry, and its first instructions. `_start`: the kernel enters a process with `eret`, not a call, so the frame pointer and link register hold no caller's frame and nothing promises the stack's alignment; they are zeroed and the stack aligned before the first Rust function is called, with the bootstrap handle left in X0. The trap: `svc #0` with the number in X8 and arguments in X0-X5 is `system_call`'s contract in src/kernel/src/arch/aarch64/trap.rs, and an instruction plus a register assignment is what `asm!` is -- the instruction and a line per register operand, for a call and for `exit_group`, because the register assignment is the contract. Nothing a runtime adds later (threads, TLS, allocation) belongs here. 21 for the counter's `isb` before `mrs cntvct_el0` (2026-10-07): a barrier and a system register, neither with a Rust spelling, so that a stamp around a system call is not taken before the call's instructions retire."
+      "reason": "A native program's side of the kernel's entry, and its first instructions. `_start`: the kernel enters a process with `eret`, not a call, so the frame pointer and link register hold no caller's frame and nothing promises the stack's alignment; they are zeroed and the stack aligned before the first Rust function is called, with the bootstrap handle left in X0. The trap: `svc #0` with the number in X8 and arguments in X0-X5 is `system_call`'s contract in src/kernel/core/arch/aarch64/trap.rs, and an instruction plus a register assignment is what `asm!` is -- the instruction and a line per register operand, for a call and for `exit_group`, because the register assignment is the contract. Nothing a runtime adds later (threads, TLS, allocation) belongs here. 21 for the counter's `isb` before `mrs cntvct_el0` (2026-10-07): a barrier and a system register, neither with a Rust spelling, so that a stamp around a system call is not taken before the call's instructions retire."
     },
     {
       "file": "src/user/system/native/rt/src/arch/armv7a.rs",
       "max_lines": 20,
-      "reason": "AArch64's argument in ARM state. `_start`: the kernel enters a process with `rfeia`, so R11 and LR hold no caller's frame and the stack may not be the multiple of 8 the AAPCS requires at a call; they are zeroed and the stack aligned before `ferrix_rt_start`, with the bootstrap handle left in R0. The trap: `svc #0` with the number in R7 and arguments in R0-R5, the EABI contract `system_call` in src/kernel/src/arch/armv7a/trap.rs reads -- the instruction and a line per register operand, for a call and for `exit_group`, because the register assignment is the contract. And the counter, `isb` and `mrrc p15, 1, ..., c14` (CNTVCT, which the kernel lets PL0 read since 2026-10-07): a coprocessor read has no Rust spelling."
+      "reason": "AArch64's argument in ARM state. `_start`: the kernel enters a process with `rfeia`, so R11 and LR hold no caller's frame and the stack may not be the multiple of 8 the AAPCS requires at a call; they are zeroed and the stack aligned before `ferrix_rt_start`, with the bootstrap handle left in R0. The trap: `svc #0` with the number in R7 and arguments in R0-R5, the EABI contract `system_call` in src/kernel/core/arch/armv7a/trap.rs reads -- the instruction and a line per register operand, for a call and for `exit_group`, because the register assignment is the contract. And the counter, `isb` and `mrrc p15, 1, ..., c14` (CNTVCT, which the kernel lets PL0 read since 2026-10-07): a coprocessor read has no Rust spelling."
     },
     {
       "file": "src/user/system/native/restricted-check/src/arch/aarch64.rs",
@@ -264,14 +264,14 @@
       "reason": "M5, the same four lines as x86-64's on AArch64 (ledger 7011 B.3): `sp` set, frame pointer zeroed, a call that never returns, as `_start` does. A stack switch has no Rust spelling. Cap as x86-64's reason says."
     },
     {
-      "file": "src/kernel/src/lift/core/arch/aarch64/mod.rs",
+      "file": "src/kernel/core/lift/core/arch/aarch64/mod.rs",
       "max_lines": 4,
       "reason": "M5, AArch64's shim: a read of CNTVCT_EL0 with its `isb`, of CNTFRQ_EL0, and a cache clean and invalidate for a program's new code, all open to EL0. x86-64's shim reads the TSC by intrinsic; these registers have none in stable Rust."
     },
     {
       "file": "src/user/system/native/rt/src/arch/x86_64.rs",
       "max_lines": 47,
-      "reason": "`_start`: `ferrix_enter_user` enters a process with `SYSRET` and the stack a multiple of 16 with no return address, where a function expects to be entered by a `call` eight bytes below that; the stack is aligned, RBP zeroed, and `ferrix_rt_start` called with the bootstrap handle still in RDI. The trap: `SYSCALL` with the number in RAX, arguments in RDI, RSI, RDX, R10, R8, R9 and RCX and R11 destroyed, as `ferrix_syscall_stub` in src/kernel/src/arch/x86_64/syscall.rs defines -- the instruction and a line per register operand, for a call and for `exit_group`, because the register assignment is the contract."
+      "reason": "`_start`: `ferrix_enter_user` enters a process with `SYSRET` and the stack a multiple of 16 with no return address, where a function expects to be entered by a `call` eight bytes below that; the stack is aligned, RBP zeroed, and `ferrix_rt_start` called with the bootstrap handle still in RDI. The trap: `SYSCALL` with the number in RAX, arguments in RDI, RSI, RDX, R10, R8, R9 and RCX and R11 destroyed, as `ferrix_syscall_stub` in src/kernel/core/arch/x86_64/syscall.rs defines -- the instruction and a line per register operand, for a call and for `exit_group`, because the register assignment is the contract."
     },
     {
       "file": "src/boot/common/uefi/src/arch/riscv64.rs",
@@ -279,37 +279,37 @@
       "reason": "The loader's switch into the kernel on RV64, as x86-64's and AArch64's: SIE cleared in sstatus, sfence.vma, the satp write that turns Sv48 on, sfence.vma again, then the stack pointer, s0 and ra zeroed, the boot information in a0 and the jump, run across the instant the translation regime changes; and `rdtime` for the loader's clock. A CSR has no Rust spelling, and no Rust function can span the satp write."
     },
     {
-      "file": "src/kernel/src/arch/riscv64/cpu.rs",
+      "file": "src/kernel/core/arch/riscv64/cpu.rs",
       "max_lines": 18,
       "reason": "CPU primitives, one instruction each, as AArch64's cpu.rs: the sstatus, sie and sip CSR reads and writes that mask, unmask and acknowledge supervisor interrupts, `wfi`, `sfence.vma` (whole and per page) for TLB maintenance, and `rdtime`. A CSR access and a TLB fence have no Rust spelling."
     },
     {
-      "file": "src/kernel/src/arch/riscv64/sbi.rs",
+      "file": "src/kernel/core/arch/riscv64/sbi.rs",
       "max_lines": 14,
       "reason": "The SBI calls to the machine-mode firmware (OpenSBI): `ecall` with the extension in a7, the function in a6 and the arguments in a0-a2, the error and value back in a0 and a1 (the SBI specification's calling convention), for the timer, HSM hart start, IPIs, remote fences and system reset. As AArch64's `hvc` for PSCI: the instruction and its register assignment are the contract."
     },
     {
-      "file": "src/kernel/src/arch/riscv64/aia.rs",
+      "file": "src/kernel/core/arch/riscv64/aia.rs",
       "max_lines": 3,
       "reason": "The AIA's indirectly addressed IMSIC interrupt file (docs/riscv64.md): siselect and sireg written to reach eidelivery, eithreshold and the enable bits, and the `csrrw stopei` that claims the top pending interrupt in one instruction, as a GIC's ICC_IAR1_EL1 read does. A CSR has no Rust spelling."
     },
     {
-      "file": "src/kernel/src/arch/riscv64/smp.rs",
+      "file": "src/kernel/core/arch/riscv64/smp.rs",
       "max_lines": 17,
       "reason": "The secondary hart entry, as AArch64's smp.rs: SBI HSM hart_start begins a hart at a physical address with translation off and no stack, so its first instructions load the start block (satp, stack, target, record), clear tp, write satp with an sfence.vma on either side, zero s0 and ra, and jump to a virtual address only the new root maps. No Rust function can be entered with translation off and no stack."
     },
     {
-      "file": "src/kernel/src/arch/riscv64/switch.rs",
+      "file": "src/kernel/core/arch/riscv64/switch.rs",
       "max_lines": 123,
       "reason": "The context switch (`ferrix_switch`, `ferrix_task_entry`), as AArch64's switch.rs in RISC-V registers: ra, sp, s0-s11 saved and loaded, the callee-saved set the psABI leaves the callee to keep; and the floating-point unit's save and restore for a user task (`ferrix_user_save`/`ferrix_user_restore`: f0-f31 and fcsr, with sstatus.FS turned on first, since the kernel itself is built without floats). A register set has no Rust spelling."
     },
     {
-      "file": "src/kernel/src/arch/riscv64/trap.rs",
+      "file": "src/kernel/core/arch/riscv64/trap.rs",
       "max_lines": 124,
       "reason": "The stvec vector and its save/restore path, as AArch64's VBAR_EL1 table: RISC-V enters one address in direct mode with every interrupted register live, so `ferrix_trap_vector` swaps sp with sscratch to find the kernel stack when the trap came from U-mode, saves x1-x31, sepc, sstatus, scause and stval to a TrapFrame, and `ferrix_trap_restore` and `ferrix_resume_user` undo it to an `sret`, the way to U-mode, into a context built first. Also `ebreak` for the boot test, and the stvec, sscratch and scounteren writes at init. No Rust function can run before the registers are saved."
     },
     {
-      "file": "src/kernel/src/lift/core/arch/riscv64/mod.rs",
+      "file": "src/kernel/core/lift/core/arch/riscv64/mod.rs",
       "max_lines": 2,
       "reason": "M5, RV64's shim, as AArch64's: `rdtime` behind a fence for the counter, open to U-mode under scounteren.TM, and `fence.i` for a program's new code. x86-64 reads the TSC by intrinsic; RISC-V's counter and instruction fence have none in stable Rust."
     },
@@ -321,7 +321,7 @@
     {
       "file": "src/user/system/native/rt/src/arch/riscv64.rs",
       "max_lines": 52,
-      "reason": "A native program's side of the kernel's entry on RV64, as AArch64's: `_start` (the kernel enters with `sret`, not a call, so ra and s0 are zeroed and the stack aligned before the first Rust function, the bootstrap handle left in a0); the trap, `ecall` with the number in a7 and the arguments in a0-a5, the contract in src/kernel/src/arch/riscv64/trap.rs, a line per register operand for a call and for `exit_group`; the counter's `rdtime` behind a fence; and the copy window (`ferrix_program_copy` to its landing), whose bounds the kernel matches a fault's sepc against, as on the other architectures."
+      "reason": "A native program's side of the kernel's entry on RV64, as AArch64's: `_start` (the kernel enters with `sret`, not a call, so ra and s0 are zeroed and the stack aligned before the first Rust function, the bootstrap handle left in a0); the trap, `ecall` with the number in a7 and the arguments in a0-a5, the contract in src/kernel/core/arch/riscv64/trap.rs, a line per register operand for a call and for `exit_group`; the counter's `rdtime` behind a fence; and the copy window (`ferrix_program_copy` to its landing), whose bounds the kernel matches a fault's sepc against, as on the other architectures."
     },
     {
       "file": "src/user/system/native/restricted-check/src/arch/riscv64.rs",

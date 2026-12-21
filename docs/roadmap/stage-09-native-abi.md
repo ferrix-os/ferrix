@@ -273,7 +273,7 @@ keeps the kernel starting `devmgr` itself.
   product owner's decision of 2026-09-13; `process_create` reads a program's
   image out of its VMO into anonymous memory, so nothing needs one yet.
   (Since: the `EXECUTE` right and `vmo_executable` are built, e505e47c6,
-  2026-11-04, K2 slice A; `src/kernel/src/syscall/native.rs`.)
+  2026-11-04, K2 slice A; `src/kernel/core/syscall/native.rs`.)
 * Sub-page apertures, which need each access trapped. (An `Interrupt` on
   x86-64, masked in the device's own MSI-X table, came with stage 10's PCI
   vectors.)

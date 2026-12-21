@@ -246,7 +246,7 @@ pub struct Crash {
 
 /// Read a kernel `signal` line that ends a process:
 /// `  signal   pid P ended by signal S at ADDRESS, pc PC: TRAP`
-/// (`src/kernel/src/trap.rs`), or `pid P has no room for signal S's frame;
+/// (`src/kernel/core/trap.rs`), or `pid P has no room for signal S's frame;
 /// ending it with SIGSEGV` and `pid P returned from a handler through a bad
 /// frame; ending it with SIGSEGV` (`syscall/deliver.rs`).
 #[must_use]

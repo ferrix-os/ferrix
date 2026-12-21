@@ -8,7 +8,7 @@
  * joined the item on 2026-10-02 (the customer's decision; ITEM.md). Their
  * interface below is the `Device` and `WriteDevice` traits, which the
  * kernel's block layer answers; above, `Volume` and `WriteVolume`, which the
- * VFS glue in the load (`ferrix-btrfs-vfs`, src/kernel/src/fs/btrfs*.rs)
+ * VFS glue in the load (`ferrix-btrfs-vfs`, src/kernel/core/fs/btrfs*.rs)
  * calls. A unit is named from the crate's src/, led by the crate's name:
  * `ferrix_btrfs::volume::Volume::read_node`.
  *

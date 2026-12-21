@@ -136,6 +136,13 @@ members = [
     # The kernel proper.
     "src/kernel",
     "src/kernel/core",
+    "src/kernel/interfaces",
+    "src/kernel/services/driver-catalog",
+    "src/kernel/services/pci-hosts",
+    "src/kernel/services/first-image",
+    "src/kernel/services/partition-memory",
+    "src/kernel/services/partition-devices",
+    "src/kernel/services/boot-authority",
     "src/kernel/item",
     "src/kernel/extensions/personality/linux",
     "src/kernel/checks",
@@ -318,6 +325,13 @@ ferrix-rtl8169-driver = { path = "src/user/system/native/drivers/net/rtl8169" }
 ferrix-objects = { path = "src/lib/kernel/objects" }
 ferrix-sync = { path = "src/lib/kernel/sync" }
 ferrix-kernel-core = { path = "src/kernel/core" }
+ferrix-kernel-interfaces = { path = "src/kernel/interfaces" }
+ferrix-kernel-driver-catalog = { path = "src/kernel/services/driver-catalog" }
+ferrix-kernel-pci-hosts = { path = "src/kernel/services/pci-hosts" }
+ferrix-kernel-first-image = { path = "src/kernel/services/first-image" }
+ferrix-kernel-partition-memory = { path = "src/kernel/services/partition-memory" }
+ferrix-kernel-partition-devices = { path = "src/kernel/services/partition-devices" }
+ferrix-kernel-boot-authority = { path = "src/kernel/services/boot-authority" }
 ferrix-kernel-item = { path = "src/kernel/item" }
 ferrix-kernel-load = { path = "src/kernel/extensions/personality/linux" }
 ferrix-kernel-raised-checks = { path = "src/kernel/checks" }

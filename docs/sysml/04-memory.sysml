@@ -11,7 +11,7 @@ package FerrixMemory {
     private import FerrixLifecycle::*;
 
     // -----------------------------------------------------------------------
-    // Physical frames (src/lib/kernel/frame, src/kernel/src/mm.rs)
+    // Physical frames (src/lib/kernel/frame, src/kernel/core/mm.rs)
     // -----------------------------------------------------------------------
 
     enum def FrameState { Reserved; Free; FreeTail; Allocated; }
@@ -54,7 +54,7 @@ package FerrixMemory {
 
     #implemented part def PhysicalMemory {
         @stage { number = 2; }
-        doc /* src/kernel/src/mm.rs: where the per-frame array goes, reaching
+        doc /* src/kernel/core/mm.rs: where the per-frame array goes, reaching
              * physical memory through the direct map, and the kernel's own
              * page tables. The per-frame array is carved from the front of the
              * largest usable region inside the direct map before there is an
@@ -197,7 +197,7 @@ package FerrixMemory {
     }
 
     // -----------------------------------------------------------------------
-    // The kernel arena (src/kernel/src/vmap.rs)
+    // The kernel arena (src/kernel/core/vmap.rs)
     // -----------------------------------------------------------------------
 
     #implemented part def VmapArena {
@@ -294,7 +294,7 @@ package FerrixMemory {
 
     #implemented part def Vmo {
         @stage { number = 6; }
-        doc /* src/kernel/src/user/vmo.rs. A pageable memory object: pages, not a
+        doc /* src/kernel/core/user/vmo.rs. A pageable memory object: pages, not a
              * mapping. Anonymous memory, page-cache pages, shared memory and
              * DMA buffers are all VMOs. The load-bearing unification: a block
              * driver filling a page-cache page fills the VMO the cache already
@@ -337,7 +337,7 @@ package FerrixMemory {
 
     #implemented part def ProcessAddressSpace {
         @stage { number = 6; }
-        doc /* src/kernel/src/user/space.rs: a root frame, a src/lib/kernel/vma AddressSpace,
+        doc /* src/kernel/core/user/space.rs: a root frame, a src/lib/kernel/vma AddressSpace,
              * and a map from id to VMO. Each Vma names a VMO, an offset, a
              * protection and a share mode. VMOs are shared through Arc, so
              * this references them and never owns them. The kernel half is
@@ -406,7 +406,7 @@ package FerrixMemory {
         }
         #implemented action mmap {
             @stage { number = 7; }
-            doc /* src/kernel/extensions/personality/linux/src/syscall/memory.rs decodes the arguments -- mmap2
+            doc /* src/kernel/extensions/personality/linux/syscall/memory.rs decodes the arguments -- mmap2
                  * counting its offset in pages on ARMv7-A -- and the space
                  * does the rest: anonymous memory, a file mapped shared onto
                  * its own VMO pages or privately through a shadow object,
@@ -488,7 +488,7 @@ package FerrixMemory {
         }
         #implemented action deliverSigsegv {
             @stage { number = 7; }
-            doc /* src/kernel/src/trap.rs: a user-mode fault the space cannot
+            doc /* src/kernel/core/trap.rs: a user-mode fault the space cannot
                  * resolve becomes SIGSEGV, or SIGBUS with BUS_ADRERR for an
                  * address with nothing behind it, raised with interrupts open
                  * and delivered on the way back to user mode. */
@@ -502,7 +502,7 @@ package FerrixMemory {
 
     #implemented part def VirtualMemory {
         @stage { number = 6; }
-        doc /* src/kernel/src/user: the VM subsystem above stage 2's allocators.
+        doc /* src/kernel/core/user: the VM subsystem above stage 2's allocators.
              * VMOs and address spaces, demand paging, fork with copy-on-write,
              * TLB invalidation where a live mapping changes, and the root swap
              * on a task switch, all self-checked at boot on all three
@@ -529,7 +529,7 @@ package FerrixMemory {
 
     #implemented part def UserElfLoader {
         @stage { number = 6; }
-        doc /* src/kernel/extensions/personality/linux/src/syscall/load.rs over src/lib/platform/elf. Each PT_LOAD is mapped
+        doc /* src/kernel/extensions/personality/linux/syscall/load.rs over src/lib/platform/elf. Each PT_LOAD is mapped
              * as anonymous memory and its bytes copied in through the user copy
              * layer, with permissions computed per page so two segments sharing
              * a page get their union, and a union that is writable and

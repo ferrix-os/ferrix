@@ -69,7 +69,7 @@ def product_files() -> list[str]:
     for path in CRATES.values():
         for f in sorted((ROOT / path / "src").glob("*.rs")):
             if f.name not in TEST_FILES:
-                out.append(str(f.relative_to(ROOT)))
+                out.append(f.relative_to(ROOT).as_posix())
     return out
 
 
@@ -81,9 +81,9 @@ def test_inputs() -> list[str]:
     out = []
     for path in CRATES.values():
         src = ROOT / path / "src"
-        out += [str(f.relative_to(ROOT)) for f in sorted(src.glob("*.rs")) if f.name in TEST_FILES]
-        out += [str(f.relative_to(ROOT)) for f in sorted(src.glob("cavp/*.rsp"))]
-    out += [str(f.relative_to(ROOT)) for f in sorted((ROOT / SIGNER).glob("*.rs"))]
+        out += [f.relative_to(ROOT).as_posix() for f in sorted(src.glob("*.rs")) if f.name in TEST_FILES]
+        out += [f.relative_to(ROOT).as_posix() for f in sorted(src.glob("cavp/*.rsp"))]
+    out += [f.relative_to(ROOT).as_posix() for f in sorted((ROOT / SIGNER).glob("*.rs"))]
     return out
 
 
@@ -139,7 +139,7 @@ def measure() -> dict:
     wanted = set(product_files())
     files = {}
     for entry in data:
-        rel = os.path.relpath(entry["filename"], ROOT)
+        rel = pathlib.Path(os.path.relpath(entry["filename"], ROOT)).as_posix()
         if rel not in wanted:
             continue
         lines: dict[int, int] = {}

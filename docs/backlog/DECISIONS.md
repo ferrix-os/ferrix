@@ -462,7 +462,7 @@ otherwise; one a later decision replaced is deleted, and the history keeps it.
   client against it), then a written design sent to the coordinator, then
   the build in small landings (`docs/roadmap/stage-22-steam.md`). Owner:
   ferrix-c3 (was ferrix-41).
-* **2026-09-27 (customer, ferrix-55)** `src/kernel/src` is grouped by what each
+* **2026-09-27 (customer, ferrix-55)** `src/kernel/core` is grouped by what each
   file is (`docs/LAYOUT.md`): `arch/<isa>/`, `arch/arm_common/`,
   `platform/<vendor>/<soc>/`. Every file kept its ring in the move.
   `#[cfg(target_arch)]` stays under `arch/` alone -- the certification

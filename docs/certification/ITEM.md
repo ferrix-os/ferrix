@@ -192,7 +192,7 @@ machine stops, init starts a program from one, `devmgr` reads its drivers
 from one, device enumeration asks board support what it prepared, the native
 ABI makes a ring's control channel or a native process, a Linux call is
 answered -- the item defines the interface and the load registers into it
-(`src/kernel/src/hooks.rs`, `syscall::native::serve`), or implements a trait the
+(`src/kernel/core/hooks.rs`, `syscall::native::serve`), or implements a trait the
 item defines and `main.rs` composes the two (`syscall::Personality`). `main.rs` is the crate root: it declares every
 module, and its `register_load` is the one place the load is told to
 register, in bring-up order, with a boot check that it did.
@@ -279,14 +279,14 @@ both in `item`:
 
 | Crate | Below it | Above it |
 |---|---|---|
-| `ferrix-btrfs`, the reader | the `Device` trait (`ferrix_btrfs::volume::Device`): sector reads, answered by the kernel's block layer through `Disk` in `src/kernel/extensions/personality/linux/src/fs/btrfs.rs`; and memory its caller lends, `ExtentBuffers` and `ChunkStorage` -- the crate allocates little of its own | `Volume`, and the format types it hands out: superblock, chunk map, keys, items, the readers of `fs` and `compress` |
+| `ferrix-btrfs`, the reader | the `Device` trait (`ferrix_btrfs::volume::Device`): sector reads, answered by the kernel's block layer through `Disk` in `src/kernel/extensions/personality/linux/fs/btrfs.rs`; and memory its caller lends, `ExtentBuffers` and `ChunkStorage` -- the crate allocates little of its own | `Volume`, and the format types it hands out: superblock, chunk map, keys, items, the readers of `fs` and `compress` |
 | `ferrix-btrfs-write`, the write path | the `WriteDevice` trait (`ferrix_btrfs_write::WriteDevice`, a `Device` that also writes and flushes), implemented by the same `Disk`; and `ferrix-btrfs` | `WriteVolume`: its transactions and its inode, directory and extent operations |
 
-**What stays load, and why.** `ferrix-btrfs-vfs` and `src/kernel/extensions/personality/linux/src/fs/btrfs*.rs`
+**What stays load, and why.** `ferrix-btrfs-vfs` and `src/kernel/extensions/personality/linux/fs/btrfs*.rs`
 are not in the item. The first implements the VFS's `FileSystem` and `Inode`
 over `Volume` and `WriteVolume`; the second mounts it, implements `Device` and
 `WriteDevice` over the block core, and runs the boot checks. Both are written
-against the VFS (`ferrix-vfs`, `src/kernel/extensions/personality/linux/src/fs/`), which is load, so neither
+against the VFS (`ferrix-vfs`, `src/kernel/extensions/personality/linux/fs/`), which is load, so neither
 can be item without the VFS coming with it. **The interface between btrfs and
 the VFS is therefore the two crates' public API**: `Volume` and `WriteVolume`
 and the types they take and return, called from the load, and `Device` and
@@ -419,13 +419,13 @@ checks the copy once at boot. Both parse it with `ferrix-smbios`
 
 | Crate | Below it | Above it |
 |---|---|---|
-| `ferrix-smbios` | byte slices its caller lends; no trait, no allocation, no dependency | the entry point parse, the table walk and the identity decode, called by `src/boot/common/uefi` and `src/kernel/src/discovery/smbios.rs` |
+| `ferrix-smbios` | byte slices its caller lends; no trait, no allocation, no dependency | the entry point parse, the table walk and the identity decode, called by `src/boot/common/uefi` and `src/kernel/core/discovery/smbios.rs` |
 
 It is `forbid(unsafe_code)`, `no_std` without `alloc`, and denies
 `arithmetic_side_effects` as well as the workspace's panic lints, so every
 function is total over any bytes firmware wrote. What it hands sysfs, the
 `/sys/class/dmi/id` and `/sys/firmware/dmi/tables` files, is shown by
-`src/kernel/extensions/personality/linux/src/fs/sysfs.rs`, which stays load: the files' modes and their
+`src/kernel/extensions/personality/linux/fs/sysfs.rs`, which stays load: the files' modes and their
 refusal to anyone but root are a claim about the configuration, not the
 item (VULNERABILITY-ANALYSIS.md, T.IDENTIFY).
 

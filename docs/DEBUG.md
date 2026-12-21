@@ -124,22 +124,22 @@ directory in `/proc`.
 
 ### 1.2 Where it lives
 
-* `src/kernel/src/sched/inspect.rs` (**core**): the view, `call_of` and
+* `src/kernel/core/sched/inspect.rs` (**core**): the view, `call_of` and
   `chain_of`, sampled by `sample`. It contains no `unsafe` of its own
   besides the queue-locked `saved_stack_pointer` read that `switch_chosen`
   already makes. `sched/inspect_check.rs` is its boot check.
-* `src/kernel/src/mm.rs` (core): `read_kernel_word`, the one new `unsafe`.
-* `src/kernel/src/arch/inspect.rs` (core, names no architecture): the
-  layout types. `src/kernel/src/arch/{x86_64,aarch64,armv7a}/inspect.rs`:
+* `src/kernel/core/mm.rs` (core): `read_kernel_word`, the one new `unsafe`.
+* `src/kernel/core/arch/inspect.rs` (core, names no architecture): the
+  layout types. `src/kernel/core/arch/{x86_64,aarch64,armv7a}/inspect.rs`:
   each architecture's frames, re-exported through the facade.
-* `src/kernel/src/sched/task.rs` (core): `Task::in_call()`, a read-only
+* `src/kernel/core/sched/task.rs` (core): `Task::in_call()`, a read-only
   accessor. `backtrace.rs` (core): `in_image`, `slide` and `image_len`.
-* `src/kernel/extensions/personality/linux/src/fs/procfs.rs` and `fs/procfs/debug.rs` (load): the four
+* `src/kernel/extensions/personality/linux/fs/procfs.rs` and `fs/procfs/debug.rs` (load): the four
   files, who may open them (`guard_of`, `may_open`), and `wchan`'s naming.
   The naming needs the descriptor table and the call names
   (`ferrix_linux_abi::nr::Syscall`, `ferrix_native_abi::nr::NativeCall`),
   which the item does not.
-* `src/kernel/extensions/personality/linux/src/syscall/exec.rs` and `syscall/process.rs` (load):
+* `src/kernel/extensions/personality/linux/syscall/exec.rs` and `syscall/process.rs` (load):
   `execve` keeps `env_start` and `env_end`, which `ferrix_ustack::build`
   already computes, and the program's ABI, beside the argument vector.
   `fork` copies them with the rest of the identity. A process that no

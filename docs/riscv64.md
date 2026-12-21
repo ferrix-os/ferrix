@@ -37,7 +37,7 @@ Ferrix's kernel source alone).
 * **Interrupt isolation stays strict on RV64.** AArch64's partial rule is
   not used, and `ferrix.unisolated` is never allowed under max.
 
-## What the arch layer does (`src/kernel/src/arch/riscv64/`)
+## What the arch layer does (`src/kernel/core/arch/riscv64/`)
 
 * **Traps and CPUs.** The trap vector (`stvec`, the `sscratch`
   convention), `tp` as the per-CPU register, and the context switch with the
@@ -57,7 +57,7 @@ Ferrix's kernel source alone).
 * **Interrupts: the AIA** (`aia.rs`). An APLIC in MSI mode, one S-mode
   IMSIC file per hart, and 2-cell interrupt specifiers. The hart needs Ssaia
   and Smaia.
-* **The RISC-V IOMMU** (`src/kernel/src/iommu/riscv.rs`). A 2-level device
+* **The RISC-V IOMMU** (`src/kernel/core/iommu/riscv.rs`). A 2-level device
   directory, extended 64-byte contexts, first stage Sv48 with a PSCID, and
   an MSI page table per device. The unit's own PCI function is behind a unit
   of its own, as with AMD-Vi, so no function is left bypassing.

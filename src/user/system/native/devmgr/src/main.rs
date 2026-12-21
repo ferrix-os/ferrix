@@ -467,12 +467,12 @@ fn died_status(exit: Exit) -> i32 {
 /// (`docs/DEVMGR.md` §4).
 ///
 /// A display, sound, network, input or disk driver. Each of their cores
-/// waits for a dead driver's claim to go (`src/kernel/src/claim.rs`), gives the
+/// waits for a dead driver's claim to go (`src/kernel/core/claim.rs`), gives the
 /// device back as it was -- the card or event node under the lowest free
 /// number, the network interface parked with its addresses, the disk parked
 /// with its requests queued -- and gives a dead driver's quarantined pins
 /// back only once the next one has reset the device and sent HELLO
-/// (`src/kernel/src/object/pin.rs`). The serial port has no core to wait for,
+/// (`src/kernel/core/object/pin.rs`). The serial port has no core to wait for,
 /// and a board's USB host, the GPU engine and the gadget are not restarted yet.
 ///
 /// A bus host on PCI -- an xHCI controller -- is started again too

@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-TREE = ROOT / "src/kernel/src/arch/aarch64"
+TREE = ROOT / "src/kernel/core/arch/aarch64"
 # Every invalidation the kernel issues on AArch64.
 ALLOWED = {
     "vmalle1is": "a shootdown of everything: every ASID",

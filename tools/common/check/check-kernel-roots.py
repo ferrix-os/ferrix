@@ -6,7 +6,7 @@ Moving an optional part out of src/kernel/ must not let a check stop seeing its
 files and still pass. This holds that in two halves.
 
 1. The census. Every file under tools/, scripts/ and .github/ that names a kernel
-   source root bare (`src/kernel`, `src/kernel/`, `src/kernel/src`, or in segments,
+   source root bare (`src/kernel`, `src/kernel/`, `src/kernel/core`, or in segments,
    `"src" / "kernel"`, `os.path.join("src", "kernel", ...)`) is found by grep and
    must be classed in tools/common/data/kernel-path-literals.json; an entry whose
    file names none any more is stale. A `walker` or `packages` file must read the
@@ -17,7 +17,7 @@ files and still pass. This holds that in two halves.
    written (ledger 7445 B.2).
 
 2. The parity guard. Each walker below runs twice with FERRIX_WALK_LOG set: as the
-   tree is, and with the fixture part tools/common/data/kernel-roots-fixture/src
+   tree is, and with the fixture part under the configured parts directory
    added as a root (FERRIX_KERNEL_ROOTS_EXTRA). Each run, every file the guard
    counts itself (`git ls-files` under the roots, never the walker's own walk)
    must be in what the walker says it walked. In the fixture run,
@@ -52,7 +52,7 @@ READS_ROOTS = re.compile(r"kernel_roots|KERNEL_PARTS_PLACE|KERNEL_PLACES")
 # A kernel source root named bare: not followed by more of a path (a file beneath
 # it, `src/kernel/load`) nor by a name that merely starts the same (`src/kernelx`);
 # or written in segments, `"src" / "kernel"` or `join("src", "kernel"` (ledger 7429 S.1).
-BARE = re.compile(r"src/kernel(?:/src)?/?(?![\w./-])"
+BARE = re.compile(r"src/kernel(?:/core)?/?(?![\w./-])"
                   r"""|["']src["']\s*(?:/|,|\)\s*\.join\()\s*["']kernel["']""")
 # The one file beside the record allowed to write the parts' place: xtask's copy,
 # held to the record by its unit test (ledger 7445 B.2, B.3).
@@ -60,20 +60,20 @@ PLACE_COPY = "tools/common/xtask/src/workspace.rs"
 
 # The walkers: (name as it logs, command). Each walks every .rs file under the roots.
 WALKERS = (
-    ("check-item-boundary", ["python3", "-I", "tools/common/check/check-item-boundary.py"]),
-    ("check-unsafe-audit", ["python3", "-I", "tools/common/check/check-unsafe-audit.py"]),
-    ("check-panic-audit", ["python3", "-I", "tools/common/check/check-panic-audit.py"]),
-    ("check-asm-budget", ["python3", "-I", "tools/common/check/check-asm-budget.py"]),
-    ("check-kernel-alloc-audit", ["python3", "-I", "tools/common/check/check-kernel-alloc-audit.py"]),
-    ("check-boot-workers", ["python3", "-I", "tools/common/check/check-boot-workers.py"]),
-    ("check-device-access", ["python3", "-I", "tools/common/check/check-device-access.py"]),
-    ("check-xsave-sites", ["python3", "-I", "tools/common/check/check-xsave-sites.py"]),
-    ("check-load-ring", ["python3", "-I", "tools/common/check/check-load-ring.py"]),
-    ("check-tpm-measured-files", ["python3", "-I", "tools/common/check/check-tpm-measured-files.py"]),
+    ("check-item-boundary", [sys.executable, "-I", "tools/common/check/check-item-boundary.py"]),
+    ("check-unsafe-audit", [sys.executable, "-I", "tools/common/check/check-unsafe-audit.py"]),
+    ("check-panic-audit", [sys.executable, "-I", "tools/common/check/check-panic-audit.py"]),
+    ("check-asm-budget", [sys.executable, "-I", "tools/common/check/check-asm-budget.py"]),
+    ("check-kernel-alloc-audit", [sys.executable, "-I", "tools/common/check/check-kernel-alloc-audit.py"]),
+    ("check-boot-workers", [sys.executable, "-I", "tools/common/check/check-boot-workers.py"]),
+    ("check-device-access", [sys.executable, "-I", "tools/common/check/check-device-access.py"]),
+    ("check-xsave-sites", [sys.executable, "-I", "tools/common/check/check-xsave-sites.py"]),
+    ("check-load-ring", [sys.executable, "-I", "tools/common/check/check-load-ring.py"]),
+    ("check-tpm-measured-files", [sys.executable, "-I", "tools/common/check/check-tpm-measured-files.py"]),
 )
 WALKER_FILES = {command[-1] for _, command in WALKERS}
 # The shim and the lift's roots are walked by check-lift.py, not as kernel files.
-NOT_KERNEL = re.compile(r"^src/kernel/src/(lift/|lift_core\.rs$|lift_item\.rs$)")
+NOT_KERNEL = re.compile(r"^src/kernel/core/(lift/|lift_core\.rs$|lift_item\.rs$)")
 def census_problems(hits: dict[str, str], register: dict[str, str],
                     parity_by: dict[str, str] | None = None) -> list[str]:
     """`hits`: file -> its text, for every file the grep found a bare root in."""
@@ -148,6 +148,10 @@ def run_walkers(extra: str | None) -> tuple[dict[str, set[str]], dict[str, str]]
         env.pop(kernel_roots.EXTRA_ENV, None)
         if extra:
             env[kernel_roots.EXTRA_ENV] = extra
+            # A Windows bash may be WSL. Pass the repo-relative fixture
+            # unchanged so its planted conditional reaches the Linux check.
+            if sys.platform == "win32":
+                env["WSLENV"] = ":".join(filter(None, (env.get("WSLENV"), kernel_roots.EXTRA_ENV)))
         commands = list(WALKERS)
         if extra:
             commands.append(("check-crate-layering", ["bash", "tools/common/check/check-crate-layering.sh"]))
@@ -177,25 +181,25 @@ def fixture_problems(outputs: dict[str, str]) -> list[str]:
 def self_test() -> list[str]:
     failures = []
     # The census: an unclassed file, a stale entry, a walker reading no roots.
-    got = census_problems({"tools/a.py": 'R = "src/kernel/src"\n'}, {})
+    got = census_problems({"tools/a.py": 'R = "src/kernel/core"\n'}, {})
     if len(got) != 1 or "not classed" not in got[0]:
         failures.append(f"census: an unclassed file passed: {got}")
     if not census_problems({}, {"tools/b.py": "prose"}):
         failures.append("census: a stale entry passed")
-    if not census_problems({"tools/c.py": 'R = "src/kernel/src"\n'}, {"tools/c.py": "walker"}):
+    if not census_problems({"tools/c.py": 'R = "src/kernel/core"\n'}, {"tools/c.py": "walker"}):
         failures.append("census: a walker that reads no roots passed")
-    if census_problems({"tools/d.py": 'import kernel_roots\nR = "src/kernel/src"\n'}, {"tools/d.py": "walker"},
+    if census_problems({"tools/d.py": 'import kernel_roots\nR = "src/kernel/core"\n'}, {"tools/d.py": "walker"},
                        {"tools/d.py": "a reason"}):
         failures.append("census: a walker that reads the roots failed")
-    for text, want in (('"src/kernel/src"', True), ('"src/kernel/"', True), ('"src/kernel"', True),
-                       ('"src/kernel/src/mm.rs"', False), ('"src/kernelx"', False),
-                       ('"src/kernel/load"', False), ('ROOT / "src" / "kernel" / "src"', True),
-                       ('os.path.join("src", "kernel", "src")', True), ("root.join('src').join('kernel')", True),
+    for text, want in (('"src/kernel/core"', True), ('"src/kernel/"', True), ('"src/kernel"', True),
+                       ('"src/kernel/core/mm.rs"', False), ('"src/kernelx"', False),
+                       ('"src/kernel/load"', False), ('ROOT / "src" / "kernel" / "core"', True),
+                       ('os.path.join("src", "kernel", "core")', True), ("root.join('src').join('kernel')", True),
                        ('"src" / "lib"', False)):
         if bool(BARE.search(text)) != want:
             failures.append(f"census: {text} taken as {'not ' if want else ''}a bare root")
     # A walker the guard does not run passes only with a parity_by reason.
-    other = {"tools/e.py": 'import kernel_roots\nR = "src/kernel/src"\n'}
+    other = {"tools/e.py": 'import kernel_roots\nR = "src/kernel/core"\n'}
     if not census_problems(other, {"tools/e.py": "walker"}):
         failures.append("census: an unrun walker without a parity_by reason passed")
     if census_problems(other, {"tools/e.py": "walker"}, {"tools/e.py": "walks all of src/"}):
@@ -207,36 +211,39 @@ def self_test() -> list[str]:
     if len(got) != 1 or "tools/f.py" not in got[0]:
         failures.append(f"place: a literal place outside {PLACE_COPY} passed, or the copy failed: {got}")
     # kernel_roots' own refusals (ledger 7429 Q.2, 7445 B.1).
-    for listed, want in ((["src/kernel/src"], True), (["src/kernel/src", f"{place}/net/ring/src"], True),
-                         (["src/kernel/src", "src/kernel/src/net"], False),
-                         (["src/kernel/src", f"{place}/a/src", f"{place}/a/src/b"], False),
-                         (["src/kernel/src", "src/lib/ring/src"], False),
-                         (["src/kernel/src", "src/kernel/load/src"], False),
-                         ([f"{place}/a/src"], False), (["src/kernel/src", "src/kernel/src"], False)):
+    for listed, want in ((["src/kernel/core"], True), (["src/kernel/core", f"{place}/net/ring"], True),
+                         (["src/kernel/core", "src/kernel/core/net"], False),
+                         (["src/kernel/core", f"{place}/a", f"{place}/a/b"], False),
+                         (["src/kernel/core", "src/lib/ring/src"], False),
+                         (["src/kernel/core", "src/kernel/load/src"], False),
+                         ([f"{place}/a"], False), (["src/kernel/core", "src/kernel/core"], False)):
         if (not kernel_roots.root_problems(listed, place, has_package=lambda r: True)) != want:
             failures.append(f"roots: {listed} taken as {'refused' if want else 'accepted'}")
     # A part root's shape and its package (ledger 7608 S1.5).
     for listed, packaged, unpackaged, want in (
-            (["src/kernel/src", f"{place}/settings/src"], True, (), True),
-            (["src/kernel/src", f"{place}/a/b/c/src"], True, (), False),
-            (["src/kernel/src", f"{place}/a/b/lib"], True, (), False),
-            (["src/kernel/src", f"{place}/src"], True, (), False),
-            (["src/kernel/src", f"{place}/a/b/src"], False, (), False),
-            (["src/kernel/src", f"{place}/a/b/src"], False, (f"{place}/a/b/src",), True)):
+            (["src/kernel/core", "src/kernel/interfaces", "src/kernel/services/example"], True, (), True),
+            (["src/kernel/core", "src/kernel/services/example/src"], True, (), False),
+            (["src/kernel/core", "src/kernel/services/example"], False, (), False),
+            (["src/kernel/core", f"{place}/settings"], True, (), True),
+            (["src/kernel/core", f"{place}/a/b/c"], True, (), False),
+            (["src/kernel/core", f"{place}/a/b/lib"], True, (), False),
+            (["src/kernel/core", f"{place}/src"], True, (), False),
+            (["src/kernel/core", f"{place}/a/b"], False, (), False),
+            (["src/kernel/core", f"{place}/a/b"], False, (f"{place}/a/b",), True)):
         got = kernel_roots.root_problems(listed, place, has_package=lambda r, p=packaged: p, unpackaged=unpackaged)
         if (not got) != want:
             failures.append(f"roots: {listed} (package {packaged}) taken as {'refused' if want else 'accepted'}")
-    for at, why, want in ((place, None, True), ("src/kernel/src/someplace", None, False),
+    for at, why, want in ((place, None, True), ("src/kernel/core/someplace", None, False),
                           ("src/kernel-parts", None, False), ("src/kernel-parts", "a reason", True),
                           ("parts", "a reason", False), (place + "/", None, False)):
         if (not kernel_roots.place_problems(at, why)) != want:
             failures.append(f"place: {at} (why {why!r}) taken as {'refused' if want else 'accepted'}")
     # Parity: a walker that skipped a file under a root.
-    files = ["src/kernel/src/mm.rs", FIXTURE_FILE, "src/kernel/src/lift/core/sys.rs"]
+    files = ["src/kernel/core/mm.rs", FIXTURE_FILE, "src/kernel/core/lift/core/sys.rs"]
     full = {name: set(files) for name, _ in WALKERS}
     if parity_problems(full, files, "test"):
         failures.append("parity: a full walk failed")
-    short = dict(full, **{"check-panic-audit": {"src/kernel/src/mm.rs"}})
+    short = dict(full, **{"check-panic-audit": {"src/kernel/core/mm.rs"}})
     got = parity_problems(short, files, "test")
     if len(got) != 1 or "check-panic-audit" not in got[0]:
         failures.append(f"parity: a walk that missed the fixture passed: {got}")

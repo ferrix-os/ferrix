@@ -32,7 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 MANIFEST = "tools/common/data/certification-item.json"
-KERNEL_SRC = "src/kernel/src/"
+KERNEL_SRC = "src/kernel/core/"
 
 
 def matches(pattern: str, rel: str) -> bool:

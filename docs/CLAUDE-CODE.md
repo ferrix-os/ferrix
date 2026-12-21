@@ -154,7 +154,7 @@ what distributions now ship for "modern" x86 -- could not.
 
 ### The fix
 
-**In the kernel** (`src/kernel/src/arch/x86_64/`):
+**In the kernel** (`src/kernel/core/arch/x86_64/`):
 
 * `cpu::enable_extended_state` sets `CR4.OSXSAVE` and puts x87, SSE and AVX
   in `XCR0` on the boot processor; each secondary loads the same `XCR0` as it

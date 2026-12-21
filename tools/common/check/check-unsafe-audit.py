@@ -66,7 +66,7 @@ are host tests and never in the image -- are item files here, named by their
 path from the repository root. Both are `#![forbid(unsafe_code)]` today, so
 they hold no site; the scope is so that the first one is traced.
 
-linuxd's lift core (`src/kernel/src/lift/`, compiled into linuxd alone, out of
+linuxd's lift core (`src/kernel/core/lift/`, compiled into linuxd alone, out of
 the item's rings) carries its `unsafe` by rules 1-3, a `// SAFETY:` comment at
 each site, and no obligation id: it is no item file, so rule 5's baseline does not
 name it (ledger 10906, F-129's give_back_stack).
@@ -109,7 +109,7 @@ import kernel_roots  # noqa: E402
 ROOTS = ("src/kernel", *kernel_roots.outside("src/kernel"), "src/boot/common/uefi", "src/lib", "src/user/system/native", "tools/common/xtask")
 REGISTER = ROOT / "tools" / "common" / "data" / "safety-requirements.json"
 BASELINE = ROOT / "tools" / "common" / "data" / "unsafe-trace-baseline.json"
-KERNEL_SRC = ROOT / "src" / "kernel" / "src"
+KERNEL_SRC = ROOT / "src" / "kernel" / "core"
 
 # `unsafe {` opening a block, but not `unsafe fn`, `unsafe impl`, `unsafe trait`
 # or `unsafe extern`. Also matches the `unsafe` in `unsafe { ... }` used as an
@@ -327,7 +327,7 @@ def load_obligations() -> dict[str, dict]:
 
 def item_files() -> tuple[dict[str, str], dict[str, str]]:
     """Every kernel file in the `core` or `item` ring, relative to
-    src/kernel/src, with its ring; and every product file of an item crate,
+    src/kernel/core, with its ring; and every product file of an item crate,
     relative to the repository, with its crate."""
     spec = importlib.util.spec_from_file_location(
         "boundary", ROOT / "tools" / "common" / "check" / "check-item-boundary.py"

@@ -15,7 +15,7 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 import kernel_roots  # noqa: E402  (docs/microkernel/CRATE-SPLIT.md S0)
 from pathlib import Path
 
-ROOT = Path("src/kernel/src")
+ROOT = Path("src/kernel/core")
 TABLE = ROOT / "stages_check.rs"
 FORBIDDEN = (
     "FrameWindow",

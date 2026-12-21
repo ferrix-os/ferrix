@@ -5,7 +5,7 @@
 //!
 //! # Three programs, as the criterion names them
 //!
-//! The kernel starts each one itself (`src/kernel/src/init.rs`), in order, over
+//! The kernel starts each one itself (`src/kernel/core/init.rs`), in order, over
 //! one tmpfs. The third is a shell script, and this busybox's shell starts
 //! every applet that touches a file -- `mkdir`, `mv`, `ln`, `cat`, `rm`,
 //! `rmdir` -- with `fork`, `execve` and `wait4`, none of its builtins making,
@@ -35,7 +35,7 @@
 //!
 //! # The log
 //!
-//! `src/kernel/src/init.rs` writes `  init     command N: ARGV` before command `N`
+//! `src/kernel/core/init.rs` writes `  init     command N: ARGV` before command `N`
 //! and `  init     command N exited with S` after it, and reports each call
 //! answered `ENOSYS` in between as `  syscall  ...`. Everything else between the
 //! two is the program's. Kernel lines start with two spaces and no program
@@ -1360,7 +1360,7 @@ pub(crate) const SHELL: &[Command] = &[
 /// * `diff` and `cmp`, from diffutils, which is a multicall binary again.
 ///
 /// Each is an `sh -c` script, because the kernel starts every command with
-/// `/bin/busybox` (`src/kernel/src/init.rs`): the shell is what forks and execs
+/// `/bin/busybox` (`src/kernel/core/init.rs`): the shell is what forks and execs
 /// something else. Each ends in a status of its own, for the reason the rest
 /// of this file's scripts do.
 pub(crate) const UTILITIES: &[Command] = &[

@@ -457,7 +457,7 @@ static inline unsigned long clear_user(void __user *to, unsigned long n)
 { static const char z[256]; unsigned long left = n; while (left) { unsigned long c = min(left, sizeof(z)); if (copy_to_user((char *)to + (n - left), z, c)) return left; left -= c; } return 0; }
 
 /* ---- DMA: pool pages are pinned into the device's domain at allocation,
- *      and that domain is identity-mapped (src/kernel/src/iommu.rs), so a
+ *      and that domain is identity-mapped (src/kernel/core/iommu.rs), so a
  *      page's DMA address is its physical address. ---- */
 struct device { void *kpi_device; struct device *parent; };
 enum dma_data_direction { DMA_BIDIRECTIONAL = 0, DMA_TO_DEVICE = 1, DMA_FROM_DEVICE = 2, DMA_NONE = 3 };

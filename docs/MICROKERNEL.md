@@ -195,7 +195,7 @@ two outcomes:
   and the console server are their own processes. A claim with more than one
   Linux partition is dated after M8. (Since: further Linux partitions, each its own `linuxd`
   in its own job and domain, are built, partial (d1eae933a, 2026-11-05; `FURTHER` in
-  `src/kernel/src/first_rows.rs`), and `netd`, the wire's switch, is a process of its own in
+  `src/kernel/services/boot-authority/lib.rs`), and `netd`, the wire's switch, is a process of its own in
   test images alone (f687dcd3f, 2026-11-05; `src/user/system/native/netd`). No profile claims
   them.)
 
@@ -349,7 +349,7 @@ Each retired call's requirements are withdrawn, never reused.
 | 0x105B to 0x105E | `CHARDEV_REPLY`, `CHARDEV_COPY_IN`, `CHARDEV_COPY_OUT`, `CHARDEV_FILE` | retired: the copies are `linuxd`'s, into restricted memory it can address |
 | 0x1060 to 0x1064 | `CHARDEV_DMABUF_INSTALL`, `_RESOLVE`, `CHARDEV_SYNC_INSTALL`, `_SIGNAL`, `_RESOLVE` | retired: dma-bufs and sync files are `linuxd` objects over VMO and event handles |
 
-(Since, 2026-12-09: none is retired yet. Every number above is still in `native-abi`'s `nr.rs`, and `BlockRingCreate` and `ChardevControlCreate` are still served by the load's crate (`extensions/personality/linux/src/interfaces/block_ring/mod.rs:520`, `.../chardev/mod.rs:284`). M5 removes them with the flip.)
+(Since, 2026-12-09: none is retired yet. Every number above is still in `native-abi`'s `nr.rs`, and `BlockRingCreate` and `ChardevControlCreate` are still served by the load's crate (`extensions/personality/linux/interfaces/block_ring/mod.rs:520`, `.../chardev/mod.rs:284`). M5 removes them with the flip.)
 
 A device server is built from channels, VMOs, interrupts, I/O mappings and
 pins, which the kernel already has.
@@ -410,7 +410,7 @@ That is the reference configuration's shape today (the kernel starts devmgr;
 `ferrix.devmgr=init` is outside it, `ITEM.md` §5, AoU-8, AoU-13), so the
 reference does not move to a devmgr the kernel does not start. `btrfsd` and
 any certified user-space item are started under K14.
-(Since: under `personality=user` the kernel starts the partition manager, devmgr and `linuxd` from the initramfs, each with its own row of handles, 8c2236b92, 2026-11-04: `src/kernel/src/boot_authority.rs`, `src/user/system/native/partmgr`. `btrfsd` is a process, `fs=server`, 2bbd94ddf, 2026-11-04: `src/user/system/native/btrfsd`.)
+(Since: under `personality=user` the kernel starts the partition manager, devmgr and `linuxd` from the initramfs, each with its own row of handles, 8c2236b92, 2026-11-04: `src/kernel/core/boot_authority.rs`, `src/user/system/native/partmgr`. `btrfsd` is a process, `fs=server`, 2bbd94ddf, 2026-11-04: `src/user/system/native/btrfsd`.)
 
 **The partition manager** (§6.3; the consultant's recommendation, ledger
 886, accepted by the customer 2026-10-13) is a small certified native
@@ -1426,7 +1426,7 @@ and M2 hold, and which of it is landed, see `docs/roadmap/microkernel-m0.md`.
 The list below is the plan's review history. B5's orphan step is on `develop`
 (b4a6b3ff9; since: that hash is not an ancestor of `origin/develop`, the same change is afb330155, 2026-11-03); the rest of the run's work is on local branches, unlanded.)
 
-(since, 2026-12-09: K1, K11 and K17 and AArch64's ASIDs are on `develop` (cb2672199, 2026-11-04; `src/kernel/src/arch/x86_64/restricted.rs`, `src/kernel/src/arch/aarch64/restricted.rs`), K16's seal (c430f1f39, 2026-11-05), K14's certified list (279e4c591, 2026-11-05), and `fast` and `max` build on AArch64 (`docs/roadmap/microkernel-m0.md`); `docs/microkernel/K*.md` and `docs/roadmap/microkernel-m0.md` say which part of each K row is built. The "Today" column of §3 and "Draft on branch `microkernel-plan`" above are as of the plan's writing. Checked since, against the tree: each K row's calls in `nr.rs` and their handlers (§3's table now says which are built), the three commits above are ancestors of `origin/develop`. Not checked: §7's measured rows, K9's interrupt time, K12b's completeness.)
+(since, 2026-12-09: K1, K11 and K17 and AArch64's ASIDs are on `develop` (cb2672199, 2026-11-04; `src/kernel/core/arch/x86_64/restricted.rs`, `src/kernel/core/arch/aarch64/restricted.rs`), K16's seal (c430f1f39, 2026-11-05), K14's certified list (279e4c591, 2026-11-05), and `fast` and `max` build on AArch64 (`docs/roadmap/microkernel-m0.md`); `docs/microkernel/K*.md` and `docs/roadmap/microkernel-m0.md` say which part of each K row is built. The "Today" column of §3 and "Draft on branch `microkernel-plan`" above are as of the plan's writing. Checked since, against the tree: each K row's calls in `nr.rs` and their handlers (§3's table now says which are built), the three commits above are ancestors of `origin/develop`. Not checked: §7's measured rows, K9's interrupt time, K12b's completeness.)
 
 * Revision 1 (060d59ce0): the certification consultant's design review,
   **NOT YET** (B1 to B7, C1 to C16), ledger line 812 of

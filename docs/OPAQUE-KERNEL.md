@@ -967,7 +967,7 @@ each met on the branch:
 
 The customer asked for a plan to bring §9.1's round trip within 1.5 times
 seL4's. Nothing in it is built yet. (since: steps 0 to 4 are on develop,
-§9.8 to §9.10 and `src/kernel/src/sched/direct.rs`, the fast path 0edd644b2,
+§9.8 to §9.10 and `src/kernel/core/sched/direct.rs`, the fast path 0edd644b2,
 2026-10-06.) Points are estimates, one point being 20 to
 30 minutes of one session. A figure marked *guess* stands until step 0
 measures it.
@@ -2629,7 +2629,7 @@ consultant with the logs of every case and control in part 6, and of the
 
 Groundwork that needs neither 2a nor session A's files, built on branch
 `step4-prep`; no fast-path code yet (since: the fast path landed, 0edd644b2, 2026-10-06).
-- **`ferrix.fastpath`** (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04) (part 6's boot switch, `src/kernel/src/fastpath.rs`,
+- **`ferrix.fastpath`** (since: the boot option retired, the fast path is the build flag `ipc_fastpath`, chosen at build time, 3c63b5471, 2026-11-04) (part 6's boot switch, `src/kernel/core/fastpath.rs`,
   in the item ring beside `checks.rs`). Read once with `ferrix.checks`, from
   the loader's command line then the device tree's `bootargs`; `on` only for
   `ferrix.fastpath=on`, off otherwise, the certified default (the customer,
@@ -2668,33 +2668,33 @@ the timer's skip and stop are stated and checked (item 11), and this section
 says what lands.
 
 **Where the code is.**
-- `src/kernel/src/sched/direct.rs`: the direct switch. `begin` takes this
+- `src/kernel/core/sched/direct.rs`: the direct switch. `begin` takes this
   processor's run-queue lock by `try_lock_manually` and makes T11 to T13;
   `Direct::hand_over` asserts A1 and A4 and makes the queue step;
   `Direct::switch` makes A3 (FX-0503's check, `require_preemption_on`, split
   out of `schedule_from`), `switch_chosen`, `switch_to` and `finish_switch`.
   The decline counters are here too.
-- `src/kernel/src/sched/mod.rs`: `switch_chosen`, split out of `choose_next`
+- `src/kernel/core/sched/mod.rs`: `switch_chosen`, split out of `choose_next`
   as part 1 says, and `nothing_due_here`, the frame tail's look.
-- `src/kernel/src/sched/queue.rs`: `CpuQueue::hand_over`, `insert_at`,
+- `src/kernel/core/sched/queue.rs`: `CpuQueue::hand_over`, `insert_at`,
   `sleeper_due`. `src/lib/kernel/sched`: `RunQueue::hand_over`, with its
   host test against `enqueue`, the rescale, `remove_curr` and `pick_next`.
-- `src/kernel/src/sched/task.rs`: the reply cell (`fill_reply`, `take_reply`).
-- `src/kernel/src/object/channel.rs`: the park record (`Inbox::parked`,
+- `src/kernel/core/sched/task.rs`: the reply cell (`fill_reply`, `take_reply`).
+- `src/kernel/core/object/channel.rs`: the park record (`Inbox::parked`,
   x86-64 only), the general writers' take (`write`, `write_small`,
   `unread`, the close), `Endpoint::send_direct` (the send half, T6 to T10,
   the commit), `park` and `unpark` (the receive half).
-- `src/kernel/src/syscall/native.rs`: `fast_write_read` (T2 to T5, the
+- `src/kernel/core/syscall/native.rs`: `fast_write_read` (T2 to T5, the
   lookup, the continuation's choice), `continue_general` (condition 3),
   `park_for_reply` (the receive half in `receive_words`).
-- `src/kernel/src/arch/x86_64/syscall.rs`: the entry's call of the fast
+- `src/kernel/core/arch/x86_64/syscall.rs`: the entry's call of the fast
   path, `frame_tail`, and the entry's way out split into `leave` and
   `write_outcome`, which the general path and both continuations share.
-- `src/kernel/src/trap.rs`: the `Fast` answer, the fast path's registration
+- `src/kernel/core/trap.rs`: the `Fast` answer, the fast path's registration
   slot (T1) and the filter's quiet predicate (T2).
-- Checks: `src/kernel/src/object/fast_path_check.rs` (stage 9: cases 4, 9,
+- Checks: `src/kernel/core/object/fast_path_check.rs` (stage 9: cases 4, 9,
   10, 11, 13, 14 and the general continuation by a message, a close and a
-  kill), case 15 in `src/kernel/src/arch/x86_64/switch/check.rs` (3a's vector
+  kill), case 15 in `src/kernel/core/arch/x86_64/switch/check.rs` (3a's vector
   check, its sending variant), and `cargo xtask test-ipc-equiv`, which now
   also requires trips on the boot with the fast path on and every counter at
   zero on the one with it off.
