@@ -185,9 +185,9 @@ pub(crate) fn locks_here() -> Option<(usize, u32, Option<&'static core::panic::L
 struct RunningWords {
     /// Task identifier for [`current_id`], zero before the first task.
     id: AtomicU64,
-    /// RUNNING_GROUP: the quota slot, or `quota::NONE` for the root or a kernel task.
+    /// The quota slot, or `quota::NONE` for the root or a kernel task.
     group: AtomicU32,
-    /// RUNNING_SEEN: the task's last observation of [`MOVES`] (L.sched.51).
+    /// The task's last observation of [`MOVES`] (L.sched.51).
     seen: AtomicU64,
 }
 
