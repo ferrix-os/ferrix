@@ -202,7 +202,7 @@ def render(entries: list[dict]) -> str:
     lines = [
         "# Ferrix — panic codes",
         "",
-        f"> Generated from {SOURCE.as_posix()} and {X86.as_posix()} by tools/common/gen/gen-panic-catalog.py. Do not edit: "
+        f"> Generated from {SOURCE.as_posix()}, {FULL.as_posix()} and {X86.as_posix()} by tools/common/gen/gen-panic-catalog.py. Do not edit: "
         f"change the catalog and regenerate with `{COMMAND}`.",
         "",
         wrap(
@@ -265,13 +265,16 @@ def self_test(root: pathlib.Path) -> int:
     source = (root / SOURCE).read_text(encoding="utf-8")
     registry = (root / REGISTRY).read_text(encoding="utf-8").splitlines()
     shared = parse(source)
+    full = parse((root / FULL).read_text(encoding="utf-8"), FULL)
     x86 = parse((root / X86).read_text(encoding="utf-8"), X86)
-    if validate(shared + x86, registry, root):
+    if not validate(shared + x86, registry, root):
+        failures.append("missing non-micro catalog accepted")
+    if validate(shared + full + x86, registry, root):
         failures.append("complete catalog refused")
-    if not validate(shared, registry, root):
+    if not validate(shared + full, registry, root):
         failures.append("missing architecture catalog accepted")
     duplicate = dict(x86[0], name=shared[0]["name"])
-    combined = shared + [duplicate] + x86[1:]
+    combined = shared + full + [duplicate] + x86[1:]
     if not any("duplicate Explanation name" in p for p in validate(combined, registry, root)):
         failures.append("duplicate name across catalogs accepted")
     first = STATIC.search(source).group()
@@ -282,7 +285,7 @@ def self_test(root: pathlib.Path) -> int:
         ("renamed", first.replace(STATIC.search(first).group(1), "OTHER_NAME", 1)),
     ):
         try:
-            if not validate(parse(source.replace(first, replacement, 1)) + x86, registry, root):
+            if not validate(parse(source.replace(first, replacement, 1)) + full + x86, registry, root):
                 failures.append(f"{label} entry accepted")
         except CatalogError:
             pass
@@ -296,7 +299,7 @@ def self_test(root: pathlib.Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description=f"Render {SOURCE} and {X86} into {OUTPUT}.",
+        description=f"Render {SOURCE}, {FULL} and {X86} into {OUTPUT}.",
     )
     parser.add_argument(
         "--check",
