@@ -66,9 +66,19 @@ pub use crate::devmgr_policy::Request;
 #[cfg(not(ferrix_shape = "micro"))]
 pub(crate) use hybrid::{REQUEST_PATIENCE_NANOS, devmgr_start, report_request, starter};
 #[cfg(not(ferrix_shape = "micro"))]
-pub use hybrid::{
-    Report, bound_to, driver_ending, drivers_on, published, request, start, wait_reported,
-};
+pub use hybrid::{Report, bound_to, drivers_on, published, request, start, wait_reported};
+
+/// How the driver of the device at `location` ended, if one was noted and
+/// has.
+#[cfg(not(ferrix_shape = "micro"))]
+pub fn driver_ending(location: Location) -> Option<(i32, Option<u32>)> {
+    let exit = DRIVER_ENDINGS
+        .lock()
+        .iter()
+        .find(|(at, _)| *at == location)
+        .map(|(_, exit)| Arc::clone(exit))?;
+    exit.status().map(|status| (status, exit.signal()))
+}
 
 /// Micro has no Starter issuer. Preserve the ABI's handle and job errors
 /// and fail closed if a future issuer ever supplies both capabilities.

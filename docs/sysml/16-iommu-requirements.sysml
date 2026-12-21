@@ -60,7 +60,7 @@ package FerrixIommuRequirements {
                 discovery line is printed and counts 1 or more PCI functions behind a
                 unit and 0 unresolved.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::report", "iommu::discover");
+            attribute :>> unit = ("iommu::report", "iommu::unit_report", "iommu::pci_functions", "iommu::discover");
         }
         requirement <'L.iommu.3'> dmarEndpointsArePlaced : ItemLowLevel {
             attribute :>> statement = "place_dmar shall place a function that a

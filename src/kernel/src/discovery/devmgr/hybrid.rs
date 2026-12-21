@@ -405,17 +405,6 @@ fn report_then_listen(_: usize) {
     listen(0);
 }
 
-/// How the driver of the device at `location` ended, if one was noted and
-/// has.
-pub fn driver_ending(location: Location) -> Option<(i32, Option<u32>)> {
-    let exit = DRIVER_ENDINGS
-        .lock()
-        .iter()
-        .find(|(at, _)| *at == location)
-        .map(|(_, exit)| Arc::clone(exit))?;
-    exit.status().map(|status| (status, exit.signal()))
-}
-
 /// Tell `devmgr` that the disk of the device at `location` is published.
 /// Nothing, before `devmgr` is started or if it is gone.
 pub fn published(location: Location) {

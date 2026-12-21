@@ -514,28 +514,33 @@ pub(crate) struct Report {
     pub(crate) riscv: usize,
 }
 
-/// Find every unit, and place every PCI function among `nodes`.
-fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit>, Vec<Placement>) {
-    let units = units(view);
+/// Count the units firmware actually describes before placing devices.
+fn unit_report(units: &[Unit]) -> Report {
     // Each kind counted from the units read: AMD-Vi's not from every IVHD kept
     // from drivers.
     let count = |kind: Kind| units.iter().filter(|unit| unit.kind == kind).count();
-    let mut report = Report {
+    Report {
         vtd: count(Kind::VtD),
         smmu_v3: count(Kind::SmmuV3),
         amdvi: count(Kind::AmdVi),
         riscv: count(Kind::RiscV),
         ..Report::default()
-    };
-    let functions: Vec<Address> = nodes
-        .iter()
-        .filter_map(|node| match node.location() {
-            Location::Pci(address) => Some(address),
-            Location::VirtioMmio(_) | Location::Tree(_) => None,
-        })
-        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
-        .collect();
+    }
+}
 
+/// Device locations are immutable. Scan in published order without a boot allocation.
+fn pci_functions(nodes: &[Arc<DeviceNode>]) -> impl Iterator<Item = Address> + '_ {
+    nodes.iter().filter_map(|node| match node.location() {
+        Location::Pci(address) => Some(address),
+        Location::VirtioMmio(_) | Location::Tree(_) => None,
+    })
+}
+
+/// Find every unit, and place every PCI function among `nodes`.
+fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit>, Vec<Placement>) {
+    let units = units(view);
+    let mut report = unit_report(&units);
+    let functions = pci_functions(nodes);
     let mut placements = Vec::new();
     let mut tally = ferrix_paging::vtd::unit::Tally::default();
     let mut record = |function: Address, found: Behind| match found {
@@ -552,10 +557,6 @@ fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit
         Behind::Unresolved => report.unresolved += 1,
     };
 
-    #[cfg(ferrix_iommu_pc)]
-    let mut roots = 0;
-    #[cfg(not(ferrix_iommu_pc))]
-    let roots = 0;
     let machine = description::of(view);
     if let Description::Acpi(firmware) = machine {
         let tables = firmware.acpi();
@@ -569,7 +570,7 @@ fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit
         let bridges = BRIDGES.lock();
         #[cfg(ferrix_iommu_pc)]
         let mut exempt = Vec::new();
-        for &function in &functions {
+        for function in functions {
             #[cfg(ferrix_iommu_pc)]
             if let Some(table) = &dmar {
                 record(function, place_dmar(table, &units, &bridges, function));
@@ -593,7 +594,7 @@ fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit
                 }
                 let found = match exemption {
                     Some(ivrs::Exempt::RootComplex) => {
-                        roots += 1;
+                        report.root_complex += 1;
                         continue;
                     }
                     Some(ivrs::Exempt::Unit(at)) => exempt_unit(places, &units, function, at),
@@ -607,17 +608,16 @@ fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit
         #[cfg(ferrix_iommu_pc)]
         ivrs::note_exempt(exempt);
     } else if let Description::Tree(tree) = machine {
-        for &function in &functions {
+        for function in functions {
             record(function, place_tree(&tree, &units, function));
         }
     } else {
-        for &function in &functions {
+        for function in functions {
             record(function, Behind::Nothing);
         }
     }
     report.behind = tally.behind;
     report.untranslated = tally.untranslated;
-    report.root_complex = roots;
     (report, units, placements)
 }
 

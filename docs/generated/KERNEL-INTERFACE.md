@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3473 declarations in the core's files, 223 in the item's; 336 checks-only.
+3473 declarations in the core's files, 231 in the item's; 336 checks-only.
 
 ## ferrix-kernel-core
 
@@ -4478,6 +4478,12 @@ checks above is `pub` for raised checks (F3).
 | `init` | fn | bin |  |
 | `run` | fn | load, bin |  |
 
+### `devmgr_policy`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `Request` | enum | load |  |
+
 ### `discovery`
 
 | Item | Kind | Named by | Note |
@@ -4508,24 +4514,36 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `Bus` | enum | load |  |
-| `Request` | enum | load |  |
-| `bound_to` | fn | load |  |
 | `by_init` | fn | load, bin |  |
 | `driver_ending` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `driver_of` | fn | load |  |
-| `drivers_on` | fn | load |  |
 | `has_reader` | fn | bin |  |
 | `location_of` | fn | load |  |
 | `make_drivers_job` | fn | bin |  |
-| `published` | fn | load |  |
 | `read_file` | fn | load (checks) | checks-only |
 | `read_option` | fn | bin |  |
 | `register_reader` | fn | load |  |
+| `unisolated_allowed` | fn | load, bin |  |
+| `Report` | re-export | load, bin |  |
+| `Request` | re-export | load |  |
+| `bound_to` | re-export | load |  |
+| `drivers_on` | re-export | load |  |
+| `published` | re-export | load |  |
+| `request` | re-export | load |  |
+| `start` | re-export | bin |  |
+| `wait_reported` | re-export | load |  |
+| `DriverName` | struct | - |  |
+
+### `discovery::devmgr::hybrid`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `bound_to` | fn | load |  |
+| `drivers_on` | fn | load |  |
+| `published` | fn | load |  |
 | `request` | fn | load |  |
 | `start` | fn | bin |  |
-| `unisolated_allowed` | fn | load, bin |  |
 | `wait_reported` | fn | load |  |
-| `DriverName` | struct | - |  |
 | `Report` | struct | load, bin |  |
 | `Report::devices` | field | load, bin |  |
 | `Report::drivers` | field | load, bin |  |

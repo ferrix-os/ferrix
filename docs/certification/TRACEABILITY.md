@@ -20,14 +20,14 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | High (`H.*`) | 203 | 147 | 56 |
 | Low (`L.*`) | 1615 | 1331 | 284 |
 
-3732 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
+3734 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
 | Product functions | Count |
 |---|---:|
-| Named by a low-level requirement | 3742 |
+| Named by a low-level requirement | 3744 |
 | Accessors, covered by the requirement they serve | 1775 |
 | Check code in a product file | 137 |
-| Named by none | 1432 |
+| Named by none | 1434 |
 
 Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
 
@@ -1179,7 +1179,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | Id | Statement | Criterion | Parent | Unit | Verified by | x86-64 | AArch64 | ARMv7-A | `max` debug image, AArch64 |
 |---|---|---|---|---|---|---|---|---|---|
 | `L.iommu.1` | units shall name every VT-d unit a DMAR describes and every SMMUv3 an IORT, or without ACPI a device tree, describes, each once and none at address 0 or of length 0, with the length of registers no driver may be given. | The discovery line counts 1 VT-d unit and 0 SMMUv3s on x86-64, and 0 and 1 on AArch64 and ARMv7-A, as the machines xtask boots configure them. | H.DMA.1, H.DMA.5 | `iommu::units`, `iommu::add`, `iommu::unit_at` | *baselined* | — | — | — | — |
-| `L.iommu.2` | report shall count on the console the PCI functions firmware places behind a unit, those it places behind none, and those it describes in a way the kernel cannot follow. | On every machine xtask test-boot boots, the discovery line is printed and counts 1 or more PCI functions behind a unit and 0 unresolved. | H.DMA.1 | `iommu::report`, `iommu::discover` | `tools/common/xtask/src/qemu.rs::iommu_problem` | xtask gate | xtask gate | xtask gate | xtask gate |
+| `L.iommu.2` | report shall count on the console the PCI functions firmware places behind a unit, those it places behind none, and those it describes in a way the kernel cannot follow. | On every machine xtask test-boot boots, the discovery line is printed and counts 1 or more PCI functions behind a unit and 0 unresolved. | H.DMA.1 | `iommu::report`, `iommu::unit_report`, `iommu::pci_functions`, `iommu::discover` | `tools/common/xtask/src/qemu.rs::iommu_problem` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.iommu.3` | place_dmar shall place a function that a single-hop endpoint scope of a DRHD on its segment names behind that DRHD's unit, as its requester ID. | On x86-64 each PCI function on bus 0 is reported behind the unit at the DRHD's register base as the stream bus << 8 \| device << 3 \| function. | H.DMA.1 | `iommu::place_dmar`, `iommu::behind`, `iommu::discover` | *baselined* | — | — | — | — |
 | `L.iommu.4` | place_iort shall place a function behind the SMMUv3 that its segment's root complex maps its requester ID to, as the stream ID the mapping gives, and a function mapped to an ITS group behind no unit. | On AArch64 each of the 5 PCI functions is reported behind the SMMUv3 at the IORT's base address as the stream its root complex's ID mapping gives. | H.DMA.1 | `iommu::place_iort`, `iommu::behind` | *baselined* | — | — | — | — |
 | `L.iommu.5` | place_tree shall place a function behind the SMMUv3 its ECAM host's iommu-map names for its requester ID, as the stream ID the map gives, taking the host that names the function's segment or the only host. | On ARMv7-A each of the 5 PCI functions is reported behind the SMMUv3 the device tree gives as the stream its host's iommu-map gives. | H.DMA.1 | `iommu::place_tree`, `iommu::behind` | *baselined* | — | — | — | — |
