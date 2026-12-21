@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1813 | 376 | 253 | **1184** |
-| aarch64 | debug | 605 | 297 | 147 | **161** |
-| armv7a | debug | 917 | 387 | 316 | **214** |
+| x86_64 | coverage | 1726 | 344 | 252 | **1130** |
+| aarch64 | debug | 586 | 279 | 146 | **161** |
+| armv7a | debug | 867 | 343 | 311 | **213** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,27 +18,26 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1813** unreached statements, coverage profile.
+**1726** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
-| Unreachable on the measured architecture | 170 | 9% |
+| Unreachable on the measured architecture | 141 | 8% |
 | Reached only when the kernel is stopping | 139 | 8% |
-| Reached only when something has already failed | 62 | 3% |
+| Reached only when something has already failed | 59 | 3% |
 | Run, and credited to another line | 5 | 0% |
-| Hardware the measured machine does not have | 253 | 14% |
-| Needs a test | 1184 | 65% |
+| Hardware the measured machine does not have | 252 | 15% |
+| Needs a test | 1130 | 65% |
 
-### x86_64: Unreachable on the measured architecture — 170 statements
+### x86_64: Unreachable on the measured architecture — 141 statements
 
 Justified. These statements belong to another architecture or another board, and no run on x86_64 can reach them. The same code is ordinary covered code where it belongs, so this justification is per configuration and the other architectures owe their own.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 135 | `core` | `iommu/smmuv3.rs` |
-| 29 | `core` | `iommu.rs` |
 | 3 | `item` | `main.rs` |
 | 1 | `core` | `arch/speculation.rs` |
 | 1 | `item` | `init.rs` |
@@ -70,7 +69,7 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `core` | `vmap.rs` |
 
-### x86_64: Reached only when something has already failed — 62 statements
+### x86_64: Reached only when something has already failed — 59 statements
 
 Justified, line by line. Each of these runs only when hardware misbehaves or an invariant the rest of the kernel keeps has broken: a counter that never advances, a reset that did not reset, a table that lost an entry it was just given. A passing run cannot show one without first breaking what it defends against, and removing it would leave the failure unhandled. Each argument below says what would have to go wrong.
 
@@ -80,7 +79,6 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 8 | `core` | `user/space.rs` |
 | 7 | `item` | `discovery/devmgr.rs` |
 | 6 | `core` | `object/port.rs` |
-| 5 | `core` | `iommu.rs` |
 | 4 | `core` | `object/pin.rs` |
 | 4 | `core` | `vmap.rs` |
 | 3 | `core` | `object/process.rs` |
@@ -88,6 +86,7 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 3 | `core` | `trap.rs` |
 | 2 | `core` | `arch/x86_64/cpu.rs` |
 | 2 | `core` | `arch/x86_64/mod.rs` |
+| 2 | `core` | `iommu.rs` |
 | 2 | `core` | `object/interrupt.rs` |
 | 1 | `core` | `arch/x86_64/clock.rs` |
 | 1 | `core` | `arch/x86_64/smp.rs` |
@@ -106,7 +105,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `user/space.rs` |
 
-### x86_64: Hardware the measured machine does not have — 253 statements
+### x86_64: Hardware the measured machine does not have — 252 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
@@ -122,16 +121,16 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 3 | `item` | `main.rs` |
 | 2 | `core` | `arch/x86_64/console.rs` |
 | 2 | `core` | `console/output.rs` |
-| 2 | `core` | `iommu.rs` |
 | 1 | `core` | `arch/x86_64/smp.rs` |
 | 1 | `core` | `console.rs` |
 | 1 | `core` | `console/input.rs` |
 | 1 | `core` | `discovery/acpi.rs` |
 | 1 | `item` | `discovery/devmgr.rs` |
 | 1 | `item` | `discovery/smbios.rs` |
+| 1 | `core` | `iommu.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### x86_64: Needs a test — 1184 statements
+### x86_64: Needs a test — 1130 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -139,7 +138,6 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 |---:|---|---|
 | 108 | `item` | `syscall/native.rs` |
 | 93 | `core` | `arch/x86_64/powerctl.rs` |
-| 71 | `core` | `iommu.rs` |
 | 65 | `core` | `arch/x86_64/msrlog.rs` |
 | 58 | `item` | `main.rs` |
 | 46 | `item` | `discovery/firmware.rs` |
@@ -156,15 +154,16 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 24 | `item` | `discovery/devmgr.rs` |
 | 24 | `item` | `init.rs` |
 | 23 | `core` | `arch/x86_64/cpu.rs` |
-| 23 | `core` | `user/space.rs` |
 | 21 | `core` | `arch/x86_64/msrlog/decode.rs` |
+| 21 | `core` | `user/space.rs` |
 | 20 | `core` | `sched/mod.rs` |
+| 19 | `core` | `iommu.rs` |
 | 17 | `core` | `arch/x86_64/apic.rs` |
 | 15 | `core` | `arch/x86_64/framebuffer.rs` |
 | 15 | `core` | `iommu/remapping.rs` |
 | 230 | | *and 44 more files* |
 
-### x86_64: argued line by line — 246 statements
+### x86_64: argued line by line — 213 statements
 
 From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -218,32 +217,9 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | `init.rs` | `fn read_option` +4 | Unreachable on the measured architecture | `/chosen/bootargs`, read only when the loader handed over a device tree; the x86-64 loader hands over ACPI and never a device tree. |
 | `init.rs` | `fn run_default` +2 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
 | `init.rs` | `fn run_default` +4 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
-| `iommu.rs` | `fn Domain::pin_with` +23 | Hardware the measured machine does not have | A frame above what a translated domain's tables address (TRANSLATED_BITS): RAM that high, which no suite machine has. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +15 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +19 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn bring_up_smmu` +11 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +14 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +17 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +22, +23 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +26 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +3, +4 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +30, +31 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +33 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +35 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +37 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_smmu` +7, +8, +9 | Unreachable on the measured architecture | Programs the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn bring_up_vtd` +55 | Reached only when something has already failed | A VT-d unit that would not enable: its functions get untranslated domains. QEMU's unit always enables. |
 | `iommu.rs` | `fn count_if_stray` +4 | Reached only when something has already failed | A stray fault that is not a refused access: an SMMUv3 event of another kind. The audit requires none; a device whose DMA stops for another reason, or tables the unit refused, would be one. |
 | `iommu.rs` | `fn drain` +7 | Reached only when something has already failed | The first stray fault the audit read: a DMA fault no check provoked, which the boot then fails on (STAGE10_DMA_FAULT). |
 | `iommu.rs` | `fn drain` +9 | Hardware the measured machine does not have | The out-of-domain probe's own fault, still recorded when the audit reads the unit: a unit that records it after the probe stopped looking. QEMU's VT-d and SMMUv3 record every fault of the probe's before its completion is seen, and the probe drains them then; every suite boot reports 0 late faults. |
-| `iommu.rs` | `fn place_iort` +1, +2, +3 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +11 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +13 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +15 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +5 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn place_iort` +8 | Unreachable on the measured architecture | Places a function through the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn smmu_stream_for` +11 | Unreachable on the measured architecture | The stream an SMMUv3 sees, from the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
-| `iommu.rs` | `fn smmu_stream_for` +4, +5, +6, +7 | Unreachable on the measured architecture | The stream an SMMUv3 sees, from the IORT's SMMUv3 description, which only an Arm machine's ACPI has; x86-64 firmware describes its IOMMU in the DMAR and has no IORT. |
 | `main.rs` | `fn bring_up_memory` +3 | Reached only when the kernel is stopping | The failure arm in `bring_up_memory`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `MEMORY_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn bring_up_processors` +28 | Reached only when the kernel is stopping | The failure arm in `bring_up_processors`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE4_SMP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn bring_up_processors` +3 | Reached only when the kernel is stopping | The failure arm in `bring_up_processors`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `PROCESSOR_DISCOVERY` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
@@ -347,27 +323,26 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 
 ## aarch64
 
-**605** unreached statements, debug profile.
+**586** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
-| Unreachable on the measured architecture | 97 | 16% |
-| Reached only when the kernel is stopping | 115 | 19% |
-| Reached only when something has already failed | 76 | 13% |
-| Run, and credited to another line | 9 | 1% |
-| Hardware the measured machine does not have | 147 | 24% |
+| Unreachable on the measured architecture | 84 | 14% |
+| Reached only when the kernel is stopping | 115 | 20% |
+| Reached only when something has already failed | 71 | 12% |
+| Run, and credited to another line | 9 | 2% |
+| Hardware the measured machine does not have | 146 | 25% |
 | Needs a test | 161 | 27% |
 
-### aarch64: Unreachable on the measured architecture — 97 statements
+### aarch64: Unreachable on the measured architecture — 84 statements
 
 Justified. These statements belong to another architecture or another board, and no run on aarch64 can reach them. The same code is ordinary covered code where it belongs, so this justification is per configuration and the other architectures owe their own.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 72 | `core` | `iommu/vtd.rs` |
-| 13 | `core` | `iommu.rs` |
 | 11 | `core` | `src/kernel/extensions/board/gs201-watchdog/src/platform/google/gs201/watchdog.rs` |
 | 1 | `core` | `arch/speculation.rs` |
 
@@ -393,7 +368,7 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `core` | `vmap.rs` |
 
-### aarch64: Reached only when something has already failed — 76 statements
+### aarch64: Reached only when something has already failed — 71 statements
 
 Justified, line by line. Each of these runs only when hardware misbehaves or an invariant the rest of the kernel keeps has broken: a counter that never advances, a reset that did not reset, a table that lost an entry it was just given. A passing run cannot show one without first breaking what it defends against, and removing it would leave the failure unhandled. Each argument below says what would have to go wrong.
 
@@ -401,7 +376,6 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 |---:|---|---|
 | 8 | `item` | `syscall/native.rs` |
 | 7 | `item` | `discovery/devmgr.rs` |
-| 7 | `core` | `iommu.rs` |
 | 7 | `core` | `iommu/smmuv3.rs` |
 | 7 | `core` | `object/port.rs` |
 | 6 | `core` | `user/space.rs` |
@@ -413,6 +387,7 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 3 | `core` | `trap.rs` |
 | 2 | `core` | `arch/aarch64/gic.rs` |
 | 2 | `core` | `arch/arm_common/gicv2.rs` |
+| 2 | `core` | `iommu.rs` |
 | 2 | `core` | `object/interrupt.rs` |
 | 1 | `core` | `arch/aarch64/mod.rs` |
 | 1 | `core` | `console/output.rs` |
@@ -435,7 +410,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### aarch64: Hardware the measured machine does not have — 147 statements
+### aarch64: Hardware the measured machine does not have — 146 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
@@ -453,12 +428,12 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 2 | `core` | `arch/aarch64/gic/gicv3.rs` |
 | 2 | `core` | `arch/aarch64/speculation.rs` |
 | 2 | `core` | `arch/arm_common/gicv2.rs` |
-| 2 | `core` | `iommu.rs` |
 | 1 | `core` | `arch/aarch64/cpu.rs` |
 | 1 | `core` | `arch/aarch64/trng.rs` |
 | 1 | `core` | `console.rs` |
 | 1 | `core` | `console/input.rs` |
 | 1 | `item` | `discovery/devmgr.rs` |
+| 1 | `core` | `iommu.rs` |
 | 1 | `core` | `iommu/smmuv3.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
@@ -488,7 +463,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `object/oom.rs` |
 | 1 | `core` | `object/pin.rs` |
 
-### aarch64: argued line by line — 262 statements
+### aarch64: argued line by line — 243 statements
 
 From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -569,24 +544,9 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | `init.rs` | `fn Display for Refusal::fmt` +3 | Hardware the measured machine does not have | A named init that opened and then would not start: an image whose named program is there and is not one the loader takes. The suite's options boot names one that is not there, which is the refusal's other arm. |
 | `init.rs` | `fn run_default` +2 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
 | `init.rs` | `fn run_default` +4 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +15 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +19 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +22 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn bring_up_smmu` +17 | Reached only when something has already failed | An SMMUv3 the IORT describes that would not open or enable: left alone, its functions untranslated. QEMU's unit always enables. |
-| `iommu.rs` | `fn bring_up_smmu` +19 | Reached only when something has already failed | An SMMUv3 the IORT describes that would not open or enable: left alone, its functions untranslated. QEMU's unit always enables. |
-| `iommu.rs` | `fn bring_up_vtd` +10, +11 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +41 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +55 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +58 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
 | `iommu.rs` | `fn count_if_stray` +4 | Reached only when something has already failed | A stray fault that is not a refused access: an SMMUv3 event of another kind. The audit requires none; a device whose DMA stops for another reason, or tables the unit refused, would be one. |
 | `iommu.rs` | `fn drain` +7 | Reached only when something has already failed | The first stray fault the audit read: a DMA fault no check provoked, which the boot then fails on (STAGE10_DMA_FAULT). |
 | `iommu.rs` | `fn drain` +9 | Hardware the measured machine does not have | The out-of-domain probe's own fault, still recorded when the audit reads the unit: a unit that records it after the probe stopped looking. QEMU's VT-d and SMMUv3 record every fault of the probe's before its completion is seen, and the probe drains them then; every suite boot reports 0 late faults. |
-| `iommu.rs` | `fn endpoints` +1, +2 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn endpoints` +4, +5 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +10 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +13 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +6, +7 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn place_iort` +15 | Hardware the measured machine does not have | An IORT that sends a function to an SMMUv1 or v2, which this driver does not program: virt's IORT names only its SMMUv3. |
 | `iommu/smmuv3.rs` | `fn Unit::attach` +2 | Hardware the measured machine does not have | A stream past the table this driver keeps (2^STREAM_BITS entries): a requester ID that large, on a machine with that many PCI functions or a high segment mapping. virt's requester IDs fit. |
 | `iommu/smmuv3.rs` | `fn Unit::attach` +21, +22 | Reached only when something has already failed | No VMID left -- every one of the unit's VMIDs held by a live domain, thousands of them -- or none recordable for want of memory; or an MSI doorbell mapping the tables just made refused. A boot makes a handful of domains. |
 | `iommu/smmuv3.rs` | `fn Unit::attach` +28 | Reached only when something has already failed | No VMID left -- every one of the unit's VMIDs held by a live domain, thousands of them -- or none recordable for want of memory; or an MSI doorbell mapping the tables just made refused. A boot makes a handful of domains. |
@@ -697,27 +657,26 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**917** unreached statements, debug profile.
+**867** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
-| Unreachable on the measured architecture | 137 | 15% |
-| Reached only when the kernel is stopping | 168 | 18% |
-| Reached only when something has already failed | 63 | 7% |
+| Unreachable on the measured architecture | 96 | 11% |
+| Reached only when the kernel is stopping | 168 | 19% |
+| Reached only when something has already failed | 60 | 7% |
 | Run, and credited to another line | 19 | 2% |
-| Hardware the measured machine does not have | 316 | 34% |
-| Needs a test | 214 | 23% |
+| Hardware the measured machine does not have | 311 | 36% |
+| Needs a test | 213 | 25% |
 
-### armv7a: Unreachable on the measured architecture — 137 statements
+### armv7a: Unreachable on the measured architecture — 96 statements
 
 Justified. These statements belong to another architecture or another board, and no run on armv7a can reach them. The same code is ordinary covered code where it belongs, so this justification is per configuration and the other architectures owe their own.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 72 | `core` | `iommu/vtd.rs` |
-| 41 | `core` | `iommu.rs` |
 | 18 | `core` | `src/kernel/extensions/board/stm32-usart/src/platform/st/stm32/usart.rs` |
 | 5 | `core` | `mm.rs` |
 | 1 | `core` | `arch/speculation.rs` |
@@ -743,7 +702,7 @@ Justified. The panic report, its catalogue and the backtrace walker run when the
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `core` | `vmap.rs` |
 
-### armv7a: Reached only when something has already failed — 63 statements
+### armv7a: Reached only when something has already failed — 60 statements
 
 Justified, line by line. Each of these runs only when hardware misbehaves or an invariant the rest of the kernel keeps has broken: a counter that never advances, a reset that did not reset, a table that lost an entry it was just given. A passing run cannot show one without first breaking what it defends against, and removing it would leave the failure unhandled. Each argument below says what would have to go wrong.
 
@@ -753,13 +712,13 @@ Justified, line by line. Each of these runs only when hardware misbehaves or an 
 | 8 | `item` | `syscall/native.rs` |
 | 7 | `item` | `discovery/devmgr.rs` |
 | 6 | `core` | `object/port.rs` |
-| 5 | `core` | `iommu.rs` |
 | 4 | `core` | `vmap.rs` |
 | 3 | `core` | `arch/armv7a/mod.rs` |
 | 3 | `core` | `object/process.rs` |
 | 3 | `core` | `sched/queue.rs` |
 | 3 | `core` | `trap.rs` |
 | 2 | `core` | `arch/arm_common/gicv2.rs` |
+| 2 | `core` | `iommu.rs` |
 | 2 | `core` | `mm.rs` |
 | 2 | `core` | `object/interrupt.rs` |
 | 2 | `core` | `sched/mod.rs` |
@@ -783,7 +742,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `console/input.rs` |
 | 1 | `core` | `mm.rs` |
 
-### armv7a: Hardware the measured machine does not have — 316 statements
+### armv7a: Hardware the measured machine does not have — 311 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
@@ -793,8 +752,8 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 47 | `item` | `discovery/pci.rs` |
 | 44 | `core` | `device.rs` |
 | 40 | `core` | `console/screen.rs` |
-| 16 | `core` | `iommu.rs` |
 | 15 | `core` | `discovery/acpi.rs` |
+| 11 | `core` | `iommu.rs` |
 | 5 | `item` | `main.rs` |
 | 4 | `core` | `arch/armv7a/smp.rs` |
 | 4 | `core` | `console/output.rs` |
@@ -808,7 +767,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `discovery/fdt.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### armv7a: Needs a test — 214 statements
+### armv7a: Needs a test — 213 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -835,13 +794,13 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `arch/armv7a/mod.rs` |
 | 1 | `core` | `arch/armv7a/speculation.rs` |
 | 1 | `core` | `console/input.rs` |
-| 1 | `core` | `iommu.rs` |
 | 1 | `core` | `irq.rs` |
 | 1 | `core` | `sched/mod.rs` |
 | 1 | `core` | `sched/task.rs` |
-| 3 | | *and 3 more files* |
+| 1 | `core` | `signal_frame.rs` |
+| 2 | | *and 2 more files* |
 
-### armv7a: argued line by line — 318 statements
+### armv7a: argued line by line — 269 statements
 
 From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -927,30 +886,9 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `init.rs` | `fn run_default` +2 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
 | `init.rs` | `fn run_default` +4 | Hardware the measured machine does not have | /sbin/init starting, or failing for a reason other than not being there: an image that carries a /sbin/init, which none xtask builds does -- every image names its program or builds one in. |
 | `iommu.rs` | `fn Domain::clear_faults` +2 | Hardware the measured machine does not have | Faults cleared only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
-| `iommu.rs` | `fn Domain::pin_with` +22 | Hardware the measured machine does not have | The pin's translated branch, taken only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
-| `iommu.rs` | `fn Domain::pin_with` +23 | Hardware the measured machine does not have | A frame above what a translated domain's tables address (TRANSLATED_BITS): RAM that high, which no suite machine has. |
-| `iommu.rs` | `fn Domain::pin_with` +25 | Hardware the measured machine does not have | The pin's translated branch, taken only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn Domain::provoke_interrupt` +5 | Hardware the measured machine does not have | The out-of-domain probe's fault, provoked only through a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn Domain::provoke` +0 | Hardware the measured machine does not have | The out-of-domain probe's fault, provoked only through a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn Domain::take_fault` +3 | Hardware the measured machine does not have | A domain's fault, read only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +13, +14 | Hardware the measured machine does not have | The unpin's translated branch, taken only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +15 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +19 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn Domain::unpin_waiting` +22 | Reached only when something has already failed | A unit that never finished an operation, tables that would not unmap a page they mapped, or an invalidation the unit never completed: the domain keeps the pin for good rather than free what a device may reach. A working unit -- every unit QEMU emulates answers at once -- never takes it. |
-| `iommu.rs` | `fn bring_up_smmu` +11 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +14 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +17 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +22, +23 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +26 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +3, +4 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +30, +31 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +33 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +35 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +37 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_smmu` +7, +8, +9 | Unreachable on the measured architecture | Programs the SMMUv3s the IORT describes, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn bring_up_vtd` +10, +11 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +41 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn bring_up_vtd` +55 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
 | `iommu.rs` | `fn count_if_stray` +2 | Hardware the measured machine does not have | Counts a fault a unit recorded, only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn count_if_stray` +4 | Reached only when something has already failed | A stray fault that is not a refused access: an SMMUv3 event of another kind. The audit requires none; a device whose DMA stops for another reason, or tables the unit refused, would be one. |
 | `iommu.rs` | `fn drain` +0, +1 | Hardware the measured machine does not have | Reads a unit's faults, only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
@@ -958,19 +896,6 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `iommu.rs` | `fn drain` +3 | Hardware the measured machine does not have | Reads a unit's faults, only for a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `iommu.rs` | `fn drain` +7 | Reached only when something has already failed | The first stray fault the audit read: a DMA fault no check provoked, which the boot then fails on (STAGE10_DMA_FAULT). |
 | `iommu.rs` | `fn drain` +9 | Hardware the measured machine does not have | The out-of-domain probe's own fault, still recorded when the audit reads the unit: a unit that records it after the probe stopped looking. QEMU's VT-d and SMMUv3 record every fault of the probe's before its completion is seen, and the probe drains them then; every suite boot reports 0 late faults. |
-| `iommu.rs` | `fn endpoints` +1, +2 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn endpoints` +4, +5 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +10 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +13 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn explicit_dmar` +6, +7 | Unreachable on the measured architecture | Reads the DMAR, x86-64's ACPI description of its VT-d units, and a VT-d unit: neither exists on an Arm machine. |
-| `iommu.rs` | `fn place_iort` +1, +2, +3 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +11 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +13 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +15 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +5 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn place_iort` +8 | Unreachable on the measured architecture | Places a function through the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn smmu_stream_for` +11, +12 | Unreachable on the measured architecture | Streams recorded from the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
-| `iommu.rs` | `fn smmu_stream_for` +5, +6, +7 | Unreachable on the measured architecture | Streams recorded from the IORT, one of ACPI's tables: ARMv7-A boots through U-Boot with a device tree, and this kernel reads no ACPI there. |
 | `iommu.rs` | `struct Fault` +2 | Hardware the measured machine does not have | A fault record, made only by a unit translating a translated domain, which needs an IOMMU unit the kernel programs: on ARMv7-A it programs none -- bring_up_smmu reads only the IORT, and the SMMUv3 virt's device tree describes is left alone by design, since U-Boot keeps its virtio devices from offering the platform's translation and they would bypass it anyway. |
 | `main.rs` | `fn bring_up_memory` +3 | Reached only when the kernel is stopping | The failure arm in `bring_up_memory`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `MEMORY_BRING_UP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |
 | `main.rs` | `fn bring_up_processors` +28 | Reached only when the kernel is stopping | The failure arm in `bring_up_processors`: it runs only when the bring-up or self-check it follows has reported a property broken, and it stops the machine with the catalogue's `STAGE4_SMP` and FERRIX-PANIC. A passing boot is by definition one that never takes it; making it run means breaking what that step proves. |

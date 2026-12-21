@@ -16,11 +16,11 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`sched`](#sched) | 156 | 2 | 2 | 11 |
 | [`discovery`](#discovery) | 142 | 105 | 125 | 8 |
 | [`syscall`](#syscall) | 115 | 10 | 10 | 3 |
-| [`iommu`](#iommu) | 86 | - | 1 | 2 |
-| [`user`](#user) | 70 | - | 1 | 3 |
+| [`user`](#user) | 68 | - | 1 | 3 |
 | [`main`](#main) | 58 | 6 | 4 | 1 |
 | [`object`](#object) | 51 | 11 | 32 | 8 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
+| [`iommu`](#iommu) | 34 | - | - | 2 |
 | [`init`](#init) | 24 | 12 | 12 | 1 |
 | [`trap`](#trap) | 11 | - | - | 1 |
 | [`smp`](#smp) | 8 | 4 | 4 | 1 |
@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
 | [`timer`](#timer) | - | - | 1 | 1 |
-| **Total** | **1184** | **161** | **214** | 76 |
+| **Total** | **1130** | **161** | **213** | 76 |
 
 ---
 
@@ -185,21 +185,12 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 ---
 
-## `iommu`
-
-| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
-|---|---|---:|---:|---:|---:|---|
-| `iommu.rs` | `core` | 71 | 0 | 1 | 0 | - |
-| `iommu/remapping.rs` | `core` | 15 | - | - | 15 | `fn bring_up` +17, +26, +30, +40, +44, +54; `fn prepare_console` +27; `fn unmask_console` +1, +2, +4, +5; `fn finish_console` +12; `fn note_check_vector` +5; `fn note_retired_delivery` +4, +6 |
-
----
-
 ## `user`
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `user/vmo.rs` | `core` | 46 | 0 | 1 | 0 | - |
-| `user/space.rs` | `core` | 23 | 0 | 0 | 0 | - |
+| `user/space.rs` | `core` | 21 | 0 | 0 | 0 | - |
 | `user/cache.rs` | `core` | 1 | - | - | 1 | `fn List::close_up` +2 |
 
 ---
@@ -237,6 +228,15 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | `console/screen.rs` | `core` | 4 | 3 | 0 | 0 | - |
 | `console/log.rs` | `core` | 2 | 0 | 0 | 0 | - |
 | `console/pstore.rs` | `core` | 2 | - | - | 2 | `fn attach` +25; `fn placement` +21 |
+
+---
+
+## `iommu`
+
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
+|---|---|---:|---:|---:|---:|---|
+| `iommu.rs` | `core` | 19 | 0 | 0 | 0 | - |
+| `iommu/remapping.rs` | `core` | 15 | - | - | 15 | `fn bring_up` +17, +26, +30, +40, +44, +54; `fn prepare_console` +27; `fn unmask_console` +1, +2, +4, +5; `fn finish_console` +12; `fn note_check_vector` +5; `fn note_retired_delivery` +4, +6 |
 
 ---
 

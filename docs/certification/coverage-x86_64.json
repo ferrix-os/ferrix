@@ -1931,10 +1931,6 @@
           "digest": "db71ed76dd9df043",
           "offsets": [6, 9, 10, 12, 21, 22]
         },
-        "fn check_forged": {
-          "digest": "2e1c805742ca39be",
-          "offsets": [9, 10, 18, 19, 20, 21, 25, 26, 27, 28, 29, 30, 35, 37, 38, 39, 46, 47, 58, 62, 66, 80, 81, 82, 85, 88, 93, 100, 101, 102]
-        },
         "fn check_framebuffer": {
           "digest": "d12a4aef3fa31dea",
           "offsets": [2, 10, 14, 21]
@@ -1994,10 +1990,6 @@
         "fn deliver": {
           "digest": "6f1f20273b402052",
           "offsets": [0, 1, 4, 6, 7, 8, 13, 14, 16, 17, 22, 24, 26, 28]
-        },
-        "fn forge": {
-          "digest": "d4bb591597ba9598",
-          "offsets": [8, 19, 21, 22, 23, 25, 29, 30, 32, 38, 42, 43, 44]
         },
         "fn minted_elsewhere": {
           "digest": "e34f6277436acd68",
@@ -2168,29 +2160,9 @@
     "iommu/check.rs": {
       "ring": "core",
       "items": {
-        "fn check_dma_faults": {
-          "digest": "7886c888d4d95ed9",
-          "offsets": [0, 1, 9, 20]
-        },
-        "fn check_fault_events_masked": {
-          "digest": "929568952a19f20b",
-          "offsets": [1]
-        },
-        "fn check_firmware_left_on": {
-          "digest": "5551edb26a9236d7",
-          "offsets": [1, 4]
-        },
-        "fn check_stray_deliveries": {
-          "digest": "9085c165e1cef37c",
-          "offsets": [1, 4, 5, 11]
-        },
         "fn require_attach_refused": {
           "digest": "64b81966f9d3df63",
           "offsets": [7, 10]
-        },
-        "fn require_masked_byte_served": {
-          "digest": "61d1a522a084bc14",
-          "offsets": [0]
         },
         "fn run": {
           "digest": "3fbf02e6bbfaab2e",

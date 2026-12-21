@@ -1,6 +1,6 @@
 # AArch64 max kernel reduction, 2026-12-21
 
-This pass revisits [TINY-KERNEL](TINY-KERNEL.md) on develop at `c65acf92f`. The branch implements the shared code below. The filesystem experiment and other structural proposals are separate from that patch.
+This pass revisits [TINY-KERNEL](TINY-KERNEL.md) on develop at `c65acf92f`. The branch implements the shared code and the first two structural changes below.
 
 ## What changed
 
@@ -19,14 +19,16 @@ Local Windows builds used Rust 1.99.1 and the max profile flags, with checks on.
 | Refactored release | 65,256 | 29,960 | 95,216 | 21,416 |
 | Refactored development, opt-level 1 | 65,256 | 35,836 | 101,092 | 21,416 |
 | Development experiment without direct VFS dependencies | 65,166 | 30,971 | 96,137 | 21,416 |
+| After both structural changes, release | 62,318 | 28,355 | 90,673 | 21,166 |
+| After both structural changes, opt-level 1 | 62,318 | 29,424 | 91,742 | 21,166 |
 
-The release file set stayed constant. The 115-line saving reduced llvm-size's text figure from 2,154,521 to 2,154,365 bytes. The 36,000-line target uses opt-level 1. File counts include inactive branches and data. A proof inventory must also account for checks in the image, assembly, board support and toolchain code.
+The release file set stayed constant during deduplication. The 115-line saving reduced llvm-size's text figure from 2,154,521 to 2,154,365 bytes. The two structural changes then saved 4,543 release lines and 9,350 development lines. The final release text measured 2,012,245 bytes. The 36,000-line target uses opt-level 1. File counts include inactive branches and data. A proof inventory must also account for checks in the image, assembly, board support and toolchain code.
 
 ## Structural work in priority order
 
 ### 1. Separate IOMMU backends at build time
 
-This is the strongest candidate for reducing executable behavior. In `src/kernel/src/iommu.rs`, `units` (162) and `bring_up` (2091) select multiple families from firmware. The AArch64 release ELF contains symbols for VT-d, AMD-Vi and RISC-V, including AMD-Vi enablement. This goes beyond unused source in a file.
+The original AArch64 release ELF contained VT-d, AMD-Vi and RISC-V symbols. The micro shape now builds only SMMUv3 on AArch64 and only VT-d and AMD-Vi on x86_64. This applies to fast as well as max. Hybrid, lift and other targets retain the previous backend set. The table gives the original inventory.
 
 | Candidate source on AArch64 | Product lines inspected |
 |---|---:|
@@ -36,13 +38,19 @@ This is the strongest candidate for reducing executable behavior. In `src/kernel
 | ACPI DMAR and IVRS parsers | 733 |
 | Total under consideration | 4,783 |
 
-Start with the 2,625 lines of backend files. Keep shared domain, pin, unwind and fault handling, and select the supported backend in one place. Audit every caller of remapping and the firmware parsers before counting those savings. Preserve SMMUv3 and existing device-tree behavior. Today even an unprogrammed unit's registers are kept out of driver apertures. Reject an unsupported topology safely before handing out DMA or MMIO. Silently treating an unknown unit as absent would change isolation. Test mixed and malformed firmware, missing translation, driver refusals and fault reporting. Require absence of excluded symbols and dep-info plus positive tests on the architectures that retain each backend. The gross inventory excludes new guards and glue.
+The bring-up check stops with FX-1003 before programming any unit on a readable DMAR or IVRS on AArch64, any readable IORT on x86_64 (even one without an SMMUv3), or a foreign unit enumerated by the device-tree readers. A supported table alongside a foreign table does not override this refusal. Unreadable ACPI entries remain outside the check. The supported paths keep register reservations, the existing off switches and the no-unit path. The failed attachment check still requires no domain under L.iommu.110. The new firmware refusal needs its own requirement and gate review before landing.
 
 ### 2. Remove the VFS dependency from the micro build
 
-A throwaway opt-level 1 build changed `user/space.rs` to use `ferrix_errno::Errno` directly, excluded `syscall::program` under the micro shape and removed the core and item manifests' direct VFS dependency in that copy. The program reader uses OpenFile and its init consumer is already hybrid-only. The build succeeded. It dropped 11 VFS source files (4,865 lines) and 90 net kernel lines. The check count stayed constant. The experiment increased llvm-size text by 2,464 bytes. It establishes a dependency reduction only.
+The core uses ferrix_errno for ENOMEM. The item compiles the program file reader and depends on ferrix-vfs only for the kernel and none personalities. The lift keeps its own manifests. Cargo trees for both targets excluded ferrix-vfs from max and retained it in present. The AArch64 release line table contained no VFS files. The ELF had SMMUv3 symbols and no symbols from the excluded kernel backends or ferrix_vfs. The earlier opt-level 1 experiment in the table measured the VFS change alone.
 
-For production, retain the dependencies for hybrid builds and lift, check each profile's manifest selection, run all boot checks, and verify that neither the ring-0 dependency graph nor the line table includes VFS. Preserve Linux program loading in linuxd. The experimental manifest deletion was unconditional and must not be applied to all builds.
+### Local smoke tests
+
+Run `python tools/common/check/smoke-max.py --arch aarch64 --boot-only --dep-info target/aarch64-unknown-none-softfloat/debug/ferrix-kernel.d` with the default Cargo target directory. Replace `--boot-only` with `--init PATH` for the extra linuxd and btrfsd rows with a matching static BusyBox. The dependency check is for the changed build only.
+
+AArch64 max TCG passed before the structural changes, after the IOMMU split and after the VFS change. The micro boot explicitly omits Linux-in-kernel checks. The smoke test requires translation, aperture protection, a clean fault audit, refusal of a failed attachment, 20 lift refusals, linuxd startup and Btrfs fill, sync, rewrite, remount and readback. The test rejects 28 altered transcripts and 10 invalid dependency lists.
+
+A local host harness exercised bring_up with mock table lookup and programming callbacks on both backend selections. All 18 cases passed. Disabling the DMAR or IORT guard failed its respective test. AArch64 QEMU refused -acpitable, so this provides no firmware-level injection evidence. The internal review was conditional on the refusal control, requirement mapping, coverage carry and reference gates. The carry dropped 112 anchors as unmeasured. Remaining anchors and generated justification passed local checks. The gate host and review ledger were unavailable.
 
 ### 3. Narrow the address-space interface
 
@@ -58,4 +66,4 @@ Do not add these inventories together as a prediction. Rebuild and compare one c
 
 Local scheduler tests passed (144). A host comparison of the two extracted page-removal implementations using standard collections matched 373,248 cases across held pages, page states, ranges and output capacities. This does not exercise concurrent kernel code. The max release and development kernels built. Kernel and lift Clippy, development stack depth, release frame probes, seal tags and the fallible allocation check passed. The coverage carry dropped the old Vmo::hold offset 21 from residual and argued evidence on three architectures. Its replacement remains unmeasured.
 
-The optional optimized stack walk could not locate the same six paths on both builds. The Windows boundary checker reported the same 156 removable-crate problems on both trees. Reference gates, boots, final coverage carry and a recorded review are outstanding. No formal proof is claimed.
+The optional optimized stack walk could not locate the same six paths on both builds. The Windows boundary checker reported the same 156 removable-crate problems on both trees. Reference gates, the remaining boots, coverage carry after rebase and a recorded review are outstanding. No formal proof is claimed.

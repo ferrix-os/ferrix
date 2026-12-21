@@ -1030,10 +1030,6 @@
     "iommu/check.rs": {
       "ring": "core",
       "items": {
-        "fn check_dma_faults": {
-          "digest": "7886c888d4d95ed9",
-          "offsets": [9, 20]
-        },
         "fn run": {
           "digest": "3fbf02e6bbfaab2e",
           "offsets": [0, 9, 16, 26, 30]

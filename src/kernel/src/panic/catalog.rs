@@ -2613,7 +2613,8 @@ pub static STAGE10_DISPLAY_COPIES: Explanation = Explanation {
 pub static STAGE10_IOMMU: Explanation = Explanation {
     code: "FX-1003",
     title: "the kernel could not establish IOMMU isolation",
-    meaning: "A driver in ring 3 pins the pages it gives a device into that device's IOMMU domain \
+    meaning: "The kernel stops before programming any unit if firmware names an unsupported \
+              IOMMU family. A driver in ring 3 pins the pages it gives a device into that device's IOMMU domain \
               and hands the device the addresses the pin returns, so the domain decides what the \
               device's DMA can reach. `iommu/check.rs`'s check_domains pins two frames through a \
               device node's domain and requires one domain per node, an address for each frame, a \

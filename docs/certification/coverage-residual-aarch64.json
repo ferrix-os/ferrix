@@ -9,7 +9,7 @@
   ],
   "arch": "aarch64",
   "profile": "debug",
-  "unreached": 605,
+  "unreached": 586,
   "files": {
     "arch/aarch64/console.rs": {
       "ring": "core",
@@ -559,18 +559,6 @@
     "iommu.rs": {
       "ring": "core",
       "items": {
-        "fn Domain::unpin_waiting": {
-          "digest": "8c6b74c26ad9c5af",
-          "offsets": [15, 19, 22]
-        },
-        "fn bring_up_smmu": {
-          "digest": "ef3dc91c8668783e",
-          "offsets": [17, 19]
-        },
-        "fn bring_up_vtd": {
-          "digest": "8aa286a4afa89429",
-          "offsets": [10, 11, 41, 55, 58]
-        },
         "fn count_if_stray": {
           "digest": "84dd094dac4f5b93",
           "offsets": [4]
@@ -578,18 +566,6 @@
         "fn drain": {
           "digest": "fc8536376ff8409d",
           "offsets": [7, 9]
-        },
-        "fn endpoints": {
-          "digest": "b40752a6010e35c5",
-          "offsets": [1, 2, 4, 5]
-        },
-        "fn explicit_dmar": {
-          "digest": "c974cb112bbd3f80",
-          "offsets": [6, 7, 10, 13]
-        },
-        "fn place_iort": {
-          "digest": "ae054c7809cb1a59",
-          "offsets": [15]
         }
       }
     },
