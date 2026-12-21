@@ -7,6 +7,12 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2026-12-21 (customer)** **One-time admin merge for PR #60.**
+  After correcting the critical regressions, merge PR #60 into develop
+  without waiting for the outstanding CI and certification gates.
+  Keep the checks and timing limits unchanged. The pending gates remain
+  unverified and FX-0971 remains open.
+
 * **2026-12-15 (customer)** **BIOS web network interrupts.**
   Use MSI-X by default on the admitted VirtIO NIC. Keep polling as a
   fallback for devices without a usable interrupt route and as a test
