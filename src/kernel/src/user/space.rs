@@ -3111,7 +3111,7 @@ impl AddressSpace {
         };
         match filled {
             Ok(()) => Ok(()),
-            Err(ferrix_vfs::Errno::ENOMEM) => Err(SpaceError::OutOfMemory),
+            Err(ferrix_errno::Errno::ENOMEM) => Err(SpaceError::OutOfMemory),
             Err(_) => Err(SpaceError::Unreadable(address)),
         }
     }

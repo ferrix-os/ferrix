@@ -65,12 +65,9 @@ ferrix-description.workspace = true
 
 # What the core carries for the Linux personality, which itself is the part
 # src/kernel/extensions/personality/linux/: Linux's numbers and types where
-# the architecture's entry, signal frames and traps meet them, the vDSO's
-# image, and the VFS's types a few of the core's files name (user/,
-# panic/). The core's debt to the personality, not parts.
+# the architecture's entry, signal frames and traps meet them, and the vDSO image.
 ferrix-linux-abi.workspace = true
 ferrix-vdso.workspace = true
-ferrix-vfs.workspace = true
 
 # The screen: text on the framebuffer for the console and the panic screen,
 # and the panic's QR code. A personality=user kernel links neither

@@ -3,6 +3,7 @@
 
 python tools/common/check/smoke-max.py --arch aarch64 --init /path/to/busybox
 Use --boot-only for the boot subset. --serial checks a saved test-boot log.
+Add --dep-info path/to/ferrix-kernel.d to check the matching Cargo build.
 """
 import argparse
 from pathlib import Path
@@ -40,8 +41,33 @@ def check_boot(text, arch):
             raise ValueError(f"{arch} missing boot evidence for {pattern}")
 
 
+def check_dependencies(text, arch):
+    """Use the final binary's Cargo dep-info, including its transitive dependencies."""
+    text = text.replace("\\", "/")
+    pc = {"vtd", "amdvi", "ivrs", "remapping"}
+    arm = {"smmuv3"}
+    expected = arm if arch == "aarch64" else pc
+    actual = {name for name in pc | arm | {"riscv"} if f"/src/iommu/{name}.rs" in text}
+    if actual != expected:
+        raise ValueError(f"{arch} expected {sorted(expected)} IOMMU modules, found {sorted(actual)}")
+    for path in ("/src/lib/fs/common/vfs/", "/src/syscall/program.rs"):
+        if path in text:
+            raise ValueError(f"kernel still depends on {path}")
+
+
 def self_test():
     for arch, pc, arm in (("x86_64", 1, 0), ("aarch64", 0, 1)):
+        deps = "/src/iommu/smmuv3.rs" if arm else " ".join(
+            f"/src/iommu/{name}.rs" for name in ("vtd", "amdvi", "ivrs", "remapping")
+        )
+        check_dependencies(deps, arch)
+        for bad in ("", deps + " /src/iommu/riscv.rs", deps + " /src/lib/fs/common/vfs/src/lib.rs",
+                    deps + " /src/syscall/program.rs", deps + " /src/iommu/" + ("vtd.rs" if arm else "smmuv3.rs")):
+            try:
+                check_dependencies(bad, arch)
+            except ValueError:
+                continue
+            raise AssertionError(f"accepted dep-info {bad}")
         good = f"""build    profile=max level=none personality=user fs=server checks=on
 iommu    {pc} VT-d units and {arm} SMMUv3s translating, 0 remapping only, 0 left alone
 iommu    {pc} VT-d units, {arm} SMMUv3s; 4 PCI functions behind one, 0 of them untranslated, 0 bypassing, 0 unresolved
@@ -77,7 +103,10 @@ def main():
     mode.add_argument("--init", type=Path)
     mode.add_argument("--serial", type=Path)
     mode.add_argument("--boot-only", action="store_true")
+    parser.add_argument("--dep-info", type=Path)
     args = parser.parse_args()
+    if args.dep_info and (args.self_test or args.serial):
+        check_dependencies(args.dep_info.read_text(), args.arch)
     if args.self_test:
         return
     if args.serial:
@@ -93,6 +122,8 @@ def main():
         subprocess.run(["cargo", "xtask", name, *common, *extra], cwd=ROOT, check=True)
         if name == "test-boot":
             check_boot(serial.read_text(errors="replace"), args.arch)
+            if args.dep_info:
+                check_dependencies(args.dep_info.read_text(), args.arch)
 
 
 if __name__ == "__main__":
