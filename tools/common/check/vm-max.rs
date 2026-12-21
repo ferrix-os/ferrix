@@ -1,4 +1,4 @@
-//! A single-threaded Linux guest for test-vm-max. Built directly against musl.
+//! A Linux guest for test-vm-max. Built directly against musl.
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::os::fd::AsRawFd;
@@ -37,6 +37,47 @@ fn map(pages: usize, flags: i32, fd: i32) -> *mut u8 {
     );
     assert!(!p.is_null());
     p
+}
+
+/// Race a kernel copy into an anonymous page against discard in the same
+/// address space. Only inspect the page after both syscalls have returned.
+fn concurrent_discard(fd: i32) {
+    use std::sync::Barrier;
+    let base = map(3, PRIVATE | ANON, -1);
+    // SAFETY: the mapping stays live through the join. The worker discards
+    // only the middle page. Neither thread holds Rust references into it.
+    unsafe {
+        let middle = base.add(PAGE);
+        let address = middle as usize;
+        write_volatile(base, 71);
+        write_volatile(base.add(2 * PAGE), 73);
+        let gate = Barrier::new(2);
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| {
+                for _ in 0..64 {
+                    gate.wait();
+                    let rc = madvise(address as *mut u8, PAGE, DISCARD);
+                    gate.wait();
+                    assert_eq!(rc, 0);
+                }
+            });
+            for _ in 0..64 {
+                write_volatile(middle, 91);
+                gate.wait();
+                let n = pread(fd, middle, 1, 0);
+                gate.wait();
+                assert_eq!(n, 1);
+                assert!(matches!(read_volatile(middle), 0 | 19));
+                assert_eq!(read_volatile(base), 71);
+                assert_eq!(read_volatile(base.add(2 * PAGE)), 73);
+            }
+            worker.join().unwrap();
+        });
+        assert_eq!(madvise(middle, PAGE, DISCARD), 0);
+        assert_eq!(read_volatile(middle), 0);
+        assert_eq!(munmap(base, 3 * PAGE), 0);
+    }
+    println!("vm-max concurrent discard and refault ok");
 }
 
 fn main() {
@@ -126,6 +167,7 @@ fn main() {
         assert_eq!(munmap(backing, PAGE), 0);
         println!("vm-max remap rollback growth and retirement ok");
     }
+    concurrent_discard(fd);
     std::fs::remove_file("/tmp/vm-max").unwrap();
     println!("vm-max complete");
 }

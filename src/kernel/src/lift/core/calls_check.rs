@@ -116,8 +116,51 @@ pub fn run(job: Handle, arena: Handle, executable: Handle) -> Result<u32, &'stat
     )?;
     reserve(job, arena)?;
     window(job, arena, executable)?;
+    native_clone()?;
+    crate::println!("  vm-max native clone isolation and lifetime ok");
     arch_prctl_answers_nosys()?;
     Ok(20)
+}
+
+/// Ordinary native spaces retain their clone contract even when Linux
+/// programs use placed windows. Exercise both directions of private COW.
+fn native_clone() -> Result<(), &'static str> {
+    use ferrix_native::space::{self, Access};
+    const PAGE: usize = 4096;
+    let parent = space::create(Kernel).map_err(|_| "clone source")?;
+    let at = parent
+        .allocate(None, 3 * PAGE, Access::ReadWrite)
+        .map_err(|_| "clone allocate")?;
+    for (offset, byte) in [(0, 11), (PAGE, 22), (2 * PAGE, 33)] {
+        if parent.write(at + offset, &[byte]) != Ok(1) {
+            return Err("clone seed");
+        }
+    }
+    let last = at + 2 * PAGE;
+    parent
+        .protect(last, PAGE, Access::Read)
+        .map_err(|_| "clone protect")?;
+    let child = parent.clone_space().map_err(|_| "SPACE_CLONE")?;
+    if child.write(at, &[44]) != Ok(1) || parent.write(at + PAGE, &[55]) != Ok(1) {
+        return Err("clone private write");
+    }
+    if child.write(last, &[66]) != Err(Error::Fault) {
+        return Err("clone lost read-only protection");
+    }
+    let mut byte = [0];
+    for (offset, expected) in [(0, 11), (PAGE, 55), (2 * PAGE, 33)] {
+        if parent.read(at + offset, &mut byte) != Ok(1) || byte != [expected] {
+            return Err("clone changed source");
+        }
+    }
+    parent.unmap(at, PAGE).map_err(|_| "clone source unmap")?;
+    drop(parent);
+    for (offset, expected) in [(0, 44), (PAGE, 22), (2 * PAGE, 33)] {
+        if child.read(at + offset, &mut byte) != Ok(1) || byte != [expected] {
+            return Err("clone lost contents after source close");
+        }
+    }
+    Ok(())
 }
 
 /// `arch_prctl`'s number from normal mode answers `ENOSYS`: a user kernel has no writer of
@@ -177,9 +220,14 @@ fn reserve(job: Handle, arena: Handle) -> Result<(), &'static str> {
 /// made for the purpose and never started.
 fn window(job: Handle, arena: Handle, executable: Handle) -> Result<(), &'static str> {
     use ferrix_native_abi::lift::{PLACE_EXECUTE, PLACE_MOST, PLACE_WRITE};
-    let (_process, space) =
+    let (process, space) =
         crate::sys::process_new(b"lift-check").map_err(|()| "a process for the window's check")?;
+    // Never launched, so no last thread will close either handle.
+    let _process = ferrix_native::handle::OwnedHandle::from_raw(Kernel, Handle(process));
     let space = Handle(space);
+    let view = ferrix_native::space::Space::from_owned(
+        ferrix_native::handle::OwnedHandle::from_raw(Kernel, space),
+    );
     let page: u64 = 0x10_0000;
     let entry = |flags: u64, offset: u64| {
         let mut bytes = [0_u8; 16];
@@ -218,9 +266,9 @@ fn window(job: Handle, arena: Handle, executable: Handle) -> Result<(), &'static
         lift_calls::space_place(Kernel, space, arena, &many),
         Error::InvalidArgs,
     )?;
-    let view = core::mem::ManuallyDrop::new(ferrix_native::space::Space::from_owned(
-        ferrix_native::handle::OwnedHandle::from_raw(Kernel, space),
-    ));
+    if !matches!(view.clone_space(), Err(Error::Unsupported)) {
+        return Err("SPACE_CLONE on a window");
+    }
     let writable = core::mem::ManuallyDrop::new(ferrix_native::vmo::Vmo::from_owned(
         ferrix_native::handle::OwnedHandle::from_raw(Kernel, arena),
     ));

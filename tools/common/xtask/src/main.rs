@@ -994,13 +994,16 @@ fn test_vm_max(args: &Args) -> Result<()> {
     Ok(())
 }
 
-const VM_MAX_MARKERS: [&str; 9] = [
+const VM_MAX_MARKERS: [&str; 12] = [
     "profile=max ",
+    "cases of the page cache with kernel objects alone",
+    "vm-max native clone isolation and lifetime ok",
     "linuxd   booted",
     "vm-max fork isolation and shared visibility ok",
     "vm-max anonymous discard and file refault ok",
     "vm-max protection refusal and restore ok",
     "vm-max remap rollback growth and retirement ok",
+    "vm-max concurrent discard and refault ok",
     "vm-max complete",
     "the shell exited with 0",
     "linuxd   ended with Some(0)",
@@ -1026,7 +1029,7 @@ fn vm_max_requires_ordered_checks_and_clean_exits() {
     reordered.swap(2, 3);
     assert!(missing_vm_marker(&reordered).is_some());
     let mut failed = good;
-    failed[7] = "the shell exited with 1".into();
+    failed[10] = "the shell exited with 1".into();
     assert!(missing_vm_marker(&failed).is_some());
 }
 
