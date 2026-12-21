@@ -20,13 +20,17 @@ def check_boot(text, arch):
         rf"iommu\s+{units} translating, 0 remapping only, 0 left alone",
         rf"iommu\s+{units.replace(' and ', ', ')}; [1-9]\d* PCI functions behind one, "
         r"0 of them untranslated, 0 bypassing(?:, \d+ root complex)?, 0 unresolved",
-        r"iommu\s+0 DMA faults recorded that no check provoked, 0 of them unit events other "
-        r"than a refused access, across 1 units that translate or remap \(1 translating\)",
+        r"iommu\s+0 faults recorded in an unchecked boot, 0 of them not a refused DMA access "
+        r"\(interrupt requests' included\), across 1 units that translate or remap",
+        r"iommu\s+1 units reserved, none of [1-9]\d* published apertures over one or over the memory map, "
+        r"and an aperture minted over one withheld",
+        r"linuxd\s+root built",
+        r"linuxd\s+booted",
         r"iommu\s+K14 at no memory: pci .*refused attachment gave no domain and left nothing attached",
-        r"FERRIX-BOOT-OK stages 1-12",
+        r"FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: personality=user",
     ]
-    if text.count("FERRIX-BOOT-OK") != 1:
-        raise ValueError("expected one complete checked boot")
+    if text.count("FERRIX-BOOT-") != 1:
+        raise ValueError("expected one complete micro boot")
     for pattern in required:
         if not re.search(pattern, text):
             raise ValueError(f"{arch} missing boot evidence for {pattern}")
@@ -38,13 +42,17 @@ def self_test():
 iommu    {pc} VT-d units and {arm} SMMUv3s translating, 0 remapping only, 0 left alone
 iommu    {pc} VT-d units, {arm} SMMUv3s; 4 PCI functions behind one, 0 of them untranslated, 0 bypassing, 0 unresolved
 iommu    K14 at no memory: pci 0000:00:01.0's refused attachment gave no domain and left nothing attached
-iommu    0 DMA faults recorded that no check provoked, 0 of them unit events other than a refused access, across 1 units that translate or remap (1 translating)
-FERRIX-BOOT-OK stages 1-12"""
+iommu    0 faults recorded in an unchecked boot, 0 of them not a refused DMA access (interrupt requests' included), across 1 units that translate or remap
+iommu    1 units reserved, none of 4 published apertures over one or over the memory map, and an aperture minted over one withheld
+linuxd   root built
+linuxd   booted
+FERRIX-BOOT-UNCHECKED stages 1-12 brought up, the self-checks that run a Linux program not built: personality=user"""
         check_boot(good, arch)
         for old, new in (("profile=max", "profile=none"), ("4 PCI", "0 PCI"), ("0 of them untranslated", "1 of them untranslated"),
                          ("0 bypassing", "1 bypassing"), ("0 unresolved", "1 unresolved"),
-                         ("no domain", "an untranslated domain"), ("0 DMA", "1 DMA"),
-                         ("1 translating", "0 translating"), ("BOOT-OK", "BOOT-UNCHECKED")):
+                         ("no domain", "an untranslated domain"), ("0 faults", "1 faults"),
+                         ("1 units reserved", "0 units reserved"),
+                         ("BOOT-UNCHECKED", "BOOT-OK"), ("booted", "failed"), ("root built", "failed")):
             try:
                 check_boot(good.replace(old, new), arch)
             except ValueError:
