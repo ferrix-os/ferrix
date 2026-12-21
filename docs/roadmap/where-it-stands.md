@@ -71,8 +71,9 @@ entry names the commits; the design document holds the detail, and
   projections over mutual TLS ([LOGGING.md](../LOGGING.md) §10.2.1,
   08dd2373d). It is a diagnostic profile (DMA unisolated, the RTC
   untrusted), claimed for nothing; it runs the website's
-  live host, whose page (`docs/website/status.html`) is on the website's
-  `develop` and not yet published. The Starling server port
+  live host, whose [page](https://ferrix-os.org/status.html) is
+  published since 2026-12-21 but reads *Unavailable* until its metrics gateway
+  (`docs/website/edge`) is up and `ferrix-os.org` points at it. The Starling server port
   came and went to the apps repository (b30c16138, 08f179a90).
 * **Rust's `std` for native programs** (00358f1e9, 571cf7bba;
   [native-std.md](native-std.md)): `ferrix-std` builds on the pinned stable

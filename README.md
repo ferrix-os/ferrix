@@ -111,8 +111,9 @@ ferrofetch beside it.*
   ([docs/microkernel/NATIVE-MAX.md](docs/microkernel/NATIVE-MAX.md)).
   The build flag `linux_abi=off` leaves the Linux layer out altogether: 1.4 MB
   of code against 7.4 MB, on x86-64. Such a kernel runs a web server on a
-  cloud VM, as a diagnostic build; the website's page for it
-  (`docs/website/status.html`) is on the website's `develop`, not yet published. None of these is the kernel the releases ship,
+  cloud VM, as a diagnostic build; the website's
+  [live host page](https://ferrix-os.org/status.html) shows it once its metrics
+  gateway is up (until then it reads *Unavailable*). None of these is the kernel the releases ship,
   and none is claimed for anything yet.
 
 [The roadmap](docs/roadmap/where-it-stands.md) tracks what is done and what is
