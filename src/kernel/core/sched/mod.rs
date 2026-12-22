@@ -4103,7 +4103,10 @@ pub(crate) unsafe fn own_restricted_slot()
 fn switch_user_state(previous: &Arc<Task>, next: &Arc<Task>) {
     // First of all, for a dead task too (K1 §7.1, 6093 (1)).
     // SAFETY: (CONTEXT) this processor holds the queue lock, and `previous` is what it ran.
-    arch::restricted_before_switch(previous.is_dead(), unsafe { previous.restricted_slot() });
+    let slot = unsafe { previous.restricted_slot() };
+    // SAFETY: (SHARED) as above: the lock held is the run queue's that owns `previous`.
+    let own = unsafe { previous.own_record() };
+    arch::restricted_before_switch(previous.is_dead(), slot, own);
     if !previous.is_dead() {
         // SAFETY: (SHARED) this processor holds the run queue lock that owns `previous`.
         if let Some(state) = unsafe { previous.user_state() } {

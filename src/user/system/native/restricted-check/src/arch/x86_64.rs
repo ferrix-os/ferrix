@@ -565,6 +565,44 @@ pub(crate) fn read_vectors() -> u64 {
     value
 }
 
+/// `MXCSR` and the x87 control word as this mode has them from its start, and the pair
+/// [`round_down`] sets: rounding down in both, every exception masked in both.
+const CONTROLS: (u32, u16) = (0x1F80, 0x037F);
+const CONTROLS_DOWN: (u32, u16) = (0x3F80, 0x077F);
+
+/// Have this mode's own floating point round down, or, `on` false, to nearest again.
+pub(crate) fn round_down(on: bool) {
+    let (mxcsr, control) = if on { CONTROLS_DOWN } else { CONTROLS };
+    // SAFETY: two values with no reserved bit and no exception unmasked; this program's
+    // soft-float code uses neither unit.
+    unsafe {
+        asm!(
+            "ldmxcsr [{mxcsr}]",
+            "fldcw [{control}]",
+            mxcsr = in(reg) &raw const mxcsr,
+            control = in(reg) &raw const control,
+            options(nostack, readonly),
+        );
+    }
+}
+
+/// Whether what [`round_down`] set to round down still does.
+pub(crate) fn rounds_down() -> bool {
+    let (mut mxcsr, mut control) = (0_u32, 0_u16);
+    // SAFETY: the two are stored where these are.
+    unsafe {
+        asm!(
+            "stmxcsr [{mxcsr}]",
+            "fnstcw [{control}]",
+            mxcsr = in(reg) &raw mut mxcsr,
+            control = in(reg) &raw mut control,
+            options(nostack),
+        );
+    }
+    // The low six bits are exceptions seen.
+    (mxcsr & !0x3F, control) == CONTROLS_DOWN
+}
+
 /// Whether the processor has what [`vectors`] runs.
 pub(crate) fn has_vectors() -> bool {
     let leaf1 = core::arch::x86_64::__cpuid(1);

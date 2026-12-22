@@ -1284,6 +1284,7 @@ mod no_restricted {
     pub(crate) const fn restricted_before_switch(
         _: bool,
         _: *mut Option<alloc::boxed::Box<RestrictedState>>,
+        _: Option<*mut super::UserState>,
     ) {
     }
     pub(crate) fn restricted_kick_on_trap(_: &mut super::TrapFrame) {}

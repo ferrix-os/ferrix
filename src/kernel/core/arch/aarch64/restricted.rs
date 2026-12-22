@@ -485,7 +485,12 @@ pub(crate) const fn lazy_vector_trap(_: &TrapFrame) -> bool {
 }
 
 /// See [`lazy_vector_trap`].
-pub(crate) const fn before_switch(_: bool, _: *mut Option<alloc::boxed::Box<RestrictedState>>) {}
+pub(crate) const fn before_switch(
+    _: bool,
+    _: *mut Option<alloc::boxed::Box<RestrictedState>>,
+    _: Option<*mut UserState>,
+) {
+}
 
 /// See [`lazy_vector_trap`].
 pub(crate) const fn is_vector_in_kernel(_: &TrapFrame) -> bool {

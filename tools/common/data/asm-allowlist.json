@@ -14,7 +14,7 @@
     "'Convenient in assembly' is not a reason. 'Faster in assembly' is not a",
     "reason either -- measure it, then argue it in the entry."
   ],
-  "max_total_lines": 2803,
+  "max_total_lines": 2807,
   "//max_total_lines": [
     "2354 for the opt-in BIOS diagnostic (design ledger 12414). Three header directives request a framebuffer and one IN reads PCI selector/data. See docs/ASSEMBLY.md.",
     "2350 since 2026-12-13, 2261 + 83 + 6 for the QEMU x86-64 BIOS prototype. Reviewed: ledger 12406 (2026-12-13, OK IF B1-B3), 2350/2350. bios-final.log BOOT-OK and linuxless-final.log BOOT-UNCHECKED, both status 33. See the two src/boot/common/bios entries and docs/ASSEMBLY.md.",
@@ -64,7 +64,8 @@
     "1705 since 2026-10-17 (rfds-bhi, F-85, L.x86_64.180, consultant ledger line 2294 (3)) for Branch History Injection on x86-64: syscall.rs +33, for ferrix_clear_bhb, Linux's clear_bhb_loop of calls, taken jumps and an lfence whose branch structure is the defence, and a second SYSCALL entry that runs it after the same save, now a macro both entries use, which LSTAR selects so no branch can carry a system call past the loop; trap.rs +10, for the call of the loop from the ordinary and the paranoid ring-3 entries behind the plan's byte and an lfence; speculation.rs +3, for the boot check's call of it. The tree went from 1659 to 1705.",
     "1732 since 2026-10-29 (power-seat, ACPI S5, L.x86_64.213, consultant ledger line 4704): x86-64 cpu.rs's `outw` and `inw` (+2), the PM1 control blocks' 16-bit accesses.",
     "1734 since 2026-10-30 (mce-log, L.x86_64.228, consultant ledger line 4772, M2): x86-64 trap.rs's paranoid entry tests for vector 18 as it does for 1 (+2, a cmpq and a je), so a machine check from ring 3 moves to the task's kernel stack as a #DB does; the frame's move is the existing code.",
-    "2803 since 2026-12-20 (RISC-V RV64, docs/riscv64.md): the port's eleven files, each as its x86-64 and AArch64 counterpart and argued in its own entry (+449): the loader's switch (14), the kernel's CPU primitives (18), SBI calls (14), the IMSIC's indirect CSRs (3), the secondary hart entry (17), the context switch and the user FPU's save (123), the trap vector and the way to U-mode (124), the lift's counter and fence.i (2), linuxd's stack switch (4), the native runtime (52), and K1's restricted-mode images (78). The develop commits that added the first seven (6548a82c2, a5d727e12) left them off this list."
+    "2803 since 2026-12-20 (RISC-V RV64, docs/riscv64.md): the port's eleven files, each as its x86-64 and AArch64 counterpart and argued in its own entry (+449): the loader's switch (14), the kernel's CPU primitives (18), SBI calls (14), the IMSIC's indirect CSRs (3), the secondary hart entry (17), the context switch and the user FPU's save (123), the trap vector and the way to U-mode (124), the lift's counter and fence.i (2), linuxd's stack switch (4), the native runtime (52), and K1's restricted-mode images (78). The develop commits that added the first seven (6548a82c2, a5d727e12) left them off this list.",
+    "2807 since 2026-12-22 (F-155, L.x86_64.273, ledger 12779 V2): restricted-check's x86-64 file +4, LDMXCSR, FLDCW, STMXCSR and FNSTCW, by which case 195 sees that a switch in the fast exit's gap leaves normal mode its own rounding. The program is built soft-float, so core::arch's _mm_getcsr and _mm_setcsr cannot be called, and the x87 pair has no Rust spelling."
   ],
   "max_ratio": 0.06,
   "//max_ratio": [
@@ -250,8 +251,8 @@
     },
     {
       "file": "src/user/system/native/restricted-check/src/arch/x86_64.rs",
-      "max_lines": 203,
-      "reason": "One more system call before the first image, for case 145's second native call past a RESUME (ledger 6674). K1's boot check: position-independent images a thread runs in restricted mode, each a way out the kernel must handle (`syscall`, `int3`, `ud2`, a divide by zero, a load, store and fetch through a register, `popf` with the trap flag, 32-bit code's `int $0x80`), and a copy in the copy window, whose landing is an address. An instruction that faults on purpose has no Rust spelling."
+      "max_lines": 207,
+      "reason": "Four loads and stores of MXCSR and the x87 control word for case 195 (F-155). One more system call before the first image, for case 145's second native call past a RESUME (ledger 6674). K1's boot check: position-independent images a thread runs in restricted mode, each a way out the kernel must handle (`syscall`, `int3`, `ud2`, a divide by zero, a load, store and fetch through a register, `popf` with the trap flag, 32-bit code's `int $0x80`), and a copy in the copy window, whose landing is an address. An instruction that faults on purpose has no Rust spelling."
     },
     {
       "file": "src/user/system/native/linuxd/src/arch/x86_64.rs",

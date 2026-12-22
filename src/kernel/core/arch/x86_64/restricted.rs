@@ -1149,7 +1149,14 @@ pub(crate) fn is_vector_in_kernel(frame: &TrapFrame) -> bool {
 /// next, and, for a task that lives on, the registers saved as the program's, its own
 /// record told that the switch has nothing to save. So no other task reads the program's
 /// values, and `XRSTOR` does not fault in ring 0 (K1 §7.1 (b)). One byte unless it is up.
-pub(crate) fn before_switch(dead: bool, slot: *mut Option<alloc::boxed::Box<RestrictedState>>) {
+///
+/// `own` is the outgoing task's own record, passed in: the queue names the incoming task
+/// as its current one already, so the running task's record is not to be asked for here.
+pub(crate) fn before_switch(
+    dead: bool,
+    slot: *mut Option<alloc::boxed::Box<RestrictedState>>,
+    own: Option<*mut UserState>,
+) {
     if !FAST {
         return;
     }
@@ -1171,8 +1178,11 @@ pub(crate) fn before_switch(dead: bool, slot: *mut Option<alloc::boxed::Box<Rest
     state.lazy = false;
     // SAFETY: (CONTEXT) the registers are the program's, as the flag being up says.
     unsafe { state.other.save_vectors_only() };
-    // SAFETY: (CONTEXT) the outgoing task's record, active being null in normal mode.
-    let _ = unsafe { sched::with_own_user_state(UserState::skip_next_vector_save) };
+    if let Some(own) = own {
+        // SAFETY: (CONTEXT) the outgoing task's record, under the queue lock the caller holds;
+        // the save about to follow is of this one, active being null in normal mode.
+        unsafe { (*own).skip_next_vector_save() };
+    }
 }
 
 /// `RESTRICTED_ENTER`'s context: copied once and checked, and held.

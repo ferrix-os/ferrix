@@ -228,12 +228,16 @@ fn null_fs_load() -> Result<(), i32> {
 
 /// Case 174's channel to the check, for the other thread.
 static CHANNEL: AtomicU64 = AtomicU64::new(0);
-/// Its steps: 1 the other thread is ready, 2 it may look, 3 it found its own.
+/// Its steps: 1 the other thread is ready, 2 it may look, 4 it has looked long enough, 3 it
+/// found its own.
 static STEP: AtomicU64 = AtomicU64::new(0);
 /// Its stack.
 static OTHER_STACK: Stack = Stack(core::cell::UnsafeCell::new([0; 0x8000]));
 /// What the other thread keeps in `XMM5`.
 const OTHER_VECTOR: u64 = 0xB0B0_B0B0_0000_0174;
+/// How often case 174's thread blocks in the gap with the other thread beside it: which task
+/// is next is the scheduler's to say, so one time shows nothing.
+const BLOCKS: u32 = 64;
 
 /// [`CHANNEL`] as the part of [`Given`] an ask reads.
 fn channel_only() -> Given {
@@ -267,7 +271,17 @@ fn other_thread() -> Result<(), i32> {
         sys(nr::THREAD_YIELD, [0; 6]).map_err(|_| 174)?;
     }
     hold(arch::fs_word() == OTHER_WORD, 174)?;
-    hold(arch::read_vectors() == OTHER_VECTOR, 174)
+    hold(arch::read_vectors() == OTHER_VECTOR, 174)?;
+    // And it is saved whole each time it is switched out: the note that a record needs no
+    // save is the blocked thread's. Another value each time, since the last is in the record.
+    let mut value = OTHER_VECTOR;
+    while STEP.load(Acquire) == 2 {
+        value = value.wrapping_add(1);
+        arch::clobber_vectors(value);
+        sys(nr::THREAD_YIELD, [0; 6]).map_err(|_| 174)?;
+        hold(arch::read_vectors() == value, 174)?;
+    }
+    Ok(())
 }
 
 /// [`other_thread`] as a thread's body.
@@ -293,8 +307,31 @@ fn await_step(want: u64, case: i32) -> Result<(), i32> {
     }
 }
 
+/// Case 195: switched out in the gap by a yield, with case 174's other thread beside it:
+/// normal mode has its own vector registers after, its `MXCSR` and its x87 control word, and
+/// not the program's. A wait would show nothing: it lets the vector registers go.
+fn switched_in_the_gap(
+    given: &Given,
+    context: &ferrix_native_abi::restricted::Context,
+) -> Result<(), i32> {
+    let mut value = 0x0195_0195_0000_0000_u64;
+    for _ in 0..BLOCKS {
+        settle_on(given, 0, 195)?;
+        value += 1;
+        arch::clobber_vectors(value);
+        arch::round_down(true);
+        syscall_exit(&enter(context), arch::GETPPID, 195)?;
+        sys(nr::THREAD_YIELD, [0; 6]).map_err(|_| 195)?;
+        hold(arch::rounds_down(), 195)?;
+        hold(arch::read_vectors() == value, 195)?;
+    }
+    arch::round_down(false);
+    Ok(())
+}
+
 /// Case 174: blocked in the gap: the next task finds its own `FS` and its own vector
-/// registers, and the program finds its own by the general way back (6464 Z4, 6093 (1)).
+/// registers, then and after its own next switch, and the program finds its own by the
+/// general way back (6464 Z4, 6093 (1)).
 fn blocked_in_the_gap(given: &Given) -> Result<(), i32> {
     sys(
         nr::THREAD_CREATE,
@@ -324,6 +361,16 @@ fn blocked_in_the_gap(given: &Given) -> Result<(), i32> {
         hold(tries > 0, 190)?;
     }
     STEP.store(2, Release);
+    block_a_moment(174)?;
+    for _ in 0..BLOCKS {
+        // The last wait may have ended on another processor.
+        settle_on(given, 0, 174)?;
+        syscall_exit(&enter(&context), arch::GETPPID, 174)?;
+        block_a_moment(174)?;
+    }
+    switched_in_the_gap(given, &context)?;
+    // Not over a failure the other thread has told.
+    let _ = STEP.compare_exchange(2, 4, Release, Ordering::Relaxed);
     await_step(3, 174)?;
     fault_exit(&resume(0), arch::VECTOR_BREAKPOINT, 174)?;
     let back = read()?;

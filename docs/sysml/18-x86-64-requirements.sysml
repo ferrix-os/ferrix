@@ -4256,11 +4256,15 @@ package FerrixX8664Requirements {
         }
         requirement <'L.x86_64.273'> aSwitchTakesTheVectorsDown : ItemLowLevel {
             attribute :>> statement = "Every switch shall clear CR0.TS first, a dead task's too, and a task
-                that lives on shall have the registers saved as the program's.";
+                that lives on shall have the registers saved as the program's and its own
+                record, not the next task's, noted as needing no save.";
             attribute :>> criterion = "restricted-check's cases 134 (a kill with the mark up in the gap;
                 the next task's XRSTOR takes no #NM) and 174 (blocked in the gap: the next
-                task's FS and vectors its own, the program's after), in an image built
-                restricted_fastpath=on (K1.md §7.1, ledger 7363).";
+                task's FS and vectors its own, then and over its own next switches, the
+                program's after) and 195 (switched out in the gap by a yield: normal mode's
+                vectors, MXCSR and x87 control word its own), in an image built
+                restricted_fastpath=on (K1.md §7.1, ledger 7363, 12779); with the next
+                task's record noted 174 fails, and with none noted 195.";
             attribute :>> parent = "H.TRAP.24";
             attribute :>> unit = ("arch::x86_64::restricted::before_switch",
                 "arch::x86_64::restricted::is_vector_in_kernel",
