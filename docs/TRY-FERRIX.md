@@ -37,7 +37,10 @@ you install**.
 ## In QEMU (recommended)
 
 The command below is the machine Ferrix is tested in: an Intel IOMMU
-(`intel-iommu`) and virtio devices with `iommu_platform=on`. You also need
+(`intel-iommu`) and virtio devices with `iommu_platform=on` (in libvirt,
+`<driver iommu='on'/>`). Keep that on **every** virtio device: one without it
+goes round the IOMMU, and the installed system then starts no USB, disk or
+network driver at all. The boot log names the device. You also need
 OVMF, QEMU's UEFI firmware
 (`apt install qemu-system-x86 ovmf`, `dnf install qemu-system-x86
 edk2-ovmf`, `pacman -S qemu-full edk2-ovmf`).

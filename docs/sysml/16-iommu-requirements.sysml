@@ -54,7 +54,8 @@ package FerrixIommuRequirements {
         requirement <'L.iommu.2'> placementsAreCounted : ItemLowLevel {
             attribute :>> statement = "report shall count on the console the PCI
                 functions firmware places behind a unit, those
-                it places behind none, and those it describes in a way the kernel
+                it places behind none or that go round their unit (L.iommu.112),
+                and those it describes in a way the kernel
                 cannot follow.";
             attribute :>> criterion = "On every machine xtask test-boot boots, the
                 discovery line is printed and counts 1 or more PCI functions behind a
@@ -90,7 +91,9 @@ package FerrixIommuRequirements {
                 segment or the only host.";
             attribute :>> criterion = "On ARMv7-A each of the 5 PCI functions is
                 reported behind the SMMUv3 the device tree gives as the stream its
-                host's iommu-map gives.";
+                host's iommu-map gives: the host bridge as placed, and the virtio
+                devices, which U-Boot has without VIRTIO_F_ACCESS_PLATFORM, as going
+                round it (L.iommu.112).";
             attribute :>> parent = "H.DMA.1";
             attribute :>> unit = ("iommu::place_tree", "iommu::behind");
         }
@@ -203,8 +206,8 @@ package FerrixIommuRequirements {
         }
         requirement <'L.iommu.11'> noUnitNoTranslation : ItemLowLevel {
             attribute :>> statement = "domain_for shall give an untranslated domain
-                to a function no translating unit covers, including every function
-                before bring_up and every function behind an SMMUv3 only a device
+                to a function no translating unit covers or that goes round its unit
+                (L.iommu.112), including every function before bring_up and every function behind an SMMUv3 only a device
                 tree describes.";
             attribute :>> criterion = "On ARMv7-A the first PCI function's domain is
                 untranslated, and so is a domain made before bring_up.";
@@ -1652,6 +1655,30 @@ package FerrixIommuRequirements {
                 domain given outside a held kernel, it stops naming that (n27e-kc2-open-x86).";
             attribute :>> parent = "H.DMA.3";
             attribute :>> unit = "iommu::domain_placed";
+        }
+        requirement <'L.iommu.112'> aVirtioFunctionRoundItsUnitIsNotTranslated : ItemLowLevel {
+            attribute :>> statement = "A PCI virtio function not seen, at enumeration and before
+                anything is given it, to offer VIRTIO_F_ACCESS_PLATFORM under
+                VIRTIO_F_VERSION_1 shall be taken to go round every unit: counted bypassing
+                and said by name when a unit covers it, never counted translated, and given
+                an untranslated domain ahead of any identity domain. Seen means read from
+                its modern common configuration: a transitional device, none such
+                configuration, one outside an assigned memory BAR or over memory the kernel
+                owns, and a feature word of all ones are each not seen. The device is not
+                reset; its feature selector is left 0 and its memory decoding as found.";
+            attribute :>> criterion = "Host test: only an offer of both bits, neither word
+                all ones, is one (uses_platform_addresses). Boot: test-iommu-bypass, the
+                pattern disk without iommu_platform=on, prints 1 bypassing and 0
+                unresolved, names that disk with its stream, and devmgr refuses it for its
+                DMA, on x86-64, AArch64 and RV64; the same machine with the bit counts 0
+                bypassing (test-boot). Under ferrix.unisolated on x86-64 the disk is
+                served, its interrupt too. With every function taken to be seen, the row
+                fails.";
+            attribute :>> parent = "H.DMA.1";
+            attribute :>> unit = ("discovery::pci::platform::virtio", "discovery::pci::platform::offered",
+                "discovery::pci::platform::common", "iommu::note_goes_round",
+                "iommu::goes_round", "iommu::as_it_goes", "iommu::discover", "iommu::would_translate",
+                "iommu::domain_for");
         }
     }
 }

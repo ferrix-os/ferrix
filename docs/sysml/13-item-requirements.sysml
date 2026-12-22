@@ -1023,11 +1023,14 @@ package FerrixItemRequirements {
         requirement <'H.DMA.1'> everyFunctionBehindAUnit : ItemHighLevel {
             attribute :>> statement = "Where a translating IOMMU is present, every
                 PCI function the kernel enumerates shall be placed behind a unit
-                before its driver starts, and a function no unit covers shall be
-                reported.";
+                before its driver starts, and a function no unit covers, or a virtio
+                function that does not say its DMA goes through one, shall be
+                reported and counted bypassing.";
             attribute :>> criterion = "The boot counts N functions behind units, 0
                 bypassing and 0 unresolved (the `iommu` line), with VT-d on x86-64
-                and SMMUv3 on AArch64.";
+                and SMMUv3 on AArch64, on machines whose virtio devices are given
+                iommu_platform=on; one that is not is counted 1 bypassing and gets no
+                driver (test-iommu-bypass).";
             attribute :>> parent = ("O.DMA", "ASR-4");
         }
         requirement <'H.DMA.2'> outOfDomainWritesRefused : ItemHighLevel {

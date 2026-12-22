@@ -63,12 +63,13 @@ use ferrix_pci::header::{
 use ferrix_pci::msi::Msi;
 use ferrix_pci::msix as pci_msix;
 use ferrix_pci::topology::Bridge;
-use ferrix_pci::virtio::{self as virtio_pci, SharedMemory, TYPE_ENTROPY, TYPE_GPU, Transport};
+use ferrix_pci::virtio::{SharedMemory, TYPE_ENTROPY, TYPE_GPU, Transport};
 use ferrix_pci::walk::{Function, Walk};
 use ferrix_pci::window;
 use ferrix_pci::{Address, ConfigSpace, PciError};
 
 mod held_off_check;
+mod platform;
 #[cfg(not(ferrix_personality = "user"))]
 mod virtio;
 
@@ -980,10 +981,10 @@ fn check_function(
     };
     let mut found_transport = None;
     let mut host_visible = None;
-    if let Some(kind) = virtio_pci::device_type(&identity, subsystem)
-        && let Some(transport) = Transport::find(&*space, address)?
+    // Before anything asks for its domain, the entropy check below first.
+    if let Some((kind, transport)) =
+        platform::virtio(space, address, &identity, subsystem, &regions, reserved)?
     {
-        transport.verify(&regions)?;
         report.virtio += 1;
         found_transport = Some(transport);
         // The window a virtio GPU's host maps blob resources into

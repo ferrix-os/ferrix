@@ -117,6 +117,7 @@ test-init
 test-input
 test-install
 test-intel-uapi
+test-iommu-bypass
 test-ipc-equiv
 test-iso
 test-iso-install

@@ -448,7 +448,7 @@ pub(crate) fn judge(
             .flatten(),
         args.amd_vi.then(|| amdvi_problem(lines)).flatten(),
         gate("config", config_problem(arch, lines)),
-        qemu.then(|| iommu_problem(lines)).flatten(),
+        qemu.then(|| iommu_problem(arch, lines)).flatten(),
         walk_problem(arch, args, lines),
         (qemu && !args.amd_vi)
             .then(|| gate("runs", runs_problem(arch, lines)))
@@ -1251,6 +1251,9 @@ const UNRESOLVED: &str = " unresolved";
 /// unit.
 const BYPASSING: &str = " bypassing";
 
+/// What a virtio function that ignores the unit covering it is said to do.
+const GOES_ROUND: &str = " goes round the unit at ";
+
 /// QEMU's RISC-V `virt` machine as the RV64 port boots it: the device tree
 /// alone, since the kernel reads no ACPI on RISC-V yet, and the AIA's APLIC
 /// and IMSIC files in place of the PLIC, for PCI functions' MSIs
@@ -1282,7 +1285,7 @@ pub(crate) const VIRT_MACHINE: [&str; 4] = [
 /// wrote it.
 ///
 /// Verifies: L.iommu.2, L.iommu.46
-fn iommu_problem(lines: &[String]) -> Option<String> {
+fn iommu_problem(arch: Arch, lines: &[String]) -> Option<String> {
     let Some(line) = lines.iter().find(|line| line.contains(BEHIND_IOMMU)) else {
         return Some("the kernel never reported where its IOMMUs are".to_owned());
     };
@@ -1313,8 +1316,26 @@ fn iommu_problem(lines: &[String]) -> Option<String> {
     }
     // Every function on these machines is behind their unit, the ones below
     // a root port included (`docs/NVIDIA.md` §2.3): one counted bypassing
-    // is a description the kernel misread as naming nothing.
-    if count_before(line, BYPASSING) != Some(0) {
+    // is a description the kernel misread as naming nothing. ARMv7-A's
+    // virtio devices go round theirs, for U-Boot's sake (`attach_rng`), so
+    // there it is exactly those, each said by name with its stream: all but
+    // the host bridge.
+    let round = if arch == Arch::Armv7a {
+        let said = lines
+            .iter()
+            .filter(|line| line.contains(GOES_ROUND) && line.contains(" as stream 0x"))
+            .fold(0_u32, |count, _| count + 1);
+        if said == 0 || count_before(line, BEHIND_IOMMU) != Some(1) {
+            return Some(format!(
+                "not every virtio device was seen to go round the IOMMU: `{}`",
+                line.trim()
+            ));
+        }
+        said
+    } else {
+        0
+    };
+    if count_before(line, BYPASSING) != Some(round) {
         return Some(format!(
             "a PCI function was placed behind no IOMMU: `{}`",
             line.trim()
@@ -4001,7 +4022,7 @@ fn qemu_command(
     attach_firmware_data(&mut command, arch);
     attach_display(&mut command, arch, args, &binary);
     attach_asked_for(&mut command, arch, args, &binary);
-    attach_test_disk(&mut command, arch)?;
+    attach_test_disk(&mut command, arch, args)?;
     attach_btrfs_disk(&mut command, arch)?;
     attach_install_disks(&mut command, arch, image, args);
     attach_root_disk(&mut command, arch, args)?;
@@ -4706,7 +4727,7 @@ pub(crate) fn usb_keyboard(id: &str) -> String {
     format!("usb-kbd,bus={USB_BUS}.0,port=1.1,id={id}")
 }
 
-fn attach_test_disk(command: &mut Command, arch: Arch) -> Result<()> {
+fn attach_test_disk(command: &mut Command, arch: Arch, args: &Args) -> Result<()> {
     let disk = test_disk::ensure()?;
     println!(
         "  {arch}: test disk {} as virtio-blk-pci: {}",
@@ -4720,7 +4741,7 @@ fn attach_test_disk(command: &mut Command, arch: Arch) -> Result<()> {
             display(&disk)
         ),
     ]);
-    let device = if arch == Arch::Armv7a {
+    let device = if arch == Arch::Armv7a || args.disk_round_iommu {
         "virtio-blk-pci,drive=testdisk,disable-legacy=on"
     } else {
         "virtio-blk-pci,drive=testdisk,disable-legacy=on,iommu_platform=on"
@@ -6746,7 +6767,7 @@ mod tests {
             "  iommu    1 VT-d units, 0 SMMUv3s; 6 PCI functions behind one, 0 of them untranslated, 0 bypassing, 0 unresolved",
             "  iommu    pci 0000:00:02.0 behind the VtD unit at 0xfed90000 as stream 0x10",
         ]);
-        assert_eq!(iommu_problem(&boot), None);
+        assert_eq!(iommu_problem(Arch::X86_64, &boot), None);
     }
 
     #[test]
@@ -6754,24 +6775,54 @@ mod tests {
         let nothing = lines(&[
             "  iommu    0 VT-d units, 0 SMMUv3s; 0 PCI functions behind one, 2 bypassing, 0 unresolved",
         ]);
-        assert!(iommu_problem(&nothing).is_some(), "nothing placed");
+        assert!(
+            iommu_problem(Arch::X86_64, &nothing).is_some(),
+            "nothing placed"
+        );
         let unresolved = lines(&[
             "  iommu    0 VT-d units, 1 SMMUv3s; 1 PCI functions behind one, 0 bypassing, 1 unresolved",
         ]);
-        assert!(iommu_problem(&unresolved).is_some(), "one unresolved");
+        assert!(
+            iommu_problem(Arch::X86_64, &unresolved).is_some(),
+            "one unresolved"
+        );
         let bypassing = lines(&[
             "  iommu    1 VT-d units, 0 SMMUv3s; 10 PCI functions behind one, 2 bypassing, 0 unresolved",
         ]);
-        assert!(iommu_problem(&bypassing).is_some(), "two bypassing");
+        assert!(
+            iommu_problem(Arch::X86_64, &bypassing).is_some(),
+            "two bypassing"
+        );
         let silent = lines(&["FERRIX-BOOT-OK stages 1-12"]);
-        assert!(iommu_problem(&silent).is_some(), "no line at all");
+        assert!(
+            iommu_problem(Arch::X86_64, &silent).is_some(),
+            "no line at all"
+        );
         let held = lines(&[
             "  iommu    2 VT-d units, 0 SMMUv3s; 6 PCI functions behind one, 1 of them untranslated, 0 bypassing, 0 unresolved",
         ]);
         assert!(
-            iommu_problem(&held).is_some(),
+            iommu_problem(Arch::X86_64, &held).is_some(),
             "one behind a unit that only remaps"
         );
+    }
+
+    #[test]
+    fn only_armv7as_virtio_devices_may_go_round_the_iommu() {
+        let boot = |behind: usize, bypassing: usize| {
+            lines(&[
+                &format!(
+                    "  iommu    0 VT-d units, 1 SMMUv3s; {behind} PCI functions behind one, {behind} of them untranslated, {bypassing} bypassing, 0 unresolved"
+                ),
+                "  iommu    pci 0000:00:01.0 goes round the unit at 0x9050000 that has it as stream 0x8: a virtio device that",
+            ])
+        };
+        assert_eq!(iommu_problem(Arch::Armv7a, &boot(1, 1)), None);
+        assert!(iommu_problem(Arch::Armv7a, &boot(1, 2)).is_some());
+        assert!(iommu_problem(Arch::Armv7a, &boot(1, 0)).is_some());
+        assert!(iommu_problem(Arch::Armv7a, &boot(2, 1)).is_some());
+        assert!(iommu_problem(Arch::AArch64, &boot(1, 1)).is_some());
+        assert!(iommu_problem(Arch::X86_64, &boot(1, 1)).is_some());
     }
 
     #[test]

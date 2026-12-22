@@ -820,6 +820,17 @@ answer: the integrator shall run `max` only on firmware whose `NOT_REQUIRED` is 
 the core it is asked about, and whose boot line "unaffected (firmware NOT_REQUIRED,
 AoU-49)" names it. A core unaffected by its own `CSV2` needs no such assumption.
 
+### AoU-50 — in a virtual machine, virtio devices go through the IOMMU and the host is honest
+
+The integrator shall give the machine an IOMMU that translates and remaps, and every
+virtio device `VIRTIO_F_ACCESS_PLATFORM`: QEMU's `disable-legacy=on,iommu_platform=on`,
+libvirt's `<driver iommu='on'/>`. Neither is the default. The element checks what the
+device offers (`L.iommu.112`): the boot line counts "0 bypassing", and names each device
+that goes round its unit, which then gets no driver. On x86-64 and RV64 one such device
+leaves no interrupt isolated, so no driver starts at all. The element cannot check that
+the host keeps to the offer; a host reads its guest's memory in any case. The behaviour is
+shown on QEMU's own device models and not on a `vhost` back end.
+
 ### AoU-41 — a safety partition maps no pager-backed VMO it did not choose
 A pager-backed VMO (`docs/microkernel/K3.md`) has absent pages its pager
 supplies: a fault on one waits for that pager, up to the pager's bound of at

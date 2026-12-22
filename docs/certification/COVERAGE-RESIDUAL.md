@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1688 | 344 | 221 | **1123** |
-| aarch64 | debug | 571 | 279 | 133 | **159** |
-| armv7a | debug | 847 | 343 | 293 | **211** |
+| x86_64 | coverage | 1682 | 344 | 215 | **1123** |
+| aarch64 | debug | 568 | 279 | 130 | **159** |
+| armv7a | debug | 844 | 343 | 290 | **211** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1688** unreached statements, coverage profile.
+**1682** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -26,9 +26,9 @@ The statements in the certified item that the measured suite did not reach, on e
 |---|---:|---:|
 | Unreachable on the measured architecture | 141 | 8% |
 | Reached only when the kernel is stopping | 139 | 8% |
-| Reached only when something has already failed | 59 | 3% |
+| Reached only when something has already failed | 59 | 4% |
 | Run, and credited to another line | 5 | 0% |
-| Hardware the measured machine does not have | 221 | 13% |
+| Hardware the measured machine does not have | 215 | 13% |
 | Needs a test | 1123 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
@@ -107,15 +107,15 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `user/space.rs` |
 
-### x86_64: Hardware the measured machine does not have — 221 statements
+### x86_64: Hardware the measured machine does not have — 215 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 95 | `core` | `device.rs` |
-| 44 | `item` | `discovery/pci.rs` |
 | 41 | `core` | `iommu/vtd.rs` |
+| 38 | `item` | `discovery/pci.rs` |
 | 12 | `core` | `arch/x86_64/speculation.rs` |
 | 6 | `core` | `discovery/fdt.rs` |
 | 5 | `core` | `arch/x86_64/clock.rs` |
@@ -325,7 +325,7 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 
 ## aarch64
 
-**571** unreached statements, debug profile.
+**568** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -335,7 +335,7 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | Reached only when the kernel is stopping | 115 | 20% |
 | Reached only when something has already failed | 71 | 12% |
 | Run, and credited to another line | 9 | 2% |
-| Hardware the measured machine does not have | 133 | 23% |
+| Hardware the measured machine does not have | 130 | 23% |
 | Needs a test | 159 | 28% |
 
 ### aarch64: Unreachable on the measured architecture — 84 statements
@@ -413,15 +413,15 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### aarch64: Hardware the measured machine does not have — 133 statements
+### aarch64: Hardware the measured machine does not have — 130 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 45 | `core` | `device.rs` |
-| 27 | `item` | `discovery/pci.rs` |
 | 25 | `core` | `arch/aarch64/console.rs` |
+| 24 | `item` | `discovery/pci.rs` |
 | 6 | `core` | `arch/aarch64/gic/gicv3_its.rs` |
 | 4 | `core` | `console/output.rs` |
 | 3 | `core` | `arch/aarch64/smp.rs` |
@@ -662,7 +662,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**847** unreached statements, debug profile.
+**844** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -672,7 +672,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | Reached only when the kernel is stopping | 168 | 20% |
 | Reached only when something has already failed | 60 | 7% |
 | Run, and credited to another line | 19 | 2% |
-| Hardware the measured machine does not have | 293 | 35% |
+| Hardware the measured machine does not have | 290 | 34% |
 | Needs a test | 211 | 25% |
 
 ### armv7a: Unreachable on the measured architecture — 96 statements
@@ -749,7 +749,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `console/input.rs` |
 | 1 | `core` | `mm.rs` |
 
-### armv7a: Hardware the measured machine does not have — 293 statements
+### armv7a: Hardware the measured machine does not have — 290 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
@@ -758,7 +758,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 125 | `core` | `iommu/smmuv3.rs` |
 | 44 | `core` | `device.rs` |
 | 40 | `core` | `console/screen.rs` |
-| 29 | `item` | `discovery/pci.rs` |
+| 26 | `item` | `discovery/pci.rs` |
 | 15 | `core` | `discovery/acpi.rs` |
 | 11 | `core` | `iommu.rs` |
 | 5 | `item` | `main.rs` |

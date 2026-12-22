@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1688,
+  "unreached": 1682,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -1149,10 +1149,6 @@
         "fn Space::unmapped": {
           "digest": "b944454195d0a92b",
           "offsets": [4]
-        },
-        "fn check_function": {
-          "digest": "6c4351c2daf4701c",
-          "offsets": [30, 49, 69, 77, 82, 83]
         },
         "fn hold_msix_off": {
           "digest": "3667cf81a07642eb",

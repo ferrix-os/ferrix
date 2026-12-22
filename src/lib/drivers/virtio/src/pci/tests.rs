@@ -428,3 +428,21 @@ fn every_error_describes_itself() {
         assert!(!std::format!("{error}").is_empty(), "{error:?}");
     }
 }
+
+/// Verifies: L.iommu.112
+#[test]
+fn only_a_real_offer_of_both_bits_goes_through_the_platform() {
+    let (version, platform) = (1, 1 << 1);
+    assert!(uses_platform_addresses(0, version | platform));
+    assert!(uses_platform_addresses(
+        0x3000_0000,
+        version | platform | 1 << 8
+    ));
+    assert!(!uses_platform_addresses(0, 0));
+    assert!(!uses_platform_addresses(0, version));
+    assert!(!uses_platform_addresses(0, platform));
+    // A register nobody answers has the bit set, as every other.
+    assert!(!uses_platform_addresses(0, u32::MAX));
+    assert!(!uses_platform_addresses(u32::MAX, version | platform));
+    assert!(!uses_platform_addresses(u32::MAX, u32::MAX));
+}

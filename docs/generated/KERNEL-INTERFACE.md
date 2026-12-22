@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3477 declarations in the core's files, 254 in the item's; 338 checks-only.
+3478 declarations in the core's files, 254 in the item's; 338 checks-only.
 
 ## ferrix-kernel-core
 
@@ -2232,6 +2232,7 @@ checks above is `pub` for raised checks (F3).
 | `frames_outside_allocator` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `identity_regions` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `learn_bridge` | fn | item |  |
+| `note_goes_round` | fn | item |  |
 | `register_invalidations_pending` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `report` | fn | bin |  |
 | `report_unchecked_faults` | fn | bin |  |

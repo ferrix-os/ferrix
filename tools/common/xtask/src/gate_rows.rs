@@ -196,6 +196,28 @@ const TEST_QUARANTINE: &[&str] = &[
 /// devmgr nor from the kernel's boot check.
 const TEST_DMA_REFUSED: &[&str] = &["test-dma-refused --arch x86_64 --accel kvm"];
 
+/// A virtio disk that goes round its IOMMU, on each unit that translates.
+const TEST_IOMMU_BYPASS: &[&str] = &[
+    "test-iommu-bypass --arch x86_64 --accel kvm",
+    "test-iommu-bypass --arch x86_64 --accel kvm --kernel-profile fast",
+    "test-iommu-bypass --arch x86_64 --accel kvm --kernel-profile max",
+    "test-iommu-bypass --arch aarch64",
+    "test-iommu-bypass --arch aarch64 --kernel-profile max",
+    "test-iommu-bypass --arch riscv64 --kernel-profile max",
+];
+
+/// Whether `path` decides which functions an IOMMU confines.
+fn reaches_iommu_placement(path: &str) -> bool {
+    [
+        "src/kernel/core/iommu.rs",
+        "src/kernel/core/discovery/pci.rs",
+        "src/kernel/core/discovery/pci/platform.rs",
+        "src/lib/drivers/virtio/src/pci.rs",
+        "tools/common/xtask/src/dma_refused.rs",
+    ]
+    .contains(&path)
+}
+
 /// Whether `path` reaches who may be handed a device: devmgr, its rule, the
 /// kernel's own start of a block driver, or the gate itself.
 fn reaches_dma_gate(path: &str) -> bool {
@@ -580,6 +602,12 @@ fn machine_rows(path: &str, rows: &mut Rows) {
         rows.add(TEST_DMA_REFUSED);
         rows.reasons.push(format!(
             "{path}: who may be handed a device: test-dma-refused"
+        ));
+    }
+    if reaches_iommu_placement(path) {
+        rows.add(TEST_IOMMU_BYPASS);
+        rows.reasons.push(format!(
+            "{path}: which functions an IOMMU confines: test-iommu-bypass"
         ));
     }
     if reaches_quarantine(path) {

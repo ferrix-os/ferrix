@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 847,
+  "unreached": 844,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -451,10 +451,6 @@
         "fn Space::unmapped": {
           "digest": "b944454195d0a92b",
           "offsets": [4]
-        },
-        "fn check_function": {
-          "digest": "6c4351c2daf4701c",
-          "offsets": [30, 49, 73]
         },
         "fn keep_ats_off": {
           "digest": "b343f36cd34cf965",

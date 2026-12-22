@@ -151,6 +151,11 @@
       "what": "enumeration; a function's drop gives back",
       "sites": 17
     },
+    "discovery/pci/platform.rs": {
+      "bucket": "boot",
+      "what": "a virtio function's feature words mapped for the read at enumeration, and unmapped",
+      "sites": 2
+    },
     "discovery/pci/virtio.rs": {
       "bucket": "boot",
       "what": "the kernel's entropy device; vector at bring-up",
@@ -169,7 +174,7 @@
     "iommu.rs": {
       "bucket": "job",
       "what": "pin_with's list: the pinning driver's job",
-      "sites": 28
+      "sites": 29
     },
     "iommu/amdvi.rs": {
       "bucket": "pool",

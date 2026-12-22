@@ -346,9 +346,11 @@ the line that decides it. Every row below was read from a boot, not assumed.
 Read the unit counts and the domain check's one word, not the function counts:
 how many functions a machine places behind a unit depends on which devices the
 gate asked QEMU for (six on a plain x86-64 boot, eight with the network on), and
-a machine can place every function behind a unit it never programs — ARMv7-A
-does exactly that, which is why its row is decided by the degraded line and not
-by `0 bypassing, 0 unresolved`.
+a machine can place functions behind a unit it never programs. ARMv7-A does that
+with its host bridge, and counts its virtio devices as bypassing: they are made
+without `VIRTIO_F_ACCESS_PLATFORM` there, so they go round the unit
+(`L.iommu.112`). That is why its row is decided by the degraded line. On the
+other machines the counts must read `0 bypassing, 0 unresolved`.
 
 The two untranslated rows are different failures and are not to be conflated:
 

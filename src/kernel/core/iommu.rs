@@ -368,6 +368,43 @@ fn claims(
 /// bus behind one is examined, and only read from then on.
 static BRIDGES: SpinLock<Vec<Bridge>> = SpinLock::new(Vec::new());
 
+/// The virtio functions not seen to send their DMA through the platform's
+/// translation, whatever unit covers them (`discovery::pci::platform`):
+/// filled at stage 10 as each is examined, before any domain is made for it.
+static GO_ROUND: SpinLock<Vec<Address>> = SpinLock::new(Vec::new());
+
+/// Record a function that goes round every unit.
+pub fn note_goes_round(function: Address) {
+    // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
+    GO_ROUND.lock().push(function);
+}
+
+/// Whether `function`'s DMA goes round every unit: the one answer that
+/// placing it, judging it and giving it a domain all go by. Its interrupts
+/// are remapped as any other's (`remapper_for`), where it raises them so.
+fn goes_round(function: Address) -> bool {
+    GO_ROUND.lock().contains(&function)
+}
+
+/// Where `function`'s DMA arrives, given where firmware's tables have it:
+/// `found`, but behind nothing, and said, for one that goes round the unit
+/// covering it (F-156).
+fn as_it_goes(function: Address, found: Behind, units: &[Unit]) -> Behind {
+    let Behind::Unit { unit, stream } = found else {
+        return found;
+    };
+    if !goes_round(function) {
+        return found;
+    }
+    let phys = units.get(unit).map_or(0, |unit| unit.phys);
+    println!(
+        "  iommu    pci {function} goes round the unit at {phys:#x} that has it as stream \
+         {stream:#x}: a virtio device that does not offer VIRTIO_F_ACCESS_PLATFORM (QEMU: \
+         iommu_platform=on; libvirt: <driver iommu='on'/>), so its DMA is not translated"
+    );
+    Behind::Nothing
+}
+
 /// Record a bridge PCI enumeration found (`discovery::pci`).
 pub fn learn_bridge(bridge: Bridge) {
     // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
@@ -502,7 +539,8 @@ pub(crate) struct Report {
     /// Of them, those whose unit does not translate: left alone, turned
     /// off by `ferrix.vtd=off`, or held to remapping only by an RMRR.
     pub(crate) untranslated: usize,
-    /// PCI functions firmware puts behind no unit.
+    /// PCI functions firmware puts behind no unit, and those that go round
+    /// the one it puts them behind.
     pub(crate) bypassing: usize,
     /// PCI functions firmware describes in a way this cannot follow.
     pub(crate) unresolved: usize,
@@ -543,7 +581,7 @@ fn discover(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) -> (Report, Vec<Unit
     let functions = pci_functions(nodes);
     let mut placements = Vec::new();
     let mut tally = ferrix_paging::vtd::unit::Tally::default();
-    let mut record = |function: Address, found: Behind| match found {
+    let mut record = |function: Address, found: Behind| match as_it_goes(function, found, &units) {
         Behind::Unit { unit, stream } => {
             tally.add(units.get(unit).is_some_and(translates));
             // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
@@ -2640,8 +2678,12 @@ fn endpoints<'a>(unit: &dmar::Drhd<'a>) -> impl Iterator<Item = Address> + 'a {
 /// `needs_certified` reads (`docs/microkernel/K14.md` §5). As [`domain_placed`] decides: a
 /// unit an RMRR or IVMD holds to remapping only translates nothing, and `programmed.smmu`
 /// holds only units that opened. A function not its own requester on an `SMMUv3` reads false
-/// (`topology::claims`, as VT-d's placement), which over-approximates to flagged.
+/// (`topology::claims`, as VT-d's placement), which over-approximates to flagged. A virtio
+/// function that goes round its unit reads false.
 pub fn would_translate(function: Address) -> bool {
+    if goes_round(function) {
+        return false;
+    }
     PROGRAMMED.get().is_some_and(|programmed| {
         #[cfg(ferrix_iommu_pc)]
         if vtd_unit_for(programmed, function).is_some_and(vtd::Unit::translating)
@@ -2692,6 +2734,10 @@ pub fn domain_for(function: Address) -> Option<Domain> {
     #[cfg(ferrix_iommu_pc)]
     if ivrs::is_exempt(function) {
         return None;
+    }
+    // Ahead of an identity domain too: that is a unit's, and this goes round it.
+    if goes_round(function) {
+        return Some(Domain::untranslated());
     }
     #[cfg(ferrix_iommu_pc)]
     if let Some((index, identity)) = programmed

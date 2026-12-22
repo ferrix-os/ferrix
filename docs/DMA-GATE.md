@@ -334,6 +334,18 @@ where devmgr refused every device those disks got drivers all the same, and
 the boot said nothing of it. It now asks `admit` of each, and starts none if
 one is refused. `test-dma-refused` is the row; finding F-154, ledger 12774.
 
+**A virtio device that goes round its unit** (2026-12-22, `L.iommu.112`).
+Bit 0 used to rest on firmware's tables alone. In a virtual machine a virtio
+device sends its DMA through the IOMMU only if the host gave it
+`VIRTIO_F_ACCESS_PLATFORM`, which QEMU and libvirt do not by default. The
+kernel reads that from each device at enumeration now, before anything is
+given it. One without it is counted bypassing and named, and bit 0 is clear
+for it. Bit 1 is the machine's: on x86-64 and RV64 it needs 0 bypassing, so
+**one such device leaves every bus master refused**, not itself alone, unless
+the boot carries `ferrix.unisolated`. AArch64, held to bit 0 alone, starts the
+others. The remedy is the host's setting, which the kernel's line names.
+`test-iommu-bypass` is the row; finding F-156, ledger 12779.
+
 **Argued, not checked** (ledger 4153 (4)): `start` is devmgr's only path
 that sends a device handle. The only `write_with` that carries handles is in
 `launch_in`; `launch` and `launch_in` are called only from the `start_*`

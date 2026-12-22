@@ -216,6 +216,9 @@ pub(crate) struct Args {
     /// remapping off, so no device's interrupts are isolated
     /// (`docs/NVIDIA.md` §12.3). Set by that gate, never by a flag.
     pub(crate) unisolated_interrupts: bool,
+    /// `test-iommu-bypass`: the pattern disk without `iommu_platform=on`, so
+    /// that its DMA goes round the IOMMU. Set by that gate, never by a flag.
+    pub(crate) disk_round_iommu: bool,
     /// Whether the x86-64 machine carries `test-intel-uapi`'s stand-in for
     /// ADL-N's GPU at 00:02.0 (`intel_uapi::STANDIN`). Set by that gate,
     /// never by a flag.
