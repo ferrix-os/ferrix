@@ -1,0 +1,341 @@
+--- a/src/kernel/src/arch/bios.rs
++++ b/src/kernel/src/arch/bios.rs
+@@ -100,3 +100,28 @@
+         None
+     }
+ }
++
++/// Discover optional shared memory for the admitted guest. Only PCI discovery calls this.
++pub fn account_store(reserved: &crate::device::Reserved) -> Option<crate::device::DeviceNode> {
++    #[cfg(all(
++        target_arch = "x86_64",
++        ferrix_level = "none",
++        ferrix_personality = "none",
++        ferrix_fs = "none",
++        ferrix_checks = "on"
++    ))]
++    {
++        super::x86_64::diagnostic::web::accounts(reserved)
++    }
++    #[cfg(not(all(
++        target_arch = "x86_64",
++        ferrix_level = "none",
++        ferrix_personality = "none",
++        ferrix_fs = "none",
++        ferrix_checks = "on"
++    )))]
++    {
++        let _ = reserved;
++        None
++    }
++}
+--- a/src/kernel/src/arch/x86_64/diagnostic/web.rs
++++ b/src/kernel/src/arch/x86_64/diagnostic/web.rs
+@@ -29,8 +29,10 @@
+         match offset {
+             // SAFETY: (DEVICE) leave the adjacent W1C status word untouched.
+             COMMAND => unsafe { cpu::outw(DATA, value as u16) },
+-            // SAFETY: (DEVICE) only BAR1 and BAR4 sizing with decode disabled.
++            // SAFETY: (DEVICE) only validated BAR sizing with decode disabled.
+             0x14 | 0x20 | 0x24 => unsafe { cpu::outl(DATA, value) },
++            // SAFETY: (DEVICE) BAR2 of the validated ivshmem device with decode off.
++            0x18 | 0x1c if self.0.requester_id() == 0x28 => unsafe { cpu::outl(DATA, value) },
+             _ => {}
+         }
+         // SAFETY: (DEVICE) restore CF8 before releasing the lock.
+@@ -54,7 +56,7 @@
+         }
+     }
+     fn write32(&mut self, a: Address, o: u16, v: u32) {
+-        if a == self.0 && matches!(o, 0x14 | 0x20 | 0x24) && self.read16(a, COMMAND) & 7 == 0 {
++        if a == self.0 && (matches!(o, 0x14 | 0x20 | 0x24) || (a.requester_id() == 0x28 && matches!(o, 0x18 | 0x1c))) && self.read16(a, COMMAND) & 7 == 0 {
+             self.write(o, v);
+         }
+     }
+@@ -330,3 +332,62 @@
+     }
+     Some(node)
+ }
++
++/// Private, polled QEMU account volume. No bus mastering or interrupts.
++pub(in crate::arch) fn accounts(reserved: &Reserved) -> Option<DeviceNode> {
++    let a = Address::new(0, 0, 5, 0)?;
++    let id = Identity::read(&Ports, a)?;
++    if id.vendor != 0x1af4
++        || id.device != 0x1110
++        || id.kind != HeaderKind::Endpoint
++        || id.multifunction
++        || Ports.read32(a, 0x18) & 7 != 4
++        || capability::find(&Ports, a, capability::ID_MSIX)
++            .ok()?
++            .is_some()
++        || capability::find(&Ports, a, capability::ID_MSI)
++            .ok()?
++            .is_some()
++    {
++        return None;
++    }
++    let ep = Endpoint::read(&Ports, a).ok()?;
++    let mut config = Config(a);
++    config.write(COMMAND, COMMAND_INTERRUPT_DISABLE.into());
++    if Ports.read16(a, COMMAND) != COMMAND_INTERRUPT_DISABLE {
++        return None;
++    }
++    let region = bar::size(&mut config, a, id.kind, 2).ok()??;
++    let Bar::Memory { address, .. } = region.bar else {
++        return None;
++    };
++    if region.size != 1048576
++        || address < 0x40000000
++        || !address.is_multiple_of(region.size)
++        || address.checked_add(region.size)? > (1u64 << 40)
++        || reserved.overlaps(address, region.size)
++    {
++        return None;
++    }
++    config.write(COMMAND, RUN.into());
++    if Ports.read16(a, COMMAND) != RUN {
++        return None;
++    }
++    let seen = Seen {
++        config_phys: None,
++        identity: &id,
++        transport: None,
++        subsystem: (ep.subsystem_vendor, ep.subsystem),
++        secondary_bus: None,
++        msi: None,
++        host_visible: None,
++        intx: None,
++        msix_held_off: false,
++        config: &ConfigFound {
++            bytes: 0,
++            command: RUN,
++            writable: window::Writable::NONE,
++        },
++    };
++    Some(DeviceNode::pci(a, &seen, &[region], None, true, reserved))
++}
+--- a/src/kernel/src/discovery/appliance.rs
++++ b/src/kernel/src/discovery/appliance.rs
+@@ -96,6 +96,93 @@
+             thread,
+             at,
+         })
++    }
++}
++
++// A single optional build-time workload. It receives one endpoint, never
++// the web bootstrap, status channel, key channel or a device handle.
++struct NativeApp {
++    service: Service,
++    _owner: Arc<job::Job>,
++}
++
++impl NativeApp {
++    fn attach(status: &Endpoint) -> Result<Self, &'static str> {
++        use crate::object::quota::Resource;
++        let owner = job::root().new_child_as(true, true).map_err(|_| "job")?;
++        let threaded=mm::with_initrd(|archive|ferrix_cpio::file_named(archive,b"starling-runtime").is_some()).unwrap_or(false)
++            && option_env!("FERRIX_STARLING_STORE")==Some("1");
++        let (mib,objects,tasks,budget)=if threaded{(64,256,12,80)}else{(4,32,2,10)};
++        if !owner.set_limit(Resource::Memory, mib * 1024 * 1024)
++            || !owner.set_limit(Resource::Objects,objects)
++            || !owner.set_limit(Resource::Tasks,tasks)
++            || !owner.set_bandwidth(budget * 1_000_000,100_000_000)
++        {
++            return Err("limits");
++        }
++        let (client, boot) = Endpoint::pair().map_err(|_| "endpoint")?;
++        // Opt-in lab appliance. Expose only the first 64 KiB of the
++        // dedicated shared-memory BAR. No PCI configuration or DMA handle.
++        if mm::with_initrd(|archive| ferrix_cpio::file_named(archive, b"starling-store").is_some())
++            .unwrap_or(false)
++        {
++            let node=device::devices().iter().find(|node| {
++                matches!(node.location(), Location::Pci(a) if a.requester_id()==0x28 && a.segment()==0)
++                && node.pci_function().is_some_and(|p|p.vendor==0x1af4 && p.device==0x1110)
++            }).ok_or("missing account volume")?;
++            node.verify_config()
++                .map_err(|_| "account volume configuration")?;
++            let bar = node
++                .apertures()
++                .iter()
++                .find(|r| r.info().bar == 2 && r.len() >= 65536)
++                .ok_or("account BAR")?;
++            let range = node.aperture(bar.phys(), 65536).ok_or("account window")?;
++            let mapping =
++                crate::object::io_mapping::IoMapping::new(range).map_err(|_| "account mapping")?;
++            send(
++                &client,
++                b"FX-DB001",
++                Object::IoMapping(mapping),
++                Rights::IO_MAPPING,
++            )?;
++            crate::println!("  native   account store mapped");
++        }
++        let service = Service::start_in(b"native-app", boot, Arc::clone(&owner))?;
++        let app = Self {
++            service,
++            _owner: owner,
++        };
++        send(
++            status,
++            b"FX-APP01",
++            Object::Channel(client),
++            Rights::READ | Rights::WRITE | Rights::WAIT,
++        )?;
++        crate::println!(
++            "  native   isolated app started: {mib} MiB, {tasks} tasks, {objects} objects, {budget} ms/100 ms"
++        );
++        Ok(app)
++    }
++    fn optional(status: &Endpoint) -> Option<Self> {
++        if !mm::with_initrd(|archive| ferrix_cpio::file_named(archive, b"native-app").is_some())
++            .unwrap_or(false)
++        {
++            return None;
++        }
++        match Self::attach(status) {
++            Ok(app) => Some(app),
++            Err(e) => {
++                crate::println!("  native   app unavailable: {e}");
++                None
++            }
++        }
++    }
++}
++
++impl Drop for NativeApp {
++    fn drop(&mut self) {
++        self.service.process.kill(job::KILLED_STATUS);
+     }
+ }
+ 
+@@ -611,6 +698,7 @@
+     let boot_quota = crate::object::quota::Resource::ALL.map(crate::object::quota::refused_charges);
+     let boot_frames = mm::program_refusals();
+     let (nic, net_control, key_control, mut services, mut status) = start_services(view)?;
++    let mut app = NativeApp::optional(&status);
+     let mut logger = Logger::default();
+ 
+     let mut starts = [1u64; 3];
+@@ -639,6 +727,10 @@
+         );
+         let now = crate::timer::now_nanos();
+         let maintenance = now >= check_at;
++        if app.as_ref().is_some_and(|a| a.service.process.core().is_terminated()) {
++            crate::println!("  native   app stopped");
++            app = None;
++        }
+         logger.poll(now, &status, events.as_ref(), maintenance);
+         if maintenance {
+             // Preserve the console drain budget, RSS peak resolution and PCI
+@@ -672,6 +764,8 @@
+                 report_at = 0;
+                 services[1] = replacement;
+                 status = reports;
++                drop(app.take());
++                app = NativeApp::optional(&status);
+                 starts[1] = starts[1].saturating_add(1);
+                 samples.peaks[1] = 0;
+                 samples.sample_at = 0;
+--- a/src/kernel/src/discovery/pci.rs
++++ b/src/kernel/src/discovery/pci.rs
+@@ -557,6 +557,12 @@
+             if let Some(node) = crate::arch::bios::web_nic(cx.reserved) {
+                 crate::fallible::try_reserve(nodes, 1).map_err(|_| Failed)?;
+                 crate::fallible::push_within(nodes, node).map_err(|_| Failed)?;
++                if option_env!("FERRIX_STARLING_STORE") == Some("1")
++                    && let Some(volume) = crate::arch::bios::account_store(cx.reserved)
++                {
++                    crate::fallible::try_reserve(nodes, 1).map_err(|_| Failed)?;
++                    crate::fallible::push_within(nodes, volume).map_err(|_| Failed)?;
++                }
+             } else {
+                 crate::println!("  web      expected modern VirtIO NIC at 00:03.0 unavailable");
+             }
+--- a/src/kernel/src/object/bare.rs
++++ b/src/kernel/src/object/bare.rs
+@@ -57,6 +57,8 @@
+ /// A thread of one: where it starts, and what a handle to it holds.
+ #[derive(Debug)]
+ pub struct BareThread {
++    /// THREAD_CREATE bills an extra task. Boot and process entry do not.
++    charged_worker: bool,
+     /// Its process.
+     process: Arc<Bare>,
+     /// Where it enters user mode.
+@@ -249,7 +251,7 @@
+         stack: u64,
+         argument: u64,
+     ) -> Result<Arc<ThreadRef>, &'static str> {
+-        self.spawn_with(entry, stack, argument, |_| true)
++        self.spawn_placed(entry, stack, argument, None, false, |_| true)
+     }
+ 
+     /// [`Bare::spawn`], with `ready` asked once everything that can fail has been
+@@ -265,7 +267,7 @@
+         argument: u64,
+         ready: impl FnOnce(&Arc<ThreadRef>) -> bool,
+     ) -> Result<Arc<ThreadRef>, &'static str> {
+-        self.spawn_placed(entry, stack, argument, None, ready)
++        self.spawn_placed(entry, stack, argument, None, true, ready)
+     }
+ 
+     /// [`Bare::spawn_with`], on processor `cpu` if one is named.
+@@ -275,6 +277,7 @@
+         stack: u64,
+         argument: u64,
+         cpu: Option<usize>,
++        charged_worker: bool,
+         ready: impl FnOnce(&Arc<ThreadRef>) -> bool,
+     ) -> Result<Arc<ThreadRef>, &'static str> {
+         let process = self.me.upgrade().ok_or("the process has gone")?;
+@@ -287,6 +290,7 @@
+         })
+         .map_err(|_| "no memory for the thread")?;
+         let thread = fallible::try_arc(BareThread {
++            charged_worker,
+             process,
+             entry,
+             stack,
+@@ -434,6 +438,11 @@
+         let process = Arc::clone(&thread.process);
+         if let Some(status) = status {
+             process.end(status);
++        }
++        // Release before waking joiners so a replacement can start immediately.
++        // On failed creation the caller rolls back instead.
++        if thread.charged_worker {
++            process.core.uncharge_thread();
+         }
+         thread.object.mark_ended();
+         drop(thread);
+@@ -510,7 +519,7 @@
+     argument: u64,
+     cpu: Option<usize>,
+ ) -> Result<Arc<ThreadRef>, &'static str> {
+-    bare.spawn_placed(entry, stack, argument, cpu, |_| true)
++    bare.spawn_placed(entry, stack, argument, cpu, false, |_| true)
+ }
+ 
+ // CHECKS-ONLY: object/level_check.rs
+--- a/src/user/system/native/rt/Cargo.toml
++++ b/src/user/system/native/rt/Cargo.toml
+@@ -18,3 +18,6 @@
+ 
+ [lints]
+ workspace = true
++
++[features]
++rust-std = []
+--- a/src/user/system/native/rt/src/lib.rs
++++ b/src/user/system/native/rt/src/lib.rs
+@@ -150,6 +150,7 @@
+ /// status is what a parent waiting on the process can see. The workspace
+ /// lints deny every way of reaching it in production code, so a panic here is
+ /// a bug the lints could not see, such as an arithmetic overflow.
++#[cfg(not(feature="rust-std"))]
+ #[panic_handler]
+ fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
+     use core::fmt::Write as _;
