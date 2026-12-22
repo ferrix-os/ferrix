@@ -1531,7 +1531,9 @@ fn devmgr_problem(lines: &[String]) -> Option<String> {
             && !line.contains("ferrix.unisolated")
             && !line.contains("kept back")
             && !line.contains("started: its channels")
-            && !line.ends_with("devmgr   missing and wrong-type starters refused")
+            && !line
+                .trim_end()
+                .ends_with("devmgr   missing and wrong-type starters refused")
     }) else {
         return Some("the kernel never reported on devmgr".to_owned());
     };
@@ -6249,6 +6251,11 @@ mod tests {
         assert!(devmgr_problem(&failed).is_some(), "one failed");
         let absent = lines(&["  devmgr   not started: the image carries no /sbin/devmgr"]);
         assert_eq!(devmgr_problem(&absent), None, "an image without devmgr");
+        let starters = lines(&[
+            "  1.00 |   devmgr   missing and wrong-type starters refused\r",
+            "  1.10 |   devmgr   3 started, 0 failed\r",
+        ]);
+        assert_eq!(devmgr_problem(&starters), None, "a serial line's own end");
         let silent = lines(&["FERRIX-BOOT-OK stages 1-12"]);
         assert!(devmgr_problem(&silent).is_some(), "no line at all");
     }
