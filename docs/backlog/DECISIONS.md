@@ -7,6 +7,12 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2026-12-22 (customer)** **The Oracle overlay's patches go into develop.**
+  Told that stock `max` cannot run on the Oracle free-tier guest and that the image there is
+  a private overlay on an older commit, the customer said "bring the patches into develop".
+  Read as: the kernel and driver part, as `docs/ORACLE.md` has it, outside every claim. It
+  extends the appliance NATIVE-MAX D8 keeps separate, and it is no word to change the guest.
+
 * **2026-12-21 (customer)** **One-time admin merge for PR #60.**
   After correcting the critical regressions, merge PR #60 into develop
   without waiting for the outstanding CI and certification gates.

@@ -1612,5 +1612,46 @@ package FerrixDeviceRequirements {
             attribute :>> parent = "H.DEV.14";
             attribute :>> unit = "device::DeviceNode::reaches_memory";
         }
+        requirement <'L.device.93'> theAppliancesDiskDriverStartsOnce : ItemLowLevel {
+            attribute :>> statement = "The UEFI appliance's supervisor shall start the
+                disk driver at most once in a boot, in a sealed job of its own with fixed
+                limits. When it ends, or its function's configuration changed, the
+                supervisor shall kill it, turn the function's bus mastering off, or halt
+                where it does not read back off, and kill the application. It shall start
+                no application where a volume is named and none is served.";
+            attribute :>> criterion = "oracle.py: in the timeout case the driver exits
+                77, in the breach case a BAR is rewritten under it: both are killed, the
+                machine goes on and the last COMMAND write to the function has bus
+                mastering off; the web that comes after the timeout gets no application;
+                identity, capacity and target end the driver with the data disk as it was;
+                block and second start neither.";
+            attribute :>> parent = "H.DEV.4";
+            attribute :>> unit = ("discovery::appliance::extras::Volume::open",
+                "discovery::appliance::extras::Volume::failed",
+                "discovery::appliance::extras::Volume::attach",
+                "discovery::appliance::extras::is_disk",
+                "discovery::appliance::extras::Mastering::off",
+                "discovery::appliance::extras::Mastering::drop",
+                "discovery::appliance::extras::Volume::stop",
+                "discovery::appliance::extras::Confined::start",
+                "discovery::appliance::extras::Confined::drop",
+                "discovery::appliance::extras::Extras::open",
+                "discovery::appliance::extras::Extras::attach",
+                "discovery::appliance::extras::Extras::poll");
+        }
+        requirement <'L.device.94'> anApplianceNeverReadyResets : ItemLowLevel {
+            attribute :>> statement = "Under L.x86_64.291, where no web of this boot
+                has reported a printable line that begins with TLS-READY and a space and
+                has more after it, the supervisor shall reset the machine 600 s after
+                boot, or as soon as it stops supervising. It shall reset no machine for
+                this once one has, and none of any other boot.";
+            attribute :>> criterion = "oracle.py: the late case resets no sooner than
+                590 s and says why; the reset case, with no signer, resets as supervision
+                stops; the other cases' machines stay up.";
+            attribute :>> parent = "H.BOOT.2";
+            attribute :>> unit = ("discovery::appliance::give_way",
+                "discovery::appliance::overdue",
+                "discovery::appliance::report");
+        }
     }
 }

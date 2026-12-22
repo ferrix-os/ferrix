@@ -748,6 +748,23 @@ impl<'t, T: Tables> Acpi<'t, T> {
     /// so its failure cannot authorize a legacy configuration probe.
     #[must_use]
     pub fn confirmed_no_mcfg(&self) -> bool {
+        self.confirmed_without(&[MCFG_SIGNATURE])
+    }
+
+    /// [`Acpi::confirmed_no_mcfg`], and no table that describes an IOMMU either: no
+    /// DMAR, IVRS or VIOT.
+    #[must_use]
+    pub fn confirmed_no_mcfg_or_iommu(&self) -> bool {
+        self.confirmed_without(&[
+            MCFG_SIGNATURE,
+            dmar::DMAR_SIGNATURE,
+            ivrs::IVRS_SIGNATURE,
+            *b"VIOT",
+        ])
+    }
+
+    /// Whether every table validates and none has one of these signatures.
+    fn confirmed_without(&self, signatures: &[[u8; 4]]) -> bool {
         let Ok(root) = self.root() else { return false };
         root.table().checksum_valid()
             && !root.is_empty()
@@ -759,7 +776,7 @@ impl<'t, T: Tables> Acpi<'t, T> {
             && root.entries().all(|pa| {
                 pa != 0
                     && read_table(self.tables, pa).is_ok_and(|table| {
-                        table.checksum_valid() && table.signature() != MCFG_SIGNATURE
+                        table.checksum_valid() && !signatures.contains(&table.signature())
                     })
             })
     }

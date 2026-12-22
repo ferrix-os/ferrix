@@ -326,6 +326,7 @@ a finding here; they are BACKLOG rows.
 | Script | Writes | In the item? | Class |
 |---|---|---|---|
 | `run-replica.sh`, `lode-bios.py` | Assemble and exercise local BIOS web and log relay guests with temporary credentials. Their checks concern the experimental appliance only. | no, development images | T3 |
+| `oracle.py` | Boot the Linux-free appliance from UEFI on QEMU's i440FX with the disk driver and stand-in services, and read each refusal and reset of `docs/ORACLE.md`. Its checks concern the no-claim appliance only. | no | T3 |
 | `measure-replica.py` | Checks responses and measures recovery under load on the test replica. | no, development performance checks | T2 |
 | `ferrousli-std.sh` | Builds the guest C runtime and links the Rust guest programs against it. | guest programs only | T3 |
 | `bios.sh` (`tools/common/test/`) | builds the experimental QEMU GRUB BIOS image and checks the bridge handoff, VT-d and completion markers in both automatic modes, or builds and verifies the persistent diagnostic QCOW2 disk | no, experimental loader only | T3 |

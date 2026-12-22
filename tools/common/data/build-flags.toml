@@ -271,6 +271,11 @@ why = "what the machine does when init exits"
 kind = "flag"
 why = "experimental Linux-free BIOS network service with a dedicated public VirtIO interface"
 
+[boot_options."ferrix.oracle"]
+kind = "flag"
+claimless = true
+why = "beside ferrix.web, ferrix.unisolated and ferrix.panic=reset: start that service from UEFI on an i440FX machine whose ACPI proves no IOMMU, with one trusted VirtIO SCSI function, and reset the machine if the service is never ready (docs/ORACLE.md)"
+
 [boot_options."ferrix.diagnostic"]
 kind = "flag"
 why = "keep the no-claim Linux-free BIOS diagnostic running and report its read-only PCI inventory"

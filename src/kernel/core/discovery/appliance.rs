@@ -1,6 +1,7 @@
 //! Native first processes, with no filesystem or Linux personality.
 //! No driver restart. The only device handle goes to the trusted NIC driver.
 use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::device::{self, Location};
 use crate::object::port::{Observer, Port};
@@ -16,6 +17,9 @@ use crate::{fallible, mm, sched};
 use ferrix_bootinfo::BootView;
 use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::signals::Signals;
+
+mod extras;
+use extras::Extras;
 
 fn send(to: &Endpoint, data: &[u8], object: Object, rights: Rights) -> Result<(), &'static str> {
     let bytes = fallible::try_to_vec(data).map_err(|_| "boot data")?;
@@ -136,6 +140,7 @@ struct Logger {
     resets: u64,
     serial_drops: u64,
     next_interest: u64,
+    next_counts: u64,
     live_attached: bool,
     next_live: u64,
 }
@@ -216,6 +221,16 @@ impl Logger {
         }
     }
 
+    /// Say what the receiver counts of itself: a tag and ten words, of which these three.
+    fn report_counts(counts: &[u8]) {
+        let word = |at: usize| {
+            let bytes = counts.get(at..at + 8).and_then(|b| b.try_into().ok());
+            bytes.map_or(0, u64::from_le_bytes)
+        };
+        let (received, dropped, clipped) = (word(8), word(40), word(80));
+        crate::println!("  lode-stats received={received} dropped={dropped} clipped={clipped}");
+    }
+
     fn drain(&mut self, now: u64, status: &Endpoint) {
         use crate::object::channel::ReadError;
         let Some((_, control)) = &self.active else {
@@ -225,6 +240,16 @@ impl Logger {
         for _ in 0..2 {
             match control.read(1024, 0, false) {
                 Ok(msg) if msg.bytes.as_slice() == b"FX-WARN1" => pressure = true,
+                Ok(msg)
+                    if msg.bytes.len() == 88
+                        && msg.bytes.starts_with(b"FX-STAT1")
+                        && crate::arch::bios::oracle() =>
+                {
+                    if now >= self.next_counts {
+                        self.next_counts = now.saturating_add(900_000_000);
+                        Self::report_counts(&msg.bytes);
+                    }
+                }
                 // Only the current logger can request this pipe. Neither
                 // endpoint gets TRANSFER. No destination or private key in ring 0.
                 Ok(ref msg)
@@ -443,6 +468,7 @@ impl Samples {
         now: u64,
         services: &[Service; 3],
         starts: [u64; 3],
+        extras: &mut Extras,
         logger: &mut Logger,
         status: &Endpoint,
     ) {
@@ -460,6 +486,7 @@ impl Samples {
             .as_ref()
             .map_or(0, |(s, _)| s.process.core().own_space().resident().total());
         logger.peak = logger.peak.max(log_rss);
+        extras.measure();
         if now < self.sample_at {
             return;
         }
@@ -482,7 +509,8 @@ impl Samples {
         let Some(load) = running.saturating_mul(10_000).checked_div(total) else {
             return;
         };
-        let Ok(mut sample) = fallible::try_with_capacity(SAMPLE_BYTES) else {
+        let Ok(mut sample) = fallible::try_with_capacity(SAMPLE_BYTES + extras.sample_bytes())
+        else {
             return;
         };
         for n in [managed, free, load, now / 1_000_000, switches, self.high] {
@@ -538,6 +566,7 @@ impl Samples {
         sample.extend_from_slice(&logger.resets.to_le_bytes());
         // NOALLOC: within the fixed SAMPLE_BYTES reservation above.
         sample.extend_from_slice(&logger.serial_drops.to_le_bytes());
+        extras.sample(now, &mut sample);
         let _ = status.write(Sender::KERNEL, sample, 0, || {
             Ok::<_, ()>(alloc::vec::Vec::new())
         });
@@ -592,12 +621,37 @@ impl Restarts {
     }
 }
 
+/// What the web says once it serves, before where: its word alone, checked by nobody.
+const READY_LINE: &[u8] = b"TLS-READY ";
+/// Whether a web of this boot has said so.
+static READY: AtomicBool = AtomicBool::new(false);
+/// How long after boot the UEFI appliance's web may take to.
+const READY_BY: u64 = 600_000_000_000;
+
+/// Reset a UEFI appliance no web of which was ever ready, so that a boot entry tried once
+/// gives way to the one before it. Returns on any other machine.
+fn give_way(why: &str) {
+    if crate::arch::bios::oracle() && !READY.load(Ordering::Acquire) {
+        crate::println!("FERRIX-WEB-RESETTING {why}");
+        crate::arch::reset();
+    }
+}
+
+fn overdue(now: u64) {
+    if now >= READY_BY {
+        give_way("not ready in time");
+    }
+}
+
 fn report(now: u64, status: &Endpoint, report_at: &mut u64) {
     if now >= *report_at && status.readable_or_closed() {
         *report_at = now.saturating_add(100_000_000);
         if let Ok(msg) = status.read(160, 0, false)
             && msg.bytes.iter().all(|b| (32..127).contains(b))
         {
+            if msg.bytes.len() > READY_LINE.len() && msg.bytes.starts_with(READY_LINE) {
+                READY.store(true, Ordering::Release);
+            }
             crate::println!(
                 "  web      {}",
                 core::str::from_utf8(&msg.bytes).unwrap_or_default()
@@ -611,6 +665,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
     let boot_quota = crate::object::quota::Resource::ALL.map(crate::object::quota::refused_charges);
     let boot_frames = mm::program_refusals();
     let (nic, net_control, key_control, mut services, mut status) = start_services(view)?;
+    let mut extras = Extras::open(&status);
     let mut logger = Logger::default();
 
     let mut starts = [1u64; 3];
@@ -639,12 +694,15 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
         );
         let now = crate::timer::now_nanos();
         let maintenance = now >= check_at;
+        overdue(now);
         logger.poll(now, &status, events.as_ref(), maintenance);
         if maintenance {
+            let web_lives = !services[1].process.core().is_terminated();
+            extras.poll(&status, web_lives.then_some(starts[1]));
             // Preserve the console drain budget, RSS peak resolution and PCI
             // readback cadence independently of the notification rate.
             check_at = now.saturating_add(100_000_000);
-            samples.update(now, &services, starts, &mut logger, &status);
+            samples.update(now, &services, starts, &mut extras, &mut logger, &status);
             if !seen_irq
                 && nic.vector_count() != 0
                 && net_control.readable_or_closed()
@@ -690,7 +748,10 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
         for s in &services {
             s.process.kill(job::KILLED_STATUS);
         }
-        nic.disable_dma()?;
+        // The network's device first: the disk's driver may take a second to end.
+        let off = nic.disable_dma();
+        drop(extras);
+        off?;
         return Err("supervision stopped");
     }
 }
@@ -699,6 +760,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
 pub fn serve(view: &BootView<'_>) -> ! {
     if let Err(reason) = launch(view) {
         crate::println!("FERRIX-WEB-STOPPED {reason}");
+        give_way(reason);
     }
     loop {
         sched::sleep_for(60_000_000_000);

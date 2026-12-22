@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3474 declarations in the core's files, 254 in the item's; 337 checks-only.
+3477 declarations in the core's files, 254 in the item's; 338 checks-only.
 
 ## ferrix-kernel-core
 
@@ -79,6 +79,7 @@ checks above is `pub` for raised checks (F3).
 | `CAN_MOVE_INTERRUPTS` | const | load |  |
 | `HAS_RESTRICTED` | const | item, load |  |
 | `StatLayout` | enum | load |  |
+| `bare_exit_program` | fn | item (checks) | checks-only |
 | `bare_programs` | fn | item (checks) | checks-only |
 | `check_boot_options` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `check_distributor` | fn | bin |  |
@@ -386,10 +387,10 @@ checks above is `pub` for raised checks (F3).
 | `flush_window` | re-export | bin |  |
 | `forget_hook_armed_by` | re-export | bin |  |
 | `forget_root` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `halt` | re-export | bin |  |
-| `halt` | re-export | bin |  |
-| `halt` | re-export | bin |  |
-| `halt` | re-export | bin |  |
+| `halt` | re-export | item, bin |  |
+| `halt` | re-export | item, bin |  |
+| `halt` | re-export | item, bin |  |
+| `halt` | re-export | item, bin |  |
 | `hardware_random` | re-export | item |  |
 | `hardware_random` | re-export | item |  |
 | `hardware_random` | re-export | item |  |
@@ -630,7 +631,7 @@ checks above is `pub` for raised checks (F3).
 | `drop_identity_map` | fn | bin |  |
 | `enable_interrupts` | fn | item, load, bin |  |
 | `firmware_entropy` | fn | bin |  |
-| `halt` | fn | load, bin |  |
+| `halt` | fn | item, load, bin |  |
 | `identity_map_live` | fn | bin |  |
 | `image_abi` | fn | load |  |
 | `init_console` | fn | bin |  |
@@ -838,7 +839,7 @@ checks above is `pub` for raised checks (F3).
 | `drop_identity_map` | fn | bin |  |
 | `enable_interrupts` | fn | item, load, bin |  |
 | `firmware_entropy` | fn | bin |  |
-| `halt` | fn | load, bin |  |
+| `halt` | fn | item, load, bin |  |
 | `hardware_random` | fn | item |  |
 | `identity_map_live` | fn | bin |  |
 | `image_abi` | fn | load |  |
@@ -1011,6 +1012,8 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `bios_diagnostic` | fn | bin |  |
+| `oracle` | fn | item |  |
+| `web_disk` | fn | item |  |
 | `web_nic` | fn | item |  |
 | `web_requested` | fn | item, bin |  |
 | `BiosInventory` | struct | - |  |
@@ -1095,7 +1098,7 @@ checks above is `pub` for raised checks (F3).
 | `enable_interrupts` | fn | item, load, bin |  |
 | `firmware_entropy` | fn | bin |  |
 | `flush_for_device` | fn | item |  |
-| `halt` | fn | bin |  |
+| `halt` | fn | item, bin |  |
 | `hardware_random` | fn | item |  |
 | `identity_map_live` | fn | bin |  |
 | `image_abi` | fn | load |  |
@@ -1332,7 +1335,7 @@ checks above is `pub` for raised checks (F3).
 | `enter_user` | fn | load |  |
 | `firmware_entropy` | fn | bin |  |
 | `flush_for_device` | fn | item |  |
-| `halt` | fn | load, bin |  |
+| `halt` | fn | item, load, bin |  |
 | `identity_map_live` | fn | bin |  |
 | `image_abi` | fn | load |  |
 | `init_console` | fn | bin |  |
@@ -1942,7 +1945,7 @@ checks above is `pub` for raised checks (F3).
 | `ConfigFound::command` | field | item, load |  |
 | `ConfigFound::writable` | field | item, load |  |
 | `ConfigState::bus_master` | field | load (checks) | pub for raised checks; type unobtainable from product API |
-| `ConfigState::memory` | field | load, bin | pub for raised checks; type unobtainable from product API |
+| `ConfigState::memory` | field | item, load, bin | pub for raised checks; type unobtainable from product API |
 | `ConfigWrites::FUNCTION` | associated const | load (checks) |  |
 | `ConfigWrites::state` | field | item, load, bin | pub for raised checks; type unobtainable from product API |
 | `DeviceNode::aperture` | method | item, load, bin |  |
@@ -2383,7 +2386,7 @@ checks above is `pub` for raised checks (F3).
 | `Msi::data` | field | item, load |  |
 | `Msi::number` | field | item, load |  |
 | `Report::controller` | field | bin |  |
-| `Report::counter` | field | load, bin |  |
+| `Report::counter` | field | item, load, bin |  |
 | `Report::counter_hz` | field | item, load, bin |  |
 | `Report::timer` | field | item, load, bin |  |
 | `Report::timer_hz` | field | bin |  |
@@ -2810,7 +2813,7 @@ checks above is `pub` for raised checks (F3).
 | `Job::kill` | method | item, load |  |
 | `Job::kill_members` | method | load |  |
 | `Job::level` | method | item, load |  |
-| `Job::limits` | method | load |  |
+| `Job::limits` | method | item, load |  |
 | `Job::live` | method | item, load |  |
 | `Job::make_measured` | method | item |  |
 | `Job::mark` | method | item, load |  |
@@ -3843,7 +3846,7 @@ checks above is `pub` for raised checks (F3).
 | `LateAnswers::grace_us` | field | bin |  |
 | `LateAnswers::held` | field | item, load, bin |  |
 | `LateAnswers::shootdown_us` | field | bin |  |
-| `Report::counter` | field | load, bin |  |
+| `Report::counter` | field | item, load, bin |  |
 | `Report::counter_round` | field | bin |  |
 | `Report::expected` | field | item, load, bin |  |
 | `Report::grace_periods` | field | bin |  |
@@ -4057,8 +4060,8 @@ checks above is `pub` for raised checks (F3).
 | `Reclaimed::gave` | method | load |  |
 | `Reclaimed::stolen` | method | load (checks) | checks-only |
 | `Totals::dirty` | field | load |  |
-| `Totals::disk` | field | load, bin |  |
-| `Totals::memory` | field | load, bin |  |
+| `Totals::disk` | field | item, load, bin |  |
+| `Totals::memory` | field | item, load, bin |  |
 | `Totals::reclaimable` | field | item, load |  |
 | `Totals::available` | method | load |  |
 | `Totals::cached` | method | load |  |

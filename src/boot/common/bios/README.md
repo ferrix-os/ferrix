@@ -107,6 +107,9 @@ core loader or architecture interface is needed. The BIOS image assumes
 trusted boot media, driver and console. Lode is diagnostic only. No
 safety function depends on its availability, contents or delivery.
 
+The same supervisor starts from UEFI, with a disk, an application and a counter, on a
+machine as Oracle's free tier has it: `docs/ORACLE.md`. None of those is started here.
+
 The receiver runs in a separate child job limited to one task, 32 objects,
 16 MiB and 10 ms per 100 ms. Supervisor channel allocation and console
 work are separate costs. The supervisor drains at most two 1024-byte

@@ -1,4 +1,5 @@
-//! Configuration mechanism 1 for the single, trusted virtual NIC. The
+//! Configuration mechanism 1 for the trusted virtual NIC and, on the UEFI
+//! appliance, the one trusted disk function (`docs/ORACLE.md`). The
 //! firmware owns BAR placement. Only the modern transport BAR is mapped.
 use super::{ADDRESS, DATA, Ports, SELECTOR, cpu};
 use crate::device::{Breach, ConfigFound, DeviceNode, Register, Reserved, Seen};
@@ -24,7 +25,7 @@ impl Config {
         let _guard = SELECTOR.lock();
         // SAFETY: (DEVICE) exclusive CF8 access under the selector lock.
         let old = unsafe { super::inl(ADDRESS) };
-        // SAFETY: (DEVICE) select the sole validated NIC while locked.
+        // SAFETY: (DEVICE) select a validated function while locked.
         unsafe { cpu::outl(ADDRESS, selector) };
         match offset {
             // SAFETY: (DEVICE) leave the adjacent W1C status word untouched.
@@ -105,7 +106,10 @@ fn enable_msix() -> bool {
 }
 
 fn changed(on: bool) -> Option<Breach> {
-    let held = HELD.get()?;
+    verify_held(HELD.get()?, on)
+}
+
+fn verify_held(held: &Held, on: bool) -> Option<Breach> {
     let a = held.config.0;
     // Read only offsets validated at discovery. Restore CF8 before
     // comparing so even the first mismatch leaves the selector intact.
@@ -173,11 +177,15 @@ fn change(on: bool) {
     let Some(held) = HELD.get() else {
         crate::arch::halt()
     };
+    change_held(held, on, "NIC");
+}
+
+fn change_held(held: &Held, on: bool, what: &str) {
     held.config.write(COMMAND, u32::from(command(on)));
-    if changed(on).is_some() {
+    if verify_held(held, on).is_some() {
         held.config
             .write(COMMAND, u32::from(COMMAND_INTERRUPT_DISABLE));
-        crate::println!("BIOS NIC configuration changed, guest halted");
+        crate::println!("BIOS {what} configuration changed, guest halted");
         crate::arch::halt();
     }
 }
@@ -274,6 +282,25 @@ fn inactive_interrupts(a: Address) -> Option<Option<(capability::Capability, cap
     Some(candidate)
 }
 
+/// The 16 KiB BAR4 that is the driver's one aperture.
+fn transport_bar(config: &mut Config, id: &Identity, reserved: &Reserved) -> Option<bar::Region> {
+    let a = config.0;
+    let region = bar::size(config, a, id.kind, 4).ok()??;
+    let Bar::Memory { address, .. } = region.bar else {
+        return None;
+    };
+    if address < 0x4000_0000
+        || !region.size.is_power_of_two()
+        || !address.is_multiple_of(region.size)
+        || region.size != 0x4000
+        || address.checked_add(region.size)? > (1u64 << 40)
+        || reserved.overlaps(address, region.size)
+    {
+        return None;
+    }
+    Some(region)
+}
+
 pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
     let host = Address::new(0, 0, 0, 0)?;
     let a = Address::new(0, 0, 3, 0)?;
@@ -300,19 +327,7 @@ pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
     if Ports.read16(a, COMMAND) != off {
         return None;
     }
-    let region = bar::size(&mut config, a, id.kind, 4).ok()??;
-    let Bar::Memory { address, .. } = region.bar else {
-        return None;
-    };
-    if address < 0x4000_0000
-        || !region.size.is_power_of_two()
-        || !address.is_multiple_of(region.size)
-        || region.size != 0x4000
-        || address.checked_add(region.size)? > (1u64 << 40)
-        || reserved.overlaps(address, region.size)
-    {
-        return None;
-    }
+    let region = transport_bar(&mut config, &id, reserved)?;
     let route = if option_env!("FERRIX_BIOS_NET") != Some("poll")
         && let Some((cap, table)) = candidate
         && private_layout(&id, &table, &bars)
@@ -357,5 +372,120 @@ pub(in crate::arch) fn discover(reserved: &Reserved) -> Option<DeviceNode> {
     } else {
         crate::println!("  web      {a} VirtIO network, polling, trusted DMA driver");
     }
+    Some(node)
+}
+
+static DISK: ferrix_sync::Once<Held> = ferrix_sync::Once::new();
+
+fn disk_changed(on: bool) -> Option<Breach> {
+    verify_held(DISK.get()?, on)
+}
+
+fn disk_change(on: bool) {
+    let Some(held) = DISK.get() else {
+        crate::arch::halt()
+    };
+    if on {
+        change_held(held, on, "disk");
+        return;
+    }
+    // Only bus mastering has to be off: with a BAR rewritten the machine goes on without it.
+    let off = command(false);
+    held.config.write(COMMAND, u32::from(off));
+    if Ports.read16(held.config.0, COMMAND) != off {
+        crate::println!("  disk     would not be turned off, guest halted");
+        crate::arch::halt();
+    }
+}
+
+/// Whether `a` is the only virtio-scsi function on the bus.
+fn only_disk(a: Address) -> bool {
+    (0..32)
+        .flat_map(|slot| (0..8).map(move |function| (slot, function)))
+        .filter_map(|(slot, function)| Address::new(0, 0, slot, function))
+        .all(|at| at == a || !matches!(Ports.read32(at, 0), 0x1004_1af4 | 0x1048_1af4))
+}
+
+/// Whether a BAR of the admitted NIC's lies over `region`: its MSI-X page and its
+/// transport.
+fn over_nic(address: u64, size: u64) -> bool {
+    let Some(nic) = HELD.get() else { return true };
+    let msix = (u64::from(nic.bars[1] & !15), 0x1000);
+    let wide = nic.bars[4] & 0b110 == 0b100;
+    let high = if wide { u64::from(nic.bars[5]) } else { 0 };
+    let transport = high << 32 | u64::from(nic.bars[4] & !15);
+    [msix, (transport, 0x4000)]
+        .iter()
+        .any(|&(base, len)| address < base.saturating_add(len) && base < address + size)
+}
+
+/// What is at `a`, if it is a virtio-scsi function and nothing beside one.
+fn disk_function(a: Address) -> Option<(Identity, Endpoint)> {
+    let id = Identity::read(&Ports, a)?;
+    let ep = Endpoint::read(&Ports, a).ok()?;
+    (id.vendor == 0x1af4
+        && matches!(id.device, 0x1004 | 0x1048)
+        && id.kind == HeaderKind::Endpoint
+        && !id.multifunction
+        && (id.class.base, id.class.sub) == (1, 0)
+        && virtio::device_type(&id, ep.subsystem) == Some(8))
+    .then_some((id, ep))
+}
+
+/// The virtio-scsi function at 00:04.0, polled: no interrupt is routed from it, and only
+/// its transport's BAR is an aperture.
+pub(in crate::arch) fn disk(reserved: &Reserved) -> Option<DeviceNode> {
+    let a = Address::new(0, 0, 4, 0)?;
+    // `discover` found the i440FX bridge before it held the NIC.
+    if DISK.get().is_some() || HELD.get().is_none() {
+        return None;
+    }
+    let (id, ep) = disk_function(a)?;
+    // Off before anything else is judged, so that a refusal leaves it off.
+    let mut config = Config(a);
+    let bars = core::array::from_fn(|i| Ports.read32(a, 0x10 + 4 * i as u16));
+    config.write(COMMAND, COMMAND_INTERRUPT_DISABLE.into());
+    if Ports.read16(a, COMMAND) != COMMAND_INTERRUPT_DISABLE || !only_disk(a) {
+        return None;
+    }
+    let transport = nic_transport(a)?;
+    let _ = inactive_interrupts(a)?;
+    let region = transport_bar(&mut config, &id, reserved)?;
+    let Bar::Memory { address, .. } = region.bar else {
+        return None;
+    };
+    if over_nic(address, region.size) {
+        return None;
+    }
+    let _ = DISK.call_once(|| Held {
+        config,
+        bars,
+        irq: None,
+        enabled: core::sync::atomic::AtomicBool::new(false),
+    });
+    disk_change(false);
+    let seen = Seen {
+        config_phys: None,
+        identity: &id,
+        transport: Some(&transport),
+        subsystem: (ep.subsystem_vendor, ep.subsystem),
+        secondary_bus: None,
+        msi: None,
+        host_visible: None,
+        intx: None,
+        msix_held_off: false,
+        config: &ConfigFound {
+            bytes: 0,
+            command: RUN,
+            writable: window::Writable::NONE,
+        },
+    };
+    let mut node = DeviceNode::pci(a, &seen, &[region], None, true, reserved);
+    node.legacy_nic = Some(crate::arch::bios::Nic {
+        change: disk_change,
+        enable_msix: || false,
+        verify: disk_changed,
+    });
+    crate::println!("  web      {a} VirtIO SCSI, polling, one trusted DMA driver");
     Some(node)
 }

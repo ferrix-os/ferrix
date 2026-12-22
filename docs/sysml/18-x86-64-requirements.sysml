@@ -2618,7 +2618,8 @@ package FerrixX8664Requirements {
                 aligned segment-zero read below offset 256 shall save and restore
                 the selector under an IRQ lock without writing CFC or granting access.
                 Only the separate no-claim web boot may configure the single
-                validated virtual NIC. It may read back up to ten validated
+                validated virtual NIC, and on the UEFI appliance the disk
+                function of L.x86_64.292. It may read back up to ten validated
                 dwords in one transaction. It shall serialize and restore the selector,
                 restrict writes to COMMAND, BAR sizing while decode is off and
                 the validated MSI-X control halfword, and check readback.";
@@ -2649,6 +2650,51 @@ package FerrixX8664Requirements {
                 "arch::x86_64::diagnostic::web::private_layout",
                 "arch::x86_64::diagnostic::web::inactive_interrupts",
                 "device::DeviceNode::bios_vector");
+        }
+        requirement <'L.x86_64.291'> uefiApplianceNeedsProvenAbsenceOfAnIommu : ItemLowLevel {
+            attribute :>> statement = "A boot UEFI began shall start the Linux-free
+                appliance only in the no-claim build of L.x86_64.289 and only with
+                ferrix.web, ferrix.oracle, ferrix.unisolated and ferrix.panic=reset given,
+                neither ferrix.diagnostic nor ferrix.efifb given, and every ACPI table
+                validated with no MCFG, DMAR, IVRS or VIOT among them. A BIOS boot given
+                ferrix.oracle shall start none. PCI discovery and the supervisor shall act
+                on one answer, judged once.";
+            attribute :>> criterion = "The host test
+                an_appliance_from_uefi_requires_proven_absence_of_an_iommu refuses each
+                table, a damaged one and one that cannot be read; it shows the tables'
+                part alone. tools/common/test/oracle.py boots i440FX under OVMF: the good
+                case starts the services; option, panic, isolated, iommu and q35 each
+                start none.";
+            attribute :>> parent = "H.BOOT.4";
+            attribute :>> unit = ("arch::bios::admit",
+                "arch::bios::judge",
+                "arch::bios::judged",
+                "arch::bios::oracle",
+                "arch::bios::web_requested");
+        }
+        requirement <'L.x86_64.292'> uefiApplianceHasOneDiskFunction : ItemLowLevel {
+            attribute :>> statement = "Under L.x86_64.291 alone, web_disk shall
+                publish the function at 00:04.0 if it is a single-function VirtIO SCSI
+                controller, the only one on the bus, with MSI and MSI-X off, and its BAR4
+                is 16 KiB of memory at 1 GiB or above that overlaps neither a reserved
+                range nor a BAR of the admitted NIC. Decoding and bus mastering shall be
+                turned off once it is identified, before anything else of it is judged,
+                and stay off where it is refused. Its COMMAND and BARs shall be read back
+                against a record of its own.";
+            attribute :>> criterion = "oracle.py: the good case publishes it and a
+                driver serves from it; the second case, another VirtIO SCSI function on
+                the bus, publishes none. Inspect the order of the guards in web::disk.";
+            attribute :>> parent = "H.BOOT.4";
+            attribute :>> unit = ("arch::bios::web_disk",
+                "arch::x86_64::diagnostic::web::disk",
+                "arch::x86_64::diagnostic::web::disk_function",
+                "arch::x86_64::diagnostic::web::only_disk",
+                "arch::x86_64::diagnostic::web::over_nic",
+                "arch::x86_64::diagnostic::web::transport_bar",
+                "arch::x86_64::diagnostic::web::verify_held",
+                "arch::x86_64::diagnostic::web::change_held",
+                "arch::x86_64::diagnostic::web::disk_changed",
+                "arch::x86_64::diagnostic::web::disk_change");
         }
         requirement <'L.x86_64.97'> theConsoleCarriesTheBoot : ItemLowLevel {
             attribute :>> statement = "init_console shall bring up the 16550 so that

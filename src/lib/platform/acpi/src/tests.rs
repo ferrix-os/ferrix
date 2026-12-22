@@ -3481,3 +3481,23 @@ fn legacy_pci_requires_proven_absence_of_mcfg() {
     memory.put(3, mcfg(&[]));
     assert!(!absent(&memory));
 }
+
+/// Verifies: `L.x86_64.291`
+#[test]
+fn an_appliance_from_uefi_requires_proven_absence_of_an_iommu() {
+    let absent =
+        |memory: &Memory| Acpi::new(memory, 1, RootKind::Xsdt).confirmed_no_mcfg_or_iommu();
+    let mut memory = Memory::new();
+    memory.put(1, xsdt(&[2, 3]));
+    memory.put(2, TableBuilder::new(*b"APIC").build());
+    assert!(!absent(&memory), "a table that cannot be read");
+    for signature in [*b"MCFG", *b"DMAR", *b"IVRS", *b"VIOT"] {
+        memory.put(3, TableBuilder::new(signature).build());
+        assert!(!absent(&memory), "{signature:?}");
+        // Named or not, a table that does not validate proves nothing.
+        memory.get_mut(3)[9] ^= 1;
+        assert!(!absent(&memory), "{signature:?} damaged");
+    }
+    memory.put(3, TableBuilder::new(*b"HPET").build());
+    assert!(absent(&memory));
+}

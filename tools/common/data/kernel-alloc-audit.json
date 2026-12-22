@@ -136,6 +136,11 @@
       "what": "The no-claim BIOS web supervisor handles restart orchestration and periodic messages outside service jobs. start_in switches to the owner for load. No post-seal allocation authority is claimed.",
       "sites": 16
     },
+    "discovery/appliance/extras.rs": {
+      "bucket": "nojob",
+      "what": "The no-claim UEFI appliance's sample: two extends within the 152 bytes update reserved beside its own, by the supervisor, outside service jobs.",
+      "sites": 2
+    },
     "src/kernel/services/first-image/lib.rs": {
       "bucket": "boot",
       "what": "the first images' segments",
@@ -144,7 +149,7 @@
     "discovery/pci.rs": {
       "bucket": "boot",
       "what": "enumeration; a function's drop gives back",
-      "sites": 15
+      "sites": 17
     },
     "discovery/pci/virtio.rs": {
       "bucket": "boot",

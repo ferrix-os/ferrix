@@ -68,8 +68,8 @@ classes are N0's first work and are not done here**:
 | the Linux personality's own (`extensions/personality/linux`) | 10 | L (not built under `none`) |
 | the rest (16 files, 1 to 4 each) | 39 | per site |
 
-**And the 8 `ferrix_personality = "none"` sites** (12699 A1), in the same table: `arch/bios.rs`
-33, 61, 84 and 94 build the diagnostic and web path whenever `personality=none`, so under
+**And the 9 `ferrix_personality = "none"` sites** (12699 A1), in the same table: `arch/bios.rs`
+33, 83, 114, 124 and 141 build the diagnostic and web path whenever `personality=none`, so under
 `appliance=off` they would reach `native`; they move to `ferrix_appliance = "on"`. The other four
 are the build line's and the composition's (`x86_64/mod.rs:25`, `build_flags.rs:55`,
 `kernel_core.rs:54`, `lift_core.rs:42`), classified per site.
@@ -159,7 +159,10 @@ places checked; every profile names `off`; `check-boot-line.py` reads it.
 (12699, question 3): under `on`, `ferrix.web` and `ferrix.diagnostic` are the appliance's own. So
 a lab recipe that misses `--set appliance=on` stops by name instead of booting the other starter.
 The recipe that changes: `tools/common/test/bios.sh` (line 25's options gain `--set appliance=on`,
-and line 212's build-line match gains `appliance=on`).
+and line 212's build-line match gains `appliance=on`). So does `tools/common/test/oracle.py`'s
+`SETS`, for the appliance started from UEFI (`docs/ORACLE.md`), which the customer asked for on
+develop on 2026-12-22 and which is built under the same flag; `ferrix.oracle` joins the options
+the stop below names, and `discovery/appliance/extras.rs` goes with `appliance.rs`.
 
 **Tests and controls** (A4): resolver tests (`on` with `user` or `kernel` refused, `on` with
 `none` resolved, `on` on a claim architecture refused, `off` resolved everywhere) and one control,

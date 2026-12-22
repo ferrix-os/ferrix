@@ -545,6 +545,10 @@ impl Finder for Enumeration {
             if let Some(node) = crate::arch::bios::web_nic(cx.reserved) {
                 crate::fallible::try_reserve(nodes, 1).map_err(|_| Failed)?;
                 crate::fallible::push_within(nodes, node).map_err(|_| Failed)?;
+                if let Some(disk) = crate::arch::bios::web_disk(cx.reserved) {
+                    crate::fallible::try_reserve(nodes, 1).map_err(|_| Failed)?;
+                    crate::fallible::push_within(nodes, disk).map_err(|_| Failed)?;
+                }
             } else {
                 crate::println!("  web      expected modern VirtIO NIC at 00:03.0 unavailable");
             }

@@ -31,6 +31,7 @@
 # except one for them (ledger 10312 M2).
 never = [
     { profiles = ["fast", "max"], option = "ferrix.unisolated", why = "devmgr then starts drivers of devices whose DMA is not translated or whose interrupts are not isolated (L.device.58); the registry marks the word claimless" },
+    { profiles = ["fast", "max"], option = "ferrix.oracle", why = "the Linux-free appliance's word on a machine with no IOMMU, whose disk driver is trusted with all of memory (docs/ORACLE.md); the registry marks the word claimless" },
     { profiles = ["fast", "max"], option = "ferrix.vtd", why = "off leaves every VT-d unit alone, no DMA translated and no interrupt remapped (SAFETY-MANUAL AoU-8)" },
     { profiles = ["fast", "max"], option = "ferrix.amdvi", why = "off leaves every AMD-Vi unit alone, no DMA translated and no interrupt remapped (SAFETY-MANUAL AoU-8)" },
 ]

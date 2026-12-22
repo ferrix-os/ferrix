@@ -235,7 +235,15 @@ function = "load"
 argument = "name"
 count = 1
 class = "forward"
-why = "Service::start_in passes name through from the BIOS appliance's fixed literals net, web, signer, fg-lode and fg-identity"
+why = "Service::start_in passes name through from the appliance's fixed literals net, web, signer, fg-lode and fg-identity, and extras.rs's starling-blk, native-app and starling-counter"
+
+[[call]]
+file = "src/kernel/core/discovery/appliance/extras.rs"
+function = "named"
+argument = "name"
+count = 1
+class = "forward"
+why = "whether the archive has the no-claim UEFI appliance's VOLUME, APPLICATION, COUNTER or THREADED, extras.rs's own constants"
 
 [[call]]
 file = "src/kernel/core/linuxd_start.rs"

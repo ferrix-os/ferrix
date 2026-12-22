@@ -362,6 +362,7 @@
         "checks.rs",
         "fastpath.rs",
         "discovery/appliance.rs",
+        "discovery/appliance/extras.rs",
         "src/kernel/interfaces/**",
         "src/kernel/services/driver-catalog/**",
         "src/kernel/services/pci-hosts/**",

@@ -40,13 +40,13 @@
       "recursive": false
     },
     "arch/x86_64/diagnostic/web.rs::discover": {
-      "complexity": 38,
-      "lines": 81,
+      "complexity": 24,
+      "lines": 65,
       "recursive": false
     },
     "arch/x86_64/diagnostic/web.rs::msix_route": {
-      "complexity": 24,
-      "lines": 33,
+      "complexity": 18,
+      "lines": 27,
       "recursive": false
     },
     "arch/x86_64/mce/decode.rs::action": {
@@ -85,13 +85,13 @@
       "recursive": false
     },
     "discovery/appliance.rs::drain": {
-      "complexity": 31,
-      "lines": 45,
+      "complexity": 36,
+      "lines": 52,
       "recursive": false
     },
     "discovery/appliance.rs::launch": {
       "complexity": 18,
-      "lines": 71,
+      "lines": 77,
       "recursive": false
     },
     "discovery/appliance.rs::poll": {
@@ -106,7 +106,7 @@
     },
     "discovery/appliance.rs::update": {
       "complexity": 9,
-      "lines": 79,
+      "lines": 82,
       "recursive": false
     },
     "discovery/devmgr.rs::start_detached": {
@@ -140,8 +140,8 @@
       "recursive": false
     },
     "iommu.rs::discover": {
-      "complexity": 20,
-      "lines": 71,
+      "complexity": 16,
+      "lines": 68,
       "recursive": false
     },
     "iommu/amdvi.rs::enable": {
@@ -191,7 +191,7 @@
     },
     "main.rs::kmain": {
       "complexity": 9,
-      "lines": 76,
+      "lines": 73,
       "recursive": false
     },
     "main.rs::start_scheduler": {
@@ -475,8 +475,8 @@
       "recursive": false
     },
     "src/lib/platform/elf/src/lib.rs::relocations": {
-      "complexity": 28,
-      "lines": 59,
+      "complexity": 25,
+      "lines": 54,
       "recursive": false
     },
     "src/lib/platform/elf/src/symbols.rs::decode": {
@@ -640,8 +640,8 @@
       "recursive": false
     },
     "user/space.rs::map_by_handle": {
-      "complexity": 28,
-      "lines": 72,
+      "complexity": 23,
+      "lines": 65,
       "recursive": false
     },
     "user/space.rs::protect": {
