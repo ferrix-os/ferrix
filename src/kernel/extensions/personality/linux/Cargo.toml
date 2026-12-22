@@ -27,6 +27,7 @@ ferrix-btrfs-vfs.workspace = true
 ferrix-btrfs-write.workspace = true
 ferrix-cgroupfs.workspace = true
 ferrix-chardevctl.workspace = true
+ferrix-devmgr-proto.workspace = true
 ferrix-displayctl.workspace = true
 ferrix-elf.workspace = true
 ferrix-fallible.workspace = true

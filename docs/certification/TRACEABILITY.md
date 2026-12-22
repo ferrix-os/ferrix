@@ -18,14 +18,14 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
 | High (`H.*`) | 203 | 147 | 56 |
-| Low (`L.*`) | 1622 | 1335 | 287 |
+| Low (`L.*`) | 1623 | 1336 | 287 |
 
-3770 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
+3771 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
 | Product functions | Count |
 |---|---:|
-| Named by a low-level requirement | 3780 |
-| Accessors, covered by the requirement they serve | 1791 |
+| Named by a low-level requirement | 3781 |
+| Accessors, covered by the requirement they serve | 1790 |
 | Check code in a product file | 137 |
 | Named by none | 1446 |
 
@@ -38,7 +38,7 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
 | Requirements | High | Low |
 |---|---:|---:|
 | A tagged in-kernel check is in the image | 33 | 231 |
-| No in-kernel check in the image; an xtask gate names it | 26 | 111 |
+| No in-kernel check in the image; an xtask gate names it | 26 | 112 |
 | No in-kernel check in the image; a host test names it | 21 | 236 |
 | Named only by in-kernel checks the image does not hold | 66 | 547 |
 | Named by an in-kernel check the record does not cover | 0 | 5 |
@@ -2230,6 +2230,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.device.92` | A TPM node shall be treated as reaching no memory: never held to K14's grant for want of a translating domain, and holding no pin. | Section 9's rows: the boot's count of nodes held to K14's grant leaves the TPM's out under max. Owed: baselined until they run. | H.DEV.14 | `device::DeviceNode::reaches_memory` | *baselined* | — | — | — | — |
 | `L.device.93` | The UEFI appliance's supervisor shall start the disk driver at most once in a boot, in a sealed job of its own with fixed limits. When it ends, or its function's configuration changed, the supervisor shall kill it, turn the function's bus mastering off, or halt where it does not read back off, and kill the application. It shall start no application where a volume is named and none is served. | oracle.py: in the timeout case the driver exits 77, in the breach case a BAR is rewritten under it: both are killed, the machine goes on and the last COMMAND write to the function has bus mastering off; the web that comes after the timeout gets no application; identity, capacity and target end the driver with the data disk as it was; block and second start neither. | H.DEV.4 | `discovery::appliance::extras::Volume::open`, `discovery::appliance::extras::Volume::failed`, `discovery::appliance::extras::Volume::attach`, `discovery::appliance::extras::is_disk`, `discovery::appliance::extras::Mastering::off`, `discovery::appliance::extras::Mastering::drop`, `discovery::appliance::extras::Volume::stop`, `discovery::appliance::extras::Confined::start`, `discovery::appliance::extras::Confined::drop`, `discovery::appliance::extras::Extras::open`, `discovery::appliance::extras::Extras::attach`, `discovery::appliance::extras::Extras::poll` | *baselined* | — | — | — | — |
 | `L.device.94` | Under L.x86_64.291, where no web of this boot has reported a printable line that begins with TLS-READY and a space and has more after it, the supervisor shall reset the machine 600 s after boot, or as soon as it stops supervising. It shall reset no machine for this once one has, and none of any other boot. | oracle.py: the late case resets no sooner than 590 s and says why; the reset case, with no signer, resets as supervision stops; the other cases' machines stay up. | H.BOOT.2 | `discovery::appliance::give_way`, `discovery::appliance::overdue`, `discovery::appliance::report` | *baselined* | — | — | — | — |
+| `L.device.95` | Where the kernel itself starts the drivers of the machine's virtio-blk functions, because devmgr started none, it shall first ask the rule of L.device.59 of every one of them, with this boot's opt-out, and shall start no driver when the rule refuses any. | test-dma-refused boots x86-64 with VT-d's interrupt remapping off and no opt-out: devmgr refuses every bus master and starts nothing, and the driver check says the gate refuses the disks and serves none. With the question left out it serves them all, and the row fails. | H.DMA.9, H.DEV.1 | `syscall::native::device_isolation`, `discovery::devmgr::unisolated_allowed` | `tools/common/xtask/src/dma_refused.rs::test_dma_refused` | xtask gate | xtask gate | xtask gate | xtask gate |
 
 ### Switch
 
@@ -4032,6 +4033,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `tools/common/xtask/src/container.rs::run` | gate | L.object.314 |
 | `tools/common/xtask/src/container.rs::run` | gate | L.object.370 |
 | `tools/common/xtask/src/dma_faults.rs::amdvi_faults_are_counted_by_page` | gate | L.iommu.90 |
+| `tools/common/xtask/src/dma_refused.rs::test_dma_refused` | gate | L.device.95 |
 | `tools/common/xtask/src/driver_model.rs::test_driver_model` | gate | H.DEV.7, L.device.64 |
 | `tools/common/xtask/src/driver_model.rs::test_driver_model` | gate | L.device.88 |
 | `tools/common/xtask/src/exit_regions.rs::test` | gate | L.user.247 |

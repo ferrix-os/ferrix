@@ -124,6 +124,7 @@ mod dhcp;
 mod disk_offline;
 mod display;
 mod dma_faults;
+mod dma_refused;
 mod dmesg;
 mod dotfiles;
 mod driver_model;
@@ -636,6 +637,7 @@ const TASKS: &[&[Task]] = &[
     msync::TASKS,
     powerctl::TASKS,
     quarantine::TASKS,
+    dma_refused::TASKS,
     scrub::TASKS,
     memkeep::TASKS,
     driver_model::TASKS,

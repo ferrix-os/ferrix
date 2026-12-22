@@ -192,6 +192,22 @@ const TEST_QUARANTINE: &[&str] = &[
     "test-nvrm --arch x86_64",
 ];
 
+/// The DMA gate's row (`docs/DMA-GATE.md`): a refused disk gets no driver from
+/// devmgr nor from the kernel's boot check.
+const TEST_DMA_REFUSED: &[&str] = &["test-dma-refused --arch x86_64 --accel kvm"];
+
+/// Whether `path` reaches who may be handed a device: devmgr, its rule, the
+/// kernel's own start of a block driver, or the gate itself.
+fn reaches_dma_gate(path: &str) -> bool {
+    [
+        "src/lib/proto/devmgr-proto/src/admission.rs",
+        "src/user/system/native/devmgr/src/main.rs",
+        "tools/common/xtask/src/dma_refused.rs",
+    ]
+    .contains(&path)
+        || crate::workspace::linux_part_file(path) == Some("interfaces/block_ring/driver_check.rs")
+}
+
 /// Whether `path` reaches core quarantine: the service, the scheduler's
 /// placement and park, the messages' aim and retarget, the doors, lode's
 /// policy, or the gate itself.
@@ -552,12 +568,18 @@ pub(crate) fn rows(changed: &[String], image_crates: &BTreeSet<String>) -> Rows 
     rows
 }
 
-/// The machine check's and core quarantine's rows `path` reaches.
+/// The machine check's, the DMA gate's and core quarantine's rows `path` reaches.
 fn machine_rows(path: &str, rows: &mut Rows) {
     if reaches_machine_check(path) {
         rows.add(TEST_MCE);
         rows.reasons.push(format!(
             "{path}: the machine check's code: test-mce under KVM and TCG"
+        ));
+    }
+    if reaches_dma_gate(path) {
+        rows.add(TEST_DMA_REFUSED);
+        rows.reasons.push(format!(
+            "{path}: who may be handed a device: test-dma-refused"
         ));
     }
     if reaches_quarantine(path) {

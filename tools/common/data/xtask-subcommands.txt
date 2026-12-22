@@ -99,6 +99,7 @@ test-container
 test-devloop
 test-disk-offline
 test-display
+test-dma-refused
 test-driver-model
 test-dxvk
 test-endfield-launcher

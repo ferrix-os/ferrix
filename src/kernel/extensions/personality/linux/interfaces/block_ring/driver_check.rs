@@ -37,6 +37,7 @@ use alloc::vec::Vec;
 
 use ferrix_blkring::control::Message;
 use ferrix_blkring::identity::DiskName;
+use ferrix_devmgr_proto::admission::{Admit, admit};
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::nr;
 use ferrix_native_abi::rights::Rights;
@@ -175,6 +176,18 @@ pub fn run(started_by_devmgr: bool) -> Result<Report, &'static str> {
     }
 
     let side = Side::new()?;
+    // Before any is started: `devmgr` may have started none because it
+    // refused them all, and this path hands over no device it would not.
+    for node in &nodes {
+        if !admitted(&side, node)? {
+            return Ok(Report {
+                names: "",
+                sectors: 0,
+                read: 0,
+                skipped: Some("the DMA gate refuses a virtio-blk function"),
+            });
+        }
+    }
     let _ = side
         .process
         .space()
@@ -224,6 +237,20 @@ pub fn run(started_by_devmgr: bool) -> Result<Report, &'static str> {
         read,
         skipped: None,
     })
+}
+
+/// Whether `devmgr`'s rule lets a driver have `node` (`docs/DMA-GATE.md`).
+fn admitted(side: &Side, node: &Arc<device::DeviceNode>) -> Result<bool, &'static str> {
+    let device = device_handle(side, node)?;
+    let bits = side
+        .call(nr::DEVICE_ISOLATION, &[reg(device)])
+        .ok()
+        .and_then(|bits| u64::try_from(bits).ok());
+    let _ = side.call(nr::HANDLE_CLOSE, &[reg(device)]);
+    let aarch64 = crate::arch::NAME == "aarch64";
+    let allowed = crate::discovery::devmgr::unisolated_allowed();
+    // One admission starts one device, and this one is only asked about.
+    Ok(matches!(admit(bits, aarch64, allowed, 0), Admit::Start(_)))
 }
 
 /// Start `/sbin/blk` on `node` as the disk called `name`: a ring on the

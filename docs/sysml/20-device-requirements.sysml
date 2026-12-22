@@ -1653,5 +1653,19 @@ package FerrixDeviceRequirements {
                 "discovery::appliance::overdue",
                 "discovery::appliance::report");
         }
+        requirement <'L.device.95'> theKernelsBlockStartObeysTheGate : ItemLowLevel {
+            attribute :>> statement = "Where the kernel itself starts the drivers of
+                the machine's virtio-blk functions, because devmgr started none, it
+                shall first ask the rule of L.device.59 of every one of them, with this
+                boot's opt-out, and shall start no driver when the rule refuses any.";
+            attribute :>> criterion = "test-dma-refused boots x86-64 with VT-d's
+                interrupt remapping off and no opt-out: devmgr refuses every bus master
+                and starts nothing, and the driver check says the gate refuses the disks
+                and serves none. With the question left out it serves them all, and the
+                row fails.";
+            attribute :>> parent = ("H.DMA.9", "H.DEV.1");
+            attribute :>> unit = ("syscall::native::device_isolation",
+                "discovery::devmgr::unisolated_allowed");
+        }
     }
 }
