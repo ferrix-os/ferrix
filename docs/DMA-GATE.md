@@ -312,8 +312,9 @@ Branch `feature/devmgr-isolation-gate`, on `feature/amd-vi`.
 **The rule** is `devmgr-proto::admission::admit(bits, aarch64,
 unisolated_allowed) -> Admit`. Its `Admitted` value has a private field, so
 only `admit` can make one, and `devmgr`'s `start` takes it by value. Every
-path that gives a device handle to a program goes through `start`
-(condition (1)):
+path by which devmgr gives a device handle to a program goes through `start`
+(condition (1)); the kernel's own start of a block driver, below the table, is
+the one other starter:
 
 | hand-off | path | admitted by |
 |---|---|---|
@@ -331,7 +332,7 @@ virtio-blk function itself where devmgr started no driver
 (`block_ring/driver_check.rs`). Until this date it did not ask the rule, so
 where devmgr refused every device those disks got drivers all the same, and
 the boot said nothing of it. It now asks `admit` of each, and starts none if
-one is refused. `test-dma-refused` is the row.
+one is refused. `test-dma-refused` is the row; finding F-154, ledger 12774.
 
 **Argued, not checked** (ledger 4153 (4)): `start` is devmgr's only path
 that sends a device handle. The only `write_with` that carries handles is in

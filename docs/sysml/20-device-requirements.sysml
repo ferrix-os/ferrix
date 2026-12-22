@@ -1662,7 +1662,8 @@ package FerrixDeviceRequirements {
                 interrupt remapping off and no opt-out: devmgr refuses every bus master
                 and starts nothing, and the driver check says the gate refuses the disks
                 and serves none. With the question left out it serves them all, and the
-                row fails.";
+                row fails. The row shows every disk refused; that one refused among
+                several stops them all is shown by inspection only.";
             attribute :>> parent = ("H.DMA.9", "H.DEV.1");
             attribute :>> unit = ("syscall::native::device_isolation",
                 "discovery::devmgr::unisolated_allowed");

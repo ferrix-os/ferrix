@@ -141,3 +141,11 @@ For the record: 339547789's message says no image changes. It also edits the
 shared driver framework (`src/user/system/native/driver/src/virtio.rs`),
 which the shipped VirtIO drivers link. By reading, their behaviour is
 unchanged, and the x86_64 boots passed.
+
+### red-017
+
+`test-boot --arch x86_64 --accel kvm --amd-vi` is past its 28 s ratchet on
+005433d59: 28.64 and 28.46 s (`dma-refused-base-amdvi1`, `-amdvi2`), and 28.33
+to 28.40 s in three runs of F-154's fix, which that boot does not reach. All
+else in it passes: devmgr starts 4 drivers and none fails. Found while landing
+that fix, 2026-12-22. To do: find what grew, or set the ratchet by measurement.

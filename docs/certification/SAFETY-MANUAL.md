@@ -289,7 +289,8 @@ record's `Unisolated` 1; such a driver is trusted with all of memory
 permits it. Every ARMv7-A image carries it, ARMv7-A being outside the claim
 until an SMMU is driven there (the customer's G4, CLAIM.md). With every
 unit left alone, `ferrix.vtd=off` and `ferrix.amdvi=off` leave no bus master
-isolated, so devmgr starts no driver: a recovery boot carries
+isolated, so devmgr starts no driver, and the kernel starts none itself
+(`L.device.95`): a recovery boot carries
 `ferrix.unisolated` as well (ledger 4153 (3)). `ferrix.amdvi=off` does to every AMD-Vi unit what
 `ferrix.vtd=off` does to VT-d's, and its boot line says it was taken
 (`L.iommu.98`). `ferrix.vtd=off` leaves every VT-d unit alone, so
