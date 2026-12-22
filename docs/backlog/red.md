@@ -107,3 +107,37 @@ Done; removed from the backlog on 2026-10-16.
 | Item | Owner |
 |---|---|
 | **Closed 2026-12-20 (rv64-max), F-153 filed closed (ledger 12594, 12623).** `set_weight` answers EINVAL where the job takes no weight; test-vfs requires `cpu.weight refused` and 100 under `windows` (`f153b-vfs-rv`, `f153b-vfs-a64` PASSED; control `f153b-ctl` FIRED). Was: **Open (2026-12-20, rv64-max; F-153 reserved by the consultant, Minor, ledger 12594).** `cargo xtask test-vfs --kernel-profile max` fails command 19 of 24 on AArch64 (develop a5d727e12) and RV64 (`feature/rv64-max`): `echo 200 > cpu.weight` succeeds and `cat cpu.weight` reads 100. Under `schedule=windows`, which `max` builds, L.sched.169 says a cpu.weight write shall be refused, and `Job::set_cpu_weight` refuses it (answers `false`, the weight unchanged); cgroupfs's `set_weight` (`src/kernel/extensions/personality/linux/fs/cgroupfs.rs`) ignores that answer and returns `Ok`, so the shell sees the write taken. `object::rehome_check::check_the_weight` checks `Job::set_cpu_weight` alone, never the cgroupfs write. Closes when the write answers with the refusal and a check of the write itself, with a control that FIRED, holds it; `test-vfs`'s step then expects the refusal under `windows`. | rv64-max |
+
+### red-016
+
+Found while landing the Linux-free appliance (0099ae86f) on b8e474c31. Each
+red row was run through `gate.sh` on both commits; the complaints are the
+same on both. Likely cause, by reading and not by bisection: 2b487b901,
+"Separate max kernel services and consolidate kernel mechanisms", which
+moved the code both rows measure.
+
+* **`test-ring0-budget`** (`oracle-base-3`, `oracle-direct4-8`): count A and
+  count B fell more than 1% below `tools/common/data/ring0-budget.json` for
+  `user`, `fast` and `max` on x86_64 and AArch64 (2.4% to 7.8%). To do: lower
+  the baseline by measurement. While it is stale, growth up to the old
+  figure goes unseen; 0099ae86f itself added 36 to count A on x86_64 and 37
+  on AArch64.
+* **`check-fatal-alloc --personality user --set kernel_memory=retyped`**
+  (`oracle-base-4`, `oracle-direct4-9`): sites in `iommu.rs` and
+  `iommu/ivrs.rs` that no instruction of the image carries, with no reason in
+  ABSENT. No site is reached after the seal ("0 problems"). To do: give each
+  its reason, or drop it.
+* **A red AArch64 hides x86_64**: the row stops at the first architecture.
+  With `--arch x86_64` it is red too (`oracle-base-fatal-x86`,
+  `oracle-direct4-10`), for `iommu.rs` sites.
+* **`test-boot --kernel-profile max` needs `--memory 1024`**: at the default
+  size it panics that the machine is too small, on x86_64 and AArch64
+  (`oracle-base-1`, `oracle-base-2`). At 1024 both boot
+  (`oracle-direct4-max-x86_64`, `-max-aarch64`) and end in
+  `FERRIX-BOOT-UNCHECKED`, as a `personality=user` kernel does by design, so
+  `gate.sh` reports FAILED for want of `FERRIX-BOOT-OK`.
+
+For the record: 339547789's message says no image changes. It also edits the
+shared driver framework (`src/user/system/native/driver/src/virtio.rs`),
+which the shipped VirtIO drivers link. By reading, their behaviour is
+unchanged, and the x86_64 boots passed.
