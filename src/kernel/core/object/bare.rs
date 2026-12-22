@@ -67,6 +67,9 @@ pub struct BareThread {
     argument: u64,
     /// What its handles name.
     object: Arc<ThreadRef>,
+    /// Whether its maker charged it to the job beside its process: every thread but a
+    /// process's first, which the process's own charge counts.
+    charged: bool,
 }
 
 /// What a thread handle names: `Object::Thread`.
@@ -249,15 +252,17 @@ impl Bare {
         stack: u64,
         argument: u64,
     ) -> Result<Arc<ThreadRef>, &'static str> {
-        self.spawn_with(entry, stack, argument, |_| true)
+        self.spawn_placed(entry, stack, argument, None, false, |_| true)
     }
 
-    /// [`Bare::spawn`], with `ready` asked once everything that can fail has been
-    /// done but its handle's: a thread it says no to never runs.
+    /// A thread beside the first, which the caller has charged to the job
+    /// ([`Process::charge_thread`]): as it ends it gives that charge back. `ready` is
+    /// asked once everything that can fail has been done but its handle's: a thread it
+    /// says no to never runs.
     ///
     /// # Errors
     ///
-    /// `Err` with why; nothing has run.
+    /// `Err` with why; nothing has run, and the charge is still the caller's to give back.
     pub fn spawn_with(
         &self,
         entry: u64,
@@ -265,16 +270,18 @@ impl Bare {
         argument: u64,
         ready: impl FnOnce(&Arc<ThreadRef>) -> bool,
     ) -> Result<Arc<ThreadRef>, &'static str> {
-        self.spawn_placed(entry, stack, argument, None, ready)
+        self.spawn_placed(entry, stack, argument, None, true, ready)
     }
 
-    /// [`Bare::spawn_with`], on processor `cpu` if one is named.
+    /// [`Bare::spawn_with`], on processor `cpu` if one is named, its charge given back as
+    /// it ends if it is `charged`.
     fn spawn_placed(
         &self,
         entry: u64,
         stack: u64,
         argument: u64,
         cpu: Option<usize>,
+        charged: bool,
         ready: impl FnOnce(&Arc<ThreadRef>) -> bool,
     ) -> Result<Arc<ThreadRef>, &'static str> {
         let process = self.me.upgrade().ok_or("the process has gone")?;
@@ -292,6 +299,7 @@ impl Bare {
             stack,
             argument,
             object: Arc::clone(&object),
+            charged,
         })
         .map_err(|_| "no memory for the thread")?;
         let prepared = sched::prepare_user("bare", run_thread, thread, cpu, None)?;
@@ -435,6 +443,11 @@ pub fn leave_current(status: Option<i32>) -> ! {
         if let Some(status) = status {
             process.end(status);
         }
+        // Before anyone can see it has ended, so that whoever waited for it can make
+        // another in its place at the job's limit.
+        if thread.charged {
+            process.core.uncharge_thread();
+        }
         thread.object.mark_ended();
         drop(thread);
         process.thread_gone(true);
@@ -510,7 +523,7 @@ pub fn spawn_on(
     argument: u64,
     cpu: Option<usize>,
 ) -> Result<Arc<ThreadRef>, &'static str> {
-    bare.spawn_placed(entry, stack, argument, cpu, |_| true)
+    bare.spawn_placed(entry, stack, argument, cpu, false, |_| true)
 }
 
 // CHECKS-ONLY: object/level_check.rs

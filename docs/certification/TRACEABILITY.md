@@ -18,7 +18,7 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
 | High (`H.*`) | 203 | 147 | 56 |
-| Low (`L.*`) | 1617 | 1333 | 284 |
+| Low (`L.*`) | 1618 | 1334 | 284 |
 
 3740 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
@@ -33,7 +33,7 @@ Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x8
 
 ### What the `max` debug image, AArch64 holds
 
-Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`..., rustc version 1.99.1 (58cf8f9c3 2026-10-13), 2026-12-09T20:41:35Z, the tree as committed). The sha256 is of the one image the lists were read from, built by gate `d10s-z-rec`, in `/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/gate-slot-2`; a build of the same commit in another directory has another digest (finding F-141), and `cargo xtask test-built-checks` compares the lists, not the digest. The sha256 over the image's loaded bytes (its `PT_LOAD` segments' file bytes, in order) is `01b65b53362d3c25`...; a digest of this kind was seen equal across build directories for `max`'s AArch64 debug kernel and for no other image (finding F-141 lists the builds). The image holds 158 of the 765 functions that carried a `Verifies:` tag in a kernel check file then, by the widest reading (an instruction of the function or of an inlined copy), so 158 is an upper bound. 7 tagged in-kernel check(s) of this tree are not in the record. No coverage file says it measured `max`, so none of these is shown run.
+Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`..., rustc version 1.99.1 (58cf8f9c3 2026-10-13), 2026-12-09T20:41:35Z, the tree as committed). The sha256 is of the one image the lists were read from, built by gate `d10s-z-rec`, in `/home/sebastian/Documents/projects/os/ferrix/.claude/worktrees/gate-slot-2`; a build of the same commit in another directory has another digest (finding F-141), and `cargo xtask test-built-checks` compares the lists, not the digest. The sha256 over the image's loaded bytes (its `PT_LOAD` segments' file bytes, in order) is `01b65b53362d3c25`...; a digest of this kind was seen equal across build directories for `max`'s AArch64 debug kernel and for no other image (finding F-141 lists the builds). The image holds 158 of the 765 functions that carried a `Verifies:` tag in a kernel check file then, by the widest reading (an instruction of the function or of an inlined copy), so 158 is an upper bound. 8 tagged in-kernel check(s) of this tree are not in the record. No coverage file says it measured `max`, so none of these is shown run.
 
 | Requirements | High | Low |
 |---|---:|---:|
@@ -41,7 +41,7 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
 | No in-kernel check in the image; an xtask gate names it | 26 | 111 |
 | No in-kernel check in the image; a host test names it | 21 | 235 |
 | Named only by in-kernel checks the image does not hold | 66 | 547 |
-| Named by an in-kernel check the record does not cover | 0 | 4 |
+| Named by an in-kernel check the record does not cover | 0 | 5 |
 | Named by no check (the baseline) | 56 | 221 |
 | Not asked of this image: scoped to a flag value the profile does not have | 1 | 19 |
 | Not asked of this image: the unit is another architecture's | 0 | 249 |
@@ -864,6 +864,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.object.271` | PROCESS_CREATE_SHARED shall need MANAGE on the region and on the job, the job the region's or beneath it, and bind a fresh or a given space. | Case 89 and the check. | H.OBJ.25 | `object::bare::Bare::new`, `object::bare::Bare::start`, `object::bare::Bare::start_tracked`, `object::bare::run_thread`, `object::process::Process::in_region` | `src/kernel/core/syscall/region_check.rs::run` | not built | not built | not built | in the image |
 | `L.object.272` | THREAD_CREATE shall make a thread of the caller's own process alone, charged to its job, and be refused from restricted mode. | Cases 84, 124, 127. | H.OBJ.25 | `object::bare::Bare::spawn`, `object::bare::Bare::spawn_with`, `object::bare::Bare::spawn_placed`, `object::bare::spawn_on`, `object::bare::current_thread` | `src/kernel/core/syscall/region_check.rs::run` | not built | not built | not built | in the image |
 | `L.object.273` | THREAD_EXIT shall end the calling thread, or its process with the status, in normal mode, and be refused from restricted mode; a thread's handle shall see TERMINATED. | Cases 88, 89. | H.OBJ.25 | `object::bare::leave_current`, `object::bare::Bare::thread_gone` | `src/kernel/core/syscall/region_check.rs::run` | not built | not built | not built | in the image |
+| `L.object.424` | A thread made by Bare::spawn_with, whose maker charged it to its process's job, shall give that charge back as it ends, by its own exit or its process's end, before its handle shows TERMINATED, and a process's first thread, which its process's charge counts, shall give back none. | In a job limited to 2 tasks, a process that lives on makes a worker and waits for its end 16 times over, the count back at 1 each time; a worker never launched leaves the charge to its maker, one more being refused at the limit; a first thread that ends before its worker leaves the count at 2; and the worker its process's end reaches brings it to 1. | H.QUOTA.1 | `object::bare::leave_current`, `object::bare::Bare::spawn_with`, `object::bare::Bare::spawn_placed`, `object::process::Process::uncharge_thread` | `src/kernel/core/syscall/bare_side_check.rs::a_worker_gives_its_charge_back` | not built | not built | not built | not recorded |
 | `L.object.274` | From restricted mode a handle number shall name the private table. | Case 61. | H.OBJ.23 | `object::process::Process::table_of_mode` | `src/kernel/core/syscall/region_check.rs::run` | not built | not built | not built | in the image |
 | `L.object.275` | From normal mode of a shared process a handle number shall name the shared table. | Case 60 onward. | H.OBJ.23 | `object::process::Process::table_of_mode` | `src/kernel/core/syscall/region_check.rs::run` | not built | not built | not built | in the image |
 | `L.object.276` | A process of no region shall have one table, whatever the mode byte, which is never up for it. | Every other program of the boot. | H.OBJ.23 | `object::process::Process::with_private_handles` | `src/kernel/core/syscall/region_check.rs::run` | not built | not built | not built | in the image |
@@ -3240,6 +3241,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `src/kernel/core/syscall/bare_side_check.rs::a_shared_store_reaches_the_other_side` | kernel | L.user.62, H.MEM.16 |
 | `src/kernel/core/syscall/bare_side_check.rs::a_store_copies_for_the_side_that_writes` | kernel | L.user.61, H.MEM.8 |
 | `src/kernel/core/syscall/bare_side_check.rs::a_throttled_program_leaves_for_its_end` | kernel | L.sched.3 |
+| `src/kernel/core/syscall/bare_side_check.rs::a_worker_gives_its_charge_back` | kernel | L.object.424 |
 | `src/kernel/core/syscall/bare_side_check.rs::a_write_after_protect_faults` | kernel | L.user.87 |
 | `src/kernel/core/syscall/bare_side_check.rs::an_end_reaches_every_thread` | kernel | L.sched.35 |
 | `src/kernel/core/syscall/bare_side_check.rs::calls_and_faults_are_kernel_time` | kernel | L.sched.81, L.sched.82, H.SCHED.14 |

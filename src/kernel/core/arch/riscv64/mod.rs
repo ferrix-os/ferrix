@@ -262,6 +262,13 @@ pub(crate) const BARE_PROGRAM: &[u8] = &[
 /// Assembled by LLVM's `llvm-mc` for RV64 without the compressed
 /// instructions, and read back with `llvm-objcopy`.
 pub(crate) const BARE_SPIN_PROGRAM: &[u8] = &[0x6f, 0x00, 0x00, 0x00];
+
+/// `syscall::bare_side_check`'s worker: `thread_exit(0, 0)`, its thread's end alone.
+pub(crate) const BARE_EXIT_PROGRAM: &[u8] = &[
+    0xb7, 0x18, 0x00, 0x00, 0x93, 0x88, 0xa8, 0x09, 0x13, 0x05, 0x00, 0x00, 0x93, 0x05, 0x00, 0x00,
+    0x73, 0x00, 0x00, 0x00, 0x6f, 0x00, 0x00, 0x00,
+];
+
 /// No such program here: the case is x86-64's (`L.x86_64.55`, `L.x86_64.68`).
 pub(crate) const BARE_ARGUMENTS_PROGRAM: Option<&[u8]> = None;
 // CHECKS-ONLY: fs/exec_check.rs, syscall/check.rs, syscall/init_calls_check.rs; home: super

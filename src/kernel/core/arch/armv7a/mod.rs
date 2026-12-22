@@ -341,6 +341,12 @@ pub(crate) const BARE_PROGRAM: &[u8] = &[
 /// `syscall::bare_side_check`'s spinning program: a jump to itself.
 pub(crate) const BARE_SPIN_PROGRAM: &[u8] = &[0xfe, 0xff, 0xff, 0xea];
 
+/// `syscall::bare_side_check`'s worker: `thread_exit(0, 0)`, its thread's end alone.
+pub(crate) const BARE_EXIT_PROGRAM: &[u8] = &[
+    0x9a, 0x70, 0x01, 0xe3, 0x00, 0x00, 0xa0, 0xe3, 0x00, 0x10, 0xa0, 0xe3, 0x00, 0x00, 0x00, 0xef,
+    0xfe, 0xff, 0xff, 0xea,
+];
+
 /// No such program here: the case is x86-64's (`L.x86_64.55`, `L.x86_64.68`).
 pub(crate) const BARE_ARGUMENTS_PROGRAM: Option<&[u8]> = None;
 

@@ -567,6 +567,103 @@ fn an_end_reaches_every_thread(cpu: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// L.object.424: a thread beside a process's first gives its charge back as it ends, and
+/// only it does. In a job limited to 2 tasks, a process that lives on makes a worker and
+/// waits for its end sixteen times over, the count back at 1 each time its end is seen; one
+/// more beside a live worker is refused; a worker never launched leaves the charge to its
+/// maker; a first thread that ends before its worker takes nothing back; and that worker,
+/// spinning, gives its own back when its process's end reaches it.
+///
+/// Verifies: L.object.424
+fn a_worker_gives_its_charge_back() -> Result<(), &'static str> {
+    const LIMIT: u64 = 2;
+    const WORKERS: usize = 16;
+    /// Where the second program is, in the text's page.
+    const SECOND: u64 = 0x800;
+    let (_, spinner, _) = crate::arch::bare_programs();
+    let exits = crate::arch::bare_exit_program();
+    let made = |first: &[u8], second: &[u8]| -> Result<(BareSide, Arc<Job>), &'static str> {
+        let job = Job::new_root().map_err(|_| "bare: no job")?;
+        if !job.set_limit(Resource::Tasks, LIMIT) {
+            return Err("bare: the job's task limit could not be set");
+        }
+        let mut text: Vec<u8> = vec![];
+        let gap = (SECOND as usize).saturating_sub(first.len());
+        crate::fallible::try_extend(&mut text, first.iter().copied())
+            .and_then(|()| crate::fallible::try_extend(&mut text, core::iter::repeat_n(0, gap)))
+            .and_then(|()| crate::fallible::try_extend(&mut text, second.iter().copied()))
+            .map_err(|_| "bare: no memory")?;
+        let space = AddressSpace::new().map_err(|_| "bare: no space")?;
+        put_text(&space, &text, Work::default())?;
+        let host = Bare::new(space, Arc::clone(&job), None).map_err(|_| "bare: no process")?;
+        Ok((BareSide { host }, job))
+    };
+    let used = |job: &Job| {
+        job.usage(Resource::Tasks)
+            .map_or(u64::MAX, |usage| usage.used)
+    };
+    let gone = |thread: &crate::object::bare::ThreadRef| {
+        let deadline = crate::timer::now_nanos().saturating_add(PATIENCE_NANOS);
+        while !thread.has_ended() {
+            if crate::timer::now_nanos() >= deadline {
+                return Err("bare: a worker did not end within the check's patience");
+            }
+            crate::sched::sleep_for(1_000_000);
+        }
+        Ok(())
+    };
+
+    let (side, job) = made(spinner, exits)?;
+    let core = crate::object::process::Host::core(&*side.host);
+    side.host.start(TEXT, STACK_TOP, 0)?;
+    for _ in 0..WORKERS {
+        core.charge_thread()
+            .map_err(|_| "bare: a worker was refused after the one before it had ended")?;
+        let worker = side
+            .host
+            .spawn_with(TEXT + SECOND, STACK_TOP - PAGE_SIZE, 0, |_| true)?;
+        gone(&worker)?;
+        if used(&job) != 1 {
+            return Err("bare: a worker that ended kept its charge");
+        }
+    }
+    core.charge_thread()
+        .map_err(|_| "bare: a worker under its job's task limit was refused")?;
+    if side
+        .host
+        .spawn_with(TEXT + SECOND, STACK_TOP - PAGE_SIZE, 0, |_| false)
+        .is_ok()
+    {
+        return Err("bare: a worker its maker said no to was launched");
+    }
+    if used(&job) != LIMIT || core.charge_thread().is_ok() {
+        return Err("bare: a worker never launched gave its maker's charge back");
+    }
+    core.uncharge_thread();
+    side.host.end(0);
+    let _ = side.ended()?;
+
+    let (side, job) = made(exits, spinner)?;
+    let core = crate::object::process::Host::core(&*side.host);
+    core.charge_thread()
+        .map_err(|_| "bare: a worker under its job's task limit was refused")?;
+    let worker = side
+        .host
+        .spawn_with(TEXT + SECOND, STACK_TOP - PAGE_SIZE, 0, |_| true)?;
+    let first = side.host.start_tracked(TEXT, STACK_TOP, 0)?;
+    gone(&first)?;
+    if used(&job) != LIMIT {
+        return Err("bare: a process's first thread gave back a charge as it ended");
+    }
+    side.host.end(0);
+    let _ = side.ended()?;
+    gone(&worker)?;
+    if used(&job) != 1 {
+        return Err("bare: a worker its process's end reached kept its charge");
+    }
+    Ok(())
+}
+
 /// `L.x86_64.68`: a native program enters at its entry on its stack with the start argument
 /// in RDI. `L.x86_64.55`: a call dispatches on RAX with RDI, RSI, RDX and R10, and answers
 /// in RAX. The argument reaches the status only through all of these.
@@ -831,19 +928,20 @@ pub fn run() -> Result<Report, &'static str> {
     a_quota_cuts_a_program_alone(cpu)?;
     a_throttled_program_leaves_for_its_end(cpu)?;
     an_end_reaches_every_thread(cpu)?;
+    a_worker_gives_its_charge_back()?;
     if let Some(program) = crate::arch::bare_programs().2 {
         a_program_has_its_argument_and_its_calls_theirs(program)?;
     }
     if !crate::sched::vtime::counting() {
         return Ok(Report {
-            cases: 11,
+            cases: 12,
             shares: None,
         });
     }
     user_time_is_not_kernel_time(cpu)?;
     let shares = calls_and_faults_are_kernel_time(cpu)?;
     Ok(Report {
-        cases: 13,
+        cases: 14,
         shares: Some(shares),
     })
 }

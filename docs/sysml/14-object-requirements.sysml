@@ -3219,6 +3219,23 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("object::bare::leave_current",
                 "object::bare::Bare::thread_gone");
         }
+        requirement <'L.object.424'> aWorkersChargeEndsWithIt : ItemLowLevel {
+            attribute :>> statement = "A thread made by Bare::spawn_with, whose maker charged it
+                to its process's job, shall give that charge back as it ends, by its own exit
+                or its process's end, before its handle shows TERMINATED, and
+                a process's first thread, which its process's charge counts, shall give back
+                none.";
+            attribute :>> criterion = "In a job limited to 2 tasks, a process that lives on
+                makes a worker and waits for its end 16 times over, the count back at 1 each
+                time; a worker never launched leaves the charge to its maker, one more being
+                refused at the limit; a first thread that ends before its worker leaves
+                the count at 2; and the worker its process's end reaches brings it to 1.";
+            attribute :>> parent = "H.QUOTA.1";
+            attribute :>> unit = ("object::bare::leave_current",
+                "object::bare::Bare::spawn_with",
+                "object::bare::Bare::spawn_placed",
+                "object::process::Process::uncharge_thread");
+        }
         requirement <'L.object.274'> restrictedModeReachesThePrivateTable : ItemLowLevel {
             attribute :>> statement = "From restricted mode a handle number shall name the private table.";
             attribute :>> criterion = "Case 61.";

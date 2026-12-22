@@ -408,7 +408,9 @@ frames always took: clean cache reclaimed first, then the fault fails
   this task's refusal from its reclaim: that fails closed.
 * **Routes left outside it**, each bounded otherwise: an address space's
   root table (one per space, spaces bounded by the job's task limit);
-  kernel stacks (one per task, the same limit); a display client's
+  kernel stacks (one per task, the same limit, and for a moment after a
+  worker gives its task charge back as it ends, its own until it is reaped:
+  at most `REAP_AHEAD`, 64, and one per online processor); a display client's
   contiguous buffers (`interfaces/display`, at most the card's budget,
   `CARD_BYTES`, per card; a mapping kept past its buffer refaults zeroed
   pages into that buffer's VMO alone, up to its size, charged to the
@@ -676,7 +678,8 @@ it.
    files, dentries, tmpfs inodes and names, pipe and socket buffers,
    messages and descriptors in flight, epoll registrations, regions, locks
    -- against the same memory limit (F-37, §1.6). What stays charged to no
-   job is argued in §1.6: what one task holds, which the task limit bounds,
+   job is argued in §1.6: what one task holds, which the task limit bounds
+   but for the stacks of ended workers not yet reaped (above),
    and a few tables the machine shares, each with a fixed bound. A job
    without a limit still drives the heap as far as the machine's memory,
    and that is AoU-5's to configure.
@@ -728,7 +731,8 @@ even for an instant, and a refused charge takes nothing.
   a descriptor in flight stays its opener's. A refusal is `ENOMEM` from the
   call, before anything changed. The kinds, and what is argued rather than
   charged, are in FINDINGS.md F-37: a kernel stack and a process's recorded
-  arguments are one per task, which the task limit bounds. A waiter on a
+  arguments are one per task, which the task limit bounds, but for the
+  stack of a worker that has ended and is not yet reaped. A waiter on a
   user address (a futex waiter, or a native `address_wait`'s) is charged
   since K5 (§2.2r): its sleeper, one bucket record and one table entry's
   room per word, to the job of the process that waits, refused with

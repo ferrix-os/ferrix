@@ -785,6 +785,11 @@ pub(crate) const BARE_PROGRAM: &[u8] = &[
 /// A program that spins until its end reaches it: a jump to itself.
 pub(crate) const BARE_SPIN_PROGRAM: &[u8] = &[0xeb, 0xfe];
 
+/// `syscall::bare_side_check`'s worker: `thread_exit(0, 0)`, its thread's end alone.
+pub(crate) const BARE_EXIT_PROGRAM: &[u8] = &[
+    0xb8, 0x9a, 0x10, 0x00, 0x00, 0x31, 0xff, 0x31, 0xf6, 0x0f, 0x05, 0xeb, 0xfe,
+];
+
 /// `L.x86_64.55`, `L.x86_64.68`: holds its start argument, writes it to a new VMO at
 /// offset 8 (R10 names the word that says so) and reads 16 bytes from offset 0, then
 /// ends with the word it read at byte 8: so the status is the argument only if RDI, RSI,

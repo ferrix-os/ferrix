@@ -96,6 +96,20 @@ pub fn bare_programs() -> (&'static [u8], &'static [u8], Option<&'static [u8]>) 
     (BARE_PROGRAM, BARE_SPIN_PROGRAM, BARE_ARGUMENTS_PROGRAM)
 }
 
+// CHECKS-ONLY: syscall/bare_side_check.rs
+/// `syscall::bare_side_check`'s worker that ends its own thread.
+pub fn bare_exit_program() -> &'static [u8] {
+    #[cfg(target_arch = "aarch64")]
+    use aarch64::BARE_EXIT_PROGRAM;
+    #[cfg(target_arch = "arm")]
+    use armv7a::BARE_EXIT_PROGRAM;
+    #[cfg(target_arch = "riscv64")]
+    use riscv64::BARE_EXIT_PROGRAM;
+    #[cfg(target_arch = "x86_64")]
+    use x86_64::BARE_EXIT_PROGRAM;
+    BARE_EXIT_PROGRAM
+}
+
 /// `L.x86_64.211`'s check: every processor's `RDTSCP` named its own logical
 /// number; `Ok(None)` where the architecture or the processor has none.
 ///
