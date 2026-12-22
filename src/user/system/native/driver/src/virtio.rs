@@ -60,6 +60,18 @@ impl Kind for Block {
     }
 }
 
+/// virtio-scsi: the modern id, or the transitional one, which a cloud's machine gives.
+#[derive(Debug)]
+pub enum Scsi {}
+
+impl Kind for Scsi {
+    const PCI_ID: u16 = 0x1048;
+
+    fn matches(pci_id: u16) -> bool {
+        pci_id == Self::PCI_ID || pci_id == 0x1004
+    }
+}
+
 /// Where the device's reset stands, as its status register showed it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Reset {
@@ -80,7 +92,8 @@ pub struct Device<K: Kind> {
     device: mmio::Block,
     notify_off_multiplier: u32,
     msix: bool,
-    interrupt: Interrupt<Kernel>,
+    /// None for a device that is polled.
+    interrupt: Option<Interrupt<Kernel>>,
     reset: Cell<Reset>,
     kind: PhantomData<K>,
 }
@@ -106,11 +119,38 @@ impl<K: Kind> Bind for Device<K> {
             return Err(Step::Identity);
         }
         let interrupt = handle.interrupt(0).map_err(|_| Step::Registers)?;
+        let device = Self::map(handle, start, Some(interrupt))?;
+        if let Some(interrupt) = &device.interrupt {
+            interrupt.bind(port, key).map_err(|_| Step::Events)?;
+        }
+        Ok(device)
+    }
+}
+
+impl<K: Kind> Device<K> {
+    /// A device the kernel routes no interrupt from: its driver polls.
+    ///
+    /// # Errors
+    ///
+    /// [`Step::Identity`] for another kind of device, and [`Step::Registers`] if its
+    /// registers cannot be mapped.
+    pub fn polled(handle: DeviceHandle<Kernel>, start: &Start) -> Result<Self, Step> {
+        if !K::matches(start.pci_device_id) {
+            return Err(Step::Identity);
+        }
+        Self::map(handle, start, None)
+    }
+
+    /// Map the register blocks START names.
+    fn map(
+        handle: DeviceHandle<Kernel>,
+        start: &Start,
+        interrupt: Option<Interrupt<Kernel>>,
+    ) -> Result<Self, Step> {
         let common = mmio::Block::map(&handle, &start.common)?;
         let notify = mmio::Block::map(&handle, &start.notify)?;
         let isr = mmio::Block::map(&handle, &start.isr)?;
         let device = mmio::Block::map(&handle, &start.device)?;
-        interrupt.bind(port, key).map_err(|_| Step::Events)?;
         Ok(Device {
             handle,
             common,
@@ -124,9 +164,7 @@ impl<K: Kind> Bind for Device<K> {
             kind: PhantomData,
         })
     }
-}
 
-impl<K: Kind> Device<K> {
     /// `pages` pages of memory this device reads and writes.
     ///
     /// # Errors
@@ -160,14 +198,15 @@ impl<K: Kind> Device<K> {
     /// Acknowledge the interrupt and say why it came: the ISR status byte for
     /// a line interrupt, the queue bit for MSI-X.
     pub fn acknowledge_interrupt(&mut self) -> u8 {
-        if self.msix {
-            let _ = self.interrupt.ack();
+        let status = if self.msix {
             ISR_QUEUE
         } else {
-            let status: u8 = self.isr.read(0);
-            let _ = self.interrupt.ack();
-            status
+            self.isr.read(0)
+        };
+        if let Some(interrupt) = &self.interrupt {
+            let _ = interrupt.ack();
         }
+        status
     }
 }
 
@@ -247,5 +286,18 @@ impl ferrix_virtio_blk::Transport for Device<Block> {
     }
     fn acknowledge_interrupt(&mut self) -> u8 {
         Device::acknowledge_interrupt(self)
+    }
+}
+
+#[cfg(feature = "scsi")]
+impl ferrix_virtio_scsi::Transport for Device<Scsi> {
+    fn notify(&mut self, queue: u16, notify_off: u16) {
+        Device::notify(self, queue, notify_off);
+    }
+    fn now(&self) -> Option<u64> {
+        ferrix_rt::native::lift_calls::clock_read(Kernel, 0).ok()
+    }
+    fn relax(&self) {
+        let _ = ferrix_rt::native::lift_calls::thread_yield(Kernel);
     }
 }

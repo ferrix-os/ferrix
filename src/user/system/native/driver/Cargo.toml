@@ -14,6 +14,8 @@ input = ["dep:ferrix-inputctl", "dep:ferrix-virtio-input"]
 # The block subsystem, and the virtio-blk device logic it serves through the
 # virtio bus.
 block = ["dep:ferrix-blkserve", "dep:ferrix-virtio-blk"]
+# The virtio-scsi device logic, polled, for the Linux-free appliance's one volume.
+scsi = ["dep:ferrix-virtio-scsi"]
 
 [dependencies]
 ferrix-blkring.workspace = true
@@ -29,6 +31,7 @@ ferrix-blkserve = { workspace = true, optional = true }
 ferrix-inputctl = { workspace = true, optional = true }
 ferrix-virtio-blk = { workspace = true, optional = true }
 ferrix-virtio-input = { workspace = true, optional = true }
+ferrix-virtio-scsi = { workspace = true, optional = true }
 
 [lints]
 workspace = true

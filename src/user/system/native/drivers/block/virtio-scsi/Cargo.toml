@@ -1,0 +1,25 @@
+[package]
+name = "ferrix-scsi"
+description = "The virtio-scsi driver process: one volume of one LUN, polled, served by the sector to one client at a time, on ferrix-rt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "scsi"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+ferrix-blkring.workspace = true
+ferrix-driver = { workspace = true, features = ["scsi"] }
+ferrix-native-abi.workspace = true
+ferrix-rt.workspace = true
+ferrix-virtio.workspace = true
+ferrix-virtio-scsi.workspace = true
+
+[lints]
+workspace = true

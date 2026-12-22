@@ -1,0 +1,14 @@
+[package]
+name = "ferrix-virtio-scsi"
+description = "virtio-scsi driver logic for one volume: bring-up, one polled command at a time, and the sector session it serves"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license.workspace = true
+publish = false
+
+[dependencies]
+ferrix-virtio.workspace = true
+
+[lints]
+workspace = true

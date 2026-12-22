@@ -96,6 +96,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrix-appliance-probe"
+version = "0.3.1"
+dependencies = [
+ "ferrix-rt",
+]
+
+[[package]]
 name = "ferrix-argon2"
 version = "0.1.0"
 
@@ -366,6 +373,7 @@ dependencies = [
  "ferrix-virtio",
  "ferrix-virtio-blk",
  "ferrix-virtio-input",
+ "ferrix-virtio-scsi",
 ]
 
 [[package]]
@@ -1421,6 +1429,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrix-scsi"
+version = "0.3.1"
+dependencies = [
+ "ferrix-blkring",
+ "ferrix-driver",
+ "ferrix-native-abi",
+ "ferrix-rt",
+ "ferrix-virtio",
+ "ferrix-virtio-scsi",
+]
+
+[[package]]
 name = "ferrix-sdmmc"
 version = "0.3.1"
 dependencies = [
@@ -1738,6 +1758,13 @@ dependencies = [
 
 [[package]]
 name = "ferrix-virtio-net"
+version = "0.1.0"
+dependencies = [
+ "ferrix-virtio",
+]
+
+[[package]]
+name = "ferrix-virtio-scsi"
 version = "0.1.0"
 dependencies = [
  "ferrix-virtio",

@@ -352,3 +352,19 @@ impl ferrix_virtio_blk::RequestArea for Dma {
         Dma::write_u8(self, offset, value);
     }
 }
+
+/// One page, so that every byte of it is at its offset from the first one's address.
+#[cfg(feature = "scsi")]
+impl ferrix_virtio_scsi::Area for Dma {
+    fn address(&self) -> u64 {
+        self.device_pages().first().copied().unwrap_or(0)
+    }
+
+    fn read_u8(&self, offset: usize) -> u8 {
+        Dma::read_u8(self, offset)
+    }
+
+    fn write_u8(&mut self, offset: usize, value: u8) {
+        Dma::write_u8(self, offset, value);
+    }
+}

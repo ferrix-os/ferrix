@@ -1,0 +1,20 @@
+[package]
+name = "ferrix-appliance-probe"
+description = "Stands in for the web, signer, application and counter of the Linux-free appliance in tools/common/test/oracle.py, in no other image"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "appliance-probe"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+ferrix-rt.workspace = true
+
+[lints]
+workspace = true
