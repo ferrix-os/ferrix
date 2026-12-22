@@ -121,7 +121,8 @@ moved the code both rows measure.
   `user`, `fast` and `max` on x86_64 and AArch64 (2.4% to 7.8%). To do: lower
   the baseline by measurement. While it is stale, growth up to the old
   figure goes unseen; 0099ae86f itself added 36 to count A on x86_64 and 37
-  on AArch64.
+  on AArch64. **Done 2026-12-22:** the baseline is what `dma-refused-base-17`
+  measured on 005433d59, and the row is green.
 * **`check-fatal-alloc --personality user --set kernel_memory=retyped`**
   (`oracle-base-4`, `oracle-direct4-9`): sites in `iommu.rs` and
   `iommu/ivrs.rs` that no instruction of the image carries, with no reason in
