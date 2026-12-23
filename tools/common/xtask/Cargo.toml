@@ -52,6 +52,16 @@ ferrix-argon2.workspace = true
 # will be the same code, so the images this builds and the installs it will
 # make cannot disagree about what a package is.
 ferrix-pkg.workspace = true
+# btrfs as the kernel writes it, and the kernel's own unpacking of an archive
+# into it: `build --disk-root` puts the system on the root volume with the
+# code a first boot would do it with (`src/disk_root.rs`), so no second
+# writer, and nothing of the host's, says what an installed system is.
+ferrix-btrfs.workspace = true
+ferrix-btrfs-mkfs.workspace = true
+ferrix-btrfs-vfs.workspace = true
+ferrix-btrfs-write.workspace = true
+ferrix-sync.workspace = true
+ferrix-vfs.workspace = true
 # GUID partition tables: `live` lays the live medium out with the writer
 # `ferrix-install` partitions a target with and the kernel's reader checks,
 # so the medium, the installer and the kernel cannot disagree about a table.

@@ -480,14 +480,17 @@ pub(super) fn build_desktop_image(
 ) -> Result<(PathBuf, PathBuf)> {
     let (loader, kernel, initramfs) = build_parts(arch, programs, config, carried_too, args)?;
     let command_line = crate::init::command_line();
-    let image = crate::fat::write_image_carrying(
-        arch,
-        &loader,
-        &kernel,
-        &initramfs,
-        Some(&command_line),
-        Some(defaults),
-    )?;
+    let write = |archive: &[u8]| {
+        crate::fat::write_image_carrying(
+            arch,
+            &loader,
+            &kernel,
+            archive,
+            Some(&command_line),
+            Some(defaults),
+        )
+    };
+    let image = crate::disk_root::write_for_run(arch, args, &initramfs, write)?;
     Ok((image, kernel.elf))
 }
 

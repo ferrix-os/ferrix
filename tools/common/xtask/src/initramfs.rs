@@ -430,6 +430,30 @@ pub(crate) fn with_files_changed(
     out.finish()
 }
 
+/// The entries of `archive` whose name `keep` answers for, in its order, as
+/// an archive of their own.
+///
+/// # Errors
+///
+/// An archive that does not parse.
+pub(crate) fn with_entries_kept(archive: &[u8], keep: impl Fn(&str) -> bool) -> Result<Vec<u8>> {
+    let mut out = Newc::new();
+    for entry in ferrix_cpio::Archive::new(archive).entries() {
+        let entry = entry.map_err(|error| Error::new(format!("reading the archive: {error:?}")))?;
+        if keep(entry.name) {
+            out.entry(
+                entry.name,
+                entry.mode,
+                entry.ino,
+                entry.nlink,
+                (entry.uid, entry.gid),
+                entry.data,
+            )?;
+        }
+    }
+    out.finish()
+}
+
 /// Where a program given with `--init` goes, relative to the root.
 pub(crate) const PROGRAM_PATH: &str = "bin/busybox";
 

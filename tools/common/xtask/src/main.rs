@@ -122,6 +122,7 @@ mod coverage;
 mod devloop;
 mod dhcp;
 mod disk_offline;
+mod disk_root;
 mod display;
 mod dma_faults;
 mod dma_refused;
@@ -511,6 +512,11 @@ OPTIONS:
                                          keeping /home and --persistent's /data
     --reset-flash                        run, run-compositor: start everything kept over: the root, /home and
                                          --persistent's /data
+    --disk-root                          build: the system (/sbin/init, a shell, --app's apps) as a
+                                         whole disk, build/<arch>/ferrix-disk.img: / is on its btrfs
+                                         volume and read from there as it is used, and the loader
+                                         reads only the kernel and the drivers into memory
+                                         (--disk-bytes for its size) [default: / in memory]
     --tmpfs-root                         run, run-compositor: / in memory instead of on the btrfs root disk
     --persistent                         run, run-compositor: keep /data too, and Chrome's profile on it, so a
                                          Steam sign-in or a Chrome extension is there at the next boot;
@@ -569,7 +575,11 @@ fn build(args: &Args) -> Result<()> {
     let arches = args.arches()?;
     cargo::build_ahead(&arches, args.release)?;
     for arch in arches {
-        let (image, kernel) = build_image(arch, args)?;
+        let (image, kernel) = if args.disk_root {
+            build_init_image(arch, args)?
+        } else {
+            build_image(arch, args)?
+        };
         println!("built {}", image.display());
         let elf = std::fs::read(&kernel)
             .map_err(|error| Error::new(format!("reading {}: {error}", kernel.display())))?;
@@ -1420,7 +1430,14 @@ fn build_init_image(arch: Arch, args: &Args) -> Result<(PathBuf, PathBuf)> {
     if let Some(extra) = arch_cmdline(arch, args) {
         cmdline = format!("{} {extra}", cmdline.trim_end());
     }
-    let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, Some(&cmdline))?;
+    let write = |archive: &[u8]| {
+        fat::write_image_with(arch, &loader, &kernel, archive, Some(cmdline.as_str()))
+    };
+    let image = if args.disk_root {
+        disk_root::write(arch, args, &initramfs, write)?
+    } else {
+        disk_root::write_for_run(arch, args, &initramfs, write)?
+    };
     Ok((image, kernel.elf))
 }
 

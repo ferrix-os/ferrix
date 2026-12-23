@@ -89,7 +89,7 @@ pub(crate) const TASKS: &[Task] = &[
 mod tests;
 
 /// Bytes in a sector of the disk.
-const SECTOR: u64 = 512;
+pub(crate) const SECTOR: u64 = 512;
 /// Sectors in a MiB: partitions start and end on MiB boundaries.
 const MIB_SECTORS: u64 = (1 << 20) / SECTOR;
 /// The usual size of a 512 GB NVMe drive: 1,000,215,216 sectors, the IDEMA
@@ -330,7 +330,7 @@ pub(crate) fn make_disk(
 }
 
 /// Refuse anything at `out` but a regular file, and any path under `/dev`.
-fn refuse_devices(out: &Path) -> Result<()> {
+pub(crate) fn refuse_devices(out: &Path) -> Result<()> {
     if out.starts_with("/dev") {
         return Err(Error::new(format!(
             "n150: {} is under /dev: this writes an image file, never a device (docs/N150.md §4)",
@@ -511,7 +511,11 @@ fn place_root(root: &Path, out: &Path, at: u64) -> Result<()> {
 
 /// Copy all of `from` to `to` from byte `at`, leaving runs of zeros
 /// unwritten.
-fn copy_sparse<R: Read, W: Write + Seek>(from: &mut R, to: &mut W, at: u64) -> Result<()> {
+pub(crate) fn copy_sparse<R: Read, W: Write + Seek>(
+    from: &mut R,
+    to: &mut W,
+    at: u64,
+) -> Result<()> {
     let mut buffer = vec![0_u8; 1 << 20];
     let mut done = 0_u64;
     loop {
@@ -530,7 +534,7 @@ fn copy_sparse<R: Read, W: Write + Seek>(from: &mut R, to: &mut W, at: u64) -> R
 
 /// Write the FAT volume at `volume` into the ESP from sector `first`, its
 /// boot sectors told where it starts.
-fn write_esp(volume: &Path, disk: &mut File, first: u64) -> Result<()> {
+pub(crate) fn write_esp(volume: &Path, disk: &mut File, first: u64) -> Result<()> {
     let mut from =
         File::open(volume).map_err(|error| Error::new(format!("{}: {error}", volume.display())))?;
     let mut head = vec![0_u8; 1 << 20];
@@ -544,7 +548,7 @@ fn write_esp(volume: &Path, disk: &mut File, first: u64) -> Result<()> {
 
 /// A random GUID, from the time, the process and `what`: each disk written
 /// gets its own, as an installed disk does.
-fn guid(what: &[u8]) -> Guid {
+pub(crate) fn guid(what: &[u8]) -> Guid {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_nanos());

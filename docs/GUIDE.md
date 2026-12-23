@@ -165,17 +165,35 @@ clock is the TSC rather than the HPET, whose every read is an exit
 
 `run` and `run-compositor` boot with `/` on btrfs: `build/root.img`, a 1 GiB
 volume made empty from `mkfs.btrfs`'s `root` fixture the first time and kept
-after that. The kernel starts on the initramfs as always, and once its disk
-driver is up it switches `/` onto the volume, as Linux's `switch_root` does,
-with `/dev`, `/proc` and `/tmp` mounted inside it. The first boot installs
-the system — the whole initramfs — onto the volume; a later boot installs it
-again only when the initramfs has changed, replacing the files it carries and
-leaving everything else you put there. What a program writes is on the image
-once it calls `sync` or `fsync`, and everything else within 30 seconds, when
-the kernel commits it the way Linux's btrfs does by default; closing the
-window can lose that last half-minute, and nothing more, because a commit is
-all or nothing (stage 12's power-fail test is the evidence). The host can
-read the image too — `btrfs check build/root.img`, or a loop mount on Linux.
+after that. xtask puts the system on it before the boot, with the btrfs and
+the unpacking the kernel itself uses, and does so again only when the build
+has changed, replacing the files it carries and leaving everything else you
+put there. The initramfs then holds only what the kernel needs to reach the
+disk: its own programs, the drivers and init's units. Once its disk driver is
+up the kernel switches `/` onto the volume, as Linux's `switch_root` does,
+with `/dev`, `/proc` and `/tmp` mounted inside it, and reads a file's blocks
+when something uses them. If xtask cannot write the volume, because another
+guest has it open for instance, it says so and the initramfs carries the
+whole system, which the kernel then installs itself. `run --init` always
+works that way.
+
+What a program writes is on the image once it calls `sync` or `fsync`, and
+everything else within 30 seconds, when the kernel commits it the way Linux's
+btrfs does by default; closing the window can lose that last half-minute, and
+nothing more, because a commit is all or nothing (stage 12's power-fail test
+is the evidence). The host can read the image too — `btrfs check
+build/root.img`, or a loop mount on Linux.
+
+### A disk with the system on it
+
+`cargo xtask build --arch x86_64 --release --strip-kernel --disk-root` writes
+the same thing as one whole disk, `build/x86_64/ferrix-disk.img`: a GUID
+partition table, the EFI system partition with the loader, the kernel and the
+small initramfs, and the `ferrix-root` volume with the system on it.
+`--disk <FILE>` puts it elsewhere and `--disk-bytes <N>` gives its size, 4 GiB
+by default and sparse. It boots under UEFI firmware from a disk Ferrix has a
+driver for, and keeps what is written to it. Without `--disk-root`, `build`
+writes an image whose `/` is in memory.
 
 ### Installing on a disk of its own
 

@@ -117,6 +117,10 @@ pub(crate) struct Args {
     /// the home disk and `--persistent`'s `/data` -- as a machine whose
     /// flash was wiped would.
     pub(crate) reset_flash: bool,
+    /// `--disk-root`: `build` also writes a whole disk whose root volume holds
+    /// the system, and the image carries only what starts it
+    /// (`crate::disk_root`).
+    pub(crate) disk_root: bool,
     /// `--tmpfs-root`: boot `run` and `run-compositor` with `/` in memory,
     /// as the test boots are, and leave the btrfs root off the bus.
     pub(crate) tmpfs_root: bool,
@@ -690,10 +694,11 @@ const BARE_METAL_FLAGS: [&str; 6] = [
 ];
 
 /// The flags [`Args::root`] takes.
-const ROOT_FLAGS: [&str; 5] = [
+const ROOT_FLAGS: [&str; 6] = [
     "--reset-root",
     "--reset-flash",
     "--tmpfs-root",
+    "--disk-root",
     "--btrfs-root",
     "--persistent",
 ];
@@ -923,6 +928,7 @@ impl Args {
             "--reset-root" => self.reset_root = true,
             "--reset-flash" => self.reset_flash = true,
             "--tmpfs-root" => self.tmpfs_root = true,
+            "--disk-root" => self.disk_root = true,
             "--persistent" => self.persistent = true,
             _ => self.btrfs_root = true,
         }
@@ -931,6 +937,11 @@ impl Args {
     /// These arguments, unless they ask for a root that is both kept and
     /// in memory.
     fn root_agrees(self) -> Result<Self> {
+        if self.disk_root && self.tmpfs_root {
+            return Err(Error::new(
+                "--disk-root puts / on the disk, which --tmpfs-root leaves off",
+            ));
+        }
         if self.persistent && self.tmpfs_root {
             return Err(Error::new(
                 "--persistent keeps / on the btrfs root disk, which --tmpfs-root leaves off",

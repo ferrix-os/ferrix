@@ -4967,7 +4967,7 @@ fn attach_root_disk(command: &mut Command, arch: Arch, args: &Args) -> Result<()
         if made {
             "made empty; the kernel installs the system on it at this boot"
         } else {
-            "as the last boot left it (--reset-root starts it over, --tmpfs-root leaves it off)"
+            "kept between boots (--reset-root starts it over, --tmpfs-root leaves it off)"
         }
     );
     let home = if test {

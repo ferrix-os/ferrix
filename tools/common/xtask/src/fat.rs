@@ -654,6 +654,16 @@ pub(crate) fn keep_parts(keep: bool) {
     KEEP_PARTS.store(keep, Ordering::Relaxed);
 }
 
+/// `archive` as an image of this run carries its programs: without their
+/// symbols under `--strip-kernel`, whole otherwise.
+pub(crate) fn carried_programs(arch: Arch, archive: &[u8]) -> Result<Vec<u8>> {
+    if STRIP_KERNEL.load(Ordering::Relaxed) {
+        crate::flash::card_initramfs(arch, archive)
+    } else {
+        Ok(archive.to_vec())
+    }
+}
+
 /// Where [`keep_parts`] puts them: `KERNEL.ELF` and `INITRD.IMG`, the names
 /// they have in the image.
 pub(crate) fn parts_dir(arch: Arch) -> PathBuf {

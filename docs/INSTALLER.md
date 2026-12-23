@@ -66,6 +66,10 @@ Ferrix has half an installer already, and none of the other half.
   initramfs onto it, and switches `/` there (`src/kernel/extensions/personality/linux/fs/root_disk.rs`,
   `docs/GUIDE.md` §Getting started). An installed system is exactly that volume
   plus something that boots it.
+  Since 2026-12-23 xtask does the unpacking for `run` and `run-compositor`
+  before the boot (`tools/common/xtask/src/disk_root.rs`), and
+  `build --disk-root` writes a whole disk already installed; the kernel does
+  it for every other image.
 * `ferrix.root=tmpfs` (and `--tmpfs-root`) is a live session: `/` in memory,
   no disk written.
 * The UEFI loader `src/boot/common/uefi` reads `FERRIX/KERNEL.ELF`, `FERRIX/INITRD.IMG`

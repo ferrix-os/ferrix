@@ -202,6 +202,9 @@ const HOME_FILE_NAME: &str = "home.img";
 /// The root image's name under `build/`: `/` in an interactive boot.
 const ROOT_FILE_NAME: &str = "root.img";
 
+/// Whether this run has asked for the root disk before.
+static ROOT_ENSURED: AtomicBool = AtomicBool::new(false);
+
 /// The root disk: `build/root.img`, made from the `root` fixture if it is not
 /// there or `reset` asks, and otherwise left exactly as the last boot left
 /// it. The kernel installs the system on it at the first boot. Answers its
@@ -213,6 +216,9 @@ const ROOT_FILE_NAME: &str = "root.img";
 pub(crate) fn ensure_root(reset: bool) -> Result<(PathBuf, bool)> {
     let directory = paths::workspace_root().join("build");
     let path = directory.join(ROOT_FILE_NAME);
+    // Once a run: the system is put on it between this and the boot
+    // (`crate::disk_root::install`), and a second reset would take it away.
+    let reset = reset && !ROOT_ENSURED.swap(true, Ordering::Relaxed);
     if !reset && path.is_file() {
         return Ok((path, false));
     }
