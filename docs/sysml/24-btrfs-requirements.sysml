@@ -123,10 +123,13 @@ package FerrixBtrfsRequirements {
             attribute :>> statement = "crc32c shall compute the CRC-32C (Castagnoli) of
                 its input.";
             attribute :>> criterion = "crc32c of each published test vector equals its
-                published value.";
+                published value, and crc32c_update of every length to 64 bytes,
+                from four registers, equals the polynomial's bit by bit.";
             attribute :>> parent = "H.STORE.2";
             attribute :>> unit = ("ferrix_btrfs::crc32c::crc32c",
-                "ferrix_btrfs::crc32c::crc32c_update");
+                "ferrix_btrfs::crc32c::crc32c_update", "ferrix_btrfs::crc32c::step",
+                "ferrix_btrfs::crc32c::lookup",
+                "ferrix_btrfs::crc32c::one_zero_later");
         }
         requirement <'L.btrfs.9'> volumesTheReaderWouldMisreadRefused : ItemLowLevel {
             attribute :>> statement = "Volume::open shall refuse a volume setting an

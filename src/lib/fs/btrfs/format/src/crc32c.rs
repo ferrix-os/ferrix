@@ -293,6 +293,52 @@ pub(crate) static TABLE: [u32; 256] = [
     0xAD7D_5351,
 ];
 
+/// The register's next value once `byte` is folded in: the table's one step.
+const fn step(register: u32, byte: u8) -> u32 {
+    let [low, ..] = register.to_le_bytes();
+    lookup(&TABLE, low ^ byte) ^ (register >> 8)
+}
+
+/// `table`'s entry for `byte`, of which there is always one.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "AUDIT: a u8 indexes an array of 256 entries"
+)]
+const fn lookup(table: &[u32; 256], byte: u8) -> u32 {
+    table[byte as usize]
+}
+
+/// `after`, for every byte: its register once one more zero byte has gone in.
+const fn one_zero_later(after: &[u32; 256]) -> [u32; 256] {
+    let mut table = [0; 256];
+    let mut rest = table.as_mut_slice();
+    let mut byte = 0u8;
+    while let [entry, tail @ ..] = rest {
+        *entry = step(lookup(after, byte), 0);
+        rest = tail;
+        byte = byte.wrapping_add(1);
+    }
+    table
+}
+
+/// What a byte does to the register from one to seven bytes further on, each
+/// made from [`TABLE`] when this is compiled. With them eight bytes go in at
+/// once ("slicing by eight"), about four times as fast as one at a time: every
+/// data sector read or written is summed, so it is what a disk is held to.
+static T1: [u32; 256] = one_zero_later(&TABLE);
+/// Two bytes further on.
+static T2: [u32; 256] = one_zero_later(&T1);
+/// Three bytes further on.
+static T3: [u32; 256] = one_zero_later(&T2);
+/// Four bytes further on.
+static T4: [u32; 256] = one_zero_later(&T3);
+/// Five bytes further on.
+static T5: [u32; 256] = one_zero_later(&T4);
+/// Six bytes further on.
+static T6: [u32; 256] = one_zero_later(&T5);
+/// Seven bytes further on.
+static T7: [u32; 256] = one_zero_later(&T6);
+
 /// Fold `data` into a raw CRC register and return the new register.
 ///
 /// Neither seeds nor complements: `crc` goes in as it is and comes out as it
@@ -300,15 +346,24 @@ pub(crate) static TABLE: [u32; 256] = [
 /// does, or to checksum a buffer that arrives in several pieces.
 #[must_use]
 pub fn crc32c_update(crc: u32, data: &[u8]) -> u32 {
-    let mut register = crc;
-    for &byte in data {
-        let index = usize::from((register as u8) ^ byte);
-        // The index is a byte, so it is always in `0..256` and the table always
-        // has an entry; `unwrap_or(0)` only keeps the lookup total.
-        let entry = TABLE.get(index).copied().unwrap_or(0);
-        register = entry ^ (register >> 8);
-    }
-    register
+    let (words, rest) = data.as_chunks::<8>();
+    let register = words
+        .iter()
+        .fold(crc, |register, &[a, b, c, d, e, f, g, h]| {
+            // The register reaches four bytes ahead, and the last four bytes
+            // only their own.
+            let [w, x, y, z] = register.to_le_bytes();
+            lookup(&T7, a ^ w)
+                ^ lookup(&T6, b ^ x)
+                ^ lookup(&T5, c ^ y)
+                ^ lookup(&T4, d ^ z)
+                ^ lookup(&T3, e)
+                ^ lookup(&T2, f)
+                ^ lookup(&T1, g)
+                ^ lookup(&TABLE, h)
+        });
+    rest.iter()
+        .fold(register, |register, &byte| step(register, byte))
 }
 
 /// The CRC-32C of `data`: seed `!0`, final complement.

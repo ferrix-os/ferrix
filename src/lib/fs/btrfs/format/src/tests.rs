@@ -12,7 +12,7 @@ use std::vec;
 use std::vec::Vec;
 
 use super::chunk::{ChunkItem, ChunkMap, ChunkMapEntry, ChunkProfile};
-use super::crc32c::{POLYNOMIAL, TABLE, crc32c};
+use super::crc32c::{POLYNOMIAL, TABLE, crc32c, crc32c_update};
 use super::items::{DirItemIter, ExtentData, ExtentDataBody, InodeItem, InodeRefIter, name_hash};
 use super::superblock::{ChecksumType, MAGIC, SUPERBLOCK_SIZE, Superblock};
 use super::tree::{BtrfsKey, HEADER_SIZE, ITEM_SIZE, KEY_PTR_SIZE, Node};
@@ -51,6 +51,29 @@ fn crc32c_covers_long_input() {
         crc32c(&long[..4095]),
         "dropping a byte must change the checksum"
     );
+}
+
+/// Eight bytes at a time and one at a time are one function: every length
+/// about the join, from registers that reach into the first four bytes.
+///
+/// Verifies: L.btrfs.30
+#[test]
+fn crc32c_is_the_same_by_eights_and_by_ones() {
+    let data: Vec<u8> = (0..64u32).map(|i| (i * 151 + 7) as u8).collect();
+    for seed in [0, !0, !1, 0x1234_5678] {
+        for len in 0..=data.len() {
+            let slow = data[..len].iter().fold(seed, |register, &byte| {
+                (0..8).fold(register ^ u32::from(byte), |bits, _| {
+                    (bits >> 1) ^ (POLYNOMIAL * (bits & 1))
+                })
+            });
+            assert_eq!(
+                crc32c_update(seed, &data[..len]),
+                slow,
+                "seed {seed:#x}, {len} bytes"
+            );
+        }
+    }
 }
 
 #[test]
