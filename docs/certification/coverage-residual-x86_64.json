@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1675,
+  "unreached": 1673,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -969,10 +969,6 @@
     "discovery/devmgr.rs": {
       "ring": "item",
       "items": {
-        "fn drivers_job": {
-          "digest": "e5d2ea34d9b3093f",
-          "offsets": [7, 8]
-        },
         "fn no_files": {
           "digest": "ec580832d111d0c4",
           "offsets": [0, 1, 2]

@@ -54,6 +54,11 @@ initramfs at once, and frees none of them before the kernel starts.
 CI's boot job keeps a 128 MiB row on each architecture (`Boot in 128 MiB`), so
 the floor cannot rise unseen.
 
+Under `max`, whose kernel promises memory at boot, the floor is
+`docs/microkernel/K16.md` §4.6's: 88 MiB to a shell with `/` on a disk, and
+56 MiB for an archive cut to what starts the system, both through the BIOS
+loader (2026-12-23, development boots).
+
 The kernel's own floor still has no number. Measuring it needs a boot path
 without U-Boot or EDK2 (phase 1), which is also what an FPGA board has:
 OpenSBI, then the kernel.

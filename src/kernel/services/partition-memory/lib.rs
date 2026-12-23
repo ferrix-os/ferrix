@@ -6,9 +6,13 @@ use ferrix_kernel_interfaces::PartitionMemory;
 use ferrix_partition_desc::{ROLE_FILES, ROLE_LINUX};
 
 /// The managed memory from which every fixed promise is made whole. Below it each shrinks
-/// in a line to none at [`NONE_BELOW`], so that together they take a smaller share of a
+/// in a line towards none at [`NONE_BELOW`], but not under [`LEAST_PART`] of it, so that together they take a smaller share of a
 /// smaller machine, whose kernel and root take a larger one (K16 §4.6).
 const WHOLE_FROM: u64 = 512 << 20;
+
+/// The least part of a fixed promise any machine makes, one in this many: a server with no
+/// promise has no frame of its own, and is the first the kernel ends when memory is short.
+const LEAST_PART: u64 = 32;
 
 /// What the kernel, the archive and the root need before any fixed promise is made.
 const NONE_BELOW: u64 = 48 << 20;
@@ -38,7 +42,8 @@ impl PartitionMemory for Reservations {
         let (pages, base) = (full / page_size, NONE_BELOW / page_size);
         let whole = WHOLE_FROM / page_size - base;
         let have = (managed / page_size).saturating_sub(base).min(whole);
-        pages.saturating_mul(have) / whole * page_size
+        let line = pages.saturating_mul(have) / whole;
+        line.max(pages / LEAST_PART) * page_size
     }
 
     fn manager(rows: impl Iterator<Item = (u32, u64)>, managed: u64, page_size: u64) -> (u64, u64) {

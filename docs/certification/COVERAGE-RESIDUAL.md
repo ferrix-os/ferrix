@@ -8,7 +8,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1675 | 344 | 211 | **1120** |
+| x86_64 | coverage | 1673 | 344 | 211 | **1118** |
 | aarch64 | debug | 562 | 279 | 126 | **157** |
 | armv7a | debug | 839 | 343 | 287 | **209** |
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1675** unreached statements, coverage profile.
+**1673** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -29,7 +29,7 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when something has already failed | 59 | 4% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 211 | 13% |
-| Needs a test | 1120 | 67% |
+| Needs a test | 1118 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
 
@@ -131,7 +131,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `core` | `iommu.rs` |
 
-### x86_64: Needs a test — 1120 statements
+### x86_64: Needs a test — 1118 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -162,7 +162,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 15 | `core` | `sched/wait.rs` |
 | 15 | `core` | `user/space.rs` |
 | 13 | `core` | `discovery/board.rs` |
-| 246 | | *and 47 more files* |
+| 244 | | *and 47 more files* |
 
 ### x86_64: argued line by line — 212 statements
 

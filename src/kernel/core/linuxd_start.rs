@@ -190,12 +190,19 @@ fn promise_for_partition(partition: &job::Job) -> Result<(u64, u64), &'static st
 }
 
 /// The first partition's region, after its first promise under `retyped`: what the kernel
-/// makes at the partition's expense from here to the initramfs's return (its region,
-/// linuxd's image, their tables) is charged inside a promise; [`size_the_arena`] takes it
-/// again once the initramfs is back.
+/// makes at the partition's expense from here to the initramfs's return (its region and
+/// the tables of linuxd's image) is charged inside a promise; [`size_the_arena`] takes it
+/// again, as large as it can be, once the initramfs is back.
+///
+/// An eighth of what is free, not all of it: the image's own pages are the boot task's,
+/// which has no job, so they come from outside every promise. A first promise of all left
+/// them none on a small machine, and the kernel ended the servers beside linuxd to make
+/// room, each well inside its own promise.
 fn region_for(partition: &Arc<job::Job>) -> Result<Arc<Region>, &'static str> {
     #[cfg(ferrix_kernel_memory = "retyped")]
-    let _ = promise_for_partition(partition)?;
+    partition
+        .set_kernel_reservation(crate::mm::free_frames() / 8 * PAGE_SIZE)
+        .map_err(|_| "no first reservation for the partition")?;
     Region::new(Arc::clone(partition)).map_err(|_| "no memory for a region")
 }
 

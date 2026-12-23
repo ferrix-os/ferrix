@@ -18,7 +18,9 @@
 # kernel_memory=retyped"). Not a board figure: the target's is M7's (ledger 7017 R.5, 10379, 10468).
 # These were found on debug images. A release image is refused by name at 640 MiB under fs=server
 # (tag n27c-k9-s2-rel-dev, develop 2d96e34fe). Release boots at 768 MiB on AArch64; its minimum
-# not found (ledger 10916 R5; the finding moved to before M5's flip, BACKLOG).
+# not found (ledger 10916 R5; the finding moved to before M5's flip, BACKLOG). Since 2026-12-23 the
+# boot's promises shrink with a machine of less than 512 MiB, and a stripped release image starts
+# in far less than these (docs/microkernel/K16.md §4.6: development boots, no claim).
 
 profile = "max"
 # No claim until M7, which writes `level = "sc4"` and takes `target_level` out, and rule 3

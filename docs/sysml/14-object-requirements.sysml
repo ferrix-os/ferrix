@@ -4499,10 +4499,11 @@ package FerrixObjectRequirements {
                 refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
                 kernel_memory=retyped.";
             attribute :>> criterion = "mm::seal_check::check_arena_refusal: an arena one frame under what the root and
-                programs need is refused and one of exactly that is not; and a machine one step under the stated minimum reads
+                programs need is refused and one of exactly that is not, and under 128 MiB one that holds exactly the
+                root, the eighth kept and half for programs is not (docs/microkernel/K16.md §4.6); and a machine one step under the stated minimum reads
                 the line and ends with FX-0955, on x86_64 and AArch64 (docs/microkernel/K16.md §4.1).";
             attribute :>> parent = "H.MEM.32";
-            attribute :>> unit = "mm::seal::arena_refused";
+            attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed");
             attribute :>> scope = "kernel_memory=retyped";
         }
         requirement <'L.object.348'> theDriversHoldOnePromise : ItemLowLevel {
