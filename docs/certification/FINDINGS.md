@@ -4893,16 +4893,23 @@ nothing, and the next look ends the next server. Read on a development boot
 at 40 MiB (x86_64 KVM, one processor, before linuxd's first promise was cut to
 an eighth): 3899 frames free, 3643 of them promised, the refused request the
 boot task's, and btrfsd, `devmgr` and the manager ended one after the other,
-each inside its own promise. That request no longer meets the case, since the
+each inside its own promise (`d-40.log`). At 64 MiB the same build lost btrfsd and
+`devmgr`, its drivers' job with it, and still reached `multi-user.target`
+(`d-64.log`). That request no longer meets the case, since the
 first promise is an eighth (`linuxd_start::region_for`); any other asker with
 no room in its own entry still can.
 
-**(b) btrfsd past its promise.** While a whole archive was installed onto a
+**(b) btrfsd past its promise.** While the cut archive was installed whole onto a
 volume at 64, 56 and 52 MiB (one boot each, x86_64 KVM), btrfsd was ended at
-2320, 2027 and 1895 resident pages, above the promise its manager holds
+2320, 2027 and 1895 resident pages (`f-64.log`, `f-56.log`, `f-52.log`), above the promise its manager holds
 there. `/` then stayed in memory: the machine ran on without its disk root.
+At 96 MiB the same install held (`f-96.log`).
 Its cache keeps to a share of the promise (`ferrix_native_abi::filecache`),
 but the rest of its heap is bounded by nothing.
+
+The logs are in `~/.local/share/ferrix/logs/max-low-1223/earlier/`, whose
+README says what was built: uncommitted trees of 2026-12-23 before 24b9cb112,
+the `d` ones with a diagnostic print of the entries.
 
 What is not known: whether either is met at 128 MiB, where the rows pass; no
 row makes the case on purpose. The smallest sizes are no supported

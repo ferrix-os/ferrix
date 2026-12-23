@@ -55,7 +55,7 @@ CI's boot job keeps a 128 MiB row on each architecture (`Boot in 128 MiB`), so
 the floor cannot rise unseen.
 
 `max`, whose kernel promises memory at boot, is another matter
-(`docs/microkernel/K16.md` §4.6). Its rows run at 128 MiB. The least sizes
+(`docs/microkernel/K16.md` §4.6). Its smallest rows run at 128 MiB. The least sizes
 that started, once each, on x86_64 KVM with one processor through a BIOS
 loader (2026-12-23, development boots) were 88 MiB to `multi-user.target` with `/` on a
 disk, where 80 was refused by name, and 56 MiB for an archive cut to what
