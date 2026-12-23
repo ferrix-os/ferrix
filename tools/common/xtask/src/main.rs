@@ -157,6 +157,7 @@ mod initramfs;
 mod input;
 mod installer;
 mod intel_uapi;
+mod io_bench;
 mod ipc;
 mod iso;
 mod jobs;
@@ -679,6 +680,7 @@ const TASKS: &[&[Task]] = &[
     rename_crash::TASKS,
     restart::TASKS,
     compare::TASKS,
+    io_bench::TASKS,
     rows_bench::TASKS,
     rustc::TASKS,
     game_rig::TASKS,

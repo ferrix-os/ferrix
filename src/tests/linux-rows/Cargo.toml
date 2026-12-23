@@ -21,6 +21,11 @@ path = "src/main.rs"
 name = "rows-true"
 path = "src/bin/rows-true.rs"
 
+# A disk filesystem's rows, for `cargo xtask bench-io`.
+[[bin]]
+name = "io-rows"
+path = "src/bin/io-rows.rs"
+
 [dependencies]
 libc = "0.2"
 

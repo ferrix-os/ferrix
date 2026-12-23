@@ -9,6 +9,7 @@
 apps
 bench-chrome
 bench-chrome-video
+bench-io
 bench-ipc
 bench-pipe
 bench-rows
