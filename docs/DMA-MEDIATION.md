@@ -499,7 +499,8 @@ and Guanciale, "Trustworthy isolation of DMA devices", 2020).
 
 **`max`'s image before and after** (B3), the flag's commit 7fde1aece against the held queues' 8416c6c2d,
 whose kernel sources are the landed ones but for `sched/check.rs`; release, 2026-12-23. Functions were
-compared by name and by their instructions.
+compared by name and by their instructions with addresses masked: long ones on both architectures, and on
+AArch64 every immediate, so a function there in which only a constant changed would not show.
 
 * *x86_64:* 20 of 2,443 differ, `.text` 2,085,732 to 2,086,516 bytes. All are of the change: `DeviceNode`'s
   configuration, `pci` and DMA calls; the PCI walk (`Enumeration`, `Space`, `Source`, `held_off`, the new
