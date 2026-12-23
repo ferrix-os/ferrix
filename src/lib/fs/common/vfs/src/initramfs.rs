@@ -137,6 +137,8 @@ pub fn file_named<'a>(archive: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
 pub enum UnpackError {
     /// The archive itself is malformed.
     Archive(CpioError),
+    /// The archive's bytes could not be read, or there is no memory to read them to.
+    Unread(Errno),
     /// An entry could not be created.
     Entry {
         /// Its position in the archive, from zero; `usize::MAX` for a
@@ -153,6 +155,9 @@ impl fmt::Display for UnpackError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             UnpackError::Archive(why) => write!(f, "the archive is malformed: {why}"),
+            UnpackError::Unread(errno) => {
+                write!(f, "the archive could not be read: errno {}", errno.0)
+            }
             UnpackError::Entry { index, name, errno } => {
                 let name = core::str::from_utf8(name).unwrap_or("(not UTF-8)");
                 if *index == usize::MAX {
@@ -213,45 +218,166 @@ pub fn unpack_over(
     ctx: &Context,
     archive: &[u8],
 ) -> Result<(Unpacked, SetAside), UnpackError> {
-    let mut unpacker = Unpacker {
-        ns,
-        ctx,
-        made: Unpacked::default(),
-        links: BTreeMap::new(),
-        directory_times: Vec::new(),
-        set_aside: Vec::new(),
-    };
+    let mut unpacker = Unpacker::new(ns, ctx);
     for (index, entry) in Archive::new(archive).entries().enumerate() {
         let entry = entry.map_err(UnpackError::Archive)?;
-        if !entry.is_safe_path() {
-            unpacker.made.skipped = unpacker.made.skipped.saturating_add(1);
-            continue;
-        }
-        if is_init_input(entry.name) {
-            unpacker.made.init_inputs = unpacker.made.init_inputs.saturating_add(1);
-            continue;
-        }
-        unpacker.entry(&entry).map_err(|errno| UnpackError::Entry {
-            index,
-            name: normalise(entry.name).to_vec(),
-            errno,
-        })?;
+        unpacker.take(index, &entry, &mut Rest::none())?;
     }
-    for (path, mtime) in unpacker.directory_times.iter().rev() {
-        let change = SetAttributes {
-            atime: Some(*mtime),
-            mtime: Some(*mtime),
-            ..SetAttributes::default()
+    unpacker.finish()
+}
+
+/// An archive nobody holds whole: `read` fills the buffer it is given from an offset.
+pub trait Source {
+    /// The archive's length in bytes.
+    fn length(&self) -> usize;
+    /// Fill `into` from `offset`, which with its length lies inside [`Source::length`].
+    ///
+    /// # Errors
+    ///
+    /// Whatever the bytes could not be read for.
+    fn read(&self, offset: usize, into: &mut [u8]) -> crate::Result<()>;
+}
+
+/// The bytes of an entry's start read at a time: its header, its name, and of a link its
+/// whole target.
+const HEAD_BYTES: usize = 12 << 10;
+const _: () = assert!(
+    HEAD_BYTES >= ferrix_cpio::MAX_HEAD + 4096,
+    "a head and a page of names fit"
+);
+
+/// The bytes of a file read at a time after those.
+const CHUNK_BYTES: usize = 64 << 10;
+
+/// A [`Source`]'s entries in order, each lent with what it has past the bytes read first.
+fn each_head(
+    source: &dyn Source,
+    mut take: impl FnMut(usize, &Entry<'_>, &mut Rest<'_>) -> Result<(), UnpackError>,
+) -> Result<(), UnpackError> {
+    let mut buffer: Vec<u8> = Vec::new();
+    buffer
+        .try_reserve_exact(HEAD_BYTES + CHUNK_BYTES)
+        .map_err(|_| UnpackError::Unread(Errno::ENOMEM))?;
+    // NOALLOC: reserved just above.
+    buffer.resize(HEAD_BYTES + CHUNK_BYTES, 0);
+    let (start, chunk) = buffer.split_at_mut(HEAD_BYTES);
+    let total = source.length();
+    let mut offset = 0_usize;
+    for index in 0..ferrix_cpio::MAX_ENTRIES {
+        let held = total.saturating_sub(offset).min(HEAD_BYTES);
+        let part = start.get_mut(..held).unwrap_or_default();
+        source.read(offset, part).map_err(UnpackError::Unread)?;
+        let Some(head) = ferrix_cpio::head_at(part, offset, total).map_err(UnpackError::Archive)?
+        else {
+            return Ok(());
         };
-        let failed = |errno| UnpackError::Entry {
-            index: usize::MAX,
-            name: path.clone(),
-            errno,
+        let had = head.entry.data.len();
+        let mut rest = Rest {
+            source: Some(source),
+            at: head.data_at.saturating_add(had),
+            left: head.data_len.saturating_sub(had),
+            chunk: &mut *chunk,
         };
-        let at = resolve_or_root(ns, ctx, path).map_err(failed)?;
-        ns.set_attributes(&at, &change).map_err(failed)?;
+        take(index, &head.entry, &mut rest)?;
+        offset = head.next;
     }
-    Ok((unpacker.made, unpacker.set_aside))
+    Err(UnpackError::Archive(CpioError::TooManyEntries))
+}
+
+/// [`unpack`] of an archive read a piece at a time, so that no more than one piece of it
+/// is in memory beside the files made of it.
+///
+/// # Errors
+///
+/// As [`unpack`]'s, and [`UnpackError::Unread`].
+pub fn unpack_from(
+    ns: &Namespace,
+    ctx: &Context,
+    source: &dyn Source,
+) -> Result<Unpacked, UnpackError> {
+    let mut unpacker = Unpacker::new(ns, ctx);
+    each_head(source, |index, entry, rest| {
+        unpacker.take(index, entry, rest)
+    })?;
+    unpacker.finish().map(|(made, _)| made)
+}
+
+/// The entries of `source` whose names, normalised, `keep` holds of, as an archive of
+/// their own: what is read by name of an archive [`unpack_from`] unpacks.
+///
+/// # Errors
+///
+/// As [`unpack_from`]'s.
+pub fn picked_from(
+    source: &dyn Source,
+    keep: impl Fn(&[u8]) -> bool,
+) -> Result<Vec<u8>, UnpackError> {
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let no_room = |_| UnpackError::Unread(Errno::ENOMEM);
+    let mut end = 0_usize;
+    each_head(source, |_, entry, rest| {
+        let after = rest.at.saturating_add(rest.left).next_multiple_of(4);
+        if keep(normalise(entry.name)) {
+            spans.try_reserve(1).map_err(no_room)?;
+            // NOALLOC: reserved just above.
+            spans.push((entry.header_offset, after));
+        }
+        end = after;
+        Ok(())
+    })?;
+    // The trailer, and whatever pads the archive after it.
+    spans.try_reserve(1).map_err(no_room)?;
+    // NOALLOC: reserved just above.
+    spans.push((end, source.length()));
+    let mut picked: Vec<u8> = Vec::new();
+    for (from, to) in spans {
+        let had = picked.len();
+        let length = to.min(source.length()).saturating_sub(from);
+        picked.try_reserve_exact(length).map_err(no_room)?;
+        // NOALLOC: reserved just above.
+        picked.resize(had.saturating_add(length), 0);
+        source
+            .read(from, picked.get_mut(had..).unwrap_or_default())
+            .map_err(UnpackError::Unread)?;
+    }
+    Ok(picked)
+}
+
+/// What a file has past the bytes its [`Entry`] holds, read a piece at a time.
+struct Rest<'a> {
+    /// What it is read from; `None` for an entry that holds all of its bytes.
+    source: Option<&'a dyn Source>,
+    /// The archive offset of the next piece.
+    at: usize,
+    /// The bytes left.
+    left: usize,
+    /// Where a piece is read to.
+    chunk: &'a mut [u8],
+}
+
+impl Rest<'_> {
+    /// Of an entry whose data is all there.
+    fn none() -> Rest<'static> {
+        Rest {
+            source: None,
+            at: 0,
+            left: 0,
+            chunk: &mut [],
+        }
+    }
+
+    /// The next piece, or `None` past the last.
+    fn next(&mut self) -> crate::Result<Option<&[u8]>> {
+        let length = self.left.min(self.chunk.len());
+        let (Some(source), 1..) = (self.source, length) else {
+            return Ok(None);
+        };
+        let piece = self.chunk.get_mut(..length).ok_or(Errno::EIO)?;
+        source.read(self.at, piece)?;
+        self.at = self.at.saturating_add(length);
+        self.left = self.left.saturating_sub(length);
+        Ok(Some(piece))
+    }
 }
 
 /// The names an unpack of `archive` makes, relative to the root and in the
@@ -367,12 +493,66 @@ fn time(entry: &Entry<'_>) -> Timespec {
     }
 }
 
-impl Unpacker<'_> {
-    fn entry(&mut self, entry: &Entry<'_>) -> crate::Result<()> {
+impl<'a> Unpacker<'a> {
+    fn new(ns: &'a Namespace, ctx: &'a Context) -> Unpacker<'a> {
+        Unpacker {
+            ns,
+            ctx,
+            made: Unpacked::default(),
+            links: BTreeMap::new(),
+            directory_times: Vec::new(),
+            set_aside: Vec::new(),
+        }
+    }
+
+    /// Make of `entry`, the archive's `index`th, what it is; or count it as left out.
+    fn take(
+        &mut self,
+        index: usize,
+        entry: &Entry<'_>,
+        rest: &mut Rest<'_>,
+    ) -> Result<(), UnpackError> {
+        if !entry.is_safe_path() {
+            self.made.skipped = self.made.skipped.saturating_add(1);
+            return Ok(());
+        }
+        if is_init_input(entry.name) {
+            self.made.init_inputs = self.made.init_inputs.saturating_add(1);
+            return Ok(());
+        }
+        self.entry(entry, rest).map_err(|errno| UnpackError::Entry {
+            index,
+            name: normalise(entry.name).to_vec(),
+            errno,
+        })
+    }
+
+    /// Every entry is made: the directories get their times.
+    fn finish(self) -> Result<(Unpacked, SetAside), UnpackError> {
+        for (path, mtime) in self.directory_times.iter().rev() {
+            let change = SetAttributes {
+                atime: Some(*mtime),
+                mtime: Some(*mtime),
+                ..SetAttributes::default()
+            };
+            let failed = |errno| UnpackError::Entry {
+                index: usize::MAX,
+                name: path.clone(),
+                errno,
+            };
+            let at = resolve_or_root(self.ns, self.ctx, path).map_err(failed)?;
+            self.ns.set_attributes(&at, &change).map_err(failed)?;
+        }
+        Ok((self.made, self.set_aside))
+    }
+
+    fn entry(&mut self, entry: &Entry<'_>, rest: &mut Rest<'_>) -> crate::Result<()> {
         let path = normalise(entry.name);
         match entry.file_type() {
             CpioType::Directory => self.directory(entry, path),
-            CpioType::Regular => self.regular(entry, path),
+            CpioType::Regular => self.regular(entry, path, rest),
+            // Longer than any path, or the entry would hold it all.
+            CpioType::Symlink if rest.left != 0 => Err(Errno::ENAMETOOLONG),
             CpioType::Symlink => {
                 self.remove_existing(path)?;
                 self.ns
@@ -414,7 +594,12 @@ impl Unpacker<'_> {
         Ok(())
     }
 
-    fn regular(&mut self, entry: &Entry<'_>, path: &[u8]) -> crate::Result<()> {
+    fn regular(
+        &mut self,
+        entry: &Entry<'_>,
+        path: &[u8],
+        rest: &mut Rest<'_>,
+    ) -> crate::Result<()> {
         let key = (entry.dev_major, entry.dev_minor, entry.ino);
         if entry.nlink > 1
             && let Some(first) = self.links.get(&key).cloned()
@@ -425,13 +610,13 @@ impl Unpacker<'_> {
                 .link(self.ctx, (root, &first), false, (root, path))?;
             self.made.hard_links = self.made.hard_links.saturating_add(1);
             if !entry.data.is_empty() {
-                self.write(&first, entry.data, false)?;
+                self.write(&first, entry.data, rest, false)?;
             }
             return self.attributes(entry, path, true);
         }
 
         self.remove_existing(path)?;
-        self.write(path, entry.data, true)?;
+        self.write(path, entry.data, rest, true)?;
         self.made.files = self.made.files.saturating_add(1);
         if entry.nlink > 1 {
             let _ = self.links.insert(key, path.to_vec());
@@ -464,8 +649,14 @@ impl Unpacker<'_> {
         self.attributes(entry, path, true)
     }
 
-    /// Write `data` to `path`, creating it if `create`.
-    fn write(&mut self, path: &[u8], data: &[u8], create: bool) -> crate::Result<()> {
+    /// Write `data` and then `rest` to `path`, creating it if `create`.
+    fn write(
+        &mut self,
+        path: &[u8],
+        data: &[u8],
+        rest: &mut Rest<'_>,
+        create: bool,
+    ) -> crate::Result<()> {
         let flags = OpenFlags {
             write: true,
             create,
@@ -477,16 +668,21 @@ impl Unpacker<'_> {
         let file = self
             .ns
             .open(self.ctx, Some(&self.ctx.root), path, &flags, 0o600)?;
-        let mut rest = data;
-        while !rest.is_empty() {
-            let written = file.write(rest)?;
-            if written == 0 {
-                return Err(Errno::EIO);
+        let mut piece = data;
+        loop {
+            self.made.bytes = self.made.bytes.saturating_add(piece.len() as u64);
+            while !piece.is_empty() {
+                let written = file.write(piece)?;
+                if written == 0 {
+                    return Err(Errno::EIO);
+                }
+                piece = piece.get(written..).unwrap_or(&[]);
             }
-            rest = rest.get(written..).unwrap_or(&[]);
+            let Some(next) = rest.next()? else {
+                return Ok(());
+            };
+            piece = next;
         }
-        self.made.bytes = self.made.bytes.saturating_add(data.len() as u64);
-        Ok(())
     }
 
     /// Remove whatever `path` names, if anything, so an entry can replace it.

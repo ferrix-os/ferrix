@@ -596,6 +596,24 @@ impl<'a> Archive<'a> {
         }
     }
 
+    /// The archive without the regular files `leave` names, as pieces that are an
+    /// archive when put one after another: a name is given without its leading `./` and
+    /// `/`s. Every piece is a whole number of four bytes from the last, so the padding of
+    /// what follows still holds. A file of more than one name is kept, since another
+    /// name's entry may hold its bytes.
+    ///
+    /// The trailer and what stands after it is the last piece. From a malformed header
+    /// on, the rest is the last piece as it is, so a reader of the pieces meets the
+    /// error a reader of the archive does.
+    #[must_use]
+    pub const fn without<F: Fn(&[u8]) -> bool>(&self, leave: F) -> Pieces<'a, F> {
+        Pieces {
+            entries: self.entries(),
+            leave,
+            done: false,
+        }
+    }
+
     /// Walk the whole archive and total it up.
     ///
     /// Fails on the first malformed entry, so a successful summary is also a
@@ -710,6 +728,42 @@ impl<'a> Iterator for Entries<'a> {
 }
 
 impl core::iter::FusedIterator for Entries<'_> {}
+
+/// [`Archive::without`]'s pieces: each entry kept, then the archive's end.
+#[derive(Clone, Copy, Debug)]
+pub struct Pieces<'a, F> {
+    /// The archive's entries, and where the next one is.
+    entries: Entries<'a>,
+    /// Which files are left out.
+    leave: F,
+    /// Set once the last piece is given.
+    done: bool,
+}
+
+impl<'a, F: Fn(&[u8]) -> bool> Iterator for Pieces<'a, F> {
+    type Item = &'a [u8];
+
+    fn next(&mut self) -> Option<&'a [u8]> {
+        while !self.done {
+            let bytes = self.entries.bytes;
+            let at = self.entries.offset();
+            match self.entries.next() {
+                Some(Ok(entry)) => {
+                    let single = entry.is_file() && entry.nlink <= 1;
+                    if single && (self.leave)(normalised(entry.name)) {
+                        continue;
+                    }
+                    return bytes.get(at..self.entries.offset().min(bytes.len()));
+                }
+                Some(Err(_)) | None => {
+                    self.done = true;
+                    return bytes.get(at..);
+                }
+            }
+        }
+        None
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Parsing
@@ -842,13 +896,75 @@ fn decode_name(field: &[u8], offset: usize) -> Result<&str, CpioError> {
     core::str::from_utf8(head).map_err(|_| CpioError::NameNotUtf8 { offset })
 }
 
+/// An entry read from a part of its archive ([`head_at`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Head<'a> {
+    /// The entry. Its `data` is as much of the file as the part holds, from its start.
+    pub entry: Entry<'a>,
+    /// Archive offset of the file's first byte.
+    pub data_at: usize,
+    /// The file's whole length.
+    pub data_len: usize,
+    /// Archive offset of the following header, already rounded up to the 4-byte
+    /// boundary the format aligns file data to.
+    pub next: usize,
+}
+
+/// The most bytes a header, its name and their padding take: what [`head_at`] must be
+/// given of an archive that has as many left.
+pub const MAX_HEAD: usize = HEADER_SIZE + MAX_NAME_SIZE as usize + 3;
+
+/// The entry whose header is at `offset` in an archive of `total` bytes, of which `part`
+/// is what stands from `offset` on: for a reader that holds an archive a part at a time.
+/// `None` at the trailer. `part` holds [`MAX_HEAD`] bytes or the archive's rest.
+///
+/// # Errors
+///
+/// As [`Archive::entries`] gives for the whole archive, but for its bound on their number,
+/// which is the caller's to keep ([`MAX_ENTRIES`]).
+pub fn head_at(part: &[u8], offset: usize, total: usize) -> Result<Option<Head<'_>>, CpioError> {
+    let head = parse_head(part, offset, total)?;
+    Ok((head.entry.name != TRAILER_NAME).then_some(head))
+}
+
 /// Parse the entry whose header begins at `offset`.
+fn parse_entry(bytes: &[u8], offset: usize) -> Result<Parsed<'_>, CpioError> {
+    let head = parse_head(bytes.get(offset..).unwrap_or(&[]), offset, bytes.len())?;
+    // Never so: `parse_head` found the data to end inside the archive.
+    if head.entry.data.len() != head.data_len {
+        return Err(CpioError::TruncatedData { offset });
+    }
+    Ok(Parsed {
+        entry: head.entry,
+        next: head.next,
+    })
+}
+
+/// The name of `size` bytes that follows the header `rest` begins with, and where in
+/// `rest` it ends.
+fn parse_name(rest: &[u8], offset: usize, size: u32) -> Result<(&str, usize), CpioError> {
+    if size == 0 {
+        return Err(CpioError::EmptyName { offset });
+    }
+    if size > MAX_NAME_SIZE {
+        return Err(CpioError::NameTooLong { offset, size });
+    }
+    let overflow = CpioError::OffsetOverflow { offset };
+    let size = usize::try_from(size).map_err(|_| overflow)?;
+    let end = HEADER_SIZE.checked_add(size).ok_or(overflow)?;
+    let field = rest
+        .get(HEADER_SIZE..end)
+        .ok_or(CpioError::TruncatedName { offset })?;
+    Ok((decode_name(field, offset)?, end))
+}
+
+/// Parse the entry whose header begins at `offset` of an archive of `total` bytes, where
+/// `rest` begins too.
 ///
 /// Every length in the header is added with a checked operation and every slice
 /// is taken with `get`, so a header claiming absurd sizes produces an error and
-/// never a read past the end of `bytes`.
-fn parse_entry(bytes: &[u8], offset: usize) -> Result<Parsed<'_>, CpioError> {
-    let rest = bytes.get(offset..).unwrap_or(&[]);
+/// never a read past the end of `rest`.
+fn parse_head(rest: &[u8], offset: usize, total: usize) -> Result<Head<'_>, CpioError> {
     // Running out exactly at an entry boundary is the shape of an archive whose
     // producer forgot the trailer, and is worth distinguishing from a header
     // that was cut in half by a short read.
@@ -860,36 +976,25 @@ fn parse_entry(bytes: &[u8], offset: usize) -> Result<Parsed<'_>, CpioError> {
         .ok_or(CpioError::TruncatedHeader { offset })?;
     let raw = parse_header(header, offset)?;
 
-    if raw.namesize == 0 {
-        return Err(CpioError::EmptyName { offset });
-    }
-    if raw.namesize > MAX_NAME_SIZE {
-        return Err(CpioError::NameTooLong {
-            offset,
-            size: raw.namesize,
-        });
-    }
-
     let overflow = CpioError::OffsetOverflow { offset };
-    let namesize = usize::try_from(raw.namesize).map_err(|_| overflow)?;
     let filesize = usize::try_from(raw.filesize).map_err(|_| overflow)?;
-
-    let name_start = offset.checked_add(HEADER_SIZE).ok_or(overflow)?;
-    let name_end = name_start.checked_add(namesize).ok_or(overflow)?;
-    let name_field = bytes
-        .get(name_start..name_end)
-        .ok_or(CpioError::TruncatedName { offset })?;
-    let name = decode_name(name_field, offset)?;
+    let (name, name_end) = parse_name(rest, offset, raw.namesize)?;
 
     // The data is aligned against the start of the archive, not against the
-    // start of this entry, which is why the parser carries absolute offsets.
-    let data_start = align4(name_end).ok_or(overflow)?;
-    let data_end = data_start.checked_add(filesize).ok_or(overflow)?;
-    let data = bytes
-        .get(data_start..data_end)
-        .ok_or(CpioError::TruncatedData { offset })?;
+    // start of this entry, which is why these are the archive's offsets.
+    let data_at = offset
+        .checked_add(name_end)
+        .and_then(align4)
+        .ok_or(overflow)?;
+    let data_end = data_at.checked_add(filesize).ok_or(overflow)?;
+    if data_end > total {
+        return Err(CpioError::TruncatedData { offset });
+    }
+    let from = data_at.checked_sub(offset).ok_or(overflow)?;
+    let data = rest.get(from..).unwrap_or(&[]);
+    let data = data.get(..filesize).unwrap_or(data);
 
-    Ok(Parsed {
+    Ok(Head {
         entry: Entry {
             name,
             ino: raw.ino,
@@ -906,6 +1011,8 @@ fn parse_entry(bytes: &[u8], offset: usize) -> Result<Parsed<'_>, CpioError> {
             data,
             header_offset: offset,
         },
+        data_at,
+        data_len: filesize,
         next: align4(data_end).ok_or(overflow)?,
     })
 }

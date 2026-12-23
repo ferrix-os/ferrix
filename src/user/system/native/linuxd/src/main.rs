@@ -183,6 +183,62 @@ fn arena() -> Result<(), &'static str> {
     Ok(())
 }
 
+/// The initramfs, where linuxd reads it.
+struct Archive {
+    /// Where the bytes read by name are, and how many.
+    at: usize,
+    length: usize,
+    /// Those bytes, when they are an archive of their own to be let go with the root built.
+    by_name: Option<alloc::vec::Vec<u8>>,
+}
+
+impl Archive {
+    /// The archive the boot page names. A root kept in memory by name
+    /// (`ferrix.root=tmpfs`) needs it only until it is built, so it is read from the
+    /// kernel's object a piece at a time and the object closed then: mapped, its frames
+    /// would stay for as long as linuxd runs, beside the files made of them. Any other
+    /// root has it mapped: a root disk's install reads it later.
+    fn take(page: &BootPage, command_line: &str) -> Option<Archive> {
+        let object = Vmo::from_owned(OwnedHandle::from_raw(Kernel, Handle(page.initramfs)));
+        let length = page.initramfs_bytes as usize;
+        if ferrix_bootinfo::option_in(command_line, "ferrix.root") == Some("tmpfs") {
+            let read = alloc::boxed::Box::new(move |offset: usize, into: &mut [u8]| {
+                into.is_empty() || object.read(into, offset as u64).is_ok()
+            });
+            let by_name = fs::unpack_in_parts(length, read)?;
+            return Some(Archive {
+                at: by_name.as_ptr() as usize,
+                length: by_name.len(),
+                by_name: Some(by_name),
+            });
+        }
+        let whole = length.next_multiple_of(4096);
+        let at = object
+            .map(None, whole, ferrix_native::pending::Protection::Read, 0)
+            .ok()?;
+        #[expect(
+            clippy::mem_forget,
+            reason = "kept mapped for the program's life: its handle stays open"
+        )]
+        core::mem::forget(object);
+        Some(Archive {
+            at,
+            length,
+            by_name: None,
+        })
+    }
+
+    /// The root is built: nobody finds an archive again, unless it is mapped, which
+    /// stays. Every reader of `mm::with_initrd` has it for one call alone, and none runs
+    /// beside linuxd's bring-up.
+    fn let_go(self) {
+        if let Some(by_name) = self.by_name {
+            mm::set_initrd(0, 0);
+            drop(by_name);
+        }
+    }
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "linuxd's bring-up is one order of steps, as the kernel's `kmain`"
@@ -190,18 +246,20 @@ fn arena() -> Result<(), &'static str> {
 fn served(_argument: usize) {
     // SAFETY: the kernel mapped a boot page here, and it stays.
     let page = unsafe { &*(BOOT.load(Ordering::Acquire) as *const BootPage) };
-    let initramfs = Vmo::from_owned(OwnedHandle::from_raw(Kernel, Handle(page.initramfs)));
-    let whole = (page.initramfs_bytes as usize).next_multiple_of(4096);
-    let Ok(at) = initramfs.map(None, whole, ferrix_native::pending::Protection::Read, 0) else {
-        console::write_bytes(b"  linuxd   the initramfs could not be mapped\n");
+    let start = core::ptr::from_ref(page)
+        .cast::<u8>()
+        .wrapping_add(COMMAND_LINE_AT);
+    // SAFETY: the kernel wrote this many bytes of the boot page, from a `str`.
+    let command_line =
+        unsafe { core::slice::from_raw_parts(start, page.command_line_bytes as usize) };
+    // SAFETY: from a `str`, as above.
+    let command_line = unsafe { core::str::from_utf8_unchecked(command_line) };
+    let Some(archive) = Archive::take(page, command_line) else {
+        console::write_bytes(b"  linuxd   the initramfs could not be read\n");
         return;
     };
-    mm::set_initrd(at as u64, page.initramfs_bytes);
-    #[expect(
-        clippy::mem_forget,
-        reason = "kept mapped for the program's life: its handle stays open"
-    )]
-    core::mem::forget(initramfs);
+    let (at, length) = (archive.at, archive.length);
+    mm::set_initrd(at as u64, length as u64);
     sys::set_partition(page.region, page.job);
     sys::set_console_handle(page.console);
     ferrix_kernel_core::smp::set_processors(page.processors as usize);
@@ -214,9 +272,9 @@ fn served(_argument: usize) {
         Err(why) => console::write(format_args!("  lift-calls FAILED: {why}\n")),
     }
     sched::account::start_keeper();
-    // SAFETY: mapped just above, read only, and it stays.
+    // SAFETY: the archive taken above, which nothing writes until it is let go below.
     ferrix_kernel_item::discovery::devmgr::read_manifest(unsafe {
-        core::slice::from_raw_parts(at as *const u8, page.initramfs_bytes as usize)
+        core::slice::from_raw_parts(at as *const u8, length)
     });
     ferrix_kernel_core::device::set_devices((0..page.devices as usize).map(|index| {
         let start = core::ptr::from_ref(page).cast::<u8>().wrapping_add(
@@ -263,14 +321,6 @@ fn served(_argument: usize) {
     // SAFETY: a hand-off record of integers, read as zeros: nothing to report.
     let info =
         unsafe { core::mem::MaybeUninit::<ferrix_bootinfo::BootInfo>::zeroed().assume_init() };
-    let start = core::ptr::from_ref(page)
-        .cast::<u8>()
-        .wrapping_add(COMMAND_LINE_AT);
-    // SAFETY: the kernel wrote this many bytes of the boot page, from a `str`.
-    let command_line =
-        unsafe { core::slice::from_raw_parts(start, page.command_line_bytes as usize) };
-    // SAFETY: from a `str`, as above.
-    let command_line = unsafe { core::str::from_utf8_unchecked(command_line) };
     let view = ferrix_bootinfo::BootView::from_parts(&info, &[], command_line);
     // HTTPS needs the time of day, and so does anything that checks a certificate.
     if page.wall_clock != 0 {
@@ -281,7 +331,10 @@ fn served(_argument: usize) {
     fs::root_disk::init(&view);
     fs::procfs::remember_command_line(command_line);
     match fs::init(&view) {
-        Ok(_) => console::write_bytes(b"  linuxd   root built\n"),
+        Ok(_) => {
+            console::write_bytes(b"  linuxd   root built\n");
+            archive.let_go();
+        }
         Err(why) => {
             let memory = if why.for_want_of_memory() {
                 ", for want of memory: linuxd's arena is full"

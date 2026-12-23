@@ -4497,15 +4497,19 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("discovery::devmgr::drivers_job", "discovery::devmgr::devmgr_job");
         }
         requirement <'L.object.345'> aMachineTooSmallIsRefusedByName : ItemLowLevel {
-            attribute :>> statement = "A machine whose linuxd arena would not hold linuxd's root and its programs shall be
-                refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
-                kernel_memory=retyped.";
+            attribute :>> statement = "A machine whose linuxd arena is under the figure of mm::seal::arena_needed for linuxd's
+                root shall be refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
+                kernel_memory=retyped. The figure does not promise that an image's programs fit.";
             attribute :>> criterion = "mm::seal_check::check_arena_refusal: an arena one frame under what the root and
-                programs need is refused and one of exactly that is not, and under 128 MiB one that holds exactly the
-                root, the eighth kept and half for programs is not, a rule and no measurement of what the programs use
-                (docs/microkernel/K16.md §4.6): a program that wants more than its half gets the out-of-memory answer;
-                its control, the small arena's figure taken out, FIRED; and a machine one step under the stated minimum reads
-                the line and ends with FX-0955, on x86_64 and AArch64 (docs/microkernel/K16.md §4.1).";
+                programs need is refused and one of exactly that is not, and under 128 MiB the same of one that holds
+                exactly the root, the eighth kept and 384 frames for programs, and the figure for a larger root is twice
+                it and 128 frames. The 384 and the 128 are chosen, not measured (docs/microkernel/K16.md §4.7): a program
+                that wants more gets the out-of-memory answer. Its controls, the rounding of the small arena's figure
+                changed and the archive beside the root not counted, FIRED; and test-init's image, release and stripped, on a
+                128 MiB machine reads the line and ends with FX-0955 on x86_64; AArch64's
+                smaller archive is let through there, and no row on it is refused. A machine that cannot
+                promise the archive moved for a root in memory (L.object.427) reads its own line and ends the same,
+                seen on a development boot (docs/microkernel/K16.md §4.7).";
             attribute :>> parent = "H.MEM.32";
             attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed");
             attribute :>> scope = "kernel_memory=retyped";
@@ -4561,13 +4565,32 @@ package FerrixObjectRequirements {
         requirement <'L.object.425'> aFixedPromiseShrinksWithTheMachine : ItemLowLevel {
             attribute :>> statement = "A promise the boot makes of a fixed size shall be whole on a machine with 512 MiB
                 managed or more, shall not be larger on a smaller machine than on a larger one, and shall be no less than
-                a thirty-second of its size on any.";
+                a hundred-and-twenty-eighth of its size, nor than 64 pages of it, on any.";
             attribute :>> criterion = "ferrix-kernel-partition-memory's host test
-                a_fixed_promise_keeps_its_share_of_a_small_machine: whole from 512 MiB, half at 280, a thirty-second at
-                60 and below, never more for less memory at each MiB under 600, in whole pages; its control, the least
+                a_fixed_promise_keeps_its_share_of_a_small_machine: whole from 512 MiB, half at 280, a hundred-and-twenty-eighth at
+                50 and below or 64 pages of a small one, never more for less memory at each MiB under 600, in whole pages; its control, the least
                 part taken out, fails the test.";
             attribute :>> parent = "H.MEM.32";
             attribute :>> unit = "ferrix_kernel_partition_memory::Reservations::fitted";
+            attribute :>> scope = "kernel_memory=retyped";
+        }
+        requirement <'L.object.427'> aRootInMemoryIsBuiltFromOneArchive : ItemLowLevel {
+            attribute :>> statement = "Under kernel_memory=retyped, with ferrix.root=tmpfs and one linuxd, the initramfs shall be
+                moved to linuxd's archive and linuxd's image a stretch of at most 64 KiB at a time, each stretch's whole pages given to the
+                frame allocator before the next is read; the archive shall leave out the programs the kernel alone starts,
+                be charged to linuxd's partition, and be let go once linuxd has built its root from it a piece at a time.";
+            attribute :>> criterion = "Host tests: ferrix-cpio's
+                an_archive_without_named_files_is_an_archive_of_the_rest and ferrix-vfs's
+                an_archive_read_in_parts_unpacks_as_the_whole_one_does,
+                what_is_read_by_name_is_an_archive_of_its_own and
+                an_archive_in_parts_that_is_cut_or_unread_is_refused. Every checked boot of a kernel_memory=retyped kernel:
+                mm::seal_check::check_the_cut, what is kept of made-up archives is the part and
+                the pages it begins and ends in; its control, the end rounded down, FIRED. A checked boot with ferrix.root=tmpfs: mm::seal_check::check_the_move, no whole
+                page of the moved initramfs is still kept back once linuxd's image is loaded, its control, the part after
+                the image not given back, FIRED; and that boot reaches its init (docs/microkernel/K16.md §4.7).";
+            attribute :>> parent = "H.MEM.32";
+            attribute :>> unit = ("linuxd_move::move_archive", "linuxd_move::load_last",
+                "linuxd_move::load_moved", "mm::initrd_cut::narrow_initrd", "mm::initrd_cut::cut_initrd");
             attribute :>> scope = "kernel_memory=retyped";
         }
         requirement <'L.object.370'> aHeapChargeReclaimsFirst : ItemLowLevel {

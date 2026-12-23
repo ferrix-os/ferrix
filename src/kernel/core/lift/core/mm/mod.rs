@@ -519,7 +519,8 @@ pub fn with_initrd<T>(read: impl FnOnce(&[u8]) -> T) -> Option<T> {
     if at == 0 {
         return None;
     }
-    // SAFETY: a read-only mapping that stays for as long as linuxd.
+    // SAFETY: a read-only mapping that stays for as long as linuxd, or linuxd's own copy,
+    // which it lets go only after `set_initrd(0, 0)`, with no reader beside its bring-up.
     Some(read(unsafe {
         core::slice::from_raw_parts(at as *const u8, len as usize)
     }))

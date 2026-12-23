@@ -1171,3 +1171,86 @@ fn file_named_sees_no_unsafe_name_and_nothing_past_a_malformed_header() {
     bad[0] = b'x';
     assert_eq!(file_named(&bad, b"bin/sh"), None);
 }
+
+/// Every entry of `archive`: its name, its mode and its bytes.
+fn listed(archive: &[u8]) -> Vec<(std::string::String, u32, Vec<u8>)> {
+    Archive::new(archive)
+        .entries()
+        .map(|entry| entry.expect("a whole archive"))
+        .map(|entry| {
+            (
+                std::string::String::from(entry.name),
+                entry.mode,
+                entry.data.to_vec(),
+            )
+        })
+        .collect()
+}
+
+/// Verifies: L.object.427
+#[test]
+fn an_archive_without_named_files_is_an_archive_of_the_rest() {
+    let mut builder = Builder::new();
+    // Lengths of every remainder by four, so that each padding is met.
+    for (name, bytes) in [
+        ("a", &b"1"[..]),
+        ("./sbin/kernels", b"12"),
+        ("bc", b"123"),
+        ("/sbin/also", b"1234"),
+        ("bcd", b"12345"),
+        ("last", b"123456"),
+    ] {
+        builder.push(&file(name, 0o644, bytes));
+    }
+    let archive = builder.finish();
+    let leave = |name: &[u8]| name.starts_with(b"sbin/") || name == b"last";
+    let rest: Vec<u8> = Archive::new(&archive)
+        .without(leave)
+        .flatten()
+        .copied()
+        .collect();
+    let mut kept = listed(&archive);
+    kept.retain(|(name, ..)| !name.contains("sbin/") && name != "last");
+    assert_eq!(kept.len(), 3);
+    assert_eq!(listed(&rest), kept);
+    // Nothing left out is the archive itself.
+    let whole: Vec<u8> = Archive::new(&archive)
+        .without(|_| false)
+        .flatten()
+        .copied()
+        .collect();
+    assert_eq!(whole, archive);
+}
+
+#[test]
+fn an_archive_without_files_keeps_links_directories_and_a_malformed_rest() {
+    let archive = realistic_archive();
+    let rest: Vec<u8> = Archive::new(&archive)
+        .without(|_| true)
+        .flatten()
+        .copied()
+        .collect();
+    let mut kept = listed(&archive);
+    let single: Vec<_> = Archive::new(&archive)
+        .entries()
+        .map(|entry| entry.expect("a whole archive"))
+        .map(|entry| entry.is_file() && entry.nlink <= 1)
+        .collect();
+    let mut at = single.iter();
+    kept.retain(|_| !at.next().expect("one for each"));
+    assert_eq!(listed(&rest), kept);
+    // Any prefix: walked to its end, and refused where the whole of it is.
+    for length in 0..archive.len() {
+        let cut = &archive[..length];
+        let rest: Vec<u8> = Archive::new(cut)
+            .without(|_| true)
+            .flatten()
+            .copied()
+            .collect();
+        assert!(rest.len() <= cut.len());
+        assert_eq!(
+            Archive::new(&rest).summary().is_ok(),
+            Archive::new(cut).summary().is_ok()
+        );
+    }
+}

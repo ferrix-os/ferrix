@@ -165,8 +165,8 @@
       "recursive": false
     },
     "linuxd_start.rs::start": {
-      "complexity": 24,
-      "lines": 83,
+      "complexity": 26,
+      "lines": 89,
       "recursive": false
     },
     "linuxd_start.rs::start_further": {
@@ -438,11 +438,6 @@
       "complexity": 1,
       "lines": 1,
       "recursive": true
-    },
-    "src/lib/fs/common/cpio/src/lib.rs::parse_entry": {
-      "complexity": 16,
-      "lines": 47,
-      "recursive": false
     },
     "src/lib/fs/common/cpio/src/lib.rs::parse_header": {
       "complexity": 17,

@@ -4907,7 +4907,15 @@ At 96 MiB the same install held (`f-96.log`).
 Its cache keeps to a share of the promise (`ferrix_native_abi::filecache`),
 but the rest of its heap is bounded by nothing.
 
-The logs are in `~/.local/share/ferrix/logs/max-low-1223/earlier/`, whose
+Since K16 §4.7 (2026-12-23) a small machine promises btrfsd less and `max`
+admits smaller ones: 2044 KiB at 72 MiB, the least size seen to start with `/`
+on a disk, and 1280 KiB at 64 MiB, where an earlier build promised 4608 and
+where the disk image is now refused. At 72 to 96 MiB four boots, one a size,
+started from a volume that was already installed; no install was tried there
+(`~/.local/share/ferrix/logs/max-16-1223/tip-3747a6c31/`). So (b)'s least size
+is lower than when it was written, and its promise smaller.
+
+The logs of (a) and (b) are in `~/.local/share/ferrix/logs/max-low-1223/earlier/`, whose
 README says what was built: uncommitted trees of 2026-12-23 before 24b9cb112,
 the `d` ones with a diagnostic print of the entries.
 

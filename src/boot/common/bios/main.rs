@@ -314,7 +314,11 @@ fn boot(mbi: u64) -> Result<()> {
         .next_multiple_of(PAGE_SIZE);
     let stack = info + PAGE_SIZE;
     let tables = stack + BOOT_STACK_SIZE;
-    let phys = tables + 2 * MIB;
+    // A table for each 2 MiB mapped, were every one split into pages, and the upper levels
+    // and the identity map's: never more than the 2 MiB that serves a large machine, whose
+    // direct map is of large pages.
+    let most = (direct_len / (2 * MIB) + len / (2 * MIB) + 32) * PAGE_SIZE;
+    let phys = tables + most.min(2 * MIB);
     if phys + len >= fw.ram_end {
         return Err("insufficient contiguous RAM");
     }

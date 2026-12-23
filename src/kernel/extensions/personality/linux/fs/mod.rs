@@ -139,6 +139,7 @@ pub mod userns_check;
 pub(crate) mod wake;
 pub(crate) mod watchdog;
 
+use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
@@ -158,6 +159,7 @@ use crate::hooks::Full;
 use crate::mm;
 use crate::object::quota;
 use crate::power::Flush;
+use crate::sync::SpinLock;
 use crate::syscall::program::ProgramFile;
 use crate::syscall::time;
 use crate::vmap;
@@ -709,7 +711,47 @@ impl InitError {
     /// stopped for want of memory and says so (ledger 10111 C2, 10128 Y7).
     pub fn for_want_of_memory(&self) -> bool {
         matches!(self, InitError::Unpack(UnpackError::Entry { errno, .. }) if *errno == Errno::ENOSPC)
+            || matches!(self, InitError::Unpack(UnpackError::Unread(Errno::ENOMEM)))
     }
+}
+
+/// Reads an archive's bytes from an offset; `false` when they could not be, which is said
+/// as `EIO`: the bytes are in memory already, so there is no other want.
+pub type ReadArchive = Box<dyn Fn(usize, &mut [u8]) -> bool + Send>;
+
+/// An archive nobody holds whole.
+struct InParts {
+    /// Its length.
+    length: usize,
+    /// How its bytes are read.
+    read: ReadArchive,
+}
+
+impl initramfs::Source for InParts {
+    fn length(&self) -> usize {
+        self.length
+    }
+
+    fn read(&self, offset: usize, into: &mut [u8]) -> Result<(), Errno> {
+        (self.read)(offset, into).then_some(()).ok_or(Errno::EIO)
+    }
+}
+
+/// What [`init`] unpacks instead of the archive `mm::with_initrd` lends, which then holds
+/// only what is read of it by name. linuxd's, for a root kept in memory.
+static IN_PARTS: SpinLock<Option<InParts>> = SpinLock::new(None);
+
+/// Have [`init`] unpack an archive of `length` bytes that `read` reads, a piece at a time
+/// (`docs/microkernel/K16.md` §4.7). Answers with what is read of it by name, pid 1's
+/// inputs and the drivers' names, as an archive to lend; `None` when it cannot be read.
+pub fn unpack_in_parts(length: usize, read: ReadArchive) -> Option<Vec<u8>> {
+    let source = InParts { length, read };
+    let by_name = initramfs::picked_from(&source, |name| {
+        name == b"lib/drivers/MANIFEST" || name.starts_with(b".ferrix/")
+    })
+    .ok()?;
+    *IN_PARTS.lock() = Some(source);
+    Some(by_name)
 }
 
 /// Build the root: unpack the initramfs, if there is one, and mount `/tmp`
@@ -743,7 +785,11 @@ pub fn init(view: &BootView<'_>) -> Result<Report, InitError> {
                     data: entry.data,
                 }
             }));
-            initramfs::unpack(ns, &ctx, archive)
+            let in_parts = IN_PARTS.lock().take();
+            match in_parts {
+                Some(source) => initramfs::unpack_from(ns, &ctx, &source),
+                None => initramfs::unpack(ns, &ctx, archive),
+            }
         })
         .ok_or(InitError::OutsideDirectMap)?;
         report.initramfs_bytes = Some(len);

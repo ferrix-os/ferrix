@@ -1581,6 +1581,8 @@ pub(crate) fn heap_drawn_from(address: u64) -> Reservation {
 struct KernelAllocator;
 
 #[cfg(ferrix_kernel_memory = "retyped")]
+pub mod initrd_cut;
+#[cfg(ferrix_kernel_memory = "retyped")]
 pub mod seal;
 #[cfg(ferrix_kernel_memory = "retyped")]
 pub mod seal_check;
@@ -3331,7 +3333,7 @@ pub struct GivenBack {
 /// most: 4 MiB, the allocator's largest block, so each batch is one block
 /// where the archive's pages allow it and no hold describes more frames
 /// than one block's (`docs/certification/MEMORY-AND-TIMING.md` §1.9).
-// CHECKS-ONLY: fs::release_check, besides `give_back_initrd` here.
+// CHECKS-ONLY: fs::release_check, mm::seal_check, besides `give_back_initrd` here.
 pub const GIVE_BACK_BATCH: u64 = 1024;
 
 /// Where the loader put the initramfs: its physical base and its length,
@@ -3437,7 +3439,8 @@ pub fn with_initrd<T>(read: impl FnOnce(&[u8]) -> T) -> Option<T> {
     // SAFETY: (KMEM) the loader read the archive into memory the map reports
     // as `Initrd`, which nothing writes after the hand-off, and
     // `keep_initrd` checked all of it is inside the direct map. Its frames go
-    // to the allocator only once `give_back_initrd` has taken it out of this
+    // to the allocator only once `give_back_initrd`, or `initrd_cut::narrow_initrd` for a
+    // part of it, has taken it out of this
     // lock, which `held` keeps from happening until `read` has returned, and
     // `read`'s answer cannot borrow the slice.
     let bytes =
@@ -3459,7 +3462,7 @@ pub fn initrd_span() -> Option<(u64, u64)> {
 /// shares with anything at either end is not the archive's to give, and
 /// clipped to the frame array, which on a 32-bit board ends where the direct
 /// map does.
-// CHECKS-ONLY: fs::release_check, besides `give_back_initrd` here.
+// CHECKS-ONLY: fs::release_check, mm::seal_check, besides `give_back_initrd` here.
 pub fn initrd_frames(base: u64, len: u64) -> core::ops::Range<Frame> {
     with_frames(|frames| whole_frames(base, len, frames.base()..frames.end())).unwrap_or(0..0)
 }
@@ -3502,7 +3505,12 @@ pub fn give_back_initrd() -> Option<GivenBack> {
         return None;
     }
     let initrd = INITRD.get()?.lock().take()?;
-    let range = initrd_frames(initrd.base, initrd.len as u64);
+    Some(give_back(initrd_frames(initrd.base, initrd.len as u64)))
+}
+
+/// Give `range`, the archive's, to the allocator, in the batches and with the watermark
+/// [`give_back_initrd`] describes.
+fn give_back(range: core::ops::Range<Frame>) -> GivenBack {
     let mut given = GivenBack::default();
     let mut frame = range.start;
     loop {
@@ -3526,7 +3534,7 @@ pub fn give_back_initrd() -> Option<GivenBack> {
             given.longest_hold_nanos = given.longest_hold_nanos.max(held);
         });
         if last {
-            return Some(given);
+            return given;
         }
         frame = next;
     }
@@ -3534,7 +3542,7 @@ pub fn give_back_initrd() -> Option<GivenBack> {
 
 /// How many frames of `range` the allocator still has `Reserved`: none of
 /// the archive's once it is given back.
-// CHECKS-ONLY: fs::release_check
+// CHECKS-ONLY: fs::release_check, mm::seal_check
 #[doc(hidden)]
 pub fn reserved_in(range: core::ops::Range<Frame>) -> u64 {
     with_frames(|frames| {

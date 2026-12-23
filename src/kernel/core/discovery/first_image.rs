@@ -14,11 +14,11 @@
 
 use ferrix_bootinfo::PAGE_SIZE;
 #[cfg(not(ferrix_restricted_window = "on"))]
-use ferrix_bootinfo::USER_VIRT_END;
+pub(super) use ferrix_bootinfo::USER_VIRT_END;
 
 /// Below the window's root slot, which no image reaches (`restricted_window`, K11 §2.1).
 #[cfg(ferrix_restricted_window = "on")]
-const USER_VIRT_END: u64 = 255 << 39;
+pub(super) const USER_VIRT_END: u64 = 255 << 39;
 use ferrix_elf::{PF_R, PF_W, PF_X};
 use ferrix_kernel_first_image::NativeImage;
 use ferrix_kernel_interfaces::{FirstImageLoader, ImageTarget};
@@ -39,7 +39,7 @@ const STACK_TOP: u64 = (USER_VIRT_END - PAGE_SIZE) & !15;
 /// Why the selected first image could not be installed.
 pub(crate) type Refused = ferrix_kernel_first_image::Refused<SpaceError>;
 
-struct Target<'a>(&'a AddressSpace);
+pub(super) struct Target<'a>(pub(super) &'a AddressSpace);
 
 impl ImageTarget for Target<'_> {
     type Error = SpaceError;
@@ -92,7 +92,7 @@ pub(crate) fn load_at(
 /// The stack and its guard, where the library places a child's. Above it is the user
 /// half's last page, which no mapping may take (`user::space::MAP_TOP`), so the space
 /// itself is the guard there.
-fn place_stack(space: &AddressSpace) -> Result<u64, Refused> {
+pub(super) fn place_stack(space: &AddressSpace) -> Result<u64, Refused> {
     let low = STACK_TOP - NATIVE_STACK_SIZE;
     let _ = space.map_anonymous(low, NATIVE_STACK_SIZE, VmaFlags::READ_WRITE)?;
     let _ = space.map_anonymous(low - NATIVE_STACK_GUARD, NATIVE_STACK_GUARD, VmaFlags::NONE)?;

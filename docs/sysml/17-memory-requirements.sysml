@@ -866,7 +866,8 @@ package FerrixMemoryRequirements {
         }
         // docs/RAM-RELEASE.md §2, R1 (consultant ledger 4971, 5022).
         requirement <'L.mm.99'> theArchivesPagesComeBack : ItemLowLevel {
-            attribute :>> statement = "Once the root is final, at most once a boot, the
+            attribute :>> statement = "Once the root is final, or before it a part of the archive
+                once nothing reads that part again, and each at most once a boot, the
                 frames the initramfs archive fills whole and the frame allocator
                 describes shall be given to it, in batches of at most 1024 frames a
                 hold, and MemTotal and the watermark shall be computed from the
@@ -890,7 +891,8 @@ package FerrixMemoryRequirements {
                 lies in one Initrd region inside the direct map, read only under
                 its lock, lent to a closure whose answer cannot borrow it, and
                 give_back_initrd shall take it out under that lock before any of its
-                frames is given away; after that it shall answer nothing.";
+                frames is given away, as narrow_initrd shall the part it gives; after
+                that it shall answer nothing of what was given.";
             attribute :>> criterion = "After the release with_initrd and initrd_span
                 answer None on every boot whose checks run, and initrd_readable
                 takes an archive unaligned at both ends inside an Initrd region and
@@ -900,7 +902,7 @@ package FerrixMemoryRequirements {
                 test that takes every range, stops the boot there.";
             attribute :>> parent = "H.MEM.9";
             attribute :>> unit = ("mm::keep_initrd", "mm::initrd_readable", "mm::with_initrd",
-                "mm::give_back_initrd");
+                "mm::give_back_initrd", "mm::initrd_cut::narrow_initrd", "mm::give_back");
         }
         requirement <'L.mm.101'> aScrubClaimLeavesEveryOrder : ItemLowLevel {
             attribute :>> statement = "The scrubber shall claim a frame only in one hold of the frame

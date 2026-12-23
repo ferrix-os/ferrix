@@ -50,7 +50,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 LIST = pathlib.Path("tools/common/data/tpm-measured-files.toml")
 MANAGER = "src/user/system/native/partmgr"
 TOOL = "check-tpm-measured-files"
-CLASSES = {"measured", "digest", "isolated", "check"}
+CLASSES = {"measured", "digest", "isolated", "check", "left-out"}
 CALL_CLASSES = {"digest", "isolated", "public", "check", "forward"}
 # A call of an archive lookup; a definition (`fn read_file(`) is not one.
 CALL = re.compile(r"(?<!fn )\b(file_named|sealed_file|read_file)\s*\(")
@@ -217,6 +217,15 @@ def problems(root: pathlib.Path, sources: list[str], parts: str | None = None) -
             out.append(
                 f"{path} is named by {', '.join(sorted(set(naming)))} and not classed in {LIST}"
             )
+    # A path only left out is safe in the one file that leaves it out: a reader is another.
+    for entry in entries:
+        path, only = entry.get("path"), entry.get("only_in")
+        if entry.get("class") != "left-out":
+            continue
+        if not only:
+            out.append(f"{LIST}: {path} is left out by no file it names (only_in)")
+        for source in sorted(set(named.get(path, [])) - {only}):
+            out.append(f"{path} is classed as only left out by {only}, and {source} names it")
     for path in sorted(classed):
         if path not in named:
             out.append(f"{LIST}: {path} is named by no source any more")
@@ -240,6 +249,18 @@ def self_test() -> int:
         "a stale entry": (
             good_list + '[[file]]\npath = "etc/gone"\nclass = "isolated"\nwhy = "x"\n',
             good_source,
+            True,
+        ),
+        "a path only left out": (
+            good_list
+            + '[[file]]\npath = "sbin/x"\nclass = "left-out"\nonly_in = "kernel-root/boot.rs"\nwhy = "x"\n',
+            good_source + 'const X: &[u8] = b"sbin/x";\n',
+            False,
+        ),
+        "a path left out by another file": (
+            good_list
+            + '[[file]]\npath = "sbin/x"\nclass = "left-out"\nonly_in = "kernel-root/other.rs"\nwhy = "x"\n',
+            good_source + 'const X: &[u8] = b"sbin/x";\n',
             True,
         ),
         "an entry twice": (good_list + good_list, good_source, True),

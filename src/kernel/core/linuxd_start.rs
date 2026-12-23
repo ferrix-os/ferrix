@@ -32,11 +32,11 @@ use crate::user::space::AddressSpace;
 use crate::user::vmo::Vmo;
 
 /// Where linuxd's image goes, in the region.
-const IMAGE_BASE: u64 = SHARED_BASE + (1 << 40);
+pub(crate) const IMAGE_BASE: u64 = SHARED_BASE + (1 << 40);
 /// The boot page, read only to it.
 const BOOT_PAGE: u64 = SHARED_BASE + (3 << 40);
 /// linuxd's path in the initramfs (`xtask`, `native::LINUXD`).
-const PATH: &[u8] = b"sbin/linuxd";
+pub(crate) const PATH: &[u8] = b"sbin/linuxd";
 
 /// A further Linux partition (`docs/microkernel/M8.md` §3): less than the first, which
 /// alone holds the device cores, the file server's channel, the console and `devmgr`'s
@@ -167,13 +167,23 @@ pub(crate) fn set_promise_check(check: PromiseCheck) {
     let _ = PROMISE_CHECK.call_once(|| check);
 }
 
+/// The frames of its promise the partition has drawn: a moved archive's
+/// ([`crate::linuxd_move`]) are among them, and in no promise's way.
+#[cfg(ferrix_kernel_memory = "retyped")]
+fn drawn(partition: &job::Job) -> u64 {
+    partition
+        .reservation()
+        .map_or(0, |held| held.used / PAGE_SIZE)
+}
+
 /// K16 §4: the partition's memory is a promise, its kernel objects and its arena alike.
 /// What is left over is the pool's, the watermark's and the kernel's own; a further
 /// partition's is its own row's, and is taken out first. Answers what the admission
 /// allowed and, seven eighths of it, the frames promised.
 #[cfg(ferrix_kernel_memory = "retyped")]
 fn promise_for_partition(partition: &job::Job) -> Result<(u64, u64), &'static str> {
-    let (admitted, promised) = Reservations::linux(crate::mm::free_frames(), |frames| {
+    let had = crate::mm::free_frames() + drawn(partition);
+    let (admitted, promised) = Reservations::linux(had, |frames| {
         match partition.set_kernel_reservation(frames * PAGE_SIZE) {
             Err(quota::ReserveError::Short(short)) => Some(short),
             _ => None,
@@ -201,7 +211,7 @@ fn promise_for_partition(partition: &job::Job) -> Result<(u64, u64), &'static st
 fn region_for(partition: &Arc<job::Job>) -> Result<Arc<Region>, &'static str> {
     #[cfg(ferrix_kernel_memory = "retyped")]
     partition
-        .set_kernel_reservation(crate::mm::free_frames() / 8 * PAGE_SIZE)
+        .set_kernel_reservation((drawn(partition) + crate::mm::free_frames() / 8) * PAGE_SIZE)
         .map_err(|_| "no first reservation for the partition")?;
     Region::new(Arc::clone(partition)).map_err(|_| "no memory for a region")
 }
@@ -371,6 +381,7 @@ fn start(
         return Err("the command line is longer than the boot page holds");
     }
     // Before any partition's: the kernel's own copy.
+    #[cfg(not(ferrix_kernel_memory = "retyped"))]
     let (archive, archive_len) = archive_vmo()?;
     // Each partition one speculation domain, so a switch between them is a barrier
     // (ledger 6226 N.10); with one partition this changes nothing it can see.
@@ -380,6 +391,9 @@ fn start(
     #[cfg(ferrix_schedule = "windows")]
     crate::sched::windows::assign(&partition, crate::sched::windows::FIRST)
         .map_err(|_| "the partition's job took no partition")?;
+    #[cfg(ferrix_kernel_memory = "retyped")]
+    let ((archive, archive_len), left) =
+        crate::linuxd_move::hand_archive(cmdline, further, &partition)?;
     for (index, row) in further.iter().enumerate() {
         if let Err(why) = start_further(cmdline, index + 1, row, &archive, archive_len) {
             println!("  linuxd {} did not start: {why}", index + 1);
@@ -392,8 +406,10 @@ fn start(
         );
     }
     let region = region_for(&partition)?;
-    let entry = crate::mm::with_initrd(|archive| load(region.space(), archive, PATH))
-        .ok_or("no initramfs")??;
+    #[cfg(not(ferrix_kernel_memory = "retyped"))]
+    let entry = load_first(region.space())?;
+    #[cfg(ferrix_kernel_memory = "retyped")]
+    let entry = crate::linuxd_move::load_last(region.space(), left)?;
     // Under `retyped` the arena is sized from a promise taken once the initramfs is back
     // ([`size_the_arena`]); without it there is no reservation, and seven eighths of the
     // free count is all.
@@ -498,7 +514,7 @@ fn give(region: &Region, object: Object, rights: Rights) -> Result<u32, &'static
 }
 
 /// The archive, as a read-only VMO: copied once.
-fn archive_vmo() -> Result<(Arc<Vmo>, u64), &'static str> {
+pub(crate) fn archive_vmo() -> Result<(Arc<Vmo>, u64), &'static str> {
     crate::mm::with_initrd(|archive| {
         let pages = (archive.len() as u64).div_ceil(PAGE_SIZE);
         let vmo = Vmo::new_anonymous(pages).map_err(|_| "no memory for the initramfs")?;
@@ -672,7 +688,14 @@ fn start_further(
         .map_err(|_| "no task to watch it")
 }
 
-/// linuxd's image out of `archive` and into `space`.
+/// linuxd's image out of the whole initramfs and into `space`.
+pub(crate) fn load_first(
+    space: &Arc<AddressSpace>,
+) -> Result<crate::syscall::native::EntryPoint, &'static str> {
+    crate::mm::with_initrd(|archive| load(space, archive, PATH)).ok_or("no initramfs")?
+}
+
+/// An image out of `archive` and into `space`.
 fn load(
     space: &Arc<AddressSpace>,
     archive: &[u8],

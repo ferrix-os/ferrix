@@ -1995,6 +1995,142 @@ fn an_archive_unpacks_with_links_nodes_and_unsafe_names_skipped() {
     assert_eq!(ns.stat(&ctx.root).unwrap().metadata.permissions, 0o700);
 }
 
+/// An archive read in parts, which refuses to be read from `broken` on.
+struct Parts<'a>(&'a [u8], usize);
+
+impl initramfs::Source for Parts<'_> {
+    fn length(&self) -> usize {
+        self.0.len()
+    }
+
+    fn read(&self, offset: usize, into: &mut [u8]) -> crate::Result<()> {
+        let end = offset.checked_add(into.len()).ok_or(Errno::EIO)?;
+        if end > self.1 {
+            return Err(Errno::EIO);
+        }
+        into.copy_from_slice(self.0.get(offset..end).ok_or(Errno::EIO)?);
+        Ok(())
+    }
+}
+
+/// An archive with files around the sizes the parts have: none past the first part, one
+/// byte past it, whole chunks and a cut one, and a linked one with its bytes on the last
+/// name.
+fn an_archive_of_all_sizes() -> (Vec<u8>, Vec<(String, Vec<u8>)>) {
+    let mut archive = Newc::new();
+    let mut files = Vec::new();
+    archive.entry(".", 0o040_755, 1, 2, (0, 0), b"");
+    archive.entry("./.ferrix/init/script", 0o100_644, 2, 1, (0, 0), b"echo hi");
+    archive.entry("sh", 0o120_777, 3, 1, (0, 0), b"f0");
+    let sizes = [
+        0,
+        1,
+        12_000,
+        12 << 10,
+        (12 << 10) + 1,
+        64 << 10,
+        76 << 10,
+        200_003,
+    ];
+    for (n, size) in sizes.into_iter().enumerate() {
+        let data: Vec<u8> = (0..size).map(|at| ((at * 7 + n) % 251) as u8).collect();
+        let name = alloc::format!("f{n}");
+        let ino = 10 + u32::try_from(n).unwrap();
+        archive.entry(&name, 0o100_755, ino, 1, (0, 0), &data);
+        files.push((name, data));
+    }
+    let data: Vec<u8> = (0..100_000_u32).map(|at| (at % 253) as u8).collect();
+    archive.entry("one", 0o100_644, 99, 2, (0, 0), b"");
+    archive.entry("two", 0o100_644, 99, 2, (0, 0), &data);
+    files.push(("one".into(), data.clone()));
+    files.push(("two".into(), data));
+    archive.entry("lib/drivers/MANIFEST", 0o100_644, 100, 1, (0, 0), b"blk\n");
+    (archive.finish(), files)
+}
+
+/// Verifies: L.object.427
+#[test]
+fn an_archive_read_in_parts_unpacks_as_the_whole_one_does() {
+    let mut without_manifest = Newc::new();
+    without_manifest.entry("lib", 0o040_755, 200, 2, (0, 0), b"");
+    without_manifest.entry("lib/drivers", 0o040_755, 201, 2, (0, 0), b"");
+    let directories = without_manifest.finish();
+    let (archive, files) = an_archive_of_all_sizes();
+
+    let whole = {
+        let (ns, ctx) = fresh();
+        let _ = initramfs::unpack(&ns, &ctx, &directories).unwrap();
+        initramfs::unpack(&ns, &ctx, &archive).unwrap()
+    };
+    let (ns, ctx) = fresh();
+    let _ = initramfs::unpack(&ns, &ctx, &directories).unwrap();
+    let made = initramfs::unpack_from(&ns, &ctx, &Parts(&archive, archive.len())).unwrap();
+    assert_eq!(made, whole);
+    for (name, data) in &files {
+        assert!(
+            read_file(&ns, &ctx, &alloc::format!("/{name}")).unwrap() == *data,
+            "{name}"
+        );
+    }
+    let two = ns.resolve(&ctx, None, b"/two", true).unwrap();
+    let meta = ns.stat(&two).unwrap().metadata;
+    assert_eq!(
+        (meta.permissions, meta.mtime.tv_sec),
+        (0o644, 1_700_000_000)
+    );
+}
+
+/// Verifies: L.object.427
+#[test]
+fn what_is_read_by_name_is_an_archive_of_its_own() {
+    let (archive, _) = an_archive_of_all_sizes();
+    let source = Parts(&archive, archive.len());
+    let picked = initramfs::picked_from(&source, |name| {
+        name.starts_with(b".ferrix/") || name == b"f7" || name == b"lib/drivers/MANIFEST"
+    })
+    .unwrap();
+    let names: Vec<_> = ferrix_cpio::Archive::new(&picked)
+        .entries()
+        .map(|entry| entry.unwrap().name)
+        .collect();
+    assert_eq!(
+        names,
+        ["./.ferrix/init/script", "f7", "lib/drivers/MANIFEST"]
+    );
+    for name in [&b".ferrix/init/script"[..], b"f7", b"lib/drivers/MANIFEST"] {
+        assert_eq!(
+            initramfs::file_named(&picked, name),
+            initramfs::file_named(&archive, name)
+        );
+    }
+}
+
+/// An archive cut short is refused in parts as it is whole, and one whose bytes cannot be
+/// read says that.
+/// Verifies: L.object.427
+#[test]
+fn an_archive_in_parts_that_is_cut_or_unread_is_refused() {
+    let (archive, _) = an_archive_of_all_sizes();
+    for cut in [archive.len() - 130, archive.len() / 2, 100, 0] {
+        let cut = archive.get(..cut).unwrap();
+        let whole = {
+            let (ns, ctx) = fresh();
+            initramfs::unpack(&ns, &ctx, cut).unwrap_err()
+        };
+        let (ns, ctx) = fresh();
+        let parts = initramfs::unpack_from(&ns, &ctx, &Parts(cut, cut.len())).unwrap_err();
+        assert!(matches!(
+            (&whole, &parts),
+            (initramfs::UnpackError::Archive(a), initramfs::UnpackError::Archive(b)) if a == b
+        ));
+    }
+    let (ns, ctx) = fresh();
+    assert_eq!(
+        initramfs::unpack_from(&ns, &ctx, &Parts(&archive, 1000)).unwrap_err(),
+        initramfs::UnpackError::Unread(Errno::EIO)
+    );
+}
+
 /// The evidence of SAFETY-MANUAL AoU-24: the unpacker reads pid 1's inputs
 /// and creates none of them.
 #[test]

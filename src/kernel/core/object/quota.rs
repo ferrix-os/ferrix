@@ -1201,7 +1201,7 @@ pub fn charging_nobody<R>(work: impl FnOnce() -> R) -> R {
 /// running task into `index`'s group for the length of `work` and back.
 /// K7's per-call charge target will take this over; whichever of the two
 /// lands second makes them one.
-pub(crate) fn charging_to<R>(index: u32, work: impl FnOnce() -> R) -> R {
+pub fn charging_to<R>(index: u32, work: impl FnOnce() -> R) -> R {
     let own = crate::sched::running_group();
     if own == index {
         return work();

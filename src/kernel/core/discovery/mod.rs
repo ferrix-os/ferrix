@@ -40,6 +40,8 @@ pub mod appliance;
 pub mod devmgr;
 pub(crate) mod first_image;
 pub mod first_image_check;
+#[cfg(all(ferrix_personality = "user", ferrix_kernel_memory = "retyped"))]
+pub(crate) mod image_steps;
 pub use ferrix_kernel_core::discovery::fdt;
 pub use ferrix_kernel_core::discovery::finder;
 #[cfg(not(ferrix_personality = "user"))]

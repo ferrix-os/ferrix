@@ -136,6 +136,11 @@
       "what": "devmgr's image VMOs and DEVICES at boot. take_room reserves binding and driver ending slots before the seal (K16.9, ledger 10655 B2). Later record and note_driver use push_within and refuse when full.",
       "sites": 34
     },
+    "discovery/image_steps.rs": {
+      "bucket": "boot",
+      "what": "plan_at's list of what is left to copy and to protect of linuxd's image, before the seal and freed once it is loaded",
+      "sites": 2
+    },
     "discovery/tpm.rs": {
       "bucket": "boot",
       "what": "stage 10's TPM node, pushed once onto the device list before any program runs (TPM-SEALED-KEYS.md section 4)",
@@ -215,6 +220,11 @@
       "bucket": "pool",
       "what": "as amdvi",
       "sites": 9
+    },
+    "linuxd_move.rs": {
+      "bucket": "boot",
+      "what": "the list of the archive's parts, before the seal and freed once they are moved",
+      "sites": 1
     },
     "linuxd_start.rs": {
       "bucket": "boot",

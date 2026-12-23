@@ -55,11 +55,13 @@ fn a_fixed_promise_keeps_its_share_of_a_small_machine() {
     }
     // Below it in a line towards none at 48 MiB, in whole pages, rounded down: halfway at 280.
     assert_eq!(Reservations::fitted(FULL, 280 << 20, 4096), FULL / 2);
-    // And never under a thirty-second of it.
-    assert_eq!(Reservations::fitted(FULL, 60 << 20, 4096), FULL / 32);
-    assert_eq!(Reservations::fitted(FULL, 48 << 20, 4096), FULL / 32);
+    // And never under a hundred-and-twenty-eighth of it, nor under 64 pages of it.
+    assert_eq!(Reservations::fitted(FULL, 50 << 20, 4096), FULL / 128);
+    assert_eq!(Reservations::fitted(FULL, 48 << 20, 4096), FULL / 128);
     assert_eq!(Reservations::fitted(FULL, 106 << 20, 4096), 2048 * 4096);
-    assert_eq!(Reservations::fitted(FULL, 0, 4096), FULL / 32);
+    assert_eq!(Reservations::fitted(FULL, 0, 4096), FULL / 128);
+    assert_eq!(Reservations::fitted(16 << 20, 0, 4096), 64 * 4096);
+    assert_eq!(Reservations::fitted(9 * 4096, 0, 4096), 9 * 4096);
     // Never more on a smaller machine.
     let mut last = 0;
     for managed in (0..600_u64).map(|mib| mib << 20) {

@@ -87,7 +87,13 @@ pub const BASE_SLICE_NS: u64 = SLICE_NS;
 /// top word, so `current` needs no thread-local register and no agreement with
 /// K1 on the FS base (M5-LIFT.md §3). At the top, not the base: an overflow runs
 /// into the unmapped guard or the heap, not through the task (5714's C1).
-pub const STACK_BYTES: usize = 256 * 1024;
+///
+/// Twice the largest stack the kernel gives the same code where it runs it itself
+/// (`KERNEL_STACK_PAGES`, 32 KiB on RISC-V). Every page of it is counted against the
+/// arena whether it is touched or not, so a thread costs its whole size there: at the
+/// 256 KiB this was, linuxd's own eight took 2 MiB. The deepest seen used 11088 bytes
+/// (K16 §4.7).
+pub const STACK_BYTES: usize = 64 * 1024;
 
 #[inline(always)]
 fn task_slot(sp: usize) -> *mut *const Task {

@@ -61,7 +61,10 @@ loader (2026-12-23, development boots) were 88 MiB to `multi-user.target` with `
 disk, where 80 was refused by name, and 56 MiB for an archive cut to what
 starts the system, where 48 was. Nothing between was tried, no other
 architecture was, and F-163 is open for machines this small: these are
-sightings, not a floor.
+sightings, not a floor. Later that day the second image, with `/` kept in memory
+by name (`ferrix.root=tmpfs`), built with `--small --set checks=off`,
+started in 16 MiB and not in 15, and the first in 72 and not in 64
+(`docs/microkernel/K16.md` §4.7).
 
 The kernel's own floor still has no number. Measuring it needs a boot path
 without U-Boot or EDK2 (phase 1), which is also what an FPGA board has:
@@ -79,7 +82,7 @@ OpenSBI, then the kernel.
 | 1 | A minimal initramfs (init and a shell) or none | 1 |
 | 2 | The self-checks as a build option, at the seams `checks::run()` already marks: about 1.4 MiB (since: built as the flag `checks=off`, b91a85311, 2026-10-17; ad-hoc builds only, no profile carries it) | 5 |
 | 2 | Subsystems as build options: display, render, audio, input, network, btrfs write, PCI, IOMMU: about 1 MiB | 8 |
-| 2 | `opt-level = "s"` for the small profile, overflow checks kept, measured | 1 |
+| 2 | `opt-level = "s"` for the small profile, overflow checks kept, measured (since: `--small`, for every release build of a run) | 1 |
 | 3 | Fixed buffers sized per build: audit store, log, early pool, per-CPU reserves | 3 |
 | 3 | Runtime memory: heap growth, page cache, per-process costs, from phase 1's measurements | 5 |
 
@@ -90,6 +93,7 @@ heap and programs: possible, and phase 1's numbers will say.
 ## 4. Open decisions (the customer's)
 
 1. Cargo features on the kernel, or an xtask `--small` build on top of them.
+   (`--small` exists since 2026-12-23 and only optimises for size.)
 2. How to gate a build without self-checks. The proposal: gate the small
    profile with its checks at 64 MiB, and use the build without them only on
    the board.
