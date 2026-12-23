@@ -410,7 +410,7 @@ pub(crate) enum Failure {
     /// `src/lib/platform/pci` refused what a function presented.
     Refused(PciError),
     /// A virtio queue said something impossible about a request in flight.
-    Queue(ferrix_virtio::QueueError),
+    Queue(ferrix_virtqueue::QueueError),
     /// The entropy self-check saw a completion that cannot be right.
     Entropy(&'static str),
     /// A function kept ATS on after it was switched off, so its device could
@@ -451,8 +451,8 @@ impl From<PciError> for Failure {
     }
 }
 
-impl From<ferrix_virtio::QueueError> for Failure {
-    fn from(error: ferrix_virtio::QueueError) -> Self {
+impl From<ferrix_virtqueue::QueueError> for Failure {
+    fn from(error: ferrix_virtqueue::QueueError) -> Self {
         Failure::Queue(error)
     }
 }

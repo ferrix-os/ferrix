@@ -55,7 +55,7 @@ use ferrix_pci::{Address, ConfigSpace};
 use ferrix_virtio::pci::{
     self as transport, COMMON_CONFIG_LEN, CommonConfig, NO_VECTOR, QueueAddresses, TransportError,
 };
-use ferrix_virtio::{Buffer, Layout, QueueMemory, SplitQueue};
+use ferrix_virtqueue::{Buffer, Layout, QueueMemory, SplitQueue};
 
 use super::{Failure, Space};
 use crate::arch;

@@ -572,6 +572,13 @@
         "below": "ferrix-sha256, and byte slices its caller lends; the ControlDisk trait for the record's one write, implemented by the loader's Disk and bootctl's device; no allocation",
         "above": "the slot header (versions 1 and 2, its seal), the boot control record, the GPT scan, the loader's plan and command-line words (docs/AB-BOOT.md sections 2-4), called by src/boot/common/uefi, bootctl and ferrix-boot-policy; in the item since slice S4 because the seal a slot manifest signs passes through it (docs/SIGNING.md section 5.3)"
       },
+      "ferrix-virtqueue": {
+        "ring": "item",
+        "path": "src/lib/proto/virtqueue",
+        "in_ring0_when": ["personality=kernel"],
+        "below": "the QueueMemory trait (unsafe: the implementor's (DMA) obligation), over the ring memory its caller lends; no allocation, no dependency",
+        "above": "Layout, SplitQueue, Buffer, Completion, QueueError and the two feature bits, called by discovery/pci/virtio.rs, which reads virtio-rng at boot; ferrix-virtio gives the same names to the drivers in ring 3. SplitQueueDevice (device.rs) is the tests': no kernel names it, argued in ITEM.md section 2 (ledger 12786)"
+      },
       "ferrix-smbios": {
         "ring": "item",
         "path": "src/lib/platform/smbios",

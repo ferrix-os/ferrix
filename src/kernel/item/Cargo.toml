@@ -41,6 +41,7 @@ ferrix-sync.workspace = true
 ferrix-cpio.workspace = true
 ferrix-partition-desc.workspace = true
 ferrix-virtio.workspace = true
+ferrix-virtqueue.workspace = true
 ferrix-vma.workspace = true
 
 [target.'cfg(ferrix_personality = "user")'.dependencies]

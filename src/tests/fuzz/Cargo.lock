@@ -356,6 +356,7 @@ name = "ferrix-virtio"
 version = "0.1.0"
 dependencies = [
  "ferrix-linux-abi",
+ "ferrix-virtqueue",
 ]
 
 [[package]]
@@ -388,6 +389,10 @@ version = "0.1.0"
 dependencies = [
  "ferrix-virtio",
 ]
+
+[[package]]
+name = "ferrix-virtqueue"
+version = "0.1.0"
 
 [[package]]
 name = "find-msvc-tools"

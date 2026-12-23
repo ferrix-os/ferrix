@@ -96,6 +96,11 @@
       "count": 0,
       "by_file": {}
     },
+    "ferrix-virtqueue": {
+      "//": "Held at 0 from the start of its item classification (ledger 12786): no_std without alloc.",
+      "count": 0,
+      "by_file": {}
+    },
     "ferrix-smbios": {
       "//": "Held at 0 from the start (docs/DMI.md, 2026-10-15): the crate is no_std without alloc and allocates nothing.",
       "count": 0,

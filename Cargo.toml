@@ -74,6 +74,7 @@ members = [
     "src/lib/crypto/sha256",
     "src/lib/crypto/sigverify",
     "src/lib/proto/errno",
+    "src/lib/proto/virtqueue",
     "src/lib/proto/sys",
     "src/lib/proto/linux-abi",
     "src/lib/network/netwire",
@@ -348,6 +349,7 @@ ferrix-kernel-net-ring = { path = "src/kernel/extensions/device/net-ring" }
 ferrix-ustack = { path = "src/lib/kernel/ustack" }
 ferrix-vdso = { path = "src/lib/kernel/vdso" }
 ferrix-virtio = { path = "src/lib/drivers/virtio" }
+ferrix-virtqueue = { path = "src/lib/proto/virtqueue" }
 ferrix-virtio-blk = { path = "src/lib/drivers/block/virtio-blk" }
 ferrix-virtio-scsi = { path = "src/lib/drivers/block/virtio-scsi" }
 ferrix-virtio-gpu = { path = "src/lib/drivers/display/virtio-gpu" }

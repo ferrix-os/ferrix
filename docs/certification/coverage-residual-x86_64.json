@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1682,
+  "unreached": 1681,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -1136,10 +1136,6 @@
         },
         "fn From for Failure::from": {
           "digest": "850ef157ca60cce5",
-          "offsets": [1]
-        },
-        "fn From for Failure::from#1": {
-          "digest": "b351a565a78bd731",
           "offsets": [1]
         },
         "fn Lines::of": {

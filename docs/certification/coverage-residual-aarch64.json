@@ -9,7 +9,7 @@
   ],
   "arch": "aarch64",
   "profile": "debug",
-  "unreached": 568,
+  "unreached": 567,
   "files": {
     "arch/aarch64/console.rs": {
       "ring": "core",
@@ -441,10 +441,6 @@
         },
         "fn From for Failure::from": {
           "digest": "850ef157ca60cce5",
-          "offsets": [1]
-        },
-        "fn From for Failure::from#1": {
-          "digest": "b351a565a78bd731",
           "offsets": [1]
         },
         "fn Space::unmapped": {

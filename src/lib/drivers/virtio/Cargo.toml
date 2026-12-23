@@ -1,6 +1,6 @@
 [package]
 name = "ferrix-virtio"
-description = "virtio split virtqueue, as logic over an abstract shared memory"
+description = "virtio devices and their PCI transport, as logic over an abstract shared memory"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 ferrix-linux-abi.workspace = true
+ferrix-virtqueue.workspace = true
 
 [lints]
 workspace = true

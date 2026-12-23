@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 844,
+  "unreached": 843,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -438,10 +438,6 @@
         },
         "fn From for Failure::from": {
           "digest": "850ef157ca60cce5",
-          "offsets": [1]
-        },
-        "fn From for Failure::from#1": {
-          "digest": "b351a565a78bd731",
           "offsets": [1]
         },
         "fn Lines::of": {

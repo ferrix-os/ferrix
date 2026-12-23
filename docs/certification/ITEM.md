@@ -456,6 +456,25 @@ same items: one type, no conversion. Below it: nothing, a number its caller
 holds. Above it: the error of every core and item call.
 `check-core-without-extensions.py` holds that it gains no dependency.
 
+### ferrix-virtqueue — the split virtqueue, in the item
+
+`ferrix-virtqueue` (`src/lib/proto/virtqueue`, since 2026-12-23) is `Layout`,
+`SplitQueue`, `Buffer`, `Descriptor`, `Completion`, `QueueError`, the
+`QueueMemory` trait, their constants and the two feature bits every queue
+rests on: how a split virtqueue's rings are laid out, written and read back.
+They were `ferrix-virtio`'s, unclassified (F-76), though a kernel with the
+personality in it runs them at boot, where `discovery/pci/virtio.rs` reads
+virtio-rng. They moved unchanged into a crate with no dependency, classed in
+the item, the ring of its user (ledger 12786; the ring is the customer's to
+overrule). `ferrix-virtio` re-exports the same items to the drivers in ring 3:
+one type, no conversion. Below it: the ring memory its caller lends through
+`QueueMemory`, whose implementor owes the `(DMA)` obligation. Above it: that
+one boot read. Its `device.rs`, `SplitQueueDevice`, is the device's side, which
+the crate's tests and the drivers' step the driver's side against: no kernel
+file names it, so it is not linked and not deactivated code. What is not here
+is `ferrix_virtio::pci`, which tells the device where the rings are; it stays
+in F-76.
+
 ### ferrix-cgroup-model — the job tree's cgroup rules, in the core
 
 `ferrix-cgroup-model` (`src/lib/kernel/cgroup-model`, since 2026-11-13) is

@@ -1,0 +1,14 @@
+[package]
+name = "ferrix-virtqueue"
+description = "virtio split virtqueue, as logic over an abstract shared memory"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license.workspace = true
+publish = false
+
+# None: ring 0 writes its rings with this crate (ledger 12786 V1).
+[dependencies]
+
+[lints]
+workspace = true

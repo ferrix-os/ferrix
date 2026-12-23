@@ -741,6 +741,7 @@ dependencies = [
  "ferrix-sync",
  "ferrix-vfs",
  "ferrix-virtio",
+ "ferrix-virtqueue",
  "ferrix-vma",
 ]
 
@@ -947,6 +948,7 @@ dependencies = [
  "ferrix-sync",
  "ferrix-vfs",
  "ferrix-virtio",
+ "ferrix-virtqueue",
  "ferrix-vma",
 ]
 
@@ -1724,6 +1726,7 @@ name = "ferrix-virtio"
 version = "0.1.0"
 dependencies = [
  "ferrix-linux-abi",
+ "ferrix-virtqueue",
 ]
 
 [[package]]
@@ -1779,6 +1782,10 @@ dependencies = [
  "ferrix-sndctl",
  "ferrix-virtio",
 ]
+
+[[package]]
+name = "ferrix-virtqueue"
+version = "0.1.0"
 
 [[package]]
 name = "ferrix-vma"
