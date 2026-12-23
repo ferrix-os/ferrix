@@ -173,7 +173,8 @@ disk: its own programs, the drivers and init's units. Once its disk driver is
 up the kernel switches `/` onto the volume, as Linux's `switch_root` does,
 with `/dev`, `/proc` and `/tmp` mounted inside it, and reads a file's blocks
 when something uses them. If xtask cannot write the volume, because another
-guest has it open for instance, it says so and the initramfs carries the
+guest or another xtask has it open, or because `qemu-io` is not there to say
+that none has, it says so and the initramfs carries the
 whole system, which the kernel then installs itself. `run --init` always
 works that way.
 
@@ -192,7 +193,10 @@ partition table, the EFI system partition with the loader, the kernel and the
 small initramfs, and the `ferrix-root` volume with the system on it.
 `--disk <FILE>` puts it elsewhere and `--disk-bytes <N>` gives its size, 4 GiB
 by default and sparse. It boots under UEFI firmware from a disk Ferrix has a
-driver for, and keeps what is written to it. Without `--disk-root`, `build`
+driver for, and keeps what is written to it: `build` refuses to write over a
+disk that is there unless `--reset-root` says to replace it, never replaces one
+a guest has open (it asks `qemu-io`, which comes with QEMU's tools), and does
+not write a profile whose loader starts only a signed slot. Without `--disk-root`, `build`
 writes an image whose `/` is in memory.
 
 ### Installing on a disk of its own

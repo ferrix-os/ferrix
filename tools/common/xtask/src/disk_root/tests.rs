@@ -129,6 +129,66 @@ fn a_disk_too_small_for_its_partitions_is_refused() {
     std::fs::remove_dir_all(&directory).unwrap();
 }
 
+/// `path`, open to read and write.
+fn open(path: &Path) -> File {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .unwrap()
+}
+
+/// A disk is taken away only when that is asked for, and the root `run` keeps
+/// and one something else writes never.
+#[test]
+fn an_old_disk_stays_unless_it_is_to_be_replaced() {
+    let directory = std::env::temp_dir().join(format!("ferrix-disk-old-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let (disk, kept) = (directory.join("disk"), directory.join("root.img"));
+    make_way(&disk, false, &kept).unwrap();
+    std::fs::write(&disk, vec![1_u8; 4096]).unwrap();
+    std::fs::write(&kept, vec![2_u8; 4096]).unwrap();
+    let refused = make_way(&disk, false, &kept).unwrap_err().to_string();
+    assert!(refused.contains("--reset-root replaces it"), "{refused}");
+    let roundabout = directory.join(".").join("root.img");
+    let refused = make_way(&roundabout, true, &kept).unwrap_err().to_string();
+    assert!(refused.contains("the root `run` keeps"), "{refused}");
+    assert_eq!(std::fs::read(&disk).unwrap(), vec![1_u8; 4096]);
+    assert_eq!(std::fs::read(&kept).unwrap(), vec![2_u8; 4096]);
+
+    // The rest asks `qemu-io`, which a machine that only builds may lack.
+    if Command::new("qemu-io").arg("--version").output().is_err() {
+        assert!(make_way(&disk, true, &kept).is_err(), "not known free");
+        assert!(disk.exists());
+    } else {
+        let held = Held::take(&disk).unwrap();
+        let refused = make_way(&disk, true, &kept).unwrap_err().to_string();
+        assert!(refused.contains("another xtask"), "{refused}");
+        assert!(refresh(&disk, &[], &[]).is_err());
+        assert!(disk.exists());
+        drop(held);
+        make_way(&disk, true, &kept).unwrap();
+        assert!(!disk.exists());
+    }
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+/// A development key among the files that go on the volume alone is refused, as
+/// one in the initramfs is: the boot archive does not hold them.
+#[test]
+fn a_development_key_on_the_volume_is_refused() {
+    let key = signing::a_development_key();
+    let planted = initramfs::plain(
+        &["."],
+        &[("sbin/init", 0o755, b"init"), ("etc/key", 0o644, &key)],
+    )
+    .unwrap();
+    assert!(refuse_keys(&system()).is_ok());
+    assert!(refuse_keys(&planted).is_err());
+    let small = boot_archive(&planted).unwrap();
+    assert!(signing::refuse_in_image(&[], &small).is_ok());
+}
+
 /// A kept root: a second system over it changes what the system carries and
 /// leaves what a user put there, and the same one again writes nothing.
 #[test]
@@ -146,10 +206,14 @@ fn a_kept_root_takes_a_new_system_and_keeps_a_user_s_files() {
     );
     assert_eq!(fill(&path, &region, &one.unwrap(), b"a").unwrap(), 9);
     let two = initramfs::plain(&["."], &[("motd", 0o644, b"second")]).unwrap();
-    assert_eq!(refresh(&path, &two, b"b").unwrap(), 6);
-    assert_eq!(refresh(&path, &two, b"b").unwrap(), 0, "it has it already");
+    assert_eq!(refresh_held(open(&path), &two, b"b").unwrap(), 6);
     assert_eq!(
-        refresh(&path, &two, b"c").unwrap(),
+        refresh_held(open(&path), &two, b"b").unwrap(),
+        0,
+        "it has it already"
+    );
+    assert_eq!(
+        refresh_held(open(&path), &two, b"c").unwrap(),
         0,
         "only the kernel's stamp"
     );

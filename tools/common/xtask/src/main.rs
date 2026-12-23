@@ -516,7 +516,8 @@ OPTIONS:
                                          whole disk, build/<arch>/ferrix-disk.img: / is on its btrfs
                                          volume and read from there as it is used, and the loader
                                          reads only the kernel and the drivers into memory
-                                         (--disk-bytes for its size) [default: / in memory]
+                                         (--disk-bytes for its size, --reset-root to replace
+                                         a disk that is there) [default: / in memory]
     --tmpfs-root                         run, run-compositor: / in memory instead of on the btrfs root disk
     --persistent                         run, run-compositor: keep /data too, and Chrome's profile on it, so a
                                          Steam sign-in or a Chrome extension is there at the next boot;

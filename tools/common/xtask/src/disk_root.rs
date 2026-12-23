@@ -34,6 +34,7 @@ use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ferrix_btrfs::BtrfsError;
@@ -50,7 +51,7 @@ use ferrix_vfs::{Clock, Namespace, OpenFlags, Timespec, initramfs as unpacking};
 use crate::args::Args;
 use crate::n150::{self, SECTOR};
 use crate::paths::{self, Arch};
-use crate::{Error, Result, btrfs_check, btrfs_disk, fat, initramfs, native, sha256};
+use crate::{Error, Result, btrfs_check, btrfs_disk, fat, initramfs, native, sha256, signing};
 
 /// The label the kernel finds its root by.
 const LABEL: &[u8] = b"ferrix-root";
@@ -93,14 +94,23 @@ pub(crate) fn write(
             "--disk-root puts / on the disk, which ferrix.root=tmpfs leaves off",
         ));
     }
-    let (image, carried) = write_small(arch, system, write_image)?;
-    let system = fat::carried_programs(arch, system)?;
-
+    if signing::slot_required()? {
+        return Err(Error::new(
+            "--disk-root writes no slot, and this profile's loader starts nothing but a signed \
+             one: give a profile with slot_signing off, or --set for a development image",
+        ));
+    }
     let out = args
         .n150
         .disk
         .clone()
         .unwrap_or_else(|| paths::build_dir(arch).join(FILE_NAME));
+    make_way(&out, args.reset_root, &btrfs_disk::root_path())?;
+    let whole = fat::carried_programs(arch, system)?;
+    refuse_keys(&whole)?;
+    let (image, carried) = write_small(arch, system, write_image)?;
+    let system = whole;
+
     let bytes = args.n150.disk_bytes.unwrap_or(DEFAULT_DISK_BYTES);
     let root = lay_out(&out, &image, bytes)?;
     let unpacked = fill(&out, &root, &system, &carried)?;
@@ -115,6 +125,36 @@ pub(crate) fn write(
         system.len().div_ceil(1024)
     );
     Ok(out)
+}
+
+/// Hold what goes on the volume to the check of an image's parts, which sees
+/// only the boot archive: no development or test key in a claimed profile's.
+fn refuse_keys(system: &[u8]) -> Result<()> {
+    signing::refuse_in_image(&[], system)
+        .map_err(|why| Error::new(format!("the system for the root volume: {why}")))
+}
+
+/// Take the old disk at `out` away, where `replace` says to. A disk keeps what
+/// its guest wrote, so without that it stays and this refuses; so it does for
+/// one in use, and always for `kept`, the root `run` keeps.
+fn make_way(out: &Path, replace: bool, kept: &Path) -> Result<()> {
+    n150::refuse_devices(out)?;
+    if !out.exists() {
+        return Ok(());
+    }
+    let what = |why: &dyn fmt::Display| Error::new(format!("{}: {why}", out.display()));
+    if kept.exists() && out.canonicalize()? == kept.canonicalize()? {
+        return Err(what(&"this is the root `run` keeps, not a disk to write"));
+    }
+    if !replace {
+        return Err(what(
+            &"there is a disk here already, with what was written to it; --reset-root replaces it",
+        ));
+    }
+    let held = Held::take(out)?;
+    std::fs::remove_file(out).map_err(|error| what(&error))?;
+    drop(held);
+    Ok(())
 }
 
 /// Write the image with `write_image`, carrying the boot archive of `system`
@@ -173,9 +213,10 @@ fn install(
     system: &[u8],
     write_image: impl Fn(&[u8]) -> Result<PathBuf>,
 ) -> Result<PathBuf> {
-    let (image, carried) = write_small(arch, system, &write_image)?;
     let system_carried = fat::carried_programs(arch, system)?;
-    match free_to_write(root).and_then(|()| refresh(root, &system_carried, &carried)) {
+    refuse_keys(&system_carried)?;
+    let (image, carried) = write_small(arch, system, &write_image)?;
+    match refresh(root, &system_carried, &carried) {
         Ok(0) => println!("  root {}: holds this system already", root.display()),
         Ok(bytes) => println!(
             "  root {}: {} KiB of files put there; the loader reads an initramfs of {} KiB, not \
@@ -195,40 +236,94 @@ fn install(
     Ok(image)
 }
 
-/// Refuse a volume another machine has open: writing under it would destroy
-/// it. QEMU locks an image it writes, and `qemu-img` asks for that lock.
-fn free_to_write(root: &Path) -> Result<()> {
-    let said = std::process::Command::new("qemu-img")
-        .arg("info")
-        .args(["-f", "raw"])
-        .arg(root)
-        .output()
-        .map_err(|error| Error::new(format!("running qemu-img: {error}")))?;
-    if said.status.success() {
-        return Ok(());
+/// An image file nothing else writes while this is held: no guest, by the
+/// lock QEMU takes on an image it writes, which `qemu-io` holds for us here, and
+/// no other xtask, by a lock on the file itself, which `qemu-io` shares.
+#[derive(Debug)]
+struct Held {
+    file: File,
+    qemu: Child,
+}
+
+impl Held {
+    /// Hold `image`, or say who has it or why that cannot be known.
+    fn take(image: &Path) -> Result<Self> {
+        let what = |why: String| Error::new(format!("{}: {why}", image.display()));
+        let mut qemu = Command::new("qemu-io")
+            .args(["-f", "raw"])
+            .arg(image)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| what(format!("not known to be free: running qemu-io: {error}")))?;
+        // Its first prompt comes once it has the image open, and nothing does
+        // where it could not open it.
+        let mut prompt = [0_u8; 1];
+        let opened = match qemu.stdout.as_mut() {
+            Some(out) => out.read(&mut prompt)? == 1,
+            None => false,
+        };
+        if !opened {
+            let said = qemu.wait_with_output()?;
+            return Err(what(format!(
+                "not free to write: {}",
+                String::from_utf8_lossy(&said.stderr).trim()
+            )));
+        }
+        // From here on dropping it lets `qemu-io` go.
+        let file = OpenOptions::new().read(true).write(true).open(image);
+        let file = match file {
+            Ok(file) => file,
+            Err(error) => {
+                let_go(&mut qemu);
+                return Err(what(error.to_string()));
+            }
+        };
+        let held = Self { file, qemu };
+        held.file
+            .try_lock()
+            .map_err(|error| what(format!("another xtask is writing it: {error}")))?;
+        Ok(held)
     }
-    Err(Error::new(format!(
-        "{} is not free to write: {}",
-        root.display(),
-        String::from_utf8_lossy(&said.stderr).trim()
-    )))
+
+    /// The image, as another handle of the file that holds the lock.
+    fn file(&self) -> Result<File> {
+        Ok(self.file.try_clone()?)
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+        let_go(&mut self.qemu);
+    }
+}
+
+/// End `qemu-io`, and wait until it has: its lock goes with it.
+fn let_go(qemu: &mut Child) {
+    drop(qemu.stdin.take());
+    let _ = qemu.kill();
+    let _ = qemu.wait();
 }
 
 /// Put `system` on the volume `root` unless it has it, and stamp it as the
 /// root `carried` starts. The bytes of the files put there.
 fn refresh(root: &Path, system: &[u8], carried: &[u8]) -> Result<u64> {
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(root)
-        .map_err(|error| Error::new(format!("{}: {error}", root.display())))?;
+    // Until the volume is written and closed, whichever way this ends.
+    let held = Held::take(root)?;
+    refresh_held(held.file()?, system, carried)
+        .map_err(|why| Error::new(format!("{}: the root: {why}", root.display())))
+}
+
+/// [`refresh`], on a volume that is held.
+fn refresh_held(file: File, system: &[u8], carried: &[u8]) -> Result<u64> {
     let length = file.metadata()?.len();
     let volume = Volume {
         file: Arc::new(Mutex::new(file)),
         region: Region { start: 0, length },
     };
     put(&volume, system, carried)
-        .map_err(|why| Error::new(format!("{}: the root: {why}", root.display())))
 }
 
 /// The entries of `system` the boot needs before `/` is on the disk, with
@@ -262,7 +357,6 @@ struct Region {
 /// Make the disk of `bytes` at `out`, its table written and `esp` in its
 /// first partition; the rest of it is the root's.
 fn lay_out(out: &Path, esp: &Path, bytes: u64) -> Result<Region> {
-    n150::refuse_devices(out)?;
     let what = |why: String| Error::new(format!("{}: {why}", out.display()));
     let esp_bytes = std::fs::metadata(esp)
         .map_err(|error| Error::new(format!("{}: {error}", esp.display())))?
@@ -281,10 +375,7 @@ fn lay_out(out: &Path, esp: &Path, bytes: u64) -> Result<Region> {
             esp_bytes >> 20
         )));
     }
-    // A file made anew: an old disk's root would show through a sparse one.
-    if out.exists() {
-        std::fs::remove_file(out).map_err(|error| what(error.to_string()))?;
-    }
+    // Made anew ([`make_way`]): an old disk's root would show through.
     let mut disk = OpenOptions::new()
         .read(true)
         .write(true)
@@ -482,6 +573,16 @@ impl Volume {
     }
 }
 
+impl Volume {
+    /// Wait until what was written is on the host's disk.
+    fn sync(&self) -> std::io::Result<()> {
+        self.file
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .sync_data()
+    }
+}
+
 impl Device for Volume {
     fn read_at(
         &mut self,
@@ -500,9 +601,11 @@ impl WriteDevice for Volume {
             .map_err(|_| ferrix_btrfs_write::Error::DeviceWrite { physical })
     }
 
-    /// Nothing: an image a crash cut short is built again, never booted.
+    /// The file is on the host's disk when this returns: the superblock is
+    /// written after a flush and names what was written before it, and a kept
+    /// root holds a user's files.
     fn flush(&mut self) -> ferrix_btrfs_write::Result<()> {
-        Ok(())
+        self.sync().map_err(|_| ferrix_btrfs_write::Error::Flush)
     }
 }
 
@@ -514,7 +617,7 @@ impl Target for Volume {
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+        self.sync()
     }
 }
 

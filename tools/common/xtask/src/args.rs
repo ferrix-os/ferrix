@@ -937,6 +937,13 @@ impl Args {
     /// These arguments, unless they ask for a root that is both kept and
     /// in memory.
     fn root_agrees(self) -> Result<Self> {
+        // Everything else that writes an image would get the small initramfs
+        // and leave the disk, or a slot, without the system.
+        if self.disk_root && self.command.as_deref() != Some("build") {
+            return Err(Error::new(
+                "--disk-root is for `build`, the command that writes the disk",
+            ));
+        }
         if self.disk_root && self.tmpfs_root {
             return Err(Error::new(
                 "--disk-root puts / on the disk, which --tmpfs-root leaves off",
@@ -1311,6 +1318,21 @@ mod tests {
 
     fn parse(line: &[&str]) -> Result<Args> {
         Args::parse(line.iter().map(|item| (*item).to_owned()))
+    }
+
+    #[test]
+    fn a_disk_root_is_built_and_nothing_else() {
+        assert!(parse(&["build", "--disk-root"]).unwrap().disk_root);
+        for command in [
+            "test-boot",
+            "netboot",
+            "slot-image",
+            "signed-slot-image",
+            "run",
+        ] {
+            assert!(parse(&[command, "--disk-root"]).is_err(), "{command}");
+        }
+        assert!(parse(&["--disk-root"]).is_err());
     }
 
     #[test]

@@ -176,6 +176,26 @@ pub(crate) fn required_slot_of_this_run() -> Result<Option<u8>> {
     })
 }
 
+/// One of the development roots, for a test to plant.
+#[cfg(test)]
+pub(crate) fn a_development_key() -> Vec<u8> {
+    let path = crate::paths::workspace_root().join(ANCHORS);
+    let text = std::fs::read_to_string(path).expect("the anchors file");
+    let keys = development_keys(&text).expect("its keys");
+    keys.into_iter().next().expect("one of them").1
+}
+
+/// Whether this run's loader starts nothing but a signed slot, at any level:
+/// `slot_signing = "required"` in a profile no `--set` changed.
+pub(crate) fn slot_required() -> Result<bool> {
+    let run = crate::flags::this_run()?;
+    Ok(run.profile != "none"
+        && crate::flags::Profile::load(&run.base)?
+            .image
+            .iter()
+            .any(|(key, value)| key == "slot_signing" && value == "required"))
+}
+
 /// The image key `bad_frames` of the profile called `base`.
 pub(crate) fn bad_frames_of(base: &str) -> Result<String> {
     crate::flags::Profile::load(base)?

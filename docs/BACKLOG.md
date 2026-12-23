@@ -1301,3 +1301,9 @@ above, and the page links here.
 | A `test-rustc` hang in the warm loop | One run in about ten on the first fault-around build, not diagnosed, and its log not kept. Two ways to it are fixed. 52 runs at the lift's tip on 2026-11-05, `--personality user` with `restricted_fastpath=off`, none hung (logs in mk-lift/rustc-loop), which does not prove it |
 
 L.object.314 left the baseline on 2026-11-26 (ledger 10259), tagged on `test-threads` and `test-container`, once E1 and E2's controls and the held-pages case's FIRED on develop on both architectures; the space's lock rests on review and a run; E4's foreign half stays an argument and the warm rustc row stays open, as above (ledger 6590).
+
+## The system on the root disk before the boot (2026-12-23, ledger 12789)
+
+| Row | State |
+|---|---|
+| A gate that boots what `run` and `build --disk-root` write | Owed. `test-boot`, `test-init`, `test-restart` and the others carry the whole initramfs, so none of them reaches `disk_root.rs`; its unit tests and boots by hand do. It should boot a `--disk-root` disk twice with a file kept between, boot `run`'s root after a second system was put on it, and hold both volumes to `btrfs check` |

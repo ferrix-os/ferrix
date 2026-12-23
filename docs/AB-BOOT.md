@@ -292,7 +292,11 @@ length and CRC-32C differ from the root's stamp (`fs/root_disk.rs`). So a
 trial slot's system files overwrite the root's, and the next boot of the
 good slot finds its own archive differs from the stamp and puts its files
 back; files only the trial carried stay behind. A kernel that panics before
-the root switch never touches the root. This works without a kernel change;
+the root switch never touches the root. That holds because a slot's image
+carries the whole system. An image whose system is on the root volume already
+(`xtask run`, `run-compositor`, `build --disk-root`) carries a small archive
+that cannot put it back, so no slot is made of one: `--disk-root` is refused
+for every command but `build`, which writes no slot. This works without a kernel change;
 a snapshot before a trial is the later answer (`DEV-ON-FERRIX.md` §9, 4).
 
 ### 6.3 A panic halts; it does not reset

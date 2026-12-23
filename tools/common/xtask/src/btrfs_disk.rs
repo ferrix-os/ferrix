@@ -205,6 +205,11 @@ const ROOT_FILE_NAME: &str = "root.img";
 /// Whether this run has asked for the root disk before.
 static ROOT_ENSURED: AtomicBool = AtomicBool::new(false);
 
+/// Where the root disk is, made or not.
+pub(crate) fn root_path() -> PathBuf {
+    paths::workspace_root().join("build").join(ROOT_FILE_NAME)
+}
+
 /// The root disk: `build/root.img`, made from the `root` fixture if it is not
 /// there or `reset` asks, and otherwise left exactly as the last boot left
 /// it. The kernel installs the system on it at the first boot. Answers its
