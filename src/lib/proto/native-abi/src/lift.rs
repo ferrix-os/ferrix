@@ -101,6 +101,18 @@ pub const fn tpm_test_published(passthrough: bool, tpm_test: u32) -> bool {
 /// the arena under `kernel_memory=retyped` (`docs/microkernel/K16.md`, R.5).
 pub const ARENA_KEPT_FRAMES: u64 = 16 << 20 >> 12;
 
+/// [`ARENA_KEPT_FRAMES`] of an arena of `arena` frames: an eighth of one under 128 MiB,
+/// which the whole would leave its programs too little of (K16 §4.6).
+#[must_use]
+pub const fn arena_kept(arena: u64) -> u64 {
+    let eighth = arena / 8;
+    if eighth < ARENA_KEPT_FRAMES {
+        eighth
+    } else {
+        ARENA_KEPT_FRAMES
+    }
+}
+
 /// Where in the boot page the reserved ports start: every port and range a native service
 /// unit declares (`docs/microkernel/NATIVE-SERVICES-NET.md` §2 step 3, §4), which `linuxd`'s
 /// stack refuses to bind. A count (`u32`), then [`RESERVED_MOST`] spans of

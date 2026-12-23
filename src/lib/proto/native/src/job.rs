@@ -45,6 +45,8 @@ pub enum Resource {
     Tasks,
     /// Its processor weight, 1 to 10,000; 100 is one task's.
     CpuWeight,
+    /// Its reservation: its size as the limit, zero for none, and what is drawn from it.
+    Reserve,
 }
 
 impl Resource {
@@ -55,6 +57,7 @@ impl Resource {
             Resource::Objects => types::JOB_OBJECTS,
             Resource::Tasks => types::JOB_TASKS,
             Resource::CpuWeight => types::JOB_CPU_WEIGHT,
+            Resource::Reserve => types::JOB_RESERVE,
         }
     }
 }
@@ -129,9 +132,14 @@ impl<S: Syscall> Job<S> {
                 .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
                 .map_or(0, u64::from_ne_bytes)
         };
+        // The call answers a reservation's size first and what is drawn from it second.
+        let (used, limit) = match resource {
+            Resource::Reserve => (word(8), word(0)),
+            _ => (word(0), word(8)),
+        };
         Ok(Quota {
-            used: word(0),
-            limit: word(8),
+            used,
+            limit,
             refused: word(16),
         })
     }

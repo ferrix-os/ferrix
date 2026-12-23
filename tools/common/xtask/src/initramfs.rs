@@ -1152,6 +1152,15 @@ fn build_with_shell(
     ports: &[ports::File],
 ) -> Result<Vec<u8>> {
     crate::kernel_shape::refuse_executable_copies(natives)?;
+    // Before any digest is taken: a description names `btrfsd` by the digest of its bytes,
+    // so what is stripped after it leaves that one program whole.
+    let without_symbols: Vec<native::Built>;
+    let natives = if crate::fat::strips_kernel() {
+        without_symbols = crate::flash::stripped_natives(natives)?;
+        without_symbols.as_slice()
+    } else {
+        natives
+    };
     // An image build's apps' service rows (NS-5a): the description written from them and
     // judged against the policy, in the mark's place; the mark itself is never archived.
     let services_marked: Vec<ports::File>;

@@ -148,24 +148,13 @@ pub(crate) fn card_initramfs(arch: Arch, archive: &[u8]) -> Result<Vec<u8>> {
         if !data.starts_with(b"\x7fELF") {
             return Ok(None);
         }
-        let whole = scratch.join("whole");
-        let less = scratch.join("stripped");
-        std::fs::write(&whole, data)
-            .map_err(|error| Error::new(format!("writing {}: {error}", whole.display())))?;
-        let status = std::process::Command::new(&objcopy)
-            .arg("--strip-all")
-            .arg(&whole)
-            .arg(&less)
-            .status();
-        if !status.is_ok_and(|status| status.success()) {
+        let Some(bytes) = without_symbols(&objcopy, &scratch, data)? else {
             println!(
                 "    {} could not strip /{name}; it goes whole",
                 objcopy.display()
             );
             return Ok(None);
-        }
-        let bytes = std::fs::read(&less)
-            .map_err(|error| Error::new(format!("reading {}: {error}", less.display())))?;
+        };
         programs += 1;
         before += data.len();
         after += bytes.len();
@@ -177,6 +166,53 @@ pub(crate) fn card_initramfs(arch: Arch, archive: &[u8]) -> Result<Vec<u8>> {
         after / 1024
     );
     crate::initramfs::digests_of_what_it_holds(&stripped)
+}
+
+/// The native programs without their debug information and symbols, for an image under
+/// `--strip-kernel`: before a description's digests are taken of them, which
+/// [`card_initramfs`] comes after and so leaves what they name as it was. `btrfsd` in a
+/// release image is 14.7 MiB with its debug information and 0.7 without.
+pub(crate) fn stripped_natives(
+    natives: &[crate::native::Built],
+) -> Result<Vec<crate::native::Built>> {
+    let objcopy = llvm_objcopy();
+    let scratch = paths::target_dir().join("stripped-natives");
+    std::fs::create_dir_all(&scratch)
+        .map_err(|error| Error::new(format!("creating {}: {error}", scratch.display())))?;
+    natives
+        .iter()
+        .map(|built| {
+            let bytes = match &objcopy {
+                Some(objcopy) => without_symbols(objcopy, &scratch, &built.bytes)?,
+                None => None,
+            };
+            Ok(crate::native::Built {
+                name: built.name,
+                directory: built.directory,
+                bytes: bytes.unwrap_or_else(|| built.bytes.clone()),
+            })
+        })
+        .collect()
+}
+
+/// `program` as `objcopy --strip-all` leaves it, by way of files in `scratch`; `None` when
+/// it could not.
+fn without_symbols(objcopy: &Path, scratch: &Path, program: &[u8]) -> Result<Option<Vec<u8>>> {
+    let whole = scratch.join("whole");
+    let less = scratch.join("stripped");
+    std::fs::write(&whole, program)
+        .map_err(|error| Error::new(format!("writing {}: {error}", whole.display())))?;
+    let status = std::process::Command::new(objcopy)
+        .arg("--strip-all")
+        .arg(&whole)
+        .arg(&less)
+        .status();
+    if !status.is_ok_and(|status| status.success()) {
+        return Ok(None);
+    }
+    std::fs::read(&less)
+        .map(Some)
+        .map_err(|error| Error::new(format!("reading {}: {error}", less.display())))
 }
 
 /// The toolchain's `llvm-objcopy`: in `lib/rustlib/<host>/bin` of the

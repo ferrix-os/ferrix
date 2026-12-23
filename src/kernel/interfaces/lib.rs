@@ -78,8 +78,13 @@ pub trait PartitionMemory {
     /// Frames available to programs inside the promise.
     fn arena_frames(promised: u64) -> u64;
 
-    /// For (role, reserved pages) rows, return total and kernel share in bytes.
-    fn manager(rows: impl Iterator<Item = (u32, u64)>, page_size: u64) -> (u64, u64);
+    /// A fixed promise of `full` bytes on a machine of `managed` bytes: whole pages, the
+    /// same share of a small machine as it is of the smallest that gets it whole.
+    fn fitted(full: u64, managed: u64, page_size: u64) -> u64;
+
+    /// For (role, reserved pages) rows on a machine of `managed` bytes, return total and
+    /// kernel share in bytes. A row's own pages are its description's, whatever the machine.
+    fn manager(rows: impl Iterator<Item = (u32, u64)>, managed: u64, page_size: u64) -> (u64, u64);
 }
 
 /// The device named by a partition description.

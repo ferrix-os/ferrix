@@ -304,10 +304,16 @@ fn judge(outside: &Outside) {
 /// (`docs/microkernel/K16.md`, R.5): the root it unpacks from the initramfs of
 /// `archive_bytes`, the frames a program's page never takes, and the programs'
 /// own, [`ARENA_WORKING_FRAMES`].
+///
+/// In an arena under 128 MiB the kept frames are an eighth of it
+/// (`ferrix_native_abi::lift::arena_kept`) and the programs' own at most half, so a root
+/// may take three eighths: the least such arena is eight thirds of the root. The two
+/// figures meet at a root of 48 MiB and an arena of 128.
 pub const fn arena_needed(archive_bytes: u64) -> u64 {
-    archive_bytes.div_ceil(ferrix_bootinfo::PAGE_SIZE)
-        + ferrix_native_abi::lift::ARENA_KEPT_FRAMES
-        + ARENA_WORKING_FRAMES
+    let root = archive_bytes.div_ceil(ferrix_bootinfo::PAGE_SIZE);
+    let whole = root + ferrix_native_abi::lift::ARENA_KEPT_FRAMES + ARENA_WORKING_FRAMES;
+    let small = root.saturating_mul(8).div_ceil(3);
+    if small < whole { small } else { whole }
 }
 
 /// The arena the programs of a boot run in beyond the root and the floor, measured

@@ -183,6 +183,19 @@ fn hold_the_tables() {
     }
 }
 
+/// The memory the allocator manages, in bytes.
+#[cfg(ferrix_kernel_memory = "retyped")]
+fn managed_bytes() -> u64 {
+    crate::mm::managed_frames().saturating_mul(PAGE_SIZE)
+}
+
+/// A fixed promise of `full` bytes as this machine's memory gives it (K16 §4.6,
+/// `PartitionMemory::fitted`).
+#[cfg(ferrix_kernel_memory = "retyped")]
+pub(crate) fn fitted(full: u64) -> u64 {
+    Reservations::fitted(full, managed_bytes(), PAGE_SIZE)
+}
+
 /// K16: from here on the shared heap refuses, after the first processes are made and
 /// before they run, and the seal holds itself to its rule (`docs/microkernel/K16.md`).
 #[cfg(ferrix_kernel_memory = "retyped")]
@@ -197,7 +210,7 @@ pub(crate) fn seal() {
     let (Some(pool), Some(promised), Some(bare)) = (pool, promised, bare) else {
         fatal!(catalog::FIRST_PROCESSES, "no jobs for the seal");
     };
-    if pool.set_kernel_reservation(KERNEL_POOL).is_err()
+    if pool.set_kernel_reservation(fitted(KERNEL_POOL)).is_err()
         || promised.set_kernel_reservation(PROBE).is_err()
     {
         fatal!(catalog::FIRST_PROCESSES, "no promise for the kernel pool");
@@ -277,7 +290,7 @@ fn make(creator: Option<&dyn Host>, _name: &[u8]) -> Result<Arc<dyn Host>, Errno
             let job = job::root().new_child().map_err(|_| status::NO_MEMORY)?;
             job.make_measured();
             #[cfg(ferrix_kernel_memory = "retyped")]
-            job.set_kernel_reservation(16 << 20)
+            job.set_kernel_reservation(fitted(16 << 20))
                 .map_err(|_| status::NO_MEMORY)?;
             job
         }
@@ -433,7 +446,7 @@ struct Served {
 #[cfg(ferrix_kernel_memory = "retyped")]
 fn promise_for_partitions(job: &job::Job, parsed: &Description<'_>) -> Result<(), &'static str> {
     let rows = parsed.partitions().map(|p| (p.role(), p.reserve_pages()));
-    let (bytes, objects) = Reservations::manager(rows, PAGE_SIZE);
+    let (bytes, objects) = Reservations::manager(rows, managed_bytes(), PAGE_SIZE);
     job.set_kernel_reservation(bytes)
         .map_err(|_| "no promise for the partitions")?;
     job.keep_for_kernel_objects(objects)

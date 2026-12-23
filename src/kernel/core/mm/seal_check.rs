@@ -146,5 +146,14 @@ pub(crate) fn check_arena_refusal() -> Result<(), &'static str> {
     if needed <= ROOT >> 12 {
         return Err("the arena linuxd needs did not count its root");
     }
+    // Under 128 MiB: the root, the kept eighth and half for programs fill it exactly.
+    const SMALL_ROOT: u64 = 12 << 20;
+    let small = arena_needed(SMALL_ROOT);
+    if !arena_refused(small - 1, SMALL_ROOT)
+        || arena_refused(small, SMALL_ROOT)
+        || small != (SMALL_ROOT >> 12) + ferrix_native_abi::lift::arena_kept(small) + small / 2
+    {
+        return Err("a small arena was not refused at exactly its root, its floor and half");
+    }
     Ok(())
 }

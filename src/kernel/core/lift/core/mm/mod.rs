@@ -101,15 +101,17 @@ pub enum Retired {
 }
 /// Frames a program's page does not get: the heap is on the same pool, and a
 /// section the load entered on `reserve` allocates without being able to refuse.
-/// One constant with the kernel's sizing of the arena.
-const KEPT_FROM_PROGRAMS: u64 = ferrix_native_abi::lift::ARENA_KEPT_FRAMES;
+/// One rule with the kernel's sizing of the arena.
+fn kept_from_programs() -> u64 {
+    ferrix_native_abi::lift::arena_kept(arena_frames())
+}
 
 /// The shim's section guard.
 #[derive(Debug)]
 pub struct Reserved;
 pub fn reserve(large: Option<core::alloc::Layout>) -> Result<Reserved, fallible::AllocError> {
     let wanted = large.map_or(0, |layout| layout.size() as u64 / PAGE_SIZE);
-    if free_frames() < KEPT_FROM_PROGRAMS / 2 + wanted {
+    if free_frames() < kept_from_programs() / 2 + wanted {
         return Err(fallible::AllocError);
     }
     Ok(Reserved)
@@ -159,10 +161,10 @@ pub const fn watermark_for(managed: u64) -> u64 {
     0
 }
 pub fn watermark() -> u64 {
-    KEPT_FROM_PROGRAMS
+    kept_from_programs()
 }
 pub fn program_floor() -> u64 {
-    KEPT_FROM_PROGRAMS
+    kept_from_programs()
 }
 pub fn outstanding_promise() -> u64 {
     0
@@ -180,7 +182,7 @@ pub fn allocate_frames(order: u8) -> Option<Frame> {
     with_frames(|frames| frames.allocate(order)).flatten()
 }
 pub fn allocate_user_frame() -> Option<Frame> {
-    if free_frames() < KEPT_FROM_PROGRAMS {
+    if free_frames() < kept_from_programs() {
         return None;
     }
     let owner = crate::sched::running_group();

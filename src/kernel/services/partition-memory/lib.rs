@@ -5,6 +5,14 @@
 use ferrix_kernel_interfaces::PartitionMemory;
 use ferrix_partition_desc::{ROLE_FILES, ROLE_LINUX};
 
+/// The managed memory from which every fixed promise is made whole. Below it each shrinks
+/// in a line to none at [`NONE_BELOW`], so that together they take a smaller share of a
+/// smaller machine, whose kernel and root take a larger one (K16 §4.6).
+const WHOLE_FROM: u64 = 512 << 20;
+
+/// What the kernel, the archive and the root need before any fixed promise is made.
+const NONE_BELOW: u64 = 48 << 20;
+
 /// The linked partition sizing policy.
 #[derive(Debug)]
 pub struct Reservations;
@@ -25,13 +33,21 @@ impl PartitionMemory for Reservations {
         promised / 8 * 7
     }
 
-    fn manager(rows: impl Iterator<Item = (u32, u64)>, page_size: u64) -> (u64, u64) {
+    fn fitted(full: u64, managed: u64, page_size: u64) -> u64 {
+        // In pages, so that no machine's memory overflows the product.
+        let (pages, base) = (full / page_size, NONE_BELOW / page_size);
+        let whole = WHOLE_FROM / page_size - base;
+        let have = (managed / page_size).saturating_sub(base).min(whole);
+        pages.saturating_mul(have) / whole * page_size
+    }
+
+    fn manager(rows: impl Iterator<Item = (u32, u64)>, managed: u64, page_size: u64) -> (u64, u64) {
         const MANAGER_OWN: u64 = 16 << 20;
         const FILE_SERVER: u64 = 128 << 20;
-        let mut bytes = MANAGER_OWN;
+        let mut bytes = Self::fitted(MANAGER_OWN, managed, page_size);
         for (role, pages) in rows {
             if role == ROLE_FILES {
-                bytes += FILE_SERVER;
+                bytes += Self::fitted(FILE_SERVER, managed, page_size);
             } else if role != ROLE_LINUX {
                 bytes += pages.saturating_mul(page_size);
             }

@@ -644,6 +644,11 @@ pub(crate) fn set_strip_kernel(strip: bool) {
     STRIP_KERNEL.store(strip, Ordering::Relaxed);
 }
 
+/// What [`set_strip_kernel`] was told.
+pub(crate) fn strips_kernel() -> bool {
+    STRIP_KERNEL.load(Ordering::Relaxed)
+}
+
 /// Whether this run's images also leave their kernel and initramfs as files.
 static KEEP_PARTS: AtomicBool = AtomicBool::new(false);
 
@@ -854,7 +859,7 @@ fn checked_parts(
     // card: the release profile's full DWARF made them 38 of a 128 MiB
     // machine's MiB (lode alone 19), which the loader holds and the kernel
     // keeps while it unpacks them, and the 128 MiB boot ran out of memory.
-    if STRIP_KERNEL.load(Ordering::Relaxed) {
+    if strips_kernel() {
         carried = crate::flash::card_initramfs(arch, &carried)?;
     }
     let kernel: &Path = kernel;
@@ -867,7 +872,7 @@ fn checked_parts(
     // And exactly the trust-policy block this build names (SIGNING §10.6).
     crate::signing::check_loader_policy(arch, "the image's UEFI loader", &loader_bytes)?;
     let stripped;
-    let kernel = if STRIP_KERNEL.load(Ordering::Relaxed) {
+    let kernel = if strips_kernel() {
         stripped = crate::flash::stripped_kernel(kernel);
         stripped.as_path()
     } else {

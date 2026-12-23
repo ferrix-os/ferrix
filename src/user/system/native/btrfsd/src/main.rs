@@ -463,7 +463,8 @@ fn main(bootstrap: Bootstrap) -> i32 {
     {
         return 2;
     }
-    let mut bytes = [0_u8; 8];
+    // Eight bytes of name, then the promise its job draws on, zero for none.
+    let mut bytes = [0_u8; 16];
     let mut handles = [Handle::INVALID; START_HANDLES];
     let Ok(got) = start.read(&mut bytes, &mut handles) else {
         return 3;
@@ -472,6 +473,8 @@ fn main(bootstrap: Bootstrap) -> i32 {
         return 4;
     }
     ferrix_rt::log::use_debug_log(handles[0]);
+    let [.., a, b, c, d, e, f, g, h] = bytes;
+    cache::keep_to(u64::from_ne_bytes([a, b, c, d, e, f, g, h]));
     let cores: Channel<Kernel> = Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[1]));
     let control: Channel<Kernel> = Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[2]));
     let space = Space::from_owned(OwnedHandle::from_raw(Kernel, handles[3]));

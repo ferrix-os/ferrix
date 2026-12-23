@@ -26,7 +26,7 @@ use ferrix_process_builder::build;
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::device::Device;
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
-use ferrix_rt::native::job::Job;
+use ferrix_rt::native::job::{Job, Resource};
 use ferrix_rt::native::pending::Process;
 use ferrix_rt::native::port::{self, Port};
 use ferrix_rt::native::vmo::Vmo;
@@ -52,6 +52,9 @@ struct Running {
     digest: [u8; 32],
     restarts: u32,
     job: Job<Kernel>,
+    /// What the manager's job, which this one draws on, was promised, in bytes; zero for
+    /// none. Said to a file server, whose cache keeps to a share of it.
+    promise: u64,
     image: Vmo<Kernel>,
     process: Option<Process<Kernel>>,
     /// A file server's start channel, its last start's, kept rather than closed: the way
@@ -168,7 +171,10 @@ fn start(
                     Rights::WAIT.0 | Rights::TRANSFER.0,
                 )))
                 .map_err(|_| "no job handle for it")?;
-            near.write_with(b"PARTITON", [given, cores, files, space.into_owned(), job])
+            let mut start = [0_u8; 16];
+            start[..8].copy_from_slice(b"PARTITON");
+            start[8..].copy_from_slice(&running.promise.to_ne_bytes());
+            near.write_with(&start, [given, cores, files, space.into_owned(), job])
                 .map_err(|_| "its start could not be written")?;
             let process = built
                 .run(far.into_owned())
@@ -232,6 +238,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
         )
     };
     let job = Job::from_owned(handle(0));
+    let promise = job.quota(Resource::Reserve).map_or(0, |held| held.limit);
     let log = handles[1];
     ferrix_rt::log::use_debug_log(log);
     let description_vmo = Vmo::from_owned(handle(2));
@@ -332,6 +339,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
             digest: partition.digest(),
             restarts: partition.restarts(),
             job: child,
+            promise,
             image,
             process: None,
             start_channel: None,
