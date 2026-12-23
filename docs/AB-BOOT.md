@@ -295,9 +295,13 @@ back; files only the trial carried stay behind. A kernel that panics before
 the root switch never touches the root. That holds because a slot's image
 carries the whole system. An image whose system is on the root volume already
 (`xtask run`, `run-compositor`, `build --disk-root`) carries a small archive
-that cannot put it back, so no slot is made of one: `--disk-root` is refused
-for every command but `build`, which writes no slot. This works without a kernel change;
-a snapshot before a trial is the later answer (`DEV-ON-FERRIX.md` §9, 4).
+that cannot put it back. `--disk-root` is refused for every command but
+`build`, which writes no slot, and for a profile that requires a signed one.
+There is one exception: `run` and `run-compositor` under such a profile
+(`fast`) write a signed `FERRIX/RESCUE.SLT` from the small archive. Its
+signature covers the kernel and what starts the root, and not the Linux
+userland on `build/root.img`. This is a development boot; no release medium is
+made this way. This works without a kernel change; a snapshot before a trial is the later answer (`DEV-ON-FERRIX.md` §9, 4).
 
 ### 6.3 A panic halts; it does not reset
 

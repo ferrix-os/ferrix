@@ -1306,4 +1306,4 @@ L.object.314 left the baseline on 2026-11-26 (ledger 10259), tagged on `test-thr
 
 | Row | State |
 |---|---|
-| A gate that boots what `run` and `build --disk-root` write | Owed. `test-boot`, `test-init`, `test-restart` and the others carry the whole initramfs, so none of them reaches `disk_root.rs`; its unit tests and boots by hand do. It should boot a `--disk-root` disk twice with a file kept between, boot `run`'s root after a second system was put on it, and hold both volumes to `btrfs check` |
+| A gate that boots what `run` and `build --disk-root` write | Owed. `test-boot`, `test-init`, `test-restart` and the others carry the whole initramfs, so none of them reaches `disk_root.rs`; its unit tests and boots by hand do. It should boot a `--disk-root` disk twice with a file kept between, boot `run`'s root after a second system was put on it, and hold both volumes to `btrfs check`. Also open: `run` lets `root.img` go between writing it and starting the guest, so a second `run` in that gap can put its own system there; the volume stays whole, but the first guest boots the other's |
