@@ -79,6 +79,7 @@ mod box_log;
 mod btrfs_check;
 mod btrfs_disk;
 mod btrfs_pressure;
+mod btrfs_stress;
 mod builds;
 mod busybox;
 mod bwrap;
@@ -135,6 +136,7 @@ mod eventlog;
 mod everything;
 mod fat;
 mod fatal_alloc;
+mod faulty_disk;
 mod ferrousli;
 mod first_processes;
 mod flags;
@@ -607,6 +609,7 @@ const TASKS: &[&[Task]] = &[
     box_log::TASKS,
     btrfs_check::TASKS,
     btrfs_pressure::TASKS,
+    btrfs_stress::TASKS,
     exit_regions::TASKS,
     builds::TASKS,
     busybox::TASKS,

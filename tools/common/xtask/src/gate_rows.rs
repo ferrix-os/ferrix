@@ -71,6 +71,19 @@ const TEST_CONTAINER: &str = "test-container --arch all";
 const TEST_BTRFS_PRESSURE: &str = "test-btrfs-pressure --arch x86_64 --accel kvm \
      --init ~/.local/share/ferrix/busybox/{arch}/bin/busybox.static";
 
+/// The checked benchmark on a failing disk (`btrfs_stress.rs`): one seed, five
+/// boots, about 5 min.
+const TEST_BTRFS_STRESS: &str = "test-btrfs-stress --arch x86_64 --accel kvm --seeds 1";
+
+/// What asks for [`TEST_BTRFS_STRESS`]: btrfs, its half in the Linux
+/// personality, and the test.
+const STRESSED: &[&str] = &[
+    "src/lib/fs/btrfs/",
+    "src/tests/btrfs-stress/",
+    "tools/common/xtask/src/btrfs_stress.rs",
+    "tools/common/xtask/src/faulty_disk.rs",
+];
+
 /// The large exit's row (F-112, consultant ledger 9112 E5): a process of
 /// 60,000 regions ended by `_exit`, `SIGKILL` and `SIGPIPE`, about 2.5 min.
 const TEST_EXIT_REGIONS: &str = "test-exit-regions --arch x86_64 --release --accel kvm";
@@ -829,6 +842,12 @@ fn area_rows(path: &str, rows: &mut Rows) {
              test-btrfs-pressure (docs/BTRFS-PRESSURE.md)",
         );
     }
+    if STRESSED.iter().any(|prefix| under(prefix))
+        || linux.is_some_and(|rel| rel.starts_with("fs/btrfs"))
+    {
+        rows.add(&[TEST_BTRFS_STRESS]);
+        reason(rows, "btrfs: test-btrfs-stress, on a disk that fails");
+    }
     if UNMAPPED.iter().any(|prefix| under(prefix)) {
         rows.add(&[TEST_EXIT_REGIONS]);
         reason(
@@ -1259,6 +1278,24 @@ mod tests {
         }
         let rows = rows_of(&["src/kernel/core/main.rs"]);
         assert!(!rows.commands.iter().any(|c| c == TEST_BTRFS_PRESSURE));
+    }
+
+    #[test]
+    fn btrfs_and_its_stress_test_add_the_stress_row() {
+        for path in [
+            "src/lib/fs/btrfs/write/src/fs.rs",
+            &crate::workspace::linux_part_path("fs/btrfs.rs"),
+            "src/tests/btrfs-stress/src/main.rs",
+            "tools/common/xtask/src/faulty_disk.rs",
+        ] {
+            let rows = rows_of(&[path]);
+            assert!(
+                rows.commands.iter().any(|c| c == TEST_BTRFS_STRESS),
+                "{path}"
+            );
+        }
+        let rows = rows_of(&["src/kernel/core/user/cache.rs"]);
+        assert!(!rows.commands.iter().any(|c| c == TEST_BTRFS_STRESS));
     }
 
     #[test]

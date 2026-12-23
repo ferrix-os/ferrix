@@ -264,6 +264,10 @@ pub(crate) struct Args {
     /// volume whose clean pages the page cache may give back under pressure,
     /// as it may for no writable btrfs yet (`docs/CHROME.md` §10).
     pub(crate) data_image_read_only: bool,
+    /// A disk another program serves, by QEMU's name for it, at `/data` in
+    /// `data_image`'s place: `test-btrfs-stress`'s, which fails
+    /// (`crate::faulty_disk`).
+    pub(crate) data_disk: Option<String>,
     /// A home volume a test boot attaches, kept: `test-shell`'s K7 boots
     /// (`crate::init_file`). `run` and `run-compositor` attach
     /// `build/home.img` beside their root instead.

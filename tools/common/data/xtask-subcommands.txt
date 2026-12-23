@@ -83,6 +83,7 @@ test-badapple
 test-boot
 test-btrfs
 test-btrfs-pressure
+test-btrfs-stress
 test-btrfsd
 test-btrfsd-restart
 test-btrfsd-withheld

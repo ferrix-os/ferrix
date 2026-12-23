@@ -4787,6 +4787,15 @@ fn attach_btrfs_disk(command: &mut Command, arch: Arch) -> Result<()> {
 /// attach the machine's own copy of the volume instead, and keep what is
 /// written to it (`crate::persistent`).
 fn attach_data_image(command: &mut Command, arch: Arch, args: &Args) -> Result<()> {
+    if let Some(disk) = &args.data_disk {
+        println!("  {arch}: btrfs volume {disk} at /data, served by this process");
+        attach_data_drive(
+            command,
+            arch,
+            &format!("file={disk},if=none,format=raw,id=btrfsdata,cache=writeback"),
+        );
+        return Ok(());
+    }
     let Some(volume) = &args.data_image else {
         return Ok(());
     };
@@ -4811,20 +4820,26 @@ fn attach_data_image(command: &mut Command, arch: Arch, args: &Args) -> Result<(
         "  {arch}: btrfs volume {} at /data, {said}",
         display(volume)
     );
-    let _ = command.args([
-        "-drive",
+    attach_data_drive(
+        command,
+        arch,
         &format!(
             "file={},if=none,format=raw,id=btrfsdata{snapshot}",
             display(volume)
         ),
-    ]);
+    );
+    Ok(())
+}
+
+/// The drive `drive` describes, as the volume at `/data`.
+fn attach_data_drive(command: &mut Command, arch: Arch, drive: &str) {
+    let _ = command.args(["-drive", drive]);
     let device = if arch == Arch::Armv7a {
         "virtio-blk-pci,drive=btrfsdata,disable-legacy=on"
     } else {
         "virtio-blk-pci,drive=btrfsdata,disable-legacy=on,iommu_platform=on"
     };
     let _ = command.args(["-device", device]);
-    Ok(())
 }
 
 /// The live ISO as `test-iso` boots it, first in the firmware's boot order:
