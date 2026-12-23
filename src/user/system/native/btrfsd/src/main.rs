@@ -50,15 +50,21 @@ const START_HANDLES: usize = 5;
 /// Port keys.
 const KEY_CORES: u64 = 1;
 const KEY_CONTROL: u64 = 2;
+/// A driver's end closed.
+const KEY_ENDS: u64 = 3;
 const KEY_VOLUME: u64 = 0x1000;
 /// The most volumes one client holds open.
 const MOST_VOLUMES: usize = 32;
-/// How often the loop looks at drivers on their way, and at ended ones.
+/// How often the loop looks at drivers on their way, whose channels are not on its
+/// port. With none on its way it sleeps until something is said.
 const LOOK_NANOS: u64 = 100_000_000;
 /// The most requests one channel is served a turn, the control channel's and every
 /// volume's alike; then it is armed again, and its packet queues behind whatever
-/// other channel's is waiting (`docs/microkernel/BTRFSD-GRANTS.md` G.10 (a)).
-const TURN_REQUESTS: usize = 8;
+/// other channel's is waiting (`docs/microkernel/BTRFSD-GRANTS.md` G.10 (a), which
+/// allows eight). One: a client has one request out at a time, so a second read
+/// found nothing and was a system call for each request; and a channel that does
+/// hold more fires as it is armed, which costs what that read did.
+const TURN_REQUESTS: usize = 1;
 
 /// A channel's slot: bytes either side can write at any moment, copied.
 struct SharedSlot {
@@ -512,8 +518,13 @@ fn main(bootstrap: Bootstrap) -> i32 {
         return 6;
     }
     loop {
-        let until = now().saturating_add(LOOK_NANOS);
-        match client.port.wait(Deadline::At(until)) {
+        let all_watched = disks().watch_ends(&client.port, KEY_ENDS);
+        let deadline = if all_watched && disks().pending.is_empty() {
+            Deadline::Never
+        } else {
+            Deadline::At(now().saturating_add(LOOK_NANOS))
+        };
+        match client.port.wait(deadline) {
             Ok(packet) if packet.key == KEY_CORES => {
                 let wait = disks().cores.wait_one(Signals::READABLE, Deadline::At(0));
                 if wait.is_ok_and(|signals| signals.intersects(Signals::READABLE)) {
@@ -544,10 +555,10 @@ fn main(bootstrap: Bootstrap) -> i32 {
             Ok(packet) if packet.key >= KEY_VOLUME => {
                 client.serve_volume((packet.key - KEY_VOLUME) as usize);
             }
-            Ok(_) | Err(_) => {}
+            // A driver's end, or the timer for what the port does not hear of.
+            Ok(_) | Err(_) => disks().notice_ends(),
         }
         disks().serve_pending();
-        disks().notice_ends();
         cache::look();
     }
 }

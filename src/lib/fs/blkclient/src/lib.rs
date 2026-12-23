@@ -57,6 +57,14 @@ pub enum Failure {
     Gone,
 }
 
+/// The bytes of a word of [`Shared`]'s copies.
+const WORD: usize = size_of::<u64>();
+
+/// How many bytes from `at` to the next word's start; none where it is one.
+const fn to_a_word(at: usize) -> usize {
+    at.wrapping_neg() % WORD
+}
+
 /// A pair of bytes the driver can also write, reached only through volatile
 /// accesses: never a Rust reference.
 #[derive(Debug)]
@@ -82,32 +90,64 @@ impl Shared {
     }
 
     /// Copy bytes out, by volatile loads, into this side's memory. False past the
-    /// end.
+    /// end. A word at a time where the shared side is aligned: a stream's bytes
+    /// cross here twice, once from the ring and once to the client's slot.
     pub fn copy_out(&self, offset: usize, out: &mut [u8]) -> bool {
         let Some(from) = self.address(offset, out.len()) else {
             return false;
         };
-        for (index, slot) in out.iter_mut().enumerate() {
-            // SAFETY: `from + index` is inside the mapping `vmo_hold` keeps
-            // backed for as long as this lives; a byte, volatile, since the
-            // driver may be writing it. Whatever is read is taken as data.
-            *slot = unsafe { core::ptr::read_volatile((from + index) as *const u8) };
+        let head = to_a_word(from).min(out.len());
+        let (first, rest) = out.split_at_mut(head);
+        self.bytes_out(from, first);
+        let (words, last) = rest.as_chunks_mut::<WORD>();
+        let at = from.wrapping_add(head);
+        for (index, word) in words.iter_mut().enumerate() {
+            // SAFETY: aligned, since `at` is, and inside the mapping `vmo_hold`
+            // keeps backed for as long as this lives; volatile, since the driver
+            // may be writing it. Whatever is read is taken as data.
+            let raw = unsafe { core::ptr::read_volatile((at + index * WORD) as *const u64) };
+            *word = raw.to_ne_bytes();
         }
+        self.bytes_out(at.wrapping_add(words.len() * WORD), last);
         compiler_fence(Ordering::SeqCst);
         true
     }
 
-    /// Copy bytes in, by volatile stores. False past the end.
+    /// Copy bytes in, by volatile stores. False past the end. By words, as
+    /// [`Shared::copy_out`].
     pub fn copy_in(&self, offset: usize, bytes: &[u8]) -> bool {
         let Some(to) = self.address(offset, bytes.len()) else {
             return false;
         };
-        for (index, byte) in bytes.iter().enumerate() {
+        let head = to_a_word(to).min(bytes.len());
+        let (first, rest) = bytes.split_at(head);
+        self.bytes_in(to, first);
+        let (words, last) = rest.as_chunks::<WORD>();
+        let at = to.wrapping_add(head);
+        for (index, word) in words.iter().enumerate() {
+            let raw = u64::from_ne_bytes(*word);
             // SAFETY: as in `copy_out`, written.
-            unsafe { core::ptr::write_volatile((to + index) as *mut u8, *byte) };
+            unsafe { core::ptr::write_volatile((at + index * WORD) as *mut u64, raw) };
         }
+        self.bytes_in(at.wrapping_add(words.len() * WORD), last);
         compiler_fence(Ordering::SeqCst);
         true
+    }
+
+    /// The bytes at `from`, which [`Shared::address`] answered for all of `out`.
+    fn bytes_out(&self, from: usize, out: &mut [u8]) {
+        for (index, slot) in out.iter_mut().enumerate() {
+            // SAFETY: `from + index` is inside the mapping, as in `copy_out`.
+            *slot = unsafe { core::ptr::read_volatile((from + index) as *const u8) };
+        }
+    }
+
+    /// As [`Shared::bytes_out`], written.
+    fn bytes_in(&self, to: usize, bytes: &[u8]) {
+        for (index, byte) in bytes.iter().enumerate() {
+            // SAFETY: as in `bytes_out`, written.
+            unsafe { core::ptr::write_volatile((to + index) as *mut u8, *byte) };
+        }
     }
 }
 
@@ -201,6 +241,9 @@ pub struct Disk<S: Syscall + Copy> {
     clock: fn() -> u64,
     next_id: u64,
     gone: bool,
+    /// Whether the port has the wait for the driver's end. It lasts until it
+    /// fires, so one is enough for the disk's life.
+    watched: bool,
     name: [u8; 8],
     location: u32,
 }
@@ -248,6 +291,7 @@ pub fn accept<S: Syscall + Copy>(
             clock,
             next_id: 1,
             gone: false,
+            watched: false,
             name: ring.name,
             location: ring.location,
         }),
@@ -483,6 +527,16 @@ impl<S: Syscall + Copy> Disk<S> {
             .is_ok_and(|signals| signals.intersects(Signals::PEER_CLOSED))
     }
 
+    /// Have the driver's end closing queue a packet of `key` on `port`, once: a
+    /// caller waiting there need not ask [`Disk::driver_closed`] on a timer.
+    ///
+    /// # Errors
+    ///
+    /// As `object_wait_async`.
+    pub fn tell_end(&self, port: &Port<S>, key: u64) -> Result<(), ferrix_native::error::Error> {
+        self.control.wait_async(port, Signals::PEER_CLOSED, key)
+    }
+
     /// The name the driver was told to give it, `vda` and so on.
     #[must_use]
     pub fn name(&self) -> &[u8] {
@@ -513,8 +567,9 @@ impl<S: Syscall + Copy> Disk<S> {
             let packet = bell.packet();
             let _ = self.driver_port.queue(bell.key(), packet.data);
         }
-        // One bound for the request, however many bells a hung driver rings.
-        let until = (self.clock)().saturating_add(self.patience_nanos);
+        // One bound for the request, however many bells a hung driver rings: from
+        // its first sleep, so that one answered before it asks for no time.
+        let mut bound = None;
         loop {
             match self.side.poll() {
                 Ok(Some(completed)) => {
@@ -531,17 +586,27 @@ impl<S: Syscall + Copy> Disk<S> {
             }
             // The driver's end closing is a death, and wakes this wait at once; so
             // is its silence, for a request's whole patience (`gone_silent`'s rule:
-            // the disk goes).
-            if self.driver_closed() {
-                return Err(self.fail_all(Ending::DriverDied));
+            // the disk goes). The wait for its closing is made once: it is on the
+            // port until it fires, a close before it was made fires it at once, and
+            // one made for each sleep would stay in the kernel for each.
+            if !self.watched {
+                self.watched = self
+                    .control
+                    .wait_async(&self.port, Signals::PEER_CLOSED, KEY_CONTROL)
+                    .is_ok();
+                if !self.watched && self.driver_closed() {
+                    return Err(self.fail_all(Ending::DriverDied));
+                }
             }
-            let _ = self
-                .control
-                .wait_async(&self.port, Signals::PEER_CLOSED, KEY_CONTROL);
-            if self.port.wait(Deadline::At(until)).is_err() {
-                return Err(self.fail_all(Ending::DriverDied));
+            let until =
+                *bound.get_or_insert_with(|| (self.clock)().saturating_add(self.patience_nanos));
+            match self.port.wait(Deadline::At(until)) {
+                Ok(packet) if packet.key == KEY_CONTROL => {
+                    return Err(self.fail_all(Ending::DriverDied));
+                }
+                Ok(_) => self.side.woke(),
+                Err(_) => return Err(self.fail_all(Ending::DriverDied)),
             }
-            self.side.woke();
         }
     }
 
@@ -618,5 +683,45 @@ impl<S: Syscall + Copy> Disk<S> {
         } else {
             Err(Failure::Io)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use super::{Shared, WORD};
+    use std::vec;
+    use std::vec::Vec;
+
+    /// Every start, on either side of a word, and every length that has a head, words
+    /// and a tail or lacks one of them: the bytes asked for and no other.
+    #[test]
+    fn a_copy_moves_its_bytes_and_no_other() {
+        let source: Vec<u8> = (1..=64).collect();
+        for offset in 0..=2 * WORD {
+            for len in 0..=4 * WORD {
+                let mut memory = vec![0_u8; 64];
+                // SAFETY: `memory` outlives it and is reached only through it here.
+                let shared = unsafe { Shared::from_raw(memory.as_mut_ptr().addr(), 64) };
+                assert!(shared.copy_in(offset, &source[..len]));
+                let mut back = vec![0_u8; len];
+                assert!(shared.copy_out(offset, &mut back));
+                assert_eq!(back, source[..len], "{len} bytes at {offset}");
+                assert_eq!(memory[offset..offset + len], source[..len]);
+                assert!(memory[..offset].iter().all(|&byte| byte == 0));
+                assert!(memory[offset + len..].iter().all(|&byte| byte == 0));
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_past_the_end_moves_nothing() {
+        let mut memory = vec![7_u8; 16];
+        // SAFETY: as above.
+        let shared = unsafe { Shared::from_raw(memory.as_mut_ptr().addr(), 16) };
+        assert!(!shared.copy_in(9, &[0; 8]));
+        assert!(!shared.copy_out(usize::MAX, &mut [0; 8]));
+        assert!(memory.iter().all(|&byte| byte == 7));
     }
 }

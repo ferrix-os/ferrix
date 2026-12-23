@@ -44,6 +44,7 @@ use ferrix_rt::Kernel;
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
 use ferrix_rt::native::job::{Job, Resource};
+use ferrix_rt::native::port::Port;
 use ferrix_rt::native::space::Space;
 
 /// How long a driver has between its `CORE_OPEN` and its HELLO.
@@ -83,6 +84,8 @@ pub(crate) struct Entry {
     pub(crate) name: [u8; 8],
     location: u32,
     pub(crate) disk: Option<Disk<Kernel>>,
+    /// Whether the main loop's port hears of this driver's end.
+    watched: bool,
     parked_at: u64,
     pub(crate) sectors: u64,
     pub(crate) sector_size: u32,
@@ -249,6 +252,9 @@ impl Disks {
 
     /// Whatever drivers said HELLO, or ran out of time.
     pub(crate) fn serve_pending(&mut self) {
+        if self.pending.is_empty() {
+            return;
+        }
         let at = now();
         let mut index = 0;
         while index < self.pending.len() {
@@ -311,6 +317,7 @@ impl Disks {
             .find(|entry| entry.location == location)
         {
             entry.disk = Some(disk);
+            entry.watched = false;
             ferrix_rt::notice!("btrfsd   {} is back", shown(&name));
         } else {
             if self.entries.len() >= MOST_DISKS {
@@ -323,6 +330,7 @@ impl Disks {
                 sectors: up.sectors,
                 sector_size: up.sector_size,
                 disk: Some(disk),
+                watched: false,
                 parked_at: 0,
                 partitions: Vec::new(),
                 mounts: Vec::new(),
@@ -557,6 +565,22 @@ impl Disks {
     /// Flush.
     pub(crate) fn flush(&mut self, index: usize) -> Result<(), Errno> {
         self.drive(index, Disk::flush)
+    }
+
+    /// Have `port` hear of the end of each driver it does not yet, by a packet of
+    /// `key`. True when it hears of every one: what is left out is looked for again
+    /// on the loop's timer.
+    pub(crate) fn watch_ends(&mut self, port: &Port<Kernel>, key: u64) -> bool {
+        let mut every = true;
+        for entry in &mut self.entries {
+            if let Some(disk) = entry.disk.as_ref()
+                && !entry.watched
+            {
+                entry.watched = disk.tell_end(port, key).is_ok();
+                every &= entry.watched;
+            }
+        }
+        every
     }
 
     /// A driver's end closed: what it held goes at once, in case nothing asks of
