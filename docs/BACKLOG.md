@@ -1316,6 +1316,6 @@ L.object.314 left the baseline on 2026-11-26 (ledger 10259), tagged on `test-thr
 
 | Item | State |
 |---|---|
-| `test-btrfs-pressure --kernel-profile max` fails | On develop 7e2f8c533 as on the branch that found it, x86_64 KVM at the row's 768 MiB (`oh19-pressdev`, `oh19-press`): in the first boot the kernel ends program after program for a fault with the machine out of memory while they write, 220 of them in develop's row, and the guest never says it is done. The row was never one of `max`'s. Cause unknown; F-163 (a) is one thing to look at |
+| `test-btrfs-pressure --kernel-profile max` fails | On develop too: F-165. Read why linuxd ends its programs while clean cache stands, then make it one of `max`'s rows |
 | `test-btrfsd-restart` under `max` at 640 MiB | A debug image is refused by name there now, on develop too (`oh19-brest640dev`: an arena of 47656 frames against 47731 needed). K16 §4.1's minimum is of an older image; the row runs at 2048 |
 | `check-traceability.py` and host tests under `src/kernel` | It knows host tests under `src/lib` alone and lists L.object.425's as an in-kernel check |
