@@ -173,6 +173,7 @@ mod mce_driver;
 mod mce_pagecache;
 mod mce_restart;
 mod memkeep;
+mod menu;
 mod msync;
 mod n150;
 mod native;
@@ -319,6 +320,8 @@ OPTIONS:
     --kernel-profile <NAME>              The kernel's profile in tools/common/data/profiles/
                                          [default: present, today's reference configuration]:
                                          every build flag's value (docs/BUILD-FLAGS.md)
+    --kernel-config <FILE>               The profile, flags and boot options menuconfig kept in
+                                         FILE, as if each were given here; never read unless named
     --set <FLAG=VALUE>                   Change one build flag, as often as needed: an ad-hoc
                                          build, profile=none level=none, which carries no claim
                                          and which the gate refuses as its profile's evidence
@@ -609,6 +612,7 @@ const TASKS: &[&[Task]] = &[
     dxvk::TASKS,
     everything::TASKS,
     flags::TASKS,
+    menu::TASKS,
     flash::TASKS,
     ft232h::TASKS,
     frames::TASKS,
@@ -783,7 +787,7 @@ fn command_of(args: &Args) -> Result<&str> {
     // A unit `check` runs under the step cache is a child of a run that
     // has just done this, and its trace must hold the unit's own reads and
     // writes, not git refreshing the components' indexes.
-    if command != "check-unit" && command != "check-audit" {
+    if !matches!(command, "check-unit" | "check-audit" | "menuconfig") {
         components::ensure()?;
     }
     Ok(command)

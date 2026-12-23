@@ -136,6 +136,8 @@ cargo xtask run       --arch x86_64 --net     # ...with a network, 10.0.2.15 beh
 cargo xtask run       --arch x86_64 --reset-root  # ...on a freshly installed btrfs root
 cargo xtask run       --arch x86_64 --tmpfs-root  # ...with / in memory instead
 cargo xtask run       --arch x86_64 --persistent  # ...keeping /data between boots too
+cargo xtask menuconfig                        # choose the kernel's options, kept in build/kernel.toml
+cargo xtask run       --kernel-config build/kernel.toml  # ...and boot the kernel chosen
 cargo xtask test-boot --arch all              # boot it and assert it came up
 cargo xtask test-boot --accel auto            # ...on the real MMU, where it can
 cargo xtask check                             # every gate CI runs

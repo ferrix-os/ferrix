@@ -49,6 +49,7 @@ iso
 live
 loader-repro
 loom
+menuconfig
 miri
 model-doc
 n150-install

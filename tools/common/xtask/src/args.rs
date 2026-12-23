@@ -37,6 +37,10 @@ pub(crate) struct Args {
     /// `--kernel-profile`: the profile in `tools/common/data/profiles/` the
     /// kernel is built from (`docs/BUILD-FLAGS.md`); `present` when none.
     pub(crate) kernel_profile: Option<String>,
+    /// `--kernel-config FILE`: a choice `menuconfig` kept. Its words follow it
+    /// on the command line before this is parsed (`crate::menu::expand`); the
+    /// name is kept for `menuconfig`, which writes the file.
+    pub(crate) kernel_config: Option<String>,
     /// `--set flag=value`, in order, and `--mitigations` as the `--set` it
     /// stands for: single flags changed for an ad-hoc build, which carries
     /// no claim.
@@ -771,6 +775,7 @@ impl Args {
         let given = value(items, key)?;
         match key {
             "--kernel-profile" => self.kernel_profile = Some(given),
+            "--kernel-config" => self.kernel_config = Some(given),
             "--mitigations" => {
                 if given != "on" && given != "off" {
                     return Err(Error::new(format!(
@@ -1003,12 +1008,13 @@ impl Args {
             ..Args::default()
         };
 
-        let mut items = raw.peekable();
+        let mut items = crate::menu::expand(raw)?.into_iter().peekable();
         while let Some(item) = items.next() {
             match item.as_str() {
                 "-h" | "--help" => args.help = true,
                 "--release" | "--strip-kernel" | "--iterate" => args.build(&item),
-                "--mitigations" | "--kernel-profile" | "--set" | "--personality" => {
+                "--mitigations" | "--kernel-profile" | "--kernel-config" | "--set"
+                | "--personality" => {
                     args.flags(&item, &mut items)?;
                 }
                 "--no-claim" | "--fail-on-growth" => args.flag_switch(&item),

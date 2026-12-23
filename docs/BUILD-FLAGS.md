@@ -427,6 +427,19 @@ which then carries no claim. `cargo xtask check` builds every named profile
 on every architecture. `cargo xtask flags` prints the resolved set for a
 profile.
 
+**The menu.** `cargo xtask menuconfig` shows every flag, boot option and
+profile of these files in the terminal, as Linux's `make menuconfig` does. A
+value chosen brings what it requires with the fewest other flags changed, and
+the menu names them. The choice is kept in `build/kernel.toml`, or the file
+`--kernel-config` names: the profile, and only what differs from it.
+`cargo xtask build --kernel-config FILE` (`run`, `test-boot`, any command that
+builds a kernel) reads it as if its words were given on the command line, so
+it meets the same resolver and refusals, and a kernel with any flag changed
+says `profile=none level=none`. No command reads the file unless it is named:
+one left behind changes no gate's build. The options only a check may give
+(`test_only`) are not in the menu, and the image keys are shown but not
+changed, since a profile alone sets them.
+
 **The boot line**, printed early by every kernel:
 
 ```
