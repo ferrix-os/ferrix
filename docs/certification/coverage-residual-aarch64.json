@@ -9,7 +9,7 @@
   ],
   "arch": "aarch64",
   "profile": "debug",
-  "unreached": 567,
+  "unreached": 562,
   "files": {
     "arch/aarch64/console.rs": {
       "ring": "core",
@@ -315,10 +315,6 @@
         "fn DeviceNode::mint_from": {
           "digest": "cfd975854765744a",
           "offsets": [18]
-        },
-        "fn DeviceNode::pci": {
-          "digest": "958b527b3b08e925",
-          "offsets": [19, 55]
         },
         "fn DeviceNode::tree_binding": {
           "digest": "08e09883eb4e4e08",
@@ -1080,10 +1076,6 @@
           "digest": "b1146aacc998d28b",
           "offsets": [1]
         },
-        "fn quiesce_while": {
-          "digest": "4cacf887f9d0d832",
-          "offsets": [0, 28]
-        },
         "fn table_error": {
           "digest": "664c57acd08e9870",
           "offsets": [3]
@@ -1095,10 +1087,6 @@
         "fn unserved": {
           "digest": "c672d92effb28681",
           "offsets": [5]
-        },
-        "fn vmo_pin": {
-          "digest": "a2fa9db4757e40d2",
-          "offsets": [26]
         }
       }
     },

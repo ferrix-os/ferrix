@@ -54,5 +54,9 @@ ferrix-vfs.workspace = true
 [target.'cfg(ferrix_personality = "none")'.dependencies]
 ferrix-vfs.workspace = true
 
+# The checker of the queues the kernel holds (docs/DMA-MEDIATION.md section 11).
+[target.'cfg(ferrix_dma_queues = "kernel")'.dependencies]
+ferrix-held-queue.workspace = true
+
 [lints]
 workspace = true

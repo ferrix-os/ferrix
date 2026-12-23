@@ -61,16 +61,16 @@
   ],
   "files": [
     {
-      "file": "src/kernel/core/arch/x86_64/diagnostic.rs",
+      "file": "src/kernel/core/arch/x86_64/config_ports.rs",
       "kind": "register",
-      "max_sites": 6,
-      "reason": "Read-only PCI inventory in the BIOS diagnostic. The inl primitive and save/select/read/restore sequence write only the CF8 selector under an IRQ lock. No CFC writes or published device nodes."
+      "max_sites": 9,
+      "reason": "PCI configuration mechanism 1: the pair 0xCF8 and 0xCFC, taken, selected and restored under one IRQ lock, and the 8-, 16- and 32-bit accesses of a machine that describes no window (L.x86_64.293). The BIOS diagnostic's inventory and the web boot go through its guard too, in place of twelve sites of their own."
     },
     {
       "file": "src/kernel/core/arch/x86_64/diagnostic/web.rs",
       "kind": "register",
-      "max_sites": 9,
-      "reason": "BIOS web admission of the single trusted virtual NIC. The IRQ lock covers two CF8 save/select/restore sequences. CFC writes are restricted to the command halfword, BAR sizing while decode is off, and the validated MSI-X control halfword. No packet I/O."
+      "max_sites": 3,
+      "reason": "BIOS web admission of the single trusted virtual NIC. The selector's guard is config_ports.rs's. CFC writes are restricted to the command halfword, BAR sizing while decode is off, and the validated MSI-X control halfword. No packet I/O."
     },
     {
       "file": "src/kernel/core/arch/x86_64/mmio.rs",
@@ -125,6 +125,12 @@
       "kind": "register",
       "max_sites": 4,
       "reason": "virtio configuration space in a function's BAR, read during enumeration and by the boot check that proves a translated domain works. §7 permits the kernel to enumerate; the driver that then runs the device is in ring 3. The four sites are that check's ring memory, shared with the device rather than a register: a byte and a whole u16 each way, the u16 one access because the device reads and writes the ring's indices concurrently (F-45)."
+    },
+    {
+      "file": "src/kernel/core/held/on.rs",
+      "kind": "shared",
+      "max_sites": 4,
+      "reason": "The ring of a virtio queue the kernel holds (docs/DMA-MEDIATION.md §11): RAM the device reads and writes itself. Only an image with dma_queues=kernel has the file."
     },
     {
       "file": "src/kernel/core/iommu/vtd.rs",

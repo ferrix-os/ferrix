@@ -61,6 +61,6 @@ pub(crate) fn is_guest(_view: &BootView<'_>) -> bool {
 
 /// Whether a hypervisor is positively seen, the only case the gate's
 /// override is honoured in (ledger 5140 (1)): on x86-64 the same bit.
-pub(crate) fn hypervisor_seen(view: &BootView<'_>) -> bool {
+pub fn hypervisor_seen(view: &BootView<'_>) -> bool {
     is_guest(view)
 }

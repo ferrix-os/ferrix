@@ -151,3 +151,20 @@ unchanged, and the x86_64 boots passed.
 to 28.40 s in three runs of F-154's fix, which that boot does not reach. All
 else in it passes: devmgr starts 4 drivers and none fails. Found while landing
 that fix, 2026-12-22. To do: find what grew, or set the ratchet by measurement.
+
+### red-018
+
+An x86-64 `max` kernel on two processors stops in some boots with
+"FERRIX-PANIC stage 5 self-check failed: every thread ran on one processor:
+work stealing moved nothing" (FX-0502, `sched/check.rs`, `many_tasks`).
+Counted on QEMU with KVM, host load about 5, 2026-12-23: 4 of 8 boots of
+develop at c84c0352e with the virtqueue's split on top, and 7 of 8 with the
+kernel-held queues as well; with four processors none of 8 of either. Every
+`max` row boots four, so none showed it. The logs are
+`~/.local/share/ferrix/logs/oracle-direct/base-max-smp2-panic2-*.log`. Found
+by `held_queue.py`'s `max_refuses`, which boots four since. The branch is not
+the cause, since develop does it, but whether it does it more often is not
+told apart by eight boots. To do: find whether the second processor is not
+woken inside partition 0's window of the frame (1 ms of 10), or whether the
+check's thousand threads end within the first processor's; then mend the wake
+or the check, and boot `max` with two processors in a row of its own.

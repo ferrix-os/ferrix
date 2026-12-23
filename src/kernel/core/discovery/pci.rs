@@ -70,14 +70,19 @@ use ferrix_pci::{Address, ConfigSpace, PciError};
 
 mod held_off_check;
 mod platform;
+#[cfg(ferrix_dma_queues = "kernel")]
+mod ports;
 #[cfg(not(ferrix_personality = "user"))]
 mod virtio;
 
+#[cfg(ferrix_dma_queues = "kernel")]
+use ports::port_host;
+
+use crate::config_space::{self, Registers};
 use crate::device::{self, ConfigFound, DeviceNode, Reserved, Seen};
 use crate::discovery::description::{self, Description};
 use crate::discovery::fdt;
 use crate::discovery::finder::{Context, Failed, Finder};
-use crate::mmio::Mmio;
 use crate::vmap;
 
 /// Which description a host came from.
@@ -87,6 +92,9 @@ pub(crate) enum Source {
     Mcfg,
     /// A `pci-host-ecam-generic` or `pci-host-cam-generic` device tree node.
     DeviceTree,
+    /// Nothing: the x86 port pair, on a virtual machine whose tables are
+    /// shown to describe no window and no IOMMU ([`port_host`]).
+    Ports,
 }
 
 impl fmt::Display for Source {
@@ -94,6 +102,7 @@ impl fmt::Display for Source {
         f.write_str(match self {
             Source::Mcfg => "MCFG",
             Source::DeviceTree => "device-tree",
+            Source::Ports => "port-pair",
         })
     }
 }
@@ -103,8 +112,9 @@ impl fmt::Display for Source {
 pub(crate) struct Host {
     /// The functions it reaches.
     pub(crate) window: Window,
-    /// The physical address of its first bus.
-    pub(crate) phys: u64,
+    /// The physical address of its first bus, or `None` for the host behind
+    /// the port pair, which has none.
+    pub(crate) phys: Option<u64>,
     /// The device tree's node for it, which says where its `INTx` pins go.
     /// `None` for an MCFG allocation.
     pub(crate) tree: Option<EcamHost>,
@@ -188,11 +198,17 @@ fn hosts(machine: Description) -> (Vec<Host>, usize, Source) {
         // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
         hosts.push(Host {
             window,
-            phys: host.phys,
+            phys: Some(host.phys),
             tree: host.tree,
         });
     }
     (hosts, refused, source)
+}
+
+/// No machine is reached by ports in this build.
+#[cfg(not(ferrix_dma_queues = "kernel"))]
+const fn port_host(_view: &BootView<'_>) -> Option<Host> {
+    None
 }
 
 /// Where `INTx` lines go on a machine whose device tree describes no MSI
@@ -258,20 +274,20 @@ impl Space {
     }
 
     /// The registers of `bus`, mapping them on first use.
-    fn bus(&self, bus: u8) -> Option<Mmio> {
+    fn bus(&self, bus: u8) -> Option<Registers> {
         let mut buses = self.buses.borrow_mut();
         if let Some(mapped) = buses.get(&bus) {
-            return mapped.map(Mmio::at);
+            return mapped.map(Registers::at);
         }
         let index = bus.checked_sub(*self.host.window.buses().start())?;
         let per_bus = self.host.window.layout().bytes_per_bus();
         let mapped = u64::from(index)
             .checked_mul(per_bus)
-            .and_then(|offset| self.host.phys.checked_add(offset))
+            .and_then(|offset| self.host.phys?.checked_add(offset))
             .and_then(|phys| vmap::map_device(phys, per_bus).ok());
         // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
         let _ = buses.insert(bus, mapped);
-        mapped.map(Mmio::at)
+        mapped.map(Registers::at)
     }
 
     /// Whether any bus the walk reached could not be mapped.
@@ -289,11 +305,14 @@ impl Space {
     /// The alignment is refused rather than served because a volatile read of
     /// a misaligned `u16` or `u32` is undefined behaviour; `src/lib/platform/pci` never
     /// asks for one, so a refusal reads as all ones and nothing else changes.
-    fn register(&self, function: Address, offset: u16, width: u16) -> Option<(Mmio, u64)> {
+    fn register(&self, function: Address, offset: u16, width: u16) -> Option<(Registers, u64)> {
         if !offset.is_multiple_of(width) {
             return None;
         }
         let at = self.host.window.offset(function, offset, width)?;
+        if let Some(registers) = config_space::behind(self.host.phys, function) {
+            return Some((registers, u64::from(offset)));
+        }
         let registers = self.bus(function.bus())?;
         Some((registers, at % self.host.window.layout().bytes_per_bus()))
     }
@@ -481,10 +500,18 @@ pub struct Enumeration {
 impl Enumeration {
     /// The hosts `view`'s machine describes, ready to walk.
     pub fn new(view: &BootView<'_>) -> Self {
-        let (hosts, refused, source) = hosts(description::of(view));
+        let (mut hosts, refused, mut source) = hosts(description::of(view));
+        if hosts.is_empty()
+            && refused == 0
+            && let Some(host) = port_host(view)
+        {
+            // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
+            hosts.push(host);
+            source = Source::Ports;
+        }
         let ecam: Vec<(u64, u64)> = hosts
             .iter()
-            .map(|host| (host.phys, host.phys.saturating_add(host.window.len())))
+            .filter_map(|host| Some((host.phys?, host.phys?.saturating_add(host.window.len()))))
             // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
             .collect();
         let report = Report {
@@ -681,12 +708,13 @@ fn check_host(
     }
     if let Some(bus) = space.unmapped() {
         return Err(Failure::Unmapped {
-            phys: host.phys,
+            phys: host.phys.unwrap_or(0),
             bus,
         });
     }
     if found.is_empty() {
-        return Err(Failure::NothingAnswered { phys: host.phys });
+        let phys = host.phys.unwrap_or(0);
+        return Err(Failure::NothingAnswered { phys });
     }
 
     learn_bridges(&space, &found)?;
@@ -700,7 +728,7 @@ fn check_host(
         let config_phys = host
             .window
             .offset(function.address, 0, 1)
-            .and_then(|offset| host.phys.checked_add(offset));
+            .and_then(|offset| host.phys?.checked_add(offset));
         // What sysfs shows beside the identity: the board's ids for an
         // endpoint, the bus behind a bridge.
         let endpoint = Endpoint::read(&space, function.address).ok();
@@ -799,7 +827,7 @@ fn held_off(
 ) -> bool {
     let eligible = msix.is_some()
         && seen.msi.is_some()
-        && seen.config_phys.is_some()
+        && seen.config.bytes != 0
         && seen.intx.is_none()
         && decoding;
     if !eligible {

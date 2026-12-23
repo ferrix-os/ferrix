@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1681,
+  "unreached": 1675,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -841,10 +841,6 @@
         "fn DeviceNode::lend_framebuffer_held": {
           "digest": "b2bbf43cb60616ed",
           "offsets": [9, 10, 14]
-        },
-        "fn DeviceNode::pci": {
-          "digest": "958b527b3b08e925",
-          "offsets": [19, 53]
         },
         "fn DeviceNode::power": {
           "digest": "65dbf5c269098fe2",
@@ -2382,10 +2378,6 @@
         "fn unserved": {
           "digest": "c672d92effb28681",
           "offsets": [5]
-        },
-        "fn vmo_pin": {
-          "digest": "a2fa9db4757e40d2",
-          "offsets": [15, 26, 30, 38]
         },
         "fn vmo_pin_addresses": {
           "digest": "451bcf6659be8dc5",

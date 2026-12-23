@@ -3,26 +3,10 @@
 
 pub(in crate::arch) mod web;
 
-use super::{Irq, cpu};
+use super::config_ports::{DATA, Selector};
 use crate::discovery::acpi::Firmware;
 use ferrix_bootinfo::BootView;
 use ferrix_pci::{Address, ConfigSpace, header::Endpoint, virtio, walk::Walk};
-use ferrix_sync::IrqSpinLock;
-
-const ADDRESS: u16 = 0xcf8;
-const DATA: u16 = 0xcfc;
-static SELECTOR: IrqSpinLock<(), Irq> = IrqSpinLock::new(());
-
-/// # Safety
-/// (DEVICE) Caller must own the selector and supply a readable 32-bit port.
-unsafe fn inl(port: u16) -> u32 {
-    let value;
-    // SAFETY: (DEVICE) the caller owns this readable port.
-    unsafe {
-        core::arch::asm!("in eax, dx", out("eax") value, in("dx") port, options(nomem, nostack, preserves_flags));
-    }
-    value
-}
 
 struct Ports;
 
@@ -36,17 +20,11 @@ impl Ports {
         }
         let selector = 0x8000_0000 | (u32::from(address.requester_id()) << 8);
         let mut words = [0; N];
-        let _guard = SELECTOR.lock();
-        // SAFETY: (DEVICE) the IRQ lock gives exclusive access to CF8.
-        let saved = unsafe { inl(ADDRESS) };
+        let pair = Selector::take();
         for (offset, word) in offsets.into_iter().zip(&mut words) {
-            // SAFETY: (DEVICE) every aligned offset fits the validated function.
-            unsafe { cpu::outl(ADDRESS, selector | u32::from(offset)) };
-            // SAFETY: (DEVICE) CFC reads the dword selected under this lock.
-            *word = unsafe { inl(DATA) };
+            pair.select(selector | u32::from(offset));
+            *word = pair.read(DATA);
         }
-        // SAFETY: (DEVICE) restore the original selector before releasing the lock.
-        unsafe { cpu::outl(ADDRESS, saved) };
         words
     }
 }

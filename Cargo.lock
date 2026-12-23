@@ -121,8 +121,22 @@ dependencies = [
  "ferrix-blkring",
  "ferrix-blkserve",
  "ferrix-driver",
+ "ferrix-native-abi",
  "ferrix-rt",
+ "ferrix-virtio",
  "ferrix-virtio-blk",
+]
+
+[[package]]
+name = "ferrix-blk-rogue"
+version = "0.3.1"
+dependencies = [
+ "ferrix-blkring",
+ "ferrix-driver",
+ "ferrix-native-abi",
+ "ferrix-rt",
+ "ferrix-virtio",
+ "ferrix-virtio-scsi",
 ]
 
 [[package]]
@@ -513,6 +527,14 @@ name = "ferrix-heap"
 version = "0.3.1"
 
 [[package]]
+name = "ferrix-held-queue"
+version = "0.3.1"
+dependencies = [
+ "ferrix-sync",
+ "ferrix-virtqueue",
+]
+
+[[package]]
 name = "ferrix-input"
 version = "0.3.1"
 dependencies = [
@@ -722,6 +744,7 @@ dependencies = [
  "ferrix-elf",
  "ferrix-errno",
  "ferrix-fdt",
+ "ferrix-held-queue",
  "ferrix-kernel-boot-authority",
  "ferrix-kernel-core",
  "ferrix-kernel-driver-catalog",
@@ -1805,6 +1828,20 @@ dependencies = [
  "ferrix-rt",
  "ferrix-virtio",
  "ferrix-virtio-console",
+]
+
+[[package]]
+name = "ferrix-vscsi"
+version = "0.3.1"
+dependencies = [
+ "ferrix-blkring",
+ "ferrix-blkserve",
+ "ferrix-driver",
+ "ferrix-native-abi",
+ "ferrix-rt",
+ "ferrix-virtio",
+ "ferrix-virtio-blk",
+ "ferrix-virtio-scsi",
 ]
 
 [[package]]

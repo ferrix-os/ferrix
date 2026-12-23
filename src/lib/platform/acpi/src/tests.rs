@@ -3501,3 +3501,21 @@ fn an_appliance_from_uefi_requires_proven_absence_of_an_iommu() {
     memory.put(3, TableBuilder::new(*b"HPET").build());
     assert!(absent(&memory));
 }
+
+#[test]
+fn no_iommu_is_proven_only_by_every_table_validating() {
+    let absent = |memory: &Memory| Acpi::new(memory, 1, RootKind::Xsdt).confirmed_no_iommu();
+    let mut memory = Memory::new();
+    memory.put(1, xsdt(&[2, 3]));
+    memory.put(2, TableBuilder::new(*b"APIC").build());
+    assert!(!absent(&memory), "a table that cannot be read");
+    for signature in [*b"DMAR", *b"IVRS", *b"VIOT", *b"IORT", *b"RIMT"] {
+        memory.put(3, TableBuilder::new(signature).build());
+        assert!(!absent(&memory), "{signature:?}");
+        memory.get_mut(3)[9] ^= 1;
+        assert!(!absent(&memory), "{signature:?} damaged");
+    }
+    // An MCFG says nothing of an IOMMU.
+    memory.put(3, mcfg(&[]));
+    assert!(absent(&memory));
+}

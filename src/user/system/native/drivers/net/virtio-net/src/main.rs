@@ -62,6 +62,7 @@ use ferrix_virtio_net::{
     Teardown, Transport,
 };
 
+mod held;
 mod wire;
 ferrix_rt::entry!(main);
 
@@ -758,6 +759,33 @@ impl Nic for Adapter {
     }
 }
 
+/// The card as the net ring's program has it, whoever writes its queues.
+trait Served: Nic {
+    /// Its address, its MTU and whether its link is up.
+    fn interface(&self) -> ([u8; 6], u32, bool);
+
+    /// Whether a frame sent asked for [`fault`], in an armed build.
+    fn fault_asked(&self) -> bool;
+
+    /// Reset the device; whether it did. One that did not keeps its memory.
+    fn stop(self) -> bool;
+}
+
+impl Served for Adapter {
+    fn interface(&self) -> ([u8; 6], u32, bool) {
+        let info = self.card.info();
+        (info.mac, u32::from(info.limits.mtu), info.link_up)
+    }
+
+    fn fault_asked(&self) -> bool {
+        self.fault_asked
+    }
+
+    fn stop(self) -> bool {
+        matches!(self.card.shutdown(), Teardown::Released(_))
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Bringing it up
 // ---------------------------------------------------------------------------
@@ -884,9 +912,8 @@ struct RingSide {
 
 /// Make the ring, send HELLO, and take READY.
 fn open_ring(
-    device: &Device<Kernel>,
     control: &Channel<Kernel>,
-    adapter: &Adapter,
+    adapter: &impl Served,
     port: Port<Kernel>,
 ) -> Result<RingSide, Step> {
     let ring_vmo = vmo::create(Kernel, RING_BYTES).map_err(|_| Step::Ring)?;
@@ -914,17 +941,17 @@ fn open_ring(
     let side =
         DriverSide::create(&mut ring, RING_BYTES, ENTRIES, SLOT_BYTES).map_err(|_| Step::Ring)?;
 
-    let info = *adapter.card.info();
+    let (mac, mtu, carrier) = adapter.interface();
     let hello = Message::Hello(Hello {
         version: VERSION,
         entries: ENTRIES,
         slot_bytes: SLOT_BYTES,
         interface: Interface::new(
             INTERFACE_NAME,
-            info.mac,
-            u32::from(info.limits.mtu),
+            mac,
+            mtu,
             InterfaceFlags {
-                carrier: info.link_up,
+                carrier,
                 broadcast: true,
                 multicast: true,
             },
@@ -951,7 +978,6 @@ fn open_ring(
     control
         .write_with(bytes.get(..written).unwrap_or_default(), handles)
         .map_err(|_| Step::Ring)?;
-    let _ = device;
 
     let completion = take_ready(control)?;
     Ok(RingSide {
@@ -989,7 +1015,7 @@ fn take_ready(control: &Channel<Kernel>) -> Result<Port<Kernel>, Step> {
 /// Carry frames until the ring ends.
 fn serve(
     ring: &mut RingSide,
-    adapter: &mut Adapter,
+    adapter: &mut impl Served,
     control: &Channel<Kernel>,
 ) -> Result<(), Step> {
     let mut serve = Serve::new();
@@ -1011,7 +1037,7 @@ fn serve(
         let turn = serve
             .turn(&mut ring.ring, &mut ring.data, &mut ring.side, adapter)
             .map_err(|_| Step::Serve)?;
-        if fault::ARMED && adapter.fault_asked && !corrupted {
+        if fault::ARMED && adapter.fault_asked() && !corrupted {
             fault::corrupt(&mut ring.ring, ENTRIES);
             corrupted = true;
         }
@@ -1098,28 +1124,39 @@ fn run(boot: &Channel<Kernel>) -> Result<(), Step> {
     if !VIRTIO_NET_IDS.contains(&info.device_id) {
         return Err(Step::Identity);
     }
-    let registers = registers(&device, &info, false)?;
     let port = port::create(Kernel).map_err(|_| Step::Ring)?;
-    let mut adapter = bring_up(&device, registers, &port)?;
-    let mut ring = open_ring(&device, &control, &adapter, port)?;
-    let outcome = serve(&mut ring, &mut adapter, &control);
-    let reset = finish(adapter, &control);
+    // A device whose queues the kernel holds is told no register.
+    if info.common.length == 0 {
+        return carry(held::Card::new(device, &port)?, &control, port);
+    }
+    let registers = registers(&device, &info, false)?;
+    let adapter = bring_up(&device, registers, &port)?;
+    carry(adapter, &control, port)
+}
+
+/// Serve `adapter` until its ring ends, and reset it.
+fn carry(
+    mut adapter: impl Served,
+    control: &Channel<Kernel>,
+    port: Port<Kernel>,
+) -> Result<(), Step> {
+    let mut ring = open_ring(control, &adapter, port)?;
+    let outcome = serve(&mut ring, &mut adapter, control);
+    let reset = finish(adapter, control);
     outcome.and(reset)
 }
 
 /// Reset the device and say STOPPED, or leave without saying it.
-fn finish(adapter: Adapter, control: &Channel<Kernel>) -> Result<(), Step> {
-    match adapter.card.shutdown() {
-        Teardown::Released(_) => {
-            let mut bytes = [0_u8; MAX_MESSAGE];
-            if let Ok(written) = Message::Stopped.encode(&mut bytes) {
-                let _ = control.write(bytes.get(..written).unwrap_or_default());
-            }
-            Ok(())
-        }
+fn finish(adapter: impl Served, control: &Channel<Kernel>) -> Result<(), Step> {
+    if !adapter.stop() {
         // The device did not reset, so its memory is never given back and the
         // kernel is told nothing: it resets through its own means, and the
         // pins keep the frames until it has. The exit status is what says so.
-        Teardown::Wedged(_) => Err(Step::Reset),
+        return Err(Step::Reset);
     }
+    let mut bytes = [0_u8; MAX_MESSAGE];
+    if let Ok(written) = Message::Stopped.encode(&mut bytes) {
+        let _ = control.write(bytes.get(..written).unwrap_or_default());
+    }
+    Ok(())
 }

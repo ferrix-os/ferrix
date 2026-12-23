@@ -359,13 +359,13 @@ pub use x86_64::{cpuid, user_extended_state};
 // coherency, and the guest test (`docs/RAM-SCRUBBER.md` §3.2, §3.3). ARMv7-A
 // has no write of a whole line that reads nothing, so it stands down.
 #[cfg(target_arch = "aarch64")]
-pub(crate) use aarch64::scrub::{
-    evict_to_coherency, fill_without_reading, hypervisor_seen, is_guest, scrub_ready,
-};
+pub use aarch64::scrub::hypervisor_seen;
+#[cfg(target_arch = "aarch64")]
+pub(crate) use aarch64::scrub::{evict_to_coherency, fill_without_reading, is_guest, scrub_ready};
 #[cfg(target_arch = "x86_64")]
-pub(crate) use x86_64::scrub::{
-    evict_to_coherency, fill_without_reading, hypervisor_seen, is_guest, scrub_ready,
-};
+pub use x86_64::scrub::hypervisor_seen;
+#[cfg(target_arch = "x86_64")]
+pub(crate) use x86_64::scrub::{evict_to_coherency, fill_without_reading, is_guest, scrub_ready};
 
 // A copy a machine check can stop (`docs/MACHINE-CHECK-COPY.md` §3.1): on
 // x86-64 one `rep movsb` the ring-0 handler knows; elsewhere, where the item
@@ -436,6 +436,12 @@ pub(crate) const fn hypervisor_seen(_view: &ferrix_bootinfo::BootView<'_>) -> bo
 // x86-64 every message is a remapping entry that can be retargeted; on the
 // Arm pair moving one is `GICD_IROUTER` or `ITARGETSR`, a later step, so no
 // processor goes out of service there.
+#[cfg(all(ferrix_dma_queues = "kernel", not(target_arch = "x86_64")))]
+mod no_config_ports;
+#[cfg(all(ferrix_dma_queues = "kernel", not(target_arch = "x86_64")))]
+pub use no_config_ports::Ports as ConfigPorts;
+#[cfg(all(ferrix_dma_queues = "kernel", target_arch = "x86_64"))]
+pub use x86_64::ConfigPorts;
 #[cfg(target_arch = "x86_64")]
 pub use x86_64::thread_core;
 #[cfg(target_arch = "x86_64")]

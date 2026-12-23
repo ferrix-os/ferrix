@@ -79,7 +79,8 @@
       "src/kernel/item/Cargo.toml": [
         "cfg(ferrix_personality = \"user\")",
         "cfg(ferrix_personality = \"kernel\")",
-        "cfg(ferrix_personality = \"none\")"
+        "cfg(ferrix_personality = \"none\")",
+        "cfg(ferrix_dma_queues = \"kernel\")"
       ],
       "src/kernel/Cargo.toml": [
         "cfg(ferrix_personality = \"kernel\")",
@@ -294,6 +295,9 @@
         "claim.rs",
         "console.rs",
         "console/**",
+        "config_space/mod.rs",
+        "config_space/off.rs",
+        "config_space/on.rs",
         "device.rs",
         "device/**",
         "early.rs",
@@ -407,7 +411,10 @@
         "linuxd_start.rs",
         "boot_authority.rs",
         "first_rows.rs",
-        "syscall/native/lift.rs"
+        "syscall/native/lift.rs",
+        "held/mod.rs",
+        "held/on.rs",
+        "held/off.rs"
       ]
     },
     "load": {
@@ -566,6 +573,13 @@
         "below": "none: the words its caller read from a core and from its firmware; no trait, no allocation, no dependency.",
         "above": "cover, over Said and Workaround: whether a core issues the exit barrier, is unaffected, or is neither, called by arch/aarch64/speculation.rs for the max profile's stop and by its boot check (docs/certification/SPECULATION.md; ledger 10312 J1, J5; L.aarch64.92). A dependency of every kernel; x86-64's half is this crate's host test until x86-64 joins max."
       },
+      "ferrix-held-queue": {
+        "ring": "item",
+        "path": "src/lib/kernel/held-queue",
+        "in_ring0_when": ["dma_queues=kernel"],
+        "below": "ferrix-virtqueue's split queue and feature bits, ferrix-sync's bounded index, and the ring memory its caller lends; no allocation, no unsafe",
+        "above": "DeviceQueue and DeviceSlots, called by held/on.rs alone: the one place a descriptor is written for a device whose queue the kernel holds (docs/DMA-MEDIATION.md §11)"
+      },
       "ferrix-slots": {
         "ring": "item",
         "path": "src/lib/proto/slots",
@@ -575,9 +589,9 @@
       "ferrix-virtqueue": {
         "ring": "item",
         "path": "src/lib/proto/virtqueue",
-        "in_ring0_when": ["personality=kernel"],
+        "in_ring0_when": ["personality=kernel", "dma_queues=kernel"],
         "below": "the QueueMemory trait (unsafe: the implementor's (DMA) obligation), over the ring memory its caller lends; no allocation, no dependency",
-        "above": "Layout, SplitQueue, Buffer, Completion, QueueError and the two feature bits, called by discovery/pci/virtio.rs, which reads virtio-rng at boot; ferrix-virtio gives the same names to the drivers in ring 3. SplitQueueDevice (device.rs) is the tests': no kernel names it, argued in ITEM.md section 2 (ledger 12786)"
+        "above": "Layout, SplitQueue, Buffer, Completion, QueueError and the two feature bits, called by discovery/pci/virtio.rs, which reads virtio-rng at boot, and, under dma_queues=kernel, by ferrix-held-queue and held/on.rs; ferrix-virtio gives the same names to the drivers in ring 3. SplitQueueDevice (device.rs) is the tests': no kernel names it, argued in ITEM.md section 2 (ledger 12786)"
       },
       "ferrix-smbios": {
         "ring": "item",

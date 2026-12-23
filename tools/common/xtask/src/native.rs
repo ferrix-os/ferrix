@@ -81,6 +81,11 @@ pub(crate) const PROGRAMS: &[Program] = &[
         directory: DRIVERS,
     },
     Program {
+        package: "ferrix-vscsi",
+        binary: "vscsi",
+        directory: DRIVERS,
+    },
+    Program {
         package: "ferrix-nvme-driver",
         binary: "nvme",
         directory: DRIVERS,
@@ -235,6 +240,7 @@ pub(crate) fn build_in(arch: Arch, release: bool, target_dir: &Path) -> Result<V
     let served = crate::flags::this_run().is_ok_and(|flags| flags.value("fs") == Some("server"));
     let lifted =
         crate::flags::this_run().is_ok_and(|flags| flags.value("personality") == Some("user"));
+    let rogue = rogue_is_asked()?;
     PROGRAMS
         .iter()
         .chain(lifted.then_some(&LINUXD))
@@ -247,7 +253,17 @@ pub(crate) fn build_in(arch: Arch, release: bool, target_dir: &Path) -> Result<V
         // for it; the archive carries it only where the image's description gives a native
         // service a `net` link, or the test asked (`crate::initramfs::natives_for`).
         .chain((lifted || std::env::var_os("FERRIX_TEST_NETD").is_some()).then_some(&NETD))
-        .map(|program| build_one(arch, release, target_dir, program))
+        .map(|program| {
+            // tools/common/test/held_queue.py's hostile driver, in the honest ones' place.
+            if rogue && matches!(program.binary, "blk" | "vscsi" | "net") {
+                let rogue = build_one(arch, release, target_dir, &BLK_ROGUE)?;
+                return Ok(Built {
+                    name: program.binary,
+                    ..rogue
+                });
+            }
+            build_one(arch, release, target_dir, program)
+        })
         .collect()
 }
 
@@ -305,6 +321,14 @@ pub(crate) const LINUXD_DIES: Program = Program {
 pub(crate) const BLK_VICTIM: Program = Program {
     package: "ferrix-blk-victim",
     binary: "blk-victim",
+    directory: DRIVERS,
+};
+
+/// A driver that attacks: only in `tools/common/test/held_queue.py`'s images,
+/// under the names `blk`, `vscsi` and `net`.
+pub(crate) const BLK_ROGUE: Program = Program {
+    package: "ferrix-blk-rogue",
+    binary: "blk-rogue",
     directory: DRIVERS,
 };
 
@@ -368,6 +392,7 @@ pub(crate) fn build_one(
     program: &Program,
 ) -> Result<Built> {
     refuse_netd_hooks(program.binary, |name| std::env::var_os(name).is_some())?;
+    let _ = rogue_is_asked()?;
     let path = cargo::build_native(arch, release, program.package, program.binary, target_dir)?;
     let bytes = std::fs::read(&path)
         .map_err(|error| Error::new(format!("reading {}: {error}", path.display())))?;
@@ -473,17 +498,44 @@ fn refuse_netd_hooks(binary: &str, set: impl Fn(&str) -> bool) -> Result<()> {
     }
 }
 
+/// [`rogue_asked`] of this run. It is asked of every program built, since `devmgr` reads the
+/// word too.
+fn rogue_is_asked() -> Result<bool> {
+    if std::env::var_os("FERRIX_BLK_ROGUE").is_none() {
+        return Ok(false);
+    }
+    let row = std::env::var_os("FERRIX_TEST_HELD_QUEUE").is_some();
+    rogue_asked(true, row, &crate::flags::this_run()?.base)
+}
+
+/// Whether the native block and network drivers are to be the hostile one, which asks for what a
+/// driver must not have: `set` is `FERRIX_BLK_ROGUE`, `row` that `test-held-queue` builds the image.
+///
+/// # Errors
+///
+/// It is asked for by anything but that row, or for a profile that is not `fast`.
+fn rogue_asked(set: bool, row: bool, profile: &str) -> Result<bool> {
+    if set && !(row && profile == "fast") {
+        return Err(Error::new(format!(
+            "FERRIX_BLK_ROGUE is set for a build of {profile}: only test-held-queue puts the \
+             hostile driver in an image, and only in fast's"
+        )));
+    }
+    Ok(set)
+}
+
 /// The test programs: each carried only by the rows its doc names, built by [`build_one`] there,
 /// and in no image [`build`] makes (ledger 11874 L3 for `service-echo`, which answers a
 /// `CORE_OPEN` no unit should be sent).
 #[cfg(test)]
-pub(crate) const TEST_PROGRAMS: [&Program; 7] = [
+pub(crate) const TEST_PROGRAMS: [&Program; 8] = [
     &STD_HELLO,
     &SERVICE_ECHO,
     &SERVICE_PROBE,
     &TPM_PROBE,
     &PARTITION_HELLO,
     &BLK_VICTIM,
+    &BLK_ROGUE,
     &TEST_DRIVER,
 ];
 
@@ -807,6 +859,18 @@ mod tests {
         );
         assert!(refuse_netd_hooks("netd", only(&[])).is_ok());
         assert!(refuse_netd_hooks("net", only(&["FERRIX_TEST_NETD_DIES_AFTER"])).is_ok());
+    }
+
+    /// The hostile driver is in no image but `test-held-queue`'s of `fast`.
+    #[test]
+    fn the_hostile_driver_is_only_its_rows() {
+        assert!(rogue_asked(true, true, "fast").is_ok_and(|rogue| rogue));
+        assert!(rogue_asked(true, false, "fast").is_err());
+        assert!(rogue_asked(true, true, "max").is_err());
+        assert!(rogue_asked(true, true, "present").is_err());
+        for (row, profile) in [(false, "max"), (true, "fast"), (false, "fast")] {
+            assert!(rogue_asked(false, row, profile).is_ok_and(|rogue| !rogue));
+        }
     }
 
     /// The target directory of the tests' own, so the build running them is

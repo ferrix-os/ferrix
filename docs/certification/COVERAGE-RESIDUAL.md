@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1681 | 344 | 214 | **1123** |
-| aarch64 | debug | 567 | 279 | 129 | **159** |
-| armv7a | debug | 843 | 343 | 289 | **211** |
+| x86_64 | coverage | 1675 | 344 | 211 | **1120** |
+| aarch64 | debug | 562 | 279 | 126 | **157** |
+| armv7a | debug | 839 | 343 | 287 | **209** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1681** unreached statements, coverage profile.
+**1675** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -28,8 +28,8 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when the kernel is stopping | 139 | 8% |
 | Reached only when something has already failed | 59 | 4% |
 | Run, and credited to another line | 5 | 0% |
-| Hardware the measured machine does not have | 214 | 13% |
-| Needs a test | 1123 | 67% |
+| Hardware the measured machine does not have | 211 | 13% |
+| Needs a test | 1120 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
 
@@ -107,13 +107,13 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `user/space.rs` |
 
-### x86_64: Hardware the measured machine does not have — 214 statements
+### x86_64: Hardware the measured machine does not have — 211 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 95 | `core` | `device.rs` |
+| 93 | `core` | `device.rs` |
 | 41 | `core` | `iommu/vtd.rs` |
 | 37 | `item` | `discovery/pci.rs` |
 | 12 | `core` | `arch/x86_64/speculation.rs` |
@@ -130,15 +130,14 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/devmgr.rs` |
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `core` | `iommu.rs` |
-| 1 | `item` | `syscall/native.rs` |
 
-### x86_64: Needs a test — 1123 statements
+### x86_64: Needs a test — 1120 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 108 | `item` | `syscall/native.rs` |
+| 105 | `item` | `syscall/native.rs` |
 | 93 | `core` | `arch/x86_64/powerctl.rs` |
 | 65 | `core` | `arch/x86_64/msrlog.rs` |
 | 58 | `item` | `main.rs` |
@@ -165,7 +164,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 13 | `core` | `discovery/board.rs` |
 | 246 | | *and 47 more files* |
 
-### x86_64: argued line by line — 213 statements
+### x86_64: argued line by line — 212 statements
 
 From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -297,7 +296,6 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | `syscall/native.rs` | `fn table_error` +4, +5 | Run, and credited to another line | Run by the native refusal check: a duplicate into a full table answers NO_HANDLES and a message naming one handle twice answers INVALID_ARGS, both required. Those callers inline table_error; the arms' rows are only in its out-of-line copy, whose callers never meet these two errors. |
 | `syscall/native.rs` | `fn unread` +2, +3 | Reached only when something has already failed | The queue refusing to take back at its head a message it gave up a moment earlier: its capacity still holds the slot, so putting it back needs no memory. |
 | `syscall/native.rs` | `fn unserved` +5 | Reached only when something has already failed | The call a boot finds the load ring left unanswered: register_load requires unserved() to be None before the boot goes on (LOAD_REGISTRATION), so the closure naming the call runs only on a kernel whose load forgot a handler. |
-| `syscall/native.rs` | `fn vmo_pin` +26 | Hardware the measured machine does not have | A coherent pin for a device that does not snoop the caches: the STM32MP15's peripherals. Every device QEMU presents is DMA-coherent (PCI on q35, and dma-coherent virtio-mmio on virt), so past_caches is false on every measured machine. |
 | `trap.rs` | `enum Trap` +5 | Reached only when something has already failed | The Interrupt arm of `Trap`'s derived Debug. The only formatting of a `Trap` is the `signal ... ended by signal` line in `user_fault_as`, whose trap comes from `user_fault` or `handle_page_fault`; `dispatch` sends every Interrupt to the controller and never there. Reaching this would mean the dispatcher had treated a device interrupt as a program's fault. |
 | `trap.rs` | `fn dispatch` +29 | Reached only when the kernel is stopping | The stop when the architecture cannot read a system call trap's registers. On x86-64 only `int $0x80` classifies as one, and its gate is not open to ring 3. |
 | `trap.rs` | `fn dispatch` +32, +37 | Reached only when the kernel is stopping | An invalid opcode or an unexpected exception taken in the kernel, which stops it. The same exceptions from a program are reached, by the stage 3 fault check, through the arm above these. |
@@ -325,7 +323,7 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 
 ## aarch64
 
-**567** unreached statements, debug profile.
+**562** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -335,8 +333,8 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | Reached only when the kernel is stopping | 115 | 20% |
 | Reached only when something has already failed | 71 | 13% |
 | Run, and credited to another line | 9 | 2% |
-| Hardware the measured machine does not have | 129 | 23% |
-| Needs a test | 159 | 28% |
+| Hardware the measured machine does not have | 126 | 22% |
+| Needs a test | 157 | 28% |
 
 ### aarch64: Unreachable on the measured architecture — 84 statements
 
@@ -413,13 +411,13 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### aarch64: Hardware the measured machine does not have — 129 statements
+### aarch64: Hardware the measured machine does not have — 126 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 45 | `core` | `device.rs` |
+| 43 | `core` | `device.rs` |
 | 25 | `core` | `arch/aarch64/console.rs` |
 | 23 | `item` | `discovery/pci.rs` |
 | 6 | `core` | `arch/aarch64/gic/gicv3_its.rs` |
@@ -438,9 +436,8 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/devmgr.rs` |
 | 1 | `core` | `iommu.rs` |
 | 1 | `core` | `iommu/smmuv3.rs` |
-| 1 | `item` | `syscall/native.rs` |
 
-### aarch64: Needs a test — 159 statements
+### aarch64: Needs a test — 157 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -451,9 +448,9 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 17 | `item` | `discovery/devmgr.rs` |
 | 12 | `item` | `init.rs` |
 | 6 | `item` | `main.rs` |
-| 6 | `item` | `syscall/native.rs` |
 | 4 | `core` | `object/channel.rs` |
 | 4 | `core` | `smp.rs` |
+| 4 | `item` | `syscall/native.rs` |
 | 4 | `item` | `syscall/program.rs` |
 | 3 | `core` | `console/screen.rs` |
 | 3 | `core` | `object/process.rs` |
@@ -468,7 +465,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `object/pin.rs` |
 | 1 | `item` | `src/kernel/services/pci-hosts/lib.rs` |
 
-### aarch64: argued line by line — 243 statements
+### aarch64: argued line by line — 242 statements
 
 From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -636,7 +633,6 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | `syscall/native.rs` | `fn table_error` +3 | Run, and credited to another line | Run by stage 9's object check, which duplicates a handle asking for rights it does not hold and requires ACCESS_DENIED. On AArch64 every caller that meets AccessDenied inlines table_error; the arm's row is only in the out-of-line copy. |
 | `syscall/native.rs` | `fn unread` +2, +3 | Reached only when something has already failed | The queue refusing to take back at its head a message it gave up a moment earlier: its capacity still holds the slot, so putting it back needs no memory. |
 | `syscall/native.rs` | `fn unserved` +5 | Reached only when something has already failed | The call a boot finds the load ring left unanswered: register_load requires unserved() to be None before the boot goes on (LOAD_REGISTRATION), so the closure naming the call runs only on a kernel whose load forgot a handler. |
-| `syscall/native.rs` | `fn vmo_pin` +26 | Hardware the measured machine does not have | A coherent pin for a device that does not snoop the caches: the STM32MP15's peripherals. Every device QEMU presents is DMA-coherent (PCI on q35, and dma-coherent virtio-mmio on virt), so past_caches is false on every measured machine. |
 | `trap.rs` | `enum Trap` +5 | Reached only when something has already failed | The Interrupt arm of `Trap`'s derived Debug. The only formatting of a `Trap` is the `signal ... ended by signal` line in `user_fault_as`, whose trap comes from `user_fault` or `handle_page_fault`; `dispatch` sends every Interrupt to the controller and never there. Reaching this would mean the dispatcher had treated a device interrupt as a program's fault. |
 | `trap.rs` | `fn dispatch` +29 | Reached only when the kernel is stopping | The stop when the architecture refuses a system call trap. On this architecture `system_call` (arch/aarch64/trap.rs) refuses only an `svc` taken from EL1, and the kernel issues no `svc` of its own: every `svc` in the tree is in a program's bytes. |
 | `trap.rs` | `fn dispatch` +32, +37 | Reached only when the kernel is stopping | An undefined instruction or an unexpected exception taken in the kernel, which stops it. The same exceptions from a program are reached, by the trap check's programs (arch/aarch64/trap/check.rs), through the arm above these. |
@@ -662,7 +658,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**843** unreached statements, debug profile.
+**839** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -672,8 +668,8 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | Reached only when the kernel is stopping | 168 | 20% |
 | Reached only when something has already failed | 60 | 7% |
 | Run, and credited to another line | 19 | 2% |
-| Hardware the measured machine does not have | 289 | 34% |
-| Needs a test | 211 | 25% |
+| Hardware the measured machine does not have | 287 | 34% |
+| Needs a test | 209 | 25% |
 
 ### armv7a: Unreachable on the measured architecture — 96 statements
 
@@ -749,14 +745,14 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `console/input.rs` |
 | 1 | `core` | `mm.rs` |
 
-### armv7a: Hardware the measured machine does not have — 289 statements
+### armv7a: Hardware the measured machine does not have — 287 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 125 | `core` | `iommu/smmuv3.rs` |
-| 44 | `core` | `device.rs` |
+| 43 | `core` | `device.rs` |
 | 40 | `core` | `console/screen.rs` |
 | 25 | `item` | `discovery/pci.rs` |
 | 15 | `core` | `discovery/acpi.rs` |
@@ -772,9 +768,8 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `arch/armv7a/switch.rs` |
 | 1 | `item` | `discovery/devmgr.rs` |
 | 1 | `core` | `discovery/fdt.rs` |
-| 1 | `item` | `syscall/native.rs` |
 
-### armv7a: Needs a test — 211 statements
+### armv7a: Needs a test — 209 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -785,7 +780,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 21 | `core` | `object/pin.rs` |
 | 18 | `item` | `discovery/devmgr.rs` |
 | 12 | `item` | `init.rs` |
-| 8 | `item` | `syscall/native.rs` |
+| 6 | `item` | `syscall/native.rs` |
 | 4 | `core` | `console.rs` |
 | 4 | `item` | `main.rs` |
 | 4 | `core` | `object/channel.rs` |
@@ -807,7 +802,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/task.rs` |
 | 3 | | *and 3 more files* |
 
-### armv7a: argued line by line — 269 statements
+### armv7a: argued line by line — 268 statements
 
 From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -982,7 +977,6 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `syscall/native.rs` | `fn table_error` +3 | Run, and credited to another line | Run by stage 9's object check, which duplicates a handle asking for rights it does not hold and requires ACCESS_DENIED. On AArch64 every caller that meets AccessDenied inlines table_error; the arm's row is only in the out-of-line copy. |
 | `syscall/native.rs` | `fn table_error` +4 | Run, and credited to another line | Run by the native refusal check: a duplicate into a full table answers NO_HANDLES and a message naming one handle twice answers INVALID_ARGS, both required. Those callers inline table_error; the arms' rows are only in its out-of-line copy, whose callers never meet these two errors. |
 | `syscall/native.rs` | `fn unread` +2, +3 | Reached only when something has already failed | The queue refusing to take back at its head a message it gave up a moment earlier: its capacity still holds the slot, so putting it back needs no memory. |
-| `syscall/native.rs` | `fn vmo_pin` +26 | Hardware the measured machine does not have | A coherent pin for a device that does not snoop the caches: the STM32MP15's peripherals. Every device QEMU presents is DMA-coherent (PCI on q35, and dma-coherent virtio-mmio on virt), so past_caches is false on every measured machine. |
 | `trap.rs` | `enum Trap` +5 | Reached only when something has already failed | The Interrupt arm of `Trap`'s derived Debug. The only formatting of a `Trap` is the `signal ... ended by signal` line in `user_fault_as`, whose trap comes from `user_fault` or `handle_page_fault`; `dispatch` sends every Interrupt to the controller and never there. Reaching this would mean the dispatcher had treated a device interrupt as a program's fault. |
 | `trap.rs` | `fn dispatch` +29 | Reached only when the kernel is stopping | The stop when the architecture refuses a system call trap. On this architecture `system_call` (arch/armv7a/trap.rs) refuses only an `svc` taken from SVC mode, and the kernel issues no `svc` of its own: every `svc` in the tree is in a program's bytes. |
 | `trap.rs` | `fn dispatch` +32, +37 | Reached only when the kernel is stopping | An undefined instruction or an unexpected exception taken in the kernel, which stops it. The same exceptions from a program are reached, by the trap check's programs (arch/armv7a/trap/check.rs), through the arm above these. |

@@ -28,7 +28,9 @@ pub const MAX_PAGES: usize = 128;
 /// the [`Stopped`] only a reset makes. A device that was not reset may still
 /// write here, so memory it can reach is never handed back before.
 pub struct Dma {
-    pin: ManuallyDrop<Pin<Kernel>>,
+    /// None for memory of a device whose queue the kernel holds: the kernel
+    /// holds the pages with it.
+    pin: ManuallyDrop<Option<Pin<Kernel>>>,
     vmo: ManuallyDrop<Vmo<Kernel>>,
     base: usize,
     len: usize,
@@ -75,13 +77,39 @@ impl Dma {
             .map(None, bytes, Protection::ReadWrite, 0)
             .map_err(|_| Step::Memory)?;
         Ok(Dma {
-            pin: ManuallyDrop::new(pin),
+            pin: ManuallyDrop::new(Some(pin)),
             vmo: ManuallyDrop::new(vmo),
             base,
             len: bytes,
             addresses,
             pages,
         })
+    }
+
+    /// `pages` pages mapped here and pinned to nothing, for
+    /// `crate::held` to lend.
+    pub(crate) fn unpinned(pages: usize) -> Result<Dma, Step> {
+        if pages == 0 || pages > MAX_PAGES {
+            return Err(Step::Memory);
+        }
+        let len = pages * PAGE;
+        let vmo = vmo::create(Kernel, len).map_err(|_| Step::Memory)?;
+        let base = vmo
+            .map(None, len, Protection::ReadWrite, 0)
+            .map_err(|_| Step::Memory)?;
+        Ok(Dma {
+            pin: ManuallyDrop::new(None),
+            vmo: ManuallyDrop::new(vmo),
+            base,
+            len,
+            addresses: [0; MAX_PAGES],
+            pages: 0,
+        })
+    }
+
+    /// The memory itself.
+    pub(crate) fn vmo(&self) -> &Vmo<Kernel> {
+        &self.vmo
     }
 
     /// One device address per page, in order.

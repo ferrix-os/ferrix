@@ -54,7 +54,7 @@ These come from `MICROKERNEL.md` §12 and the consultant's conditions on it
    count to `kernel_cargo_features`). Cargo decides such a table from the
    `cfg`s on rustc's command line, so xtask gives the flags a manifest keys
    on (`MANIFEST_FLAGS`: `personality`, `linux_abi`, `board_glue`, `board_watchdog` and
-   `board_uart`) to rustc too, by
+   `board_uart`, `dma_queues`) to rustc too, by
    `--config target.<triple>.rustflags`, and `src/kernel/build.rs` refuses a
    build where Cargo saw none, another or two values
    (`docs/microkernel/CORE-WITHOUT-EXTENSIONS.md` §2; ledger 9212 M1, M2).
@@ -441,7 +441,7 @@ hands `src/kernel/build.rs` the chosen words in `FERRIX_BUILD_FLAGS` and the
 declared ones in `FERRIX_FLAG_VALUES`; the script makes them each kernel
 crate's `cfg`s and `--check-cfg`s, as before. The flags a manifest keys a
 dependency table on (`MANIFEST_FLAGS`: `personality`, `linux_abi`, `board_glue`,
-`board_watchdog`, `board_uart`) also
+`board_watchdog`, `board_uart`, `dma_queues`) also
 go to rustc for every crate of each kernel target, as `--config
 target.<triple>.rustflags=["--cfg","ferrix_<flag>=\"<value>\"",...]`, which
 joins `.cargo/config.toml`'s array (`RUSTFLAGS` would replace it and stays

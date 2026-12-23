@@ -213,7 +213,7 @@ fn every_launch_path_narrows_the_device_to_a_drivers_rights() {
         .any(|call| body.contains(call));
         assert!(narrowed, "{name} hands a device on without narrowing it");
     }
-    // blk, net, display, input, sound, plain, the Intel keeper, and a
-    // restart.
-    assert_eq!(paths, 8, "a launch path was added or lost; check it here");
+    // blk, net, display, input, sound, plain, the Intel keeper, a restart,
+    // and the second process of test-held-queue's hostile driver.
+    assert_eq!(paths, 9, "a launch path was added or lost; check it here");
 }

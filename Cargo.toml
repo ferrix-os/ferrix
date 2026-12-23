@@ -44,6 +44,7 @@ members = [
     "src/lib/fs/blkclient",
     "src/lib/fs/fsproto",
     "src/user/system/native/btrfsd",
+    "src/user/system/native/blk-rogue",
     "src/user/system/native/blk-victim",
     "src/lib/proto/slots",
     "src/lib/proto/splash",
@@ -128,6 +129,7 @@ members = [
     "src/lib/kernel/sched-edf",
     "src/lib/kernel/sched-windows",
     "src/lib/kernel/speculation",
+    "src/lib/kernel/held-queue",
     "src/lib/fs/common/vfs",
     "src/lib/proto/pkg",
 
@@ -190,6 +192,7 @@ members = [
     "src/user/system/native/ipc-equiv",
     "src/user/system/native/drivers/block/virtio-blk",
     "src/user/system/native/drivers/block/virtio-scsi",
+    "src/user/system/native/drivers/block/virtio-scsi-disk",
     "src/user/system/native/drivers/block/stm32-sdmmc",
     "src/user/system/native/drivers/block/nvme",
     "src/user/system/native/drivers/block/ahci",
@@ -374,6 +377,7 @@ ferrix-pci = { path = "src/lib/platform/pci" }
 ferrix-sched = { path = "src/lib/kernel/sched" }
 ferrix-sched-edf = { path = "src/lib/kernel/sched-edf" }
 ferrix-sched-windows = { path = "src/lib/kernel/sched-windows" }
+ferrix-held-queue = { path = "src/lib/kernel/held-queue" }
 ferrix-speculation = { path = "src/lib/kernel/speculation" }
 ferrix-pkg = { path = "src/lib/proto/pkg" }
 
@@ -415,7 +419,8 @@ unreachable_pub = "warn"
 # misspelt flag or value fails the kernel's build, and a `ferrix_` cfg in any
 # other crate fails that crate's: flags are read in the kernel crate only
 # (rule 6 b).
-unexpected_cfgs = "deny"
+# `kani` is set by the model checker alone, for a crate's `proof.rs`.
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(kani)"] }
 
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"

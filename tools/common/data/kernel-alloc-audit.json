@@ -111,10 +111,20 @@
       "what": "marked NOALLOC: the output queue, sized once",
       "sites": 2
     },
+    "config_space/off.rs": {
+      "bucket": "boot",
+      "what": "a function's configuration space, mapped once at its first use for the life of the machine; device.rs's until 2026-12-23",
+      "sites": 1
+    },
+    "config_space/on.rs": {
+      "bucket": "boot",
+      "what": "the same map under dma_queues=kernel, for a function that is not behind the port pair",
+      "sites": 1
+    },
     "device.rs": {
       "bucket": "boot",
       "what": "the registry; domain() and bind_domain are per device at devmgr's call: job, devmgr's",
-      "sites": 31
+      "sites": 30
     },
     "discovery/board.rs": {
       "bucket": "boot",
@@ -149,7 +159,7 @@
     "discovery/pci.rs": {
       "bucket": "boot",
       "what": "enumeration; a function's drop gives back",
-      "sites": 17
+      "sites": 18
     },
     "discovery/pci/platform.rs": {
       "bucket": "boot",
@@ -170,6 +180,11 @@
       "bucket": "frames",
       "what": "the wrappers themselves: what they call is the global allocator",
       "sites": 13
+    },
+    "held/on.rs": {
+      "bucket": "pool",
+      "what": "a held device's register blocks and ring pages, at most three maps and two frames for each of eight devices, given back as it is closed",
+      "sites": 4
     },
     "iommu.rs": {
       "bucket": "job",

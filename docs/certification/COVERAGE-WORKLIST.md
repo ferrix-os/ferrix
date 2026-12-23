@@ -15,7 +15,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`arch/x86_64`](#archx86_64) | 394 | - | - | 17 |
 | [`sched`](#sched) | 149 | 2 | 2 | 11 |
 | [`discovery`](#discovery) | 130 | 50 | 67 | 8 |
-| [`syscall`](#syscall) | 115 | 10 | 10 | 3 |
+| [`syscall`](#syscall) | 112 | 8 | 8 | 3 |
 | [`user`](#user) | 62 | - | 1 | 3 |
 | [`main`](#main) | 58 | 6 | 4 | 1 |
 | [`object`](#object) | 51 | 11 | 32 | 8 |
@@ -36,7 +36,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`random`](#random) | 2 | 2 | 2 | 1 |
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
-| **Total** | **1104** | **106** | **154** | 75 |
+| **Total** | **1101** | **104** | **152** | 75 |
 
 ---
 
@@ -178,7 +178,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `syscall/native.rs` | `item` | 108 | 6 | 8 | 2 | `fn process_bootstrap` +14; `fn quiesce` +1 |
+| `syscall/native.rs` | `item` | 105 | 4 | 6 | 2 | `fn process_bootstrap` +14; `fn quiesce` +1 |
 | `syscall/program.rs` | `item` | 6 | 4 | 2 | 2 | `fn ProgramFile::open` +20; `fn ProgramFile::read_exact_at` +1 |
 | `syscall/mod.rs` | `item` | 1 | 0 | 0 | 0 | - |
 

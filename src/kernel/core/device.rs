@@ -89,6 +89,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
+use core::num::NonZeroU16;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use ferrix_bootinfo::{BootView, MemKind, PAGE_SIZE};
@@ -130,6 +131,7 @@ use ferrix_pci::virtio::{Location as VirtioLocation, SharedMemory, Transport};
 use ferrix_pci::window::Writable;
 use ferrix_sync::{IrqSpinLock, IrqSpinLockGuard, Once};
 
+use crate::config_space::{self, Registers};
 use crate::discovery::description::{self, Description};
 use crate::discovery::finder::{Context, Finder, OutOfMemory};
 use crate::fallible::{self, AllocError};
@@ -749,7 +751,7 @@ impl MsiFunction {
         if has_msix || seen.intx.is_some() {
             return None;
         }
-        let _placed = seen.config_phys?;
+        let _reached = NonZeroU16::new(seen.config.bytes)?;
         Some(MsiFunction {
             requester: u32::from(address.requester_id()),
             msi: seen.msi?,
@@ -912,8 +914,8 @@ impl ConfigState {
 #[derive(Debug, Clone, Copy)]
 #[doc(hidden)]
 pub struct MappedConfig {
-    /// The mapping.
-    registers: Mmio,
+    /// Where it is reached.
+    registers: Registers,
     /// Bytes of it that are the function's: 4 KiB under ECAM, 256 under CAM.
     bytes: u16,
 }
@@ -960,7 +962,8 @@ impl MappedConfig {
 /// for `ferrix_pci::msi`'s sequences, and holds the [`ConfigState`] those
 /// writes change. The lock is a leaf and masks interrupts: an MSI vector is
 /// masked from interrupt handlers. Nothing is mapped, allocated, waited for
-/// or locked while it is held (MEMORY-AND-TIMING §2.2h).
+/// or locked while it is held (MEMORY-AND-TIMING §2.2h), but the port pair's
+/// own lock where the space is behind it (`crate::config_space`).
 #[allow(
     missing_debug_implementations,
     reason = "its fields hold a lock guard and a configuration window, neither Debug"
@@ -1319,8 +1322,9 @@ pub struct Seen<'a> {
 /// configuration window.
 #[derive(Debug, Clone, Copy)]
 pub struct ConfigFound {
-    /// Bytes of configuration space the function has: 4 KiB under ECAM, 256
-    /// under CAM.
+    /// Bytes of configuration space the kernel reaches: 4 KiB under ECAM, 256
+    /// under CAM or behind the port pair (`crate::config_space`), and zero
+    /// where it reaches none.
     pub bytes: u16,
     /// Its command register, read after enumeration was done with it: what
     /// [`DeviceNode::verify_config`] holds its bits against until the
@@ -1509,7 +1513,7 @@ pub struct DeviceNode {
     /// The function's configuration space, mapped once, at its first use,
     /// for the life of the machine. Read by interrupt handlers, and
     /// `Once::get` takes no lock.
-    config_map: Once<Result<Mmio, &'static str>>,
+    config_map: Once<Result<Registers, &'static str>>,
     /// Bytes of configuration space the function has; zero for a node that
     /// is not a PCI function.
     config_bytes: u16,
@@ -2038,8 +2042,7 @@ impl DeviceNode {
         for region in regions {
             node.mint_bar(region, table, held_off, reserved);
         }
-        node.msix = seen
-            .config_phys
+        node.msix = NonZeroU16::new(seen.config.bytes)
             .and(offered)
             .and_then(|found| MsixTable::of(address, found, regions, reserved));
         node.msi = MsiFunction::of(address, seen, msix.is_some());
@@ -2051,7 +2054,7 @@ impl DeviceNode {
     /// space it has, and the bytes its driver may write.
     fn window(&mut self, seen: &Seen<'_>) {
         self.config = IrqSpinLock::new(ConfigState::found(seen.config.command));
-        self.config_bytes = seen.config_phys.map_or(0, |_| seen.config.bytes);
+        self.config_bytes = seen.config.bytes;
         self.writable = seen.config.writable;
     }
 
@@ -2450,7 +2453,7 @@ impl DeviceNode {
             state.bus_master = on;
             return Ok(());
         }
-        if self.config_phys().is_none() {
+        if self.config_bytes == 0 {
             return Ok(());
         }
         let mut config = self.config_writes()?;
@@ -2483,13 +2486,8 @@ impl DeviceNode {
     /// kept: never under the configuration lock, since mapping takes the
     /// address space's locks and may wait on other processors.
     fn config_mapping(&self) -> Result<MappedConfig, &'static str> {
-        let config_phys = self
-            .config_phys()
-            .ok_or("the device has no configuration space")?;
         let registers = (*self.config_map.call_once(|| {
-            vmap::map_device(config_phys, u64::from(self.config_bytes))
-                .map(Mmio::at)
-                .map_err(|_| "the function's configuration space could not be mapped")
+            config_space::open(self.config_phys(), self.location, self.config_bytes)
         }))?;
         Ok(MappedConfig {
             registers,
@@ -2575,7 +2573,7 @@ impl DeviceNode {
             }
             return Ok(u32::from_le_bytes(value));
         }
-        if self.config_phys().is_none() {
+        if self.config_bytes == 0 {
             return Err(ConfigRefusal::NotPci);
         }
         let space = self.config_mapping().map_err(|_| ConfigRefusal::Unmapped)?;
@@ -2607,7 +2605,7 @@ impl DeviceNode {
         if self.holds_lent_framebuffer() {
             return Err(ConfigRefusal::Denied);
         }
-        if self.config_phys().is_none() {
+        if self.config_bytes == 0 {
             return Err(ConfigRefusal::NotPci);
         }
         let allowed = self.writable.allows(offset, width);
@@ -2734,7 +2732,7 @@ impl DeviceNode {
             let breach = (nic.verify)(self.config.lock().bus_master);
             return breach.or_else(|| self.entry_breach());
         }
-        let _placed = self.config_phys()?;
+        let _reached = NonZeroU16::new(self.config_bytes)?;
         let breach = {
             // Under the lock, so no kernel sequence is half written, and so
             // the state read is the one the registers were last written to.

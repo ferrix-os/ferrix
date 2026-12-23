@@ -1668,5 +1668,20 @@ package FerrixDeviceRequirements {
             attribute :>> unit = ("syscall::native::device_isolation",
                 "discovery::devmgr::unisolated_allowed");
         }
+        requirement <'L.device.96'> configurationSpaceWithoutAWindow : ItemLowLevel {
+            attribute :>> statement = "Where firmware describes no window onto PCI configuration space and the
+                machine is a guest with no IOMMU, a node's configuration space shall be
+                reached through the port pair (L.x86_64.293); where a window is described
+                the pair shall not be used for it.";
+            attribute :>> criterion = "test-held-queue: the cloud machine's functions come from one port-pair
+                host and its devices are driven; every q35 machine's come from the window
+                firmware describes.";
+            attribute :>> parent = "H.DEV.1";
+            attribute :>> unit = ("device::DeviceNode::config_mapping",
+                "discovery::pci::ports::port_host",
+                "config_space::on::open",
+                "config_space::on::behind",
+                "config_space::on::Registers::read8");
+        }
     }
 }

@@ -215,6 +215,7 @@ fn layout_of_a_single_descriptor_queue_needs_no_padding() {
     );
 }
 
+/// Verifies: `L.held.4`
 #[test]
 fn layout_alignments_hold_for_every_legal_queue_size() {
     let mut queue_size: u16 = 1;
@@ -288,6 +289,7 @@ fn layout_rejects_a_non_power_of_two_queue_size() {
     }
 }
 
+/// Verifies: `L.held.4`
 #[test]
 fn layout_rejects_an_oversized_queue() {
     assert_eq!(
@@ -702,6 +704,7 @@ fn wraps_with_chains_in_flight() {
 // Exhaustion and rejection
 // ---------------------------------------------------------------------------
 
+/// Verifies: `L.held.11`
 #[test]
 fn a_full_queue_reports_exhaustion_and_recovers() {
     let (_, _, mut driver, mut device) = queue_pair(4);
@@ -742,6 +745,7 @@ fn a_full_queue_reports_exhaustion_and_recovers() {
     );
 }
 
+/// Verifies: `L.held.11`
 #[test]
 fn a_partial_chain_is_refused_before_anything_is_written() {
     let (_, _, mut driver, _) = queue_pair(4);
@@ -818,6 +822,7 @@ fn a_chain_exactly_the_size_of_the_queue_fits() {
 // A hostile device
 // ---------------------------------------------------------------------------
 
+/// Verifies: `L.held.7`
 #[test]
 fn a_used_entry_naming_a_descriptor_out_of_range_is_an_error() {
     let (layout, memory, mut driver, _) = queue_pair(128);
@@ -837,6 +842,7 @@ fn a_used_entry_naming_a_descriptor_out_of_range_is_an_error() {
     );
 }
 
+/// Verifies: `L.held.7`
 #[test]
 fn a_used_entry_naming_a_free_descriptor_is_an_error() {
     let (layout, memory, mut driver, _) = queue_pair(8);
@@ -859,6 +865,7 @@ fn a_used_entry_naming_a_free_descriptor_is_an_error() {
     );
 }
 
+/// Verifies: `L.held.7`
 #[test]
 fn a_used_entry_naming_a_chain_interior_is_an_error() {
     let (layout, memory, mut driver, _) = queue_pair(8);
@@ -885,6 +892,7 @@ fn a_used_entry_naming_a_chain_interior_is_an_error() {
     );
 }
 
+/// Verifies: `L.held.7`
 #[test]
 fn a_used_entry_for_an_already_completed_chain_is_an_error() {
     let (layout, memory, mut driver, mut device) = queue_pair(8);
@@ -907,6 +915,7 @@ fn a_used_entry_for_an_already_completed_chain_is_an_error() {
     );
 }
 
+/// Verifies: `L.held.7`
 #[test]
 fn a_used_index_that_jumps_backwards_is_an_error() {
     let (layout, memory, mut driver, mut device) = queue_pair(8);
@@ -954,6 +963,7 @@ fn a_used_index_exactly_a_queue_ahead_is_still_accepted() {
     );
 }
 
+/// Verifies: `L.held.7`
 #[test]
 fn a_descriptor_cycle_is_bounded_rather_than_followed() {
     let (layout, memory, mut driver, _) = queue_pair(8);
@@ -1339,6 +1349,7 @@ fn the_shared_fields_are_touched_whole() {
     );
 }
 
+/// Verifies: `L.held.11`
 #[test]
 fn the_driver_publishes_descriptors_before_the_available_index() {
     let (layout, memory, mut driver, _) = queue_pair(8);
@@ -1515,6 +1526,7 @@ fn the_queues_format_without_their_memory() {
     );
 }
 
+/// Verifies: `L.held.7`
 #[test]
 fn a_chain_the_device_relinks_to_a_free_descriptor_is_not_freed_twice() {
     let layout = Layout::for_size(4).unwrap();
@@ -1535,5 +1547,67 @@ fn a_chain_the_device_relinks_to_a_free_descriptor_is_not_freed_twice() {
     assert!(
         queue.free_descriptors() <= 4,
         "never more free than the queue has"
+    );
+}
+
+/// The next number of a fixed sequence, so that a failure repeats.
+fn next(state: &mut u64) -> u64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    *state
+}
+
+/// Every call ends, in an answer or an error, and in a bounded number of
+/// accesses, whatever the ring holds.
+/// Verifies: `L.held.7`, `L.held.11`
+#[test]
+fn any_bytes_in_the_ring_end_in_an_answer() {
+    /// More than any one call's accesses for each descriptor of the queue.
+    const STEPS: usize = 32;
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let (mut added, mut refused, mut taken, mut faults) = (0_u32, 0_u32, 0_u32, 0_u32);
+    for round in 0..20_000_u32 {
+        let (layout, memory, mut driver, _) = queue_pair(1 << (round % 5));
+        let size = usize::from(layout.queue_size);
+        for _ in 0..8 {
+            // A few bytes at a time as well as all of them: what is nearly
+            // right gets further into a walk than what is not right at all.
+            let every = 1 << (next(&mut state) % 7);
+            for byte in memory.bytes.borrow_mut().iter_mut() {
+                let random = next(&mut state);
+                if random.is_multiple_of(every) {
+                    // Small values name descriptors and set flags.
+                    *byte = (random >> 32) as u8 & [0xFF, 7, 1, 0x83][(random >> 40) as usize & 3];
+                }
+            }
+            // An index one on, or the walk behind it is hardly ever reached.
+            if next(&mut state).is_multiple_of(2) {
+                memory.poke_u16(layout.used_idx(), driver.last_used_idx.wrapping_add(1));
+            }
+            let chain = [Buffer::writable(0x1000, 16); 4];
+            let buffers = &chain[..next(&mut state) as usize % (chain.len() + 1)];
+            memory.start_log();
+            match driver.add_chain(buffers) {
+                Ok(head) => {
+                    assert!(usize::from(head) < size, "a head the queue has");
+                    added += 1;
+                }
+                Err(_) => refused += 1,
+            }
+            match driver.take_used() {
+                Ok(done) => taken += u32::from(done.is_some()),
+                Err(_) => faults += 1,
+            }
+            let _ = driver.device_wants_notification();
+            let steps = memory.take_log().len();
+            assert!(steps <= STEPS * (size + 4), "{steps} accesses of {size}");
+            assert!(usize::from(driver.free_descriptors()) <= size);
+        }
+    }
+    // Each way out was taken, or the bytes were not hostile in every way.
+    assert!(
+        added > 1000 && refused > 1000 && taken > 1000 && faults > 1000,
+        "{added} added, {refused} refused, {taken} taken, {faults} faults"
     );
 }

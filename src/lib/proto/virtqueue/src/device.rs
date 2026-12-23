@@ -65,6 +65,11 @@ impl<M: QueueMemory> SplitQueueDevice<M> {
         &self.memory
     }
 
+    /// Take the memory back.
+    pub fn into_memory(self) -> M {
+        self.memory
+    }
+
     /// Completions published so far, wrapping at 65536. This is `used.idx`.
     #[must_use]
     pub const fn used_index(&self) -> u16 {

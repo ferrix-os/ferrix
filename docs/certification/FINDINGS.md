@@ -713,7 +713,9 @@ freely and grows only with a ledger line (ledger 1585, Q1).
 `ferrix-virtio` for a crate of its own, `ferrix-virtqueue`, classed in the
 item; the kernel ran it already and gains no code. The rest of `ferrix-virtio`
 stays here, and part of it matters as much: `ferrix_virtio::pci` (`negotiate`,
-`activate_queue`) writes the rings' addresses into the device.
+`activate_queue`) writes the rings' addresses into the device, and
+`L.held.4`, that a held device is opened reset and with the kernel's own
+rings, rests on it.
 
 *Note, 2026-11-12 (ef-30fps, ledger 8701 K8):* `L.user.236`, the kept
 resident counts, rests on code in `ferrix-vma` (`src/lib/kernel/vma/src/

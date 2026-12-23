@@ -113,6 +113,7 @@ test-ft232h
 test-game-memory
 test-game-rig
 test-gnome-apps
+test-held-queue
 test-init
 test-input
 test-install

@@ -6,12 +6,12 @@ extern crate std;
 
 use std::format;
 
-use crate::admission::{self, Admit, DMA_TRANSLATED, INTERRUPTS_ISOLATED, NO_DMA, OptOut};
+use crate::admission::{self, Admit, DMA_TRANSLATED, HELD, INTERRUPTS_ISOLATED, NO_DMA, OptOut};
 
 /// Verifies: L.device.59
 #[test]
 fn every_bus_master_needs_both_bits_and_aarch64_translation_alone() {
-    for bits in 0..8_u64 {
+    for bits in 0..16_u64 {
         for aarch64 in [false, true] {
             for opt_out in [false, true] {
                 let decided = admission::admit(Some(bits), aarch64, opt_out, 0x0800);
@@ -21,7 +21,7 @@ fn every_bus_master_needs_both_bits_and_aarch64_translation_alone() {
                     bits & (DMA_TRANSLATED | INTERRUPTS_ISOLATED)
                         == DMA_TRANSLATED | INTERRUPTS_ISOLATED
                 };
-                let no_dma = bits & NO_DMA != 0;
+                let no_dma = bits & (NO_DMA | HELD) != 0;
                 match decided {
                     Admit::Start(admitted) => {
                         assert!(
@@ -85,6 +85,7 @@ fn the_bits_are_the_abis() {
     assert_eq!(DMA_TRANSLATED, types::DEVICE_ISOLATION_DMA_TRANSLATED);
     assert_eq!(INTERRUPTS_ISOLATED, types::DEVICE_ISOLATION_INTERRUPTS);
     assert_eq!(NO_DMA, types::DEVICE_ISOLATION_NO_DMA);
+    assert_eq!(HELD, ferrix_native_abi::queue::HELD);
 }
 
 /// An admission starts the one device it was made for, at its location,

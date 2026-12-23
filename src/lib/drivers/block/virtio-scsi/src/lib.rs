@@ -28,6 +28,7 @@
 #![no_std]
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
+pub mod lun;
 mod volume;
 
 pub use volume::{CONFIG_BYTES, HEADER_SECTORS, Volume};
@@ -58,12 +59,13 @@ const CONFIG_NUM_QUEUES: u32 = 0;
 const CONFIG_SENSE_SIZE: u32 = 20;
 const CONFIG_CDB_SIZE: u32 = 24;
 /// The command request header: LUN, tag, three attribute bytes and the CDB.
-const REQUEST_BYTES: usize = 19 + 32;
+pub const REQUEST_BYTES: usize = 19 + 32;
 /// Where the CDB is in it.
-const CDB: usize = 19;
+pub const CDB: usize = 19;
 /// The command response: four fields and the sense data.
-const RESPONSE_BYTES: usize = 12 + SENSE_BYTES;
-const SENSE_BYTES: usize = 96;
+pub const RESPONSE_BYTES: usize = 12 + SENSE_BYTES;
+/// Bytes of sense data in it.
+pub const SENSE_BYTES: usize = 96;
 /// Where each is in the request memory.
 const REQUEST: usize = 0;
 const RESPONSE: usize = 64;
@@ -561,7 +563,7 @@ fn refusal(sense: &[u8; 14]) -> Option<Answer> {
 
 /// Whether `page` is a whole mode header and one caching page of a LUN that is writable,
 /// honours FUA (DPOFUA) and has its write cache off (WCE).
-fn writes_through(page: &[u8; CACHE_PAGE_BYTES]) -> bool {
+const fn writes_through(page: &[u8; CACHE_PAGE_BYTES]) -> bool {
     page[0] == CACHE_PAGE_BYTES as u8 - 1
         && page[1] == 0
         && page[2] & 0x90 == 0x10

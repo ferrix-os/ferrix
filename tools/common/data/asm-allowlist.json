@@ -105,9 +105,9 @@
       "reason": "sfence after the panic screen's last store on a framebuffer mapped write-combining (ferrix.efifb, docs/DISPLAY.md section 8), so the picture leaves the fill buffers before the processor halts. The kernel target has SSE off, so core::arch's _mm_sfence cannot be called; a store fence has no other Rust spelling (atomic fences are mfence or nothing). 3 since 2026-10-17 (fbcon-wc-early, L.x86_64.176, consultant ledger line 1994): clflush over every line of the framebuffer window and the mfence after it, before the window's first store, so no line firmware's own mapping left lies beside the kernel's write-combining one; _mm_clflush and _mm_mfence need SSE2, which the kernel target has off."
     },
     {
-      "file": "src/kernel/core/arch/x86_64/diagnostic.rs",
+      "file": "src/kernel/core/arch/x86_64/config_ports.rs",
       "max_lines": 1,
-      "reason": "The BIOS diagnostic needs one x86 IN instruction to save the PCI selector and read a configuration dword on i440FX."
+      "reason": "The BIOS diagnostic, and a virtual machine with no configuration window (dma_queues=kernel), need one x86 IN instruction to save the PCI selector and read a configuration dword on i440FX."
     },
     {
       "file": "src/boot/common/bios/entry.S",

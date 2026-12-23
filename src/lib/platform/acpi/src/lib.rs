@@ -763,6 +763,20 @@ impl<'t, T: Tables> Acpi<'t, T> {
         ])
     }
 
+    /// True only when a nonempty, integral root and every referenced table
+    /// validate, and none describes an IOMMU or may: no DMAR, IVRS, VIOT,
+    /// IORT or RIMT.
+    #[must_use]
+    pub fn confirmed_no_iommu(&self) -> bool {
+        self.confirmed_without(&[
+            dmar::DMAR_SIGNATURE,
+            ivrs::IVRS_SIGNATURE,
+            *b"VIOT",
+            *b"IORT",
+            *b"RIMT",
+        ])
+    }
+
     /// Whether every table validates and none has one of these signatures.
     fn confirmed_without(&self, signatures: &[[u8; 4]]) -> bool {
         let Ok(root) = self.root() else { return false };

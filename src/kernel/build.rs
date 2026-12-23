@@ -307,12 +307,13 @@ fn build_flags() -> Result<Vec<(String, String)>, Box<dyn Error>> {
 /// The flags a manifest keys a dependency table on, which xtask gives rustc
 /// on its command line too: xtask's `cargo.rs` and `check-ferrocene-rust.py`
 /// hold the same list, and `check-build-flags.py` fails if the three differ.
-const MANIFEST_FLAGS: [&str; 5] = [
+const MANIFEST_FLAGS: [&str; 6] = [
     "personality",
     "linux_abi",
     "board_glue",
     "board_watchdog",
     "board_uart",
+    "dma_queues",
 ];
 
 /// The flags a manifest keys a dependency table on reach rustc's command

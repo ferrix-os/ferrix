@@ -420,6 +420,7 @@ fn kmain(view: &BootView<'_>, memory: &mut EarlyMemory) -> ! {
     // and sweeps the kernel's mappings, so the bus windows this maps have to
     // be given back first.
     let iommu = iommu::bring_up(view);
+    held::init(view);
     print_bring_up(&iommu);
     if let Some(why) = iommu.why {
         println!("  iommu    a unit was left alone: {why}");

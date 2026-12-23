@@ -1,7 +1,8 @@
 //! Configuration mechanism 1 for the trusted virtual NIC and, on the UEFI
 //! appliance, the one trusted disk function (`docs/ORACLE.md`). The
 //! firmware owns BAR placement. Only the modern transport BAR is mapped.
-use super::{ADDRESS, DATA, Ports, SELECTOR, cpu};
+use super::super::cpu;
+use super::{DATA, Ports, Selector};
 use crate::device::{Breach, ConfigFound, DeviceNode, Register, Reserved, Seen};
 use ferrix_pci::{
     Address, ConfigSpace,
@@ -22,11 +23,8 @@ struct Config(Address);
 impl Config {
     fn write(&self, offset: u16, value: u32) {
         let selector = 0x8000_0000 | (u32::from(self.0.requester_id()) << 8) | u32::from(offset);
-        let _guard = SELECTOR.lock();
-        // SAFETY: (DEVICE) exclusive CF8 access under the selector lock.
-        let old = unsafe { super::inl(ADDRESS) };
-        // SAFETY: (DEVICE) select a validated function while locked.
-        unsafe { cpu::outl(ADDRESS, selector) };
+        let pair = Selector::take();
+        pair.select(selector);
         match offset {
             // SAFETY: (DEVICE) leave the adjacent W1C status word untouched.
             COMMAND => unsafe { cpu::outw(DATA, value as u16) },
@@ -34,8 +32,6 @@ impl Config {
             0x14 | 0x20 | 0x24 => unsafe { cpu::outl(DATA, value) },
             _ => {}
         }
-        // SAFETY: (DEVICE) restore CF8 before releasing the lock.
-        unsafe { cpu::outl(ADDRESS, old) };
     }
 }
 
@@ -91,15 +87,11 @@ fn enable_msix() -> bool {
     let value =
         (original | ferrix_pci::msix::CONTROL_ENABLE) & !ferrix_pci::msix::CONTROL_FUNCTION_MASK;
     {
-        let _guard = SELECTOR.lock();
-        // SAFETY: (DEVICE) exclusive CF8 access under the selector lock.
-        let old = unsafe { super::inl(ADDRESS) };
-        // SAFETY: (DEVICE) the aligned MSI-X header was validated on this NIC.
-        unsafe { cpu::outl(ADDRESS, selector) };
+        // The aligned MSI-X header was validated on this NIC.
+        let pair = Selector::take();
+        pair.select(selector);
         // SAFETY: (DEVICE) update only the high control halfword.
         unsafe { cpu::outw(DATA + 2, value) };
-        // SAFETY: (DEVICE) restore CF8 before releasing the lock.
-        unsafe { cpu::outl(ADDRESS, old) };
     }
     h.enabled.store(true, Ordering::Release);
     changed(false).is_none()

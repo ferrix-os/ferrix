@@ -206,6 +206,34 @@ const TEST_IOMMU_BYPASS: &[&str] = &[
     "test-iommu-bypass --arch riscv64 --kernel-profile max",
 ];
 
+/// A device whose queues the kernel holds, where there is no IOMMU
+/// (`docs/DMA-MEDIATION.md` §11), and the drivers of one.
+const TEST_HELD_QUEUE: &[&str] = &["test-held-queue --arch x86_64"];
+
+/// Whether `path` is on a held device's way to memory.
+fn reaches_held_queue(path: &str) -> bool {
+    [
+        "src/kernel/core/held/",
+        "src/kernel/core/config_space/",
+        "src/kernel/core/discovery/pci/ports.rs",
+        "src/kernel/core/arch/x86_64/config_ports.rs",
+        "src/lib/kernel/held-queue/src/",
+        "src/lib/proto/native-abi/src/queue.rs",
+        "src/lib/proto/native/src/queue.rs",
+        "src/lib/drivers/virtio/src/",
+        "src/lib/drivers/block/virtio-scsi/src/lun.rs",
+        "src/user/system/native/blk-rogue/",
+        "src/user/system/native/driver/src/held.rs",
+        "src/user/system/native/drivers/block/virtio-blk/src/",
+        "src/user/system/native/drivers/block/virtio-scsi-disk/",
+        "src/user/system/native/drivers/net/virtio-net/src/",
+        "tools/common/test/held_queue.py",
+    ]
+    .iter()
+    .any(|part| path.starts_with(part))
+        || reaches_iommu_placement(path)
+}
+
 /// Whether `path` decides which functions an IOMMU confines.
 fn reaches_iommu_placement(path: &str) -> bool {
     [
@@ -608,6 +636,12 @@ fn machine_rows(path: &str, rows: &mut Rows) {
         rows.add(TEST_IOMMU_BYPASS);
         rows.reasons.push(format!(
             "{path}: which functions an IOMMU confines: test-iommu-bypass"
+        ));
+    }
+    if reaches_held_queue(path) {
+        rows.add(TEST_HELD_QUEUE);
+        rows.reasons.push(format!(
+            "{path}: what a device without an IOMMU reaches: test-held-queue"
         ));
     }
     if reaches_quarantine(path) {

@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3478 declarations in the core's files, 254 in the item's; 338 checks-only.
+3525 declarations in the core's files, 267 in the item's; 338 checks-only.
 
 ## ferrix-kernel-core
 
@@ -37,6 +37,7 @@ checks above is `pub` for raised checks (F3).
 | `board_uart` | mod | core |  |
 | `boot_checks` | mod | item, load (checks) | pub for raised checks |
 | `claim` | mod | item, load |  |
+| `config_space` | mod | item |  |
 | `console` | mod | core, item, load, bin |  |
 | `device` | mod | item, load, bin |  |
 | `discovery` | mod | item, load, bin |  |
@@ -127,6 +128,8 @@ checks above is `pub` for raised checks (F3).
 | `COMPAT_USER_END` | re-export | load |  |
 | `COMPAT_USER_END` | re-export | load |  |
 | `CheckHook` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `ConfigPorts` | re-export | item |  |
+| `ConfigPorts` | re-export | item |  |
 | `EPOLL_EVENT_BYTES` | re-export | load |  |
 | `EPOLL_EVENT_BYTES` | re-export | load |  |
 | `EPOLL_EVENT_BYTES` | re-export | load |  |
@@ -395,6 +398,8 @@ checks above is `pub` for raised checks (F3).
 | `hardware_random` | re-export | item |  |
 | `hardware_random` | re-export | item |  |
 | `hardware_random` | re-export | item |  |
+| `hypervisor_seen` | re-export | item |  |
+| `hypervisor_seen` | re-export | item |  |
 | `identity_map_live` | re-export | bin |  |
 | `identity_map_live` | re-export | bin |  |
 | `identity_map_live` | re-export | bin |  |
@@ -729,6 +734,12 @@ checks above is `pub` for raised checks (F3).
 | `set_vector_bytes` | fn | item |  |
 | `vector_bytes` | fn | item |  |
 
+### `arch::aarch64::scrub`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `hypervisor_seen` | fn | item |  |
+
 ### `arch::aarch64::signal`
 
 | Item | Kind | Named by | Note |
@@ -1026,6 +1037,20 @@ checks above is `pub` for raised checks (F3).
 | `exit_refills` | fn | item (checks) | checks-only |
 | `restricted_fast_counts` | fn | item (checks) | checks-only |
 | `restricted_set_normal_bases_for_check` | fn | item (checks) | checks-only |
+
+### `arch::no_config_ports`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `Ports` | enum | item |  |
+| `Ports::of` | method | item, load, bin |  |
+| `Ports::present` | method | item, load |  |
+| `Ports::read16` | method | item, load |  |
+| `Ports::read32` | method | item, load |  |
+| `Ports::read8` | method | item |  |
+| `Ports::write16` | method | item, load |  |
+| `Ports::write32` | method | item, load |  |
+| `Ports::write8` | method | item |  |
 
 ### `arch::no_restricted`
 
@@ -1384,6 +1409,7 @@ checks above is `pub` for raised checks (F3).
 | `switch` | mod | item, load, bin |  |
 | `syscall` | mod | item, load, bin |  |
 | `trap` | mod | item, load, bin |  |
+| `ConfigPorts` | re-export | item |  |
 | `SIGNAL_RED_ZONE` | re-export | load |  |
 | `TrapFrame` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `USER_VDSO_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -1424,6 +1450,26 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `counter_hz` | fn | item, load, bin |  |
 | `counter_is_tsc` | fn | item (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+
+### `arch::x86_64::config_ports`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `Ports` | re-export | item |  |
+
+### `arch::x86_64::config_ports::function`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `Ports` | struct | item |  |
+| `Ports::of` | method | item, load, bin |  |
+| `Ports::present` | method | item, load |  |
+| `Ports::read16` | method | item, load |  |
+| `Ports::read32` | method | item, load |  |
+| `Ports::read8` | method | item |  |
+| `Ports::write16` | method | item, load |  |
+| `Ports::write32` | method | item, load |  |
+| `Ports::write8` | method | item |  |
 
 ### `arch::x86_64::console`
 
@@ -1533,6 +1579,12 @@ checks above is `pub` for raised checks (F3).
 | `set_vector_bytes` | fn | item |  |
 | `vector_bytes` | fn | item |  |
 | `window_report` | fn | bin |  |
+
+### `arch::x86_64::scrub`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `hypervisor_seen` | fn | item |  |
 
 ### `arch::x86_64::signal`
 
@@ -1778,6 +1830,40 @@ checks above is `pub` for raised checks (F3).
 | `Numbers::new` | method | item, load, bin |  |
 | `Numbers::take` | method | item, load, bin |  |
 
+### `config_space`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `Registers` | re-export | item |  |
+| `Registers` | re-export | item |  |
+| `behind` | re-export | item |  |
+| `behind` | re-export | item |  |
+| `open` | re-export | item, load, bin |  |
+| `open` | re-export | item, load, bin |  |
+
+### `config_space::off`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `behind` | fn | item |  |
+| `open` | fn | item, load, bin |  |
+| `Registers` | re-export | item |  |
+
+### `config_space::on`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `Registers` | enum | item |  |
+| `behind` | fn | item |  |
+| `open` | fn | item, load, bin |  |
+| `Registers::at` | method | item, load, bin |  |
+| `Registers::read16` | method | item, load |  |
+| `Registers::read32` | method | item, load |  |
+| `Registers::read8` | method | item |  |
+| `Registers::write16` | method | item, load |  |
+| `Registers::write32` | method | item, load |  |
+| `Registers::write8` | method | item |  |
+
 ### `console`
 
 | Item | Kind | Named by | Note |
@@ -1928,12 +2014,12 @@ checks above is `pub` for raised checks (F3).
 | `MsiFunction` | struct | - | checks-only |
 | `MsixTable` | struct | - | checks-only |
 | `PciFunction` | struct | - |  |
-| `RegisterBlock` | struct | load |  |
+| `RegisterBlock` | struct | item, load |  |
 | `Report` | struct | bin |  |
 | `Reserved` | struct | item, bin |  |
 | `Seen` | struct | item |  |
 | `Vector` | struct | - |  |
-| `VirtioBlocks` | struct | - |  |
+| `VirtioBlocks` | struct | item |  |
 | `Window` | struct | load |  |
 | `Aperture::cacheable` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `Aperture::info` | method | item, load, bin |  |
@@ -2119,7 +2205,7 @@ checks above is `pub` for raised checks (F3).
 | `BoardBinding::clock` | field | item, load |  |
 | `BoardBinding::device` | field | item, load, bin |  |
 | `BoardBinding::label` | field | load |  |
-| `BoardBinding::prepare` | field | load |  |
+| `BoardBinding::prepare` | field | item, load |  |
 | `BoardDevice::dma` | field | load |  |
 | `BoardDevice::interrupt` | field | item, load, bin |  |
 | `BoardDevice::registers` | field | item, load |  |
@@ -2233,6 +2319,7 @@ checks above is `pub` for raised checks (F3).
 | `identity_regions` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `learn_bridge` | fn | item |  |
 | `note_goes_round` | fn | item |  |
+| `proven_absent` | fn | item |  |
 | `register_invalidations_pending` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `report` | fn | bin |  |
 | `report_unchecked_faults` | fn | bin |  |
@@ -4436,6 +4523,7 @@ checks above is `pub` for raised checks (F3).
 | `checks` | mod | load, bin |  |
 | `discovery` | mod | load, bin |  |
 | `fastpath` | mod | load, bin (checks) | pub for raised checks |
+| `held` | mod | bin |  |
 | `init` | mod | load, bin |  |
 | `init_check` | mod | bin (checks) | pub for raised checks |
 | `power` | mod | load, bin |  |
@@ -4655,6 +4743,33 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `BUILT` | const | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `report` | fn | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+
+### `held`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `call` | re-export | load |  |
+| `call` | re-export | load |  |
+| `holds` | re-export | load |  |
+| `holds` | re-export | load |  |
+| `init` | re-export | bin |  |
+| `init` | re-export | bin |  |
+
+### `held::off`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `call` | fn | load |  |
+| `holds` | fn | load |  |
+| `init` | fn | bin |  |
+
+### `held::on`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `call` | fn | load |  |
+| `holds` | fn | load |  |
+| `init` | fn | bin |  |
 
 ### `init`
 

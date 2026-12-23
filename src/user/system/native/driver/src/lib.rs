@@ -37,6 +37,7 @@
 pub mod bus;
 pub mod class;
 pub mod dma;
+pub mod held;
 pub mod mmio;
 pub mod model;
 pub mod pci;

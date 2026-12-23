@@ -1572,19 +1572,6 @@
       ]
     },
     {
-      "file": "syscall/native.rs",
-      "category": "absent-hardware",
-      "match": "return Err(status::INVALID_ARGS);",
-      "why": "A coherent pin for a device that does not snoop the caches: the STM32MP15's peripherals. Every device QEMU presents is DMA-coherent (PCI on q35, and dma-coherent virtio-mmio on virt), so past_caches is false on every measured machine.",
-      "anchors": [
-        {
-          "item": "fn vmo_pin",
-          "digest": "a2fa9db4757e40d2",
-          "offsets": [26]
-        }
-      ]
-    },
-    {
       "file": "trap.rs",
       "category": "defensive",
       "match": "Interrupt(u32),",

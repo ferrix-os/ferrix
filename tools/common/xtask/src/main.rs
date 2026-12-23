@@ -144,6 +144,7 @@ mod fuzzel;
 mod game_rig;
 mod gate_rows;
 mod gateway;
+mod held_queue;
 mod hotpath;
 mod hyprix_gpu;
 mod image_file;
@@ -638,6 +639,7 @@ const TASKS: &[&[Task]] = &[
     powerctl::TASKS,
     quarantine::TASKS,
     dma_refused::TASKS,
+    held_queue::TASKS,
     scrub::TASKS,
     memkeep::TASKS,
     driver_model::TASKS,

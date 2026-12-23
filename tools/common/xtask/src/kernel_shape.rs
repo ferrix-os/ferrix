@@ -349,6 +349,33 @@ fn test_kernel_symbols(args: &Args) -> Result<()> {
     Ok(())
 }
 
+/// What rustc read for ring 0 in the build in `directory`, held to what this run's flags leave
+/// out of it.
+fn no_load_file(directory: &str, units: &str) -> Result<()> {
+    // The schedule flag decides what else is absent (C3, L.sched.168).
+    let run = crate::flags::this_run()?;
+    let schedule = run.value("schedule").unwrap_or("fair").to_owned();
+    let checks = run.value("checks").unwrap_or("on").to_owned();
+    let held = run
+        .value("dma_queues")
+        .ok_or_else(|| Error::new("the build's flags name no dma_queues"))?;
+    python_with(
+        "tools/common/check/check-kernel-shape.py",
+        &[
+            directory,
+            "--report",
+            "--units",
+            units,
+            "--schedule",
+            schedule.as_str(),
+            "--checks",
+            checks.as_str(),
+            "--dma-queues",
+            held,
+        ],
+    )
+}
+
 /// `test-kernel-shape`: under `schedule=windows`, the fair class's symbols absent too.
 ///
 /// Verifies: L.sched.168
@@ -367,23 +394,7 @@ fn test_kernel_shape(args: &Args) -> Result<()> {
             .ok_or_else(|| Error::new("the kernel has no directory"))?
             .display()
             .to_string();
-        // The schedule flag decides what else is absent (C3, L.sched.168).
-        let run = crate::flags::this_run()?;
-        let schedule = run.value("schedule").unwrap_or("fair").to_owned();
-        let checks = run.value("checks").unwrap_or("on").to_owned();
-        python_with(
-            "tools/common/check/check-kernel-shape.py",
-            &[
-                directory.as_str(),
-                "--report",
-                "--units",
-                units.as_str(),
-                "--schedule",
-                schedule.as_str(),
-                "--checks",
-                checks.as_str(),
-            ],
-        )?;
+        no_load_file(&directory, &units)?;
         python_with(
             "tools/common/check/check-kernel-alloc-audit.py",
             &["--built", directory.as_str(), "--units", units.as_str()],

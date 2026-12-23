@@ -103,6 +103,13 @@ WINDOWS_STUB = (
 # `checks=off` no symbol of the check's module is in the kernel.
 WINDOWS_CHECKS_ONLY = "sched::windows_check::"
 
+# The code of `dma_queues=kernel` (docs/DMA-MEDIATION.md section 11, ledger 12785 B5): a build with
+# `dma_queues=off` reads none of these files and holds no symbol of these paths, and one with
+# `kernel` reads the first, so that a file renamed does not pass for one left out.
+HELD_FILES = ("held/on.rs", "config_space/on.rs", "discovery/pci/ports.rs", "arch/x86_64/config_ports.rs",
+              "arch/no_config_ports.rs")
+HELD_SYMBOLS = ("held::on::", "ferrix_held_queue::", "x86_64::config_ports::")
+
 # (a symbol's text, the file it proves is not built).
 REAL_SYMBOLS = (
     ("console::screen::Board::newline", "console/screen.rs"),
@@ -529,6 +536,16 @@ def file_breaches(name: str, part: bool, manifest: dict) -> list[str]:
     return breaches
 
 
+def held_breaches(value: str, names: set[str], symbols: str) -> list[str]:
+    """What of the held queues' code a build with `dma_queues=value` has or lacks: `names` the
+    kernel's files rustc read, `symbols` nm's text without its angle brackets."""
+    if value != "off":
+        return [] if HELD_FILES[0] in names else [f"{HELD_FILES[0]}: dma_queues={value}, and rustc did not read it"]
+    breaches = [f"{name}: dma_queues=kernel's, and rustc read it under off" for name in HELD_FILES if name in names]
+    return breaches + [f"{symbol}: dma_queues=kernel's, and it is in the kernel under off"
+                       for symbol in HELD_SYMBOLS if re.search(rf"(?<![A-Za-z0-9_]){re.escape(symbol)}", symbols)]
+
+
 def self_test() -> list[str]:
     place = kernel_roots.parts_place()
     # A part that exists, since kernel_roots refuses a root with no package
@@ -566,6 +583,15 @@ def self_test() -> list[str]:
             failures.append(f"{path} classed as {got}, not {want}")
         elif got is not None and bool(file_breaches(*got, manifest)) != breach:
             failures.append(f"{path} taken as {'no ' if breach else ''}breach")
+    # The held queues' code, planted in an `off` build one piece at a time, and missing from an `on` one.
+    off = "ffff t ferrix_kernel_core::held::off::holds\nffff t core::upheld::on::x\n"
+    for value, names, symbols, want in (("off", {"held/off.rs", "held/mod.rs"}, off, 0),
+                                        ("kernel", {"held/on.rs"}, off, 0), ("kernel", {"held/off.rs"}, off, 1),
+                                        *(("off", {name}, off, 1) for name in HELD_FILES),
+                                        *(("off", set(), f"{off}ffff t a::{symbol}x\n", 1) for symbol in HELD_SYMBOLS)):
+        got = held_breaches(value, names, symbols)
+        if len(got) != want:
+            failures.append(f"dma_queues={value} with {sorted(names)}: {got}, not {want} breach(es)")
     failures += self_test_units()
     return failures
 
@@ -652,7 +678,8 @@ def main() -> int:
             print(f"check-kernel-shape: self-test: {failure}")
         if failures:
             return 1
-        print("check-kernel-shape: self-test passed: a load file and a part's file read for ring 0 are breaches; "
+        print("check-kernel-shape: self-test passed: a load file and a part's file read for ring 0 are breaches, "
+              "and the held queues' code in a dma_queues=off build; "
               "the budget counts a part's file as kernel code; of two builds in one directory the one "
               "cargo names is read, and unnamed the choice is refused")
         return 0
@@ -665,6 +692,7 @@ def main() -> int:
     parser.add_argument("--sets", action="store_true", help="print ring0-budget.json's builds, one a line")
     parser.add_argument("--schedule", default=None, help="the build's schedule flag")
     parser.add_argument("--checks", default=None, help="the build's checks flag")
+    parser.add_argument("--dma-queues", default=None, help="the build's dma_queues flag")
     parser.add_argument("--units", metavar="FILE",
                         help="cargo's --message-format=json output for the build judged: its units' dep-info is read")
     args = parser.parse_args()
@@ -685,12 +713,14 @@ def main() -> int:
     built = 0
     checks = 0
     by_top: collections.Counter[str] = collections.Counter()
+    read = set()
     for path in sorted(files):
         found = kernel_file(path, manifest)
         if found is None or not os.path.exists(path):
             continue
         relative, part = found
         breaches += file_breaches(relative, part, manifest)
+        read.add(relative)
         lines = code_lines(path)
         if relative.endswith("check.rs") or "_check" in relative:
             checks += lines
@@ -711,6 +741,8 @@ def main() -> int:
         for symbol, file in REAL_SYMBOLS:
             if symbol in plain:
                 breaches.append(f"{symbol}: only {file} has it, and it is in the kernel")
+        if args.dma_queues:
+            breaches += held_breaches(args.dma_queues, read, plain)
         for symbol in ABSENT_SYMBOLS:
             if symbol in plain:
                 breaches.append(f"{symbol}: a user kernel holds no such writer, and it is in the kernel")

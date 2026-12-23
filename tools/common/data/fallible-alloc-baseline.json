@@ -91,6 +91,11 @@
       "count": 0,
       "by_file": {}
     },
+    "ferrix-held-queue": {
+      "//": "Held at 0 from the start (docs/DMA-MEDIATION.md section 11): no_std without alloc.",
+      "count": 0,
+      "by_file": {}
+    },
     "ferrix-slots": {
       "//": "Held at 0 from the start of its item classification (slice S4): no_std without alloc.",
       "count": 0,

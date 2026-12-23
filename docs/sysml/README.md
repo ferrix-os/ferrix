@@ -43,6 +43,7 @@ tooling that can check a model for consistency where it cannot check prose.
 | `24-btrfs-requirements.sysml` | `FerrixBtrfsRequirements` | The low-level requirements of the two btrfs crates in the item, `ferrix-btrfs` and `ferrix-btrfs-write` (`L.btrfs.<n>`), units named from each crate's src/ led by the crate's name: the reader's parsers and their totality over any image, nodes and data sectors read from a copy that passes its checks, the commit's order and copy-on-write, the log, the allocator and its bookkeeping, and a full volume's refusals, in the pilot's format. |
 | `25-init-requirements.sysml` | `FerrixInitRequirements` | The low-level requirements of pid 1's inputs (`L.init.<n>`): the order init starts pid 1 in, the program, script and commands taken once from the boot initramfs, the refusals of an input that cannot be one, and the unpacker that never creates them, in the pilot's format. |
 | `26-signing-requirements.sysml` | `FerrixSigningRequirements` | Product signing's verifier (`docs/SIGNING.md`): `H.SIGN.<n>` under ASR-7, the verifier's own decisions; `L.sigverify.<n>` for `ferrix-sigverify`'s manifest and LMS/HSS checks; `L.sha256.<n>` for `ferrix-sha256`. |
+| `27-held-requirements.sysml` | `FerrixHeldRequirements` | The requirements of a device whose queues the kernel holds where there is no IOMMU (`docs/DMA-MEDIATION.md` §11): `H.DMA.11` under ASR-4, `L.held.<n>` for `src/kernel/core/held/on.rs` and `ferrix-held-queue` |
 
 ## Reading it
 

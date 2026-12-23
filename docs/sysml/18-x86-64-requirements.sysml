@@ -2630,7 +2630,7 @@ package FerrixX8664Requirements {
                 the inventory path retains no configuration write authority.";
             attribute :>> parent = "H.BOOT.4";
             attribute :>> unit = ("arch::x86_64::diagnostic::inventory",
-                "arch::x86_64::diagnostic::inl",
+                "arch::x86_64::config_ports::inl",
                 "arch::x86_64::diagnostic::Ports::read8",
                 "arch::x86_64::diagnostic::Ports::read16",
                 "arch::x86_64::diagnostic::Ports::read32",
@@ -4425,6 +4425,29 @@ package FerrixX8664Requirements {
             attribute :>> parent = "H.TRAP.24";
             attribute :>> unit = ("arch::speculation::restricted_left",
                 "arch::speculation::restricted_ran");
+        }
+        requirement <'L.x86_64.293'> configurationSpaceThroughThePorts : ItemLowLevel {
+            attribute :>> statement = "An access to a function's configuration space through the port pair shall
+                be made with the pair's lock held and the selector put back as it was
+                found, reach only the function's first 256 bytes, and be refused, with no
+                port touched, where it is not aligned to its width or passes the end; a
+                refused read is all ones.";
+            attribute :>> criterion = "test-held-queue's cloud machine has no window onto configuration space:
+                its functions are found, sized and driven through the pair. The refusals
+                and the selector's return are by inspection.";
+            attribute :>> parent = "H.DEV.1";
+            attribute :>> unit = ("arch::x86_64::config_ports::inl",
+                "arch::x86_64::config_ports::Ports::of",
+                "arch::x86_64::config_ports::Ports::present",
+                "arch::x86_64::config_ports::Ports::selected",
+                "arch::x86_64::config_ports::Selector::take", "arch::x86_64::config_ports::Selector::select",
+                "arch::x86_64::config_ports::Selector::read", "arch::x86_64::config_ports::Selector::drop",
+                "arch::x86_64::config_ports::Ports::read8",
+                "arch::x86_64::config_ports::Ports::read16",
+                "arch::x86_64::config_ports::Ports::read32",
+                "arch::x86_64::config_ports::Ports::write8",
+                "arch::x86_64::config_ports::Ports::write16",
+                "arch::x86_64::config_ports::Ports::write32");
         }
     }
 }

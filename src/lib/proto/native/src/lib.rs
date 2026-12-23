@@ -51,6 +51,7 @@ pub mod lift_calls;
 pub mod pending;
 pub mod pin;
 pub mod port;
+pub mod queue;
 pub mod region;
 pub mod space;
 pub mod vmo;

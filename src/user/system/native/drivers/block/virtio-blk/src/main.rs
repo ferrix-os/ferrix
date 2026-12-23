@@ -15,13 +15,19 @@
 #![no_std]
 #![no_main]
 
-use ferrix_blkring::control::VMO_RIGHTS;
+mod held;
+
+use ferrix_blkring::control::{Start, VMO_RIGHTS};
 use ferrix_blkring::geometry::{Device as Geometry, DeviceFlags};
 use ferrix_blkserve::Disk;
 use ferrix_driver::dma::{Dma, PAGE};
-use ferrix_driver::{Probe, Step, Stopped, Stuck, block, virtio};
+use ferrix_driver::held::is_held;
+use ferrix_driver::{Bind, Probe, Step, Stopped, Stuck, block, virtio};
+use ferrix_rt::native::device::Device as DeviceHandle;
 use ferrix_rt::native::handle::OwnedHandle;
+use ferrix_rt::native::port::Port;
 use ferrix_rt::{Bootstrap, Kernel};
+use ferrix_virtio::blk::Limits;
 use ferrix_virtio_blk::{
     Accepted, Completion, DeviceError, Drained, Options, Parts, Request, Rings, Slot, SubmitError,
     Teardown,
@@ -52,13 +58,46 @@ fn main(bootstrap: Bootstrap) -> i32 {
 
 type Device = virtio::Device<virtio::Block>;
 
-/// The device as the loop drives it.
+/// The device as START gave it.
+#[derive(Debug)]
+enum Bound {
+    /// Its registers are this process's.
+    Mapped(Device),
+    /// The kernel holds its queue.
+    Held(ferrix_driver::held::Device<virtio::Block>),
+}
+
+impl Bind for Bound {
+    fn bind(
+        device: DeviceHandle<Kernel>,
+        start: &Start,
+        port: &Port<Kernel>,
+        key: u64,
+    ) -> Result<Self, Step> {
+        if is_held(start) {
+            Bind::bind(device, start, port, key).map(Bound::Held)
+        } else {
+            Bind::bind(device, start, port, key).map(Bound::Mapped)
+        }
+    }
+}
+
+/// How the loop reaches the disk.
+#[expect(clippy::large_enum_variant, reason = "one of them, made once")]
+enum Driven {
+    /// This process writes the queue.
+    Mapped(Logic),
+    /// The kernel does.
+    Held(held::Blk),
+}
+
+/// The device as the loop drives it, where the queue is this process's.
 type Logic = ferrix_virtio_blk::Driver<Device, Dma, Dma, Dma, [Slot; QUEUE_SIZE as usize]>;
 
 /// The device logic on the virtio transport and pinned memory, and the
 /// geometry the ring announces.
 struct VirtioBlk {
-    logic: Logic,
+    logic: Driven,
     geometry: Geometry,
     /// The data region's handle for HELLO, until HELLO takes it.
     data_share: Option<OwnedHandle<Kernel>>,
@@ -73,10 +112,47 @@ fn max_sectors(max_segments: u32, block_size: u32) -> u32 {
     (bytes / block_size.max(1)).clamp(1, MAX_SECTORS_CAP)
 }
 
-impl Probe for VirtioBlk {
-    type Device = Device;
+/// The disk's geometry, as the ring announces it.
+fn geometry(limits: &Limits, read_only: bool, flush: bool) -> Result<Geometry, ()> {
+    let block_size = limits.block_size;
+    let mut flags = DeviceFlags::default();
+    if read_only {
+        flags = flags.union(DeviceFlags::READ_ONLY);
+    }
+    if flush {
+        flags = flags.union(DeviceFlags::FLUSH);
+    }
+    Geometry::new(
+        block_size,
+        limits.capacity / u64::from(block_size / 512).max(1),
+        max_sectors(limits.max_segments, block_size),
+        flags,
+        (DATA_PAGES * PAGE) as u64,
+    )
+    .map_err(|_| ())
+}
 
-    fn probe(device: Device) -> Result<Self, Step> {
+/// [`Probe::probe`] for a disk whose queue the kernel holds.
+fn probe_held(device: ferrix_driver::held::Device<virtio::Block>) -> Result<VirtioBlk, Step> {
+    let logic = held::Blk::new(device)?;
+    let geometry =
+        geometry(&logic.limits, logic.read_only, logic.flush).map_err(|()| Step::Hello)?;
+    let data_share = logic.data().memory.share(VMO_RIGHTS)?;
+    Ok(VirtioBlk {
+        logic: Driven::Held(logic),
+        geometry,
+        data_share: Some(data_share),
+    })
+}
+
+impl Probe for VirtioBlk {
+    type Device = Bound;
+
+    fn probe(device: Bound) -> Result<Self, Step> {
+        let device = match device {
+            Bound::Mapped(device) => device,
+            Bound::Held(device) => return probe_held(device),
+        };
         let rings = device.dma(QUEUE_PAGES)?;
         let area = device.dma(AREA_PAGES)?;
         let data = device.dma(DATA_PAGES)?;
@@ -103,28 +179,12 @@ impl Probe for VirtioBlk {
             }
         };
         let info = *logic.info();
-        let block_size = info.limits.block_size;
-        let sectors = max_sectors(info.limits.max_segments, block_size);
-        let capacity = info.limits.capacity / u64::from(block_size / 512).max(1);
-        let mut flags = DeviceFlags::default();
-        if info.read_only {
-            flags = flags.union(DeviceFlags::READ_ONLY);
-        }
-        if info.flush {
-            flags = flags.union(DeviceFlags::FLUSH);
-        }
-        let Ok(geometry) = Geometry::new(
-            block_size,
-            capacity,
-            sectors,
-            flags,
-            (DATA_PAGES * PAGE) as u64,
-        ) else {
+        let Ok(geometry) = geometry(&info.limits, info.read_only, info.flush) else {
             let _ = release(logic.shutdown(), &mut |_| {});
             return Err(Step::Hello);
         };
         Ok(VirtioBlk {
-            logic,
+            logic: Driven::Mapped(logic),
             geometry,
             data_share: Some(data_share),
         })
@@ -133,19 +193,31 @@ impl Probe for VirtioBlk {
 
 impl Disk for VirtioBlk {
     fn submit(&mut self, request: &Request) -> Result<Accepted, SubmitError> {
-        self.logic.submit(request)
+        match &mut self.logic {
+            Driven::Mapped(logic) => logic.submit(request),
+            Driven::Held(logic) => logic.submit(request),
+        }
     }
 
     fn drain(&mut self, out: &mut [Completion]) -> Result<Drained, DeviceError> {
-        self.logic.on_interrupt(out)
+        match &mut self.logic {
+            Driven::Mapped(logic) => logic.on_interrupt(out),
+            Driven::Held(logic) => logic.drain(out),
+        }
     }
 
     fn busy(&self) -> bool {
-        self.logic.requests_in_flight() > 0
+        match &self.logic {
+            Driven::Mapped(logic) => logic.requests_in_flight() > 0,
+            Driven::Held(logic) => logic.busy(),
+        }
     }
 
     fn check(&mut self) -> Result<(), DeviceError> {
-        self.logic.check_needs_reset()
+        match &mut self.logic {
+            Driven::Mapped(logic) => logic.check_needs_reset(),
+            Driven::Held(logic) => logic.check(),
+        }
     }
 }
 
@@ -159,7 +231,10 @@ impl block::Device for VirtioBlk {
     }
 
     fn stop(self, abandoned: &mut dyn FnMut(u64)) -> Result<Stopped, Stuck> {
-        release(self.logic.shutdown(), abandoned)
+        match self.logic {
+            Driven::Mapped(logic) => release(logic.shutdown(), abandoned),
+            Driven::Held(logic) => logic.stop(abandoned),
+        }
     }
 }
 

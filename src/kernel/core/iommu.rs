@@ -2254,6 +2254,17 @@ pub struct BringUp {
     pub why: Option<&'static str>,
 }
 
+/// Whether the firmware's tables prove there is no IOMMU, as [`bring_up`]
+/// read them. A device tree proves nothing, so it stays false there.
+static ABSENT: AtomicBool = AtomicBool::new(false);
+
+/// Whether this machine is shown to have no IOMMU, driven or not: what
+/// `device_isolation` says as a fact, and decides nothing by
+/// (`docs/DMA-MEDIATION.md` §3).
+pub fn proven_absent() -> bool {
+    ABSENT.load(Ordering::Acquire)
+}
+
 /// Turn translation on for every VT-d unit the DMAR describes, before any
 /// device is given DMA. From here a function behind one reaches only what a
 /// domain maps for it, and one with no domain reaches nothing.
@@ -2267,6 +2278,7 @@ pub fn bring_up(view: &BootView<'_>) -> BringUp {
     let mut programmed = Programmed::default();
     if let Description::Acpi(firmware) = description::of(view) {
         let tables = firmware.acpi();
+        ABSENT.store(tables.confirmed_no_iommu(), Ordering::Release);
         // Reject foreign tables before any unit is programmed, even on a
         // machine also advertising a supported unit.
         #[cfg(not(ferrix_iommu_pc))]

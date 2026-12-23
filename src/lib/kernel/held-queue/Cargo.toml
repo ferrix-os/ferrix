@@ -1,0 +1,16 @@
+[package]
+name = "ferrix-held-queue"
+description = "Virtqueues the kernel holds: what a driver may ask of its device's queue on a machine with no IOMMU"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ferrix-sync.workspace = true
+ferrix-virtqueue.workspace = true
+
+[lints]
+workspace = true
+

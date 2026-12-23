@@ -41,7 +41,7 @@
     },
     "arch/x86_64/diagnostic/web.rs::discover": {
       "complexity": 24,
-      "lines": 65,
+      "lines": 66,
       "recursive": false
     },
     "arch/x86_64/diagnostic/web.rs::msix_route": {
@@ -120,8 +120,8 @@
       "recursive": false
     },
     "discovery/pci.rs::check_function": {
-      "complexity": 31,
-      "lines": 68,
+      "complexity": 29,
+      "lines": 67,
       "recursive": false
     },
     "discovery/pci/virtio.rs::drive": {
@@ -191,7 +191,7 @@
     },
     "main.rs::kmain": {
       "complexity": 9,
-      "lines": 73,
+      "lines": 74,
       "recursive": false
     },
     "main.rs::start_scheduler": {
@@ -590,8 +590,8 @@
       "recursive": false
     },
     "syscall/native.rs::vmo_pin": {
-      "complexity": 21,
-      "lines": 29,
+      "complexity": 22,
+      "lines": 31,
       "recursive": false
     },
     "syscall/native/lift.rs::call": {

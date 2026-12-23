@@ -140,6 +140,7 @@ pub mod backtrace;
 pub mod board_uart;
 pub mod boot_checks;
 pub mod claim;
+pub mod config_space;
 pub mod console;
 pub mod device;
 pub mod early;

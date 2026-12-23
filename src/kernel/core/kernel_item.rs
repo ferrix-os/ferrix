@@ -53,6 +53,7 @@ pub mod checks;
 pub mod discovery;
 pub mod fastpath;
 pub(crate) mod first_rows;
+pub mod held;
 #[cfg(not(ferrix_shape = "micro"))]
 pub mod init;
 #[cfg(not(ferrix_shape = "micro"))]

@@ -78,6 +78,8 @@ const MAX_DRIVERS: usize = ferrix_devmgr_proto::MAX_DRIVERS;
 const VIRTIO_VENDOR: u16 = 0x1AF4;
 const VIRTIO_BLK_IDS: [u16; 2] = [0x1042, 0x1001];
 const VIRTIO_NET_IDS: [u16; 2] = [0x1041, 0x1000];
+/// virtio-scsi's, a cloud's disks.
+const VIRTIO_SCSI_IDS: [u16; 2] = [0x1048, 0x1004];
 /// virtio-gpu has only a modern id.
 const VIRTIO_GPU_IDS: [u16; 1] = [0x1050];
 /// virtio-input, the same (`docs/DEVMGR.md`). QEMU's keyboard, mouse and
@@ -308,8 +310,9 @@ enum Plan {
 
 /// The table: which driver, by name in the initramfs, drives which device,
 /// and over which ring.
-const DRIVERS: [(u16, &[u16], &[u8], Kind); 6] = [
+const DRIVERS: [(u16, &[u16], &[u8], Kind); 7] = [
     (VIRTIO_VENDOR, &VIRTIO_BLK_IDS, b"blk", Kind::Block),
+    (VIRTIO_VENDOR, &VIRTIO_SCSI_IDS, b"vscsi", Kind::Block),
     (VIRTIO_VENDOR, &VIRTIO_NET_IDS, b"net", Kind::Net),
     (VIRTIO_VENDOR, &VIRTIO_GPU_IDS, b"gpu", Kind::Display),
     (VIRTIO_VENDOR, &VIRTIO_INPUT_IDS, b"input", Kind::Input),
@@ -370,6 +373,14 @@ const GENERIC_DRIVERS: &[(&str, &[u8], &str)] = if TEST_DRIVER {
 /// Whether this build carries `test-driver-model`'s row.
 const TEST_DRIVER: bool = match option_env!("FERRIX_DEVMGR_TEST_DRIVER") {
     Some(value) => matches!(value.as_bytes(), b"on"),
+    None => false,
+};
+
+/// Whether this build gives every device to a second process as well, for
+/// `test-held-queue`'s `shared` case: its hostile driver's word, which xtask
+/// refuses to any other build (`rogue_asked` in its `native.rs`).
+const SHARES: bool = match option_env!("FERRIX_BLK_ROGUE") {
+    Some(value) => matches!(value.as_bytes(), b"shares"),
     None => false,
 };
 
@@ -688,6 +699,7 @@ fn run(channel: &Channel<Kernel>) -> Result<(), Step> {
         };
         let alone = admitted.unisolated();
         let key = u64::from(count);
+        let _second = SHARES.then(|| start_second(&job, &keep, image, &info));
         match start(&drv, admitted, device, image, &info, plan, &port, key) {
             Ok((job, process, bootstrap, interest)) => {
                 // A bus host says when the devices plugged in at boot are
@@ -3258,6 +3270,7 @@ fn start_block(
     // The process's name: the table chose the image already.
     let program = match info.virtio {
         DEVICE_TREE_BLOCKS => "sdmmc",
+        DEVICE_VIRTIO_PCI if VIRTIO_SCSI_IDS.contains(&info.device_id) => "vscsi",
         DEVICE_VIRTIO_PCI => "blk",
         _ if pci_matches(AHCI_INTERFACE, info) => "ahci",
         _ => "nvme",
@@ -3528,6 +3541,20 @@ fn start_plain(
         .map_err(|_| ())?;
     let encoded = Ring::Start(plain_start(info, program)).encode();
     launch(job, image, program, port, key, encoded.as_bytes(), [device])
+}
+
+/// Start `image` once more on the device `keep` is of, with the device alone
+/// and nobody told of its end: only where [`SHARES`].
+fn start_second(
+    job: &Job<Kernel>,
+    keep: &Device<Kernel>,
+    image: &Vmo<Kernel>,
+    info: &DeviceInfo,
+) -> Option<(Launched, Port<Kernel>)> {
+    let device = keep.duplicate(Requested::Exactly(DEVICE_RIGHTS)).ok()?;
+    let port = port::create(Kernel).ok()?;
+    let launched = start_plain(job, device, image, info, &port, 0, "second").ok()?;
+    Some((launched, port))
 }
 
 /// A USB host: as [`start_plain`], and where the input core is linuxd's, a host's

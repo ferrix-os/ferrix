@@ -63,11 +63,12 @@ use ferrix_native_abi::status;
 use ferrix_native_abi::types::{
     self, ADDRESS_BY_VMO, ADDRESS_COMPARE, ADDRESS_SHARED, ADDRESS_WAIT_ANY_MAX,
     APERTURE_INFO_BYTES, AddressWord, ApertureInfo, CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES,
-    DEVICE_INFO_BYTES, DIRTY_STATE_AWAITING_CLEAN, DIRTY_STATE_DIRTY, DeviceInfo, JOB_LEVEL_SET,
-    JOB_LEVEL_SHIFT, JOB_LEVEL_TOP, JOB_SEALED, JOB_SPECULATION_DOMAIN, MAP_EXECUTE, MAP_NO_PAGER,
-    MAP_READ, MAP_WRITE, PAGER_OP_DECOMMIT, PAGER_OP_DETACH, PAGER_OP_DIRTY, PAGER_OP_FAIL,
-    PAGER_OP_WRITEBACK_BEGIN, PAGER_OP_WRITEBACK_END, PAGER_VMO_NO_COPY_WAIT, PAGER_VMO_TRAP_DIRTY,
-    POWER_READ_WORDS, PortPacket, ProcessStatus, ReadActual, ReadAttested, TREE_X86_POWER,
+    DEVICE_INFO_BYTES, DIRTY_STATE_AWAITING_CLEAN, DIRTY_STATE_DIRTY, DeviceBlock, DeviceInfo,
+    JOB_LEVEL_SET, JOB_LEVEL_SHIFT, JOB_LEVEL_TOP, JOB_SEALED, JOB_SPECULATION_DOMAIN, MAP_EXECUTE,
+    MAP_NO_PAGER, MAP_READ, MAP_WRITE, PAGER_OP_DECOMMIT, PAGER_OP_DETACH, PAGER_OP_DIRTY,
+    PAGER_OP_FAIL, PAGER_OP_WRITEBACK_BEGIN, PAGER_OP_WRITEBACK_END, PAGER_VMO_NO_COPY_WAIT,
+    PAGER_VMO_TRAP_DIRTY, POWER_READ_WORDS, PortPacket, ProcessStatus, ReadActual, ReadAttested,
+    TREE_X86_POWER,
 };
 use ferrix_objects::message::Message;
 use ferrix_objects::reach::Reach;
@@ -411,7 +412,9 @@ pub fn server_count() -> usize {
 /// load ring that nothing answers; `ESRCH` with no process, as the Linux half
 /// answers; otherwise the call's own status.
 pub fn dispatch(args: &SyscallArgs, caller: Option<&dyn Host>) -> Result<usize, Errno> {
-    let call = decode(args.number).ok_or(Errno::ENOSYS)?;
+    let Some(call) = decode(args.number) else {
+        return crate::held::call(args, caller);
+    };
     let caller = caller.ok_or(Errno::ESRCH)?;
     // A thread that adopted a live ticket charges what this call makes for
     // the request to the ticket's job (`object::ticket`); `CHARGE_TICKET`
@@ -1856,7 +1859,11 @@ fn vmo_in(table: &HandleTable, vmo: Handle, needed: Rights) -> Result<Arc<Vmo>, 
 /// `BAD_STATE`, since its pages are its source's to supply and take back
 /// (`docs/microkernel/K3.md` §4), and a device's write would mark no page
 /// (K3b, ledger 5981 (10)).
-fn unpaged_vmo_in(table: &HandleTable, vmo: Handle, needed: Rights) -> Result<Arc<Vmo>, Errno> {
+pub(crate) fn unpaged_vmo_in(
+    table: &HandleTable,
+    vmo: Handle,
+    needed: Rights,
+) -> Result<Arc<Vmo>, Errno> {
     let vmo = vmo_in(table, vmo, needed)?;
     if vmo.tracks_dirty() {
         return Err(status::BAD_STATE);
@@ -2405,7 +2412,7 @@ fn pager_query_dirty(
 }
 
 /// The status a VMO refusal travels as.
-fn vmo_error(error: VmoError) -> Errno {
+pub(crate) fn vmo_error(error: VmoError) -> Errno {
     match error {
         VmoError::OutOfRange { .. } => status::INVALID_ARGS,
         VmoError::OutOfMemory => status::NO_MEMORY,
@@ -3891,7 +3898,11 @@ fn exception_resolve(process: &Process, exception: Handle, verdict: u64) -> Resu
 /// A node `DeviceNode::verify_config` refused answers `BAD_STATE` to every
 /// call that needs `MANAGE`, until reboot: its kernel-owned configuration
 /// was rewritten behind the kernel, so nothing that drives it is given.
-fn device_in(process: &Process, device: Handle, needed: Rights) -> Result<Arc<DeviceNode>, Errno> {
+pub(crate) fn device_in(
+    process: &Process,
+    device: Handle,
+    needed: Rights,
+) -> Result<Arc<DeviceNode>, Errno> {
     let node = process.with_handles(|table| {
         let (object, rights) = table.get(device).map_err(table_error)?;
         let Object::Device(node) = object else {
@@ -3930,7 +3941,8 @@ fn device_isolated_in(process: &Process, device: Handle) -> Result<Arc<DeviceNod
 
 fn interrupt_create(process: &Process, device: Handle, index: u64) -> Result<usize, Errno> {
     let node = device_isolated_in(process, device)?;
-    if !node.may_drive() {
+    // A device whose queue the kernel holds has no domain to be bound to.
+    if !node.may_drive() && !crate::held::holds(&node) {
         return Err(status::BAD_STATE);
     }
     certified_grant(process, &node)?;
@@ -3984,6 +3996,10 @@ fn io_mapping_create(process: &Process, device: Handle, spec: u64) -> Result<usi
     certified_grant(process, &node)?;
     // Mapping a device's registers, likewise (see `interrupt_create`).
     crate::discovery::devmgr::note_driver(&node, process);
+    // Registers of a device whose queue the kernel holds are the kernel's.
+    if crate::held::holds(&node) {
+        return Err(status::ACCESS_DENIED);
+    }
     let phys = read_u64(process, spec)?;
     let len = read_u64(process, spec.checked_add(8).ok_or(status::FAULT)?)?;
     let aperture = node.aperture(phys, len).ok_or(status::ACCESS_DENIED)?;
@@ -4064,7 +4080,11 @@ fn power_call(call: NativeCall, process: &Process, a: &[u64; 6]) -> Result<usize
 /// whoever holds the device at all may know what it is.
 fn device_info(process: &Process, device: Handle, at: u64) -> Result<usize, Errno> {
     let node = device_in(process, device, Rights::NONE)?;
-    let info = node.describe();
+    let mut info = node.describe();
+    if crate::held::holds(&node) {
+        // Its driver is told no address: it could do nothing with one.
+        [info.common, info.notify, info.isr, info.device] = [DeviceBlock::default(); 4];
+    }
     uaccess::copy_to_user(process.own_space(), at, &info_bytes(&info)).map_err(fault)?;
     Ok(0)
 }
@@ -4075,6 +4095,9 @@ fn device_info(process: &Process, device: Handle, at: u64) -> Result<usize, Errn
 /// index at or past the device's apertures.
 fn device_aperture(process: &Process, device: Handle, index: u64, at: u64) -> Result<usize, Errno> {
     let node = device_in(process, device, Rights::NONE)?;
+    if crate::held::holds(&node) {
+        return Err(status::ACCESS_DENIED);
+    }
     let info = usize::try_from(index)
         .ok()
         .and_then(|index| node.aperture_info(index))
@@ -4123,6 +4146,10 @@ fn device_config_read(
     out: u64,
 ) -> Result<usize, Errno> {
     let node = device_in(process, device, Rights::MANAGE)?;
+    // Virtio has a window onto the registers in there (virtio 1.2 §4.1.4.9).
+    if crate::held::holds(&node) {
+        return Err(status::ACCESS_DENIED);
+    }
     let value = node.config_read(offset, width).map_err(config_status)?;
     uaccess::copy_to_user(process.own_space(), out, &value.to_ne_bytes()).map_err(fault)?;
     Ok(0)
@@ -4138,6 +4165,10 @@ fn device_config_write(
     value: u64,
 ) -> Result<usize, Errno> {
     let node = device_in(process, device, Rights::MANAGE)?;
+    // As for `device_config_read`.
+    if crate::held::holds(&node) {
+        return Err(status::ACCESS_DENIED);
+    }
     node.config_write(offset, width, value)
         .map_err(config_status)?;
     Ok(0)
@@ -4222,6 +4253,7 @@ fn quiesce_while(node: &Arc<DeviceNode>, cancelled: &dyn Fn() -> bool) -> Result
     if node.tree_binding() == Some(TREE_X86_POWER) && !arch::power_unserved() {
         return Err(status::BAD_STATE);
     }
+    crate::held::quiesce(node)?;
     node.disable_dma().map_err(|_| status::BAD_STATE)?;
     // What the dead driver, or its device's firmware, may have rewritten
     // through a BAR: a node whose kernel-owned registers read back other
@@ -4295,6 +4327,11 @@ fn vmo_pin(
     let read_only = options & PIN_READ_ONLY != 0;
     let node = device_isolated_in(process, device)?;
     certified_grant(process, &node)?;
+    // What is lent to a device whose queue the kernel holds is lent through
+    // that queue, which tells nobody where it is.
+    if crate::held::holds(&node) {
+        return Err(status::ACCESS_DENIED);
+    }
     // A node nothing behind which reaches memory -- the firmware
     // framebuffer's, whose driver copies -- has no pin to give, and so no
     // physical address to tell.
@@ -4650,7 +4687,7 @@ fn domain_of_call(node: &DeviceNode) -> Result<Arc<crate::iommu::Domain>, Errno>
 /// pin (`docs/microkernel/K14.md` §5): on a node that needs it, the calling process
 /// passes, or `BAD_STATE` and its own event. A pass is recorded: from then on the
 /// space takes no change from outside, and its job's tree no new supervisor.
-fn certified_grant(process: &Process, node: &DeviceNode) -> Result<(), Errno> {
+pub(crate) fn certified_grant(process: &Process, node: &DeviceNode) -> Result<(), Errno> {
     if !node.needs_certified() {
         return Ok(());
     }
@@ -4827,6 +4864,11 @@ fn device_isolation(process: &Process, device: Handle) -> Result<usize, Errno> {
     // A node that reaches no memory has no DMA to isolate (`L.device.57`).
     if !node.reaches_memory() {
         bits |= types::DEVICE_ISOLATION_NO_DMA;
+    }
+    // What its driver says goes through the kernel's own checks, so neither
+    // memory nor an interrupt is in its reach.
+    if crate::held::holds(&node) {
+        bits |= ferrix_native_abi::queue::HELD;
     }
     Ok(bits as usize)
 }

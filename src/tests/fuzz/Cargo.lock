@@ -155,6 +155,7 @@ dependencies = [
  "ferrix-fdt",
  "ferrix-frame",
  "ferrix-fsproto",
+ "ferrix-held-queue",
  "ferrix-inputctl",
  "ferrix-intel-xelp",
  "ferrix-linux-abi",
@@ -182,12 +183,21 @@ dependencies = [
  "ferrix-virtio-gpu",
  "ferrix-virtio-input",
  "ferrix-virtio-net",
+ "ferrix-virtqueue",
  "libfuzzer-sys",
 ]
 
 [[package]]
 name = "ferrix-heap"
 version = "0.3.1"
+
+[[package]]
+name = "ferrix-held-queue"
+version = "0.3.1"
+dependencies = [
+ "ferrix-sync",
+ "ferrix-virtqueue",
+]
 
 [[package]]
 name = "ferrix-inputctl"

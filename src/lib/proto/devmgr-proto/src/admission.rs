@@ -12,6 +12,8 @@
 //!
 //! * A node that reaches no memory -- `device_isolation`'s
 //!   [`NO_DMA`] -- is admitted: there is no DMA to isolate.
+//! * A device whose queue the kernel holds -- [`HELD`] -- is admitted: every
+//!   address it is given passes the kernel's own check.
 //! * Otherwise the device needs [`DMA_TRANSLATED`] and, but on AArch64,
 //!   [`INTERRUPTS_ISOLATED`]. On AArch64 the reference machine's `GICv2m`
 //!   never isolates interrupts, and the customer chose the partial rule
@@ -31,6 +33,9 @@ pub const DMA_TRANSLATED: u64 = 1 << 0;
 pub const INTERRUPTS_ISOLATED: u64 = 1 << 1;
 /// `device_isolation`'s bit 2: the node reaches no memory.
 pub const NO_DMA: u64 = 1 << 2;
+/// `device_isolation`'s bit 3: the kernel holds the device's queue
+/// (`docs/DMA-MEDIATION.md` §11).
+pub const HELD: u64 = 1 << 3;
 
 /// What the rule requires of a bus master on this architecture: both bits,
 /// but translation alone on AArch64 (the customer's G4, ledger 3906).
@@ -109,7 +114,7 @@ pub const fn admit(
         unisolated: false,
         location,
     });
-    if bits & NO_DMA != 0 {
+    if bits & (NO_DMA | HELD) != 0 {
         return isolated;
     }
     let required = required(aarch64);

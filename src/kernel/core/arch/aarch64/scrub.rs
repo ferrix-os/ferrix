@@ -76,7 +76,7 @@ pub(crate) fn is_guest(view: &BootView<'_>) -> bool {
 /// so a hypervisor answers it (QEMU's `virt`, the Pixel 7's crosvm), or the
 /// device tree has a `/hypervisor` node. A conduit that cannot be read is
 /// not evidence.
-pub(crate) fn hypervisor_seen(view: &BootView<'_>) -> bool {
+pub fn hypervisor_seen(view: &BootView<'_>) -> bool {
     let hypervisor_node = view.raw().rsdp == 0
         && crate::discovery::fdt::open(view)
             .is_ok_and(|tree| tree.find_node("/hypervisor").is_some());

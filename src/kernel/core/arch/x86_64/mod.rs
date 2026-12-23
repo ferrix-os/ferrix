@@ -18,6 +18,19 @@ pub(crate) const fn check_stack_entry() -> Result<(), &'static str> {
 pub mod apic;
 pub(crate) mod catalog;
 pub mod clock;
+#[cfg(any(
+    ferrix_dma_queues = "kernel",
+    all(
+        ferrix_level = "none",
+        ferrix_personality = "none",
+        ferrix_fs = "none",
+        ferrix_checks = "on",
+        ferrix_linux_abi = "off"
+    )
+))]
+mod config_ports;
+#[cfg(ferrix_dma_queues = "kernel")]
+pub use config_ports::Ports as ConfigPorts;
 pub mod console;
 pub(crate) mod copy_mc;
 pub mod cpu;

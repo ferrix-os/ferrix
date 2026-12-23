@@ -744,6 +744,27 @@ def manifests() -> list[tuple[str, dict]]:
     return found
 
 
+# The one crate whose proof the model checker is given, and its test that it is given the code that
+# is built (`tests/one_code.rs`, which names the cfg in planted text).
+PROVED = "src/lib/kernel/held-queue/"
+PROVER = re.compile(r"(?<![A-Za-z0-9_])kani(?![A-Za-z0-9_])")
+
+
+def prover_problems(sources: list[tuple[str, str]]) -> list[str]:
+    """Rust that names the model checker's cfg, `kani`, outside the crate it is given (ledger 12785
+    B6): code only it sees is code no build has. A comment may name it; a string may not, since a
+    build script or xtask sets a cfg by one."""
+    problems = []
+    for rel, source in sources:
+        if rel.startswith(PROVED):
+            continue
+        code = comments_blanked(source)
+        for found in PROVER.finditer(code):
+            line = code.count("\n", 0, found.start()) + 1
+            problems.append(f"{rel}:{line}: names `kani`, which only {PROVED} may")
+    return problems
+
+
 def rust_files() -> list[tuple[str, str]]:
     files = []
     for top in ("src", "tools"):
@@ -774,6 +795,14 @@ def self_test() -> list[str]:
         failures.append(f"a comment, the kernel's own cfg or a non-flag cfg outside src/lib was refused: {problems}")
     if not any("src/user/w" in p for p in problems):
         failures.append("a build script's read of a flag was not found")
+    for planted in ("#[cfg(kani)]\nmod p;", "#[cfg_attr(not(kani), inline)]\nfn p() {}", "const P: bool = cfg!(kani);",
+                    'fn main() { println!("cargo::rustc-cfg=kani"); }', "#[kani::proof]\nfn p() {}"):
+        if len(prover_problems([("src/kernel/core/p.rs", planted)])) != 1:
+            failures.append(f"the prover's cfg outside its crate was not refused: {planted}")
+        if prover_problems([(f"{PROVED}src/p.rs", planted)]):
+            failures.append(f"the prover's cfg was refused in its own crate: {planted}")
+    if prover_problems([("src/kernel/core/p.rs", "// kani is the prover\nfn kanister() {}\n")]):
+        failures.append("a comment or a longer name was taken for the prover's cfg")
     reader = (
         "src/kernel/core/r.rs",
         'const OPTION: &str = "ferrix.checks";\n'
@@ -1037,6 +1066,12 @@ def main() -> int:
             file=sys.stderr,
         )
         for problem in cfg:
+            print(f"    {problem}", file=sys.stderr)
+        status = 1
+    proved = prover_problems(files + xtask_files())
+    if proved:
+        print("build-flags: the model checker's cfg outside the crate it proves (ledger 12785 B6):", file=sys.stderr)
+        for problem in proved:
             print(f"    {problem}", file=sys.stderr)
         status = 1
     import json
