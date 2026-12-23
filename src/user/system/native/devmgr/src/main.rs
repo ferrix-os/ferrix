@@ -1690,12 +1690,13 @@ fn launch_due(
         let generation = entry.generation;
         if launch_again(channel, port, slot, entry, drivers, inbox, Deadline::Never) {
             // What a file server's ring holds of a dead driver goes with it: said
-            // for the row that holds it to that (BTRFSD, H.4).
+            // for the row that holds it to that (BTRFSD, H.4), at a level no reader has to
+            // ask for.
             if BLOCK_CORES.load(Ordering::Relaxed) != 0
                 && let Ok(quota) = drivers.job.quota(ferrix_rt::native::job::Resource::Memory)
             {
                 say(
-                    Level::Info,
+                    Level::Notice,
                     format_args!("devmgr   the drivers hold {} KiB", quota.used / 1024),
                 );
             }
