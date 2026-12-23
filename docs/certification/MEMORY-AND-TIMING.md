@@ -947,6 +947,7 @@ T.EXHAUST).
 | Nodes a transaction holds (`dirty`) | none in the item; the glue commits once `dirty_bytes()` or the data written reaches 32 MiB (`COMMIT_THRESHOLD`) | the load, `ferrix-btrfs-vfs` `rw.rs` |
 | A writeback's copy buffer | 256 pages, 1 MiB (`WRITEBACK_PAGES`) | the load, `rw.rs` |
 | Delayed references, ranges per block group | none: they grow with the transaction's edits and the volume's fragmentation | -- |
+| File ranges changed since their inode was last logged (`relog`, `L.btrfs.150`) | none: an entry for each inode in the log and a range for each separate run of its extents changed, until the next log or full commit; adjoining ranges are one | the item, `log.rs`, `volume.rs` |
 | A log replayed at mount | none: proportional to the log the last mount left | the item, `log.rs` |
 | The commit's settling loop | 64 passes (`SETTLE_PASSES`), then `Inconsistent` | the item, `commit.rs` |
 

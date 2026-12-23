@@ -311,6 +311,19 @@ pub struct NewInode {
     pub now: Timespec,
 }
 
+/// File data on the disk that no tree names yet: see
+/// [`WriteVolume::place_data`].
+#[derive(Debug)]
+struct Placed {
+    /// Where in the file it goes.
+    start: u64,
+    /// Its extent's logical address and length.
+    at: u64,
+    len: u64,
+    /// Its checksums, one for each sector.
+    sums: Vec<u32>,
+}
+
 impl<D: WriteDevice> WriteVolume<D> {
     /// The stat data of `ino`.
     pub fn inode(&mut self, ino: u64) -> Result<Option<InodeItem>> {
@@ -627,6 +640,7 @@ impl<D: WriteDevice> WriteVolume<D> {
             return Err(Error::Inconsistent("evicted an inode that still has names"));
         }
         self.drop_extents(ino, 0, u64::MAX)?;
+        let _ = self.relog.remove(&ino);
         let from = BtrfsKey::new(ino, 0, 0);
         let to = BtrfsKey::new(ino, u8::MAX, u64::MAX);
         for (key, _) in self.range(FS_TREE, &from, &to)? {
@@ -721,6 +735,7 @@ impl<D: WriteDevice> WriteVolume<D> {
         let item = extent.encode()?;
         self.drop_extents(ino, 0, u64::MAX)?;
         let key = BtrfsKey::new(ino, EXTENT_DATA_KEY, 0);
+        self.extent_changed(ino, 0, data.len() as u64);
         // FALLIBLE: the tree's own insert.
         self.insert(FS_TREE, key, item)?;
         let mut item = self.require_inode(ino)?;
@@ -767,7 +782,6 @@ impl<D: WriteDevice> WriteVolume<D> {
         let mut removed = 0u64;
         let mut added = 0u64;
         for extent in self.extents_overlapping(ino, start, end)? {
-            let key = BtrfsKey::new(ino, EXTENT_DATA_KEY, extent.start);
             // What is kept of the extent is made before it goes, so running
             // out of memory for it changes nothing.
             let mut kept = [None, None];
@@ -799,12 +813,7 @@ impl<D: WriteDevice> WriteVolume<D> {
                     kept[1] = Some((tail, bytes));
                 }
             }
-            self.delete(FS_TREE, &key)?;
-            removed = removed.saturating_add(extent.counted_bytes());
-            if let Some(backref) = extent.backref(ino) {
-                self.refs
-                    .add(extent.disk_bytenr, extent.disk_num_bytes, None, backref, -1)?;
-            }
+            removed = removed.saturating_add(self.take_extent(ino, &extent)?);
             for (piece, bytes) in kept.into_iter().flatten() {
                 added = added.saturating_add(self.insert_piece(ino, &piece, bytes)?);
             }
@@ -815,6 +824,19 @@ impl<D: WriteDevice> WriteVolume<D> {
             self.write_inode(ino, &item)?;
         }
         Ok(())
+    }
+
+    /// Delete one of file `ino`'s extents, with its reference. Returns what
+    /// that takes from `nbytes`.
+    fn take_extent(&mut self, ino: u64, extent: &FileExtentItem) -> Result<u64> {
+        let end = extent.end(u64::from(self.sectorsize()));
+        self.extent_changed(ino, extent.start, end.saturating_sub(extent.start));
+        self.delete(FS_TREE, &BtrfsKey::new(ino, EXTENT_DATA_KEY, extent.start))?;
+        if let Some(backref) = extent.backref(ino) {
+            self.refs
+                .add(extent.disk_bytenr, extent.disk_num_bytes, None, backref, -1)?;
+        }
+        Ok(extent.counted_bytes())
     }
 
     /// Insert one piece of a cut extent, whose item is `bytes`, with its
@@ -863,49 +885,121 @@ impl<D: WriteDevice> WriteVolume<D> {
         if self.data_room() < end.next_multiple_of(sector) - offset + unlined {
             return Err(Error::NoSpace);
         }
-        // A write from the start replaces an inline extent outright; one
-        // further in must keep its bytes, as a regular extent.
-        if offset > 0 {
-            self.unline(ino)?;
-        }
-        self.write_regular(ino, offset, data)?;
+        let placed = self.place_write(ino, offset, data)?;
+        self.record_data(ino, placed)?;
         let mut item = self.require_inode(ino)?;
         item.size = size;
         self.write_inode(ino, &item)
     }
 
-    /// Write `data` at the sector-aligned `offset` as new regular extents,
-    /// replacing whatever extents covered that range.
-    fn write_regular(&mut self, ino: u64, offset: u64, data: &[u8]) -> Result<()> {
+    /// Put a write of `data` at `offset` into file `ino` on the disk, and
+    /// what the file holds inline, if the write leaves it standing.
+    fn place_write(&mut self, ino: u64, offset: u64, data: &[u8]) -> Result<Vec<Placed>> {
+        // A write from the start replaces an inline extent outright; one
+        // further in must keep its bytes, as a regular extent, because the
+        // file is about to hold more than a leaf may.
+        if offset > 0
+            && let Some(bytes) = self.inline_bytes(ino)?
+        {
+            return self.place_data(&[(0, &bytes), (offset, data)]);
+        }
+        self.place_data(&[(offset, data)])
+    }
+
+    /// Write each of `runs`, a sector-aligned file offset and the bytes to go
+    /// there, to the disk in newly allocated space, the last sector padded
+    /// with zeros. No tree says so yet: that is
+    /// [`WriteVolume::record_data`]'s.
+    ///
+    /// Before any edit, so that a write the device refuses costs only the
+    /// write: the space goes back, the operation has changed nothing, and the
+    /// transaction with everyone else's work in it goes on, as Linux fails
+    /// the one file's `fsync`. The allocator stays past space the device
+    /// refused, so that the same write made again goes elsewhere.
+    fn place_data(&mut self, runs: &[(u64, &[u8])]) -> Result<Vec<Placed>> {
+        let before = self.edits;
+        let cursor = self.space.data_cursor();
+        let mut placed = Vec::new();
+        let result = runs
+            .iter()
+            .try_for_each(|&(offset, data)| self.place_run(offset, data, &mut placed));
+        let Err(error) = result else {
+            return Ok(placed);
+        };
+        for piece in &placed {
+            self.unalloc_data(piece.at, piece.len)?;
+        }
+        if !matches!(error, Error::DeviceWrite { .. }) {
+            self.space.rewind_data(cursor);
+        }
+        // Nothing of the operation is left in the transaction. A chunk made
+        // on the way stays, a whole change of its own.
+        self.edits = before;
+        Err(error)
+    }
+
+    /// [`WriteVolume::place_data`] for one run. What it allocated is in
+    /// `placed` whether it succeeds or not.
+    fn place_run(&mut self, offset: u64, data: &[u8], placed: &mut Vec<Placed>) -> Result<()> {
         let sector = u64::from(self.sectorsize());
         let end = offset
             .checked_add(data.len() as u64)
             .ok_or(Error::ItemTooLarge)?;
         let aligned_end = end.next_multiple_of(sector);
-        self.drop_extents(ino, offset, aligned_end)?;
         let mut done = 0u64;
         while offset.saturating_add(done) < aligned_end {
             let want = (aligned_end - offset - done).min(MAX_EXTENT);
-            // The buffer is made before the space is taken, at the most the
-            // extent can be, so running out of memory for it takes nothing.
+            // The buffer and the note of the space are made before the space
+            // is taken, the buffer at the most the extent can be, so running
+            // out of memory for them takes nothing.
             let mut chunk =
                 fallible::with_capacity(usize::try_from(want).map_err(|_| Error::ItemTooLarge)?)?;
-            let (at, len) = self.alloc_data(want, sector)?;
-            let from = usize::try_from(done).map_err(|_| Error::ItemTooLarge)?;
-            let upto =
-                usize::try_from(done.saturating_add(len)).map_err(|_| Error::ItemTooLarge)?;
-            fallible::extend_from_slice(
-                &mut chunk,
-                data.get(from..upto.min(data.len())).unwrap_or_default(),
+            fallible::push(
+                placed,
+                Placed {
+                    start: offset.saturating_add(done),
+                    at: 0,
+                    len: 0,
+                    sums: Vec::new(),
+                },
             )?;
-            fallible::resize(
-                &mut chunk,
-                usize::try_from(len).map_err(|_| Error::ItemTooLarge)?,
-                0,
-            )?;
-            self.write_data(at, &chunk)?;
+            let (at, len) = match self.alloc_data(want, sector) {
+                Ok(extent) => extent,
+                Err(error) => {
+                    let _ = placed.pop();
+                    return Err(error);
+                }
+            };
+            let piece = placed
+                .last_mut()
+                .ok_or(Error::Inconsistent("placed data vanished"))?;
+            (piece.at, piece.len) = (at, len);
+            fill_padded(&mut chunk, data, done, len)?;
+            piece.sums =
+                fallible::collect(chunk.chunks(self.geometry.sectorsize as usize).map(crc32c))?;
+            for physical in self.chunks.copies(at, len)? {
+                self.device.write_at(physical, &chunk)?;
+            }
+            done = done.saturating_add(len);
+        }
+        Ok(())
+    }
+
+    /// Make `placed`, which [`WriteVolume::place_data`] put on the disk, file
+    /// `ino`'s extents there, with their checksums, replacing whatever
+    /// extents covered those ranges.
+    fn record_data(&mut self, ino: u64, placed: Vec<Placed>) -> Result<()> {
+        for Placed {
+            start,
+            at,
+            len,
+            sums,
+        } in placed
+        {
+            self.drop_extents(ino, start, start.saturating_add(len))?;
+            crate::csum::insert_sums(self, at, &sums)?;
             let piece = FileExtentItem {
-                start: offset.saturating_add(done),
+                start,
                 generation: self.transid,
                 ram_bytes: len,
                 compression: 0,
@@ -916,7 +1010,8 @@ impl<D: WriteDevice> WriteVolume<D> {
                 offset: 0,
                 num_bytes: len,
             };
-            let key = BtrfsKey::new(ino, EXTENT_DATA_KEY, piece.start);
+            let key = BtrfsKey::new(ino, EXTENT_DATA_KEY, start);
+            self.extent_changed(ino, start, len);
             // FALLIBLE: the tree's own insert, which reports running out of memory.
             self.insert(FS_TREE, key, piece.encode()?)?;
             if let Some(backref) = piece.backref(ino) {
@@ -925,38 +1020,24 @@ impl<D: WriteDevice> WriteVolume<D> {
             let mut item = self.require_inode(ino)?;
             item.nbytes = item.nbytes.saturating_add(len);
             self.write_inode(ino, &item)?;
-            done = done.saturating_add(len);
         }
         Ok(())
     }
 
-    /// Turn an inline extent into a regular one, because the file is about to
-    /// hold more than a leaf may.
-    fn unline(&mut self, ino: u64) -> Result<()> {
+    /// What file `ino` holds inline, `None` if it holds nothing so.
+    fn inline_bytes(&mut self, ino: u64) -> Result<Option<Vec<u8>>> {
         let key = BtrfsKey::new(ino, EXTENT_DATA_KEY, 0);
         let Some(data) = self.get(FS_TREE, &key)? else {
-            return Ok(());
+            return Ok(None);
         };
         let extent = FileExtentItem::parse(&key, &data, self.sectorsize())?;
         if !extent.is_inline() {
-            return Ok(());
+            return Ok(None);
         }
         let mut bytes =
             fallible::zeroed(usize::try_from(extent.ram_bytes).map_err(|_| Error::ItemTooLarge)?)?;
         self.copy_extent(&extent, 0, &mut bytes, true)?;
-        self.drop_extents(ino, 0, u64::from(self.sectorsize()))?;
-        self.write_regular(ino, 0, &bytes)
-    }
-
-    /// Write data to every copy of `[at, at + data.len())`, and its checksums
-    /// into the checksum tree.
-    fn write_data(&mut self, at: u64, data: &[u8]) -> Result<()> {
-        for physical in self.chunks.copies(at, data.len() as u64)? {
-            self.device.write_at(physical, data)?;
-        }
-        let sums: Vec<u32> =
-            fallible::collect(data.chunks(self.sectorsize() as usize).map(crc32c))?;
-        crate::csum::insert_sums(self, at, &sums)
+        Ok(Some(bytes))
     }
 
     /// Cut file `ino` to `size` bytes: extents past it go, and an inline
@@ -992,11 +1073,13 @@ impl<D: WriteDevice> WriteVolume<D> {
         // Read before anything changes: a sector that fails its checksum
         // refuses the cut, and aborts nothing.
         let tail = self.cut_sector(ino, size)?;
+        // Written before anything changes too, for the same reason.
+        let placed = match &tail {
+            Some(tail) => self.place_data(&[(size - size % sector, tail)])?,
+            None => Vec::new(),
+        };
         self.drop_extents(ino, size.next_multiple_of(sector), u64::MAX)?;
-        match tail {
-            Some(tail) => self.write_regular(ino, size - size % sector, &tail),
-            None => Ok(()),
-        }
+        self.record_data(ino, placed)
     }
 
     /// The sector holding `size`, with the bytes past it zeroed, for a file
@@ -1236,6 +1319,16 @@ impl<D: WriteDevice> WriteVolume<D> {
     pub fn truncate(&mut self, ino: u64, size: u64) -> Result<()> {
         self.operation_with(Need::FREEING, |volume| volume.truncate_inner(ino, size))
     }
+}
+
+/// Put `len` bytes of `data` from `from` on into the empty `chunk`, zeros
+/// past the end of `data`.
+fn fill_padded(chunk: &mut Vec<u8>, data: &[u8], from: u64, len: u64) -> Result<()> {
+    let first = usize::try_from(from).map_err(|_| Error::ItemTooLarge)?;
+    let len = usize::try_from(len).map_err(|_| Error::ItemTooLarge)?;
+    let rest = data.get(first..).unwrap_or_default();
+    fallible::extend_from_slice(chunk, rest.get(..len.min(rest.len())).unwrap_or_default())?;
+    fallible::resize(chunk, len, 0)
 }
 
 /// `payload` with the first record whose name is `name` taken out. `record`

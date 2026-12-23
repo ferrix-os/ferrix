@@ -66,19 +66,22 @@
 //!
 //! # A cut file is the volume's again
 //!
-//! A truncation cuts the cache first, and from then on the cache asks
-//! nothing past the cut of the volume, which still holds the file as it was
-//! (`Pages::discard_from`). Then it cuts the volume, which zeroes the rest of
-//! the sector the cut falls in, and tells the cache so
-//! (`Pages::source_cut`): what is written past the cut and written back is
+//! A truncation writes back what it keeps, cuts the volume, which zeroes the
+//! rest of the sector the cut falls in, and only then cuts the cache, all
+//! under one hold of the volume. So a cut the volume refuses -- no room for
+//! that sector, no memory, a disk that will not take it -- leaves cache and
+//! volume as they were. When the cache was cut first, a refused one left it
+//! reading zeros where the volume still had the file, and a write there and
+//! an `fsync` put those zeros on the disk. The cache asks nothing past a cut
+//! of the volume (`Pages::discard_from`) until it is told that the volume
+//! holds it too (`Pages::source_cut`): what is written past the cut is then
 //! the volume's to fill like any other clean page. Until that word existed
 //! the cache forgot the volume from the cut on for the life of the inode's
 //! object, and a page written there, written back and reclaimed read as
 //! zeros, though the disk held it: Steam's pid file, made by `O_TRUNC` and
 //! five bytes, read five zero bytes once a game's load had reclaimed the
 //! cache, and a write into part of such a page wrote zeros back over the
-//! bytes around it (N150 box, 2026-11-13). A truncation the volume refuses
-//! says nothing, and the cache keeps the pages it holds past the cut.
+//! bytes around it (N150 box, 2026-11-13).
 //!
 //! # A writeback lets the lock go between slices
 //!
@@ -134,14 +137,26 @@
 //! refused with `ENOSPC` before its first edit unless the trees have room
 //! for its worst case and for the commit (`WriteVolume::admit`).
 //!
+//! # A refused write of file data
+//!
+//! File data is written before any tree is changed for it, so a write of it
+//! the device refuses aborts nothing (L.btrfs.148): the pages stay dirty, the
+//! `fsync` or `sync` that wanted them answers `EIO`, everything else goes on,
+//! and the next writeback puts them somewhere else. Linux too fails the one
+//! file and leaves the mount writable, but forgets the pages. Only a refused
+//! tree block or superblock aborts, below.
+//!
 //! # After an aborted transaction
 //!
-//! An edit that fails half-way -- a disk error, a volume that contradicts
-//! itself -- aborts the transaction, which nothing may commit. The next use
+//! An edit that fails half-way -- a disk error under a tree, a volume that
+//! contradicts itself -- aborts the transaction, which nothing may commit. The next use
 //! of the volume reloads it from its last commit and makes the mount
 //! read-only, says so through the `notice` the mount was given, and goes on
 //! answering reads; Linux turns a btrfs mount read-only on an abort too.
-//! What the aborted transaction held is lost, as on Linux.
+//! What the aborted transaction held is lost, as on Linux. A change of names
+//! is answered `EROFS` before the name is looked for, and the VFS asks again
+//! for every name it remembers (`Inode::names_went_back`), so that one made
+//! or moved by the lost transaction is neither opened nor deleted.
 //!
 //! The reload reads the last commit's chunks, roots and free space again,
 //! and that takes memory. A reload that ran out of it is tried again at
@@ -179,7 +194,8 @@
 //! cleans it up.
 
 use alloc::boxed::Box;
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
+use alloc::collections::btree_set::Range;
 use alloc::sync::{Arc, Weak};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -680,6 +696,11 @@ impl<D: WriteHandle> Shared<D> {
         op: impl FnOnce(&mut WriteVolume<D>) -> core::result::Result<T, WriteError>,
     ) -> Result<T> {
         self.with(|volume| {
+            // Before `op` looks the name up: the caller may have found it in
+            // a transaction since lost, and what is wrong is not the name.
+            if volume.is_read_only() {
+                return Err(WriteError::ReadOnly);
+            }
             self.shape_changed();
             op(volume)
         })
@@ -1079,7 +1100,7 @@ impl<D: WriteHandle> Node<D> {
             (part, still)
         };
         let size = self.meta.lock().size;
-        let written = self.write_runs(volume, &pages, &part, size);
+        let written = self.write_runs(volume, &pages, part.range(..), size);
         self.shared.note_room(volume);
         if let Err((error, first)) = written {
             let mut again = self.dirty.lock();
@@ -1124,6 +1145,26 @@ impl<D: WriteHandle> Node<D> {
     /// so only pages that are certainly present are read — which every dirty
     /// page is, because something wrote it.
     fn write_back(&self, volume: &mut WriteVolume<D>) -> Result<()> {
+        self.write_back_below(volume, u64::MAX)
+    }
+
+    /// The times of a truncation the volume has just made.
+    fn stamp_cut(&self, volume: &mut WriteVolume<D>) -> Result<()> {
+        let now = self.shared.now();
+        let stamped = volume.inode(self.ino).and_then(|item| {
+            let mut item = item.ok_or(WriteError::NotFound)?;
+            item.mtime = now;
+            item.ctime = now;
+            volume.write_inode(self.ino, &item)
+        });
+        stamped.map_err(|error| self.shared.errno(error))?;
+        self.shared.note_room(volume);
+        self.refresh(volume)
+    }
+
+    /// [`Node::write_back`] of the pages before page `end`. The others stay
+    /// dirty: a truncation is about to drop them, if the volume takes it.
+    fn write_back_below(&self, volume: &mut WriteVolume<D>, end: u64) -> Result<()> {
         let store = self.pages.lock().clone();
         // What shared mappings wrote, before the spin lock below: taking their
         // translations down is a shootdown (ledger 5981 (1)). With no memory for
@@ -1172,9 +1213,16 @@ impl<D: WriteHandle> Node<D> {
             return Ok(());
         };
         let size = self.meta.lock().size;
-        let written = self.write_runs(volume, &pages, &dirty, size);
+        let left = dirty.range(end..).next().copied();
+        let written = self.write_runs(volume, &pages, dirty.range(..end), size);
         self.shared.note_room(volume);
-        if let Err((error, first)) = written {
+        // The first page not written: where it failed, or where it was to
+        // stop.
+        let stopped = match written {
+            Ok(()) => left.map(|first| (Ok(()), first)),
+            Err((error, first)) => Some((Err(error), first)),
+        };
+        if let Some((answer, first)) = stopped {
             reported.failed_from = Some(first);
             // The pages from the run that failed on stay dirty, to be written
             // when there is room, or to go with the file.
@@ -1186,7 +1234,7 @@ impl<D: WriteHandle> Node<D> {
             still.extend(dirty.range(first..));
             self.shared
                 .reserve_anyway(still.len().saturating_sub(before) as u64);
-            return Err(error);
+            return answer;
         }
         reported.failed_from = None;
         self.refresh(volume)
@@ -1198,7 +1246,7 @@ impl<D: WriteHandle> Node<D> {
         &self,
         volume: &mut WriteVolume<D>,
         pages: &Arc<dyn Pages>,
-        dirty: &BTreeSet<u64>,
+        dirty: Range<'_, u64>,
         size: u64,
     ) -> core::result::Result<(), (Errno, u64)> {
         let page = usize::try_from(PAGE_SIZE).map_err(|_| (Errno::EIO, 0))?;
@@ -1288,19 +1336,6 @@ impl<D: WriteHandle> Node<D> {
             Err(Errno::ENOSPC) => Ok(()),
             other => other,
         }
-    }
-
-    /// Apply `edit` to the volume with this inode's dirty pages written back
-    /// first, so what the edit sees is what the file holds.
-    fn with_written_back<T>(
-        &self,
-        edit: impl FnOnce(&mut WriteVolume<D>) -> core::result::Result<T, WriteError>,
-    ) -> Result<T> {
-        let mut volume = self.shared.lock();
-        self.write_back(&mut volume)?;
-        let out = edit(&mut volume).map_err(|error| self.shared.errno(error))?;
-        self.refresh(&mut volume)?;
-        Ok(out)
     }
 }
 
@@ -1615,25 +1650,33 @@ impl<D: WriteHandle> Inode for Node<D> {
         if self.kind != FileType::Regular {
             return Err(Errno::EINVAL);
         }
-        // Before the cache is cut: a read-only mount keeps what it holds.
         if *self.shared.read_only.lock() {
             return Err(Errno::EROFS);
         }
-        // And before it is cut, the sector the cut falls in must read whole:
-        // the volume refuses to cut a damaged one, and the cache could not be
-        // put back. A dirty page is written over it first, and needs none.
         let ino = self.ino;
-        if !len.is_multiple_of(PAGE_SIZE) && !self.dirty.lock().contains(&(len / PAGE_SIZE)) {
-            self.shared.with(|volume| volume.check_cut(ino, len))?;
-        }
         *self.shared.freed.lock() = true;
         let pages = self.pages()?;
         // The page the cut falls in is zeroed past it in place, so reclaim
-        // must not give its frame back meanwhile.
+        // must not give its frame back meanwhile; and the pages after it stay
+        // held until the cache is told that the volume holds the cut: a
+        // reclaim that chose its pages before would otherwise drop one
+        // written past it while the cache still reads zeros there (ledger
+        // 9881 C6). The writeback below holds what it writes itself.
         let still = self.hold_still(len / PAGE_SIZE, u64::MAX)?;
-        // Cut the cache first, so a page past the new end cannot be written
-        // back over what the truncation removed.
-        pages.resize(len);
+        let mut volume = self.shared.lock();
+        // What the cut keeps, so that the volume cuts what the file holds.
+        self.write_back_below(&mut volume, len.div_ceil(PAGE_SIZE))?;
+        // The volume first: see "A cut file is the volume's again".
+        volume
+            .truncate(ino, len)
+            .map_err(|error| self.shared.errno(error))?;
+        // Under the same hold of the volume, so no writeback comes between
+        // and puts a page past the cut back. None of this can be refused.
+        {
+            let mut meta = self.meta.lock();
+            meta.size = len;
+            pages.resize(len);
+        }
         pages.discard_from(len);
         {
             let mut dirty = self.dirty.lock();
@@ -1641,26 +1684,20 @@ impl<D: WriteHandle> Inode for Node<D> {
             dirty.retain(|&page| page * PAGE_SIZE < len);
             self.shared.release((before - dirty.len()) as u64);
         }
-        let now = self.shared.now();
-        // The pages from the cut on stay held still until the cache is told
-        // that the volume holds the cut: a reclaim that chose its pages
-        // before the cut would otherwise drop one written past it while the
-        // cache still reads zeros there (ledger 9881 C6). The writeback
-        // below holds what it writes still itself, beside this.
-        self.with_written_back(|volume| {
-            volume.truncate(ino, len)?;
-            let mut item = volume.inode(ino)?.ok_or(WriteError::NotFound)?;
-            item.mtime = now;
-            item.ctime = now;
-            volume.write_inode(ino, &item)
-        })?;
-        // The volume holds the file as cut: zeros from `len` on, in the
-        // sector the cut falls in too (`WriteVolume::truncate`). So the
-        // cache may fill from it past the cut again; had the truncation
-        // failed, the cache would keep what it holds there instead.
+        let stamped = self.stamp_cut(&mut volume);
+        // Not under the volume's lock: a store may read its source at this
+        // word. The pages held still cover the time between, and the cut is
+        // made whatever became of its times.
+        drop(volume);
         pages.source_cut();
         drop(still);
-        Ok(())
+        stamped
+    }
+
+    /// Once an aborted transaction is gone and the volume is back at its last
+    /// commit: names the VFS remembers may be the lost transaction's.
+    fn names_went_back(&self) -> bool {
+        *self.shared.read_only.lock()
     }
 
     fn lookup(&self, name: &[u8]) -> Result<Arc<dyn Inode>> {
@@ -1750,7 +1787,10 @@ impl<D: WriteHandle> Inode for Node<D> {
             .map_err(|_| Errno::EXDEV)?;
         let (from, to, now) = (self.ino, parent.ino, self.shared.now());
         let mut volume = self.shared.lock();
-        // Under the lock, as [`Shared::reshape`] says.
+        // Both as [`Shared::reshape`] says.
+        if volume.is_read_only() {
+            return Err(Errno::EROFS);
+        }
         self.shared.shape_changed();
         self.shared.evict_queued(&mut volume)?;
         let (moved, replaces_file) = (|| {
@@ -1949,7 +1989,7 @@ fn check_replaceable<D: WriteDevice>(
 /// The cap is what keeps a writeback's buffer bounded: a file written whole
 /// is one run of every page it has, and a kernel with a few megabytes of heap
 /// cannot hold a copy of it.
-fn runs(dirty: &BTreeSet<u64>, most: usize) -> Vec<(u64, usize)> {
+fn runs(dirty: Range<'_, u64>, most: usize) -> Vec<(u64, usize)> {
     let mut out: Vec<(u64, usize)> = Vec::new();
     for &page in dirty {
         match out.last_mut() {

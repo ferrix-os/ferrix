@@ -1163,7 +1163,7 @@ impl Namespace {
     ///
     /// Nothing is freed under the lock: the caller holds the directory, and
     /// the children taken out are dropped after the lock is released.
-    fn forget_with_children(&self, directory: &Arc<Dentry>) {
+    pub(crate) fn forget_with_children(&self, directory: &Arc<Dentry>) {
         let released: Vec<Arc<Dentry>> = {
             let mut cache = self.shared.cache.lock();
             let mut released = Vec::new();
@@ -1182,6 +1182,27 @@ impl Namespace {
         let kept = self.shared.paged.lock().take(directory);
         drop(kept);
         drop(released);
+    }
+
+    /// Whether something is mounted on `dentry`, in any namespace, or in this
+    /// one on something below it. With no memory to look, it is said to.
+    pub(crate) fn holds_a_mount(&self, dentry: &Arc<Dentry>) -> bool {
+        if dentry.is_mountpoint() {
+            return true;
+        }
+        let Ok(mounts) = self.snapshot() else {
+            return true;
+        };
+        mounts.iter().any(|mount| {
+            let mut at = mount.parent().map(|(_, covered)| covered);
+            while let Some(here) = at {
+                if Arc::ptr_eq(&here, dentry) {
+                    return true;
+                }
+                at = here.parent();
+            }
+            false
+        })
     }
 
     /// What is mounted on `at`, in the table of the namespace `at`'s mount
@@ -2192,8 +2213,9 @@ impl Namespace {
             .is_some_and(|found| Arc::ptr_eq(found, mount))
     }
 
-    /// Every mount of the table, copied out: the change lock is held, so
-    /// the table cannot grow between its size being read and the copy.
+    /// Every mount of the table, copied out: with the change lock held, the
+    /// table cannot grow between its size being read and the copy. Without
+    /// it, a mount made in between may be left out.
     fn snapshot(&self) -> Result<Vec<Arc<Mount>>> {
         let len = self.tree.mounts.lock().len();
         let mut all = Vec::new();

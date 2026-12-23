@@ -118,26 +118,10 @@ impl<D: WriteDevice> WriteVolume<D> {
             depth: 0,
             admitting: false,
             edits: 0,
+            relog: BTreeMap::new(),
             reserve: Reserved::none(),
         };
-        let _ = fallible::insert(
-            &mut volume.roots,
-            CHUNK_TREE_OBJECTID,
-            Root {
-                bytenr: sb.chunk_root(),
-                level: sb.chunk_root_level(),
-                generation: sb.chunk_root_generation(),
-            },
-        )?;
-        let _ = fallible::insert(
-            &mut volume.roots,
-            ROOT_TREE_OBJECTID,
-            Root {
-                bytenr: sb.root(),
-                level: sb.root_level(),
-                generation: sb.generation(),
-            },
-        )?;
+        volume.take_roots(&sb)?;
         volume.geometry.chunk_tree_uuid = volume.read_chunk_tree_uuid(&sb)?;
         volume.load_chunks()?;
         volume.unallocated = volume.measure_unallocated()?;
@@ -151,6 +135,23 @@ impl<D: WriteDevice> WriteVolume<D> {
             volume.replay_log(log, sb.log_root_level(), sb.log_root_transid())?;
         }
         Ok(volume)
+    }
+
+    /// Take the two roots the superblock names, which every other hangs from.
+    fn take_roots(&mut self, sb: &Superblock) -> Result<()> {
+        let chunk = Root {
+            bytenr: sb.chunk_root(),
+            level: sb.chunk_root_level(),
+            generation: sb.chunk_root_generation(),
+        };
+        let root = Root {
+            bytenr: sb.root(),
+            level: sb.root_level(),
+            generation: sb.generation(),
+        };
+        let _ = fallible::insert(&mut self.roots, CHUNK_TREE_OBJECTID, chunk)?;
+        let _ = fallible::insert(&mut self.roots, ROOT_TREE_OBJECTID, root)?;
+        Ok(())
     }
 
     /// Throw the running transaction away and reload the committed state.
@@ -197,6 +198,7 @@ impl<D: WriteDevice> WriteVolume<D> {
         self.refs = DelayedRefs::default();
         self.stale_roots = BTreeSet::new();
         self.clean = CleanNodes::new();
+        self.relog = BTreeMap::new();
         let WriteVolume {
             device: _,
             geometry,
@@ -217,6 +219,7 @@ impl<D: WriteDevice> WriteVolume<D> {
             abort_cause,
             read_only: _,
             edits,
+            relog,
             depth,
             admitting: _,
             reserve: _,
@@ -240,6 +243,7 @@ impl<D: WriteDevice> WriteVolume<D> {
         self.space = space;
         self.chunks_changed = chunks_changed;
         self.growing = growing;
+        self.relog = relog;
         self.aborted = aborted;
         self.abort_cause = abort_cause;
         self.read_only = true;

@@ -100,7 +100,8 @@ impl<D: WriteDevice> WriteVolume<D> {
             // records one generation for both.
             let _ = volume.cow_root(ROOT_TREE_OBJECTID)?;
             volume.settle()?;
-            volume.write_nodes()?;
+            let owned = fallible::collect(volume.dirty.keys().copied())?;
+            volume.write_nodes(&owned)?;
             volume.device.flush()?;
             // The last allocations of the commit: what unpinning leaves, and
             // the superblocks. Past the primary's write nothing allocates.
@@ -345,12 +346,12 @@ impl<D: WriteDevice> WriteVolume<D> {
         Ok(!stale.is_empty())
     }
 
-    /// Serialise every node the transaction owns and write each copy.
-    pub(crate) fn write_nodes(&mut self) -> Result<()> {
+    /// Serialise the nodes at `addresses`, which the transaction owns, and
+    /// write each copy.
+    pub(crate) fn write_nodes(&mut self, addresses: &[u64]) -> Result<()> {
         let size = self.nodesize() as usize;
         let mut buf = fallible::zeroed(size)?;
-        let addresses: Vec<u64> = fallible::collect(self.dirty.keys().copied())?;
-        for logical in addresses {
+        for &logical in addresses {
             let node = self.node(logical)?;
             node.write(
                 &mut buf,

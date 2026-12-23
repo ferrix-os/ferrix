@@ -394,7 +394,12 @@ impl Namespace {
         // rename move the only one. `Dentry::insert_looked_up` says why.
         loop {
             if let Some(child) = dir.cached_child(name) {
-                return Ok(child);
+                if !inode.names_went_back() || self.still_named(inode.as_ref(), name, &child)? {
+                    return Ok(child);
+                }
+                dir.forget_child(name, &child);
+                self.forget_with_children(&child);
+                continue;
             }
             let generation = dir.generation();
             let found = look_up(inode.as_ref(), name)?;
@@ -405,6 +410,24 @@ impl Namespace {
                 return Ok(child);
             }
         }
+    }
+
+    /// Whether the remembered `child` is still what `name` is in `dir`, whose
+    /// filesystem went back to an earlier state
+    /// ([`crate::node::Inode::names_went_back`]), or must be kept for a mount
+    /// on it or below it.
+    fn still_named(
+        &self,
+        dir: &dyn crate::node::Inode,
+        name: &[u8],
+        child: &Arc<Dentry>,
+    ) -> Result<bool> {
+        let same = match (look_up(dir, name)?, child.inode()) {
+            (Some(found), Some(held)) => Arc::ptr_eq(&found, &held),
+            (None, None) => true,
+            _ => false,
+        };
+        Ok(same || self.holds_a_mount(child))
     }
 
     /// Step onto whatever is mounted on `at`, repeatedly: the mount on top

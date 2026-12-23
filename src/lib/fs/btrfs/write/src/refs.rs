@@ -53,6 +53,15 @@ impl DelayedRefs {
         Ok(())
     }
 
+    /// Take `bytenr`'s head away: the extent was allocated and given back
+    /// with nothing ever referring to it.
+    pub fn forget(&mut self, bytenr: u64) -> Result<()> {
+        match self.heads.remove(&bytenr) {
+            Some(head) if head.deltas.is_empty() => Ok(()),
+            _ => Err(Error::Inconsistent("gave back an extent in use")),
+        }
+    }
+
     /// Queue a change of `delta` to `backref` on the extent at `bytenr`.
     pub fn add(
         &mut self,

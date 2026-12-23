@@ -762,6 +762,272 @@ fn an_aborted_transaction_leaves_the_mount_read_only_at_its_last_commit() {
     assert!(fs.root().lookup(b"lost").is_err());
 }
 
+/// A disk that refuses its next so many writes.
+#[derive(Clone, Debug)]
+struct BadWrites(Disk, Arc<std::sync::atomic::AtomicU32>);
+
+impl BadWrites {
+    fn mounted() -> (
+        Disk,
+        Arc<std::sync::atomic::AtomicU32>,
+        Arc<RwBtrfs<BadWrites>>,
+    ) {
+        let disk = Disk::new(BLANK);
+        let refuse = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let device = BadWrites(disk.clone(), Arc::clone(&refuse));
+        let fs = RwBtrfs::mount(
+            device,
+            0x0800_0011,
+            storage(),
+            Arc::new(Fixed),
+            &SpinParker,
+            notice,
+        )
+        .unwrap();
+        (disk, refuse, fs)
+    }
+}
+
+impl Device for BadWrites {
+    fn read_at(&mut self, physical: u64, buf: &mut [u8], kind: ReadKind) -> Result<(), BtrfsError> {
+        self.0.read_at(physical, buf, kind)
+    }
+}
+
+impl ferrix_btrfs_write::WriteDevice for BadWrites {
+    fn write_at(&mut self, physical: u64, data: &[u8]) -> ferrix_btrfs_write::Result<()> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self
+            .1
+            .try_update(SeqCst, SeqCst, |left| left.checked_sub(1))
+            .is_ok()
+        {
+            return Err(ferrix_btrfs_write::Error::DeviceWrite { physical });
+        }
+        self.0.write_at(physical, data)
+    }
+
+    fn flush(&mut self) -> ferrix_btrfs_write::Result<()> {
+        Ok(())
+    }
+}
+
+/// Verifies: L.btrfs.148
+#[test]
+fn a_refused_write_of_one_files_data_fails_that_fsync_and_nothing_else() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let (disk, refuse, fs) = BadWrites::mounted();
+    let root = fs.root();
+    let file = make_file(&root, b"file", &[1u8; 50_000]);
+    fs.sync().unwrap();
+    let _ = file.write_at(4096, &[2u8; 8192], false).unwrap();
+    // The first write of the writeback is the data.
+    refuse.store(1, SeqCst);
+    assert_eq!(file.fsync(false), Err(Errno::EIO));
+    // The mount goes on, and the pages are written elsewhere.
+    let other = make_file(&root, b"other", &[3u8; 9000]);
+    other.fsync(false).unwrap();
+    file.fsync(false).unwrap();
+    let mut want = vec![1u8; 50_000];
+    want[4096..12_288].fill(2);
+    assert_eq!(read_all(&file), want);
+    // And so does a sync that meets one: it commits the rest.
+    let _ = file.write_at(0, &[4u8; 4096], false).unwrap();
+    want[..4096].fill(4);
+    let _ = other.write_at(0, &[5u8; 9000], false).unwrap();
+    refuse.store(1, SeqCst);
+    assert_eq!(fs.sync(), Err(Errno::EIO));
+    fs.sync().unwrap();
+    // A crash now, and everything is there.
+    let after = mount(&disk);
+    assert_eq!(read_all(&after.root().lookup(b"file").unwrap()), want);
+    assert_eq!(
+        read_all(&after.root().lookup(b"other").unwrap()),
+        vec![5u8; 9000]
+    );
+}
+
+/// After a cut of `file` to 5,000 bytes was refused: it is whole, live, and
+/// after a write past the refused cut, an `fsync` and a remount of `disk`.
+/// `end` is how the refusal is ended.
+fn assert_uncut(file: &Arc<dyn Inode>, mut want: Vec<u8>, disk: &Disk, end: impl FnOnce()) {
+    assert_eq!(file.metadata().size, want.len() as u64);
+    assert!(read_all(file) == want, "the refused cut shows");
+    end();
+    assert!(read_all(file) == want, "the refused cut shows later");
+    let _ = file.write_at(6000, b"ten bytes!", false).unwrap();
+    want[6000..6010].copy_from_slice(b"ten bytes!");
+    file.fsync(false).unwrap();
+    assert!(read_all(file) == want);
+    let after = mount(disk);
+    let there = read_all(&after.root().lookup(b"file").unwrap());
+    assert!(there == want, "the refused cut reached the disk");
+}
+
+/// Verifies: L.btrfs.148
+#[test]
+fn a_cut_refused_by_the_disk_leaves_the_file_and_the_cache() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let (disk, refuse, fs) = BadWrites::mounted();
+    let root = fs.root();
+    let file = make_file(&root, b"file", &[1u8; 50_000]);
+    fs.sync().unwrap();
+    // Bytes not yet written back, on both sides of the cut: the refused
+    // truncation loses neither.
+    let mut want = vec![1u8; 50_000];
+    for at in [100usize, 30_000] {
+        let _ = file.write_at(at as u64, b"dirty", false).unwrap();
+        want[at..at + 5].copy_from_slice(b"dirty");
+    }
+    refuse.store(u32::MAX, SeqCst);
+    assert_eq!(file.set_len(5000), Err(Errno::EIO));
+    // Again with nothing to write back below the cut: the cut's own sector.
+    refuse.store(0, SeqCst);
+    file.fsync(false).unwrap();
+    let _ = file.write_at(40_000, b"dirty", false).unwrap();
+    want[40_000..40_005].copy_from_slice(b"dirty");
+    let room = fs.statfs().blocks_available;
+    refuse.store(1, SeqCst);
+    assert_eq!(file.set_len(5000), Err(Errno::EIO));
+    // The page past the cut is dirty yet, and its room still taken.
+    assert_eq!(fs.statfs().blocks_available, room);
+    assert_uncut(&file, want, &disk, || refuse.store(0, SeqCst));
+    file.set_len(5000).unwrap();
+    assert_eq!(read_all(&file).len(), 5000);
+}
+
+/// Verifies: L.btrfs.151
+#[test]
+fn a_cut_refused_for_want_of_room_leaves_the_file_and_the_cache() {
+    let disk = Disk::new(BLANK);
+    let fs = mount(&disk);
+    let root = fs.root();
+    let file = make_file(&root, b"file", &[1u8; 50_000]);
+    fs.sync().unwrap();
+    let room = usize::try_from(fs.statfs().blocks_available * 4096).unwrap();
+    let big = root.create(b"big", NewNode::Regular, 0o644).unwrap();
+    let piece = vec![9u8; 1 << 20];
+    let mut at = 0;
+    while at < room {
+        let len = piece.len().min(room - at);
+        let _ = big.write_at(at as u64, &piece[..len], false).unwrap();
+        at += len;
+    }
+    fs.sync().unwrap();
+    assert_eq!(fs.statfs().blocks_available, 0);
+    assert_eq!(file.set_len(5000), Err(Errno::ENOSPC));
+    // A cut between sectors writes nothing, and makes the room.
+    assert_uncut(&file, vec![1u8; 50_000], &disk, || {
+        big.set_len(1 << 20).unwrap();
+        fs.sync().unwrap();
+    });
+}
+
+/// Verifies: L.btrfs.151
+#[test]
+fn a_cut_refused_for_want_of_memory_leaves_the_file_and_the_cache() {
+    use core::sync::atomic::Ordering::Relaxed;
+    let disk = Disk::new(BLANK);
+    let refuse = Arc::new(core::sync::atomic::AtomicBool::new(false));
+    let fs = RwBtrfs::mount_reserved(
+        disk.clone(),
+        0x0800_0014,
+        storage(),
+        Arc::new(Fixed),
+        &SpinParker,
+        notice,
+        Some(Box::new(Refusing(Arc::clone(&refuse)))),
+    )
+    .unwrap();
+    let root = fs.root();
+    let file = make_file(&root, b"file", &[1u8; 50_000]);
+    fs.sync().unwrap();
+    refuse.store(true, Relaxed);
+    assert_eq!(file.set_len(5000), Err(Errno::ENOMEM));
+    assert_uncut(&file, vec![1u8; 50_000], &disk, || {
+        refuse.store(false, Relaxed);
+    });
+}
+
+/// Verifies: L.btrfs.21
+#[test]
+fn names_of_a_lost_transaction_are_gone_and_the_rest_answer_erofs() {
+    use ferrix_vfs::tmpfs::Tmpfs;
+    let (_, refuse, fs) = BadWrites::mounted();
+    let ns = ferrix_vfs::Namespace::new(
+        Tmpfs::for_kernel(1, Arc::new(Fixed), storage(), 0o755),
+        Arc::new(SpinParker),
+    );
+    let ctx = ns.context();
+    ns.mkdir(&ctx, None, b"/mnt", 0o755).unwrap();
+    let at = ns.resolve(&ctx, None, b"/mnt", true).unwrap();
+    let _ = ns
+        .mount(Arc::clone(&fs) as Arc<dyn FileSystem>, &at)
+        .unwrap();
+    let mode = ferrix_vfs::RenameMode::Replace;
+    for dir in [b"/mnt/dir".as_slice(), b"/mnt/dir/deep", b"/mnt/empty"] {
+        ns.mkdir(&ctx, None, dir, 0o755).unwrap();
+    }
+    let root = fs.root();
+    drop(make_file(&root, b"kept", b"kept"));
+    drop(make_file(&root, b"old", b"moved"));
+    drop(make_file(&root, b"deleted", b"back again"));
+    fs.sync().unwrap();
+    // The transaction that will be lost: a rename, a removal, a file and
+    // directories made. And a mount below each kind of directory.
+    ns.rename(&ctx, (None, b"/mnt/old"), (None, b"/mnt/new"), mode)
+        .unwrap();
+    ns.unlink(&ctx, None, b"/mnt/deleted").unwrap();
+    let _ = ns.resolve(&ctx, None, b"/mnt/deleted", true).err();
+    ns.mkdir(&ctx, None, b"/mnt/lost", 0o755).unwrap();
+    ns.mkdir(&ctx, None, b"/mnt/made", 0o755).unwrap();
+    ns.mkdir(&ctx, None, b"/mnt/made/below", 0o755).unwrap();
+    for (dev, on) in [(2, b"/mnt/dir/deep".as_slice()), (3, b"/mnt/made/below")] {
+        let at = ns.resolve(&ctx, None, on, true).unwrap();
+        let over = Tmpfs::for_kernel(dev, Arc::new(Fixed), storage(), 0o755);
+        let _ = ns.mount(over, &at).unwrap();
+    }
+    refuse.store(u32::MAX, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(fs.sync(), Err(Errno::EIO));
+    refuse.store(0, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(fs.root().lookup(b"kept").map(drop), Ok(()));
+
+    // Only the lost transaction had these: not there, by any call.
+    for gone in [b"/mnt/new".as_slice(), b"/mnt/lost"] {
+        let found = ns.resolve(&ctx, None, gone, true).err();
+        assert_eq!(found, Some(Errno::ENOENT), "{gone:?}");
+    }
+    assert_eq!(
+        ns.unlink(&ctx, None, b"/mnt/new").err(),
+        Some(Errno::ENOENT)
+    );
+    // What the last commit has is back, and cannot be changed.
+    for back in [b"/mnt/old".as_slice(), b"/mnt/deleted", b"/mnt/kept"] {
+        let _ = ns.resolve(&ctx, None, back, true).unwrap();
+        assert_eq!(
+            ns.unlink(&ctx, None, back).err(),
+            Some(Errno::EROFS),
+            "{back:?}"
+        );
+    }
+    assert_eq!(
+        ns.rmdir(&ctx, None, b"/mnt/empty").err(),
+        Some(Errno::EROFS)
+    );
+    assert_eq!(
+        ns.rename(&ctx, (None, b"/mnt/kept"), (None, b"/mnt/x"), mode)
+            .err(),
+        Some(Errno::EROFS)
+    );
+    // A name asked of the mount itself, which the volume no longer has.
+    assert_eq!(root.unlink(b"new").err(), Some(Errno::EROFS));
+    // The mounts are still where they were.
+    for on in [b"/mnt/dir/deep".as_slice(), b"/mnt/made/below"] {
+        ns.mkdir(&ctx, None, &[on, b"/in"].concat(), 0o755)
+            .unwrap_or_else(|error| panic!("the mount on {on:?} is gone: {error:?}"));
+    }
+}
+
 /// Verifies: L.btrfs.107
 #[test]
 fn an_aborted_volume_whose_last_commit_cannot_be_read_says_so_once() {
@@ -1738,9 +2004,13 @@ fn every_change_of_a_dirty_set_tells_its_store_the_count_after_it() {
     );
     assert_eq!(told(&storage).last(), Some(&3));
     file.set_len(page as u64).unwrap();
-    // The cut, then the writeback the truncation makes after it.
+    // The writeback of the page kept takes all three and returns the two
+    // past the cut, which the cut then drops.
     let cut = told(&storage);
-    assert!(cut.ends_with(&[3, 1, 0]), "the truncation's cut: {cut:?}");
+    assert!(
+        cut.ends_with(&[3, 0, 2, 0]),
+        "the truncation's cut: {cut:?}"
+    );
 }
 
 /// A store that notes each cut and each word that the source holds it, and

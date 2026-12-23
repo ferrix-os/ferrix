@@ -350,8 +350,8 @@
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/fs.rs::drop_extents_inner": {
-      "complexity": 21,
-      "lines": 40,
+      "complexity": 19,
+      "lines": 35,
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/fs.rs::encode_inode": {
@@ -370,13 +370,8 @@
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/fs.rs::write_file_inner": {
-      "complexity": 17,
-      "lines": 23,
-      "recursive": false
-    },
-    "src/lib/fs/btrfs/write/src/fs.rs::write_regular": {
-      "complexity": 19,
-      "lines": 46,
+      "complexity": 16,
+      "lines": 22,
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/grow.rs::record_chunk": {
@@ -415,8 +410,8 @@
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/open.rs::open_committed": {
-      "complexity": 20,
-      "lines": 68,
+      "complexity": 19,
+      "lines": 52,
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/tree.rs::fixup": {

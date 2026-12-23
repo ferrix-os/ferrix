@@ -1045,6 +1045,41 @@ package FerrixBtrfsRequirements {
             attribute :>> parent = "H.STORE.4";
             attribute :>> unit = "ferrix_btrfs_write::log::WriteVolume::log_inode";
         }
+        // The other two of 2026-12-23's stress test: docs/BACKLOG.md, btrfs-stress.
+        requirement <'L.btrfs.149'> aLogCommitWritesTheLogAlone : ItemLowLevel {
+            attribute :>> statement = "A log commit that is not made a full commit
+                (L.btrfs.145) shall write the blocks of the log and the primary
+                superblock, and no other block of the transaction.";
+            attribute :>> criterion = "With the fs tree and the checksum tree changed
+                in the same transaction, every write of each of three log commits
+                lands on a copy of a block of the log or on the primary superblock,
+                and the volume opened as the disk stands holds the logged file.";
+            attribute :>> parent = "H.STORE.4";
+            attribute :>> unit = ("ferrix_btrfs_write::log::WriteVolume::commit_log",
+                "ferrix_btrfs_write::log::WriteVolume::write_log",
+                "ferrix_btrfs_write::commit::WriteVolume::write_nodes");
+        }
+        requirement <'L.btrfs.150'> anFsyncLogsWhatChanged : ItemLowLevel {
+            attribute :>> statement = "log_inode shall leave the log holding every
+                item the fs tree has of the inode and no other of it, with the
+                checksums of its data; for an inode logged before in the same
+                transaction it shall write no file extent that has not changed
+                since.";
+            attribute :>> criterion = "Over twelve seeds of sixty writes,
+                truncations, inline rewrites and commits, the log after each
+                log_inode equals the fs tree's items of the inode, has a checksum for
+                every sector, and replays to the file's content, checking clean; and
+                logging 32 changed extents of a file of 4,096 writes no more than 80
+                nodes and less than twice what it does for a file of 1,024.";
+            attribute :>> parent = "H.STORE.4";
+            attribute :>> unit = ("ferrix_btrfs_write::log::WriteVolume::log_inode",
+                "ferrix_btrfs_write::log::WriteVolume::relog_items",
+                "ferrix_btrfs_write::log::WriteVolume::extent_changed",
+                "ferrix_btrfs_write::log::WriteVolume::drop_log",
+                "ferrix_btrfs_write::fs::WriteVolume::take_extent",
+                "ferrix_btrfs_write::fs::WriteVolume::record_data",
+                "ferrix_btrfs_write::fs::WriteVolume::write_inline");
+        }
     }
 
     package Space {
@@ -1200,6 +1235,19 @@ package FerrixBtrfsRequirements {
                 "ferrix_btrfs_write::volume::WriteVolume::alloc_data",
                 "ferrix_btrfs_write::grow::WriteVolume::data_room");
         }
+        requirement <'L.btrfs.151'> aCutWithNoRoomChangesNothing : ItemLowLevel {
+            attribute :>> statement = "A cut inside a sector shall be refused with
+                NoSpace before it changes anything, aborting nothing, when there is no
+                data room for that sector written anew.";
+            attribute :>> criterion = "On a volume with no data room, a cut inside
+                a sector answers NoSpace, the transaction is not aborted, every file
+                is as it was, and the commit checks clean. Through the writable mount,
+                load, a cut refused so, or for want of memory, leaves the file as it
+                was, read live and, after a later write and fsync, from the disk.";
+            attribute :>> parent = "H.STORE.6";
+            attribute :>> unit = ("ferrix_btrfs_write::fs::WriteVolume::cut_extents",
+                "ferrix_btrfs_write::fs::WriteVolume::place_data");
+        }
         requirement <'L.btrfs.101'> theWholeRoomFits : ItemLowLevel {
             attribute :>> statement = "A file write of exactly the data room shall
                 succeed and leave no data room.";
@@ -1277,13 +1325,45 @@ package FerrixBtrfsRequirements {
             attribute :>> criterion = "Through a mount, a commit whose device write
                 fails answers EIO; the mount then reads the last commit, has no trace of
                 the aborted transaction, answers EROFS to a write, a truncation and a
-                create, and the disk holds the last commit.";
+                create, and the disk holds the last commit. Through the VFS, load, a
+                name only the aborted transaction had is not found, one it removed
+                or moved is found again, a removal and a rename of a name the last
+                commit has answer EROFS, and what is mounted below stays.";
             attribute :>> parent = "H.STORE.8";
             attribute :>> unit = ("ferrix_btrfs_write::volume::WriteVolume::abort_with",
                 "ferrix_btrfs_write::volume::WriteVolume::check_writable",
                 "ferrix_btrfs_write::volume::WriteVolume::guarded_with",
                 "ferrix_btrfs_write::volume::WriteVolume::operation_with",
                 "ferrix_btrfs_write::open::WriteVolume::reload_read_only");
+        }
+        requirement <'L.btrfs.148'> aRefusedDataWriteAbortsNothing : ItemLowLevel {
+            attribute :>> statement = "A write or a cut of a file shall write its
+                file data to the device before its first edit; when the device
+                refuses one of those writes it shall answer the error, give back
+                the space it took, leave the transaction as it was but for a chunk
+                made for the write, not aborted,
+                and take other space for the next.";
+            attribute :>> criterion = "With each data write in turn of an overwrite,
+                of a write that turns an inline file regular and of a cut inside a
+                sector half done and refused, the operation answers DeviceWrite, the
+                transaction is not aborted, the room and every file are as before,
+                and a file created earlier in the transaction is in the next commit,
+                which checks clean; with one place refused for good, the second try
+                succeeds; with a chunk made before the refused write, the commit
+                that follows checks clean. Through the writable mount, load, the
+                fsync answers EIO, another file's fsync and the first file's next one
+                succeed, and a refused cut leaves the file as it was, read live and,
+                after a later write and fsync, from the disk.";
+            attribute :>> parent = "H.STORE.8";
+            attribute :>> unit = ("ferrix_btrfs_write::fs::WriteVolume::place_write",
+                "ferrix_btrfs_write::fs::WriteVolume::place_data",
+                "ferrix_btrfs_write::fs::WriteVolume::place_run",
+                "ferrix_btrfs_write::fs::WriteVolume::record_data",
+                "ferrix_btrfs_write::fs::WriteVolume::write_file_inner",
+                "ferrix_btrfs_write::fs::WriteVolume::cut_extents",
+                "ferrix_btrfs_write::volume::WriteVolume::unalloc_data",
+                "ferrix_btrfs_write::refs::DelayedRefs::forget",
+                "ferrix_btrfs_write::space::Space::rewind_data");
         }
         requirement <'L.btrfs.107'> anUnreadableLastCommitStaysAborted : ItemLowLevel {
             attribute :>> statement = "reload_read_only shall leave the volume aborted,

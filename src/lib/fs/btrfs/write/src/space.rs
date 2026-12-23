@@ -256,6 +256,19 @@ impl Space {
         Ok((at, len))
     }
 
+    /// Where the next data extent is looked for from.
+    pub(crate) fn data_cursor(&self) -> u64 {
+        self.cursor.first().copied().unwrap_or(0)
+    }
+
+    /// Have the next data extent looked for from `at`: where it was before
+    /// extents that were given back.
+    pub(crate) fn rewind_data(&mut self, at: u64) {
+        if let Some(cursor) = self.cursor.first_mut() {
+            *cursor = at;
+        }
+    }
+
     /// The first answer `fit` gives over the groups of `kind`, starting with
     /// the group holding `from` and wrapping round.
     fn find<T>(&self, kind: Kind, from: u64, fit: impl Fn(&BlockGroup) -> Option<T>) -> Option<T> {

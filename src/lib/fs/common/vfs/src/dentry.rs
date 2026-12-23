@@ -380,6 +380,21 @@ impl Dentry {
         drop(removed);
     }
 
+    /// Unhash `child`, remembered as `name`, if it still is: the filesystem
+    /// no longer knows the name so. One another walk has remembered in its
+    /// place stays.
+    pub(crate) fn forget_child(&self, name: &[u8], child: &Arc<Dentry>) {
+        let mut children = self.children.lock();
+        if children
+            .get(name)
+            .is_some_and(|weak| core::ptr::eq(weak.as_ptr(), Arc::as_ptr(child)))
+        {
+            let _ = children.remove(name);
+            child.state.lock().unhashed = true;
+            let _ = self.generation.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     /// Move `child` from this directory to `new_parent` under `new_name`.
     ///
     /// The caller holds the namespace's rename lock, so no other move is in

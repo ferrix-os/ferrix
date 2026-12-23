@@ -302,6 +302,7 @@ fn every_map_node_fits_the_kernels_reserve() {
         ("block groups", map_node_bound::<u64, BlockGroup>()),
         ("range sets", map_node_bound::<u64, u64>()),
         ("chunks", map_node_bound::<u64, Chunk>()),
+        ("changed ranges", map_node_bound::<u64, RangeSet>()),
         ("logged ranges", map_node_bound::<u64, Vec<(u64, u64)>>()),
     ];
     for (what, bound) in bounds {

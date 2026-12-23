@@ -8,9 +8,12 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use ferrix_btrfs::items::{FS_TREE_OBJECTID, S_IFREG, Timespec};
+use ferrix_btrfs::items::{
+    EXTENT_CSUM_KEY, EXTENT_DATA_KEY, ExtentData, FS_TREE_OBJECTID, S_IFREG, Timespec,
+};
+use ferrix_btrfs::tree::BtrfsKey;
 
-use super::{BLANK, MemDevice, Op, check, items};
+use super::{BLANK, MemDevice, Op, check, items, std};
 use crate::log::TREE_LOG_OBJECTID;
 use crate::{NewInode, WriteVolume};
 
@@ -141,6 +144,37 @@ fn a_log_commit_flushes_before_its_superblock() {
     );
 }
 
+/// Verifies: L.btrfs.149
+#[test]
+fn a_log_commit_writes_the_log_and_the_superblock_alone() {
+    let (mut volume, ino) = with_a_file(&pattern(5000, 7));
+    // Work of others in the transaction: dirty blocks of the fs tree and
+    // the checksum tree, which no replay reads.
+    let data = pattern(200_000, 8);
+    volume.write_file(ino, 0, &data, data.len() as u64).unwrap();
+    for round in 0..3 {
+        volume.device.log.clear();
+        volume.log_inode(ino).unwrap();
+        volume.commit_log().unwrap();
+        let mut blocks = std::collections::BTreeMap::new();
+        super::walk_tree(&mut volume, TREE_LOG_OBJECTID, &mut blocks);
+        let homes: Vec<u64> = blocks
+            .keys()
+            .flat_map(|&at| volume.chunks.copies(at, 16_384).unwrap())
+            .chain([ferrix_btrfs::superblock::PRIMARY_OFFSET])
+            .collect();
+        for op in &volume.device.log {
+            if let Op::Write(at, _) = op {
+                assert!(homes.contains(at), "round {round}: wrote {at}");
+            }
+        }
+        // And a crash here still finds the file.
+        let mut after = WriteVolume::open(volume.device.clone()).unwrap();
+        assert!(read_all(&mut after, ino) == data, "round {round}");
+        volume.write_file(ino, 0, &data, data.len() as u64).unwrap();
+    }
+}
+
 /// Verifies: L.btrfs.89
 #[test]
 fn a_crash_between_the_log_and_its_superblock_leaves_the_last_commit() {
@@ -229,4 +263,164 @@ fn the_log_tree_is_a_tree_of_its_own() {
             .all(|(key, _)| key.objectid != TREE_LOG_OBJECTID),
         "the log is not in the fs tree"
     );
+}
+
+/// What fsyncs of one file cost: `rounds` of 32 random 4 KiB writes into a
+/// file of `pages` pages each its own extent, each round logged. Answers the
+/// bytes each round's logging wrote.
+fn logged_rounds(pages: u64, rounds: usize) -> (WriteVolume<MemDevice>, u64, Vec<u8>, Vec<u64>) {
+    const PAGE: usize = 4096;
+    let (mut volume, ino) = with_a_file(&pattern(PAGE, 1));
+    let size = pages * PAGE as u64;
+    let mut want = vec![0u8; size as usize];
+    // Written backwards, so that no two pages lie next to each other on the
+    // disk in the file's order.
+    for page in (0..pages).rev() {
+        let data = pattern(PAGE, page as u8);
+        volume
+            .write_file(ino, page * PAGE as u64, &data, size)
+            .unwrap();
+        want[page as usize * PAGE..][..PAGE].copy_from_slice(&data);
+    }
+    volume.commit().unwrap();
+    let mut rng = super::Rng::new(7);
+    let mut costs = Vec::new();
+    for round in 0..rounds {
+        for _ in 0..32 {
+            let page = rng.next() % pages;
+            let data = pattern(PAGE, (round as u8).wrapping_add(page as u8) | 1);
+            volume
+                .write_file(ino, page * PAGE as u64, &data, size)
+                .unwrap();
+            want[page as usize * PAGE..][..PAGE].copy_from_slice(&data);
+        }
+        volume.device.log.clear();
+        volume.log_inode(ino).unwrap();
+        volume.commit_log().unwrap();
+        let cost = volume
+            .device
+            .log
+            .iter()
+            .map(|op| match op {
+                Op::Write(_, data) => data.len() as u64,
+                Op::Flush => 0,
+            })
+            .sum();
+        costs.push(cost);
+    }
+    (volume, ino, want, costs)
+}
+
+/// Verifies: L.btrfs.150
+#[test]
+fn an_fsync_costs_what_changed_and_not_what_the_file_has() {
+    // Rounds 1 to 20: the first after a commit copies the inode whole.
+    let most = |pages| {
+        let (_, _, _, costs) = logged_rounds(pages, 20);
+        costs.into_iter().skip(1).max().unwrap()
+    };
+    let (small, large) = (most(1024), most(4096));
+    // 32 changed extents lie in at most 32 leaves, each written twice, beside
+    // the checksums' and the nodes above.
+    let node = 16 * 1024;
+    assert!(
+        large <= 2 * (32 + 8) * node,
+        "logging 32 changed extents of 4,096 wrote {large} bytes"
+    );
+    assert!(
+        large < 2 * small,
+        "four times the extents: {small} bytes became {large}"
+    );
+}
+
+/// Verifies: L.btrfs.150
+#[test]
+fn a_file_logged_piece_by_piece_replays_whole() {
+    for rounds in [1, 2, 7, 40] {
+        let (volume, ino, want, _) = logged_rounds(512, rounds);
+        let mut after = WriteVolume::open(volume.into_device()).unwrap();
+        assert!(read_all(&mut after, ino) == want, "after {rounds} rounds");
+        check(&after.device);
+    }
+}
+
+/// The log holds of inode `ino` what the fs tree does, item for item, and a
+/// checksum for every sector its extents name.
+fn assert_log_is_whole(volume: &mut WriteVolume<MemDevice>, ino: u64, step: usize) {
+    let of = |items: Vec<(BtrfsKey, Vec<u8>)>| -> Vec<(BtrfsKey, Vec<u8>)> {
+        items
+            .into_iter()
+            .filter(|(key, _)| key.objectid == ino)
+            .collect()
+    };
+    let tree = of(items(volume, FS_TREE_OBJECTID));
+    let log = items(volume, TREE_LOG_OBJECTID);
+    let sums: Vec<(u64, u64)> = log
+        .iter()
+        .filter(|(key, _)| key.item_type == EXTENT_CSUM_KEY)
+        .map(|(key, data)| (key.offset, key.offset + data.len() as u64 / 4 * 4096))
+        .collect();
+    for (key, data) in &tree {
+        if key.item_type == EXTENT_DATA_KEY
+            && let Some(file) = ExtentData::parse(data).unwrap().file_extent()
+            && file.disk_bytenr != 0
+        {
+            let at = file.disk_bytenr + file.offset;
+            for sector in (at..at + file.num_bytes).step_by(4096) {
+                assert!(
+                    sums.iter().any(|&(from, to)| from <= sector && sector < to),
+                    "step {step}: no checksum logged for {sector}"
+                );
+            }
+        }
+    }
+    assert!(tree == of(log), "step {step}: the log is not the inode");
+}
+
+/// Verifies: L.btrfs.150
+#[test]
+fn the_log_holds_the_whole_inode_after_every_kind_of_change() {
+    for seed in 1..=12 {
+        let mut rng = super::Rng::new(seed);
+        let (mut volume, ino) = with_a_file(&pattern(2000, 1));
+        let mut want = pattern(2000, 1);
+        for step in 0..60 {
+            match rng.next() % 8 {
+                0 => {
+                    let size = rng.next() as usize % (want.len() + 1);
+                    volume.truncate(ino, size as u64).unwrap();
+                    want.truncate(size);
+                }
+                1 => volume.commit().unwrap(),
+                2 => {
+                    // Small enough to be held inline when the file is.
+                    let data = pattern(1 + rng.next() as usize % 2000, step as u8);
+                    volume.truncate(ino, 0).unwrap();
+                    volume.write_file(ino, 0, &data, 0).unwrap();
+                    want = data;
+                }
+                _ => {
+                    let at = rng.next() as usize % 40 * 4096;
+                    let len = (1 + rng.next() as usize % 6) * 4096;
+                    let data = pattern(len, step as u8 | 1);
+                    volume.write_file(ino, at as u64, &data, 0).unwrap();
+                    if want.len() < at + len {
+                        want.resize(at + len, 0);
+                    }
+                    want[at..at + len].copy_from_slice(&data);
+                }
+            }
+            if rng.next().is_multiple_of(3) {
+                volume.log_inode(ino).unwrap();
+                assert_log_is_whole(&mut volume, ino, step);
+                volume.commit_log().unwrap();
+                let mut after = WriteVolume::open(volume.device.clone()).unwrap();
+                assert!(
+                    read_all(&mut after, ino) == want,
+                    "seed {seed} step {step}: replayed wrong"
+                );
+                check(&after.device);
+            }
+        }
+    }
 }

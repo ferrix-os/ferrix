@@ -1089,6 +1089,156 @@ fn refused(refuse: Refuse, forever: bool) {
     );
 }
 
+/// Verifies: L.btrfs.148
+#[test]
+fn a_refused_write_of_file_data_changes_nothing_and_aborts_nothing() {
+    let (device, mut want) = filled(4);
+    let failing = Failing::new(device, Refuse::HalfWrite, None, false);
+    let mut volume = WriteVolume::open(failing).unwrap();
+    // Someone else's work in the same transaction, which must live.
+    let other = volume.create(ROOT, b"other", &NEW).unwrap();
+    let data = pattern(20_000, 5);
+    volume.write_file(other, 0, &data, 20_000).unwrap();
+    let _ = want.insert(b"other".to_vec(), data);
+    let (inline, _) = volume.lookup(ROOT, b"file0").unwrap().unwrap();
+    let (regular, _) = volume.lookup(ROOT, b"file1").unwrap().unwrap();
+    let body = pattern(30_000, 6);
+    type Edit<'a> = &'a dyn Fn(&mut WriteVolume<Failing>) -> Result<()>;
+    // A write over a file, one that turns an inline file regular (its old
+    // bytes and its new ones each a write), and a cut inside a sector.
+    let edits: [(&str, u64, Edit<'_>); 4] = [
+        ("overwrite", 1, &|v| v.write_file(regular, 0, &body, 30_000)),
+        ("unline", 1, &|v| v.write_file(inline, 4096, &body, 34_096)),
+        ("unline", 2, &|v| v.write_file(inline, 4096, &body, 34_096)),
+        ("cut", 1, &|v| v.truncate(regular, 5000)),
+    ];
+    for (what, at, edit) in edits {
+        let room = volume.data_room();
+        let before = volume.inode(regular).unwrap();
+        volume.device.seen.set(0);
+        volume.device.at = Some(at);
+        assert!(
+            matches!(edit(&mut volume), Err(Error::DeviceWrite { .. })),
+            "{what} {at}"
+        );
+        volume.device.at = None;
+        assert_eq!(volume.aborted(), None, "{what} {at}: aborted");
+        assert_eq!(volume.data_room(), room, "{what} {at}: space kept");
+        assert_eq!(volume.inode(regular).unwrap(), before, "{what} {at}");
+        assert!(files(&mut volume).unwrap() == want, "{what} {at}: changed");
+    }
+    // The same writes again go through, and elsewhere.
+    volume.write_file(regular, 0, &body, 30_000).unwrap();
+    let _ = want.insert(b"file1".to_vec(), body.clone());
+    volume.commit().unwrap();
+    let mut again = WriteVolume::open(volume.into_device().inner).unwrap();
+    assert!(files(&mut again).unwrap() == want, "after a remount");
+    check(&again.device);
+}
+
+/// Verifies: L.btrfs.148
+#[test]
+fn a_refused_data_write_keeps_the_chunk_made_for_it_whole() {
+    let (device, mut want) = filled(2);
+    // More than the data chunks have room for, so the last piece written is
+    // in a chunk made for it.
+    let ready = |device: MemDevice| {
+        let failing = Failing::new(device, Refuse::HalfWrite, None, false);
+        let mut volume = WriteVolume::open(failing).unwrap();
+        let big = volume.create(ROOT, b"big", &NEW).unwrap();
+        volume.device.seen.set(0);
+        (volume, big)
+    };
+    let (mut whole, big) = ready(device.clone());
+    let size = whole.space.free_bytes(Kind::Data) + (1 << 20);
+    let data = pattern(size as usize, 3);
+    whole.write_file(big, 0, &data, size).unwrap();
+    let writes = whole.device.seen.get();
+    let (mut volume, big) = ready(device);
+    let chunks = volume.chunks.iter().count();
+    volume.device.at = Some(writes);
+    assert!(matches!(
+        volume.write_file(big, 0, &data, size),
+        Err(Error::DeviceWrite { .. })
+    ));
+    volume.device.at = None;
+    assert!(volume.chunks.iter().count() > chunks, "no chunk was made");
+    assert_eq!(volume.aborted(), None);
+    let _ = want.insert(b"big".to_vec(), Vec::new());
+    assert!(files(&mut volume).unwrap() == want);
+    volume.commit().unwrap();
+    let mut again = WriteVolume::open(volume.into_device().inner).unwrap();
+    assert!(files(&mut again).unwrap() == want);
+    check(&again.device);
+}
+
+/// Verifies: L.btrfs.151
+#[test]
+fn a_cut_with_no_room_for_its_sector_changes_nothing() {
+    let (device, mut want) = filled(4);
+    let mut volume = WriteVolume::open(device).unwrap();
+    let big = volume.create(ROOT, b"big", &NEW).unwrap();
+    while volume.data_room() > 0 {
+        let data = pattern(volume.data_room().min(1 << 20) as usize, 9);
+        let at = volume.inode(big).unwrap().unwrap().size;
+        volume.write_file(big, at, &data, 0).unwrap();
+    }
+    let _ = want.insert(b"big".to_vec(), read_ino(&mut volume, big).unwrap());
+    let (ino, _) = volume.lookup(ROOT, b"file1").unwrap().unwrap();
+    assert_eq!(volume.truncate(ino, 5000), Err(Error::NoSpace));
+    assert_eq!(volume.aborted(), None, "a refused cut aborts nothing");
+    assert!(files(&mut volume).unwrap() == want, "a refused cut cut");
+    volume.commit().unwrap();
+    let mut again = WriteVolume::open(volume.into_device()).unwrap();
+    assert!(files(&mut again).unwrap() == want);
+    check(&again.device);
+}
+
+/// Verifies: L.btrfs.148
+#[test]
+fn a_write_the_device_refused_goes_elsewhere_the_next_time() {
+    /// Refuses every write of one place, as a bad sector does.
+    #[derive(Debug)]
+    struct BadSector(MemDevice, Option<u64>);
+    impl Device for BadSector {
+        fn read_at(
+            &mut self,
+            at: u64,
+            buf: &mut [u8],
+            kind: ReadKind,
+        ) -> core::result::Result<(), BtrfsError> {
+            self.0.read_at(at, buf, kind)
+        }
+    }
+    impl WriteDevice for BadSector {
+        fn write_at(&mut self, at: u64, data: &[u8]) -> Result<()> {
+            let bad = *self.1.get_or_insert(at);
+            if (at..at + data.len() as u64).contains(&bad) {
+                return Err(Error::DeviceWrite { physical: at });
+            }
+            self.0.write_at(at, data)
+        }
+        fn flush(&mut self) -> Result<()> {
+            self.0.flush()
+        }
+    }
+    let (device, mut want) = filled(2);
+    let mut volume = WriteVolume::open(BadSector(device, None)).unwrap();
+    let (ino, _) = volume.lookup(ROOT, b"file1").unwrap().unwrap();
+    let data = pattern(8192, 8);
+    assert!(volume.write_file(ino, 0, &data, 8192).is_err());
+    volume.write_file(ino, 0, &data, 8192).unwrap();
+    let _ = want.insert(b"file1".to_vec(), {
+        let mut whole = want.get(b"file1".as_slice()).unwrap().clone();
+        whole[..8192].copy_from_slice(&data);
+        whole
+    });
+    volume.commit().unwrap();
+    let mut again = WriteVolume::open(volume.into_device().0).unwrap();
+    assert!(files(&mut again).unwrap() == want);
+    check(&again.device);
+}
+
 #[test]
 fn every_write_refused_once_or_for_good_keeps_every_promise() {
     refused(Refuse::Write, false);

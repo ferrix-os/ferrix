@@ -45,6 +45,7 @@ use ferrix_btrfs::tree::BtrfsKey;
 use crate::bytes::{put_u8, put_u64};
 use crate::extent::Backref;
 use crate::fs::FS_TREE;
+use crate::ranges::RangeSet;
 use crate::space::Kind;
 use crate::volume::Root;
 use crate::{Error, Result, Unsupported, WriteDevice, WriteVolume, fallible};
@@ -64,39 +65,95 @@ impl<D: WriteDevice> WriteVolume<D> {
         self.roots.contains_key(&TREE_LOG_OBJECTID)
     }
 
-    /// Copy everything about inode `ino` into the log: its stat data, its
+    /// Bring the log's copy of inode `ino` up to date: its stat data, its
     /// file extents, and the checksums of the extents they name.
     ///
     /// The caller must have written the file's data first; the log records
     /// where it is, not what it is.
+    ///
+    /// The log always holds the whole of an inode, which is what a replay
+    /// takes it for. An inode the log does not have yet is copied whole;
+    /// after that only the extents changed since are, so that an `fsync`
+    /// costs what was written and not what the file has. A file of thousands
+    /// of extents, copied again at each one, had made each `fsync` write
+    /// megabytes for 128 KiB of data.
     pub fn log_inode(&mut self, ino: u64) -> Result<()> {
         self.operation(|volume| {
             volume.open_log()?;
-            let items = {
-                let from = BtrfsKey::new(ino, 0, 0);
-                let to = BtrfsKey::new(ino, u8::MAX, u64::MAX);
-                volume.range(FS_TREE, &from, &to)?
-            };
-            if !items.iter().any(|(key, _)| key.item_type == INODE_ITEM_KEY) {
+            if volume
+                .get(FS_TREE, &BtrfsKey::new(ino, INODE_ITEM_KEY, 0))?
+                .is_none()
+            {
                 return Err(Error::NotFound);
             }
-            // Anything logged before is replaced, so one inode logged twice
-            // in a transaction leaves the later of the two.
-            volume.forget_logged(ino)?;
-            let mut sums = Vec::new();
-            for (key, data) in items {
-                if key.item_type == EXTENT_DATA_KEY
-                    && let Some(range) = logged_extent(&key, &data, volume.sectorsize())?
-                {
-                    fallible::push(&mut sums, range)?;
+            let first = BtrfsKey::new(ino, 0, 0);
+            let last = BtrfsKey::new(ino, u8::MAX, u64::MAX);
+            if let Some(changed) = volume.relog.remove(&ino) {
+                let before = BtrfsKey::new(ino, EXTENT_DATA_KEY - 1, u64::MAX);
+                let after = BtrfsKey::new(ino, EXTENT_DATA_KEY + 1, 0);
+                volume.relog_items(&first, &before)?;
+                for (start, len) in changed.iter() {
+                    let end = start.saturating_add(len).saturating_sub(1);
+                    volume.relog_items(
+                        &BtrfsKey::new(ino, EXTENT_DATA_KEY, start),
+                        &BtrfsKey::new(ino, EXTENT_DATA_KEY, end),
+                    )?;
                 }
-                volume.put(TREE_LOG_OBJECTID, key, data)?;
+                volume.relog_items(&after, &last)?;
+            } else {
+                volume.relog_items(&first, &last)?;
             }
-            for (at, len) in sums {
-                volume.log_sums(at, len)?;
-            }
+            // With no room to remember it, the next logging copies it whole.
+            // FALLIBLE: the map's own insert.
+            let _ = fallible::insert(&mut volume.relog, ino, RangeSet::new());
             Ok(())
         })
+    }
+
+    /// Note that file `ino`'s extent at `start`, `len` bytes of the file, was
+    /// made, cut or removed, for [`WriteVolume::log_inode`]. An inode not in
+    /// the log is logged whole and needs no note; with no memory for one, it
+    /// is logged whole again.
+    pub(crate) fn extent_changed(&mut self, ino: u64, start: u64, len: u64) {
+        if let Some(changed) = self.relog.get_mut(&ino)
+            && changed.try_add(start, len.max(1)).is_err()
+        {
+            let _ = self.relog.remove(&ino);
+        }
+    }
+
+    /// Make the log's items from `from` to `to`, all of one inode, those of
+    /// the fs tree: what the log holds and the tree does not goes, and what
+    /// differs is put, a file extent with its checksums. An item the log has
+    /// already as it is keeps the checksums put with it: no data extent's
+    /// checksums change, or its space goes to another, before the commit that
+    /// drops the log.
+    fn relog_items(&mut self, from: &BtrfsKey, to: &BtrfsKey) -> Result<()> {
+        let items = self.range(FS_TREE, from, to)?;
+        let logged = self.range(TREE_LOG_OBJECTID, from, to)?;
+        for (key, _) in &logged {
+            if items.binary_search_by_key(key, |(key, _)| *key).is_err() {
+                self.delete(TREE_LOG_OBJECTID, key)?;
+            }
+        }
+        for (key, data) in items {
+            let same = logged
+                .binary_search_by_key(&key, |(key, _)| *key)
+                .is_ok_and(|at| logged.get(at).is_some_and(|(_, old)| *old == data));
+            if same {
+                continue;
+            }
+            let sums = if key.item_type == EXTENT_DATA_KEY {
+                logged_extent(&key, &data, self.sectorsize())?
+            } else {
+                None
+            };
+            self.put(TREE_LOG_OBJECTID, key, data)?;
+            if let Some((at, len)) = sums {
+                self.log_sums(at, len)?;
+            }
+        }
+        Ok(())
     }
 
     /// Start a log if none is open: an empty leaf owned by the log's id.
@@ -115,16 +172,6 @@ impl<D: WriteDevice> WriteVolume<D> {
                 generation: self.transid,
             },
         )?;
-        Ok(())
-    }
-
-    /// Drop what the log holds about `ino`, so re-logging replaces it.
-    fn forget_logged(&mut self, ino: u64) -> Result<()> {
-        let from = BtrfsKey::new(ino, 0, 0);
-        let to = BtrfsKey::new(ino, u8::MAX, u64::MAX);
-        for (key, _) in self.range(TREE_LOG_OBJECTID, &from, &to)? {
-            self.delete(TREE_LOG_OBJECTID, &key)?;
-        }
         Ok(())
     }
 
@@ -147,9 +194,10 @@ impl<D: WriteDevice> WriteVolume<D> {
         Ok(())
     }
 
-    /// Make the log durable: write every block the transaction owns, flush,
-    /// and write a superblock that names the last commit's trees and this
-    /// log.
+    /// Make the log durable: write the log's own blocks, flush, and write a
+    /// superblock that names the last commit's trees and this log. The
+    /// transaction's other blocks are left for the commit: a replay reads
+    /// none of them.
     ///
     /// Cheaper than a commit because none of the bookkeeping settles: no
     /// delayed refs run, no block group items, no free-space tree, no root
@@ -169,9 +217,7 @@ impl<D: WriteDevice> WriteVolume<D> {
                 return Ok(());
             }
             let log = volume.root(TREE_LOG_OBJECTID)?;
-            volume.write_nodes()?;
-            volume.device.flush()?;
-            volume.seal_log(log)?;
+            volume.write_log(log)?;
             let mut block = fallible::copy(&volume.superblock)?;
             let bad = Error::Inconsistent("superblock field out of range");
             put_u64(&mut block, SB_LOG_ROOT, log.bytenr).ok_or(bad)?;
@@ -182,6 +228,21 @@ impl<D: WriteDevice> WriteVolume<D> {
                 .device
                 .write_durable(ferrix_btrfs::superblock::PRIMARY_OFFSET, &block)
         })
+    }
+
+    /// Make the blocks of the log at `log` durable, and seal them.
+    fn write_log(&mut self, log: Root) -> Result<()> {
+        let mut blocks = Vec::new();
+        self.collect_blocks(log, &mut blocks)?;
+        let changed = fallible::collect(
+            blocks
+                .iter()
+                .map(|&(bytenr, _)| bytenr)
+                .filter(|bytenr| self.dirty.contains_key(bytenr)),
+        )?;
+        self.write_nodes(&changed)?;
+        self.device.flush()?;
+        self.seal_log(&blocks)
     }
 
     /// Hand the blocks a log commit made durable back to the transaction as
@@ -196,10 +257,8 @@ impl<D: WriteDevice> WriteVolume<D> {
     /// crash before the next log commit would replay them. It cost a night
     /// to find: the file came back holding what a later `fsync` wrote, not
     /// the one the log had promised.
-    fn seal_log(&mut self, log: Root) -> Result<()> {
-        let mut blocks = Vec::new();
-        self.collect_blocks(log, &mut blocks)?;
-        for (bytenr, _) in blocks {
+    fn seal_log(&mut self, blocks: &[(u64, u8)]) -> Result<()> {
+        for &(bytenr, _) in blocks {
             self.space
                 .keep_log_block(bytenr, u64::from(self.geometry.nodesize))?;
             if let Some(node) = self.dirty.remove(&bytenr) {
@@ -216,6 +275,7 @@ impl<D: WriteDevice> WriteVolume<D> {
     /// superblock written will not name one. Called by every commit, since a
     /// commit puts everything the log held into the trees themselves.
     pub(crate) fn drop_log(&mut self) -> Result<()> {
+        self.relog.clear();
         let Some(root) = self.roots.remove(&TREE_LOG_OBJECTID) else {
             return Ok(());
         };
@@ -318,7 +378,7 @@ impl<D: WriteDevice> WriteVolume<D> {
         // object id and not the inode's — and a checksum for data nothing
         // points at is something `btrfs check` refuses. So only the sums
         // inside these ranges are kept.
-        let mut restored = crate::ranges::RangeSet::new();
+        let mut restored = RangeSet::new();
         // A log carries the whole of an inode, so the file is exactly what
         // the log names and the committed tree's extents anywhere else are
         // gone. `logged` remembers what each inode's log covers; the gaps
@@ -373,7 +433,7 @@ impl<D: WriteDevice> WriteVolume<D> {
         &mut self,
         key: &BtrfsKey,
         data: Vec<u8>,
-        restored: &mut crate::ranges::RangeSet,
+        restored: &mut RangeSet,
     ) -> Result<()> {
         let sector = self.sectorsize();
         let extent = ExtentData::parse_item(key, &data, sector)?;
@@ -420,12 +480,7 @@ impl<D: WriteDevice> WriteVolume<D> {
 
     /// Replay the part of a run of checksums that covers data the replay
     /// restored, a sector at a time, joining what is next to what.
-    fn replay_sums(
-        &mut self,
-        key: &BtrfsKey,
-        data: &[u8],
-        restored: &crate::ranges::RangeSet,
-    ) -> Result<()> {
+    fn replay_sums(&mut self, key: &BtrfsKey, data: &[u8], restored: &RangeSet) -> Result<()> {
         let sector = u64::from(self.sectorsize());
         let mut run: Vec<u8> = Vec::new();
         let mut start = key.offset;

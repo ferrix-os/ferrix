@@ -152,6 +152,10 @@ pub struct WriteVolume<D> {
     /// Edits that have succeeded, so an operation can tell whether it failed
     /// before changing anything.
     pub(crate) edits: u64,
+    /// For each inode in the log, the file ranges whose extents changed since
+    /// it was last logged: what [`WriteVolume::log_inode`] has to log again.
+    /// An inode with no entry is logged whole. Emptied with the log.
+    pub(crate) relog: BTreeMap<u64, crate::ranges::RangeSet>,
     /// How deep in operations and edits the running one is: only the
     /// outermost is admitted, see [`WriteVolume::admit`].
     pub(crate) depth: u32,
@@ -526,6 +530,19 @@ impl<D: WriteDevice> WriteVolume<D> {
         }
         self.edits = self.edits.wrapping_add(1);
         Ok(extent)
+    }
+
+    /// Give back data extents [`WriteVolume::alloc_data`] took and nothing
+    /// came to refer to, at once: their data did not reach the disk.
+    pub(crate) fn unalloc_data(&mut self, at: u64, len: u64) -> Result<()> {
+        let given = self
+            .refs
+            .forget(at)
+            .and_then(|()| self.space.release(at, len));
+        if let Err(error) = given {
+            self.abort_with(error);
+        }
+        given
     }
 
     pub(crate) fn root(&self, tree: TreeId) -> Result<Root> {

@@ -620,6 +620,19 @@ pub trait Inode: Send + Sync + fmt::Debug {
         true
     }
 
+    /// Whether this directory's filesystem has gone back to an earlier state
+    /// of itself, so that what the VFS remembers of its names may be wrong:
+    /// a disk filesystem that lost a transaction and is read-only from there.
+    ///
+    /// While it answers true each remembered name is asked for again as a
+    /// walk comes to it, and kept if it still names the same inode object, or
+    /// if something is mounted on it or below it; otherwise it is forgotten.
+    /// It is not enough to answer [`Inode::caches_lookups`] with false, which
+    /// would lose the mounts.
+    fn names_went_back(&self) -> bool {
+        false
+    }
+
     /// Whether this one name may be remembered although the directory itself
     /// says its names are not.
     ///

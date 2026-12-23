@@ -17,18 +17,15 @@ publish = false
 name = "btrfs-stress-test"
 path = "src/main.rs"
 
-[dependencies]
-libc = "0.2"
-
 
 # ---------------------------------------------------------------------------
 # Lints
 #
 # The Ferrix discipline, as `sud-test` keeps it: every failure is a line on the
-# console and a status, never a panic. `unsafe` is allowed: the calls under
-# test are libc's, and every block says what it relies on.
+# console, never a panic. Everything it asks of the kernel goes through std.
 # ---------------------------------------------------------------------------
 [lints.rust]
+unsafe_code = "forbid"
 missing_docs = "deny"
 missing_debug_implementations = "deny"
 unused_results = "deny"

@@ -8,9 +8,10 @@
 //!
 //! * **Boot 0** runs on a sound disk: the figures to compare with.
 //! * **Boots 1 to [`CUTS`]` - 1`** run on one whose reads fail (`crate::faulty_disk`). On the
-//!   last of them, once the benchmark is through, writes fail too: the kernel answers one
-//!   refused write by making the volume read-only at its last commit, after which there is
-//!   nothing left to measure, only what was promised to be found again.
+//!   last of them, once the benchmark is through, writes fail too. A refused write of file data
+//!   fails that file's `fsync`; one of a tree block makes the volume read-only at its last
+//!   commit, after which there is nothing left to measure, only what was promised to be found
+//!   again.
 //! * Each of them ends in a power cut at a random moment, which loses some of what was not
 //!   flushed. `btrfs check` must then find nothing, and the next boot must find, in every
 //!   block, at least the version the last `fsync` before the cut promised.
@@ -252,6 +253,8 @@ fn make(volume: &Path) -> Result<()> {
 struct Ran {
     lines: Vec<String>,
     did: Did,
+    /// The last line this boot had to say before its power cut.
+    until: &'static str,
 }
 
 impl Rig<'_> {
@@ -259,6 +262,7 @@ impl Rig<'_> {
     fn seed(&self, seed: u64) -> Result<()> {
         make(&self.volume)?;
         let mut promises = Promises::default();
+        let mut struck = 0;
         for boot in 0..=CUTS {
             let verify = boot == CUTS;
             let ran = self.boot(seed, boot, &promises)?;
@@ -270,11 +274,18 @@ impl Rig<'_> {
                 boot == 0 || self.rates == Rates::default(),
             )
             .map_err(|why| Error::new(format!("{}: seed {seed} boot {boot}: {why}", self.arch)))?;
+            struck += faults(&ran.did);
             promises.read(&ran.lines);
             if self.false_promise {
                 promises.falsify();
             }
             self.checker.run(&self.volume, self.arch)?;
+        }
+        if struck == 0 && counted(self.rates) {
+            return Err(Error::new(format!(
+                "{}: seed {seed}: not one fault struck, so none was tested",
+                self.arch
+            )));
         }
         Ok(())
     }
@@ -287,6 +298,13 @@ impl Rig<'_> {
         // only after its benchmark.
         let refuses = boot == CUTS - 1;
         let whole = boot == 0 || refuses;
+        let until = if verify {
+            "stress: verified"
+        } else if whole {
+            "stress: phases done"
+        } else {
+            "stress: run"
+        };
         let reads_fail = Rates {
             write_error: 0,
             ..self.rates
@@ -317,19 +335,15 @@ impl Rig<'_> {
             "stress: started",
             |watching| {
                 let deadline = Instant::now() + limit;
-                let until = if verify {
-                    "stress: verified"
-                } else {
-                    "stress: run"
-                };
-                let reached = watching.read_more(deadline, |lines| ended(lines, until))?;
+                let first = if verify { until } else { "stress: run" };
+                let reached = watching.read_more(deadline, |lines| ended(lines, first))?;
                 if reached && !verify && !failed(watching.after()) {
                     if boot > 0 {
                         disk.arm(reads_fail);
                     }
                     if whole {
-                        let _ = watching
-                            .read_more(deadline, |lines| ended(lines, "stress: phases done"))?;
+                        // `judge` asks for the line itself.
+                        let _ = watching.read_more(deadline, |lines| ended(lines, until))?;
                     }
                     if refuses {
                         disk.arm(self.rates);
@@ -347,6 +361,7 @@ impl Rig<'_> {
         Ok(Ran {
             lines,
             did: disk.did(),
+            until,
         })
     }
 
@@ -366,6 +381,20 @@ impl Rig<'_> {
         }
         println!("  {arch}: boot {boot}: the disk {:?}", ran.did);
     }
+}
+
+/// How many of a disk's requests had a fault.
+fn faults(did: &Did) -> u64 {
+    did.read_errors + did.write_errors + did.flips + did.rots + did.slows
+}
+
+/// Whether `rates` has a fault [`faults`] counts: a lying flush is not one.
+fn counted(rates: Rates) -> bool {
+    let lying_flush = 0;
+    Rates {
+        lying_flush,
+        ..rates
+    } != Rates::default()
 }
 
 /// A number `seed` picks.
@@ -454,6 +483,10 @@ fn judge(ran: &Ran, before: bool, verify: bool, sound: bool) -> std::result::Res
             wrong.len()
         ));
     }
+    // A guest that hangs says nothing wrong.
+    if !lines.iter().any(|line| line.contains(ran.until)) {
+        return Err(format!("the guest never got to {:?}", ran.until));
+    }
     let verified = last(lines, "V ").ok_or("the guest never said what it found")?;
     // Every verification is on a sound disk: the faults begin after it.
     if count(verified, "refused") != Some(0) {
@@ -479,7 +512,11 @@ fn judge(ran: &Ran, before: bool, verify: bool, sound: bool) -> std::result::Res
     if last(lines, "P ").is_none() {
         return Err("not one fsync returned, so nothing was tested".to_owned());
     }
-    if sound && let Some(errors) = last(lines, "E ") {
+    let errors = last(lines, "E ");
+    if sound && ran.until == "stress: phases done" && errors.is_none() {
+        return Err("the guest never said what errors it saw".to_owned());
+    }
+    if sound && let Some(errors) = errors {
         for kind in ["refused", "read", "write", "fsync", "names"] {
             if count(errors, kind) != Some(0) {
                 return Err(format!("errors on a sound disk: {errors}"));
@@ -526,24 +563,55 @@ mod tests {
         Ran {
             lines: lines(text),
             did,
+            until: "stress: run",
         }
     }
 
     #[test]
+    fn a_boot_that_stops_short_of_its_line_fails() {
+        let hung = [VERIFIED, "stress: P seq0 1 8 8"];
+        assert!(judge(&ran(&hung, 4096), true, false, false).is_err());
+        let mut whole = ran(&[VERIFIED, "stress: run", "stress: P seq0 1 8 8"], 4096);
+        assert_eq!(judge(&whole, true, false, true), Ok(()));
+        whole.until = "stress: phases done";
+        assert!(judge(&whole, true, false, false).is_err());
+        whole.lines.extend(lines(&["stress: phases done"]));
+        assert_eq!(judge(&whole, true, false, false), Ok(()));
+        assert!(
+            judge(&whole, true, false, true).is_err(),
+            "no word of its errors"
+        );
+    }
+
+    #[test]
+    fn a_lying_flush_is_no_fault_that_strikes() {
+        assert!(counted(RATES) && !counted(Rates::default()));
+        assert!(!counted(rates(Some("lying-flush")).unwrap()));
+        let did = Did {
+            rots: 2,
+            slows: 1,
+            ..Did::default()
+        };
+        assert_eq!(faults(&did), 3);
+    }
+
+    #[test]
     fn a_wrong_block_fails_and_so_does_a_boot_that_tested_nothing() {
-        let good = [VERIFIED, "stress: P seq0 1 8 8"];
+        let good = [VERIFIED, "stress: run", "stress: P seq0 1 8 8"];
         assert_eq!(judge(&ran(&good, 4096), true, false, false), Ok(()));
         assert!(
             judge(&ran(&good, 0), true, false, false).is_err(),
             "read from memory"
         );
         assert!(
-            judge(&ran(&[VERIFIED], 4096), true, false, false).is_err(),
+            judge(&ran(&[VERIFIED, "stress: run"], 4096), true, false, false).is_err(),
             "no fsync"
         );
-        assert_eq!(judge(&ran(&[VERIFIED], 4096), true, true, true), Ok(()));
+        let verifies = [VERIFIED, "stress: run"];
+        assert_eq!(judge(&ran(&verifies, 4096), true, true, true), Ok(()));
         let wrong = [
             VERIFIED,
+            "stress: run",
             "stress: P seq0 1 8 8",
             "stress: WRONG seq0 block 1: STALE",
         ];
@@ -553,7 +621,7 @@ mod tests {
     #[test]
     fn an_error_is_an_answer_only_on_a_disk_that_fails() {
         let errors = "stress: E wrong 0 refused 1 errors read 2 write 0 fsync 0 names 0";
-        let said = [VERIFIED, "stress: P seq0 1 8 8", errors];
+        let said = [VERIFIED, "stress: run", "stress: P seq0 1 8 8", errors];
         assert_eq!(judge(&ran(&said, 4096), true, false, false), Ok(()));
         assert!(judge(&ran(&said, 4096), true, false, true).is_err());
     }

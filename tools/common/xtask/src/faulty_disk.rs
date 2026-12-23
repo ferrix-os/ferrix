@@ -550,16 +550,34 @@ fn serve_one(
 mod tests {
     use super::*;
 
+    /// A disk and the directory its files are in, which goes with it.
+    struct Scratch(Disk, std::path::PathBuf);
+
+    impl std::ops::Deref for Scratch {
+        type Target = Disk;
+        fn deref(&self) -> &Disk {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.1);
+        }
+    }
+
     /// A disk of 4 MiB, each block filled with its number, under a name of its own.
-    fn disk(name: &str) -> Disk {
-        let directory = std::env::temp_dir().join(format!("faulty-disk-{}", std::process::id()));
+    fn disk(name: &str) -> Scratch {
+        let directory =
+            std::env::temp_dir().join(format!("faulty-disk-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
         let image = directory.join(format!("{name}.img"));
         let bytes: Vec<u8> = (0..1024_u32)
             .flat_map(|block| block.to_le_bytes().repeat(1024))
             .collect();
         std::fs::write(&image, bytes).unwrap();
-        Disk::serve(&image, &directory.join(format!("{name}.log")), 7).unwrap()
+        let disk = Disk::serve(&image, &directory.join(format!("{name}.log")), 7).unwrap();
+        Scratch(disk, directory)
     }
 
     const AT: u64 = 2 * 1024 * 1024;
