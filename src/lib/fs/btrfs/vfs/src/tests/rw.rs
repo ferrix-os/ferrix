@@ -1961,3 +1961,78 @@ fn an_fsync_into_a_new_chunk_survives_a_cut() {
         );
     }
 }
+
+/// A clock that runs what a test left with it, once, when the time is asked:
+/// another thread's turn between an operation's start and its lock.
+#[derive(Default)]
+struct Between(Mutex<Option<Box<dyn FnOnce() + Send>>>);
+
+impl core::fmt::Debug for Between {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Between")
+    }
+}
+
+impl Clock for Between {
+    fn now(&self) -> Timespec {
+        let turn = self.0.lock().unwrap().take();
+        if let Some(turn) = turn {
+            turn();
+        }
+        Fixed.now()
+    }
+}
+
+/// Do `change` to a volume holding `file` and `other`, both committed, with a
+/// sync of the whole mount just before it takes the volume; then `fsync` the
+/// file `change` answers, cut the power, and mount what is left.
+fn changed_beside_a_sync(
+    change: impl FnOnce(&Arc<dyn Inode>) -> Arc<dyn Inode>,
+) -> Arc<RwBtrfs<Disk>> {
+    let disk = Disk::new(BLANK);
+    let clock = Arc::new(Between::default());
+    let fs = RwBtrfs::mount(
+        disk.clone(),
+        0x0800_0010,
+        storage(),
+        Arc::clone(&clock) as Arc<dyn Clock>,
+        &SpinParker,
+        notice,
+    )
+    .unwrap();
+    let root = fs.root();
+    drop(make_file(&root, b"file", b"one"));
+    let other = make_file(&root, b"other", b"two");
+    fs.sync().unwrap();
+    // Something for the sync to commit.
+    let _ = other.write_at(0, b"new", false).unwrap();
+    let turn = Arc::clone(&fs);
+    *clock.0.lock().unwrap() = Some(Box::new(move || turn.sync().unwrap()));
+    let changed = change(&root);
+    assert!(clock.0.lock().unwrap().is_none(), "the sync had its turn");
+    changed.fsync(false).unwrap();
+    mount(&power_cut(&disk))
+}
+
+/// Verifies: L.btrfs.147, H.STORE.4
+#[test]
+fn a_name_made_beside_a_sync_is_committed_by_its_fsync() {
+    let after = changed_beside_a_sync(|root| root.create(b"new", NewNode::Regular, 0o644).unwrap());
+    assert!(after.root().lookup(b"new").is_ok(), "created");
+    let after = changed_beside_a_sync(|root| {
+        let file = root.lookup(b"file").unwrap();
+        root.link(b"new", &file).unwrap();
+        file
+    });
+    assert_eq!(read_all(&after.root().lookup(b"new").unwrap()), b"one");
+    let after = changed_beside_a_sync(|root| {
+        root.rename(b"file", root, b"new", false).unwrap();
+        root.lookup(b"new").unwrap()
+    });
+    assert_eq!(read_all(&after.root().lookup(b"new").unwrap()), b"one");
+    let after = changed_beside_a_sync(|root| {
+        root.unlink(b"file").unwrap();
+        root.lookup(b"other").unwrap()
+    });
+    assert!(after.root().lookup(b"file").is_err(), "removed");
+}

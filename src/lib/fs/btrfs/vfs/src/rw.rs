@@ -671,6 +671,20 @@ impl<D: WriteHandle> Shared<D> {
         op(&mut volume).map_err(|error| self.errno(error))
     }
 
+    /// [`Shared::with`], for an operation that makes, moves or removes a name:
+    /// the change is noted under the lock the operation runs under. Noted
+    /// before it, a commit in between would clear the note without holding
+    /// the name, and an `fsync` after would log an inode no name leads to.
+    fn reshape<T>(
+        &self,
+        op: impl FnOnce(&mut WriteVolume<D>) -> core::result::Result<T, WriteError>,
+    ) -> Result<T> {
+        self.with(|volume| {
+            self.shape_changed();
+            op(volume)
+        })
+    }
+
     /// Delete the inodes queued by dropped objects with no names left.
     fn evict_queued(&self, volume: &mut WriteVolume<D>) -> Result<()> {
         // A read-only volume deletes nothing, nor an aborted one waiting
@@ -780,7 +794,8 @@ impl<D: WriteHandle> Shared<D> {
         }
     }
 
-    /// Note that the shape of the tree changed; see `structural`.
+    /// Note that the shape of the tree changed; see `structural`. The caller
+    /// holds the volume, or a commit could clear it before the change is in.
     fn shape_changed(&self) {
         *self.structural.lock() = true;
     }
@@ -1659,7 +1674,6 @@ impl<D: WriteHandle> Inode for Node<D> {
     fn create(&self, name: &[u8], node: NewNode<'_>, permissions: u32) -> Result<Arc<dyn Inode>> {
         self.require_dir()?;
         self.shared.commit_if_heavy()?;
-        self.shared.shape_changed();
         let dir = self.ino;
         let now = self.shared.now();
         let (kind, rdev, target) = match node {
@@ -1671,7 +1685,7 @@ impl<D: WriteHandle> Inode for Node<D> {
             NewNode::Device { kind, rdev } => (kind, rdev, None),
         };
         let mode = kind.mode_bits() | (permissions & 0o7777);
-        let ino = self.shared.with(|volume| {
+        let ino = self.shared.reshape(|volume| {
             let new = NewInode {
                 mode,
                 uid: 0,
@@ -1694,7 +1708,6 @@ impl<D: WriteHandle> Inode for Node<D> {
     fn link(&self, name: &[u8], target: &Arc<dyn Inode>) -> Result<()> {
         self.require_dir()?;
         self.shared.commit_if_heavy()?;
-        self.shared.shape_changed();
         let target = target
             .clone()
             .into_any()
@@ -1705,7 +1718,7 @@ impl<D: WriteHandle> Inode for Node<D> {
         }
         let (dir, ino, now) = (self.ino, target.ino, self.shared.now());
         self.shared
-            .with(|volume| volume.link(dir, name, ino, now))?;
+            .reshape(|volume| volume.link(dir, name, ino, now))?;
         let mut volume = self.shared.lock();
         self.refresh(&mut volume)?;
         target.refresh(&mut volume)
@@ -1728,7 +1741,6 @@ impl<D: WriteHandle> Inode for Node<D> {
     ) -> Result<()> {
         self.require_dir()?;
         self.shared.commit_if_heavy()?;
-        self.shared.shape_changed();
         // A file the rename replaces may be freed.
         *self.shared.freed.lock() = true;
         let parent = new_parent
@@ -1738,6 +1750,8 @@ impl<D: WriteHandle> Inode for Node<D> {
             .map_err(|_| Errno::EXDEV)?;
         let (from, to, now) = (self.ino, parent.ino, self.shared.now());
         let mut volume = self.shared.lock();
+        // Under the lock, as [`Shared::reshape`] says.
+        self.shared.shape_changed();
         self.shared.evict_queued(&mut volume)?;
         let (moved, replaces_file) = (|| {
             let (moved, kind) = volume.lookup(from, old)?.ok_or(WriteError::NotFound)?;
@@ -1878,10 +1892,9 @@ impl<D: WriteHandle> Node<D> {
     fn remove(&self, name: &[u8], directory: bool) -> Result<()> {
         self.require_dir()?;
         self.shared.commit_if_heavy()?;
-        self.shared.shape_changed();
         *self.shared.freed.lock() = true;
         let (dir, now) = (self.ino, self.shared.now());
-        let gone = self.shared.with(|volume| {
+        let gone = self.shared.reshape(|volume| {
             let (ino, kind) = volume.lookup(dir, name)?.ok_or(WriteError::NotFound)?;
             let is_dir = kind == ferrix_btrfs::items::FT_DIR;
             if is_dir != directory {

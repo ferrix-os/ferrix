@@ -1027,6 +1027,20 @@ package FerrixBtrfsRequirements {
             attribute :>> parent = "H.STORE.4";
             attribute :>> unit = "ferrix_btrfs_write::log::WriteVolume::take_log";
         }
+        // The mount that keeps the names is ferrix-btrfs-vfs, load: Shared::reshape,
+        // which its create, link, rename and remove run in (F-162).
+        requirement <'L.btrfs.147'> aLogCarriesNoNames : ItemLowLevel {
+            attribute :>> statement = "A log commit shall make durable what
+                log_inode logged, and no name the transaction made, moved or
+                removed: a caller that has changed one since the last commit shall
+                commit instead.";
+            attribute :>> criterion = "Through the writable mount, a file
+                created, linked or renamed while another task syncs the volume, and
+                then fsynced, is found under its name after a power cut; so is a
+                removal, after an fsync of another file.";
+            attribute :>> parent = "H.STORE.4";
+            attribute :>> unit = "ferrix_btrfs_write::log::WriteVolume::log_inode";
+        }
     }
 
     package Space {
