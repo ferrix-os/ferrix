@@ -88,6 +88,11 @@ pub(crate) fn write(
     system: &[u8],
     write_image: impl Fn(&[u8]) -> Result<PathBuf>,
 ) -> Result<PathBuf> {
+    if asks_for_memory(args) {
+        return Err(Error::new(
+            "--disk-root puts / on the disk, which ferrix.root=tmpfs leaves off",
+        ));
+    }
     let (image, carried) = write_small(arch, system, write_image)?;
     let system = fat::carried_programs(arch, system)?;
 
@@ -132,6 +137,12 @@ fn write_small(
     Ok((image, carried))
 }
 
+/// Whether the image's own options keep `/` in memory, `ferrix.root=tmpfs`: the
+/// kernel then never looks at the disk, so the archive has to hold everything.
+fn asks_for_memory(args: &Args) -> bool {
+    ferrix_bootinfo::option_in(&args.kernel_options.join(" "), "ferrix.root") == Some("tmpfs")
+}
+
 /// Write the image of `system` with `write_image` for the machine `args` boots:
 /// [`install`]ed on the root volume where that has one, which is `run` and
 /// `run-compositor` without `--tmpfs-root` (`qemu::attach_root_disk`), and
@@ -143,7 +154,7 @@ pub(crate) fn write_for_run(
     write_image: impl Fn(&[u8]) -> Result<PathBuf>,
 ) -> Result<PathBuf> {
     let keeps_a_root = matches!(args.command.as_deref(), Some("run" | "run-compositor"));
-    if args.tmpfs_root || !keeps_a_root {
+    if args.tmpfs_root || asks_for_memory(args) || !keeps_a_root {
         return write_image(system);
     }
     let (root, _) = btrfs_disk::ensure_root(args.reset_root || args.reset_flash)?;

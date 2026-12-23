@@ -186,3 +186,19 @@ fn a_kept_root_takes_a_new_system_and_keeps_a_user_s_files() {
     }
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn a_root_in_memory_is_seen_among_the_kernel_options() {
+    let with = |options: &[&str]| {
+        asks_for_memory(&Args {
+            kernel_options: options.iter().map(|&option| option.to_owned()).collect(),
+            ..Args::default()
+        })
+    };
+    assert!(!with(&[]));
+    assert!(with(&["ferrix.root=tmpfs"]));
+    assert!(with(&["ferrix.checks=skip ferrix.root=tmpfs"]));
+    assert!(!with(&["ferrix.root=btrfs"]));
+    // The first of two, as the kernel takes it.
+    assert!(with(&["ferrix.root=tmpfs", "ferrix.root=btrfs"]));
+}

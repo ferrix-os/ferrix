@@ -575,7 +575,7 @@ fn build(args: &Args) -> Result<()> {
     let arches = args.arches()?;
     cargo::build_ahead(&arches, args.release)?;
     for arch in arches {
-        let (image, kernel) = if args.disk_root {
+        let (image, kernel) = if args.disk_root && optional_program(arch, args)?.is_none() {
             build_init_image(arch, args)?
         } else {
             build_image(arch, args)?
@@ -1394,7 +1394,13 @@ pub(crate) fn build_image(arch: Arch, args: &Args) -> Result<(PathBuf, PathBuf)>
         &ports,
     )?;
     let cmdline = arch_cmdline(arch, args);
-    let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, cmdline.as_deref())?;
+    let write =
+        |archive: &[u8]| fat::write_image_with(arch, &loader, &kernel, archive, cmdline.as_deref());
+    let image = if args.disk_root {
+        disk_root::write(arch, args, &initramfs, write)?
+    } else {
+        write(&initramfs)?
+    };
     Ok((image, kernel.elf))
 }
 

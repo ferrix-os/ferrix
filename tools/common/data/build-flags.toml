@@ -262,7 +262,7 @@ why = "check-only, permitted by no profile (rows_only, check-build-flags.py): un
 
 [boot_options."ferrix.root"]
 values = ["*"]
-why = "the root filesystem: a disk, or tmpfs"
+why = "where / is: btrfs, on the disk and read as files are used, which is the default; or tmpfs, all of it in memory"
 
 [boot_options."ferrix.init"]
 values = ["*"]
