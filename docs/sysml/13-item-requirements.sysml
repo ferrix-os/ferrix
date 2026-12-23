@@ -2333,9 +2333,9 @@ package FerrixItemRequirements {
         }
         requirement <'H.STORE.2'> damageNotReturnedAsData : ItemHighLevel {
             attribute :>> statement = "A block whose checksum disagrees with its
-                contents shall never be returned as valid: the reader shall read
-                another copy where the chunk keeps one, and otherwise answer an
-                error.";
+                contents shall never be returned as valid: the reader and the write
+                path shall read another copy where the chunk keeps one, and
+                otherwise answer an error.";
             attribute :>> criterion = "With the first copy of a DUP data sector damaged,
                 a file read returns the file's bytes from the second; with both
                 damaged, it answers DataChecksum and hands back none of the

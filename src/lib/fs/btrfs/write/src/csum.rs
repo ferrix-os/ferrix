@@ -11,9 +11,14 @@
 //! the tree has no checksum for. So the sums of an extent must go exactly
 //! when its last reference does.
 
-use ferrix_btrfs::items::{CSUM_TREE_OBJECTID, EXTENT_CSUM_KEY, EXTENT_CSUM_OBJECTID};
-use ferrix_btrfs::tree::{BtrfsKey, HEADER_SIZE, ITEM_SIZE};
+use alloc::vec::Vec;
 
+use ferrix_btrfs::items::{CSUM_TREE_OBJECTID, CsumItem, EXTENT_CSUM_KEY, EXTENT_CSUM_OBJECTID};
+use ferrix_btrfs::tree::{BtrfsKey, HEADER_SIZE, ITEM_SIZE};
+use ferrix_btrfs::volume::ReadKind;
+use ferrix_btrfs::{BtrfsError, crc32c};
+
+use crate::node::LeafItem;
 use crate::{Error, Result, WriteDevice, WriteVolume, fallible};
 
 /// Bytes per checksum.
@@ -22,6 +27,107 @@ const CSUM_SIZE: u64 = 4;
 /// The key of the checksum item starting at `logical`.
 const fn csum_key(logical: u64) -> BtrfsKey {
     BtrfsKey::new(EXTENT_CSUM_OBJECTID, EXTENT_CSUM_KEY, logical)
+}
+
+/// The sums of the `count` sectors from the sector-aligned `start`, as this
+/// transaction's checksum tree has them. A sector the tree has none for gets
+/// zero, which is what Linux compares it with, and so does `ferrix-btrfs`.
+fn stored_sums<D: WriteDevice>(
+    volume: &mut WriteVolume<D>,
+    start: u64,
+    count: usize,
+) -> Result<Vec<u32>> {
+    let sectorsize = volume.sectorsize();
+    let sector = u64::from(sectorsize);
+    let end = start.saturating_add((count as u64).saturating_mul(sector));
+    let mut sums = fallible::filled(0u32, count)?;
+    // The item holding `start`'s sum begins at or before it.
+    let is_sum = |item: &LeafItem| {
+        item.key.objectid == EXTENT_CSUM_OBJECTID && item.key.item_type == EXTENT_CSUM_KEY
+    };
+    let mut at = volume
+        .prev_ref(CSUM_TREE_OBJECTID, &csum_key(start))?
+        .filter(|item| is_sum(item))
+        .map_or(start, |item| item.key.offset);
+    while let Some(item) = volume.next_ref(CSUM_TREE_OBJECTID, &csum_key(at))? {
+        if !is_sum(item) || item.key.offset >= end {
+            break;
+        }
+        let bad = Error::Volume(BtrfsError::BadItem {
+            item_type: EXTENT_CSUM_KEY,
+        });
+        let from = item.key.offset;
+        let whole = from.is_multiple_of(sector) && item.data.len().is_multiple_of(4);
+        if !whole {
+            return Err(bad);
+        }
+        let run = CsumItem::new(from, sectorsize, &item.data)?;
+        for (sum, logical) in sums
+            .iter_mut()
+            .zip((start..end).step_by(sectorsize as usize))
+        {
+            if let Some(stored) = run.checksum_for(logical) {
+                *sum = stored;
+            }
+        }
+        at = from.checked_add(1).ok_or(bad)?;
+    }
+    Ok(sums)
+}
+
+/// Read the whole sectors of data at logical `at` into `dest`, from the first
+/// copy whose every sector agrees with its checksum. [`BtrfsError::DataChecksum`]
+/// when none does, and then `dest` holds nothing to be used.
+pub(crate) fn read_checked<D: WriteDevice>(
+    volume: &mut WriteVolume<D>,
+    at: u64,
+    dest: &mut [u8],
+) -> Result<()> {
+    let step = volume.sectorsize() as usize;
+    let sums = stored_sums(volume, at, dest.len().div_ceil(step))?;
+    read_copies(volume, at, dest, |data| {
+        for (index, (bytes, &stored)) in data.chunks(step).zip(&sums).enumerate() {
+            let computed = crc32c(bytes);
+            if computed != stored {
+                let logical = at.saturating_add((index as u64).saturating_mul(step as u64));
+                return Err(BtrfsError::DataChecksum {
+                    logical,
+                    stored,
+                    computed,
+                });
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Read data at logical `at` into `dest` from the first copy that reads and
+/// passes `check`; the first copy's error when none does.
+pub(crate) fn read_copies<D: WriteDevice>(
+    volume: &mut WriteVolume<D>,
+    at: u64,
+    dest: &mut [u8],
+    check: impl Fn(&[u8]) -> core::result::Result<(), BtrfsError>,
+) -> Result<()> {
+    let mut first = None;
+    for physical in volume.chunks.copies(at, dest.len() as u64)? {
+        let read = volume
+            .device
+            .read_at(physical, dest, ReadKind::Data)
+            .and_then(|()| check(dest));
+        match read {
+            Ok(()) => return Ok(()),
+            // Not the copy's fault: another copy would meet the same.
+            Err(BtrfsError::OutOfMemory) => return Err(Error::OutOfMemory),
+            Err(error) => {
+                let _ = first.get_or_insert(error);
+            }
+        }
+    }
+    Err(first.map_or(
+        Error::Inconsistent("data extent has no copy"),
+        Error::Volume,
+    ))
 }
 
 /// Delete the sums of `[start, start + len)`, keeping the parts of any item

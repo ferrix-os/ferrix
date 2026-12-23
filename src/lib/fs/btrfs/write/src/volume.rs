@@ -555,10 +555,7 @@ impl<D: WriteDevice> WriteVolume<D> {
                 Err(Error::Volume(BtrfsError::BadTree { logical }))
             };
         }
-        let node = self.read_node(logical)?;
-        if node.level != level || node.generation != generation {
-            return Err(Error::Volume(BtrfsError::BadTree { logical }));
-        }
+        let node = self.read_node(logical, level, generation)?;
         // Never a node dropped to make room: the walk that asked for this
         // one holds the addresses of the levels above it (F-99).
         // FALLIBLE: the clean nodes' own insert, which reports running out of
@@ -607,10 +604,29 @@ impl<D: WriteDevice> WriteVolume<D> {
         self.clean.bytes()
     }
 
-    /// Read and check the node at `logical`, from its first copy that reads
-    /// back whole: a DUP node whose first copy is damaged is read from its
-    /// second.
-    pub(crate) fn read_node(&mut self, logical: u64) -> Result<TreeNode> {
+    /// Read the node at `logical` from its first copy that is the one the
+    /// pointer to it named; see [`WriteVolume::read_good_copy`].
+    pub(crate) fn read_node(
+        &mut self,
+        logical: u64,
+        level: u8,
+        generation: u64,
+    ) -> Result<TreeNode> {
+        self.read_good_copy(logical, level, generation, TreeNode::from_node)
+    }
+
+    /// What `keep` takes from the node at `logical`, read from its first copy
+    /// that reads back whole, belongs to this volume and has the `level` and
+    /// `generation` its parent recorded: a DUP node whose first copy is
+    /// damaged, or is an older block because the device lost the write, is
+    /// read from its second.
+    pub(crate) fn read_good_copy<T>(
+        &mut self,
+        logical: u64,
+        level: u8,
+        generation: u64,
+        keep: impl Fn(&Node<'_>) -> Result<T>,
+    ) -> Result<T> {
         let size = self.geometry.nodesize as usize;
         let mut buf = fallible::zeroed(size)?;
         let mut last = Error::Volume(BtrfsError::NotMapped(logical));
@@ -623,8 +639,12 @@ impl<D: WriteDevice> WriteVolume<D> {
                 .read_at(physical, &mut buf, ReadKind::Metadata)
                 .and_then(|()| Node::parse(&buf, logical));
             match checked {
-                Ok(node) if node.header().fsid == self.geometry.fsid => {
-                    return TreeNode::from_node(&node);
+                Ok(node)
+                    if node.header().fsid == self.geometry.fsid
+                        && node.header().level == level
+                        && node.header().generation == generation =>
+                {
+                    return keep(&node);
                 }
                 Ok(_) => last = Error::Volume(BtrfsError::BadTree { logical }),
                 // Not the copy's fault: another copy would meet the same.

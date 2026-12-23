@@ -1604,6 +1604,13 @@ impl<D: WriteHandle> Inode for Node<D> {
         if *self.shared.read_only.lock() {
             return Err(Errno::EROFS);
         }
+        // And before it is cut, the sector the cut falls in must read whole:
+        // the volume refuses to cut a damaged one, and the cache could not be
+        // put back. A dirty page is written over it first, and needs none.
+        let ino = self.ino;
+        if !len.is_multiple_of(PAGE_SIZE) && !self.dirty.lock().contains(&(len / PAGE_SIZE)) {
+            self.shared.with(|volume| volume.check_cut(ino, len))?;
+        }
         *self.shared.freed.lock() = true;
         let pages = self.pages()?;
         // The page the cut falls in is zeroed past it in place, so reclaim
@@ -1619,7 +1626,6 @@ impl<D: WriteHandle> Inode for Node<D> {
             dirty.retain(|&page| page * PAGE_SIZE < len);
             self.shared.release((before - dirty.len()) as u64);
         }
-        let ino = self.ino;
         let now = self.shared.now();
         // The pages from the cut on stay held still until the cache is told
         // that the volume holds the cut: a reclaim that chose its pages

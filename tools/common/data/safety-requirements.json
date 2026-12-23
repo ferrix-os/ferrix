@@ -121,6 +121,10 @@
       "implemented_by": [
         "src/lib/fs/btrfs/format/src/volume.rs::read_node",
         "src/lib/fs/btrfs/format/src/fs.rs::verify_sectors",
+        "src/lib/fs/btrfs/write/src/csum.rs::read_checked",
+        "src/lib/fs/btrfs/write/src/volume.rs::read_good_copy",
+        "src/lib/fs/btrfs/write/src/space.rs::keep_log_block",
+        "src/lib/fs/btrfs/write/src/space.rs::pin_log_block",
         "src/lib/fs/btrfs/write/src/commit.rs::commit",
         "src/lib/fs/btrfs/write/src/commit.rs::write_superblocks",
         "src/lib/fs/btrfs/write/src/space.rs::unpin"
@@ -129,7 +133,11 @@
         "src/lib/fs/btrfs/format/src/fs/tests.rs::a_data_sector_that_fails_its_checksum_is_an_error_not_bytes",
         "src/lib/fs/btrfs/format/src/volume/tests.rs::a_dup_node_whose_first_copy_fails_is_read_from_the_second",
         "src/lib/fs/btrfs/write/src/tests.rs::the_commit_flushes_before_the_superblock",
-        "src/lib/fs/btrfs/write/src/tests/powerfail.rs::a_cut_anywhere_leaves_a_volume_that_mounts_and_holds_its_promises"
+        "src/lib/fs/btrfs/write/src/tests/powerfail.rs::a_cut_anywhere_leaves_a_volume_that_mounts_and_holds_its_promises",
+        "src/lib/fs/btrfs/write/src/tests/faults.rs::a_rotten_data_sector_is_an_error_not_wrong_bytes",
+        "src/lib/fs/btrfs/write/src/tests/faults.rs::a_bad_first_copy_of_a_tree_block_costs_nothing",
+        "src/lib/fs/btrfs/write/src/tests/faults.rs::a_second_cut_during_the_replay_loses_nothing",
+        "src/lib/fs/btrfs/write/src/tests/faults.rs::a_commit_does_not_write_over_the_log_the_disk_still_names"
       ]
     }
   ],
@@ -204,7 +212,9 @@
         "src/lib/fs/btrfs/format/src/fs.rs::verify_sectors",
         "src/lib/fs/btrfs/write/src/volume.rs::cow",
         "src/lib/fs/btrfs/write/src/commit.rs::write_superblocks",
-        "src/lib/fs/btrfs/write/src/open.rs::reload_read_only"
+        "src/lib/fs/btrfs/write/src/open.rs::reload_read_only",
+        "src/lib/fs/btrfs/write/src/csum.rs::read_checked",
+        "src/lib/fs/btrfs/write/src/volume.rs::read_good_copy"
       ]
     },
     {

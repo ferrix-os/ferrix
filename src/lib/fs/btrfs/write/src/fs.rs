@@ -30,8 +30,8 @@ use ferrix_btrfs::crc32c;
 use ferrix_btrfs::items::{
     DIR_INDEX_KEY, DIR_ITEM_KEY, DirItemIter, EXTENT_DATA_KEY, ExtentData, ExtentDataBody,
     FILE_EXTENT_INLINE, FILE_EXTENT_REG, FIRST_FREE_OBJECTID, FS_TREE_OBJECTID, INODE_EXTREF_KEY,
-    INODE_ITEM_KEY, INODE_ITEM_SIZE, INODE_REF_KEY, InodeItem, InodeRefIter, LAST_FREE_OBJECTID,
-    NAME_LEN, Timespec, extref_hash, name_hash,
+    INODE_ITEM_KEY, INODE_ITEM_SIZE, INODE_NODATASUM, INODE_REF_KEY, InodeItem, InodeRefIter,
+    LAST_FREE_OBJECTID, NAME_LEN, Timespec, extref_hash, name_hash,
 };
 use ferrix_btrfs::tree::{BtrfsKey, HEADER_SIZE, ITEM_SIZE};
 
@@ -943,7 +943,7 @@ impl<D: WriteDevice> WriteVolume<D> {
         }
         let mut bytes =
             fallible::zeroed(usize::try_from(extent.ram_bytes).map_err(|_| Error::ItemTooLarge)?)?;
-        self.copy_extent(&extent, 0, &mut bytes)?;
+        self.copy_extent(&extent, 0, &mut bytes, true)?;
         self.drop_extents(ino, 0, u64::from(self.sectorsize()))?;
         self.write_regular(ino, 0, &bytes)
     }
@@ -960,11 +960,9 @@ impl<D: WriteDevice> WriteVolume<D> {
     }
 
     /// Cut file `ino` to `size` bytes: extents past it go, and an inline
-    /// extent is shortened. Bytes between `size` and the end of its sector
-    /// must already be zero on disk or in the caller's cache; the caller
-    /// writes that last sector back.
+    /// extent is shortened. The sector the cut falls in is rewritten with
+    /// zeros past it.
     fn truncate_inner(&mut self, ino: u64, size: u64) -> Result<()> {
-        let sector = u64::from(self.sectorsize());
         let key = BtrfsKey::new(ino, EXTENT_DATA_KEY, 0);
         let inline = match self.get(FS_TREE, &key)? {
             Some(data) => Some(FileExtentItem::parse(&key, &data, self.sectorsize())?)
@@ -980,24 +978,40 @@ impl<D: WriteDevice> WriteVolume<D> {
                 self.write_inline(ino, keep)?;
             }
             Some(_) if size == 0 => self.drop_extents(ino, 0, u64::MAX)?,
-            _ => {
-                self.drop_extents(ino, size.next_multiple_of(sector), u64::MAX)?;
-                self.zero_tail(ino, size)?;
-            }
+            _ => self.cut_extents(ino, size)?,
         }
         let mut item = self.require_inode(ino)?;
         item.size = size;
         self.write_inode(ino, &item)
     }
 
-    /// Zero the bytes of the sector holding `size` that lie past it, so a
-    /// file cut there and grown again reads zeros, not what it held before:
-    /// Linux's `btrfs_truncate_block`. The sector is rewritten like any other.
-    fn zero_tail(&mut self, ino: u64, size: u64) -> Result<()> {
+    /// Drop file `ino`'s extents past the sector holding `size`, and rewrite
+    /// that sector with zeros past the cut.
+    fn cut_extents(&mut self, ino: u64, size: u64) -> Result<()> {
+        let sector = u64::from(self.sectorsize());
+        // Read before anything changes: a sector that fails its checksum
+        // refuses the cut, and aborts nothing.
+        let tail = self.cut_sector(ino, size)?;
+        self.drop_extents(ino, size.next_multiple_of(sector), u64::MAX)?;
+        match tail {
+            Some(tail) => self.write_regular(ino, size - size % sector, &tail),
+            None => Ok(()),
+        }
+    }
+
+    /// The sector holding `size`, with the bytes past it zeroed, for a file
+    /// about to be cut there: cut and grown again it must read zeros, not
+    /// what it held before, so the sector is rewritten like any other, as
+    /// Linux's `btrfs_truncate_block` does. `None` when there is nothing to
+    /// rewrite: a cut between sectors, or in a hole.
+    ///
+    /// The sector is read against its checksum. Summing it again unread would
+    /// make damage look sound for good.
+    fn cut_sector(&mut self, ino: u64, size: u64) -> Result<Option<Vec<u8>>> {
         let sector = u64::from(self.sectorsize());
         let within = size % sector;
         if within == 0 {
-            return Ok(());
+            return Ok(None);
         }
         let start = size - within;
         // A hole reads as zeros already.
@@ -1005,23 +1019,35 @@ impl<D: WriteDevice> WriteVolume<D> {
             .extents_overlapping(ino, start, start + sector)?
             .is_empty()
         {
-            return Ok(());
+            return Ok(None);
         }
         let mut buf = fallible::zeroed(usize::try_from(sector).map_err(|_| Error::ItemTooLarge)?)?;
         let read = self.read_file(ino, start, &mut buf)?;
         if read == 0 {
-            return Ok(());
+            return Ok(None);
         }
         buf.get_mut(usize::try_from(within).map_err(|_| Error::ItemTooLarge)?..)
             .unwrap_or_default()
             .fill(0);
-        self.write_regular(ino, start, &buf)
+        Ok(Some(buf))
+    }
+
+    /// Whether file `ino` can be cut at `size`: the sector the cut falls in
+    /// reads back whole. For a caller with a cache of its own to cut first,
+    /// which it could not put back.
+    pub fn check_cut(&mut self, ino: u64, size: u64) -> Result<()> {
+        self.cut_sector(ino, size).map(|_| ())
     }
 
     /// Read `ino`'s bytes from `offset` into `out` over this transaction's
     /// trees, decompressing as needed. Returns the length read, short only at
-    /// the end of the file. What a writer needs to rewrite part of a sector;
-    /// a VFS reads through `ferrix-btrfs`.
+    /// the end of the file. What a writer needs to rewrite part of a sector,
+    /// and what a writable mount reads files with.
+    ///
+    /// Every data sector is checked against the checksum tree, and read from
+    /// its other copy if it has one and fails, unless the file is flagged
+    /// `NODATASUM`: as `ferrix-btrfs` reads. On an error `out` holds nothing
+    /// to be used.
     pub fn read_file(&mut self, ino: u64, offset: u64, out: &mut [u8]) -> Result<usize> {
         let item = self.require_inode(ino)?;
         let len = usize::try_from(item.size.saturating_sub(offset))
@@ -1030,20 +1056,28 @@ impl<D: WriteDevice> WriteVolume<D> {
         out.fill(0);
         let end = offset.saturating_add(len as u64);
         let sector = u64::from(self.sectorsize());
+        let verify = item.flags & INODE_NODATASUM == 0;
         for extent in self.extents_overlapping(ino, offset, end)? {
             let from = extent.start.max(offset);
             let to = extent.end(sector).min(end);
             let range = usize::try_from(from - offset).map_err(|_| Error::ItemTooLarge)?
                 ..usize::try_from(to - offset).map_err(|_| Error::ItemTooLarge)?;
             let dest = out.get_mut(range).unwrap_or_default();
-            self.copy_extent(&extent, from - extent.start, dest)?;
+            self.copy_extent(&extent, from - extent.start, dest, verify)?;
         }
         Ok(len)
     }
 
     /// Fill `dest` with an extent's file bytes from `skip` into its range.
-    /// Holes and preallocated extents read as the zeros already there.
-    fn copy_extent(&mut self, extent: &FileExtentItem, skip: u64, dest: &mut [u8]) -> Result<()> {
+    /// Holes and preallocated extents read as the zeros already there. Data
+    /// from the disk is checked against its checksums when `verify` is set.
+    fn copy_extent(
+        &mut self,
+        extent: &FileExtentItem,
+        skip: u64,
+        dest: &mut [u8],
+        verify: bool,
+    ) -> Result<()> {
         // What the extent holds in the file's terms, and where in it the
         // file's bytes start: the inline bytes as they are, or what a
         // compressed extent expands to.
@@ -1062,12 +1096,12 @@ impl<D: WriteDevice> WriteVolume<D> {
                 .disk_bytenr
                 .saturating_add(extent.offset)
                 .saturating_add(skip);
-            return self.read_data(at, dest);
+            return self.read_data(at, dest, verify);
         } else {
             let mut stored = fallible::zeroed(
                 usize::try_from(extent.disk_num_bytes).map_err(|_| Error::ItemTooLarge)?,
             )?;
-            self.read_data(extent.disk_bytenr, &mut stored)?;
+            self.read_data(extent.disk_bytenr, &mut stored, verify)?;
             expanded = self.expand(extent.compression, &stored, extent.ram_bytes)?;
             let from = usize::try_from(extent.offset).map_err(|_| Error::ItemTooLarge)?;
             (&expanded, from)
@@ -1084,17 +1118,41 @@ impl<D: WriteDevice> WriteVolume<D> {
         Ok(())
     }
 
-    /// Read `dest.len()` bytes of data at logical `at` from its first copy.
-    fn read_data(&mut self, at: u64, dest: &mut [u8]) -> Result<()> {
-        let physical = self
-            .chunks
-            .copies(at, dest.len() as u64)?
-            .first()
-            .copied()
-            .ok_or(Error::Inconsistent("data extent has no copy"))?;
-        Ok(self
-            .device
-            .read_at(physical, dest, ferrix_btrfs::volume::ReadKind::Data)?)
+    /// Read `dest.len()` bytes of data at logical `at`, from the first copy
+    /// that reads and, with `verify`, whose sectors agree with their
+    /// checksums.
+    ///
+    /// A checksum covers a whole sector, so a sector `dest` wants only part
+    /// of is read whole beside it: the last of a file, as a rule.
+    fn read_data(&mut self, at: u64, dest: &mut [u8], verify: bool) -> Result<()> {
+        if !verify {
+            return crate::csum::read_copies(self, at, dest, |_| Ok(()));
+        }
+        let step = self.sectorsize() as usize;
+        let sector = u64::from(self.sectorsize());
+        let mut at = at;
+        let mut rest = dest;
+        while !rest.is_empty() {
+            let within = usize::try_from(at % sector).map_err(|_| Error::ItemTooLarge)?;
+            let whole = rest.len() - rest.len() % step;
+            let len = if within == 0 && whole > 0 {
+                whole
+            } else {
+                rest.len().min(step - within)
+            };
+            let (piece, after) = rest.split_at_mut_checked(len).ok_or(Error::ItemTooLarge)?;
+            if len.is_multiple_of(step) {
+                crate::csum::read_checked(self, at, piece)?;
+            } else {
+                let mut buf = fallible::zeroed(step)?;
+                crate::csum::read_checked(self, at - at % sector, &mut buf)?;
+                let wanted = buf.get(within..within + len).ok_or(Error::ItemTooLarge)?;
+                piece.copy_from_slice(wanted);
+            }
+            at = at.saturating_add(len as u64);
+            rest = after;
+        }
+        Ok(())
     }
 
     /// Decompress an extent's stored bytes into `ram_bytes` bytes.

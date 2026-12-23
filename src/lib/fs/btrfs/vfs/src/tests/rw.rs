@@ -1890,3 +1890,47 @@ fn a_truncation_tells_the_store_when_the_volume_holds_the_cut() {
     file.fsync(false).unwrap();
     assert_eq!(read_all(&file), b"1840\n");
 }
+
+/// One rotten byte in a file's data, read through both mounts: neither may
+/// hand it to a program as if it were the file's.
+///
+/// Verifies: L.btrfs.137, L.btrfs.141
+#[test]
+fn a_rotten_data_sector_is_eio_on_both_mounts() {
+    let disk = Disk::new(BLANK);
+    let data: Vec<u8> = (0..40_000u32).map(|i| (i % 251) as u8).collect();
+    {
+        let fs = mount(&disk);
+        let _ = make_file(&fs.root(), b"file", &data);
+        fs.sync().unwrap();
+    }
+    // The one place the first block of the file is on the disk.
+    let first: [u8; BLOCK] = data[..BLOCK].try_into().unwrap();
+    let mut hits = 0;
+    for block in disk.0.lock().unwrap().values_mut() {
+        if *block == first {
+            block[100] ^= 0x10;
+            hits += 1;
+        }
+    }
+    assert_eq!(hits, 1, "file data has one copy");
+    let mut page = vec![0u8; BLOCK];
+    let reader = crate::Btrfs::mount(disk.clone(), 1, storage()).unwrap();
+    let file = reader.root().lookup(b"file").unwrap();
+    assert_eq!(file.read_at(0, &mut page), Err(Errno::EIO), "read-only");
+    let fs = mount(&disk);
+    let file = fs.root().lookup(b"file").unwrap();
+    let answer = file.read_at(0, &mut page);
+    assert_eq!(answer, Err(Errno::EIO), "writable mount");
+    // A cut that keeps part of the bad sector is refused before the cache is
+    // cut, and the mount goes on; writing the sector anew mends it.
+    assert_eq!(file.set_len(2000), Err(Errno::EIO));
+    assert_eq!(file.metadata().size, data.len() as u64);
+    let mut next = vec![0u8; BLOCK];
+    assert_eq!(file.read_at(BLOCK as u64, &mut next), Ok(BLOCK));
+    assert!(next == data[BLOCK..2 * BLOCK]);
+    let _ = file.write_at(0, &first, false).unwrap();
+    file.set_len(2000).unwrap();
+    fs.sync().unwrap();
+    assert!(read_all(&file) == data[..2000]);
+}

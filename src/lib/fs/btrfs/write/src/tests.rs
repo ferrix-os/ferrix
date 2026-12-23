@@ -30,6 +30,7 @@ use crate::ranges::RangeSet;
 use crate::space::Kind;
 
 mod clean;
+mod faults;
 mod fsops;
 mod full;
 mod inodes;

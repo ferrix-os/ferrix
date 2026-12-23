@@ -20,7 +20,7 @@ use super::{BLANK, MemDevice, POPULATED, Rng, check};
 use crate::{NewInode, WriteVolume};
 
 /// The zstd fixture: the populated tree with compressed extents.
-const ZSTD: &[u8] = include_bytes!("../../../format/testdata/zstd.img.packed");
+pub(super) const ZSTD: &[u8] = include_bytes!("../../../format/testdata/zstd.img.packed");
 
 const ROOT: u64 = 256;
 const NOW: Timespec = Timespec {
@@ -71,6 +71,35 @@ enum Expect {
     Dir,
     Link(Vec<u8>),
     Gone,
+}
+
+/// File `name` of the root directory, read by `ferrix-btrfs`, which checks
+/// every data sector against its checksum.
+pub(super) fn read_with_reader(
+    mut device: MemDevice,
+    name: &[u8],
+) -> Result<Vec<u8>, ferrix_btrfs::BtrfsError> {
+    let mut node = vec![0u8; 65536];
+    let volume = Volume::open(&mut device, vec![ChunkMapEntry::EMPTY; 256], &mut node)?;
+    let subvolume = volume.default_subvolume();
+    let (mut a, mut b, mut c, mut d) = (
+        vec![0u8; MAX_UNCOMPRESSED],
+        vec![0u8; MAX_UNCOMPRESSED],
+        vec![0u8; Workspace::SIZE],
+        vec![0u8; 65536],
+    );
+    let mut buffers = ReadBuffers::new((&mut a[..], &mut b[..], &mut c[..], &mut d[..]))?;
+    let entry = subvolume
+        .lookup(&mut device, subvolume.root_dir(), name, &mut node)?
+        .unwrap();
+    let Target::Inode(ino) = entry.target else {
+        return Err(ferrix_btrfs::BtrfsError::BadItem { item_type: 0 });
+    };
+    let size = subvolume.inode(&mut device, ino, &mut node)?.unwrap().size;
+    let mut out = vec![0u8; size as usize];
+    let read = subvolume.read(&mut device, ino, 0, &mut out, &mut node, &mut buffers)?;
+    out.truncate(read);
+    Ok(out)
 }
 
 /// Read `path` back through `ferrix-btrfs`, which knows nothing of this

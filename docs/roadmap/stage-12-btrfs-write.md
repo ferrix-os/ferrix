@@ -229,5 +229,17 @@ anything else holds the VMO. Stage 20 found it: `lld` writes its output
 through a mapping, and a proc-macro it linked read back as invalid metadata
 once the file had left the cache.
 
+Beside the stage: failing disks (2026-12-23). The power-cut test cut between
+whole writes on a disk that otherwise told the truth. `tests/faults.rs`
+asks the rest: rot, one bad copy of two, a write torn at 512 bytes, a second
+cut during the replay, and a device that refuses a read, a write or a flush.
+It found that the write path, which a writable mount reads files through,
+never compared data with its checksums; that it took a tree block's first
+sound copy without asking whether it was the one its parent named; and that
+a replay, and a commit after a log, could write over the log the superblock
+still named (`L.btrfs.137` to `L.btrfs.144`). A torn primary superblock is
+still refused at mount, as Linux refuses it; its mirror is whole, and
+nothing picks the mirror by itself.
+
 ---
 

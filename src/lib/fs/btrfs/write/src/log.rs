@@ -177,7 +177,8 @@ impl<D: WriteDevice> WriteVolume<D> {
 
     /// Hand the blocks a log commit made durable back to the transaction as
     /// blocks it does not own, so the next edit copies them instead of
-    /// writing over them.
+    /// writing over them, and have the allocator keep them until a commit
+    /// has replaced the superblock that names them.
     ///
     /// Copy-on-write is usually about what the last *commit* can reach; a
     /// log commit puts a second thing out of reach. Its superblock is on the
@@ -190,6 +191,8 @@ impl<D: WriteDevice> WriteVolume<D> {
         let mut blocks = Vec::new();
         self.collect_blocks(log, &mut blocks)?;
         for (bytenr, _) in blocks {
+            self.space
+                .keep_log_block(bytenr, u64::from(self.geometry.nodesize))?;
             if let Some(node) = self.dirty.remove(&bytenr) {
                 // The clean nodes are a cache, and this one is on the disk:
                 // with no room for it, it is read again when next wanted.
@@ -224,6 +227,30 @@ impl<D: WriteDevice> WriteVolume<D> {
         }
         let _ = self.stale_roots.remove(&TREE_LOG_OBJECTID);
         Ok(())
+    }
+
+    /// Every item of the log at `root`, which the superblock on the disk
+    /// names.
+    ///
+    /// Blocks and items are read now, and nothing is read from the log again.
+    /// Its blocks are pinned all the same: the committed free space includes
+    /// them, since the log was never committed, and the superblock names them
+    /// until the replay's commit is down. A node written over one would leave
+    /// a crash during the replay with no log, or with another tree's leaf in
+    /// its place.
+    fn take_log(&mut self, root: Root) -> Result<Vec<(BtrfsKey, Vec<u8>)>> {
+        let _ = fallible::insert(&mut self.roots, TREE_LOG_OBJECTID, root)?;
+        let mut blocks = Vec::new();
+        self.collect_blocks(root, &mut blocks)?;
+        let items = self.range(TREE_LOG_OBJECTID, &BtrfsKey::MIN, &BtrfsKey::MAX)?;
+        let _ = self.roots.remove(&TREE_LOG_OBJECTID);
+        for (block, _) in blocks {
+            self.space
+                .pin_log_block(block, u64::from(self.geometry.nodesize))?;
+            let _ = self.dirty.remove(&block);
+            let _ = self.clean.remove(&block);
+        }
+        Ok(items)
     }
 
     /// Every block of the tree at `root`, with its level.
@@ -263,20 +290,7 @@ impl<D: WriteDevice> WriteVolume<D> {
             level,
             generation,
         };
-        let _ = fallible::insert(&mut self.roots, TREE_LOG_OBJECTID, root)?;
-        // Everything the log holds is read now, blocks and items both, and
-        // nothing is read from it again. The edits below allocate from the
-        // committed free space, which includes the log's own blocks — it was
-        // never committed — so a block read later might be one a new node has
-        // taken.
-        let mut blocks = Vec::new();
-        self.collect_blocks(root, &mut blocks)?;
-        let items = self.range(TREE_LOG_OBJECTID, &BtrfsKey::MIN, &BtrfsKey::MAX)?;
-        let _ = self.roots.remove(&TREE_LOG_OBJECTID);
-        for (block, _) in blocks {
-            let _ = self.dirty.remove(&block);
-            let _ = self.clean.remove(&block);
-        }
+        let items = self.take_log(root)?;
         // The stat data goes in last. Replaying an extent adjusts the
         // inode's `nbytes` as it drops what the range held before, and the
         // logged item already says what `nbytes` ends up being — it is the

@@ -402,6 +402,13 @@ impl<D: WriteDevice> WriteVolume<D> {
         tree: TreeId,
         key: &BtrfsKey,
     ) -> Result<Option<(BtrfsKey, Vec<u8>)>> {
+        self.next_ref(tree, key)?
+            .map(|item| Ok((item.key, fallible::copy(&item.data)?)))
+            .transpose()
+    }
+
+    /// [`WriteVolume::next_item`], borrowed from its node.
+    pub(crate) fn next_ref(&mut self, tree: TreeId, key: &BtrfsKey) -> Result<Option<&LeafItem>> {
         self.check_open()?;
         let (path, _) = self.search(tree, key, false)?;
         let (mut leaf, mut slot) = path.at(0)?;
@@ -411,9 +418,7 @@ impl<D: WriteDevice> WriteVolume<D> {
                 None => return Ok(None),
             }
         }
-        self.leaf_item(leaf, slot)?
-            .map(|item| Ok((item.key, fallible::copy(&item.data)?)))
-            .transpose()
+        self.leaf_item(leaf, slot)
     }
 
     /// The leaf after the one `path` ends in, if there is one: up to the
@@ -443,6 +448,13 @@ impl<D: WriteDevice> WriteVolume<D> {
         tree: TreeId,
         key: &BtrfsKey,
     ) -> Result<Option<(BtrfsKey, Vec<u8>)>> {
+        self.prev_ref(tree, key)?
+            .map(|item| Ok((item.key, fallible::copy(&item.data)?)))
+            .transpose()
+    }
+
+    /// [`WriteVolume::prev_item`], borrowed from its node.
+    pub(crate) fn prev_ref(&mut self, tree: TreeId, key: &BtrfsKey) -> Result<Option<&LeafItem>> {
         self.check_open()?;
         let (path, found) = self.search(tree, key, false)?;
         let (leaf, slot) = path.at(0)?;
@@ -452,10 +464,7 @@ impl<D: WriteDevice> WriteVolume<D> {
             slot.checked_sub(1)
         };
         if let Some(slot) = within {
-            return self
-                .leaf_item(leaf, slot)?
-                .map(|item| Ok((item.key, fallible::copy(&item.data)?)))
-                .transpose();
+            return self.leaf_item(leaf, slot);
         }
         for level in 1..=path.top() {
             let (logical, slot) = path.at(level)?;
@@ -466,10 +475,7 @@ impl<D: WriteDevice> WriteVolume<D> {
             let leaf = self.descend(ptr, level - 1, false)?;
             let count = self.node(leaf)?.nritems();
             let last = count.checked_sub(1).ok_or(MALFORMED)?;
-            return self
-                .leaf_item(leaf, last)?
-                .map(|item| Ok((item.key, fallible::copy(&item.data)?)))
-                .transpose();
+            return self.leaf_item(leaf, last);
         }
         Ok(None)
     }

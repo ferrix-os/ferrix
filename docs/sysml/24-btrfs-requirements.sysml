@@ -605,6 +605,22 @@ package FerrixBtrfsRequirements {
             attribute :>> unit = ("ferrix_btrfs::volume::Volume::seek",
                 "ferrix_btrfs::volume::Volume::read_node_copy");
         }
+        requirement <'L.btrfs.142'> theWriterTakesTheCopyItsParentMeant : ItemLowLevel {
+            attribute :>> statement = "WriteVolume shall read a tree block from
+                its first copy that passes its checksum, carries the volume's fsid
+                and has the level and generation the pointer to it recorded, and
+                shall take the chunk tree UUID it writes into new blocks from such a
+                copy.";
+            attribute :>> criterion = "With one copy of each tree block in turn
+                flipped, zeroed, replaced by an older block or by another block, the
+                volume opens, reads every file, commits, and writes no block with
+                another chunk tree UUID; so for the first copy and for the second.";
+            attribute :>> parent = "H.STORE.2";
+            attribute :>> unit = ("ferrix_btrfs_write::volume::WriteVolume::read_good_copy",
+                "ferrix_btrfs_write::volume::WriteVolume::read_node",
+                "ferrix_btrfs_write::volume::WriteVolume::load",
+                "ferrix_btrfs_write::open::WriteVolume::read_chunk_tree_uuid");
+        }
     }
 
     package Files {
@@ -776,6 +792,71 @@ package FerrixBtrfsRequirements {
             attribute :>> unit = ("ferrix_btrfs::fs::ReadBuffers::read_verified",
                 "ferrix_btrfs::fs::read_checked");
         }
+        requirement <'L.btrfs.137'> theWriterRefusesDamagedSectors : ItemLowLevel {
+            attribute :>> statement = "WriteVolume::read_file shall answer
+                DataChecksum for a data sector whose CRC-32C differs from the
+                checksum tree's, whichever part of the sector was asked for.";
+            attribute :>> criterion = "With one bit of one sector flipped, a
+                read of the file and a read of ten bytes elsewhere in that sector
+                answer DataChecksum, the sectors beside it read back right, and a
+                flip past the end of the file in its last sector is found too; the
+                writable mount answers EIO.";
+            attribute :>> parent = "H.STORE.2";
+            attribute :>> unit = ("ferrix_btrfs_write::csum::read_checked",
+                "ferrix_btrfs_write::csum::stored_sums",
+                "ferrix_btrfs_write::fs::WriteVolume::read_data",
+                "ferrix_btrfs_write::fs::WriteVolume::read_file",
+                "ferrix_btrfs_write::fs::WriteVolume::copy_extent",
+                "ferrix_btrfs_write::tree::WriteVolume::prev_ref",
+                "ferrix_btrfs_write::tree::WriteVolume::next_ref");
+        }
+        requirement <'L.btrfs.138'> theWriterReadsDataFromTheOtherCopy : ItemLowLevel {
+            attribute :>> statement = "The write path shall read data whose
+                first copy fails to read or fails its checksums from its other copy,
+                and answer an error when both fail.";
+            attribute :>> criterion = "With either copy of a run kept twice
+                damaged the read returns its bytes; with both damaged it answers
+                DataChecksum.";
+            attribute :>> parent = "H.STORE.2";
+            attribute :>> unit = ("ferrix_btrfs_write::csum::read_copies",
+                "ferrix_btrfs_write::csum::read_checked");
+        }
+        requirement <'L.btrfs.139'> theWriterChecksCompressedExtentsFirst : ItemLowLevel {
+            attribute :>> statement = "WriteVolume::read_file shall check a
+                compressed extent against its checksums before expanding it.";
+            attribute :>> criterion = "Damage inside a compressed extent is
+                DataChecksum, not BadCompressedData.";
+            attribute :>> parent = "H.STORE.2";
+            attribute :>> unit = ("ferrix_btrfs_write::fs::WriteVolume::copy_extent",
+                "ferrix_btrfs_write::fs::WriteVolume::read_data");
+        }
+        requirement <'L.btrfs.140'> theWriterReadsNodatasumFilesUnchecked : ItemLowLevel {
+            attribute :>> statement = "WriteVolume::read_file shall read a file
+                marked nodatasum without checksums, as Linux reads it.";
+            attribute :>> criterion = "A file marked nodatasum whose data no
+                longer agrees with a checksum left in the tree reads back as the
+                disk holds it.";
+            attribute :>> parent = "H.STORE.1";
+            attribute :>> unit = ("ferrix_btrfs_write::fs::WriteVolume::read_file",
+                "ferrix_btrfs_write::fs::WriteVolume::read_data");
+        }
+        requirement <'L.btrfs.141'> aCutNeverMakesDamageLookSound : ItemLowLevel {
+            attribute :>> statement = "Cutting a file inside a sector that fails
+                its checksum shall answer an error with the file unchanged and the
+                transaction not aborted, and shall write no checksum for that
+                sector.";
+            attribute :>> criterion = "After a cut inside a damaged sector is
+                refused, the inode is as it was, the volume commits, and the
+                independent reader still refuses the sector; a cut to nothing
+                succeeds and checks clean. Through the writable mount the cut
+                answers EIO, the file keeps its size and its other pages, and
+                writing the sector anew mends it.";
+            attribute :>> parent = "H.STORE.2";
+            attribute :>> unit = ("ferrix_btrfs_write::fs::WriteVolume::truncate_inner",
+                "ferrix_btrfs_write::fs::WriteVolume::cut_extents",
+                "ferrix_btrfs_write::fs::WriteVolume::cut_sector",
+                "ferrix_btrfs_write::fs::WriteVolume::check_cut");
+        }
     }
 
     package Commit {
@@ -889,6 +970,33 @@ package FerrixBtrfsRequirements {
             attribute :>> parent = "H.STORE.4";
             attribute :>> unit = ("ferrix_btrfs_write::log::WriteVolume::replay_extent",
                 "ferrix_btrfs_write::log::logged_extent");
+        }
+        requirement <'L.btrfs.143'> aReplayKeepsTheLogItReads : ItemLowLevel {
+            attribute :>> statement = "Replaying a log shall write nothing over
+                the log's own blocks before the superblock that ends the replay is
+                on the disk.";
+            attribute :>> criterion = "For each of a set of crashed volumes that
+                name a log, no write of the replay before its superblock lands on a
+                block of that log, and a second cut at every write of the replay
+                leaves a volume that mounts, checks clean and holds every promise.";
+            attribute :>> parent = "H.STORE.4";
+            attribute :>> unit = ("ferrix_btrfs_write::space::Space::pin_log_block",
+                "ferrix_btrfs_write::log::WriteVolume::take_log",
+                "ferrix_btrfs_write::log::WriteVolume::replay_log");
+        }
+        requirement <'L.btrfs.144'> aCommitKeepsTheLogTheDiskNames : ItemLowLevel {
+            attribute :>> statement = "A commit shall write nothing over the
+                blocks of the log the superblock on the disk names before its own
+                superblock is on the disk.";
+            attribute :>> criterion = "With the allocator set 0 to 15 blocks
+                before the end of its group, so that it comes round to a log just
+                written, a cut at every write of the commit that follows leaves a
+                volume that mounts, checks clean and holds the logged file.";
+            attribute :>> parent = "H.STORE.4";
+            attribute :>> unit = ("ferrix_btrfs_write::space::Space::keep_log_block",
+                "ferrix_btrfs_write::space::Space::release",
+                "ferrix_btrfs_write::space::Space::unpin",
+                "ferrix_btrfs_write::log::WriteVolume::seal_log");
         }
     }
 

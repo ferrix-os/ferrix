@@ -20,7 +20,7 @@ use ferrix_btrfs::items::{
     ROOT_TREE_OBJECTID, RootItem,
 };
 use ferrix_btrfs::superblock::{PRIMARY_OFFSET, SUPERBLOCK_SIZE, Superblock};
-use ferrix_btrfs::tree::{BtrfsKey, NodeHeader};
+use ferrix_btrfs::tree::BtrfsKey;
 use ferrix_btrfs::volume::{Device, ReadKind};
 
 use crate::bytes::{get_u32, get_u64};
@@ -138,7 +138,7 @@ impl<D: WriteDevice> WriteVolume<D> {
                 generation: sb.generation(),
             },
         )?;
-        volume.geometry.chunk_tree_uuid = volume.read_chunk_tree_uuid(sb.chunk_root())?;
+        volume.geometry.chunk_tree_uuid = volume.read_chunk_tree_uuid(&sb)?;
         volume.load_chunks()?;
         volume.unallocated = volume.measure_unallocated()?;
         volume.load_roots()?;
@@ -252,18 +252,15 @@ impl<D: WriteDevice> WriteVolume<D> {
         Ok(())
     }
 
-    fn read_chunk_tree_uuid(&mut self, chunk_root: u64) -> Result<[u8; 16]> {
-        let size = self.geometry.nodesize as usize;
-        let mut buf = fallible::zeroed(size)?;
-        let copies = self
-            .chunks
-            .copies(chunk_root, u64::from(self.geometry.nodesize))?;
-        let first = copies
-            .first()
-            .copied()
-            .ok_or(Error::Inconsistent("chunk root has no copy"))?;
-        self.device.read_at(first, &mut buf, ReadKind::Metadata)?;
-        Ok(NodeHeader::parse(&buf)?.chunk_tree_uuid)
+    /// The chunk tree UUID every tree block names, from a copy of the chunk
+    /// root that is the one the superblock names.
+    fn read_chunk_tree_uuid(&mut self, sb: &Superblock<'_>) -> Result<[u8; 16]> {
+        self.read_good_copy(
+            sb.chunk_root(),
+            sb.chunk_root_level(),
+            sb.chunk_root_generation(),
+            |node| Ok(node.header().chunk_tree_uuid),
+        )
     }
 
     /// Every chunk in the chunk tree, with all its stripes.

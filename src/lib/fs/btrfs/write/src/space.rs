@@ -177,6 +177,10 @@ pub struct Space {
     groups: BTreeMap<u64, BlockGroup>,
     /// Allocated since the last commit.
     allocated: RangeSet,
+    /// Blocks of the log the superblock on the disk names: allocated in this
+    /// transaction, and out of reach until the next commit is down all the
+    /// same; see [`Space::keep_log_block`].
+    logged: RangeSet,
     /// Where the last allocation of each kind ended, so the next starts
     /// there: writes land near each other, and freed space is not reused
     /// the moment it is unpinned.
@@ -269,6 +273,13 @@ impl Space {
         after.chain(before).find_map(fit)
     }
 
+    /// Have the next tree block looked for from `at`, as after the allocator
+    /// has gone all the way round a group.
+    #[cfg(test)]
+    pub(crate) fn rewind_metadata(&mut self, at: u64) {
+        self.cursor[Kind::Metadata.index()] = at;
+    }
+
     /// Mark `[at, at + len)` allocated in this transaction.
     fn take(&mut self, kind: Kind, at: u64, len: u64) -> Result<()> {
         let group = self.group_of_mut(at)?;
@@ -311,10 +322,40 @@ impl Space {
         self.take(kind, at, len)
     }
 
+    /// Keep the log block at `[at, at + len)` as it is until the next commit,
+    /// though this transaction allocated it: a log commit is about to name it
+    /// in the superblock, and until another superblock is down a crash
+    /// replays it. [`Space::release`] pins it, as it does a committed block.
+    pub fn keep_log_block(&mut self, at: u64, len: u64) -> Result<()> {
+        if !self.logged.contains(at, len) && !self.logged.try_insert(at, len)? {
+            return Err(Error::Inconsistent("log blocks overlap"));
+        }
+        Ok(())
+    }
+
+    /// Pin the block at `[at, at + len)` of a log about to be replayed. The
+    /// committed trees call it free, and the superblock on the disk names it
+    /// until the replay's own commit is down: written over before that, a
+    /// second crash would find something else where its log was.
+    pub fn pin_log_block(&mut self, at: u64, len: u64) -> Result<()> {
+        let group = self.group_of_mut(at)?;
+        // A log written before superblock stripes were kept out of
+        // allocation may lie in one, where nothing is allocated anyway.
+        if group.reserved.contains(at, len) {
+            return Ok(());
+        }
+        if !group.free.try_remove(at, len)? || !group.pinned.try_insert(at, len)? {
+            return Err(Error::Inconsistent("log block in use by the last commit"));
+        }
+        Ok(())
+    }
+
     /// Give back an extent nothing refers to any more: at once if this
-    /// transaction allocated it, after the commit if the last commit uses it.
+    /// transaction allocated it, after the commit if the last commit or the
+    /// log on the disk uses it.
     pub fn release(&mut self, at: u64, len: u64) -> Result<()> {
-        if self.allocated.try_remove(at, len)? {
+        let logged = self.logged.contains(at, len);
+        if self.allocated.try_remove(at, len)? && !logged {
             let group = self.group_of_mut(at)?;
             let mut released = RangeSet::new();
             let _ = released.try_insert(at, len)?;
@@ -380,6 +421,7 @@ impl Space {
             }
         }
         self.allocated.clear();
+        self.logged.clear();
     }
 
     /// Bytes in use across every group: the superblock's `bytes_used`.

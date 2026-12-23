@@ -41,7 +41,7 @@
     },
     "arch/x86_64/diagnostic/web.rs::discover": {
       "complexity": 24,
-      "lines": 66,
+      "lines": 65,
       "recursive": false
     },
     "arch/x86_64/diagnostic/web.rs::msix_route": {
@@ -365,8 +365,8 @@
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/fs.rs::truncate_inner": {
-      "complexity": 17,
-      "lines": 21,
+      "complexity": 16,
+      "lines": 18,
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/fs.rs::write_file_inner": {
@@ -390,8 +390,8 @@
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/log.rs::replay_log": {
-      "complexity": 31,
-      "lines": 50,
+      "complexity": 28,
+      "lines": 43,
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/node.rs::write": {
@@ -422,11 +422,6 @@
     "src/lib/fs/btrfs/write/src/tree.rs::fixup": {
       "complexity": 15,
       "lines": 19,
-      "recursive": false
-    },
-    "src/lib/fs/btrfs/write/src/tree.rs::prev_item": {
-      "complexity": 16,
-      "lines": 27,
       "recursive": false
     },
     "src/lib/fs/btrfs/write/src/tree.rs::search": {
