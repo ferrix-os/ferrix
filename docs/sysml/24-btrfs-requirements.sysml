@@ -615,9 +615,10 @@ package FerrixBtrfsRequirements {
                 shall take the chunk tree UUID it writes into new blocks from such a
                 copy.";
             attribute :>> criterion = "With one copy of each tree block in turn
-                flipped, zeroed, replaced by an older block or by another block, the
-                volume opens, reads every file, commits, and writes no block with
-                another chunk tree UUID; so for the first copy and for the second.";
+                flipped, zeroed, replaced by an older block, by another block or by
+                an empty one of another filesystem, the volume opens, reads every
+                file, commits, and writes no block with another chunk tree UUID; so
+                for the first copy and for the second.";
             attribute :>> parent = "H.STORE.2";
             attribute :>> unit = ("ferrix_btrfs_write::volume::WriteVolume::read_good_copy",
                 "ferrix_btrfs_write::volume::WriteVolume::read_node",
@@ -819,7 +820,9 @@ package FerrixBtrfsRequirements {
                 and answer an error when both fail.";
             attribute :>> criterion = "With either copy of a run kept twice
                 damaged the read returns its bytes; with both damaged it answers
-                DataChecksum.";
+                DataChecksum. With the first copy's read refused by the device
+                the bytes come from the second; with both refused it answers the
+                device's error.";
             attribute :>> parent = "H.STORE.2";
             attribute :>> unit = ("ferrix_btrfs_write::csum::read_copies",
                 "ferrix_btrfs_write::csum::read_checked");
@@ -1000,6 +1003,29 @@ package FerrixBtrfsRequirements {
                 "ferrix_btrfs_write::space::Space::release",
                 "ferrix_btrfs_write::space::Space::unpin",
                 "ferrix_btrfs_write::log::WriteVolume::seal_log");
+        }
+        requirement <'L.btrfs.145'> aLogNamesNoChunkACommitLacks : ItemLowLevel {
+            attribute :>> statement = "A log commit in a transaction that made a
+                chunk shall be a full commit, so that no superblock names a log in,
+                or with data in, a chunk its chunk tree does not have.";
+            attribute :>> criterion = "A file appended to 1 MiB at a time with
+                fsync, past the end of the one data chunk, is found whole through a
+                writable mount of the disk as it stood after each fsync; and a log
+                whose own block is in a metadata chunk made in the same transaction
+                leaves a volume that opens, checks clean and holds the logged
+                file.";
+            attribute :>> parent = "H.STORE.4";
+            attribute :>> unit = "ferrix_btrfs_write::log::WriteVolume::commit_log";
+        }
+        requirement <'L.btrfs.146'> aLogOfAnotherLayoutIsRefused : ItemLowLevel {
+            attribute :>> statement = "WriteVolume::open shall refuse with
+                Unsupported a log that holds a root item, as the log root Linux
+                writes does, before it changes anything or writes to the device.";
+            attribute :>> criterion = "A log given a root item is answered
+                Unsupported::Log on a device whose first write would fail with
+                another error.";
+            attribute :>> parent = "H.STORE.4";
+            attribute :>> unit = "ferrix_btrfs_write::log::WriteVolume::take_log";
         }
     }
 

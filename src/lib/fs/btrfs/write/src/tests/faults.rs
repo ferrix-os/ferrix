@@ -21,6 +21,7 @@ use ferrix_btrfs::volume::{Device, ReadKind};
 use super::std;
 use super::std::panic::{AssertUnwindSafe, catch_unwind};
 use super::{BLANK, MemDevice, Op, Rng, check, walk_tree};
+use crate::space::Kind;
 use crate::{Error, NewInode, Result, TreeId, WriteDevice, WriteVolume};
 
 const ROOT: u64 = 256;
@@ -226,6 +227,38 @@ fn a_bad_copy_of_data_is_read_from_the_other() {
     assert!(is_checksum(&both));
 }
 
+/// A copy that cannot be read is no worse than one that reads wrong.
+///
+/// Verifies: L.btrfs.138
+#[test]
+fn an_unreadable_copy_of_data_is_read_from_the_other() {
+    let (device, _) = filled(3);
+    let device = Failing::new(device, Refuse::Read, None, false);
+    let mut volume = WriteVolume::open(device).unwrap();
+    let root = volume.root(FS_TREE_OBJECTID).unwrap().bytenr;
+    let at = volume.space.group_of(root).unwrap().end() - 4096;
+    let data = pattern(4096, 6);
+    for physical in volume.chunks.copies(at, 4096).unwrap() {
+        volume.device.inner.store(physical, &data);
+    }
+    crate::csum::insert_sums(&mut volume, at, &[ferrix_btrfs::crc32c(&data)]).unwrap();
+    let mut out = vec![0u8; 4096];
+    // The sums are in memory now, so the next read is the first copy's.
+    crate::csum::read_checked(&mut volume, at, &mut out).unwrap();
+    out.fill(0);
+    let seen = volume.device.seen.get();
+    volume.device.at = Some(seen + 1);
+    crate::csum::read_checked(&mut volume, at, &mut out).unwrap();
+    assert!(out == data);
+    assert_eq!(volume.device.seen.get(), seen + 2, "both copies were asked");
+    volume.device.at = Some(seen + 3);
+    volume.device.forever = true;
+    assert!(matches!(
+        crate::csum::read_checked(&mut volume, at, &mut out),
+        Err(Error::Volume(BtrfsError::DeviceRead { .. }))
+    ));
+}
+
 /// A compressed extent is checked before it is expanded.
 ///
 /// Verifies: L.btrfs.139
@@ -278,6 +311,8 @@ enum Damage {
     Lost,
     /// Another block's bytes landed here.
     Misdirected,
+    /// Another filesystem's block, sound in itself: an empty one.
+    Foreign,
 }
 
 /// Open `device`, read everything, write a file and commit, holding every
@@ -340,6 +375,7 @@ fn one_bad_copy(bad_copy: usize) -> (usize, Vec<String>) {
             Damage::Zeroed,
             Damage::Lost,
             Damage::Misdirected,
+            Damage::Foreign,
         ] {
             let mut hurt = device.clone();
             let mut buf = vec![0u8; size];
@@ -355,6 +391,14 @@ fn one_bad_copy(bad_copy: usize) -> (usize, Vec<String>) {
                 Damage::Lost => {
                     let generation = u64::from_le_bytes(buf[80..88].try_into().unwrap());
                     buf[80..88].copy_from_slice(&(generation - 1).to_le_bytes());
+                    let sum = ferrix_btrfs::crc32c(&buf[32..]);
+                    buf[..4].copy_from_slice(&sum.to_le_bytes());
+                    hurt.store(physical, &buf);
+                }
+                Damage::Foreign => {
+                    buf[32] ^= 1;
+                    // And with nothing in it, so taking it shows.
+                    buf[96..100].fill(0);
                     let sum = ferrix_btrfs::crc32c(&buf[32..]);
                     buf[..4].copy_from_slice(&sum.to_le_bytes());
                     hurt.store(physical, &buf);
@@ -752,6 +796,61 @@ fn a_commit_does_not_write_over_the_log_the_disk_still_names() {
         }
     }
     report("a cut during the commit after a log", runs, &failures);
+}
+
+/// The log commit names the last commit's chunk tree, so a log written into a
+/// chunk this transaction made could not be found after a cut.
+///
+/// Verifies: L.btrfs.145
+#[test]
+fn a_log_in_a_new_metadata_chunk_is_a_commit() {
+    let (device, mut promised) = filled(4);
+    let mut volume = WriteVolume::open(device).unwrap();
+    let old = volume.root(FS_TREE_OBJECTID).unwrap().bytenr;
+    let old = volume.space.group_of(old).unwrap().end();
+    volume.grow(Kind::Metadata).unwrap();
+    // The new group follows the old ones, and the next node goes there.
+    volume.space.rewind_metadata(old);
+    let (ino, _) = volume.lookup(ROOT, b"file1").unwrap().unwrap();
+    let data = pattern(20_000, 9);
+    volume.write_file(ino, 0, &data, data.len() as u64).unwrap();
+    volume.log_inode(ino).unwrap();
+    let log = volume.root(crate::log::TREE_LOG_OBJECTID).unwrap().bytenr;
+    assert!(log >= old, "the log's block is in the new chunk");
+    volume.commit_log().unwrap();
+    let _ = promised.insert(b"file1".to_vec(), data);
+    // The power goes here.
+    let mut after = WriteVolume::open(volume.into_device()).unwrap();
+    assert!(files(&mut after).unwrap() == promised);
+    check(&after.device);
+}
+
+/// Linux's log root holds the roots of its logs. This is one in form only:
+/// a root item in a log of ours.
+///
+/// Verifies: L.btrfs.146
+#[test]
+fn a_log_of_linuxs_layout_is_refused_unwritten() {
+    let (device, _) = filled(4);
+    let mut volume = WriteVolume::open(device).unwrap();
+    let (ino, _) = volume.lookup(ROOT, b"file1").unwrap().unwrap();
+    volume.log_inode(ino).unwrap();
+    let key = BtrfsKey::new(
+        crate::log::TREE_LOG_OBJECTID,
+        ferrix_btrfs::items::ROOT_ITEM_KEY,
+        FS_TREE_OBJECTID,
+    );
+    volume
+        .put(crate::log::TREE_LOG_OBJECTID, key, vec![0; 439])
+        .unwrap();
+    volume.commit_log().unwrap();
+    // A device whose first write fails: were one made, that would be the
+    // answer.
+    let device = Failing::new(volume.into_device(), Refuse::Write, Some(1), true);
+    assert!(matches!(
+        WriteVolume::open(device),
+        Err(Error::Unsupported(crate::Unsupported::Log))
+    ));
 }
 
 /// A disk with 512-byte sectors may tear the superblock itself. The primary

@@ -38,7 +38,7 @@ use alloc::vec::Vec;
 
 use ferrix_btrfs::items::{
     CSUM_TREE_OBJECTID, EXTENT_CSUM_KEY, EXTENT_CSUM_OBJECTID, EXTENT_DATA_KEY, ExtentData,
-    ExtentDataBody, INODE_ITEM_KEY,
+    ExtentDataBody, INODE_ITEM_KEY, ROOT_ITEM_KEY,
 };
 use ferrix_btrfs::tree::BtrfsKey;
 
@@ -47,7 +47,7 @@ use crate::extent::Backref;
 use crate::fs::FS_TREE;
 use crate::space::Kind;
 use crate::volume::Root;
-use crate::{Error, Result, WriteDevice, WriteVolume, fallible};
+use crate::{Error, Result, Unsupported, WriteDevice, WriteVolume, fallible};
 
 /// The object id every log tree has: Linux's `BTRFS_TREE_LOG_OBJECTID`.
 pub const TREE_LOG_OBJECTID: u64 = 0u64.wrapping_sub(6);
@@ -154,7 +154,16 @@ impl<D: WriteDevice> WriteVolume<D> {
     /// Cheaper than a commit because none of the bookkeeping settles: no
     /// delayed refs run, no block group items, no free-space tree, no root
     /// items. What it costs is that the log must be replayed after a crash.
+    ///
+    /// A transaction that made a chunk is committed instead. The superblock a
+    /// log commit writes names the last commit's chunk tree, which does not
+    /// have that chunk, so a log in it, or naming data in it, would leave a
+    /// crash a volume that does not mount. Any new chunk will do for that:
+    /// they are rare, and which of them the log touches is not worth asking.
     pub fn commit_log(&mut self) -> Result<()> {
+        if self.chunks_changed && self.has_log() {
+            return self.commit();
+        }
         self.guarded_with(None, |volume| {
             if !volume.has_log() {
                 return Ok(());
@@ -244,6 +253,13 @@ impl<D: WriteDevice> WriteVolume<D> {
         self.collect_blocks(root, &mut blocks)?;
         let items = self.range(TREE_LOG_OBJECTID, &BtrfsKey::MIN, &BtrfsKey::MAX)?;
         let _ = self.roots.remove(&TREE_LOG_OBJECTID);
+        // Linux's log root is a tree of root items, one for each subvolume's
+        // log, and what it logs of an inode is not the whole of it. Taken
+        // for a log of ours, those root items would go into the fs tree and
+        // what Linux promised would be gone without a word.
+        if items.iter().any(|(key, _)| key.item_type == ROOT_ITEM_KEY) {
+            return Err(Error::Unsupported(Unsupported::Log));
+        }
         for (block, _) in blocks {
             self.space
                 .pin_log_block(block, u64::from(self.geometry.nodesize))?;

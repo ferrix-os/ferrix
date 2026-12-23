@@ -1934,3 +1934,30 @@ fn a_rotten_data_sector_is_eio_on_both_mounts() {
     fs.sync().unwrap();
     assert!(read_all(&file) == data[..2000]);
 }
+
+/// A file grown by `fsync`ed appends until its data needs a chunk of its own:
+/// the power may go after any of them.
+///
+/// Verifies: L.btrfs.145, H.STORE.4
+#[test]
+fn an_fsync_into_a_new_chunk_survives_a_cut() {
+    const STEP: usize = 1 << 20;
+    let disk = Disk::new(BLANK);
+    let fs = mount(&disk);
+    let file = make_file(&fs.root(), b"file", b"");
+    fs.sync().unwrap();
+    for step in 0..15u8 {
+        let at = u64::from(step) * STEP as u64;
+        let _ = file.write_at(at, &vec![step + 1; STEP], false).unwrap();
+        file.fsync(false).unwrap();
+        let after = mount(&power_cut(&disk));
+        let found = read_all(&after.root().lookup(b"file").unwrap());
+        assert_eq!(found.len(), (usize::from(step) + 1) * STEP);
+        assert!(
+            found
+                .chunks(STEP)
+                .zip(1..)
+                .all(|(mib, n)| mib.iter().all(|&b| b == n))
+        );
+    }
+}

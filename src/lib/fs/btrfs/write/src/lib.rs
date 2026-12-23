@@ -143,7 +143,7 @@ pub enum Unsupported {
     Subvolumes,
     /// Quotas are enabled, and every change would have to be accounted.
     Quotas,
-    /// A log tree waits to be replayed.
+    /// A log tree waits to be replayed, and another implementation wrote it.
     Log,
     /// A tree block has a shared back-reference, or a node carries the
     /// relocation flag: something this writer cannot copy correctly.

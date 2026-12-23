@@ -142,7 +142,7 @@ driver answering the TOE's reads with bytes of its choosing.
 | A.ADMIN | Whoever composes the system image and selects which drivers run is trusted to do so competently. |
 | A.HARDWARE | The MMU, IOMMU and interrupt controller behave as their specifications state. |
 | A.HOST | In a virtual machine, the host is trusted as the hardware is: it can read and write all of the guest's memory whatever the TOE does. What it says of its virtual IOMMU and of its devices is true, in particular that a virtio device offering `VIRTIO_F_ACCESS_PLATFORM` sends its DMA through that IOMMU, whatever its driver accepts. |
-| A.STORAGE | The storage device under the TOE's `WriteDevice` keeps its flush and FUA promises: every write that returned before a flush is durable when the flush returns ([SAFETY-MANUAL.md](SAFETY-MANUAL.md) AoU-16). |
+| A.STORAGE | The storage device under the TOE's `WriteDevice` keeps its flush and FUA promises: every write that returned before a flush is durable when the flush returns, and the 4 KiB superblock write lands whole or not at all ([SAFETY-MANUAL.md](SAFETY-MANUAL.md) AoU-16). |
 | A.PROCESSOR | The processor offers the speculation controls [SPECULATION.md](SPECULATION.md) builds on, and they behave as the vendor states: SAFETY-MANUAL AoU-11, checkable from the boot log. |
 | A.AUTH | The authentication service of [docs/AUTH.md](../AUTH.md), `authd`, and the programs that act on its verdict (`login`, `su`, `sessiond`, `hyprlock`, the compositor) are competently built, as A.ADMIN has image composition. `sessiond` also starts the session's D-Bus session bus as the session's user, in the session's scope, ending with it ([docs/GNOME.md](../GNOME.md), G1; AUTH §2.3). They rely on the TOE for O.ISOLATE, O.CAPABILITY and O.SCRUB, and on the Linux personality's uid model and its `SO_PEERCRED`, both in the uncertified load ring. |
 
@@ -287,8 +287,10 @@ bytes**.
 
 *Refinement.* "Integrity error" is refined to accidental change. Of the
 node's attributes, the checksum, address and generation have tests
-(`L.btrfs.31`, `L.btrfs.32`, `L.btrfs.70`); the level and filesystem
-checks do not yet. CRC-32C is
+(`L.btrfs.31`, `L.btrfs.32`, `L.btrfs.70`), and in the write path the
+filesystem too (`L.btrfs.142`); the level check does not yet. The write path,
+through which a writable mount reads, checks data by `L.btrfs.137` to
+`L.btrfs.141` (F-157). CRC-32C is
 not a keyed check, and a volume written by an attacker can carry checksums
 that match (§9.8).
 

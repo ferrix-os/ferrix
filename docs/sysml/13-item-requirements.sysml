@@ -2333,13 +2333,14 @@ package FerrixItemRequirements {
         }
         requirement <'H.STORE.2'> damageNotReturnedAsData : ItemHighLevel {
             attribute :>> statement = "A block whose checksum disagrees with its
-                contents shall never be returned as valid: the reader and the write
-                path shall read another copy where the chunk keeps one, and
-                otherwise answer an error.";
-            attribute :>> criterion = "With the first copy of a DUP data sector damaged,
-                a file read returns the file's bytes from the second; with both
-                damaged, it answers DataChecksum and hands back none of the
-                sector's bytes.";
+                contents shall never be returned as valid, except in a file marked
+                nodatasum: the reader and the write path shall read another copy
+                where the chunk keeps one, and otherwise answer an error.";
+            attribute :>> criterion = "Through the reader and through the write path,
+                with the first copy of data kept twice damaged a read returns the
+                bytes of the second; with both damaged it answers DataChecksum. A
+                file read through the write path answers DataChecksum for a damaged
+                sector kept once.";
             attribute :>> parent = ("O.MEDIA", "ASR-9");
         }
         requirement <'H.STORE.3'> aCommitIsAllOrNothing : ItemHighLevel {
