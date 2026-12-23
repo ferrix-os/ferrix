@@ -521,6 +521,14 @@ pub trait Inode: Send + Sync + fmt::Debug {
         false
     }
 
+    /// The most bytes a caller with more to write should give one
+    /// [`Inode::write_at`], a multiple of the page. A page, which costs a
+    /// caller's buffer least and is enough where a call is a call; more where
+    /// each is a request to another process.
+    fn write_piece(&self) -> usize {
+        4096
+    }
+
     /// Whether this object has no position: a terminal, a pipe. Offsets passed
     /// to it are ignored and `lseek` on it is `ESPIPE`, unless
     /// [`Inode::ignores_position`] or [`Inode::seek_is_noop`] says otherwise.

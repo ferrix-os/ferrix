@@ -1060,6 +1060,11 @@ impl Inode for ServedNode {
         Ok(len)
     }
 
+    /// Each piece is a request, so half a slot, which is a disk request's most.
+    fn write_piece(&self) -> usize {
+        SLOT / 2
+    }
+
     /// Through to the server a piece at a time, and into the pages held here, so a
     /// read after it reads it.
     fn write_at(&self, offset: u64, data: &[u8], append: bool) -> Result<(usize, u64), Errno> {

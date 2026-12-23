@@ -12,7 +12,9 @@
 //! A filesystem reads into and writes from kernel memory, and user memory is
 //! reached only through `uaccess`, so every transfer goes through a buffer of
 //! at most a page. A program is entitled to `read` a gigabyte in one call and
-//! the kernel must not try to hold it.
+//! the kernel must not try to hold it. A write to a file each piece of which is
+//! a request to another process goes in the pieces that file asks for
+//! (`Inode::write_piece`), when there is memory for one.
 //!
 //! # Short counts, and the one case that needs undoing
 //!
@@ -218,9 +220,9 @@ fn count(done: u64) -> Result<usize, Errno> {
     usize::try_from(done).map_err(|_| Errno::EINVAL)
 }
 
-/// A buffer for one piece of a transfer of `len` bytes.
-fn bounce(len: u64) -> Result<Vec<u8>, Errno> {
-    let size = usize::try_from(len.min(CHUNK as u64)).map_err(|_| Errno::EINVAL)?;
+/// A buffer for one piece of a transfer of `len` bytes, of at most `piece`.
+fn bounce(len: u64, piece: usize) -> Result<Vec<u8>, Errno> {
+    let size = usize::try_from(len.min(piece as u64)).map_err(|_| Errno::EINVAL)?;
     let mut buffer = Vec::new();
     buffer.try_reserve_exact(size).map_err(|_| Errno::ENOMEM)?;
     buffer.resize(size, 0);
@@ -273,7 +275,7 @@ fn read_into(
         // `EISDIR` and of a stream by position is `ESPIPE`, not zero.
         return read(0, &mut []).map(|_| 0);
     }
-    let mut buffer = bounce(len)?;
+    let mut buffer = bounce(len, CHUNK)?;
     let mut done = 0_u64;
     while done < len {
         // A memory device fills gigabytes if asked; Linux's stops at a
@@ -348,13 +350,26 @@ fn write_from(
         }
         return Ok(0);
     }
-    let mut buffer = bounce(len)?;
+    let mut buffer = bounce(len, file.io().write_piece().max(CHUNK)).or_else(|error| {
+        if len > CHUNK as u64 {
+            bounce(len, CHUNK)
+        } else {
+            Err(error)
+        }
+    })?;
+    let mut piece = buffer.len().max(1);
     let mut done = 0_u64;
     while done < len {
-        let want = usize::try_from((len - done).min(CHUNK as u64)).map_err(|_| Errno::EINVAL)?;
+        let want = usize::try_from((len - done).min(piece as u64)).map_err(|_| Errno::EINVAL)?;
         let slot = buffer.get_mut(..want).ok_or(Errno::EINVAL)?;
         let at = buf.checked_add(done).ok_or(Errno::EFAULT)?;
         if uaccess::copy_from_user(process.space(), at, slot).is_err() {
+            if want > CHUNK {
+                // Part of it may be the program's: by the page, so that what
+                // comes before the bad address is written and counted.
+                piece = CHUNK;
+                continue;
+            }
             if done > 0 {
                 break;
             }
