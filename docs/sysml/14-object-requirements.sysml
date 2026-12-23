@@ -4475,12 +4475,14 @@ package FerrixObjectRequirements {
         }
         requirement <'L.object.343'> linuxdsPromiseIsTakenWhenTheRootIsBack : ItemLowLevel {
             attribute :>> statement = "linuxd's arena shall be sized from a promise taken after the initramfs is given
-                back, as large as the reservation's admission allows then.";
+                back, as large as the reservation's admission allows then; the promise made before linuxd's region
+                shall be an eighth of what is free at that moment.";
             attribute :>> criterion = "mm::seal_check::check_linuxd_promise on every checked retyped boot: the initramfs
                 was not held at the promise, the admission refuses the promise 256 frames more (the check's resolution: frames
                 another processor gives back between the promise and the check can widen what it admits by less than that,
                 so it judges "not less"), and the arena is seven eighths of the entry;
-                its control, the promise taken again above the initramfs's return, FIRED.";
+                its control, the promise taken again above the initramfs's return, FIRED. The first eighth is by
+                inspection of linuxd_start::region_for; no check reads its size.";
             attribute :>> parent = "H.MEM.32";
             attribute :>> unit = ("linuxd_start::size_the_arena", "linuxd_start::region_for");
             attribute :>> scope = "kernel_memory=retyped";
@@ -4500,7 +4502,9 @@ package FerrixObjectRequirements {
                 kernel_memory=retyped.";
             attribute :>> criterion = "mm::seal_check::check_arena_refusal: an arena one frame under what the root and
                 programs need is refused and one of exactly that is not, and under 128 MiB one that holds exactly the
-                root, the eighth kept and half for programs is not (docs/microkernel/K16.md §4.6); and a machine one step under the stated minimum reads
+                root, the eighth kept and half for programs is not, a rule and no measurement of what the programs use
+                (docs/microkernel/K16.md §4.6): a program that wants more than its half gets the out-of-memory answer;
+                its control, the small arena's figure taken out, FIRED; and a machine one step under the stated minimum reads
                 the line and ends with FX-0955, on x86_64 and AArch64 (docs/microkernel/K16.md §4.1).";
             attribute :>> parent = "H.MEM.32";
             attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed");
@@ -4553,6 +4557,18 @@ package FerrixObjectRequirements {
             attribute :>> criterion = "test-partitions reads two distinct non-zero domains from the kernel's lines; n10 FIRED.";
             attribute :>> parent = "H.DEV.13";
             attribute :>> unit = "linuxd_start::start";
+        }
+        requirement <'L.object.425'> aFixedPromiseShrinksWithTheMachine : ItemLowLevel {
+            attribute :>> statement = "A promise the boot makes of a fixed size shall be whole on a machine with 512 MiB
+                managed or more, shall not be larger on a smaller machine than on a larger one, and shall be no less than
+                a thirty-second of its size on any.";
+            attribute :>> criterion = "ferrix-kernel-partition-memory's host test
+                a_fixed_promise_keeps_its_share_of_a_small_machine: whole from 512 MiB, half at 280, a thirty-second at
+                60 and below, never more for less memory at each MiB under 600, in whole pages; its control, the least
+                part taken out, fails the test.";
+            attribute :>> parent = "H.MEM.32";
+            attribute :>> unit = "ferrix_kernel_partition_memory::Reservations::fitted";
+            attribute :>> scope = "kernel_memory=retyped";
         }
         requirement <'L.object.370'> aHeapChargeReclaimsFirst : ItemLowLevel {
             attribute :>> statement = "A kernel-heap charge refused at a job's memory

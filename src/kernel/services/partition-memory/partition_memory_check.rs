@@ -45,6 +45,7 @@ fn manager_counts_each_file_server_and_skips_linux() {
     );
 }
 
+/// Verifies: L.object.425
 #[test]
 fn a_fixed_promise_keeps_its_share_of_a_small_machine() {
     const FULL: u64 = 64 << 20;

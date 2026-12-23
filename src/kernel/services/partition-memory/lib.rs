@@ -6,8 +6,9 @@ use ferrix_kernel_interfaces::PartitionMemory;
 use ferrix_partition_desc::{ROLE_FILES, ROLE_LINUX};
 
 /// The managed memory from which every fixed promise is made whole. Below it each shrinks
-/// in a line towards none at [`NONE_BELOW`], but not under [`LEAST_PART`] of it, so that together they take a smaller share of a
-/// smaller machine, whose kernel and root take a larger one (K16 §4.6).
+/// in a line towards none at [`NONE_BELOW`], but not under one [`LEAST_PART`]th of it, so
+/// that together they take a smaller share of a smaller machine, whose kernel and root take
+/// a larger one (K16 §4.6).
 const WHOLE_FROM: u64 = 512 << 20;
 
 /// The least part of a fixed promise any machine makes, one in this many: a server with no

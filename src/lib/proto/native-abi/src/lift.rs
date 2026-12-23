@@ -103,6 +103,10 @@ pub const ARENA_KEPT_FRAMES: u64 = 16 << 20 >> 12;
 
 /// [`ARENA_KEPT_FRAMES`] of an arena of `arena` frames: an eighth of one under 128 MiB,
 /// which the whole would leave its programs too little of (K16 §4.6).
+///
+/// The floor serves linuxd's own heap and the sections that allocate without being able to
+/// refuse. Both grow with what the programs hold, and an arena under 128 MiB holds less, so
+/// the floor keeps the share it has of one of 128: an argument, not a measurement.
 #[must_use]
 pub const fn arena_kept(arena: u64) -> u64 {
     let eighth = arena / 8;
