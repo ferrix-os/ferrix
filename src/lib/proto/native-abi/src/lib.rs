@@ -49,6 +49,7 @@ pub mod bootstrap;
 pub mod declared;
 pub mod directory;
 pub mod exception;
+pub mod filecache;
 pub mod first;
 pub mod handle;
 pub mod lift;

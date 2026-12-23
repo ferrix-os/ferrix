@@ -176,14 +176,32 @@ pub(crate) fn stripped_natives(
     natives: &[crate::native::Built],
 ) -> Result<Vec<crate::native::Built>> {
     let objcopy = llvm_objcopy();
-    let scratch = paths::target_dir().join("stripped-natives");
+    // Each call its own: the architectures of one test build side by side in one target
+    // directory, and a program taken from another's files would be the wrong machine's.
+    static CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let scratch =
+        paths::target_dir().join(format!("stripped-natives-{}-{call}", std::process::id()));
     std::fs::create_dir_all(&scratch)
         .map_err(|error| Error::new(format!("creating {}: {error}", scratch.display())))?;
-    natives
+    if objcopy.is_none() {
+        println!("    no llvm-objcopy: the native programs go whole");
+    }
+    let stripped = natives
         .iter()
         .map(|built| {
             let bytes = match &objcopy {
-                Some(objcopy) => without_symbols(objcopy, &scratch, &built.bytes)?,
+                Some(objcopy) => {
+                    let bytes = without_symbols(objcopy, &scratch, &built.bytes)?;
+                    if bytes.is_none() {
+                        println!(
+                            "    {} could not strip {}; it goes whole",
+                            objcopy.display(),
+                            built.name
+                        );
+                    }
+                    bytes
+                }
                 None => None,
             };
             Ok(crate::native::Built {
@@ -192,7 +210,9 @@ pub(crate) fn stripped_natives(
                 bytes: bytes.unwrap_or_else(|| built.bytes.clone()),
             })
         })
-        .collect()
+        .collect();
+    let _ = std::fs::remove_dir_all(&scratch);
+    stripped
 }
 
 /// `program` as `objcopy --strip-all` leaves it, by way of files in `scratch`; `None` when

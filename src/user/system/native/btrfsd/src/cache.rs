@@ -26,25 +26,15 @@ use core::cell::Cell;
 
 use ferrix_btrfs_vfs::rw::RwBtrfs;
 use ferrix_linux_abi::errno::Errno;
+use ferrix_native_abi::filecache;
 use ferrix_sync::SpinLock;
 use ferrix_vfs::tmpfs::{HeapPages, PageSource, Pages, Storage};
 
 use crate::disks::{Volume, disks};
 use crate::heap;
 
-/// The heap in use under which nothing is given back: what a mount's tree
-/// nodes and a commit's dirty pages need at once, with room for a request.
-const FLOOR: usize = 48 * 1024 * 1024;
-
-/// [`FLOOR`] on a machine whose promise to the partitions is `promise` bytes: a third of
-/// it, which is what the whole is of the 144 MiB a file server's machine is promised, and
-/// the whole with no promise (`docs/microkernel/K16.md` §4.6).
-fn floor_of(promise: u64) -> usize {
-    match usize::try_from(promise / 3) {
-        Ok(third) if third != 0 => third.min(FLOOR),
-        _ => FLOOR,
-    }
-}
+/// [`filecache::WHOLE`], as the heap counts.
+const FLOOR: usize = filecache::WHOLE as usize;
 
 /// The heap in use under which nothing is given back on this machine.
 fn floor() -> usize {
@@ -54,17 +44,20 @@ fn floor() -> usize {
 /// How far the heap grows past what a pass left before the next pass: a third of the
 /// floor.
 fn step() -> usize {
-    floor() / 3
+    filecache::step(floor() as u64) as usize
 }
 
 /// Keep the cache to a share of `promise`, what the partitions' job was promised in
 /// bytes, zero for none: once, before anything is mounted.
 pub(crate) fn keep_to(promise: u64) {
-    let floor = floor_of(promise);
+    // Never over [`FLOOR`], so it fits.
+    let floor = filecache::floor(promise) as usize;
     MARKS.floor.set(floor);
     // Two thirds of the promise: a pass comes a ninth of it later, the rest is the
     // server's own and what a write back needs.
-    MARKS.most_dirty.set(floor * 2);
+    MARKS
+        .most_dirty
+        .set(filecache::most_dirty(floor as u64) as usize);
     ferrix_rt::notice!(
         "btrfsd   promised {} KiB: its cache keeps to {} KiB",
         promise / 1024,
