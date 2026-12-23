@@ -331,8 +331,8 @@ driver of any other bus master is then trusted with all of memory, so H.DMA.11 d
 
 **How it joins the kernel** (ledger 12778, amending Q9). `held/mod.rs` takes one of two files, chosen by the
 flag there and nowhere else, since the item's gate reads no `#[path]`: the code, or `off.rs`, whose constant functions answer "not held" and whose held type has no
-value, so that `max` gains call lines and no reachable code. The flag lands first and alone; `max`'s loaded
-bytes are then compared across the second landing. The kernel rings the doorbell, so no notify page is
+value, so that `max` gains call lines and no reachable code. The flag is a commit of its own before the
+code, and `max`'s image is compared across the two ("What the landing shows", below). The kernel rings the doorbell, so no notify page is
 mapped either.
 
 **A held node's driver maps no register at all** (2026-12-22, tighter than Q1's allow-list). The kernel rings the doorbell, sets the vectors, and reads the device's configuration for the driver,
@@ -365,8 +365,8 @@ free, since a new flag changes every image's build line and audit record, and de
 the driver library are in `max`'s item too: those rows are run again or carried by argument (Q9). And:
 
 * the code is in files or a crate `max`'s build never reads, not behind a `cfg` inside `device.rs`,
-  `pin.rs` or `native.rs`, which count A reads whole. The prototype's `IOMMU_ABSENT` is unconditional
-  today and must follow the flag (Q9);
+  `pin.rs` or `native.rs`, which count A reads whole. The prototype's `IOMMU_ABSENT` was
+  unconditional and follows the flag since (Q9);
 * checks hold it, each with a control: the flag refused for `max` and `present`; no `off` image reads
   the files or carries the symbols; `max`'s loaded bytes compared before and after with every
   difference named; the new call numbers unknown under `off`; a `max` boot without an IOMMU refuses
@@ -494,6 +494,28 @@ frame before the reset, that it calls the checker under one lock, and anything o
 run by hand and is in no gate yet. The approach has a precedent: a hypervisor's monitor that keeps a NIC
 in its memory without an IOMMU has been verified in HOL4, for that NIC's model and not for virtio (Haglund
 and Guanciale, "Trustworthy isolation of DMA devices", 2020).
+
+### What the landing shows
+
+**`max`'s image before and after** (B3), the flag's commit 7fde1aece against the held queues' 8416c6c2d,
+whose kernel sources are the landed ones but for `sched/check.rs`; release, 2026-12-23. Functions were
+compared by name and by their instructions.
+
+* *x86_64:* 20 of 2,443 differ, `.text` 2,085,732 to 2,086,516 bytes. All are of the change: `DeviceNode`'s
+  configuration, `pci` and DMA calls; the PCI walk (`Enumeration`, `Space`, `Source`, `held_off`, the new
+  `RawVec<Described>`); `PciError`'s words; `iommu::bring_up`; `check_devices` and `device::check::deliver`; and
+  `native::dispatch` and `quiesce_while`.
+* *AArch64:* 106 of 2,246 differ, `.text` 1,731,584 to 1,732,856 bytes. The ones whose size changed are the
+  same functions as above. The others keep their length: they load addresses of data that moved, by reading
+  and not traced one by one.
+* *Control:* a planted change, `off.rs` answering otherwise, was found in both comparisons: `vmo_pin` and its neighbours differ.
+* No kernel of `max` carries `SplitQueueDevice`, by `nm`.
+* The hook for a second process on one device (`start_second`, B8) is in no devmgr built without its test's word.
+  `nm` cannot show it, since the function is inlined where it is built. The debug information can: the release
+  x86_64 devmgr names it with the word `shares` and not without, 101,524 and 100,852 bytes of text.
+
+**The proofs** (V6): Kani 0.68.0 on 23f295ee0, all 7 harnesses of `ferrix-held-queue` successful, every cover
+satisfied. The crate's sources have not changed since; its tests have.
 
 ### What it does not give
 

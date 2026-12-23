@@ -129,6 +129,9 @@ moved the code both rows measure.
   `iommu/ivrs.rs` that no instruction of the image carries, with no reason in
   ABSENT. No site is reached after the seal ("0 problems"). To do: give each
   its reason, or drop it.
+  `discovery/pci.rs:509` joined them on 2026-12-23, with the kernel-held queues:
+  the host reached through the I/O ports, which a build with `dma_queues=off`
+  has no code for, since `off.rs`'s `port_host` answers `None`.
 * **A red AArch64 hides x86_64**: the row stops at the first architecture.
   With `--arch x86_64` it is red too (`oracle-base-fatal-x86`,
   `oracle-direct4-10`), for `iommu.rs` sites.
@@ -164,11 +167,22 @@ kernel-held queues as well; with four processors none of 8 of either. Every
 `~/.local/share/ferrix/logs/oracle-direct/base-max-smp2-panic2-*.log`. Found
 by `held_queue.py`'s `max_refuses`, which booted four until it was mended. The branch is not
 the cause, since develop does it, but whether it does it more often is not
-told apart by eight boots. Mended
-2026-12-23 in the check: the scheduler was right. Measured over 8 boots of
+told apart by eight boots.
+
+**Mended 2026-12-23** in the check: the scheduler was right. Measured over 8 boots of
 `max`, making a thread took 31 us, and the placer gave 946 to 992 of the
 thousand to the other, idle processor, which ended each before the next was
 made; the one making them was never free to take any. In 6 of the 8 the first
 round's threads so ran on the other processor alone, which the check read as
 work that did not move. With two processors it now fails only if they all ran
 on the one that made them. `max_refuses` boots two processors again.
+
+### red-019
+
+`test-netd --arch x86_64 --init busybox` fails on develop at c84c0352e with
+"no ping summary" (`oh12u-netd-dev`), and the same on the kernel-held queues'
+stack at 6941fc709 (`oh12v-netd`, `oh12u-netd`, `oh12u-netd2`): 4 of 4 runs
+under KVM, 2026-12-23. The guest takes its DHCP lease and prints `PING
+10.0.2.2`, and its serial line says no more. The gateway answered about 94 of
+the pings, so the network carried them. To do: find whether the row's
+deadline, the kill of `netd` or the ping's own end is what is missing.
