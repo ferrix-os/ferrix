@@ -205,6 +205,11 @@ why = "which board's own console port the kernel contains, beside each architect
 values.stm32 = { allows = ["sc4", "present", "sc2", "none"], lands = "today", built = "yes" }
 values.none = { allows = ["sc4", "present", "sc2", "none"], lands = "today", built = "yes" }
 
+[flags.dma_queues]
+why = "what a machine with no IOMMU gets (docs/DMA-MEDIATION.md §11, ledger 12776, 12778): with `off` a device that reaches memory needs an IOMMU, or its driver is refused; with `kernel`, in a virtual machine shown to have none, the kernel writes a virtio device's queue itself and its driver is never told an address. An IOMMU comes first under both. `max` and `present` cannot carry `kernel`: O.DMA is met by an IOMMU alone."
+values.off = { allows = ["sc4", "present", "sc2", "none"], lands = "today", built = "yes" }
+values.kernel = { allows = ["sc2", "none"], lands = "docs/DMA-MEDIATION.md §11, step 3", built = "adhoc", built_on = ["x86_64"], only_in = ["fast"] }
+
 # ---------------------------------------------------------------------------
 # The image keys: image content, not kernel code, which every profile names in
 # its `image` table (BUILD-FLAGS.md §3.1, "Not flags"). Each value allows

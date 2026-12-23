@@ -35,6 +35,7 @@ board_glue = "on"
 frame = "default"
 board_watchdog = "gs201"
 board_uart = "stm32"
+dma_queues = "off"
 
 # No claim, so every option the registry declares, with any of its values.
 [boot_options]

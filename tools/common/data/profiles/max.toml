@@ -61,6 +61,7 @@ board_glue = "on"
 frame = "default"
 board_watchdog = "gs201"
 board_uart = "stm32"
+dma_queues = "off"
 
 [boot_options]
 "ferrix.checks" = ["run"]

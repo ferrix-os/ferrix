@@ -105,6 +105,9 @@ pub(crate) struct FlagValue {
     /// Refused on every architecture the build's profile claims, an ad-hoc build of it
     /// included (`outside_claims`, ledger 11394 K1); such a value allows `none` alone.
     pub(crate) outside_claims: bool,
+    /// The profiles whose builds may have it, ad-hoc ones included (`only_in`); a build
+    /// with no `--kernel-profile` is `present`'s.
+    pub(crate) only_in: Option<Vec<String>>,
 }
 
 /// One flag.
@@ -217,6 +220,7 @@ fn flag(name: &str, table: &Value, levels: &[String]) -> Result<Flag> {
             requires: pairs("requires")?,
             conflicts: pairs("conflicts")?,
             outside_claims,
+            only_in: entry.get("only_in").and_then(Value::strings),
         });
     }
     if values.len() < 2 {
@@ -692,6 +696,7 @@ fn buildable(resolved: &Resolved) -> Result<()> {
 pub(crate) fn built_for(resolved: &Resolved, arch: &str) -> Result<()> {
     let file = FlagFile::load()?;
     outside_claims_for(&file, resolved, arch)?;
+    only_in_for(&file, resolved)?;
     if resolved.judged == "none" {
         return Ok(());
     }
@@ -741,6 +746,25 @@ fn outside_claims_for(file: &FlagFile, resolved: &Resolved, arch: &str) -> Resul
             resolved.base,
             claimed.join(", ")
         )));
+    }
+    Ok(())
+}
+
+/// A value with `only_in` is refused in every build of another profile, an ad-hoc one
+/// included: `dma_queues=kernel` is `fast`'s, since `max` and `present` meet O.DMA by an IOMMU
+/// alone (docs/DMA-MEDIATION.md §11, ledger 12776 Q10).
+fn only_in_for(file: &FlagFile, resolved: &Resolved) -> Result<()> {
+    for (flag, value) in &resolved.values {
+        let declared = file.flag(flag).and_then(|declared| declared.value(value));
+        if let Some(only) = declared.and_then(|declared| declared.only_in.as_ref())
+            && !only.contains(&resolved.base)
+        {
+            return Err(Error::new(format!(
+                "{flag}={value} is for profile {} alone, and this is a build of {}: refused",
+                only.join(", "),
+                resolved.base
+            )));
+        }
     }
     Ok(())
 }
@@ -1247,6 +1271,22 @@ mod tests {
         );
         // Without schedule=windows there is no frame to stagger.
         assert!(resolve(None, &set(&[("frame", "staggered")])).is_err());
+    }
+
+    /// `max` and `present` meet O.DMA by an IOMMU alone: no build of theirs, ad hoc or
+    /// not, has the kernel hold a queue (ledger 12776 Q10).
+    #[test]
+    fn a_kernel_held_queue_is_in_no_build_but_fasts() {
+        let kernel = set(&[("dma_queues", "kernel")]);
+        for profile in ["fast", "max", "present", "desktop"] {
+            let own = resolve(Some(profile), &[]).unwrap();
+            assert_eq!(own.value("dma_queues"), Some("off"), "{profile}");
+            let asked = resolve(Some(profile), &kernel).unwrap();
+            let answer = built_for(&asked, "x86_64");
+            assert_eq!(answer.is_ok(), profile == "fast", "{profile}: {answer:?}");
+        }
+        let plain = resolve(None, &kernel).unwrap();
+        assert!(built_for(&plain, "x86_64").is_err());
     }
 
     /// Ledger 5714 (10): `fs=lift` with `personality=user` and no claim; not without.

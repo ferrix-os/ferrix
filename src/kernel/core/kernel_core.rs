@@ -99,6 +99,8 @@ macro_rules! build_flag_word {
             cfg!(ferrix_board_watchdog = "none"),
             cfg!(ferrix_board_uart = "stm32"),
             cfg!(ferrix_board_uart = "none"),
+            cfg!(ferrix_dma_queues = "off"),
+            cfg!(ferrix_dma_queues = "kernel"),
         ]
     };
 }
