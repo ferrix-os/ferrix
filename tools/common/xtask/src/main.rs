@@ -1369,6 +1369,9 @@ pub(crate) fn build_image(arch: Arch, args: &Args) -> Result<(PathBuf, PathBuf)>
     ports.extend(dmesg::carried(arch)?);
     // The event log's reader (`crate::eventlog`).
     ports.extend(eventlog::carried(arch)?);
+    // `--ssh-key`: a server for a machine that is reached over a network.
+    let server = ssh::for_image(args, &ports)?;
+    ports.extend(server);
     let initramfs = initramfs::build_with_utilities(
         Some(&program),
         &natives,

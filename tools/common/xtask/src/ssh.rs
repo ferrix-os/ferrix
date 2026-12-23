@@ -155,6 +155,77 @@ pub(crate) fn with_server(config: String, args: &Args, carried: &mut Vec<File>) 
     Ok(config)
 }
 
+/// Where the script `/etc/profile` runs once `eth0` has its address goes.
+const ONLINE_PATH: &str = "etc/ferrix/online";
+
+/// What `build --app sshdt --ssh-key KEY` adds to an image that is put on a
+/// machine elsewhere: the keys that may log in, a host key, and the script
+/// that starts the server once the network is up.
+///
+/// Only the keys `--ssh-key` names are let in. [`with_server`] also takes
+/// every key this machine has, which suits a guest on its loopback and not a
+/// machine on the internet. The host key is one of its own too, so that the
+/// private half that leaves in the image is no local guest's.
+///
+/// The image holds that private key, so it is not one to publish.
+///
+/// # Errors
+///
+/// Keys without the server, a key that is none, or a host key `ssh-keygen`
+/// could not make.
+pub(crate) fn for_image(args: &Args, carried: &[File]) -> Result<Vec<File>> {
+    if args.ssh_keys.is_empty() || args.ssh.is_some() {
+        return Ok(Vec::new());
+    }
+    if !carried.iter().any(|file| file.path == SERVER_PATH) {
+        return Err(Error::new(
+            "--ssh-key: no sshdt in the image to take it: add --app sshdt",
+        ));
+    }
+    let home = std::env::home_dir()
+        .ok_or_else(|| Error::new("--ssh-key: no home directory to keep the host key in"))?;
+    let keys = image_keys(&named_keys(&args.ssh_keys)?)?;
+    let host_key = host_key(&guest_dir(&home).join("image"))?;
+    let start = format!(
+        "#!/bin/sh\n# Written by cargo xtask build --ssh-key.\n\
+         /{SERVER_PATH} -b 0.0.0.0 -p {GUEST_PORT} -h /{HOST_KEY_PATH} \
+         --authorized-keys /{KEYS_PATH} </dev/null >/dev/null 2>&1 &\n"
+    );
+    println!(
+        "  ssh: sshdt on port {GUEST_PORT}, for the keys --ssh-key named alone; every image built \
+         so here carries the same private host key, so keep it as you would that key"
+    );
+    let file = |path: &str, mode, bytes| File {
+        path: path.to_owned(),
+        mode,
+        content: Content::Bytes(bytes),
+    };
+    Ok(vec![
+        file(KEYS_PATH, 0o644, keys),
+        file(HOST_KEY_PATH, 0o600, host_key),
+        file(ONLINE_PATH, 0o755, start.into_bytes()),
+    ])
+}
+
+/// The named keys as one `authorized_keys` file.
+///
+/// # Errors
+///
+/// Not one key in them: `sshdt` given no key and no password accepts anyone.
+fn image_keys(named: &[String]) -> Result<Vec<u8>> {
+    let mut file = String::new();
+    for line in named.iter().flat_map(|text| text.lines()).map(str::trim) {
+        if !line.is_empty() && !line.starts_with('#') {
+            file.push_str(line);
+            file.push('\n');
+        }
+    }
+    if file.is_empty() {
+        return Err(Error::new("--ssh-key: no key in what it names"));
+    }
+    Ok(file.into_bytes())
+}
+
 /// Where this machine keeps the guest's keys: the host key the guest proves
 /// itself with, and the key a client may log in to it with.
 fn guest_dir(home: &Path) -> PathBuf {
@@ -387,6 +458,14 @@ mod tests {
             "which is what a client with no key of its own logs in with"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_image_lets_in_the_named_keys_and_never_nobody() {
+        let named = ["# theirs\nssh-ed25519 DDDD four@d\n".to_owned()];
+        assert_eq!(image_keys(&named).unwrap(), b"ssh-ed25519 DDDD four@d\n");
+        assert!(image_keys(&["# only a comment\n".to_owned()]).is_err());
+        assert!(image_keys(&[]).is_err(), "no key would let anybody in");
     }
 
     #[test]

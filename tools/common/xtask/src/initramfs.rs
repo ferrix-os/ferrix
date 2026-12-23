@@ -651,6 +651,7 @@ if ip link show eth0 >/dev/null 2>&1 && ! ip -o addr show eth0 | grep -q ' inet 
 \telse
 \t\tudhcpc -i eth0 -n -q -t 5 -T 2 2>/dev/null || echo 'eth0: no DHCP lease'
 \tfi
+\t[ -x /etc/ferrix/online ] && /etc/ferrix/online
 fi
 ";
 
