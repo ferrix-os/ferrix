@@ -100,10 +100,13 @@ fn stream(name: &str, expected: u64) {
     let mut piece = vec![0_u8; PIECE];
     let (mut bytes, mut reads, mut found) = (0_usize, 0_usize, 0_u64);
     let mut spent = std::time::Duration::ZERO;
+    let mut each = Vec::new();
     loop {
         let start = Instant::now();
         let got = need("read stream", file.read(&mut piece));
-        spent += start.elapsed();
+        let took = start.elapsed();
+        spent += took;
+        each.push(took.as_micros());
         if got == 0 {
             break;
         }
@@ -119,6 +122,22 @@ fn stream(name: &str, expected: u64) {
         "IO row name={name} ns_per_op={} ops={reads} mib_per_s={}",
         ns / (reads.max(1) as u128),
         (bytes as u128) * 1_000_000_000 / ns / MIB
+    );
+    // Where a mean hides it: a few long waits, or every read slow.
+    each.sort_unstable();
+    let at = |of: usize| {
+        each.get(each.len().saturating_sub(1) * of / 1000)
+            .copied()
+            .unwrap_or(0)
+    };
+    println!(
+        "IO spread name={name} p10_us={} p50_us={} p90_us={} p99_us={} p999_us={} most_us={}",
+        at(100),
+        at(500),
+        at(900),
+        at(990),
+        at(999),
+        at(1000)
     );
 }
 

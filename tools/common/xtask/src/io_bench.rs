@@ -65,7 +65,10 @@ fn bench_io(args: &Args) -> Result<()> {
             let host = Host::before(args.pin.as_deref());
             let lines = sem::boot(arch, &program, &args)?;
             println!("  {arch}: boot {boot}: {}", host.after());
-            for line in lines.iter().filter(|line| line.contains("IO mem ")) {
+            for line in lines
+                .iter()
+                .filter(|line| line.contains("IO mem ") || line.contains("IO spread "))
+            {
                 println!("  {arch}: boot {boot}: {}", line.trim());
             }
             finished(arch, &lines)?;
