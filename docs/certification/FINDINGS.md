@@ -6695,7 +6695,7 @@ This is internal review, not independent verification (F-27).
 ### F-162 — an fsync could succeed and the file still have no name after a power cut
 *State: closed.*
 
-**Found 2026-12-23, filed and closed 2026-12-23, Minor** (found by the certification review of F-160, ledger 12793; severity by the certification review, ledger 12792). Scope: every writable btrfs mount, when another task syncs the volume or fsyncs a file just as a name is made, moved or removed. No objective of the item is unmet: ASR-9 leaves out what `fsync` does through a mount (AoU-3).
+**Found 2026-12-23, filed and closed 2026-12-23, Minor** (found by the certification review of F-160, ledger 12793; severity by the certification review, ledger 12794). Scope: every writable btrfs mount, when another task syncs the volume or fsyncs a file just as a name is made, moved or removed. No objective of the item is unmet: ASR-9 leaves out what `fsync` does through a mount (AoU-3).
 
 **Observed** by the review in a host test on this branch, with a clock that syncs another file when `create` asks the time: the new file's own `fsync` answered success, and after a power cut the file was gone (ENOENT).
 
