@@ -34,6 +34,9 @@ pub(crate) struct Args {
     /// profile, release with thin LTO, for working on it rather than gating
     /// it (`docs/TEST-TIME.md`, C4).
     pub(crate) iterate: bool,
+    /// `--small`, with `--release`: every release build optimised for size, for a machine
+    /// with little memory (`docs/SMALL-MEMORY.md`).
+    pub(crate) small: bool,
     /// `--kernel-profile`: the profile in `tools/common/data/profiles/` the
     /// kernel is built from (`docs/BUILD-FLAGS.md`); `present` when none.
     pub(crate) kernel_profile: Option<String>,
@@ -824,12 +827,13 @@ impl Args {
         Ok(())
     }
 
-    /// `--release` and `--strip-kernel`: how the kernel is built, and how an
+    /// `--release`, `--small` and `--strip-kernel`: how the kernel is built, and how an
     /// image carries it.
     fn build(&mut self, flag: &str) {
         match flag {
             "--release" => self.release = true,
             "--iterate" => self.iterate = true,
+            "--small" => self.small = true,
             _ => self.strip_kernel = true,
         }
     }
@@ -1034,7 +1038,7 @@ impl Args {
         while let Some(item) = items.next() {
             match item.as_str() {
                 "-h" | "--help" => args.help = true,
-                "--release" | "--strip-kernel" | "--iterate" => args.build(&item),
+                "--release" | "--strip-kernel" | "--iterate" | "--small" => args.build(&item),
                 "--mitigations" | "--kernel-profile" | "--kernel-config" | "--set"
                 | "--personality" => {
                     args.flags(&item, &mut items)?;
@@ -1453,6 +1457,13 @@ mod tests {
         assert!(!parse(&["build", "--release"]).unwrap().iterate);
         let args = parse(&["build", "--release", "--iterate"]).unwrap();
         assert!(args.iterate && args.release);
+    }
+
+    #[test]
+    fn small_is_a_flag_of_its_own_and_off_by_default() {
+        assert!(!parse(&["build", "--release"]).unwrap().small);
+        let args = parse(&["build", "--release", "--small"]).unwrap();
+        assert!(args.small && args.release);
     }
 
     #[test]

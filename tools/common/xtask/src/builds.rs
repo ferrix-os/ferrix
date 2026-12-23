@@ -39,6 +39,7 @@ use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::task::Task;
 use crate::{Error, Result, paths, sha256};
@@ -117,10 +118,38 @@ pub(crate) struct Build {
     outputs: Vec<PathBuf>,
 }
 
+/// Whether this run's release builds are optimised for size: `--small`.
+static SMALL: AtomicBool = AtomicBool::new(false);
+
+/// Say whether they are: `main` calls it once.
+///
+/// # Errors
+///
+/// `--small` without `--release`, which would change nothing.
+pub(crate) fn set_small(small: bool, release: bool) -> Result<()> {
+    if small && !release {
+        return Err(Error::new(
+            "--small changes how a --release build is optimised; give --release with it",
+        ));
+    }
+    SMALL.store(small, Ordering::Relaxed);
+    Ok(())
+}
+
 impl Build {
     /// A `cargo` build in `dir`.
     pub(crate) fn cargo(what: impl Into<String>, dir: impl Into<PathBuf>) -> Build {
-        Build::new(Program::Cargo, what, dir)
+        Build::new(Program::Cargo, what, dir).sized()
+    }
+
+    /// The build with `--small`'s setting, when this run has it: in its environment, so
+    /// that it reaches a cargo a script runs, and is part of what a record is keyed by.
+    fn sized(self) -> Build {
+        if SMALL.load(Ordering::Relaxed) {
+            self.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", "s")
+        } else {
+            self
+        }
     }
 
     /// Static Linux guest programs. Keep the existing target ABI and libunwind,
@@ -132,7 +161,7 @@ impl Build {
         dir: impl Into<PathBuf>,
     ) -> Build {
         if cfg!(target_os = "linux") && matches!(arch, paths::Arch::X86_64 | paths::Arch::AArch64) {
-            return Build::bash(what, dir).args([
+            return Build::bash(what, dir).sized().args([
                 "-c",
                 include_str!("ferrousli-std.sh"),
                 "ferrousli-std",

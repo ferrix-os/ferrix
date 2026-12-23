@@ -317,6 +317,9 @@ OPTIONS:
     --iterate                            With --release: the kernel with thin LTO, relinked in
                                          seconds; for working on it, never for a gate
                                          (docs/TEST-TIME.md, C4)
+    --small                              With --release: the kernel and its programs optimised for
+                                         size, for a machine with little memory
+                                         (docs/SMALL-MEMORY.md) [default: off]
     --strip-kernel                       Images carry the kernel and the initramfs's programs
                                          without their debug information, as flash writes them;
                                          the loader reads both whole into memory, so a small
@@ -818,6 +821,7 @@ fn set_for_the_run(args: &Args) -> Result<()> {
         args.iterate,
         args.release,
     )?;
+    builds::set_small(args.small, args.release)?;
     cargo::set_full_debug(args.gdb);
     fat::set_strip_kernel(args.strip_kernel);
     everything::set_steam_preinstall(args.steam_preinstall);
