@@ -195,3 +195,40 @@ decision on these figures, after a run on a quiet host.
 A thread with a narrow mask has `work::PLACE` up for good, so `sched::fast::quiet` is false on each of its crossings, and it
 takes the general path both ways (found in ledger 7249's cases; safe). Any row, edf's pinned thread among them, reads the general
 path's figure and says so. Whether `PLACE` should clear once the thread is inside its mask is a BACKLOG row, not this page's.
+
+## A volume btrfsd serves
+
+*perf/profile-pass, 2026-12-23, x86-64 KVM on nazuna, one processor, `cargo xtask bench-io
+--release`, the volume's image on a tmpfs so that the host's own disk is not in the figures.
+Three boots a side, alternated with the tree before (d8dc3431b), load 7 to 13; the median, in
+microseconds an operation. Readings on a shared host, taken at 5882bc683, before the review's
+corrections of the same day (ledger 12804): not measured again since.*
+
+| Row, under `max` | Before | After | |
+|---|---:|---:|---:|
+| `write-stream`, 128 KiB a write | 842 | 233 | 0.28x |
+| `write-4k` | 30.2 | 26.0 | 0.86x |
+| `msync-shared`, a page | 26.1 | 6.5 | 0.25x |
+| `create-small` | 112 | 78 | 0.70x |
+| `rename-small` | 133 | 92 | 0.69x |
+| `unlink-small` | 128 | 35 | 0.28x |
+| `stat-cold` | 33.9 | 28.3 | 0.84x |
+| `read-cold-stream`, 128 KiB a read | 292 | 271 | inside the noise |
+| MemAvailable at the end, MiB | 730 | 1087 | 1.49x |
+
+`fast`, two boots a side, moved alike: `write-stream` 0.36x (0.25x and 0.47x of the two),
+`msync-shared` 0.24x, `create-small` 0.69x, `rename-small` 0.70x, `unlink-small` 0.28x, and
+1.31x the memory available at the end. `desktop`, three boots a side, whose btrfs is in the
+kernel, stayed within its noise in every row but the streamed write, which read 0.78x. The logs
+are in `~/.local/share/ferrix/logs/perf-pass-1223` on the gate host: `rbase*` and `rmid*` for
+`max` and `desktop`, `qbase*` and `qmid*` for `fast`.
+
+What it was: round trips nobody needed (a thread and a FORGET for each inode let go, a GETATTR
+after each change of a directory, one WRITE for each 4 KiB of a longer `write` and for each page
+a mapping wrote), a wait armed anew in the kernel at each disk request, a byte at a time across
+the ring, and every page held twice, by `btrfsd` and by a cache in `linuxd` that reclaim could
+not take from.
+
+What is left: a round trip is still most of `create-small`, `rename-small` and `stat-cold`, two
+to five times `desktop`'s. Several disk requests in flight at once are on `perf/blk-pipelining`,
+not landed: their gain is not shown.
