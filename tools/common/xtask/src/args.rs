@@ -37,6 +37,9 @@ pub(crate) struct Args {
     /// `--small`, with `--release`: every release build optimised for size, for a machine
     /// with little memory (`docs/SMALL-MEMORY.md`).
     pub(crate) small: bool,
+    /// `--minimal`: `build` writes the least system that starts, for size and
+    /// with `/` in memory (`crate::minimal`).
+    pub(crate) minimal: bool,
     /// `--kernel-profile`: the profile in `tools/common/data/profiles/` the
     /// kernel is built from (`docs/BUILD-FLAGS.md`); `present` when none.
     pub(crate) kernel_profile: Option<String>,
@@ -834,6 +837,7 @@ impl Args {
             "--release" => self.release = true,
             "--iterate" => self.iterate = true,
             "--small" => self.small = true,
+            "--minimal" => self.minimal = true,
             _ => self.strip_kernel = true,
         }
     }
@@ -945,6 +949,16 @@ impl Args {
     /// These arguments, unless they ask for a root that is both kept and
     /// in memory.
     fn root_agrees(self) -> Result<Self> {
+        if self.minimal && self.command.as_deref() != Some("build") {
+            return Err(Error::new(
+                "--minimal is for `build`; `test-minimal` boots what it writes",
+            ));
+        }
+        if self.minimal && (self.disk_root || self.init.is_some()) {
+            return Err(Error::new(
+                "--minimal is a system of its own with / in memory: no --disk-root, no --init",
+            ));
+        }
         // Everything else that writes an image would get the small initramfs
         // and leave the disk, or a slot, without the system.
         if self.disk_root && self.command.as_deref() != Some("build") {
@@ -1038,7 +1052,9 @@ impl Args {
         while let Some(item) = items.next() {
             match item.as_str() {
                 "-h" | "--help" => args.help = true,
-                "--release" | "--strip-kernel" | "--iterate" | "--small" => args.build(&item),
+                "--release" | "--strip-kernel" | "--iterate" | "--small" | "--minimal" => {
+                    args.build(&item);
+                }
                 "--mitigations" | "--kernel-profile" | "--kernel-config" | "--set"
                 | "--personality" => {
                     args.flags(&item, &mut items)?;
@@ -1146,7 +1162,11 @@ impl Args {
             }
         }
 
-        args.root_agrees()
+        let mut args = args.root_agrees()?;
+        if args.minimal || args.command.as_deref() == Some("test-minimal") {
+            crate::minimal::imply(&mut args);
+        }
+        Ok(args)
     }
 
     /// `--seeds` and `--jobs`: how many of something a command makes or runs.
@@ -1457,6 +1477,18 @@ mod tests {
         assert!(!parse(&["build", "--release"]).unwrap().iterate);
         let args = parse(&["build", "--release", "--iterate"]).unwrap();
         assert!(args.iterate && args.release);
+    }
+
+    #[test]
+    fn minimal_stands_for_what_makes_an_image_small() {
+        let args = parse(&["build", "--minimal"]).unwrap();
+        assert!(args.minimal && args.release && args.small && args.strip_kernel);
+        assert_eq!(args.kernel_options, ["ferrix.root=tmpfs"]);
+        assert!(parse(&["test-minimal"]).unwrap().minimal);
+        assert!(!parse(&["build"]).unwrap().minimal);
+        assert!(parse(&["build", "--minimal", "--disk-root"]).is_err());
+        assert!(parse(&["build", "--minimal", "--init", "x"]).is_err());
+        assert!(parse(&["run", "--minimal"]).is_err());
     }
 
     #[test]

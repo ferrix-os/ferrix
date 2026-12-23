@@ -14,6 +14,13 @@ use ferrix_elf::{Class, EM_X86_64, Elf, PF_W, PF_X};
 use ferrix_paging::{MapFlags, Mapper, PhysAddr, PhysMem, VirtAddr, x86_64::X86_64};
 use multiboot::{LIMIT, MIB};
 
+/// The kernel's command line, fixed when this is built; none for an image that
+/// asks for nothing.
+const BUILT_WITH: &str = match option_env!("FERRIX_BIOS_CMDLINE") {
+    Some(line) => line,
+    None => "",
+};
+
 type Result<T> = core::result::Result<T, &'static str>;
 
 unsafe extern "C" {
@@ -402,17 +409,22 @@ fn boot(mbi: u64) -> Result<()> {
     let rsdp = info + 2048;
     const _: () = assert!(size_of::<BootInfo>() <= 1024 && size_of::<[MemRegion; 9]>() <= 1024);
     // Only the explicit GRUB appliance modes may opt into the persistent
-    // console. Never pass arbitrary firmware text to the kernel.
+    // console. Never pass arbitrary firmware text to the kernel: any other
+    // image's words are the ones it was built with (`cargo xtask build --minimal`).
     let command: &[u8] = if fw.web {
         b"ferrix.web ferrix.unisolated ferrix.fbcon ferrix.fbcon.small"
-    } else {
+    } else if fw.diagnostic {
         b"ferrix.diagnostic ferrix.fbcon ferrix.fbcon.small"
+    } else {
+        BUILT_WITH.as_bytes()
     };
     let args = info + 3072;
     let mut framebuffer = Framebuffer::NONE;
+    const _: () = assert!(BUILT_WITH.len() <= 1024);
+    // SAFETY: a string fixed when this was built, asserted above or shorter than
+    // 64 bytes, fits in the unused last KiB of BootInfo's page.
+    unsafe { ptr::copy_nonoverlapping(command.as_ptr(), args as *mut u8, command.len()) };
     if fw.diagnostic || fw.web {
-        // SAFETY: a fixed string fits in the unused last KiB of BootInfo's page.
-        unsafe { ptr::copy_nonoverlapping(command.as_ptr(), args as *mut u8, command.len()) };
         if let Some(s) = fw.screen {
             framebuffer = Framebuffer {
                 phys: s.base,
@@ -458,16 +470,12 @@ fn boot(mbi: u64) -> Result<()> {
         dtb: 0,
         dtb_len: 0,
         uefi_system_table: 0,
-        cmdline: if fw.diagnostic || fw.web {
+        cmdline: if command.is_empty() {
+            0
+        } else {
             direct + args
-        } else {
-            0
         },
-        cmdline_len: if fw.diagnostic || fw.web {
-            command.len() as u64
-        } else {
-            0
-        },
+        cmdline_len: command.len() as u64,
         firmware_time: clock.unwrap_or_default(),
         firmware_seed: [0; 32],
         firmware_flags: if clock.is_some() {

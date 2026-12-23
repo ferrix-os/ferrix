@@ -183,6 +183,7 @@ test-mce-restart-retired
 test-mce-srao
 test-mce-srar
 test-memkeep
+test-minimal
 test-msync
 test-n150
 test-n150*

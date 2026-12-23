@@ -178,6 +178,7 @@ mod mce_pagecache;
 mod mce_restart;
 mod memkeep;
 mod menu;
+mod minimal;
 mod msync;
 mod n150;
 mod native;
@@ -320,6 +321,9 @@ OPTIONS:
     --small                              With --release: the kernel and its programs optimised for
                                          size, for a machine with little memory
                                          (docs/SMALL-MEMORY.md) [default: off]
+    --minimal                            build: the least system that starts, with / in memory and no
+                                         shell; --release --small --strip-kernel, and on x86_64
+                                         an ISO for a BIOS machine too (docs/SMALL-MEMORY.md)
     --strip-kernel                       Images carry the kernel and the initramfs's programs
                                          without their debug information, as flash writes them;
                                          the loader reads both whole into memory, so a small
@@ -582,11 +586,12 @@ fn build(args: &Args) -> Result<()> {
     let arches = args.arches()?;
     cargo::build_ahead(&arches, args.release)?;
     for arch in arches {
-        let (image, kernel) = if args.disk_root && optional_program(arch, args)?.is_none() {
-            build_init_image(arch, args)?
-        } else {
-            build_image(arch, args)?
-        };
+        let (image, kernel) =
+            if args.minimal || args.disk_root && optional_program(arch, args)?.is_none() {
+                build_init_image(arch, args)?
+            } else {
+                build_image(arch, args)?
+            };
         println!("built {}", image.display());
         let elf = std::fs::read(&kernel)
             .map_err(|error| Error::new(format!("reading {}: {error}", kernel.display())))?;
@@ -657,6 +662,7 @@ const TASKS: &[&[Task]] = &[
     mce_restart::TASKS,
     mce_driver::TASKS,
     mce_pagecache::TASKS,
+    minimal::TASKS,
     msync::TASKS,
     powerctl::TASKS,
     quarantine::TASKS,
@@ -1449,7 +1455,9 @@ fn build_init_image(arch: Arch, args: &Args) -> Result<(PathBuf, PathBuf)> {
     let write = |archive: &[u8]| {
         fat::write_image_with(arch, &loader, &kernel, archive, Some(cmdline.as_str()))
     };
-    let image = if args.disk_root {
+    let image = if args.minimal {
+        minimal::write(arch, &initramfs, &cmdline, write)?
+    } else if args.disk_root {
         disk_root::write(arch, args, &initramfs, write)?
     } else {
         disk_root::write_for_run(arch, args, &initramfs, write)?

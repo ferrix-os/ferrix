@@ -199,6 +199,20 @@ a guest has open (it asks `qemu-io`, which comes with QEMU's tools), and does
 not write a profile whose loader starts only a signed slot. Without `--disk-root`, `build`
 writes an image whose `/` is in memory.
 
+### The least system that starts
+
+`cargo xtask build --arch x86_64 --kernel-profile max --minimal --set checks=off`
+writes an image of nothing but what brings `multi-user.target` up, with `/` in
+memory and no shell in it. `--minimal` stands for `--release --small
+--strip-kernel` and the kernel option `ferrix.root=tmpfs`, and goes with any
+profile and any architecture. On x86-64 it also writes
+`build/x86_64/ferrix-minimal.iso` for a machine with a BIOS, where UEFI
+firmware would take more memory than the system does; that needs `xorriso` and
+GRUB's `i386-pc` modules (`grub-pc-bin` on Ubuntu, or their directory in
+`GRUB_PC_DIR`), and `build` says so where they are missing. `cargo xtask
+test-minimal` with the same profile and `--set` boots the ISO in 16 MiB and has
+12 MiB refused (`docs/SMALL-MEMORY.md`).
+
 ### Installing on a disk of its own
 
 `cargo xtask build --arch x86_64 --installer` makes a live image,

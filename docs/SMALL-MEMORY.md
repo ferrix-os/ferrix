@@ -66,6 +66,15 @@ by name (`ferrix.root=tmpfs`), built with `--small --set checks=off`,
 started in 16 MiB and not in 15, and the first in 72 and not in 64
 (`docs/microkernel/K16.md` §4.7).
 
+The second image is `cargo xtask build --kernel-profile max --minimal --set
+checks=off` since 2026-12-24 (`tools/common/xtask/src/minimal.rs`, which names
+the eight programs and three drivers it keeps), and `cargo xtask test-minimal
+--kernel-profile max --set checks=off` is its row: on x86_64 with one
+processor, through the BIOS loader, `multi-user.target` in 16 MiB with no
+program ended for want of memory, and 12 MiB refused by name. A program added
+to the start of the system goes into that list, and the row says whether 16 MiB
+still hold it.
+
 The kernel's own floor still has no number. Measuring it needs a boot path
 without U-Boot or EDK2 (phase 1), which is also what an FPGA board has:
 OpenSBI, then the kernel.
@@ -79,7 +88,7 @@ OpenSBI, then the kernel.
 | 0 | The 128 MiB CI row | 2, landed |
 | 1 | The loader reads only the loaded segments, straight to where they go, rather than the whole file and then a copy | 3 |
 | 1 | A boot path without firmware under QEMU (`-kernel`), to measure the kernel's own floor | 3 |
-| 1 | A minimal initramfs (init and a shell) or none | 1 |
+| 1 | A minimal initramfs (init and a shell) or none (since: `--minimal`, without a shell) | 1 |
 | 2 | The self-checks as a build option, at the seams `checks::run()` already marks: about 1.4 MiB (since: built as the flag `checks=off`, b91a85311, 2026-10-17; ad-hoc builds only, no profile carries it) | 5 |
 | 2 | Subsystems as build options: display, render, audio, input, network, btrfs write, PCI, IOMMU: about 1 MiB | 8 |
 | 2 | `opt-level = "s"` for the small profile, overflow checks kept, measured (since: `--small`, for every release build of a run) | 1 |
