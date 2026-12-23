@@ -1027,17 +1027,21 @@ package FerrixBtrfsRequirements {
             attribute :>> parent = "H.STORE.4";
             attribute :>> unit = "ferrix_btrfs_write::log::WriteVolume::take_log";
         }
-        // The mount that keeps the names is ferrix-btrfs-vfs, load: Shared::reshape,
-        // which its create, link, rename and remove run in (F-162).
+        // The mount acts on it: ferrix-btrfs-vfs's Shared::reshape notes a change
+        // of names under the volume's lock, and Node::fsync then commits (F-162).
+        // That crate is load, so it is no unit here.
         requirement <'L.btrfs.147'> aLogCarriesNoNames : ItemLowLevel {
-            attribute :>> statement = "A log commit shall make durable what
-                log_inode logged, and no name the transaction made, moved or
-                removed: a caller that has changed one since the last commit shall
-                commit instead.";
-            attribute :>> criterion = "Through the writable mount, a file
-                created, linked or renamed while another task syncs the volume, and
-                then fsynced, is found under its name after a power cut; so is a
-                removal, after an fsync of another file.";
+            attribute :>> statement = "A log commit shall make durable the
+                inodes given to log_inode and no directory entry: a name made, moved
+                or removed since the last commit becomes durable by a commit
+                alone.";
+            attribute :>> criterion = "A committed file renamed, another written
+                and logged, the log committed and the volume opened as the disk
+                stands: the old name is there and the new one is not, the logged
+                file holds what was written, and the volume checks clean. Through
+                the writable mount, load, a file created, linked or renamed while
+                another task syncs, then fsynced, is found under its name after a
+                power cut, and so is a removal after an fsync of another file.";
             attribute :>> parent = "H.STORE.4";
             attribute :>> unit = "ferrix_btrfs_write::log::WriteVolume::log_inode";
         }

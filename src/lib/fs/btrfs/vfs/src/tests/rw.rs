@@ -2014,7 +2014,7 @@ fn changed_beside_a_sync(
     mount(&power_cut(&disk))
 }
 
-/// Verifies: L.btrfs.147, H.STORE.4
+/// Verifies: L.btrfs.147
 #[test]
 fn a_name_made_beside_a_sync_is_committed_by_its_fsync() {
     let after = changed_beside_a_sync(|root| root.create(b"new", NewNode::Regular, 0o644).unwrap());

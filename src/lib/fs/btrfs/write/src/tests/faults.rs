@@ -825,6 +825,28 @@ fn a_log_in_a_new_metadata_chunk_is_a_commit() {
     check(&after.device);
 }
 
+/// A log is of inodes: what the transaction did to the names waits for the
+/// commit, which is what a caller who changed one has to ask for.
+///
+/// Verifies: L.btrfs.147
+#[test]
+fn a_log_commit_carries_no_names() {
+    let (device, _) = filled(4);
+    let mut volume = WriteVolume::open(device).unwrap();
+    volume.rename(ROOT, b"file2", ROOT, b"moved", NOW).unwrap();
+    let (ino, _) = volume.lookup(ROOT, b"file1").unwrap().unwrap();
+    let data = pattern(20_000, 11);
+    volume.write_file(ino, 0, &data, data.len() as u64).unwrap();
+    volume.log_inode(ino).unwrap();
+    volume.commit_log().unwrap();
+    // The power goes here.
+    let mut after = WriteVolume::open(volume.into_device()).unwrap();
+    assert!(after.lookup(ROOT, b"file2").unwrap().is_some());
+    assert!(after.lookup(ROOT, b"moved").unwrap().is_none());
+    assert!(read_ino(&mut after, ino).unwrap() == data);
+    check(&after.device);
+}
+
 /// Linux's log root holds the roots of its logs. This is one in form only:
 /// a root item in a log of ours.
 ///
