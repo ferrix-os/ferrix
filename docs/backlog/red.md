@@ -162,9 +162,13 @@ develop at c84c0352e with the virtqueue's split on top, and 7 of 8 with the
 kernel-held queues as well; with four processors none of 8 of either. Every
 `max` row boots four, so none showed it. The logs are
 `~/.local/share/ferrix/logs/oracle-direct/base-max-smp2-panic2-*.log`. Found
-by `held_queue.py`'s `max_refuses`, which boots four since. The branch is not
+by `held_queue.py`'s `max_refuses`, which booted four until it was mended. The branch is not
 the cause, since develop does it, but whether it does it more often is not
-told apart by eight boots. To do: find whether the second processor is not
-woken inside partition 0's window of the frame (1 ms of 10), or whether the
-check's thousand threads end within the first processor's; then mend the wake
-or the check, and boot `max` with two processors in a row of its own.
+told apart by eight boots. Mended
+2026-12-23 in the check: the scheduler was right. Measured over 8 boots of
+`max`, making a thread took 31 us, and the placer gave 946 to 992 of the
+thousand to the other, idle processor, which ended each before the next was
+made; the one making them was never free to take any. In 6 of the 8 the first
+round's threads so ran on the other processor alone, which the check read as
+work that did not move. With two processors it now fails only if they all ran
+on the one that made them. `max_refuses` boots two processors again.

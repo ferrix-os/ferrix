@@ -1045,8 +1045,9 @@ fn many_tasks(topology: &Topology, report: &mut Report) -> Result<(), &'static s
     DONE.store(0, Ordering::Release);
     SUM.store(0, Ordering::Release);
 
-    // All of them onto the processor doing the spawning, so that the only way
-    // the others get any is by taking them.
+    // All of them from one processor, so that the only way the others get any
+    // is by being given them or taking them.
+    let spawner = super::this_cpu();
     let mut tasks = Vec::with_capacity(THREADS as usize);
     for index in 0..THREADS {
         tasks.push(super::spawn(
@@ -1073,7 +1074,13 @@ fn many_tasks(topology: &Topology, report: &mut Report) -> Result<(), &'static s
     report.processors = processors.count_ones();
     report.processor_mask = processors;
 
-    if topology.online() > 1 && report.processors < 2 {
+    // With two processors, all of them on the other one is work that moved: a
+    // thread is given to it as it is made, and is done before the next is, while
+    // the one making them is never free to take any (4 to 7 `max` boots of 8,
+    // 2026-12-23). All of them on the one that made them is work that did not.
+    let only_here = spawner.is_some_and(|cpu| processors == 1 << cpu);
+    let alone = report.processors < 2 && (topology.online() > 2 || only_here);
+    if topology.online() > 1 && alone {
         return Err("every thread ran on one processor: work stealing moved nothing");
     }
 

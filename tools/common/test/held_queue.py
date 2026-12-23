@@ -370,8 +370,7 @@ def no_guest(out):
 
 def max_refuses(out):
     """`max` on the same machine: no device that masters the bus is started, whatever `fast` may."""
-    # Four processors: with two, max does not always pass its own checks (red-018).
-    for name, machine in (("max-refuses", {"processors": "4"}), ("cloud-max-refuses", {"cloud": True})):
+    for name, machine in (("max-refuses", {}), ("cloud-max-refuses", {"cloud": True})):
         with booted(out, name, "max", **machine) as guest:
             if guest.until(REPORT)[1] != "0":
                 guest.fail("a device was started")
