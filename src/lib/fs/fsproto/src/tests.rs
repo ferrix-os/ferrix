@@ -12,10 +12,12 @@ use alloc::vec::Vec;
 use ferrix_linux_abi::errno::Errno;
 use ferrix_vfs::{FileSystem, FileType};
 
+use crate::client::write_whole;
 use crate::server::{Access, Slot, Volume};
 use crate::wire::{
-    ANSWER_BYTES, Answer, DiskUp, FIRST_NODE, MAX_NODES, Malformed, Op, REQUEST_HEADER,
-    REQUEST_MAX, Request, SET_ATTR_BYTES, SLOT_BYTES, decode_dirent, encode_set_attr,
+    ANSWER_BYTES, Answer, DiskUp, FIRST_NODE, FORGET_MOST, MAX_NODES, Malformed, Op,
+    REQUEST_HEADER, REQUEST_MAX, Request, SET_ATTR_BYTES, SLOT_BYTES, decode_dirent,
+    encode_set_attr,
 };
 
 struct Memory(Vec<u8>);
@@ -904,4 +906,147 @@ fn a_files_link_attaches_at_its_directory_and_reads_a_marker_without_mutating_it
     );
     assert_eq!(request(read, &mut memory), Answer::value(bytes));
     assert_eq!(&memory.0[..marker.len()], marker);
+}
+
+/// A change's answer carries its directory as `GETATTR` right after it says it is, so
+/// that `linuxd` asks nothing more (`fs/served.rs`'s `take_parent`).
+#[test]
+fn a_changes_answer_carries_its_directory() {
+    let mut volume = Volume::new(tmpfs());
+    let mut slot = slot();
+    let file = made(&mut volume, b"one", REGULAR, &mut slot);
+    let changes = [
+        Request {
+            a: 0o755,
+            c: DIRECTORY,
+            name: b"sub",
+            ..Request::new(Op::Create, FIRST_NODE)
+        },
+        Request {
+            a: u64::from(file),
+            name: b"two",
+            ..Request::new(Op::Link, FIRST_NODE)
+        },
+        Request {
+            a: u64::from(FIRST_NODE),
+            name: b"two",
+            second: b"three",
+            ..Request::new(Op::Rename, FIRST_NODE)
+        },
+        Request {
+            name: b"three",
+            ..Request::new(Op::Unlink, FIRST_NODE)
+        },
+        Request {
+            name: b"sub",
+            ..Request::new(Op::Rmdir, FIRST_NODE)
+        },
+    ];
+    for change in changes {
+        let answer = ask(&mut volume, change, &mut slot);
+        assert_eq!(answer.status, 0, "{:?}", change.op);
+        let asked = ask(
+            &mut volume,
+            Request::new(Op::GetAttr, FIRST_NODE),
+            &mut slot,
+        );
+        assert!(answer.parent.is_some(), "{:?}", change.op);
+        assert_eq!(answer.parent, asked.attr, "{:?}", change.op);
+        assert_eq!(Answer::decode(&answer.encode()), Some(answer));
+    }
+}
+
+/// `FORGETMANY` lets go of each node it names, and one it may not does not keep the
+/// rest: the root, or a number that names nothing.
+#[test]
+fn many_nodes_are_forgotten_at_once() {
+    let mut volume = Volume::new(tmpfs());
+    let mut slot = slot();
+    let one = made(&mut volume, b"one", REGULAR, &mut slot);
+    let two = made(&mut volume, b"two", REGULAR, &mut slot);
+    let forget = |volume: &mut Volume, nodes: &[u32], slot: &mut Memory| {
+        for (place, node) in slot.0.chunks_mut(4).zip(nodes) {
+            place.copy_from_slice(&node.to_le_bytes());
+        }
+        let request = Request {
+            b: nodes.len() as u64,
+            ..Request::new(Op::ForgetMany, 0)
+        };
+        ask(volume, request, slot).status
+    };
+    let nodes = [one, FIRST_NODE, one, 4000, two];
+    assert_ne!(forget(&mut volume, &nodes, &mut slot), 0);
+    for node in [one, two] {
+        let asked = ask(&mut volume, Request::new(Op::GetAttr, node), &mut slot);
+        assert_eq!(asked.status, u32::from(Errno::EBADF.0));
+    }
+    let root = ask(
+        &mut volume,
+        Request::new(Op::GetAttr, FIRST_NODE),
+        &mut slot,
+    );
+    assert_eq!(root.status, 0);
+    // Each number is given again once.
+    let again = made(&mut volume, b"three", REGULAR, &mut slot);
+    let other = made(&mut volume, b"four", REGULAR, &mut slot);
+    assert_ne!(again, other);
+    assert_eq!(forget(&mut volume, &[again, other], &mut slot), 0);
+    let most = Request {
+        b: FORGET_MOST as u64 + 1,
+        ..Request::new(Op::ForgetMany, 0)
+    };
+    let refused = ask(&mut volume, most, &mut slot);
+    assert_eq!(refused.status, u32::from(Errno::EINVAL.0));
+}
+
+/// A server with room for `room` bytes more, which takes what fits and says so
+/// by the count, as btrfs does, and refuses once nothing does.
+fn nearly_full(room: &mut usize, sent: &[u8]) -> Result<usize, Errno> {
+    if *room == 0 {
+        return Err(Errno::ENOSPC);
+    }
+    let taken = sent.len().min(*room);
+    *room -= taken;
+    Ok(taken)
+}
+
+#[test]
+fn a_short_write_is_not_taken_for_a_whole_one() {
+    let bytes = vec![7_u8; 32 * 4096];
+    // Room for five of the run's pages: five are taken, and the sixth is why
+    // the caller must keep the rest.
+    let mut room = 5 * 4096;
+    let mut asked = Vec::new();
+    let sent = write_whole(1 << 20, &bytes, |at, rest| {
+        asked.push((at, rest.len()));
+        nearly_full(&mut room, rest)
+    });
+    assert_eq!(sent, Err((5 * 4096, Errno::ENOSPC)));
+    assert_eq!(
+        asked,
+        [
+            (1 << 20, bytes.len()),
+            ((1 << 20) + 5 * 4096, bytes.len() - 5 * 4096)
+        ]
+    );
+    // Room that comes back between the two is used.
+    let mut first = true;
+    let sent = write_whole(0, &bytes, |_, rest| {
+        Ok(if core::mem::take(&mut first) {
+            4096
+        } else {
+            rest.len()
+        })
+    });
+    assert_eq!(sent, Ok(()));
+    // A count no write can have, and none at all.
+    assert_eq!(
+        write_whole(0, &bytes, |_, rest| Ok(rest.len() + 1)),
+        Err((0, Errno::EIO))
+    );
+    assert_eq!(
+        write_whole(0, &bytes, |_, _| Ok(0)),
+        Err((0, Errno::ENOSPC))
+    );
+    assert_eq!(write_whole(0, &[], |_, _| Err(Errno::EIO)), Ok(()));
 }

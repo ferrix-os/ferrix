@@ -1446,7 +1446,12 @@ impl<D: WriteHandle> PageSource for Source<D> {
                 for (index, target) in pages.iter_mut().enumerate() {
                     let at = offset.saturating_add(PAGE_SIZE.saturating_mul(index as u64));
                     match self.shared.with(|volume| volume.read_file(ino, at, target)) {
-                        Ok(_) => filled += 1,
+                        // Past the volume's own size it writes nothing, and a
+                        // file longer in memory reads as zeros there.
+                        Ok(got) => {
+                            target.get_mut(got..).unwrap_or_default().fill(0);
+                            filled += 1;
+                        }
                         Err(error) if filled == 0 => return Err(error),
                         Err(_) => break,
                     }

@@ -108,12 +108,17 @@ certified server** (ASR-9, T.MEDIA keep their meaning for the volume; a new T.CL
 |---|---|---|
 | `LOOKUP` | dir handle, name | handle, metadata |
 | `FORGET` | handle | -- |
+| `FORGETMANY` | up to 256 handles, in the slot | -- |
 | `GETATTR`, `SETATTR` | handle, `SetAttributes` | metadata |
 | `READ`, `WRITE` | handle, offset, length, in the request's slot of the shared VMO | bytes, new length |
 | `READDIR` | dir, cursor, slot | entries, in the slot |
 | `CREATE` `MKDIR` `SYMLINK` `MKNOD` | dir, name, kind, mode | handle, metadata |
-| `LINK` `UNLINK` `RMDIR` `RENAME` | as the VFS trait | -- |
+| `LINK` `UNLINK` `RMDIR` `RENAME` | as the VFS trait | the metadata of the inode named |
 | `READLINK`, `SETLEN`, `FSYNC`, `SYNC`, `STATFS` | as the trait | as the trait |
+
+An answer to a change in a directory also carries that directory's metadata after it, so `linuxd` asks no `GETATTR` for it. `linuxd` notes the handles it lets go of and tells of them together before a later request: at 64 of them, or before a `WRITE`, `FSYNC`, `SYNC` or `STATFS`, whose answers turn on the room a file with no name left still holds.
+
+**`linuxd`'s page cache of a served file is reclaimable, on a writable mount too.** A `write` reaches the server before it reaches a page there, and a page a shared mapping wrote is Dirty in its object until it has been sent, which reclaim leaves (K3b); so a page reclaim takes is one the server answers as it was. `btrfsd` keeps what a write gave it until its writeback, and no page a `READ` asked for. A `WRITE` can take less than it was given, with no error, when the volume is short of room: what a mapping wrote is asked again from there, and is Clean only as far as the server took it. A `READ` in flight while the server is given new bytes keeps none of the pages they touch, and all the others.
 
 Handles are small numbers in a per-channel table in `btrfsd`, refused past a bound, charged to the client's ticket. Credentials are `linuxd`'s to judge: the VFS checks permissions above `Inode`, as today, and `btrfsd`
 sees no uid but what `SETATTR` and `CREATE` carry. A hostile `linuxd` can do to a mount what a root program can: the partition's own data. **It cannot touch another mount: a channel is one mount, one volume.**

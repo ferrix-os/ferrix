@@ -2514,10 +2514,6 @@
           "digest": "a39f14674fc3e7ce",
           "offsets": [0, 1, 5, 6, 7, 10, 11, 15, 16, 19, 20, 25, 26, 30, 31, 35, 39, 40, 44, 45, 49, 50, 57, 61, 68, 72, 73]
         },
-        "fn check_page_stores": {
-          "digest": "da7018759bc6fe69",
-          "offsets": [0, 1, 2, 6, 8]
-        },
         "fn check_proc_and_devtmpfs_mount": {
           "digest": "5658bf6493326ce4",
           "offsets": [0, 7]

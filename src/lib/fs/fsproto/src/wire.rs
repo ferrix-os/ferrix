@@ -12,8 +12,11 @@ pub const REQUEST_HEADER: usize = 40;
 pub const NAME_MAX: usize = 255;
 /// The most bytes of a request.
 pub const REQUEST_MAX: usize = REQUEST_HEADER + 2 * NAME_MAX;
-/// Bytes of an answer: the status, the node, the value, the end and the attributes.
-pub const ANSWER_BYTES: usize = 24 + ATTR_BYTES;
+/// Bytes of an answer: the status, the node, the value, the end, the attributes and
+/// the directory's.
+pub const ANSWER_BYTES: usize = PARENT_AT + ATTR_BYTES;
+/// Where an answer's directory attributes begin.
+const PARENT_AT: usize = 24 + ATTR_BYTES;
 /// Bytes of the attributes in an answer.
 pub const ATTR_BYTES: usize = 112;
 /// Bytes of the VMO a channel shares, its one request's slot.
@@ -22,6 +25,9 @@ pub const SLOT_BYTES: usize = 256 * 1024;
 pub const FIRST_NODE: u32 = 1;
 /// The most live nodes of one channel; past it a lookup answers `ENFILE`.
 pub const MAX_NODES: usize = 65_536;
+
+/// The most nodes of one [`Op::ForgetMany`].
+pub const FORGET_MOST: usize = 256;
 
 /// What a request asks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,6 +89,10 @@ pub enum Op {
     Sync = 32,
     /// The volume's numbers, in the slot.
     StatFs = 33,
+    /// The client forgets `b` nodes, at most [`FORGET_MOST`], each a little-endian
+    /// word in the slot. One that names nothing, or the root, is refused and the
+    /// rest go.
+    ForgetMany = 34,
 }
 
 impl Op {
@@ -115,6 +125,7 @@ impl Op {
             31 => Op::Fsync,
             32 => Op::Sync,
             33 => Op::StatFs,
+            34 => Op::ForgetMany,
             _ => return None,
         })
     }
@@ -276,6 +287,9 @@ pub struct Answer {
     pub end: u64,
     /// A node's attributes, for the ops that answer them.
     pub attr: Option<Metadata>,
+    /// The attributes of the directory a change was made in, after it: so that a
+    /// client that made one need not ask for them.
+    pub parent: Option<Metadata>,
 }
 
 impl Answer {
@@ -286,6 +300,7 @@ impl Answer {
         value: 0,
         end: 0,
         attr: None,
+        parent: None,
     };
 
     /// The refusal with this errno.
@@ -297,6 +312,7 @@ impl Answer {
             value: 0,
             end: 0,
             attr: None,
+            parent: None,
         }
     }
 
@@ -309,6 +325,7 @@ impl Answer {
             value,
             end: 0,
             attr: None,
+            parent: None,
         }
     }
 
@@ -321,7 +338,10 @@ impl Answer {
         put(&mut out, 8, &self.value.to_le_bytes());
         put(&mut out, 16, &self.end.to_le_bytes());
         if let Some(attr) = self.attr {
-            encode_attr(&attr, &mut out[24..]);
+            encode_attr(&attr, &mut out[24..PARENT_AT]);
+        }
+        if let Some(parent) = self.parent {
+            encode_attr(&parent, &mut out[PARENT_AT..]);
         }
         out
     }
@@ -345,7 +365,11 @@ impl Answer {
             1..=4095 => answer.node == 0 && answer.attr.is_none(),
             _ => false,
         };
-        (valid && answer.value == 0 && answer.end == 0 && answer.encode() == bytes)
+        (valid
+            && answer.value == 0
+            && answer.end == 0
+            && answer.parent.is_none()
+            && answer.encode() == bytes)
             .then_some(answer)
     }
 
@@ -361,7 +385,8 @@ impl Answer {
             node: word(bytes, 4),
             value: long(bytes, 8),
             end: long(bytes, 16),
-            attr: decode_attr(bytes.get(24..)?),
+            attr: decode_attr(bytes.get(24..PARENT_AT)?),
+            parent: decode_attr(bytes.get(PARENT_AT..)?),
         })
     }
 }

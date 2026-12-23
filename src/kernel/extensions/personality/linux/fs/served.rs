@@ -20,9 +20,10 @@ use core::any::Any;
 use core::fmt;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+use ferrix_fsproto::client::write_whole;
 use ferrix_fsproto::wire::{
-    ANSWER_BYTES, Answer, DiskUp, EVENT_BYTES, FIRST_NODE, Op, REQUEST_MAX, Request, SLOT_BYTES,
-    STATFS_BYTES, decode_dirent, decode_statfs, encode_set_attr,
+    ANSWER_BYTES, Answer, DiskUp, EVENT_BYTES, FIRST_NODE, FORGET_MOST, Op, REQUEST_MAX, Request,
+    SLOT_BYTES, STATFS_BYTES, decode_dirent, decode_statfs, encode_set_attr,
 };
 use ferrix_native::channel::{self, Channel};
 use ferrix_native::handle::{Deadline, Object as _, OwnedHandle};
@@ -47,6 +48,8 @@ use crate::sync::SpinLock;
 const CALL_PATIENCE_NANOS: u64 = 120_000_000_000;
 /// The most bytes of a block request in one slot.
 const SLOT: usize = SLOT_BYTES;
+/// The most pages of a mapping's writes in one request: the run a fill asks for.
+const PUSH_PAGES: usize = super::pages::MAX_FILL_RUN;
 /// virtio-blk's major, which every disk of the block ring has.
 const DISK_MAJOR: u32 = 254;
 
@@ -57,6 +60,21 @@ struct Client {
     slot: usize,
     busy: AtomicBool,
     turn: WaitQueue,
+    /// Nodes nothing here holds any more, for the server to be told of
+    /// ([`Client::tell_forgotten`]): put here by a drop, which may not wait.
+    forgotten: SpinLock<Vec<u32>>,
+}
+
+/// How many nodes wait to be forgotten before the next request tells of them.
+const FORGOTTEN_BEFORE_TOLD: usize = 64;
+
+/// Whether what `op` answers or does turns on what the server still holds: a file
+/// with no name left gives its room back when its node goes.
+const fn wants_forgotten_told(op: Op) -> bool {
+    matches!(
+        op,
+        Op::Write | Op::GrowTo | Op::Fsync | Op::Sync | Op::StatFs
+    )
 }
 
 // SAFETY: the channel is a handle's number, and the slot is reached only in a turn.
@@ -89,6 +107,55 @@ impl Client {
             slot,
             busy: AtomicBool::new(false),
             turn: WaitQueue::new(),
+            forgotten: SpinLock::new(Vec::new()),
+        }
+    }
+
+    /// Note `node` for a later request to tell of. With no memory to note it the
+    /// server keeps it until the volume closes.
+    fn forget_later(&self, node: u32) {
+        let mut forgotten = self.forgotten.lock();
+        if forgotten.try_reserve(1).is_ok() {
+            forgotten.push(node);
+        }
+    }
+
+    /// Tell the server of the nodes noted, if there are enough or `op` needs it, in
+    /// the turn of the request that is about to go. What the server says of them
+    /// changes nothing here: a number goes at most once.
+    fn tell_forgotten(&self, op: Op) {
+        loop {
+            let mut form = [0_u8; FORGET_MOST * 4];
+            let mut count = 0;
+            {
+                let mut forgotten = self.forgotten.lock();
+                let few = forgotten.len() < FORGOTTEN_BEFORE_TOLD && !wants_forgotten_told(op);
+                if forgotten.is_empty() || few {
+                    return;
+                }
+                for word in form.as_chunks_mut::<4>().0 {
+                    let Some(node) = forgotten.pop() else {
+                        break;
+                    };
+                    *word = node.to_le_bytes();
+                    count += 1;
+                }
+            }
+            self.slot_write(form.get(..count * 4).unwrap_or(&[]));
+            let told = Request {
+                b: count as u64,
+                ..Request::new(Op::ForgetMany, 0)
+            };
+            let mut bytes = [0_u8; REQUEST_MAX];
+            let Some(length) = told.encode(&mut bytes) else {
+                return;
+            };
+            if self
+                .exchange(bytes.get(..length).unwrap_or(&[]), None)
+                .is_err()
+            {
+                return;
+            }
         }
     }
 
@@ -106,12 +173,18 @@ impl Client {
     }
 
     fn slot_read(&self, out: &mut [u8]) {
-        // SAFETY: as in `slot_write`.
+        self.slot_read_at(0, out);
+    }
+
+    /// As much of `out` as the slot holds from `offset`.
+    fn slot_read_at(&self, offset: usize, out: &mut [u8]) {
+        let from = offset.min(SLOT);
+        // SAFETY: as in `slot_write`; `from` and what is copied end in the slot.
         unsafe {
             core::ptr::copy_nonoverlapping(
-                self.slot as *const u8,
+                (self.slot as *const u8).add(from),
                 out.as_mut_ptr(),
-                out.len().min(SLOT),
+                out.len().min(SLOT - from),
             );
         }
     }
@@ -137,6 +210,7 @@ impl Client {
                 ferrix_kernel_core::timer::now_nanos().saturating_add(CALL_PATIENCE_NANOS),
             );
         }
+        self.tell_forgotten(request.op);
         before(self);
         let outcome = self
             .exchange(form.get(..length).unwrap_or(&[]), give)
@@ -483,7 +557,10 @@ fn open(rdev: u64, writable: bool) -> Result<Arc<dyn FileSystem>, Errno> {
         rdev,
         writable,
         root: SpinLock::new(None),
-        nodes: SpinLock::new(BTreeMap::new()),
+        nodes: SpinLock::new(Nodes {
+            known: BTreeMap::new(),
+            sweep_at: NODES_BEFORE_SWEEP,
+        }),
     });
     let root = volume.node_for(answer.node, attr);
     *volume.root.lock() = Some(root);
@@ -531,7 +608,33 @@ struct ServedVolume {
     root: SpinLock<Option<Arc<ServedNode>>>,
     /// Each inode's one object here, so that what one name's change does shows
     /// through every other. Weak: the dentry cache decides how long one lives.
-    nodes: SpinLock<BTreeMap<u64, Weak<ServedNode>>>,
+    nodes: SpinLock<Nodes>,
+}
+
+/// A volume's inodes by number, those gone since the last sweep among them.
+struct Nodes {
+    known: BTreeMap<u64, Weak<ServedNode>>,
+    /// How many `known` holds before the ones gone are taken out: twice what the
+    /// last sweep left, so that a sweep costs each insert a constant. A sweep for
+    /// each insert made the first look at a directory cost its square.
+    sweep_at: usize,
+}
+
+/// The fewest inodes known before a sweep.
+const NODES_BEFORE_SWEEP: usize = 64;
+
+impl Nodes {
+    fn get(&self, ino: u64) -> Option<Arc<ServedNode>> {
+        self.known.get(&ino).and_then(Weak::upgrade)
+    }
+
+    fn insert(&mut self, ino: u64, node: &Arc<ServedNode>) {
+        if self.known.len() >= self.sweep_at {
+            self.known.retain(|_, node| node.strong_count() > 0);
+            self.sweep_at = self.known.len().saturating_mul(2).max(NODES_BEFORE_SWEEP);
+        }
+        let _ = self.known.insert(ino, Arc::downgrade(node));
+    }
 }
 
 /// Mounts being closed, waited out by the next open: the server is to have let go.
@@ -578,7 +681,7 @@ impl ServedVolume {
             node,
         });
         let mut nodes = self.nodes.lock();
-        if let Some(known) = nodes.get(&attr.ino).and_then(Weak::upgrade) {
+        if let Some(known) = nodes.get(attr.ino) {
             *known.attr.lock() = attr;
             drop(nodes);
             drop(number);
@@ -591,8 +694,7 @@ impl ServedVolume {
             attr: SpinLock::new(attr),
             pages: SpinLock::new(None),
         });
-        nodes.retain(|_, node| node.strong_count() > 0);
-        let _ = nodes.insert(attr.ino, Arc::downgrade(&made));
+        nodes.insert(attr.ino, &made);
         made
     }
 
@@ -601,7 +703,7 @@ impl ServedVolume {
         let Some(attr) = attr else {
             return;
         };
-        let known = self.nodes.lock().get(&attr.ino).and_then(Weak::upgrade);
+        let known = self.nodes.lock().get(attr.ino);
         if let Some(known) = known {
             *known.attr.lock() = attr;
         }
@@ -637,6 +739,7 @@ impl FileSystem for ServedVolume {
         let held: Vec<Arc<ServedNode>> = self
             .nodes
             .lock()
+            .known
             .values()
             .filter_map(Weak::upgrade)
             .collect();
@@ -679,25 +782,12 @@ struct Numbered {
 }
 
 impl Drop for Numbered {
-    /// On a thread that may wait: a drop can run under locks.
+    /// Noted, for the volume's next request to say: a drop can run under locks, so
+    /// it may not wait. A thread for each cost a kernel stack mapped and unmapped,
+    /// with its shootdowns, for each inode let go.
     fn drop(&mut self) {
         if self.node != FIRST_NODE {
-            let _ = crate::sched::spawn(
-                "forget",
-                |packed| {
-                    // SAFETY: `packed` is the box this `drop` leaked, and this is
-                    // its one reader.
-                    let told = unsafe { Box::from_raw(packed as *mut (Arc<Client>, u32)) };
-                    let _ = told.0.call(
-                        &Request::new(Op::Forget, told.1),
-                        None,
-                        |_| {},
-                        |_, _| Ok(()),
-                    );
-                },
-                Box::into_raw(Box::new((Arc::clone(&self.client), self.node))) as usize,
-                0,
-            );
+            self.client.forget_later(self.node);
         }
     }
 }
@@ -722,9 +812,6 @@ impl fmt::Debug for ServedNode {
 /// Where a served file's pages come from.
 struct Source {
     number: Arc<Numbered>,
-    /// Whether what a mapping wrote could be lost by dropping a page: until K3's
-    /// pager, a writable mount's pages stay until the file goes.
-    droppable: bool,
 }
 
 impl fmt::Debug for Source {
@@ -740,8 +827,16 @@ impl PageSource for Source {
         true
     }
 
+    /// On a writable mount too. What `write` wrote is the server's before it is in
+    /// a page here ([`ServedNode::write_at`]), and what a shared mapping wrote is
+    /// Dirty in the object, or awaiting clean while it is sent, and reclaim leaves
+    /// both (K3b). So a page it takes is one the server answers as it was.
     fn reclaimable(&self) -> bool {
-        self.droppable
+        true
+    }
+
+    fn fills_whole_pages(&self) -> bool {
+        true
     }
 
     fn fill_range(&self, first: u64, pages: &mut [&mut [u8]]) -> Result<usize, Errno> {
@@ -763,12 +858,11 @@ impl PageSource for Source {
             |client, answer| {
                 // What is past the file's end reads as zeros, as a page cache's does.
                 let got = (answer.value as usize).min(count * page_bytes);
-                let mut run = vec![0_u8; count * page_bytes];
-                if let Some(filled) = run.get_mut(..got) {
-                    client.slot_read(filled);
-                }
-                for (page, bytes) in pages.iter_mut().zip(run.chunks(page_bytes)) {
-                    page.copy_from_slice(bytes);
+                for (index, page) in pages.iter_mut().take(count).enumerate() {
+                    let at = index * page_bytes;
+                    let (filled, past) = page.split_at_mut(got.saturating_sub(at).min(page.len()));
+                    client.slot_read_at(at, filled);
+                    past.fill(0);
                 }
                 Ok(count)
             },
@@ -781,17 +875,12 @@ impl ServedNode {
         self.attr.lock().kind
     }
 
-    fn writable(&self) -> bool {
-        self.volume.upgrade().is_some_and(|volume| volume.writable)
-    }
-
     fn pages(&self) -> Result<Arc<dyn Pages>, Errno> {
         if let Some(pages) = self.pages.lock().as_ref() {
             return Ok(Arc::clone(pages));
         }
         let source: Arc<dyn PageSource> = Arc::new(Source {
             number: Arc::clone(&self.number),
-            droppable: !self.writable(),
         });
         let made: Arc<dyn Pages> = Arc::from(VmoStorage.allocate_with(source)?);
         made.resize(self.attr.lock().size);
@@ -827,28 +916,37 @@ impl ServedNode {
         }
     }
 
-    /// One page of [`Self::push_mapped`]'s, past the file's end nothing.
-    fn push_one_page(&self, pages: &dyn Pages, index: u64, page: &mut [u8]) -> Result<(), Errno> {
-        let offset = index.checked_mul(PAGE_SIZE).ok_or(Errno::EIO)?;
-        pages.read(offset, page)?;
+    /// A run of [`Self::push_mapped`]'s pages from `index`, as many as `run` is
+    /// long, past the file's end nothing.
+    ///
+    /// # Errors
+    ///
+    /// The first page the server did not take whole, and why. A volume short of
+    /// room takes the part of a write that fits and says so by the count, so the
+    /// rest is asked again and answers for itself.
+    fn push_run(&self, pages: &dyn Pages, index: u64, run: &mut [u8]) -> Result<(), (u64, Errno)> {
+        let offset = index.checked_mul(PAGE_SIZE).ok_or((index, Errno::EIO))?;
+        pages.read(offset, run).map_err(|errno| (index, errno))?;
         let size = self.attr.lock().size;
-        let length = size.saturating_sub(offset).min(PAGE_SIZE) as usize;
-        let bytes = page.get(..length).unwrap_or(&[]);
-        if bytes.is_empty() {
-            return Ok(());
-        }
-        let request = Request {
-            a: offset,
-            b: length as u64,
-            ..Request::new(Op::Write, self.number.node)
-        };
-        self.client.call(
-            &request,
-            None,
-            |client| client.slot_write(bytes),
-            |_, _| Ok(()),
-        )?;
-        Ok(())
+        let length = size.saturating_sub(offset).min(run.len() as u64) as usize;
+        let bytes = run.get(..length).unwrap_or(&[]);
+        write_whole(offset, bytes, |at, rest| {
+            let request = Request {
+                a: at,
+                b: rest.len() as u64,
+                ..Request::new(Op::Write, self.number.node)
+            };
+            let taken = self.client.call(
+                &request,
+                None,
+                |client| client.slot_write(rest),
+                |_, answer| Ok(answer.value as usize),
+            )?;
+            // Before the page is Clean, which lets reclaim take it.
+            pages.source_wrote(at, taken as u64);
+            Ok(taken)
+        })
+        .map_err(|(taken, errno)| (index.saturating_add(taken as u64 / PAGE_SIZE), errno))
     }
 
     /// What a shared mapping wrote, which marked nothing here, sent to the server
@@ -859,15 +957,30 @@ impl ServedNode {
         };
         let (written, _mapped) = pages.mapped_writes()?;
         let page_bytes = PAGE_SIZE as usize;
-        let mut page = vec![0_u8; page_bytes];
         let mut failed = None;
         let mut result = Ok(());
-        for index in written {
-            let sent = self.push_one_page(&*pages, index, &mut page);
-            if sent.is_err() {
-                // K3b's dirty set: what was not sent stays dirty.
-                failed = Some(index);
-                result = sent;
+        let mut run = Vec::new();
+        // The pages are lowest first: a request for each run of them, not for each.
+        for pieces in written.chunk_by(|page, next| page.checked_add(1) == Some(*next)) {
+            for piece in pieces.chunks(PUSH_PAGES) {
+                let Some(&first) = piece.first() else {
+                    continue;
+                };
+                let sent = if run.try_reserve(piece.len() * page_bytes).is_ok() {
+                    run.resize(piece.len() * page_bytes, 0_u8);
+                    self.push_run(&*pages, first, &mut run)
+                } else {
+                    Err((first, Errno::ENOMEM))
+                };
+                run.clear();
+                if let Err((page, errno)) = sent {
+                    // K3b's dirty set: what was not taken stays dirty.
+                    failed = Some(page);
+                    result = Err(errno);
+                    break;
+                }
+            }
+            if failed.is_some() {
                 break;
             }
         }
@@ -888,10 +1001,19 @@ impl ServedNode {
         Ok((other, number))
     }
 
-    fn after_change(&self, attr: Option<Metadata>) {
-        self.refresh();
+    /// Take what an answer to a change in this directory says of it, and of the
+    /// inode it names. A server that said nothing of the directory is asked.
+    fn after_change(&self, answer: &Answer) {
+        self.take_parent(answer.parent);
         if let Some(volume) = self.volume.upgrade() {
-            volume.note(attr);
+            volume.note(answer.attr);
+        }
+    }
+
+    fn take_parent(&self, parent: Option<Metadata>) {
+        match parent {
+            Some(attr) => *self.attr.lock() = attr,
+            None => self.refresh(),
         }
     }
 }
@@ -971,6 +1093,8 @@ impl Inode for ServedNode {
             if let Some(pages) = self.cached_pages() {
                 pages.resize(self.attr.lock().size);
                 let start = answer.end.saturating_sub(written as u64);
+                // A fill that asked the server before keeps none of these pages.
+                pages.source_wrote(start, written as u64);
                 pages.write(start, piece.get(..written).unwrap_or(piece))?;
             }
             done += written;
@@ -996,6 +1120,9 @@ impl Inode for ServedNode {
         if let Some(pages) = self.cached_pages() {
             pages.resize(len);
             pages.discard_from(len);
+            // The server cut the file before it answered, so what is past the cut is
+            // its to fill again, and a page there may be reclaimed.
+            pages.source_cut();
         }
         Ok(())
     }
@@ -1070,7 +1197,7 @@ impl Inode for ServedNode {
             |_, answer| Ok(*answer),
         )?;
         let attr = answer.attr.ok_or(Errno::EIO)?;
-        self.refresh();
+        self.take_parent(answer.parent);
         let volume = self.volume.upgrade().ok_or(Errno::EIO)?;
         Ok(volume.node_for(answer.node, attr))
     }
@@ -1082,10 +1209,10 @@ impl Inode for ServedNode {
             name,
             ..Request::new(Op::Link, self.number.node)
         };
-        let attr = self
+        let answer = self
             .client
-            .call(&request, None, |_| {}, |_, answer| Ok(answer.attr))?;
-        self.after_change(attr);
+            .call(&request, None, |_| {}, |_, answer| Ok(*answer))?;
+        self.after_change(&answer);
         Ok(())
     }
 
@@ -1094,10 +1221,10 @@ impl Inode for ServedNode {
             name,
             ..Request::new(Op::Unlink, self.number.node)
         };
-        let attr = self
+        let answer = self
             .client
-            .call(&request, None, |_| {}, |_, answer| Ok(answer.attr))?;
-        self.after_change(attr);
+            .call(&request, None, |_| {}, |_, answer| Ok(*answer))?;
+        self.after_change(&answer);
         Ok(())
     }
 
@@ -1106,8 +1233,10 @@ impl Inode for ServedNode {
             name,
             ..Request::new(Op::Rmdir, self.number.node)
         };
-        self.client.call(&request, None, |_| {}, |_, _| Ok(()))?;
-        self.refresh();
+        let answer = self
+            .client
+            .call(&request, None, |_| {}, |_, answer| Ok(*answer))?;
+        self.take_parent(answer.parent);
         Ok(())
     }
 
@@ -1126,11 +1255,13 @@ impl Inode for ServedNode {
             second: new,
             ..Request::new(Op::Rename, self.number.node)
         };
-        let attr = self
+        let answer = self
             .client
-            .call(&request, None, |_| {}, |_, answer| Ok(answer.attr))?;
-        self.after_change(attr);
-        held.refresh();
+            .call(&request, None, |_| {}, |_, answer| Ok(*answer))?;
+        self.after_change(&answer);
+        if held.number.node != self.number.node {
+            held.refresh();
+        }
         Ok(())
     }
 

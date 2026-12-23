@@ -2306,3 +2306,111 @@ fn a_name_made_beside_a_sync_is_committed_by_its_fsync() {
     });
     assert!(after.root().lookup(b"file").is_err(), "removed");
 }
+
+/// A store that hands the test the source it was made over.
+#[derive(Debug)]
+struct Sourced {
+    heap: HeapStorage,
+    source: Arc<Mutex<Option<Arc<dyn ferrix_vfs::tmpfs::PageSource>>>>,
+}
+
+impl Storage for Sourced {
+    fn allocate(&self) -> ferrix_vfs::Result<Box<dyn ferrix_vfs::tmpfs::Pages>> {
+        self.heap.allocate()
+    }
+    fn allocate_with(
+        &self,
+        source: Arc<dyn ferrix_vfs::tmpfs::PageSource>,
+    ) -> ferrix_vfs::Result<Box<dyn ferrix_vfs::tmpfs::Pages>> {
+        *self
+            .source
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::clone(&source));
+        self.heap.allocate_with(source)
+    }
+    fn max_file_size(&self) -> u64 {
+        self.heap.max_file_size()
+    }
+}
+
+/// A disk whose next read fails, and the ones after it do not.
+#[derive(Clone, Debug)]
+struct FailsOnce {
+    disk: Disk,
+    fail_next: Arc<core::sync::atomic::AtomicBool>,
+}
+
+impl Device for FailsOnce {
+    fn read_at(&mut self, physical: u64, buf: &mut [u8], kind: ReadKind) -> Result<(), BtrfsError> {
+        // The file's data alone: a node has a second copy to be read from.
+        if matches!(kind, ReadKind::Data)
+            && self
+                .fail_next
+                .swap(false, core::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(BtrfsError::DeviceRead { physical });
+        }
+        self.disk.read_at(physical, buf, kind)
+    }
+}
+
+impl ferrix_btrfs_write::WriteDevice for FailsOnce {
+    fn write_at(&mut self, physical: u64, data: &[u8]) -> ferrix_btrfs_write::Result<()> {
+        self.disk.write_at(physical, data)
+    }
+    fn flush(&mut self) -> ferrix_btrfs_write::Result<()> {
+        Ok(())
+    }
+}
+
+/// A run whose read fails is read again a page at a time, into buffers that
+/// hold what they held before: a page past the volume's own size, of a file
+/// that is longer in memory, is zeros, and not those bytes.
+#[test]
+fn a_run_read_again_by_the_page_leaves_nothing_of_the_buffer() {
+    let fail_next = Arc::new(core::sync::atomic::AtomicBool::new(false));
+    let storage = Sourced {
+        heap: HeapStorage::new(1 << 30),
+        source: Arc::default(),
+    };
+    let source = Arc::clone(&storage.source);
+    let fs = RwBtrfs::mount(
+        FailsOnce {
+            disk: Disk::new(BLANK),
+            fail_next: Arc::clone(&fail_next),
+        },
+        0x0800_0021,
+        Arc::new(storage),
+        Arc::new(Fixed),
+        &SpinParker,
+        notice,
+    )
+    .unwrap();
+    // One page and a half on the volume.
+    let file = make_file(&fs.root(), b"short", &[9_u8; 6144]);
+    fs.sync().unwrap();
+    let source = source
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the file has a store");
+    let mut buffer = vec![0xEE_u8; 4 * 4096];
+    fail_next.store(true, core::sync::atomic::Ordering::Relaxed);
+    let mut pages: Vec<&mut [u8]> = buffer
+        .as_chunks_mut::<4096>()
+        .0
+        .iter_mut()
+        .map(<[u8; 4096]>::as_mut_slice)
+        .collect();
+    assert_eq!(source.fill_range(0, &mut pages), Ok(4));
+    assert!(
+        !fail_next.load(core::sync::atomic::Ordering::Relaxed),
+        "the run's read did not fail, so the pages were not read one by one"
+    );
+    assert!(buffer[..6144].iter().all(|&byte| byte == 9));
+    assert!(
+        buffer[6144..].iter().all(|&byte| byte == 0),
+        "a page past the volume's size kept what its buffer held"
+    );
+    drop(file);
+}

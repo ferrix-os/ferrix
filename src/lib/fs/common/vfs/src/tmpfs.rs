@@ -140,6 +140,18 @@ pub trait Pages: Send + Sync + fmt::Debug {
     /// was, and for a store that drops no page.
     fn source_cut(&self) {}
 
+    /// The source's bytes in `[offset, offset + len)` are new, and this store
+    /// is about to be given them, or gave them itself: a fill in flight that
+    /// may have read them as they were keeps none of its pages there. Without
+    /// it, reclaim could take the page once written and let that fill put the
+    /// old bytes in its place. Pages the range does not touch are kept, so a
+    /// writer cannot refuse the readers of the rest of the file.
+    ///
+    /// For a store whose source takes writes from elsewhere than its own
+    /// writeback, as a served file's does. The default does nothing, which is
+    /// right for a store that is its file's only writer.
+    fn source_wrote(&self, _offset: u64, _len: u64) {}
+
     /// Memory actually committed, in bytes: the pages held, and not what a
     /// source could fill.
     fn committed_bytes(&self) -> u64;
@@ -251,6 +263,14 @@ pub trait PageSource: Send + Sync + fmt::Debug {
     /// across the seam to a ring-3 driver, apart from a source that makes its
     /// pages up (a self-check's). `false` unless a source says so.
     fn reads_disk(&self) -> bool {
+        false
+    }
+
+    /// Whether every page a fill answers as filled was written whole, each of
+    /// its bytes, so that the store need not zero a frame before the source
+    /// is called. `false` unless a source says so: a frame's last owner's bytes
+    /// reach a reader if it says so and does not do it.
+    fn fills_whole_pages(&self) -> bool {
         false
     }
 
@@ -445,6 +465,26 @@ fn zeroed_page() -> Box<[u8]> {
     alloc::vec![0_u8; PAGE_BYTES].into_boxed_slice()
 }
 
+/// A page that holds `bytes` from `within` on and zeros around them: each byte
+/// is written once, so a page written whole is not zeroed first.
+///
+/// # Errors
+///
+/// `ENOSPC` with no memory for it, as a write to a full store.
+fn page_with(within: usize, bytes: &[u8]) -> Result<Box<[u8]>> {
+    let mut page = Vec::new();
+    page.try_reserve_exact(PAGE_BYTES)
+        .map_err(|_| Errno::ENOSPC)?;
+    // NOALLOC: into the page reserved above, here and twice below.
+    page.resize(within, 0);
+    // NOALLOC: as above.
+    page.extend_from_slice(bytes);
+    // NOALLOC: as above.
+    page.resize(PAGE_BYTES, 0);
+    // NOALLOC: the length is the capacity asked for, so nothing is shrunk.
+    Ok(page.into_boxed_slice())
+}
+
 impl Heap {
     /// Whether page `index` lies wholly below the bound: filled again, it
     /// would read as the source holds it, every byte.
@@ -518,15 +558,16 @@ impl Heap {
         let len = data.len();
         while *done < len {
             let (index, within, take) = piece(offset, *done, len)?;
-            if !self.pages.contains_key(&index) {
+            let bytes = data.get(*done..*done + take).ok_or(Errno::EIO)?;
+            if let Some(page) = self.pages.get_mut(&index) {
+                let slot = page.get_mut(within..within + take).ok_or(Errno::EIO)?;
+                slot.copy_from_slice(bytes);
+            } else {
                 if sourced && take < PAGE_BYTES && self.sourced(index) {
                     return Ok(Some(index));
                 }
-                let _ = self.pages.insert(index, zeroed_page());
+                let _ = self.pages.insert(index, page_with(within, bytes)?);
             }
-            let page = self.pages.get_mut(&index).ok_or(Errno::EIO)?;
-            let slot = page.get_mut(within..within + take).ok_or(Errno::EIO)?;
-            slot.copy_from_slice(data.get(*done..*done + take).ok_or(Errno::EIO)?);
             *done += take;
         }
         Ok(None)
@@ -574,6 +615,71 @@ impl HeapPages {
         }
         filled.truncate(got);
         Ok(filled)
+    }
+
+    /// [`Pages::read`], keeping no page it had to ask the source for: for a
+    /// store whose reader keeps them itself, as `linuxd` does what `btrfsd`
+    /// reads for it. Whole pages of `buf` are filled where they are.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pages::read`].
+    pub fn read_through(&self, offset: u64, buf: &mut [u8]) -> Result<()> {
+        let source = self.source.as_deref();
+        let mut done = 0;
+        loop {
+            let missing = self
+                .heap
+                .lock()
+                .read_held(offset, buf, &mut done, source.is_some())?;
+            let Some((first, count)) = missing else {
+                return Ok(());
+            };
+            let source = source.ok_or(Errno::EIO)?;
+            let (_, within, take) = piece(offset, done, buf.len())?;
+            let rest = buf.get_mut(done..).ok_or(Errno::EIO)?;
+            let whole = if within == 0 {
+                count.min(rest.len() / PAGE_BYTES)
+            } else {
+                0
+            };
+            let got = if whole == 0 {
+                let page = self.fetch(first, 1)?.pop().ok_or(Errno::EIO)?;
+                let from = page.get(within..within + take).ok_or(Errno::EIO)?;
+                rest.get_mut(..take)
+                    .ok_or(Errno::EIO)?
+                    .copy_from_slice(from);
+                take
+            } else {
+                let mut pages: Vec<&mut [u8]> = Vec::new();
+                pages.try_reserve_exact(whole).map_err(|_| Errno::ENOMEM)?;
+                // NOALLOC: into the room reserved above, `whole` at most.
+                pages.extend(
+                    rest.as_chunks_mut::<PAGE_BYTES>()
+                        .0
+                        .iter_mut()
+                        .take(whole)
+                        .map(<[u8; PAGE_BYTES]>::as_mut_slice),
+                );
+                let got = source.fill_range(first, &mut pages)?;
+                if got == 0 || got > whole {
+                    return Err(Errno::EIO);
+                }
+                got * PAGE_BYTES
+            };
+            // Bytes at or past the bound are not the source's: zeros, as in a page
+            // that is kept.
+            let below = self.heap.lock().sourced_below;
+            let start = first
+                .saturating_mul(PAGE_SIZE)
+                .saturating_add(within as u64);
+            if let Ok(valid) = usize::try_from(below.saturating_sub(start))
+                && let Some(past) = rest.get_mut(valid..got)
+            {
+                past.fill(0);
+            }
+            done += got;
+        }
     }
 
     /// Give back the pages the source says it holds as this store does

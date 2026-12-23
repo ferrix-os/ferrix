@@ -15,8 +15,8 @@ use ferrix_linux_abi::errno::Errno;
 use ferrix_vfs::{FileSystem, FileType, Inode, NewNode};
 
 use crate::wire::{
-    Answer, FIRST_NODE, MAX_NODES, Op, Request, SET_ATTR_BYTES, SLOT_BYTES, decode_set_attr,
-    encode_dirent, encode_statfs,
+    Answer, FIRST_NODE, FORGET_MOST, MAX_NODES, Op, Request, SET_ATTR_BYTES, SLOT_BYTES,
+    decode_set_attr, encode_dirent, encode_statfs,
 };
 
 /// The shared VMO, read and written only by copying.
@@ -120,6 +120,7 @@ impl Volume {
             Op::Fsync | Op::Sync => !self.filesystem.read_only(),
             Op::Lookup
             | Op::Forget
+            | Op::ForgetMany
             | Op::GetAttr
             | Op::Read
             | Op::ReadDir
@@ -172,6 +173,20 @@ impl Volume {
         Ok(index)
     }
 
+    /// Let go of `node`'s inode. The root is the channel's; it lives as long as it.
+    fn forget(&mut self, node: u32) -> Result<(), Errno> {
+        if node == FIRST_NODE {
+            return Err(Errno::EINVAL);
+        }
+        let _ = self.node(node)?;
+        self.free.try_reserve(1).map_err(|_| Errno::ENOMEM)?;
+        if let Some(entry) = self.nodes.get_mut(node as usize) {
+            *entry = None;
+        }
+        self.free.push(node);
+        Ok(())
+    }
+
     fn answer_node(&mut self, inode: Arc<dyn Inode>) -> Result<Answer, Errno> {
         let attr = inode.metadata();
         let node = self.insert(inode)?;
@@ -219,17 +234,26 @@ impl Volume {
                 self.answer_node(found)
             }
             Op::Forget => {
-                // The root is the channel's; it lives as long as it.
-                if node == FIRST_NODE {
+                self.forget(node)?;
+                Ok(Answer::OK)
+            }
+            Op::ForgetMany => {
+                let count = usize::try_from(request.b)
+                    .ok()
+                    .filter(|&count| count <= FORGET_MOST)
+                    .ok_or(Errno::EINVAL)?;
+                let mut form = [0; FORGET_MOST * 4];
+                let form = form.get_mut(..count * 4).ok_or(Errno::EINVAL)?;
+                if !slot.read(0, form) {
                     return Err(Errno::EINVAL);
                 }
-                let _ = self.node(node)?;
-                if let Some(entry) = self.nodes.get_mut(node as usize) {
-                    *entry = None;
+                let mut outcome = Ok(Answer::OK);
+                for word in form.as_chunks::<4>().0 {
+                    if let Err(errno) = self.forget(u32::from_le_bytes(*word)) {
+                        outcome = Err(errno);
+                    }
                 }
-                self.free.try_reserve(1).map_err(|_| Errno::ENOMEM)?;
-                self.free.push(node);
-                Ok(Answer::OK)
+                outcome
             }
             Op::GetAttr => Ok(Answer {
                 attr: Some(self.node(node)?.metadata()),
@@ -330,15 +354,20 @@ impl Volume {
                 }
                 let parent = Arc::clone(self.node(node)?);
                 let made = parent.create(request.name, what, permissions)?;
-                self.answer_node(made)
+                Ok(Answer {
+                    parent: Some(parent.metadata()),
+                    ..self.answer_node(made)?
+                })
             }
             Op::Link => {
                 named(request)?;
                 let other = u32::try_from(request.a).map_err(|_| Errno::EBADF)?;
                 let target = Arc::clone(self.node(other)?);
-                self.node(node)?.link(request.name, &target)?;
+                let parent = self.node(node)?;
+                parent.link(request.name, &target)?;
                 Ok(Answer {
                     attr: Some(target.metadata()),
+                    parent: Some(parent.metadata()),
                     ..Answer::OK
                 })
             }
@@ -350,13 +379,18 @@ impl Volume {
                 parent.unlink(request.name)?;
                 Ok(Answer {
                     attr: Some(gone.metadata()),
+                    parent: Some(parent.metadata()),
                     ..Answer::OK
                 })
             }
             Op::Rmdir => {
                 named(request)?;
-                self.node(node)?.rmdir(request.name)?;
-                Ok(Answer::OK)
+                let parent = self.node(node)?;
+                parent.rmdir(request.name)?;
+                Ok(Answer {
+                    parent: Some(parent.metadata()),
+                    ..Answer::OK
+                })
             }
             Op::Rename => {
                 named(request)?;
@@ -366,10 +400,11 @@ impl Volume {
                 let other = u32::try_from(request.a).map_err(|_| Errno::EBADF)?;
                 let target = Arc::clone(self.node(other)?);
                 let replaced = target.lookup(request.second).ok();
-                self.node(node)?
-                    .rename(request.name, &target, request.second, request.c == 1)?;
+                let parent = self.node(node)?;
+                parent.rename(request.name, &target, request.second, request.c == 1)?;
                 Ok(Answer {
                     attr: replaced.map(|gone| gone.metadata()),
+                    parent: Some(parent.metadata()),
                     ..Answer::OK
                 })
             }

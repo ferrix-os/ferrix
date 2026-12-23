@@ -361,6 +361,7 @@ fn check_page_stores() -> Result<(u64, u64), &'static str> {
     let pages = check_tmpfs_stores_pages()?;
     let filled = check_a_store_fills_from_its_source()?;
     check_a_store_goes_back_to_its_source()?;
+    check_a_write_overtakes_only_its_own_pages()?;
     check_a_commit_asks_without_the_bound_lock()?;
     let streamed = check_a_stream_reads_ahead()?;
     let faulted = check_a_mapping_faults_in_its_source()?;
@@ -891,6 +892,108 @@ fn cut_and_go_back(
     reclaim_everything();
     if held() != 1 {
         return Err("a reclaim that chose its pages before a cut dropped one that reaches past it");
+    }
+    Ok(())
+}
+
+/// What [`WrittenSource`] holds in a page until it is written, and after.
+const UNWRITTEN: u8 = 0x11;
+const REWRITTEN: u8 = 0x22;
+
+/// A page source that is written in the middle of a fill, after the fill has
+/// read its bytes, as a served file is by a `write` on another processor whose
+/// page reclaim then takes: the store is told ([`Pages::source_wrote`]) and
+/// left without the page.
+#[derive(Debug)]
+struct WrittenSource {
+    /// How many times it has been asked.
+    calls: AtomicUsize,
+    /// The one page that holds [`REWRITTEN`].
+    written: AtomicU64,
+    /// The page the next fill finds written behind it.
+    next: AtomicU64,
+    /// The page every fill finds written behind it.
+    always: AtomicU64,
+    store: SpinLock<Option<Arc<dyn Pages>>>,
+}
+
+impl PageSource for WrittenSource {
+    fn fill_range(&self, first: u64, pages: &mut [&mut [u8]]) -> ferrix_vfs::Result<usize> {
+        let _ = self.calls.fetch_add(1, Ordering::Relaxed);
+        for (index, page) in (first..).zip(pages.iter_mut()) {
+            page.fill(if index == self.written.load(Ordering::Relaxed) {
+                REWRITTEN
+            } else {
+                UNWRITTEN
+            });
+        }
+        let store = self.store.lock().clone();
+        for page in [
+            self.next.swap(u64::MAX, Ordering::Relaxed),
+            self.always.load(Ordering::Relaxed),
+        ] {
+            if page != u64::MAX
+                && let Some(store) = &store
+            {
+                self.written.store(page, Ordering::Relaxed);
+                store.source_wrote(page * PAGE_SIZE, PAGE_SIZE);
+            }
+        }
+        Ok(pages.len())
+    }
+}
+
+/// A write its source took while a fill was in flight costs that fill the
+/// pages written and no other (`Pages::source_wrote`):
+///
+/// * a fill of four pages behind which one was written keeps three, and the
+///   read asks for the fourth again and answers what was written;
+/// * a write into part of a page is made with its first fill, though every
+///   fill of the file finds another page written behind it: a steady writer
+///   refuses nobody.
+fn check_a_write_overtakes_only_its_own_pages() -> Result<(), &'static str> {
+    let source = Arc::new(WrittenSource {
+        calls: AtomicUsize::new(0),
+        written: AtomicU64::new(u64::MAX),
+        next: AtomicU64::new(2),
+        always: AtomicU64::new(u64::MAX),
+        store: SpinLock::new(None),
+    });
+    let store: Arc<dyn Pages> = Arc::from(
+        VmoStorage
+            .allocate_with(Arc::clone(&source) as Arc<dyn PageSource>)
+            .map_err(|_| "a store over a source that is written was refused")?,
+    );
+    *source.store.lock() = Some(Arc::clone(&store));
+    let found = overtaken_by_writes(store.as_ref(), &source);
+    // The source holds its store for the race alone: let it go either way.
+    *source.store.lock() = None;
+    found
+}
+
+/// The steps of [`check_a_write_overtakes_only_its_own_pages`].
+fn overtaken_by_writes(store: &dyn Pages, source: &WrittenSource) -> Result<(), &'static str> {
+    let page = usize::try_from(PAGE_SIZE).map_err(|_| "the page size does not fit")?;
+    let mut four = vec![0_u8; 4 * page];
+    store
+        .read(0, &mut four)
+        .map_err(|_| "a read a write of its source overtook failed")?;
+    let right = four.chunks(page).enumerate().all(|(index, bytes)| {
+        let want = if index == 2 { REWRITTEN } else { UNWRITTEN };
+        bytes.iter().all(|&byte| byte == want)
+    });
+    if !right {
+        return Err("a fill kept a page its source was given new bytes for behind it");
+    }
+    if source.calls.load(Ordering::Relaxed) != 2 || store.committed_bytes() != 4 * PAGE_SIZE {
+        return Err("a write of one page cost a fill the pages beside it");
+    }
+
+    source.always.store(9, Ordering::Relaxed);
+    let put = store.write(20 * PAGE_SIZE + 10, b"beside a steady writer");
+    source.always.store(u64::MAX, Ordering::Relaxed);
+    if put.is_err() || source.calls.load(Ordering::Relaxed) != 3 {
+        return Err("a write into part of a page was held up by writes of another page");
     }
     Ok(())
 }

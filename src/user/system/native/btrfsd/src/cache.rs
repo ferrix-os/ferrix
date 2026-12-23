@@ -4,7 +4,8 @@
 //!
 //! `linuxd` keeps the page cache of a served file (§3), so a page here is a second
 //! copy: what a write put here until its writeback, and what a fill read for a
-//! partial write or a miss. Before this, a writable mount kept every page it wrote or
+//! partial write. A read keeps none of what it had to ask the volume for
+//! ([`HeapPages::read_through`]). Before the passes below, a writable mount kept every page it wrote or
 //! read until its file was forgotten, so installing a system onto a root volume held
 //! the whole system on the server's heap: on the N150's root under `max` its pages
 //! drew the partitions' whole promise and the server's next message found no frame,
@@ -109,8 +110,10 @@ impl Storage for CacheStorage {
 struct Listed(Arc<HeapPages>);
 
 impl Pages for Listed {
+    /// What was written here, and the rest from the source without keeping it:
+    /// `linuxd` keeps what it reads (`docs/microkernel/BTRFSD.md` §3).
     fn read(&self, offset: u64, buf: &mut [u8]) -> Result<(), Errno> {
-        self.0.read(offset, buf)
+        self.0.read_through(offset, buf)
     }
 
     fn write(&self, offset: u64, data: &[u8]) -> Result<(), Errno> {

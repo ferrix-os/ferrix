@@ -3896,6 +3896,43 @@ fn clean_pages_are_given_back_and_filled_again() {
 }
 
 #[test]
+fn a_read_through_says_what_a_read_says_and_keeps_nothing() {
+    for most in [0, 3] {
+        let source = Arc::new(Pattern::default());
+        source.most.store(most, Ordering::Relaxed);
+        let (kept, through) = (over(&source), over(&source));
+        for pages in [&kept, &through] {
+            // A page written whole, one written in part, and a cut within a page.
+            pages.write(5 * PAGE_SIZE, &vec![9_u8; PAGE]).unwrap();
+            pages.write(7 * PAGE_SIZE + 10, b"part").unwrap();
+            pages.discard_from(41 * PAGE_SIZE + 100);
+        }
+        let held = through.committed_bytes();
+        assert_eq!(held, 2 * PAGE_SIZE);
+        for offset in [0, 1, 4096, 5 * PAGE_SIZE - 1, 40 * PAGE_SIZE + 7] {
+            for len in [0, 1, PAGE - 1, PAGE, PAGE + 1, 3 * PAGE, 45 * PAGE + 13] {
+                let (mut one, mut two) = (vec![1_u8; len], vec![2_u8; len]);
+                kept.read(offset, &mut one).unwrap();
+                through.read_through(offset, &mut two).unwrap();
+                assert!(one == two, "{len} bytes at {offset} read otherwise");
+            }
+        }
+        assert_eq!(through.committed_bytes(), held, "a page read was kept");
+        *source.claim.lock() = Some(50);
+        assert_eq!(
+            through.read_through(0, &mut vec![0_u8; PAGE]),
+            Err(Errno::EIO)
+        );
+        source.failing.store(true, Ordering::Relaxed);
+        assert_eq!(through.read_through(1, &mut [0_u8; 9]), Err(Errno::EIO));
+    }
+    let unsourced = HeapPages::default();
+    let mut hole = [1_u8; 8];
+    unsourced.read_through(3, &mut hole).unwrap();
+    assert_eq!(hole, [0; 8]);
+}
+
+#[test]
 fn a_page_the_cut_lies_under_is_kept_until_the_source_takes_the_cut() {
     let source = Arc::new(Pattern::default());
     source.reclaimable.store(true, Ordering::Relaxed);

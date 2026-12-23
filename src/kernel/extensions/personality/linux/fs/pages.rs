@@ -160,6 +160,78 @@ struct Bound {
     /// another count read the source across a cut -- the old bytes past
     /// it, or the old tail of the page it falls in -- and keeps nothing.
     moves: u64,
+    /// The fills in flight, for [`Pages::source_wrote`] to say which of their
+    /// pages it overtook.
+    asked: Vec<Asked>,
+    /// The next fill's number in `asked`.
+    next: u64,
+}
+
+/// A fill in flight: what it asked its source for, and which of those pages
+/// the source was given new bytes for since.
+#[derive(Debug)]
+struct Asked {
+    number: u64,
+    first: u64,
+    count: u64,
+    /// Bit `n`: page `first + n` is stale.
+    stale: u64,
+}
+
+// A run's pages are bits of `Asked::stale`.
+const _: () = assert!(
+    MAX_FILL_RUN <= u64::BITS as usize,
+    "a run of fills has more pages than `Asked::stale` has bits"
+);
+
+impl Bound {
+    /// Mark the pages of every fill in flight that `[offset, offset + len)`
+    /// touches.
+    fn wrote(&mut self, offset: u64, len: u64) {
+        let Some(last) = len.checked_sub(1).map(|rest| offset.saturating_add(rest)) else {
+            return;
+        };
+        let (from, to) = (offset / PAGE_SIZE, last / PAGE_SIZE);
+        for fill in &mut self.asked {
+            for bit in 0..fill.count {
+                if (from..=to).contains(&fill.first.saturating_add(bit)) {
+                    fill.stale |= 1 << bit;
+                }
+            }
+        }
+    }
+
+    /// Whether page `index` of fill `number` was given new bytes meanwhile.
+    /// A fill that is not listed is stale: that cannot be, and is safe.
+    fn stale(&self, number: u64, index: u64) -> bool {
+        self.asked
+            .iter()
+            .find(|fill| fill.number == number)
+            .is_none_or(|fill| {
+                index
+                    .checked_sub(fill.first)
+                    .filter(|&bit| bit < fill.count)
+                    .is_none_or(|bit| fill.stale & (1 << bit) != 0)
+            })
+    }
+}
+
+/// A fill's entry in [`Bound::asked`], taken out when this goes: on every way
+/// out of the fill. Not to be dropped under the bound's lock.
+struct InFlight<'a> {
+    fill: &'a Fill,
+    number: u64,
+    /// [`Bound::moves`] as the fill began.
+    moves: u64,
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        let mut bound = self.fill.bound.lock();
+        if let Some(at) = bound.asked.iter().position(|one| one.number == self.number) {
+            let _ = bound.asked.swap_remove(at);
+        }
+    }
 }
 
 // CHECKS-ONLY: fs/check.rs; home: fs::pages
@@ -364,6 +436,8 @@ impl VmoPages {
                     below: u64::MAX,
                     open: 0,
                     moves: 0,
+                    asked: Vec::new(),
+                    next: 0,
                 }),
                 below: AtomicU64::new(u64::MAX),
                 last_read: (AtomicU64::new(u64::MAX), AtomicU64::new(u64::MAX)),
@@ -515,6 +589,50 @@ impl Fill {
         count
     }
 
+    /// Note a fill of `count` pages from `first`, before its source is asked.
+    /// Room in the list is found with the lock let go, since finding it may
+    /// allocate; the list stays as long as the most fills there were at once.
+    ///
+    /// # Errors
+    ///
+    /// `ENOMEM` for that room.
+    fn begin(&self, first: u64, count: usize) -> Result<InFlight<'_>> {
+        let mut roomier: Vec<Asked> = Vec::new();
+        loop {
+            let mut bound = self.bound.lock();
+            if bound.asked.len() == bound.asked.capacity() && roomier.capacity() > bound.asked.len()
+            {
+                // NOALLOC: `roomier` has room for more than these.
+                roomier.append(&mut bound.asked);
+                core::mem::swap(&mut roomier, &mut bound.asked);
+            }
+            let held = bound.asked.len();
+            if held < bound.asked.capacity() {
+                let number = bound.next;
+                bound.next = number.wrapping_add(1);
+                // NOALLOC: the length is below the capacity.
+                bound.asked.push(Asked {
+                    number,
+                    first,
+                    count: count as u64,
+                    stale: 0,
+                });
+                let moves = bound.moves;
+                drop(bound);
+                return Ok(InFlight {
+                    fill: self,
+                    number,
+                    moves,
+                });
+            }
+            drop(bound);
+            roomier = Vec::new();
+            roomier
+                .try_reserve_exact(held.saturating_add(2))
+                .map_err(|_| Errno::ENOMEM)?;
+        }
+    }
+
     /// Fill `count` pages from `first` from the source, and keep each one the
     /// VMO still lacks and the file still has.
     ///
@@ -530,7 +648,7 @@ impl Fill {
         let source = self.source.as_ref();
         // Before the source is read: a cut, or the source taking one, between
         // here and the keeping below makes what was read the file as it was.
-        let began = self.bound.lock().moves;
+        let asked = self.begin(first, count)?;
         let mut frames: Vec<Frame> = Vec::new();
         frames.try_reserve_exact(count).map_err(|_| Errno::ENOMEM)?;
         for _ in 0..count {
@@ -544,8 +662,11 @@ impl Fill {
                 break;
             };
             // Zeroed, so a source that writes less than a page hands no
-            // earlier owner's bytes to whoever reads it.
-            mm::zero_frame(frame);
+            // earlier owner's bytes to whoever reads it; but for one that says
+            // it writes each page whole, whose frames that would write twice.
+            if !source.fills_whole_pages() {
+                mm::zero_frame(frame);
+            }
             frames.push(frame);
         }
         let count = frames.len();
@@ -587,10 +708,13 @@ impl Fill {
         // Nothing of a fill that read across a cut: whoever wanted the page
         // finds it absent and the source's, and fills it again, as after a
         // reclaim.
-        let current = bound.moves == began;
+        let current = bound.moves == asked.moves;
         for (index, frame) in (first..).zip(frames) {
             let start = index.saturating_mul(PAGE_SIZE);
-            let keep = current && index < first.saturating_add(got as u64) && start < bound.below;
+            let keep = current
+                && index < first.saturating_add(got as u64)
+                && start < bound.below
+                && !bound.stale(asked.number, index);
             if keep
                 && let Ok(valid) = usize::try_from(bound.below - start)
                 && valid < PAGE_BYTES
@@ -787,6 +911,12 @@ impl Pages for VmoPages {
             }
             bound.moves = bound.moves.wrapping_add(1);
             fill.below.store(bound.below, Ordering::Release);
+        }
+    }
+
+    fn source_wrote(&self, offset: u64, len: u64) {
+        if let Some(fill) = &self.fill {
+            fill.bound.lock().wrote(offset, len);
         }
     }
 

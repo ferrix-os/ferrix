@@ -44,6 +44,24 @@ impl Pages for PassPages {
             let at = offset.checked_add(done as u64).ok_or(Errno::EIO)?;
             let first = at / PAGE_SIZE;
             let within = (at % PAGE_SIZE) as usize;
+            // Whole pages are filled where they are wanted.
+            let whole = ((buf.len() - done) / PAGE).min(RUN_PAGES);
+            if within == 0 && whole > 0 {
+                let rest = buf.get_mut(done..).ok_or(Errno::EIO)?;
+                let mut pages: Vec<&mut [u8]> = rest
+                    .as_chunks_mut::<PAGE>()
+                    .0
+                    .iter_mut()
+                    .take(whole)
+                    .map(<[u8; PAGE]>::as_mut_slice)
+                    .collect();
+                let filled = self.source.fill_range(first, &mut pages)?;
+                if filled == 0 || filled > whole {
+                    return Err(Errno::EIO);
+                }
+                done += filled * PAGE;
+                continue;
+            }
             let wanted = (within + buf.len() - done).div_ceil(PAGE).min(RUN_PAGES);
             let mut run = vec![0_u8; wanted * PAGE];
             let mut pages: Vec<&mut [u8]> = run.chunks_mut(PAGE).collect();
