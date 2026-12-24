@@ -956,7 +956,11 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
         let kernel = cargo::build_kernel_with_init(arch, args.release, &shell_program, &script)?;
         let natives = native::build(arch, args.release)?;
         let initramfs = initramfs::build(None, &natives, None, &files)?;
-        let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+        // On ARMv7-A, with `ferrix.unisolated`: devmgr starts no driver
+        // there without it, the network's included, and the HTTP row needs
+        // the network (`crate::ARMV7A_DEVELOPMENT_WORD`).
+        let cmdline = crate::arch_cmdline(arch, args);
+        let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, cmdline.as_deref())?;
         let lines = qemu::watch_then(arch, &image, &kernel, args, shell::EXITED, |_| Ok(()))?;
         let printed = |want: &str| lines.iter().any(|line| line.trim_end().ends_with(want));
         let missing: Vec<&str> = WANTED.into_iter().filter(|want| !printed(want)).collect();

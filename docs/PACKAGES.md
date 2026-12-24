@@ -286,7 +286,13 @@ file without changing its length, which the first plant showed it did not),
 and the bound not checked. `test-pkg` gains 24 lines: the P4 commands in the
 guest, then a lease, curl installed by `pkg` from its own package, and
 `update`, `upgrade` and `clean` against the host over HTTP, the second of two
-mirrors answering.
+mirrors answering. `cargo xtask test-pkg` passed with all 77 lines on x86_64
+under KVM and on aarch64 and armv7a under TCG (2026-12-24, on the branch's
+tip, logs under `/dev/shm/pkg12-logs/`). ARMv7-A's boot needed
+`ferrix.unisolated` on its command line (`arch_cmdline`), without which
+devmgr starts no network driver there; the first armv7a run failed on it
+with "dhcpc: eth0: no such interface". These are development runs, not
+`gate.sh` rows; the gate is still owed.
 
 **P1, the parts that need no key, built.** (b) `check-signing-anchors.py`
 takes kind `package` under `[development.*]` and refuses it under
