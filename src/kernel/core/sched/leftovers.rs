@@ -23,7 +23,7 @@
 
 use alloc::boxed::Box;
 use alloc::sync::Arc;
-use core::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 
 use super::wait::WaitQueue;
 use crate::arch;
@@ -77,6 +77,26 @@ static DEFERRED: AtomicU64 = AtomicU64::new(0);
 /// How many of those the reaper has finished.
 static FINISHED: AtomicU64 = AtomicU64::new(0);
 
+/// Whether somebody holds the list against being taken: see [`hold_list`].
+static HELD: AtomicBool = AtomicBool::new(false);
+
+/// Keep the list from being taken until [`let_go_of_list`]: the reaper, as it
+/// takes it, and stage 5's last-drop case, as it looks at what its drop left,
+/// which a reaper on another processor would otherwise finish first (fl-110).
+///
+/// A push never waits here. The holder may be preempted, so a wait gives way;
+/// call it where that is allowed, and hold it for a few instructions.
+pub(super) fn hold_list() {
+    while HELD.swap(true, Ordering::Acquire) {
+        super::give_way();
+    }
+}
+
+/// End [`hold_list`].
+pub(super) fn let_go_of_list() {
+    HELD.store(false, Ordering::Release);
+}
+
 /// Hand `node` to the reaper. Allocates nothing, and takes no lock.
 pub(super) fn hand_over(node: Box<Leftovers>) {
     let _ = DEFERRED.fetch_add(1, Ordering::Relaxed);
@@ -116,7 +136,9 @@ pub(super) fn reaper(_: usize) {
         if crate::mm::large::purge_wanted() {
             let _ = crate::mm::large::purge();
         }
+        hold_list();
         let head = WAITING.swap(core::ptr::null_mut(), Ordering::AcqRel);
+        let_go_of_list();
         let mut node = head;
         while !node.is_null() {
             // SAFETY: (KMEM) the swap took the whole list, and only `hand_over`

@@ -2541,6 +2541,9 @@ const PULL_SETTLE_NANOS: u64 = 100_000_000;
 /// A task's last reference dropped with interrupts masked, as under a run queue's lock
 /// or in an interrupt: its address space comes back through the reaper, not there, and soon.
 ///
+/// The mask holds this processor alone, so the reaper's list is held too while the case looks:
+/// a reaper on another processor would otherwise finish the drop first, which is no fault.
+///
 /// Verifies: L.sched.171, L.sched.172
 fn check_a_last_drop_where_sleeping_is_forbidden() -> Result<(), &'static str> {
     fn ends_at_once(_: usize) {}
@@ -2567,10 +2570,12 @@ fn check_a_last_drop_where_sleeping_is_forbidden() -> Result<(), &'static str> {
         super::give_way();
     }
     let (before, finished_before) = super::leftovers::counts();
+    super::leftovers::hold_list();
     let saved = <crate::arch::Irq as IrqControl>::disable();
     drop(task);
     let (after, _) = super::leftovers::counts();
     let stayed = held.strong_count() != 0;
+    super::leftovers::let_go_of_list();
     <crate::arch::Irq as IrqControl>::restore(saved);
     if after != before + 1 {
         return Err("a task's last drop with interrupts masked did not go to the reaper");
