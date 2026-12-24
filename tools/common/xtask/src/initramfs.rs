@@ -667,7 +667,7 @@ btrfs /data btrfs rw 0 0
 /// configured by hand first. The client's progress lines go to its standard
 /// error and are dropped; its one line says what was configured, and a
 /// failure says so too.
-const PROFILE: &[u8] = b"\
+const PROFILE: &str = "\
 # Written by cargo xtask: configure eth0 by DHCP, once.
 if ip link show eth0 >/dev/null 2>&1 && ! ip -o addr show eth0 | grep -q ' inet '; then
 \tif [ -x /bin/dhcpc ]; then
@@ -678,6 +678,37 @@ if ip link show eth0 >/dev/null 2>&1 && ! ip -o addr show eth0 | grep -q ' inet 
 \t[ -x /etc/ferrix/online ] && /etc/ferrix/online
 fi
 ";
+
+/// The client in [`PROFILE`] that ends with its lease.
+const LEASE_ONCE: &str = "dhcpc -i eth0 -n -q -t 5 -T 2 2>/dev/null || echo 'eth0: no DHCP lease'";
+
+/// The same in an image that gives a native service a port: the client stays to renew the
+/// lease `netd` follows (`crate::dhcp::hold_the_lease`), and asks on where there is none yet;
+/// the shell waits for the address no longer than the other's five tries.
+const LEASE_HELD: &str = "\
+{ dhcpc -i eth0 -t 5 -T 2 2>/dev/null & }
+\t\ttries=10
+\t\tuntil ip -o addr show eth0 | grep -q ' inet ' || [ $tries = 0 ]; do
+\t\t\tsleep 1; tries=$((tries - 1))
+\t\tdone";
+
+/// `/etc/profile` for an image of `ports`: [`PROFILE`], whose client holds its lease where a
+/// native service has a port.
+///
+/// # Errors
+///
+/// Such an image without `dhcpc`: busybox's client is not run to stay.
+fn profile(ports: &[ports::File]) -> Result<String> {
+    if !holds_a_net_link(ports) {
+        return Ok(PROFILE.to_owned());
+    }
+    if !ports.iter().any(|file| file.path == crate::dhcp::PROGRAM) {
+        return Err(Error::new(
+            "this image gives a native service a port and has no dhcpc to hold its lease",
+        ));
+    }
+    Ok(PROFILE.replacen(LEASE_ONCE, LEASE_HELD, 1))
+}
 
 /// The names linked to the family program called `name`, or none if the
 /// family has no such program.
@@ -1270,7 +1301,7 @@ fn build_with_shell(
         // DHCP, when there is one and nothing has configured it, with the
         // script `udhcpc` runs as the lease comes. `test-net` runs `udhcpc`
         // itself and never starts an interactive shell.
-        archive.file("etc/profile", 0o644, PROFILE)?;
+        archive.file("etc/profile", 0o644, profile(ports)?.as_bytes())?;
         for directory in ["usr", "usr/share", "usr/share/udhcpc"] {
             archive.directory(directory, 0o755)?;
         }
@@ -1451,6 +1482,39 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
         );
     }
 
+    /// A root on the disk leaves in the initramfs what the description names, wherever an app
+    /// installed it: the kernel starts services from the archive, and panics at one it lacks.
+    #[test]
+    fn a_boot_archive_keeps_every_file_the_description_names() {
+        let rows = NET_ROWS.replace("sbin/service-echo", "usr/lib/echo/unit");
+        let described = description("boot", &rows, &["usr/lib/echo/unit"]);
+        let system = archive_of(&[
+            ("etc/ferrix/partitions", &described),
+            ("usr", b""),
+            ("usr/lib", b""),
+            ("usr/lib/echo", b""),
+            ("usr/lib/echo/unit", b"\x7fELF image"),
+            ("usr/lib/echo/unit.txt", b"about it"),
+            ("usr/lib/echoes", b"another's"),
+        ]);
+        let small = crate::disk_root::boot_archive(&system).unwrap();
+        let names: Vec<&str> = entries(&small)
+            .unwrap()
+            .iter()
+            .map(|entry| entry.name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "etc/ferrix/partitions",
+                "usr",
+                "usr/lib",
+                "usr/lib/echo",
+                "usr/lib/echo/unit"
+            ]
+        );
+    }
+
     /// `netd` goes where the description gives a native service a `net` link, and nowhere
     /// else (without a test's `FERRIX_TEST_NETD`).
     #[test]
@@ -1469,6 +1533,20 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
         assert!(holds_a_net_link(&net));
         assert!(!holds_a_net_link(&quiet));
         assert!(!holds_a_net_link(&[]));
+        assert_eq!(profile(&quiet).unwrap(), PROFILE);
+        assert!(profile(&net).is_err());
+        let [description] = &net;
+        let client = ports::File {
+            path: crate::dhcp::PROGRAM.to_owned(),
+            mode: 0o755,
+            content: ports::Content::Bytes(Vec::new()),
+        };
+        let held = profile(&[description.clone(), client]).unwrap();
+        assert!(held.contains(LEASE_HELD));
+        // The other client, busybox's, is only for an image without this one.
+        let ours = held.replace("udhcpc -i eth0 -n -q", "");
+        crate::dhcp::hold_the_lease(description, &ours).unwrap();
+        let _ = crate::dhcp::hold_the_lease(description, PROFILE).expect_err("the client quits");
         let built = |name: &'static str| native::Built {
             name,
             directory: native::DRIVERS,

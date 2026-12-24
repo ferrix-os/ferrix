@@ -15,7 +15,8 @@
 //! * [`boot_archive`] is what the initramfs then carries: the programs and
 //!   the description the kernel starts, and the drivers, without which the
 //!   volume could not be reached. As a Linux distribution's initramfs does,
-//!   it holds what finds the root and no more.
+//!   it holds what finds the root and no more; the description's services
+//!   are part of it, since the kernel starts them from there.
 //! * [`fill`] makes the volume and unpacks the whole system into it, with
 //!   the kernel's own btrfs writer and the kernel's own unpacking, over a
 //!   file: what a first boot would have done, by the same code, with the
@@ -327,12 +328,16 @@ fn refresh_held(file: File, system: &[u8], carried: &[u8]) -> Result<u64> {
 }
 
 /// The entries of `system` the boot needs before `/` is on the disk, with
-/// the directories above them, as an archive of their own.
+/// the directories above them, as an archive of their own: those of
+/// [`BOOT_DIRECTORIES`], and every image and handed file the partitions
+/// description names, wherever an app installs it, since the kernel checks
+/// and starts its services from the archive.
 ///
 /// # Errors
 ///
 /// An archive that does not parse.
 pub(crate) fn boot_archive(system: &[u8]) -> Result<Vec<u8>> {
+    let named = initramfs::named_by_description(system);
     initramfs::with_entries_kept(system, |name| {
         BOOT_DIRECTORIES.iter().any(|directory| {
             let below = name.strip_prefix(directory);
@@ -344,6 +349,10 @@ pub(crate) fn boot_archive(system: &[u8]) -> Result<Vec<u8>> {
             || ["dev", "proc", "tmp"].contains(&name)
             || name == initramfs::INIT_DIRECTORY
             || name.starts_with(".ferrix")
+            || named.iter().any(|file| {
+                file.strip_prefix(name)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
     })
 }
 
