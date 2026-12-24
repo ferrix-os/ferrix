@@ -15,7 +15,7 @@ use std::process::{Command, Stdio};
 
 use crate::{Error, this_arch};
 
-/// The curl app's program (`src/user/apps/curl`).
+/// The curl app's program, as its package installs it.
 pub const CURL: &str = "/bin/curl";
 
 /// The most an index may be.

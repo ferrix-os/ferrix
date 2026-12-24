@@ -100,7 +100,7 @@ curl --fail --silent --show-error --location --proto =https,http
   second upgrade or a rollback (§3.5) does not fetch again; `pkg clean`
   empties it.
 
-curl is an app (`src/user/apps/curl`), so an image that carries `pkg`
+curl is an app (APPS.md), so an image that carries `pkg`
 carries curl, and `pkg` says so when it is missing rather than failing on
 `execve`. The certificates are curl's own (the app ships them).
 
