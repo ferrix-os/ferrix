@@ -1482,8 +1482,9 @@ pub(super) fn check_timers() {
     };
     println!(
         "  timers   {} fired, none early, none superseded, none after a close; \
-         a batch over {} passes; {} refusals as specified; an early wake took out its own entry",
-        report.fired, report.passes, report.refusals,
+         a batch over {} passes; {} refusals as specified; an early wake took out its own entry; \
+         {} tries of the superseded arm",
+        report.fired, report.passes, report.refusals, report.superseded_tries,
     );
     if report.moved != 0 {
         println!(

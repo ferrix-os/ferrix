@@ -84,6 +84,8 @@ pub struct Report {
     /// The longest hold of two run queues' locks since boot, in nanoseconds,
     /// after those moves: MEMORY-AND-TIMING 2.2e2's figure at that count.
     pub move_hold_ns: u64,
+    /// The tries the superseded arm's case took: more than one is a stall (fl-109).
+    pub superseded_tries: u64,
     /// The tries arms case d took: more than one is fl-099's sleeper.
     pub case_d_tries: u64,
 }
@@ -576,6 +578,11 @@ fn check_a_cancelled_timer_stays_quiet(side: &Side, port: Handle) -> Result<(), 
 /// it fired, signals nothing when it fires; the newer arm is filed by that
 /// fire and fires once, at its own deadline.
 ///
+/// The newer arm fires at once if its deadline is past when the older one is
+/// fired, and rightly. A host that stalled the processor for the whole of
+/// [`SUPERSEDING_LEAD`] made a correct kernel read so (fl-109), so a try is judged
+/// only where the clock, read after it, is still short of that deadline.
+///
 /// Verifies: L.object.219, L.object.218, H.OBJ.21
 #[cfg(ferrix_checks = "on")]
 fn check_a_superseded_arm_in_flight_signals_nothing(
@@ -583,33 +590,62 @@ fn check_a_superseded_arm_in_flight_signals_nothing(
     port: Handle,
     report: &mut Report,
 ) -> Result<(), &'static str> {
+    for _ in 0..SUPERSEDED_TRIES {
+        report.superseded_tries += 1;
+        if superseded_arm_judged(side, port)? {
+            report.fired += 1;
+            return Ok(());
+        }
+    }
+    Err("no try of the superseded arm was judged: each stalled past the newer deadline")
+}
+
+/// How far ahead the arm that supersedes one in flight is set.
+#[cfg(ferrix_checks = "on")]
+const SUPERSEDING_LEAD: u64 = 50 * MS;
+
+/// The tries the superseded arm's case makes before it fails unjudged.
+#[cfg(ferrix_checks = "on")]
+const SUPERSEDED_TRIES: u64 = 4;
+
+/// One try with a timer of its own: `false` where the newer arm's deadline had passed
+/// before the older one's silence was read.
+#[cfg(ferrix_checks = "on")]
+fn superseded_arm_judged(side: &Side, port: Handle) -> Result<bool, &'static str> {
     let timer = create(side, TIMER_CLOCK_MONOTONIC)?;
     let core = core_of(side, timer)?;
     watch(side, timer, port, 0xC1)?;
-    arm(side, timer, 50 * MS, 0, TIMER_RELATIVE)?;
+    arm(side, timer, 1_000 * MS, 0, TIMER_RELATIVE)?;
     let (old, slot) = take_arm(&core).ok_or("a set timer was not on its sleeper set")?;
     let before = crate::timer::now_nanos();
-    arm(side, timer, 3 * MS, 0, TIMER_RELATIVE)?;
+    arm(side, timer, SUPERSEDING_LEAD, 0, TIMER_RELATIVE)?;
     if core.report().home {
         return Err("a set took a slot an arm in flight held");
     }
     timer::fire(old, slot, 0);
-    if readable(side, timer)? || core.report().fires != 0 {
+    let signalled = readable(side, timer)? || core.report().fires != 0;
+    if crate::timer::now_nanos() >= before.saturating_add(SUPERSEDING_LEAD) {
+        // Its one packet, so that the next try starts with none.
+        let _ = packet_within(side, port, 500 * MS)?;
+        close(side, timer)?;
+        return Ok(false);
+    }
+    if signalled {
         return Err("a superseded arm signalled when it fired");
     }
     let heard = packet_within(side, port, 500 * MS)?;
     let fired = core.report();
     if heard != Some((0xC1, PACKET_SIGNAL))
         || fired.fires != 1
-        || fired.fired_at < before.saturating_add(3 * MS)
+        || fired.fired_at < before.saturating_add(SUPERSEDING_LEAD)
     {
         return Err("the arm that superseded one in flight did not fire once at its deadline");
     }
     if packet_within(side, port, 5 * MS)?.is_some() {
         return Err("a timer fired twice for one set");
     }
-    report.fired += 1;
-    close(side, timer)
+    close(side, timer)?;
+    Ok(true)
 }
 
 /// Of two timers, the second keyed 5 ms after the first with its window
