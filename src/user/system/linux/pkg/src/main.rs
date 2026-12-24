@@ -7,7 +7,14 @@
 //! pkg [--root DIR] install --replace FILE...
 //!                                     the same, each in the place of the
 //!                                     version installed, if one is
-//! pkg [--root DIR] remove NAME        remove a package
+//! pkg [--root DIR] remove NAME...     remove packages, together
+//! pkg [--root DIR] autoremove [--yes]  remove what nothing asked for needs
+//!                                     (only lists it without --yes)
+//! pkg [--root DIR] mark NAME... requested|dependency
+//!                                     say whether a package was asked for
+//! pkg [--root DIR] verify [NAME...]   each installed file unlike its record
+//! pkg [--root DIR] owns PATH          the package a file is from
+//! pkg [--root DIR] clean              empty the cache of fetched packages
 //! pkg [--root DIR] update [--repo DIR]
 //!                                     accept the repository's index
 //! pkg [--root DIR] newer              what the accepted index has newer,
@@ -18,8 +25,12 @@
 //!                                     none is named), with what it needs
 //! ```
 //!
-//! The repository is `--repo`, or the first line of `/etc/pkg/repository`
-//! (`docs/UPDATES.md`).
+//! The repository is `--repo`, or `/etc/pkg/repository`: a directory, or
+//! `https://` mirrors fetched with the curl app (`docs/UPDATES.md`,
+//! `docs/PACKAGES.md` §3.2).
+//!
+//! Every command that changes the root holds `/var/lib/pkg/lock` while it
+//! does, so a second `pkg` waits for the first (`docs/PACKAGES.md` §3.4).
 //!
 //! The root is `/` unless `--root` names another. A refusal is one line,
 //! `pkg: ` and why, on standard error, and the exit status 1; a command line
@@ -29,12 +40,15 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use pkg::manage::{self, LOCK_WAIT};
 use pkg::repo::{self, Updated};
 use pkg::transaction::{self, Recovered};
-use pkg::{Error, info_lines, install, install_replacing, installed, read, remove};
+use pkg::{Error, info_lines, install, install_replacing, installed, read, remove_all};
 
 const USAGE: &str = "usage: pkg [--root DIR] list | info NAME | install [--replace] FILE... | \
-                     remove NAME | update [--repo DIR] | newer | upgrade [--repo DIR] [NAME...]";
+                     remove NAME... | autoremove [--yes] | \
+                     mark NAME... requested|dependency | verify [NAME...] | owns PATH | clean | \
+                     update [--repo DIR] | newer | upgrade [--repo DIR] [NAME...]";
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -53,12 +67,22 @@ fn main() -> ExitCode {
     // else changes the root.
     let changes = matches!(
         command.as_str(),
-        "install" | "remove" | "update" | "upgrade"
-    );
-    if changes && let Err(error) = recover(&root) {
-        let _ = writeln!(std::io::stderr(), "pkg: {error}");
-        return ExitCode::FAILURE;
-    }
+        "install" | "remove" | "update" | "upgrade" | "mark" | "clean"
+    ) || (command == "autoremove"
+        && rest.first().map(String::as_str) == Some("--yes"));
+    // Held to the end of main, so that no other pkg changes the root
+    // between this one's checks and its transaction.
+    let _lock = if changes {
+        match manage::lock(&root, LOCK_WAIT).and_then(|file| recover(&root).map(|()| file)) {
+            Ok(file) => Some(file),
+            Err(error) => {
+                let _ = writeln!(std::io::stderr(), "pkg: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
     let done = match (command.as_str(), rest) {
         ("list", []) => list(&root),
         ("info", [name]) => info(&root, name),
@@ -66,7 +90,18 @@ fn main() -> ExitCode {
             replace_files(&root, files)
         }
         ("install", files) if !files.is_empty() => install_files(&root, files),
-        ("remove", [name]) => remove_one(&root, name),
+        ("remove", names) if !names.is_empty() => remove_names(&root, names),
+        ("autoremove", []) => autoremove(&root, false),
+        ("autoremove", [flag]) if flag == "--yes" => autoremove(&root, true),
+        ("mark", [names @ .., how]) if !names.is_empty() && how == "requested" => {
+            mark(&root, names, true)
+        }
+        ("mark", [names @ .., how]) if !names.is_empty() && how == "dependency" => {
+            mark(&root, names, false)
+        }
+        ("verify", names) => verify(&root, names),
+        ("clean", []) => clean(&root),
+        ("owns", [path]) => owns(&root, path),
         ("update", []) => update(&root, None),
         ("update", [flag, repo]) if flag == "--repo" => update(&root, Some(repo)),
         ("newer", []) => newer(&root),
@@ -115,15 +150,21 @@ fn say(lines: &[String]) -> Result<(), Error> {
 }
 
 fn list(root: &std::path::Path) -> Result<(), Error> {
+    let asked = manage::requested(root)?;
     let lines: Vec<String> = installed(root)?
         .iter()
         .map(|record| {
             let package = &record.package;
             format!(
-                "{:<16} {:<10} {}",
+                "{:<16} {:<10} {}{}",
                 package.name,
                 package.version.as_str(),
-                package.description
+                package.description,
+                if manage::is_requested(asked.as_ref(), &package.name) {
+                    ""
+                } else {
+                    "  [dependency]"
+                }
             )
         })
         .collect();
@@ -195,7 +236,7 @@ fn update(root: &std::path::Path, given: Option<&str>) -> Result<(), Error> {
             "pkg: accepted index {} for {} from {}: {} package version(s){}",
             index.sequence,
             index.arch,
-            repository.display(),
+            repository.describe(),
             index.entries.len(),
             before.map_or_else(String::new, |old| format!(", in the place of index {old}"))
         ),
@@ -231,17 +272,100 @@ fn install_files(root: &std::path::Path, files: &[String]) -> Result<(), Error> 
     say(&lines)
 }
 
-fn remove_one(root: &std::path::Path, name: &str) -> Result<(), Error> {
-    let (record, gone) = remove(root, name)?;
-    let mut lines = vec![format!(
-        "pkg: removed {} {} ({} files)",
-        record.package.name,
-        record.package.version.as_str(),
-        record.files.len()
-    )];
-    lines.extend(
-        gone.iter()
-            .map(|path| format!("pkg: /{path} was already gone")),
-    );
-    say(&lines)
+fn remove_names(root: &std::path::Path, names: &[String]) -> Result<(), Error> {
+    say(&removed_lines(&remove_all(root, names)?))
+}
+
+/// A line for each package removed, and one for each of its files that was
+/// already gone.
+fn removed_lines(done: &[(ferrix_pkg::record::Record, Vec<String>)]) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (record, gone) in done {
+        lines.push(format!(
+            "pkg: removed {} {} ({} files)",
+            record.package.name,
+            record.package.version.as_str(),
+            record.files.len()
+        ));
+        lines.extend(
+            gone.iter()
+                .map(|path| format!("pkg: /{path} was already gone")),
+        );
+    }
+    lines
+}
+
+fn autoremove(root: &std::path::Path, yes: bool) -> Result<(), Error> {
+    let unneeded = manage::unneeded(root)?;
+    if unneeded.is_empty() {
+        return say(&[
+            "pkg: every package installed is asked for, or needed by one that is".to_owned(),
+        ]);
+    }
+    if !yes {
+        let mut lines: Vec<String> = unneeded
+            .iter()
+            .map(|name| format!("{name}: nothing asked for needs it"))
+            .collect();
+        lines.push(format!(
+            "pkg: {} package(s) would go; pkg autoremove --yes removes them",
+            unneeded.len()
+        ));
+        return say(&lines);
+    }
+    say(&removed_lines(&remove_all(root, &unneeded)?))
+}
+
+fn mark(root: &std::path::Path, names: &[String], requested: bool) -> Result<(), Error> {
+    let present = installed(root)?;
+    for name in names {
+        if !present.iter().any(|record| record.package.name == *name) {
+            return Err(Error(format!("{name} is not installed")));
+        }
+    }
+    pkg::mark(root, names, requested)?;
+    say(&names
+        .iter()
+        .map(|name| {
+            format!(
+                "pkg: {name} is {}",
+                if requested {
+                    "asked for"
+                } else {
+                    "a dependency"
+                }
+            )
+        })
+        .collect::<Vec<_>>())
+}
+
+fn clean(root: &std::path::Path) -> Result<(), Error> {
+    let count = repo::clean(root)?;
+    say(&[format!(
+        "pkg: removed {count} file(s) from /{}",
+        pkg::fetch::CACHE
+    )])
+}
+
+fn verify(root: &std::path::Path, names: &[String]) -> Result<(), Error> {
+    let lines = manage::verify(root, names)?;
+    if lines.is_empty() {
+        return say(&["pkg: every file is as it was installed".to_owned()]);
+    }
+    say(&lines)?;
+    Err(Error(format!(
+        "{} file(s) are not as they were installed",
+        lines.len()
+    )))
+}
+
+fn owns(root: &std::path::Path, path: &str) -> Result<(), Error> {
+    match manage::owner(root, path)? {
+        Some(record) => say(&[format!(
+            "{} {}",
+            record.package.name,
+            record.package.version.as_str()
+        )]),
+        None => Err(Error(format!("no package owns {path}"))),
+    }
 }

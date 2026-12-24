@@ -73,29 +73,92 @@ const DIR: &str = "src/user/system/linux/pkg";
 /// Where the program goes.
 const PROGRAM: &str = "bin/pkg";
 
-/// Build `pkg` for `arch`, or `None` where there is no musl target.
+/// The anchors file, whose `[development.*]` anchors of kind `package` a
+/// development image's `pkg` trusts (`docs/PACKAGES.md` §3.1).
+const ANCHORS_FILE: &str = "tools/common/data/signing-anchors.toml";
+
+/// Build `pkg` for `arch`, or `None` where there is no musl target: the
+/// one an image carries, trusting [`image_anchors`].
 ///
 /// # Errors
 ///
-/// A build that fails.
+/// A build that fails, or an anchors file that does not read.
 pub(crate) fn build(arch: Arch) -> Result<Option<PathBuf>> {
-    build_trusting(arch, None)
+    match image_anchors()? {
+        Some(anchors) => build_trusting(arch, Some(&anchors), "pkg-anchored"),
+        None => build_trusting(arch, None, "pkg"),
+    }
 }
 
-/// [`build`], trusting the package anchors `anchors` names
-/// (`FERRIX_PKG_ANCHORS`, `src/user/system/linux/pkg/build.rs`) in a target
-/// directory of its own; [`build`]'s `pkg`, the one every image carries,
-/// trusts none.
-fn build_trusting(arch: Arch, anchors: Option<&str>) -> Result<Option<PathBuf>> {
+/// `FERRIX_PKG_ANCHORS` for this run's image: [`image_anchors_for`] its
+/// level. A run whose flags do not resolve is taken as claimed, so its
+/// `pkg` trusts nothing: the choice fails closed.
+fn image_anchors() -> Result<Option<String>> {
+    let level =
+        crate::flags::this_run().map_or_else(|_| "present".to_owned(), |run| run.level.clone());
+    let path = paths::workspace_root().join(ANCHORS_FILE);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| Error::new(format!("reading {}: {error}", path.display())))?;
+    image_anchors_for(&level, &text)
+}
+
+/// The package anchors an image of `level` gives its `pkg`, from the
+/// anchors file's `text`: every `[development.*]` anchor of kind `package`
+/// for level `none`, and none for any claimed level (the customer's
+/// decision of 2026-12-24: development images alone trust a package key).
+/// `[release.*]` is never read for one; `check-signing-anchors.py` refuses
+/// a package anchor there.
+///
+/// # Errors
+///
+/// A text that does not parse, or a package anchor without an integer id
+/// or a key.
+fn image_anchors_for(level: &str, text: &str) -> Result<Option<String>> {
+    if level != "none" {
+        return Ok(None);
+    }
+    let file = crate::flags::toml::parse(ANCHORS_FILE, text)?;
+    let mut out = Vec::new();
+    for (name, anchor) in file
+        .get("development")
+        .map(crate::flags::toml::Value::entries)
+        .unwrap_or(&[])
+    {
+        if anchor
+            .get("kind")
+            .and_then(crate::flags::toml::Value::as_str)
+            != Some("package")
+        {
+            continue;
+        }
+        let Some(crate::flags::toml::Value::Int(id)) = anchor.get("anchor_id") else {
+            return Err(Error::new(format!(
+                "{ANCHORS_FILE}: [development.{name}] has no integer anchor_id"
+            )));
+        };
+        let key = anchor
+            .get("public_key")
+            .and_then(crate::flags::toml::Value::as_str)
+            .ok_or_else(|| {
+                Error::new(format!(
+                    "{ANCHORS_FILE}: [development.{name}] has no public_key"
+                ))
+            })?;
+        out.push(format!("{id:#x}:{key}"));
+    }
+    Ok((!out.is_empty()).then(|| out.join(" ")))
+}
+
+/// `pkg`, trusting the package anchors `anchors` names
+/// (`FERRIX_PKG_ANCHORS`, `src/user/system/linux/pkg/build.rs`), built in
+/// the target directory `dir` beneath this run's, so that builds trusting
+/// different anchors do not rebuild each other.
+fn build_trusting(arch: Arch, anchors: Option<&str>, dir: &str) -> Result<Option<PathBuf>> {
     let Some(target) = zinc::target(arch) else {
         println!("  pkg is not built for {arch} yet");
         return Ok(None);
     };
-    let target_dir = paths::target_dir().join(if anchors.is_some() {
-        "pkg-test-anchors"
-    } else {
-        "pkg"
-    });
+    let target_dir = paths::target_dir().join(dir);
     let program = target_dir.join(target).join("release").join("pkg");
     crate::builds::Build::guest(
         arch,
@@ -477,6 +540,7 @@ fn repositories(arch: Arch, signer: &mut Signer) -> Result<Vec<File>> {
     )?;
     let user3 = made_with("pkg-user", "3.0", "three", None, &["pkg-gone"], arch)?;
     let lib = made_with("pkg-lib", "1.0", "here", None, &[], arch)?;
+    let web = made_with("pkg-base", "1.2", "web", None, &[], arch)?;
     let good = || vec![&base, &fixed, &user, &user2, &lib];
     let like_good = |dir, tamper, signed| Repository {
         dir,
@@ -513,6 +577,16 @@ fn repositories(arch: Arch, signer: &mut Signer) -> Result<Vec<File>> {
             sequence: 3,
             packages: vec![&base, &fixed, &user2, &user3, &lib],
             security: Some("pkg-base 1.1"),
+            tamper: None,
+            signed: Signed::Good,
+        },
+        // Served over HTTP by the host as well (`serve`): index 5, with
+        // pkg-base 1.2, which only this repository has.
+        Repository {
+            dir: "web",
+            sequence: 5,
+            packages: vec![&base, &fixed, &web, &user2, &lib],
+            security: None,
             tamper: None,
             signed: Signed::Good,
         },
@@ -604,10 +678,37 @@ pkg update --repo $R/missing | while read -r line; do case "$line" in 'pkg: undi
 read -r line < /bin/pkg-stray || echo "pkg-test: ok what the stopped transaction put down is gone"
 pkg update --repo $R/changed-index 2>&1 | while read -r line; do case "$line" in *'index: it is not the file its signature names (PayloadMismatch): refused') echo "pkg-test: ok refused an index changed under its signature";; esac; done
 pkg newer | while read -r line; do case "$line" in *'(index 3)') echo "pkg-test: ok the changed index left index 3 accepted";; esac; done
+pkg list | while read -r line; do case "$line" in 'pkg-lib '*'[dependency]') echo "pkg-test: ok listed pkg-lib as a dependency";; 'pkg-user '*'[dependency]') echo "pkg-test: pkg-user listed as a dependency";; esac; done
+pkg autoremove | while read -r line; do case "$line" in 'pkg: every package installed is asked for, or needed by one that is') echo "pkg-test: ok autoremove kept what pkg-user needs";; esac; done
+pkg owns /bin/pkg-lib | while read -r line; do case "$line" in 'pkg-lib 1.0') echo "pkg-test: ok owns named pkg-lib";; esac; done
+pkg owns /bin/pkg-nobody || echo "pkg-test: ok owns named no package for a file nobody has"
+pkg verify && echo "pkg-test: ok verify found every file as installed"
+echo "pkg-base: changed" > /bin/pkg-base
+pkg verify 2>&1 | while read -r line; do case "$line" in 'pkg-base: /bin/pkg-base is not the file it was installed as') echo "pkg-test: ok verify named the changed file";; esac; done
+pkg verify pkg-lib && echo "pkg-test: ok verify of pkg-lib alone passed"
+pkg remove pkg-user pkg-lib 2>&1 | while read -r line; do case "$line" in *'/bin/pkg-user.pkg-old is in the way of /bin/pkg-user being set aside: refused, nothing changed') echo "pkg-test: ok refused a removal with something in the way";; esac; done
+read -r line < /bin/pkg-lib && echo "pkg-test: ok the refused removal changed nothing"
+pkg install $P/statd.fxpkg > /dev/null
+pkg mark statd dependency && echo "pkg-test: ok marked statd a dependency"
+pkg autoremove | while read -r line; do case "$line" in 'statd: nothing asked for needs it') echo "pkg-test: ok autoremove named statd";; 'pkg-lib: '*) echo "pkg-test: autoremove named pkg-lib";; esac; done
+ferrix-statd --seconds 1 > /dev/null && echo "pkg-test: ok autoremove without --yes changed nothing"
+pkg autoremove --yes && echo "pkg-test: ok autoremoved"
+ferrix-statd --seconds 1 > /dev/null 2>&1 || echo "pkg-test: ok statd went"
+read -r line < /bin/pkg-lib && echo "pkg-test: ok pkg-lib stayed, pkg-user needs it"
+pkg list | while read -r line; do case "$line" in 'pkg-base '*) echo "pkg-test: ok pkg-base stayed";; esac; done
+dhcpc -i eth0 -n -q -t 5 -T 2 > /dev/null && echo "pkg-test: ok took a lease"
+pkg install $P/curl.fxpkg > /dev/null && echo "pkg-test: ok installed curl"
+W=http://10.0.2.2:@PORT@
+pkg update --repo $W/good 2>&1 | while read -r line; do case "$line" in *'(BelowFloor): refused') echo "pkg-test: ok refused an older index over HTTP";; esac; done
+pkg update --repo $W/web | while read -r line; do case "$line" in 'pkg: accepted index 5 for '*) echo "pkg-test: ok accepted index 5 over HTTP";; esac; done
+pkg upgrade --repo $W/web > /dev/null && echo "pkg-test: ok upgraded over HTTP"
+read -r line < /bin/pkg-base && case "$line" in 'pkg-base: web') echo "pkg-test: ok pkg-base 1.2 came over HTTP";; esac
+pkg clean | while read -r line; do case "$line" in 'pkg: removed 1 file(s) from /var/cache/pkg') echo "pkg-test: ok the fetched package was kept, and clean emptied the cache";; esac; done
+pkg update | while read -r line; do case "$line" in 'pkg: index 5 for '*' is the one accepted already') echo "pkg-test: ok the second mirror answered";; esac; done
 "#;
 
 /// The lines the boot must print, in any order.
-const WANTED: [&str; 53] = [
+const WANTED: [&str; 77] = [
     "pkg-test: started",
     "pkg-test: ok installed",
     "pkg-test: ok listed",
@@ -661,10 +762,113 @@ const WANTED: [&str; 53] = [
     "pkg-test: ok what the stopped transaction put down is gone",
     "pkg-test: ok refused an index changed under its signature",
     "pkg-test: ok the changed index left index 3 accepted",
+    "pkg-test: ok listed pkg-lib as a dependency",
+    "pkg-test: ok autoremove kept what pkg-user needs",
+    "pkg-test: ok owns named pkg-lib",
+    "pkg-test: ok owns named no package for a file nobody has",
+    "pkg-test: ok verify found every file as installed",
+    "pkg-test: ok verify named the changed file",
+    "pkg-test: ok verify of pkg-lib alone passed",
+    "pkg-test: ok refused a removal with something in the way",
+    "pkg-test: ok the refused removal changed nothing",
+    "pkg-test: ok marked statd a dependency",
+    "pkg-test: ok autoremove named statd",
+    "pkg-test: ok autoremove without --yes changed nothing",
+    "pkg-test: ok autoremoved",
+    "pkg-test: ok statd went",
+    "pkg-test: ok pkg-lib stayed, pkg-user needs it",
+    "pkg-test: ok pkg-base stayed",
+    "pkg-test: ok took a lease",
+    "pkg-test: ok installed curl",
+    "pkg-test: ok refused an older index over HTTP",
+    "pkg-test: ok accepted index 5 over HTTP",
+    "pkg-test: ok upgraded over HTTP",
+    "pkg-test: ok pkg-base 1.2 came over HTTP",
+    "pkg-test: ok the fetched package was kept, and clean emptied the cache",
+    "pkg-test: ok the second mirror answered",
 ];
 
 /// The lines the boot must not print.
-const UNWANTED: [&str; 1] = ["pkg-test: still listed"];
+const UNWANTED: [&str; 3] = [
+    "pkg-test: still listed",
+    "pkg-test: pkg-user listed as a dependency",
+    "pkg-test: autoremove named pkg-lib",
+];
+
+/// Serve the repositories among `files`, those under [`REPOSITORIES`],
+/// over HTTP on the host's loopback, which the guest reaches at
+/// `10.0.2.2`; returns the port. They are written under the
+/// architecture's build directory first, and served from there by a thread
+/// that lasts as long as xtask does.
+///
+/// # Errors
+///
+/// A file that cannot be written, or no port to listen on.
+fn serve(arch: Arch, files: &[File]) -> Result<u16> {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    let dir = paths::build_dir(arch).join("pkg-web");
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir)
+            .map_err(|error| Error::new(format!("{}: {error}", dir.display())))?;
+    }
+    let prefix = format!("{REPOSITORIES}/");
+    for file in files {
+        let (Some(at), Content::Bytes(bytes)) = (file.path.strip_prefix(&prefix), &file.content)
+        else {
+            continue;
+        };
+        let path = dir.join(at);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| Error::new(format!("{}: {error}", parent.display())))?;
+        }
+        std::fs::write(&path, bytes)
+            .map_err(|error| Error::new(format!("{}: {error}", path.display())))?;
+    }
+    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+        .map_err(|error| Error::new(format!("no port on the loopback for test-pkg: {error}")))?;
+    let port = listener.local_addr()?.port();
+    let _server = std::thread::Builder::new()
+        .name("ferrix-pkg-web".to_owned())
+        .spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let Ok(clone) = stream.try_clone() else { continue };
+                let mut reader = BufReader::new(clone);
+                let mut first = String::new();
+                let _ = reader.read_line(&mut first);
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|n| n > 0) && line != "\r\n" {
+                    line.clear();
+                }
+                // Only a plain path beneath the directory is served.
+                let asked = first.split(' ').nth(1).unwrap_or("/");
+                let safe = !asked.split('/').any(|part| part == "..");
+                let body = safe
+                    .then(|| std::fs::read(dir.join(asked.trim_start_matches('/'))).ok())
+                    .flatten();
+                let _ = match body {
+                    Some(bytes) => stream
+                        .write_all(
+                            format!(
+                                "HTTP/1.0 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                bytes.len()
+                            )
+                            .as_bytes(),
+                        )
+                        .and_then(|()| stream.write_all(&bytes)),
+                    None => stream.write_all(
+                        b"HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    ),
+                };
+            }
+        })
+        .map_err(|error| Error::new(format!("test-pkg's web server: {error}")))?;
+    println!(
+        "  {arch}: serving test-pkg's repositories over HTTP on port {port}, 10.0.2.2 to the guest"
+    );
+    Ok(port)
+}
 
 /// `cargo xtask test-pkg`: on each architecture, `pkg` installs, runs and
 /// removes the stat service, and refuses what it must.
@@ -674,8 +878,15 @@ const UNWANTED: [&str; 1] = ["pkg-test: still listed"];
 /// A build that fails, or a line the boot did not print.
 pub(crate) fn test_pkg(args: &Args) -> Result<()> {
     let mut signer = Signer::new()?;
+    // The repositories are fetched over HTTP too: the guest takes a lease
+    // and reaches the host at 10.0.2.2 (`serve`).
+    let args = &Args {
+        net: true,
+        ..args.clone()
+    };
     for arch in args.arches()? {
-        let Some(program) = build_trusting(arch, Some(&signer.anchors()))? else {
+        let Some(program) = build_trusting(arch, Some(&signer.anchors()), "pkg-test-anchors")?
+        else {
             continue;
         };
         let statd = crate::apps::built_package("statd", arch, args.release)?
@@ -709,12 +920,38 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
             package("changed2", changed2),
         ];
         files.extend(repositories(arch, &mut signer)?);
+        // The same repositories, served by the host over HTTP, and curl, which
+        // pkg fetches with, installed by pkg itself from its package.
+        let port = serve(arch, &files)?;
+        let curl = crate::apps::built_package("curl", arch, args.release)?.ok_or_else(|| {
+            Error::new(format!(
+                "the curl app is not built for {arch}, and test-pkg fetches over HTTP with it"
+            ))
+        })?;
+        files.push(package("curl", read(&curl)?));
+        files.extend(crate::dhcp::carried(arch)?);
+        // Two mirrors: the first answers nothing (the discard port, which
+        // nothing on the loopback serves), the second is the host's.
+        files.push(File {
+            path: "etc/pkg/repository".to_owned(),
+            mode: 0o644,
+            content: Content::Bytes(
+                format!(
+                    "# test-pkg's mirrors\nhttp://10.0.2.2:9/none\nhttp://10.0.2.2:{port}/web\n"
+                )
+                .into_bytes(),
+            ),
+        });
         let shell_program = zinc::built(arch)?.ok_or_else(|| {
             Error::new(format!(
                 "zinc is not built for {arch}, and test-pkg runs its checks in it"
             ))
         })?;
-        let script = format!("{SCRIPT}exit {}\n", shell::STATUS);
+        let script = format!(
+            "{}exit {}\n",
+            SCRIPT.replace("@PORT@", &port.to_string()),
+            shell::STATUS
+        );
         let loader = cargo::build_loader(arch, args.release)?;
         let kernel = cargo::build_kernel_with_init(arch, args.release, &shell_program, &script)?;
         let natives = native::build(arch, args.release)?;
@@ -741,8 +978,9 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
         }
         println!(
             "{arch}: pkg installed, ran and removed the stat service, replaced a package and back, \
-             upgraded from a signed repository with its security fix, refused all sixteen, and undid a \
-             stopped transaction"
+             upgraded from a signed repository with its security fix, refused all sixteen, undid a \
+             stopped transaction, removed and checked what it installed, and upgraded over HTTP \
+             with curl from the second of two mirrors"
         );
     }
     Ok(())
@@ -841,7 +1079,35 @@ fn on_ferrix() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{SCRIPT, WANTED, install_root, pkg_arguments};
+    use super::{SCRIPT, WANTED, image_anchors_for, install_root, pkg_arguments};
+
+    const ANCHORS: &str = "[development.slot]\nkind = \"slot\"\nanchor_id = 32768\n\
+        public_key = \"aa\"\n\n[development.package]\nkind = \"package\"\n\
+        anchor_id = 32771\npublic_key = \"bb\"\n\n[release.package]\nkind = \"package\"\n\
+        anchor_id = 0\npublic_key = \"cc\"\n";
+
+    #[test]
+    fn a_development_image_trusts_the_development_package_key_alone() {
+        // Level none: the development package anchor, and neither the slot
+        // key nor any release one.
+        assert_eq!(
+            image_anchors_for("none", ANCHORS).unwrap().as_deref(),
+            Some("0x8003:bb")
+        );
+        // Any claimed level, or one that did not resolve: nothing.
+        for level in ["present", "dal-c", "eal5"] {
+            assert_eq!(image_anchors_for(level, ANCHORS).unwrap(), None, "{level}");
+        }
+        // No package key in the file, as today: nothing either.
+        let without =
+            "[development.slot]\nkind = \"slot\"\nanchor_id = 32768\npublic_key = \"aa\"\n";
+        assert_eq!(image_anchors_for("none", without).unwrap(), None);
+        // The real file reads.
+        let real =
+            std::fs::read_to_string(crate::paths::workspace_root().join(super::ANCHORS_FILE))
+                .unwrap();
+        let _ = image_anchors_for("none", &real).unwrap();
+    }
 
     #[test]
     fn install_app_writes_slash_on_ferrix_alone() {

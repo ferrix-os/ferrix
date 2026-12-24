@@ -1,8 +1,9 @@
 //! Upgrades from a repository (`docs/UPDATES.md` §2.1): `pkg update`,
 //! `pkg newer` and `pkg upgrade`.
 //!
-//! A repository is a directory with one directory per architecture, each
-//! holding `index.toml` and the package files it names. `pkg update` reads
+//! A repository is a directory, or a list of mirrors on the web
+//! ([`crate::fetch`]), with one directory per architecture, each holding
+//! `index.toml` and the package files it names. `pkg update` reads
 //! this architecture's index, checks it, and keeps it in the root as the
 //! accepted index, [`ACCEPTED`]; `newer` and `upgrade` read only the
 //! accepted one, so what an upgrade fetches is what `update` checked. An
@@ -23,11 +24,14 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub use crate::fetch::Source;
+use crate::fetch::{self, INDEX_LIMIT, PACKAGE_LIMIT, SIGNATURE_LIMIT};
+
 use ferrix_pkg::index::{self, Entry, Index};
 use ferrix_pkg::record::Record;
 use ferrix_sigverify::Anchor;
 
-use crate::{Error, Package, install_replacing, installed, read, sig, this_arch, under};
+use crate::{Error, Package, installed, read, replacing_with, sig, this_arch, under};
 
 /// The file naming the repository, from the root: its first line.
 pub const REPOSITORY: &str = "etc/pkg/repository";
@@ -42,15 +46,20 @@ fn refuse<T>(text: String) -> Result<T, Error> {
     Err(Error(text))
 }
 
-/// The repository: `given`, or the first line of the root's
-/// [`REPOSITORY`]. A directory, written as a path or a `file://` URL.
+/// The repository: `given`, or the root's [`REPOSITORY`]. A directory,
+/// written as a path or a `file://` URL, or mirrors on the web.
+///
+/// In the file, blank lines and lines from `#` are passed over. The first
+/// line that is left says which: a directory, and it alone is the
+/// repository; or an `https://` URL, and it and each URL after it are
+/// mirrors, tried in that order.
 ///
 /// # Errors
 ///
-/// No repository named, or one this `pkg` cannot read from.
-pub fn repository(root: &Path, given: Option<&str>) -> Result<PathBuf, Error> {
-    let named = match given {
-        Some(text) => text.to_owned(),
+/// No repository named, or a URL `pkg` will not fetch from.
+pub fn repository(root: &Path, given: Option<&str>) -> Result<Source, Error> {
+    let lines: Vec<String> = match given {
+        Some(text) => vec![text.to_owned()],
         None => {
             let file = under(root, REPOSITORY);
             let text = match fs::read_to_string(&file) {
@@ -62,26 +71,27 @@ pub fn repository(root: &Path, given: Option<&str>) -> Result<PathBuf, Error> {
                 }
                 Err(error) => return refuse(format!("{}: {error}", file.display())),
             };
-            text.lines().next().unwrap_or_default().trim().to_owned()
+            text.lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                .map(str::to_owned)
+                .collect()
         }
     };
-    if named.starts_with("http://") || named.starts_with("https://") {
-        return refuse(format!(
-            "{named}: fetching over HTTP is not built yet (docs/UPDATES.md §4); \
-             name a directory"
-        ));
+    let Some(first) = lines.first() else {
+        return refuse(format!("/{REPOSITORY} names no repository"));
+    };
+    if fetch::is_url(first) {
+        for mirror in &lines {
+            fetch::check_url(mirror)?;
+        }
+        return Ok(Source::Web(lines));
     }
-    let dir = named.strip_prefix("file://").unwrap_or(&named);
+    let dir = first.strip_prefix("file://").unwrap_or(first);
     if dir.is_empty() {
         return refuse(format!("/{REPOSITORY} names no repository"));
     }
-    Ok(PathBuf::from(dir))
-}
-
-/// The bytes of `file` in `repository`'s directory for this architecture.
-fn fetch(repository: &Path, file: &str) -> Result<Vec<u8>, Error> {
-    let path = repository.join(this_arch()).join(file);
-    fs::read(&path).map_err(|error| Error(format!("{}: {error}", path.display())))
+    Ok(Source::Dir(PathBuf::from(dir)))
 }
 
 /// The accepted index and its bytes, if one has been accepted.
@@ -126,14 +136,16 @@ pub enum Updated {
 
 /// `file`'s signature in `repository`, or the refusal that says it has
 /// none.
-fn signature(repository: &Path, file: &str, what: &str) -> Result<Vec<u8>, Error> {
+fn signature(repository: &Source, file: &str, what: &str) -> Result<Vec<u8>, Error> {
     let name = format!("{file}{}", sig::SUFFIX);
-    match fs::read(repository.join(this_arch()).join(&name)) {
-        Ok(block) => Ok(block),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            refuse(format!("{what} has no signature, {name}: refused"))
-        }
-        Err(error) => refuse(format!("{name}: {error}")),
+    if fetch::missing(repository, &name) {
+        return refuse(format!("{what} has no signature, {name}: refused"));
+    }
+    match fetch::fetch(repository, &name, SIGNATURE_LIMIT) {
+        Ok(block) => Ok(block.bytes),
+        Err(Error(why)) => refuse(format!(
+            "{what} has no signature, {name}, that came ({why}): refused"
+        )),
     }
 }
 
@@ -150,9 +162,9 @@ fn signature(repository: &Path, file: &str, what: &str) -> Result<Vec<u8>, Error
 /// that does not parse, is for another architecture, is older than the
 /// accepted one, or has its sequence and other contents; or a file that
 /// could not be written.
-pub fn update(root: &Path, repository: &Path, anchors: &[Anchor]) -> Result<Updated, Error> {
+pub fn update(root: &Path, repository: &Source, anchors: &[Anchor]) -> Result<Updated, Error> {
     let what = "the repository's index";
-    let bytes = fetch(repository, INDEX)?;
+    let bytes = fetch::fetch(repository, INDEX, INDEX_LIMIT)?.bytes;
     let block = signature(repository, INDEX, what)?;
     let before = accepted(root)?;
     let floor = match &before {
@@ -274,12 +286,41 @@ pub fn newer_lines(root: &Path) -> Result<Vec<String>, Error> {
     Ok(lines)
 }
 
-/// `entry`'s file, fetched from `repository` with its signature and
-/// checked against both.
-fn fetched(repository: &Path, entry: &Entry, anchors: &[Anchor]) -> Result<Package, Error> {
+/// `entry`'s file, from the root's [`fetch::CACHE`] when a copy there
+/// is the one the index names, else fetched from `repository`; with its
+/// signature, and checked against both. A package from the web that passes
+/// is kept in the cache.
+fn fetched(
+    root: &Path,
+    repository: &Source,
+    entry: &Entry,
+    anchors: &[Anchor],
+) -> Result<Package, Error> {
     let what = format!("{} {}", entry.name, entry.version);
-    let bytes = fetch(repository, &entry.file)?;
+    if entry.size > PACKAGE_LIMIT {
+        return refuse(format!(
+            "{what}: the index says {} is {} bytes, past the {PACKAGE_LIMIT} a package may be: refused",
+            entry.file, entry.size
+        ));
+    }
+    let cached = under(root, &format!("{}/{}", fetch::CACHE, entry.file));
+    let web = matches!(repository, Source::Web(_));
+    let bytes = match fs::read(&cached) {
+        Ok(bytes)
+            if web
+                && u64::try_from(bytes.len()).ok() == Some(entry.size)
+                && index::sha256(&bytes) == entry.sha256 =>
+        {
+            bytes
+        }
+        _ => {
+            fetch::fetch(repository, &entry.file, entry.size)
+                .map_err(|Error(why)| Error(format!("{what}: {why}")))?
+                .bytes
+        }
+    };
     let block = signature(repository, &entry.file, &what)?;
+
     if u64::try_from(bytes.len()).ok() != Some(entry.size) {
         return refuse(format!(
             "{what}: {} is {} bytes, and the index says {}: refused",
@@ -305,7 +346,34 @@ fn fetched(repository: &Path, entry: &Entry, anchors: &[Anchor]) -> Result<Packa
             entry.file, found.name, found.version
         ));
     }
+    if web {
+        keep(root, &format!("{}/{}", fetch::CACHE, entry.file), &bytes)?;
+    }
     Ok(package)
+}
+
+/// `pkg clean`: empty the root's [`fetch::CACHE`]. Returns how many files
+/// went.
+///
+/// # Errors
+///
+/// A file there that could not be deleted.
+pub fn clean(root: &Path) -> Result<usize, Error> {
+    let dir = under(root, fetch::CACHE);
+    let entries = match fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return refuse(format!("{}: {error}", dir.display())),
+    };
+    let mut count = 0;
+    for entry in entries {
+        let path = entry
+            .map_err(|error| Error(format!("{}: {error}", dir.display())))?
+            .path();
+        fs::remove_file(&path).map_err(|error| Error(format!("{}: {error}", path.display())))?;
+        count += 1;
+    }
+    Ok(count)
 }
 
 /// `pkg upgrade`: the newest version of each package `names` names (every
@@ -318,10 +386,10 @@ fn fetched(repository: &Path, entry: &Entry, anchors: &[Anchor]) -> Result<Packa
 /// No accepted index, a name not installed or not in it, a dependency
 /// neither the root nor the index has, a file not the one the index names
 /// or with no signature `anchors` verify for it, or any refusal of
-/// [`install_replacing`]'s.
+/// [`crate::install_replacing`]'s.
 pub fn upgrade(
     root: &Path,
-    repository: &Path,
+    repository: &Source,
     names: &[String],
     anchors: &[Anchor],
 ) -> Result<Vec<(Record, Option<Record>)>, Error> {
@@ -332,10 +400,10 @@ pub fn upgrade(
         .map_err(|error| Error(error.to_string()))?;
     let packages = chosen
         .into_iter()
-        .map(|entry| fetched(repository, entry, anchors))
+        .map(|entry| fetched(root, repository, entry, anchors))
         .collect::<Result<Vec<_>, _>>()?;
     if packages.is_empty() {
         return Ok(Vec::new());
     }
-    install_replacing(root, packages)
+    replacing_with(root, packages, None)
 }

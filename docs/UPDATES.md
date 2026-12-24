@@ -238,7 +238,7 @@ profile carries `pkg`.
    it come VULNERABILITY-ANALYSIS's rows for a repository attacker: replay,
    freeze and the first update (§2.2). Until then a development image's
    `pkg` refuses every repository.
-2. Fetching over HTTP with the curl app.
+2. Fetching over HTTP with the curl app. *Built 2026-12-24, PACKAGES.md §3.2.*
 3. **The customer's questions** (ledger line 9932 (7), SIGNING.md §12
    Q11, filed and not waited for): is there a product package key at all
    (eight product keys, its leaf budget, its custody)? Does any claimed
@@ -251,7 +251,7 @@ profile carries `pkg`.
    (SIGNING.md §6.5), served statically; never a release key until S6.
    It waits on item 3's answers, and takes the review CI's slot key took
    (ledger 4005, 4188) and the customer's word.
-5. A removal as a transaction.
+5. A removal as a transaction. *Built 2026-12-24, PACKAGES.md §3.4.*
 6. btrfs snapshots in the writer, then the snapshot as the transaction.
 7. D3 (S9, `devmgr`'s kind-3 check), which this does not touch.
 8. Building on Ferrix and the system as packages (APPS.md §7).

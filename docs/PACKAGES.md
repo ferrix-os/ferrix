@@ -239,5 +239,74 @@ a landing of its own.
 
 ## 6. Where it stands
 
-2026-12-24: this document, on branch `feature/packages`. Nothing is built
-yet.
+2026-12-24, branch `feature/packages`: this document, then P4's local
+parts and P2.
+
+**P4, the local parts, built.** `src/user/system/linux/pkg/src/manage.rs`
+and `lib.rs`:
+
+* the lock, `var/lib/pkg/lock`, taken by `flock` before recovery by
+  every command that changes the root, a second `pkg` waiting 30 s and then
+  saying so;
+* `pkg remove NAME...`, one transaction through `transaction.rs`: records,
+  then files, emptied directories after the commit; refused while a package
+  that stays needs one of them; a stop at any rename undone by the next
+  `pkg`, as an install's is;
+* `var/lib/pkg/requested`, written in the install's own transaction, left
+  alone by `upgrade`; no file means every package counts as asked for;
+  `pkg list` marks a dependency `[dependency]`; `pkg mark`;
+* `pkg autoremove`, listing first, removing with `--yes` in one
+  transaction;
+* `pkg verify [NAME...]`: mode, size, link and BLAKE2b-256 against the
+  record, exit status 1 when anything differs;
+* `pkg owns PATH`.
+
+Not yet: configuration files (`config = true`) and the service restart,
+which change the manifest and record formats and so `xtask`'s image build.
+
+**P2, built.** `src/user/system/linux/pkg/src/fetch.rs`: a repository is a
+`Source`, a directory or `https://` mirrors; curl runs with a fixed argument
+list (`--fail --globoff --proto =https --proto-redir =https`, `http`
+added only for a repository named `http://`), and `pkg` reads at most the
+bound -- an index 4 MiB, a signature 4 KiB, a package its index size and
+never past 1 GiB -- and then kills curl. curl's own `--max-filesize` is
+not used: a mirror need send no length, and curl's versions stop at
+different points. A mirror that fails is passed over for the next; bytes one
+sends are checked and refused, never retried. A package fetched from the
+web that passes is kept in `var/cache/pkg/`, and taken from there again only
+when its size and SHA-256 are the index's; `pkg clean` empties it.
+
+**Checks.** `pkg`'s host tests, 27, among them six for P4 and one for P2,
+which serves a repository to curl from a thread on the loopback with no
+length sent: a dead first mirror, the cache taken and a changed copy in it
+not, a changed file refused, an index cut at its bound, a missing
+signature. Planted faults that fire: the removal not deleting files (two
+tests), `verify` not comparing digests (after its test was made to change a
+file without changing its length, which the first plant showed it did not),
+and the bound not checked. `test-pkg` gains 24 lines: the P4 commands in the
+guest, then a lease, curl installed by `pkg` from its own package, and
+`update`, `upgrade` and `clean` against the host over HTTP, the second of two
+mirrors answering.
+
+**P1, the parts that need no key, built.** (b) `check-signing-anchors.py`
+takes kind `package` under `[development.*]` and refuses it under
+`[release.*]`, final by decision 1, with a self-test case for the refusal
+(a planted fault, the check skipped, fires: "a release package key was NOT
+refused") and its control, the same key under `[development.*]`, taken.
+(c) `pkg::build`, the `pkg` every image carries, takes every
+`[development.*]` anchor of kind `package` from `signing-anchors.toml` when
+the run's level is `none`, and none at any claimed level or when the flags
+do not resolve; never from the caller's environment. It builds in a target
+directory of its own, `pkg-anchored`, when it trusts one. The claimed-image
+scan needs nothing new: `signing::refuse_in_image` already refuses any image
+of a claimed level whose bytes hold a `[development.*]` key's tree root,
+`pkg`'s compiled-in table included, as soon as the key is in the file. Its
+planted-control row is owed with the key, since there is no package key for
+an image to hold until then. (d) unchanged: `pkg` keeps profile 0xFF. (e)
+unchanged: `test-pkg` signs with its throwaway keys.
+
+**Owed for P1: (a), the key.** It is made in
+`~/.local/share/ferrix/signing-dev/` with `ferrix-softsign keygen`, H15,
+anchor id 0x8003, kind `package`, after the consultant's one-line OK (ledger
+9932 (8)). With the key in the file, every development image's `pkg` trusts
+it with no further change.

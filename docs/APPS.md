@@ -343,8 +343,12 @@ pkg info NAME          one package: what it is, and each file
 pkg install FILE...    install packages (.fxpkg), together
 pkg install --replace FILE...
                        the same, each in the place of its installed version
-pkg remove NAME        remove a package
+pkg remove NAME...     remove packages, together
 ```
+
+and since 2026-12-24 ([PACKAGES.md](PACKAGES.md) §3.4) `autoremove`,
+`mark`, `verify`, `owns` and `clean`, with `update`, `newer` and `upgrade`
+from [UPDATES.md](UPDATES.md) fetching over HTTPS with the curl app.
 
 An install reads each archive with the kernel's own cpio reader and refuses
 it, before one file is written, when it is for another architecture, when an
@@ -353,8 +357,9 @@ when it is installed already, when what it depends on is neither installed
 nor coming with it (`ferrix_pkg::plan`), or when it would put down a path
 that is there -- another package's or the system's. The record is written
 last and removed first, so a package half put down is not installed. A
-removal is refused while an installed package depends on it; it deletes what
-the record lists and the directories it leaves empty.
+removal is refused while an installed package that stays depends on it; it
+deletes, as one transaction since 2026-12-24, what the record lists and the
+directories it leaves empty.
 
 `pkg install --replace` (2026-10-11, `docs/DEV-ON-FERRIX.md` D5) takes an
 installed package's place in one transaction instead of refusing it. Every

@@ -16,8 +16,12 @@
 //! that is there already -- another package's, or the system's. A removal is
 //! refused while an installed package depends on it. An install, a
 //! replacement or an upgrade of any number of packages is one transaction
-//! ([`transaction`]): all of it, or nothing. A removal deletes the record
-//! first, so a package whose files are half gone is not installed.
+//! ([`transaction`]): all of it, or nothing. A removal of any number of
+//! packages is one too ([`remove_all`]).
+//!
+//! The packages asked for by name are listed in [`manage::REQUESTED`],
+//! written in the same transaction as what they put down; what came with
+//! them as a dependency is not, so [`manage::unneeded`] can find it again.
 //!
 //! Upgrades from a repository, and the security fixes waiting, are
 //! [`repo`]'s (`docs/UPDATES.md`).
@@ -32,6 +36,8 @@ use ferrix_cpio::{Archive, FileType};
 use ferrix_pkg::plan::plan;
 use ferrix_pkg::record::{self, Installed, Record};
 
+pub mod fetch;
+pub mod manage;
 pub mod repo;
 pub mod sig;
 pub mod transaction;
@@ -246,7 +252,16 @@ pub fn read(archive: &[u8]) -> Result<Package, Error> {
 /// `packages`, a path two packages would own or that is in the root already,
 /// or a file that could not be written.
 pub fn install(root: &Path, packages: Vec<Package>) -> Result<Vec<Record>, Error> {
-    install_with(root, packages, false, None)
+    let asked = names_of(&packages);
+    install_with(root, packages, false, Some(&asked), None)
+}
+
+/// The names of `packages`.
+fn names_of(packages: &[Package]) -> Vec<String> {
+    packages
+        .iter()
+        .map(|package| package.record.package.name.clone())
+        .collect()
 }
 
 /// [`install`], where a package of a name that is installed already takes
@@ -271,6 +286,18 @@ pub fn install_replacing(
     root: &Path,
     packages: Vec<Package>,
 ) -> Result<Vec<(Record, Option<Record>)>, Error> {
+    let asked = names_of(&packages);
+    replacing_with(root, packages, Some(&asked))
+}
+
+/// [`install_replacing`], adding `asked` to the packages asked for when it
+/// is given; an upgrade gives none, so what it pulls in stays a
+/// dependency.
+pub(crate) fn replacing_with(
+    root: &Path,
+    packages: Vec<Package>,
+    asked: Option<&[String]>,
+) -> Result<Vec<(Record, Option<Record>)>, Error> {
     let present = installed(root)?;
     let replaced: Vec<Option<Record>> = packages
         .iter()
@@ -281,7 +308,7 @@ pub fn install_replacing(
                 .cloned()
         })
         .collect();
-    let done = install_with(root, packages, true, None)?;
+    let done = install_with(root, packages, true, asked, None)?;
     Ok(done
         .into_iter()
         .map(|record| {
@@ -295,12 +322,14 @@ pub fn install_replacing(
         .collect())
 }
 
-/// [`install`], and [`install_replacing`] when `replace`; its transaction
-/// stopped where `stop` says when it is given (the tests').
+/// [`install`], and [`install_replacing`] when `replace`, adding `asked`
+/// to the packages asked for when it is given; its transaction stopped
+/// where `stop` says when it is given (the tests').
 fn install_with(
     root: &Path,
     packages: Vec<Package>,
     replace: bool,
+    asked: Option<&[String]>,
     stop: Option<transaction::Stop>,
 ) -> Result<Vec<Record>, Error> {
     let present = installed(root)?;
@@ -372,8 +401,21 @@ fn install_with(
         done.push(package.record.clone());
     }
     changes.extend(records);
+    if let Some(asked) = asked {
+        let names = manage::requested_after(root, &present, asked, &[])?;
+        changes.push(requested_change(&names));
+    }
     transaction::run_until(root, &changes, stop)?;
     Ok(done)
+}
+
+/// The change that writes [`manage::REQUESTED`] as `names`.
+fn requested_change(names: &std::collections::BTreeSet<String>) -> Change {
+    Change::Put(
+        manage::REQUESTED.to_owned(),
+        0o644,
+        Content::Bytes(manage::requested_text(names).into_bytes()),
+    )
 }
 
 /// `bytes` at `path` with `mode`, written in place.
@@ -406,49 +448,108 @@ pub(crate) fn link(_target: &str, path: &Path) -> Result<(), Error> {
     ))
 }
 
-/// Remove the package `name` from `root`: its record first, then every file
-/// it lists, then each directory that held one and is empty now. Returns
-/// its record and the files that were already gone.
+/// Remove the package `name` from `root`: [`remove_all`] of it alone.
+/// Returns its record and the files that were already gone.
 ///
 /// # Errors
 ///
-/// No such package, one an installed package depends on, or a file that
-/// could not be deleted.
+/// As [`remove_all`].
 pub fn remove(root: &Path, name: &str) -> Result<(Record, Vec<String>), Error> {
+    remove_all(root, &[name.to_owned()])?
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error(format!("{name} is not installed")))
+}
+
+/// Remove the packages `names` from `root`, together, as one transaction
+/// ([`transaction`]): every record, then every file each lists, then each
+/// directory that held one and is empty now. Returns each record, in the
+/// order of `names`, with the files of it that were already gone.
+///
+/// # Errors
+///
+/// A name not installed, or named twice, one a package that stays depends
+/// on, or a file that could not be set aside; nothing is removed then.
+pub fn remove_all(root: &Path, names: &[String]) -> Result<Vec<(Record, Vec<String>)>, Error> {
+    remove_until(root, names, None)
+}
+
+/// [`remove_all`], its transaction stopped where `stop` says when it is
+/// given (the tests').
+fn remove_until(
+    root: &Path,
+    names: &[String],
+    stop: Option<transaction::Stop>,
+) -> Result<Vec<(Record, Vec<String>)>, Error> {
     let present = installed(root)?;
-    let record = present
-        .iter()
-        .find(|record| record.package.name == name)
-        .cloned()
-        .ok_or_else(|| Error(format!("{name} is not installed")))?;
-    if let Some(user) = present.iter().find(|other| {
-        other
-            .package
-            .depends
+    let mut going = Vec::new();
+    for (at, name) in names.iter().enumerate() {
+        if names.iter().take(at).any(|earlier| earlier == name) {
+            return refuse(format!("{name} is named twice"));
+        }
+        let record = present
             .iter()
-            .any(|dependency| dependency.name == name)
-    }) {
-        return refuse(format!(
-            "{} depends on {name}; remove it first",
-            user.package.name
-        ));
+            .find(|record| record.package.name == *name)
+            .cloned()
+            .ok_or_else(|| Error(format!("{name} is not installed")))?;
+        going.push(record);
     }
-    let record_path = under(root, &record::path(name));
-    fs::remove_file(&record_path).map_err(io_error(&record_path))?;
-    let mut gone = Vec::new();
-    for file in &record.files {
-        let path = under(root, &file.path);
-        match fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => gone.push(file.path.clone()),
-            Err(error) => return refuse(format!("{}: {error}", path.display())),
+    for record in &going {
+        let name = &record.package.name;
+        if let Some(user) = present.iter().find(|other| {
+            !names.contains(&other.package.name)
+                && other
+                    .package
+                    .depends
+                    .iter()
+                    .any(|dependency| dependency.name == *name)
+        }) {
+            return refuse(format!(
+                "{} depends on {name}; remove it first, or with it",
+                user.package.name
+            ));
         }
     }
-    for file in &record.files {
-        let mut at = under(root, &file.path);
-        while at.pop() && at != root && fs::remove_dir(&at).is_ok() {}
+    let mut changes: Vec<Change> = going
+        .iter()
+        .map(|record| Change::Delete(record::path(&record.package.name)))
+        .collect();
+    let mut done = Vec::new();
+    for record in going {
+        let mut gone = Vec::new();
+        for file in &record.files {
+            if fs::symlink_metadata(under(root, &file.path)).is_ok() {
+                changes.push(Change::Delete(file.path.clone()));
+            } else {
+                gone.push(file.path.clone());
+            }
+        }
+        done.push((record, gone));
     }
-    Ok((record, gone))
+    if manage::requested(root)?.is_some() {
+        let names = manage::requested_after(root, &present, &[], names)?;
+        changes.push(requested_change(&names));
+    }
+    transaction::run_until(root, &changes, stop)?;
+    Ok(done)
+}
+
+/// Say whether each of `names`, installed, was asked for (`requested`) or
+/// came as a dependency, in [`manage::REQUESTED`], written as a
+/// transaction of its own.
+///
+/// # Errors
+///
+/// The list cannot be read or written.
+pub fn mark(root: &Path, names: &[String], requested: bool) -> Result<(), Error> {
+    let present = installed(root)?;
+    let (add, drop): (&[String], &[String]) = if requested {
+        (names, &[])
+    } else {
+        (&[], names)
+    };
+    let after = manage::requested_after(root, &present, add, drop)?;
+    transaction::run_until(root, &[requested_change(&after)], None)
 }
 
 #[cfg(test)]

@@ -427,7 +427,12 @@ mod repository {
     use ferrix_softsign::token::{CKA_VALUE, ObjectHandle, SoftToken, Token};
 
     use super::{Made, install, names, package_at, read, read_all, root};
-    use crate::repo::{self, ACCEPTED, INDEX, Updated};
+    use crate::repo::{self, ACCEPTED, INDEX, Source, Updated};
+
+    /// A directory as a repository.
+    fn dir(path: &Path) -> Source {
+        Source::Dir(path.to_path_buf())
+    }
     use crate::{installed, sig, this_arch};
 
     /// The anchor id of the tests' package keys.
@@ -591,11 +596,11 @@ mod repository {
             ],
             &["base 1.1"],
         );
-        let updated = repo::update(&root, &repository, &anchors()).unwrap();
+        let updated = repo::update(&root, &dir(&repository), &anchors()).unwrap();
         assert!(matches!(updated, Updated::Accepted(ref i, None) if i.sequence == 1));
         assert!(fs::read(root.join(ACCEPTED)).is_ok());
         assert!(matches!(
-            repo::update(&root, &repository, &anchors()).unwrap(),
+            repo::update(&root, &dir(&repository), &anchors()).unwrap(),
             Updated::Same(_)
         ));
         let lines = repo::newer_lines(&root).unwrap();
@@ -609,12 +614,13 @@ mod repository {
             ]
         );
         // base alone, by name.
-        let done = repo::upgrade(&root, &repository, &["base".to_owned()], &anchors()).unwrap();
+        let done =
+            repo::upgrade(&root, &dir(&repository), &["base".to_owned()], &anchors()).unwrap();
         assert_eq!(done.len(), 1);
         assert_eq!(version_of(&root, "base"), "1.2");
         assert_eq!(fs::read(root.join("bin/base")).unwrap(), b"base 1.2\n");
         // The rest: app 2.0, and lib, which it needs and was not installed.
-        let done = repo::upgrade(&root, &repository, &[], &anchors()).unwrap();
+        let done = repo::upgrade(&root, &dir(&repository), &[], &anchors()).unwrap();
         let went: Vec<String> = done
             .iter()
             .map(|(r, old)| format!("{} {}", r.package.name, old.is_some()))
@@ -622,7 +628,7 @@ mod repository {
         assert_eq!(went, ["lib false", "app true"]);
         assert_eq!(names(&root), ["app", "base", "lib"]);
         assert!(
-            repo::upgrade(&root, &repository, &[], &anchors())
+            repo::upgrade(&root, &dir(&repository), &[], &anchors())
                 .unwrap()
                 .is_empty()
         );
@@ -640,13 +646,13 @@ mod repository {
         let base = made("base", "1.0", &[]);
         let first = publish(&repository, 5, std::slice::from_ref(&base), &[]);
         assert!(matches!(
-            repo::update(&root, &repository, &anchors()).unwrap(),
+            repo::update(&root, &dir(&repository), &anchors()).unwrap(),
             Updated::Accepted(_, None)
         ));
         // Older: refused, and the accepted index stays.
         let _ = publish(&repository, 4, std::slice::from_ref(&base), &[]);
         refused(
-            repo::update(&root, &repository, &anchors()),
+            repo::update(&root, &dir(&repository), &anchors()),
             "the repository's index: it is older than the one accepted (BelowFloor): refused",
         );
         assert_eq!(fs::read(root.join(ACCEPTED)).unwrap(), first);
@@ -658,13 +664,13 @@ mod repository {
             &[],
         );
         refused(
-            repo::update(&root, &repository, &anchors()),
+            repo::update(&root, &dir(&repository), &anchors()),
             "the repository's index 5 is not the index 5 accepted before: refused",
         );
         // Newer: accepted, naming the one it replaced.
         let _ = publish(&repository, 6, &[base], &[]);
         assert!(matches!(
-            repo::update(&root, &repository, &anchors()).unwrap(),
+            repo::update(&root, &dir(&repository), &anchors()).unwrap(),
             Updated::Accepted(ref i, Some(5)) if i.sequence == 6
         ));
         let _ = fs::remove_dir_all(&root);
@@ -676,7 +682,7 @@ mod repository {
         let repository = root.join("srv");
         let _ = install(&root, read_all(&[made("base", "1.0", &[])])).unwrap();
         let _ = publish(&repository, 1, &[made("base", "2.0", &[])], &[]);
-        let _ = repo::update(&root, &repository, &anchors()).unwrap();
+        let _ = repo::update(&root, &dir(&repository), &anchors()).unwrap();
         let file = file_of(&repository, "base", "2.0");
         let good = fs::read(&file).unwrap();
         // One byte changed, the length kept: the digest refuses it.
@@ -685,19 +691,26 @@ mod repository {
         changed[last] ^= 1;
         fs::write(&file, &changed).unwrap();
         refused(
-            repo::upgrade(&root, &repository, &[], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
             "base 2.0: base-2.0-",
         );
         refused(
-            repo::upgrade(&root, &repository, &[], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
             "is not the file the index names (its SHA-256 differs): refused",
         );
-        // A byte more: the size refuses it.
+        // A byte more: the fetch's bound, the index's size, refuses it
+        // before it is read past that size.
         let mut longer = good.clone();
         longer.push(0);
         fs::write(&file, &longer).unwrap();
         refused(
-            repo::upgrade(&root, &repository, &[], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
+            &format!("is longer than the {} bytes it may be: refused", good.len()),
+        );
+        // A byte less: the index's size refuses it.
+        fs::write(&file, &good[..good.len() - 1]).unwrap();
+        refused(
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
             &format!("bytes, and the index says {}", good.len()),
         );
         // Another package in its place, with the index made for it: the
@@ -724,9 +737,9 @@ mod repository {
             "base",
             0,
         );
-        let _ = repo::update(&root, &repository, &anchors()).unwrap();
+        let _ = repo::update(&root, &dir(&repository), &anchors()).unwrap();
         refused(
-            repo::upgrade(&root, &repository, &[], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
             "holds base 3.0, which is not the package the index names: refused",
         );
         // Nothing of any of them went in.
@@ -735,9 +748,9 @@ mod repository {
         // The control: the right file goes in.
         fs::write(&file, &good).unwrap();
         let _ = publish(&repository, 3, &[made("base", "2.0", &[])], &[]);
-        let _ = repo::update(&root, &repository, &anchors()).unwrap();
+        let _ = repo::update(&root, &dir(&repository), &anchors()).unwrap();
         assert_eq!(
-            repo::upgrade(&root, &repository, &[], &anchors())
+            repo::upgrade(&root, &dir(&repository), &[], &anchors())
                 .unwrap()
                 .len(),
             1
@@ -752,13 +765,13 @@ mod repository {
         let repository = root.join("srv");
         let _ = install(&root, read_all(&[made("app", "1.0", &[])])).unwrap();
         let _ = publish(&repository, 1, &[made("app", "2.0", &["gone"])], &[]);
-        let _ = repo::update(&root, &repository, &anchors()).unwrap();
+        let _ = repo::update(&root, &dir(&repository), &anchors()).unwrap();
         refused(
-            repo::upgrade(&root, &repository, &[], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
             "app 2.0 needs gone, which neither this root nor the repository has",
         );
         refused(
-            repo::upgrade(&root, &repository, &["other".to_owned()], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &["other".to_owned()], &anchors()),
             "other is not installed",
         );
         assert_eq!(version_of(&root, "app"), "1.0");
@@ -772,20 +785,45 @@ mod repository {
             repo::repository(&root, None),
             "no repository: name one with --repo",
         );
-        refused(
-            repo::repository(&root, Some("https://example.org/ferrix")),
-            "fetching over HTTP is not built yet",
+        assert_eq!(
+            repo::repository(&root, Some("https://example.org/ferrix")).unwrap(),
+            Source::Web(vec!["https://example.org/ferrix".to_owned()])
         );
+        refused(
+            repo::repository(&root, Some("https://example.org/a b")),
+            "has no place in a mirror's URL",
+        );
+        refused(repo::repository(&root, Some("https:///x")), "no host");
         assert_eq!(
             repo::repository(&root, Some("file:///srv/ferrix")).unwrap(),
-            PathBuf::from("/srv/ferrix")
+            dir(Path::new("/srv/ferrix"))
         );
         fs::create_dir_all(root.join("etc/pkg")).unwrap();
         fs::write(root.join(repo::REPOSITORY), "/srv/pkgs\n# a comment line\n").unwrap();
         assert_eq!(
             repo::repository(&root, None).unwrap(),
-            PathBuf::from("/srv/pkgs")
+            dir(Path::new("/srv/pkgs"))
         );
+        // Mirrors: every URL, in order; comments and blank lines passed over.
+        fs::write(
+            root.join(repo::REPOSITORY),
+            "# mirrors\nhttps://one.example/p\n\nhttps://two.example/p\n",
+        )
+        .unwrap();
+        assert_eq!(
+            repo::repository(&root, None).unwrap(),
+            Source::Web(vec![
+                "https://one.example/p".to_owned(),
+                "https://two.example/p".to_owned()
+            ])
+        );
+        // A mirror list with a directory in it is refused.
+        fs::write(
+            root.join(repo::REPOSITORY),
+            "https://one.example/p\n/srv/pkgs\n",
+        )
+        .unwrap();
+        refused(repo::repository(&root, None), "a mirror is an https:// URL");
         // An index for another architecture.
         let repository = root.join("srv");
         fs::create_dir_all(repository.join(this_arch())).unwrap();
@@ -801,7 +839,7 @@ mod repository {
         .unwrap();
         sign_file(&repository, INDEX, "good", sig::INDEX_SUBJECT, 1);
         refused(
-            repo::update(&root, &repository, &anchors()),
+            repo::update(&root, &dir(&repository), &anchors()),
             &format!("the repository's the index is for {other}"),
         );
         let _ = fs::remove_dir_all(&root);
@@ -817,63 +855,63 @@ mod repository {
         // The index signed by a key that is not the anchor's.
         sign_file(&repository, INDEX, "other", sig::INDEX_SUBJECT, 2);
         refused(
-            repo::update(&root, &repository, &anchors()),
+            repo::update(&root, &dir(&repository), &anchors()),
             "the repository's index: its signature does not verify (BadSignature): refused",
         );
         // Signed by the anchor's key, but this pkg trusts no key.
         sign_file(&repository, INDEX, "good", sig::INDEX_SUBJECT, 2);
         refused(
-            repo::update(&root, &repository, &[]),
+            repo::update(&root, &dir(&repository), &[]),
             "it is signed by no key this pkg trusts (UnknownAnchor): refused",
         );
         // Signed as a package, not the index.
         sign_file(&repository, INDEX, "good", "base", 2);
         refused(
-            repo::update(&root, &repository, &anchors()),
+            repo::update(&root, &dir(&repository), &anchors()),
             "(WrongSubject): refused",
         );
         // Signed with another sequence than the index says.
         sign_file(&repository, INDEX, "good", sig::INDEX_SUBJECT, 3);
         refused(
-            repo::update(&root, &repository, &anchors()),
+            repo::update(&root, &dir(&repository), &anchors()),
             "the repository's index says it is 2, and its signature names 3: refused",
         );
         // No signature.
         let at = repository.join(this_arch());
         fs::remove_file(at.join(format!("{INDEX}{}", sig::SUFFIX))).unwrap();
         refused(
-            repo::update(&root, &repository, &anchors()),
+            repo::update(&root, &dir(&repository), &anchors()),
             "the repository's index has no signature, index.toml.fxsig: refused",
         );
         assert!(fs::read(root.join(ACCEPTED)).is_err());
         // The control: signed as it should be, it is accepted.
         sign_file(&repository, INDEX, "good", sig::INDEX_SUBJECT, 2);
         assert!(matches!(
-            repo::update(&root, &repository, &anchors()).unwrap(),
+            repo::update(&root, &dir(&repository), &anchors()).unwrap(),
             Updated::Accepted(_, None)
         ));
         // A package signed by the other key, signed as another package,
         // and with no signature: each refused, nothing written.
         sign_file(&repository, &base, "other", "base", 0);
         refused(
-            repo::upgrade(&root, &repository, &[], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
             "base 2.0: its signature does not verify (BadSignature): refused",
         );
         sign_file(&repository, &base, "good", "app", 0);
         refused(
-            repo::upgrade(&root, &repository, &[], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
             "base 2.0: it is signed for something else (WrongSubject): refused",
         );
         fs::remove_file(at.join(format!("{base}{}", sig::SUFFIX))).unwrap();
         refused(
-            repo::upgrade(&root, &repository, &[], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
             &format!("base 2.0 has no signature, {base}.fxsig: refused"),
         );
         assert_eq!(version_of(&root, "base"), "1.0");
         // The control: its own signature, and it goes in.
         sign_file(&repository, &base, "good", "base", 0);
         assert_eq!(
-            repo::upgrade(&root, &repository, &[], &anchors())
+            repo::upgrade(&root, &dir(&repository), &[], &anchors())
                 .unwrap()
                 .len(),
             1
@@ -892,7 +930,7 @@ mod repository {
         let at = repository.join(this_arch());
         let _ = install(&root, read_all(&[made("base", "1.0", &[])])).unwrap();
         let first = publish(&repository, 1, &[made("base", "1.0", &[])], &[]);
-        let _ = repo::update(&root, &repository, &anchors()).unwrap();
+        let _ = repo::update(&root, &dir(&repository), &anchors()).unwrap();
         // Index 2, signed, then one byte of it changed: the length, the
         // sequence and the syntax kept, so only the digest can tell.
         let good = publish(&repository, 2, &[made("base", "2.0", &[])], &["base 2.0"]);
@@ -904,14 +942,14 @@ mod repository {
         assert_ne!(changed, good);
         fs::write(at.join(INDEX), &changed).unwrap();
         refused(
-            repo::update(&root, &repository, &anchors()),
+            repo::update(&root, &dir(&repository), &anchors()),
             "the repository's index: it is not the file its signature names (PayloadMismatch): refused",
         );
         assert_eq!(fs::read(root.join(ACCEPTED)).unwrap(), first);
         // The control: its own bytes, and it is accepted.
         fs::write(at.join(INDEX), &good).unwrap();
         assert!(matches!(
-            repo::update(&root, &repository, &anchors()).unwrap(),
+            repo::update(&root, &dir(&repository), &anchors()).unwrap(),
             Updated::Accepted(ref i, Some(1)) if i.sequence == 2
         ));
         // A package the index names, beside a signature under its own name
@@ -926,7 +964,7 @@ mod repository {
         )
         .unwrap();
         refused(
-            repo::upgrade(&root, &repository, &[], &anchors()),
+            repo::upgrade(&root, &dir(&repository), &[], &anchors()),
             "base 2.0: it is not the file its signature names (PayloadMismatch): refused",
         );
         assert_eq!(version_of(&root, "base"), "1.0");
@@ -934,12 +972,134 @@ mod repository {
         // The control: its own signature, and it goes in.
         sign_file(&repository, &base, "good", "base", 0);
         assert_eq!(
-            repo::upgrade(&root, &repository, &[], &anchors())
+            repo::upgrade(&root, &dir(&repository), &[], &anchors())
                 .unwrap()
                 .len(),
             1
         );
         assert_eq!(version_of(&root, "base"), "2.0");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// The path a request asks for, its headers read past.
+    fn asked_path(reader: &mut impl std::io::BufRead) -> String {
+        let mut first = String::new();
+        let _ = reader.read_line(&mut first);
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                break;
+            }
+        }
+        first.split(' ').nth(1).unwrap_or("/").to_owned()
+    }
+
+    /// A web server for `dir` on the loopback, as a mirror is: each path
+    /// asked for is noted in the list returned. It sends no length, so that
+    /// only `pkg`'s own bound can stop a file that is too long.
+    fn serve(dir: PathBuf) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{BufReader, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let noted = std::sync::Arc::clone(&asked);
+        let _server = std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let path = asked_path(&mut BufReader::new(stream.try_clone().unwrap()));
+                noted.lock().unwrap().push(path.clone());
+                let file = dir.join(path.trim_start_matches('/'));
+                let _ = match fs::read(&file) {
+                    Ok(bytes) => stream
+                        .write_all(b"HTTP/1.0 200 OK\r\nConnection: close\r\n\r\n")
+                        .and_then(|()| stream.write_all(&bytes)),
+                    Err(_) => {
+                        stream.write_all(b"HTTP/1.0 404 Not Found\r\nConnection: close\r\n\r\n")
+                    }
+                };
+            }
+        });
+        (url, asked)
+    }
+
+    #[test]
+    fn a_repository_on_the_web_is_fetched_with_curl() {
+        if !Path::new(crate::fetch::CURL).exists() {
+            // The host has no curl; test-pkg's HTTP row boots it instead.
+            return;
+        }
+        let root = root("repo-web");
+        let repository = root.join("srv");
+        let _ = install(&root, read_all(&[made("base", "1.0", &[])])).unwrap();
+        let _ = publish(
+            &repository,
+            1,
+            &[made("base", "1.1", &[]), made("lib", "1.0", &[])],
+            &["base 1.1"],
+        );
+        let (url, asked) = serve(repository.clone());
+        // The first mirror is down; the second serves.
+        let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let down = format!("http://{}", dead.local_addr().unwrap());
+        drop(dead);
+        let web = Source::Web(vec![down, url.clone()]);
+        let updated = repo::update(&root, &web, &anchors()).unwrap();
+        assert!(matches!(updated, Updated::Accepted(ref i, None) if i.sequence == 1));
+        let done = repo::upgrade(&root, &web, &[], &anchors()).unwrap();
+        assert_eq!(done.len(), 1);
+        assert_eq!(version_of(&root, "base"), "1.1");
+        // What passed is kept, and a second fetch of it takes the copy.
+        let file = format!("base-1.1-{}.fxpkg", this_arch());
+        let cached = root.join(crate::fetch::CACHE).join(&file);
+        assert!(cached.exists());
+        let before = asked.lock().unwrap().len();
+        let _ = crate::remove(&root, "base").unwrap();
+        let _ = install(&root, read_all(&[made("base", "1.0", &[])])).unwrap();
+        let _ = repo::upgrade(&root, &web, &[], &anchors()).unwrap();
+        let fetched_again: Vec<String> = asked.lock().unwrap()[before..]
+            .iter()
+            .filter(|path| path.ends_with(".fxpkg"))
+            .cloned()
+            .collect();
+        assert!(fetched_again.is_empty(), "{fetched_again:?}");
+        // A changed copy in the cache is not taken: fetched again.
+        fs::write(&cached, b"not the package").unwrap();
+        let _ = crate::remove(&root, "base").unwrap();
+        let _ = install(&root, read_all(&[made("base", "1.0", &[])])).unwrap();
+        let _ = repo::upgrade(&root, &web, &[], &anchors()).unwrap();
+        assert_eq!(version_of(&root, "base"), "1.1");
+        assert_eq!(repo::clean(&root).unwrap(), 1);
+        assert!(!cached.exists());
+        // A file the mirror changed is refused as one from a directory is.
+        let on_server = file_of(&repository, "base", "1.1");
+        let mut changed = fs::read(&on_server).unwrap();
+        let last = changed.len() - 1;
+        changed[last] ^= 1;
+        fs::write(&on_server, &changed).unwrap();
+        let _ = crate::remove(&root, "base").unwrap();
+        let _ = install(&root, read_all(&[made("base", "1.0", &[])])).unwrap();
+        refused(
+            repo::upgrade(&root, &web, &[], &anchors()),
+            "its SHA-256 differs): refused",
+        );
+        // An index past its bound is cut at it, though the mirror sends no
+        // length.
+        fs::write(
+            repository.join(this_arch()).join(INDEX),
+            vec![b'#'; usize::try_from(crate::fetch::INDEX_LIMIT).unwrap() + 10],
+        )
+        .unwrap();
+        refused(
+            repo::update(&root, &Source::Web(vec![url.clone()]), &anchors()),
+            "is longer than the 4194304 bytes it may be: refused",
+        );
+        // A signature the mirror does not have.
+        fs::remove_file(repository.join(this_arch()).join(format!("{INDEX}.fxsig"))).unwrap();
+        fs::write(repository.join(this_arch()).join(INDEX), b"[index]\n").unwrap();
+        refused(
+            repo::update(&root, &Source::Web(vec![url]), &anchors()),
+            "has no signature, index.toml.fxsig, that came",
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }
@@ -1000,7 +1160,7 @@ mod transaction {
             let _ = install(&root, read_all(&[base(), user()])).unwrap();
             let before = snapshot(&root);
             let packages = read_all(&[base_two(None), user_two()]);
-            match install_with(&root, packages, true, Some(Stop::Fail(k))) {
+            match install_with(&root, packages, true, None, Some(Stop::Fail(k))) {
                 Err(error) => {
                     assert!(
                         error.0.contains("every change undone, nothing changed"),
@@ -1061,7 +1221,7 @@ mod transaction {
             let _ = install(&root, read_all(&[base(), user()])).unwrap();
             let before = snapshot(&root);
             let packages = read_all(&[base_two(None), user_two()]);
-            match install_with(&root, packages, true, Some(Stop::Crash(k))) {
+            match install_with(&root, packages, true, None, Some(Stop::Crash(k))) {
                 Err(_) => {
                     assert!(root.join(JOURNAL).exists(), "stop {k}: no journal");
                     // Nothing else changes the root until it is put right.
@@ -1108,6 +1268,205 @@ mod transaction {
         let error = recover(&root).unwrap_err();
         assert!(error.0.contains("not a journal pkg wrote"), "{error}");
         assert!(root.join(JOURNAL).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+mod manage {
+    use std::fs;
+    use std::path::Path;
+    use std::time::Duration;
+
+    use super::{base, install, installed, read_all, root, user, walk};
+    use crate::manage::{LOCK, REQUESTED, lock, owner, requested, unneeded, verify};
+    use crate::transaction::{JOURNAL, Recovered, Stop, recover};
+    use crate::{mark, remove_all, remove_until};
+
+    fn names(root: &Path) -> Vec<String> {
+        super::names(root)
+    }
+
+    fn strings(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    /// Every path under `root` with what it holds, sorted.
+    fn snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut out: Vec<(String, Vec<u8>)> = walk(root)
+            .into_iter()
+            .map(|path| {
+                let held = match fs::read_link(&path) {
+                    Ok(target) => target.to_string_lossy().into_owned().into_bytes(),
+                    Err(_) => fs::read(&path).unwrap(),
+                };
+                (path.to_string_lossy().into_owned(), held)
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn packages_removed_together_go_together() {
+        let root = root("rm-together");
+        let _ = install(&root, read_all(&[base(), user()])).unwrap();
+        // base alone is refused while user stays, and nothing changes.
+        let before = snapshot(&root);
+        let error = remove_all(&root, &strings(&["base"])).unwrap_err();
+        assert!(error.0.contains("user depends on base"), "{error}");
+        assert_eq!(snapshot(&root), before);
+        // A name twice, or one not installed, is refused the same way.
+        let error = remove_all(&root, &strings(&["user", "user"])).unwrap_err();
+        assert!(error.0.contains("named twice"), "{error}");
+        let error = remove_all(&root, &strings(&["user", "nobody"])).unwrap_err();
+        assert!(error.0.contains("nobody is not installed"), "{error}");
+        assert_eq!(snapshot(&root), before);
+        // The control: both together go, every file and emptied directory.
+        let done = remove_all(&root, &strings(&["base", "user"])).unwrap();
+        assert_eq!(done.len(), 2);
+        assert!(names(&root).is_empty());
+        assert!(!root.join("bin/user").exists());
+        assert!(!root.join("usr/lib/base").exists());
+        assert!(!root.join(JOURNAL).exists());
+        assert_eq!(requested(&root).unwrap().unwrap().len(), 0);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_removal_stopped_at_any_rename_is_undone_by_the_next_pkg() {
+        for k in 0.. {
+            let root = root(&format!("rm-stop-{k}"));
+            let _ = install(&root, read_all(&[base(), user()])).unwrap();
+            let before = snapshot(&root);
+            match remove_until(&root, &strings(&["user", "base"]), Some(Stop::Crash(k))) {
+                Err(_) => {
+                    assert!(root.join(JOURNAL).exists(), "stop {k}: no journal");
+                    assert_eq!(recover(&root).unwrap(), Some(Recovered::RolledBack));
+                    assert_eq!(snapshot(&root), before, "stop {k}");
+                    assert_eq!(names(&root), ["base", "user"], "stop {k}");
+                    let _ = fs::remove_dir_all(&root);
+                }
+                Ok(_) => {
+                    assert!(k > 4, "the removal has more than four renames");
+                    assert!(names(&root).is_empty());
+                    let _ = fs::remove_dir_all(&root);
+                    break;
+                }
+            }
+        }
+        // And a rename that fails: undone at once.
+        let root = root("rm-fail");
+        let _ = install(&root, read_all(&[base(), user()])).unwrap();
+        let before = snapshot(&root);
+        let error =
+            remove_until(&root, &strings(&["user", "base"]), Some(Stop::Fail(2))).unwrap_err();
+        assert!(error.0.contains("every change undone"), "{error}");
+        assert_eq!(snapshot(&root), before);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn what_nothing_asked_for_needs_is_found() {
+        let root = root("unneeded");
+        let _ = install(&root, read_all(&[base(), user()])).unwrap();
+        let asked = requested(&root).unwrap().unwrap();
+        assert_eq!(asked.into_iter().collect::<Vec<_>>(), ["base", "user"]);
+        // base a dependency: user still needs it.
+        mark(&root, &strings(&["base"]), false).unwrap();
+        assert!(unneeded(&root).unwrap().is_empty());
+        // user a dependency too: nothing asked for needs either.
+        mark(&root, &strings(&["user"]), false).unwrap();
+        assert_eq!(unneeded(&root).unwrap(), ["base", "user"]);
+        // The control: user asked for again, base is needed through it.
+        mark(&root, &strings(&["user"]), true).unwrap();
+        assert!(unneeded(&root).unwrap().is_empty());
+        // A root with no list, as an image build makes one, counts every
+        // package as asked for, and marking one writes the others in.
+        fs::remove_file(root.join(REQUESTED)).unwrap();
+        assert!(unneeded(&root).unwrap().is_empty());
+        mark(&root, &strings(&["base"]), false).unwrap();
+        let asked = requested(&root).unwrap().unwrap();
+        assert_eq!(asked.into_iter().collect::<Vec<_>>(), ["user"]);
+        // A removal drops its names from the list.
+        let _ = remove_all(&root, &strings(&["user", "base"])).unwrap();
+        assert!(requested(&root).unwrap().unwrap().is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn verify_names_each_file_unlike_its_record() {
+        let root = root("verify");
+        let _ = install(&root, read_all(&[base(), user()])).unwrap();
+        // The control first: a root as installed has nothing to say.
+        assert!(verify(&root, &[]).unwrap().is_empty());
+        // Same length, other bytes: only the digest tells.
+        fs::write(root.join("bin/user"), b"#!/bin/sh\necho usex\n").unwrap();
+        fs::remove_file(root.join("usr/lib/base/data")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(root.join("bin/base"), fs::Permissions::from_mode(0o700)).unwrap();
+            fs::remove_file(root.join("bin/base-too")).unwrap();
+            std::os::unix::fs::symlink("elsewhere", root.join("bin/base-too")).unwrap();
+        }
+        let lines = verify(&root, &[]).unwrap();
+        assert!(
+            lines.contains(&"user: /bin/user is not the file it was installed as".to_owned()),
+            "{lines:?}"
+        );
+        assert!(
+            lines.contains(&"base: /usr/lib/base/data is missing".to_owned()),
+            "{lines:?}"
+        );
+        #[cfg(unix)]
+        {
+            assert!(
+                lines.contains(&"base: /bin/base has mode 700, not 755".to_owned()),
+                "{lines:?}"
+            );
+            assert!(
+                lines.contains(&"base: /bin/base-too links to elsewhere, not base".to_owned()),
+                "{lines:?}"
+            );
+        }
+        // One package alone, and a name not installed.
+        let lines = verify(&root, &["user".to_owned()]).unwrap();
+        assert_eq!(
+            lines,
+            ["user: /bin/user is not the file it was installed as"]
+        );
+        let error = verify(&root, &["nobody".to_owned()]).unwrap_err();
+        assert!(error.0.contains("nobody is not installed"), "{error}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_file_names_its_package() {
+        let root = root("owns");
+        let _ = install(&root, read_all(&[base(), user()])).unwrap();
+        let owns = |path: &str| owner(&root, path).unwrap().map(|r| r.package.name);
+        assert_eq!(owns("/bin/user").as_deref(), Some("user"));
+        assert_eq!(owns("usr/lib/base/data").as_deref(), Some("base"));
+        assert_eq!(owns("/bin/base-too").as_deref(), Some("base"));
+        assert_eq!(owns("/bin/nobody"), None);
+        assert_eq!(owns(&format!("/{REQUESTED}")), None);
+        assert_eq!(installed(&root).unwrap().len(), 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_second_pkg_waits_for_the_lock() {
+        let root = root("lock");
+        let held = lock(&root, Duration::ZERO).unwrap();
+        assert!(root.join(LOCK).exists());
+        let error = lock(&root, Duration::from_millis(250)).unwrap_err();
+        assert!(
+            error.0.contains("another pkg is changing this root"),
+            "{error}"
+        );
+        // The control: let go, and the next one takes it at once.
+        drop(held);
+        let _again = lock(&root, Duration::ZERO).unwrap();
         let _ = fs::remove_dir_all(&root);
     }
 }
