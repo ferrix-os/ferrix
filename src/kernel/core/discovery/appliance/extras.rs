@@ -133,8 +133,7 @@ impl Volume {
             .ok_or("no eligible VirtIO SCSI function")?;
         node.verify_config().map_err(|_| "PCI verification")?;
         let function = Mastering(node);
-        node.bind_domain(crate::discovery::devmgr::unisolated_allowed())
-            .map_err(|_| "DMA domain")?;
+        super::bind(node)?;
         let (control, boot) = Endpoint::pair().map_err(|_| "channel")?;
         send(
             &control,

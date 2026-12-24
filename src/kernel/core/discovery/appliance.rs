@@ -372,6 +372,15 @@ type Started = (
     [Service; 3],
     Arc<Endpoint>,
 );
+/// Bind `node`'s domain, and have it held back or admitted as `devmgr`'s bind
+/// would (`DeviceNode::ask_canary`).
+fn bind(node: &device::DeviceNode) -> Result<(), &'static str> {
+    let unisolated = super::devmgr::unisolated_allowed();
+    node.bind_domain(unisolated).map_err(|_| "DMA domain")?;
+    node.ask_canary(unisolated);
+    Ok(())
+}
+
 fn start_services(view: &BootView<'_>) -> Result<Started, &'static str> {
     let nic = device::devices()
         .iter()
@@ -386,8 +395,7 @@ fn start_services(view: &BootView<'_>) -> Result<Started, &'static str> {
         })
         .ok_or("no eligible VirtIO NIC")?;
     nic.verify_config().map_err(|_| "PCI verification")?;
-    nic.bind_domain(super::devmgr::unisolated_allowed())
-        .map_err(|_| "DMA domain")?;
+    bind(nic)?;
     let _ = mm::keep_initrd(view)
         .map_err(|_| "archive map")?
         .ok_or("no archive")?;

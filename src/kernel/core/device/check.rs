@@ -1058,7 +1058,8 @@ pub(super) fn check_node(
 /// as they were found, whatever firmware set.
 ///
 /// On the first published function with a configuration space that is not a
-/// bridge; a machine with none has nothing to switch.
+/// bridge and not one held back from every driver, whose DMA does not go on
+/// ([`DeviceNode::unproven`]); a machine with none has nothing to switch.
 ///
 /// Verifies: L.device.9
 #[allow(
@@ -1076,7 +1077,7 @@ pub(super) fn check_dma_switch(nodes: &[Arc<DeviceNode>]) -> Result<(), Failure>
     };
     let Some(node) = nodes
         .iter()
-        .find(|node| node.config_phys().is_some() && !is_bridge(node))
+        .find(|node| node.config_phys().is_some() && !is_bridge(node) && !node.unproven())
     else {
         return Ok(());
     };

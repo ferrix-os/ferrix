@@ -18,6 +18,10 @@
 //! turned on for a driver, unless the boot carries `ferrix.unisolated`. The
 //! answer is given once and holds for the boot.
 //!
+//! Under `max` a function below a switch that may turn its requests to another
+//! device (`iommu::turned`) is held back in the same way, whatever its class,
+//! and nothing is asked of it: its unit does not see those requests.
+//!
 //! What is shown is that a read was refused, not a write. Only this one class
 //! is asked: any other function's domain rests on what firmware says and on
 //! what virtio offers.
@@ -31,8 +35,8 @@ use ferrix_pci::capability::{self, ExtendedCapabilities, ID_MSIX, ID_PCI_EXPRESS
 use ferrix_sync::Once;
 
 use super::{COMMAND, COMMAND_BUS_MASTER, ConfigWrites, DeviceNode, msix};
-use crate::iommu::Domain;
 use crate::iommu::canary::{Pages, Refused, Watch};
+use crate::iommu::{self, Domain};
 use crate::mmio::Mmio;
 use crate::{arch, mm, println, sched, timer, vmap};
 
@@ -65,6 +69,8 @@ const SHOWN: u8 = 2;
 const NOT_SHOWN: u8 = 3;
 /// As [`NOT_SHOWN`], and `ferrix.unisolated` admits it all the same.
 const EXCUSED: u8 = 4;
+/// Its domain is bound and there is nothing to ask of it.
+const NOT_ONE: u8 = 5;
 
 /// The two pages, made at boot and kept: the first one's frame.
 static FRAMES: Once<Option<u64>> = Once::new();
@@ -140,9 +146,9 @@ impl DeviceNode {
     /// that its unit is in its way: nothing of it is a driver's yet, or ever.
     pub fn unproven(&self) -> bool {
         match self.canary.load(Ordering::Acquire) {
-            SHOWN | EXCUSED => false,
+            SHOWN | EXCUSED | NOT_ONE => false,
             ASKING | NOT_SHOWN => true,
-            _ => self.is_asked(),
+            _ => self.is_asked() || self.is_turned(),
         }
     }
 
@@ -150,6 +156,16 @@ impl DeviceNode {
     /// the boot admits it.
     pub fn excused(&self) -> bool {
         self.canary.load(Ordering::Acquire) == EXCUSED
+    }
+
+    /// A function whose requests a switch may turn before its unit has them,
+    /// under a kernel that gives no driver one.
+    fn is_turned(&self) -> bool {
+        iommu::TURNED_REFUSED
+            && self.explicit_bind()
+            && self.pci_function().is_some_and(|_| {
+                matches!(self.location, super::Location::Pci(function) if iommu::turned(function))
+            })
     }
 
     /// An NVMe controller behind a unit, under a kernel whose `devmgr` binds.
@@ -166,25 +182,28 @@ impl DeviceNode {
     /// its domain is bound, and until this ends nothing of it is given out.
     /// `unisolated` is the boot's `ferrix.unisolated`.
     pub fn ask_canary(&self, unisolated: bool) {
-        if !self.is_asked()
-            || self
-                .canary
-                .compare_exchange(NOT_ASKED, ASKING, Ordering::AcqRel, Ordering::Acquire)
-                .is_err()
+        let turned = self.is_turned();
+        let first = if turned || self.is_asked() {
+            ASKING
+        } else {
+            NOT_ONE
+        };
+        if self
+            .canary
+            .compare_exchange(NOT_ASKED, first, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+            || first == NOT_ONE
         {
             return;
         }
         let began = timer::now_nanos();
-        let asked = match (self.domain_made(), take_pages()) {
-            (Some(domain), Ok(pages)) => {
-                let (asked, stopped) = self.ask_quietly(&domain, pages);
-                if stopped {
-                    TAKEN.store(false, Ordering::Release);
-                }
-                asked
-            }
-            (None, _) => Asked::Nothing("it has no domain"),
-            (_, Err(why)) => Asked::Nothing(why),
+        // Before the pages are taken: what is not asked is to leave them free.
+        let asked = if turned {
+            Asked::Nothing(
+                "a switch above it may turn its requests to another device before its unit",
+            )
+        } else {
+            self.ask_with_pages()
         };
         let took = timer::now_nanos().saturating_sub(began) / 1_000_000;
         let (shown, word, what) = match asked {
@@ -206,6 +225,23 @@ impl DeviceNode {
             self.location,
         );
         self.canary.store(answer, Ordering::Release);
+    }
+
+    /// [`DeviceNode::ask_quietly`] with the two pages, given back once the
+    /// controller was seen to stop.
+    fn ask_with_pages(&self) -> Asked {
+        let Some(domain) = self.domain_made() else {
+            return Asked::Nothing("it has no domain");
+        };
+        let pages = match take_pages() {
+            Ok(pages) => pages,
+            Err(why) => return Asked::Nothing(why),
+        };
+        let (asked, stopped) = self.ask_quietly(&domain, pages);
+        if stopped {
+            TAKEN.store(false, Ordering::Release);
+        }
+        asked
     }
 
     /// [`DeviceNode::ask`] with the function's MSI-X off, which is on again after

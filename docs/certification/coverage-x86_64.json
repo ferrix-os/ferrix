@@ -1915,10 +1915,6 @@
           "digest": "737c14b251811268",
           "offsets": [2, 3]
         },
-        "fn check_dma_switch": {
-          "digest": "d284a49cbd55a2f4",
-          "offsets": [4, 8, 10, 12, 22, 24, 28, 33, 35, 36, 41, 43, 44, 47, 52, 54, 56, 60]
-        },
         "fn check_exclusive": {
           "digest": "db71ed76dd9df043",
           "offsets": [6, 9, 10, 12, 21, 22]

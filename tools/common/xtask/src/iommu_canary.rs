@@ -96,14 +96,20 @@ pub(crate) fn judge(lines: &[String]) -> std::result::Result<&str, String> {
     let line = line.split_once("canary ").map_or("", |(_, said)| said);
     let after = lines.get(at..).unwrap_or_default();
     let drive = line.split_once(": ").map_or("", |(drive, _)| drive);
-    let served = after
-        .iter()
-        .any(|line| line.contains(SERVED) && line.trim_end().ends_with(&format!(", {drive}")));
+    let served = served(after, drive);
     match (line.contains(SHOWN), served) {
         (true, true) => Ok(line.trim()),
         (true, false) => Err(format!("{}, and its driver was not started", line.trim())),
         (false, _) => Err(format!("{}, and {}", line.trim(), driver(lines))),
     }
+}
+
+/// Whether the driver of `drive`, as the kernel names it, came to the server.
+pub(crate) fn served(lines: &[String], drive: &str) -> bool {
+    let end = format!(", {drive}");
+    lines
+        .iter()
+        .any(|line| line.contains(SERVED) && line.trim_end().ends_with(&end))
 }
 
 /// Whether devmgr refused the drive that was not shown a driver. The machine's

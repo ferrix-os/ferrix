@@ -368,6 +368,15 @@ round its unit reads and writes the kernel's two pages in that moment, and
 could as well reach any other: the kernel, and no driver, has its registers
 then. Real controllers have not been tried.
 
+**Under `max`, nothing below a switch that may turn requests** (2026-12-24,
+`L.iommu.122`). A PCIe switch may pass one device's request straight to
+another below it, and no unit sees it. The ports' access control services stop
+that; where a switch's downstream port does not hold them, `max` gives out no
+register, interrupt or pin of any device below, whatever its class, and says
+`NOT SHOWN: a switch above it may turn its requests`. Bit 0 is then clear, and
+devmgr and `ferrix.unisolated` do as above. `fast` and the other profiles
+start such a device. `test-pci-acs --kernel-profile max` is the row.
+
 **Argued, not checked** (ledger 4153 (4)): `start` is devmgr's only path
 that sends a device handle. The only `write_with` that carries handles is in
 `launch_in`; `launch` and `launch_in` are called only from the `start_*`

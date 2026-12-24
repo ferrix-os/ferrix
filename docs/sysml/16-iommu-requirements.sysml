@@ -1697,7 +1697,8 @@ package FerrixIommuRequirements {
                 RISC-V IOMMU. Controls: with both pages mapped in the domain, and with the first alone, it says GOES
                 ROUND ITS UNIT.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("device::canary::DeviceNode::ask_canary", "device::canary::DeviceNode::ask",
+            attribute :>> unit = ("device::canary::DeviceNode::ask_canary", "device::canary::DeviceNode::ask_with_pages",
+                "device::canary::DeviceNode::ask",
                 "device::canary::DeviceNode::is_asked", "device::canary::DeviceNode::canary_window",
                 "device::canary::DeviceNode::canary_quiet", "device::canary::init", "device::canary::take_pages",
                 "device::canary::fill", "device::canary::answered", "device::canary::late_look",
@@ -1773,7 +1774,7 @@ package FerrixIommuRequirements {
                 offers, and the way ends at a root port whose slot has root ports alone. A function of the root complex
                 shall read not known. The boot shall count the three and name each that is not confined, and
                 device_isolation shall answer bit 4 for a confined one alone. No profile starts or refuses a driver by
-                that bit.";
+                that bit; what max refuses is L.iommu.122's.";
             attribute :>> criterion = "Host tests of ferrix-pci's reach: root ports, a switch, a port without services,
                 neighbours at each level, a bridge of another kind, two bridges of one bus. ferrix-devmgr-proto: admission
                 is the same with the bit and without. test-pci-acs: a drive below a root port is confined; below a port
@@ -1793,6 +1794,23 @@ package FerrixIommuRequirements {
             attribute :>> parent = "H.DMA.1";
             attribute :>> unit = ("iommu::kept_apart", "boot_authority::node_of",
                 "ferrix_kernel_partition_devices::Assignment::select");
+        }
+        requirement <'L.iommu.122'> maxDrivesNothingASwitchMayTurn : ItemLowLevel {
+            attribute :>> statement = "A max kernel, and one of level sc4, shall give no register, interrupt or pin of a PCI function to a
+                driver, and shall not turn its bus mastering on for one, where on the function's way up a switch's
+                downstream port does not hold source validation, request and completion redirect and upstream
+                forwarding, the function is on a switch's own bus and none of its ports, a bridge is neither a root port nor a switch's port, one bus has two bridges, or the way
+                does not end. It shall say so by name when the function's domain is bound, device_isolation shall
+                answer bit 0 clear, and ferrix.unisolated alone shall admit it. A root port without the services, and
+                functions that share a bus, are not refused by this.";
+            attribute :>> criterion = "Host tests of ferrix-pci's turned: a switch's port with each service missing in
+                turn, one further up, a function beside a switch's ports, a bridge of another kind, two bridges of one bus, a loop, a bridge without
+                numbers, a root port without services. test-pci-acs under max: the drive below a switch without
+                services is named and has no driver, and below a root port with or without them it has one; under fast
+                all three have one. By hand, max with ferrix.unisolated: the drive below the switch has a driver.";
+            attribute :>> parent = "H.DMA.1";
+            attribute :>> unit = ("iommu::turned", "device::canary::DeviceNode::is_turned",
+                "device::canary::DeviceNode::unproven", "device::canary::DeviceNode::ask_canary");
         }
     }
 }

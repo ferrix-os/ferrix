@@ -266,6 +266,7 @@ const TEST_IOMMU_CANARY: &[&str] = &[
 /// device it holds back by it.
 const TEST_PCI_ACS: &[&str] = &[
     "test-pci-acs --accel kvm --kernel-profile fast",
+    "test-pci-acs --accel kvm --kernel-profile max",
     "test-first-processes --personality user",
 ];
 
@@ -273,6 +274,7 @@ const TEST_PCI_ACS: &[&str] = &[
 fn reaches_pci_acs(path: &str) -> bool {
     [
         "src/kernel/core/boot_authority.rs",
+        "src/kernel/core/device/canary.rs",
         "src/kernel/core/discovery/pci.rs",
         "src/kernel/core/iommu.rs",
         "src/kernel/services/partition-devices/",

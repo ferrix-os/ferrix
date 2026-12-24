@@ -1769,7 +1769,7 @@ checks above is `pub` for raised checks (F3).
 | `Expected::kaslr` | field | bin |  |
 | `Expected::mitigations` | field | bin |  |
 | `Expected::pstore` | field | item, load, bin |  |
-| `Expected::unisolated` | field | bin |  |
+| `Expected::unisolated` | field | item, bin |  |
 | `Expected::vtd` | field | load, bin |  |
 | `Report::budgets` | field | bin |  |
 | `Report::configs` | field | bin |  |

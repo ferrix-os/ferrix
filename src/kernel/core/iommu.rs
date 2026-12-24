@@ -2948,6 +2948,16 @@ pub const HELD_TO_K14: bool = cfg!(any(
     ferrix_profile = "max",
 ));
 
+/// Whether this kernel gives no driver a PCI function whose requests a switch
+/// may turn to another device before its unit has them: `max`, and the level
+/// that carries its claim.
+pub(crate) const TURNED_REFUSED: bool = cfg!(any(ferrix_level = "sc4", ferrix_profile = "max"));
+
+/// Whether a switch above `function` may do that ([`acs::turned`]).
+pub(crate) fn turned(function: Address) -> bool {
+    acs::turned(function, &PORTS.lock())
+}
+
 /// [`domain_for`] for a function no RMRR gave an identity domain: `None` only
 /// when its unit refused the attachment under [`HELD_TO_K14`].
 fn domain_placed(programmed: &'static Programmed, function: Address) -> Option<Domain> {

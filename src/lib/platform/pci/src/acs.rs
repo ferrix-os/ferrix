@@ -247,5 +247,46 @@ pub fn reach(
     Reach::Open
 }
 
+/// Whether a switch above `function` may hand its requests to a device beside
+/// it, or let them pass under another's ID, before the root complex and any
+/// IOMMU there has them: a downstream port that does not stop both, a place
+/// inside a switch beside its ports, a bridge of a bus its devices share, or
+/// buses numbered so that no way up is told.
+///
+/// It is less than not [`Reach::Confined`]: a root port, and the functions
+/// beside this one on its own bus, are not asked about.
+#[must_use]
+pub fn turned(function: Address, ports: &[Port]) -> bool {
+    let mut at = function;
+    for _ in 0..=u8::MAX as usize {
+        // No bridge has bus 0 behind it: firmware left one that says so without
+        // numbers, and it is above nothing.
+        let mut above = ports.iter().filter(|port| {
+            port.secondary != 0
+                && port.address.segment() == at.segment()
+                && port.secondary == at.bus()
+        });
+        let (port, second) = (above.next(), above.next());
+        let Some(port) = port else {
+            return false;
+        };
+        let stopped = match port.kind {
+            Kind::Root => true,
+            // A switch's own bus is for its downstream ports: what else is on
+            // it is behind none of them.
+            Kind::Upstream => ports
+                .iter()
+                .any(|below| below.address == at && below.kind == Kind::Downstream),
+            Kind::Downstream => port.stops(),
+            Kind::Other => false,
+        };
+        if !stopped || second.is_some() {
+            return true;
+        }
+        at = port.address;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests;
