@@ -267,6 +267,50 @@ fn made_with(
     Ok((record, bytes))
 }
 
+/// `pkg-conf` of `version`: its program, and its configuration file
+/// `etc/pkg-conf.conf`, whose one line says `says` (`docs/PACKAGES.md`
+/// §3.4).
+fn made_config(version: &str, says: &str, arch: Arch) -> Result<Vec<u8>> {
+    let text = format!(
+        "[package]\nname = \"pkg-conf\"\nversion = \"{version}\"\ndescription = \"test-pkg's pkg-conf\"\n\
+         license = \"MIT\"\nabi = \"linux\"\narches = [\"{arch}\"]\nconfig = [\"etc/pkg-conf.conf\"]\n\n\
+         [[package.files]]\nfrom = \"pkg-conf\"\nto = \"bin/pkg-conf\"\nmode = \"755\"\n\n\
+         [[package.files]]\nfrom = \"pkg-conf.conf\"\nto = \"etc/pkg-conf.conf\"\nmode = \"644\"\n",
+        arch = arch.name()
+    );
+    let mut package = manifest::recipe(&text)
+        .map_err(|error| Error::new(format!("test-pkg's pkg-conf: {error}")))?
+        .package;
+    package.arches = vec![arch.name().to_owned()];
+    let program = format!("pkg-conf: {version}\n").into_bytes();
+    let conf = format!("pkg-conf: {says}\n").into_bytes();
+    let record = Record {
+        package,
+        files: vec![
+            Installed::of("bin/pkg-conf", 0o755, &program),
+            Installed::of("etc/pkg-conf.conf", 0o644, &conf),
+        ],
+    };
+    let files = vec![
+        File {
+            path: "bin/pkg-conf".to_owned(),
+            mode: 0o755,
+            content: Content::Bytes(program),
+        },
+        File {
+            path: "etc/pkg-conf.conf".to_owned(),
+            mode: 0o644,
+            content: Content::Bytes(conf),
+        },
+        File {
+            path: record::path("pkg-conf"),
+            mode: 0o644,
+            content: Content::Bytes(record::render(&record).into_bytes()),
+        },
+    ];
+    initramfs::package(&files)
+}
+
 /// Where the boot's repositories are (`docs/UPDATES.md` §2.4): one
 /// directory each, `<arch>/index.toml` and the package files it names.
 const REPOSITORIES: &str = "srv/pkg-repo";
@@ -696,6 +740,13 @@ pkg autoremove --yes && echo "pkg-test: ok autoremoved"
 ferrix-statd --seconds 1 > /dev/null 2>&1 || echo "pkg-test: ok statd went"
 read -r line < /bin/pkg-lib && echo "pkg-test: ok pkg-lib stayed, pkg-user needs it"
 pkg list | while read -r line; do case "$line" in 'pkg-base '*) echo "pkg-test: ok pkg-base stayed";; esac; done
+pkg install $P/conf1.fxpkg > /dev/null && echo "pkg-test: ok installed pkg-conf"
+echo "pkg-conf: mine" > /etc/pkg-conf.conf
+pkg install --replace $P/conf2.fxpkg | while read -r line; do case "$line" in "pkg: kept your /etc/pkg-conf.conf; pkg-conf's version is /etc/pkg-conf.conf.pkg-dist") echo "pkg-test: ok kept a changed configuration file";; esac; done
+read -r line < /etc/pkg-conf.conf && case "$line" in 'pkg-conf: mine') echo "pkg-test: ok the person's configuration stayed";; esac
+read -r line < /etc/pkg-conf.conf.pkg-dist && case "$line" in 'pkg-conf: two') echo "pkg-test: ok the new version is beside it";; esac
+pkg verify pkg-conf | while read -r line; do case "$line" in 'pkg-conf: /etc/pkg-conf.conf is changed from the version installed (a configuration file)') echo "pkg-test: ok verify named the configuration as changed";; esac; done
+pkg remove pkg-conf | while read -r line; do case "$line" in "pkg: left /etc/pkg-conf.conf in place: it is changed from pkg-conf's") echo "pkg-test: ok the removal left the changed configuration";; esac; done
 dhcpc -i eth0 -n -q -t 5 -T 2 > /dev/null && echo "pkg-test: ok took a lease"
 pkg install $P/curl.fxpkg > /dev/null && echo "pkg-test: ok installed curl"
 W=http://10.0.2.2:@PORT@
@@ -708,7 +759,7 @@ pkg update | while read -r line; do case "$line" in 'pkg: index 5 for '*' is the
 "#;
 
 /// The lines the boot must print, in any order.
-const WANTED: [&str; 77] = [
+const WANTED: [&str; 83] = [
     "pkg-test: started",
     "pkg-test: ok installed",
     "pkg-test: ok listed",
@@ -778,6 +829,12 @@ const WANTED: [&str; 77] = [
     "pkg-test: ok statd went",
     "pkg-test: ok pkg-lib stayed, pkg-user needs it",
     "pkg-test: ok pkg-base stayed",
+    "pkg-test: ok installed pkg-conf",
+    "pkg-test: ok kept a changed configuration file",
+    "pkg-test: ok the person's configuration stayed",
+    "pkg-test: ok the new version is beside it",
+    "pkg-test: ok verify named the configuration as changed",
+    "pkg-test: ok the removal left the changed configuration",
     "pkg-test: ok took a lease",
     "pkg-test: ok installed curl",
     "pkg-test: ok refused an older index over HTTP",
@@ -870,6 +927,46 @@ fn serve(arch: Arch, files: &[File]) -> Result<u16> {
     Ok(port)
 }
 
+/// `test-pkg`'s packages under [`PACKAGES`], with `pkg` itself at
+/// [`PROGRAM`]: statd, pkg-base 1.0 and 2.0 with a copy of each changed
+/// after its record was written, pkg-user, and pkg-conf 1.0 and 2.0.
+fn local_files(arch: Arch, program: &[u8], statd: Vec<u8>) -> Result<Vec<File>> {
+    let base = made("pkg-base", &[], arch)?;
+    let changed = initramfs::with_files_changed(&base, |name, data| {
+        Ok((name == "bin/pkg-base").then(|| [data, b"changed\n".as_slice()].concat()))
+    })?;
+    // pkg-base 2.0: its line changed and a file of its own added, and
+    // a copy of it with one byte changed after its record was written.
+    let base2 = made_at("pkg-base", "2.0", "two", Some("pkg-base-two"), &[], arch)?;
+    let changed2 = initramfs::with_files_changed(&base2, |name, data| {
+        Ok((name == "bin/pkg-base").then(|| [data, b"changed\n".as_slice()].concat()))
+    })?;
+    Ok(vec![
+        File {
+            path: PROGRAM.to_owned(),
+            mode: 0o755,
+            content: Content::Bytes(program.to_vec()),
+        },
+        package_file("statd", statd),
+        package_file("base", base),
+        package_file("changed", changed),
+        package_file("user", made("pkg-user", &["pkg-base"], arch)?),
+        package_file("base2", base2),
+        package_file("changed2", changed2),
+        package_file("conf1", made_config("1.0", "one", arch)?),
+        package_file("conf2", made_config("2.0", "two", arch)?),
+    ])
+}
+
+/// `name`'s package as a file under [`PACKAGES`].
+fn package_file(name: &str, bytes: Vec<u8>) -> File {
+    File {
+        path: format!("{PACKAGES}/{name}.fxpkg"),
+        mode: 0o644,
+        content: Content::Bytes(bytes),
+    }
+}
+
 /// `cargo xtask test-pkg`: on each architecture, `pkg` installs, runs and
 /// removes the stat service, and refuses what it must.
 ///
@@ -891,34 +988,7 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
         };
         let statd = crate::apps::built_package("statd", arch, args.release)?
             .ok_or_else(|| Error::new(format!("the statd app is not built for {arch}")))?;
-        let base = made("pkg-base", &[], arch)?;
-        let changed = initramfs::with_files_changed(&base, |name, data| {
-            Ok((name == "bin/pkg-base").then(|| [data, b"changed\n".as_slice()].concat()))
-        })?;
-        // pkg-base 2.0: its line changed and a file of its own added, and
-        // a copy of it with one byte changed after its record was written.
-        let base2 = made_at("pkg-base", "2.0", "two", Some("pkg-base-two"), &[], arch)?;
-        let changed2 = initramfs::with_files_changed(&base2, |name, data| {
-            Ok((name == "bin/pkg-base").then(|| [data, b"changed\n".as_slice()].concat()))
-        })?;
-        let package = |name: &str, bytes: Vec<u8>| File {
-            path: format!("{PACKAGES}/{name}.fxpkg"),
-            mode: 0o644,
-            content: Content::Bytes(bytes),
-        };
-        let mut files = vec![
-            File {
-                path: PROGRAM.to_owned(),
-                mode: 0o755,
-                content: Content::Bytes(read(&program)?),
-            },
-            package("statd", read(&statd)?),
-            package("base", base),
-            package("changed", changed),
-            package("user", made("pkg-user", &["pkg-base"], arch)?),
-            package("base2", base2),
-            package("changed2", changed2),
-        ];
+        let mut files = local_files(arch, &read(&program)?, read(&statd)?)?;
         files.extend(repositories(arch, &mut signer)?);
         // The same repositories, served by the host over HTTP, and curl, which
         // pkg fetches with, installed by pkg itself from its package.
@@ -928,7 +998,7 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
                 "the curl app is not built for {arch}, and test-pkg fetches over HTTP with it"
             ))
         })?;
-        files.push(package("curl", read(&curl)?));
+        files.push(package_file("curl", read(&curl)?));
         files.extend(crate::dhcp::carried(arch)?);
         // Two mirrors: the first answers nothing (the discard port, which
         // nothing on the loopback serves), the second is the host's.

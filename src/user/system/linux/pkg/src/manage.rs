@@ -174,7 +174,7 @@ pub fn unneeded(root: &Path) -> Result<Vec<String>, Error> {
 
 /// What is at `path` now, as a record would list it; `None` when nothing is
 /// there.
-fn found(root: &Path, file: &Installed) -> Result<Option<Installed>, Error> {
+pub(crate) fn found(root: &Path, file: &Installed) -> Result<Option<Installed>, Error> {
     let path = under(root, &file.path);
     let meta = match fs::symlink_metadata(&path) {
         Ok(meta) => meta,
@@ -209,32 +209,52 @@ fn mode_of(_meta: &fs::Metadata) -> u32 {
     0o644
 }
 
-/// What `pkg verify` finds: a line for each file of the packages `names`
-/// names (every installed one when none) that is not what its record says.
-/// Empty when all is as installed.
+/// What `pkg verify` found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Verified {
+    /// A line for each file that is not what its record says.
+    pub damaged: Vec<String>,
+    /// A line for each configuration file the person changed, which is
+    /// theirs to change (`crate::config`).
+    pub changed: Vec<String>,
+}
+
+/// What `pkg verify` finds of the packages `names` names (every installed
+/// one when none): each file not what its record says, and, apart, each
+/// configuration file changed from it.
 ///
 /// # Errors
 ///
 /// A name that is not installed, or a record or file that cannot be read.
-pub fn verify(root: &Path, names: &[String]) -> Result<Vec<String>, Error> {
+pub fn verify(root: &Path, names: &[String]) -> Result<Verified, Error> {
     let present = installed(root)?;
     for name in names {
         if !present.iter().any(|record| record.package.name == *name) {
             return Err(Error(format!("{name} is not installed")));
         }
     }
-    let mut lines = Vec::new();
+    let mut found_out = Verified::default();
     for record in &present {
         let name = &record.package.name;
         if !names.is_empty() && !names.contains(name) {
             continue;
         }
         for file in &record.files {
+            let config = record.package.config.contains(&file.path);
             let Some(now) = found(root, file)? else {
-                lines.push(format!("{name}: /{} is missing", file.path));
+                found_out
+                    .damaged
+                    .push(format!("{name}: /{} is missing", file.path));
                 continue;
             };
             if now == *file {
+                continue;
+            }
+            if config {
+                found_out.changed.push(format!(
+                    "{name}: /{} is changed from the version installed (a configuration file)",
+                    file.path
+                ));
                 continue;
             }
             let why = match (&file.link, &now.link) {
@@ -246,10 +266,12 @@ pub fn verify(root: &Path, names: &[String]) -> Result<Vec<String>, Error> {
                 }
                 (None, None) => format!("has mode {:o}, not {:o}", now.mode, file.mode),
             };
-            lines.push(format!("{name}: /{} {why}", file.path));
+            found_out
+                .damaged
+                .push(format!("{name}: /{} {why}", file.path));
         }
     }
-    Ok(lines)
+    Ok(found_out)
 }
 
 /// The package whose record lists `path`, a path from the root with or

@@ -155,12 +155,15 @@ directory, and rows in `test-pkg`:
 * **`pkg owns PATH`.** The package whose record lists the path, or none.
 * **`pkg search WORD`, `pkg info NAME`.** From the records and the accepted
   index: name and description.
-* **Configuration files.** `[[package.files]]` takes `config = true` for a
-  file under `etc/`, carried into the record. An upgrade puts the new
-  version of a configuration file in place only when the installed one is
-  still the old record's; otherwise it keeps the person's and puts the new
-  one beside it as `<path>.pkg-new`, and says so. A removal leaves a changed
-  one in place and says so.
+* **Configuration files.** `[package]` takes `config = ["etc/..."]`: plain
+  files the package installs, under `etc/`, carried into the record. An
+  upgrade puts the new version of a configuration file in place only when the
+  installed one is still the old record's; otherwise it keeps the person's
+  and puts the new one beside it as `<path>.pkg-dist`, and says so. A file
+  no package owns that is in the way is kept the same way. A removal leaves a
+  changed one in place and says so. A `.pkg-dist` file is no record's: the
+  person merges it and removes it. (`.pkg-new` is the transaction's own
+  staging name, so it is not used for this.)
 * **No scripts.** A package runs nothing when it is installed. What would be a
   script is `pkg`'s: after a transaction that replaced an app with a
   `[service]`, `pkg` asks init to restart that service.
@@ -261,8 +264,15 @@ and `lib.rs`:
   record, exit status 1 when anything differs;
 * `pkg owns PATH`.
 
-Not yet: configuration files (`config = true`) and the service restart,
-which change the manifest and record formats and so `xtask`'s image build.
+**Configuration files, built** (branch `feature/packages-config`):
+`src/user/system/linux/pkg/src/config.rs`, the manifest's and record's
+`config` list in `ferrix-pkg`. A record without configuration files is
+written byte for byte as before. `test-pkg` installs `pkg-conf` 1.0,
+changes its file, replaces it with 2.0, and checks the person's file
+stayed, 2.0's is beside it, `verify` calls it changed and the removal left
+it.
+
+Not yet: the service restart.
 
 **P2, built.** `src/user/system/linux/pkg/src/fetch.rs`: a repository is a
 `Source`, a directory or `https://` mirrors; curl runs with a fixed argument

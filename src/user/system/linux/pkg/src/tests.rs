@@ -97,6 +97,19 @@ fn package_at(
     arch: &str,
     tamper: Option<&str>,
 ) -> Vec<u8> {
+    package_with(name, version, depends, files, arch, tamper, &[])
+}
+
+/// [`package_at`], naming `config` as its configuration files.
+fn package_with(
+    name: &str,
+    version: &str,
+    depends: &[&str],
+    files: &[(&str, Made)],
+    arch: &str,
+    tamper: Option<&str>,
+    config: &[&str],
+) -> Vec<u8> {
     let mut entries = Vec::new();
     let mut listed = Vec::new();
     for (path, made) in files {
@@ -115,7 +128,8 @@ fn package_at(
             }
         }
     }
-    let record = record_of(name, version, depends, arch, listed);
+    let mut record = record_of(name, version, depends, arch, listed);
+    record.package.config = config.iter().map(|path| (*path).to_owned()).collect();
     entries.push((
         record::path(name),
         0o100_644,
@@ -1278,7 +1292,7 @@ mod manage {
     use std::time::Duration;
 
     use super::{base, install, installed, read_all, root, user, walk};
-    use crate::manage::{LOCK, REQUESTED, lock, owner, requested, unneeded, verify};
+    use crate::manage::{LOCK, REQUESTED, Verified, lock, owner, requested, unneeded, verify};
     use crate::transaction::{JOURNAL, Recovered, Stop, recover};
     use crate::{mark, remove_all, remove_until};
 
@@ -1398,7 +1412,7 @@ mod manage {
         let root = root("verify");
         let _ = install(&root, read_all(&[base(), user()])).unwrap();
         // The control first: a root as installed has nothing to say.
-        assert!(verify(&root, &[]).unwrap().is_empty());
+        assert_eq!(verify(&root, &[]).unwrap(), Verified::default());
         // Same length, other bytes: only the digest tells.
         fs::write(root.join("bin/user"), b"#!/bin/sh\necho usex\n").unwrap();
         fs::remove_file(root.join("usr/lib/base/data")).unwrap();
@@ -1409,7 +1423,7 @@ mod manage {
             fs::remove_file(root.join("bin/base-too")).unwrap();
             std::os::unix::fs::symlink("elsewhere", root.join("bin/base-too")).unwrap();
         }
-        let lines = verify(&root, &[]).unwrap();
+        let lines = verify(&root, &[]).unwrap().damaged;
         assert!(
             lines.contains(&"user: /bin/user is not the file it was installed as".to_owned()),
             "{lines:?}"
@@ -1430,7 +1444,7 @@ mod manage {
             );
         }
         // One package alone, and a name not installed.
-        let lines = verify(&root, &["user".to_owned()]).unwrap();
+        let lines = verify(&root, &["user".to_owned()]).unwrap().damaged;
         assert_eq!(
             lines,
             ["user: /bin/user is not the file it was installed as"]
@@ -1467,6 +1481,115 @@ mod manage {
         // The control: let go, and the next one takes it at once.
         drop(held);
         let _again = lock(&root, Duration::ZERO).unwrap();
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+mod config {
+    use std::fs;
+
+    use super::{Made, install, install_replacing, package_with, read_all, root};
+    use crate::config::{DIST, kept_beside, kept_on_install, left_on_remove};
+    use crate::manage::verify;
+    use crate::{installed, remove, this_arch};
+
+    /// `app` of `version`, its configuration `etc/app.conf` holding `conf`.
+    fn app(version: &str, conf: &'static [u8]) -> Vec<u8> {
+        let program: &'static [u8] = Box::leak(format!("app {version}\n").into_bytes().into());
+        package_with(
+            "app",
+            version,
+            &[],
+            &[
+                ("etc/app.conf", Made::File(conf)),
+                ("bin/app", Made::File(program)),
+            ],
+            this_arch(),
+            None,
+            &["etc/app.conf"],
+        )
+    }
+
+    #[test]
+    fn an_upgrade_keeps_a_configuration_file_the_person_changed() {
+        let root = root("config-upgrade");
+        let _ = install(&root, read_all(&[app("1.0", b"colour = blue\n")])).unwrap();
+        // The control first: unchanged, the new version's file goes in.
+        let _ = install_replacing(&root, read_all(&[app("2.0", b"colour = green\n")])).unwrap();
+        assert_eq!(
+            fs::read(root.join("etc/app.conf")).unwrap(),
+            b"colour = green\n"
+        );
+        assert!(!root.join(format!("etc/app.conf{DIST}")).exists());
+        // Changed by the person: kept, and 3.0's version beside it.
+        fs::write(root.join("etc/app.conf"), b"colour = red\n").unwrap();
+        let three = read_all(&[app("3.0", b"colour = yellow\n")]);
+        let present = installed(&root).unwrap();
+        assert_eq!(
+            kept_on_install(&root, &present, &three[0]).unwrap(),
+            ["etc/app.conf"]
+        );
+        let done = install_replacing(&root, three).unwrap();
+        assert_eq!(
+            fs::read(root.join("etc/app.conf")).unwrap(),
+            b"colour = red\n"
+        );
+        assert_eq!(
+            fs::read(root.join(format!("etc/app.conf{DIST}"))).unwrap(),
+            b"colour = yellow\n"
+        );
+        assert_eq!(fs::read(root.join("bin/app")).unwrap(), b"app 3.0\n");
+        assert_eq!(kept_beside(&root, &done[0].0).unwrap(), ["etc/app.conf"]);
+        // verify names it as changed, not as damage.
+        let found = verify(&root, &[]).unwrap();
+        assert!(found.damaged.is_empty(), "{found:?}");
+        assert_eq!(
+            found.changed,
+            ["app: /etc/app.conf is changed from the version installed (a configuration file)"]
+        );
+        // Changed to just what the next version holds: taken over, not kept.
+        fs::write(root.join("etc/app.conf"), b"colour = white\n").unwrap();
+        let done = install_replacing(&root, read_all(&[app("4.0", b"colour = white\n")])).unwrap();
+        assert!(kept_beside(&root, &done[0].0).unwrap().is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_removal_leaves_a_changed_configuration_file_and_a_reinstall_keeps_it() {
+        let root = root("config-remove");
+        let _ = install(&root, read_all(&[app("1.0", b"colour = blue\n")])).unwrap();
+        // The control: unchanged, it goes with the package.
+        let record = installed(&root).unwrap().remove(0);
+        assert!(left_on_remove(&root, &record).unwrap().is_empty());
+        let _ = remove(&root, "app").unwrap();
+        assert!(!root.join("etc/app.conf").exists());
+        // Changed: left in place, the rest gone.
+        let _ = install(&root, read_all(&[app("1.0", b"colour = blue\n")])).unwrap();
+        fs::write(root.join("etc/app.conf"), b"colour = red\n").unwrap();
+        let record = installed(&root).unwrap().remove(0);
+        assert_eq!(left_on_remove(&root, &record).unwrap(), ["etc/app.conf"]);
+        let _ = remove(&root, "app").unwrap();
+        assert_eq!(
+            fs::read(root.join("etc/app.conf")).unwrap(),
+            b"colour = red\n"
+        );
+        assert!(!root.join("bin/app").exists());
+        // Installed again: the person's file is kept, not refused as there.
+        let done = install(&root, read_all(&[app("1.0", b"colour = blue\n")])).unwrap();
+        assert_eq!(
+            fs::read(root.join("etc/app.conf")).unwrap(),
+            b"colour = red\n"
+        );
+        assert_eq!(kept_beside(&root, &done[0]).unwrap(), ["etc/app.conf"]);
+        // A file at a path that is not a configuration file is still refused.
+        let _ = remove(&root, "app").unwrap();
+        fs::create_dir_all(root.join("bin")).unwrap();
+        fs::write(root.join("bin/app"), b"someone else's").unwrap();
+        let error = install(&root, read_all(&[app("1.0", b"colour = blue\n")])).unwrap_err();
+        assert!(
+            error.0.contains("/bin/app, which is there already"),
+            "{error}"
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

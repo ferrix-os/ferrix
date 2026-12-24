@@ -1226,3 +1226,67 @@ fn a_test_row_has_one_source_of_rows() {
         error.0
     );
 }
+
+/// A manifest whose `[package]` names `config`, with a file at
+/// `etc/app.conf`, a tree at `etc/app.d` and a program.
+fn with_config(config: &str) -> String {
+    format!(
+        "[package]\nname = \"app\"\nversion = \"1.0\"\ndescription = \"d\"\nlicense = \"MIT\"\n\
+         abi = \"linux\"\narches = [\"x86_64\"]\nconfig = {config}\n\n\
+         [[package.files]]\nfrom = \"app.conf\"\nto = \"etc/app.conf\"\nmode = \"644\"\n\n\
+         [[package.files]]\nfrom = \"app.d\"\ntree = true\nto = \"etc/app.d\"\n\n\
+         [[package.files]]\nfrom = \"app\"\nto = \"bin/app\"\nmode = \"755\"\n"
+    )
+}
+
+#[test]
+fn configuration_files_are_named_and_carried_into_the_record() {
+    let recipe = manifest::recipe(&with_config("[\"etc/app.conf\"]")).unwrap();
+    assert_eq!(recipe.package.config, ["etc/app.conf"]);
+    // Through a record and back.
+    let record = Record {
+        package: recipe.package,
+        files: vec![
+            Installed::of("etc/app.conf", 0o644, b"a = 1\n"),
+            Installed::of("bin/app", 0o755, b"app"),
+        ],
+    };
+    let text = record::render(&record);
+    assert!(text.contains("config = [\"etc/app.conf\"]"), "{text}");
+    assert_eq!(record::parse(&text).unwrap(), record);
+    // A record without any is written as before: no `config` line.
+    let mut plain = record.clone();
+    plain.package.config.clear();
+    assert!(!record::render(&plain).contains("config"));
+    // A record naming a file it does not list is refused.
+    let mut missing = record;
+    missing.files.retain(|file| file.path != "etc/app.conf");
+    let error = record::parse(&record::render(&missing)).unwrap_err();
+    assert!(
+        error.0.contains("not a file the package installs"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_configuration_file_is_a_plain_file_under_etc() {
+    for (config, why) in [
+        ("[\"bin/app\"]", "not a path under etc/"),
+        ("[\"etc/../x\"]", "not a path under etc/"),
+        ("[\"/etc/app.conf\"]", "not a path under etc/"),
+        ("[\"etc/app.d\"]", "a link or a tree"),
+        ("[\"etc/none.conf\"]", "not a file the package installs"),
+        ("[\"etc/app.conf\", \"etc/app.conf\"]", "config:"),
+    ] {
+        let error = manifest::recipe(&with_config(config)).unwrap_err();
+        assert!(error.0.contains(why), "{config}: {error}");
+    }
+    // The control: none at all reads, as every app's manifest does today.
+    assert!(
+        manifest::recipe(&with_config("[]"))
+            .unwrap()
+            .package
+            .config
+            .is_empty()
+    );
+}

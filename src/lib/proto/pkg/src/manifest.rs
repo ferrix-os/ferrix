@@ -185,6 +185,12 @@ pub struct Package {
     pub arches: Vec<String>,
     /// What must be installed with it.
     pub depends: Vec<Dependency>,
+    /// Its configuration files: paths under `etc/` it installs as plain
+    /// files, which a person may change. An upgrade keeps a changed one
+    /// and puts the new version beside it; a removal leaves a changed one
+    /// in place (`docs/PACKAGES.md` §3.4). Empty for most packages, and
+    /// then not written into a record at all.
+    pub config: Vec<String>,
 }
 
 /// One of `[[package.files]]`: a file the build makes, or one kept in the
@@ -330,6 +336,12 @@ pub fn recipe(text: &str) -> Result<Recipe, Error> {
         return refuse("[[package.files]]: a package installs at least one file".to_owned());
     }
     no_path_twice(files.iter().map(|file| file.to.as_str()))?;
+    config_files_are_files(&package.config, |path| {
+        files
+            .iter()
+            .find(|file| file.to == path)
+            .map(|file| !file.tree)
+    })?;
     let build = match document.table("build") {
         None => Build::Cargo,
         Some(table) => {
@@ -486,6 +498,7 @@ pub(crate) fn read_package(table: &Table) -> Result<Package, Error> {
             "abi",
             "arches",
             "depends",
+            "config",
         ],
     )?;
     let license = string(table, "license")?;
@@ -532,6 +545,19 @@ pub(crate) fn read_package(table: &Table) -> Result<Package, Error> {
             })
             .collect::<Result<_, _>>()?,
     };
+    let config = match table.get("config") {
+        None => Vec::new(),
+        Some(_) => array(table, "config")?,
+    };
+    for path in &config {
+        if !is_safe_path(path) || !path.starts_with("etc/") {
+            return refuse(format!(
+                "[package] config: `{path}` is not a path under etc/ without `.`, `..` or a leading `/`"
+            ));
+        }
+    }
+    no_path_twice(config.iter().map(String::as_str))
+        .map_err(|Error(why)| Error(format!("[package] config: {why}")))?;
     Ok(Package {
         name,
         version,
@@ -540,7 +566,32 @@ pub(crate) fn read_package(table: &Table) -> Result<Package, Error> {
         abi,
         arches,
         depends,
+        config,
     })
+}
+
+/// Refuse a configuration file `files` does not hold as a plain file: each
+/// of `config` must be one of `files`, by its path, and `plain` of it.
+pub(crate) fn config_files_are_files(
+    config: &[String],
+    mut plain: impl FnMut(&str) -> Option<bool>,
+) -> Result<(), Error> {
+    for path in config {
+        match plain(path) {
+            Some(true) => {}
+            Some(false) => {
+                return refuse(format!(
+                    "[package] config: {path} is a link or a tree, not a file a person edits"
+                ));
+            }
+            None => {
+                return refuse(format!(
+                    "[package] config: {path} is not a file the package installs"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// One of `[[package.files]]`.

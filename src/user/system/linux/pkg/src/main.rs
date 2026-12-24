@@ -190,10 +190,9 @@ fn read_files(files: &[String]) -> Result<Vec<pkg::Package>, Error> {
 }
 
 fn replace_files(root: &std::path::Path, files: &[String]) -> Result<(), Error> {
-    say(&replaced_lines(&install_replacing(
-        root,
-        read_files(files)?,
-    )?))
+    let done = install_replacing(root, read_files(files)?)?;
+    say(&replaced_lines(&done))?;
+    say(&kept_lines(root, done.iter().map(|(record, _)| record))?)
 }
 
 /// A line for each package put in place, naming the version it replaced.
@@ -225,6 +224,25 @@ fn replaced_lines(
         .collect()
 }
 
+/// A line for each configuration file of `records` kept as the person had
+/// it, the package's version beside it ([`pkg::config::kept_beside`]).
+fn kept_lines<'a>(
+    root: &std::path::Path,
+    records: impl Iterator<Item = &'a ferrix_pkg::record::Record>,
+) -> Result<Vec<String>, Error> {
+    let mut lines = Vec::new();
+    for record in records {
+        for path in pkg::config::kept_beside(root, record)? {
+            lines.push(format!(
+                "pkg: kept your /{path}; {}'s version is /{path}{}",
+                record.package.name,
+                pkg::config::DIST
+            ));
+        }
+    }
+    Ok(lines)
+}
+
 fn update(root: &std::path::Path, given: Option<&str>) -> Result<(), Error> {
     let repository = repo::repository(root, given)?;
     let line = match repo::update(root, &repository, pkg::sig::ANCHORS)? {
@@ -254,11 +272,13 @@ fn upgrade(root: &std::path::Path, given: Option<&str>, names: &[String]) -> Res
     if done.is_empty() {
         return say(&["pkg: nothing to upgrade".to_owned()]);
     }
-    say(&replaced_lines(&done))
+    say(&replaced_lines(&done))?;
+    say(&kept_lines(root, done.iter().map(|(record, _)| record))?)
 }
 
 fn install_files(root: &std::path::Path, files: &[String]) -> Result<(), Error> {
-    let lines: Vec<String> = install(root, read_files(files)?)?
+    let done = install(root, read_files(files)?)?;
+    let mut lines: Vec<String> = done
         .iter()
         .map(|record| {
             format!(
@@ -269,11 +289,32 @@ fn install_files(root: &std::path::Path, files: &[String]) -> Result<(), Error> 
             )
         })
         .collect();
+    lines.extend(kept_lines(root, done.iter())?);
     say(&lines)
 }
 
 fn remove_names(root: &std::path::Path, names: &[String]) -> Result<(), Error> {
-    say(&removed_lines(&remove_all(root, names)?))
+    remove_saying(root, names)
+}
+
+/// [`remove_all`] of `names`, saying what went, and each changed
+/// configuration file it left in place ([`pkg::config::left_on_remove`],
+/// worked out first, under the lock, from the root as it is).
+fn remove_saying(root: &std::path::Path, names: &[String]) -> Result<(), Error> {
+    let mut left = Vec::new();
+    for record in installed(root)? {
+        if names.contains(&record.package.name) {
+            for path in pkg::config::left_on_remove(root, &record)? {
+                left.push(format!(
+                    "pkg: left /{path} in place: it is changed from {}'s",
+                    record.package.name
+                ));
+            }
+        }
+    }
+    let mut lines = removed_lines(&remove_all(root, names)?);
+    lines.extend(left);
+    say(&lines)
 }
 
 /// A line for each package removed, and one for each of its files that was
@@ -313,7 +354,7 @@ fn autoremove(root: &std::path::Path, yes: bool) -> Result<(), Error> {
         ));
         return say(&lines);
     }
-    say(&removed_lines(&remove_all(root, &unneeded)?))
+    remove_saying(root, &unneeded)
 }
 
 fn mark(root: &std::path::Path, names: &[String], requested: bool) -> Result<(), Error> {
@@ -348,14 +389,20 @@ fn clean(root: &std::path::Path) -> Result<(), Error> {
 }
 
 fn verify(root: &std::path::Path, names: &[String]) -> Result<(), Error> {
-    let lines = manage::verify(root, names)?;
-    if lines.is_empty() {
-        return say(&["pkg: every file is as it was installed".to_owned()]);
+    let found = manage::verify(root, names)?;
+    say(&found.changed)?;
+    if found.damaged.is_empty() {
+        let line = if found.changed.is_empty() {
+            "pkg: every file is as it was installed"
+        } else {
+            "pkg: every file is as it was installed, but for the configuration changed"
+        };
+        return say(&[line.to_owned()]);
     }
-    say(&lines)?;
+    say(&found.damaged)?;
     Err(Error(format!(
         "{} file(s) are not as they were installed",
-        lines.len()
+        found.damaged.len()
     )))
 }
 

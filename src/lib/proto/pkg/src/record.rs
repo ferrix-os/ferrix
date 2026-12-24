@@ -118,6 +118,10 @@ fn write_record(out: &mut String, record: &Record) -> fmt::Result {
     out.write_str("\ndepends = ")?;
     let depends: Vec<String> = package.depends.iter().map(|d| format!("{d}")).collect();
     toml::write_array(out, &depends)?;
+    if !package.config.is_empty() {
+        out.write_str("\nconfig = ")?;
+        toml::write_array(out, &package.config)?;
+    }
     out.write_char('\n')?;
     for file in &record.files {
         out.write_str("\n[[files]]\npath = ")?;
@@ -172,6 +176,12 @@ pub fn parse(text: &str) -> Result<Record, Error> {
         .map(read_installed)
         .collect::<Result<Vec<_>, _>>()?;
     manifest::no_path_twice(files.iter().map(|file| file.path.as_str()))?;
+    manifest::config_files_are_files(&package.config, |path| {
+        files
+            .iter()
+            .find(|file| file.path == path)
+            .map(|file| file.link.is_none())
+    })?;
     Ok(Record { package, files })
 }
 

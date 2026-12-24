@@ -36,6 +36,7 @@ use ferrix_cpio::{Archive, FileType};
 use ferrix_pkg::plan::plan;
 use ferrix_pkg::record::{self, Installed, Record};
 
+pub mod config;
 pub mod fetch;
 pub mod manage;
 pub mod repo;
@@ -345,7 +346,7 @@ fn install_with(
             }
         }
     }
-    let kept: Vec<Record> = present
+    let staying: Vec<Record> = present
         .iter()
         .filter(|record| !replacing(&record.package.name))
         .cloned()
@@ -355,15 +356,21 @@ fn install_with(
             .iter()
             .find(|record| replacing(name) && record.package.name == name)
     };
-    let mut all: Vec<Record> = kept.clone();
+    let mut all: Vec<Record> = staying.clone();
     all.extend(packages.iter().map(|package| package.record.clone()));
     let order = plan(&all).map_err(|error| Error(error.to_string()))?;
+    // The configuration files each keeps as the person has them
+    // (`config`): the package's version goes beside each.
+    let mut kept = Vec::new();
     for package in &packages {
+        kept.push(config::kept_on_install(root, &present, package)?);
+    }
+    for (package, kept) in packages.iter().zip(&kept) {
         let name = &package.record.package.name;
         let owned = old(name);
         for (path, _, _) in &package.entries {
             let theirs = owned.is_some_and(|record| record.files.iter().any(|f| f.path == *path));
-            if !theirs && fs::symlink_metadata(under(root, path)).is_ok() {
+            if !theirs && !kept.contains(path) && fs::symlink_metadata(under(root, path)).is_ok() {
                 return refuse(format!(
                     "{name} would put down /{path}, which is there already"
                 ));
@@ -376,11 +383,19 @@ fn install_with(
     let mut records = Vec::new();
     let mut done = Vec::new();
     for at in order {
-        let Some(package) = at.checked_sub(kept.len()).and_then(|new| packages.get(new)) else {
+        let Some(new) = at.checked_sub(staying.len()) else {
+            continue;
+        };
+        let (Some(package), Some(keeping)) = (packages.get(new), kept.get(new)) else {
             continue;
         };
         for (path, mode, content) in &package.entries {
-            changes.push(Change::Put(path.clone(), *mode, content.clone()));
+            let to = if keeping.contains(path) {
+                format!("{path}{}", config::DIST)
+            } else {
+                path.clone()
+            };
+            changes.push(Change::Put(to, *mode, content.clone()));
         }
         if let Some(record) = old(&package.record.package.name) {
             for file in &record.files {
@@ -516,8 +531,12 @@ fn remove_until(
         .collect();
     let mut done = Vec::new();
     for record in going {
+        let left = config::left_on_remove(root, &record)?;
         let mut gone = Vec::new();
         for file in &record.files {
+            if left.contains(&file.path) {
+                continue;
+            }
             if fs::symlink_metadata(under(root, &file.path)).is_ok() {
                 changes.push(Change::Delete(file.path.clone()));
             } else {
