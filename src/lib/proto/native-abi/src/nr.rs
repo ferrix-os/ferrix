@@ -332,6 +332,8 @@ pub const SPACE_PLACE: usize = 0x10BD;
 /// its reservation back when all three are zero. On a job handle with `SET_LIMIT` at or above
 /// the caller's job. `NOT_SUPPORTED` in a kernel without `schedule=edf`.
 pub const THREAD_RESERVE: usize = 0x10E1;
+/// `(vmo, first, mask)`. M5's lift: linuxd's arena pages no program ever had, back to the kernel.
+pub const VMO_GIVE_BACK: usize = 0x10BE;
 /// The most records one [`NativeCall::AuditRead`] copies.
 pub const AUDIT_READ_MAX: u64 = 64;
 /// The largest name [`NativeCall::ProcessCreate`] takes, in bytes.
@@ -1039,6 +1041,13 @@ pub enum NativeCall {
     SpacePlace,
     /// `(job, runtime, deadline, period)` → 0. The calling thread's time reservation.
     ThreadReserve,
+    /// `(vmo, first, mask)` → of the pages `mask` names, bit `n` for page `first + n` and 32
+    /// at most, those that hold no frame now: never placed in a window space and held by
+    /// nobody, their contents gone; and from bit 32 on, those placed once, which stay for good. A page in neither
+    /// is held, and may go later. With `mask` 0, before any page is placed: keep the
+    /// record this needs. Needs
+    /// `WRITE` and `MAP`, and the caller's region to be the VMO's only mapper.
+    VmoGiveBack,
     /// `(thread)` → 0. Exit that thread from restricted mode, now or at its next entry. Needs `SIGNAL`.
     RestrictedKick,
     /// `(out: *mut Context)` → 0. The held context, its flags normalised so that an entry accepts them.
@@ -1163,7 +1172,7 @@ pub enum CopyMiss {
 macro_rules! native_calls {
     ($($call:ident => $nr:ident, $restricted:ident, $miss:ident;)+) => {
         /// Every native call, in number order.
-        pub const ALL: [NativeCall; 135] = [$(NativeCall::$call,)+];
+        pub const ALL: [NativeCall; 136] = [$(NativeCall::$call,)+];
 
         /// The call a number names, or `None` for a gap.
         #[must_use]
@@ -1331,6 +1340,7 @@ native_calls! {
     BootstrapMove => BOOTSTRAP_MOVE, NormalOnly, AnswersFault;
     SpaceWindow => SPACE_WINDOW, NormalOnly, AnswersFault;
     SpacePlace => SPACE_PLACE, NormalOnly, AnswersFault;
+    VmoGiveBack => VMO_GIVE_BACK, NormalOnly, AnswersFault;
     DeviceBindDomain => DEVICE_BIND_DOMAIN, Answered, AnswersFault;
     VmoDigest => VMO_DIGEST, Answered, Rerun;
     ProcessImages => PROCESS_IMAGES, Answered, AnswersFault;

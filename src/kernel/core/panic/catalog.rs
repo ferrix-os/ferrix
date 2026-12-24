@@ -1430,12 +1430,18 @@ pub static SMBIOS: Explanation = Explanation {
 #[cfg(ferrix_personality = "user")]
 pub static WINDOW_UNMAP: Explanation = Explanation {
     code: "FX-0949",
-    title: "a window's unmap flushed the wrong thing",
+    title: "a window's pages were unmapped or given back wrongly",
     meaning: "`user::space::window_check` unmaps ranges of a made-up window and reads what the \
               unmap would flush. A leaf it took down went unnamed, or a range with nothing in \
-              it began a shootdown, or a shootdown still out was not covered.",
-    causes: &["`AddressSpace::window_take_down` or `mm::unmap_placed` was changed."],
-    see: "docs/microkernel/M5-LIFT.md section 13; src/kernel/core/user/space/window_check.rs",
+              it began a shootdown, or a shootdown still out was not covered. \
+              `give_back_check` has an object's owner give pages back: one a window was given, \
+              or that is held or mapped by another, went, or one went that could still be reached.",
+    causes: &[
+        "`AddressSpace::window_take_down` or `mm::unmap_placed` was changed.",
+        "`Vmo::give_back_unplaced` or `Vmo::commit_placed` was.",
+    ],
+    see: "docs/microkernel/M5-LIFT.md section 13; src/kernel/core/user/space/window_check.rs; \
+          src/kernel/core/user/space/give_back_check.rs",
 };
 
 /// A window's holder never gave it back.

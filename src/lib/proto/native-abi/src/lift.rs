@@ -17,6 +17,11 @@ pub const CLOCK_HWCAP2: usize = 4;
 /// `CLOCK_READ`'s question for the processor this thread was on as it asked, a stale hint
 /// by its return: AArch64 has no `RDTSCP`. Answered alike on x86-64, where linuxd reads it.
 pub const CLOCK_CPU: usize = 5;
+/// `CLOCK_READ`'s question for the frames free above the floor no program's page may take:
+/// what everything beside linuxd has left (`VMO_GIVE_BACK`). Answered to a process of a
+/// region, which linuxd is; `INVALID_ARGS` to any other, and under
+/// `kernel_memory=retyped`, where linuxd's memory is promised to it.
+pub const CLOCK_SPARE_FRAMES: usize = 6;
 
 /// `linuxd`'s exit status for `reboot(2)`'s restart: the kernel resets the machine.
 pub const EXIT_RESTART: i32 = 82;

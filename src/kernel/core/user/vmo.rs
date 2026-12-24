@@ -693,7 +693,47 @@ struct Pages {
     /// [`Vmo::new_filled`] alone, so on exactly the objects the cache lists,
     /// and settled as this lock is let go ([`PagesGuard`]'s drop).
     share: Option<crate::user::cache::Share>,
+    /// Which pages were ever placed, on the one kind of object whose owner may give
+    /// pages back ([`Vmo::record_placed`]); absent on every other.
+    #[cfg(all(ferrix_personality = "user", not(ferrix_kernel_memory = "retyped")))]
+    ever_placed: Option<EverPlaced>,
 }
+
+/// A bit a page: whether a window space was ever given that page of an object. Set in
+/// the hold of the pages lock that finds the frame ([`Vmo::commit_placed`]) and never
+/// cleared while the frame stays: a window keeps no reverse mapping, so nothing says
+/// when its last leaf of a page went.
+#[cfg(all(ferrix_personality = "user", not(ferrix_kernel_memory = "retyped")))]
+#[derive(Debug)]
+struct EverPlaced {
+    bits: Vec<u64>,
+    /// The bits' heap, charged to the job that asked for them.
+    _charge: ferrix_kmem::Charge,
+}
+
+#[cfg(all(ferrix_personality = "user", not(ferrix_kernel_memory = "retyped")))]
+impl EverPlaced {
+    fn note(&mut self, index: u64) {
+        let word = usize::try_from(index / 64).ok();
+        if let Some(word) = word.and_then(|at| self.bits.get_mut(at)) {
+            *word |= 1 << (index % 64);
+        }
+    }
+
+    /// A page past the bits counts as placed.
+    fn has(&self, index: u64) -> bool {
+        usize::try_from(index / 64)
+            .ok()
+            .and_then(|at| self.bits.get(at))
+            .is_none_or(|word| word & (1 << (index % 64)) != 0)
+    }
+}
+
+// A bit a page of [`Vmo::give_back_unplaced`]'s mask, and room for each on its stack.
+const _: () = assert!(
+    CHUNK >= u32::BITS as usize,
+    "a mask names more pages than a chunk holds"
+);
 
 /// Frames phase one took out of an object's list, whose translations are still
 /// to be invalidated.
@@ -972,6 +1012,109 @@ impl Vmo {
     #[cfg(ferrix_personality = "user")]
     pub(crate) fn is_placed(&self) -> bool {
         self.placed.load(Ordering::Acquire)
+    }
+
+    /// Keep, from here on, which pages are ever placed, so that the others can go back
+    /// ([`Vmo::give_back_unplaced`]). `false` with nothing kept: once a page may have been
+    /// placed, on an object that is not plain memory, and with no heap for a bit a page.
+    #[cfg(all(ferrix_personality = "user", not(ferrix_kernel_memory = "retyped")))]
+    pub fn record_placed(&self) -> bool {
+        let Ok(words) = usize::try_from(self.len_pages().div_ceil(64)) else {
+            return false;
+        };
+        let Ok(charge) = ferrix_kmem::Charge::bytes(words.saturating_mul(size_of::<u64>())) else {
+            return false;
+        };
+        let Ok(bits) = crate::fallible::try_filled(0_u64, words) else {
+            return false;
+        };
+        let plain = self.source.is_none() && !self.is_coherent() && !self.is_combining();
+        // SEAL: read
+        let mut pages = self.pages.lock();
+        // Under this lock: a place marks the object before it takes the lock for a page.
+        if !plain || self.is_placed() || pages.sealed || pages.ever_placed.is_some() {
+            return false;
+        }
+        pages.ever_placed = Some(EverPlaced {
+            bits,
+            _charge: charge,
+        });
+        true
+    }
+
+    /// Give back the frames of those pages `mask` names from `first` on, bit `n` for page
+    /// `first + n`, that were never placed: the answer's first word has a bit for each that
+    /// holds no frame now, its second one for each that was placed once and so stays for
+    /// good. A page in neither is held for a device or a server, and may go later.
+    ///
+    /// Nothing at all goes from an object that keeps no such record, or that anything but
+    /// `owner` maps: its pages are not `owner`'s alone to empty. The frames go in the three
+    /// phases every retirement does, so none is free while a processor can reach it, and
+    /// with no heap, for this is asked when memory is short.
+    ///
+    /// Must not be called holding a spin lock.
+    #[cfg(all(ferrix_personality = "user", not(ferrix_kernel_memory = "retyped")))]
+    pub fn give_back_unplaced(
+        &self,
+        owner: &AddressSpace,
+        first: u64,
+        mask: u32,
+    ) -> Option<(u32, u32)> {
+        let named = u64::from(u32::BITS - mask.leading_zeros());
+        let end = first.checked_add(named)?;
+        if end > self.len_pages() {
+            return None;
+        }
+        let plain = !self.is_coherent()
+            && !self.is_combining()
+            && !self.kernel_view.load(Ordering::Acquire);
+        let owners = self
+            .mappers
+            .lock()
+            .iter()
+            .filter(|mapper| mapper.space.strong_count() > 0)
+            .all(|mapper| core::ptr::eq(mapper.space.as_ptr(), owner));
+        if !plain || !owners {
+            return None;
+        }
+        let mut chunk = [(0, 0); CHUNK];
+        let mut taken = 0;
+        let (mut absent, mut fixed) = (0_u32, 0_u32);
+        {
+            // SEAL: refused
+            let mut pages = self.pages.lock();
+            if pages.sealed || pages.ever_placed.is_none() {
+                return None;
+            }
+            for (bit, index) in (first..end).enumerate() {
+                if mask & (1 << bit) == 0 {
+                    continue;
+                }
+                if pages
+                    .ever_placed
+                    .as_ref()
+                    .is_none_or(|kept| kept.has(index))
+                {
+                    fixed |= 1 << bit;
+                    continue;
+                }
+                if pages.held.contains_key(&index) {
+                    continue;
+                }
+                absent |= 1 << bit;
+                if let Some(frame) = pages.frames.remove(index)
+                    && let Some(slot) = chunk.get_mut(taken)
+                {
+                    *slot = (index, frame);
+                    taken += 1;
+                }
+            }
+        }
+        let frames = chunk.get(..taken).unwrap_or(&[]);
+        let mut runs = [(0, 0); RUNS];
+        let count = runs_of(frames, &mut runs);
+        self.retire_runs(frames, true, runs.get(..count).unwrap_or(&[]), None, false);
+        Some((absent, fixed))
     }
 
     /// Whether its absent pages are a pager's.
@@ -1549,6 +1692,8 @@ impl Vmo {
                 sealed: false,
                 // A fork is in no cache list, whatever it was forked from.
                 share: None,
+                #[cfg(all(ferrix_personality = "user", not(ferrix_kernel_memory = "retyped")))]
+                ever_placed: None,
             }),
             writable_regions: AtomicU64::new(0),
             digest: SpinLock::new(None),
@@ -1585,13 +1730,38 @@ impl Vmo {
     /// [`VmoError::OutOfRange`] past the end of the object, and
     /// [`VmoError::OutOfMemory`] when the allocator has nothing left.
     pub fn commit(&self, index: u64) -> Result<Frame, VmoError> {
+        // SEAL: refused
+        let mut pages = self.pages.lock();
+        // Which tests `sealed` before it puts a page in.
+        self.commit_in(&mut pages, index)
+    }
+
+    /// [`Vmo::commit`] for a page about to be placed in a window space: noted as placed
+    /// in the same hold of the pages lock as its frame is found in, so that no
+    /// [`Vmo::give_back_unplaced`] comes between and frees a frame a leaf is about to name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Vmo::commit`].
+    #[cfg(ferrix_personality = "user")]
+    pub(crate) fn commit_placed(&self, index: u64) -> Result<Frame, VmoError> {
+        // SEAL: refused
+        let mut pages = self.pages.lock();
+        // Which tests `sealed` before it puts a page in.
+        let frame = self.commit_in(&mut pages, index)?;
+        #[cfg(not(ferrix_kernel_memory = "retyped"))]
+        if let Some(placed) = pages.ever_placed.as_mut() {
+            placed.note(index);
+        }
+        Ok(frame)
+    }
+
+    /// [`Vmo::commit`], under the caller's hold of the pages lock.
+    fn commit_in(&self, pages: &mut Pages, index: u64) -> Result<Frame, VmoError> {
         let len = self.len_pages();
         if index >= len {
             return Err(VmoError::OutOfRange { index, pages: len });
         }
-
-        // SEAL: refused
-        let mut pages = self.pages.lock();
         if let Some(&frame) = pages.frames.get(&index) {
             return Ok(frame);
         }

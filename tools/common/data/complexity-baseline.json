@@ -526,7 +526,7 @@
     },
     "syscall/native.rs::answer": {
       "complexity": 44,
-      "lines": 153,
+      "lines": 154,
       "recursive": false
     },
     "syscall/native.rs::channel_read": {
@@ -580,8 +580,8 @@
       "recursive": false
     },
     "syscall/native/lift.rs::call": {
-      "complexity": 69,
-      "lines": 157,
+      "complexity": 70,
+      "lines": 158,
       "recursive": false
     },
     "syscall/native/region.rs::answer": {
@@ -652,6 +652,11 @@
     "user/vmo.rs::commit_run": {
       "complexity": 15,
       "lines": 31,
+      "recursive": false
+    },
+    "user/vmo.rs::give_back_unplaced": {
+      "complexity": 15,
+      "lines": 42,
       "recursive": false
     },
     "user/vmo.rs::seal": {

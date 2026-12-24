@@ -434,7 +434,7 @@
     "user/vmo.rs": {
       "bucket": "job",
       "what": "the object's payer or charge_target",
-      "sites": 51
+      "sites": 52
     },
     "vmap.rs": {
       "bucket": "pool",

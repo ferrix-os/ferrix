@@ -3979,6 +3979,14 @@ fn typed(flags: MapFlags, vmo: &Vmo) -> MapFlags {
     }
 }
 
+/// What an object's owner gives back beside a window.
+#[cfg(all(
+    ferrix_personality = "user",
+    ferrix_checks = "on",
+    not(ferrix_kernel_memory = "retyped")
+))]
+#[cfg(not(ferrix_load_built = "lift"))]
+pub mod give_back_check;
 /// The window's boot check: a window's unmap's decisions (ledger 6421, U4).
 #[cfg(ferrix_personality = "user")]
 #[cfg(not(ferrix_load_built = "lift"))]

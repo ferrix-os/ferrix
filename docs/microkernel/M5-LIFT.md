@@ -433,6 +433,7 @@ linuxd's start; `test-linuxd` reads its line.
 | `BOOTSTRAP_MOVE` 0x10BB | `SUPERVISE`, the same region; `TRANSFER` on the handle | one handle | tables' and slot's | `BAD_HANDLE`, `WRONG_TYPE`, `ACCESS_DENIED`, `ALREADY_BOUND`, `BAD_STATE` |
 | `SPACE_WINDOW` 0x10BC | `MAP` on the space | one space, once | the space's | `BAD_HANDLE`, `WRONG_TYPE`, `ACCESS_DENIED`, `BAD_STATE` |
 | `SPACE_PLACE` 0x10BD | `MAP` on the space, `MAP` and each right placed on the VMO | `PLACE_MOST` entries a call | the space's | as `SPACE_WINDOW`, `INVALID_ARGS`, `OUT_OF_RANGE` |
+| `VMO_GIVE_BACK` 0x10BE | a region's process, `WRITE` and `MAP` on the VMO | 32 pages a call | the object's pages | `BAD_HANDLE`, `WRONG_TYPE`, `ACCESS_DENIED`, `BAD_STATE`, `INVALID_ARGS`, `NOT_SUPPORTED` under `kernel_memory=retyped` |
 | `DEVICE_SERVED` 0x10C3 | `MANAGE` on the device | one device | the pin table's | `BAD_HANDLE`, `WRONG_TYPE`, `ACCESS_DENIED`, `BAD_STATE` |
 
 ### The review's conditions (OK IF (1) to (20), ledger 5714)
@@ -640,6 +641,38 @@ shape-specific kernel code: **it goes if K3 comes back** (M6, R3).
   W6's sweeps; **W7, a machine check or scrub on a placed frame, which finds no mappers and
   must fail closed, is not built**: until it is, `test-mce` under user shows nothing about
   it; W8's controls; requirements from the block.
+
+### What may go back (ledger 12820, 12823)
+
+A window has no rmap, so nobody can say when the last leaf of a placed page went, and no decommit
+of a placed VMO is ever done. All of linuxd's memory is one placed VMO, the arena; so nothing it had
+touched ever went back, and its file cache stood while the kernel ended btrfsd for memory (F-166).
+Most pages of the arena are never placed, though: file cache that programs read, tables, heap.
+
+* **The record.** Before it places anything linuxd asks for one: a bit a page, charged to its job
+  (`Vmo::record_placed`). `SPACE_PLACE` finds the frame and sets the bit in one hold of the pages lock
+  (`Vmo::commit_placed`), so no give-back comes between and frees a frame a leaf is about to name.
+  The bit is never cleared.
+* **`VMO_GIVE_BACK`** (0x10BE) takes the pages it is asked for whose bit is clear and which nothing
+  holds, in the three phases of every retirement, with no heap and 32 pages at most. It answers which
+  have no frame now and which never will go; one in neither is held and may go later. Any holder of a
+  region with `WRITE` and `MAP` may ask it of memory only that region maps: it could overwrite those
+  pages as well.
+* **Who else has frames of an object.** `Vmo::commit` is called for a leaf by the region's faults and
+  copies (`commit_page`, `write_copy_on_write`, `commit_within`), whose leaves the retirement finds through the
+  object's mappers (`commit_and_write` makes pages of its own, and is done with the frame inside the pages lock); by `seal`, after
+  which this call refuses the object; and by `hold_whole_on_payer`, before it holds. Frame numbers live on
+  past the lock in `Held` alone (a device's pin, `VMO_HOLD`), which is what the held test reads, and in a window's leaves, which is
+  what the bit is for.
+* **linuxd's side** (`lift/core/mm/lent.rs`). It asks how many frames are free above the floor
+  (`CLOCK_READ`'s question 6) ten times a second, two and a half times while there is plenty. Under a sixteenth of
+  its arena, 8 to 64 MiB, it gives back free frames that hold memory, puts those that hold none out of its
+  own reach, and reclaims cache for what is still missing, up to twice that mark. It keeps its floor and a quarter
+  of it. A program's page may have frames back as the kernel has some to spare; linuxd's own need takes
+  what it asked for, then what there is to spare, and all of it only last.
+* **The kernel's figure leaves out what the manager's job may still take:** nothing sets that job a
+  limit, so there is no such number.
+* **Not under `retyped`:** there the arena is a promise and its frames are linuxd's.
 
 ### linuxd's differences from Linux under `schedule=windows` (K9 §4, ledger 7460 WN.10, 7540 WX.8)
 

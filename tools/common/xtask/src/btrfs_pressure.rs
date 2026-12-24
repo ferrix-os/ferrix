@@ -401,6 +401,7 @@ pub(crate) fn test(args: &Args) -> Result<()> {
     Ok(())
 }
 
+/// Verifies: L.object.434
 fn run(arch: Arch, args: &Args) -> Result<()> {
     let init = args.init.as_deref().unwrap_or(busybox::INIT_NAME);
     let program = crate::program_for(init, arch)?;

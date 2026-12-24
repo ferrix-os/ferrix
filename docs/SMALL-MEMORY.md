@@ -61,7 +61,14 @@ three; in the fourth, 24,576 names made in one commit, btrfsd held 84 MiB of a
 share of 56 and was ended, and on develop ba8dea0e8 it was ended there in all four. So
 384 is the least size measured to hold its disk under that load. A development image,
 whose root is larger, starts at 384 MiB too, but there its root comes before the
-server's share, and it loses its disk under that load in all four boots, as on develop.
+server's share, and it lost its disk under that load in all four boots, as on develop.
+
+Later that day linuxd gave memory back while the machine is short of it (L.object.434,
+`docs/microkernel/M5-LIFT.md` §13, "What may go back"). A development image at 384 MiB then came
+through three of the four boots. The fourth still loses its disk: there a program holds what is
+free, linuxd has no cache left to give, and btrfsd needs 30 MiB more, so a process has to end and the
+kernel ends the largest, which is btrfsd (`docs/BACKLOG.md`). So a development image
+does not hold its disk at 384 MiB either.
 
 `max`, whose kernel promises memory at boot, is another matter
 (`docs/microkernel/K16.md` §4.6). Its smallest rows run at 128 MiB. The least sizes

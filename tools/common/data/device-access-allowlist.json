@@ -211,6 +211,12 @@
       "reason": "Stage 2's boot checks, moved out of main.rs: a vmap page and a kernel stack written and read back to its last word; the RAM scrubber's check marking a frame it holds and chaining the blocks it takes through their first words (docs/RAM-SCRUBBER.md §7). Ordinary RAM, read for real because that is what is being proven."
     },
     {
+      "file": "src/kernel/core/lift/core/calls_check.rs",
+      "kind": "memory",
+      "max_sites": 2,
+      "reason": "The boot check of VMO_GIVE_BACK: one thread writes a word of an arena page and another, on its own processor, reads it across the give-back, so the compiler may neither drop nor move either. The arena's own memory, no device behind it, and this is a program, not ring 0."
+    },
+    {
       "file": "src/kernel/core/lift/core/mm/mod.rs",
       "kind": "memory",
       "max_sites": 2,

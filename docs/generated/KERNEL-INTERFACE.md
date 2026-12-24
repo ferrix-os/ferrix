@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3528 declarations in the core's files, 268 in the item's; 338 checks-only.
+3536 declarations in the core's files, 268 in the item's; 338 checks-only.
 
 ## ferrix-kernel-core
 
@@ -2518,7 +2518,7 @@ checks above is `pub` for raised checks (F3).
 | `managed_frames` | fn | item, load, bin |  |
 | `outstanding_promise` | fn | load (checks) | checks-only |
 | `print_frame_delta` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `program_floor` | fn | load |  |
+| `program_floor` | fn | item, load |  |
 | `program_refusals` | fn | item |  |
 | `reclaim_boot_memory` | fn | bin |  |
 | `release_frame` | fn | load |  |
@@ -4256,6 +4256,7 @@ checks above is `pub` for raised checks (F3).
 | `coherent_touches` | fn | item, load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `map_anywhere_for_check` | fn | load (checks) | checks-only |
 | `certified` | mod | item, load |  |
+| `give_back_check` | mod | bin |  |
 | `window_check` | mod | bin |  |
 | `Access` | struct | item, load |  |
 | `AddressSpace` | struct | item, load |  |
@@ -4344,6 +4345,16 @@ checks above is `pub` for raised checks (F3).
 | `listed` | fn | load |  |
 | `set` | fn | item, load |  |
 
+### `user::space::give_back_check`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `run` | fn | bin |  |
+| `Report` | struct | item, load, bin |  |
+| `Report::cases` | field | item, load, bin |  |
+| `Report::gave_first` | field | bin |  |
+| `Report::placed_first` | field | bin |  |
+
 ### `user::space::linux_policy`
 
 | Item | Kind | Named by | Note |
@@ -4422,6 +4433,7 @@ checks above is `pub` for raised checks (F3).
 | `Vmo::fork` | method | item, load |  |
 | `Vmo::freeze_for_check` | method | load (checks) | checks-only |
 | `Vmo::give_back_run` | method | item |  |
+| `Vmo::give_back_unplaced` | method | item |  |
 | `Vmo::grow_to` | method | load |  |
 | `Vmo::highest_mapper` | method | item |  |
 | `Vmo::hold` | method | item, load |  |
@@ -4450,6 +4462,7 @@ checks above is `pub` for raised checks (F3).
 | `Vmo::raise_writable_for_check` | method | load (checks) | checks-only |
 | `Vmo::read_page` | method | item, load |  |
 | `Vmo::read_present` | method | item, load |  |
+| `Vmo::record_placed` | method | item |  |
 | `Vmo::replace` | method | item, load |  |
 | `Vmo::seal` | method | item, load |  |
 | `Vmo::set_creator_level` | method | item |  |

@@ -88,6 +88,24 @@ pub fn thread_reserve<S: Syscall>(
             .make(sys),
     )
 }
+/// `VMO_GIVE_BACK`: of the pages `mask` names from `first` on, those the kernel has back, and
+/// those it never will: placed once.
+/// With `mask` 0, before a page is placed: keep the record it needs.
+pub fn vmo_give_back<S: Syscall>(
+    sys: S,
+    vmo: Handle,
+    first: usize,
+    mask: u32,
+) -> Result<(u32, u32), Error> {
+    decode(
+        Call::new(nr::VMO_GIVE_BACK)
+            .value(register(vmo))
+            .value(first)
+            .value(mask as usize)
+            .make(sys),
+    )
+    .map(|answer| (answer as u32, (answer as u64 >> 32) as u32))
+}
 /// `RANDOM_FILL`.
 pub fn random_fill<S: Syscall>(sys: S, out: &mut [u8]) -> Result<(), Error> {
     let length = out.len();

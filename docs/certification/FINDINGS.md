@@ -4979,10 +4979,12 @@ MiB, and at 256 all but the one whose single commit outgrows btrfsd's share.
 program or server ended for memory and on any page linuxd was refused; its control, the share left out, FIRED.
 
 *What it does not give.* A size and not a promise: a server that grows past
-its share still takes what the arena counted, and nothing asks linuxd for its
-cache when the pool runs out. Where the root's need sizes the arena, btrfsd is
+its share still takes what the arena counted, and nothing asked linuxd for its
+cache when the pool ran out; since L.object.434 (ledger 12820, 12823) linuxd looks for
+itself and gives it back, and only a machine with no clean cache left ends the
+server. Where the root's need sizes the arena, btrfsd is
 still told its whole share although less may be left, so on a machine whose root
-is large for it the server can be ended as before the fix (ledger 12817).
+is large for it the server can still be ended (ledger 12817).
 
 ### F-165 — under `max`, linuxd ends programs for want of memory while clean file cache stands
 *State: closed.*

@@ -141,8 +141,9 @@ mod served {
     /// nanoseconds, 1 the wall clock's whole seconds, untrusted (NATIVE-SERVICES.md §8,
     /// NS-11a; `BAD_STATE` while nothing set it, never 1970), 2 the counter's rate where
     /// ring 3 can read it, 3 and 4 the hwcaps, 5 the caller's processor; any other
-    /// question `INVALID_ARGS`.
-    fn clock_read(question: u64) -> Result<usize, Errno> {
+    /// question `INVALID_ARGS`. 6 the frames free above what no program's page may take,
+    /// to a process of a region alone, without `kernel_memory=retyped`.
+    fn clock_read(process: &Process, question: u64) -> Result<usize, Errno> {
         match question {
             0 => Ok(crate::timer::now_nanos() as usize),
             1 => crate::timer::wall_seconds()
@@ -159,8 +160,33 @@ mod served {
             5 => crate::smp::this_cpu()
                 .map(|cpu| cpu.logical)
                 .ok_or(status::BAD_STATE),
+            #[cfg(not(ferrix_kernel_memory = "retyped"))]
+            6 if process.region().is_some() => {
+                Ok(crate::mm::free_frames().saturating_sub(crate::mm::program_floor()) as usize)
+            }
             _ => Err(status::INVALID_ARGS),
         }
+    }
+
+    /// `VMO_GIVE_BACK`: only for a region's own memory, which linuxd's arena is, and only
+    /// while no promise covers it: under `kernel_memory=retyped` its frames are its own.
+    #[cfg(not(ferrix_kernel_memory = "retyped"))]
+    fn vmo_give_back(process: &Process, a: &[u64; 6]) -> Result<usize, Errno> {
+        let region = process.region().ok_or(status::BAD_STATE)?;
+        let mask = u32::try_from(a[2]).map_err(|_| status::INVALID_ARGS)?;
+        let (vmo, _) =
+            crate::syscall::native::lift_vmo(process, a[0], Rights::WRITE | Rights::MAP)?;
+        if mask == 0 {
+            return vmo.record_placed().then_some(0).ok_or(status::BAD_STATE);
+        }
+        vmo.give_back_unplaced(region.space(), a[1], mask)
+            .map(|(absent, placed)| (u64::from(placed) << 32 | u64::from(absent)) as usize)
+            .ok_or(status::BAD_STATE)
+    }
+
+    #[cfg(ferrix_kernel_memory = "retyped")]
+    fn vmo_give_back(_: &Process, _: &[u64; 6]) -> Result<usize, Errno> {
+        Err(status::NOT_SUPPORTED)
     }
 
     #[cfg_attr(
@@ -325,8 +351,9 @@ mod served {
                 crate::sched::yield_now();
                 Ok(0)
             }
-            NativeCall::ClockRead => clock_read(a[0]),
+            NativeCall::ClockRead => clock_read(process, a[0]),
             NativeCall::ThreadReserve => thread_reserve(process, a),
+            NativeCall::VmoGiveBack => vmo_give_back(process, a),
             NativeCall::RandomFill => {
                 if a[1] > MOST {
                     return Err(status::INVALID_ARGS);

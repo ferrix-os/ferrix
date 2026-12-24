@@ -4621,6 +4621,46 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("ferrix_kernel_partition_memory::Reservations::arena_unpromised", "linuxd_start::unpromised_arena",
                 "boot_authority::share_of", "boot_authority::opening");
         }
+        requirement <'L.object.432'> aPagePlacedOnceIsNeverGivenBack : ItemLowLevel {
+            attribute :>> statement = "Where kernel_memory is heap, an object whose owner asked for it before any of its
+                pages was placed in a window space shall keep, for as long as it lives, which of its pages were, noted in
+                the same hold of its pages lock as the frame placed is found in; and VMO_GIVE_BACK shall free no such
+                page, whether or not a leaf of it still stands.";
+            attribute :>> criterion = "user::space::give_back_check at each checked boot of a personality=user kernel with
+                kernel_memory=heap: a page placed is refused while its leaf stands and after its unmap; no record is begun
+                after a place; and in 4096 rounds of a place against a give-back every leaf names the frame its page
+                holds, with the rounds each side won printed. Controls: the note left out, the note made after the lock
+                is let go, and the note cleared while the frame stays.";
+            attribute :>> parent = "H.MEM.32";
+            attribute :>> unit = ("user::vmo::Vmo::commit_placed", "user::vmo::Vmo::record_placed",
+                "user::vmo::EverPlaced::note", "user::vmo::Vmo::commit_in",
+                "user::vmo::Vmo::give_back_unplaced");
+        }
+        requirement <'L.object.433'> aPageGoesOnlyFromItsOwner : ItemLowLevel {
+            attribute :>> statement = "VMO_GIVE_BACK shall free nothing of an object that any space but its caller's region
+                maps, that keeps no record of its placed pages, or that is not plain memory; no page held for a device or a
+                server; and a frame only once no processor can reach it by the page it held. It shall allocate nothing and
+                look at no more than 32 pages a call.";
+            attribute :>> criterion = "user::space::give_back_check: a page held, then let go; an object a second space maps;
+                one with no record; a page past its end; and a page that goes has no leaf in its owner's space. linuxd's
+                lift::core::calls_check, run at its start: four refusals, and 1024 rounds in which a reader on another
+                processor never reads the frame a page gave back. Controls: the mapper test, the held test and the
+                shootdown each left out.";
+            attribute :>> parent = "H.MEM.32";
+            attribute :>> unit = ("user::vmo::Vmo::give_back_unplaced", "syscall::native::lift::vmo_give_back");
+        }
+        requirement <'L.object.434'> linuxdGivesBackWhatTheMachineLacks : ItemLowLevel {
+            attribute :>> statement = "Where kernel_memory is heap, linuxd shall ask the kernel at least every 0.4 s how many
+                frames are free above the floor of a program's page, and while that is under a mark shall give back free
+                frames of its arena, reclaim clean cache for as many as are missing, and keep the frames of its arena
+                that hold no memory out of its own reach, past what it keeps free for itself. The kernel shall tell that
+                figure to a process of a region alone.";
+            attribute :>> criterion = "test-btrfs-pressure --kernel-profile fast at a memory where btrfsd was ended for want
+                of memory while linuxd held clean cache: none is, and linuxd prints what it gave back (lift::core::mm::lent). lift::core::calls_check: linuxd is
+                told the figure.";
+            attribute :>> parent = "H.MEM.32";
+            attribute :>> unit = "syscall::native::lift::clock_read";
+        }
         requirement <'L.object.370'> aHeapChargeReclaimsFirst : ItemLowLevel {
             attribute :>> statement = "A kernel-heap charge refused at a job's memory
                 limit, made for the running task's own job where it may block and not

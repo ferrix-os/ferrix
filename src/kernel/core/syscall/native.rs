@@ -648,6 +648,7 @@ fn answer(call: NativeCall, caller: &dyn Host, a: [u64; 6]) -> Result<usize, Err
         | NativeCall::BootstrapMove
         | NativeCall::SpaceWindow
         | NativeCall::SpacePlace
+        | NativeCall::VmoGiveBack
         | NativeCall::ThreadReserve => lift::call(call, process, &a),
         NativeCall::JobDeclareBuffer => job_declare_buffer(process, handle(a[0]), handle(a[1])),
         NativeCall::RegionCreate

@@ -2354,6 +2354,22 @@ fn check_user_shape() {
         Ok(cases) => println!("  window   an unmap's {cases} decisions held"),
         Err(why) => fatal!(catalog::WINDOW_UNMAP, "window self-check failed: {why}"),
     }
+    #[cfg(all(ferrix_checks = "on", not(ferrix_kernel_memory = "retyped")))]
+    match user::space::give_back_check::run() {
+        Ok(report) => println!(
+            "  window   what is given back beside one: {} cases held; against a place, {} rounds \
+             gave first and {} placed first{}",
+            report.cases,
+            report.gave_first,
+            report.placed_first,
+            if report.gave_first == 0 || report.placed_first == 0 {
+                ": NOT JUDGED, one order never came"
+            } else {
+                ""
+            },
+        ),
+        Err(why) => fatal!(catalog::WINDOW_UNMAP, "give-back self-check failed: {why}"),
+    }
     #[cfg(ferrix_schedule = "edf")]
     match sched::reserve_check::run() {
         Ok(()) => println!("  edf      a budget's rules held, an unschedulable set refused"),

@@ -1440,7 +1440,7 @@
     "src/kernel/extensions/personality/linux/syscall/registry.rs": 1,
     "src/kernel/extensions/personality/linux/syscall/seccomp.rs": 1,
     "user/mod.rs": 8,
-    "user/space.rs": 14,
+    "user/space.rs": 15,
     "user/space/linux_policy.rs": 1,
     "user/vmo.rs": 3,
     "object/mod.rs": 2,

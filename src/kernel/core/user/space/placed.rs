@@ -111,7 +111,7 @@ impl AddressSpace {
                     refusal = Some(SpaceError::Refused(virt));
                     break;
                 }
-                let Ok(frame) = vmo.commit(offset / PAGE_SIZE) else {
+                let Ok(frame) = vmo.commit_placed(offset / PAGE_SIZE) else {
                     refusal = Some(SpaceError::OutOfMemory);
                     break;
                 };

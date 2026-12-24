@@ -180,6 +180,7 @@ fn arena() -> Result<(), &'static str> {
     core::mem::forget(executable);
     mm::init(at as u64, page.memory_frames);
     HEAP.frames_ready();
+    mm::lent::init();
     Ok(())
 }
 
@@ -428,6 +429,8 @@ fn served(_argument: usize) {
         fs::data_disk::mount();
         fs::home_disk::mount();
     }
+    // Without it linuxd runs as well, and the machine's other processes less so.
+    let _ = sched::spawn("memory", mm::lent::watch, 0, 0);
     console::write_bytes(b"  linuxd   booted\n");
     // On a thread of its own: `reboot(2)` from anywhere ends the partition under it.
     if sched::spawn(

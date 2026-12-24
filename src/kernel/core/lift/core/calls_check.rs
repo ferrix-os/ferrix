@@ -116,6 +116,7 @@ pub fn run(job: Handle, arena: Handle, executable: Handle) -> Result<u32, &'stat
     )?;
     reserve(job, arena)?;
     window(job, arena, executable)?;
+    give_back(job, arena, executable)?;
     devmgr_authority(job, arena)?;
     native_clone()?;
     crate::println!("  vm-max native clone isolation and lifetime ok");
@@ -303,4 +304,149 @@ fn window(job: Handle, arena: Handle, executable: Handle) -> Result<(), &'static
         Error::BadState,
     )?;
     Ok(())
+}
+
+/// `VMO_GIVE_BACK`'s refusals, and what another processor reads of a page that went and
+/// came again (`docs/microkernel/M5-LIFT.md` §13): never the frame it had.
+///
+/// Verifies: L.object.433
+fn give_back(job: Handle, arena: Handle, executable: Handle) -> Result<(), &'static str> {
+    if cfg!(ferrix_kernel_memory = "retyped") {
+        return expect(
+            "VMO_GIVE_BACK under a promise",
+            lift_calls::vmo_give_back(Kernel, arena, 0, 1),
+            Error::Unsupported,
+        );
+    }
+    expect(
+        "VMO_GIVE_BACK, a job",
+        lift_calls::vmo_give_back(Kernel, job, 0, 1),
+        Error::WrongType,
+    )?;
+    expect(
+        "VMO_GIVE_BACK, a handle that may not write",
+        lift_calls::vmo_give_back(Kernel, executable, 0, 1),
+        Error::AccessDenied,
+    )?;
+    expect(
+        "VMO_GIVE_BACK, past the object",
+        lift_calls::vmo_give_back(Kernel, arena, 1 << 40, 1),
+        Error::BadState,
+    )?;
+    expect(
+        "VMO_GIVE_BACK, a second record",
+        lift_calls::vmo_give_back(Kernel, arena, 0, 0),
+        Error::BadState,
+    )?;
+    if !lift_calls::clock_read(Kernel, ferrix_native_abi::lift::CLOCK_SPARE_FRAMES)
+        .is_ok_and(|spare| spare != 0)
+    {
+        return Err("CLOCK_READ says the kernel has nothing left as linuxd starts");
+    }
+    crate::println!("  lift-calls VMO_GIVE_BACK's 4 refusals held");
+    stale::run()
+}
+
+/// A reader on another processor, and a page given back under it.
+mod stale {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    /// The page's address, and 0 to end the reader.
+    static PAGE: AtomicU64 = AtomicU64::new(0);
+    /// What the reader last read, plus one; how often it read; and the processor it is on.
+    static READ: AtomicU64 = AtomicU64::new(0);
+    static READS: AtomicU64 = AtomicU64::new(0);
+    static ON: AtomicU64 = AtomicU64::new(u64::MAX);
+    /// Rounds judged at most, and those tried for them.
+    const ROUNDS: u64 = 1024;
+    const TRIES: u64 = 4096;
+
+    fn reader(_: usize) {
+        loop {
+            let page = PAGE.load(Ordering::SeqCst);
+            if page == 0 {
+                return;
+            }
+            // SAFETY: a frame `run` holds until this has ended.
+            let word = unsafe { core::ptr::read_volatile(page as *const u64) };
+            ON.store(
+                crate::smp::this_cpu().map_or(0, |cpu| cpu.logical) as u64,
+                Ordering::SeqCst,
+            );
+            READ.store(word, Ordering::SeqCst);
+            let _ = READS.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    /// Wait for two whole reads begun after now, `false` when the reader does not run.
+    fn read_again() -> bool {
+        let from = READS.load(Ordering::SeqCst);
+        let until = crate::timer::now_nanos().saturating_add(1_000_000_000);
+        while READS.load(Ordering::SeqCst) < from + 2 {
+            if crate::timer::now_nanos() > until {
+                return false;
+            }
+            crate::sched::sleep_for(1_000);
+        }
+        true
+    }
+
+    pub(super) fn run() -> Result<(), &'static str> {
+        let frame = crate::mm::allocate_frames(0).ok_or("no frame for VMO_GIVE_BACK's case")?;
+        let page = crate::mm::direct_map(frame * 4096);
+        // SAFETY: the frame just taken, which only this and the reader know.
+        let write = |word: u64| unsafe { core::ptr::write_volatile(page as *mut u64, word) };
+        write(1);
+        PAGE.store(page, Ordering::SeqCst);
+        let task = crate::sched::spawn("stale-read", reader, 0, 0)?;
+        let mut judged = 0;
+        let mut outcome = Ok(());
+        for round in 1..=TRIES {
+            if judged == ROUNDS || outcome.is_err() || (judged == 0 && round > 64) {
+                break;
+            }
+            // The reader has the page's translation, on a processor that is not this one.
+            write(round);
+            if !read_again() {
+                break;
+            }
+            let there = ON.load(Ordering::SeqCst);
+            match crate::sys::arena::give_back(frame, 1) {
+                Ok((1, 0)) => {}
+                Ok(_) => outcome = Err("a frame nothing placed or holds was not given back"),
+                Err(_) => outcome = Err("VMO_GIVE_BACK was refused for a frame of the arena"),
+            }
+            // A fresh page now, or the old frame for whoever still reaches it.
+            let fresh = round + (1 << 32);
+            write(fresh);
+            core::sync::atomic::fence(Ordering::SeqCst);
+            if !read_again() {
+                break;
+            }
+            let got = READ.load(Ordering::SeqCst);
+            if got != fresh {
+                let again = read_again();
+                crate::println!(
+                    "  lift-calls round {round}: read {got:#x}, not {fresh:#x}, on processor {} from {}; \
+                     then {again} {:#x}",
+                    ON.load(Ordering::SeqCst),
+                    crate::smp::this_cpu().map_or(0, |cpu| cpu.logical),
+                    READ.load(Ordering::SeqCst),
+                );
+                outcome = Err("a processor read the frame a page had given back");
+            }
+            let here = crate::smp::this_cpu().map_or(0, |cpu| cpu.logical) as u64;
+            judged += u64::from(there != here && there == ON.load(Ordering::SeqCst));
+        }
+        PAGE.store(0, Ordering::SeqCst);
+        crate::sched::wait_until_gone(&task, 10_000_000_000)?;
+        crate::mm::deallocate_frames(frame, 0);
+        outcome?;
+        if judged == 0 {
+            crate::println!("  lift-calls a page given back, read elsewhere: NOT JUDGED");
+        } else {
+            crate::println!("  lift-calls a page given back, read elsewhere: {judged} rounds held");
+        }
+        Ok(())
+    }
 }

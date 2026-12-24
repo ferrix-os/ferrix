@@ -8,7 +8,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1673 | 344 | 211 | **1118** |
+| x86_64 | coverage | 1672 | 344 | 211 | **1117** |
 | aarch64 | debug | 562 | 279 | 126 | **157** |
 | armv7a | debug | 839 | 343 | 287 | **209** |
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1673** unreached statements, coverage profile.
+**1672** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -29,7 +29,7 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when something has already failed | 59 | 4% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 211 | 13% |
-| Needs a test | 1118 | 67% |
+| Needs a test | 1117 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
 
@@ -131,13 +131,13 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `core` | `iommu.rs` |
 
-### x86_64: Needs a test — 1118 statements
+### x86_64: Needs a test — 1117 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 105 | `item` | `syscall/native.rs` |
+| 104 | `item` | `syscall/native.rs` |
 | 93 | `core` | `arch/x86_64/powerctl.rs` |
 | 65 | `core` | `arch/x86_64/msrlog.rs` |
 | 58 | `item` | `main.rs` |

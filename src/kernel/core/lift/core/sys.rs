@@ -166,6 +166,20 @@ pub mod arena {
     pub fn executable_handle() -> u32 {
         EXECUTABLE.load(Ordering::Acquire)
     }
+    /// The kernel keeps which of the arena's pages are ever placed: asked before the first.
+    pub fn record_placed() -> bool {
+        ferrix_native::lift_calls::vmo_give_back(Kernel, Handle(writable_handle()), 0, 0).is_ok()
+    }
+    /// Of the frames `mask` names from `first` on, those the kernel has back, and those it
+    /// never will.
+    pub fn give_back(first: u64, mask: u32) -> Result<(u32, u32), ferrix_native::Error> {
+        ferrix_native::lift_calls::vmo_give_back(
+            Kernel,
+            Handle(writable_handle()),
+            first as usize,
+            mask,
+        )
+    }
     pub fn writable() -> core::mem::ManuallyDrop<Vmo<Kernel>> {
         vmo(WRITABLE.load(Ordering::Acquire))
     }

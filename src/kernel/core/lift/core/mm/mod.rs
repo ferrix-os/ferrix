@@ -8,6 +8,7 @@
 //! is a cache of it, filled by `SPACE_MAP` of arena pages at a fault
 //! (`crate::fill`) and emptied by `SPACE_UNMAP` at every unmap below.
 
+pub mod lent;
 pub mod scrub;
 
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -111,7 +112,11 @@ fn kept_from_programs() -> u64 {
 pub struct Reserved;
 pub fn reserve(large: Option<core::alloc::Layout>) -> Result<Reserved, fallible::AllocError> {
     let wanted = large.map_or(0, |layout| layout.size() as u64 / PAGE_SIZE);
-    if free_frames() < kept_from_programs() / 2 + wanted {
+    let least = kept_from_programs() / 2 + wanted;
+    if free_frames() < least
+        && !(lent::take_back((least - free_frames().min(least)).min(lent::spare()))
+            && free_frames() >= least)
+    {
         return Err(fallible::AllocError);
     }
     Ok(Reserved)
@@ -179,10 +184,26 @@ pub fn frame_of(address: usize) -> Option<Frame> {
     (frame < arena_frames()).then_some(frame)
 }
 pub fn allocate_frames(order: u8) -> Option<Frame> {
-    with_frames(|frames| frames.allocate(order)).flatten()
+    let count = 1_u64 << order;
+    let take = || {
+        with_frames(|frames| {
+            let frame = frames.allocate(order)?;
+            lent::touched(frame, count);
+            Some(frame)
+        })
+        .flatten()
+    };
+    // linuxd's own need: what it asks for, then what the kernel can spare, and all that is
+    // out only when nothing less will do.
+    take()
+        .or_else(|| lent::take_back(count).then(take).flatten())
+        .or_else(|| lent::take_back(lent::spare()).then(take).flatten())
+        .or_else(|| lent::take_back_all().then(take).flatten())
 }
 pub fn allocate_user_frame() -> Option<Frame> {
-    if free_frames() < kept_from_programs() {
+    if free_frames() < kept_from_programs()
+        && !(lent::take_back(lent::allowance()) && free_frames() >= kept_from_programs())
+    {
         return None;
     }
     let owner = crate::sched::running_group();
@@ -203,7 +224,12 @@ pub fn allocate_user_run(order: u8) -> Option<Frame> {
     Some(frame)
 }
 pub fn allocate_frame_run(blocks: u64) -> Option<Frame> {
-    with_frames(|frames| frames.allocate_run(blocks)).flatten()
+    with_frames(|frames| {
+        let frame = frames.allocate_run(blocks)?;
+        lent::touched(frame, blocks << ferrix_frame::MAX_ORDER);
+        Some(frame)
+    })
+    .flatten()
 }
 pub fn split_frames(frame: Frame, order: u8) -> bool {
     with_frames(|frames| frames.split(frame, order).is_ok()).unwrap_or(false)

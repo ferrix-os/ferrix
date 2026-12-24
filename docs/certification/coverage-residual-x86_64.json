@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1673,
+  "unreached": 1672,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -2263,10 +2263,6 @@
     "syscall/native.rs": {
       "ring": "item",
       "items": {
-        "fn answer": {
-          "digest": "924ea2d167c6d00c",
-          "offsets": [33]
-        },
         "fn budget_allows": {
           "digest": "857f341722fc4915",
           "offsets": [1, 2, 3]
