@@ -8,6 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+ferrix-nvme-regs.workspace = true
 
 [lints]
 workspace = true

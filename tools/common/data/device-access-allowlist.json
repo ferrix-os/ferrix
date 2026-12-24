@@ -217,6 +217,12 @@
       "reason": "The boot check of VMO_GIVE_BACK: one thread writes a word of an arena page and another, on its own processor, reads it across the give-back, so the compiler may neither drop nor move either. The arena's own memory, no device behind it, and this is a program, not ring 0."
     },
     {
+      "file": "src/kernel/core/device/canary.rs",
+      "kind": "shared",
+      "max_sites": 2,
+      "reason": "The two pages an NVMe controller is asked with (L.iommu.113): the kernel's command written before the controller is told of it, and the answer it might have written read after. The controller's registers are behind ferrix-nvme-regs's trait and `Mmio`."
+    },
+    {
       "file": "src/kernel/core/lift/core/mm/mod.rs",
       "kind": "memory",
       "max_sites": 2,

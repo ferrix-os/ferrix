@@ -6,6 +6,8 @@
 pub const CAP: u32 = 0x00;
 /// Version.
 pub const VS: u32 = 0x08;
+/// Interrupt Mask Set: a one masks the vector, a zero changes nothing.
+pub const INTMS: u32 = 0x0C;
 /// Controller Configuration.
 pub const CC: u32 = 0x14;
 /// Controller Status.

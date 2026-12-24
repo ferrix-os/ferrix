@@ -4170,6 +4170,9 @@ fn device_config_write(
     if crate::held::holds(&node) {
         return Err(status::ACCESS_DENIED);
     }
+    if node.unproven() {
+        return Err(status::BAD_STATE);
+    }
     node.config_write(offset, width, value)
         .map_err(config_status)?;
     Ok(0)
@@ -4678,6 +4681,9 @@ fn domain_then_dma(node: &DeviceNode) -> Result<(), Errno> {
 /// The domain a native call reaches: `BAD_STATE` on an explicit node nobody
 /// bound, none made on the way (`L.device.68`).
 fn domain_of_call(node: &DeviceNode) -> Result<Arc<crate::iommu::Domain>, Errno> {
+    if node.unproven() {
+        return Err(status::BAD_STATE);
+    }
     node.domain_for_call().map_err(|why| match why {
         crate::device::DomainAnswer::Unbound => status::BAD_STATE,
         crate::device::DomainAnswer::NoMemory => status::NO_MEMORY,
@@ -4772,15 +4778,19 @@ fn device_bind_domain(process: &Process, device: Handle) -> Result<usize, Errno>
     // A passing holder may bind an untranslated node that needs one (BA.10).
     let admitted = crate::discovery::devmgr::unisolated_allowed()
         || (node.needs_certified() && process.own_space().passes());
-    node.bind_domain(admitted)
-        .map(|()| 0)
-        .map_err(|why| match why {
-            BindRefusal::NoDma => status::WRONG_TYPE,
-            BindRefusal::Already => status::ALREADY_BOUND,
-            BindRefusal::Untranslated => status::UNTRANSLATED,
-            BindRefusal::Held => status::LIMIT_REACHED,
-            BindRefusal::NoMemory => status::NO_MEMORY,
-        })
+    let bound = node.bind_domain(admitted);
+    // A controller that can be asked shows its unit before anything of it is
+    // given out; once a boot, so a second bind asks nothing.
+    if matches!(bound, Ok(()) | Err(BindRefusal::Already)) {
+        node.ask_canary(crate::discovery::devmgr::unisolated_allowed());
+    }
+    bound.map(|()| 0).map_err(|why| match why {
+        BindRefusal::NoDma => status::WRONG_TYPE,
+        BindRefusal::Already => status::ALREADY_BOUND,
+        BindRefusal::Untranslated => status::UNTRANSLATED,
+        BindRefusal::Held => status::LIMIT_REACHED,
+        BindRefusal::NoMemory => status::NO_MEMORY,
+    })
 }
 
 /// `device_served` (`docs/microkernel/M5-LIFT.md` §11, `docs/microkernel/BTRFSD.md`, BD.1): what a core in the
@@ -4802,7 +4812,8 @@ fn device_served(process: &Process, device: Handle) -> Result<usize, Errno> {
     let held = crate::user::vmo::server_held_pages();
     if LAST_SAID.swap(held, core::sync::atomic::Ordering::Relaxed) != held {
         crate::console::println!(
-            "  served   a next driver accepted; {held} pages held for servers"
+            "  served   a next driver accepted; {held} pages held for servers, {}",
+            node.location()
         );
     }
     Ok(0)
@@ -4854,7 +4865,9 @@ fn device_isolation(process: &Process, device: Handle) -> Result<usize, Errno> {
     let node = device_in(process, device, Rights::NONE)?;
     let translated = node
         .domain_for_call()
-        .is_ok_and(|domain| domain.translated());
+        .is_ok_and(|domain| domain.translated())
+        && !node.unproven()
+        && !node.excused();
     let mut bits = 0;
     if translated {
         bits |= types::DEVICE_ISOLATION_DMA_TRANSLATED;

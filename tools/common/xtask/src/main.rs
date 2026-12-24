@@ -158,6 +158,7 @@ mod input;
 mod installer;
 mod intel_uapi;
 mod io_bench;
+mod iommu_canary;
 mod ipc;
 mod iso;
 mod jobs;
@@ -667,6 +668,7 @@ const TASKS: &[&[Task]] = &[
     powerctl::TASKS,
     quarantine::TASKS,
     dma_refused::TASKS,
+    iommu_canary::TASKS,
     held_queue::TASKS,
     scrub::TASKS,
     memkeep::TASKS,

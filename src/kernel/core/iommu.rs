@@ -82,6 +82,7 @@ use crate::{arch, mm, println};
 pub(crate) mod amdvi;
 #[cfg(ferrix_iommu_pc)]
 pub mod amdvi_check;
+pub(crate) mod canary;
 pub mod check;
 pub mod gate;
 #[cfg(ferrix_iommu_pc)]
@@ -3216,7 +3217,12 @@ fn record_provoked(stream: u32, page: u64) {
 /// a boot on the probe's own faults on a unit that records each; `xtask`
 /// still fails such a run, since QEMU traces `vtd_dmar_fault` for every
 /// fault before it decides whether to record it (`tools/common/xtask/src/dma_faults.rs`).
+///
+/// Or an access a canary probe waits for ([`canary::noted`]).
 fn provoked(fault: Fault) -> bool {
+    if canary::noted(fault) {
+        return true;
+    }
     if let Cause::Interrupt { reason, .. } = fault.cause {
         return PROVOKED_INTERRUPTS
             .lock()

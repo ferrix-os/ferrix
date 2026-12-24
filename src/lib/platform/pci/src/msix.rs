@@ -206,6 +206,18 @@ pub fn hold_off<C: ConfigSpace + ?Sized>(
     back & CONTROL_ENABLE == 0 && back & CONTROL_FUNCTION_MASK != 0
 }
 
+/// Turn a function's MSI-X on with its Function Mask clear. `capability` is the
+/// MSI-X capability's offset.
+pub fn turn_on<C: ConfigSpace + ?Sized>(space: &mut C, function: Address, capability: u16) {
+    let at = capability + CAPABILITY_CONTROL;
+    let control = space.read16(function, at);
+    space.write16(
+        function,
+        at,
+        (control | CONTROL_ENABLE) & !CONTROL_FUNCTION_MASK,
+    );
+}
+
 /// The pages of `region` that hold the MSI-X table or pending-bit array, as
 /// offsets into the BAR, merged and in order.
 ///

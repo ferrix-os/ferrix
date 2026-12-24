@@ -582,6 +582,12 @@
         "below": "ferrix-virtqueue's split queue and feature bits, ferrix-sync's bounded index, and the ring memory its caller lends; no allocation, no unsafe",
         "above": "DeviceQueue and DeviceSlots, called by held/on.rs alone: the one place a descriptor is written for a device whose queue the kernel holds (docs/DMA-MEDIATION.md §11)"
       },
+      "ferrix-nvme-regs": {
+        "ring": "core",
+        "path": "src/lib/drivers/block/nvme-regs",
+        "below": "none: the Registers and Clock traits, implemented by its caller; no allocation, no unsafe, no dependency",
+        "above": "canary::reach, COMMAND and REGISTER_BYTES, called by device/canary.rs alone: a controller made to fetch one command from a page its domain does not map, before a driver has it (docs/DMA-GATE.md; ledger 12826). ferrix-nvme, the driver's crate in ring 3, takes its register names from here"
+      },
       "ferrix-slots": {
         "ring": "item",
         "path": "src/lib/proto/slots",

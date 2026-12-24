@@ -698,6 +698,7 @@ dependencies = [
  "ferrix-kmem",
  "ferrix-linux-abi",
  "ferrix-native-abi",
+ "ferrix-nvme-regs",
  "ferrix-objects",
  "ferrix-paging",
  "ferrix-pci",
@@ -1262,6 +1263,9 @@ version = "0.1.0"
 [[package]]
 name = "ferrix-nvme"
 version = "0.1.0"
+dependencies = [
+ "ferrix-nvme-regs",
+]
 
 [[package]]
 name = "ferrix-nvme-driver"
@@ -1275,6 +1279,10 @@ dependencies = [
  "ferrix-rt",
  "ferrix-virtio-blk",
 ]
+
+[[package]]
+name = "ferrix-nvme-regs"
+version = "0.1.0"
 
 [[package]]
 name = "ferrix-objects"

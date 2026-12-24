@@ -1705,6 +1705,8 @@ fn holding_msix_off_clears_enable_and_sets_the_function_mask() {
     bus.put(at(0, 1, 0), d);
     assert!(msix::hold_off(&mut bus, at(0, 1, 0), 0x98));
     assert_eq!(bus.device(at(0, 1, 0)).get16(0x9A), 0x4000 | 5);
+    msix::turn_on(&mut bus, at(0, 1, 0), 0x98);
+    assert_eq!(bus.device(at(0, 1, 0)).get16(0x9A), 0x8000 | 5);
     // A function whose control will not take the write: refused.
     assert!(!msix::hold_off(&mut bus, at(0, 9, 0), 0x98), "no function");
 }

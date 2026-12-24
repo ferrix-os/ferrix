@@ -252,6 +252,33 @@ const TEST_IOMMU_BYPASS: &[&str] = &[
     "test-iommu-bypass --arch riscv64 --kernel-profile max",
 ];
 
+/// A controller asked whether its IOMMU is in its way, on each unit that
+/// translates.
+const TEST_IOMMU_CANARY: &[&str] = &[
+    "test-iommu-canary --arch x86_64 --accel kvm --kernel-profile fast",
+    "test-iommu-canary --arch x86_64 --accel kvm --kernel-profile fast --amd-vi",
+    "test-iommu-canary --arch x86_64 --accel kvm --kernel-profile max",
+    "test-iommu-canary --arch aarch64 --kernel-profile max",
+    "test-iommu-canary --arch riscv64 --kernel-profile max",
+];
+
+/// Whether `path` is on the way of a controller asked for its unit.
+fn reaches_iommu_canary(path: &str) -> bool {
+    [
+        "src/kernel/core/iommu.rs",
+        "src/kernel/core/iommu/",
+        "src/kernel/core/device.rs",
+        "src/kernel/core/device/canary.rs",
+        "src/kernel/core/discovery/pci.rs",
+        "src/kernel/core/syscall/native.rs",
+        "src/lib/drivers/block/nvme-regs/src/",
+        "tools/common/xtask/src/iommu_canary.rs",
+        "tools/common/xtask/src/dma_faults.rs",
+    ]
+    .iter()
+    .any(|part| path.starts_with(part))
+}
+
 /// A device whose queues the kernel holds, where there is no IOMMU
 /// (`docs/DMA-MEDIATION.md` §11), and the drivers of one.
 const TEST_HELD_QUEUE: &[&str] = &["test-held-queue --arch x86_64"];
@@ -682,6 +709,12 @@ fn machine_rows(path: &str, rows: &mut Rows) {
         rows.add(TEST_IOMMU_BYPASS);
         rows.reasons.push(format!(
             "{path}: which functions an IOMMU confines: test-iommu-bypass"
+        ));
+    }
+    if reaches_iommu_canary(path) {
+        rows.add(TEST_IOMMU_CANARY);
+        rows.reasons.push(format!(
+            "{path}: a controller asked whether its IOMMU is in its way: test-iommu-canary"
         ));
     }
     if reaches_held_queue(path) {

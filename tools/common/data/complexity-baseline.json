@@ -191,7 +191,7 @@
     },
     "main.rs::kmain": {
       "complexity": 9,
-      "lines": 74,
+      "lines": 75,
       "recursive": false
     },
     "main.rs::start_scheduler": {

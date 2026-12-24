@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3536 declarations in the core's files, 268 in the item's; 338 checks-only.
+3541 declarations in the core's files, 268 in the item's; 338 checks-only.
 
 ## ferrix-kernel-core
 
@@ -1997,6 +1997,7 @@ checks above is `pub` for raised checks (F3).
 | `node_refused` | fn | load (checks) | checks-only |
 | `node_writable` | fn | load (checks) | checks-only |
 | `publish` | fn | bin |  |
+| `canary` | mod | bin |  |
 | `check` | mod | item, load, bin |  |
 | `FORCED_INTEL_GPU` | static | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `FORCED_UNTRANSLATED` | static | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -2159,6 +2160,15 @@ checks above is `pub` for raised checks (F3).
 | `VirtioBlocks::notify_multiplier` | field | item, load |  |
 | `Window::len` | field | item, load, bin |  |
 | `Window::phys` | field | item, load, bin |  |
+
+### `device::canary`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `init` | fn | bin |  |
+| `DeviceNode::ask_canary` | method | item |  |
+| `DeviceNode::excused` | method | item |  |
+| `DeviceNode::unproven` | method | item |  |
 
 ### `device::check`
 

@@ -1,0 +1,13 @@
+[package]
+name = "ferrix-nvme-regs"
+description = "An NVMe controller's registers, and the one harmless command the kernel makes it fetch to see that an IOMMU stands in its way"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1680,5 +1680,41 @@ package FerrixIommuRequirements {
                 "iommu::goes_round", "iommu::as_it_goes", "iommu::discover", "iommu::would_translate",
                 "iommu::domain_for");
         }
+        requirement <'L.iommu.113'> aControllerIsSeenToBeBehindItsUnit : ItemLowLevel {
+            attribute :>> statement = "When the domain of an NVMe controller that a unit translates is bound, the
+                kernel shall once in the boot, and before anything of the function is given out, make the controller
+                fetch one Get Features command from a page the domain does not map, its answer to go to another. It
+                is shown to be behind its unit only where the unit is seen to refuse this stream the read of the first
+                page and neither the second page has changed nor a fault of the second was seen. The kernel shall turn
+                bus mastering on only after its MSI-X reads back off, to be on again after if the kernel had it on, and the controller
+                was seen stopped, shall read the pages only
+                with bus mastering read back off, no request pending and the controller seen to stop, shall give all
+                of it, up to three tries, 15 s at most, and shall not use the pages again after a controller
+                not seen to stop.";
+            attribute :>> criterion = "Host test: a model controller let through answers; one refused the page fails at
+                once; one that never gets ready, does not stop or left the bus is not said to have stopped, inside
+                the caller's deadline; one left enabled is let to memory only once stopped (ferrix-nvme). Boot: test-iommu-canary says shown on VT-d, AMD-Vi, SMMUv3 and the
+                RISC-V IOMMU. Controls: with both pages mapped in the domain, and with the first alone, it says GOES
+                ROUND ITS UNIT.";
+            attribute :>> parent = "H.DMA.1";
+            attribute :>> unit = ("device::canary::DeviceNode::ask_canary", "device::canary::DeviceNode::ask",
+                "device::canary::DeviceNode::is_asked", "device::canary::DeviceNode::canary_window",
+                "device::canary::DeviceNode::canary_quiet", "device::canary::init", "device::canary::take_pages",
+                "device::canary::fill", "device::canary::answered", "device::canary::late_look",
+                "device::DeviceNode::decode_only", "device::canary::DeviceNode::ask_quietly", "device::canary::DeviceNode::messages_off",
+                "device::canary::DeviceNode::messages_on", "iommu::canary::Watch::begin",
+                "iommu::canary::Watch::refused", "iommu::canary::read_all", "iommu::canary::noted");
+        }
+        requirement <'L.iommu.114'> aControllerNotShownIsNobodys : ItemLowLevel {
+            attribute :>> statement = "While an NVMe controller that L.iommu.113 asks has not been shown to be behind its
+                unit, no register mapping, interrupt, pin or configuration write of it shall be given to a program and its
+                bus mastering shall not be turned on for one, and device_isolation shall answer that its DMA is not
+                translated. Only ferrix.unisolated admits a driver of it then, with that same answer.";
+            attribute :>> criterion = "test-iommu-canary's controls: with the question left out, and with a controller
+                that goes round its unit, devmgr refuses it a driver. Shown, its driver is started.";
+            attribute :>> parent = "H.DMA.1";
+            attribute :>> unit = ("device::canary::DeviceNode::unproven", "device::canary::DeviceNode::excused",
+                "syscall::native::domain_of_call");
+        }
     }
 }

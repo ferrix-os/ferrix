@@ -61,6 +61,7 @@ ferrix-audit.workspace = true
 ferrix-acpi.workspace = true
 ferrix-fdt.workspace = true
 ferrix-pci.workspace = true
+ferrix-nvme-regs.workspace = true
 ferrix-description.workspace = true
 
 # What the core carries for the Linux personality, which itself is the part

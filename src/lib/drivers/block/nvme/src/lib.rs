@@ -9,7 +9,8 @@
 //! against [`Registers`], [`Memory`] and [`Clock`], and tested against a
 //! model of a controller (`tests`).
 //!
-//! * [`regs`]: the register offsets and bits used;
+//! * [`regs`]: the register offsets and bits used, `ferrix-nvme-regs`'s, which
+//!   the kernel shares;
 //! * [`command`]: submission and completion queue entries;
 //! * [`identify`]: the Identify structures' fields;
 //! * [`queue`]: a queue pair's head, tail and phase;
@@ -55,7 +56,6 @@ pub mod identify;
 pub mod prp;
 pub mod queue;
 pub mod quirks;
-pub mod regs;
 
 #[cfg(test)]
 extern crate std;
@@ -63,30 +63,12 @@ extern crate std;
 #[cfg(test)]
 mod tests;
 
+pub use ferrix_nvme_regs::{Clock, Registers, regs};
+
 pub use driver::{
     Cause, Completion, Drained, Driver, Event, Failed, Fatal, InitError, Op, Options, Outcome,
     Parts, Request, Shutdown, Stats, SubmitError, Submitted,
 };
-
-/// The controller's registers, in its first BAR.
-///
-/// A 64-bit register is read and written as two 32-bit halves, low first,
-/// which the specification allows and every bus can do.
-pub trait Registers {
-    /// Read the 32-bit register at `offset`.
-    fn read(&self, offset: u32) -> u32;
-    /// Write the 32-bit register at `offset`.
-    fn write(&mut self, offset: u32, value: u32);
-}
-
-/// Time, for timeouts and the waits between polls.
-pub trait Clock {
-    /// Nanoseconds on a clock that only moves forward.
-    fn now_nanos(&self) -> u64;
-    /// Wait about `nanos` between two polls of a condition. The process
-    /// sleeps; a test's clock moves on.
-    fn pause(&mut self, nanos: u64);
-}
 
 /// Whole pages of memory both this crate and the controller reach.
 pub trait Memory {

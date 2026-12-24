@@ -90,7 +90,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 use core::num::NonZeroU16;
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use ferrix_bootinfo::{BootView, MemKind, PAGE_SIZE};
 use ferrix_fdt::{GicInterrupt, Trigger as TreeTrigger};
@@ -139,6 +139,7 @@ use crate::mmio::Mmio;
 use crate::sync::SpinLock;
 use crate::{arch, iommu, irq, vmap};
 
+pub mod canary;
 pub mod check;
 mod generic_check;
 
@@ -1133,13 +1134,7 @@ impl MsixTable {
             return Ok(table);
         }
         let mut config = node.config_writes()?;
-        let at = self.capability + CAPABILITY_CONTROL;
-        let control = config.read16(ConfigWrites::FUNCTION, at);
-        config.write16(
-            ConfigWrites::FUNCTION,
-            at,
-            (control | CONTROL_ENABLE) & !CONTROL_FUNCTION_MASK,
-        );
+        msix::turn_on(&mut config, ConfigWrites::FUNCTION, self.capability);
         config.state.msix_on = true;
         Ok(table)
     }
@@ -1531,6 +1526,8 @@ pub struct DeviceNode {
     /// the way. Every node of a `personality=user` kernel, and none of a
     /// hybrid's outside the boot check.
     explicit_bind: AtomicBool,
+    /// What its controller showed of its unit (`device/canary.rs`).
+    canary: AtomicU8,
     /// A driver of this node must pass K14's grant (`docs/microkernel/K14.md`
     /// §5): set before any handle exists, and never cleared.
     needs_certified: AtomicBool,
@@ -1663,6 +1660,7 @@ impl DeviceNode {
             bars: [None; 6],
             domain: SpinLock::new(None),
             explicit_bind: AtomicBool::new(EXPLICIT_BIND),
+            canary: AtomicU8::new(0),
             needs_certified: AtomicBool::new(false),
             withheld: 0,
             interrupt_tables: Vec::new(),
@@ -2393,7 +2391,8 @@ impl DeviceNode {
     ///
     /// # Errors
     ///
-    /// Configuration space that could not be mapped; bus mastering stays off.
+    /// Configuration space that could not be mapped, or a controller not shown
+    /// to be behind its unit; bus mastering stays off.
     pub fn enable_dma(&self) -> Result<(), &'static str> {
         // An AMD-Vi unit's own function and the root complex, which no
         // IVHD entry covers, are never made bus masters (D10, ledger 3923
@@ -2402,6 +2401,9 @@ impl DeviceNode {
             && iommu::dma_exempt(function)
         {
             return Err("the function is an IOMMU's own or the root complex: no DMA");
+        }
+        if self.unproven() {
+            return Err("the function was not shown to be behind its unit");
         }
         if self.dma_on.swap(true, Ordering::AcqRel) {
             return Ok(());
@@ -2474,6 +2476,25 @@ impl DeviceNode {
         config.state.bus_master = on;
         config.state.memory |= on;
         Ok(())
+    }
+
+    /// Turn the function's memory decoding on and its bus mastering off, and see
+    /// both read back: its registers answer, and it reaches no memory.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the method's home: checks-only for the crates above, not here (ledger 1795, S3.2a)"
+    )]
+    fn decode_only(&self) -> Result<(), &'static str> {
+        let mut config = self.config_writes()?;
+        let command = config.read16(ConfigWrites::FUNCTION, COMMAND);
+        let value = (command | COMMAND_MEMORY_SPACE) & !COMMAND_BUS_MASTER;
+        config.write16(ConfigWrites::FUNCTION, COMMAND, value);
+        config.state.memory = true;
+        config.state.bus_master = false;
+        let back = config.read16(ConfigWrites::FUNCTION, COMMAND);
+        (back & (COMMAND_MEMORY_SPACE | COMMAND_BUS_MASTER) == COMMAND_MEMORY_SPACE)
+            .then_some(())
+            .ok_or("its command register does not hold")
     }
 
     /// Physical address of the function's configuration space, for a PCI
@@ -2898,7 +2919,9 @@ impl DeviceNode {
     /// yet: under an explicit bind, only once bound; a node that reaches no
     /// memory has nothing to bind (`L.device.68`).
     pub fn may_drive(&self) -> bool {
-        !self.explicit_bind() || !self.reaches_memory() || self.domain_made().is_some()
+        !self.explicit_bind()
+            || !self.reaches_memory()
+            || (self.domain_made().is_some() && !self.unproven())
     }
 
     /// The domain as a native call may reach it: [`DeviceNode::domain`], but

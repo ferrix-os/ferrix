@@ -121,6 +121,11 @@
       "what": "the same map under dma_queues=kernel, for a function that is not behind the port pair",
       "sites": 1
     },
+    "device/canary.rs": {
+      "bucket": "boot",
+      "what": "the two pages an NVMe controller is asked with, made once before any program runs and kept (L.iommu.113)",
+      "sites": 3
+    },
     "device.rs": {
       "bucket": "boot",
       "what": "the registry; domain() and bind_domain are per device at devmgr's call: job, devmgr's",

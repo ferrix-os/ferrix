@@ -97,6 +97,8 @@ pub(crate) struct Model {
     pub(crate) fatal_on_io: bool,
     /// Every register reads all ones.
     pub(crate) gone: bool,
+    /// Pages a unit in the way refuses the controller.
+    pub(crate) refused: Vec<u64>,
     pub(crate) seen: Vec<Seen>,
     pub(crate) host_memory: Option<HostMemory>,
     pub(crate) features: Vec<(u32, u32)>,
@@ -147,6 +149,7 @@ impl Model {
             stuck: false,
             fatal_on_io: false,
             gone: false,
+            refused: Vec::new(),
             seen: Vec::new(),
             host_memory: None,
             features: Vec::new(),
@@ -277,6 +280,10 @@ impl Model {
                 break;
             }
             let at = sq.base + u64::from(sq.head) * 64;
+            if self.refused.contains(&(at & !(PAGE as u64 - 1))) {
+                self.csts |= 2;
+                return;
+            }
             let mut entry = [0_u8; 64];
             self.read(at, &mut entry);
             if let Some(sq) = self.sqs.get_mut(&queue) {

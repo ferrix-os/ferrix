@@ -81,6 +81,30 @@ pub(crate) fn trace_args(arch: Arch) -> &'static [&'static str] {
 /// domain, on purpose`.
 const PROVOKED: &str = " outside its domain, on purpose";
 
+/// In such a line, that the device may read the page as well as write it: a
+/// canary probe's, whose command the device fetches (`iommu/canary.rs`).
+const EITHER_WAY: &str = " is made to reach page ";
+
+/// One access the kernel said it provoked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Provoked {
+    /// The stream it named.
+    stream: u32,
+    /// The page.
+    page: u64,
+    /// Whether a read of the page is the kernel's doing too.
+    reads: bool,
+}
+
+impl Provoked {
+    /// Whether `fault` is this access.
+    fn covers(self, fault: Fault) -> bool {
+        let source = fault.source == self.stream || fault.source == UNATTRIBUTED;
+        let way = fault.write || self.reads;
+        source && way && fault.address & !0xFFF == self.page
+    }
+}
+
 /// The remarks QEMU's VT-d unit makes about a fault, each once per run. The
 /// first two carry the faulting address; the last two are what a probe that
 /// masks the fault event and faults several times in a row is told.
@@ -159,14 +183,18 @@ fn hex(text: &str) -> Option<u64> {
 }
 
 /// The stream and page each access the kernel said it provoked.
-fn provoked(lines: &[String]) -> Vec<(u32, u64)> {
+fn provoked(lines: &[String]) -> Vec<Provoked> {
     lines
         .iter()
         .filter(|line| line.contains(PROVOKED))
         .filter_map(|line| {
             let stream = line.split("stream ").nth(1)?.split_whitespace().next()?;
             let page = line.split("page ").nth(1)?.split_whitespace().next()?;
-            Some((u32::try_from(hex(stream)?).ok()?, hex(page)?))
+            Some(Provoked {
+                stream: u32::try_from(hex(stream)?).ok()?,
+                page: hex(page)?,
+                reads: line.contains(EITHER_WAY),
+            })
         })
         .collect()
 }
@@ -187,13 +215,7 @@ pub(crate) fn problem(seen: &Seen, lines: &[String]) -> Option<String> {
     let stray: Vec<&Fault> = seen
         .faults
         .iter()
-        .filter(|fault| {
-            !(fault.write
-                && provoked.iter().any(|&(stream, page)| {
-                    (fault.source == stream || fault.source == UNATTRIBUTED)
-                        && fault.address & !0xFFF == page
-                }))
-        })
+        .filter(|fault| !provoked.iter().any(|access| access.covers(**fault)))
         .collect();
     let first = stray.first()?;
     Some(format!(
@@ -208,7 +230,7 @@ pub(crate) fn problem(seen: &Seen, lines: &[String]) -> Option<String> {
         } else {
             provoked
                 .iter()
-                .map(|(stream, page)| format!("stream {stream:#x} page {page:#x}"))
+                .map(|access| format!("stream {:#x} page {:#x}", access.stream, access.page))
                 .collect::<Vec<_>>()
                 .join(", ")
         },
@@ -288,7 +310,7 @@ fn report(seen: &Seen, lines: &[String]) {
     }
     let provoked = provoked(lines)
         .iter()
-        .map(|(stream, page)| format!("stream {stream:#x} page {page:#x}"))
+        .map(|access| format!("stream {:#x} page {:#x}", access.stream, access.page))
         .collect::<Vec<_>>()
         .join(", ");
     println!(
@@ -374,6 +396,21 @@ mod tests {
         assert!(remark(
             "qemu-system-x86_64: failed to remap interrupt from devid 0x200"
         ));
+    }
+
+    /// A canary's device reads its command from one page and writes its answer
+    /// to the other, so a read of a page it was made to reach passes too.
+    #[test]
+    fn a_canarys_reads_pass_and_another_devices_do_not() {
+        let boot = lines(&[
+            "  iommu    stream 0x18 is made to reach page 0x5000 outside its domain, on purpose",
+        ]);
+        let fetch = seen(&["1@1.0:vtd_dmar_fault sid 0x18 fault 6 addr 0x5000 write 0"]);
+        assert_eq!(problem(&fetch, &boot), None);
+        let other_device = seen(&["1@1.0:vtd_dmar_fault sid 0x10 fault 6 addr 0x5000 write 0"]);
+        assert!(problem(&other_device, &boot).is_some());
+        let other_page = seen(&["1@1.0:vtd_dmar_fault sid 0x18 fault 6 addr 0x6000 write 0"]);
+        assert!(problem(&other_page, &boot).is_some());
     }
 
     #[test]

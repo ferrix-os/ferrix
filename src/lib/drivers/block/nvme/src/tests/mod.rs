@@ -1,6 +1,7 @@
 //! The queue and PRP logic on their own, and the driver against `model`'s
 //! controller.
 
+mod canary;
 mod model;
 
 use std::cell::{Cell, RefCell};

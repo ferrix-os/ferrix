@@ -107,6 +107,7 @@ members = [
     "src/lib/drivers/block/virtio-scsi",
     "src/lib/drivers/block/stm32-sdmmc",
     "src/lib/drivers/block/nvme",
+    "src/lib/drivers/block/nvme-regs",
     "src/lib/drivers/block/ahci",
     "src/lib/drivers/console/virtio-console",
     "src/lib/drivers/display/virtio-gpu",
@@ -307,6 +308,7 @@ ferrix-process-builder = { path = "src/lib/proto/process-builder" }
 ferrix-stm32-display = { path = "src/lib/drivers/display/stm32-display" }
 ferrix-stm32-sdmmc = { path = "src/lib/drivers/block/stm32-sdmmc" }
 ferrix-nvme = { path = "src/lib/drivers/block/nvme" }
+ferrix-nvme-regs = { path = "src/lib/drivers/block/nvme-regs" }
 ferrix-ahci = { path = "src/lib/drivers/block/ahci" }
 ferrix-usb-host = { path = "src/lib/drivers/usb/usb-host" }
 ferrix-usb-serial = { path = "src/lib/drivers/usb/usb-serial" }

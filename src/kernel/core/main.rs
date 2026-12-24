@@ -421,6 +421,7 @@ fn kmain(view: &BootView<'_>, memory: &mut EarlyMemory) -> ! {
     // be given back first.
     let iommu = iommu::bring_up(view);
     held::init(view);
+    device::canary::init();
     print_bring_up(&iommu);
     if let Some(why) = iommu.why {
         println!("  iommu    a unit was left alone: {why}");

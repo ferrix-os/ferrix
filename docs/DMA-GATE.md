@@ -346,6 +346,28 @@ the boot carries `ferrix.unisolated`. AArch64, held to bit 0 alone, starts the
 others. The remedy is the host's setting, which the kernel's line names.
 `test-iommu-bypass` is the row; finding F-156, ledger 12779.
 
+**An NVMe controller is asked** (2026-12-24, `L.iommu.113`, `L.iommu.114`).
+Any other function's bit 0 still rests on firmware's tables. A kernel with
+`personality=user` asks an NVMe controller itself, when devmgr binds its
+domain (`src/kernel/core/device/canary.rs`): the controller is made to fetch
+one harmless command from a page of the kernel's that its domain does not map.
+It is stopped first, its MSI-X held off, and only then let to memory, for firmware
+may have left it enabled over queues of firmware's own.
+A unit in its way refuses that read, and the kernel sees the refusal in the
+unit's own record. One that answers instead has read the page and goes round
+its unit, whatever the tables say. Unless it was shown, bit 0 is clear, devmgr
+refuses it on its line, and the kernel gives out no register, interrupt or pin
+of it, unless the boot carries `ferrix.unisolated`. It took 3 to 150 ms in QEMU.
+`test-iommu-canary` is the row; ledger 12818, 12825, 12826, 12829.
+
+What that does not show: that a write is refused (the units use one table for
+both, but only the read is seen), anything of a function of another class --
+AHCI, network, USB, graphics -- or anything under a kernel with the Linux
+personality in ring 0, where devmgr binds no domain. A controller that goes
+round its unit reads and writes the kernel's two pages in that moment, and
+could as well reach any other: the kernel, and no driver, has its registers
+then. Real controllers have not been tried.
+
 **Argued, not checked** (ledger 4153 (4)): `start` is devmgr's only path
 that sends a device handle. The only `write_with` that carries handles is in
 `launch_in`; `launch` and `launch_in` are called only from the `start_*`
