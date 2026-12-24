@@ -9,7 +9,8 @@ must not be (docs/SIGNING.md §6, §6.4; the consultant's D1, ledger 3731).
 The file, `tools/common/data/signing-anchors.toml`, must hold:
 
 * only `[release.<name>]` and `[development.<name>]` tables, each with a
-  kind (slot, config or driver), an anchor id and a public key;
+  kind (slot, config, driver or package, the last under `[development.*]`
+  alone), an anchor id and a public key;
 * release ids 0 or 1 and development ids 32768 (0x8000) and up, every
   (kind, id) once;
 * each public key 52 bytes of hex: `L` 1 or 2, an LMS type of the product
@@ -56,7 +57,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 ANCHORS = ROOT / "tools/common/data/signing-anchors.toml"
 FAMILIES = ROOT / "tools/common/data/hardware-families.toml"
 ARCHES = {"x86_64": 0x01, "aarch64": 0x02, "armv7a": 0x03}
-KINDS = {"slot", "config", "driver"}
+KINDS = {"slot", "config", "driver", "package"}
+# Kinds a [release.*] anchor may not have. A package key is a development
+# key only: the customer's decision of 2026-12-24, SIGNING.md Q11
+# (docs/PACKAGES.md §2, 1), so a claimed or released image's pkg trusts none.
+DEVELOPMENT_ONLY_KINDS = {"package"}
 PRODUCT_LMS = {0x0B, 0x0C, 0x0D}
 LMOTS_N24_W4 = 0x07
 DEVELOPMENT_MIN = 0x8000
@@ -86,7 +91,9 @@ def problems_of(data: dict) -> list[str]:
             ident = anchor.get("anchor_id")
             hexkey = anchor.get("public_key", "")
             if kind not in KINDS:
-                out.append(f"{where}: kind {kind!r} is not slot, config or driver")
+                out.append(f"{where}: kind {kind!r} is not slot, config, driver or package")
+            if section == "release" and kind in DEVELOPMENT_ONLY_KINDS:
+                out.append(f"{where}: there is no product {kind} key, by the customer's decision of 2026-12-24 (docs/PACKAGES.md §2)")
             if not isinstance(ident, int):
                 out.append(f"{where}: anchor_id is not an integer")
                 continue
@@ -390,11 +397,18 @@ def self_test() -> int:
         "development id 1": {"development": {"x": {"kind": "slot", "anchor_id": 1, "public_key": "00" * 52}}},
         "unknown kind": {"development": {"x": {"kind": "boot", "anchor_id": 32768, "public_key": "00" * 52}}},
         "short key": {"development": {"x": {"kind": "slot", "anchor_id": 32768, "public_key": "00" * 51}}},
+        "a release package key": {"release": {"x": {"kind": "package", "anchor_id": 0, "public_key": "00000001" + "0000000c" + "00000007" + "00" * 40}}},
     }
     for why, case in bad.items():
         if not problems_of(case):
             print(f"signing-anchors: self-test: {why} was NOT refused", file=sys.stderr)
             return 1
+    # The control beside the release package key: the same key under
+    # [development.*] is taken.
+    package = {"development": {"package": {"kind": "package", "anchor_id": 0x8003, "public_key": "00000001" + "0000000c" + "00000007" + "00" * 40}}}
+    if problems_of(package):
+        print(f"signing-anchors: self-test: a development package key was refused: {problems_of(package)}", file=sys.stderr)
+        return 1
     families = tomllib.loads(FAMILIES.read_text())
     for why, tamper in {
         "a duplicated id": lambda f: f["family"].__setitem__("dup", dict(f["family"]["x86_64-n150"])),
