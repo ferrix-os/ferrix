@@ -4021,7 +4021,7 @@ fn qemu_command(
         }
     }
 
-    attach_firmware_data(&mut command, arch);
+    attach_firmware_data(&mut command, arch, args);
     attach_display(&mut command, arch, args, &binary);
     attach_asked_for(&mut command, arch, args, &binary);
     attach_test_disk(&mut command, arch, args)?;
@@ -4129,9 +4129,28 @@ fn attach_tpm(command: &mut Command, args: &Args) {
 
 /// What firmware hands the guest besides its memory: the SMBIOS identity a
 /// test boot holds the kernel to (`smbios::problem`), and a random source.
-fn attach_firmware_data(command: &mut Command, arch: Arch) {
+fn attach_firmware_data(command: &mut Command, arch: Arch, args: &Args) {
     let _ = command.args(crate::smbios::arguments());
-    attach_rng(command, arch);
+    attach_rng(command, arch, args);
+}
+
+/// The root port QEMU's `edu` is below on x86-64, a safety partition's device
+/// in `test-first-processes`.
+pub(crate) const EDU_PORT: &str = "ferrix.port1";
+/// The root port the `e1000e` no driver takes is below.
+pub(crate) const E1000E_PORT: &str = "ferrix.port2";
+/// The root port `test-nvme`'s scratch drive is below.
+pub(crate) const NVME_PORT: &str = "ferrix.nvme.port";
+
+/// A PCIe root port, with access control services unless
+/// [`Args::port_without_acs`] names it.
+fn root_port(args: &Args, id: &str, slot: u32) -> String {
+    let without = if args.port_without_acs == Some(id) {
+        ",disable-acs=on"
+    } else {
+        ""
+    };
+    format!("pcie-root-port,id={id},chassis={slot},slot={slot}{without}")
 }
 
 /// A virtio device on PCI, on every machine, for stage 10's enumeration to
@@ -4158,7 +4177,7 @@ fn attach_firmware_data(command: &mut Command, arch: Arch) {
 /// 8 GiB BAR for `device_aperture`'s (`device::config_check`). RV64's root
 /// bus, behind its RISC-V IOMMU, holds an `edu` too, for the same MSI check
 /// and check M1 before it (`device::check::check_unrouted_riscv`).
-fn attach_rng(command: &mut Command, arch: Arch) {
+fn attach_rng(command: &mut Command, arch: Arch, args: &Args) {
     let rng = match arch {
         Arch::Armv7a => "virtio-rng-pci,disable-legacy=on",
         Arch::X86_64 => "virtio-rng-pci,disable-legacy=on,iommu_platform=on,bus=ferrix.port0",
@@ -4173,9 +4192,9 @@ fn attach_rng(command: &mut Command, arch: Arch) {
     if arch == Arch::X86_64 {
         let _ = command.args([
             "-device",
-            "pcie-root-port,id=ferrix.port0,chassis=1,slot=1",
+            &root_port(args, "ferrix.port0", 1),
             "-device",
-            "pcie-root-port,id=ferrix.port1,chassis=2,slot=2",
+            &root_port(args, EDU_PORT, 2),
             // Its DMA mask widened to 32 bits from its own 28, so the
             // AMD-Vi row's checks can aim its DMA at any frame of the
             // guest's memory (`iommu/amdvi_check.rs`).
@@ -4187,7 +4206,7 @@ fn attach_rng(command: &mut Command, arch: Arch) {
             // (`device::check::check_held_off`), and no driver does. Its
             // netdev is a hub port with nothing else on the hub.
             "-device",
-            "pcie-root-port,id=ferrix.port2,chassis=9,slot=9",
+            &root_port(args, E1000E_PORT, 9),
             "-netdev",
             "hubport,id=ferrix.nonet,hubid=9",
             "-device",
@@ -5161,11 +5180,18 @@ fn attach_nvme_scratch(command: &mut Command, arch: Arch, args: &Args) {
     // (`docs/BACKLOG.md`, found by this gate on 2026-10-10), and nothing
     // else on that machine sits below one.
     let bus = if std::env::var_os("FERRIX_NVME_BELOW_PORT").is_some() || arch == Arch::X86_64 {
-        let _ = command.args([
-            "-device",
-            "pcie-root-port,id=ferrix.nvme.port,chassis=5,slot=5",
-        ]);
-        ",bus=ferrix.nvme.port"
+        let _ = command.args(["-device", &root_port(args, NVME_PORT, 5)]);
+        if args.nvme_scratch_below_switch {
+            let _ = command.args([
+                "-device",
+                "x3130-upstream,id=ferrix.scratch.up,bus=ferrix.nvme.port",
+                "-device",
+                "xio3130-downstream,id=ferrix.scratch.down,bus=ferrix.scratch.up,chassis=10,slot=10",
+            ]);
+            ",bus=ferrix.scratch.down"
+        } else {
+            ",bus=ferrix.nvme.port"
+        }
     } else {
         ""
     };

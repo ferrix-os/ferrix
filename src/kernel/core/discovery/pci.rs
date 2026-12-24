@@ -51,6 +51,7 @@ use ferrix_kernel_pci_hosts::FirmwareOrder;
 
 use ferrix_bootinfo::BootView;
 use ferrix_fdt::{EcamHost, Fdt, GicInterrupt};
+use ferrix_pci::acs;
 use ferrix_pci::bar::{self, Region};
 use ferrix_pci::capability::{
     self as pci_capability, Capabilities, Capability, ExtendedCapabilities, ID_MSI, ID_MSIX, MsiX,
@@ -664,25 +665,43 @@ impl Finder for Enumeration {
     }
 }
 
-/// Tell the IOMMU about every bridge among `found`, before any function is
+/// Turn on the access control services of every function of `found`, before a
+/// driver has any, and tell the IOMMU about every bridge among them, before any function is
 /// examined: it follows a DMAR scope through them to a function below a root
 /// port, and the entropy check asks it for such a function's domain.
 ///
 /// # Errors
 ///
 /// What a bridge's capability walk refused.
-fn learn_bridges(space: &Space, found: &[Function]) -> Result<(), Failure> {
+fn learn_bridges(space: &mut Space, found: &[Function]) -> Result<(), Failure> {
     for function in found {
+        // Whatever is wrong here stops no boot: a port that says nothing is
+        // taken for one that holds nothing back.
+        let services = acs::turn_on(space, function.address).unwrap_or_default();
+        if !services.held() {
+            crate::println!(
+                "  pci      {}: some of the access control services it offers do not stay on",
+                function.address
+            );
+        }
         let Ok(numbers) = BusNumbers::read(space, function.address) else {
             continue;
         };
         let forwards_requester = pci_capability::forwards_requester(space, function.address)?;
-        crate::iommu::learn_bridge(Bridge {
-            address: function.address,
-            secondary: numbers.secondary,
-            subordinate: numbers.subordinate,
-            forwards_requester,
-        });
+        crate::iommu::learn_bridge(
+            Bridge {
+                address: function.address,
+                secondary: numbers.secondary,
+                subordinate: numbers.subordinate,
+                forwards_requester,
+            },
+            acs::Port {
+                address: function.address,
+                secondary: numbers.secondary,
+                kind: acs::kind(space, function.address).unwrap_or(acs::Kind::Other),
+                services,
+            },
+        );
     }
     Ok(())
 }
@@ -717,7 +736,7 @@ fn check_host(
         return Err(Failure::NothingAnswered { phys });
     }
 
-    learn_bridges(&space, &found)?;
+    learn_bridges(&mut space, &found)?;
 
     let (examined, spans) = examine_all(&mut space, found, reserved, report)?;
     for (function, (regions, msix, decoding, transport, host_visible)) in examined {

@@ -3030,6 +3030,13 @@ impl DeviceNode {
         self.isolated_mark.load(Ordering::Acquire)
     }
 
+    /// Whether the PCI ports above the device hold its requests to its own
+    /// IDs and to the way through the root complex (`iommu::reach_of`).
+    pub fn confined(&self) -> bool {
+        matches!(self.location, Location::Pci(function)
+            if iommu::reach_of(function) == ferrix_pci::acs::Reach::Confined)
+    }
+
     /// Whether the node's interrupts are isolated: a PCI function whose
     /// unit remaps, on a machine whose interrupts are isolated
     /// (`iommu::function_isolated`). Never a device tree or virtio-mmio

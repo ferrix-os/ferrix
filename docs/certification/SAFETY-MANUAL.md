@@ -761,7 +761,7 @@ shall not set `ferrix.powerctl` on a system of which a claim is made.
 
 ### AoU-45 — a safety partition's device stands on hardware that keeps root ports apart
 
-A description holds a device for a safety partition only directly below a root port, on a bus of its own, with a translation domain of its own (`boot_authority::node_of`, BA.3). Peer-to-peer across root ports turns in the root complex, whose ACS the kernel does not read yet. The integrator states that the root complex does not route between its ports, or holds no such device on it.
+A description holds a device for a safety partition only directly below a root port, on a bus of its own, with a translation domain of its own (`boot_authority::node_of`, BA.3). The kernel turns on the access control services (ACS) of every PCI function that has them and reads them back; it holds the device only where its root port, and every port above any other device, sends requests up to the root complex (L.iommu.121). What is left to the integrator is the root complex itself, of which no register speaks: whether it routes between root ports that offer no redirection, or from a function of its own to one. The integrator states that it does not, or holds no such device on it; that the ports do what their registers say; and that firmware gives no two ports bus ranges that overlap, since a port's source validation compares with its range. The kernel answers for the functions it enumerated: a machine whose boot reports unfollowed bridges holds no such device unless the integrator accounts for what is behind them.
 
 ### AoU-43 — a supervisor that keeps a server's channel end tells its clients what the server lost
 

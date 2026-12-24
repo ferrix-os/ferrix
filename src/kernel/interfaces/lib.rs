@@ -109,7 +109,8 @@ pub enum DeviceRequest {
 /// Select a borrowed device. The caller retains all device authority.
 pub trait PartitionDevices {
     /// PCI identity is absent on non-PCI nodes. Isolation queries apply only
-    /// to the first matching PCI node.
+    /// to the first matching PCI node; `apart` says why the machine's PCI
+    /// ports do not keep it apart from other devices.
     fn select<T>(
         request: DeviceRequest,
         nodes: &[T],
@@ -117,7 +118,7 @@ pub trait PartitionDevices {
         pci: impl Fn(&T) -> Option<(u32, u32)>,
         reaches_memory: impl Fn(&T) -> bool,
         translated: impl Fn(&T) -> bool,
-        below_root: impl Fn(&T) -> bool,
+        apart: impl Fn(&T) -> Result<(), &'static str>,
     ) -> Result<&T, &'static str>;
 }
 

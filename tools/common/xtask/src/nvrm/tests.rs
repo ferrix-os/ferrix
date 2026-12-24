@@ -118,6 +118,9 @@ fn a_hand_over_without_bit_one_or_its_budget_fails() {
     assert!(why.contains("not the 488 MiB devmgr set"), "{why}");
     let run = HANDED_KVM.replace("pin budget 488 MiB, cut", "pin budget 128 MiB, cut");
     assert!(judge_handed(&lines(&run)).is_some());
+    // Below a root port that confines it, a bit more.
+    let run = HANDED_KVM.replace("device_isolation 0x3 (", "device_isolation 0x13 (");
+    assert_eq!(judge_handed(&lines(&run)), None);
     let run = HANDED_KVM.replace("device_isolation 0x3 (", "device_isolation 0x1 (");
     assert!(judge_handed(&lines(&run)).is_some());
     let run = HANDED_KVM.replace("device_isolation 0x3 (", "device_isolation 0x2 (");

@@ -16,8 +16,8 @@ fn full_identity_and_segment_are_required() {
             |_| false,
             |n| Some(*n),
             |_| false,
-            |_| false,
             |_| true,
+            |_| Ok(()),
         )
         .copied()
     };
@@ -27,7 +27,7 @@ fn full_identity_and_segment_are_required() {
 }
 
 #[test]
-fn refuse_dma_then_peers_then_switches() {
+fn refuse_dma_then_peers_then_what_does_not_keep_it_apart() {
     let nodes = [(0x10100, 0xabcd1234), (0x10101, 7)];
     let select = |nodes: &[Node], isolated| {
         Assignment::select(
@@ -37,7 +37,7 @@ fn refuse_dma_then_peers_then_switches() {
             |n| Some(*n),
             |_| true,
             |_| isolated,
-            |_| false,
+            |_| Err("a device not directly below a root port"),
         )
         .copied()
     };
@@ -65,7 +65,7 @@ fn never_fall_back_to_a_second_match() {
             |_| Some((0x10100, 0xabcd1234)),
             |_| true,
             |n| *n,
-            |_| true
+            |_| Ok(()),
         )
         .is_err()
     );
@@ -81,7 +81,7 @@ fn tpm_requires_firmware_location_and_present_node() {
             |_| None,
             |_| false,
             |_| false,
-            |_| false,
+            |_| Ok(()),
         )
         .copied()
     };

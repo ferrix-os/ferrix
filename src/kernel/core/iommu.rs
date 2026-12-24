@@ -70,6 +70,7 @@ use ferrix_fdt::{EcamHost, Fdt};
 use ferrix_paging::vtd::rmrr::{self, Identity};
 use ferrix_paging::{MapError, MapFlags};
 use ferrix_pci::Address;
+use ferrix_pci::acs::{self, Reach};
 use ferrix_pci::topology::{self, Bridge};
 use ferrix_sync::Once;
 
@@ -408,8 +409,50 @@ fn as_it_goes(function: Address, found: Behind, units: &[Unit]) -> Behind {
     Behind::Nothing
 }
 
+/// The same bridges, with what their access control services stop.
+static PORTS: SpinLock<Vec<acs::Port>> = SpinLock::new(Vec::new());
+
+/// How far `function`'s requests are held on their way to the root complex,
+/// where the IOMMU is, by the ports above it ([`acs::reach`]).
+pub(crate) fn reach_of(function: Address) -> Reach {
+    acs::reach(
+        function,
+        &pci_functions(crate::device::devices()),
+        &PORTS.lock(),
+    )
+}
+
+/// Say how many functions the ports above them hold.
+fn say_reach(nodes: &[Arc<DeviceNode>]) {
+    let ports = PORTS.lock();
+    let functions = pci_functions(nodes);
+    let count = |wanted: Reach| {
+        functions
+            .clone()
+            .filter(|&function| acs::reach(function, &functions, &ports) == wanted)
+            .count()
+    };
+    println!(
+        "  pci      {} functions confined by the ports above them, {} not, {} in the root \
+         complex and not known",
+        count(Reach::Confined),
+        count(Reach::Open),
+        count(Reach::Unknown),
+    );
+    for function in functions.clone() {
+        if acs::reach(function, &functions, &ports) == Reach::Open {
+            println!(
+                "  pci      {function} is not confined: a port above it does not hold its requests, or it \
+                 has a neighbour"
+            );
+        }
+    }
+}
+
 /// Record a bridge PCI enumeration found (`discovery::pci`).
-pub fn learn_bridge(bridge: Bridge) {
+pub fn learn_bridge(bridge: Bridge, port: acs::Port) {
+    // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
+    PORTS.lock().push(port);
     // FATAL-ALLOC: boot only: PCI enumeration runs once, at stage 10, before any program runs.
     BRIDGES.lock().push(bridge);
 }
@@ -573,7 +616,7 @@ fn unit_report(units: &[Unit]) -> Report {
 }
 
 /// Device locations are immutable. Scan in published order without a boot allocation.
-fn pci_functions(nodes: &[Arc<DeviceNode>]) -> impl Iterator<Item = Address> + '_ {
+fn pci_functions(nodes: &[Arc<DeviceNode>]) -> impl Iterator<Item = Address> + Clone + '_ {
     nodes.iter().filter_map(|node| match node.location() {
         Location::Pci(address) => Some(address),
         Location::VirtioMmio(_) | Location::Tree(_) => None,
@@ -721,6 +764,7 @@ pub fn report(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) {
         report.bypassing,
         report.unresolved,
     );
+    say_reach(nodes);
     for placement in placements {
         if let Some(unit) = units.get(placement.unit) {
             println!(
@@ -2800,8 +2844,30 @@ pub fn would_translate(function: Address) -> bool {
 }
 
 /// Whether `function` is directly below a root port, by the bridges enumeration found.
-pub fn directly_below_root_port(function: Address) -> bool {
+fn directly_below_root_port(function: Address) -> bool {
     topology::directly_below_root_port(function, &BRIDGES.lock())
+}
+
+/// Whether `function` is a device nothing below the root complex reaches but
+/// through it, where its IOMMU is: directly below a root port that confines
+/// it, with every other function below a port confined as well, since one that
+/// is not reaches its neighbours. What functions of the root complex reach is
+/// not known, nor said here (AoU-45).
+///
+/// # Errors
+///
+/// What is not so.
+pub fn kept_apart(function: Address) -> Result<(), &'static str> {
+    if !directly_below_root_port(function) {
+        return Err("a device not directly below a root port");
+    }
+    if reach_of(function) != Reach::Confined {
+        return Err("a device whose root port does not confine it");
+    }
+    if pci_functions(crate::device::devices()).any(|other| reach_of(other) == Reach::Open) {
+        return Err("another device below a port that does not confine it");
+    }
+    Ok(())
 }
 
 /// The domain `function`'s DMA goes through: one on the VT-d unit the DMAR puts

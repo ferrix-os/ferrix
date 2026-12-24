@@ -491,6 +491,21 @@ mod tests {
         assert_eq!(w.len(), 0x11 + 0x18);
     }
 
+    /// A function's access control services are the kernel's, whole: a driver
+    /// that could turn them off would let its device's requests across.
+    ///
+    /// Verifies: L.device.26, L.iommu.120
+    #[test]
+    fn the_acs_capability_is_refused() {
+        let mut s = Space::new();
+        s.list(0);
+        s.ext(0x100, crate::capability::EXTENDED_ID_ACS, 0x140);
+        s.vsec(0x140, 0, 0x20);
+        let w = writable(&s, function(), 0x10DE);
+        assert!(all(&w, 0x100, 0x140, false), "ACS");
+        assert!(all(&w, 0x148, 0x160, true), "the body after it");
+    }
+
     /// virtio's `VIRTIO_PCI_CAP_PCI_CFG`: its `bar`, `offset` and `length`
     /// stay writable and its `pci_cfg_data` is refused; the same layout from
     /// another vendor keeps its data window writable.

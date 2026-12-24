@@ -262,6 +262,27 @@ const TEST_IOMMU_CANARY: &[&str] = &[
     "test-iommu-canary --arch riscv64 --kernel-profile max",
 ];
 
+/// What the kernel reads of the PCIe ports above a device, and the safety
+/// device it holds back by it.
+const TEST_PCI_ACS: &[&str] = &[
+    "test-pci-acs --accel kvm --kernel-profile fast",
+    "test-first-processes --personality user",
+];
+
+/// Whether `path` decides how far a PCI function's requests are held.
+fn reaches_pci_acs(path: &str) -> bool {
+    [
+        "src/kernel/core/boot_authority.rs",
+        "src/kernel/core/discovery/pci.rs",
+        "src/kernel/core/iommu.rs",
+        "src/kernel/services/partition-devices/",
+        "src/lib/platform/pci/src/acs.rs",
+        "tools/common/xtask/src/pci_acs.rs",
+    ]
+    .iter()
+    .any(|prefix| path.starts_with(prefix))
+}
+
 /// Whether `path` is on the way of a controller asked for its unit.
 fn reaches_iommu_canary(path: &str) -> bool {
     [
@@ -716,6 +737,12 @@ fn machine_rows(path: &str, rows: &mut Rows) {
         rows.add(TEST_IOMMU_CANARY);
         rows.reasons.push(format!(
             "{path}: a controller asked whether its IOMMU is in its way: test-iommu-canary"
+        ));
+    }
+    if reaches_pci_acs(path) {
+        rows.add(TEST_PCI_ACS);
+        rows.reasons.push(format!(
+            "{path}: which PCI functions their ports confine: test-pci-acs, test-first-processes"
         ));
     }
     if reaches_held_queue(path) {

@@ -491,6 +491,13 @@ pub(crate) struct Args {
     /// than a PCI function. No flag sets it: `test-riscv-iommu` does, and
     /// `FERRIX_RISCV_IOMMU=platform` for any other boot.
     pub(crate) riscv_platform_iommu: bool,
+    /// The root port, by its QEMU id, that offers no access control services
+    /// (`disable-acs=on`). No flag sets it: `test-pci-acs` and
+    /// `test-first-processes` do.
+    pub(crate) port_without_acs: Option<&'static str>,
+    /// Whether the scratch NVMe drive is below a PCIe switch whose downstream
+    /// port offers none either. `test-pci-acs` alone sets it.
+    pub(crate) nvme_scratch_below_switch: bool,
     /// `--screens N`: how many virtio-gpu devices are on the bus, one
     /// screen each. Zero and one both mean one. A second device rather than
     /// a second output of the first, because QEMU enables a second output

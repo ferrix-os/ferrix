@@ -195,6 +195,7 @@ mod omz;
 mod orphans;
 mod parallel;
 mod paths;
+mod pci_acs;
 mod pe;
 mod persistent;
 mod phone;
@@ -671,6 +672,7 @@ const TASKS: &[&[Task]] = &[
     dma_refused::TASKS,
     iommu_canary::TASKS,
     riscv_iommu::TASKS,
+    pci_acs::TASKS,
     held_queue::TASKS,
     scrub::TASKS,
     memkeep::TASKS,

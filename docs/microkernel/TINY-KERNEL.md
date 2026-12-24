@@ -632,7 +632,7 @@ I cannot name the last 2,700. IOMMU out (1,400) breaks G4's translation claim; a
 | 6421 U1-U9, 6462, 6537 C1-C3 | Place's unmap and shootdown | Universal too. (6416 is withdrawn, 6420) |
 | 6012 R3, 5714 (18) | The claim moves to linuxd; restore or rewrite before the flip | **The rewrite arm is taken: D11.** Extended to native layout |
 | 818 (B6), 5745 K8.1, K8.4-K8.8 | No ECAM or IOMMU in ring 3; a filtered write | **Stand**, rewritten and not dropped. K8's closing sentence and `ITEM.md`'s stay until Cut 7's design. K8.3 does not rest on devmgr |
-| 6343, 5896 BA.3, AoU-45 | The kernel's filter; a parent-is-a-root-port read | Stand, §3.6 |
+| 6343, 5896 BA.3, AoU-45 | The kernel's filter; a parent-is-a-root-port read, and the ports' ACS since 12838 | Stand, §3.6 |
 | 7166 | `would_translate`, `flag_nodes` | At mint |
 | 3906 | G4, translation alone until ITS rows | Stands; why IOMMU cannot go |
 | 886 | The certified set; devmgr not in it; **`partmgr` supervises through K4** | The set stands, `rt` and the builder taking more. **The K4 wording is rewritten to supervision by end notice, D8** |

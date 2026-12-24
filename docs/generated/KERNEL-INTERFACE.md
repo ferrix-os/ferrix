@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3542 declarations in the core's files, 268 in the item's; 338 checks-only.
+3543 declarations in the core's files, 268 in the item's; 338 checks-only.
 
 ## ferrix-kernel-core
 
@@ -974,7 +974,7 @@ checks above is `pub` for raised checks (F3).
 | `reset_user_state` | fn | load |  |
 | `scrub_off` | fn | load (checks) | checks-only |
 | `set_vfp_record` | fn | load (checks) | checks-only |
-| `turn_on` | fn | load (checks) | checks-only |
+| `turn_on` | fn | item, load | checks-only |
 | `vfp_on` | fn | load (checks) | checks-only |
 | `ferrix_user_fpu_restore` | foreign fn | load (checks) | checks-only |
 | `ferrix_user_fpu_save` | foreign fn | load (checks) | checks-only |
@@ -2047,6 +2047,7 @@ checks above is `pub` for raised checks (F3).
 | `DeviceNode::config_read` | method | item |  |
 | `DeviceNode::config_write` | method | item |  |
 | `DeviceNode::config_writes` | method | load (checks) | checks-only |
+| `DeviceNode::confined` | method | item, load |  |
 | `DeviceNode::derived_rights` | method | item, load |  |
 | `DeviceNode::describe` | method | item, load |  |
 | `DeviceNode::disable_dma` | method | item, load |  |
@@ -2323,10 +2324,10 @@ checks above is `pub` for raised checks (F3).
 | `Wait` | enum | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `amdvi_off_asked` | fn | bin |  |
 | `bring_up` | fn | bin |  |
-| `directly_below_root_port` | fn | item |  |
 | `domain_for` | fn | item, load |  |
 | `frames_outside_allocator` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `identity_regions` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `kept_apart` | fn | item |  |
 | `learn_bridge` | fn | item |  |
 | `message_requester` | fn | item |  |
 | `note_goes_round` | fn | item |  |

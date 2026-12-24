@@ -88,6 +88,27 @@ fn the_bits_are_the_abis() {
     assert_eq!(HELD, ferrix_native_abi::queue::HELD);
 }
 
+/// That a device's ports confine it is told, and admits nothing by itself.
+///
+/// Verifies: L.iommu.120
+#[test]
+fn a_confined_device_is_admitted_as_it_was() {
+    use ferrix_native_abi::types::DEVICE_ISOLATION_CONFINED as CONFINED;
+    assert_eq!(
+        CONFINED & (DMA_TRANSLATED | INTERRUPTS_ISOLATED | NO_DMA | HELD),
+        0
+    );
+    for bits in 0..16 {
+        let started = |bits| {
+            matches!(
+                admission::admit(Some(bits), false, false, 0x0800),
+                Admit::Start(_)
+            )
+        };
+        assert_eq!(started(bits | CONFINED), started(bits), "{bits:#x}");
+    }
+}
+
 /// An admission starts the one device it was made for, at its location,
 /// and no other (ledger 4153 (1)).
 ///

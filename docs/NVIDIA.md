@@ -3626,6 +3626,8 @@ ARMv7-A and machines without VT-d IR are its stated residuals.
   * a sentence that DMA and interrupt isolation both rest on the requester
     ID, and that root ports' ACS source validation is not enabled. This
     is pre-existing and shared with H.DMA.1, recorded as an advisory.
+    (2026-12-24: it is turned on where a port offers it, L.iommu.119, and
+    the boot says which functions it holds; path 6 has the text.)
 * **FINDINGS**: F-57's text as above, and its closure.
 * **SECURITY-TARGET**: T.DMA's and O.DMA's claims conditional on IR.
 * **SOUP.md** and ITEM.md §5: the patched QEMU as test infrastructure

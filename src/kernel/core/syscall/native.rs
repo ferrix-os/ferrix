@@ -4884,6 +4884,9 @@ fn device_isolation(process: &Process, device: Handle) -> Result<usize, Errno> {
     if crate::held::holds(&node) {
         bits |= ferrix_native_abi::queue::HELD;
     }
+    if node.confined() {
+        bits |= types::DEVICE_ISOLATION_CONFINED;
+    }
     Ok(bits as usize)
 }
 

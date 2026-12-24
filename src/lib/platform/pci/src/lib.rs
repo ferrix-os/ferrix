@@ -71,6 +71,7 @@
 
 use core::fmt;
 
+pub mod acs;
 pub mod bar;
 pub mod capability;
 pub mod ecam;

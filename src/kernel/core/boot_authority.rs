@@ -398,8 +398,8 @@ fn node_of(described: &Described<'_>) -> Result<Arc<DeviceNode>, &'static str> {
             _ => false,
         },
         |node| match node.location() {
-            Location::Pci(function) => crate::iommu::directly_below_root_port(function),
-            _ => false,
+            Location::Pci(function) => crate::iommu::kept_apart(function),
+            _ => Err("a device not directly below a root port"),
         },
     )
     .cloned()

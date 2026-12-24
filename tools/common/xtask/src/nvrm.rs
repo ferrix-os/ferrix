@@ -422,6 +422,15 @@ fn mib_after(line: &str, marker: &str) -> Option<u64> {
     rest.split(' ').next()?.parse().ok()
 }
 
+/// The bits a line gives as `device_isolation 0x..`.
+fn isolation_bits(line: &str) -> Option<u64> {
+    let digits = line.split_once("device_isolation 0x")?.1;
+    let end = digits
+        .find(|c: char| !c.is_ascii_hexdigit())
+        .unwrap_or(digits.len());
+    u64::from_str_radix(digits.get(..end)?, 16).ok()
+}
+
 /// Why the lines of the handed-over boot are not what they must be.
 fn judge_handed(lines: &[String]) -> Option<String> {
     let Some(handed) = lines.iter().find(|line| line.contains(HANDED)) else {
@@ -433,7 +442,7 @@ fn judge_handed(lines: &[String]) -> Option<String> {
     // Both bits: devmgr hands a GPU over only with its interrupts isolated
     // and its DMA translated (`L.device.56`), and the kernel answers bit 0
     // before any pin (`L.device.55`).
-    if !handed.contains("device_isolation 0x3") {
+    if isolation_bits(handed).is_none_or(|bits| bits & 0x3 != 0x3) {
         return Some(format!(
             "devmgr's line does not show bits 0 and 1: `{handed}`"
         ));

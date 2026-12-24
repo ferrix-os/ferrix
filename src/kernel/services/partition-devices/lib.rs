@@ -16,7 +16,7 @@ impl PartitionDevices for Assignment {
         pci: impl Fn(&T) -> Option<(u32, u32)>,
         reaches_memory: impl Fn(&T) -> bool,
         translated: impl Fn(&T) -> bool,
-        below_root: impl Fn(&T) -> bool,
+        apart: impl Fn(&T) -> Result<(), &'static str>,
     ) -> Result<&T, &'static str> {
         let (wanted, ids) = match request {
             DeviceRequest::Tpm { names_a_place } => {
@@ -52,10 +52,7 @@ impl PartitionDevices for Assignment {
             return Err("a function that shares its bus with another");
         }
         // Inside a switch peer traffic can turn below translation from another bus.
-        if !below_root(node) {
-            return Err("a device not directly below a root port");
-        }
-        Ok(node)
+        apart(node).map(|()| node)
     }
 }
 

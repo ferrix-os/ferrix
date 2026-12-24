@@ -1753,5 +1753,46 @@ package FerrixIommuRequirements {
                 "iommu::riscv::platform_refusal", "iommu::riscv::incoherent", "iommu::riscv::Unit::open",
                 "iommu::riscv_loose", "device::Reserved::add_units");
         }
+        requirement <'L.iommu.119'> accessControlIsTurnedOn : ItemLowLevel {
+            attribute :>> statement = "Before any driver has a PCI function, enumeration shall set in every function
+                with access control services those it offers of source validation, translation blocking, request and
+                completion redirect and upstream forwarding, clear egress control and direct translated peer-to-peer,
+                leave every other bit, and read the register back. A service offered that does not stay on shall be
+                named on the console and shall not stop the boot. No driver shall be able to write the capability.";
+            attribute :>> criterion = "Host tests of ferrix-pci: what is set, cleared, left and read back, over a
+                register that keeps what it is given and one that does not; window: the capability refused and the body
+                after it writable. test-pci-acs: a root port's services read back on. No bridge or function is reset by
+                the kernel after enumeration, and none sleeps, so nothing sets them again.";
+            attribute :>> parent = "H.DMA.1";
+            attribute :>> unit = ("discovery::pci::learn_bridges", "iommu::learn_bridge");
+        }
+        requirement <'L.iommu.120'> aFunctionIsConfinedByEveryPortAboveIt : ItemLowLevel {
+            attribute :>> statement = "A function shall read confined only when on its way up it and every switch behind
+                it is alone on the bus below a root or downstream port, that port holds source validation, a downstream
+                port holds request and completion redirect and upstream forwarding and a root port all of these it
+                offers, and the way ends at a root port whose slot has root ports alone. A function of the root complex
+                shall read not known. The boot shall count the three and name each that is not confined, and
+                device_isolation shall answer bit 4 for a confined one alone. No profile starts or refuses a driver by
+                that bit.";
+            attribute :>> criterion = "Host tests of ferrix-pci's reach: root ports, a switch, a port without services,
+                neighbours at each level, a bridge of another kind, two bridges of one bus. ferrix-devmgr-proto: admission
+                is the same with the bit and without. test-pci-acs: a drive below a root port is confined; below a port
+                with disable-acs=on, and below a switch's port without services, it alone is not. QEMU routes as before
+                whatever the registers say, so no request is seen to be stopped.";
+            attribute :>> parent = "H.DMA.1";
+            attribute :>> unit = ("iommu::reach_of", "iommu::say_reach",
+                "device::DeviceNode::confined", "syscall::native::device_isolation");
+        }
+        requirement <'L.iommu.121'> aSafetyDeviceIsKeptApart : ItemLowLevel {
+            attribute :>> statement = "A PCI device a description holds for a partition shall be directly below a root
+                port and confined, and every other enumerated function below a port shall be confined as well; otherwise the boot
+                stops, saying which does not hold.";
+            attribute :>> criterion = "test-first-processes: the partition's device is held on the machine as it is;
+                with its own root port without services the boot stops, and with another device's it stops with the
+                other reason. ferrix-kernel-partition-devices' host tests.";
+            attribute :>> parent = "H.DMA.1";
+            attribute :>> unit = ("iommu::kept_apart", "boot_authority::node_of",
+                "ferrix_kernel_partition_devices::Assignment::select");
+        }
     }
 }

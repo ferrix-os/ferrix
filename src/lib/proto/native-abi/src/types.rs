@@ -397,6 +397,14 @@ pub const DEVICE_ISOLATION_INTERRUPTS: u64 = 1 << 1;
 /// framebuffer's node, the x86-64 power node -- so it has no DMA to isolate
 /// (`docs/DMA-GATE.md`, `L.device.57`).
 pub const DEVICE_ISOLATION_NO_DMA: u64 = 1 << 2;
+/// `device_isolation`: the PCI ports above the device hold its requests to
+/// the requester IDs of the buses behind the port above it and to the way
+/// through the root complex, by their access control services, and it is alone
+/// on its bus. It relies on firmware giving no two ports buses that overlap.
+/// Clear when they do not, and for a function of the root complex, of which
+/// nothing says so.
+/// (Bit 3 is [`crate::queue::HELD`].)
+pub const DEVICE_ISOLATION_CONFINED: u64 = 1 << 4;
 
 /// `job_set_limit` and `job_get_quota`'s resource: physical memory, in bytes.
 pub const JOB_MEMORY: u64 = 0;

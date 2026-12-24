@@ -94,6 +94,32 @@ pub(crate) fn described(root: &std::path::Path, row: &str) -> Result<crate::port
     })
 }
 
+/// edu, held for a safety partition, where its own root port does not confine
+/// it, and where another device's does not: the boot stops.
+///
+/// Verifies: L.iommu.121
+fn held_where_ports_are_open(
+    image: &std::path::Path,
+    kernel: &cargo::Kernel,
+    args: &Args,
+) -> Result<()> {
+    for (port, why) in [
+        (
+            qemu::EDU_PORT,
+            "a device whose root port does not confine it",
+        ),
+        (
+            qemu::E1000E_PORT,
+            "another device below a port that does not confine it",
+        ),
+    ] {
+        let mut open = args.clone();
+        open.port_without_acs = Some(port);
+        qemu::test_description_stops(paths::Arch::X86_64, image, kernel, &open, why)?;
+    }
+    Ok(())
+}
+
 fn test_first_processes(args: &Args) -> Result<()> {
     if crate::flags::this_run()?.value("personality") != Some("user") {
         return Err(Error::new("test-first-processes is for --personality user"));
@@ -136,6 +162,7 @@ fn test_first_processes(args: &Args) -> Result<()> {
             let initramfs = initramfs::build(None, &natives, None, &held)?;
             let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
             qemu::test_first_processes_held(arch, &image, &kernel, args)?;
+            held_where_ports_are_open(&image, &kernel, args)?;
             // A device that asks for a certified driver: the description adds the flag, the
             // checker lets it by, and the manager holds a node held to K14's grant (ledger
             // 6564 Y.1, reversed at 6803 (iv)).

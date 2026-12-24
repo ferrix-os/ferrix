@@ -199,6 +199,7 @@ test-nvme
 test-nvrm
 test-nvrm-link
 test-partitions
+test-pci-acs
 test-pipewait
 test-pkg
 test-postmortem
