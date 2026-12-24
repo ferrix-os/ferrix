@@ -37,7 +37,7 @@ commit = "a42321611fb1e496ee2936ab724e14b44893012d"
 [apps]
 path = "src/user/apps"
 repo = "https://github.com/ferrix-os/apps"
-commit = "12c8bbde8285db606df5542bed23495d76db4de9"
+commit = "04f7e143aaba687bd0ccf4d355d464161cb84b1a"
 
 # tole, the UI framework (docs/UI-FRAMEWORK.md), beside the compositor's
 # workspace, whose `text` and `toolkit` crates it reaches by path. The apps
