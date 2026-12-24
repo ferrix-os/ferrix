@@ -2462,6 +2462,10 @@ pub(crate) const fn timer_irq() -> u32 {
     trap::TIMER_IRQ
 }
 
+/// Whether [`msi_allocate`] tells two functions of one requester ID on two
+/// segments apart: an interrupt file is one function's.
+pub(crate) const MSI_KNOWS_SEGMENT: bool = true;
+
 /// An interrupt the function whose requester ID is `device` raises by
 /// message: an identity of its own memory-resident interrupt file where a
 /// RISC-V IOMMU isolates its messages (`mrif`), or else an identity of the

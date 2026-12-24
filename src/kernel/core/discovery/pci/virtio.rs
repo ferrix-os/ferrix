@@ -325,7 +325,7 @@ static VECTORS: SpinLock<Vec<(u32, Msi)>> = SpinLock::new(Vec::new());
 
 /// The check's vector for the device at `address`, or why there is none.
 fn vector(address: Address) -> Result<Msi, &'static str> {
-    let requester = u32::from(address.requester_id());
+    let requester = iommu::message_requester(address);
     let known = VECTORS
         .lock()
         .iter()

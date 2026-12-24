@@ -1602,6 +1602,10 @@ pub(crate) fn timer_irq() -> u32 {
     timer::irq()
 }
 
+/// Whether [`msi_allocate`] tells two functions of one requester ID on two
+/// segments apart: a frame ignores who writes.
+pub(crate) const MSI_KNOWS_SEGMENT: bool = false;
+
 /// Take an interrupt a device can raise by message, from the `GICv2m` frame.
 /// Which device writes it, `_device`, makes no difference to a frame: the
 /// SPI is chosen by the data alone.

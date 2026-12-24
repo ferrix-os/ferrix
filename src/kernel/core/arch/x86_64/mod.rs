@@ -2378,6 +2378,7 @@ pub fn interrupts_enabled() -> bool {
 }
 
 pub(crate) use apic::{ipi_irq, send_ipi_to_others};
+pub(crate) use msi::MSI_KNOWS_SEGMENT;
 pub use msi::msi_allocate;
 pub(crate) use msi::{immovable_aimed_at, move_messages};
 

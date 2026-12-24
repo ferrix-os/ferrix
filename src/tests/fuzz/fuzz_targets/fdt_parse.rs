@@ -366,6 +366,9 @@ fn check_accessors(fdt: &Fdt<'_>, expected: &[Expected<'_>]) {
     for smmu in fdt.smmu_v3s().take(nodes) {
         let _ = (smmu.region, smmu.phandle, smmu.iommu_cells);
     }
+    for unit in fdt.riscv_iommus().take(nodes) {
+        let _ = (unit.region, unit.phandle, unit.iommu_cells);
+    }
     for frame in fdt.gicv2m_frames().take(nodes) {
         let _ = (frame.region, frame.spi_base, frame.spi_count);
     }

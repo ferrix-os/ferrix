@@ -1716,5 +1716,42 @@ package FerrixIommuRequirements {
             attribute :>> unit = ("device::canary::DeviceNode::unproven", "device::canary::DeviceNode::excused",
                 "syscall::native::domain_of_call");
         }
+        requirement <'L.iommu.117'> oneAnswerSaysWhereARequestArrives : ItemLowLevel {
+            attribute :>> statement = "On a device tree with a RISC-V IOMMU, the report of a function's unit and the
+                making of its domain shall ask riscv_arrival alone: the first iommu-map entry of its host that covers
+                its requester ID, by segment and requester ID, names the unit and the device ID. When another entry
+                gives that ID at that unit to another function, a mask drops a bit of the requester ID, the host's
+                segment is another host's or is missing beside others, a host of that kind may give the ID at that
+                unit too, a host's map cannot be read, or the phandle is no unit's or two units', the
+                function shall be unresolved and get no domain on a unit. The interrupt file a unit is given shall be
+                the function's by segment and requester ID.";
+            attribute :>> criterion = "Host tests of ferrix-fdt's routes: one host, two hosts of one unit with IDs apart
+                and overlapping, two units, two entries of one ID, an ID past the last, a mask, hosts of one number and
+                of none, a clear host beside a masked one, two of one number and one whose map cannot be read, with IDs
+                that meet and IDs that do not. test-riscv-iommu: with QEMU's tree a drive's functions are placed behind the platform unit and
+                its driver starts; with the drive's own entry naming no unit it is unresolved and its driver is not
+                started.";
+            attribute :>> parent = "H.DMA.1";
+            attribute :>> unit = ("iommu::riscv_arrival", "iommu::riscv_stream_for", "iommu::place_tree",
+                "iommu::bring_up_riscv", "iommu::message_requester", "iommu::function_of");
+        }
+        requirement <'L.iommu.118'> aRiscVUnitIsRefusedByNameAndKept : ItemLowLevel {
+            attribute :>> statement = "bring_up shall turn translation on for a RISC-V IOMMU the tree describes as a
+                platform device, and leave one alone whose node gives no page of registers or names an input by other
+                than one cell, that is not coherent, that has another unit's registers, whose own requests as a PCI
+                function go or may go through another unit, that firmware left translating or with a queue on. Every region of
+                every platform unit's reg, of one left alone or disabled as well, shall be reserved from every
+                driver's apertures. While a PCI function is behind a unit left alone, or behind none that can be told,
+                no function's interrupts shall be said to be isolated.";
+            attribute :>> criterion = "test-riscv-iommu: the platform unit translates; with #iommu-cells of 2 it is
+                left alone, a drive's driver is not started, and an aperture minted over the unit's registers is
+                withheld; then, and with a drive's entry naming no unit, interrupts are said not to be isolated,
+                and with QEMU's tree they are not. Host tests: a disabled unit's registers are listed, and a unit below a dma-noncoherent node is
+                not coherent.";
+            attribute :>> parent = "H.DMA.1";
+            attribute :>> unit = ("iommu::bring_up_riscv", "iommu::open_riscv", "iommu::count_riscv",
+                "iommu::riscv::platform_refusal", "iommu::riscv::incoherent", "iommu::riscv::Unit::open",
+                "iommu::riscv_loose", "device::Reserved::add_units");
+        }
     }
 }

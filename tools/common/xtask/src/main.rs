@@ -213,6 +213,7 @@ mod remote;
 mod rename_crash;
 mod reserve;
 mod restart;
+mod riscv_iommu;
 mod rows_bench;
 mod rustc;
 mod scrub;
@@ -669,6 +670,7 @@ const TASKS: &[&[Task]] = &[
     quarantine::TASKS,
     dma_refused::TASKS,
     iommu_canary::TASKS,
+    riscv_iommu::TASKS,
     held_queue::TASKS,
     scrub::TASKS,
     memkeep::TASKS,

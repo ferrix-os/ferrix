@@ -480,13 +480,17 @@ pub(crate) struct Args {
     pub(crate) usb_host: Option<String>,
     /// The device tree an Arm `virt` boot is given in place of the one QEMU
     /// writes (`-dtb`), on the device-tree path (`acpi=off`). No flag sets
-    /// it: only `test-driver-model` does, with QEMU's own tree edited
+    /// it: only `test-driver-model` and `test-riscv-iommu` do, with QEMU's own tree edited
     /// (`docs/DRIVER-MODEL.md` §8).
     pub(crate) device_tree: Option<std::path::PathBuf>,
-    /// Where an Arm `virt` run writes the tree QEMU would give the guest
+    /// Where a `virt` run writes the tree QEMU would give the guest
     /// (`-machine dumpdtb`), on the device-tree path, and then exits. Set by
-    /// `test-driver-model` alone.
+    /// `test-driver-model` and `test-riscv-iommu` alone.
     pub(crate) dump_device_tree: Option<std::path::PathBuf>,
+    /// Whether the RISC-V machine's IOMMU is the one built into it rather
+    /// than a PCI function. No flag sets it: `test-riscv-iommu` does, and
+    /// `FERRIX_RISCV_IOMMU=platform` for any other boot.
+    pub(crate) riscv_platform_iommu: bool,
     /// `--screens N`: how many virtio-gpu devices are on the bus, one
     /// screen each. Zero and one both mean one. A second device rather than
     /// a second output of the first, because QEMU enables a second output

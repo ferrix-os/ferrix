@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1672,
+  "unreached": 1667,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -870,10 +870,6 @@
           "digest": "b6c62859df93595c",
           "offsets": [38]
         },
-        "fn Reserved::of": {
-          "digest": "6a497757fef4809f",
-          "offsets": [27, 28, 30]
-        },
         "fn Window::of": {
           "digest": "fc0417c103be2fd5",
           "offsets": [1, 2, 5, 8]
@@ -1170,10 +1166,6 @@
         "fn refusal": {
           "digest": "9216495da5067bd9",
           "offsets": [3, 5, 6]
-        },
-        "fn vector": {
-          "digest": "9a8bcca872c6d1c9",
-          "offsets": [5, 6]
         }
       }
     },

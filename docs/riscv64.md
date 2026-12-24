@@ -111,6 +111,24 @@ RISC-V IOMMU, `riscv-iommu-pci,addr=1.0,off=false`. `off=false` starts the
 unit bare, so firmware's own DMA to the PCI disks passes until the kernel
 points it at a directory. With the unit off, EDK2 hangs.
 
+A board's IOMMU may instead be built into the platform (`riscv,iommu`), no PCI
+function: `FERRIX_RISCV_IOMMU=platform` boots `virt` with that one
+(`iommu-sys=on`, and `-global riscv-iommu.off=false` for the same reason).
+QEMU has it from 10.0 on; `FERRIX_QEMU` names such a build where the
+installed one is older. `cargo xtask test-riscv-iommu --kernel-profile max`
+is its row: QEMU's tree, one whose host names no unit, and one whose unit is
+described wrongly.
+
+* A unit the kernel leaves alone keeps its registers from every driver, and
+  the functions behind it get none under `max`.
+* Two functions a tree gives one device ID get no domain, neither of them
+  (L.iommu.117).
+* **Not run:** a machine with both kinds of unit (QEMU's drops the built-in one
+  when the PCI one is added), two PCI hosts, any hardware.
+* **Not done:** masters that are no PCI function and that the tree puts behind
+  the unit (`iommus`). They get no domain, and once the unit translates it
+  stops their DMA. Nor ACPI's RIMT.
+
 The loader is built for `riscv64gc-unknown-none-elf`. The kernel and native
 programs are built for `riscv64imac-unknown-none-elf`, and the Linux
 programs for `riscv64gc-unknown-linux-musl`. All three come from rustup's

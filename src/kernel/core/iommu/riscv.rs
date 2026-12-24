@@ -20,7 +20,9 @@
 //!
 //! # Found where firmware put it
 //!
-//! The unit is a PCI function, and its registers are in its first BAR,
+//! A unit built into the platform (`riscv,iommu`) has its registers where
+//! its node's `reg` says, and is no PCI function. One that is
+//! (`riscv,pci-iommu`) has its registers in its first BAR,
 //! which firmware assigned; the device tree names the function but not the
 //! address. [`locate`] reads the BAR through the host's configuration
 //! window, before PCI enumeration, and turns memory decoding and bus
@@ -53,7 +55,7 @@
 use alloc::collections::BTreeSet;
 
 use ferrix_bootinfo::PAGE_SIZE;
-use ferrix_fdt::{EcamHost, Fdt, RiscvPciIommu};
+use ferrix_fdt::{EcamHost, Fdt, RiscvIommuNode, RiscvPciIommu};
 use ferrix_paging::coherence::Unpublished;
 use ferrix_paging::riscv64::Riscv64;
 use ferrix_paging::{MapError, MapFlags};
@@ -87,6 +89,8 @@ const FQT: u64 = 0x34;
 const CQCSR: u64 = 0x48;
 /// Fault queue control and status.
 const FQCSR: u64 = 0x4C;
+/// `pqcsr`: the page-request queue's control and status.
+const PQCSR: u64 = 0x50;
 
 /// CAP: Sv48 first-stage tables.
 const CAP_SV48: u64 = 1 << 10;
@@ -389,6 +393,27 @@ pub(crate) fn locate(tree: &Fdt<'_>, unit: &RiscvPciIommu) -> Result<u64, &'stat
     found
 }
 
+/// Why a unit the tree describes as a platform device is left alone, if its
+/// description is wrong: registers that are not a page of their own, or
+/// inputs that are not named by one cell, the device ID `iommu-map` gives;
+/// or if it is [`incoherent`].
+pub(crate) fn platform_refusal(unit: &RiscvIommuNode) -> Option<&'static str> {
+    let region = unit.region;
+    if region.address == 0 || !region.address.is_multiple_of(WINDOW) || region.size < WINDOW {
+        Some("its node gives it no page of registers")
+    } else if unit.iommu_cells != Some(1) {
+        Some("its node does not name an input by one cell")
+    } else {
+        incoherent(unit.coherent)
+    }
+}
+
+/// Why a unit the tree does not call coherent is left alone: nothing here
+/// cleans the tables it reads out of the processors' caches.
+pub(crate) fn incoherent(coherent: bool) -> Option<&'static str> {
+    (!coherent).then_some("its reads are not coherent with the processors")
+}
+
 /// The bus address in the first BAR of the IOMMU function whose
 /// configuration space is `space`.
 fn bar(space: Mmio) -> Result<u64, &'static str> {
@@ -442,6 +467,13 @@ impl Unit {
         }
         if read64(registers, DDTP) & DDTP_MODE > DDTP_BARE {
             return refuse("firmware left it translating");
+        }
+        // A queue left on would be moved while the unit writes to it.
+        if [CQCSR, FQCSR, PQCSR]
+            .iter()
+            .any(|&queue| registers.read32(queue) & (QUEUE_ENABLE | QUEUE_ACTIVE) != 0)
+        {
+            return refuse("firmware left one of its queues on");
         }
         let Some(directory) = frames() else {
             return refuse("no frame for its directory");

@@ -49,6 +49,10 @@ static AIMED: [AtomicU32; 64] = [const { AtomicU32::new(0) }; 64];
 /// moved from here, or one not yet made.
 static ROUTES: SpinLock<[Option<(Remapper, u16)>; 64]> = SpinLock::new([None; 64]);
 
+/// Whether [`msi_allocate`] tells two functions of one requester ID on two
+/// segments apart: a remapping entry names 16 bits.
+pub(crate) const MSI_KNOWS_SEGMENT: bool = false;
+
 /// Take a vector and say what the device whose requester ID is `device`
 /// writes to raise it.
 ///

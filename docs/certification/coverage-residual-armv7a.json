@@ -9,7 +9,7 @@
   ],
   "arch": "armv7a",
   "profile": "debug",
-  "unreached": 839,
+  "unreached": 837,
   "files": {
     "arch/arm_common/gicv2.rs": {
       "ring": "core",
@@ -476,10 +476,6 @@
         "fn refusal": {
           "digest": "9216495da5067bd9",
           "offsets": [3, 5, 6]
-        },
-        "fn vector": {
-          "digest": "9a8bcca872c6d1c9",
-          "offsets": [5, 6]
         }
       }
     },

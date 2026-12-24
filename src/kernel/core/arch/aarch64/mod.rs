@@ -1566,6 +1566,10 @@ pub(crate) fn timer_irq() -> u32 {
     timer::irq()
 }
 
+/// Whether [`msi_allocate`] tells two functions of one requester ID on two
+/// segments apart: an ITS device ID is 16 bits here.
+pub(crate) const MSI_KNOWS_SEGMENT: bool = false;
+
 /// Take an interrupt the device whose writes carry requester ID `device` can
 /// raise by message: from the `GICv2m` frame, which ignores who writes, or
 /// from a GICv3's ITS, which translates by it.

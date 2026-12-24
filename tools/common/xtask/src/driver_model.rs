@@ -206,6 +206,17 @@ fn dtc(arguments: &[&str]) -> Result<()> {
 
 /// The edited tree for `row`, from QEMU's dumped `blob`, at `out`.
 fn edited_tree(blob: &Path, row: Row, out: &Path) -> Result<()> {
+    rewritten(blob, out, |text| {
+        edit(text, row == Row::ProviderAbsent && BREAK_THE_CLOCK)
+    })
+}
+
+/// The tree `blob`, decompiled, changed by `change` and compiled to `out`.
+pub(crate) fn rewritten(
+    blob: &Path,
+    out: &Path,
+    change: impl FnOnce(&str) -> std::result::Result<String, String>,
+) -> Result<()> {
     let source = blob.with_extension("dts");
     dtc(&[
         "-q",
@@ -218,7 +229,7 @@ fn edited_tree(blob: &Path, row: Row, out: &Path) -> Result<()> {
         &display(blob),
     ])?;
     let text = std::fs::read_to_string(&source)?;
-    let edited = edit(&text, row == Row::ProviderAbsent && BREAK_THE_CLOCK).map_err(Error::new)?;
+    let edited = change(&text).map_err(Error::new)?;
     let edited_source = out.with_extension("dts");
     std::fs::write(&edited_source, edited)?;
     dtc(&[

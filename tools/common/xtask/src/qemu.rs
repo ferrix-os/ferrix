@@ -4272,9 +4272,24 @@ fn attach_asked_for(command: &mut Command, arch: Arch, args: &Args, binary: &Pat
 /// tree's `iommu-map` leaves out. `off=false` starts it bare rather than
 /// off, so firmware's own DMA to the PCI disks passes until the kernel
 /// points it at a directory.
+///
+/// `FERRIX_RISCV_IOMMU=platform` puts the machine's own unit there instead,
+/// one that is no PCI function (`riscv,iommu` in the tree). QEMU has it from
+/// 10.0 on, so `FERRIX_QEMU` names one where the machine's is older.
 fn riscv_machine(command: &mut Command, args: &Args, image: &Path) {
     let cpu = arm_cpu(Arch::Riscv64);
     let _ = command.args(RISCV_VIRT_MACHINE);
+    let asked = std::env::var_os("FERRIX_RISCV_IOMMU").is_some_and(|it| it == "platform");
+    let unit: &[&str] = if asked || args.riscv_platform_iommu {
+        &[
+            "-machine",
+            "iommu-sys=on",
+            "-global",
+            "riscv-iommu.off=false",
+        ]
+    } else {
+        &["-device", "riscv-iommu-pci,addr=1.0,off=false"]
+    };
     attach_device_tree(command, args);
     let _ = command.args([
         "-cpu",
@@ -4283,9 +4298,8 @@ fn riscv_machine(command: &mut Command, args: &Args, image: &Path) {
         &format!("format=raw,file={},if=none,id=disk", display(image)),
         "-device",
         "virtio-blk-device,drive=disk",
-        "-device",
-        "riscv-iommu-pci,addr=1.0,off=false",
     ]);
+    let _ = command.args(unit);
 }
 
 fn attach_device_tree(command: &mut Command, args: &Args) {

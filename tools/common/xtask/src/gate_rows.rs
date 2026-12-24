@@ -272,6 +272,7 @@ fn reaches_iommu_canary(path: &str) -> bool {
         "src/kernel/core/discovery/pci.rs",
         "src/kernel/core/syscall/native.rs",
         "src/lib/drivers/block/nvme-regs/src/",
+        "src/lib/platform/fdt/src/routes.rs",
         "tools/common/xtask/src/iommu_canary.rs",
         "tools/common/xtask/src/dma_faults.rs",
     ]

@@ -216,6 +216,7 @@ test-rename-crash
 test-reserve
 test-restart
 test-ring0-budget
+test-riscv-iommu
 test-rustc
 test-scrub
 test-seat

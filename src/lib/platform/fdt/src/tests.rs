@@ -3060,6 +3060,7 @@ fn a_riscv_iommu_is_the_pci_function_its_node_names_on_its_host() {
             device: 1,
             function: 0,
             phandle: Some(0x8000),
+            coherent: true,
         }],
         "00:01.0 on the one host"
     );
@@ -3083,4 +3084,158 @@ fn a_riscv_iommu_outside_a_host_is_not_one() {
         0,
         "a node not below a host names no function"
     );
+}
+
+/// The platform's RISC-V IOMMU as QEMU's `virt,iommu-sys=on` writes it.
+fn platform_riscv_iommu(builder: &mut Builder, status: &str) {
+    builder.begin("iommu@3010000");
+    builder.prop_str("compatible", RISCV_IOMMU_COMPATIBLE);
+    builder.prop_u32("#iommu-cells", 1);
+    builder.prop_u32("phandle", 0x8000);
+    builder.prop_cells("reg", &[0, 0x0301_0000, 0, 0x1000]);
+    builder.prop_str("status", status);
+    builder.end();
+}
+
+#[test]
+fn a_platform_riscv_iommu_is_where_its_reg_says_and_no_pci_function() {
+    let blob = tree(|b| {
+        platform_riscv_iommu(b, "okay");
+        ecam_node(b, 0x3000_0000, 0x1000_0000, |b| {
+            b.prop_cells("iommu-map", &[0, 0x8000, 0, 0xFFFF]);
+        });
+    });
+    let fdt = parse(&blob);
+    let units: Vec<RiscvIommuNode> = fdt.riscv_iommus().collect();
+    assert_eq!(
+        units,
+        vec![RiscvIommuNode {
+            region: Region {
+                address: 0x0301_0000,
+                size: 0x1000,
+            },
+            phandle: Some(0x8000),
+            iommu_cells: Some(1),
+            coherent: true,
+        }]
+    );
+    assert_eq!(fdt.riscv_pci_iommus().count(), 0, "it is no PCI function");
+    let map = fdt
+        .ecam_iommu_map(&hosts(&blob)[0])
+        .expect("the host's map");
+    assert_eq!(map.translate(0x10), Some((0x8000, 0x10)));
+}
+
+#[test]
+fn a_disabled_platform_riscv_iommu_is_not_one_and_a_pci_one_is_not_a_platform_one() {
+    let blob = tree(|b| {
+        platform_riscv_iommu(b, "disabled");
+        ecam_node(b, 0x3000_0000, 0x1000_0000, |b| {
+            riscv_iommu_node(b, 0x8001);
+        });
+    });
+    let fdt = parse(&blob);
+    assert_eq!(fdt.riscv_iommus().count(), 0);
+    let kept: Vec<Region> = fdt.riscv_iommu_registers().collect();
+    assert_eq!(kept.len(), 1, "a disabled unit's registers are kept too");
+    assert_eq!(fdt.riscv_pci_iommus().count(), 1);
+}
+
+#[test]
+fn a_riscv_iommu_below_a_noncoherent_node_is_not_coherent_and_the_next_one_is() {
+    let blob = tree(|b| {
+        b.begin("soc");
+        b.prop("dma-noncoherent", &[]);
+        b.prop_u32("#address-cells", 2);
+        b.prop_u32("#size-cells", 2);
+        platform_riscv_iommu(b, "okay");
+        b.end();
+        platform_riscv_iommu(b, "okay");
+    });
+    let coherent: Vec<bool> = parse(&blob)
+        .riscv_iommus()
+        .map(|unit| unit.coherent)
+        .collect();
+    assert_eq!(coherent, [false, true]);
+}
+
+#[test]
+fn a_tree_s_hosts_give_routes_only_where_their_functions_are_told_apart() {
+    use crate::routes::{Arrival, Route, arrival};
+    let routes_of = |blob: &[u8]| {
+        let mut routes: Vec<Route> = Vec::new();
+        parse(blob).pci_routes(|route| routes.push(route));
+        routes
+    };
+    let host_at =
+        |b: &mut Builder, base: u64, domain: Option<u32>, mask: Option<u32>, map: &[u32]| {
+            ecam_node(b, base, 0x1000_0000, |b| {
+                b.prop_cells("iommu-map", map);
+                if let Some(domain) = domain {
+                    b.prop_u32("linux,pci-domain", domain);
+                }
+                if let Some(mask) = mask {
+                    b.prop_u32("iommu-map-mask", mask);
+                }
+            });
+        };
+    let host = |b: &mut Builder, base: u64, domain: Option<u32>, mask: Option<u32>| {
+        host_at(b, base, domain, mask, &[0, 0x8000, 0, 0xFFFF]);
+    };
+    let at = Arrival::At {
+        phandle: 0x8000,
+        id: 0x10,
+    };
+    // A clear host, and beside it one whose mask drops bits: clear only while
+    // the other's IDs are elsewhere and its map can be read.
+    for (map, clear) in [
+        (&[0, 0x8000, 0, 0x100][..], false),
+        (&[0, 0x8000, 0x1_0000, 0x100], true),
+        (&[0, 0x8001, 0, 0x100], true),
+        (&[0, 0x8001, 0, 0, 0x100], false),
+    ] {
+        let two = routes_of(&tree(|b| {
+            host(b, 0x3000_0000, Some(0), None);
+            host_at(b, 0x5000_0000, Some(1), Some(0xFFF8), map);
+        }));
+        let expected = if clear { at } else { Arrival::Unclear };
+        assert_eq!(arrival(&two, 0, 0x10), expected, "{map:x?}");
+        assert_eq!(arrival(&two, 1, 0x10), Arrival::Unclear, "{map:x?}");
+    }
+    // And beside two hosts of one number.
+    for (id_base, clear) in [(0, false), (0x1_0000, true)] {
+        let three = routes_of(&tree(|b| {
+            host(b, 0x3000_0000, Some(0), None);
+            host_at(b, 0x5000_0000, Some(1), None, &[0, 0x8000, id_base, 0x100]);
+            host_at(b, 0x7000_0000, Some(1), None, &[0, 0x8000, id_base, 0x100]);
+        }));
+        let expected = if clear { at } else { Arrival::Unclear };
+        assert_eq!(arrival(&three, 0, 0x10), expected, "{id_base:x}");
+    }
+    let one = routes_of(&tree(|b| host(b, 0x3000_0000, None, None)));
+    assert_eq!(arrival(&one, 0, 0x10), at);
+    let masked = routes_of(&tree(|b| host(b, 0x3000_0000, None, Some(0xFFF8))));
+    assert_eq!(arrival(&masked, 0, 0x10), Arrival::Unclear);
+    // The hosts' numbers, a segment, and whether its functions are clear: not
+    // where a number is shared or missing, nor where two hosts send the same
+    // IDs to one unit.
+    for (first, second, segment, clear) in [
+        (None, None, 0, false),
+        (Some(0), None, 0, false),
+        (Some(0), None, 1, false),
+        (Some(0), Some(0), 0, false),
+        (Some(0), Some(1), 0, false),
+        (Some(0), Some(1), 1, false),
+    ] {
+        let two = routes_of(&tree(|b| {
+            host(b, 0x3000_0000, first, None);
+            host(b, 0x5000_0000, second, None);
+        }));
+        let expected = if clear { at } else { Arrival::Unclear };
+        assert_eq!(
+            arrival(&two, segment, 0x10),
+            expected,
+            "{first:?} {second:?} {segment}"
+        );
+    }
 }

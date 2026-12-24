@@ -43,6 +43,7 @@ use core::fmt;
 
 pub mod generic;
 pub mod identity;
+pub mod routes;
 pub mod write;
 
 // ---------------------------------------------------------------------------
@@ -1686,6 +1687,16 @@ impl Iterator for EcamHosts<'_> {
     }
 }
 
+/// A PCI host's `iommu-map`, as [`Fdt::ecam_iommu_map`] gives it.
+fn iommu_map<'a>(node: &Node<'a>) -> Option<IdMap<'a>> {
+    let map = node.property("iommu-map")?;
+    let mask = match node.property("iommu-map-mask") {
+        None => u32::MAX,
+        Some(mask) => mask.as_u32()?,
+    };
+    Some(IdMap { map, mask })
+}
+
 /// Decode `node` as an ECAM host bridge, if it is a usable one.
 fn ecam_host(node: &Node<'_>) -> Option<EcamHost> {
     let cam = node.is_compatible(PCI_HOST_CAM_COMPATIBLE);
@@ -1940,6 +1951,80 @@ impl Iterator for SmmuV3s<'_> {
     }
 }
 
+/// The binding for a RISC-V IOMMU built into the platform.
+pub const RISCV_IOMMU_COMPATIBLE: &str = "riscv,iommu";
+
+/// A RISC-V IOMMU the tree describes as a platform device: its registers are
+/// where its `reg` says, and it is no PCI function.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RiscvIommuNode {
+    /// Its register block: the first region of `reg`.
+    pub region: Region,
+    /// The phandle an `iommu-map` names it by, if it has one.
+    pub phandle: Option<u32>,
+    /// `#iommu-cells`: how many cells name one of its inputs. The binding
+    /// requires one, the device ID.
+    pub iommu_cells: Option<u32>,
+    /// Whether neither it nor a node above it is marked `dma-noncoherent`.
+    pub coherent: bool,
+}
+
+/// Every enabled platform RISC-V IOMMU with a `reg`. See
+/// [`Fdt::riscv_iommus`].
+#[derive(Clone, Copy, Debug)]
+pub struct RiscvIommus<'a> {
+    /// The walk.
+    nodes: Nodes<'a>,
+    /// Where it stands to `dma-noncoherent`.
+    coherence: Coherence,
+}
+
+/// Whether a walk is at, or below, a node marked `dma-noncoherent`: what its
+/// devices write and read is not kept in step with the processors' caches.
+#[derive(Clone, Copy, Debug, Default)]
+struct Coherence {
+    /// The depth of the outermost such node the walk is inside.
+    lost_at: Option<usize>,
+}
+
+impl Coherence {
+    /// Whether `node`, the walk's next, is coherent.
+    fn step(&mut self, node: &Node<'_>) -> bool {
+        if self.lost_at.is_some_and(|depth| node.depth <= depth) {
+            self.lost_at = None;
+        }
+        if self.lost_at.is_none() && node.property("dma-noncoherent").is_some() {
+            self.lost_at = Some(node.depth);
+        }
+        self.lost_at.is_none()
+    }
+}
+
+impl Iterator for RiscvIommus<'_> {
+    type Item = RiscvIommuNode;
+
+    fn next(&mut self) -> Option<RiscvIommuNode> {
+        loop {
+            let node = self.nodes.next()?;
+            let coherent = self.coherence.step(&node);
+            if !node.is_compatible(RISCV_IOMMU_COMPATIBLE) || !node.is_enabled() {
+                continue;
+            }
+            let Some(region) = node.reg().next() else {
+                continue;
+            };
+            return Some(RiscvIommuNode {
+                region,
+                phandle: node.phandle(),
+                iommu_cells: node
+                    .property("#iommu-cells")
+                    .and_then(|cells| cells.as_u32()),
+                coherent,
+            });
+        }
+    }
+}
+
 /// The binding for a RISC-V IOMMU that is a PCI function of its host bridge.
 pub const RISCV_PCI_IOMMU_COMPATIBLE: &str = "riscv,pci-iommu";
 
@@ -1958,6 +2043,8 @@ pub struct RiscvPciIommu {
     pub function: u8,
     /// The phandle an `iommu-map` names it by, if it has one.
     pub phandle: Option<u32>,
+    /// Whether neither it nor a node above it is marked `dma-noncoherent`.
+    pub coherent: bool,
 }
 
 /// Every enabled RISC-V PCI IOMMU directly below an ECAM host. See
@@ -1968,6 +2055,8 @@ pub struct RiscvPciIommus<'a> {
     nodes: Nodes<'a>,
     /// The host the walk is inside, with its node's depth.
     host: Option<(EcamHost, usize)>,
+    /// Where it stands to `dma-noncoherent`.
+    coherence: Coherence,
 }
 
 impl Iterator for RiscvPciIommus<'_> {
@@ -1976,6 +2065,7 @@ impl Iterator for RiscvPciIommus<'_> {
     fn next(&mut self) -> Option<RiscvPciIommu> {
         loop {
             let node = self.nodes.next()?;
+            let coherent = self.coherence.step(&node);
             if self.host.is_some_and(|(_, depth)| node.depth <= depth) {
                 self.host = None;
             }
@@ -2002,6 +2092,7 @@ impl Iterator for RiscvPciIommus<'_> {
                 device: ((high >> 11) & 0x1F) as u8,
                 function: ((high >> 8) & 0x7) as u8,
                 phandle: node.phandle(),
+                coherent,
             });
         }
     }
@@ -2052,8 +2143,13 @@ impl<'a> IdMap<'a> {
     pub const fn entries(&self) -> IdMappings<'a> {
         IdMappings {
             cells: self.map.cells(),
-            whole: self.map.len().is_multiple_of(16),
+            whole: self.is_whole(),
         }
+    }
+
+    /// Whether the map is a whole number of entries.
+    const fn is_whole(&self) -> bool {
+        self.map.len().is_multiple_of(16)
     }
 
     /// The IOMMU requester ID `rid` arrives at and the ID it arrives as, as
@@ -2133,6 +2229,23 @@ impl<'a> Fdt<'a> {
         }
     }
 
+    /// Every enabled RISC-V IOMMU built into the platform, in tree order.
+    #[must_use]
+    pub const fn riscv_iommus(&self) -> RiscvIommus<'a> {
+        RiscvIommus {
+            nodes: self.nodes(),
+            coherence: Coherence { lost_at: None },
+        }
+    }
+
+    /// Every region of every platform RISC-V IOMMU's `reg`, a disabled one's
+    /// too: registers no driver may be given.
+    pub fn riscv_iommu_registers(&self) -> impl Iterator<Item = Region> + 'a {
+        self.nodes()
+            .filter(|node| node.is_compatible(RISCV_IOMMU_COMPATIBLE))
+            .flat_map(|node| node.reg())
+    }
+
     /// Every enabled RISC-V IOMMU that is a PCI function directly below an
     /// ECAM host, in tree order.
     #[must_use]
@@ -2140,6 +2253,7 @@ impl<'a> Fdt<'a> {
         RiscvPciIommus {
             nodes: self.nodes(),
             host: None,
+            coherence: Coherence { lost_at: None },
         }
     }
 
@@ -2262,12 +2376,7 @@ impl<'a> Fdt<'a> {
         let node = self
             .nodes()
             .find(|node| ecam_host(node).as_ref() == Some(host))?;
-        let map = node.property("iommu-map")?;
-        let mask = match node.property("iommu-map-mask") {
-            None => u32::MAX,
-            Some(mask) => mask.as_u32()?,
-        };
-        Some(IdMap { map, mask })
+        iommu_map(&node)
     }
 
     /// The GIC interrupt a function's legacy `INTx` `pin` (1 for `INTA` to 4

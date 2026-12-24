@@ -495,13 +495,7 @@ impl Reserved {
         }
         // FATAL-ALLOC: boot only: stage 10 builds the device registry once, before any program runs.
         reserved.ranges.extend(vmap::device_windows());
-        // An IOMMU is programmed by the kernel alone: a driver that could map
-        // its registers could hand its own device the whole of memory.
-        let first_unit = reserved.ranges.len();
-        for unit in iommu::units(view) {
-            reserved.add(unit.phys, unit.len);
-        }
-        reserved.units = (first_unit, reserved.ranges.len());
+        reserved.add_units(view);
         if let Description::Tree(tree) = description::of(view)
             && let Some(console) = tree.console()
         {
@@ -516,6 +510,23 @@ impl Reserved {
             reserved.add(start, end - start);
         }
         reserved
+    }
+
+    /// Reserve every IOMMU's registers. An IOMMU is programmed by the kernel
+    /// alone: a driver that could map its registers could hand its own device
+    /// the whole of memory.
+    fn add_units(&mut self, view: &BootView<'_>) {
+        let first = self.ranges.len();
+        for unit in iommu::units(view) {
+            self.add(unit.phys, unit.len);
+        }
+        // The whole of a platform RISC-V IOMMU, refused or disabled as well.
+        if let Description::Tree(tree) = description::of(view) {
+            for region in tree.riscv_iommu_registers() {
+                self.add(region.address, region.size);
+            }
+        }
+        self.units = (first, self.ranges.len());
     }
 
     /// Every reserved range that is not the memory map's, as `start..end`:
@@ -754,7 +765,7 @@ impl MsiFunction {
         }
         let _reached = NonZeroU16::new(seen.config.bytes)?;
         Some(MsiFunction {
-            requester: u32::from(address.requester_id()),
+            requester: iommu::message_requester(address),
             msi: seen.msi?,
             minted: IrqSpinLock::new(None),
         })
@@ -3126,7 +3137,7 @@ impl MsixTable {
             return None;
         }
         Some(MsixTable {
-            requester: u32::from(address.requester_id()),
+            requester: iommu::message_requester(address),
             capability: capability.offset,
             table_phys,
             table_size: msix.table_size,

@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1672 | 344 | 211 | **1117** |
-| aarch64 | debug | 562 | 279 | 126 | **157** |
-| armv7a | debug | 839 | 343 | 287 | **209** |
+| x86_64 | coverage | 1667 | 344 | 208 | **1115** |
+| aarch64 | debug | 560 | 279 | 126 | **155** |
+| armv7a | debug | 837 | 343 | 287 | **207** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1672** unreached statements, coverage profile.
+**1667** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -28,8 +28,8 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when the kernel is stopping | 139 | 8% |
 | Reached only when something has already failed | 59 | 4% |
 | Run, and credited to another line | 5 | 0% |
-| Hardware the measured machine does not have | 211 | 13% |
-| Needs a test | 1117 | 67% |
+| Hardware the measured machine does not have | 208 | 12% |
+| Needs a test | 1115 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
 
@@ -107,13 +107,13 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `user/space.rs` |
 
-### x86_64: Hardware the measured machine does not have — 211 statements
+### x86_64: Hardware the measured machine does not have — 208 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 93 | `core` | `device.rs` |
+| 90 | `core` | `device.rs` |
 | 41 | `core` | `iommu/vtd.rs` |
 | 37 | `item` | `discovery/pci.rs` |
 | 12 | `core` | `arch/x86_64/speculation.rs` |
@@ -131,7 +131,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `core` | `iommu.rs` |
 
-### x86_64: Needs a test — 1117 statements
+### x86_64: Needs a test — 1115 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -143,9 +143,9 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 58 | `item` | `main.rs` |
 | 46 | `item` | `discovery/firmware.rs` |
 | 46 | `core` | `user/vmo.rs` |
-| 40 | `item` | `discovery/pci/virtio.rs` |
 | 39 | `core` | `sched/direct.rs` |
 | 38 | `core` | `arch/x86_64/mod.rs` |
+| 38 | `item` | `discovery/pci/virtio.rs` |
 | 32 | `core` | `object/channel.rs` |
 | 30 | `core` | `arch/x86_64/speculation.rs` |
 | 28 | `core` | `arch/x86_64/clock.rs` |
@@ -323,18 +323,18 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 
 ## aarch64
 
-**562** unreached statements, debug profile.
+**560** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
 | Unreachable on the measured architecture | 84 | 15% |
-| Reached only when the kernel is stopping | 115 | 20% |
+| Reached only when the kernel is stopping | 115 | 21% |
 | Reached only when something has already failed | 71 | 13% |
 | Run, and credited to another line | 9 | 2% |
 | Hardware the measured machine does not have | 126 | 22% |
-| Needs a test | 157 | 28% |
+| Needs a test | 155 | 28% |
 
 ### aarch64: Unreachable on the measured architecture — 84 statements
 
@@ -437,14 +437,14 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `iommu.rs` |
 | 1 | `core` | `iommu/smmuv3.rs` |
 
-### aarch64: Needs a test — 157 statements
+### aarch64: Needs a test — 155 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 52 | `item` | `discovery/devmgr/hybrid.rs` |
-| 33 | `item` | `discovery/pci/virtio.rs` |
+| 31 | `item` | `discovery/pci/virtio.rs` |
 | 17 | `item` | `discovery/devmgr.rs` |
 | 12 | `item` | `init.rs` |
 | 6 | `item` | `main.rs` |
@@ -658,7 +658,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**839** unreached statements, debug profile.
+**837** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -669,7 +669,7 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | Reached only when something has already failed | 60 | 7% |
 | Run, and credited to another line | 19 | 2% |
 | Hardware the measured machine does not have | 287 | 34% |
-| Needs a test | 209 | 25% |
+| Needs a test | 207 | 25% |
 
 ### armv7a: Unreachable on the measured architecture — 96 statements
 
@@ -769,14 +769,14 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/devmgr.rs` |
 | 1 | `core` | `discovery/fdt.rs` |
 
-### armv7a: Needs a test — 209 statements
+### armv7a: Needs a test — 207 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
 | Statements | Ring | File |
 |---:|---|---|
 | 56 | `item` | `discovery/devmgr/hybrid.rs` |
-| 49 | `item` | `discovery/pci/virtio.rs` |
+| 47 | `item` | `discovery/pci/virtio.rs` |
 | 21 | `core` | `object/pin.rs` |
 | 18 | `item` | `discovery/devmgr.rs` |
 | 12 | `item` | `init.rs` |

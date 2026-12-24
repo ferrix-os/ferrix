@@ -63,6 +63,8 @@ use ferrix_acpi::dmar::{self, Structure};
 #[cfg(ferrix_iommu_smmu)]
 use ferrix_acpi::iort;
 use ferrix_bootinfo::{BootView, PAGE_SIZE};
+#[cfg(ferrix_iommu_riscv)]
+use ferrix_fdt::routes::{self, Arrival, Route, Says};
 use ferrix_fdt::{EcamHost, Fdt};
 #[cfg(ferrix_iommu_pc)]
 use ferrix_paging::vtd::rmrr::{self, Identity};
@@ -496,19 +498,31 @@ fn place_tree(tree: &Fdt<'_>, units: &[Unit], function: Address) -> Behind {
         (None, [only]) if only.segment.is_none() => only,
         (None, _) => return Behind::Unresolved,
     };
-    #[cfg(ferrix_iommu_riscv)]
-    let riscv_found = PROGRAMMED
-        .get()
-        .map_or(&[][..], |programmed| &programmed.riscv_found);
     // A RISC-V IOMMU's own function, whose DMA its host's map leaves out: its
-    // own unit's, as an AMD-Vi unit's function is (D10).
+    // own unit's, as an AMD-Vi unit's function is (D10). Any other's is where
+    // its domain is made, by the one answer both ask for.
     #[cfg(ferrix_iommu_riscv)]
-    if let Some(found) = riscv_found.iter().find(|found| found.function == function) {
-        return behind(units, found.phys, u32::from(function.requester_id()));
+    if let Some(programmed) = PROGRAMMED.get().filter(|it| !it.riscv_found.is_empty()) {
+        let own = programmed
+            .riscv_found
+            .iter()
+            .find(|found| found.function == Some(function));
+        if let Some(found) = own {
+            return behind(units, found.phys, u32::from(function.requester_id()));
+        }
+        return match riscv_arrival(programmed, function) {
+            Some(Ok((found, stream))) => behind(units, found.phys, stream),
+            Some(Err(())) => Behind::Unresolved,
+            None => Behind::Nothing,
+        };
     }
     let Some(map) = tree.ecam_iommu_map(host) else {
         return Behind::Nothing;
     };
+    #[cfg_attr(
+        not(ferrix_iommu_smmu),
+        expect(unused_variables, reason = "only an SMMUv3 is placed by it")
+    )]
     let Some((phandle, stream)) = map.translate(u32::from(function.requester_id())) else {
         return Behind::Nothing;
     };
@@ -516,15 +530,6 @@ fn place_tree(tree: &Fdt<'_>, units: &[Unit], function: Address) -> Behind {
     if let Some(smmu) = tree.smmu_v3s().find(|smmu| smmu.phandle == Some(phandle)) {
         return behind(units, smmu.region.address, stream);
     }
-    #[cfg(ferrix_iommu_riscv)]
-    match riscv_found
-        .iter()
-        .find(|found| found.phandle == Some(phandle))
-    {
-        Some(found) => behind(units, found.phys, stream),
-        None => Behind::Unresolved,
-    }
-    #[cfg(not(ferrix_iommu_riscv))]
     Behind::Unresolved
 }
 
@@ -672,7 +677,10 @@ fn translates(unit: &Unit) -> bool {
         #[cfg(ferrix_iommu_smmu)]
         Kind::SmmuV3 => programmed.smmu_phys.contains(&unit.phys),
         #[cfg(ferrix_iommu_riscv)]
-        Kind::RiscV => programmed.riscv_phys.contains(&unit.phys),
+        Kind::RiscV => programmed
+            .riscv_found
+            .iter()
+            .any(|found| found.phys == unit.phys && found.index.is_some()),
         #[cfg(ferrix_iommu_pc)]
         Kind::AmdVi => programmed
             .amdvi
@@ -697,7 +705,7 @@ fn translates(unit: &Unit) -> bool {
 pub fn report(view: &BootView<'_>, nodes: &[Arc<DeviceNode>]) {
     let (report, units, placements) = discover(view, nodes);
     #[cfg(ferrix_iommu_pc)]
-    remapping::note_bypassing(report.bypassing);
+    remapping::note_bypassing(report.bypassing + riscv_loose(&report));
     // The AMD-Vi count and the root complexes only where there are any, so
     // every other machine's line is as it was (ledger 3867, 3923).
     let amdvi = Counted(", {} AMD-Vi units", report.amdvi);
@@ -1775,29 +1783,27 @@ pub struct Programmed {
     /// RISC-V IOMMUs translating.
     #[cfg(ferrix_iommu_riscv)]
     riscv: Vec<riscv::Unit>,
-    /// Their registers' physical addresses, in the same order.
-    #[cfg(ferrix_iommu_riscv)]
-    riscv_phys: Vec<u64>,
     /// Every RISC-V IOMMU the tree names whose registers were found, brought
     /// up or not: what keeps them from drivers and places functions.
     #[cfg(ferrix_iommu_riscv)]
     riscv_found: Vec<RiscvFound>,
-    /// The requester IDs each host's `iommu-map` sends to them, the unit an
-    /// index into `riscv`.
+    /// What the hosts' `iommu-map`s say, for [`riscv_arrival`].
     #[cfg(ferrix_iommu_riscv)]
-    riscv_streams: Vec<StreamMap>,
+    riscv_routes: Vec<Route>,
 }
 
 /// A RISC-V IOMMU the tree names, and where its registers are.
 #[cfg(ferrix_iommu_riscv)]
 #[derive(Clone, Copy, Debug)]
 struct RiscvFound {
-    /// Its own PCI function.
-    function: Address,
+    /// Its own PCI function, or `None` for one built into the platform.
+    function: Option<Address>,
     /// The phandle a host's `iommu-map` names it by.
     phandle: Option<u32>,
     /// Physical address of its registers.
     phys: u64,
+    /// Its index in [`Programmed::riscv`], if it came up.
+    index: Option<usize>,
 }
 
 #[cfg(ferrix_iommu_pc)]
@@ -2307,7 +2313,7 @@ pub fn bring_up(view: &BootView<'_>) -> BringUp {
         }
     } else if let Description::Tree(tree) = description::of(view) {
         #[cfg(not(ferrix_iommu_riscv))]
-        if tree.riscv_pci_iommus().next().is_some() {
+        if tree.riscv_pci_iommus().next().is_some() || tree.riscv_iommus().next().is_some() {
             unsupported_iommu("RISC-V IOMMU");
         }
         #[cfg(not(ferrix_iommu_smmu))]
@@ -2616,65 +2622,138 @@ fn bring_up_smmu(table: &iort::Iort<'_>, programmed: &mut Programmed, report: &m
     }
 }
 
-/// Find every RISC-V IOMMU the tree names as a PCI function, turn
-/// translation on for each, and record the requester IDs each host's
-/// `iommu-map` sends to it.
+/// Find every RISC-V IOMMU the tree names, and turn translation on for each.
 ///
-/// A unit is found before PCI enumeration, through its host's configuration
-/// window ([`riscv::locate`]); one found is kept from drivers whether or not
-/// it comes up.
+/// One that is a PCI function is found before PCI enumeration, through its
+/// host's configuration window ([`riscv::locate`]); one built into the
+/// platform is where its `reg` says. One found is recorded whether or not it
+/// comes up: its registers are kept from drivers, and a function whose
+/// requests arrive there is counted behind it, untranslated, never bypassing.
 #[cfg(ferrix_iommu_riscv)]
 fn bring_up_riscv(tree: &Fdt<'_>, programmed: &mut Programmed, report: &mut BringUp) {
-    let doorbell = arch::msi_doorbell();
+    // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
+    tree.pci_routes(|route| programmed.riscv_routes.push(route));
+    if programmed
+        .riscv_routes
+        .iter()
+        .any(|route| matches!(route.says, Says::Alike | Says::Unreadable))
+    {
+        println!(
+            "  iommu    a PCI host's requester IDs cannot be told apart, by its mask, its map or \
+             another host's number: its functions get no domain, nor any that may share an ID"
+        );
+    }
     for unit in tree.riscv_pci_iommus() {
         let segment = unit.host.segment.unwrap_or(0);
         let Some(function) = Address::new(segment, unit.bus, unit.device, unit.function) else {
             continue;
         };
-        let phys = match riscv::locate(tree, &unit) {
-            Ok(phys) => phys,
-            Err(why) => {
-                report.refused += 1;
-                report.why = Some(why);
-                continue;
-            }
+        // Its own requests are its directory's and its queues': behind another
+        // unit they would be stopped, and what it translated with them.
+        let own = routes::arrival(&programmed.riscv_routes, segment, function.requester_id());
+        let elsewhere = match own {
+            Arrival::Nowhere => false,
+            Arrival::At { phandle, .. } => Some(phandle) != unit.phandle,
+            Arrival::Unclear => true,
         };
-        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
-        programmed.riscv_found.push(RiscvFound {
-            function,
-            phandle: unit.phandle,
-            phys,
+        let opened = riscv::locate(tree, &unit).and_then(|phys| {
+            let found = RiscvFound {
+                function: Some(function),
+                phandle: unit.phandle,
+                phys,
+                index: None,
+            };
+            let wrong = elsewhere
+                .then_some("its own requests go through another unit, or may")
+                .or_else(|| riscv::incoherent(unit.coherent));
+            open_riscv(found, wrong, programmed)
         });
-        let opened = match riscv::Unit::open(phys, doorbell) {
-            Ok(opened) => opened,
-            Err(why) => {
-                report.refused += 1;
-                report.why = Some(why);
-                continue;
-            }
+        count_riscv(opened, report);
+    }
+    for unit in tree.riscv_iommus() {
+        let found = RiscvFound {
+            function: None,
+            phandle: unit.phandle,
+            phys: unit.region.address,
+            index: None,
         };
-        let index = programmed.riscv.len();
-        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
-        programmed.riscv.push(opened);
-        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
-        programmed.riscv_phys.push(phys);
-        report.riscv += 1;
-        let Some(map) = tree.ecam_iommu_map(&unit.host) else {
-            continue;
-        };
-        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
-        programmed.riscv_streams.extend(
-            map.entries()
-                .filter(|entry| unit.phandle == Some(entry.phandle))
-                .map(|entry| StreamMap {
-                    segment,
-                    first: entry.rid_base,
-                    count: u64::from(entry.length),
-                    stream: entry.id_base,
-                    unit: index,
-                }),
+        count_riscv(
+            open_riscv(found, riscv::platform_refusal(&unit), programmed),
+            report,
         );
     }
+}
+
+/// Say in `report` whether a RISC-V IOMMU came up.
+#[cfg(ferrix_iommu_riscv)]
+fn count_riscv(opened: Result<(), &'static str>, report: &mut BringUp) {
+    match opened {
+        Ok(()) => report.riscv += 1,
+        Err(why) => {
+            report.refused += 1;
+            report.why = Some(why);
+        }
+    }
+}
+
+/// Record `found`, and turn its translation on unless `wrong` says why not.
+///
+/// # Errors
+///
+/// `wrong`, that another unit has the same registers, or what
+/// [`riscv::Unit::open`] refused.
+#[cfg(ferrix_iommu_riscv)]
+fn open_riscv(
+    mut found: RiscvFound,
+    wrong: Option<&'static str>,
+    programmed: &mut Programmed,
+) -> Result<(), &'static str> {
+    let twice = programmed
+        .riscv_found
+        .iter()
+        .any(|other| other.phys == found.phys);
+    let opened = match wrong {
+        Some(why) => Err(why),
+        None if twice => Err("another unit has its registers"),
+        None => riscv::Unit::open(found.phys, arch::msi_doorbell()),
+    };
+    let result = opened.map(|unit| {
+        found.index = Some(programmed.riscv.len());
+        // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
+        programmed.riscv.push(unit);
+    });
+    // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
+    programmed.riscv_found.push(found);
+    result
+}
+
+/// The RISC-V IOMMU `function`'s requests arrive at and the device ID they
+/// arrive as; `None` when the tree sends them to none, and `Err` when it does
+/// not say clearly: an ID another function has too, or a phandle that is no
+/// unit's, or two units'.
+#[cfg(ferrix_iommu_riscv)]
+fn riscv_arrival(
+    programmed: &Programmed,
+    function: Address,
+) -> Option<Result<(&RiscvFound, u32), ()>> {
+    let arrived = routes::arrival(
+        &programmed.riscv_routes,
+        function.segment(),
+        function.requester_id(),
+    );
+    let (phandle, id) = match arrived {
+        Arrival::Nowhere => return None,
+        Arrival::Unclear => return Some(Err(())),
+        Arrival::At { phandle, id } => (phandle, id),
+    };
+    let mut named = programmed
+        .riscv_found
+        .iter()
+        .filter(|found| found.phandle == Some(phandle));
+    Some(match (named.next(), named.next()) {
+        (Some(found), None) => Ok((found, id)),
+        _ => Err(()),
+    })
 }
 
 /// The functions a DRHD's single-hop endpoint scopes name.
@@ -3035,8 +3114,19 @@ fn smmu_stream_for(
     })
 }
 
-/// The function whose requester ID is `requester` on segment 0, the only
-/// one the RISC-V port enumerates.
+/// What `arch::msi_allocate` knows `function` by: its requester ID, and its
+/// segment above that where the architecture takes one
+/// (`arch::MSI_KNOWS_SEGMENT`).
+pub fn message_requester(function: Address) -> u32 {
+    let segment = if arch::MSI_KNOWS_SEGMENT {
+        u32::from(function.segment())
+    } else {
+        0
+    };
+    segment << 16 | u32::from(function.requester_id())
+}
+
+/// The function [`message_requester`] made `requester` from, on RV64.
 #[cfg(ferrix_iommu_riscv)]
 #[cfg_attr(
     not(target_arch = "riscv64"),
@@ -3046,8 +3136,8 @@ fn smmu_stream_for(
     )
 )]
 fn function_of(requester: u32) -> Option<Address> {
-    let [bus, devfn] = u16::try_from(requester).ok()?.to_be_bytes();
-    Address::new(0, bus, devfn >> 3, devfn & 7)
+    let [_, _, bus, devfn] = requester.to_be_bytes();
+    Address::new((requester >> 16) as u16, bus, devfn >> 3, devfn & 7)
 }
 
 /// Send the messages of the function whose requester ID is `requester` to
@@ -3103,34 +3193,46 @@ pub(crate) fn routes_interrupts(requester: u32) -> bool {
     function_of(requester).is_some_and(|function| riscv_isolating(function).is_some())
 }
 
+/// How many PCI functions of a machine with a RISC-V IOMMU are behind one
+/// that does not translate, or behind none that can be told. Their writes may
+/// reach the IMSIC as a bypassing function's do, so they are counted with
+/// those; none on any other machine.
+#[cfg(ferrix_iommu_pc)]
+fn riscv_loose(report: &Report) -> usize {
+    if report.riscv == 0 {
+        return 0;
+    }
+    let loose = report.untranslated + report.unresolved;
+    if loose + report.bypassing > 0 {
+        println!(
+            "  iommu    {} PCI functions may write an interrupt file no unit guards: no function's \
+             interrupts are isolated",
+            loose + report.bypassing
+        );
+    }
+    loose
+}
+
 /// Whether a RISC-V IOMMU isolates `function`'s interrupts: its context
 /// lets its messages reach only an interrupt file of its own, or nothing
-/// ([`riscv::Unit::confines_messages`]), and no PCI function bypasses every
-/// unit, so none can write the IMSIC directly.
+/// ([`riscv::Unit::confines_messages`]), and every PCI function is behind a
+/// unit that translates (`bypassing` counts the others, [`riscv_loose`]), so
+/// none can write the IMSIC directly.
 #[cfg(ferrix_iommu_riscv)]
 pub(crate) fn riscv_interrupts_isolated(function: Address, bypassing: usize) -> bool {
     bypassing == 0
         && riscv_isolating(function).is_some_and(|(unit, device)| unit.confines_messages(device))
 }
 
-/// The RISC-V IOMMU a host's `iommu-map` sends `function`'s requests to, and
-/// the device ID it arrives as.
+/// The RISC-V IOMMU that translates `function`'s requests, and the device ID
+/// it arrives as ([`riscv_arrival`]).
 #[cfg(ferrix_iommu_riscv)]
 fn riscv_stream_for(
     programmed: &'static Programmed,
     function: Address,
 ) -> Option<(&'static riscv::Unit, u32)> {
-    let requester = u32::from(function.requester_id());
-    programmed.riscv_streams.iter().find_map(|map| {
-        let offset = requester.checked_sub(map.first)?;
-        if map.segment != function.segment() || u64::from(offset) >= map.count {
-            return None;
-        }
-        Some((
-            programmed.riscv.get(map.unit)?,
-            map.stream.checked_add(offset)?,
-        ))
-    })
+    let (found, id) = riscv_arrival(programmed, function)?.ok()?;
+    Some((programmed.riscv.get(found.index?)?, id))
 }
 
 // ---------------------------------------------------------------------------

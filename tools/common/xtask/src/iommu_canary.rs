@@ -6,6 +6,8 @@
 //! asks. A drive that is not shown to be behind its unit fails the row, which
 //! says what became of its driver; the controls make each such drive.
 
+use std::path::PathBuf;
+
 use crate::args::Args;
 use crate::paths::{self, Arch};
 use crate::task::Task;
@@ -23,14 +25,14 @@ pub(crate) const TASKS: &[Task] = &[Task {
 }];
 
 /// What the kernel's one line of a controller it asked holds.
-const CANARY: &str = "  iommu    canary pci ";
+pub(crate) const CANARY: &str = "  iommu    canary pci ";
 /// In it, that the unit was in the way.
 const SHOWN: &str = ": shown: ";
 /// What the kernel says when a disk's driver has its channel to the server, and
 /// after it which device it is of.
 const SERVED: &str = "a next driver accepted";
 /// What devmgr says of a drive it starts no driver for, after its name.
-const REFUSED: &str = " not started: its DMA is not translated";
+pub(crate) const REFUSED: &str = " not started: its DMA is not translated";
 /// The scratch drive: 24 MiB of zeros, 4096-byte blocks.
 const SCRATCH_BYTES: usize = 6144 * 4096;
 
@@ -47,18 +49,7 @@ fn test_iommu_canary(args: &Args) -> Result<()> {
             println!("  test-iommu-canary: no IOMMU is driven on armv7a; skipped");
             continue;
         }
-        let loader = cargo::build_loader(arch, args.release)?;
-        let kernel = cargo::build_kernel(arch, args.release)?;
-        let natives = native::build(arch, args.release)?;
-        let archive = initramfs::build(None, &natives, None, &[])?;
-        let image = fat::write_image_with(arch, &loader, &kernel, &archive, None)?;
-        let scratch = paths::build_dir(arch).join("canary-scratch.img");
-        std::fs::write(&scratch, vec![0; SCRATCH_BYTES])
-            .map_err(|error| Error::new(format!("writing {}: {error}", scratch.display())))?;
-        let mut booted = args.clone();
-        booted.nvme_scratch = Some(scratch);
-        // `max`'s kernel_memory=retyped stops a debug image in less.
-        booted.memory = booted.memory.max(768);
+        let (image, kernel, booted) = machine(arch, args)?;
         let lines = qemu::watch_lines(arch, &image, &kernel, &booted, "FERRIX-POWER-OFF")?;
         let said = judge(&lines).map_err(|why| {
             Error::new(format!(
@@ -71,9 +62,27 @@ fn test_iommu_canary(args: &Args) -> Result<()> {
     Ok(())
 }
 
+/// An image with the native drivers, its kernel, and a machine with one NVMe
+/// drive for them.
+pub(crate) fn machine(arch: Arch, args: &Args) -> Result<(PathBuf, cargo::Kernel, Args)> {
+    let loader = cargo::build_loader(arch, args.release)?;
+    let kernel = cargo::build_kernel(arch, args.release)?;
+    let natives = native::build(arch, args.release)?;
+    let archive = initramfs::build(None, &natives, None, &[])?;
+    let image = fat::write_image_with(arch, &loader, &kernel, &archive, None)?;
+    let scratch = paths::build_dir(arch).join("canary-scratch.img");
+    std::fs::write(&scratch, vec![0; SCRATCH_BYTES])
+        .map_err(|error| Error::new(format!("writing {}: {error}", scratch.display())))?;
+    let mut booted = args.clone();
+    booted.nvme_scratch = Some(scratch);
+    // `max`'s kernel_memory=retyped stops a debug image in less.
+    booted.memory = booted.memory.max(768);
+    Ok((image, kernel, booted))
+}
+
 /// The kernel's line of the one drive, if its unit was in its way and its
 /// driver was started after that.
-fn judge(lines: &[String]) -> std::result::Result<&str, String> {
+pub(crate) fn judge(lines: &[String]) -> std::result::Result<&str, String> {
     let mut asked = lines
         .iter()
         .enumerate()
