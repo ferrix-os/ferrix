@@ -26,7 +26,7 @@ use ferrix_process_builder::build;
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::device::Device;
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
-use ferrix_rt::native::job::{Job, Resource};
+use ferrix_rt::native::job::Job;
 use ferrix_rt::native::pending::Process;
 use ferrix_rt::native::port::{self, Port};
 use ferrix_rt::native::vmo::Vmo;
@@ -52,8 +52,8 @@ struct Running {
     digest: [u8; 32],
     restarts: u32,
     job: Job<Kernel>,
-    /// What the manager's job, which this one draws on, was promised, in bytes; zero for
-    /// none. Said to a file server, whose cache keeps to a share of it.
+    /// What memory is left to the manager and all it starts, in bytes, promised or not
+    /// (`first::encode`). Said to a file server, whose cache keeps to a share of it.
     promise: u64,
     image: Vmo<Kernel>,
     process: Option<Process<Kernel>>,
@@ -229,7 +229,8 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     let got = channel
         .read(&mut bytes, &mut handles)
         .map_err(|_| Step::Read)?;
-    let (images, devices) = decode(bytes.get(..got.bytes).unwrap_or(&[])).ok_or(Step::Message)?;
+    let (images, devices, promise) =
+        decode(bytes.get(..got.bytes).unwrap_or(&[])).ok_or(Step::Message)?;
     let (images, devices) = (images as usize, devices as usize);
     let handle = |index: usize| {
         OwnedHandle::from_raw(
@@ -238,7 +239,6 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
         )
     };
     let job = Job::from_owned(handle(0));
-    let promise = job.quota(Resource::Reserve).map_or(0, |held| held.limit);
     let log = handles[1];
     ferrix_rt::log::use_debug_log(log);
     let description_vmo = Vmo::from_owned(handle(2));

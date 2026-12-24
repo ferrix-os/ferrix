@@ -7,7 +7,6 @@ use alloc::sync::Arc;
 use ferrix_bootinfo::PAGE_SIZE;
 #[cfg(ferrix_kernel_memory = "retyped")]
 use ferrix_kernel_interfaces::PartitionMemory;
-#[cfg(ferrix_kernel_memory = "retyped")]
 use ferrix_kernel_partition_memory::Reservations;
 use ferrix_native_abi::lift::{
     BOOT_MAGIC, BootPage, COMMAND_LINE_AT, COMMAND_LINE_MOST, DEVICES_AT, DEVICES_MOST, DeviceFact,
@@ -369,6 +368,19 @@ fn map_boot_page(
     Ok(())
 }
 
+/// linuxd's arena where nothing is promised (L.object.431): `serves`, whether a file server
+/// is beside it; `archive_len`, the bytes of the root it unpacks. Beside the root it needs the
+/// frames no program's page takes and 64 MiB for the programs, as under `retyped`
+/// (`mm::seal::arena_needed`).
+#[cfg(not(ferrix_kernel_memory = "retyped"))]
+fn unpromised_arena(serves: bool, archive_len: u64) -> u64 {
+    // The 64 MiB of `mm::seal::ARENA_WORKING_FRAMES`.
+    const BESIDE: u64 = ferrix_native_abi::lift::ARENA_KEPT_FRAMES + (64 << 20) / PAGE_SIZE;
+    let least = serves.then_some(archive_len / PAGE_SIZE + BESIDE);
+    let managed = crate::mm::managed_frames().saturating_mul(PAGE_SIZE);
+    Reservations::arena_unpromised(crate::mm::free_frames(), managed, least, PAGE_SIZE)
+}
+
 fn start(
     wall_clock: u64,
     cmdline: &str,
@@ -411,15 +423,15 @@ fn start(
     #[cfg(ferrix_kernel_memory = "retyped")]
     let entry = crate::linuxd_move::load_last(region.space(), left)?;
     // Under `retyped` the arena is sized from a promise taken once the initramfs is back
-    // ([`size_the_arena`]); without it there is no reservation, and seven eighths of the
-    // free count is all.
+    // ([`size_the_arena`]); without it there is no reservation, and the arena is what a
+    // file server's share leaves of the free count (L.object.431).
     #[cfg(ferrix_kernel_memory = "retyped")]
     let memory_frames = size_the_arena(&partition, archive_len)?;
     #[cfg(not(ferrix_kernel_memory = "retyped"))]
     let _ = crate::mm::give_back_initrd();
     let page = Vmo::new_anonymous(1).map_err(|_| "no memory for the boot page")?;
     #[cfg(not(ferrix_kernel_memory = "retyped"))]
-    let memory_frames = crate::mm::free_frames() / 8 * 7;
+    let memory_frames = unpromised_arena(files.is_some(), archive_len);
     let boot = boot_page(
         &region,
         &partition,

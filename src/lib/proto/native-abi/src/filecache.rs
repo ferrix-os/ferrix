@@ -8,8 +8,8 @@
 pub const WHOLE: u64 = 48 << 20;
 
 /// [`WHOLE`] where the partitions were promised `promise` bytes: a third of it, which is
-/// what the whole is of the 144 MiB a large machine promises them, and the whole where
-/// nothing is promised to anyone (`kernel_memory=heap`), which a zero says.
+/// what the whole is of the 144 MiB a large machine leaves them, promised or not, and the
+/// whole where a zero says that nobody counted.
 #[must_use]
 pub const fn floor(promise: u64) -> u64 {
     let third = promise / 3;

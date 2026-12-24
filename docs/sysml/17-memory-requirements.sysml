@@ -608,6 +608,8 @@ package FerrixMemoryRequirements {
                 again, the sync succeeds, a file committed before them reads back whole, the
                 kernel never says that a transaction was aborted, and it says exactly once that it
                 killed a process for its heap; the floor, evict and commit boots say it never.
+                Under personality=user the kill is not linuxd's: its hog leaves 32 MiB and no boot may
+                end any program (L.object.430, F-165).
                 Control: heap_or_kill returning None at once and reservation_grow asking no kill
                 -- the kernel says a transaction was aborted (out of memory), stops with FX-0008
                 on an allocation that cannot report failure, or a create answers ENOMEM, whichever

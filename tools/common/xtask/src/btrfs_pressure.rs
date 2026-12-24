@@ -319,6 +319,27 @@ const HOG_NEW_NAMES: u64 = COMMIT_NEW_NAMES;
 /// What the hog leaves of `MemAvailable`, in KiB, when it takes the rest.
 const HOG_LEAVES_KIB: u64 = 16 * 1024;
 
+/// What it leaves where linuxd serves the programs: as much again as linuxd's arena keeps
+/// from every program (`lift::ARENA_KEPT_FRAMES`, 16 MiB), which `MemAvailable` counts.
+/// Leaving the kept part alone, the hog's own last pages are refused, and what is tried is
+/// a program ended for its own fault. L.mm.138's kill for the kernel's heap is not linuxd's:
+/// a btrfs whose edits need heap is btrfsd's there, inside a promise of its own.
+const HOG_LEAVES_SERVED_KIB: u64 = 2 * HOG_LEAVES_KIB;
+
+/// Whether linuxd serves this run's programs, and not the kernel.
+fn served() -> bool {
+    crate::flags::this_run().is_ok_and(|flags| flags.value("personality") == Some("user"))
+}
+
+/// What this run's hog leaves, in KiB.
+fn hog_leaves_kib() -> u64 {
+    if served() {
+        HOG_LEAVES_SERVED_KIB
+    } else {
+        HOG_LEAVES_KIB
+    }
+}
+
 /// The hog boot's script (mem-pressure, 2026-11-08): a program holds all
 /// the memory a new workload could have but 16 MiB, as anonymous memory,
 /// which nothing can reclaim -- a `dd` with a buffer that large blocked on
@@ -462,7 +483,7 @@ fn guest_script(kind: Kind, machine: &Args) -> String {
             .replace("@FILE_MIB@", &EVICT_FILE_MIB.to_string())
     } else if kind == Kind::Hog {
         HOG_GUEST
-            .replace("@LEAVES@", &HOG_LEAVES_KIB.to_string())
+            .replace("@LEAVES@", &hog_leaves_kib().to_string())
             .replace("@NEW@", &HOG_NEW_NAMES.to_string())
     } else if kind == Kind::Commit {
         COMMIT_GUEST
@@ -526,7 +547,7 @@ fn boot(
             "  {arch}: {} MiB of memory, a program holding all of MemAvailable but {} MiB, \
              then {HOG_NEW_NAMES} names of 200 bytes made by the shell alone",
             machine.memory,
-            HOG_LEAVES_KIB / 1024
+            hog_leaves_kib() / 1024
         );
     } else if kind == Kind::Commit {
         println!(
@@ -575,7 +596,7 @@ fn boot(
         Kind::Evict => judge_evict(&ours),
         Kind::Hog => {
             let kernel: Vec<&str> = lines.iter().map(|l| l.trim()).collect();
-            judge_hog(&ours, &kernel)
+            judge_hog(&ours, &kernel, served())
         }
         Kind::Commit => {
             let kernel: Vec<&str> = lines.iter().map(|l| l.trim()).collect();
@@ -583,7 +604,7 @@ fn boot(
         }
         Kind::Floor | Kind::Cgroup => judge(&ours),
     };
-    let judged = judged.and_then(|()| judge_heap_kills(kind, &lines));
+    let judged = judged.and_then(|()| judge_heap_kills(kind, &lines, served()));
     let judged = judged.and_then(|()| judge_reserve(&lines));
     let judged = match lines.iter().find(|l| l.contains(qemu::PANIC_MARKER)) {
         Some(stop) => Err(format!("the kernel stopped: {}", stop.trim())),
@@ -724,12 +745,32 @@ fn judge_reserve(lines: &[String]) -> std::result::Result<(), String> {
 /// (`object::oom::for_kernel_heap`), not for a program's fault.
 const HOG_KILL: &str = "for the kernel's heap with the machine out of memory";
 
+/// What every kill's line says of its victim, whatever it was for.
+const KILLED: &str = " pages resident, for ";
+
+/// What linuxd says when the kernel has no frame for a page of its arena: the program that
+/// touched it ends by signal 11, which no kill's line says (F-166).
+const PAGE_REFUSED: &str = "linuxd: the kernel refused a page";
+
 /// A kill for the kernel's heap belongs to the hog boot alone, once: in any
 /// other, where clean cache is there to reclaim, it is a false kill (ledger
-/// 8015 MP.7).
-fn judge_heap_kills(kind: Kind, lines: &[String]) -> std::result::Result<(), String> {
+/// 8015 MP.7). Where linuxd serves the programs (`served`) no boot ends one, whatever for:
+/// it ended 220 while clean cache stood (F-165).
+fn judge_heap_kills(kind: Kind, lines: &[String], served: bool) -> std::result::Result<(), String> {
+    if served
+        && let Some(killed) = lines
+            .iter()
+            .find(|l| l.contains(KILLED) || l.contains(PAGE_REFUSED))
+    {
+        return Err(format!(
+            "memory ran out under a program in the {} boot: {}",
+            kind.name(),
+            killed.trim()
+        ));
+    }
     match (kind, lines.iter().filter(|l| l.contains(HOG_KILL)).count()) {
-        (Kind::Hog, 1) | (Kind::Floor | Kind::Evict | Kind::Commit | Kind::Cgroup, 0) => Ok(()),
+        // [`judge_hog`] says how many belong to it, by who serves the programs.
+        (Kind::Hog, _) | (Kind::Floor | Kind::Evict | Kind::Commit | Kind::Cgroup, 0) => Ok(()),
         (_, n) => Err(format!(
             "{n} kills for the kernel's heap (`{HOG_KILL}`) in the {} boot",
             kind.name()
@@ -743,8 +784,9 @@ fn judge_heap_kills(kind: Kind, lines: &[String]) -> std::result::Result<(), Str
 /// kernel never said that a transaction was aborted, and it killed a
 /// process for its own heap ([`HOG_KILL`]), not only for a fault: with
 /// nothing to reclaim, the kernel's heap is given room by a kill, as
-/// Linux's is.
-fn judge_hog(ours: &[&str], kernel: &[&str]) -> std::result::Result<(), String> {
+/// Linux's is. Where linuxd serves the programs (`served`) the hog keeps its memory and the names
+/// are made beside it: [`judge_heap_kills`] lets nothing be killed there.
+fn judge_hog(ours: &[&str], kernel: &[&str], served: bool) -> std::result::Result<(), String> {
     if let Some(aborted) = kernel
         .iter()
         .find(|l| l.contains("a transaction was aborted"))
@@ -752,7 +794,7 @@ fn judge_hog(ours: &[&str], kernel: &[&str]) -> std::result::Result<(), String> 
         return Err(format!("the volume aborted a transaction: {aborted}"));
     }
     let kills = kernel.iter().filter(|l| l.contains(HOG_KILL)).count();
-    if kills != 1 {
+    if !served && kills != 1 {
         return Err(format!(
             "the kernel killed {kills} processes for its heap (`{HOG_KILL}`), not the hog alone"
         ));
@@ -875,21 +917,32 @@ mod tests {
         );
         let good = [made.as_str(), DONE];
         let killed = "oom      pid 815 killed, 165185 pages resident, for the kernel's heap with the machine out of memory";
-        assert_eq!(judge_hog(&good, &[killed]), Ok(()));
+        assert_eq!(judge_hog(&good, &[killed], false), Ok(()));
         let by_fault = "oom      pid 815 killed, 165185 pages resident, for a fault with the machine out of memory";
-        assert!(judge_hog(&good, &[by_fault]).is_err());
+        assert!(judge_hog(&good, &[by_fault], false).is_err());
         let aborted = "btrfs    a transaction was aborted (out of memory); read-only from here, at the last commit";
-        assert!(judge_hog(&good, &[killed, aborted]).is_err());
+        assert!(judge_hog(&good, &[killed, aborted], false).is_err());
         let failed = ["pressure: FAIL create name 4151", made.as_str(), DONE];
-        assert!(judge_hog(&failed, &[killed]).is_err());
+        assert!(judge_hog(&failed, &[killed], false).is_err());
         let short = [
             "pressure: hog: made 4151 of 24576 names, 65 of 65 looked up again; the committed file read back whole",
             DONE,
         ];
-        assert!(judge_hog(&short, &[killed]).is_err());
-        assert!(judge_hog(&[made.as_str()], &[killed]).is_err());
+        assert!(judge_hog(&short, &[killed], false).is_err());
+        assert!(judge_hog(&[made.as_str()], &[killed], false).is_err());
         let driver = "oom      pid 587 killed, 696 pages resident, for the kernel's heap with the machine out of memory";
-        assert!(judge_hog(&good, &[killed, driver]).is_err());
+        assert!(judge_hog(&good, &[killed, driver], false).is_err());
+        assert_eq!(judge_hog(&good, &[], true), Ok(()));
+        for kind in [Kind::Floor, Kind::Evict, Kind::Commit, Kind::Hog] {
+            assert_eq!(judge_heap_kills(kind, &[], true), Ok(()));
+            let refused = "linuxd: the kernel refused a page: NoMemory".to_owned();
+            assert!(judge_heap_kills(kind, &[refused], true).is_err());
+            assert!(judge_heap_kills(kind, &[by_fault.to_owned()], true).is_err());
+            assert_eq!(
+                judge_heap_kills(kind, &[by_fault.to_owned()], false),
+                Ok(())
+            );
+        }
     }
 
     #[test]

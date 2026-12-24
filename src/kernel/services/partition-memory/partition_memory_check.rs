@@ -78,3 +78,35 @@ fn a_small_machines_manager_is_fitted_and_its_rows_pages_are_not() {
     assert_eq!(bytes, (72 << 20) + 3 * 4096);
     assert_eq!(kept, bytes / 8);
 }
+
+/// Verifies: L.object.431
+#[test]
+fn an_unpromised_arena_leaves_the_file_server_its_share() {
+    const FRAMES: u64 = (768 << 20) / 4096;
+    let (free, managed) = (FRAMES - 8192, 768 << 20);
+    let alone = Reservations::arena_unpromised(free, managed, None, 4096);
+    assert_eq!(alone, free / 8 * 7);
+    let beside = Reservations::arena_unpromised(free, managed, Some(0), 4096);
+    let share = (144 << 20) / 4096;
+    assert_eq!(beside, (free - share) / 8 * 7);
+    assert!(free - beside >= share + (free - share) / 8);
+    // A machine with less free than the share gets no arena, not a wrapped one.
+    assert_eq!(Reservations::arena_unpromised(8, managed, Some(0), 4096), 0);
+}
+
+/// `test-restart --boot blk` under `fast`, 512 MiB: a root of 134 MiB did not unpack in what
+/// the server's share left.
+///
+/// Verifies: L.object.431
+#[test]
+fn a_servers_share_never_costs_linuxd_its_root() {
+    const MIB: u64 = (1 << 20) / 4096;
+    let arena = |free, needed| Reservations::arena_unpromised(free, 512 << 20, Some(needed), 4096);
+    let (free, needed) = (360 * MIB, 214 * MIB);
+    assert!(arena(free, 0) < needed);
+    assert_eq!(arena(free, needed), needed);
+    // Where the share leaves enough, the need changes nothing.
+    assert_eq!(arena(600 * MIB, needed), arena(600 * MIB, 0));
+    // Nor more than the arena of a machine without a server.
+    assert_eq!(arena(100 * MIB, needed), 100 * MIB / 8 * 7);
+}

@@ -66,5 +66,27 @@ impl PartitionMemory for Reservations {
     }
 }
 
+impl Reservations {
+    /// linuxd's arena, in frames, where nothing is promised to anyone
+    /// (`kernel_memory=heap`): seven eighths of the `free` frames, less what the manager and
+    /// a file server (`serves`, where there is one) would have been promised on this
+    /// machine. The arena takes a frame when it is touched, so one sized over what they need
+    /// fills with file cache until neither side finds a frame: linuxd was refused pages it had
+    /// counted as free, and the kernel ended the server of `/` (F-166). The reserve pages of other rows are
+    /// not left out, though the manager is told of them (`first::encode`).
+    ///
+    /// Never for the server's sake under what `serves` holds, the frames linuxd's root and first
+    /// programs take: a disk held for a system that cannot start serves nobody.
+    #[must_use]
+    pub fn arena_unpromised(free: u64, managed: u64, serves: Option<u64>, page_size: u64) -> u64 {
+        let row = serves.map(|_| (ROLE_FILES, 0));
+        let beside = row.map_or(0, |row| {
+            Self::manager(core::iter::once(row), managed, page_size).0 / page_size
+        });
+        let least = Self::arena_frames(free).min(serves.unwrap_or(0));
+        Self::arena_frames(free.saturating_sub(beside)).max(least)
+    }
+}
+
 #[cfg(test)]
 mod partition_memory_check;

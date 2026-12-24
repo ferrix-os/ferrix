@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3528 declarations in the core's files, 267 in the item's; 338 checks-only.
+3528 declarations in the core's files, 268 in the item's; 338 checks-only.
 
 ## ferrix-kernel-core
 
@@ -4554,6 +4554,7 @@ checks above is `pub` for raised checks (F3).
 | `PciHostPolicy` | trait | item |  |
 | `Grants::DEVMGR` | associated const | item |  |
 | `Grants::MANAGER` | associated const | item |  |
+| `Reservations::arena_unpromised` | method | item |  |
 | `Row::held` | field | load, bin |  |
 | `Row::most` | field | load |  |
 | `Row::rights` | field | load |  |

@@ -664,6 +664,37 @@ fn a_worker_gives_its_charge_back() -> Result<(), &'static str> {
     Ok(())
 }
 
+/// L.object.430: a thread that ends by `thread_exit` is let go of, and with it its process
+/// and that process's space. The call never returns, so whatever counted reference a frame
+/// of its way in holds stays for good (F-165).
+///
+/// Verifies: L.object.430
+fn an_ended_thread_is_let_go() -> Result<(), &'static str> {
+    let side = BareSide::new(Work::default())?;
+    let space = Arc::downgrade(crate::object::process::Host::core(&*side.host).own_space());
+    let task = side.start(None)?;
+    let _ = side.ended()?;
+    crate::sched::wait_until_gone(&task, PATIENCE_NANOS)?;
+    drop(side);
+    // A processor may keep the task as its previous one, and the space loaded, until it
+    // switches again.
+    let deadline = crate::timer::now_nanos().saturating_add(1_000_000_000);
+    while Arc::strong_count(&task) > 1 {
+        if crate::timer::now_nanos() >= deadline {
+            return Err("bare: a thread that ended by thread_exit is still held");
+        }
+        crate::sched::sleep_for(1_000_000);
+    }
+    drop(task);
+    while space.strong_count() != 0 {
+        if crate::timer::now_nanos() >= deadline {
+            return Err("bare: the space of a process whose last thread ended is still held");
+        }
+        crate::sched::sleep_for(1_000_000);
+    }
+    Ok(())
+}
+
 /// `L.x86_64.68`: a native program enters at its entry on its stack with the start argument
 /// in RDI. `L.x86_64.55`: a call dispatches on RAX with RDI, RSI, RDX and R10, and answers
 /// in RAX. The argument reaches the status only through all of these.
@@ -929,19 +960,20 @@ pub fn run() -> Result<Report, &'static str> {
     a_throttled_program_leaves_for_its_end(cpu)?;
     an_end_reaches_every_thread(cpu)?;
     a_worker_gives_its_charge_back()?;
+    an_ended_thread_is_let_go()?;
     if let Some(program) = crate::arch::bare_programs().2 {
         a_program_has_its_argument_and_its_calls_theirs(program)?;
     }
     if !crate::sched::vtime::counting() {
         return Ok(Report {
-            cases: 12,
+            cases: 13,
             shares: None,
         });
     }
     user_time_is_not_kernel_time(cpu)?;
     let shares = calls_and_faults_are_kernel_time(cpu)?;
     Ok(Report {
-        cases: 14,
+        cases: 15,
         shares: Some(shares),
     })
 }

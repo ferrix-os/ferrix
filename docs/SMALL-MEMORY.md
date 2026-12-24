@@ -54,6 +54,15 @@ initramfs at once, and frees none of them before the kernel starts.
 CI's boot job keeps a 128 MiB row on each architecture (`Boot in 128 MiB`), so
 the floor cannot rise unseen.
 
+`fast` promises nothing, but since 2026-12-24 linuxd's arena leaves the file
+server its share there (F-166). `test-btrfs-pressure` under it on x86_64 KVM, one
+run a size: a release image passes its four boots at 384 MiB. At 256 it passes
+three; in the fourth, 24,576 names made in one commit, btrfsd held 84 MiB of a
+share of 56 and was ended, and on develop ba8dea0e8 it was ended there in all four. So
+384 is the least size measured to hold its disk under that load. A development image,
+whose root is larger, starts at 384 MiB too, but there its root comes before the
+server's share, and it loses its disk under that load in all four boots, as on develop.
+
 `max`, whose kernel promises memory at boot, is another matter
 (`docs/microkernel/K16.md` §4.6). Its smallest rows run at 128 MiB. The least sizes
 that started, once each, on x86_64 KVM with one processor through a BIOS

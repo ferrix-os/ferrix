@@ -11,9 +11,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use ferrix_bootinfo::PAGE_SIZE;
 use ferrix_errno::Errno;
-#[cfg(ferrix_kernel_memory = "retyped")]
 use ferrix_kernel_interfaces::PartitionMemory;
-#[cfg(ferrix_kernel_memory = "retyped")]
 use ferrix_kernel_partition_memory::Reservations;
 use ferrix_native_abi::first::{self, READY_MAGIC};
 use ferrix_native_abi::rights::Rights;
@@ -184,7 +182,6 @@ fn hold_the_tables() {
 }
 
 /// The memory the allocator manages, in bytes.
-#[cfg(ferrix_kernel_memory = "retyped")]
 fn managed_bytes() -> u64 {
     crate::mm::managed_frames().saturating_mul(PAGE_SIZE)
 }
@@ -435,6 +432,19 @@ struct Served {
     reserved: Option<[u8; ferrix_native_abi::lift::RESERVED_BYTES]>,
 }
 
+/// The memory the manager and its partitions are given, promised or not, and the eighth of
+/// it that is their kernel objects'.
+fn share_of(parsed: &Description<'_>) -> (u64, u64) {
+    let rows = parsed.partitions().map(|p| (p.role(), p.reserve_pages()));
+    Reservations::manager(rows, managed_bytes(), PAGE_SIZE)
+}
+
+/// The manager's first message (`first::encode`).
+fn opening(parsed: &Description<'_>, images: u32, devices: u32) -> Result<Vec<u8>, &'static str> {
+    let said = first::encode(images, devices, share_of(parsed).0);
+    fallible::try_to_vec(&said).map_err(|_| "no memory")
+}
+
 /// The manager's and its partitions' promise, one entry (K12's one level), each partition's
 /// job drawing on it by inheritance; a file server keeps its heap there too (§1, K16 §4).
 ///
@@ -445,8 +455,7 @@ struct Served {
 /// root under `max`).
 #[cfg(ferrix_kernel_memory = "retyped")]
 fn promise_for_partitions(job: &job::Job, parsed: &Description<'_>) -> Result<(), &'static str> {
-    let rows = parsed.partitions().map(|p| (p.role(), p.reserve_pages()));
-    let (bytes, objects) = Reservations::manager(rows, managed_bytes(), PAGE_SIZE);
+    let (bytes, objects) = share_of(parsed);
     job.set_kernel_reservation(bytes)
         .map_err(|_| "no promise for the partitions")?;
     job.keep_for_kernel_objects(objects)
@@ -711,7 +720,7 @@ fn try_start_manager() -> Result<Option<Served>, &'static str> {
     let (images, devices, served) = manager_transfers(&parsed, &job, description, &mut transfers)?;
     MANAGER.judge(transfers.iter().map(|(object, rights)| (object, *rights)))?;
     let (kernel_end, manager_end) = Endpoint::pair().map_err(|_| "no memory for its channel")?;
-    let body = fallible::try_to_vec(&first::encode(images, devices)).map_err(|_| "no memory")?;
+    let body = opening(&parsed, images, devices)?;
     let handles = transfers.len();
     kernel_end
         .write(Sender::KERNEL, body, handles, || {

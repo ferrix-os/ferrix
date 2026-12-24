@@ -71,6 +71,33 @@ const TEST_CONTAINER: &str = "test-container --arch all";
 const TEST_BTRFS_PRESSURE: &str = "test-btrfs-pressure --arch x86_64 --accel kvm \
      --init ~/.local/share/ferrix/busybox/{arch}/bin/busybox.static";
 
+/// [`TEST_BTRFS_PRESSURE`] where linuxd keeps the cache inside its own arena and btrfsd
+/// serves the volume (`docs/certification/FINDINGS.md`, F-165).
+const TEST_BTRFS_PRESSURE_MAX: &str = "test-btrfs-pressure --arch x86_64 --accel kvm \
+     --kernel-profile max";
+
+/// The same where nothing is promised to linuxd or to btrfsd (F-166).
+const TEST_BTRFS_PRESSURE_FAST: &str = "test-btrfs-pressure --arch x86_64 --accel kvm \
+     --kernel-profile fast";
+
+/// The least machine the minimal image starts on, and the size it refuses
+/// (`docs/SMALL-MEMORY.md`). It needs GRUB's BIOS modules (`GRUB_PC_DIR`).
+const TEST_MINIMAL: &str = "test-minimal --arch x86_64 --kernel-profile max --set checks=off";
+
+/// What asks for [`TEST_MINIMAL`]: what a small machine's memory goes to before its init
+/// runs, the loader that starts it, and the image.
+const MINIMAL: &[&str] = &[
+    "src/boot/common/bios/",
+    "src/kernel/core/linuxd_move.rs",
+    "src/kernel/core/linuxd_start.rs",
+    "src/kernel/core/mm.rs",
+    "src/kernel/core/mm/",
+    "src/lib/fs/common/cpio/",
+    "src/kernel/services/partition-memory/",
+    "src/user/system/native/linuxd/",
+    "tools/common/xtask/src/minimal.rs",
+];
+
 /// The checked benchmark on a failing disk (`btrfs_stress.rs`): one seed, five
 /// boots, about 5 min.
 const TEST_BTRFS_STRESS: &str = "test-btrfs-stress --arch x86_64 --accel kvm --seeds 1";
@@ -104,6 +131,12 @@ const UNMAPPED: &[&str] = &[
 /// What asks for [`TEST_BTRFS_PRESSURE`]: the page cache and its reclaim,
 /// the frame allocator and its watermark, btrfs, and the job's memory charge.
 const PRESSURED: &[&str] = &[
+    // How the memory is shared between linuxd, btrfsd and the rest (F-166).
+    "src/kernel/core/linuxd_start.rs",
+    "src/kernel/services/partition-memory/",
+    "src/lib/proto/native-abi/src/filecache.rs",
+    "src/user/system/native/btrfsd/",
+    "src/user/system/native/linuxd/",
     "src/kernel/core/user/cache.rs",
     "src/kernel/core/user/vmo.rs",
     "src/kernel/core/mm.rs",
@@ -835,11 +868,22 @@ fn area_rows(path: &str, rows: &mut Rows) {
     if PRESSURED.iter().any(|prefix| under(prefix))
         || linux.is_some_and(|rel| PRESSURED_LINUX.iter().any(|prefix| rel.starts_with(prefix)))
     {
-        rows.add(&[TEST_BTRFS_PRESSURE]);
+        rows.add(&[
+            TEST_BTRFS_PRESSURE,
+            TEST_BTRFS_PRESSURE_MAX,
+            TEST_BTRFS_PRESSURE_FAST,
+        ]);
         reason(
             rows,
             "the page cache, reclaim, the frame allocator, btrfs or the memory charge: \
              test-btrfs-pressure (docs/BTRFS-PRESSURE.md)",
+        );
+    }
+    if MINIMAL.iter().any(|prefix| under(prefix)) {
+        rows.add(&[TEST_MINIMAL]);
+        reason(
+            rows,
+            "what the least machine's memory goes to: test-minimal (docs/SMALL-MEMORY.md)",
         );
     }
     if STRESSED.iter().any(|prefix| under(prefix))
@@ -1278,6 +1322,22 @@ mod tests {
         }
         let rows = rows_of(&["src/kernel/core/main.rs"]);
         assert!(!rows.commands.iter().any(|c| c == TEST_BTRFS_PRESSURE));
+    }
+
+    #[test]
+    fn the_least_machines_memory_adds_the_minimal_row() {
+        for path in [
+            "src/kernel/core/mm/initrd_cut.rs",
+            "src/boot/common/bios/main.rs",
+            "tools/common/xtask/src/minimal.rs",
+        ] {
+            assert!(
+                rows_of(&[path]).commands.iter().any(|c| c == TEST_MINIMAL),
+                "{path}"
+            );
+        }
+        let rows = rows_of(&["src/kernel/core/main.rs"]);
+        assert!(!rows.commands.iter().any(|c| c == TEST_MINIMAL));
     }
 
     #[test]

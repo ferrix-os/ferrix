@@ -4593,6 +4593,34 @@ package FerrixObjectRequirements {
                 "linuxd_move::load_moved", "mm::initrd_cut::narrow_initrd", "mm::initrd_cut::cut_initrd");
             attribute :>> scope = "kernel_memory=retyped";
         }
+        requirement <'L.object.430'> anEndedThreadIsLetGo : ItemLowLevel {
+            attribute :>> statement = "A native call shall be answered with no counted reference to the running task held by
+                its way in, so that a thread that ends by thread_exit, which never returns, is freed, and with its last
+                thread a process and that process's address space.";
+            attribute :>> criterion = "On Bare, present and desktop (syscall::bare_side_check): an_ended_thread_is_let_go, a
+                program ends by thread_exit and, once it is reaped, no one else holds its task and nothing its space; its
+                control, the running task's own reference taken for the call again, FIRED. Under max, where no Bare case
+                runs: test-btrfs-pressure, whose boots end no program for memory (F-165).";
+            attribute :>> parent = "H.QUOTA.7";
+            attribute :>> unit = ("syscall::native_call", "syscall::native_call_of");
+        }
+        requirement <'L.object.431'> anUnpromisedArenaLeavesTheFileServerItsShare : ItemLowLevel {
+            attribute :>> statement = "Where kernel_memory is heap and a file server serves, linuxd's arena shall be seven
+                eighths of the frames free when it starts less what the manager and that server would be promised on the
+                same machine under kernel_memory=retyped, but not less than the lesser of seven eighths of the free
+                frames and the need: the root, the frames no program's page takes, and 64 MiB; with no file server, seven eighths of the free frames.
+                In every profile the manager's first message shall say what it and its partitions' rows would be
+                promised, and a file server shall size its cache by it.";
+            attribute :>> criterion = "Host tests an_unpromised_arena_leaves_the_file_server_its_share and
+                a_servers_share_never_costs_linuxd_its_root, ferrix-native-abi's
+                what_the_kernel_says_first_is_read_back_whole and
+                dirty_pages_are_written_back_inside_the_servers_share; and
+                test-btrfs-pressure --kernel-profile fast, 768 MiB filled through btrfs, in which no program and no
+                server is ended for memory and linuxd is refused no page; its control, the share left out, FIRED (F-166).";
+            attribute :>> parent = "H.MEM.32";
+            attribute :>> unit = ("ferrix_kernel_partition_memory::Reservations::arena_unpromised", "linuxd_start::unpromised_arena",
+                "boot_authority::share_of", "boot_authority::opening");
+        }
         requirement <'L.object.370'> aHeapChargeReclaimsFirst : ItemLowLevel {
             attribute :>> statement = "A kernel-heap charge refused at a job's memory
                 limit, made for the running task's own job where it may block and not

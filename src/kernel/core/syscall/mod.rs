@@ -147,10 +147,19 @@ pub fn dispatch(args: &SyscallArgs, regs: Option<&arch::UserRegs>) -> Outcome {
 /// The caller as the core holds it: the task's thread, and the process that
 /// thread runs in, which is all the native ABI asks of it. No personality's
 /// type is named to find it.
+///
+/// Lent, not counted: a call that ends the thread (`thread_exit`) never comes
+/// back here, so a reference of this frame's own would never be given back, and
+/// with it the task, its process and that process's space would stay for good
+/// (F-165).
 fn native_call(args: &SyscallArgs) -> Outcome {
-    let task = sched::current();
+    sched::with_current(|task| native_call_of(args, Some(task)))
+        .unwrap_or_else(|| native_call_of(args, None))
+}
+
+/// [`native_call`], by `task`'s thread.
+fn native_call_of(args: &SyscallArgs, task: Option<&sched::Task>) -> Outcome {
     let caller = task
-        .as_deref()
         .and_then(sched::Task::thread)
         .map(|thread| thread.process());
     // The one call that answers in more than one register.

@@ -66,6 +66,7 @@ kernel parses as little as it can of it.
 
 Each first process gets a bootstrap channel whose first message is **BOOT-AUTHORITY**: magic `FXBA`,
 version, a role, then a fixed table saying which handle slot is what. `ferrix-native-abi::first`.
+The manager's also says what memory linuxd's arena leaves to it and what it starts (F-166).
 This is §5's table, row by row:
 
 | To | Handles |

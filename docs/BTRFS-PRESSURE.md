@@ -727,7 +727,9 @@ listing: a btrfs `getdents` copies the directory from its cursor, see
 line saying a transaction was aborted. A fourth boot, `hog` (since 2026-11-08), holds all of `MemAvailable` but
 16 MiB in a program's anonymous memory and then makes the same names, so
 that the heap grows with no clean cache to reclaim; it fails as `commit`
-does. `FERRIX_PRESSURE_BOOTS` is a comma list of `floor`, `evict`,
+does. Where linuxd serves the programs (`max`; F-165) it leaves 32 MiB, since
+16 MiB of linuxd's arena is no program's, and there every boot fails on any
+program ended for memory. `FERRIX_PRESSURE_BOOTS` is a comma list of `floor`, `evict`,
 `commit`, `hog` and `cgroup`; the first four are the gate.
 
 `--cpu-quota PCT` runs QEMU in a transient `systemd-run --user --scope`
