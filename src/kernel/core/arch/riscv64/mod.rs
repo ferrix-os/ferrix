@@ -2305,6 +2305,18 @@ pub unsafe fn init_interrupts(view: &BootView<'_>) -> Result<Report, &'static st
         .and_then(|property| property.as_u32())
         .ok_or("the device tree gives no /cpus/timebase-frequency")?;
     TIMEBASE_HZ.store(u64::from(hz), Ordering::Relaxed);
+    // `Sstc`: the comparator is the supervisor's own, on every hart or on none.
+    let mut harts = tree.cpus().peekable();
+    if harts.peek().is_some()
+        && harts.all(|hart| {
+            hart.node
+                .property("riscv,isa")
+                .and_then(|isa| isa.as_str())
+                .is_some_and(|isa| isa.split('_').any(|name| name == "sstc"))
+        })
+    {
+        sbi::use_own_timer();
+    }
     sbi::set_timer(u64::MAX);
     cpu::enable_sources(cpu::SIE_TIMER | cpu::SIE_SOFTWARE);
     // SAFETY: (DEVICE) once, on the boot hart, interrupts still masked.
@@ -2442,9 +2454,19 @@ pub(crate) fn cheap_counter() -> u64 {
 /// Raise this hart's timer interrupt `nanos` from now.
 pub(crate) fn timer_arm(nanos: u64) {
     let hz = counter_hz();
-    let ticks = u128::from(nanos) * u128::from(hz) / 1_000_000_000;
-    let at = cpu::read_time().saturating_add(u64::try_from(ticks).unwrap_or(u64::MAX));
+    // In 64 bits where it fits: the 128-bit division is a long loop.
+    let ticks = nanos.checked_mul(hz).map_or_else(
+        || u64::try_from(u128::from(nanos) * u128::from(hz) / 1_000_000_000).unwrap_or(u64::MAX),
+        |scaled| scaled / 1_000_000_000,
+    );
+    let at = cpu::read_time().saturating_add(ticks);
     sbi::set_timer(at);
+}
+
+/// Whether arming the timer is a register's write, not a call to the firmware.
+#[cfg(not(ferrix_schedule = "windows"))]
+pub(crate) fn timer_is_register() -> bool {
+    sbi::has_own_timer()
 }
 
 /// Put the timer away.

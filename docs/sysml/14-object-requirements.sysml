@@ -3078,6 +3078,7 @@ package FerrixObjectRequirements {
                 "sched::queue::Fired::new", "sched::queue::Fired::take",
                 "sched::queue::CpuQueue::take_fired", "sched::queue::CpuQueue::file_timer",
                 "sched::queue::CpuQueue::unfile_timer", "sched::queue::CpuQueue::arm_timer",
+                "sched::queue::CpuQueue::arm_for_next",
                 "sched::file_timer_here", "sched::unfile_timer");
         }
         requirement <'L.object.219'> aSupersededArmSignalsNothing : ItemLowLevel {

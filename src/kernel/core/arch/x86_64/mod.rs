@@ -2498,6 +2498,12 @@ pub(crate) fn timer_arm(nanos: u64) {
     apic::arm(nanos);
 }
 
+/// Not here: an arm may be an exit under a hypervisor, which `timer::ARMED` spares.
+#[cfg(not(ferrix_schedule = "windows"))]
+pub(crate) const fn timer_is_register() -> bool {
+    false
+}
+
 /// Stop the timer.
 pub(crate) fn timer_disarm() {
     apic::disarm();

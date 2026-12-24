@@ -14,7 +14,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 |---|---:|---:|---:|---:|
 | [`arch/x86_64`](#archx86_64) | 394 | - | - | 17 |
 | [`sched`](#sched) | 149 | 2 | 2 | 11 |
-| [`discovery`](#discovery) | 126 | 48 | 65 | 8 |
+| [`discovery`](#discovery) | 121 | 48 | 65 | 8 |
 | [`syscall`](#syscall) | 111 | 8 | 8 | 3 |
 | [`user`](#user) | 62 | - | 1 | 3 |
 | [`main`](#main) | 58 | 6 | 4 | 1 |
@@ -36,7 +36,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`random`](#random) | 2 | 2 | 2 | 1 |
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
-| **Total** | **1096** | **102** | **150** | 75 |
+| **Total** | **1091** | **102** | **150** | 75 |
 
 ---
 
@@ -114,6 +114,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | crash-tools, the software watchdog: /dev/watchdog, its deadline task and FX-9008 (docs/POSTMORTEM.md 6.11; consultant ledger 7925 and 8078 SW.8) | x86_64, aarch64, armv7a | new code; no coverage run has measured it yet. | watchdog.rs (core) and fs/watchdog.rs (load) run only under ferrix.watchdog=on, which no coverage boot gives, so every coverage run leaves them unreached but read_option's absent arm and start's early return. Reached by cargo xtask test-watchdog on x86-64 under KVM, case by case: read_option's on and not-understood arms and start (every case; case 8, ferrix.watchdog=On); open, arm, feed, set_timeout through the feeder's writes and WDIOC_SETTIMEOUT (cases 1-4, 6); look_forever and expired (cases 1-3); release with and without the magic V (cases 3, 4); disable through WDIOS_DISABLECARD and a feed that does not arm (case 5); stop_for_shutdown (case 6, reboot(2)'s halt); the EBUSY and EINVAL refusals (cases 4, 5). Owed: a coverage boot with ferrix.watchdog=on and a feeder, or these lines argued residual naming the case. |
 | ef-30fps, F-107's B: the OOM kill's emptier, a task of its own (docs/OOM-REAPER.md; consultant ledger 8784, 8814, 8856, 8881 G3), owner ef-30fps | x86_64, aarch64, armv7a | new code; no coverage run has measured it yet. | object/oom.rs: hand_over, emptier, empty, let_go, in_slot, through_gate, victim_done and the checks' accessors are reached by the quota check's check_the_emptier (object::quota_check) and the two OOM cases beside it on every boot. Argued, not run (no case makes two victims stall in turn): hand_over's wait while an unmarked given-up space holds the slot (`unmarked`), its Earlier branch (a stalled space displaced, kept as a Weak in `given_up`), its given_up branch (a displaced space marked at its own look), and the emptier's marking of `given_up` at its wake. The argument is docs/OOM-REAPER.md 2.6a; filed in COVERAGE-RESIDUAL at the next measure. |
 | sebastian-27a, schedule=windows' code, dark (docs/microkernel/K9.md section 4; consultant ledger 10361 D4), owner sebastian-27a | x86_64 | carried from develop's evidence, 1 anchor dropped as unmeasured: x86_64 residual arch/speculation.rs:576 (publish_leaving's wait, now sched::give_way). | arch/speculation.rs's publish_leaving: its wait for a LEAVING slot gives way by sched::give_way (a yield under every schedule but windows, a 1 ms sleep under windows); the edited line is unmeasured until the next x86_64 coverage run measures or argues it again. sched::give_way and the windows code (sched/windows.rs, ferrix-sched-windows) are new code reached only under schedule=windows, which no coverage run builds yet. |
+| tang-rv64, the web appliance on a RISC-V board with LiteEth (consultant ledger 12845 C6) | x86_64, aarch64, armv7a | carried from develop's evidence, 2 anchors dropped as unmeasured: x86_64 residual discovery/board.rs `fn Boards::new` (1 statement) and `fn Finder for Boards::find` (4 statements), whose text the landing changed. | Boards::new and Boards::find take the LiteEth node on RISC-V; their x86_64 lines are unmeasured until the next x86_64 coverage run measures or argues them again. The fall of `needs a test` from 1115 to 1110 is lines no longer counted, not lines tested. arch::bios::tree_nic and the Sstc write are compiled for RISC-V alone, which no coverage run measures; timer::exactly and its call in CpuQueue::arm_for_next are compiled everywhere and reached there alone (arch::timer_is_register). |
 
 ---
 
@@ -166,7 +167,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | `discovery/pci/virtio.rs` | `item` | 38 | 31 | 47 | 28 | `fn Delivery::arm` +14, +17, +23; `fn refusal` +3, +5, +6; `fn entropy` +9, +18, +24, +33, +36, +37, +42, +50, +63, +83, +91, +93, +102; `fn drive` +25, +29, +34, +59, +83, +88, +96, +103; `fn probe_out_of_domain` +44 |
 | `discovery/firmware.rs` | `item` | 46 | - | - | 46 | `fn FirmwareFramebuffer::new` +3; `fn FirmwareFramebuffer::lend` +1, +2, +3, +4, +7, +8, +9; `fn FirmwareFramebuffer::lend_to` +5, +6, +8, +9; `fn FirmwareFramebuffer::may_lend_here` +4; `fn FirmwareFramebuffer::hold` +0, +2, +3, +6, +7, +11; `fn refuses` +1, +2; `fn Finder for FirmwareFramebuffer::name` +0, +2; `fn Finder for FirmwareFramebuffer::find` +4, +5, +7, +8, +9, +10, +14, +15, +16, +17, +20, +21, +22, +27; `fn Finder for FirmwareFramebuffer::failure` +0, +1, +3; `fn Finder for FirmwareFramebuffer::report` +3, +4, +6, +9, +11; `fn mtrr_name` +1 |
 | `discovery/devmgr.rs` | `item` | 10 | 17 | 18 | 3 | `fn start_program` +10; `fn read_option` +8, +15 |
-| `discovery/board.rs` | `core` | 13 | - | - | 13 | `fn board_clock` +2, +4, +6; `fn Boards::new` +2; `fn Finder for Boards::name` +0, +2; `fn Finder for Boards::find` +4, +5, +6, +7; `fn Finder for Boards::failure` +0, +1, +3 |
+| `discovery/board.rs` | `core` | 8 | - | - | 8 | `fn board_clock` +2, +4, +6; `fn Finder for Boards::name` +0, +2; `fn Finder for Boards::failure` +0, +1, +3 |
 | `discovery/powerctl.rs` | `item` | 7 | - | - | 7 | `fn Finder for Power::name` +0, +2; `fn Finder for Power::find` +2, +3; `fn Finder for Power::failure` +0, +1, +3 |
 | `discovery/tree.rs` | `core` | 6 | - | - | 6 | `fn VirtioMmio::new` +2; `fn Finder for VirtioMmio::name` +0, +2; `fn Finder for VirtioMmio::failure` +0, +1, +3 |
 | `discovery/finder.rs` | `core` | 4 | - | - | 4 | `fn Finder::reads` +0, +2; `fn Display for OutOfMemory::fmt` +0, +1 |

@@ -53,6 +53,26 @@ pub(crate) struct Nic {
     pub(crate) verify: fn(bool) -> Option<crate::device::Breach>,
 }
 
+/// Whether the appliance's network device is a PCI function, and not a
+/// device tree's.
+pub const NIC_ON_PCI: bool = cfg!(target_arch = "x86_64");
+
+/// What brings that device's wake: its message, or a board's line.
+pub const NIC_WAKE: &str = if NIC_ON_PCI { "MSI-X" } else { "interrupt" };
+
+/// Whether the driver asks for the shortest slice: on a board of one slow
+/// processor, which it shares with the web server.
+pub const HASTEN_DRIVER: bool = cfg!(target_arch = "riscv64");
+
+/// How often the supervisor looks at its services unasked. Each look is two
+/// switches and the samples: nothing on a server, but ten a second are a
+/// hundredth of a 50 MHz processor, so a device tree's board gets two.
+pub const CHECK_NS: u64 = if HASTEN_DRIVER {
+    500_000_000
+} else {
+    100_000_000
+};
+
 /// Which appliance this boot was admitted as.
 #[cfg(all(
     target_arch = "x86_64",
@@ -132,6 +152,15 @@ pub fn oracle() -> bool {
 /// A validated host and a separately selected web experiment.
 pub fn web_requested(view: &ferrix_bootinfo::BootView<'_>) -> bool {
     #[cfg(all(
+        target_arch = "riscv64",
+        ferrix_level = "none",
+        ferrix_personality = "none",
+        ferrix_fs = "none"
+    ))]
+    if tree_nic::requested(view) {
+        return true;
+    }
+    #[cfg(all(
         target_arch = "x86_64",
         ferrix_level = "none",
         ferrix_personality = "none",
@@ -149,6 +178,71 @@ pub fn web_requested(view: &ferrix_bootinfo::BootView<'_>) -> bool {
     {
         let _ = view;
         false
+    }
+}
+
+/// The appliance on a RISC-V board whose device tree has a `LiteEth` MAC, which never reaches
+/// memory itself: the CPU copies every frame.
+#[cfg(all(
+    target_arch = "riscv64",
+    ferrix_level = "none",
+    ferrix_personality = "none",
+    ferrix_fs = "none"
+))]
+pub mod tree_nic {
+    use crate::device::{DeviceNode, Location, Reserved};
+    use crate::discovery::description::{self, Description};
+    use alloc::collections::BTreeSet;
+    use ferrix_bootinfo::BootView;
+    use ferrix_fdt::Fdt;
+
+    /// The binding, and the only registers and buffers it is taken at: what the driver maps.
+    const COMPATIBLE: &str = "litex,liteeth";
+    const WINDOWS: [(u64, u64); 2] = [(0xf000_2000, 0x1000), (0x8000_0000, 0x2000)];
+
+    /// Whether the command line asks for the web and the tree has the MAC.
+    pub(crate) fn requested(view: &BootView<'_>) -> bool {
+        view.flag("ferrix.web") && view.flag("ferrix.unisolated") && described(view)
+    }
+
+    fn described(view: &BootView<'_>) -> bool {
+        let Description::Tree(tree) = description::of(view) else {
+            return false;
+        };
+        mac(&tree).is_some()
+    }
+
+    fn mac<'a>(tree: &Fdt<'a>) -> Option<ferrix_fdt::Node<'a>> {
+        tree.enabled_at(COMPATIBLE, &WINDOWS)
+    }
+
+    /// Its node, with those two windows and its line if nothing else holds that. `None` where the
+    /// kernel uses either window.
+    pub(crate) fn node(
+        tree: &Fdt<'_>,
+        reserved: &Reserved,
+        held: &mut BTreeSet<u32>,
+    ) -> Option<DeviceNode> {
+        let found = mac(tree)?;
+        let mut node = DeviceNode::generic(WINDOWS[0].0);
+        if !WINDOWS
+            .iter()
+            .all(|&(phys, len)| node.mint_generic(phys, len, reserved))
+        {
+            return None;
+        }
+        if let Some((_, cells)) = tree.line_controller()
+            && let Some(line) = found.line_interrupts(cells).next()
+            && crate::device::claim_line(line.id, crate::device::FIRST_SHARED_INTERRUPT, held)
+        {
+            node.add_line(&line);
+        }
+        Some(node)
+    }
+
+    /// Whether `node` is the one [`node`] made.
+    pub fn is(node: &DeviceNode) -> bool {
+        matches!(node.location(), Location::Tree(at) if at == WINDOWS[0].0)
     }
 }
 

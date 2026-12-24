@@ -132,6 +132,12 @@ pub struct Stack {
     pub(crate) neighbors: Neighbors,
     /// Every socket, by identifier.
     pub(crate) sockets: BTreeMap<u32, Socket>,
+    /// Connections every program has let go of and that only wait out
+    /// `TIME-WAIT` (`resting.rs`), apart from [`Stack::sockets`] because every
+    /// frame walks that table.
+    pub(crate) resting: BTreeMap<u32, Socket>,
+    /// No connection in `resting` is due before this.
+    pub(crate) rest_until: Option<Millis>,
     /// The packet sockets, which share identifiers with [`Stack::sockets`]
     /// and are kept apart because they have no IP address to be found by.
     pub(crate) packets: BTreeMap<u32, crate::packet::PacketSocket>,
@@ -170,6 +176,8 @@ impl Stack {
             routes: Routes::new(),
             neighbors: Neighbors::new(),
             sockets: BTreeMap::new(),
+            resting: BTreeMap::new(),
+            rest_until: None,
             packets: BTreeMap::new(),
             next_id: 1,
             random: Random::new(0),
@@ -557,7 +565,10 @@ impl Stack {
         loop {
             let id = self.next_id;
             self.next_id = self.next_id.wrapping_add(1).max(1);
-            if !self.sockets.contains_key(&id) && !self.packets.contains_key(&id) {
+            if !self.sockets.contains_key(&id)
+                && !self.resting.contains_key(&id)
+                && !self.packets.contains_key(&id)
+            {
                 return SocketId(id);
             }
         }
@@ -566,11 +577,12 @@ impl Stack {
     /// The socket, if it is there.
     #[must_use]
     pub fn socket(&self, id: SocketId) -> Option<&Socket> {
-        self.sockets.get(&id.0)
+        self.sockets.get(&id.0).or_else(|| self.resting.get(&id.0))
     }
 
     /// The socket, to change.
     pub fn socket_mut(&mut self, id: SocketId) -> Option<&mut Socket> {
+        self.wake(id.0);
         self.sockets.get_mut(&id.0)
     }
 
@@ -578,6 +590,7 @@ impl Stack {
     pub fn sockets(&self) -> impl Iterator<Item = (SocketId, &Socket)> {
         self.sockets
             .iter()
+            .chain(&self.resting)
             .map(|(id, socket)| (SocketId(*id), socket))
     }
 
@@ -638,21 +651,20 @@ impl Stack {
         if let Some(packet) = self.packets.get(&id.0) {
             return packet.readiness();
         }
-        self.sockets
-            .get(&id.0)
+        self.socket(id)
             .map_or(Readiness::default(), Socket::readiness)
     }
 
     /// What the socket is bound to.
     #[must_use]
     pub fn local_endpoint(&self, id: SocketId) -> Option<Endpoint> {
-        self.sockets.get(&id.0).map(Socket::local)
+        self.socket(id).map(Socket::local)
     }
 
     /// What the socket is connected to.
     #[must_use]
     pub fn remote_endpoint(&self, id: SocketId) -> Option<Endpoint> {
-        self.sockets.get(&id.0).and_then(Socket::remote)
+        self.socket(id).and_then(Socket::remote)
     }
 
     /// Bind a socket to an address and a port.
@@ -741,32 +753,35 @@ impl Stack {
             return true;
         }
         let reusing = this.is_some_and(|socket| socket.options().reuse_address);
-        self.sockets.iter().any(|(other, socket)| {
-            if *other == id.0 {
-                return false;
-            }
-            let same_protocol = match socket {
-                Socket::Listen(_) | Socket::Stream(_) => stream,
-                Socket::Icmp(_) => icmp,
-                Socket::Udp(_) => !stream && !icmp,
-                // A raw socket holds no port.
-                Socket::Raw(_) => false,
-            };
-            if !same_protocol || socket.family() != family {
-                return false;
-            }
-            let held = socket.local();
-            if held.port != endpoint.port {
-                return false;
-            }
-            let overlaps = held.address.is_unspecified()
-                || endpoint.address.is_unspecified()
-                || held.address == endpoint.address;
-            if !overlaps {
-                return false;
-            }
-            is_listening(socket) || !(reusing && socket.options().reuse_address)
-        })
+        self.sockets
+            .iter()
+            .chain(&self.resting)
+            .any(|(other, socket)| {
+                if *other == id.0 {
+                    return false;
+                }
+                let same_protocol = match socket {
+                    Socket::Listen(_) | Socket::Stream(_) => stream,
+                    Socket::Icmp(_) => icmp,
+                    Socket::Udp(_) => !stream && !icmp,
+                    // A raw socket holds no port.
+                    Socket::Raw(_) => false,
+                };
+                if !same_protocol || socket.family() != family {
+                    return false;
+                }
+                let held = socket.local();
+                if held.port != endpoint.port {
+                    return false;
+                }
+                let overlaps = held.address.is_unspecified()
+                    || endpoint.address.is_unspecified()
+                    || held.address == endpoint.address;
+                if !overlaps {
+                    return false;
+                }
+                is_listening(socket) || !(reusing && socket.options().reuse_address)
+            })
     }
 
     /// Whether another socket is listening on a port and address overlapping

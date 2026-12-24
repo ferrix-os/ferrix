@@ -1097,6 +1097,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrix-liteeth-driver"
+version = "0.3.1"
+dependencies = [
+ "ferrix-native-abi",
+ "ferrix-netring",
+ "ferrix-rt",
+]
+
+[[package]]
 name = "ferrix-lode"
 version = "0.3.1"
 dependencies = [

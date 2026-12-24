@@ -1,0 +1,27 @@
+[package]
+name = "ferrix-liteeth-driver"
+description = "The LiteEth driver process of the Linux-free web appliance: Ethernet frames between the board's MAC and the web server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+bench = false
+doctest = false
+
+[[bin]]
+name = "net-liteeth"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+ferrix-native-abi.workspace = true
+ferrix-netring.workspace = true
+ferrix-rt.workspace = true
+
+[lints]
+workspace = true

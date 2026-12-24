@@ -408,6 +408,19 @@ impl Connection {
         self.state == State::Closed
     }
 
+    /// Whether the connection is only waiting out `TIME-WAIT`: nothing is left to
+    /// send, and until [`Connection::poll_at`] only a segment can change it.
+    #[must_use]
+    pub const fn is_waiting_out(&self) -> bool {
+        matches!(self.state, State::TimeWait)
+            && self.linger_at.is_some()
+            && self.retransmit_at.is_none()
+            && self.delayed_ack_at.is_none()
+            && self.persist_at.is_none()
+            && !self.reset_pending
+            && !self.ack_immediately
+    }
+
     /// Charge what its queues hold, and their growth, to `owner`: the job of
     /// the program that made it, or of the listener it arrived on
     /// (certification finding F-37).

@@ -198,6 +198,7 @@ members = [
     "src/user/system/native/drivers/block/nvme",
     "src/user/system/native/drivers/block/ahci",
     "src/user/system/native/drivers/net/virtio-net",
+    "src/user/system/native/drivers/net/liteeth",
     "src/user/system/native/drivers/net/yt6801",
     "src/user/system/native/drivers/net/rtl8169",
     "src/user/system/native/drivers/display/virtio-gpu",

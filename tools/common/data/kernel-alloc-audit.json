@@ -133,8 +133,8 @@
     },
     "discovery/board.rs": {
       "bucket": "boot",
-      "what": "board's windows",
-      "sites": 1
+      "what": "board's windows, and the RISC-V web appliance's one MAC node: a fallible push each, whose refusal ends the search",
+      "sites": 2
     },
     "discovery/devmgr.rs": {
       "bucket": "boot",

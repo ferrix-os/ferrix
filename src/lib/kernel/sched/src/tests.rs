@@ -2442,3 +2442,68 @@ fn a_request_is_carried_and_a_change_waits_for_the_next() {
     );
     check(&queue);
 }
+
+/// The shortest interval the kernel arms.
+const LEAST: u64 = 20_000;
+
+/// The comparator as `timer::exactly` and `timer::after_from` leave it.
+fn comparator(armed: Option<u64>, ask: OneShot) -> Option<u64> {
+    match ask {
+        OneShot::Exactly(at) => at,
+        OneShot::NoLater(at) => Some(armed.map_or(at, |before| before.min(at))),
+    }
+}
+
+/// Something already due is served within the least interval, however fast the
+/// processor decides: no decision moves its interrupt later.
+///
+/// Verifies: `L.sched.202`
+#[test]
+fn a_due_deadline_is_not_pushed_out_by_the_next_decision() {
+    for step in [1, 500, 5_000, LEAST - 1] {
+        let mut armed = None;
+        let mut now = 1_000_000;
+        let due = now;
+        while armed.is_none_or(|at| at > now) {
+            armed = comparator(armed, after_decision(Some(due), now, LEAST));
+            now += step;
+            assert!(now <= due + LEAST + step, "pushed out at steps of {step}");
+        }
+    }
+}
+
+/// A deadline that comes due while the processor decides is served within the
+/// least interval of it, from whichever side of the interval it is asked for.
+///
+/// Verifies: `L.sched.202`
+#[test]
+fn a_deadline_coming_due_is_served_within_the_least_interval() {
+    for ahead in [1, LEAST - 1, LEAST, LEAST + 1, 90_000] {
+        let mut armed = None;
+        let mut now = 1_000_000;
+        let due = now + ahead;
+        while armed.is_none_or(|at| at > now) {
+            armed = comparator(armed, after_decision(Some(due), now, LEAST));
+            now += 3_000;
+            assert!(now <= due + LEAST + 3_000, "late for one {ahead} ahead");
+        }
+        assert!(now >= due, "early for one {ahead} ahead");
+    }
+}
+
+/// A deadline still ahead replaces what is armed, later or sooner, and with
+/// none nothing stays armed.
+///
+/// Verifies: `L.sched.202`
+#[test]
+fn a_deadline_ahead_replaces_the_one_armed() {
+    let now = 1_000_000;
+    let later = now + 3_000_000;
+    for armed in [None, Some(now + LEAST), Some(later + 1)] {
+        assert_eq!(
+            comparator(armed, after_decision(Some(later), now, LEAST)),
+            Some(later)
+        );
+        assert_eq!(comparator(armed, after_decision(None, now, LEAST)), None);
+    }
+}

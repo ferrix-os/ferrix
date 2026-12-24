@@ -8,6 +8,7 @@
 //! a value in `a1` (the SBI specification v2.0, chapter 3).
 
 use core::arch::asm;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 /// The base extension: what the firmware implements.
 const BASE: u64 = 0x10;
@@ -79,7 +80,28 @@ pub(crate) fn console_get() -> Option<u8> {
 /// Raise this hart's supervisor timer interrupt at `instant`, in `time`
 /// ticks, clearing any that is pending; `u64::MAX` is never.
 pub(crate) fn set_timer(instant: u64) {
+    if OWN_TIMER.load(Ordering::Relaxed) {
+        // SAFETY: (SYSREG) `stimecmp` exists: every hart lists `Sstc`, and
+        // the firmware opens it to the supervisor (`menvcfg.STCE`) where it
+        // does. Written while the timer is this kernel's alone.
+        unsafe { asm!("csrw 0x14d, {}", in(reg) instant, options(nostack, nomem)) };
+        return;
+    }
     let _ = call(TIME, 0, [instant, 0, 0]);
+}
+
+/// Whether [`set_timer`] writes `stimecmp` itself instead of asking the firmware.
+static OWN_TIMER: AtomicBool = AtomicBool::new(false);
+
+/// Whether [`set_timer`] is one instruction.
+#[cfg(not(ferrix_schedule = "windows"))]
+pub(crate) fn has_own_timer() -> bool {
+    OWN_TIMER.load(Ordering::Relaxed)
+}
+
+/// Every hart has the `Sstc` extension: set the timer without the firmware.
+pub(crate) fn use_own_timer() {
+    OWN_TIMER.store(true, Ordering::Relaxed);
 }
 
 /// Raise a supervisor software interrupt on the harts `mask` names, counted

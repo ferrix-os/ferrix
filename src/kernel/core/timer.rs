@@ -252,6 +252,52 @@ pub(crate) fn arm_from(nanos: u64, now: u64, floor: Option<u64>) {
     requested.store(wanted, Ordering::Relaxed);
 }
 
+/// Make this processor's one-shot fire at `deadline` and no sooner, or not at
+/// all: for the end of a scheduler's decision and a deadline still ahead
+/// (`ferrix_sched::after_decision`, `L.sched.202`), on a machine where writing
+/// the comparator is one instruction ([`arch::timer_is_register`]). There the
+/// skips [`ARMED`] explains cost more than they save: an interrupt for a
+/// deadline that has moved is a whole trap and a decision for nothing.
+///
+/// Returns false, having done nothing, on every other machine. Called with
+/// interrupts masked, as [`after_from`] is.
+#[cfg(not(ferrix_schedule = "windows"))]
+pub(crate) fn exactly(deadline: Option<u64>, now: u64) -> bool {
+    debug_assert!(
+        !arch::interrupts_enabled(),
+        "timer::exactly with interrupts open: an expiry before its record loses the next one"
+    );
+    if !arch::timer_is_register() || INTERVAL.load(Ordering::Relaxed) != 0 {
+        return false;
+    }
+    let Some(cpu) = crate::smp::this_cpu().map(|cpu| cpu.logical) else {
+        return false;
+    };
+    let (Some(slot), Some(requested)) = (ARMED.get(cpu), REQUESTED.get(cpu)) else {
+        return false;
+    };
+    let armed = slot.load(Ordering::Relaxed) != 0;
+    let Some(deadline) = deadline else {
+        if armed {
+            slot.store(0, Ordering::Relaxed);
+            arch::timer_disarm();
+            count_write();
+        }
+        return true;
+    };
+    let wanted = deadline.max(1);
+    if armed && requested.load(Ordering::Relaxed) == wanted {
+        return true;
+    }
+    let nanos = wanted.saturating_sub(now);
+    arch::timer_arm(nanos);
+    count_write();
+    // After the arm, as in `arm_from`: the bound is never early.
+    slot.store(now_nanos().saturating_add(nanos).max(1), Ordering::Relaxed);
+    requested.store(wanted, Ordering::Relaxed);
+    true
+}
+
 /// Fire the timer interrupt every `nanos` until [`stop`].
 ///
 /// Every `nanos` from *now*, and thereafter on that schedule: the periods are

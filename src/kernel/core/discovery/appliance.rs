@@ -372,6 +372,7 @@ type Started = (
     [Service; 3],
     Arc<Endpoint>,
 );
+
 /// Bind `node`'s domain, and have it held back or admitted as `devmgr`'s bind
 /// would (`DeviceNode::ask_canary`).
 fn bind(node: &device::DeviceNode) -> Result<(), &'static str> {
@@ -381,19 +382,43 @@ fn bind(node: &device::DeviceNode) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Whether the web server's frames may go through `node`: the admitted virtio
+/// card or, on a RISC-V board, the tree's MAC.
+fn eligible(node: &device::DeviceNode) -> bool {
+    #[cfg(all(
+        target_arch = "riscv64",
+        ferrix_level = "none",
+        ferrix_personality = "none",
+        ferrix_fs = "none"
+    ))]
+    if crate::arch::bios::tree_nic::is(node) {
+        return true;
+    }
+    matches!(node.location(), Location::Pci(a) if a.requester_id()==0x18 && a.segment()==0)
+        && node.pci_function().is_some_and(|p| {
+            p.vendor == 0x1af4
+                && matches!(p.device, 0x1000 | 0x1041)
+                && p.virtio.is_some()
+                && p.config_phys.is_none()
+        })
+}
+
+/// Have the network driver's turns come soon. On one processor it copies a
+/// frame in far less than a slice, and what it sends should not wait for the
+/// rest of the web server's.
+fn hasten(driver: &Service) {
+    if crate::arch::bios::HASTEN_DRIVER
+        && let Some(task) = driver.thread.task()
+    {
+        sched::set_request(&task, sched::MIN_SLICE_NS);
+    }
+}
+
 fn start_services(view: &BootView<'_>) -> Result<Started, &'static str> {
     let nic = device::devices()
         .iter()
-        .find(|node| {
-            matches!(node.location(), Location::Pci(a) if a.requester_id()==0x18 && a.segment()==0)
-                && node.pci_function().is_some_and(|p| {
-                    p.vendor == 0x1af4
-                        && matches!(p.device, 0x1000 | 0x1041)
-                        && p.virtio.is_some()
-                        && p.config_phys.is_none()
-                })
-        })
-        .ok_or("no eligible VirtIO NIC")?;
+        .find(|node| eligible(node))
+        .ok_or("no eligible NIC")?;
     nic.verify_config().map_err(|_| "PCI verification")?;
     bind(nic)?;
     let _ = mm::keep_initrd(view)
@@ -415,6 +440,7 @@ fn start_services(view: &BootView<'_>) -> Result<Started, &'static str> {
     let driver = Service::start(b"net", nic_boot)
         .inspect_err(|_| signer.process.kill(job::KILLED_STATUS))?;
 
+    hasten(&driver);
     let (web, status) = start_web(&net_control, &key_control).inspect_err(|_| {
         driver.process.kill(job::KILLED_STATUS);
         signer.process.kill(job::KILLED_STATUS);
@@ -709,7 +735,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
             extras.poll(&status, web_lives.then_some(starts[1]));
             // Preserve the console drain budget, RSS peak resolution and PCI
             // readback cadence independently of the notification rate.
-            check_at = now.saturating_add(100_000_000);
+            check_at = now.saturating_add(crate::arch::bios::CHECK_NS);
             samples.update(now, &services, starts, &mut extras, &mut logger, &status);
             if !seen_irq
                 && nic.vector_count() != 0
@@ -718,7 +744,7 @@ fn launch(view: &BootView<'_>) -> Result<(), &'static str> {
                 && msg.bytes.as_slice() == b"FX-IRQ01"
             {
                 seen_irq = true;
-                crate::println!("  net      first MSI-X port wake");
+                crate::println!("  net      first {} port wake", crate::arch::bios::NIC_WAKE);
             }
         }
         report(now, &status, &mut report_at);

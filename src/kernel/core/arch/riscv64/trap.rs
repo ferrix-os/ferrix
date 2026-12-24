@@ -294,9 +294,10 @@ pub fn system_call(frame: &mut TrapFrame) -> Result<(), &'static str> {
                 sigreturn(frame);
                 return Ok(());
             }
-            let regs = UserRegs(*frame);
+            // Read in place: a copy is 36 loads and stores at every call.
+            let regs = UserRegs::of(frame);
             super::enable_interrupts();
-            let outcome = dispatch(&args, Some(&regs));
+            let outcome = dispatch(&args, Some(regs));
             super::disable_interrupts();
             outcome
         }
@@ -354,10 +355,16 @@ fn answer(frame: &mut TrapFrame, outcome: crate::trap::Outcome) {
 /// A thread's registers, as the kernel keeps them for a program: the whole
 /// trap frame, `tp` included.
 #[derive(Debug, Clone, Copy, Default)]
-#[repr(C, align(16))]
+#[repr(transparent)]
 pub struct UserRegs(pub(super) TrapFrame);
 
 impl UserRegs {
+    /// The registers `frame` holds, in place.
+    const fn of(frame: &TrapFrame) -> &UserRegs {
+        // SAFETY: (KMEM) `UserRegs` is `repr(transparent)` over a `TrapFrame`.
+        unsafe { &*core::ptr::from_ref(frame).cast::<UserRegs>() }
+    }
+
     /// The registers a child starts with: its parent's, returning zero.
     pub const fn for_child(&self) -> UserRegs {
         let mut child = self.0;

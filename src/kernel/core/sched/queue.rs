@@ -80,7 +80,7 @@ pub(crate) const TARGET_LATENCY_NS: u64 = 3_000_000;
 /// the same number `sched_min_granularity`, and the ratio between it and the
 /// target latency is what decides how many runnable tasks it takes before
 /// latency has to give: eight, here.
-pub(crate) const MIN_SLICE_NS: u64 = TARGET_LATENCY_NS / 8;
+pub const MIN_SLICE_NS: u64 = TARGET_LATENCY_NS / 8;
 
 /// The largest slice, which is what one runnable task gets and what the
 /// fairness bound is stated in.
@@ -944,8 +944,23 @@ impl CpuQueue {
         }
     }
 
-    /// Arm the timer for the next decision this CPU has to make.
+    /// Arm the timer for the next decision this CPU has to make, or leave it
+    /// armed for sooner: for a caller that has made no decision, whose
+    /// deadlines are measured from the last charge and beside whose ask an
+    /// earlier one may stand (`resched_here`'s).
     pub(crate) fn arm_timer(&self, now: u64) {
+        self.arm_for_next(now, false);
+    }
+
+    /// [`arm_timer`](Self::arm_timer) at the end of a decision made at `now`,
+    /// which has charged the running task and answered whatever was asked for
+    /// before: the timer may be moved later too, where that is cheap
+    /// (`L.sched.202`).
+    pub(crate) fn arm_decided(&self, now: u64) {
+        self.arm_for_next(now, true);
+    }
+
+    fn arm_for_next(&self, now: u64, decided: bool) {
         // A timer arm waiting in the fired buffer is fired by the next timer
         // interrupt, so one is asked for at once.
         let sleeper = if self.fired.len > 0 {
@@ -989,6 +1004,17 @@ impl CpuQueue {
             first.map(|at| now.saturating_add(at.saturating_sub(now).max(MIN_ARM_NS))),
             now,
         );
+        #[cfg(not(ferrix_schedule = "windows"))]
+        if decided
+            && crate::arch::timer_is_register()
+            && let ferrix_sched::OneShot::Exactly(deadline) =
+                ferrix_sched::after_decision(first, now, MIN_ARM_NS)
+            && crate::timer::exactly(deadline, now)
+        {
+            return;
+        }
+        #[cfg(ferrix_schedule = "windows")]
+        let _ = decided;
         match first {
             Some(at) => {
                 let delay = at.saturating_sub(now).max(MIN_ARM_NS);

@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-3543 declarations in the core's files, 268 in the item's; 338 checks-only.
+3551 declarations in the core's files, 268 in the item's; 338 checks-only.
 
 ## ferrix-kernel-core
 
@@ -1022,13 +1022,24 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
+| `CHECK_NS` | const | item |  |
+| `HASTEN_DRIVER` | const | item |  |
+| `NIC_ON_PCI` | const | item |  |
+| `NIC_WAKE` | const | item |  |
 | `bios_diagnostic` | fn | bin |  |
 | `oracle` | fn | item |  |
 | `web_disk` | fn | item |  |
 | `web_nic` | fn | item |  |
 | `web_requested` | fn | item, bin |  |
+| `tree_nic` | mod | item |  |
 | `BiosInventory` | struct | - |  |
 | `BiosInventory::wait` | method | item, load, bin |  |
+
+### `arch::bios::tree_nic`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `is` | fn | item |  |
 
 ### `arch::fast_check`
 
@@ -3552,7 +3563,7 @@ checks above is `pub` for raised checks (F3).
 | `running_restricted` | fn | item |  |
 | `set_current_group` | fn | item, load |  |
 | `set_in_call_masked` | fn | item |  |
-| `set_request` | fn | load |  |
+| `set_request` | fn | item, load |  |
 | `set_weight` | fn | load |  |
 | `sleep_for` | fn | core, item, load |  |
 | `sleep_until` | fn | load |  |
@@ -3589,6 +3600,7 @@ checks above is `pub` for raised checks (F3).
 | `FIRE_BATCH` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `Fired` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `LastLook` | re-export | item |  |
+| `MIN_SLICE_NS` | re-export | item |  |
 | `Mark` | re-export | load |  |
 | `ReadyList` | re-export | load |  |
 | `Task` | re-export | item, load, bin |  |
@@ -3704,6 +3716,7 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `FIRE_BATCH` | const | load (checks) | checks-only |
+| `MIN_SLICE_NS` | const | item |  |
 | `Due` | enum | load (checks) | checks-only |
 | `take_next` | fn | load (checks) | checks-only |
 | `Fired` | struct | load (checks) | checks-only |

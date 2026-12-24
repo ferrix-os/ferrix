@@ -164,7 +164,17 @@ impl CpuSet {
 
     /// The CPUs in the set, lowest first.
     pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..MAX_CPUS).filter(|cpu| self.contains(*cpu))
+        self.words.iter().enumerate().flat_map(|(at, word)| {
+            let mut left = *word;
+            core::iter::from_fn(move || {
+                if left == 0 {
+                    return None;
+                }
+                let bit = left.trailing_zeros() as usize;
+                left &= left - 1;
+                Some(at * 64 + bit)
+            })
+        })
     }
 
     /// The set as its [`WORDS`] words, CPU `64 * i + b` at bit `b` of word

@@ -1426,6 +1426,20 @@ impl<'a> Fdt<'a> {
         }
     }
 
+    /// The first enabled node of `binding` whose registers are exactly
+    /// `windows`, in that order and no more: for a driver that maps those
+    /// addresses and may be given a device nowhere else.
+    #[must_use]
+    pub fn enabled_at(&self, binding: &str, windows: &[(u64, u64)]) -> Option<Node<'a>> {
+        self.compatible_nodes(binding).find(|node| {
+            node.is_enabled()
+                && node
+                    .reg()
+                    .map(|region| (region.address, region.size))
+                    .eq(windows.iter().copied())
+        })
+    }
+
     /// Every `GICv2m` frame: where PCI devices write to raise an SPI.
     #[must_use]
     pub const fn gicv2m_frames(&self) -> MsiFrames<'a> {

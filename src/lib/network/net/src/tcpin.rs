@@ -37,7 +37,10 @@ impl Stack {
         let local = Endpoint::new(destination, segment.header.destination_port);
         let _ = interface;
 
-        if let Some(id) = self.find_stream_socket(local, remote) {
+        let known = self
+            .find_stream_socket(local, remote)
+            .or_else(|| self.wake_for(local, remote));
+        if let Some(id) = known {
             if let Some(Socket::Stream(stream)) = self.sockets.get_mut(&id) {
                 let _ = stream.connection.on_segment(now, &segment);
                 discard_if_shut(stream);
@@ -66,16 +69,7 @@ impl Stack {
 
     /// The connection those four numbers name.
     pub(crate) fn find_stream_socket(&self, local: Endpoint, remote: Endpoint) -> Option<u32> {
-        self.sockets.iter().find_map(|(id, socket)| {
-            let Socket::Stream(stream) = socket else {
-                return None;
-            };
-            let matches = stream.local.port == local.port
-                && stream.remote.port == remote.port
-                && stream.remote.address == remote.address
-                && (stream.local.address == local.address || stream.local.address.is_unspecified());
-            matches.then_some(*id)
-        })
+        find_stream(&self.sockets, local, remote)
     }
 
     /// The listener that would take a connection to `local`.
@@ -288,4 +282,22 @@ fn reset_if_let_go(stream: &mut StreamSocket) {
     if stream.closing && stream.connection.receive_queued() > 0 {
         stream.connection.abort();
     }
+}
+
+/// The connection of `table` between those two endpoints.
+pub(crate) fn find_stream(
+    table: &alloc::collections::BTreeMap<u32, Socket>,
+    local: Endpoint,
+    remote: Endpoint,
+) -> Option<u32> {
+    table.iter().find_map(|(id, socket)| {
+        let Socket::Stream(stream) = socket else {
+            return None;
+        };
+        let matches = stream.local.port == local.port
+            && stream.remote.port == remote.port
+            && stream.remote.address == remote.address
+            && (stream.local.address == local.address || stream.local.address.is_unspecified());
+        matches.then_some(*id)
+    })
 }

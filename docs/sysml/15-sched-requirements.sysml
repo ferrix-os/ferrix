@@ -1661,5 +1661,24 @@ package FerrixSchedRequirements {
             attribute :>> parent = "H.SCHED.26";
             attribute :>> unit = ("sched::queue::CpuQueue::arm_timer", "timer::arm_from");
         }
+        requirement <'L.sched.202'> aDecisionMovesNoDueInterruptLater : ItemLowLevel {
+            attribute :>> statement = "Where writing the timer is one instruction, the end
+                of a decision may replace the armed interrupt by a later one, or by
+                none, and only for a next deadline more than MIN_ARM_NS ahead. For one
+                nearer, or already due, and for every caller that has made no decision,
+                an interrupt armed for sooner shall stand.";
+            attribute :>> criterion = "ferrix-sched's host tests over after_decision, the body
+                CpuQueue::arm_decided calls through arm_for_next:
+                a_due_deadline_is_not_pushed_out_by_the_next_decision and
+                a_deadline_coming_due_is_served_within_the_least_interval serve a deadline
+                within MIN_ARM_NS and one step at decisions 1 ns to 20 us apart;
+                a_deadline_ahead_replaces_the_one_armed moves one later and takes it away.
+                Control: a due deadline armed exactly, which fails the first two. That only
+                a decision asks so is by the two callers of arm_decided, by review.";
+            attribute :>> parent = "H.SCHED.1";
+            attribute :>> unit = ("timer::exactly",
+                "sched::queue::CpuQueue::arm_timer", "sched::queue::CpuQueue::arm_decided",
+                "sched::queue::CpuQueue::arm_for_next");
+        }
     }
 }

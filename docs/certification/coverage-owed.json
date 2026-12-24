@@ -660,6 +660,16 @@
       ],
       "dropped": "carried from develop's evidence, 1 anchor dropped as unmeasured: x86_64 residual arch/speculation.rs:576 (publish_leaving's wait, now sched::give_way).",
       "what": "arch/speculation.rs's publish_leaving: its wait for a LEAVING slot gives way by sched::give_way (a yield under every schedule but windows, a 1 ms sleep under windows); the edited line is unmeasured until the next x86_64 coverage run measures or argues it again. sched::give_way and the windows code (sched/windows.rs, ferrix-sched-windows) are new code reached only under schedule=windows, which no coverage run builds yet."
+    },
+    {
+      "landing": "tang-rv64, the web appliance on a RISC-V board with LiteEth (consultant ledger 12845 C6)",
+      "architectures": [
+        "x86_64",
+        "aarch64",
+        "armv7a"
+      ],
+      "dropped": "carried from develop's evidence, 2 anchors dropped as unmeasured: x86_64 residual discovery/board.rs `fn Boards::new` (1 statement) and `fn Finder for Boards::find` (4 statements), whose text the landing changed.",
+      "what": "Boards::new and Boards::find take the LiteEth node on RISC-V; their x86_64 lines are unmeasured until the next x86_64 coverage run measures or argues them again. The fall of `needs a test` from 1115 to 1110 is lines no longer counted, not lines tested. arch::bios::tree_nic and the Sstc write are compiled for RISC-V alone, which no coverage run measures; timer::exactly and its call in CpuQueue::arm_for_next are compiled everywhere and reached there alone (arch::timer_is_register)."
     }
   ]
 }

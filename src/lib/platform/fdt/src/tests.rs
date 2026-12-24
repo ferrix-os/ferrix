@@ -3239,3 +3239,49 @@ fn a_tree_s_hosts_give_routes_only_where_their_functions_are_told_apart() {
         );
     }
 }
+
+/// A device is taken at exactly the windows its driver maps: not at another
+/// address or size, not with one missing or one more, and not disabled.
+///
+/// Verifies: `L.device.97`
+#[test]
+fn a_device_is_found_at_exactly_its_windows_and_only_enabled() {
+    const WANTED: [(u64, u64); 2] = [(0xf000_2000, 0x1000), (0x8000_0000, 0x2000)];
+    let tree = |binding: &str, cells: &[u32], status: Option<&str>| {
+        let mut tree = Builder::new();
+        tree.begin("");
+        tree.prop_u32("#address-cells", 1);
+        tree.prop_u32("#size-cells", 1);
+        tree.begin("mac@f0002000");
+        tree.prop_str("compatible", binding);
+        tree.prop_cells("reg", cells);
+        if let Some(status) = status {
+            tree.prop_str("status", status);
+        }
+        tree.end();
+        tree.end();
+        tree.build()
+    };
+    let found = |blob: &[u8]| parse(blob).enabled_at("litex,liteeth", &WANTED).is_some();
+    let good = [0xf000_2000, 0x1000, 0x8000_0000, 0x2000];
+    assert!(found(&tree("litex,liteeth", &good, None)));
+    assert!(found(&tree("litex,liteeth", &good, Some("okay"))));
+    assert!(!found(&tree("litex,liteeth", &good, Some("disabled"))));
+    assert!(!found(&tree("litex,other", &good, None)));
+    for wrong in [
+        &[0xf000_3000, 0x1000, 0x8000_0000, 0x2000][..],
+        &[0xf000_2000, 0x1000, 0x8000_0000, 0x4000],
+        &[0x8000_0000, 0x2000, 0xf000_2000, 0x1000],
+        &[0xf000_2000, 0x1000],
+        &[
+            0xf000_2000,
+            0x1000,
+            0x8000_0000,
+            0x2000,
+            0x9000_0000,
+            0x1000,
+        ],
+    ] {
+        assert!(!found(&tree("litex,liteeth", wrong, None)), "{wrong:x?}");
+    }
+}

@@ -1683,5 +1683,21 @@ package FerrixDeviceRequirements {
                 "config_space::on::behind",
                 "config_space::on::Registers::read8");
         }
+        requirement <'L.device.97'> aLiteEthMacIsDescribedAtItsWindowsAlone : ItemLowLevel {
+            attribute :>> statement = "On a RISC-V machine a LiteEth MAC shall be described
+                only in a build whose personality, fs and level are none, only with
+                ferrix.web and ferrix.unisolated given, and only from an enabled node
+                whose registers are exactly the two windows the driver maps. Where the
+                kernel holds either window no node shall be made. The node shall carry
+                no DMA: the MAC never reaches memory.";
+            attribute :>> criterion = "ferrix-fdt's host test
+                a_device_is_found_at_exactly_its_windows_and_only_enabled refuses another
+                address, another size, the windows exchanged, one missing, one more,
+                another binding and a disabled node. Each option missing, and a window the
+                kernel holds, are shown on the board or its simulator and by review:
+                QEMU has no such device.";
+            attribute :>> parent = "H.DEV.1";
+            attribute :>> unit = ("arch::bios::requested", "arch::bios::node");
+        }
     }
 }

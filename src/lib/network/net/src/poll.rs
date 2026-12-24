@@ -173,6 +173,7 @@ impl Stack {
             self.solicit(interface, address, now);
         }
         self.reassembly.expire(now);
+        self.wake_due(now);
         let ids: Vec<u32> = self
             .sockets
             .iter()
@@ -200,6 +201,7 @@ impl Stack {
         connections
             .chain(self.neighbors.poll_at())
             .chain(self.reassembly.poll_at())
+            .chain(self.rest_until)
             .min()
     }
 
@@ -226,5 +228,6 @@ impl Stack {
         for id in dead {
             let _ = self.sockets.remove(&id);
         }
+        self.rest();
     }
 }

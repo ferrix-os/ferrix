@@ -45,8 +45,13 @@ Ferrix's kernel source alone).
 * **Secondary harts.** They start through SBI HSM `hart_start`, into an
   identity page of a bring-up copy of the kernel's root. The boot hart comes
   from `/chosen/boot-hartid`, since OpenSBI boots on any hart.
-* **The SBI.** The `time` counter and the SBI timer (rate from
-  `/cpus/timebase-frequency`), IPIs and remote fences, power through SRST,
+* **The timer.** The `time` counter (rate from `/cpus/timebase-frequency`).
+  Where every hart lists `Sstc`, the kernel writes `stimecmp` itself; the
+  firmware must then have opened it to the supervisor (`menvcfg.STCE`), as
+  OpenSBI does wherever it finds the extension. There is no fallback: if it
+  has not, the first write is an illegal instruction and the boot stops. On
+  other machines the timer is the SBI's.
+* **The SBI.** IPIs and remote fences, power through SRST,
   and the console through the legacy `putchar` and `getchar` (`console.rs`).
   The hart list comes from `/cpus`.
 * **User mode.** Entry and return, `ecall` system calls on the generic

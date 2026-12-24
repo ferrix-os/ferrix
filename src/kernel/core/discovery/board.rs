@@ -164,6 +164,14 @@ pub struct Boards {
     out_of_memory: bool,
     /// What the generic walk did, once it has run.
     generic: Option<(GenericReport, usize)>,
+    /// Whether the Linux-free web appliance asked for the tree's `LiteEth` MAC.
+    #[cfg(all(
+        target_arch = "riscv64",
+        ferrix_level = "none",
+        ferrix_personality = "none",
+        ferrix_fs = "none"
+    ))]
+    web: bool,
 }
 
 impl Boards {
@@ -178,6 +186,13 @@ impl Boards {
             tree,
             out_of_memory: false,
             generic: None,
+            #[cfg(all(
+                target_arch = "riscv64",
+                ferrix_level = "none",
+                ferrix_personality = "none",
+                ferrix_fs = "none"
+            ))]
+            web: crate::arch::bios::tree_nic::requested(view),
         }
     }
 }
@@ -193,6 +208,32 @@ impl Finder for Boards {
         };
         for board in BOARD.iter() {
             if let Some(node) = board_node(tree, board, cx.reserved, &mut cx.held) {
+                fallible::try_push(nodes, node).map_err(|_| {
+                    self.out_of_memory = true;
+                    Failed
+                })?;
+            }
+        }
+        #[cfg(all(
+            target_arch = "riscv64",
+            ferrix_level = "none",
+            ferrix_personality = "none",
+            ferrix_fs = "none"
+        ))]
+        if self.web
+            && let Some(tree) = &self.tree
+        {
+            let found = crate::arch::bios::tree_nic::node(tree, cx.reserved, &mut cx.held);
+            crate::println!(
+                "  web      LiteEth network, no DMA, {}",
+                match &found {
+                    Some(node) if node.vector_count() != 0 =>
+                        "with its interrupt: for the net driver",
+                    Some(_) => "polled: for the net driver",
+                    None => "withheld: its memory is in use",
+                }
+            );
+            if let Some(node) = found {
                 fallible::try_push(nodes, node).map_err(|_| {
                     self.out_of_memory = true;
                     Failed

@@ -99,11 +99,6 @@
       "lines": 35,
       "recursive": false
     },
-    "discovery/appliance.rs::start_services": {
-      "complexity": 19,
-      "lines": 40,
-      "recursive": false
-    },
     "discovery/appliance.rs::update": {
       "complexity": 9,
       "lines": 82,

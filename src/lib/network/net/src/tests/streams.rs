@@ -399,6 +399,73 @@ fn the_host_that_started_the_connection_can_also_be_the_one_that_reads() {
     assert_eq!(wire.drain(Host::One, client), b"greetings");
 }
 
+#[test]
+fn a_connection_waiting_out_its_time_rests_apart_and_still_answers() {
+    let mut wire = Wire::new();
+    let (client, server) = connected(&mut wire, 90);
+    wire.one.close(client);
+    wire.exchange();
+    // The peer's close crosses; the answer to it is lost.
+    wire.lose = alloc::vec![wire.frames + 1];
+    wire.two.close(server);
+    wire.exchange();
+
+    assert!(
+        !wire.one.sockets.contains_key(&client.0),
+        "not among those every frame asks"
+    );
+    assert!(wire.one.resting.contains_key(&client.0));
+    assert_eq!(wire.one.sockets().count(), 1, "still shown to /proc/net");
+    assert_eq!(state(&wire.one, client), Some(State::TimeWait));
+    let first_end = wire.one.rest_until.expect("its wait ends");
+
+    // The peer sends its close again, is answered this time, and is done; the
+    // wait has started over, as RFC 9293 section 3.10.7.4 asks.
+    while wire.two.socket(server).is_some() && wire.now < first_end {
+        let at = wire.two.poll_at().expect("a retransmission is due");
+        wire.advance(at.saturating_sub(wire.now));
+        wire.exchange();
+    }
+    assert!(
+        wire.two.socket(server).is_none(),
+        "the lost answer was repeated"
+    );
+    assert!(wire.now < first_end);
+    assert!(wire.one.resting.contains_key(&client.0), "resting again");
+    assert!(wire.one.rest_until > Some(first_end));
+
+    wire.advance(ferrix_nettcp::conn::TIME_WAIT + 1);
+    wire.exchange();
+    assert!(wire.one.socket(client).is_none());
+    assert!(wire.one.resting.is_empty());
+    assert_eq!(wire.one.rest_until, None);
+}
+
+#[test]
+fn each_resting_connection_ends_at_its_own_time() {
+    let mut wire = Wire::new();
+    let pairs = [91, 92, 93].map(|port| connected(&mut wire, port));
+    let mut ends = Vec::new();
+    for (client, server) in pairs {
+        wire.one.close(client);
+        wire.exchange();
+        wire.two.close(server);
+        wire.exchange();
+        ends.push((client, wire.now + ferrix_nettcp::conn::TIME_WAIT));
+        wire.advance(1_000);
+        wire.exchange();
+    }
+    for (client, end) in ends {
+        assert_eq!(wire.one.rest_until, Some(end));
+        wire.advance(end - 1 - wire.now);
+        assert!(wire.one.socket(client).is_some(), "not before its time");
+        wire.advance(1);
+        wire.exchange();
+        assert!(wire.one.socket(client).is_none(), "and not after it");
+    }
+    assert!(wire.one.resting.is_empty());
+}
+
 /// A connection from host one to a listener on host two's `port`, accepted.
 fn connected(wire: &mut Wire, port: u16) -> (crate::socket::SocketId, crate::socket::SocketId) {
     let listener = wire.two.open_tcp(Family::V4);

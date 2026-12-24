@@ -14,8 +14,9 @@
     "'Convenient in assembly' is not a reason. 'Faster in assembly' is not a",
     "reason either -- measure it, then argue it in the entry."
   ],
-  "max_total_lines": 2807,
+  "max_total_lines": 2808,
   "//max_total_lines": [
+    "2808 for the one `csrw stimecmp` in riscv64/sbi.rs that arms a hart's own timer (Sstc) without a call to the firmware; see that file's entry.",
     "2354 for the opt-in BIOS diagnostic (design ledger 12414). Three header directives request a framebuffer and one IN reads PCI selector/data. See docs/ASSEMBLY.md.",
     "2350 since 2026-12-13, 2261 + 83 + 6 for the QEMU x86-64 BIOS prototype. Reviewed: ledger 12406 (2026-12-13, OK IF B1-B3), 2350/2350. bios-final.log BOOT-OK and linuxless-final.log BOOT-UNCHECKED, both status 33. See the two src/boot/common/bios entries and docs/ASSEMBLY.md.",
     "2261 since 2026-12-09, 2245 + 16 (d10s, WINE-ON-MAX §1.6, L.x86_64.287): FERRIX_SYSRET_TARGET in x86_64/syscall.rs, the guard on RCX before each of the three sysretq that return to 64-bit code; see that file's entry.",
@@ -286,8 +287,8 @@
     },
     {
       "file": "src/kernel/core/arch/riscv64/sbi.rs",
-      "max_lines": 14,
-      "reason": "The SBI calls to the machine-mode firmware (OpenSBI): `ecall` with the extension in a7, the function in a6 and the arguments in a0-a2, the error and value back in a0 and a1 (the SBI specification's calling convention), for the timer, HSM hart start, IPIs, remote fences and system reset. As AArch64's `hvc` for PSCI: the instruction and its register assignment are the contract."
+      "max_lines": 15,
+      "reason": "The SBI calls to the machine-mode firmware (OpenSBI): `ecall` with the extension in a7, the function in a6 and the arguments in a0-a2, the error and value back in a0 and a1 (the SBI specification's calling convention), for the timer, HSM hart start, IPIs, remote fences and system reset. As AArch64's `hvc` for PSCI: the instruction and its register assignment are the contract. One `csrw` of `stimecmp` (Sstc) takes the timer call's place where every hart has that register: a CSR is named by the instruction, and Rust has no spelling for it. Measured on a 50 MHz core with rdcycle (median): the `csrw` 8 cycles; the firmware's call 515 with everything in the caches and 2235 with them cold."
     },
     {
       "file": "src/kernel/core/arch/riscv64/aia.rs",

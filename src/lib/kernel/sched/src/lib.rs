@@ -74,6 +74,7 @@ extern crate alloc;
 
 mod balance;
 mod domain;
+mod oneshot;
 mod timeline;
 mod tree;
 
@@ -89,6 +90,7 @@ pub use balance::{
     wake_wide,
 };
 pub use domain::{Class, CpuSet, Domain, MAX_CPUS, Mode, WORDS, check_partition};
+pub use oneshot::{OneShot, after_decision};
 pub use timeline::Timeline;
 use tree::{Key, Tree, before};
 pub use tree::{Node, Ordered, Slot};

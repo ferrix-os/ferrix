@@ -114,9 +114,9 @@ pub use preempt::{preempt_disable, preempt_enable};
 /// answers for a thread that asked for none of its own.
 pub const BASE_SLICE_NS: u64 = SLICE_NS;
 pub use queue::Due;
+pub(crate) use queue::SLICE_NS;
 #[doc(hidden)]
-pub use queue::{FIRE_BATCH, Fired, take_next};
-pub(crate) use queue::{MIN_SLICE_NS, SLICE_NS};
+pub use queue::{FIRE_BATCH, Fired, MIN_SLICE_NS, take_next};
 pub(crate) use task::SleepSlot;
 pub use task::Task;
 pub use task::{TaskId, UserThread};
@@ -3817,7 +3817,7 @@ fn choose_next(
     };
 
     if !switching {
-        queue.arm_timer(now);
+        queue.arm_decided(now);
         // SAFETY: (SHARED) taken above, and nothing was switched, so this context is
         // still the holder.
         unsafe { lock.force_unlock() };
@@ -3888,7 +3888,7 @@ fn switch_chosen(
             .is_some_and(|idle| Arc::ptr_eq(idle, &next)),
     );
     queue.exec_start = now;
-    queue.arm_timer(now);
+    queue.arm_decided(now);
     // Moved, not cloned (2f): the outgoing task into `previous`, which
     // `finish_switch` takes, and the pick into `current`. The rest reads both
     // where the queue holds them.

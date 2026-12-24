@@ -578,7 +578,7 @@ impl Finder for Enumeration {
                     crate::fallible::try_reserve(nodes, 1).map_err(|_| Failed)?;
                     crate::fallible::push_within(nodes, disk).map_err(|_| Failed)?;
                 }
-            } else {
+            } else if crate::arch::bios::NIC_ON_PCI {
                 crate::println!("  web      expected modern VirtIO NIC at 00:03.0 unavailable");
             }
         }
