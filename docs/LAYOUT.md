@@ -47,15 +47,15 @@ built by xtask from inside its directory.
 Only `src/boot/*` and `src/kernel/` are freestanding;
 `tools/common/xtask/src/workspace.rs` holds that list.
 
-## `src/core/`
+## `src/cores/`
 
 Hardware: processor logic and the boards it is wired into, with no Ferrix
-kernel source (`src/core/boards/tang-nano-20k/review.md`, 2026-12-17).
+kernel source (`src/cores/boards/tang-nano-20k/review.md`, 2026-12-17).
 
 | Path | What |
 |---|---|
-| `src/core/riscv64/` | The synthesizable RV64 softcore (Verilog). |
-| `src/core/boards/tang-nano-20k/` | The Tang Nano 20K's wiring, constraints, test benches and build glue (`kernel.py`, `verify.py`, the shell scripts), and in `kernel/` the fixed-map experimental RV64 kernel `kernel.py` builds: a crate of its own, outside `src/kernel/` and so outside every kernel walker, since it is no part of Ferrix's kernel. Ferrix's own RV64 port is `src/kernel/core/arch/riscv64/` (`docs/riscv64.md`). |
+| `src/cores/riscv64/` | The synthesizable RV64 softcore (Verilog). |
+| `src/cores/boards/tang-nano-20k/` | The Tang Nano 20K's wiring, constraints, test benches and build glue (`kernel.py`, `verify.py`, the shell scripts), and in `kernel/` the fixed-map experimental RV64 kernel `kernel.py` builds: a crate of its own, outside `src/kernel/` and so outside every kernel walker, since it is no part of Ferrix's kernel. Ferrix's own RV64 port is `src/kernel/core/arch/riscv64/` (`docs/riscv64.md`). |
 
 ## `src/kernel/`
 

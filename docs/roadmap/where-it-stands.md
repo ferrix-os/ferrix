@@ -32,7 +32,7 @@ entry names the commits; the design document holds the detail, and
   claim names it; no hardware has run it (BACKLOG P3). Beside it, and no part
   of Ferrix's kernel: an RV64I softcore and a fixed-map experimental kernel
   for the Tang Nano 20K FPGA board (6548a82c2, 3bf468f1f;
-  `src/core/boards/tang-nano-20k/`), handed over in
+  `src/cores/boards/tang-nano-20k/`), handed over in
   [the FPGA handover](../handover/2026-12-20-rv64-fpga.md) (9112becfd).
   Board code left the core: the Pixel 7's watchdog and the DK1's console
   port are board support now (59a26fd93).

@@ -13,7 +13,7 @@ isolation on hardware". The handover for the FPGA work is
 `docs/handover/2026-12-20-rv64-fpga.md`.
 
 It is separate from the Tang Nano 20K fixed-map experiment
-(`src/core/boards/tang-nano-20k/kernel/`, beside the board that builds it,
+(`src/cores/boards/tang-nano-20k/kernel/`, beside the board that builds it,
 with its machine-mode assembly in `machine/`; out of `src/kernel/`, which holds
 Ferrix's kernel source alone).
 

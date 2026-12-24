@@ -407,9 +407,9 @@ interface and experimental kernel composition as follows. No new ring,
 classification waiver or change to the reference architecture list is
 needed. This is a local design review pending a diff and evidence.
 
-* Put synthesizable processor logic in src/core/riscv64 and Nano wiring,
+* Put synthesizable processor logic in src/cores/riscv64 and Nano wiring,
   constraints, test benches and board build glue in
-  src/core/boards/tang-nano-20k. Document the new source group and any
+  src/cores/boards/tang-nano-20k. Document the new source group and any
   board-specific tool location in docs/LAYOUT.md. Keep generated binaries,
   dependencies and personal device state out of the source tree.
 * tools/common/check/check-item-boundary.py walks every Rust file under
@@ -425,7 +425,7 @@ needed. This is a local design review pending a diff and evidence.
   with the separate experimental build. Review the assembly manually
   because the Rust classifier does not enumerate it.
 * Keep the standalone crate root, allocator integration, process tests and
-  VFS glue in src/core/boards/tang-nano-20k/kernel, outside the standard kernel
+  VFS glue in src/cores/boards/tang-nano-20k/kernel, outside the standard kernel
   module tree. Keep the opt-in generated build manifest outside src/kernel.
   Avoid new workspace kernel packages, dummy module edges, disguised Rust
   extensions and upward references. A later standard port needs its own

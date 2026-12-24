@@ -13,7 +13,7 @@ applied. Keep it out of the landing checkout. Use the Ferrix toolchain,
 LLVM tools, GNU cpio, dtc and QEMU with RV64 IMAC support. From the
 repository root, use a fresh path for both the worktree and target.
 
-    bench=$PWD/src/core/boards/tang-nano-20k/sv48
+    bench=$PWD/src/cores/boards/tang-nano-20k/sv48
     git worktree add --detach ../nano-lab c65acf92f0dc54642c406064cd8129a57795c99e
     cd ../nano-lab
     git apply --check "$bench/nano-8.patch"
