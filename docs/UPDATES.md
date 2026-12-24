@@ -258,6 +258,8 @@ profile carries `pkg`.
 
 ## 5. Where it stands
 
+*2026-12-24: continued in [PACKAGES.md](PACKAGES.md), with the customer's answers to §4 item 3.*
+
 *Landed (checked 2026-12-08 against `origin/develop`): this design and steps a to d
 are on `develop` since 2026-11-13 (ef45cb4f8, 2ca99d0e5, 2ababa269, ca85fa2c6,
 8d3accf39, 309c9837b, 26805f1e0, e05ffc13c). The paragraph that follows is the

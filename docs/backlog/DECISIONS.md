@@ -7,6 +7,16 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2026-12-24 (customer)** **Package management: four answers, SIGNING.md Q11 among them.**
+  Asked for "real package management", then four questions, the customer chose: (1) only
+  development images trust a package repository, through a CI development package key; no
+  product package key, and a claimed or released image's `pkg` refuses every repository (Q11's
+  answer); (2) `pkg` fetches by running the curl app, the signatures carrying the trust;
+  (3) the system itself becomes packages (init, the shell, ferrousli, the uutils, the
+  compositor), rather than staying in the slot with a `ferrix-base` record, which makes a
+  rescue system and a rollback preconditions; (4) the repository is served by GitHub Pages
+  from `ferrix-os/packages`. See [PACKAGES.md](../PACKAGES.md) §2.
+
 * **2026-12-22 (customer)** **The Oracle overlay's patches go into develop.**
   Told that stock `max` cannot run on the Oracle free-tier guest and that the image there is
   a private overlay on an older commit, the customer said "bring the patches into develop".

@@ -1,0 +1,243 @@
+# Packages: package management for the whole system
+
+Written 2026-12-24, for the customer's "add real package management to
+ferrix". It continues [APPS.md](APPS.md) §7 and [UPDATES.md](UPDATES.md):
+those built the package, `pkg`, the index, kind-5 signatures and the
+transaction, all of it working against a directory. This document takes
+`pkg` from there to a package manager a person uses: packages fetched over
+the network from a published repository, installed by name, and in the end
+the system itself as packages. Section 1 is what is missing, section 2 the
+customer's decisions, section 3 the plan, section 6 where it stands.
+
+## 1. What is missing (2026-12-24, against develop 21e51d0e2)
+
+| Piece | State |
+|---|---|
+| Fetching | refused: `repo::repository` answers an `http://` or `https://` repository with "not built yet" |
+| A key a repository can be signed with | none: `signing-anchors.toml` has no kind `package`, so every image's `pkg` refuses every repository (UPDATES.md §4 item 1) |
+| A published repository | none: nothing builds the apps into one index, signs it or serves it |
+| Installing by name | none: `pkg install` takes files; only `upgrade` reads the index |
+| Search, information on a package not installed | none; the index carries no description |
+| Which packages a person asked for | not kept: nothing tells a dependency from a request, so nothing can remove what is no longer needed |
+| Checking an installed system | none: the records hold a BLAKE2b-256 digest per file, and nothing reads them back |
+| A file's owner | none |
+| Configuration files | none: an upgrade puts its own file over one the person changed |
+| Two `pkg` at once | nothing stops them; each takes the journal as its own |
+| A removal as a transaction | no: record first, then files (UPDATES.md §4 item 5) |
+| The system as packages | no: init, the shell, ferrousli and the compositor come in the slot's archive, which the kernel unpacks over the root whenever it differs from the root's stamp (AB-BOOT.md §6.2) |
+
+Since the disk root of 2026-12-23 (00bb489c2) a root survives a reboot by
+default, so an installed package does too; before it, most boots ran on a
+RAM root and an install was gone at the next boot.
+
+## 2. The customer's decisions (2026-12-24)
+
+Asked four questions, the customer chose:
+
+1. **Trust: development images only.** A development image's `pkg` trusts a
+   CI development package key; there is no product package key, and a claimed
+   or released image's `pkg` trusts no package key and refuses every
+   repository. This answers SIGNING.md §12 Q11.
+2. **Fetching: `pkg` runs the curl app.** It runs it with a fixed argument
+   list and takes its bytes into memory; every check `pkg` makes today runs
+   on that copy, so the trust is the signatures', not TLS's.
+3. **The system as packages.** Init, the shell, ferrousli, the uutils and the
+   compositor become packages `pkg` upgrades, rather than staying in the
+   slot's archive with a `ferrix-base` record beside the apps. This makes a
+   way back from a broken init or shell a precondition (§3.5).
+4. **The repository is served by GitHub Pages** from a repository of its
+   own, `ferrix-os/packages`, rather than as release assets.
+
+## 3. The plan
+
+Five phases. P1, P2 and P4 do not wait on each other; P3 waits on P1, and
+P5 on all of them.
+
+### 3.1 P1: a development package key
+
+UPDATES.md §4 item 1, unchanged, its own landing with the consultant's
+one-line OK before its take (ledger 9932 (8)):
+
+* (a) the key, made by whoever holds `signing-dev` with `ferrix-softsign
+  keygen`: anchor id 0x8003, kind `package`, its private state in
+  `signing-dev` alone, with its `made` line;
+* (b) `check-signing-anchors.py` taking kind `package` under
+  `[development.*]` and refusing it under `[release.*]` (decision 1 makes
+  that refusal final, not waiting), with a self-test row for each;
+* (c) xtask giving the anchor to the `pkg` of an image outside the claimed
+  profiles, from `signing-anchors.toml` and never from the caller's
+  environment; its claimed-image scan refusing a claimed image whose `pkg`
+  holds the key, shown by a planted control that fires;
+* (d) `pkg` keeping profile 0xFF, the text saying a claimed profile's `pkg`
+  trusts nothing;
+* (e) `test-pkg` keeping its throwaway keys, so the gate never needs
+  `signing-dev`.
+
+### 3.2 P2: fetching over HTTPS
+
+A repository may be named `https://…` (and `http://…` for a test
+server only, below). `pkg` runs `/usr/bin/curl` with
+
+```
+curl --fail --silent --show-error --location --proto =https,http
+     --max-filesize <limit> --output - <url>
+```
+
+* the URL is `<repository>/<arch>/<file>`, where `<file>` is `index.toml`,
+  its `.fxsig`, or a file name the accepted index gives, which
+  `index::is_file_name` already restricts to one path component;
+* standard output is read into memory with a bound: 64 MiB for a package (and
+  no more than its index entry's size), 1 MiB for an index, the 4 KiB block
+  for a signature. Past the bound the transfer is cut and refused;
+* the `--proto` list allows `http` only when the repository was named with
+  `http://`, which is for `test-pkg`'s host server; `etc/pkg/repository`
+  shipped in an image names `https://`;
+* `etc/pkg/repository` may hold several lines, each a mirror; a fetch tries
+  them in order, and a refusal of what came back (a digest, a signature) is
+  not retried against the next: it is a refusal, and says which mirror sent
+  it;
+* fetched packages are kept in `var/cache/pkg/<file>` after they pass, so a
+  second upgrade or a rollback (§3.5) does not fetch again; `pkg clean`
+  empties it.
+
+curl is an app (`src/user/apps/curl`), so an image that carries `pkg`
+carries curl, and `pkg` says so when it is missing rather than failing on
+`execve`. The certificates are curl's own (the app ships them).
+
+**The gate.** `test-pkg` gains a row that serves its repositories from the
+host over HTTP to the guest on QEMU's user network, and requires the same
+lines the directory repositories give, plus a transfer cut at its bound.
+
+### 3.3 P3: the published repository
+
+* `cargo xtask repo build --arch <arch|all> --out DIR [--previous URL]`
+  builds every app as `--everything` does, puts each `.fxpkg` under
+  `DIR/<arch>/`, writes `index.toml` with `index::render`, the sequence one
+  above the previous published index's, and signs the index and each
+  package with the key it is given;
+* `cargo xtask repo check DIR` reads a repository back as `pkg` would: every
+  file its index names, every signature, and the sequence;
+* a workflow builds it on every promotion to `main` and pushes it to
+  `ferrix-os/packages`, which GitHub Pages serves; it signs with a CI
+  development package key (SIGNING.md §6.5), never a release key;
+* the index gains an optional `description` per entry, so `pkg search` and
+  `pkg info` can name a package that is not installed.
+
+This takes the review CI's slot key took (ledger 4005, 4188).
+
+### 3.4 P4: the commands a person uses
+
+Each is a change to `pkg` and `ferrix-pkg` alone, with host tests against a
+directory, and rows in `test-pkg`:
+
+* **A lock.** `var/lib/pkg/lock`, taken with `flock` before `recover` and
+  held to the end, by every command that changes the root. A second `pkg`
+  waits a bounded time and then says who holds it.
+* **`pkg install NAME…`.** A word that is not a file is a package name:
+  its newest version in the accepted index, with what it needs, fetched and
+  checked as `upgrade` does, and installed in one transaction. Names and
+  files may be mixed.
+* **What was asked for.** `var/lib/pkg/requested`, a name a line: written
+  by `install` for each package named, left alone for what came with it.
+  Not in the record, since the record comes signed inside the package.
+  `pkg list` marks a dependency; `pkg mark NAME requested|dependency`
+  changes it.
+* **`pkg autoremove`.** Removes, in one transaction, every package that no
+  requested package needs, directly or through others; it prints the list
+  first and needs `--yes`.
+* **`pkg remove NAME…`.** Several at once, refused while a package that stays
+  needs one of them, and **one transaction**: the records, then the files,
+  through `transaction.rs` (UPDATES.md §4 item 5).
+* **`pkg verify [NAME…]`.** Reads every file a record lists and compares its
+  mode, size, link and BLAKE2b-256 with the record; one line per difference,
+  exit status 1 if any. A configuration file (below) that differs is named
+  as changed, not as damaged.
+* **`pkg owns PATH`.** The package whose record lists the path, or none.
+* **`pkg search WORD`, `pkg info NAME`.** From the records and the accepted
+  index: name and description.
+* **Configuration files.** `[[package.files]]` takes `config = true` for a
+  file under `etc/`, carried into the record. An upgrade puts the new
+  version of a configuration file in place only when the installed one is
+  still the old record's; otherwise it keeps the person's and puts the new
+  one beside it as `<path>.pkg-new`, and says so. A removal leaves a changed
+  one in place and says so.
+* **No scripts.** A package runs nothing when it is installed. What would be a
+  script is `pkg`'s: after a transaction that replaced an app with a
+  `[service]`, `pkg` asks init to restart that service.
+
+### 3.5 P5: the system as packages
+
+Decision 3. Three things have to be true first, in this order:
+
+1. **A rescue system that is not a package.** The slot's archive is cut to
+   the kernel and a rescue set: init, the shell, `pkg`, curl and the few
+   uutils they need, signed with the slot. It boots with
+   `ferrix.root=rescue`, and after a trial slot fails (AB-BOOT.md §4), in
+   RAM, with the disk root mounted at `/sysroot`. From there `pkg --root
+   /sysroot` can do anything it does on a running system.
+2. **The archive no longer writes over packaged files.** Today the kernel
+   unpacks the slot's archive onto the root whenever the archive differs
+   from the root's stamp (`fs/root_disk.rs`, AB-BOOT.md §6.2). With the
+   system as packages, the root's system files are packages' and the
+   archive is only the rescue set: it is unpacked into RAM, never onto the
+   disk root. A new disk is filled by installing the base packages, the
+   way xtask builds every image from packages already (APPS.md §6).
+3. **A rollback.** `pkg` keeps every package a transaction replaced in
+   `var/cache/pkg/` until the next transaction commits, and a second journal,
+   `var/lib/pkg/last`, naming what the last transaction put in and what it
+   took out. `pkg rollback` puts the previous versions back as one
+   transaction. From the rescue system it is the way back from a broken
+   init. A btrfs snapshot before the transaction stays the later answer,
+   once `ferrix-btrfs-write` takes snapshots (UPDATES.md §4 item 6).
+
+Then the split. The base becomes packages:
+
+| Package | What |
+|---|---|
+| `ferrix-init` | init and its configuration |
+| `ferrix-shell` | the shell |
+| `ferrousli` | the C library and its loader |
+| `uutils` | the core utilities |
+| `ferrix-compositor` | the compositor and the desktop's own programs |
+| `pkg` | the package manager itself, replaced last in any transaction |
+| `ferrix-base` | no files: depends on each of the above at the version the release was gated with |
+
+`ferrix-base`'s version is the release's. An app can depend on
+`ferrix-base >= X`, and `pkg` refuses an app built for a newer base than
+the one installed. The kernel stays in the slot: a kernel and a base out of
+step are what a trial boot catches, and `pkg upgrade` refuses a base that
+names a newer kernel ABI than the one running (`ferrix-base` carries it).
+
+**The gate.** `test-pkg` upgrades `ferrix-init` to a build planted to fail at
+start, the next boot falls into the rescue system, `pkg --root /sysroot
+rollback` puts the good version back, and the boot after that reaches the
+shell. The same row with the rollback's journal removed fails, its control.
+
+This phase changes the boot path and the root's set-up in the certified
+item (`fs/root_disk.rs`, the loader's fallback), so its design gets the
+consultant's review before any code, and each of its three preconditions is
+a landing of its own.
+
+## 4. What this does not do
+
+* No solver: minimum versions, as APPS.md §7 decided; a conflict is refused
+  and named.
+* No third-party repositories: one repository, one key.
+* No building on Ferrix (stage 20).
+* No unsigned repository, ever (UPDATES.md decision 9); `pkg install FILE`
+  stays on root's word.
+
+## 5. Order of work
+
+1. This document and the decisions (`docs/backlog/DECISIONS.md`).
+2. P4's local parts, which need no key and no network: the lock, `verify`,
+   `owns`, the removal transaction, several removals at once, the
+   requested list and `autoremove`, configuration files.
+3. P2's fetch, gated with `test-pkg`'s HTTP row and the throwaway keys.
+4. P1's key landing, then P4's `install NAME`, `search` and `info`.
+5. P3, then P5's design review, then its three landings and the split.
+
+## 6. Where it stands
+
+2026-12-24: this document, on branch `feature/packages`. Nothing is built
+yet.
