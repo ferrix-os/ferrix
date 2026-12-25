@@ -1,7 +1,9 @@
 //! The routing table: which route a destination takes, and in what order.
 
 use crate::addr::{IpAddress, IpCidr, Ipv4, Ipv6};
+use crate::iface::{Address, Interface};
 use crate::route::{Origin, Route, Routes};
+use crate::stack::{Config, Stack};
 
 /// A route to a prefix by an interface, with a metric.
 fn route(prefix: [u8; 4], len: u8, interface: u32, metric: u32) -> Route {
@@ -144,4 +146,75 @@ fn a_delete_matches_what_it_names_and_takes_one_route() {
         !routes.remove_matching(default, None, None, None),
         "with both gone there is nothing left to match"
     );
+}
+
+#[test]
+fn an_address_that_leaves_takes_the_routes_of_its_family_alone() {
+    let four = IpAddress::V4(Ipv4::new([10, 0, 2, 15]));
+    let six = |last| {
+        IpAddress::V6(Ipv6::new([
+            0x20, 1, 0xD, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, last,
+        ]))
+    };
+    let far = [IpAddress::V4(Ipv4::new([9, 9, 9, 9])), six(9)];
+    for (leaves, stays) in [(four, 1), (six(1), 0)] {
+        let mut stack = Stack::new(Config::default());
+        let index = stack.add_interface(Interface::ethernet(0, b"eth0", [2; 6], 1500));
+        stack.set_up(index, true).unwrap();
+        for (address, prefix) in [(four, 24), (six(1), 128)] {
+            let cidr = IpCidr::new(address, prefix);
+            stack
+                .add_address(index, Address { cidr, peer: None })
+                .unwrap();
+        }
+        for family in [
+            IpAddress::V4(Ipv4::UNSPECIFIED),
+            IpAddress::V6(Ipv6::UNSPECIFIED),
+        ] {
+            stack.routes_mut().add(Route {
+                destination: IpCidr::new(family, 0),
+                gateway: None,
+                interface: index,
+                metric: 100,
+                origin: Origin::Static,
+            });
+        }
+        stack.remove_address(index, leaves).unwrap();
+        let reached = far.map(|address| stack.routes_mut().lookup(address).is_some());
+        assert_eq!(reached, [stays == 0, stays == 1]);
+    }
+}
+
+#[test]
+fn a_default_route_by_a_link_local_router_outlives_an_ipv6_address() {
+    let six = |bytes: [u8; 16]| IpAddress::V6(Ipv6::new(bytes));
+    let link = six([0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]);
+    let router = six([0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    let given = six([0x20, 1, 0xD, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    let far = six([0x20, 1, 0xD, 0xB8, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9]);
+    let mut stack = Stack::new(Config::default());
+    let index = stack.add_interface(Interface::ethernet(0, b"eth0", [2; 6], 1500));
+    stack.set_up(index, true).unwrap();
+    for (address, prefix) in [(link, 64), (given, 128)] {
+        let cidr = IpCidr::new(address, prefix);
+        stack
+            .add_address(index, Address { cidr, peer: None })
+            .unwrap();
+    }
+    stack.routes_mut().add(Route {
+        destination: IpCidr::new(IpAddress::V6(Ipv6::UNSPECIFIED), 0),
+        gateway: Some(router),
+        interface: index,
+        metric: 100,
+        origin: Origin::Static,
+    });
+    // As `dhcpc -6` gives up an address and takes another, the router being the same.
+    stack.remove_address(index, given).unwrap();
+    assert_eq!(
+        stack.routes_mut().lookup(far).map(|hop| hop.address),
+        Some(router)
+    );
+    assert!(stack.remove_address(index, given).is_err());
+    stack.remove_address(index, link).unwrap();
+    assert!(stack.routes_mut().lookup(far).is_none());
 }

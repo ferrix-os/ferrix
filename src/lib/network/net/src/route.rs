@@ -151,6 +151,13 @@ impl Routes {
         self.entries.retain(|route| route.interface != interface);
     }
 
+    /// Drop the routes over `interface` of one family.
+    pub fn remove_family(&mut self, interface: u32, v4: bool) {
+        self.entries.retain(|route| {
+            route.interface != interface || route.destination.address().is_v4() != v4
+        });
+    }
+
     /// Where a packet to `destination` goes.
     #[must_use]
     pub fn lookup(&self, destination: IpAddress) -> Option<NextHop> {

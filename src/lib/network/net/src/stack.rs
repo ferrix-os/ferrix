@@ -471,10 +471,24 @@ impl Stack {
         let interface = self
             .interface_mut(index)
             .ok_or(Error::AddressNotAvailable)?;
-        if !interface.remove_address(address) {
-            return Err(Error::AddressNotAvailable);
+        let held = |interface: &Interface| {
+            let mut held = interface.addresses.iter().map(|held| held.cidr);
+            held.find(|cidr| cidr.address() == address)
+        };
+        let prefix = held(interface).ok_or(Error::AddressNotAvailable)?;
+        let _ = interface.remove_address(address);
+        let v4 = address.is_v4();
+        let others = interface
+            .addresses
+            .iter()
+            .any(|held| held.cidr.address().is_v4() == v4);
+        // The other family's routes stand on its own addresses. IPv6 routes go through a
+        // link-local router, so they stand while any IPv6 address does.
+        if others && !v4 {
+            let _ = self.routes.remove(prefix, index, None);
+        } else {
+            self.routes.remove_family(index, v4);
         }
-        self.routes.remove_interface(index);
         self.add_local_routes(index);
         Ok(())
     }
