@@ -244,7 +244,22 @@ fn install_names(
     let repository = repo::repository(root, given)?;
     let done = repo::install(root, &repository, names, pkg::sig::ANCHORS)?;
     say(&replaced_lines(&done))?;
-    say(&kept_lines(root, done.iter().map(|(record, _)| record))?)
+    say(&kept_lines(root, done.iter().map(|(record, _)| record))?)?;
+    restart(root, &done, &[])
+}
+
+/// Ask init to stop, reread and restart what the transaction touched
+/// ([`pkg::services`]), saying each request that failed.
+fn restart(
+    root: &std::path::Path,
+    put: &[(
+        ferrix_pkg::record::Record,
+        Option<ferrix_pkg::record::Record>,
+    )],
+    removed: &[ferrix_pkg::record::Record],
+) -> Result<(), Error> {
+    let plan = pkg::services::plan(put, removed);
+    say(&pkg::services::apply(root, &plan))
 }
 
 /// Each file read as a package.
@@ -260,7 +275,8 @@ fn read_files(files: &[String]) -> Result<Vec<pkg::Package>, Error> {
 fn replace_files(root: &std::path::Path, files: &[String]) -> Result<(), Error> {
     let done = install_replacing(root, read_files(files)?)?;
     say(&replaced_lines(&done))?;
-    say(&kept_lines(root, done.iter().map(|(record, _)| record))?)
+    say(&kept_lines(root, done.iter().map(|(record, _)| record))?)?;
+    restart(root, &done, &[])
 }
 
 /// A line for each package put in place, naming the version it replaced.
@@ -341,7 +357,8 @@ fn upgrade(root: &std::path::Path, given: Option<&str>, names: &[String]) -> Res
         return say(&["pkg: nothing to upgrade".to_owned()]);
     }
     say(&replaced_lines(&done))?;
-    say(&kept_lines(root, done.iter().map(|(record, _)| record))?)
+    say(&kept_lines(root, done.iter().map(|(record, _)| record))?)?;
+    restart(root, &done, &[])
 }
 
 fn install_files(root: &std::path::Path, files: &[String]) -> Result<(), Error> {
@@ -358,7 +375,9 @@ fn install_files(root: &std::path::Path, files: &[String]) -> Result<(), Error> 
         })
         .collect();
     lines.extend(kept_lines(root, done.iter())?);
-    say(&lines)
+    say(&lines)?;
+    let put: Vec<_> = done.into_iter().map(|record| (record, None)).collect();
+    restart(root, &put, &[])
 }
 
 fn remove_names(root: &std::path::Path, names: &[String]) -> Result<(), Error> {
@@ -380,9 +399,12 @@ fn remove_saying(root: &std::path::Path, names: &[String]) -> Result<(), Error> 
             }
         }
     }
-    let mut lines = removed_lines(&remove_all(root, names)?);
+    let done = remove_all(root, names)?;
+    let mut lines = removed_lines(&done);
     lines.extend(left);
-    say(&lines)
+    say(&lines)?;
+    let removed: Vec<_> = done.into_iter().map(|(record, _)| record).collect();
+    restart(root, &[], &removed)
 }
 
 /// A line for each package removed, and one for each of its files that was

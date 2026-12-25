@@ -40,6 +40,7 @@ pub mod config;
 pub mod fetch;
 pub mod manage;
 pub mod repo;
+pub mod services;
 pub mod sig;
 pub mod transaction;
 

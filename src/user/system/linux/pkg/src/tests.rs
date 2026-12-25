@@ -1680,3 +1680,114 @@ mod config {
         let _ = fs::remove_dir_all(&root);
     }
 }
+
+/// A record of `name` holding `paths`, each a small file.
+fn with_files(name: &str, version: &str, paths: &[&str]) -> Record {
+    record_of(
+        name,
+        version,
+        &[],
+        this_arch(),
+        paths
+            .iter()
+            .map(|path| Installed::of(path, 0o644, path.as_bytes()))
+            .collect(),
+    )
+}
+
+#[test]
+fn an_upgrade_restarts_the_units_it_replaced_and_stops_those_it_dropped() {
+    use super::services::{Plan, plan};
+    let old = with_files(
+        "statd",
+        "1.0",
+        &[
+            "bin/statd",
+            "lib/ferrix/units/statd.service",
+            "lib/ferrix/units/statd-old.service",
+            "lib/ferrix/units/statd@.service",
+        ],
+    );
+    let new = with_files(
+        "statd",
+        "2.0",
+        &[
+            "bin/statd",
+            "lib/ferrix/units/statd.service",
+            "lib/ferrix/units/statd-new.service",
+            "lib/ferrix/units/statd.service.d/limits.conf",
+        ],
+    );
+    let done = plan(&[(new.clone(), Some(old))], &[]);
+    assert_eq!(
+        done,
+        Plan {
+            stop: vec!["statd-old.service".to_owned()],
+            reload: true,
+            restart: vec!["statd.service".to_owned()],
+        },
+        "a template runs only as someone's instance, and a new unit waits for svc enable"
+    );
+    assert_eq!(
+        done.commands(),
+        [
+            vec!["stop", "statd-old.service"],
+            vec!["daemon-reload"],
+            vec!["try-restart", "statd.service"],
+        ]
+    );
+
+    // A fresh install only has init read its units again.
+    assert_eq!(
+        plan(&[(new.clone(), None)], &[]),
+        Plan {
+            reload: true,
+            ..Plan::default()
+        }
+    );
+    // A removal stops what it took away.
+    let gone = plan(&[], &[new]);
+    assert_eq!(gone.stop, ["statd-new.service", "statd.service"]);
+    assert!(gone.reload && gone.restart.is_empty());
+    // A package with no units asks init nothing.
+    let quiet = with_files("tool", "1.0", &["bin/tool"]);
+    assert!(plan(&[(quiet.clone(), Some(quiet))], &[]).is_empty());
+}
+
+#[test]
+fn a_unit_init_refuses_is_said_and_the_others_are_still_asked() {
+    use super::services::{Plan, apply, apply_with};
+    let plan = Plan {
+        stop: vec!["a.service".to_owned()],
+        reload: true,
+        restart: vec!["b.service".to_owned(), "c.service".to_owned()],
+    };
+    let mut asked = Vec::new();
+    let lines = apply_with(&plan, |args| {
+        asked.push(args.join(" "));
+        if args.last().map(String::as_str) == Some("b.service") {
+            Err("b.service: failed to start".to_owned())
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(
+        asked,
+        [
+            "stop a.service",
+            "daemon-reload",
+            "try-restart b.service",
+            "try-restart c.service"
+        ]
+    );
+    assert_eq!(
+        lines,
+        [
+            "pkg: svc try-restart b.service failed (b.service: failed to start); the packages are in place"
+        ]
+    );
+    // Another root is not the running system: init is not asked.
+    let root = root("services-root");
+    assert!(apply(&root, &plan).is_empty());
+    let _ = fs::remove_dir_all(&root);
+}

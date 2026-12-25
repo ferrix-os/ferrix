@@ -1104,15 +1104,197 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
                 tail.join("\n    ")
             )));
         }
+        services(arch, args, &read(&program)?)?;
         println!(
             "{arch}: pkg installed, ran and removed the stat service, replaced a package and back, \
              upgraded from a signed repository with its security fix, refused all sixteen, undid a \
              stopped transaction, removed and checked what it installed, kept a changed \
              configuration file, upgraded over HTTP with curl from the second of two mirrors, \
-             and found, read and installed a package there by name with what it needs"
+             found, read and installed a package there by name with what it needs, and \
+             restarted, left stopped and stopped a packaged service under init"
         );
     }
     Ok(())
+}
+
+/// `pkg-svc` of `version`: a program that writes `says` and its pid to
+/// `/run/pkg-svc.says` and then waits, and `pkg-svc.service`, which runs it
+/// (`docs/PACKAGES.md` §3.4).
+fn made_service(version: &str, says: &str, arch: Arch) -> Result<Vec<u8>> {
+    let text = format!(
+        "[package]\nname = \"pkg-svc\"\nversion = \"{version}\"\ndescription = \"test-pkg's pkg-svc\"\n\
+         license = \"MIT\"\nabi = \"linux\"\narches = [\"{arch}\"]\n\n\
+         [[package.files]]\nfrom = \"pkg-svc\"\nto = \"bin/pkg-svc\"\nmode = \"755\"\n\n\
+         [[package.files]]\nfrom = \"pkg-svc.service\"\nto = \"{UNIT}\"\nmode = \"644\"\n",
+        arch = arch.name()
+    );
+    let mut package = manifest::recipe(&text)
+        .map_err(|error| Error::new(format!("test-pkg's pkg-svc: {error}")))?
+        .package;
+    package.arches = vec![arch.name().to_owned()];
+    let program = format!("echo \"{says} $$\" > /run/pkg-svc.says\nexec /bin/busybox sleep 1000\n")
+        .into_bytes();
+    let unit = b"[Unit]\nDescription=test-pkg's packaged service\n\n[Service]\n\
+                 ExecStart=/bin/busybox sh /bin/pkg-svc\n"
+        .to_vec();
+    let record = Record {
+        package,
+        files: vec![
+            Installed::of("bin/pkg-svc", 0o755, &program),
+            Installed::of(UNIT, 0o644, &unit),
+        ],
+    };
+    initramfs::package(&[
+        File {
+            path: "bin/pkg-svc".to_owned(),
+            mode: 0o755,
+            content: Content::Bytes(program),
+        },
+        File {
+            path: UNIT.to_owned(),
+            mode: 0o644,
+            content: Content::Bytes(unit),
+        },
+        File {
+            path: record::path("pkg-svc"),
+            mode: 0o644,
+            content: Content::Bytes(record::render(&record).into_bytes()),
+        },
+    ])
+}
+
+/// Where `pkg-svc`'s unit goes: the image's unit directory, which `pkg`
+/// asks init to read again when a package puts a unit there.
+const UNIT: &str = "lib/ferrix/units/pkg-svc.service";
+
+/// The service stage's walk: a unit of init's, as `test-devloop`'s is,
+/// since only with init as pid 1 is there a service to restart. Each check
+/// is waited for a few times, since `svc start` returns when the program
+/// is started, not when it has written its line.
+const SERVICE_SCRIPT: &str = r#"export PATH=/bin:/sbin:/usr/bin
+say() { echo "pkg-svc-test: $*"; }
+P=/var/lib/pkg-test
+says() {
+    for try in 1 2 3 4 5 6 7 8 9 10; do
+        read -r word pid < /run/pkg-svc.says 2>/dev/null && [ "$word" = "$1" ] && return 0
+        sleep 1
+    done
+    return 1
+}
+main_pid() { svc status pkg-svc.service | sed -n 's/^ *Main PID: *//p'; }
+active() { svc status pkg-svc.service | sed -n 's/^ *Active: *\([a-z]*\).*/\1/p'; }
+say "started"
+pkg install $P/svc1.fxpkg > /dev/null && say "ok installed pkg-svc"
+svc start pkg-svc.service > /dev/null && says one && say "ok pkg-svc 1.0 runs"
+before=$(main_pid)
+pkg install --replace $P/svc2.fxpkg > /dev/null && say "ok replaced pkg-svc"
+says two && say "ok the upgrade restarted pkg-svc into 2.0"
+after=$(main_pid)
+[ -n "$before" ] && [ -n "$after" ] && [ "$before" != "$after" ] && say "ok its main pid changed"
+kill -0 "$before" 2>/dev/null || say "ok the old process is gone"
+svc stop pkg-svc.service > /dev/null
+pkg install --replace $P/svc1.fxpkg > /dev/null && say "ok replaced it back while stopped"
+sleep 2
+[ "$(active)" = inactive ] && says two && say "ok a stopped service stayed stopped"
+svc start pkg-svc.service > /dev/null && says one && say "ok pkg-svc 1.0 runs again"
+pid=$(main_pid)
+pkg remove pkg-svc > /dev/null && say "ok removed pkg-svc"
+sleep 1
+kill -0 "$pid" 2>/dev/null || say "ok the removal stopped it"
+say "done"
+svc poweroff
+"#;
+
+/// The lines the service stage must print.
+const SERVICE_WANTED: [&str; 12] = [
+    "pkg-svc-test: started",
+    "pkg-svc-test: ok installed pkg-svc",
+    "pkg-svc-test: ok pkg-svc 1.0 runs",
+    "pkg-svc-test: ok replaced pkg-svc",
+    "pkg-svc-test: ok the upgrade restarted pkg-svc into 2.0",
+    "pkg-svc-test: ok its main pid changed",
+    "pkg-svc-test: ok the old process is gone",
+    "pkg-svc-test: ok replaced it back while stopped",
+    "pkg-svc-test: ok a stopped service stayed stopped",
+    "pkg-svc-test: ok pkg-svc 1.0 runs again",
+    "pkg-svc-test: ok removed pkg-svc",
+    "pkg-svc-test: ok the removal stopped it",
+];
+
+/// The service stage's own unit, on the console where the host reads it.
+const SERVICE_UNIT: &str = "[Unit]\nDescription=test-pkg's service stage\n\n[Service]\n\
+     ExecStart=/bin/busybox sh /etc/ferrix/pkg-svc-test.sh\n\
+     StandardOutput=console\nStandardError=console\n";
+
+/// `test-pkg`'s second boot of `arch`, with init as pid 1 and `program` as
+/// `/bin/pkg`: an upgrade restarts the packaged service it replaced, a
+/// service stopped stays stopped across one, and a removal stops it
+/// (`docs/PACKAGES.md` §3.4).
+fn services(arch: Arch, args: &Args, program: &[u8]) -> Result<()> {
+    let mut files = crate::init::carried(arch)?;
+    if files.is_empty() {
+        return Err(Error::new(format!(
+            "init is not built for {arch}, and test-pkg's service stage runs under it"
+        )));
+    }
+    let text = |path: &str, text: &str| File {
+        path: path.to_owned(),
+        mode: 0o644,
+        content: Content::Bytes(text.as_bytes().to_vec()),
+    };
+    let link = |path: &str, to: &str| File {
+        path: path.to_owned(),
+        mode: 0o777,
+        content: Content::Link(to.to_owned()),
+    };
+    files.extend([
+        File {
+            path: PROGRAM.to_owned(),
+            mode: 0o755,
+            content: Content::Bytes(program.to_vec()),
+        },
+        package_file("svc1", made_service("1.0", "one", arch)?),
+        package_file("svc2", made_service("2.0", "two", arch)?),
+        text("etc/ferrix/units/pkg-svc-test.service", SERVICE_UNIT),
+        link(
+            "etc/ferrix/units/multi-user.target.wants/pkg-svc-test.service",
+            "/etc/ferrix/units/pkg-svc-test.service",
+        ),
+        text("etc/ferrix/pkg-svc-test.sh", SERVICE_SCRIPT),
+        // No shell on the console: its prompt would be drawn into the lines.
+        link("etc/ferrix/units/getty@.service", "/dev/null"),
+    ]);
+    let shell =
+        zinc::built(arch)?.ok_or_else(|| Error::new(format!("zinc is not built for {arch}")))?;
+    let busybox = crate::busybox::program(arch)?;
+    let loader = cargo::build_loader(arch, args.release)?;
+    let kernel = cargo::build_kernel(arch, args.release)?;
+    let natives = native::build(arch, args.release)?;
+    let archive = initramfs::build(Some(&busybox), &natives, Some(&read(&shell)?), &files)?;
+    let options = crate::init::command_line_of(arch);
+    let image = fat::write_image_with(arch, &loader, &kernel, &archive, Some(&options))?;
+    println!("  {arch}: the service stage: pkg-svc upgraded, stopped and removed under init");
+    let lines = qemu::watch_to_power_off(arch, &image, &kernel, args, qemu::SUCCESS_MARKER)?;
+    let printed = |want: &str| lines.iter().any(|line| line.trim_end().ends_with(want));
+    let missing: Vec<&str> = SERVICE_WANTED
+        .into_iter()
+        .filter(|want| !printed(want))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let tail: Vec<&str> = lines
+        .iter()
+        .rev()
+        .take(40)
+        .rev()
+        .map(String::as_str)
+        .collect();
+    Err(Error::new(format!(
+        "{arch}: test-pkg's service stage is missing [{}]\n  The boot's last lines:\n    {}",
+        missing.join(", "),
+        tail.join("\n    ")
+    )))
 }
 
 /// `test-pkg`, or `install-app`: the package manager's two commands.
@@ -1208,7 +1390,21 @@ fn on_ferrix() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{SCRIPT, WANTED, image_anchors_for, install_root, pkg_arguments};
+    use super::{
+        SCRIPT, SERVICE_SCRIPT, SERVICE_WANTED, WANTED, image_anchors_for, install_root,
+        pkg_arguments,
+    };
+
+    #[test]
+    fn every_line_the_service_stage_wants_is_one_its_script_says() {
+        for want in SERVICE_WANTED {
+            let said = want.trim_start_matches("pkg-svc-test: ");
+            assert!(
+                SERVICE_SCRIPT.contains(&format!("say \"{said}\"")),
+                "{want}"
+            );
+        }
+    }
 
     const ANCHORS: &str = "[development.slot]\nkind = \"slot\"\nanchor_id = 32768\n\
         public_key = \"aa\"\n\n[development.package]\nkind = \"package\"\n\

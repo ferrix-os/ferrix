@@ -168,8 +168,17 @@ directory, and rows in `test-pkg`:
   person merges it and removes it. (`.pkg-new` is the transaction's own
   staging name, so it is not used for this.)
 * **No scripts.** A package runs nothing when it is installed. What would be a
-  script is `pkg`'s: after a transaction that replaced an app with a
-  `[service]`, `pkg` asks init to restart that service.
+  script is `pkg`'s, and it is about services alone: a package's services are
+  its units in `/lib/ferrix/units` (`docs/INIT.md` §4.1), templates aside.
+  Once a transaction is done, `pkg` asks init, through `/bin/svc`, to stop
+  the units of a package removed and those an upgrade dropped; to read its
+  units again (`svc daemon-reload`) when a unit file was put down, replaced
+  or removed; and to restart the units an upgrade replaced if they run
+  (`svc try-restart`, new for this). A service the person stopped stays
+  stopped, and a unit new with a package is not started: enabling it is
+  `svc enable`'s. A request init refuses is a line `pkg` says, not a
+  failure, since the files are in place by then. Init is asked only on the
+  root `/`, never on a `--root` someone else's system is in.
 
 ### 3.5 P5: the system as packages
 
@@ -306,7 +315,14 @@ nothing under `.ferrix/`, `var/lib/pkg/` or `lib/ferrix/packages/` (its own
 record aside) and nothing beneath a link it puts down: the record refuses
 it, so `pkg` and xtask both do (ledger 12854 L1, L2).
 
-Not yet: the service restart.
+**The service restart, built.** `src/user/system/linux/pkg/src/services.rs`
+works out what a transaction asks of init and asks it, one unit a command so
+that one refusal does not keep the rest from being asked; `svc try-restart`
+is the svc client's, a status and then a restart. `test-pkg` boots a second
+time on each architecture, with init as pid 1 and the walk a unit of its
+own: `pkg-svc` 1.0 started, upgraded to 2.0 and restarted with a new main
+pid, stopped and taken back to 1.0 without being started, then removed and
+stopped.
 
 **P2, built.** `src/user/system/linux/pkg/src/fetch.rs`: a repository is a
 `Source`, a directory or web mirrors, `https://` or `http://` (plain HTTP is

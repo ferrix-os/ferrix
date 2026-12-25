@@ -1055,7 +1055,7 @@ and the seat's person may power the machine off or restart it (§10.1).
 `svc` takes the verbs people already know:
 
 ```
-svc status [unit]      svc start|stop|restart|reload unit
+svc status [unit]      svc start|stop|restart|try-restart|reload unit
 svc list [--failed]    svc enable|disable|mask|unmask unit
 svc log unit           svc daemon-reload   svc isolate target
 svc poweroff|reboot    svc reset-failed [unit]
@@ -1610,7 +1610,9 @@ branch, since each is a part of the same event loop, gated together by
   length, a tag, fields; 1 MiB at most; fuzzed). Nothing blocks: a
   connection is read as bytes arrive, written as the socket takes them, and
   dropped once 4 MiB of answers wait unsent. `/bin/svc` has systemctl's
-  verbs: `status`, `list [--failed]`, `start`, `stop`, `restart`, `reload`,
+  verbs: `status`, `list [--failed]`, `start`, `stop`, `restart`,
+  `try-restart` (a restart of a unit that runs, and nothing for one that
+  does not: what `pkg` asks after an upgrade, `docs/PACKAGES.md` §3.4), `reload`,
   `isolate`, `reset-failed`, `poweroff`, `reboot`, `log [-n N]`,
   `daemon-reload`, `enable`, `disable`, `mask`, `unmask`, `set-property
   [--persistent]`, `scope` and `top`, with systemctl's exit statuses (3 for

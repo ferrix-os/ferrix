@@ -49,7 +49,7 @@ impl Failure {
 }
 
 /// The usage, for a command line `svc` does not take.
-const USAGE: &str = "usage: svc status [unit] | list [--failed] | start|stop|restart|reload unit... \
+const USAGE: &str = "usage: svc status [unit] | list [--failed] | start|stop|restart|try-restart|reload unit... \
 | isolate target | reset-failed [unit] | poweroff | reboot | log unit [-n N] | daemon-reload \
 | enable|disable|mask|unmask unit... | set-property unit Key=value... [--persistent] \
 | scope --unit NAME [--slice SLICE] PID... | top | audit";
@@ -233,6 +233,15 @@ fn run(args: &[String]) -> Result<u8, Failure> {
             }
             Ok(0)
         }
+        "try-restart" => {
+            if rest.is_empty() {
+                return Err(Failure::new(2, "svc try-restart needs a unit"));
+            }
+            for unit in rest {
+                let _ = try_restart(unit)?;
+            }
+            Ok(0)
+        }
         "isolate" => changed("isolate", &ask(&Call::Isolate(one(rest)?))?),
         "reset-failed" => changed("reset-failed", &ask(&Call::ResetFailed(optional(rest)?))?),
         "poweroff" | "reboot" if rest.is_empty() => {
@@ -316,6 +325,38 @@ fn describe(record: &Record) -> String {
 }
 
 /// `svc status unit`.
+/// Whether a unit in `active` state is running, or on its way up or
+/// reloading: what `try-restart` restarts.
+fn is_running(active: &str) -> bool {
+    matches!(active, "active" | "activating" | "reloading")
+}
+
+/// `svc try-restart unit`: restart it if it runs, and leave it as it is if
+/// not, as systemd's verb does. A package upgrade asks this of the units
+/// it replaced (`docs/PACKAGES.md` §3.4), so a service the person stopped
+/// stays stopped.
+fn try_restart(unit: &str) -> Result<u8, Failure> {
+    let units = units(ask(&Call::Status(Some(unit.to_owned())))?)?;
+    match units.first() {
+        Some(status) if is_running(&status.active) => changed(
+            &format!("restart {unit}"),
+            &ask(&Call::Restart(unit.to_owned()))?,
+        ),
+        Some(status) => {
+            let _ = writeln!(
+                io::stdout().lock(),
+                "{unit} is {}: left as it is",
+                status.active
+            );
+            Ok(0)
+        }
+        None => {
+            let _ = writeln!(io::stdout().lock(), "{unit} is not loaded: left as it is");
+            Ok(0)
+        }
+    }
+}
+
 fn status(unit: &str) -> Result<u8, Failure> {
     let units = units(ask(&Call::Status(Some(unit.to_owned())))?)?;
     let Some(status) = units.first() else {
@@ -607,6 +648,17 @@ mod tests {
         assert_eq!(run(&["frobnicate".to_owned()]).unwrap_err().status, 2);
         assert_eq!(run(&["start".to_owned()]).unwrap_err().status, 2);
         assert_eq!(run(&["log".to_owned()]).unwrap_err().status, 2);
+        assert_eq!(run(&["try-restart".to_owned()]).unwrap_err().status, 2);
+    }
+
+    #[test]
+    fn try_restart_restarts_only_what_runs() {
+        assert!(is_running("active"));
+        assert!(is_running("activating"));
+        assert!(is_running("reloading"));
+        assert!(!is_running("inactive"));
+        assert!(!is_running("failed"));
+        assert!(!is_running("deactivating"));
     }
 
     #[test]
