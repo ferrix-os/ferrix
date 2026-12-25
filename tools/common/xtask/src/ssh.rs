@@ -155,7 +155,8 @@ pub(crate) fn with_server(config: String, args: &Args, carried: &mut Vec<File>) 
     Ok(config)
 }
 
-/// Where the script `/etc/profile` runs once `eth0` has its address goes.
+/// Where the script `/etc/profile` runs once `eth0` has its address goes. After the server
+/// it runs each script in `online.d` beside it, where an app puts what it starts then.
 const ONLINE_PATH: &str = "etc/ferrix/online";
 
 /// What `build --app sshdt --ssh-key KEY` adds to an image that is put on a
@@ -189,7 +190,8 @@ pub(crate) fn for_image(args: &Args, carried: &[File]) -> Result<Vec<File>> {
     let start = format!(
         "#!/bin/sh\n# Written by cargo xtask build --ssh-key.\n\
          /{SERVER_PATH} -b 0.0.0.0 -p {GUEST_PORT} -h /{HOST_KEY_PATH} \
-         --authorized-keys /{KEYS_PATH} </dev/null >/dev/null 2>&1 &\n"
+         --authorized-keys /{KEYS_PATH} </dev/null >/dev/null 2>&1 &\n\
+         for each in /{ONLINE_PATH}.d/*; do [ -x \"$each\" ] && \"$each\"; done\n"
     );
     println!(
         "  ssh: sshdt on port {GUEST_PORT}, for the keys --ssh-key named alone; every image built \
