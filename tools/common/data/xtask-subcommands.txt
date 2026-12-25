@@ -64,6 +64,8 @@ pin-components
 ports
 release-image
 remote-desktop
+repo-build
+repo-check
 run
 run-badapple
 run-compositor

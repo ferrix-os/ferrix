@@ -2176,6 +2176,7 @@ dependencies = [
  "ferrix-partition",
  "ferrix-partition-desc",
  "ferrix-pkg",
+ "ferrix-sigverify",
  "ferrix-slots",
  "ferrix-sync",
  "ferrix-tpm2",

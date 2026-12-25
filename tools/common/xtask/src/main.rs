@@ -212,6 +212,7 @@ mod quarantine;
 mod release_chain;
 mod remote;
 mod rename_crash;
+mod repo;
 mod reserve;
 mod restart;
 mod riscv_iommu;
@@ -685,6 +686,7 @@ const TASKS: &[&[Task]] = &[
     phone::TASKS,
     pipe_bench::TASKS,
     pkg::TASKS,
+    repo::TASKS,
     ports::TASKS,
     postmortem::TASKS,
     watchdog::TASKS,

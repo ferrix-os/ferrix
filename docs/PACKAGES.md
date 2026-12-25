@@ -110,12 +110,12 @@ lines the directory repositories give, plus a transfer cut at its bound.
 
 ### 3.3 P3: the published repository
 
-* `cargo xtask repo build --arch <arch|all> --out DIR [--previous URL]`
+* `cargo xtask repo-build --arch <arch|all> --out DIR [--app NAME]... [--key LABEL]`
   builds every app as `--everything` does, puts each `.fxpkg` under
   `DIR/<arch>/`, writes `index.toml` with `index::render`, the sequence one
   above the previous published index's, and signs the index and each
   package with the key it is given;
-* `cargo xtask repo check DIR` reads a repository back as `pkg` would: every
+* `cargo xtask repo-check --from DIR` reads a repository back as `pkg` would: every
   file its index names, every signature, and the sequence;
 * a workflow builds it on every promotion to `main` and pushes it to
   `ferrix-os/packages`, which GitHub Pages serves; it signs with a CI
@@ -323,6 +323,25 @@ time on each architecture, with init as pid 1 and the walk a unit of its
 own: `pkg-svc` 1.0 started, upgraded to 2.0 and restarted with a new main
 pid, stopped and taken back to 1.0 without being started, then removed and
 stopped.
+
+**P3's commands, built** (2026-12-25; the workflow that publishes is not).
+`tools/common/xtask/src/repo.rs`. `repo-build` takes `--out DIR` as the
+repository last published, a checkout of `ferrix-os/packages` or nothing:
+the new index is one above DIR's, keeps its entries, and adds each app's
+package; a version published already is left alone if its bytes are the
+same and refused if they are not ("give it a new version"). It signs with
+the soft signer's `--key LABEL` (`dev-package`), and refuses before writing
+a key that is no development package anchor of `signing-anchors.toml`, since
+no `pkg` would accept what it signs; it then checks what it wrote.
+`repo-check` reads every architecture's directory back as `pkg` does, with
+the same verifier and the same subjects, floors and families: the index's
+signature with its sequence as its security version, each package's size,
+digest and signature, and no file the index does not name. `test-pkg` runs
+the check on the host over its own repositories under its throwaway key
+before it boots, and requires five of them taken and the four `pkg` must
+refuse refused for the same reason (a digest, a signature by another key,
+none, an index changed under its signature). `--previous URL` is not built:
+the directory is the previous repository.
 
 **P2, built.** `src/user/system/linux/pkg/src/fetch.rs`: a repository is a
 `Source`, a directory or web mirrors, `https://` or `http://` (plain HTTP is

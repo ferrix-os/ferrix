@@ -130,7 +130,7 @@ pub(crate) struct App {
 }
 
 impl App {
-    fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         &self.recipe.package.name
     }
 
@@ -960,7 +960,7 @@ fn install(packages: &[Vec<u8>]) -> Result<Vec<ports::File>> {
 }
 
 /// The record inside a package.
-fn package_record(bytes: &[u8]) -> Result<Record> {
+pub(crate) fn package_record(bytes: &[u8]) -> Result<Record> {
     let prefix = format!("{}/", record::RECORDS);
     for entry in Archive::new(bytes).entries() {
         let entry = entry.map_err(|error| Error::new(format!("a package: {error:?}")))?;

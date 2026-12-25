@@ -102,6 +102,26 @@ fn image_anchors() -> Result<Option<String>> {
     image_anchors_for(&level, &text)
 }
 
+/// The development package anchors of the anchors file, in
+/// `FERRIX_PKG_ANCHORS`'s form: what a development image's `pkg` trusts, and
+/// what `repo-build` and `repo-check` hold a repository to
+/// ([`crate::repo`]).
+///
+/// # Errors
+///
+/// A file that does not read or parse, or one with no development package
+/// anchor.
+pub(crate) fn development_anchors() -> Result<String> {
+    let path = paths::workspace_root().join(ANCHORS_FILE);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| Error::new(format!("reading {}: {error}", path.display())))?;
+    image_anchors_for("none", &text)?.ok_or_else(|| {
+        Error::new(format!(
+            "{ANCHORS_FILE} has no development package anchor ([development.*], kind \"package\")"
+        ))
+    })
+}
+
 /// The package anchors an image of `level` gives its `pkg`, from the
 /// anchors file's `text`: every `[development.*]` anchor of kind `package`
 /// for level `none`, and none for any claimed level (the customer's
@@ -963,6 +983,59 @@ fn serve(arch: Arch, files: &[File]) -> Result<u16> {
     Ok(port)
 }
 
+/// What `repo-check` must say of each of the boot's repositories
+/// ([`repositories`]): `None` that it passes, else a word of its refusal.
+const HOST_CHECKS: [(&str, Option<&str>); 9] = [
+    ("good", None),
+    ("older", None),
+    ("same-sequence", None),
+    ("missing", None),
+    ("web", None),
+    ("bad-digest", Some("its SHA-256 differs")),
+    ("bad-signature", Some("(BadSignature)")),
+    ("unsigned", Some("there is no index.toml.fxsig")),
+    ("changed-index", Some("(PayloadMismatch)")),
+];
+
+/// `repo-check`'s reading of the boot's repositories on the host, under the
+/// throwaway key (`crate::repo::check_files`): each of [`HOST_CHECKS`]
+/// passes or is refused as it says, as the boot's `pkg` must find them, so
+/// the check a published repository goes through is held to the same
+/// cases.
+fn checked_on_the_host(arch: Arch, files: &[File], signer: &Signer) -> Result<()> {
+    let anchors = crate::repo::anchors_of(&signer.anchors())?;
+    for (dir, refusal) in HOST_CHECKS {
+        let at = format!("{REPOSITORIES}/{dir}/{}/", arch.name());
+        let mut found = std::collections::BTreeMap::new();
+        for file in files {
+            if let (Some(name), Content::Bytes(bytes)) =
+                (file.path.strip_prefix(&at), &file.content)
+            {
+                let _ = found.insert(name.to_owned(), bytes.clone());
+            }
+        }
+        let checked = crate::repo::check_files(arch, &found, &anchors);
+        match (refusal, checked) {
+            (None, Ok(_)) => {}
+            (Some(word), Err(error)) if error.to_string().contains(word) => {}
+            (None, Err(error)) => {
+                return Err(Error::new(format!(
+                    "{arch}: repo-check refused test-pkg's {dir} repository: {error}"
+                )));
+            }
+            (Some(word), checked) => {
+                return Err(Error::new(format!(
+                    "{arch}: repo-check did not refuse test-pkg's {dir} repository for `{word}`: \
+                     {:?}",
+                    checked.map(|index| index.sequence)
+                )));
+            }
+        }
+    }
+    println!("  {arch}: repo-check passed five of test-pkg's repositories and refused four");
+    Ok(())
+}
+
 /// `test-pkg`'s packages under [`PACKAGES`], with `pkg` itself at
 /// [`PROGRAM`]: statd, pkg-base 1.0 and 2.0 with a copy of each changed
 /// after its record was written, pkg-user, and pkg-conf 1.0 and 2.0.
@@ -1044,6 +1117,7 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
             .ok_or_else(|| Error::new(format!("the statd app is not built for {arch}")))?;
         let mut files = local_files(arch, &read(&program)?, read(&statd)?)?;
         files.extend(repositories(arch, &mut signer)?);
+        checked_on_the_host(arch, &files, &signer)?;
         // The same repositories, served by the host over HTTP, and curl, which
         // pkg fetches with, installed by pkg itself from its package.
         let port = serve(arch, &files)?;

@@ -52,6 +52,9 @@ ferrix-argon2.workspace = true
 # will be the same code, so the images this builds and the installs it will
 # make cannot disagree about what a package is.
 ferrix-pkg.workspace = true
+# The verifier `pkg` checks a repository's signatures with: `repo-check`
+# reads a repository back as `pkg` would (`src/repo.rs`).
+ferrix-sigverify.workspace = true
 # btrfs as the kernel writes it, and the kernel's own unpacking of an archive
 # into it: `build --disk-root` puts the system on the root volume with the
 # code a first boot would do it with (`src/disk_root.rs`), so no second
