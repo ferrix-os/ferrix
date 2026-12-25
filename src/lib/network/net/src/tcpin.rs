@@ -7,8 +7,6 @@
 //! with a reset, which is what tells the other end to stop retransmitting
 //! rather than leaving it to time out.
 
-use alloc::vec;
-
 use ferrix_kmem::{Charge, boxed_footprint};
 use ferrix_nettcp::{Connection, Request, SeqNumber, State};
 use ferrix_netwire::tcp::{self, Flags};
@@ -58,6 +56,14 @@ impl Stack {
             && let Some(listener) = self.find_listener(local)
         {
             self.open_from_request(listener, local, remote, &segment, now);
+            return;
+        }
+
+        if self.cookies_at.is_some()
+            && let Some(listener) = self.find_listener(local)
+            && let Some(connection) = self.redeem_cookie(local, remote, &segment, now)
+        {
+            self.open_from_cookie(listener, local, remote, connection, &segment, now);
             return;
         }
 
@@ -116,25 +122,14 @@ impl Stack {
         let Some(Socket::Listen(waiting)) = self.sockets.get(&listener.0) else {
             return;
         };
-        if waiting.ready.len() >= waiting.backlog || waiting.pending.len() >= waiting.backlog {
-            // The backlog is full, of connections made or still being made.
-            // Dropping the request is what Linux does without SYN cookies:
-            // the peer retransmits, and by then the program may have
-            // accepted one.
+        if waiting.ready.len() >= waiting.backlog {
+            // The program has not taken the connections it has. The peer asks
+            // again, and by then it may have.
             self.counters.no_socket += 1;
             self.counters.tcp_backlog += 1;
             return;
         }
-        let family = waiting.family;
-        let options = waiting.options;
-        let owner = waiting.owner;
-        // Charged to the listener's job before anything is made; a job at
-        // its limit drops the request as a full backlog does.
-        let Ok(heap) = Charge::to(owner, boxed_footprint::<StreamSocket>()) else {
-            self.counters.no_socket += 1;
-            self.counters.tcp_charge += 1;
-            return;
-        };
+        let crowded = waiting.pending.len() >= waiting.backlog;
         let request = Request {
             sequence: SeqNumber(segment.header.sequence),
             window: segment.header.window,
@@ -143,15 +138,70 @@ impl Stack {
             selective_ack: segment.header.options.sack_permitted,
             timestamp: segment.header.options.timestamp.map(|(value, _)| value),
         };
-        let iss = SeqNumber(self.random.next_u32());
-        let config = self.tcp_config(remote.address);
-        let mut connection = Connection::accept(config, local.port, remote.port, iss, &request);
-        connection.set_timestamp_offset(self.random.next_u32());
-        if connection.charge_to(owner).is_err() {
-            self.counters.no_socket += 1;
-            self.counters.tcp_charge += 1;
+        if crowded {
+            // As many requests wait as may: this one is answered and forgotten.
+            if let Some(header) = self.cookie_answer(local, remote, request, now) {
+                self.send_segment(local, remote, &header, now);
+            }
             return;
         }
+        let iss = self.first_sequence(local, remote, now);
+        let config = self.tcp_config(remote.address);
+        let mut connection = Connection::accept(config, local.port, remote.port, iss, &request);
+        connection.set_timestamp_offset(self.stamp_offset(local, remote));
+        let _ = self.keep_connection(listener, local, remote, connection);
+    }
+
+    /// Open the connection a SYN cookie stood for with the segment that brought
+    /// it back.
+    fn open_from_cookie(
+        &mut self,
+        listener: SocketId,
+        local: Endpoint,
+        remote: Endpoint,
+        mut connection: Connection,
+        segment: &tcp::Segment<'_>,
+        now: Millis,
+    ) {
+        let full = match self.sockets.get(&listener.0) {
+            Some(Socket::Listen(waiting)) => waiting.ready.len() >= waiting.backlog,
+            _ => true,
+        };
+        if full {
+            // The peer sends its data again, and the cookie with it.
+            self.counters.no_socket += 1;
+            self.counters.tcp_backlog += 1;
+            return;
+        }
+        let _ = connection.on_segment(now, segment);
+        if !connection.state().is_synchronised() {
+            return;
+        }
+        if let Some(id) = self.keep_connection(listener, local, remote, connection) {
+            self.counters.delivered += 1;
+            self.promote(id);
+        }
+    }
+
+    /// Put a connection of `listener`'s in the table, charged to its job, which
+    /// may be at its limit: then it is dropped, as with a full backlog.
+    fn keep_connection(
+        &mut self,
+        listener: SocketId,
+        local: Endpoint,
+        remote: Endpoint,
+        mut connection: Connection,
+    ) -> Option<SocketId> {
+        let Some(Socket::Listen(waiting)) = self.sockets.get(&listener.0) else {
+            return None;
+        };
+        let (family, options, owner) = (waiting.family, waiting.options, waiting.owner);
+        let heap = Charge::to(owner, boxed_footprint::<StreamSocket>()).ok();
+        let Some(heap) = heap.filter(|_| connection.charge_to(owner).is_ok()) else {
+            self.counters.no_socket += 1;
+            self.counters.tcp_charge += 1;
+            return None;
+        };
         let id = self.install_stream(StreamSocket {
             family,
             local,
@@ -168,7 +218,7 @@ impl Stack {
             waiting.pending.push(id);
         }
         self.counters.accepted += 1;
-        let _ = now;
+        Some(id)
     }
 
     /// Move a connection that finished its handshake onto its listener's
@@ -234,17 +284,28 @@ impl Stack {
             urgent_pointer: 0,
             options: tcp::Options::default(),
         };
-        let pseudo = pseudo_of(local.address, remote.address);
-        let mut packet = vec![0_u8; tcp::MIN_HEADER_LEN];
-        if header.emit(&[], pseudo, &mut packet).is_err() {
-            return;
-        }
         self.counters.resets_sent += 1;
+        self.send_segment(local, remote, &header, now);
+    }
+
+    /// Send a segment that belongs to no connection and carries nothing.
+    fn send_segment(
+        &mut self,
+        local: Endpoint,
+        remote: Endpoint,
+        header: &tcp::Header,
+        now: Millis,
+    ) {
+        let pseudo = pseudo_of(local.address, remote.address);
+        let mut packet = [0_u8; tcp::MAX_HEADER_LEN];
+        let Ok(length) = header.emit(&[], pseudo, &mut packet) else {
+            return;
+        };
         let _ = self.send_ip_with_options(
             local.address,
             remote.address,
             tcp::PROTOCOL,
-            &packet,
+            packet.get(..length).unwrap_or_default(),
             Options {
                 hop_limit: self.config.hop_limit,
                 udp_dont_fragment: true,

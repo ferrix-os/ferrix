@@ -153,13 +153,16 @@ pub fn core() -> &'static NetCore {
     first().core()
 }
 
-/// A stack with its loopback, seeded from the clock.
+/// A stack with its loopback, seeded from the kernel's random numbers.
 ///
-/// The seed is what makes an initial sequence number and an ephemeral port
-/// unguessable. A counter would be worse than nothing: it would look random in
-/// a log and be predictable to anyone who saw one connection.
+/// The seed is what makes an initial sequence number, a SYN cookie and an
+/// ephemeral port unguessable. It was the time since boot until 2026-12-25,
+/// which looks random in a log and is a few guesses to anyone who knows when
+/// the machine started.
 fn seeded(mut stack: Stack) -> Stack {
-    stack.seed(crate::timer::now_nanos().wrapping_mul(0x2545_F491_4F6C_DD1D));
+    let mut secret = [0; 32];
+    crate::random::fill(&mut secret);
+    stack.seed_secret(&secret);
     stack
 }
 

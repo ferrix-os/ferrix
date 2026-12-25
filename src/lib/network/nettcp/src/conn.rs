@@ -60,6 +60,9 @@ pub const MAX_RETRANSMITS: u32 = 15;
 /// Linux's `tcp_syn_retries`.
 pub const MAX_SYN_RETRANSMITS: u32 = 6;
 
+/// How many times the answer to one is, Linux's `tcp_synack_retries`.
+pub const MAX_SYN_ACK_RETRANSMITS: u32 = 5;
+
 /// What a connection is built with.
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
@@ -355,6 +358,24 @@ impl Connection {
             request.selective_ack,
             request.timestamp.is_some(),
         );
+        connection
+    }
+
+    /// The connection whose `SYN, ACK` was sent without keeping it, now that the
+    /// peer's answer has come: a SYN cookie's. `iss` is that answer's number,
+    /// and `request` what the cookie says was asked for. The segment that
+    /// brought it goes to [`Connection::on_segment`] next, which opens it.
+    #[must_use]
+    pub fn resume(
+        config: Config,
+        local_port: u16,
+        remote_port: u16,
+        iss: SeqNumber,
+        request: &Request,
+    ) -> Connection {
+        let mut connection = Connection::accept(config, local_port, remote_port, iss, request);
+        connection.snd_nxt = iss.advance(1);
+        connection.snd_max = connection.snd_nxt;
         connection
     }
 

@@ -762,8 +762,18 @@ fn listener_pressure(pending: bool) {
     let newcomer = wire.one.open_tcp(Family::V4);
     wire.one.connect(newcomer, local, wire.now).expect("third");
     wire.exchange();
-    assert_eq!(wire.two.counters().no_socket, drops + 1);
-    assert_eq!(wire.two.sockets.len(), sockets);
+    if pending {
+        // Requests that wait take up the room, so this one is answered with a
+        // cookie, and is a connection once that comes back.
+        assert_eq!(wire.two.counters().no_socket, drops);
+        assert_eq!(wire.two.counters().cookies_taken, 1);
+        assert_eq!(wire.two.sockets.len(), sockets + 1);
+        assert_eq!(state(&wire.one, newcomer), Some(State::Established));
+    } else {
+        // The program has not taken the connection it has: come back later.
+        assert_eq!(wire.two.counters().no_socket, drops + 1);
+        assert_eq!(wire.two.sockets.len(), sockets);
+    }
 
     // Bytes on the established connection still cross before the clock moves.
     assert_eq!(

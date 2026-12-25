@@ -16,9 +16,9 @@ use alloc::vec::Vec;
 use ferrix_netwire::ethernet::{self, Mac, ethertype};
 use ferrix_netwire::{arp, icmpv6, ipv4, ipv6, ndp};
 
-use crate::addr::{IpAddress, Ipv4, Ipv6};
+use crate::addr::{Endpoint, IpAddress, Ipv4, Ipv6};
 use crate::iface::Medium;
-use crate::rand::Random;
+use crate::secret::Purpose;
 use crate::socket::{Error, Options};
 use crate::stack::{Millis, Outgoing, Stack};
 
@@ -235,8 +235,10 @@ impl Stack {
     /// Counted for each host apart and from a number of its own: one counter
     /// for all would tell any of them how much is sent to the others.
     pub(crate) fn next_identification(&mut self, destination: Ipv4) -> u16 {
-        let host = u64::from(u32::from_be_bytes(destination.octets()));
-        let hash = Random::new(self.ip_id_key ^ host).next_u64();
+        let host = Endpoint::new(IpAddress::V4(destination), 0);
+        let hash = self
+            .secret
+            .number(Purpose::Identification, host, host, [0; 2]);
         let [first, second, bucket, ..] = hash.to_be_bytes();
         let Some(count) = self
             .ip_ids

@@ -20,7 +20,7 @@ use ferrix_netwire::tcp::{Flags, Header, Options, SackBlock};
 
 use crate::conn::{
     Connection, DELAYED_ACK, FALLBACK_SEGMENT, FIN_WAIT_2_TIMEOUT, MAX_RETRANSMITS,
-    MAX_SYN_RETRANSMITS, MIN_PATH_SEGMENT, Progress, TIME_WAIT,
+    MAX_SYN_ACK_RETRANSMITS, MAX_SYN_RETRANSMITS, MIN_PATH_SEGMENT, Progress, TIME_WAIT,
 };
 use crate::rtt::Millis;
 use crate::seq::SeqNumber;
@@ -102,10 +102,10 @@ impl Connection {
             self.retransmit_at = None;
             return Progress::default();
         }
-        let limit = if self.state == State::SynSent || self.state == State::SynReceived {
-            MAX_SYN_RETRANSMITS
-        } else {
-            MAX_RETRANSMITS
+        let limit = match self.state {
+            State::SynSent => MAX_SYN_RETRANSMITS,
+            State::SynReceived => MAX_SYN_ACK_RETRANSMITS,
+            _ => MAX_RETRANSMITS,
         };
         if self.rtt.backoff() >= limit {
             self.fail(Failure::TimedOut);

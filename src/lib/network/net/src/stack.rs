@@ -26,6 +26,7 @@ use crate::ports;
 use crate::rand::Random;
 use crate::reassembly::Reassembler;
 use crate::route::{Origin, Route, Routes};
+use crate::secret::{Purpose, Secret};
 use crate::socket::{
     DatagramSocket, Error, Family, ListenSocket, RawSocket, Readiness, Shutdown, Socket, SocketId,
     StreamSocket,
@@ -91,8 +92,16 @@ pub struct Counters {
     pub no_socket: u64,
     /// TCP segments without a matching connection or listener.
     pub tcp_unmatched: u64,
-    /// Connection requests beyond the listen backlog.
+    /// Connection requests dropped because the listener's program had not
+    /// taken the connections it has.
     pub tcp_backlog: u64,
+    /// Requests answered with a SYN cookie, connections made of one, and
+    /// segments that acknowledged none while they were about.
+    pub cookies_sent: u64,
+    /// See [`Counters::cookies_sent`].
+    pub cookies_taken: u64,
+    /// See [`Counters::cookies_sent`].
+    pub cookies_refused: u64,
     /// TCP requests refused by resource accounting.
     pub tcp_charge: u64,
     /// UDP datagrams without a bound socket.
@@ -157,8 +166,10 @@ pub struct Stack {
     /// The identifications of IPv4 datagrams that may be fragmented, counted
     /// apart for hosts that hash apart.
     pub(crate) ip_ids: [u16; IDENTIFICATIONS],
-    /// What that hash and each host's first number are made from.
-    pub(crate) ip_id_key: u64,
+    /// The key of every number a stranger must not foretell.
+    pub(crate) secret: Secret,
+    /// When a SYN cookie last went out.
+    pub(crate) cookies_at: Option<Millis>,
     /// What has been seen.
     pub(crate) counters: Counters,
     /// Ports no socket of this stack may hold: the ones native service units declare
@@ -191,7 +202,8 @@ impl Stack {
             reassembly: Reassembler::new(),
             config,
             ip_ids: [0; IDENTIFICATIONS],
-            ip_id_key: 0,
+            secret: Secret::default(),
+            cookies_at: None,
             counters: Counters::default(),
             reserved: Vec::new(),
         };
@@ -236,11 +248,45 @@ impl Stack {
     }
 
     /// Seed the generator that chooses initial sequence numbers and ephemeral
-    /// ports. A stack that is never seeded is deterministic and says so in
+    /// ports, for a test: a stack on a network takes [`Stack::seed_secret`].
+    /// A stack that is never seeded is deterministic and says so in
     /// [`crate::rand`].
     pub fn seed(&mut self, seed: u64) {
         self.random.reseed(seed);
-        self.ip_id_key = self.random.next_u64();
+        let (low, high) = (self.random.next_u64(), self.random.next_u64());
+        self.secret = Secret::new((u128::from(low) | (u128::from(high) << 64)).to_le_bytes());
+    }
+
+    /// Seed the stack from random bytes nobody else has, which a stack on a
+    /// network needs: sequence numbers, SYN cookies and timestamps are only as
+    /// hard to foretell as these. The key and the generator take bytes of their
+    /// own, since the generator's follow from what it puts out.
+    pub fn seed_secret(&mut self, bytes: &[u8; 32]) {
+        let (key, rest) = bytes.split_at(16);
+        let half = |from: &[u8]| {
+            let mut to = [0; 16];
+            to.copy_from_slice(from);
+            to
+        };
+        self.secret = Secret::new(half(key));
+        self.random.reseed(u128::from_le_bytes(half(rest)) as u64);
+    }
+
+    /// The first sequence number of a connection (RFC 6528): a clock, so that
+    /// one between the same ends begins past the last, plus a number of theirs.
+    pub(crate) fn first_sequence(
+        &self,
+        local: Endpoint,
+        remote: Endpoint,
+        now: Millis,
+    ) -> ferrix_nettcp::SeqNumber {
+        let ends = self.secret.number(Purpose::Sequence, local, remote, [0; 2]) as u32;
+        ferrix_nettcp::SeqNumber(ends.wrapping_add((now as u32).wrapping_mul(250)))
+    }
+
+    /// Where the timestamps between two ends start.
+    pub(crate) fn stamp_offset(&self, local: Endpoint, remote: Endpoint) -> u32 {
+        self.secret.number(Purpose::Stamp, local, remote, [0; 2]) as u32
     }
 
     /// What has been seen.
@@ -981,7 +1027,7 @@ impl Stack {
             },
             port,
         );
-        let iss = ferrix_nettcp::SeqNumber(self.random.next_u32());
+        let iss = self.first_sequence(local, remote, now);
         let options = self
             .sockets
             .get(&id.0)
@@ -989,7 +1035,7 @@ impl Stack {
             .unwrap_or_default();
         let config = self.tcp_config(remote.address);
         let mut connection = Connection::connect(config, local.port, remote.port, iss);
-        connection.set_timestamp_offset(self.random.next_u32());
+        connection.set_timestamp_offset(self.stamp_offset(local, remote));
         let heap = Charge::bytes(boxed_footprint::<StreamSocket>()).map_err(|_| Error::NoMemory)?;
         connection
             .charge_to(heap.owner())

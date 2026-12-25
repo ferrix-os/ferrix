@@ -735,4 +735,13 @@ what its TCP left out. What was missing is in, for what it does:
 * **Options** are padded in front, in the order other stacks use, and an answer
   takes up only what its request offered.
 
-Open: ECN, SYN cookies, and a congestion control past NewReno.
+* **Floods.** When as many requests wait as a listener has room for, the next
+  are answered with a SYN cookie and forgotten (RFC 4987): the answer's number
+  carries when it was made, the segment size and a proof, and a peer that uses
+  timestamps brings its window scale and SACK back in one. A request was
+  dropped then, so a few hundred forged ones a minute kept everybody out.
+* **Numbers nobody foretells.** Sequence numbers (RFC 6528), cookies, timestamps
+  and identifications are SipHash-2-4 of the two ends under a key from the
+  kernel's random numbers. The stack had been seeded with the time since boot.
+
+Open: ECN, and a congestion control past NewReno.
