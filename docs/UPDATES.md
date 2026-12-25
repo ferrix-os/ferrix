@@ -166,7 +166,8 @@ there.
 
 ### 2.4 (d) The gate (built with each step)
 
-`cargo xtask test-pkg --kernel-profile fast` (since 2026-12-25 only a
+`cargo xtask test-pkg --kernel-profile fast` (`desktop` on ARMv7-A; since
+2026-12-25 only a
 profile whose image key `packages` is `development` carries `pkg`; its rows
 are development rows, never evidence for a claim: SAFETY-MANUAL AoU-51)
 serves a repository from a directory in its boot's

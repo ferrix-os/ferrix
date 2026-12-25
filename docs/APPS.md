@@ -373,7 +373,10 @@ the old version had is deleted, and the new record is renamed over the old
 one last: until then the old record is the package's and owns every path, so
 a replacement that stopped part way is finished by running it again. A
 running program keeps the file it started from. `cargo xtask install-app
---app NAME` builds an app and replaces it in the running system that way.
+--app NAME` builds an app and replaces it in the running system that way,
+on a machine whose image has `pkg`: one built with `--kernel-profile fast`
+or `desktop`, whose image key `packages` is `development`; `present`, the
+default, and `max` carry none (ledger 12856 R4).
 
 `cargo xtask test-pkg` boots it on every architecture: it installs, runs and
 removes the stat service, replaces a package with its next version and back

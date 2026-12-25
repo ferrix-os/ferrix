@@ -631,7 +631,11 @@ is `development` (fast and desktop, both at level `none`); `max` and
 12854 P1 and P2, 12855; the customer, 2026-12-25, for `max`). When M7 claims
 sc2 for fast, its `packages` becomes `absent` with the claim: `held` allows
 `development` at sc2 only as an unclaimed target (`docs/BUILD-FLAGS.md`
-§3.1).
+§3.1). An `absent` image leaves `/bin/pkg` out of what it writes, but does
+not take away one an earlier development image put on the same persistent
+disk, nor what that `pkg` installed there: the integrator shall not reuse a
+development machine's disk for a configuration a claim is made of (ledger
+12856 R3).
 
 ### AoU-27 — a program keeps no caller-saved VFP register live across a blocking native call (ARMv7-A)
 On ARMv7-A, `channel_write_read`, `object_wait_one` and `port_wait` made with

@@ -296,7 +296,9 @@ ledger 12854, 12855; the customer for `max`). The profile decides, by the
 image key `packages` (`docs/BUILD-FLAGS.md` §3.1): `development` in `fast`
 and `desktop`, `absent` in `present` (the default) and in `max`, which is
 never to carry a package manager. An `absent` image has no `/bin/pkg`, and
-xtask refuses one that does. `test-pkg` runs under `--kernel-profile fast`.
+xtask refuses one that does. `test-pkg` runs under `--kernel-profile fast`,
+and on ARMv7-A, which fast is not built for, under `desktop` (ledger 12856
+R1).
 Which keys a carried `pkg` trusts is still the level's to decide. No claimed
 configuration carries `pkg` (SAFETY-MANUAL AoU-51), and a row taken after a
 `pkg` install is a development row, not evidence for a claim. A package puts

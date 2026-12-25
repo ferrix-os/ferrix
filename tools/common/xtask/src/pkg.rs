@@ -1019,7 +1019,8 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
     if !carries_it()? {
         return Err(Error::new(
             "test-pkg boots the package manager, and this run's profile has packages = \"absent\" \
-             (the default, present, and max do): run it with --kernel-profile fast",
+             (the default, present, and max do): run it with --kernel-profile fast, or desktop \
+             on ARMv7-A, which fast is not built for",
         ));
     }
     let mut signer = Signer::new()?;

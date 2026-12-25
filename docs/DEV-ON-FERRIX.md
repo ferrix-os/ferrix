@@ -288,7 +288,10 @@ renamed over them, what only the old version had deleted, the record renamed
 over the old one last, so running it again finishes a replacement that
 stopped) and `cargo xtask install-app --app <name>`, which builds and
 replaces. It stays root's: a person in `wheel` runs it through
-`su`. 20 s from edit to running, today.
+`su`. 20 s from edit to running, today. The machine has to have `pkg`, so it
+runs an image built with `--kernel-profile fast` or `desktop`; the default
+profile, `present`, and `max` carry none (`docs/BUILD-FLAGS.md` §3.1,
+`packages`; ledger 12856 R4).
 
 **A service.** Works today: replace the file, `svc restart <unit>`. This is
 what `test-devloop` gates. A unit under `/etc/ferrix/units` is read again by

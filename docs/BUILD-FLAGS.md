@@ -249,7 +249,8 @@ Not flags, and why:
   is never to carry one. `pkg::carried` leaves it out of an `absent` image,
   and xtask refuses an `absent` image that holds it
   (`initramfs::refuse_package_manager`); `test-pkg` runs only under a
-  `development` profile (`--kernel-profile fast`). Which keys a carried
+  `development` profile (`--kernel-profile fast`; on ARMv7-A, which fast
+  is not built for, `desktop`). Which keys a carried
   `pkg` trusts stays the level's to decide (`pkg::image_anchors`: the
   development package anchors at level `none` alone). `absent` allows every
   level; `development` allows `none`, and is **held** at `sc2`: a value's
