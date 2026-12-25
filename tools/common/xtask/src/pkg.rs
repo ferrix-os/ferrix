@@ -82,12 +82,43 @@ const ANCHORS_FILE: &str = "tools/common/data/signing-anchors.toml";
 ///
 /// # Errors
 ///
-/// A build that fails, or an anchors file that does not read.
+/// A build that fails, an anchors file that does not read, or a `pkg`
+/// built trusting a key whose bytes it does not hold ([`holds_its_anchors`]).
 pub(crate) fn build(arch: Arch) -> Result<Option<PathBuf>> {
-    match image_anchors()? {
-        Some(anchors) => build_trusting(arch, Some(&anchors), "pkg-anchored"),
-        None => build_trusting(arch, None, "pkg"),
+    let Some(anchors) = image_anchors()? else {
+        return build_trusting(arch, None, "pkg");
+    };
+    let built = build_trusting(arch, Some(&anchors), "pkg-anchored")?;
+    if let Some(program) = &built {
+        holds_its_anchors(&read(program)?, &anchors)?;
     }
+    Ok(built)
+}
+
+/// That `program`, a `pkg` built trusting `anchors`, holds each one's tree
+/// root whole, as the claimed-image scan looks for it
+/// (`crate::signing::refuse_development_anchors_at`): what keeps a
+/// development image's `pkg` out of a claimed image is that scan, so a
+/// layout it could not see is refused here rather than trusted (ledger
+/// 12858 K2).
+///
+/// # Errors
+///
+/// A key whose bytes the scan does not find in `program`.
+fn holds_its_anchors(program: &[u8], anchors: &str) -> Result<()> {
+    for anchor in crate::repo::anchors_of(anchors)? {
+        let root = anchor.public_key.get(28..).unwrap_or_default().to_vec();
+        let name = format!("{:#06x}", anchor.id);
+        let keys = [(name.clone(), root)];
+        if crate::signing::refuse_development_anchors_at("present", "pkg", program, &keys).is_ok() {
+            return Err(Error::new(format!(
+                "pkg was built trusting the package key {name}, and the claimed-image scan does \
+                 not find the key's bytes in it: an image of a claimed profile holding this pkg \
+                 would not be refused"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// `FERRIX_PKG_ANCHORS` for this run's image: [`image_anchors_for`] its
@@ -1497,7 +1528,7 @@ mod tests {
         for level in ["present", "dal-c", "eal5"] {
             assert_eq!(image_anchors_for(level, ANCHORS).unwrap(), None, "{level}");
         }
-        // No package key in the file, as today: nothing either.
+        // No package key in a file: nothing either.
         let without =
             "[development.slot]\nkind = \"slot\"\nanchor_id = 32768\npublic_key = \"aa\"\n";
         assert_eq!(image_anchors_for("none", without).unwrap(), None);
@@ -1505,7 +1536,11 @@ mod tests {
         let real =
             std::fs::read_to_string(crate::paths::workspace_root().join(super::ANCHORS_FILE))
                 .unwrap();
-        let _ = image_anchors_for("none", &real).unwrap();
+        let given = image_anchors_for("none", &real).unwrap().unwrap();
+        assert!(
+            given.starts_with("0x8003:"),
+            "a development image's pkg trusts the development package key 0x8003: {given}"
+        );
     }
 
     #[test]

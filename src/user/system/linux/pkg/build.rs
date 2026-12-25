@@ -3,10 +3,12 @@
 //!
 //! `FERRIX_PKG_ANCHORS` names them: entries `<anchor id>:<HSS public key in
 //! hex>` separated by white space, every id a development key's (`0x8000`
-//! and up, §6.4). Unset, as for every image today, the table is empty and
-//! `pkg` refuses every repository: no package key exists in
-//! `tools/common/data/signing-anchors.toml` yet. `cargo xtask test-pkg` sets
-//! it to the throwaway key it signs its repositories with.
+//! and up, §6.4). xtask sets it for a development image (level `none`, the
+//! `fast` and `desktop` profiles) to the development package key 0x8003 of
+//! `tools/common/data/signing-anchors.toml`, which signs no repository
+//! yet; `cargo xtask test-pkg` sets it to the throwaway key it signs its
+//! repositories with. Unset, the table is empty and `pkg` refuses every
+//! repository.
 
 #![allow(
     clippy::print_stdout,

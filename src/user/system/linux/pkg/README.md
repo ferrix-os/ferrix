@@ -27,8 +27,9 @@ advisory; `pkg update` refuses an index older than the one it accepted
 before, and `pkg upgrade` a file that is not the one the index names
 (`docs/UPDATES.md`). The index and every package carry a signature beside
 them, `docs/SIGNING.md`'s manifest of kind 5, verified with the anchors
-compiled in from `FERRIX_PKG_ANCHORS` (`build.rs`): none in the `pkg` an
-image carries until a package key exists, so it refuses every repository.
+compiled in from `FERRIX_PKG_ANCHORS` (`build.rs`): in a `fast` or
+`desktop` image, the development package key 0x8003, which no repository is
+signed with yet (`cargo xtask repo-build` signs one).
 
 There is no database: the records are what is installed. An install,
 replacement or upgrade of any number of packages is one transaction, with a

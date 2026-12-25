@@ -389,12 +389,17 @@ directory of its own, `pkg-anchored`, when it trusts one. The claimed-image
 scan needs nothing new: `signing::refuse_in_image` already refuses any image
 of a claimed level whose bytes hold a `[development.*]` key's tree root,
 `pkg`'s compiled-in table included, as soon as the key is in the file. Its
-planted-control row is owed with the key, since there is no package key for
-an image to hold until then. (d) unchanged: `pkg` keeps profile 0xFF. (e)
+planted control came with the key (K2, below). (d) unchanged: `pkg` keeps profile 0xFF. (e)
 unchanged: `test-pkg` signs with its throwaway keys.
 
-**Owed for P1: (a), the key.** It is made in
-`~/.local/share/ferrix/signing-dev/` with `ferrix-softsign keygen`, H15,
-anchor id 0x8003, kind `package`, after the consultant's one-line OK (ledger
-9932 (8)). With the key in the file, every development image's `pkg` trusts
-it with no further change.
+**P1 (a), the key, made** (2026-12-25, ledger 12858 OK IF K1-K5):
+`ferrix-softsign keygen dev-package --height 15` on nazuna, its state in
+`~/.local/share/ferrix/signing-dev/dev-package` alone, and
+`[development.package]`, anchor id 32771 (0x8003), in
+`signing-anchors.toml`. Every `fast` and `desktop` image's `pkg` trusts it;
+no repository is signed with it yet (P3). `pkg::build` refuses a `pkg`
+built trusting a key whose tree root the claimed-image scan does not find in
+its bytes, and `signing.rs`'s test refuses the key in a `present` and an
+`sc2` image and takes it at `none` (K2). The repository attacker's rows --
+replay held, freeze and first update open -- are in
+`docs/certification/VULNERABILITY-ANALYSIS.md` (K5).

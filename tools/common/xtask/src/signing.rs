@@ -763,7 +763,7 @@ mod tests {
     #[test]
     fn a_development_key_is_refused_only_in_a_claimed_image() {
         let keys = development_keys(&anchors()).unwrap();
-        assert_eq!(keys.len(), 4);
+        assert_eq!(keys.len(), 5);
         assert!(keys.iter().all(|(_, root)| root.len() == 24));
         let mut image = vec![0u8; 1000];
         assert!(refuse_development_anchors_at("present", "loader", &image, &keys).is_ok());
@@ -956,6 +956,23 @@ mod tests {
         assert!(refuse_development_anchors_at("present", "loader", &image, &keys).is_err());
         assert!(refuse_development_anchors_at("sc2", "initramfs", &image, &keys).is_err());
         assert!(refuse_development_anchors_at("none", "loader", &image, &keys).is_ok());
+    }
+
+    /// The development package key, which a development image's `pkg`
+    /// trusts, is refused in a claimed image as every development key is
+    /// (ledger 12858 K2).
+    #[test]
+    fn the_package_key_is_refused_in_a_claimed_image() {
+        let keys = development_keys(&anchors()).unwrap();
+        let (_, root) = keys
+            .iter()
+            .find(|(name, _)| name == "package")
+            .expect("the package key is in the anchors file");
+        let mut image = vec![0u8; 333];
+        image.extend_from_slice(root);
+        assert!(refuse_development_anchors_at("present", "initramfs", &image, &keys).is_err());
+        assert!(refuse_development_anchors_at("sc2", "initramfs", &image, &keys).is_err());
+        assert!(refuse_development_anchors_at("none", "initramfs", &image, &keys).is_ok());
     }
 
     /// The image check refuses a planted root in either part at this run's

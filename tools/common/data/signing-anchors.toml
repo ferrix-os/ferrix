@@ -37,6 +37,16 @@ anchor_id = 32770
 public_key = "000000010000000c00000007f8b9fdf561e778cfb3b30de16bb66091e76d5f008c139e2239a504a2bfb1a7ef17299fc3c521f84c"
 made = "2026-10-24, ferrix-softsign keygen dev-driver --height 15, on nazuna"
 
+# The development package key (docs/PACKAGES.md §3.1, docs/UPDATES.md §4
+# item 1; consultant OK IF K1-K5, ledger 12858): what a development image's
+# pkg trusts (fast and desktop; max and present carry no pkg). It signs no
+# repository yet.
+[development.package]
+kind = "package"
+anchor_id = 32771
+public_key = "000000010000000c00000007408de071530ab0971728000506672a3efd1019ba03c4aa57c63a16e2e87b18c963e17967bde519e9"
+made = "2026-12-25, ferrix-softsign keygen dev-package --height 15, on nazuna"
+
 # The CI development key (docs/SIGNING.md §6.5; consultant OK IF (1)-(8),
 # ledger 4005, and OK IF (1)-(10), ledger 4188; the customer's OK of
 # 2026-10-25, relayed by the product owner). Generated on 2026-10-25 on

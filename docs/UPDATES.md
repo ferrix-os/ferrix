@@ -118,9 +118,11 @@ key per kind. Packages are not one of its kinds, so step b adds the fifth:
   per board.
 * Anchors: compiled into `pkg` (SIGNING.md §6.1's rule for every verifier in
   the image), from a generated table. The `pkg` an image carries has no
-  package anchor until a development package key exists in
-  `signing-anchors.toml`, so it refuses every signed repository, failing
-  closed. `test-pkg` makes a throwaway key per run, outside any git tree,
+  package anchor but in a development image (`fast`, `desktop`), whose
+  `pkg` trusts the development package key 0x8003 of
+  `signing-anchors.toml` (2026-12-25, ledger 12858); without an anchor it
+  refuses every signed repository, failing closed. `test-pkg` makes a
+  throwaway key per run, outside any git tree,
   and builds its own `pkg` with that key's anchor.
 * Revocations of package keys (kind 4 with target 5) are verified by the
   same code; `pkg` holds no revoked list until S7 gives the slot one.
@@ -201,8 +203,8 @@ profile carries `pkg`.
 8. **Advisories are one line in the index**, with an id of the form
    `FXSA-<year>-<n>` by convention; no advisory feed of its own yet.
 9. **No unsigned mode.** A missing signature is refused as a bad one is,
-   and the `pkg` an image carries, trusting no package key yet, refuses every
-   repository rather than accept an unsigned one.
+   and a `pkg` that trusts no package key refuses every repository rather
+   than accept an unsigned one.
 10. **The index is verified once, when `pkg update` accepts it**, before one
     byte of it is parsed; `newer` and `upgrade` trust the accepted copy in
     `var/lib/pkg/`, which only root writes. `upgrade` fetches only what that
@@ -218,10 +220,13 @@ profile carries `pkg`.
 13. **The transaction is a journal and renames**, not a snapshot (§2.3); a
     `.pkg-old` already in the way is refused before anything changes. A
     removal stays as it was: record first, then files.
-14. **No development-key refusal row.** SIGNING.md §6.4's refusal of a
-    development key is by image, at build time, for a claimed profile, and no
-    claimed profile carries `pkg` with a package anchor, so `test-pkg` has no
-    build that must refuse one.
+14. **The development-key refusal row came with the key** (2026-12-25,
+    ledger 12858 K2). SIGNING.md §6.4's refusal of a development key is by
+    image, at build time, for a claimed profile: `signing.rs`'s
+    `the_package_key_is_refused_in_a_claimed_image` refuses 0x8003's tree
+    root in a `present` and an `sc2` image and takes it at `none`, and
+    `pkg::build` refuses a `pkg` trusting a key whose root the scan does
+    not find in its bytes. `test-pkg` keeps its throwaway keys.
 
 ## 4. Left, in order
 
@@ -240,8 +245,10 @@ profile carries `pkg`.
    the text saying a claimed profile's `pkg` trusts nothing; (e) `test-pkg`
    keeping its throwaway keys, so the gate never needs `signing-dev`. With
    it come VULNERABILITY-ANALYSIS's rows for a repository attacker: replay,
-   freeze and the first update (§2.2). Until then a development image's
-   `pkg` refuses every repository.
+   freeze and the first update (§2.2). *Made 2026-12-25 (ledger 12858
+   OK IF K1-K5): `[development.package]`, 0x8003; a `fast` or `desktop`
+   pkg trusts it, and no repository is signed with it yet (P3,
+   PACKAGES.md §3.3).*
 2. Fetching over HTTP with the curl app. *Built 2026-12-24, PACKAGES.md §3.2.*
 3. **The customer's questions** (ledger line 9932 (7), SIGNING.md §12
    Q11, filed and not waited for): is there a product package key at all
@@ -316,8 +323,9 @@ consultant (above). `pkg` verifies with it in `src/user/system/linux/pkg/src/sig
 index, with the accepted sequence as the floor, and requires the sequence
 the index says to be the one signed; `pkg upgrade` verifies each package's
 `.fxsig` after its size and digest. The anchors are compiled in from
-`FERRIX_PKG_ANCHORS` (`build.rs`); unset, as for every image, `pkg` trusts
-no package key and refuses every repository. Host tests sign with the soft
+`FERRIX_PKG_ANCHORS` (`build.rs`): the development package key 0x8003 in a
+`fast` or `desktop` image; unset, `pkg` trusts no package key and refuses
+every repository. Host tests sign with the soft
 signer as a dev-dependency: a key not the anchor's, no anchor at all, the
 index signed as a package, a sequence other than the signed one, a missing
 signature, a package signed by another key or as another package, each

@@ -74,11 +74,12 @@ slot** (`floors` covers kinds 1 to 4) **and no TPM floor** (§7): `pkg`'s
 floor is the sequence of the index it accepted last, a file in the root
 that root writes (`UPDATES.md` §2.2, what the signatures do not show). Its
 anchors are compiled into `pkg` from `FERRIX_PKG_ANCHORS` when it is built,
-development ids only (0x8000 and up, which `pkg`'s `build.rs` holds), and
-**no image carries one**: xtask builds every image's `pkg` with that
-variable empty, so it trusts no package key and refuses every repository.
-Only `test-pkg`'s own `pkg` trusts a key, a throwaway one of that run
-(§6.4).
+development ids only (0x8000 and up, which `pkg`'s `build.rs` holds).
+**Only a development image carries one**: xtask builds a `fast` or
+`desktop` image's `pkg` trusting the development package key 0x8003
+(`signing-anchors.toml`, 2026-12-25, ledger 12858), and no claimed image
+carries `pkg` at all (SAFETY-MANUAL AoU-51). `test-pkg`'s own `pkg` trusts a
+throwaway key of that run instead (§6.4).
 
 ### 1.2 The manifest
 
@@ -739,8 +740,8 @@ program, slice S1). **It is never used for a release** (D4).
   H10 keys with the soft signer for each run, in a directory it makes for
   itself outside any git tree, and deletes them with the run (D5). They take
   **anchor id 0x8f00**, a development id that `signing-anchors.toml` gives
-  no key: apart from nazuna's 0x8000-0x8002, from 0x8003, which a
-  development package key will take (`UPDATES.md` §4), and from CI's 0x9000
+  no key: apart from nazuna's 0x8000-0x8002, from 0x8003, the development
+  package key (`UPDATES.md` §4), and from CI's 0x9000
   and up (§6.5). Only the `pkg` built for that boot trusts one of them, in a
   target directory of its own. `pkg`'s host tests make keys of their own
   under the same id.
