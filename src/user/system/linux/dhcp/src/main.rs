@@ -1,10 +1,11 @@
-//! `dhcpc`: take an IPv4 lease for an interface and apply it (the library's
+//! `dhcpc`: take an IPv4 lease for an interface, or with `-6` an IPv6 one, and apply it (the library's
 //! documentation, `src/lib.rs`, says what and how).
 //!
 //! A command line it does not take is the usage and status 2; a failure is
 //! one line, `dhcpc: ` and why, on standard error, and status 1 -- `-n`'s
 //! round with no lease among them.
 
+mod six_run;
 mod sys;
 
 use std::io::Write as _;
@@ -17,7 +18,7 @@ use dhcp::client::{Action, Client, Config, Destination};
 use dhcp::message::{Reply, kind};
 use dhcp::{Lease, frame, rtnl};
 
-use sys::{Netlink, Packet};
+use sys::{IP_PROTOCOL, Netlink, Packet};
 
 /// The link's broadcast address.
 const BROADCAST_MAC: [u8; 6] = [0xFF; 6];
@@ -39,7 +40,12 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(&args) {
+    let ran = if args.six {
+        six_run::run(&args)
+    } else {
+        run(&args)
+    };
+    match ran {
         Ok(status) => ExitCode::from(status),
         Err(error) => {
             let _ = writeln!(std::io::stderr(), "dhcpc: {}: {error}", args.interface);
@@ -112,7 +118,8 @@ fn run(args: &Args) -> Result<u8, String> {
         // Open whenever the client is asking; a held lease needs no socket
         // until its timer is due, and the first send opens it again.
         if !client.is_bound() && run.packet.is_none() {
-            run.packet = Some(Packet::open(run.index).map_err(|error| error.to_string())?);
+            run.packet =
+                Some(Packet::open(run.index, IP_PROTOCOL).map_err(|error| error.to_string())?);
         }
         let timeout = client.wake().map(|due| due.saturating_sub(start.elapsed()));
         let Some(packet) = &run.packet else {
@@ -222,7 +229,8 @@ impl Run<'_> {
         );
         let packet = frame::wrap(from, address, message).map_err(|error| format!("{error:?}"))?;
         if self.packet.is_none() {
-            self.packet = Some(Packet::open(self.index).map_err(|error| error.to_string())?);
+            self.packet =
+                Some(Packet::open(self.index, IP_PROTOCOL).map_err(|error| error.to_string())?);
         }
         if let Some(socket) = &self.packet {
             // A send the link refused is one more unanswered try, and the

@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! dhcpc -i IFACE [-n] [-q] [-t TRIES] [-T SECONDS] [-A SECONDS] [-f]
+//! dhcpc -6 -i IFACE
 //! ```
 //!
 //! It asks for a lease on `IFACE` -- DISCOVER, OFFER, REQUEST, ACK (RFC
@@ -27,6 +28,8 @@
 //! address away again if the lease runs out (RFC 2131 §4.4.5). `-f`, stay in
 //! the foreground, is accepted and is what it always does.
 //!
+//! With `-6` it is a DHCPv6 client instead ([`six`]), which always stays.
+//!
 //! # Where things are
 //!
 //! Everything that decides is here and runs on the host: [`message`], the
@@ -44,6 +47,7 @@ pub mod client;
 pub mod frame;
 pub mod message;
 pub mod rtnl;
+pub mod six;
 
 #[cfg(test)]
 mod tests;

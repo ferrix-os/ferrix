@@ -684,9 +684,11 @@ const LEASE_ONCE: &str = "dhcpc -i eth0 -n -q -t 5 -T 2 2>/dev/null || echo 'eth
 
 /// The same in an image that gives a native service a port: the client stays to renew the
 /// lease `netd` follows (`crate::dhcp::hold_the_lease`), and asks on where there is none yet;
+/// and so does the one for IPv6, which nobody waits for, since most networks have none;
 /// the shell waits for the address no longer than the other's five tries.
 const LEASE_HELD: &str = "\
 { dhcpc -i eth0 -t 5 -T 2 2>/dev/null & }
+\t\t{ dhcpc -6 -i eth0 2>/dev/null & }
 \t\ttries=10
 \t\tuntil ip -o addr show eth0 | grep -q ' inet ' || [ $tries = 0 ]; do
 \t\t\tsleep 1; tries=$((tries - 1))

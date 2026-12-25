@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 /// The usage line.
-pub const USAGE: &str = "usage: dhcpc -i IFACE [-n] [-q] [-f] [-t TRIES] [-T SECONDS] [-A SECONDS]";
+pub const USAGE: &str =
+    "usage: dhcpc -i IFACE [-6 | [-n] [-q] [-t TRIES] [-T SECONDS] [-A SECONDS]] [-f]";
 
 /// What the command line asked.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -21,6 +22,9 @@ pub struct Args {
     pub exit_without_lease: bool,
     /// Exit with status 0 once the lease is applied (`-q`).
     pub quit_with_lease: bool,
+    /// Ask for an IPv6 address (`-6`), and stay to hold it; the other options but `-i` are
+    /// the IPv4 client's.
+    pub six: bool,
 }
 
 impl Default for Args {
@@ -32,6 +36,7 @@ impl Default for Args {
             pause: Duration::from_secs(20),
             exit_without_lease: false,
             quit_with_lease: false,
+            six: false,
         }
     }
 }
@@ -59,6 +64,7 @@ where
                 'n' => parsed.exit_without_lease = true,
                 'q' => parsed.quit_with_lease = true,
                 'f' => {}
+                '6' => parsed.six = true,
                 'i' | 't' | 'T' | 'A' => {
                     let rest = flags.get(at + flag.len_utf8()..).unwrap_or_default();
                     let value = if rest.is_empty() {

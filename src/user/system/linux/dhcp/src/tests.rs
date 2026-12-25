@@ -773,6 +773,7 @@ fn the_command_line_every_caller_used_for_udhcpc_is_taken() {
             pause: secs(20),
             exit_without_lease: true,
             quit_with_lease: true,
+            six: false,
         }
     );
     assert_eq!(
@@ -789,4 +790,30 @@ fn a_command_line_it_does_not_take_is_refused() {
     assert!(parse(&["-t", "many"]).is_err());
     assert!(parse(&["eth0"]).is_err());
     assert!(parse(&["-i", "../../etc"]).is_err());
+}
+
+#[test]
+fn an_ipv6_address_and_route_are_asked_for_as_ip_does() {
+    use crate::rtnl::{Change, address_six, default_route_six};
+    let address: std::net::Ipv6Addr = "2001:db8::91".parse().expect("an address");
+    let added = address_six(1, Change::Add, 2, address, 128);
+    // The header, then family 10, prefix 128, no flags, scope universe, interface 2.
+    assert_eq!(added.get(4..6), Some(&20_u16.to_ne_bytes()[..]));
+    assert_eq!(added.get(16..24), Some(&[10, 128, 0, 0, 2, 0, 0, 0][..]));
+    assert!(added.windows(16).any(|bytes| bytes == address.octets()));
+    let gone = address_six(1, Change::Remove, 2, address, 128);
+    assert_eq!(gone.get(4..6), Some(&21_u16.to_ne_bytes()[..]));
+    let router: std::net::Ipv6Addr = "fe80::1".parse().expect("an address");
+    let local = address_six(1, Change::Add, 2, router, 64);
+    assert_eq!(local.get(19), Some(&253), "scope link");
+    let route = default_route_six(1, Change::Add, 2, router);
+    assert_eq!(route.get(4..6), Some(&24_u16.to_ne_bytes()[..]));
+    assert_eq!(route.get(16..18), Some(&[10, 0][..]), "to everywhere");
+    assert!(route.windows(16).any(|bytes| bytes == router.octets()));
+}
+
+#[test]
+fn the_ipv6_client_is_an_option() {
+    let parsed = args::parse(["-6", "-i", "eth1"].map(str::to_owned)).expect("taken");
+    assert!(parsed.six && parsed.interface == "eth1");
 }

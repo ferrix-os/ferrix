@@ -13,8 +13,10 @@ use std::time::Duration;
 
 use dhcp::rtnl::{self, Outcome};
 
-/// `ETH_P_IP`, in network order as a packet socket's protocol is given.
-const IP_PROTOCOL: u16 = 0x0800_u16.to_be();
+/// `ETH_P_IP` and `ETH_P_IPV6`, in network order as a packet socket's protocol is given.
+pub(crate) const IP_PROTOCOL: u16 = 0x0800_u16.to_be();
+/// The other.
+pub(crate) const IPV6_PROTOCOL: u16 = 0x86DD_u16.to_be();
 
 /// The longest netlink reply read at once: a dump of a few interfaces and
 /// addresses is far less.
@@ -135,16 +137,17 @@ impl Netlink {
     }
 }
 
-/// An `AF_PACKET` datagram socket for IPv4 on one interface.
+/// An `AF_PACKET` datagram socket for one protocol on one interface.
 #[derive(Debug)]
 pub(crate) struct Packet {
     fd: OwnedFd,
     index: i32,
+    protocol: u16,
 }
 
 impl Packet {
-    /// The socket, bound to interface `index` and to IPv4 frames.
-    pub(crate) fn open(index: u32) -> io::Result<Packet> {
+    /// The socket, bound to interface `index` and to `protocol`'s frames.
+    pub(crate) fn open(index: u32, protocol: u16) -> io::Result<Packet> {
         let index = i32::try_from(index)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "an interface index"))?;
         // SAFETY: a plain call with no pointers.
@@ -152,7 +155,7 @@ impl Packet {
             libc::socket(
                 libc::AF_PACKET,
                 libc::SOCK_DGRAM | libc::SOCK_CLOEXEC,
-                i32::from(IP_PROTOCOL),
+                i32::from(protocol),
             )
         };
         if raw < 0 {
@@ -160,7 +163,7 @@ impl Packet {
         }
         // SAFETY: `raw` was just made and nothing else owns it.
         let fd = unsafe { OwnedFd::from_raw_fd(raw) };
-        let address = link_address(index, None);
+        let address = link_address(index, protocol, None);
         // SAFETY: `address` is a `sockaddr_ll` and the length says so.
         let bound = unsafe {
             libc::bind(
@@ -172,12 +175,16 @@ impl Packet {
         if bound < 0 {
             return Err(failed("bind(AF_PACKET)"));
         }
-        Ok(Packet { fd, index })
+        Ok(Packet {
+            fd,
+            index,
+            protocol,
+        })
     }
 
-    /// Send `packet`, an IPv4 packet, to the hardware address `to`.
+    /// Send `packet`, from its IP header on, to the hardware address `to`.
     pub(crate) fn send(&self, to: [u8; 6], packet: &[u8]) -> io::Result<()> {
-        let address = link_address(self.index, Some(to));
+        let address = link_address(self.index, self.protocol, Some(to));
         // SAFETY: `packet` is readable for its length, and `address` is a
         // `sockaddr_ll` whose length is given.
         let sent = unsafe {
@@ -202,11 +209,11 @@ impl Packet {
         wait_readable(&self.fd, timeout)
     }
 
-    /// The frame waiting, as its IPv4 packet, and the hardware address it
+    /// The frame waiting, as its packet, and the hardware address it
     /// came from.
     pub(crate) fn receive(&self) -> io::Result<(Vec<u8>, [u8; 6])> {
         let mut buffer = vec![0_u8; FRAME_ROOM];
-        let mut from = link_address(self.index, None);
+        let mut from = link_address(self.index, self.protocol, None);
         let mut from_len = socklen::<libc::sockaddr_ll>();
         // SAFETY: `buffer` is writable for its length, and `from` is a
         // `sockaddr_ll` of the length `from_len` gives.
@@ -232,13 +239,13 @@ impl Packet {
     }
 }
 
-/// A `sockaddr_ll` for IPv4 on interface `index`, to hardware address `to`.
-fn link_address(index: i32, to: Option<[u8; 6]>) -> libc::sockaddr_ll {
+/// A `sockaddr_ll` for `protocol` on interface `index`, to hardware address `to`.
+fn link_address(index: i32, protocol: u16, to: Option<[u8; 6]>) -> libc::sockaddr_ll {
     // SAFETY: all-zero is a valid `sockaddr_ll`; the fields that matter are
     // set below.
     let mut address: libc::sockaddr_ll = unsafe { zeroed() };
     address.sll_family = u16::try_from(libc::AF_PACKET).unwrap_or(17);
-    address.sll_protocol = IP_PROTOCOL;
+    address.sll_protocol = protocol;
     address.sll_ifindex = index;
     if let Some(to) = to {
         address.sll_halen = 6;

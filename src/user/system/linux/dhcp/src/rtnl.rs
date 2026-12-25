@@ -7,16 +7,16 @@
 //! caller's. A change is sent with `NLM_F_ACK`, so each has an answer --
 //! an `NLMSG_ERROR` whose error is 0 for success -- and [`outcome`] reads it.
 
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 use ferrix_linux_abi::netlink::{
     IFA_ADDRESS, IFA_BROADCAST, IFA_LOCAL, IFF_UP, IFLA_ADDRESS, IFLA_IFNAME, IfAddrMsg, IfInfoMsg,
     NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_EXCL, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR,
-    NlMsgErr, NlMsgHdr, RT_SCOPE_UNIVERSE, RT_TABLE_MAIN, RTA_GATEWAY, RTA_OIF, RTM_DELADDR,
-    RTM_DELROUTE, RTM_GETADDR, RTM_GETLINK, RTM_NEWADDR, RTM_NEWLINK, RTM_NEWROUTE, RTN_UNICAST,
-    RtMsg,
+    NlMsgErr, NlMsgHdr, RT_SCOPE_LINK, RT_SCOPE_UNIVERSE, RT_TABLE_MAIN, RTA_GATEWAY, RTA_OIF,
+    RTM_DELADDR, RTM_DELROUTE, RTM_GETADDR, RTM_GETLINK, RTM_NEWADDR, RTM_NEWLINK, RTM_NEWROUTE,
+    RTN_UNICAST, RtMsg,
 };
-use ferrix_linux_abi::socket::{AF_INET, AF_UNSPEC};
+use ferrix_linux_abi::socket::{AF_INET, AF_INET6, AF_UNSPEC};
 use ferrix_netlink::{Address, Attr, Messages, Value, Writer};
 
 /// `RTPROT_DHCP`: the routes this client adds say who added them, as
@@ -171,6 +171,59 @@ pub fn delete_default_route(seq: u32, index: u32) -> Vec<u8> {
         &route_body().to_bytes(),
         &attributes,
     )
+}
+
+/// What is done to an IPv6 address or route.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Change {
+    /// It is added, and refused if it is there.
+    Add,
+    /// It is taken away.
+    Remove,
+}
+
+/// `address`/`prefix` on or off interface `index`, as `ip -6 addr` asks.
+#[must_use]
+pub fn address_six(seq: u32, change: Change, index: u32, address: Ipv6Addr, prefix: u8) -> Vec<u8> {
+    let value = Value::Address(Address::V6(address.octets()));
+    let attributes = [Attr::new(IFA_LOCAL, value), Attr::new(IFA_ADDRESS, value)];
+    let body = IfAddrMsg {
+        family: inet6(),
+        scope: if address.is_unicast_link_local() {
+            RT_SCOPE_LINK
+        } else {
+            RT_SCOPE_UNIVERSE
+        },
+        ..address_body(index, prefix)
+    };
+    let (kind, flags) = match change {
+        Change::Add => (RTM_NEWADDR, NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL),
+        Change::Remove => (RTM_DELADDR, NLM_F_ACK),
+    };
+    request(kind, flags, seq, &body.to_bytes(), &attributes)
+}
+
+/// The IPv6 default route through `gateway` on interface `index`, as `ip -6 route` asks.
+#[must_use]
+pub fn default_route_six(seq: u32, change: Change, index: u32, gateway: Ipv6Addr) -> Vec<u8> {
+    let attributes = [
+        Attr::new(RTA_GATEWAY, Value::Address(Address::V6(gateway.octets()))),
+        Attr::new(RTA_OIF, Value::U32(index)),
+    ];
+    let body = RtMsg {
+        family: inet6(),
+        ..route_body()
+    };
+    let (kind, flags) = match change {
+        Change::Add => (RTM_NEWROUTE, NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL),
+        Change::Remove => (RTM_DELROUTE, NLM_F_ACK),
+    };
+    request(kind, flags, seq, &body.to_bytes(), &attributes)
+}
+
+/// `AF_INET6` as a fixed header's family byte.
+fn inet6() -> u8 {
+    u8::try_from(AF_INET6).unwrap_or(10)
 }
 
 /// `AF_INET` as a fixed header's family byte.
