@@ -336,6 +336,12 @@ pub fn recipe(text: &str) -> Result<Recipe, Error> {
         return refuse("[[package.files]]: a package installs at least one file".to_owned());
     }
     no_path_twice(files.iter().map(|file| file.to.as_str()))?;
+    placed_where_it_may_go(
+        &files
+            .iter()
+            .map(|file| (file.to.as_str(), false))
+            .collect::<Vec<_>>(),
+    )?;
     config_files_are_files(&package.config, |path| {
         files
             .iter()
@@ -794,6 +800,42 @@ pub fn is_safe_path(path: &str) -> bool {
         && path
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// The places under the root no package puts anything: the system's
+/// own, and `pkg`'s. Each with why (ledger 12854 L1).
+const RESERVED: [(&str, &str); 3] = [
+    (".ferrix", "the copy the system says never exists (AoU-24)"),
+    ("var/lib/pkg", "pkg's own journal, lock and lists"),
+    ("lib/ferrix/packages", "where only the records go"),
+];
+
+/// Every path of `files`, each `(path, is_link)`, is somewhere a package
+/// may put it: under none of [`RESERVED`] (a record's own file is not among
+/// `files`), and beneath no link the same package puts down, which would
+/// send it where the link points (ledger 12854 L1, L2).
+pub(crate) fn placed_where_it_may_go(files: &[(&str, bool)]) -> Result<(), Error> {
+    for &(path, _) in files {
+        if let Some((place, why)) = RESERVED.iter().find(|(place, _)| {
+            path == *place
+                || path
+                    .strip_prefix(place)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        }) {
+            return refuse(format!("`{path}` is under `{place}/`, {why}"));
+        }
+        if let Some((link, _)) = files.iter().find(|(link, is_link)| {
+            *is_link
+                && path
+                    .strip_prefix(link)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        }) {
+            return refuse(format!(
+                "`{path}` is beneath `{link}`, a link the same package puts down"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Every key of `table` is one of `known`.

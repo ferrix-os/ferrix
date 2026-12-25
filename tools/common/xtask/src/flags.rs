@@ -933,6 +933,22 @@ pub(crate) fn this_image() -> Result<(String, String)> {
     Ok((image_manifest(resolved, &profile), writer))
 }
 
+/// This run's profile's value of the image key `key`, or `absent` when it
+/// names none (docs/BUILD-FLAGS.md §3.1).
+///
+/// # Errors
+///
+/// As [`this_run`] and [`Profile::load`].
+pub(crate) fn image_value(key: &str) -> Result<String> {
+    let resolved = this_run()?;
+    let profile = Profile::load(&resolved.base)?;
+    Ok(profile
+        .image
+        .iter()
+        .find(|(named, _)| named == key)
+        .map_or_else(|| "absent".to_owned(), |(_, value)| value.clone()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

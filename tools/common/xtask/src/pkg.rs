@@ -71,7 +71,7 @@ pub(crate) const TASKS: &[Task] = &[
 /// The workspace.
 const DIR: &str = "src/user/system/linux/pkg";
 /// Where the program goes.
-const PROGRAM: &str = "bin/pkg";
+pub(crate) const PROGRAM: &str = "bin/pkg";
 
 /// The anchors file, whose `[development.*]` anchors of kind `package` a
 /// development image's `pkg` trusts (`docs/PACKAGES.md` §3.1).
@@ -178,12 +178,28 @@ fn build_trusting(arch: Arch, anchors: Option<&str>, dir: &str) -> Result<Option
     Ok(Some(program))
 }
 
-/// What an image carries for the package manager on `arch`: `/bin/pkg`.
+/// Whether this run's profile carries the package manager: its image key
+/// `packages` is `development` (docs/BUILD-FLAGS.md §3.1; ledger 12854 P1,
+/// 12855 H4). Which keys it trusts is the level's to say ([`image_anchors`]).
+///
+/// # Errors
+///
+/// A profile that does not read.
+pub(crate) fn carries_it() -> Result<bool> {
+    Ok(crate::flags::image_value("packages")? == "development")
+}
+
+/// What an image carries for the package manager on `arch`: `/bin/pkg`,
+/// where the profile carries it ([`carries_it`]), and nothing elsewhere.
 ///
 /// # Errors
 ///
 /// A build that fails.
 pub(crate) fn carried(arch: Arch) -> Result<Vec<File>> {
+    if !carries_it()? {
+        println!("  no package manager: this profile has packages = \"absent\"");
+        return Ok(Vec::new());
+    }
     let Some(program) = build(arch)? else {
         return Ok(Vec::new());
     };
@@ -1000,6 +1016,12 @@ const TIMEOUT: u64 = 300;
 ///
 /// A build that fails, or a line the boot did not print.
 pub(crate) fn test_pkg(args: &Args) -> Result<()> {
+    if !carries_it()? {
+        return Err(Error::new(
+            "test-pkg boots the package manager, and this run's profile has packages = \"absent\" \
+             (the default, present, and max do): run it with --kernel-profile fast",
+        ));
+    }
     let mut signer = Signer::new()?;
     // The repositories are fetched over HTTP too: the guest takes a lease
     // and reaches the host at 10.0.2.2 (`serve`).

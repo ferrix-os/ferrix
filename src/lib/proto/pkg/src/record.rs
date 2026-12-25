@@ -176,6 +176,12 @@ pub fn parse(text: &str) -> Result<Record, Error> {
         .map(read_installed)
         .collect::<Result<Vec<_>, _>>()?;
     manifest::no_path_twice(files.iter().map(|file| file.path.as_str()))?;
+    manifest::placed_where_it_may_go(
+        &files
+            .iter()
+            .map(|file| (file.path.as_str(), file.link.is_some()))
+            .collect::<Vec<_>>(),
+    )?;
     manifest::config_files_are_files(&package.config, |path| {
         files
             .iter()

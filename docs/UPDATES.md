@@ -166,7 +166,10 @@ there.
 
 ### 2.4 (d) The gate (built with each step)
 
-`cargo xtask test-pkg` serves a repository from a directory in its boot's
+`cargo xtask test-pkg --kernel-profile fast` (since 2026-12-25 only a
+profile whose image key `packages` is `development` carries `pkg`; its rows
+are development rows, never evidence for a claim: SAFETY-MANUAL AoU-51)
+serves a repository from a directory in its boot's
 root and requires: an index read and accepted; `pkg newer` naming a newer
 version and a security fix with its advisory; the upgrade applied, the
 dependency it pulls with it; and each refusal next to the control that

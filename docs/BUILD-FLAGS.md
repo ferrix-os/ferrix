@@ -242,6 +242,25 @@ Not flags, and why:
   is `crash_collector`'s (3595 (C3)). Each value allows: `absent` all,
   `present` `present` and `none`. `config_updates` (3564 (S11)) is a later
   key of the same kind, not built.
+* **`packages`** (`absent` | `development`; ledger 12854 P1, 12855) is
+  image content: whether the image carries the package manager, `/bin/pkg`
+  (`docs/PACKAGES.md`). `development` in `fast` and `desktop`; `absent` in
+  `present` and, by the customer's decision of 2026-12-25, in `max`, which
+  is never to carry one. `pkg::carried` leaves it out of an `absent` image,
+  and xtask refuses an `absent` image that holds it
+  (`initramfs::refuse_package_manager`); `test-pkg` runs only under a
+  `development` profile (`--kernel-profile fast`). Which keys a carried
+  `pkg` trusts stays the level's to decide (`pkg::image_anchors`: the
+  development package anchors at level `none` alone). `absent` allows every
+  level; `development` allows `none`, and is **held** at `sc2`: a value's
+  `held` levels allow it at one of them only while a profile holds that
+  level as its `target_level` with `level = "none"`, never once `level`
+  claims it. So fast, held to sc2 until M7, may carry `development`, and
+  M7, writing `level = "sc2"`, must set fast's `packages` to `absent` with
+  the claim, which `check-build-flags.py` then forces. `held` relaxes the
+  rule that holds an unclaimed profile to its target (ledger 7011 LV.1), so
+  only this key may carry it and no flag value may (12855 H2); another use
+  goes to the consultant first (SAFETY-MANUAL AoU-51).
 * **`bad_frames`** (`persist` | `choice`; ledger 5579) is loader content:
   whether the UEFI loader's bad-frame mode is fixed at build time
   (`persist`: `max`, `fast`, `present`; its loader compiles no read of

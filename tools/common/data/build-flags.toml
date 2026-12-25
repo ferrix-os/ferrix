@@ -221,6 +221,11 @@ why = "whether the image carries drvupdated (DEVMGR.md §4.1)"
 values.absent = { allows = ["sc4", "present", "sc2", "none"] }
 values.test = { allows = ["none"] }
 
+[image_keys.packages]
+why = "whether the image carries the package manager, /bin/pkg (docs/PACKAGES.md §6; ledger 12854 P1, 12855): `development` carries it, trusting the development package anchors at level none alone (which keys it trusts stays decided by the level); `absent` carries none, and xtask refuses an image of an `absent` profile that holds it. `development` is `held` at sc2: allowed while a profile holds sc2 as its target with level none, never once its level claims it, so M7 must set fast to `absent` with its claim. By the customer's decision of 2026-12-25, max carries no package manager at all."
+values.absent = { allows = ["sc4", "present", "sc2", "none"] }
+values.development = { allows = ["none"], held = ["sc2"] }
+
 [image_keys.slot_signing]
 why = "whether the UEFI loader starts unsigned slots: `off` boots header version 1 and the ESP's unsigned files, and verifies every version-2 slot; `required` starts only a version-2 slot whose manifest verifies, and reads only FERRIX/RESCUE.SLT as the rescue path (docs/SIGNING.md §10.6; ledger 4016)"
 values.off = { allows = ["sc4", "present", "sc2", "none"] }

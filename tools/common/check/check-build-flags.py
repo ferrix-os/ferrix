@@ -492,15 +492,39 @@ def composition_root_problems(rust_files: list[tuple[str, str]], flags: set[str]
     return problems
 
 
+# The image keys whose values may carry `held` (ledger 12855 H2): the
+# package manager's, by the customer's decision of 2026-12-25.
+HELD_KEYS = {"packages"}
+
+
 def image_key_problems(flag_file: dict, profiles: dict[str, dict]) -> list[str]:
     """Each profile's `image` table against the flag file's `image_keys`
     (ledger 3623 (R17)): every key set, each value declared and allowed at
-    the profile's level, and what a value requires among the profile's flags."""
+    the profile's level, and what a value requires among the profile's flags.
+
+    A value's `held` levels (ledger 12855 H1) allow it at one of them only as
+    a target: the profile has that `target_level` and its `level` is still
+    `none`. Once `level` claims the level, `held` no longer counts, so M7's
+    claim forces the value out. Only `image_keys.packages` may carry `held`,
+    and no flag value may (H2): it relaxes LV.1, the rule that holds an
+    unclaimed profile to its target."""
     keys = flag_file.get("image_keys", {})
     problems = []
+    for key, declared_key in sorted(keys.items()):
+        for value, rule in sorted(declared_key.get("values", {}).items()):
+            if "held" in rule and key not in HELD_KEYS:
+                problems.append(f"build-flags.toml: image key {key}={value} has `held`, which only "
+                                f"{', '.join(sorted(HELD_KEYS))} may carry (ledger 12855 H2)")
+    for flag, declared_flag in sorted(flag_file.get("flags", {}).items()):
+        for value, rule in sorted(declared_flag.get("values", {}).items()):
+            if "held" in rule:
+                problems.append(f"build-flags.toml: flag {flag}={value} has `held`, which no flag value "
+                                f"may carry (ledger 12855 H2)")
     for name, profile in sorted(profiles.items()):
         image = profile.get("image", {})
-        level = profile.get("target_level") or profile.get("level")
+        target = profile.get("target_level")
+        claimed = profile.get("level")
+        level = target or claimed
         flags = profile.get("flags", {})
         for key in sorted(set(keys) - set(image)):
             problems.append(f"profiles/{name}.toml: image key {key} is not set (rule 4)")
@@ -512,7 +536,8 @@ def image_key_problems(flag_file: dict, profiles: dict[str, dict]) -> list[str]:
             if value not in declared:
                 problems.append(f"profiles/{name}.toml: image {key}={value} is not a declared value")
                 continue
-            if level not in declared[value].get("allows", []):
+            held = target is not None and claimed == "none" and target in declared[value].get("held", [])
+            if level not in declared[value].get("allows", []) and not held:
                 problems.append(f"profiles/{name}.toml: image {key}={value} does not allow level {level}")
             for need in declared[value].get("requires", []):
                 flag, _, wanted = need.partition("=")
@@ -870,6 +895,28 @@ def self_test() -> list[str]:
     ]:
         if not any(expect in p for p in image_key_problems(keys, {"p": profile})):
             failures.append(f"the image-key rule passed {what}")
+    held_keys = {"image_keys": {"packages": {"values": {"absent": {"allows": ["sc4", "sc2", "none"]},
+                                                         "development": {"allows": ["none"], "held": ["sc2"]}}}}}
+    held_fast = {"level": "none", "target_level": "sc2", "flags": {}, "image": {"packages": "development"}}
+    if image_key_problems(held_keys, {"p": held_fast}):
+        failures.append(f"a value held at its target was refused: {image_key_problems(held_keys, {'p': held_fast})}")
+    for what, profile, expect in [
+        ("a held value once its level is claimed",
+         {"level": "sc2", "flags": {}, "image": {"packages": "development"}}, "does not allow level sc2"),
+        ("a held value at a target it does not list",
+         {"level": "none", "target_level": "sc4", "flags": {}, "image": {"packages": "development"}},
+         "does not allow level sc4"),
+        ("a held value with a level other than none",
+         {"level": "present", "target_level": "sc2", "flags": {}, "image": {"packages": "development"}},
+         "does not allow level sc2"),
+    ]:
+        if not any(expect in p for p in image_key_problems(held_keys, {"p": profile})):
+            failures.append(f"the image-key rule passed {what}")
+    elsewhere = {"image_keys": {"w": {"values": {"x": {"allows": ["none"], "held": ["sc2"]}}}},
+                 "flags": {"f": {"values": {"y": {"allows": ["none"], "held": ["sc2"]}}}}}
+    found = image_key_problems(elsewhere, {})
+    if not (any("image key w=x has `held`" in p for p in found) and any("flag f=y has `held`" in p for p in found)):
+        failures.append(f"`held` outside image_keys.packages was not refused: {found}")
     bad = {"image_keys": {"bad_frames": {"values": {"persist": {"allows": ["sc4", "present", "none"]},
                                                      "choice": {"allows": ["none"]}}}}}
     for what, profile, expect in [

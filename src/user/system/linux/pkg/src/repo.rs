@@ -51,8 +51,8 @@ fn refuse<T>(text: String) -> Result<T, Error> {
 ///
 /// In the file, blank lines and lines from `#` are passed over. The first
 /// line that is left says which: a directory, and it alone is the
-/// repository; or an `https://` URL, and it and each URL after it are
-/// mirrors, tried in that order.
+/// repository; or an `https://` or `http://` URL, and it and each URL after
+/// it are mirrors, tried in that order ([`fetch::is_url`]).
 ///
 /// # Errors
 ///

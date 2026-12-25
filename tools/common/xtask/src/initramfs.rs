@@ -1106,6 +1106,7 @@ fn add_identity(
     archive.file("etc/hostname", 0o644, b"ferrix\n")?;
     let (manifest, writer) = crate::flags::this_image()?;
     refuse_settings_writer(natives, ports, &writer)?;
+    refuse_package_manager(ports, &crate::flags::image_value("packages")?)?;
     archive.file(crate::flags::IMAGE_MANIFEST, 0o644, manifest.as_bytes())
 }
 
@@ -1159,6 +1160,27 @@ fn refuse_settings_writer(
         Some(path) => Err(Error::new(format!(
             "this image's profile has settings_writer = \"absent\", and it carries {path}, which is \
              the settings writer's (docs/BUILD-FLAGS.md 3.1; the consultant's ledger 3558 (13))"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Refuse an image whose profile has `packages = "absent"` and that carries
+/// the package manager (ledger 12854 P1, 12855 H4), as the settings writer
+/// is refused.
+///
+/// # Errors
+///
+/// When `packages` is `absent` and an installed file is `/bin/pkg`.
+fn refuse_package_manager(ports: &[ports::File], packages: &str) -> Result<()> {
+    if packages != "absent" {
+        return Ok(());
+    }
+    match ports.iter().find(|file| file.path == crate::pkg::PROGRAM) {
+        Some(file) => Err(Error::new(format!(
+            "this image's profile has packages = \"absent\", and it carries /{}, the package \
+             manager (docs/BUILD-FLAGS.md 3.1; the consultant's ledger 12854 P1)",
+            file.path
         ))),
         None => Ok(()),
     }
@@ -1692,6 +1714,28 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
     /// `settings_writer = "present"` (ledger 3558 (13), 3623 (R18)): with
     /// `absent`, settingsd, settingsctl and a `settings.*` authd policy are
     /// each refused, and an image without them is not.
+    #[test]
+    fn an_absent_packages_image_refuses_the_package_manager() {
+        let pkg = ports::File {
+            path: crate::pkg::PROGRAM.to_owned(),
+            mode: 0o755,
+            content: ports::Content::Bytes(b"pkg".to_vec()),
+        };
+        let other = ports::File {
+            path: "bin/pkgx".to_owned(),
+            mode: 0o755,
+            content: ports::Content::Bytes(b"x".to_vec()),
+        };
+        let refused =
+            refuse_package_manager(std::slice::from_ref(&pkg), "absent").expect_err("refused");
+        assert!(
+            refused.to_string().contains("packages = \"absent\""),
+            "{refused}"
+        );
+        assert!(refuse_package_manager(std::slice::from_ref(&pkg), "development").is_ok());
+        assert!(refuse_package_manager(std::slice::from_ref(&other), "absent").is_ok());
+    }
+
     #[test]
     fn an_absent_settings_writer_image_refuses_the_writer() {
         let native = |name| native::Built {

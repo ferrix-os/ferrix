@@ -272,7 +272,8 @@
     "AoU-47",
     "AoU-48",
     "AoU-49",
-    "AoU-50"
+    "AoU-50",
+    "AoU-51"
   ],
   "//unsafe_obligations": [
     "Why unsafe exists in the certified item (finding F-26): a closed set,",

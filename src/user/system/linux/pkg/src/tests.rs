@@ -921,7 +921,10 @@ mod repository {
             "https://one.example/p\n/srv/pkgs\n",
         )
         .unwrap();
-        refused(repo::repository(&root, None), "a mirror is an https:// URL");
+        refused(
+            repo::repository(&root, None),
+            "a mirror is an https:// or http:// URL",
+        );
         // An index for another architecture.
         let repository = root.join("srv");
         fs::create_dir_all(repository.join(this_arch())).unwrap();

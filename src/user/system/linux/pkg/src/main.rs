@@ -37,8 +37,10 @@
 //! not both.
 //!
 //! The repository is `--repo`, or `/etc/pkg/repository`: a directory, or
-//! `https://` mirrors fetched with the curl app (`docs/UPDATES.md`,
-//! `docs/PACKAGES.md` §3.2).
+//! mirrors fetched with the curl app (`docs/UPDATES.md`, `docs/PACKAGES.md`
+//! §3.2), `https://` or `http://`. Plain HTTP is taken too, as `test-pkg`'s
+//! host server needs: what arrives is checked against the signed index
+//! either way, so it costs privacy, not integrity (ledger 12854 L3).
 //!
 //! Every command that changes the root holds `/var/lib/pkg/lock` while it
 //! does, so a second `pkg` waits for the first (`docs/PACKAGES.md` §3.4).

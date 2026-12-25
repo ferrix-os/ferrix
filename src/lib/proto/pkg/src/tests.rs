@@ -560,6 +560,54 @@ fn a_record_is_for_one_architecture_and_safe_paths() {
 }
 
 #[test]
+fn a_package_puts_nothing_in_the_system_s_places_or_beneath_its_own_link() {
+    let record_of = |files: Vec<Installed>| {
+        let mut record = package("a", "1", &[], &["bin/a"]);
+        record.files = files;
+        record::render(&record)
+    };
+    let file = |path: &str| Installed::of(path, 0o644, b"x");
+    for (files, why) in [
+        (vec![file(".ferrix/slot")], "is under `.ferrix/`"),
+        (vec![file(".ferrix")], "is under `.ferrix/`"),
+        (
+            vec![file("var/lib/pkg/requested")],
+            "is under `var/lib/pkg/`",
+        ),
+        (
+            vec![file("lib/ferrix/packages/b.toml")],
+            "is under `lib/ferrix/packages/`",
+        ),
+        (
+            vec![
+                Installed::link("usr/lib/a", "/lib/ferrix/generators"),
+                file("usr/lib/a/run"),
+            ],
+            "`usr/lib/a/run` is beneath `usr/lib/a`, a link the same package puts down",
+        ),
+    ] {
+        let error = record::parse(&record_of(files)).expect_err(why);
+        assert!(error.0.contains(why), "{error} does not say {why:?}");
+    }
+    // Near names are not those places, and a file beside a link is fine.
+    for files in [
+        vec![
+            file(".ferrixrc"),
+            file("var/lib/pkgs/x"),
+            file("lib/ferrix/packaged"),
+        ],
+        vec![Installed::link("usr/lib/a", "b"), file("usr/lib/ab/run")],
+    ] {
+        assert!(record::parse(&record_of(files)).is_ok());
+    }
+    // A recipe is held to the same places.
+    let text = APP.replacen("to = \"bin/ferrofetch\"", "to = \"var/lib/pkg/lock\"", 1);
+    assert_ne!(text, APP);
+    let error = manifest::recipe(&text).expect_err("a reserved place");
+    assert!(error.0.contains("is under `var/lib/pkg/`"), "{error}");
+}
+
+#[test]
 fn the_plan_puts_dependencies_first() {
     let set = [
         package("git", "2.47", &["zlib >= 1.3", "curl"], &["bin/git"]),
@@ -604,14 +652,8 @@ fn the_plan_refuses_a_set_that_does_not_install() {
         ],
         "`bin/tool` is installed by both `a` and `b`",
     );
-    // A file where another package's record goes.
-    plan_refuses(
-        &[
-            package("a", "1", &[], &["lib/ferrix/packages/b.toml"]),
-            package("b", "1", &[], &["bin/b"]),
-        ],
-        "installed by both",
-    );
+    // A file where another package's record goes is refused by its record
+    // already (`a_package_puts_nothing_in_the_system_s_places_...`).
     plan_refuses(
         &[
             package("a", "1", &["b"], &["bin/a"]),

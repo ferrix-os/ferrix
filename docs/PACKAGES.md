@@ -173,7 +173,10 @@ directory, and rows in `test-pkg`:
 
 ### 3.5 P5: the system as packages
 
-Decision 3. Three things have to be true first, in this order:
+Decision 3. It is for the profiles that carry `pkg` alone: no `absent`
+profile (`max`, `present`) gains a rescue set with `pkg`, a packaged base or
+a rollback through it, and `fast` keeps `slot_signing = "required"`
+(ledger 12854 L4). Three things have to be true first, in this order:
 
 1. **A rescue system that is not a package.** The slot's archive is cut to
    the kernel and a rescue set: init, the shell, `pkg`, curl and the few
@@ -288,10 +291,26 @@ by name over HTTP with `pkg-weblib`, which it needs, finds it with
 `search`, reads it with `info`, and checks the refusals of a name installed
 already and of names and files together.
 
+**Which images carry it** (2026-12-25; the certification consultant's
+ledger 12854, 12855; the customer for `max`). The profile decides, by the
+image key `packages` (`docs/BUILD-FLAGS.md` §3.1): `development` in `fast`
+and `desktop`, `absent` in `present` (the default) and in `max`, which is
+never to carry a package manager. An `absent` image has no `/bin/pkg`, and
+xtask refuses one that does. `test-pkg` runs under `--kernel-profile fast`.
+Which keys a carried `pkg` trusts is still the level's to decide. No claimed
+configuration carries `pkg` (SAFETY-MANUAL AoU-51), and a row taken after a
+`pkg` install is a development row, not evidence for a claim. A package puts
+nothing under `.ferrix/`, `var/lib/pkg/` or `lib/ferrix/packages/` (its own
+record aside) and nothing beneath a link it puts down: the record refuses
+it, so `pkg` and xtask both do (ledger 12854 L1, L2).
+
 Not yet: the service restart.
 
 **P2, built.** `src/user/system/linux/pkg/src/fetch.rs`: a repository is a
-`Source`, a directory or `https://` mirrors; curl runs with a fixed argument
+`Source`, a directory or web mirrors, `https://` or `http://` (plain HTTP is
+accepted on every image that carries `pkg`, not only `test-pkg`'s, and costs
+privacy, not integrity: the index is signed and each package is checked
+against it; ledger 12854 L3); curl runs with a fixed argument
 list (`--fail --globoff --proto =https --proto-redir =https`, `http`
 added only for a repository named `http://`), and `pkg` reads at most the
 bound -- an index 4 MiB, a signature 4 KiB, a package its index size and

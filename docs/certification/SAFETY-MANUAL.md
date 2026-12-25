@@ -614,6 +614,25 @@ only in `cargo xtask test-restart --update`'s images, and xtask refuses any
 other image that does (`native::refuse_updater`; the certification
 consultant's C1, 2026-10-07).
 
+### AoU-51 — a claimed configuration carries no package manager
+`pkg` (`docs/PACKAGES.md`, `docs/APPS.md` §7) lets root put new programs and
+files on a running machine: from a repository, checked against a signed
+index under a development key only, and from a local `.fxpkg` file, checked
+against nothing but its own record. It cannot replace a file that is there,
+but it can add one, and some places are read at every boot (`init` runs what
+is in `/lib/ferrix/generators`). `pkg` is in no ring of the element, and
+what it installs is not the configuration a claim is made of. The integrator
+shall not put `/bin/pkg` in any configuration a claim is made of, and a row
+taken after a `pkg` install is a development row, not evidence for a claim.
+This tree carries it only in images of a profile whose image key `packages`
+is `development` (fast and desktop, both at level `none`); `max` and
+`present` say `absent`, and xtask refuses an image of theirs that holds it
+(`initramfs::refuse_package_manager`; the certification consultant's ledger
+12854 P1 and P2, 12855; the customer, 2026-12-25, for `max`). When M7 claims
+sc2 for fast, its `packages` becomes `absent` with the claim: `held` allows
+`development` at sc2 only as an unclaimed target (`docs/BUILD-FLAGS.md`
+§3.1).
+
 ### AoU-27 — a program keeps no caller-saved VFP register live across a blocking native call (ARMv7-A)
 On ARMv7-A, `channel_write_read`, `object_wait_one` and `port_wait` made with
 `svc` -- by any program, native or Linux, since every program enters through

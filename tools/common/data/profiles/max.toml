@@ -36,7 +36,7 @@ claim_architectures = ["aarch64"]
 # immunity (M7's, on the target). Other profiles boot on xtask's default.
 qemu_cpu = { aarch64 = "neoverse-n1" }
 buildable_from = "M5"
-image = { driver_updates = "absent", settings_writer = "absent", slot_signing = "off", bad_frames = "persist" }
+image = { packages = "absent", driver_updates = "absent", settings_writer = "absent", slot_signing = "off", bad_frames = "persist" }
 # The families its loader accepts a slot manifest for (docs/SIGNING.md §1.4, §10.6).
 slot_families = []
 exceptions = []

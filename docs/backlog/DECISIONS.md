@@ -7,6 +7,14 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2026-12-25 (customer)** **`max` carries no package manager.** Asked whether `pkg` belongs
+  in `fast` and `max` at all, the certification consultant answered OK if for development images
+  of both (ledger 12854) and advised that `max`'s claimed image never carry one; the customer
+  keeps it out of `max` altogether and took the rest as advised: the profile's image key
+  `packages` decides (`development` in `fast` and `desktop`, `absent` in `present` and `max`),
+  SAFETY-MANUAL AoU-51, and `pkg`'s L1-L4. See [PACKAGES.md](../PACKAGES.md) §6 and
+  [BUILD-FLAGS.md](../BUILD-FLAGS.md) §3.1.
+
 * **2026-12-24 (customer)** **Package management: four answers, SIGNING.md Q11 among them.**
   Asked for "real package management", then four questions, the customer chose: (1) only
   development images trust a package repository, through a CI development package key; no

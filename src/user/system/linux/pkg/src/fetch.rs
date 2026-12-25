@@ -67,7 +67,7 @@ pub fn check_url(url: &str) -> Result<(), Error> {
     let rest = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
-        .ok_or_else(|| Error(format!("{url}: a mirror is an https:// URL")))?;
+        .ok_or_else(|| Error(format!("{url}: a mirror is an https:// or http:// URL")))?;
     let host = rest.split('/').next().unwrap_or_default();
     if host.is_empty() {
         return Err(Error(format!("{url}: no host")));
