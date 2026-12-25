@@ -1791,3 +1791,152 @@ fn a_unit_init_refuses_is_said_and_the_others_are_still_asked() {
     assert!(apply(&root, &plan).is_empty());
     let _ = fs::remove_dir_all(&root);
 }
+
+mod rollback {
+    use std::fs;
+
+    use super::{base, base_two, install, install_replacing, installed, read_all, root, user};
+    use crate::transaction::{JOURNAL, LAST, Recovered, Stop, read_last, recover};
+    use crate::{install_with, rollback};
+
+    fn versions(root: &std::path::Path) -> Vec<String> {
+        installed(root)
+            .unwrap()
+            .iter()
+            .map(|r| format!("{} {}", r.package.name, r.package.version))
+            .collect()
+    }
+
+    #[test]
+    fn a_rollback_puts_the_previous_versions_back_and_a_second_puts_them_forward() {
+        let root = root("rollback-back-and-forth");
+        let _ = install(&root, read_all(&[base(), user()])).unwrap();
+        let program = fs::read(root.join("bin/base")).unwrap();
+        let _ = install_replacing(&root, read_all(&[base_two(None)])).unwrap();
+        assert_eq!(versions(&root), ["base 2.0", "user 1.0"]);
+        assert!(root.join("usr/lib/base/two").exists());
+
+        let done = rollback(&root).unwrap();
+        assert_eq!(versions(&root), ["base 1.0", "user 1.0"]);
+        assert_eq!(fs::read(root.join("bin/base")).unwrap(), program);
+        assert!(
+            root.join("usr/lib/base/data").exists(),
+            "a file only 1.0 had is back"
+        );
+        assert!(
+            !root.join("usr/lib/base/two").exists(),
+            "a file only 2.0 had is gone"
+        );
+        assert_eq!(done.len(), 1);
+        let (was, is) = &done[0];
+        assert_eq!(was.as_ref().unwrap().package.version.as_str(), "2.0");
+        assert_eq!(is.as_ref().unwrap().package.version.as_str(), "1.0");
+
+        // A rollback is a transaction: the next one undoes it.
+        let _ = rollback(&root).unwrap();
+        assert_eq!(versions(&root), ["base 2.0", "user 1.0"]);
+        assert!(root.join("usr/lib/base/two").exists());
+        // One saved directory, the last transaction's.
+        let saved: Vec<_> = fs::read_dir(root.join("var/lib/pkg"))
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("saved-"))
+            .collect();
+        assert_eq!(saved.len(), 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_rollback_of_an_install_removes_it_and_of_a_removal_puts_it_back() {
+        let root = root("rollback-install-remove");
+        let _ = install(&root, read_all(&[base()])).unwrap();
+        let _ = install(&root, read_all(&[user()])).unwrap();
+        let done = rollback(&root).unwrap();
+        assert_eq!(versions(&root), ["base 1.0"]);
+        assert!(done[0].1.is_none(), "user went");
+        let _ = crate::remove_all(&root, &["base".to_owned()]).unwrap();
+        assert!(versions(&root).is_empty());
+        let _ = rollback(&root).unwrap();
+        assert_eq!(versions(&root), ["base 1.0"]);
+        assert!(root.join("bin/base").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_saved_file_changed_or_missing_is_refused_before_anything_changes() {
+        let root = root("rollback-changed");
+        let _ = install(&root, read_all(&[base(), user()])).unwrap();
+        let _ = install_replacing(&root, read_all(&[base_two(None)])).unwrap();
+        let last = read_last(&root).unwrap().unwrap();
+        let saved = root.join(format!("var/lib/pkg/saved-{}/bin/base", last.id));
+        let kept = fs::read(&saved).unwrap();
+        let mut changed = kept.clone();
+        changed[0] ^= 0x20;
+        fs::write(&saved, &changed).unwrap();
+        let error = rollback(&root).unwrap_err();
+        assert!(
+            error.0.contains(
+                "/bin/base's copy from before the last transaction is not the file it was"
+            ),
+            "{error}"
+        );
+        assert_eq!(versions(&root), ["base 2.0", "user 1.0"]);
+        fs::remove_file(&saved).unwrap();
+        let error = rollback(&root).unwrap_err();
+        assert!(error.0.contains("refused, nothing changed"), "{error}");
+        assert_eq!(versions(&root), ["base 2.0", "user 1.0"]);
+        // The control: the file as it was, and the rollback goes through.
+        fs::write(&saved, &kept).unwrap();
+        let _ = rollback(&root).unwrap();
+        assert_eq!(versions(&root), ["base 1.0", "user 1.0"]);
+        // No listing: nothing to roll back.
+        fs::remove_file(root.join(LAST)).unwrap();
+        let error = rollback(&root).unwrap_err();
+        assert!(
+            error.0.contains("there is no transaction to roll back"),
+            "{error}"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_stopped_transaction_leaves_the_old_listing_or_the_new_never_another() {
+        // Stopped in the swap: undone, and the listing is the one before.
+        let root = root("rollback-stopped");
+        let _ = install(&root, read_all(&[base(), user()])).unwrap();
+        let before = read_last(&root).unwrap().unwrap();
+        let stopped = install_with(
+            &root,
+            read_all(&[base_two(None)]),
+            true,
+            None,
+            Some(Stop::Crash(1)),
+        );
+        assert!(stopped.is_err());
+        assert_eq!(recover(&root).unwrap(), Some(Recovered::RolledBack));
+        assert_eq!(read_last(&root).unwrap().unwrap(), before);
+        assert!(!root.join(format!("{LAST}.new")).exists());
+        // Stopped after the commit: finished, and the listing is its own,
+        // with every file it set aside kept, so the rollback works.
+        let stopped = install_with(
+            &root,
+            read_all(&[base_two(None)]),
+            true,
+            None,
+            Some(Stop::Committed),
+        );
+        assert!(stopped.is_err());
+        assert_eq!(
+            read_last(&root).unwrap().unwrap(),
+            before,
+            "not the last until it is finished"
+        );
+        assert_eq!(recover(&root).unwrap(), Some(Recovered::Finished));
+        let after = read_last(&root).unwrap().unwrap();
+        assert_eq!(after.id, before.id + 1);
+        assert!(!root.join(JOURNAL).exists());
+        let _ = rollback(&root).unwrap();
+        assert_eq!(versions(&root), ["base 1.0", "user 1.0"]);
+        let _ = fs::remove_dir_all(&root);
+    }
+}

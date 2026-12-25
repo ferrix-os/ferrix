@@ -200,13 +200,27 @@ a rollback through it, and `fast` keeps `slot_signing = "required"`
    archive is only the rescue set: it is unpacked into RAM, never onto the
    disk root. A new disk is filled by installing the base packages, the
    way xtask builds every image from packages already (APPS.md §6).
-3. **A rollback.** `pkg` keeps every package a transaction replaced in
-   `var/cache/pkg/` until the next transaction commits, and a second journal,
-   `var/lib/pkg/last`, naming what the last transaction put in and what it
-   took out. `pkg rollback` puts the previous versions back as one
+3. **A rollback.** `pkg` keeps every file a transaction replaced or removed
+   in `var/lib/pkg/saved-<id>/` until the next transaction commits, and a
+   second journal, `var/lib/pkg/last`, naming each path the last transaction
+   changed and what it held: nothing, a link's target, or a file's mode, size
+   and SHA-256. (Not `var/cache/pkg/`, which `pkg clean` empties; nothing of
+   a package's may go under `var/lib/pkg/`.) `pkg rollback` puts the previous versions back as one
    transaction. From the rescue system it is the way back from a broken
    init. A btrfs snapshot before the transaction stays the later answer,
    once `ferrix-btrfs-write` takes snapshots (UPDATES.md §4 item 6).
+
+**(3) lands first** (ledger 12859 B1): "in this order" is the order the
+split waits on, not the order of landings, and (3) is `pkg`'s alone. Until
+(1) is built, a rollback runs on the running system only: a broken init has
+no way back yet. The design of (1) and (2) is *not yet* acceptable (ledger
+12859 D1-D5): it must say how the rescue system is entered after a package
+transaction, since `pkg` arms no trial and a failed trial boots the good
+slot, never a rescue; where pid 1 comes from once `/sbin/init` is a
+package's; who fills a new disk; what `ferrix.root=rescue` prints and that a
+claimed kernel compiles it out (C1-C3: behind a build flag the claimed
+profiles' kernels do not carry, so `max` and `present` are byte-identical to
+today's).
 
 Then the split. The base becomes packages:
 
@@ -323,6 +337,21 @@ time on each architecture, with init as pid 1 and the walk a unit of its
 own: `pkg-svc` 1.0 started, upgraded to 2.0 and restarted with a new main
 pid, stopped and taken back to 1.0 without being started, then removed and
 stopped.
+
+**P5 (3), the rollback, built** (2026-12-25; ledger 12859 OK IF B1-B4).
+`src/user/system/linux/pkg/src/transaction.rs` writes `var/lib/pkg/last.new`
+before the commit and, once committed, moves each `.pkg-old` into
+`var/lib/pkg/saved-<id>/` and only then renames the listing to `last` and
+removes the transactions before it: a run stopped anywhere leaves the old
+listing with its files or the new with its own. `pkg rollback`
+(`lib.rs`) checks every saved file against the listed size and SHA-256
+before anything changes, then puts each path back as one transaction --
+which a second rollback undoes -- and asks init about the services as
+after any transaction. Every transaction counts, `mark` included. Host
+tests: back and forth, an install and a removal rolled back, a saved file
+changed or missing refused, and the listing after a stop in the swap and
+after the commit. `test-pkg` rolls back an install by name and an upgrade,
+and refuses a saved file changed after it was kept.
 
 **P3's commands, built** (2026-12-25; the workflow that publishes is not).
 `tools/common/xtask/src/repo.rs`. `repo-build` takes `--out DIR` as the

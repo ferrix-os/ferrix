@@ -572,5 +572,83 @@ pub fn mark(root: &Path, names: &[String], requested: bool) -> Result<(), Error>
     transaction::run_until(root, &[requested_change(&after)], None)
 }
 
+/// What a [`rollback`] did: each package as it was before and as it is
+/// after, by name; `None` for one it was not.
+pub type RolledBack = Vec<(Option<Record>, Option<Record>)>;
+
+/// Put back what the last transaction changed, as one transaction of its
+/// own (`docs/PACKAGES.md` §3.5, precondition 3): each path it replaced or
+/// removed gets what it held, from the transaction's saved directory, and
+/// each path it put down new goes. Every saved file is checked against the
+/// size and SHA-256 the listing gave it before anything changes. A rollback
+/// is a transaction too, so a second one puts back what the first took
+/// away.
+///
+/// # Errors
+///
+/// No listing, a saved file missing or not the one listed, or the
+/// transaction's own refusals.
+pub fn rollback(root: &Path) -> Result<RolledBack, Error> {
+    use transaction::Held;
+    let last = transaction::read_last(root)?.ok_or_else(|| {
+        Error(format!(
+            "/{}: there is no transaction to roll back",
+            transaction::LAST
+        ))
+    })?;
+    let dir = transaction::saved(root, last.id);
+    let mut changes = Vec::new();
+    for (at, held) in &last.paths {
+        match held {
+            Held::Nothing => changes.push(Change::Delete(at.clone())),
+            Held::Link(target) => changes.push(Change::Put(
+                at.clone(),
+                0o777,
+                Content::Link(target.clone()),
+            )),
+            Held::File(mode, size, sha) => {
+                let path = under(&dir, at);
+                let bytes = fs::read(&path).map_err(|error| {
+                    Error(format!(
+                        "/{at}'s copy from before the last transaction, {}: {error}: refused, \
+                         nothing changed",
+                        path.display()
+                    ))
+                })?;
+                if u64::try_from(bytes.len()).ok() != Some(*size)
+                    || ferrix_pkg::index::sha256(&bytes) != *sha
+                {
+                    return refuse(format!(
+                        "/{at}'s copy from before the last transaction is not the file it was: \
+                         refused, nothing changed"
+                    ));
+                }
+                changes.push(Change::Put(at.clone(), *mode, Content::Bytes(bytes)));
+            }
+        }
+    }
+    let before = installed(root)?;
+    transaction::run_until(root, &changes, None)?;
+    let after = installed(root)?;
+    let mut names: Vec<&str> = before
+        .iter()
+        .chain(after.iter())
+        .map(|record| record.package.name.as_str())
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    let find = |records: &[Record], name: &str| {
+        records
+            .iter()
+            .find(|record| record.package.name == name)
+            .cloned()
+    };
+    Ok(names
+        .into_iter()
+        .map(|name| (find(&before, name), find(&after, name)))
+        .filter(|(was, is)| was != is)
+        .collect())
+}
+
 #[cfg(test)]
 mod tests;

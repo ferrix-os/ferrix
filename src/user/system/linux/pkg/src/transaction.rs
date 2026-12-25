@@ -21,6 +21,17 @@
 //!
 //! A program that is running keeps the file it started from, which the
 //! renames unlink rather than write over.
+//!
+//! **What the last transaction replaced is kept** (`docs/PACKAGES.md` §3.5,
+//! precondition 3), so [`rollback`] can put it back. Before the commit,
+//! [`LAST`]`.new` lists each path the transaction changes, and for each
+//! path that held something its mode and, for a file, its size and SHA-256,
+//! for a link its target. Once committed, each `.pkg-old` is moved into the
+//! transaction's own directory, `var/lib/pkg/saved-<id>/`, rather than
+//! deleted; only then is `LAST.new` renamed to [`LAST`], and the directories
+//! of the transactions before removed. So a run stopped anywhere leaves the
+//! old listing with its directory or the new one with its own, never a
+//! listing of a transaction that did not commit.
 
 use std::fs;
 use std::io::{self, Write as _};
@@ -39,6 +50,167 @@ pub const OLD: &str = ".pkg-old";
 
 /// The journal's first line.
 const HEADER: &str = "pkg transaction 1";
+
+/// The listing of the last transaction committed, from the root.
+pub const LAST: &str = "var/lib/pkg/last";
+
+/// The listing's first line.
+const LAST_HEADER: &str = "pkg last 1";
+
+/// Where a transaction's files set aside are kept, from the root, before
+/// its id.
+const SAVED: &str = "var/lib/pkg/saved-";
+
+/// What a path held before a transaction, as the listing says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Held {
+    /// Nothing: the transaction put something new there.
+    Nothing,
+    /// A file of this mode, size and SHA-256.
+    File(u32, u64, [u8; 32]),
+    /// A link to this target.
+    Link(String),
+}
+
+/// The last transaction: its id, and what each path it changed held.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Last {
+    pub(crate) id: u64,
+    pub(crate) paths: Vec<(String, Held)>,
+}
+
+/// The directory a transaction's files set aside are kept in.
+pub(crate) fn saved(root: &Path, id: u64) -> PathBuf {
+    under(root, &format!("{SAVED}{id}"))
+}
+
+/// `bytes` as lower-case hex.
+fn hex(bytes: &[u8]) -> String {
+    ferrix_pkg::index::hex(bytes)
+}
+
+/// `text`'s bytes, from hex.
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len() / 2)
+        .map(|n| {
+            text.get(2 * n..2 * n + 2)
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+        })
+        .collect()
+}
+
+/// The listing's text.
+fn render_last(last: &Last) -> String {
+    let mut text = format!("{LAST_HEADER}\nid {}\n", last.id);
+    for (at, held) in &last.paths {
+        let line = match held {
+            Held::Nothing => format!("n {at}"),
+            Held::File(mode, size, sha) => format!("f {mode:o} {size} {} {at}", hex(sha)),
+            Held::Link(target) => format!("l {} {at}", hex(target.as_bytes())),
+        };
+        text.push_str(&line);
+        text.push('\n');
+    }
+    text
+}
+
+/// A listing read back; `None` for one `pkg` did not write.
+fn parse_last(text: &str) -> Option<Last> {
+    let mut lines = text.lines();
+    if lines.next() != Some(LAST_HEADER) {
+        return None;
+    }
+    let id = lines.next()?.strip_prefix("id ")?.parse().ok()?;
+    let mut paths = Vec::new();
+    for line in lines {
+        let (kind, rest) = line.split_once(' ')?;
+        let (held, at) = match kind {
+            "n" => (Held::Nothing, rest),
+            "f" => {
+                let mut words = rest.splitn(4, ' ');
+                let mode = u32::from_str_radix(words.next()?, 8).ok()?;
+                let size = words.next()?.parse().ok()?;
+                let sha: [u8; 32] = unhex(words.next()?)?.try_into().ok()?;
+                (Held::File(mode, size, sha), words.next()?)
+            }
+            "l" => {
+                let (target, at) = rest.split_once(' ')?;
+                (Held::Link(String::from_utf8(unhex(target)?).ok()?), at)
+            }
+            _ => return None,
+        };
+        if !ferrix_cpio::is_safe_path(at) {
+            return None;
+        }
+        paths.push((at.to_owned(), held));
+    }
+    Some(Last { id, paths })
+}
+
+/// The last transaction's listing, if there is one.
+///
+/// # Errors
+///
+/// A listing that does not read, or one `pkg` did not write.
+pub(crate) fn read_last(root: &Path) -> Result<Option<Last>, Error> {
+    read_listing(&under(root, LAST))
+}
+
+fn read_listing(path: &Path) -> Result<Option<Last>, Error> {
+    match fs::read_to_string(path) {
+        Ok(text) => parse_last(&text)
+            .map(Some)
+            .ok_or_else(|| Error(format!("{} is not a listing pkg wrote", path.display()))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(io_error(path)(error)),
+    }
+}
+
+/// What `path` holds now, as the listing says it.
+fn held(path: &Path) -> Result<Held, Error> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Held::Nothing),
+        Err(error) => return Err(io_error(path)(error)),
+    };
+    if meta.file_type().is_symlink() {
+        let target = fs::read_link(path).map_err(io_error(path))?;
+        return Ok(Held::Link(target.to_string_lossy().into_owned()));
+    }
+    let bytes = fs::read(path).map_err(io_error(path))?;
+    Ok(Held::File(
+        mode_of(&meta),
+        u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+        ferrix_pkg::index::sha256(&bytes),
+    ))
+}
+
+#[cfg(unix)]
+fn mode_of(meta: &fs::Metadata) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o7777
+}
+
+#[cfg(not(unix))]
+fn mode_of(_meta: &fs::Metadata) -> u32 {
+    0o644
+}
+
+/// Write `text` to `path` whole: beside it first, synced, then renamed.
+fn write_whole(path: &Path, text: &str) -> Result<(), Error> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(io_error(parent))?;
+    }
+    let partial = beside(path, ".partial");
+    let mut file = fs::File::create(&partial).map_err(io_error(&partial))?;
+    file.write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(io_error(&partial))?;
+    fs::rename(&partial, path).map_err(io_error(path))
+}
 
 /// One change of a transaction.
 #[derive(Debug, Clone)]
@@ -201,23 +373,69 @@ fn roll_back(root: &Path, steps: &[(Step, String)]) -> Result<(), Error> {
     }
     match first_error {
         Some(error) => Err(error),
-        None => remove_if_there(&under(root, JOURNAL)),
+        None => {
+            remove_if_there(&beside(&under(root, LAST), ".new"))?;
+            remove_if_there(&under(root, JOURNAL))
+        }
     }
 }
 
-/// Finish a committed transaction: delete what was set aside, and the
-/// directories a deletion emptied, then the journal.
+/// Finish a committed transaction: move what was set aside into its saved
+/// directory (or delete it, when there is no listing to keep it by), prune
+/// the directories a deletion emptied, make its listing the last, remove
+/// the saved directories of the transactions before it, then the journal.
+/// Each step is one a stopped run can take again.
 fn finish(root: &Path, steps: &[(Step, String)]) -> Result<(), Error> {
+    let listing = beside(&under(root, LAST), ".new");
+    let keeping = read_listing(&listing)?;
     for (step, at) in steps {
         let target = under(root, at);
         if *step != Step::New {
-            remove_if_there(&beside(&target, OLD))?;
+            let old = beside(&target, OLD);
+            match &keeping {
+                Some(last) if there(&old) => {
+                    let into = saved(root, last.id).join(at);
+                    if let Some(parent) = into.parent() {
+                        fs::create_dir_all(parent).map_err(io_error(parent))?;
+                    }
+                    remove_if_there(&into)?;
+                    fs::rename(&old, &into).map_err(io_error(&into))?;
+                }
+                _ => remove_if_there(&old)?,
+            }
         }
         if *step == Step::Delete {
             prune(root, &target);
         }
     }
+    if keeping.is_some() {
+        fs::rename(&listing, under(root, LAST)).map_err(io_error(&listing))?;
+    }
+    if let Some(last) = read_last(root)? {
+        remove_saved_but(root, last.id)?;
+    }
     remove_if_there(&under(root, JOURNAL))
+}
+
+/// Remove every saved directory but `id`'s.
+fn remove_saved_but(root: &Path, id: u64) -> Result<(), Error> {
+    let parent = saved(root, id);
+    let Some(dir) = parent.parent() else {
+        return Ok(());
+    };
+    let keep = format!("saved-{id}");
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(io_error(dir)(error)),
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("saved-") && name != keep {
+            fs::remove_dir_all(entry.path()).map_err(io_error(&entry.path()))?;
+        }
+    }
+    Ok(())
 }
 
 /// What [`recover`] did.
@@ -261,6 +479,9 @@ pub(crate) enum Stop {
     Crash(usize),
     /// Fail as a rename that went wrong does.
     Fail(usize),
+    /// Return just after the commit, before anything set aside is kept:
+    /// dead, as a power cut there would leave it.
+    Committed,
 }
 
 /// Make `changes` as one transaction, stopped where `stop` says when it is
@@ -302,6 +523,13 @@ pub(crate) fn run_until(root: &Path, changes: &[Change], stop: Option<Stop>) -> 
             "/{at}{OLD} is in the way of /{at} being set aside: refused, nothing changed"
         )));
     }
+    // What each path holds now, for the listing the commit makes the last.
+    let mut paths = Vec::new();
+    for (_, at) in &steps {
+        paths.push((at.clone(), held(&under(root, at))?));
+    }
+    let id = read_last(root).ok().flatten().map_or(1, |last| last.id + 1);
+    let last = Last { id, paths };
     // 1. Stage.
     let staged = stage(root, changes);
     if let Err(error) = staged {
@@ -317,7 +545,7 @@ pub(crate) fn run_until(root: &Path, changes: &[Change], stop: Option<Stop>) -> 
     // 3. Swap.
     let limit = match stop {
         Some(Stop::Crash(after) | Stop::Fail(after)) => Some(after),
-        None => None,
+        Some(Stop::Committed) | None => None,
     };
     let swapped = swap(root, &steps, limit);
     if let Some(error) = swapped.err() {
@@ -331,12 +559,17 @@ pub(crate) fn run_until(root: &Path, changes: &[Change], stop: Option<Stop>) -> 
             )),
         });
     }
-    // 4. Commit, then delete what was set aside.
-    if let Err(error) = write_journal(root, "committed", &steps) {
+    // 4. The listing, then the commit, then what was set aside kept.
+    let listed = write_whole(&beside(&under(root, LAST), ".new"), &render_last(&last))
+        .and_then(|()| write_journal(root, "committed", &steps));
+    if let Err(error) = listed {
         return Err(match roll_back(root, &steps) {
             Ok(()) => Error(format!("{error}; every change undone, nothing changed")),
             Err(again) => Error(format!("{error}; undoing it failed too ({again})")),
         });
+    }
+    if stop == Some(Stop::Committed) {
+        return Err(Error("stopped after the commit".to_owned()));
     }
     finish(root, &steps)
 }

@@ -30,6 +30,8 @@
 //!                                     fetch, check and put in place the
 //!                                     newest of each (every package when
 //!                                     none is named), with what it needs
+//! pkg [--root DIR] rollback           put back what the last transaction
+//!                                     changed, as a transaction of its own
 //! ```
 //!
 //! An argument of `install` with a `/` in it, or ending in `.fxpkg`, is a
@@ -62,7 +64,7 @@ const USAGE: &str = "usage: pkg [--root DIR] list | info NAME | search WORD | \
                      install [--replace] FILE... | install [--repo DIR] NAME... | \
                      remove NAME... | autoremove [--yes] | \
                      mark NAME... requested|dependency | verify [NAME...] | owns PATH | clean | \
-                     update [--repo DIR] | newer | upgrade [--repo DIR] [NAME...]";
+                     update [--repo DIR] | newer | upgrade [--repo DIR] [NAME...] | rollback";
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -81,7 +83,7 @@ fn main() -> ExitCode {
     // else changes the root.
     let changes = matches!(
         command.as_str(),
-        "install" | "remove" | "update" | "upgrade" | "mark" | "clean"
+        "install" | "remove" | "update" | "upgrade" | "mark" | "clean" | "rollback"
     ) || (command == "autoremove"
         && rest.first().map(String::as_str) == Some("--yes"));
     // Held to the end of main, so that no other pkg changes the root
@@ -122,6 +124,7 @@ fn main() -> ExitCode {
         ("verify", names) => verify(&root, names),
         ("clean", []) => clean(&root),
         ("owns", [path]) => owns(&root, path),
+        ("rollback", []) => rollback(&root),
         ("update", []) => update(&root, None),
         ("update", [flag, repo]) if flag == "--repo" => update(&root, Some(repo)),
         ("newer", []) => newer(&root),
@@ -494,6 +497,51 @@ fn verify(root: &std::path::Path, names: &[String]) -> Result<(), Error> {
         "{} file(s) are not as they were installed",
         found.damaged.len()
     )))
+}
+
+/// `pkg rollback`: what the last transaction changed put back
+/// ([`pkg::rollback`]), a line for each package it moves, and init asked
+/// about their services as after any transaction.
+fn rollback(root: &std::path::Path) -> Result<(), Error> {
+    let done = pkg::rollback(root)?;
+    let mut lines = Vec::new();
+    let mut put = Vec::new();
+    let mut removed = Vec::new();
+    for (was, is) in done {
+        match (was, is) {
+            (Some(was), Some(is)) => {
+                lines.push(format!(
+                    "pkg: rolled {} back from {} to {}",
+                    is.package.name,
+                    was.package.version.as_str(),
+                    is.package.version.as_str()
+                ));
+                put.push((is, Some(was)));
+            }
+            (None, Some(is)) => {
+                lines.push(format!(
+                    "pkg: put back {} {}, which the last transaction removed",
+                    is.package.name,
+                    is.package.version.as_str()
+                ));
+                put.push((is, None));
+            }
+            (Some(was), None) => {
+                lines.push(format!(
+                    "pkg: removed {} {}, which the last transaction installed",
+                    was.package.name,
+                    was.package.version.as_str()
+                ));
+                removed.push(was);
+            }
+            (None, None) => {}
+        }
+    }
+    if lines.is_empty() {
+        lines.push("pkg: rolled back the last transaction; no package's version moved".to_owned());
+    }
+    say(&lines)?;
+    restart(root, &put, &removed)
 }
 
 fn owns(root: &std::path::Path, path: &str) -> Result<(), Error> {

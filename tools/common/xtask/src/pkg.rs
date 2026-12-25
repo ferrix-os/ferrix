@@ -833,10 +833,20 @@ read -r line < /bin/pkg-web && case "$line" in 'pkg-web: named') echo "pkg-test:
 pkg list | while read -r line; do case "$line" in 'pkg-weblib '*'[dependency]') echo "pkg-test: ok pkg-weblib is a dependency";; 'pkg-web '*'[dependency]') echo "pkg-test: pkg-web listed as a dependency";; esac; done
 pkg install pkg-web 2>&1 | while read -r line; do case "$line" in 'pkg: pkg-web 1.0 is installed already; pkg upgrade pkg-web fetches a newer one') echo "pkg-test: ok refused a name installed already";; esac; done
 pkg install pkg-web $P/base.fxpkg 2>&1 | while read -r line; do case "$line" in 'pkg: install takes package files or names, not both: run it once for each') echo "pkg-test: ok refused files and names together";; esac; done
+pkg rollback | while read -r line; do case "$line" in 'pkg: removed pkg-web 1.0, which the last transaction installed') echo "pkg-test: ok rollback took pkg-web out again";; esac; done
+read -r line < /bin/pkg-web || echo "pkg-test: ok pkg-web is gone"
+pkg install $P/conf1.fxpkg > /dev/null
+pkg install --replace $P/conf2.fxpkg > /dev/null
+pkg rollback | while read -r line; do case "$line" in 'pkg: rolled pkg-conf back from 2.0 to 1.0') echo "pkg-test: ok rolled pkg-conf back to 1.0";; esac; done
+read -r line < /bin/pkg-conf && case "$line" in 'pkg-conf: 1.0') echo "pkg-test: ok pkg-conf 1.0 is back";; esac
+pkg install --replace $P/conf2.fxpkg > /dev/null
+while read -r word id; do case "$word" in id) echo "changed" >> /var/lib/pkg/saved-$id/bin/pkg-conf;; esac; done < /var/lib/pkg/last
+pkg rollback 2>&1 | while read -r line; do case "$line" in *"/bin/pkg-conf's copy from before the last transaction is not the file it was: refused, nothing changed") echo "pkg-test: ok refused a changed saved file";; esac; done
+read -r line < /bin/pkg-conf && case "$line" in 'pkg-conf: 2.0') echo "pkg-test: ok the refused rollback changed nothing";; esac
 "#;
 
 /// The lines the boot must print, in any order.
-const WANTED: [&str; 91] = [
+const WANTED: [&str; 97] = [
     "pkg-test: started",
     "pkg-test: ok installed",
     "pkg-test: ok listed",
@@ -928,6 +938,12 @@ const WANTED: [&str; 91] = [
     "pkg-test: ok pkg-base 1.2 came over HTTP",
     "pkg-test: ok the fetched package was kept, and clean emptied the cache",
     "pkg-test: ok the second mirror answered",
+    "pkg-test: ok rollback took pkg-web out again",
+    "pkg-test: ok pkg-web is gone",
+    "pkg-test: ok rolled pkg-conf back to 1.0",
+    "pkg-test: ok pkg-conf 1.0 is back",
+    "pkg-test: ok refused a changed saved file",
+    "pkg-test: ok the refused rollback changed nothing",
 ];
 
 /// The lines the boot must not print.
