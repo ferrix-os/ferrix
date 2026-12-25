@@ -100,10 +100,13 @@ case of its fuzz target (widened from Ethernet to IPv4, TCP, UDP, ICMP and DHCP 
 | the wire | ICMP destination-unreachable, time-exceeded or fragmentation-needed whose quoted header's source port is in a unit's set | that unit's ring |
 | the wire | ARP replies to the wire's MAC; ARP requests | `eth0` as today, **and a copy** to every unit's ring (read-only in effect: §3's rules forbid a unit to answer) |
 | the wire | DHCP server-to-client (UDP 67 → 68) | `eth0` as today; `netd` reads it for §5 |
-| the wire | everything else, including every IPv6 frame in the MVP | `eth0` as today |
+| the wire, to the wire's MAC | IPv6 TCP or UDP, behind any extension headers, whose destination port is in a unit's declared set; an ICMPv6 error (types 1 to 4) whose quoted header's source port is | that unit's ring, and nowhere else |
+| the wire, to the wire's MAC | a Neighbor Advertisement | `eth0`, and a copy to every unit's ring, as ARP |
+| the wire | everything else, Neighbor Solicitations and Router Advertisements included | `eth0` as today |
 | a unit's ring | Ethernet source the wire's MAC; IPv4 source the **current lease's address** (§5); TCP or UDP source port in the unit's own set; ARP requests only, with the wire's MAC and the lease's address as sender | the wire, and nowhere else (never `eth0`, never `int0`, never another unit) |
-| a unit's ring | anything else: another source MAC or address, a port outside its set, an ARP reply or gratuitous ARP, any DHCP or DHCPv6, any IPv6, any frame while there is no lease | dropped and counted |
-| `eth0` (the Linux side) | TCP or UDP with a **source** port in any unit's set | dropped and counted: a Linux program with a raw socket cannot speak as a unit's flow |
+| a unit's ring | IPv6 from the machine's IPv6 address (§5.4) and the wire's MAC, with no extension header: TCP or UDP from a port of its own set, or a Neighbor Solicitation that names no other MAC | the wire, and nowhere else |
+| a unit's ring | anything else: another source MAC or address, a port outside its set, an ARP reply or gratuitous ARP, an advertisement, any other ICMP or ICMPv6, any DHCP or DHCPv6, any frame of a family the machine has no address in | dropped and counted |
+| `eth0` (the Linux side) | TCP or UDP with a **source** port in any unit's set; IPv6 that does not show its port (§5.4) | dropped and counted: a Linux program with a raw socket cannot speak as a unit's flow |
 
 Consequences that hold by construction: a Linux program's packet socket sees nothing steered,
 since steered frames never reach `eth0`; a unit sees nothing of the Linux side's traffic but the ARP
@@ -222,9 +225,7 @@ for the router and on-link peers with it as the sender, drops its connections an
 changes, and serves nothing while it has none. Before the first lease, `netd` drops every frame from
 the unit (§3).
 
-**IPv6**: not in the MVP; every IPv6 frame goes to `eth0`, and a unit's IPv6 frames are dropped.
-NS-6b brings it the same way: `netd` reads the Linux side's SLAAC (its DAD neighbour solicitations and
-the router advertisements) or DHCPv6 exchange, never a unit's.
+**IPv6**: §5.4.
 
 ### 5.3 Recorded exchanges
 
@@ -235,17 +236,53 @@ recording is a seed of the reader's fuzz target. A row cannot make `dhcpc` relea
 so **§7's fourth step is a host test of the lease state** over a recorded RELEASE and a recorded NAK in
 Renewing, and the row says so (11596 P3).
 
+### 5.4 IPv6 (2026-12-25)
+
+The same way: the Linux side has the address, `netd` follows it from the frames
+(`ferrix-netswitch`'s `six.rs`) and tells every unit, and a unit speaks from it and from its own
+ports alone.
+
+* **The Linux side** runs `dhcpc -6` beside `dhcpc` in an image that grants a service a port: it
+  takes the default route from a Router Advertisement (RFC 4861) and, where the router says
+  addresses are managed, an address by DHCPv6 (RFC 8415), in two messages if the server knows Rapid
+  Commit. It answers for the address: a Neighbor Solicitation goes to `eth0` alone, so a neighbour
+  hears one answer.
+* **`netd` adopts an address** only from a REPLY to the wire's MAC that the client takes too: to its
+  last question (a SOLICIT with Rapid Commit, a REQUEST, a RENEW or a REBIND), by transaction id,
+  client identifier and association, and only a unicast address that is not of the link alone. It
+  ends with its valid lifetime, with a REPLY to such a question that gives none (IPv6's NAK), a
+  RELEASE or a DECLINE.
+* **The router** is the link-local source of an advertisement with hop limit 255, for the lifetime
+  it gives; the first stays while it lasts, in the client as in `netd`.
+* **What is trusted**: whoever is on the link. A forged advertisement can take the route for as long
+  as a lifetime says, up to 65,535 s, and again at will; a rogue DHCPv6 server can give the address,
+  as in IPv4. Either decides whether the service is reached and by whose hands, never whose port a
+  frame has.
+* **What does not show its port**: from the wire, a frame whose headers do not end goes to `eth0`;
+  from `eth0`, it is dropped, as is a first fragment cut before the ports (§3's last row).
+* **`ADDRESS_SIX`** (`FXA6`, 36 bytes: the address and the router, zero for none) goes to every unit
+  at each change and at a unit's start. A unit that knows no IPv6 passes it over.
+* **Not followed**: an address the Linux side forms itself (SLAAC). Nothing on the wire gives it,
+  so `netd` would take the Linux side's word for it.
+
+The tests are over the exchange Oracle's cloud had with systemd-networkd on 2026-12-25, its
+addresses replaced. End to end IPv6 rests on a lab for now: a
+container with dnsmasq as the router, and Oracle's cloud. Owed, by whoever takes NS-6b on: a row
+with an IPv6 gateway in `cargo xtask`; Duplicate Address Detection and DECLINE in `dhcpc -6`, which
+RFC 8415 asks for; a control through `gate.sh` for each IPv6 rule of NET.1 to NET.3 and NET.7;
+`ADDRESS_SIX` said again to a unit whose channel refused it; and a limit on how often it is news.
+
 ## 6. Requirements (ids to be reserved before code)
 
 | # | Requirement | Check | Control |
 |---|---|---|---|
 | NET.1 | **One MAC**: no frame reaches the wire from a unit with a source MAC other than the wire's | `netswitch` host test; the row of §7 | the source-MAC rule removed: a frame with another MAC reaches the wire |
-| NET.2 | **One address**: no frame reaches the wire from a unit with an IPv4 source other than the current lease's, none before a lease, and no unit frame is an ARP reply, a gratuitous ARP, DHCP or DHCPv6 | host tests; row | the address rule removed |
+| NET.2 | **One address**: no frame reaches the wire from a unit with a source other than the machine's address of that family (§5.2, §5.4), none before there is one, and no unit frame is an ARP reply, a gratuitous ARP, a neighbor or router advertisement, DHCP or DHCPv6 | host tests; row | the address rule removed |
 | NET.3 | **Steering**: a frame to a declared port reaches only the declaring unit's ring; a unit's frame reaches only the wire; no steered frame reaches `eth0`; a frame from `eth0` with a source port in a unit's set never reaches the wire | host tests; fuzz property; row | each rule removed in turn |
 | NET.4 | **The declaration is the kernel's**: `netd`'s table comes only from the `FXSP` that is the first message on a kernel-made pair, attested by the kernel; a later `FXSP`, or one a process sent, is refused (11596 P1) | host test and fuzz target of `netd`'s reader; **item**: the kernel's boot check that the pair's first message is its own `FXSP` (K6's attested sender: the kernel) | a table built from a unit's message; a second `FXSP` accepted |
 | NET.5 | **Disjoint ranges**: no declared port or range overlaps another unit's or `linuxd`'s ephemeral range, refused by the kernel's parser, the generator and the checker, each apart | kernel boot case with a planted overlap (`FX-…`); checker case; generator case | each refusal removed |
 | NET.6 | **`linuxd`'s refusal**: `bind` to a reserved port answers `EADDRINUSE`; an implicit bind never picks one. **`load` ring** (11596 Q4: `ferrix-net` is the network stack, `load`), not item | `ferrix-net` host test, also with the set empty; a Linux program in the row tries | the reserved set left empty |
-| NET.7 | **The lease**: `netd`'s address comes only from a `DHCPACK` answering a `DHCPREQUEST` the Linux client sent in the same state (§5.2: SELECTING's request, INIT-REBOOT, RENEWING, REBINDING), with its xid and the wire's `chaddr`, and is withdrawn on NAK in Renewing or Rebinding, DECLINE, RELEASE or expiry | `netswitch` host tests over recorded exchanges of every state (§5.3); fuzz; row | the xid rule removed: an unsolicited ACK is adopted; the state rule removed: a RENEWING ACK from another server is adopted |
+| NET.7 | **The lease**: `netd`'s address comes only from a `DHCPACK` answering a `DHCPREQUEST` the Linux client sent in the same state (§5.2: SELECTING's request, INIT-REBOOT, RENEWING, REBINDING), with its xid and the wire's `chaddr`, and is withdrawn on NAK in Renewing or Rebinding, DECLINE, RELEASE or expiry; the IPv6 one likewise by §5.4 | `netswitch` host tests over recorded exchanges of every state (§5.3); fuzz; row | the xid rule removed: an unsolicited ACK is adopted; the state rule removed: a RENEWING ACK from another server is adopted |
 | NET.8 | **A restarted unit gets a fresh ring** (11596 P2): on `UNIT_HELLO`, `netd` drops the old ring's memory and queued frames and builds a new ring; `ADDRESS` re-sent if a lease stands | `netd` host test; the row's restart step | the old ring kept |
 
 **Item** (11596 Q4): the kernel's pair for a unit, the `FXSP` it writes, the `BootPage` table it writes,

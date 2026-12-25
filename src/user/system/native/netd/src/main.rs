@@ -190,6 +190,10 @@ struct Netd {
     units: Vec<UnitPort>,
     /// The Linux side's DHCP lease, as `netd` follows it from the frames (§5).
     follower: Option<ferrix_netswitch::lease::Follower>,
+    /// The machine's IPv6 address, followed the same way (§5.4), and what the units were
+    /// last told of it.
+    six: Option<ferrix_netswitch::six::Follower>,
+    told_six: Option<ferrix_netswitch::six::Known>,
     /// Frames dropped by the steering table's rules.
     drops: u64,
     /// The steering table, from the units' declarations alone, once the wire's MAC is known.
@@ -351,6 +355,7 @@ impl Netd {
         }
         self.steering = Some(steering);
         self.follower = Some(ferrix_netswitch::lease::Follower::new(wire));
+        self.six = Some(ferrix_netswitch::six::Follower::new(wire));
         // Each unit's UNIT_HELLO, already queued or still to come.
         let wake = Signals::READABLE | Signals::PEER_CLOSED;
         for (index, unit) in self.units.iter().enumerate() {
@@ -602,6 +607,9 @@ impl Netd {
             .follower
             .as_mut()
             .map(|follower| follower.from_wire(frame, now() / NANOS_PER_SECOND));
+        if let Some(six) = self.six.as_mut() {
+            six.from_wire(frame, now() / NANOS_PER_SECOND);
+        }
         let target = self
             .steering
             .as_ref()
@@ -609,6 +617,7 @@ impl Netd {
         if let Some(event) = event {
             self.lease_event(event);
         }
+        self.six_event();
         if let FromWire::Unit(unit) = target {
             self.deliver_unit(unit, length);
             return;
@@ -684,6 +693,9 @@ impl Netd {
             .follower
             .as_mut()
             .map(|follower| follower.from_client(frame));
+        if let Some(six) = self.six.as_mut() {
+            six.from_client(frame);
+        }
         let allowed = match self.steering.as_ref() {
             Some(steering) => steering.from_eth0(frame),
             None => Ok(()),
@@ -691,6 +703,7 @@ impl Netd {
         if let Some(event) = event {
             self.lease_event(event);
         }
+        self.six_event();
         match allowed {
             Ok(()) => true,
             Err(why) => {
@@ -779,11 +792,14 @@ impl Netd {
             if !copied {
                 continue;
             }
-            let lease = self
-                .follower
-                .as_ref()
-                .and_then(ferrix_netswitch::lease::Follower::lease)
-                .map(|lease| lease.address);
+            let lease = ferrix_netswitch::steer::Held {
+                four: self
+                    .follower
+                    .as_ref()
+                    .and_then(ferrix_netswitch::lease::Follower::lease)
+                    .map(|lease| lease.address),
+                six: self.six_known().map(|known| known.address),
+            };
             let frame = self.frame.get(..length).unwrap_or(&[]);
             let allowed = self
                 .steering
@@ -813,6 +829,25 @@ impl Netd {
             }
             LeaseEvent::Gone(_) => self.tell_units(None),
             LeaseEvent::Renewed { .. } | LeaseEvent::Nothing | LeaseEvent::Ignored => {}
+        }
+    }
+
+    /// The machine's IPv6 address now.
+    fn six_known(&self) -> Option<ferrix_netswitch::six::Known> {
+        self.six.and_then(|six| six.known())
+    }
+
+    /// `ADDRESS_SIX` to every unit with a ring, if there is news (§5.4).
+    fn six_event(&mut self) {
+        let known = self.six_known();
+        if known == self.told_six {
+            return;
+        }
+        self.told_six = known;
+        for (index, unit) in self.units.iter().enumerate() {
+            if unit.ring.is_some() {
+                tell_unit_six(index, &unit.control, known);
+            }
         }
     }
 
@@ -910,6 +945,9 @@ impl Netd {
                 .and_then(ferrix_netswitch::lease::Follower::lease);
             if let (Some(lease), Some(port)) = (lease, self.units.get(unit)) {
                 tell_unit(unit, &port.control, Some(lease));
+            }
+            if let (Some(known), Some(port)) = (self.told_six, self.units.get(unit)) {
+                tell_unit_six(unit, &port.control, Some(known));
             }
         } else {
             ferrix_rt::notice!("netd     unit {unit} took no ring");
@@ -1025,17 +1063,22 @@ impl Netd {
                     ferrix_rt::notice!("netd     partition {index}'s ring broke");
                 }
             }
-            for unit in 0..self.units.len() {
-                if !self.turn_unit(unit) {
-                    ferrix_rt::notice!("netd     unit {unit}'s ring broke");
-                }
-            }
+            // Before the units are served: after a long sleep an address may be over.
             if let Some(event) = self
                 .follower
                 .as_mut()
                 .map(|follower| follower.tick(now() / NANOS_PER_SECOND))
             {
                 self.lease_event(event);
+            }
+            if let Some(six) = self.six.as_mut() {
+                six.tick(now() / NANOS_PER_SECOND);
+            }
+            self.six_event();
+            for unit in 0..self.units.len() {
+                if !self.turn_unit(unit) {
+                    ferrix_rt::notice!("netd     unit {unit}'s ring broke");
+                }
             }
             self.publish_all();
             if live && self.must_go_on() {
@@ -1148,6 +1191,8 @@ fn main(bootstrap: Bootstrap) -> i32 {
         interface: None,
         units,
         steering: None,
+        six: None,
+        told_six: None,
         follower: None,
         drops: 0,
         drain: Vec::new(),
@@ -1166,6 +1211,20 @@ struct UnitPort {
     control: Channel<Kernel>,
     declared: ferrix_native_abi::declared::Declared,
     ring: Option<Partition>,
+}
+
+/// `ADDRESS_SIX` for `known` on unit `unit`'s channel.
+fn tell_unit_six(
+    unit: usize,
+    control: &Channel<Kernel>,
+    known: Option<ferrix_netswitch::six::Known>,
+) {
+    if control
+        .write(&ferrix_netswitch::unit::Six(known).encode())
+        .is_err()
+    {
+        ferrix_rt::notice!("netd     unit {unit} was not told the IPv6 address");
+    }
 }
 
 /// `ADDRESS` for `lease`, or `ADDRESS_GONE`, on unit `unit`'s channel.

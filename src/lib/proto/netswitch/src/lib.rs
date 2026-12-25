@@ -21,6 +21,9 @@ mod dhcp_tests;
 pub mod lease;
 #[cfg(test)]
 mod recorded_tests;
+pub mod six;
+#[cfg(test)]
+mod six_tests;
 pub mod steer;
 #[cfg(test)]
 mod steer_tests;

@@ -7,7 +7,9 @@
 //!   own `Hello`, which the unit answers `Ready` as a partition's core does.
 //! * `ADDRESS`, `netd` to unit: the lease the Linux side holds, as a read-only fact: the
 //!   address, its prefix, the router (zero for none).
-//! * `ADDRESS_GONE`, `netd` to unit: no lease stands; nothing the unit sends leaves.
+//! * `ADDRESS_GONE`, `netd` to unit: no lease stands; nothing the unit sends in IPv4 leaves.
+//! * `ADDRESS_SIX`, `netd` to unit: the machine's IPv6 address and its router, or zero for
+//!   none: [`Six`], a longer message, which a unit without IPv6 passes over as unknown.
 //!
 //! [`first`] and [`later`] are what `netd` takes from a unit's pair (NET.4, ledger 11596
 //! P1): its declaration only from the first message, and only if the kernel wrote it; after
@@ -16,6 +18,7 @@
 use ferrix_native_abi::declared::{self, Declared};
 
 use crate::dhcp::Address;
+use crate::six;
 
 /// Who wrote a message, as the kernel attests it to the reader: a process's id and its
 /// job's, both zero for the kernel.
@@ -169,11 +172,52 @@ fn join(magic: [u8; 4], fields: &[u8]) -> [u8; BYTES] {
     out
 }
 
+/// `ADDRESS_SIX`'s magic.
+pub const ADDRESS_SIX: [u8; 4] = *b"FXA6";
+/// Bytes of an `ADDRESS_SIX`.
+pub const SIX_BYTES: usize = 36;
+
+/// The machine's IPv6 address as `netd` says it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Six(pub Option<six::Known>);
+
+impl Six {
+    /// As [`SIX_BYTES`] bytes.
+    #[must_use]
+    pub fn encode(&self) -> [u8; SIX_BYTES] {
+        let address = self.0.map_or([0; 16], |known| known.address);
+        let router = self.0.and_then(|known| known.router).unwrap_or([0; 16]);
+        let mut out = [0_u8; SIX_BYTES];
+        let bytes = ADDRESS_SIX.iter().chain(&address).chain(&router);
+        for (slot, byte) in out.iter_mut().zip(bytes) {
+            *slot = *byte;
+        }
+        out
+    }
+
+    /// `bytes`, if they are exactly one; a router without an address is not.
+    #[must_use]
+    pub fn parse(bytes: &[u8]) -> Option<Six> {
+        let bytes = <[u8; SIX_BYTES]>::try_from(bytes).ok()?;
+        let (magic, rest) = bytes.split_first_chunk::<4>()?;
+        let (address, router) = rest.split_first_chunk::<16>()?;
+        let router = <six::Address>::try_from(router).ok()?;
+        if *magic != ADDRESS_SIX || (*address == [0; 16] && router != [0; 16]) {
+            return None;
+        }
+        Some(Six((*address != [0; 16]).then_some(six::Known {
+            address: *address,
+            router: (router != [0; 16]).then_some(router),
+        })))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ferrix_native_abi::declared;
 
-    use super::{BYTES, Refused, Said, Writer, first, later};
+    use super::{BYTES, Refused, SIX_BYTES, Said, Six, Writer, first, later};
+    use crate::six::Known;
 
     const KERNEL: Writer = Writer { process: 0, job: 0 };
 
@@ -234,6 +278,26 @@ mod tests {
         ] {
             assert_eq!(Said::parse(&said.encode()), Some(said));
         }
+    }
+
+    #[test]
+    fn the_ipv6_address_reads_back_and_no_ipv4_unit_takes_it() {
+        let known = |router| {
+            Some(Known {
+                address: [0x20; 16],
+                router,
+            })
+        };
+        for six in [None, known(None), known(Some([0xFE; 16]))].map(Six) {
+            let bytes = six.encode();
+            assert_eq!(Six::parse(&bytes), Some(six));
+            assert_eq!(Said::parse(&bytes), None);
+            assert_eq!(Six::parse(&bytes[..SIX_BYTES - 1]), None);
+        }
+        let mut routed = Six(None).encode();
+        routed[SIX_BYTES - 1] = 1;
+        assert_eq!(Six::parse(&routed), None, "a router and no address");
+        assert_eq!(Six::parse(&[0; SIX_BYTES]), None);
     }
 
     #[test]

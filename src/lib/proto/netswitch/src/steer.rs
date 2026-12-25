@@ -10,25 +10,30 @@
 //! * **From the wire**, to the wire's MAC: IPv4 TCP or UDP whose destination port is a
 //!   unit's goes to that unit alone; an ICMP error (destination unreachable, time exceeded)
 //!   quoting a TCP or UDP header whose source port is a unit's goes to that unit; ARP goes to
-//!   `eth0` and a copy to every unit; everything else, IPv6 and broadcasts included, to
-//!   `eth0` as before.
+//!   `eth0` and a copy to every unit. IPv6 the same way, behind any extension headers, with
+//!   ICMPv6's errors in ICMP's place and Neighbor Advertisements in ARP's. Everything else,
+//!   broadcasts and multicasts included, to `eth0` as before.
 //! * **From a unit**: only while a lease is held; the wire's MAC and the lease's address as
 //!   source; TCP or UDP from one of its own ports, never 67 or 68; ARP requests naming the
-//!   wire's MAC and the lease's address as the sender. Nothing else: no ARP reply, no
-//!   ICMP, no IPv6, no fragment after the first (it carries no port to check). A unit's
-//!   frame goes to the wire and nowhere else.
+//!   wire's MAC and the lease's address as the sender. In IPv6, while the machine has an
+//!   address: that address as source; TCP or UDP from one of its own ports, never 546 or
+//!   547; Neighbor Solicitations naming the wire's MAC. Nothing else: no ARP reply, no
+//!   advertisement, no ICMP, no extension header, no fragment after the first (it carries no
+//!   port to check). A unit's frame goes to the wire and nowhere else.
 //! * **From `eth0`**: a TCP or UDP frame whose source port is a unit's is dropped, so a
-//!   Linux program with a raw socket cannot speak as a unit's flow.
+//!   Linux program with a raw socket cannot speak as a unit's flow; and an IPv6 frame that
+//!   hides its port behind headers that do not end, or in a later fragment.
 //!
 //! Fragments: an IPv4 fragment after the first carries no port, so from the wire it goes to
 //! `eth0` (a unit's fragmented datagram is not reassembled for it in the MVP, stated) and
 //! from a unit it is dropped.
 
 use ferrix_netwire::ethernet::{self, ethertype};
-use ferrix_netwire::{arp, icmpv4, ipv4};
+use ferrix_netwire::{arp, icmpv4, icmpv6, ipv4, ipv6, ndp};
 
 use crate::Mac;
 use crate::dhcp::Address;
+use crate::six;
 
 /// The most units with ports.
 pub const MAX_UNITS: usize = 8;
@@ -47,7 +52,7 @@ pub enum Protocol {
 }
 
 impl Protocol {
-    /// From an IPv4 protocol number.
+    /// From an IPv4 protocol number, which IPv6's next header shares.
     const fn of(number: u8) -> Option<Protocol> {
         match number {
             ipv4::protocol::TCP => Some(Protocol::Tcp),
@@ -99,7 +104,7 @@ pub enum Refused {
     Slot,
     /// A count past its bound, or a range whose first is past its last.
     Bounds,
-    /// A port another unit has, or 0, or DHCP's 67 and 68.
+    /// A port another unit has, or 0, or DHCP's: 67 and 68, 546 and 547.
     Overlap,
 }
 
@@ -110,7 +115,7 @@ pub enum FromWire {
     Eth0,
     /// To this unit alone.
     Unit(usize),
-    /// To `eth0`, and a copy to every unit (ARP).
+    /// To `eth0`, and a copy to every unit (ARP, a Neighbor Advertisement).
     Eth0AndEveryUnit,
 }
 
@@ -125,12 +130,27 @@ pub enum Dropped {
     SourceAddress,
     /// A port that is not the unit's, or DHCP's.
     Port,
-    /// An ARP reply, or a request naming another sender.
+    /// An ARP reply, or a request or Neighbor Solicitation naming another sender.
     Arp,
-    /// Anything else a unit may not send: ICMP, IPv6, a fragment, an unreadable frame.
+    /// Anything else a unit may not send: ICMP, a fragment, an unreadable frame.
     Kind,
     /// From `eth0`: a source port a unit holds.
     UnitsPort,
+}
+
+/// The machine's addresses, which a unit may speak from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Held {
+    /// The IPv4 lease's.
+    pub four: Option<Address>,
+    /// The IPv6 one.
+    pub six: Option<six::Address>,
+}
+
+impl From<Option<Address>> for Held {
+    fn from(four: Option<Address>) -> Held {
+        Held { four, six: None }
+    }
 }
 
 /// The steering table.
@@ -176,11 +196,12 @@ impl Steering {
         Ok(())
     }
 
-    /// Whether any port `declared` holds is another unit's, 0, or DHCP's.
+    /// Whether any port `declared` holds is another unit's, 0, or DHCP's of either family.
     fn overlaps(&self, declared: &Declared) -> bool {
         let reserved = |protocol, port| {
             port == 0
-                || (protocol == Protocol::Udp && (port == 67 || port == 68))
+                || (protocol == Protocol::Udp
+                    && matches!(port, 67 | 68 | six::CLIENT_PORT | six::SERVER_PORT))
                 || self.owner(protocol, port).is_some()
         };
         let listed = |protocol, ports: &[u16]| ports.iter().any(|&port| reserved(protocol, port));
@@ -217,11 +238,16 @@ impl Steering {
         if header.ethertype == ethertype::ARP {
             return FromWire::Eth0AndEveryUnit;
         }
-        if header.ethertype != ethertype::IPV4 || header.destination != self.wire {
+        if header.destination != self.wire {
             return FromWire::Eth0;
         }
-        self.ipv4_owner(payload)
-            .map_or(FromWire::Eth0, FromWire::Unit)
+        match header.ethertype {
+            ethertype::IPV4 => self
+                .ipv4_owner(payload)
+                .map_or(FromWire::Eth0, FromWire::Unit),
+            ethertype::IPV6 => self.ipv6_target(payload),
+            _ => FromWire::Eth0,
+        }
     }
 
     /// The unit an IPv4 packet to the machine belongs to: by its destination port, or for
@@ -251,21 +277,77 @@ impl Steering {
         self.owner(protocol, source)
     }
 
-    /// Whether unit `unit`'s frame may go to the wire, while `lease` is the machine's
-    /// address (`None`: no lease, and nothing goes).
+    /// Where an IPv6 packet to the machine goes: by its destination port, or for an error by
+    /// the source port of the header it quotes; an answer to somebody's Neighbor
+    /// Solicitation to everybody, since the units ask in the machine's name.
+    fn ipv6_target(&self, bytes: &[u8]) -> FromWire {
+        let Ok(packet) = ipv6::Header::parse(bytes) else {
+            return FromWire::Eth0;
+        };
+        let Ok(upper) = ipv6::upper_layer(packet.header.next_header, packet.payload) else {
+            return FromWire::Eth0;
+        };
+        if upper.fragment.is_some_and(|fragment| fragment.offset != 0) {
+            return FromWire::Eth0;
+        }
+        if upper.protocol == ipv6::next_header::ICMPV6
+            && upper.bytes.first() == Some(&icmpv6::kind::NEIGHBOR_ADVERTISEMENT)
+        {
+            return FromWire::Eth0AndEveryUnit;
+        }
+        self.ipv6_owner(&packet.header, &upper)
+            .map_or(FromWire::Eth0, FromWire::Unit)
+    }
+
+    /// The unit an IPv6 packet's upper layer belongs to.
+    fn ipv6_owner(&self, header: &ipv6::Header, upper: &ipv6::UpperLayer<'_>) -> Option<usize> {
+        if let Some(protocol) = Protocol::of(upper.protocol) {
+            let (_, destination) = ports(upper.bytes)?;
+            return self.owner(protocol, destination);
+        }
+        if upper.protocol != ipv6::next_header::ICMPV6 {
+            return None;
+        }
+        let message =
+            icmpv6::Message::parse(upper.bytes, header.source, header.destination).ok()?;
+        if !matches!(
+            message.kind,
+            icmpv6::kind::DESTINATION_UNREACHABLE
+                | icmpv6::kind::PACKET_TOO_BIG
+                | icmpv6::kind::TIME_EXCEEDED
+                | icmpv6::kind::PARAMETER_PROBLEM
+        ) {
+            return None;
+        }
+        // Four bytes the error's kind gives a meaning, then the packet, cut short: a unit
+        // sends no extension header, so its flow's ports follow the fixed one.
+        let quoted = message.body.get(4..)?;
+        if quoted.first()? >> 4 != 6 {
+            return None;
+        }
+        let protocol = Protocol::of(*quoted.get(6)?)?;
+        let (source, _) = ports(quoted.get(ipv6::HEADER_LEN..)?)?;
+        self.owner(protocol, source)
+    }
+
+    /// Whether unit `unit`'s frame may go to the wire, while `lease` is what addresses the
+    /// machine has (none of a family, and nothing of it goes).
     pub fn from_unit(
         &self,
         unit: usize,
         frame: &[u8],
-        lease: Option<Address>,
+        lease: impl Into<Held>,
     ) -> Result<(), Dropped> {
+        let lease = lease.into();
         let declared = self
             .units
             .get(unit)
             .copied()
             .flatten()
             .ok_or(Dropped::NoLease)?;
-        let address = lease.ok_or(Dropped::NoLease)?;
+        if lease == Held::default() {
+            return Err(Dropped::NoLease);
+        }
         let (header, payload) = ethernet::Header::parse(frame).map_err(|_| Dropped::Kind)?;
         if header.source != self.wire {
             return Err(Dropped::SourceMac);
@@ -273,9 +355,14 @@ impl Steering {
         if header.vlan.is_some() {
             return Err(Dropped::Kind);
         }
+        let four = lease.four.ok_or(Dropped::NoLease);
         match header.ethertype {
-            ethertype::ARP => self.unit_arp(payload, address),
-            ethertype::IPV4 => unit_ipv4(&declared, payload, address),
+            ethertype::ARP => self.unit_arp(payload, four?),
+            ethertype::IPV4 => unit_ipv4(&declared, payload, four?),
+            ethertype::IPV6 => {
+                let six = lease.six.ok_or(Dropped::NoLease)?;
+                self.unit_ipv6(&declared, payload, six)
+            }
             _ => Err(Dropped::Kind),
         }
     }
@@ -292,25 +379,72 @@ impl Steering {
         Ok(())
     }
 
+    /// A unit's IPv6: from the machine's address, TCP or UDP from its own port, never
+    /// DHCPv6's; or a Neighbor Solicitation in the machine's name.
+    fn unit_ipv6(
+        &self,
+        declared: &Declared,
+        bytes: &[u8],
+        address: six::Address,
+    ) -> Result<(), Dropped> {
+        let packet = ipv6::Header::parse(bytes).map_err(|_| Dropped::Kind)?;
+        let header = packet.header;
+        if header.source != address {
+            return Err(Dropped::SourceAddress);
+        }
+        if header.next_header == ipv6::next_header::ICMPV6 {
+            return self.unit_solicitation(&header, packet.payload);
+        }
+        // The fixed header alone: an extension header is a next header of neither protocol.
+        let protocol = Protocol::of(header.next_header).ok_or(Dropped::Kind)?;
+        let (source, destination) = ports(packet.payload).ok_or(Dropped::Kind)?;
+        let dhcp = protocol == Protocol::Udp
+            && (matches!(source, six::CLIENT_PORT | six::SERVER_PORT)
+                || matches!(destination, six::CLIENT_PORT | six::SERVER_PORT));
+        if dhcp || !declared.holds(protocol, source) {
+            return Err(Dropped::Port);
+        }
+        Ok(())
+    }
+
+    /// A unit's ICMPv6: a Neighbor Solicitation, and in the wire's MAC's name if it names
+    /// one.
+    fn unit_solicitation(&self, header: &ipv6::Header, bytes: &[u8]) -> Result<(), Dropped> {
+        let message = icmpv6::Message::parse(bytes, header.source, header.destination)
+            .map_err(|_| Dropped::Kind)?;
+        let Ok(Some(ndp::Ndp::NeighborSolicitation { target, options })) =
+            ndp::Ndp::parse(&message)
+        else {
+            return Err(Dropped::Kind);
+        };
+        // To the one asked about, or to the group its address names.
+        let [.., x, y, z] = target;
+        let group = [0xFF, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0xFF, x, y, z];
+        let to = header.destination;
+        if header.hop_limit != 255 || (to != target && to != group) {
+            return Err(Dropped::Kind);
+        }
+        // Every option, not the first: a reader may take another.
+        let named = options.iter().all(|option| {
+            option.kind == ndp::option_kind::SOURCE_LINK_LAYER && option.data == self.wire
+        });
+        if named { Ok(()) } else { Err(Dropped::Arp) }
+    }
+
     /// Whether a frame from `eth0` may go to the wire: not if it speaks from a unit's port.
     pub fn from_eth0(&self, frame: &[u8]) -> Result<(), Dropped> {
         let Ok((header, payload)) = ethernet::Header::parse(frame) else {
             return Ok(());
         };
-        if header.ethertype != ethertype::IPV4 {
-            return Ok(());
-        }
-        let Ok(packet) = ipv4::Header::parse(payload) else {
-            return Ok(());
+        let spoken = match header.ethertype {
+            ethertype::IPV4 => ipv4_source(payload),
+            ethertype::IPV6 => ipv6_source(payload)?,
+            _ => None,
         };
-        let Some(protocol) = Protocol::of(packet.header.protocol) else {
-            return Ok(());
-        };
-        if packet.header.fragment_offset != 0 {
-            return Ok(());
-        }
-        match ports(packet.payload) {
-            Some((source, _)) if self.owner(protocol, source).is_some() => Err(Dropped::UnitsPort),
+        match spoken {
+            Some((protocol, source)) if self.owner(protocol, source).is_some() => {
+                Err(Dropped::UnitsPort)
+            }
             _ => Ok(()),
         }
     }
@@ -333,6 +467,34 @@ fn unit_ipv4(declared: &Declared, bytes: &[u8], address: Address) -> Result<(), 
         return Err(Dropped::Port);
     }
     Ok(())
+}
+
+/// The protocol and source port an IPv4 packet speaks from, if it says one.
+fn ipv4_source(bytes: &[u8]) -> Option<(Protocol, u16)> {
+    let packet = ipv4::Header::parse(bytes).ok()?;
+    if packet.header.fragment_offset != 0 {
+        return None;
+    }
+    let protocol = Protocol::of(packet.header.protocol)?;
+    Some((protocol, ports(packet.payload)?.0))
+}
+
+/// The same of an IPv6 packet, behind any extension headers. One that hides what it speaks
+/// from is refused: a chain that is not walked to its end, and TCP or UDP cut before its
+/// ports, whose rest a later fragment would bring.
+fn ipv6_source(bytes: &[u8]) -> Result<Option<(Protocol, u16)>, Dropped> {
+    let packet = ipv6::Header::parse(bytes).map_err(|_| Dropped::Kind)?;
+    let upper =
+        ipv6::upper_layer(packet.header.next_header, packet.payload).map_err(|_| Dropped::Kind)?;
+    // A later fragment: its first one was held to this.
+    if upper.fragment.is_some_and(|fragment| fragment.offset != 0) {
+        return Ok(None);
+    }
+    let Some(protocol) = Protocol::of(upper.protocol) else {
+        return Ok(None);
+    };
+    let (source, _) = ports(upper.bytes).ok_or(Dropped::Kind)?;
+    Ok(Some((protocol, source)))
 }
 
 /// The source and destination ports at the start of a TCP or UDP header.
