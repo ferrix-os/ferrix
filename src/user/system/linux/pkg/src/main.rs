@@ -2,8 +2,15 @@
 //!
 //! ```text
 //! pkg [--root DIR] list               the packages installed
-//! pkg [--root DIR] info NAME          one package: what it is and its files
+//! pkg [--root DIR] info NAME          one package: what it is and its files,
+//!                                     or what the accepted index says of it
+//! pkg [--root DIR] search WORD        the accepted index's packages named or
+//!                                     described with WORD
 //! pkg [--root DIR] install FILE...    install packages (.fxpkg), together
+//! pkg [--root DIR] install [--repo DIR] NAME...
+//!                                     fetch, check and install the newest
+//!                                     of each from the accepted index, with
+//!                                     what they need
 //! pkg [--root DIR] install --replace FILE...
 //!                                     the same, each in the place of the
 //!                                     version installed, if one is
@@ -25,6 +32,10 @@
 //!                                     none is named), with what it needs
 //! ```
 //!
+//! An argument of `install` with a `/` in it, or ending in `.fxpkg`, is a
+//! file; any other is a package's name. One command takes files or names,
+//! not both.
+//!
 //! The repository is `--repo`, or `/etc/pkg/repository`: a directory, or
 //! `https://` mirrors fetched with the curl app (`docs/UPDATES.md`,
 //! `docs/PACKAGES.md` §3.2).
@@ -45,7 +56,8 @@ use pkg::repo::{self, Updated};
 use pkg::transaction::{self, Recovered};
 use pkg::{Error, info_lines, install, install_replacing, installed, read, remove_all};
 
-const USAGE: &str = "usage: pkg [--root DIR] list | info NAME | install [--replace] FILE... | \
+const USAGE: &str = "usage: pkg [--root DIR] list | info NAME | search WORD | \
+                     install [--replace] FILE... | install [--repo DIR] NAME... | \
                      remove NAME... | autoremove [--yes] | \
                      mark NAME... requested|dependency | verify [NAME...] | owns PATH | clean | \
                      update [--repo DIR] | newer | upgrade [--repo DIR] [NAME...]";
@@ -89,7 +101,13 @@ fn main() -> ExitCode {
         ("install", [flag, files @ ..]) if flag == "--replace" && !files.is_empty() => {
             replace_files(&root, files)
         }
-        ("install", files) if !files.is_empty() => install_files(&root, files),
+        ("install", [flag, repo, names @ ..]) if flag == "--repo" && !names.is_empty() => {
+            install_names(&root, Some(repo), names)
+        }
+        ("install", given) if given.first().is_some_and(|arg| !arg.starts_with("--")) => {
+            install_given(&root, given)
+        }
+        ("search", [word]) => search(&root, word),
         ("remove", names) if !names.is_empty() => remove_names(&root, names),
         ("autoremove", []) => autoremove(&root, false),
         ("autoremove", [flag]) if flag == "--yes" => autoremove(&root, true),
@@ -174,9 +192,57 @@ fn list(root: &std::path::Path) -> Result<(), Error> {
 fn info(root: &std::path::Path, name: &str) -> Result<(), Error> {
     let record = installed(root)?
         .into_iter()
-        .find(|record| record.package.name == name)
-        .ok_or_else(|| Error(format!("{name} is not installed")))?;
-    say(&info_lines(&record))
+        .find(|record| record.package.name == name);
+    let from_index = repo::index_info_lines(root, name, record.as_ref())?;
+    match (record, from_index) {
+        (Some(record), more) => {
+            say(&info_lines(&record))?;
+            say(&more.unwrap_or_default())
+        }
+        (None, Some(lines)) => say(&lines),
+        (None, None) => Err(Error(format!(
+            "{name} is not installed, and no index accepted names it"
+        ))),
+    }
+}
+
+fn search(root: &std::path::Path, word: &str) -> Result<(), Error> {
+    say(&repo::search_lines(root, word)?)
+}
+
+/// Whether an argument of `install` is a file rather than a package's name.
+fn is_file(given: &str) -> bool {
+    given.contains('/') || given.ends_with(ferrix_pkg::index::PACKAGE_SUFFIX)
+}
+
+/// `install` of files or of names, whichever `given` is.
+fn install_given(root: &std::path::Path, given: &[String]) -> Result<(), Error> {
+    let files = given.iter().filter(|arg| is_file(arg)).count();
+    if files == given.len() {
+        return install_files(root, given);
+    }
+    if files == 0 {
+        return install_names(root, None, given);
+    }
+    Err(Error(
+        "install takes package files or names, not both: run it once for each".to_owned(),
+    ))
+}
+
+fn install_names(
+    root: &std::path::Path,
+    given: Option<&str>,
+    names: &[String],
+) -> Result<(), Error> {
+    if let Some(file) = names.iter().find(|arg| is_file(arg)) {
+        return Err(Error(format!(
+            "install --repo takes names, and {file} is a file"
+        )));
+    }
+    let repository = repo::repository(root, given)?;
+    let done = repo::install(root, &repository, names, pkg::sig::ANCHORS)?;
+    say(&replaced_lines(&done))?;
+    say(&kept_lines(root, done.iter().map(|(record, _)| record))?)
 }
 
 /// Each file read as a package.

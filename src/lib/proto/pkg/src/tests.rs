@@ -646,6 +646,7 @@ fn index_of(sequence: u64, entries: &[(&str, &str, &[&str], bool)]) -> index::In
                     .collect(),
                 security: *security,
                 advisory: security.then(|| format!("FXSA-2026-1: {name} {version}")),
+                description: None,
             })
             .collect(),
     }
@@ -847,6 +848,104 @@ fn an_upgrade_takes_the_newest_and_what_it_needs_by_minimum_version() {
             .expect("an upgrade")
             .is_empty()
     );
+}
+
+#[test]
+fn an_install_by_name_takes_the_newest_and_what_it_needs() {
+    let index = index_of(
+        5,
+        &[
+            ("app", "1.0", &[], false),
+            ("app", "2.0", &["base >= 1.5", "extra"], false),
+            ("base", "1.6", &[], false),
+            ("base", "1.9", &[], false),
+            ("extra", "1.0", &[], false),
+            ("tool", "1.0", &["missing"], false),
+        ],
+    );
+    let names = |chosen: Vec<&index::Entry>| -> Vec<String> {
+        chosen
+            .iter()
+            .map(|e| format!("{} {}", e.name, e.version))
+            .collect()
+    };
+    // Nothing installed: app's newest, and the newest of what it needs.
+    let chosen = index.install(&[], &["app".to_owned()]).expect("a plan");
+    assert_eq!(names(chosen), ["app 2.0", "base 1.9", "extra 1.0"]);
+    // base 1.5 installed will do, so it stays; too old a base is replaced.
+    let installed = [package("base", "1.5", &[], &["bin/base"])];
+    let chosen = index
+        .install(&installed, &["app".to_owned()])
+        .expect("a plan");
+    assert_eq!(names(chosen), ["app 2.0", "extra 1.0"]);
+    let installed = [package("base", "1.2", &[], &["bin/base"])];
+    let chosen = index
+        .install(&installed, &["app".to_owned()])
+        .expect("a plan");
+    assert_eq!(names(chosen), ["app 2.0", "base 1.9", "extra 1.0"]);
+    // Two names, one the other needs: each chosen once.
+    let chosen = index
+        .install(&[], &["extra".to_owned(), "app".to_owned()])
+        .expect("a plan");
+    assert_eq!(names(chosen), ["extra 1.0", "app 2.0", "base 1.9"]);
+    for (installed, asked, why) in [
+        (
+            vec![package("app", "1.0", &[], &["bin/app"])],
+            vec!["app"],
+            "app 1.0 is installed already; pkg upgrade app fetches a newer one",
+        ),
+        (vec![], vec!["nothing"], "the repository has no nothing"),
+        (vec![], vec!["app", "app"], "app is named twice"),
+        (
+            vec![],
+            vec!["tool"],
+            "tool 1.0 needs missing, which neither this root nor the repository has",
+        ),
+    ] {
+        let asked: Vec<String> = asked.into_iter().map(str::to_owned).collect();
+        let error = index.install(&installed, &asked).expect_err(why);
+        assert_eq!(error.0, why);
+    }
+}
+
+#[test]
+fn the_latest_of_each_package_is_its_newest_in_the_order_first_named() {
+    let index = index_of(
+        5,
+        &[
+            ("base", "1.0", &[], false),
+            ("app", "1.0", &[], false),
+            ("base", "1.2", &[], false),
+            ("app", "0.9", &[], false),
+        ],
+    );
+    let latest: Vec<String> = index
+        .latest()
+        .iter()
+        .map(|e| format!("{} {}", e.name, e.version))
+        .collect();
+    assert_eq!(latest, ["base 1.2", "app 1.0"]);
+}
+
+#[test]
+fn a_description_is_carried_one_line_and_bounded() {
+    let mut index = index_of(4, &[("statd", "1.1", &[], false)]);
+    index.entries[0].description = Some("the stat service".to_owned());
+    let text = index::render(&index);
+    assert!(text.contains("description = \"the stat service\""));
+    assert_eq!(index::parse(&text), Ok(index.clone()));
+    // An index written before descriptions reads, with none.
+    index.entries[0].description = None;
+    let old = index::render(&index);
+    assert!(!old.contains("description"));
+    assert_eq!(index::parse(&old), Ok(index));
+    let long = "x".repeat(index::DESCRIPTION_MAX + 1);
+    for bad in ["\"\"", "\"a\\nb\"", "true", &format!("\"{long}\"")] {
+        index_refuses(
+            &text.replace("\"the stat service\"", bad),
+            "a description is one line",
+        );
+    }
 }
 
 #[test]

@@ -407,3 +407,126 @@ pub fn upgrade(
     }
     replacing_with(root, packages, None)
 }
+
+/// `pkg install NAME...`: the newest version of each package `names`
+/// names that the accepted index has, none of them installed, with what
+/// they need, fetched from `repository`, checked as [`upgrade`] checks, and
+/// put in place together. The named packages count as asked for, what they
+/// pull in as dependencies. Returns what went in, each with the version it
+/// replaced: a dependency installed too old is replaced.
+///
+/// # Errors
+///
+/// No accepted index, a name installed or not in it, a dependency neither
+/// the root nor the index has, a file not the one the index names or with
+/// no signature `anchors` verify for it, or any refusal of
+/// [`crate::install_replacing`]'s.
+pub fn install(
+    root: &Path,
+    repository: &Source,
+    names: &[String],
+    anchors: &[Anchor],
+) -> Result<Vec<(Record, Option<Record>)>, Error> {
+    let index = accepted_or_refuse(root)?;
+    let records = installed(root)?;
+    let chosen = index
+        .install(&records, names)
+        .map_err(|error| Error(error.to_string()))?;
+    let packages = chosen
+        .into_iter()
+        .map(|entry| fetched(root, repository, entry, anchors))
+        .collect::<Result<Vec<_>, _>>()?;
+    replacing_with(root, packages, Some(names))
+}
+
+/// What `pkg search WORD` says: a line for the newest version of each
+/// package in the accepted index whose name or description holds `word`,
+/// letter case aside, marked when it is installed.
+///
+/// # Errors
+///
+/// No accepted index, a record that does not read, or nothing that
+/// matches.
+pub fn search_lines(root: &Path, word: &str) -> Result<Vec<String>, Error> {
+    let index = accepted_or_refuse(root)?;
+    let records = installed(root)?;
+    let word = word.to_ascii_lowercase();
+    let lines: Vec<String> = index
+        .latest()
+        .into_iter()
+        .filter(|entry| {
+            entry.name.contains(&word)
+                || entry
+                    .description
+                    .as_deref()
+                    .is_some_and(|text| text.to_ascii_lowercase().contains(&word))
+        })
+        .map(|entry| {
+            let have = records
+                .iter()
+                .find(|record| record.package.name == entry.name)
+                .map_or_else(String::new, |record| {
+                    format!("  [installed {}]", record.package.version.as_str())
+                });
+            format!(
+                "{:<16} {:<10} {}{have}",
+                entry.name,
+                entry.version.as_str(),
+                entry.description.as_deref().unwrap_or_default()
+            )
+        })
+        .collect();
+    if lines.is_empty() {
+        return refuse(format!(
+            "nothing in index {} is named or described with {word}",
+            index.sequence
+        ));
+    }
+    Ok(lines)
+}
+
+/// What `pkg info NAME` adds from the accepted index, if one is accepted:
+/// for a package installed, the newer version the index has, if any; for
+/// one not installed, the newest version's lines. None when the index has
+/// nothing to say of it.
+///
+/// # Errors
+///
+/// An accepted index that does not read.
+pub fn index_info_lines(
+    root: &Path,
+    name: &str,
+    have: Option<&Record>,
+) -> Result<Option<Vec<String>>, Error> {
+    let Some((index, _)) = accepted(root)? else {
+        return Ok(None);
+    };
+    let Some(newest) = index.newest(name) else {
+        return Ok(None);
+    };
+    if let Some(record) = have {
+        if newest.version <= record.package.version {
+            return Ok(None);
+        }
+        return Ok(Some(vec![format!(
+            "newer: {} in index {} (pkg upgrade {name})",
+            newest.version.as_str(),
+            index.sequence
+        )]));
+    }
+    let depends: Vec<String> = newest.depends.iter().map(ToString::to_string).collect();
+    Ok(Some(vec![
+        format!("name: {}", newest.name),
+        format!("version: {}", newest.version.as_str()),
+        format!(
+            "description: {}",
+            newest.description.as_deref().unwrap_or_default()
+        ),
+        format!("depends: {}", depends.join(", ")),
+        format!("size: {} bytes", newest.size),
+        format!(
+            "not installed: in index {}, pkg install {name} fetches it",
+            index.sequence
+        ),
+    ]))
+}

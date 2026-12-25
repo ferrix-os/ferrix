@@ -585,6 +585,8 @@ fn repositories(arch: Arch, signer: &mut Signer) -> Result<Vec<File>> {
     let user3 = made_with("pkg-user", "3.0", "three", None, &["pkg-gone"], arch)?;
     let lib = made_with("pkg-lib", "1.0", "here", None, &[], arch)?;
     let web = made_with("pkg-base", "1.2", "web", None, &[], arch)?;
+    let by_name = made_with("pkg-web", "1.0", "named", None, &["pkg-weblib"], arch)?;
+    let by_name_lib = made_with("pkg-weblib", "1.0", "named", None, &[], arch)?;
     let good = || vec![&base, &fixed, &user, &user2, &lib];
     let like_good = |dir, tamper, signed| Repository {
         dir,
@@ -625,11 +627,12 @@ fn repositories(arch: Arch, signer: &mut Signer) -> Result<Vec<File>> {
             signed: Signed::Good,
         },
         // Served over HTTP by the host as well (`serve`): index 5, with
-        // pkg-base 1.2, which only this repository has.
+        // pkg-base 1.2, which only this repository has, and pkg-web, which
+        // is installed by name with pkg-weblib, which it needs.
         Repository {
             dir: "web",
             sequence: 5,
-            packages: vec![&base, &fixed, &web, &user2, &lib],
+            packages: vec![&base, &fixed, &web, &user2, &lib, &by_name, &by_name_lib],
             security: None,
             tamper: None,
             signed: Signed::Good,
@@ -756,10 +759,17 @@ pkg upgrade --repo $W/web > /dev/null && echo "pkg-test: ok upgraded over HTTP"
 read -r line < /bin/pkg-base && case "$line" in 'pkg-base: web') echo "pkg-test: ok pkg-base 1.2 came over HTTP";; esac
 pkg clean | while read -r line; do case "$line" in 'pkg: removed 1 file(s) from /var/cache/pkg') echo "pkg-test: ok the fetched package was kept, and clean emptied the cache";; esac; done
 pkg update | while read -r line; do case "$line" in 'pkg: index 5 for '*' is the one accepted already') echo "pkg-test: ok the second mirror answered";; esac; done
+pkg search WEBLIB | while read -r line; do case "$line" in "pkg-weblib "*"test-pkg's pkg-weblib") echo "pkg-test: ok search found pkg-weblib by its name";; "pkg-web "*) echo "pkg-test: search named pkg-web for weblib";; esac; done
+pkg info pkg-web | while read -r line; do case "$line" in 'not installed: in index 5, pkg install pkg-web fetches it') echo "pkg-test: ok info came from the index";; esac; done
+pkg install pkg-web | while read -r line; do case "$line" in 'pkg: installed pkg-weblib 1.0 (1 files)') echo "pkg-test: ok pkg-weblib came with it";; 'pkg: installed pkg-web 1.0 (1 files)') echo "pkg-test: ok installed pkg-web by name";; esac; done
+read -r line < /bin/pkg-web && case "$line" in 'pkg-web: named') echo "pkg-test: ok pkg-web runs";; esac
+pkg list | while read -r line; do case "$line" in 'pkg-weblib '*'[dependency]') echo "pkg-test: ok pkg-weblib is a dependency";; 'pkg-web '*'[dependency]') echo "pkg-test: pkg-web listed as a dependency";; esac; done
+pkg install pkg-web 2>&1 | while read -r line; do case "$line" in 'pkg: pkg-web 1.0 is installed already; pkg upgrade pkg-web fetches a newer one') echo "pkg-test: ok refused a name installed already";; esac; done
+pkg install pkg-web $P/base.fxpkg 2>&1 | while read -r line; do case "$line" in 'pkg: install takes package files or names, not both: run it once for each') echo "pkg-test: ok refused files and names together";; esac; done
 "#;
 
 /// The lines the boot must print, in any order.
-const WANTED: [&str; 83] = [
+const WANTED: [&str; 91] = [
     "pkg-test: started",
     "pkg-test: ok installed",
     "pkg-test: ok listed",
@@ -835,6 +845,14 @@ const WANTED: [&str; 83] = [
     "pkg-test: ok the new version is beside it",
     "pkg-test: ok verify named the configuration as changed",
     "pkg-test: ok the removal left the changed configuration",
+    "pkg-test: ok search found pkg-weblib by its name",
+    "pkg-test: ok info came from the index",
+    "pkg-test: ok pkg-weblib came with it",
+    "pkg-test: ok installed pkg-web by name",
+    "pkg-test: ok pkg-web runs",
+    "pkg-test: ok pkg-weblib is a dependency",
+    "pkg-test: ok refused a name installed already",
+    "pkg-test: ok refused files and names together",
     "pkg-test: ok took a lease",
     "pkg-test: ok installed curl",
     "pkg-test: ok refused an older index over HTTP",
@@ -846,10 +864,12 @@ const WANTED: [&str; 83] = [
 ];
 
 /// The lines the boot must not print.
-const UNWANTED: [&str; 3] = [
+const UNWANTED: [&str; 5] = [
     "pkg-test: still listed",
     "pkg-test: pkg-user listed as a dependency",
     "pkg-test: autoremove named pkg-lib",
+    "pkg-test: search named pkg-web for weblib",
+    "pkg-test: pkg-web listed as a dependency",
 ];
 
 /// Serve the repositories among `files`, those under [`REPOSITORIES`],
@@ -1064,8 +1084,9 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
         println!(
             "{arch}: pkg installed, ran and removed the stat service, replaced a package and back, \
              upgraded from a signed repository with its security fix, refused all sixteen, undid a \
-             stopped transaction, removed and checked what it installed, and upgraded over HTTP \
-             with curl from the second of two mirrors"
+             stopped transaction, removed and checked what it installed, kept a changed \
+             configuration file, upgraded over HTTP with curl from the second of two mirrors, \
+             and found, read and installed a package there by name with what it needs"
         );
     }
     Ok(())

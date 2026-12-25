@@ -135,8 +135,11 @@ directory, and rows in `test-pkg`:
   waits a bounded time and then says who holds it.
 * **`pkg install NAME…`.** A word that is not a file is a package name:
   its newest version in the accepted index, with what it needs, fetched and
-  checked as `upgrade` does, and installed in one transaction. Names and
-  files may be mixed.
+  checked as `upgrade` does, and installed in one transaction. A word with
+  a `/` in it, or ending in `.fxpkg`, is a file. One command takes files or
+  names, not both: a file is checked against nothing but its own record, a
+  name against the signed index, and one transaction of both would carry
+  two kinds of trust under one line of output.
 * **What was asked for.** `var/lib/pkg/requested`, a name a line: written
   by `install` for each package named, left alone for what came with it.
   Not in the record, since the record comes signed inside the package.
@@ -264,13 +267,26 @@ and `lib.rs`:
   record, exit status 1 when anything differs;
 * `pkg owns PATH`.
 
-**Configuration files, built** (branch `feature/packages-config`):
+**Configuration files, built** (on develop, f116b4a53):
 `src/user/system/linux/pkg/src/config.rs`, the manifest's and record's
 `config` list in `ferrix-pkg`. A record without configuration files is
 written byte for byte as before. `test-pkg` installs `pkg-conf` 1.0,
 changes its file, replaces it with 2.0, and checks the person's file
 stayed, 2.0's is beside it, `verify` calls it changed and the removal left
 it.
+
+**Names, search and info, built** (2026-12-25): the index carries each
+record's `description` (optional, one line, at most 200 bytes, so an index
+written before reads unchanged); `Index::install` chooses the newest
+version of each name and what it needs with `upgrade`'s walk; `pkg install
+[--repo DIR] NAME...` fetches and checks as `upgrade` does and marks only
+the named packages asked for; `pkg search WORD` looks through the newest
+version of each package, name and description, letter case aside; `pkg info
+NAME` answers from the index for a package not installed, and adds the
+newer version the index has to one that is. `test-pkg` installs `pkg-web`
+by name over HTTP with `pkg-weblib`, which it needs, finds it with
+`search`, reads it with `info`, and checks the refusals of a name installed
+already and of names and files together.
 
 Not yet: the service restart.
 

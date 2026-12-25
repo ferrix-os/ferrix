@@ -589,6 +589,90 @@ mod repository {
     }
 
     #[test]
+    fn a_package_is_installed_by_name_with_what_it_needs_and_found_by_search() {
+        let root = root("repo-names");
+        let repository = root.join("srv");
+        let _ = install(&root, read_all(&[made("base", "1.0", &[])])).unwrap();
+        let _ = publish(
+            &repository,
+            2,
+            &[
+                made("base", "1.0", &[]),
+                made("base", "1.2", &[]),
+                made("app", "1.0", &[]),
+                made("app", "2.0", &["base >= 1.2", "lib"]),
+                made("lib", "1.0", &[]),
+                made("tool", "1.0", &["gone"]),
+            ],
+            &[],
+        );
+        let asked = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+        refused(
+            repo::install(&root, &dir(&repository), &asked(&["app"]), &anchors()),
+            "no index accepted yet: run pkg update",
+        );
+        let _ = repo::update(&root, &dir(&repository), &anchors()).unwrap();
+        // The index carries each record's description, and search reads it.
+        assert_eq!(
+            repo::search_lines(&root, "TEST A").unwrap(),
+            ["app              2.0        test app"]
+        );
+        assert_eq!(
+            repo::search_lines(&root, "base").unwrap(),
+            ["base             1.2        test base  [installed 1.0]"]
+        );
+        refused(
+            repo::search_lines(&root, "nothing"),
+            "nothing in index 2 is named or described with nothing",
+        );
+        // info of a package not installed comes from the index; of one
+        // installed, the newer version the index has is added.
+        let info = repo::index_info_lines(&root, "app", None).unwrap().unwrap();
+        assert_eq!(info[1], "version: 2.0");
+        assert_eq!(info[3], "depends: base >= 1.2, lib");
+        assert_eq!(
+            info[5],
+            "not installed: in index 2, pkg install app fetches it"
+        );
+        let base = installed(&root).unwrap();
+        assert_eq!(
+            repo::index_info_lines(&root, "base", base.first()).unwrap(),
+            Some(vec!["newer: 1.2 in index 2 (pkg upgrade base)".to_owned()])
+        );
+        // What cannot be planned is refused before anything is fetched.
+        for (names, why) in [
+            (asked(&["base"]), "base 1.0 is installed already"),
+            (asked(&["nothing"]), "the repository has no nothing"),
+            (asked(&["tool"]), "tool 1.0 needs gone"),
+        ] {
+            refused(
+                repo::install(&root, &dir(&repository), &names, &anchors()),
+                why,
+            );
+        }
+        assert_eq!(names(&root), ["base"]);
+        // What app 2.0 needs goes in first: base 1.2 in the place of 1.0,
+        // which is too old for it, and lib; then app 2.0, the newest.
+        let done = repo::install(&root, &dir(&repository), &asked(&["app"]), &anchors()).unwrap();
+        let went: Vec<String> = done
+            .iter()
+            .map(|(r, old)| format!("{} {} {}", r.package.name, r.package.version, old.is_some()))
+            .collect();
+        assert_eq!(went, ["base 1.2 true", "lib 1.0 false", "app 2.0 false"]);
+        assert_eq!(fs::read(root.join("bin/app")).unwrap(), b"app 2.0\n");
+        assert_eq!(version_of(&root, "base"), "1.2");
+        // app was asked for; lib came as a dependency; base was asked for
+        // before (installed from its file) and stays so.
+        let requested = crate::manage::requested(&root).unwrap().unwrap();
+        assert!(requested.contains("app") && requested.contains("base"));
+        assert!(!requested.contains("lib"));
+        assert_eq!(
+            crate::manage::unneeded(&root).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
     fn an_upgrade_from_a_repository_brings_the_security_fix() {
         let root = root("repo-upgrade");
         let repository = root.join("srv");

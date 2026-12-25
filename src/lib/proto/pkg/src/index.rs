@@ -26,6 +26,10 @@ pub const PACKAGE_SUFFIX: &str = ".fxpkg";
 /// The longest advisory, in bytes: one line a terminal shows whole.
 pub const ADVISORY_MAX: usize = 200;
 
+/// The longest description an index carries, in bytes: one line, as
+/// `pkg search` shows it.
+pub const DESCRIPTION_MAX: usize = 200;
+
 /// A file's SHA-256, as an index names it.
 #[must_use]
 pub fn sha256(bytes: &[u8]) -> [u8; 32] {
@@ -51,6 +55,9 @@ pub struct Entry {
     pub security: bool,
     /// The fault it fixes, one line; present exactly when `security` is.
     pub advisory: Option<String>,
+    /// What the package is, one line, as its record says; what `pkg search`
+    /// and `pkg info` show of a package not installed.
+    pub description: Option<String>,
 }
 
 /// An index.
@@ -175,6 +182,70 @@ impl Index {
                 chosen.push(newest);
             }
         }
+        self.with_dependencies(chosen, &version_of)
+    }
+
+    /// What `pkg install NAME...` fetches, given the `installed` packages:
+    /// the newest version of each name, and then what it needs, as
+    /// [`Index::upgrade`] adds it. In the order chosen.
+    ///
+    /// # Errors
+    ///
+    /// A name given twice, one installed already, one not in the index, or
+    /// a dependency that neither the root nor the index has in a version
+    /// that will do.
+    pub fn install<'a>(
+        &'a self,
+        installed: &[Record],
+        names: &[String],
+    ) -> Result<Vec<&'a Entry>, Error> {
+        let version_of = |name: &str| {
+            installed
+                .iter()
+                .find(|record| record.package.name == name)
+                .map(|record| &record.package.version)
+        };
+        let mut chosen: Vec<&Entry> = Vec::new();
+        for (at, name) in names.iter().enumerate() {
+            if names.iter().take(at).any(|earlier| earlier == name) {
+                return refuse(format!("{name} is named twice"));
+            }
+            if let Some(have) = version_of(name) {
+                return refuse(format!(
+                    "{name} {have} is installed already; pkg upgrade {name} fetches a newer one"
+                ));
+            }
+            let Some(newest) = self.newest(name) else {
+                return refuse(format!("the repository has no {name}"));
+            };
+            chosen.push(newest);
+        }
+        self.with_dependencies(chosen, &version_of)
+    }
+
+    /// The newest version of each package, in the order the index first
+    /// names it: what `pkg search` looks through.
+    #[must_use]
+    pub fn latest(&self) -> Vec<&Entry> {
+        let mut out: Vec<&Entry> = Vec::new();
+        for entry in &self.entries {
+            if !out.iter().any(|seen| seen.name == entry.name)
+                && let Some(newest) = self.newest(&entry.name)
+            {
+                out.push(newest);
+            }
+        }
+        out
+    }
+
+    /// `chosen`, and for each dependency of what is chosen that neither the
+    /// chosen versions nor the installed ones (`version_of`) meet, the
+    /// newest version that does.
+    fn with_dependencies<'a, 'v>(
+        &'a self,
+        mut chosen: Vec<&'a Entry>,
+        version_of: &dyn Fn(&str) -> Option<&'v Version>,
+    ) -> Result<Vec<&'a Entry>, Error> {
         // Each chosen version's dependencies, breadth first; every entry is
         // chosen at most once, so this ends within the index's length.
         let mut next = 0;
@@ -276,7 +347,15 @@ fn read_entry(table: &Table, arch: &str) -> Result<Entry, Error> {
     manifest::known_keys(
         table,
         &[
-            "name", "version", "file", "size", "sha256", "depends", "security", "advisory",
+            "name",
+            "version",
+            "file",
+            "size",
+            "sha256",
+            "depends",
+            "security",
+            "advisory",
+            "description",
         ],
     )?;
     let name = manifest::string(table, "name")?;
@@ -338,6 +417,21 @@ fn read_entry(table: &Table, arch: &str) -> Result<Entry, Error> {
         }
         _ => {}
     }
+    let description = match table.get("description") {
+        None => None,
+        Some(Value::String(text))
+            if !text.is_empty()
+                && text.len() <= DESCRIPTION_MAX
+                && !text.chars().any(char::is_control) =>
+        {
+            Some(text.clone())
+        }
+        Some(_) => {
+            return refuse(format!(
+                "[[packages]] {name} {version}: a description is one line of 1 to {DESCRIPTION_MAX} bytes"
+            ));
+        }
+    };
     Ok(Entry {
         name,
         version,
@@ -347,6 +441,7 @@ fn read_entry(table: &Table, arch: &str) -> Result<Entry, Error> {
         depends,
         security,
         advisory,
+        description,
     })
 }
 
@@ -425,6 +520,10 @@ fn write_index(out: &mut String, index: &Index) -> fmt::Result {
             out.write_str("\nadvisory = ")?;
             toml::write_string(out, advisory)?;
         }
+        if let Some(description) = &entry.description {
+            out.write_str("\ndescription = ")?;
+            toml::write_string(out, description)?;
+        }
         out.write_char('\n')?;
     }
     Ok(())
@@ -448,5 +547,14 @@ pub fn entry_of(record: &Record, bytes: &[u8]) -> Entry {
         depends: package.depends.clone(),
         security: false,
         advisory: None,
+        description: one_line(&package.description),
     }
+}
+
+/// `text` as an index carries a description: whole when it is one line
+/// within [`DESCRIPTION_MAX`], else none (a record's description is not
+/// bound).
+fn one_line(text: &str) -> Option<String> {
+    (!text.is_empty() && text.len() <= DESCRIPTION_MAX && !text.chars().any(char::is_control))
+        .then(|| text.to_owned())
 }

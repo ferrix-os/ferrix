@@ -340,14 +340,17 @@ in a directory:
 ```
 pkg list               the packages installed: their records
 pkg info NAME          one package: what it is, and each file
+pkg search WORD        the accepted index's packages named or described so
 pkg install FILE...    install packages (.fxpkg), together
+pkg install NAME...    fetch the newest of each, with what it needs
 pkg install --replace FILE...
                        the same, each in the place of its installed version
 pkg remove NAME...     remove packages, together
 ```
 
 and since 2026-12-24 ([PACKAGES.md](PACKAGES.md) §3.4) `autoremove`,
-`mark`, `verify`, `owns` and `clean`, with `update`, `newer` and `upgrade`
+`mark`, `verify`, `owns` and `clean`, since 2026-12-25 `install NAME`,
+`search` and `info` from the index, with `update`, `newer` and `upgrade`
 from [UPDATES.md](UPDATES.md) fetching over HTTPS with the curl app.
 
 An install reads each archive with the kernel's own cpio reader and refuses
