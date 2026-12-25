@@ -18,6 +18,7 @@ use ferrix_netwire::{arp, icmpv6, ipv4, ipv6, ndp};
 
 use crate::addr::{IpAddress, Ipv4, Ipv6};
 use crate::iface::Medium;
+use crate::rand::Random;
 use crate::socket::{Error, Options};
 use crate::stack::{Millis, Outgoing, Stack};
 
@@ -137,7 +138,13 @@ impl Stack {
         if room == 0 || (dont_fragment && payload.len() > room) {
             return Err(Error::TooLarge);
         }
-        let identification = self.next_identification();
+        // One that is never in pieces needs no number to put it together by
+        // (RFC 6864), and a number that counts says how much this host sends.
+        let identification = if dont_fragment {
+            0
+        } else {
+            self.next_identification(destination)
+        };
         if payload.len() <= room {
             let packet = build_v4(
                 source,
@@ -222,11 +229,23 @@ impl Stack {
         self.dispatch(interface, next_hop, packet, ethertype::IPV6, now)
     }
 
-    /// The identification the next datagram carries, so that two datagrams
-    /// fragmented at once are not reassembled into each other.
-    pub(crate) fn next_identification(&mut self) -> u16 {
-        self.ip_id = self.ip_id.wrapping_add(1);
-        self.ip_id
+    /// The identification the next datagram to `destination` carries, so that
+    /// two datagrams fragmented at once are not reassembled into each other.
+    ///
+    /// Counted for each host apart and from a number of its own: one counter
+    /// for all would tell any of them how much is sent to the others.
+    pub(crate) fn next_identification(&mut self, destination: Ipv4) -> u16 {
+        let host = u64::from(u32::from_be_bytes(destination.octets()));
+        let hash = Random::new(self.ip_id_key ^ host).next_u64();
+        let [first, second, bucket, ..] = hash.to_be_bytes();
+        let Some(count) = self
+            .ip_ids
+            .get_mut(usize::from(bucket) % crate::stack::IDENTIFICATIONS)
+        else {
+            return 0;
+        };
+        *count = count.wrapping_add(1);
+        count.wrapping_add(u16::from_be_bytes([first, second]))
     }
 
     /// Put a finished IP packet on its interface, resolving the next hop if

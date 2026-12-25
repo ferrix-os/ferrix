@@ -12,10 +12,11 @@ use alloc::vec;
 use ferrix_kmem::{Charge, boxed_footprint};
 use ferrix_nettcp::{Connection, Request, SeqNumber, State};
 use ferrix_netwire::tcp::{self, Flags};
+use ferrix_netwire::{ipv4, ipv6};
 
 use crate::addr::{Endpoint, IpAddress};
 use crate::input::pseudo_of;
-use crate::socket::{Error, Socket, SocketId, StreamSocket};
+use crate::socket::{Error, Options, Socket, SocketId, StreamSocket};
 use crate::stack::{Millis, Stack};
 
 impl Stack {
@@ -140,10 +141,12 @@ impl Stack {
             mss: segment.header.options.mss,
             window_scale: segment.header.options.window_scale,
             selective_ack: segment.header.options.sack_permitted,
+            timestamp: segment.header.options.timestamp.map(|(value, _)| value),
         };
         let iss = SeqNumber(self.random.next_u32());
-        let mut connection =
-            Connection::accept(self.config.tcp, local.port, remote.port, iss, &request);
+        let config = self.tcp_config(remote.address);
+        let mut connection = Connection::accept(config, local.port, remote.port, iss, &request);
+        connection.set_timestamp_offset(self.random.next_u32());
         if connection.charge_to(owner).is_err() {
             self.counters.no_socket += 1;
             self.counters.tcp_charge += 1;
@@ -237,15 +240,40 @@ impl Stack {
             return;
         }
         self.counters.resets_sent += 1;
-        let _ = self.send_ip(
+        let _ = self.send_ip_with_options(
             local.address,
             remote.address,
             tcp::PROTOCOL,
             &packet,
-            self.config.hop_limit,
-            None,
+            Options {
+                hop_limit: self.config.hop_limit,
+                udp_dont_fragment: true,
+                ..Options::default()
+            },
             now,
         );
+    }
+
+    /// What a connection to `remote` is built with: segments its link carries
+    /// whole.
+    pub(crate) fn tcp_config(&self, remote: IpAddress) -> ferrix_nettcp::Config {
+        let mut config = self.config.tcp;
+        let headers = tcp::MIN_HEADER_LEN
+            + match remote {
+                IpAddress::V4(_) => ipv4::MIN_HEADER_LEN,
+                IpAddress::V6(_) => ipv6::HEADER_LEN,
+            };
+        if let Some(link) = self
+            .routes
+            .lookup(remote)
+            .and_then(|hop| self.interface(hop.interface))
+        {
+            let room = (link.mtu as usize).saturating_sub(headers);
+            config.segment_size = config
+                .segment_size
+                .min(u16::try_from(room).unwrap_or(u16::MAX));
+        }
+        config
     }
 
     /// The error a failed connection reports.

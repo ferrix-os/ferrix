@@ -3,6 +3,7 @@
 mod handshake;
 mod harness;
 mod loss;
+mod modern;
 mod reassembly;
 mod seq;
 mod stream;

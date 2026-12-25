@@ -30,6 +30,7 @@ impl Connection {
             return Progress::default();
         };
         if start == self.rcv_nxt {
+            self.grow_window(now);
             self.deliver(bytes);
             self.drain_holes();
             self.unacknowledged_segments += 1;

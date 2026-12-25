@@ -26,7 +26,7 @@ use ferrix_nettcp::conn::{Config, Connection, Request};
 use ferrix_nettcp::seq::SeqNumber;
 use ferrix_nettcp::state::State;
 use ferrix_netwire::checksum::Pseudo;
-use ferrix_netwire::tcp::{Flags, Header, Options, Segment};
+use ferrix_netwire::tcp::{Flags, Header, Options, SackBlock, Segment};
 use libfuzzer_sys::fuzz_target;
 
 /// The addresses the checksums are taken over. Fixed: the fuzzer's bytes are
@@ -53,6 +53,8 @@ enum Step {
     Close,
     /// Take everything the connection wants to send.
     Drain,
+    /// Say a segment that began there did not fit, and what would.
+    TooBig(u32, u16),
 }
 
 /// A little cursor over the fuzzer's bytes.
@@ -99,7 +101,8 @@ impl<'a> Input<'a> {
 
 /// Which step the byte asks for.
 fn step(code: u8, input: &mut Input<'_>) -> Step {
-    match code % 6 {
+    match code % 7 {
+        6 => Step::TooBig(input.word(), input.half()),
         0 | 1 => Step::Segment,
         2 => Step::Write(usize::from(input.byte())),
         3 => Step::Read(usize::from(input.byte())),
@@ -119,7 +122,15 @@ fn segment(input: &mut Input<'_>, body: &mut [u8; 256]) -> (Header, usize) {
         flags: Flags(input.half() & 0x01FF),
         window: input.half(),
         urgent_pointer: 0,
-        options: Options::default(),
+        options: Options {
+            timestamp: (input.byte() % 4 != 0).then(|| (input.word(), input.word())),
+            sack: [SackBlock {
+                left: input.word(),
+                right: input.word(),
+            }; 4],
+            sack_blocks: usize::from(input.byte() % 2),
+            ..Options::default()
+        },
     };
     let wanted = usize::from(input.byte());
     let taken = input.take(wanted);
@@ -163,6 +174,7 @@ fuzz_target!(|data: &[u8]| {
                 mss: Some(input.half()),
                 window_scale: Some(input.byte()),
                 selective_ack: true,
+                timestamp: (input.byte() % 2 == 0).then(|| input.word()),
             },
         ),
     };
@@ -195,6 +207,9 @@ fuzz_target!(|data: &[u8]| {
                 let _ = connection.on_timer(now);
             }
             Step::Close => connection.close(),
+            Step::TooBig(sequence, segment) => {
+                let _ = connection.on_too_big(SeqNumber(sequence), segment);
+            }
             Step::Drain => {
                 for _ in 0..8 {
                     let Some(transmit) = connection.poll_transmit(now, &mut scratch) else {

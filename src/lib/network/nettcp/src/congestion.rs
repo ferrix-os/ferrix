@@ -139,14 +139,18 @@ impl Control {
     /// Account for an acknowledgment that acknowledged nothing new.
     ///
     /// Answers whether this is the third such in a row, which is the signal to
-    /// retransmit without waiting for the timeout.
-    pub fn on_duplicate_ack(&mut self) -> bool {
+    /// retransmit without waiting for the timeout. `inflate` is false when the
+    /// peer's reports say what has left the network, so that it is not counted
+    /// twice.
+    pub fn on_duplicate_ack(&mut self, inflate: bool) -> bool {
         self.duplicates = self.duplicates.saturating_add(1);
         if self.phase == Phase::FastRecovery {
             // RFC 5681 section 3.2 rule 4: inflate the window by a segment for
             // each duplicate, because each one is a segment that has left the
             // network.
-            self.window = self.window.saturating_add(self.segment).min(u32::MAX / 2);
+            if inflate {
+                self.window = self.window.saturating_add(self.segment).min(u32::MAX / 2);
+            }
             return false;
         }
         self.duplicates == DUPLICATE_ACK_THRESHOLD

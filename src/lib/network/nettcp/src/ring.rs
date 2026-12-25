@@ -199,6 +199,8 @@ pub struct Reassembly {
     /// What it holds of the heap, charged to its connection's job
     /// (certification finding F-37).
     heap: Charge,
+    /// Where the last run kept began.
+    latest: SeqNumber,
 }
 
 /// What a run costs beside its bytes: its entry in the list and the
@@ -226,6 +228,7 @@ impl Reassembly {
             capacity,
             held: 0,
             heap: Charge::none(),
+            latest: SeqNumber(0),
         }
     }
 
@@ -309,6 +312,7 @@ impl Reassembly {
             bytes: bytes.iter().take(taken).copied().collect(),
         };
         self.held += taken;
+        self.latest = start;
         let at = self
             .holes
             .iter()
@@ -376,11 +380,16 @@ impl Reassembly {
         self.settle();
     }
 
-    /// The runs held, newest-first, as the sequence ranges a SACK option
-    /// reports.
+    /// The runs held, as the ranges a SACK option reports: the one the last
+    /// segment went into first (RFC 2018 section 4), then the others in order.
     pub fn blocks(&self, out: &mut [(SeqNumber, SeqNumber)]) -> usize {
+        let newest = |hole: &&Hole| {
+            self.latest.follows_or_equals(hole.start) && self.latest.precedes(hole.end())
+        };
+        let first = self.holes.iter().filter(newest);
+        let others = self.holes.iter().filter(|hole| !newest(hole));
         let mut count = 0;
-        for (slot, hole) in out.iter_mut().zip(self.holes.iter()) {
+        for (slot, hole) in out.iter_mut().zip(first.chain(others)) {
             *slot = (hole.start, hole.end());
             count += 1;
         }

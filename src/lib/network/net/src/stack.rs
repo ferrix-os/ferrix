@@ -121,6 +121,9 @@ pub struct Counters {
     pub errors_reported: u64,
 }
 
+/// How many identification counters there are.
+pub(crate) const IDENTIFICATIONS: usize = 64;
+
 /// The net core.
 #[derive(Debug)]
 pub struct Stack {
@@ -151,8 +154,11 @@ pub struct Stack {
     pub(crate) reassembly: Reassembler,
     /// What the stack was built with.
     pub(crate) config: Config,
-    /// The identification field the next IPv4 datagram carries.
-    pub(crate) ip_id: u16,
+    /// The identifications of IPv4 datagrams that may be fragmented, counted
+    /// apart for hosts that hash apart.
+    pub(crate) ip_ids: [u16; IDENTIFICATIONS],
+    /// What that hash and each host's first number are made from.
+    pub(crate) ip_id_key: u64,
     /// What has been seen.
     pub(crate) counters: Counters,
     /// Ports no socket of this stack may hold: the ones native service units declare
@@ -184,7 +190,8 @@ impl Stack {
             egress: VecDeque::new(),
             reassembly: Reassembler::new(),
             config,
-            ip_id: 1,
+            ip_ids: [0; IDENTIFICATIONS],
+            ip_id_key: 0,
             counters: Counters::default(),
             reserved: Vec::new(),
         };
@@ -233,6 +240,7 @@ impl Stack {
     /// [`crate::rand`].
     pub fn seed(&mut self, seed: u64) {
         self.random.reseed(seed);
+        self.ip_id_key = self.random.next_u64();
     }
 
     /// What has been seen.
@@ -979,7 +987,9 @@ impl Stack {
             .get(&id.0)
             .map(Socket::options)
             .unwrap_or_default();
-        let mut connection = Connection::connect(self.config.tcp, local.port, remote.port, iss);
+        let config = self.tcp_config(remote.address);
+        let mut connection = Connection::connect(config, local.port, remote.port, iss);
+        connection.set_timestamp_offset(self.random.next_u32());
         let heap = Charge::bytes(boxed_footprint::<StreamSocket>()).map_err(|_| Error::NoMemory)?;
         connection
             .charge_to(heap.owner())

@@ -12,6 +12,11 @@ use crate::wire;
 /// Bytes before the body: type, code, checksum and the four type-specific bytes.
 pub const HEADER_LEN: usize = 8;
 
+/// The code of a [`kind::DESTINATION_UNREACHABLE`] that says a packet not to be
+/// fragmented was too large, and in `rest`'s last two bytes what is not (RFC
+/// 1191).
+pub const FRAGMENTATION_NEEDED: u8 = 4;
+
 /// The message types the net core sends or answers.
 pub mod kind {
     /// Echo reply.

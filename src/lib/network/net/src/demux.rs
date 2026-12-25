@@ -166,6 +166,78 @@ impl Stack {
         );
     }
 
+    /// A router says one of this host's packets was larger than its next link
+    /// carries, which is `mtu` bytes, or 0 from one that predates RFC 1191.
+    pub(crate) fn take_too_big_v4(&mut self, quoted: &[u8], mtu: u16) {
+        let Some(fixed) = quoted.first_chunk::<{ ipv4::MIN_HEADER_LEN }>() else {
+            return;
+        };
+        // Read by hand: a quote is cut short, so its lengths do not add up.
+        let length = usize::from(fixed[0] & 0x0F) * 4;
+        if fixed[0] >> 4 != 4 || length < ipv4::MIN_HEADER_LEN || fixed[9] != tcp::PROTOCOL {
+            return;
+        }
+        let source = Ipv4::new([fixed[12], fixed[13], fixed[14], fixed[15]]);
+        let destination = Ipv4::new([fixed[16], fixed[17], fixed[18], fixed[19]]);
+        self.shrink_segments(
+            (IpAddress::V4(source), IpAddress::V4(destination)),
+            quoted.get(length..).unwrap_or_default(),
+            usize::from(mtu).saturating_sub(ipv4::MIN_HEADER_LEN + tcp::MIN_HEADER_LEN),
+        );
+    }
+
+    /// The same, for ICMPv6, whose message begins with the MTU.
+    pub(crate) fn take_too_big_v6(&mut self, body: &[u8]) {
+        let Some((mtu, quoted)) = body.split_first_chunk::<4>() else {
+            return;
+        };
+        let Some(fixed) = quoted.first_chunk::<{ ipv6::HEADER_LEN }>() else {
+            return;
+        };
+        // This host sends TCP behind no extension header.
+        if fixed[0] >> 4 != 6 || fixed[6] != tcp::PROTOCOL {
+            return;
+        }
+        let address = |at: usize| {
+            let mut octets = [0; 16];
+            for (to, from) in octets.iter_mut().zip(fixed.iter().skip(at)) {
+                *to = *from;
+            }
+            IpAddress::V6(Ipv6::new(octets))
+        };
+        // No IPv6 path carries less than 1,280 bytes.
+        let mtu = usize::try_from(u32::from_be_bytes(*mtu)).unwrap_or(usize::MAX);
+        self.shrink_segments(
+            (address(8), address(24)),
+            quoted.get(ipv6::HEADER_LEN..).unwrap_or_default(),
+            mtu.max(1280) - ipv6::HEADER_LEN - tcp::MIN_HEADER_LEN,
+        );
+    }
+
+    /// Have the connection the quoted segment came from send no more than
+    /// `segment` bytes, options included.
+    fn shrink_segments(
+        &mut self,
+        (source, destination): (IpAddress, IpAddress),
+        transport: &[u8],
+        segment: usize,
+    ) {
+        let Some([a, b, c, d, sequence @ ..]) = transport.first_chunk::<8>() else {
+            return;
+        };
+        let local = Endpoint::new(source, u16::from_be_bytes([*a, *b]));
+        let remote = Endpoint::new(destination, u16::from_be_bytes([*c, *d]));
+        if let Some(id) = self.find_stream_socket(local, remote)
+            && let Some(Socket::Stream(stream)) = self.sockets.get_mut(&id)
+            && stream.connection.on_too_big(
+                ferrix_nettcp::SeqNumber(u32::from_be_bytes(*sequence)),
+                u16::try_from(segment).unwrap_or(u16::MAX),
+            )
+        {
+            self.counters.errors_reported += 1;
+        }
+    }
+
     /// Find the socket the quoted packet came from and give it the error.
     fn report_error(
         &mut self,

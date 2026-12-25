@@ -22,8 +22,9 @@ fn the_handshake_carries_the_options_both_ends_offered() {
     link.settle();
     let client_mss = link.client.segment_size();
     let server_mss = link.end(End::Server).segment_size();
-    assert_eq!(client_mss, Config::default().segment_size);
-    assert_eq!(server_mss, Config::default().segment_size);
+    // Both ends' timestamps take their twelve bytes of every segment.
+    assert_eq!(client_mss, Config::default().segment_size - 12);
+    assert_eq!(server_mss, Config::default().segment_size - 12);
 }
 
 #[test]
@@ -126,6 +127,7 @@ fn a_listener_answers_a_request_with_the_numbers_it_was_given() {
         mss: Some(1_400),
         window_scale: Some(3),
         selective_ack: true,
+        timestamp: None,
     };
     let mut server = Connection::accept(Config::default(), 80, 40_000, SeqNumber(77), &request);
     assert_eq!(server.state(), State::SynReceived);
@@ -149,4 +151,9 @@ fn a_listener_answers_a_request_with_the_numbers_it_was_given() {
     assert_eq!(answer.header.sequence, 77);
     assert_eq!(answer.header.acknowledgment, 5_001);
     assert_eq!(server.segment_size(), 1_400);
+    // Only what was offered is taken up, and the window is not scaled.
+    assert_eq!(answer.header.options.timestamp, None);
+    assert!(answer.header.options.sack_permitted);
+    assert_eq!(answer.header.options.window_scale, Some(7));
+    assert_eq!(answer.header.window, 64_240);
 }

@@ -139,23 +139,26 @@ impl Stack {
             };
             let local = stream.local;
             let remote = stream.remote;
-            let hop_limit = stream.options.hop_limit;
-            let device = stream.options.device;
+            // Never in pieces: what a path refuses it says, and the connection
+            // then sends less (RFC 1191).
+            let options = crate::socket::Options {
+                udp_dont_fragment: true,
+                ..stream.options
+            };
             let body = payload.get(..transmit.payload_len).unwrap_or_default();
             let pseudo = pseudo_of(local.address, remote.address);
-            let length = tcp::MIN_HEADER_LEN + transmit.header.options.len() + 4 + body.len();
+            let length = tcp::MIN_HEADER_LEN + transmit.header.options.len() + body.len();
             let mut segment = alloc::vec![0_u8; length];
             let Ok(written) = transmit.header.emit(body, pseudo, &mut segment) else {
                 return;
             };
             segment.truncate(written);
-            let sent = self.send_ip(
+            let sent = self.send_ip_with_options(
                 local.address,
                 remote.address,
                 tcp::PROTOCOL,
                 &segment,
-                hop_limit,
-                device,
+                options,
                 now,
             );
             if sent.is_err() {

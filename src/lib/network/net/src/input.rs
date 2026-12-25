@@ -459,7 +459,12 @@ impl Stack {
                 self.deliver_echo(arrived, payload, &message);
             }
             icmpv4::kind::DESTINATION_UNREACHABLE => {
-                self.report_v4_error(message.body, message.header.code);
+                if message.header.code == icmpv4::FRAGMENTATION_NEEDED {
+                    let [_, _, high, low] = message.header.rest;
+                    self.take_too_big_v4(message.body, u16::from_be_bytes([high, low]));
+                } else {
+                    self.report_v4_error(message.body, message.header.code);
+                }
             }
             _ => {
                 self.counters.no_socket += 1;
@@ -535,6 +540,7 @@ impl Stack {
             icmpv6::kind::DESTINATION_UNREACHABLE => {
                 self.report_v6_error(message.body, message.code);
             }
+            icmpv6::kind::PACKET_TOO_BIG => self.take_too_big_v6(message.body),
             _ => {
                 self.counters.no_socket += 1;
                 self.counters.icmp_unmatched += 1;

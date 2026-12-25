@@ -49,6 +49,7 @@ impl Connection {
             return Progress::default();
         }
         self.take_peer_syn(header);
+        self.stamp_recent = (header.options.timestamp.map_or(0, |(value, _)| value), now);
         if acknowledges {
             self.open(now, SeqNumber(header.acknowledgment))
         } else {
@@ -81,6 +82,7 @@ impl Connection {
             header.options.mss,
             header.options.window_scale,
             header.options.sack_permitted,
+            header.options.timestamp.is_some(),
         );
     }
 
@@ -99,7 +101,7 @@ impl Connection {
 
     /// A segment for a connection past the request.
     fn synchronised(&mut self, now: Millis, segment: &Segment<'_>) -> Progress {
-        if !self.is_acceptable(segment) {
+        if !self.is_acceptable(segment) || self.is_from_before(now, &segment.header) {
             if !segment.header.flags.contains(Flags::RST) {
                 self.ack_immediately = true;
             }
@@ -124,6 +126,7 @@ impl Connection {
         if !segment.header.flags.contains(Flags::ACK) {
             return Progress::default();
         }
+        self.note_stamp(now, &segment.header);
         let mut progress = self.take_ack(now, &segment.header);
         if self.state == State::Closed {
             return progress;
@@ -131,6 +134,32 @@ impl Connection {
         progress = progress.or(self.take_data(now, segment));
         progress = progress.or(self.take_fin(now, segment));
         progress
+    }
+
+    /// PAWS (RFC 7323 section 5): whether the segment's timestamp is older than
+    /// one already taken, so that its sequence number is from another time
+    /// round. After 24 days of silence the clock itself may have wrapped.
+    fn is_from_before(&self, now: Millis, header: &Header) -> bool {
+        const OUTDATED: Millis = 24 * 24 * 60 * 60 * 1_000;
+        let (recent, at) = self.stamp_recent;
+        self.stamped
+            && !header.flags.contains(Flags::RST)
+            && now.saturating_sub(at) < OUTDATED
+            && header
+                .options
+                .timestamp
+                .is_some_and(|(value, _)| SeqNumber(value).precedes(SeqNumber(recent)))
+    }
+
+    /// Keep the peer's timestamp to echo: that of the segment the next
+    /// acknowledgment answers, so that a delayed one is timed whole.
+    fn note_stamp(&mut self, now: Millis, header: &Header) {
+        if let Some((value, _)) = header.options.timestamp
+            && self.stamped
+            && SeqNumber(header.sequence).precedes_or_equals(self.last_ack)
+        {
+            self.stamp_recent = (value, now);
+        }
     }
 
     /// RFC 9293's four-way acceptability test.
@@ -198,25 +227,59 @@ impl Connection {
             self.ack_immediately = true;
             return Progress::default();
         }
-        let mut progress = self.advance_una(now, header, ack);
+        let news = self.note_reported(header, ack);
+        let mut progress = self.advance_una(now, header, ack, news);
         self.update_send_window(header, ack);
         progress = progress.or(self.after_ack(now));
         progress
     }
 
+    /// Take the peer's report of what it has beyond `ack`, less any that names
+    /// what was never sent. Answers whether it said anything new.
+    fn note_reported(&mut self, header: &Header, ack: SeqNumber) -> bool {
+        if !self.sack_permitted {
+            return false;
+        }
+        let before = self.reported.held_before(self.snd_max);
+        for block in header.options.sack() {
+            let (left, right) = (SeqNumber(block.left), SeqNumber(block.right));
+            if left.precedes(right)
+                && left.follows(ack.max(self.snd_una))
+                && right.precedes_or_equals(self.snd_max)
+            {
+                self.reported.note(left, right);
+            }
+        }
+        self.reported.held_before(self.snd_max) != before
+    }
+
     /// Move `SND.UNA` forward, or count a duplicate acknowledgment.
-    fn advance_una(&mut self, now: Millis, header: &Header, ack: SeqNumber) -> Progress {
+    fn advance_una(
+        &mut self,
+        now: Millis,
+        header: &Header,
+        ack: SeqNumber,
+        news: bool,
+    ) -> Progress {
         if !ack.follows(self.snd_una) {
-            self.count_duplicate(header, ack);
+            self.count_duplicate(header, ack, news);
             return Progress::default();
         }
         let previous = self.snd_una;
         let data = self.acknowledged_data(previous, ack);
         self.snd_una = ack;
+        if self.snd_nxt.precedes(ack) {
+            // A retransmission had rewound past what has arrived after all.
+            self.snd_nxt = ack;
+        }
+        self.reported.trim_before(ack);
+        self.repair = self.repair.map(|at| at.max(ack));
         self.send.discard(data as usize);
+        self.measure_echo(now, header);
         self.measure_round_trip(now, ack);
         if self.congestion.recovered(ack) {
             self.congestion.leave_recovery();
+            self.repair = None;
         }
         self.congestion.on_ack(data);
         self.rtt.clear_backoff();
@@ -254,22 +317,29 @@ impl Connection {
     ///
     /// Only a segment with no data, no flags of its own and no window change
     /// counts: RFC 5681 section 2 is precise about it, because a window update
-    /// that happens to repeat an acknowledgment is not evidence of loss.
-    fn count_duplicate(&mut self, header: &Header, ack: SeqNumber) {
+    /// that happens to repeat an acknowledgment is not evidence of loss. One
+    /// that reports something new is, whatever its window (RFC 6675).
+    fn count_duplicate(&mut self, header: &Header, ack: SeqNumber, news: bool) {
         let window = u32::from(header.window) << self.snd_wscale;
         let bare = ack == self.snd_una
-            && window == self.snd_wnd
+            && (window == self.snd_wnd || news)
             && !header.flags.contains(Flags::SYN)
             && !header.flags.contains(Flags::FIN);
         if !bare || self.snd_nxt == self.snd_una {
             return;
         }
-        if self.congestion.on_duplicate_ack() {
+        if self.congestion.on_duplicate_ack(self.reported.is_empty()) {
             let in_flight = self.in_flight();
             let _ = self.congestion.enter_recovery(in_flight, self.snd_max);
             // Fast retransmit: send the segment the peer is missing now rather
-            // than when the timer fires.
-            self.snd_nxt = self.snd_una;
+            // than when the timer fires. With reports, the gaps they show; with
+            // none, everything from there.
+            if self.reported.is_empty() {
+                self.snd_nxt = self.snd_una;
+            } else {
+                self.repair = Some(self.snd_una);
+                self.timed = None;
+            }
         }
     }
 
@@ -336,6 +406,21 @@ impl Connection {
         self.retransmit_at = None;
         self.persist_at = None;
         self.send.clear();
+    }
+
+    /// Time by the echo of this end's timestamp, when a retransmission left no
+    /// segment to time: the echo names the copy that arrived (RFC 7323
+    /// section 4), which an acknowledgment alone does not.
+    fn measure_echo(&mut self, now: Millis, header: &Header) {
+        if !self.stamped || self.timed.is_some() {
+            return;
+        }
+        if let Some((_, echo)) = header.options.timestamp {
+            let took = self.stamp(now).wrapping_sub(echo);
+            if i32::try_from(took).is_ok() {
+                self.rtt.measure(Millis::from(took));
+            }
+        }
     }
 
     /// Time a segment whose acknowledgment has arrived.

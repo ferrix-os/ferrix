@@ -6,7 +6,7 @@
 //! ones a connection negotiates — maximum segment size, window scale, SACK
 //! permission and blocks, timestamps — refuses those whose length is wrong for
 //! their type, and skips any other by its length. An emit writes the options it
-//! is given, padded with end-of-list bytes to a whole word.
+//! is given in one order, padded with no-operations to whole words.
 
 use crate::Error;
 use crate::checksum::Pseudo;
@@ -108,15 +108,22 @@ pub struct Options {
 }
 
 impl Options {
-    /// Bytes these options take written out, before padding to a word.
+    /// Bytes these options take written out: always whole words, padded with
+    /// no-operations in front of an option so that its numbers are aligned
+    /// (RFC 7323 appendix A), as other stacks lay them out.
     #[must_use]
     pub fn len(&self) -> usize {
         let blocks = self.sack().len();
+        // SACK permission takes the two bytes in front of the timestamps.
+        let pair = match (self.sack_permitted, self.timestamp.is_some()) {
+            (false, false) => 0,
+            (true, false) => 4,
+            (_, true) => 12,
+        };
         self.mss.map_or(0, |_| 4)
-            + self.window_scale.map_or(0, |_| 3)
-            + if self.sack_permitted { 2 } else { 0 }
-            + if blocks > 0 { 2 + 8 * blocks } else { 0 }
-            + self.timestamp.map_or(0, |_| 10)
+            + pair
+            + self.window_scale.map_or(0, |_| 4)
+            + if blocks > 0 { 4 + 8 * blocks } else { 0 }
     }
 
     /// Whether there are no options.
@@ -223,7 +230,7 @@ impl Header {
                 "more than four SACK blocks or an unknown flag",
             ));
         }
-        let options_len = self.options.len().next_multiple_of(4);
+        let options_len = self.options.len();
         if options_len > MAX_HEADER_LEN - MIN_HEADER_LEN {
             return Err(Error::Malformed("options over 40 bytes"));
         }
@@ -327,8 +334,10 @@ fn read_sack(options: &mut Options, data: &[u8]) {
     }
 }
 
-/// Write `options` into `out`, which is already filled with end-of-list bytes.
+/// Write `options` into `out`, exactly [`Options::len`] bytes: the segment size,
+/// SACK permission, timestamps, the window scale, then SACK blocks.
 fn write_options(options: &Options, out: &mut [u8]) -> Result<(), Error> {
+    const NOP: u8 = option_kind::NOP;
     let mut at = 0;
     let mut push = |bytes: &[u8]| -> Result<(), Error> {
         wire::put(out, at, bytes).ok_or(Error::NoSpace)?;
@@ -339,21 +348,27 @@ fn write_options(options: &Options, out: &mut [u8]) -> Result<(), Error> {
         let [high, low] = mss.to_be_bytes();
         push(&[option_kind::MSS, 4, high, low])?;
     }
-    if let Some(shift) = options.window_scale {
-        push(&[option_kind::WINDOW_SCALE, 3, shift])?;
-    }
-    if options.sack_permitted {
-        push(&[option_kind::SACK_PERMITTED, 2])?;
+    if options.sack_permitted || options.timestamp.is_some() {
+        push(&if options.sack_permitted && options.timestamp.is_some() {
+            [option_kind::SACK_PERMITTED, 2]
+        } else {
+            [NOP, NOP]
+        })?;
     }
     if let Some((value, echo)) = options.timestamp {
         push(&[option_kind::TIMESTAMPS, 10])?;
         push(&value.to_be_bytes())?;
         push(&echo.to_be_bytes())?;
+    } else if options.sack_permitted {
+        push(&[option_kind::SACK_PERMITTED, 2])?;
+    }
+    if let Some(shift) = options.window_scale {
+        push(&[NOP, option_kind::WINDOW_SCALE, 3, shift])?;
     }
     let blocks = options.sack();
     if !blocks.is_empty() {
         let len = u8::try_from(2 + 8 * blocks.len()).map_err(|_| Error::NoSpace)?;
-        push(&[option_kind::SACK, len])?;
+        push(&[NOP, NOP, option_kind::SACK, len])?;
         for block in blocks {
             push(&block.left.to_be_bytes())?;
             push(&block.right.to_be_bytes())?;

@@ -267,13 +267,21 @@ impl Stack {
             )?;
             return Ok(data.len());
         }
-        let packet = self.complete_header(data, source)?;
+        let IpAddress::V4(to) = destination else {
+            return Err(Error::Invalid);
+        };
+        let packet = self.complete_header(data, source, to)?;
         self.send_whole_v4(packet, destination, options.device, now)?;
         Ok(data.len())
     }
 
     /// An `IP_HDRINCL` packet with the fields the stack fills in filled in.
-    fn complete_header(&mut self, data: &[u8], source: IpAddress) -> Result<Vec<u8>, Error> {
+    fn complete_header(
+        &mut self,
+        data: &[u8],
+        source: IpAddress,
+        to: crate::addr::Ipv4,
+    ) -> Result<Vec<u8>, Error> {
         let first = *data.first().ok_or(Error::Invalid)?;
         let header_len = usize::from(first & 0x0F) * 4;
         if data.len() < ferrix_netwire::ipv4::MIN_HEADER_LEN
@@ -287,7 +295,7 @@ impl Stack {
         let mut packet = data.to_vec();
         put(&mut packet, 2, &total.to_be_bytes())?;
         if packet.get(4..6) == Some(&[0, 0]) {
-            let identification = self.next_identification();
+            let identification = self.next_identification(to);
             put(&mut packet, 4, &identification.to_be_bytes())?;
         }
         if packet.get(12..16) == Some(&[0, 0, 0, 0])

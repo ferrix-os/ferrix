@@ -121,7 +121,7 @@ pub struct Options {
     pub hop_limit: u8,
     /// Whether a broadcast address may be sent to.
     pub broadcast: bool,
-    /// IPv4 UDP only. Set DF and reject payloads exceeding the link MTU
+    /// IPv4 UDP only: TCP always does. Set DF and reject payloads exceeding the link MTU
     /// before sending any bytes (QUIC, RFC 9000 section 14).
     pub udp_dont_fragment: bool,
     /// Whether an `AF_INET6` socket refuses IPv4.

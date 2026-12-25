@@ -1798,7 +1798,7 @@ are not listed. Grouped by what is held:
 | Descriptor tables | `src/lib/fs/common/vfs/src/fd.rs` | `RLIMIT_NOFILE` a process |
 | A process's recorded program and arguments | `syscall/process.rs` `record_exec` | 256 KiB a process |
 | `/proc` and cgroupfs snapshots | `fs/procfs.rs` | one a descriptor, sized by what it shows |
-| Internet sockets and their queues | `net/socket.rs`, `src/lib/network/net`, `src/lib/network/nettcp` | 64 KiB each way a connection, 212,992 bytes of payload a datagram socket -- but an empty datagram counts nothing |
+| Internet sockets and their queues | `net/socket.rs`, `src/lib/network/net`, `src/lib/network/nettcp` | a connection 256 KiB to send, 1 MiB received and 1 MiB out of order, 212,992 bytes of payload a datagram socket -- but an empty datagram counts nothing |
 | Netlink queues | `net/netlink` | 256 KiB a socket |
 
 And five that are not a missing charge but a leak or a missing check, which

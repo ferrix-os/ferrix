@@ -712,3 +712,27 @@ every architecture, and by `su`, which reaches `/etc/group` only because a
 
 ---
 
+## The stack a server needs, 2026-12-25
+
+A stranger's look at demo.ferrix-os.org told the stack from any common one by
+what its TCP left out. What was missing is in, for what it does:
+
+* **Timestamps** (RFC 7323): a round trip measured across a retransmission, and
+  PAWS. Each connection's start from a random number, so they tell nobody how
+  long the machine has run.
+* **Windows.** A `SYN` carried the scaled window, 8,192 where 1 MiB was free;
+  it now carries whole segments up to 64 KiB, unscaled as RFC 7323 has it. The
+  window then doubles as long as the program reads half of it in a round trip.
+  Segments held out of order no longer shrink it, which had hidden from a
+  sender that its acknowledgments repeat. The send queue is 256 KiB.
+* **Selective recovery** (RFC 6675): the gaps a peer reports are sent again, and
+  nothing else. Before, everything after the first gap was.
+* **Whole packets.** TCP sets DF and carries identification 0 (RFC 6864). A
+  router's *too big* shrinks the connection it quotes, if what it quotes is on
+  its way (RFC 1191, RFC 8201, RFC 5927), and full segments that go unanswered
+  twice shrink without one. Other datagrams count their identifications for
+  each host apart: one counter told every host how much the others were sent.
+* **Options** are padded in front, in the order other stacks use, and an answer
+  takes up only what its request offered.
+
+Open: ECN, SYN cookies, and a congestion control past NewReno.

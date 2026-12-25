@@ -34,10 +34,13 @@
 //!   simultaneous open and simultaneous close.
 //! * Reassembly of out-of-order data, bounded by the receive buffer.
 //! * Window scaling (RFC 7323 section 2) and the maximum segment size option.
-//! * Selective acknowledgment blocks (RFC 2018) for what arrived out of
-//!   order. Blocks that arrive are not used to guide retransmission: this end
-//!   retransmits from the oldest unacknowledged byte, which is always correct
-//!   and sometimes sends more than it had to.
+//! * Selective acknowledgment (RFC 2018), both ways: blocks for what arrived
+//!   out of order, and a retransmission that leaves out what the peer reported.
+//! * Timestamps (RFC 7323): a round trip measured across a retransmission, and
+//!   PAWS, which refuses a segment from before the numbers wrapped.
+//! * Path-MTU discovery: a smaller segment when the network says one did not
+//!   fit, and when full ones go unanswered without anybody saying why.
+//! * A receive window that starts at 64 KiB and grows as the program reads.
 //! * Slow start, congestion avoidance, fast retransmit and fast recovery.
 //! * Retransmission timing by RFC 6298, with Karn's algorithm and Linux's
 //!   bounds.
@@ -49,9 +52,6 @@
 //!
 //! * Urgent data. The urgent pointer is parsed and ignored, as RFC 6093
 //!   recommends every implementation now do.
-//! * Timestamps and PAWS. Not offering the option means no peer uses it, which
-//!   is legal; the cost is that a sequence number wrapping inside one segment
-//!   lifetime is not detected, which needs a gigabit of the same connection.
 //! * Explicit congestion notification, keepalives, and TCP fast open.
 
 #![no_std]
@@ -66,6 +66,7 @@ mod input;
 mod output;
 pub mod ring;
 pub mod rtt;
+mod scoreboard;
 pub mod seq;
 pub mod state;
 

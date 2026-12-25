@@ -5,6 +5,7 @@ mod datagrams;
 mod harness;
 mod namespaces;
 mod packets;
+mod path;
 mod raw;
 mod raw_v6;
 mod routing;

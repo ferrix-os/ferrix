@@ -69,6 +69,12 @@ pub(crate) struct Link {
     pub(crate) sent: usize,
     /// The ordinals of the segments to throw away.
     pub(crate) lose: Vec<usize>,
+    /// The largest segment, header and all, the wire carries: larger ones
+    /// vanish without a word.
+    pub(crate) carries: usize,
+    /// Every segment put on the wire, lost ones too: whether towards the
+    /// server, its header and how much it carried.
+    pub(crate) log: Vec<(bool, Header, usize)>,
     /// Whether the server end has been made yet.
     listening: bool,
     /// What the server is built with once it answers.
@@ -87,6 +93,8 @@ impl Link {
             wire: Vec::new(),
             sent: 0,
             lose: Vec::new(),
+            carries: usize::MAX,
+            log: Vec::new(),
             listening: true,
             server_config: server,
             server_iss: SeqNumber(9_000_000),
@@ -169,7 +177,13 @@ impl Link {
     fn put(&mut self, inbound: bool, header: &Header, payload: &[u8]) {
         let ordinal = self.sent;
         self.sent += 1;
-        if self.lose.contains(&ordinal) {
+        self.log.push((inbound, *header, payload.len()));
+        let size = 20 + header.options.len() + payload.len();
+        assert!(
+            size <= 1_480,
+            "a segment of {size} bytes does not fit Ethernet"
+        );
+        if self.lose.contains(&ordinal) || size > self.carries {
             return;
         }
         let (source, destination) = if inbound {
@@ -234,6 +248,7 @@ impl Link {
             mss: segment.header.options.mss,
             window_scale: segment.header.options.window_scale,
             selective_ack: segment.header.options.sack_permitted,
+            timestamp: segment.header.options.timestamp.map(|(value, _)| value),
         };
         self.server = Some(Connection::accept(
             self.server_config,
