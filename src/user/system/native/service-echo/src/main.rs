@@ -479,7 +479,8 @@ fn plant_and_end(ring: &mut Ring, port: &Port<Kernel>, address: [u8; 4]) -> i32 
 
 /// The frames a unit may not send, each of which `netd` must drop (NATIVE-SERVICES-NET.md
 /// §7 step 3, NET.1-NET.3): another source MAC, another source address, an ARP reply, a
-/// DHCP DISCOVER, a port outside its set, and an IPv6 frame.
+/// DHCP DISCOVER, a port outside its set, and an IPv6 frame on a machine that has no IPv6
+/// address (§5.4).
 fn spoofs(mac: [u8; 6], address: [u8; 4]) -> [Vec<u8>; 6] {
     let mut other_mac = mac;
     if let Some(last) = other_mac.last_mut() {

@@ -371,7 +371,8 @@ fn judge_net(arch: paths::Arch, lines: &[String], answer: &str) -> Result<()> {
         "unit 0's frame dropped: SourceAddress",
         "unit 0's frame dropped: Arp",
         "unit 0's frame dropped: Port",
-        "unit 0's frame dropped: Kind",
+        // The IPv6 one: the row's network gives the machine no IPv6 address.
+        "unit 0's frame dropped: NoLease",
         // §7 step 5, NET.3's fourth rule: a raw segment from the unit's port, dropped from
         // eth0; step 2's ports are held below.
         "net-row: raw from TCP 7 sent: 20 bytes",
