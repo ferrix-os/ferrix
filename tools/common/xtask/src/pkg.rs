@@ -967,6 +967,12 @@ fn package_file(name: &str, bytes: Vec<u8>) -> File {
     }
 }
 
+/// Seconds `test-pkg` waits for its shell to exit, when `--timeout` is not
+/// given: the boot and the whole script. Under TCG on a loaded host an
+/// aarch64 boot alone reached the script at 119.7 s (2026-12-25, load 35),
+/// so test-boot's 120 s cut the script off after three lines.
+const TIMEOUT: u64 = 300;
+
 /// `cargo xtask test-pkg`: on each architecture, `pkg` installs, runs and
 /// removes the stat service, and refuses what it must.
 ///
@@ -979,6 +985,11 @@ pub(crate) fn test_pkg(args: &Args) -> Result<()> {
     // and reaches the host at 10.0.2.2 (`serve`).
     let args = &Args {
         net: true,
+        timeout: if args.timeout_given {
+            args.timeout
+        } else {
+            TIMEOUT
+        },
         ..args.clone()
     };
     for arch in args.arches()? {
