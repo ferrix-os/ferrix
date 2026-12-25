@@ -14,6 +14,10 @@
 pub use super::aarch64::trap::check::check_exception_entry;
 #[cfg(target_arch = "arm")]
 pub use super::armv7a::trap::check::check_exception_entry;
+#[cfg(target_arch = "mips")]
+pub use super::mips32::trap::check_exception_entry;
+#[cfg(target_arch = "mips64")]
+pub use super::mips64::trap::check_exception_entry;
 #[cfg(target_arch = "riscv64")]
 pub use super::riscv64::trap::check::check_exception_entry;
 #[cfg(target_arch = "x86_64")]
@@ -33,7 +37,12 @@ pub use super::x86_64::switch::check::check_switch_state;
 /// # Errors
 ///
 /// None.
-#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+#[cfg(any(
+    target_arch = "aarch64",
+    target_arch = "riscv64",
+    target_arch = "mips",
+    target_arch = "mips64"
+))]
 pub const fn check_switch_state() -> Result<(), &'static str> {
     Ok(())
 }

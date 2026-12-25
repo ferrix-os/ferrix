@@ -45,6 +45,8 @@ pub mod aarch64;
 pub mod amdvi;
 pub mod armv7a;
 pub mod coherence;
+pub mod mips32;
+pub mod mips64;
 pub mod mtrr;
 pub mod riscv64;
 pub mod stage2;
@@ -436,6 +438,17 @@ pub trait Encoding {
         }
     }
 
+    /// Where in the tables `virt` is entered: the address the levels take
+    /// their indices from, and what [`Encoding::canonical`] undoes.
+    ///
+    /// The address itself, except on MIPS64, whose segments are told apart by
+    /// bits no level indexes.
+    #[must_use]
+    #[inline(always)]
+    fn position(virt: VirtAddr) -> VirtAddr {
+        virt
+    }
+
     /// Descriptor for an intermediate table at `table`.
     ///
     /// `flags` is passed because x86-64 needs the user bit set on every level
@@ -650,7 +663,7 @@ impl<E: Encoding> Mapper<E> {
         flags: MapFlags,
     ) -> Result<(), MapError> {
         let level = E::ROOT_LEVEL;
-        let slot = descriptor_address(self.root, level.index(virt));
+        let slot = descriptor_address(self.root, level.index(E::position(virt)));
         if !E::is_present(memory.read(slot)) {
             let fresh = memory.allocate_table().ok_or(MapError::OutOfMemory)?;
             memory.write(slot, E::table_descriptor_at(fresh, level, flags));
@@ -780,7 +793,7 @@ impl<E: Encoding> Mapper<E> {
         let mut level = E::ROOT_LEVEL;
 
         while level < target {
-            let slot = descriptor_address(table, level.index(virt));
+            let slot = descriptor_address(table, level.index(E::position(virt)));
             let entry = memory.read(slot);
 
             table = if E::is_present(entry) {
@@ -869,7 +882,7 @@ impl<E: Encoding> Mapper<E> {
         let mut level = E::ROOT_LEVEL;
 
         loop {
-            let entry = memory.read(descriptor_address(table, level.index(virt)));
+            let entry = memory.read(descriptor_address(table, level.index(E::position(virt))));
             if !E::is_present(entry) {
                 return None;
             }
@@ -890,7 +903,7 @@ impl<E: Encoding> Mapper<E> {
         let mut level = E::ROOT_LEVEL;
 
         loop {
-            let entry = memory.read(descriptor_address(table, level.index(virt)));
+            let entry = memory.read(descriptor_address(table, level.index(E::position(virt))));
             if !E::is_present(entry) {
                 return None;
             }
@@ -1146,7 +1159,8 @@ impl<E: Encoding> Mapper<E> {
                     // leaf of this level or a hole of its span. A pointer to
                     // a table below, or a block the range would cut, sends
                     // the walk back to the root for it.
-                    let entries = ((len - done) / span).min((ENTRIES - level.index(at)) as u64);
+                    let entries =
+                        ((len - done) / span).min((ENTRIES - level.index(E::position(at))) as u64);
                     let (stepped, count) = Self::protect_run(memory, slot, level, entries);
                     done += stepped * span;
                     protected += count;
@@ -1300,7 +1314,7 @@ impl<E: Encoding> Mapper<E> {
         let mut level = E::ROOT_LEVEL;
 
         loop {
-            let index = level.index(virt);
+            let index = level.index(E::position(virt));
             let slot = descriptor_address(table, index);
             let entry = memory.read(slot);
             if !E::is_present(entry) {
@@ -1327,7 +1341,7 @@ impl<E: Encoding> Mapper<E> {
         let mut level = E::ROOT_LEVEL;
 
         loop {
-            let entry = memory.read(descriptor_address(table, level.index(virt)));
+            let entry = memory.read(descriptor_address(table, level.index(E::position(virt))));
             if !E::is_present(entry) {
                 return None;
             }

@@ -184,6 +184,8 @@ pub(super) fn cpuinfo(_: &Kernel) -> Result<Vec<u8>> {
                 );
             }
         }
+        // No Linux personality is built for either.
+        Arch::Mips32 | Arch::Mips64 => {}
     }
     Ok(out)
 }

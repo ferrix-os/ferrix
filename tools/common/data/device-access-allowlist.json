@@ -277,6 +277,36 @@
       "reason": "Reading a stack word while walking frames, where the frame may be corrupt and the read must not be reordered with the fault handling around it."
     },
     {
+      "file": "src/kernel/core/arch/mips32/atomics.rs",
+      "kind": "memory",
+      "max_sites": 2,
+      "reason": "The 64-bit atomics the processor lacks, made of one read and one write of a live AtomicU64 with interrupts masked: volatile so that the compiler makes them once each and in order. RAM; no device is involved."
+    },
+    {
+      "file": "src/kernel/core/arch/mips32/cpu.rs",
+      "kind": "memory",
+      "max_sites": 2,
+      "reason": "The two accessors of the vector page's words -- save area, table roots, interrupt lines -- which the exception entry, written in assembly, reads and writes too. RAM in the unmapped segment; no device is involved."
+    },
+    {
+      "file": "src/kernel/core/arch/mips32/trap.rs",
+      "kind": "memory",
+      "max_sites": 1,
+      "reason": "The exception entry's instructions, copied into the vector page before exceptions are let through it. RAM the processor fetches from; no device is involved."
+    },
+    {
+      "file": "src/kernel/core/arch/mips64/cpu.rs",
+      "kind": "memory",
+      "max_sites": 2,
+      "reason": "The two accessors of the vector page's words -- save area, table roots, interrupt lines -- which the exception entry, written in assembly, reads and writes too. RAM in the unmapped segment; no device is involved."
+    },
+    {
+      "file": "src/kernel/core/arch/mips64/trap.rs",
+      "kind": "memory",
+      "max_sites": 1,
+      "reason": "The exception entry's instructions, copied into the vector page before exceptions are let through it. RAM the processor fetches from; no device is involved."
+    },
+    {
       "file": "src/kernel/core/arch/riscv64/mmio.rs",
       "kind": "register",
       "max_sites": 6,

@@ -266,6 +266,8 @@ pub(crate) fn sys_uname(process: &Process, at: u64) -> Result<usize, Errno> {
         Arch::AArch64 => "aarch64",
         Arch::Armv7a => "armv7l",
         Arch::Riscv64 => "riscv64",
+        Arch::Mips32 => "mips",
+        Arch::Mips64 => "mips64",
     };
     let (node, domain) = process.nsproxy().uts.names_padded();
     let fields: [&[u8]; 6] = [

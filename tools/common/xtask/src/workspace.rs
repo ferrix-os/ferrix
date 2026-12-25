@@ -9,7 +9,8 @@
 //! test job went red while `cargo xtask check` stayed green.
 //!
 //! Now there is no list. A freestanding member is one at `boot`, at
-//! `src/boot/vendor/google/pixel7`, at or under `src/kernel` (the kernel's
+//! `src/boot/vendor/google/pixel7` or `src/boot/common/mips32` and `mips64`
+//! (built by no gate, `docs/mips32.md`), at or under `src/kernel` (the kernel's
 //! crates, `docs/KERNEL-CRATES.md`) or under `src/user/system/native/`, read from the workspace manifest; `cargo xtask check` and
 //! CI both ask this module, through the same commands. And a member anywhere
 //! else whose `src/main.rs` says `#![no_main]` is refused, so a new program
@@ -21,7 +22,12 @@ use std::path::Path;
 use crate::{Error, Result};
 
 /// Where freestanding members live, relative to the workspace root.
-const FREESTANDING_PLACES: &[&str] = &["src/boot/common/uefi", "src/boot/vendor/google/pixel7"];
+const FREESTANDING_PLACES: &[&str] = &[
+    "src/boot/common/uefi",
+    "src/boot/vendor/google/pixel7",
+    "src/boot/common/mips32",
+    "src/boot/common/mips64",
+];
 
 /// Where the kernel's packages live: the binary at `src/kernel`, and its
 /// library crates beneath it (`docs/KERNEL-CRATES.md`).

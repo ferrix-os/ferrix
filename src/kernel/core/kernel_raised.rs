@@ -13,6 +13,10 @@
 //! ring 0 only (`ferrix_load_built = "ring0"`), never for linuxd.
 
 #![no_std]
+#![cfg_attr(
+    any(target_arch = "mips", target_arch = "mips64"),
+    feature(asm_experimental_arch)
+)]
 // The same allow as the load's, for this crate: a kernel without the Linux
 // ABI is build-only and carries no claim (LINUX-ABI-SEPARATION.md §11.11,
 // ledger 3257 (3)), and builds none of this crate's modules. Never in a build

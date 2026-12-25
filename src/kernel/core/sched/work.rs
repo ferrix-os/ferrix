@@ -168,8 +168,8 @@ pub fn own_end() -> bool {
 /// Take a kick posted to the running task, if there is one: one load when
 /// there is none.
 #[cfg_attr(
-    target_arch = "arm",
-    expect(dead_code, reason = "ARMv7-A has no restricted mode")
+    any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"),
+    expect(dead_code, reason = "ARMv7-A and MIPS have no restricted mode")
 )]
 pub(crate) fn take_kick() -> bool {
     with_running(|task| {

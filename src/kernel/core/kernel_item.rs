@@ -8,6 +8,10 @@
 //! `docs/generated/KERNEL-INTERFACE.md`.
 
 #![no_std]
+#![cfg_attr(
+    any(target_arch = "mips", target_arch = "mips64"),
+    feature(asm_experimental_arch)
+)]
 // The same allow as `main.rs`'s, for this crate: a kernel without the Linux
 // ABI is build-only and carries no claim (LINUX-ABI-SEPARATION.md §11.11,
 // ledger 3257 (3)), and each of the kernel's crates is compiled with its

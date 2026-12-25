@@ -53,6 +53,9 @@ use std::path::Path;
 /// top 256 MiB of a 32-bit one. A fourth 64-bit architecture needs no entry
 /// here.
 const KERNEL_VIRT_BASE_64: &str = "0xffffffff80000000";
+/// As above, for MIPS64: the last gibibyte, since the one before it is not
+/// translated there.
+const KERNEL_VIRT_BASE_MIPS64: &str = "0xffffffffc0000000";
 /// As above, for a 32-bit target.
 const KERNEL_VIRT_BASE_32: &str = "0xf0000000";
 
@@ -126,6 +129,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let width = std::env::var("CARGO_CFG_TARGET_POINTER_WIDTH")?;
     let base = match width.as_str() {
+        "64" if std::env::var("CARGO_CFG_TARGET_ARCH")? == "mips64" => KERNEL_VIRT_BASE_MIPS64,
         "64" => KERNEL_VIRT_BASE_64,
         "32" => KERNEL_VIRT_BASE_32,
         other => {
@@ -186,6 +190,8 @@ fn relocatable_link(flags: &[(String, String)]) -> Result<&'static [&'static str
         "x86_64" => &["-pie", "--no-dynamic-linker"],
         "aarch64" => &["-pie", "--no-dynamic-linker", "-znotext"],
         "arm" => &["--emit-relocs"],
+        // Not moved yet: the loader puts it where it is linked.
+        "mips" | "mips64" => &[],
         // As AArch64: a static PIE whose read-only data holds absolute
         // pointers too, the loader applying its R_RISCV_RELATIVE fixups.
         "riscv64" => &["-pie", "--no-dynamic-linker", "-znotext"],

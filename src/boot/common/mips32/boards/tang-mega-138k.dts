@@ -1,0 +1,8 @@
+/dts-v1/;
+/* A LiteX computer with a GS232 at 25 MHz; the counter runs at half that. The serial port's registers start one word late, as the baud rate register comes first. */
+/ { #address-cells = <1>; #size-cells = <1>; model = "Tang Mega 138K with GS232"; compatible = "ferrix,tang-gs232";
+  chosen { stdout-path = "/serial@18003004"; bootargs = ""; };
+  cpus { #address-cells = <1>; #size-cells = <0>; timebase-frequency = <12500000>; cpu@0 { device_type = "cpu"; compatible = "loongson,gs232"; reg = <0>; }; };
+  memory@0 { device_type = "memory"; reg = <0 0x10000000>; };
+  serial@18003004 { compatible = "litex,liteuart"; reg = <0x18003004 0x1c>; interrupts = <2>; };
+};

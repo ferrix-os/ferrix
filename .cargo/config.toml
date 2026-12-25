@@ -87,6 +87,22 @@ rustflags = [
     "-C", "link-arg=-zmax-page-size=4096",
 ]
 
+# The MIPS32 kernel (docs/mips32.md). The target is a file of ours, so cargo
+# builds `core` for it; the target says 64-bit atomics exist, and the kernel
+# has the functions the compiler then calls (arch/mips32/atomics.rs).
+[target.mipsel-ferrix-none]
+rustflags = [
+    "-C", "link-arg=-zmax-page-size=4096",
+    "-C", "relocation-model=static",
+]
+
+# The MIPS64 kernel (docs/mips64.md), likewise.
+[target.mips64el-ferrix-none]
+rustflags = [
+    "-C", "link-arg=-zmax-page-size=4096",
+    "-C", "relocation-model=static",
+]
+
 # The RV64 kernel, and every native program, as on AArch64: the static model
 # and frame pointers. RISC-V's `medany` code addresses everything PC-relative,
 # so the kernel still links as a static PIE the loader moves (src/kernel/build.rs).

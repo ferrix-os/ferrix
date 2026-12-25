@@ -138,6 +138,8 @@ members = [
     # there is no bootstrap assembly on any architecture.
     "src/boot/common/uefi",
     "src/boot/vendor/google/pixel7",
+    "src/boot/common/mips32",
+    "src/boot/common/mips64",
 
     # The kernel proper.
     "src/kernel",

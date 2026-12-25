@@ -19,7 +19,9 @@
 #   4. `#[cfg(target_arch)]` appears only under `src/kernel/core/arch/`, the shim's own
 #      `src/kernel/core/lift/core/` and its composition root `lift_core.rs` (one module per
 #      architecture, ledger 7088),
-#      `src/boot/common/uefi/src/arch/` and `src/lib/proto/native-abi/src/arch/`. This is rule 3's teeth: without it, "the facade" is a
+#      `src/boot/common/uefi/src/arch/`, `src/lib/proto/native-abi/src/arch/` and
+#      `src/lib/proto/bootinfo/src/arch/` (one constant, the layout of the address space: MIPS
+#      cannot take the one its pointer width would give it). This is rule 3's teeth: without it, "the facade" is a
 #      naming convention that erodes one conditional at a time.
 #   5. Every workspace member inherits the workspace lint table.
 #
@@ -279,7 +281,7 @@ fi
 # ---------------------------------------------------------------------------
 offenders=$(grep -rnE 'cfg[^)]*target_arch' src/kernel/core "${kernel_part_roots[@]}" src/boot/common/uefi/src src/lib src/user/system/native 2>/dev/null \
     --include='*.rs' \
-    | grep -vE '^(src/kernel/core/arch/|src/boot/common/uefi/src/arch/|src/lib/proto/native-abi/src/arch/|src/user/system/native/(drivers/[^/]+/)?[^/]+/src/arch/|src/kernel/core/lift_core\.rs|src/kernel/core/lift/core/)' || true)
+    | grep -vE '^(src/kernel/core/arch/|src/boot/common/uefi/src/arch/|src/lib/proto/native-abi/src/arch/|src/lib/proto/bootinfo/src/arch/|src/user/system/native/(drivers/[^/]+/)?[^/]+/src/arch/|src/kernel/core/lift_core\.rs|src/kernel/core/lift/core/)' || true)
 # The shim's composition root may hold one module per architecture and no more (ledger 7126 L1.1).
 composition_arch=$(grep -cE 'cfg[^)]*target_arch' src/kernel/core/lift_core.rs || true)
 if [[ "$composition_arch" -gt 3 ]]; then

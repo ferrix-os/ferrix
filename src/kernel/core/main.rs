@@ -8,6 +8,10 @@
 //! See `docs/ROADMAP.md` for what comes next.
 
 #![no_std]
+#![cfg_attr(
+    any(target_arch = "mips", target_arch = "mips64"),
+    feature(asm_experimental_arch)
+)]
 #![no_main]
 // A kernel without the Linux ABI is build-only and carries no claim
 // (LINUX-ABI-SEPARATION.md §11.11): what only the Linux ABI and the checks

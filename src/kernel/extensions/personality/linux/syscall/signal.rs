@@ -1514,7 +1514,7 @@ pub(crate) fn sys_sigaltstack(
 const fn minimum_stack() -> u64 {
     match arch::ARCH {
         Arch::AArch64 => 5120,
-        Arch::X86_64 | Arch::Armv7a | Arch::Riscv64 => 2048,
+        Arch::X86_64 | Arch::Armv7a | Arch::Riscv64 | Arch::Mips32 | Arch::Mips64 => 2048,
     }
 }
 

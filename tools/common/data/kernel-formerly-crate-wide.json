@@ -616,6 +616,46 @@
       "before": "pub(crate)"
     },
     {
+      "item": "arch/mips32/mod.rs: TrapFrame (re-export)",
+      "born": "MIPS32",
+      "ledger": 12863
+    },
+    {
+      "item": "arch/mips32/mod.rs: breakpoint (re-export)",
+      "born": "MIPS32",
+      "ledger": 12863
+    },
+    {
+      "item": "arch/mips32/signal.rs: UserContext::from_trap (method)",
+      "born": "MIPS32",
+      "ledger": 12863
+    },
+    {
+      "item": "arch/mips32/trap.rs: TrapFrame (struct)",
+      "born": "MIPS32",
+      "ledger": 12863
+    },
+    {
+      "item": "arch/mips64/mod.rs: TrapFrame (re-export)",
+      "born": "MIPS64",
+      "ledger": 12863
+    },
+    {
+      "item": "arch/mips64/mod.rs: breakpoint (re-export)",
+      "born": "MIPS64",
+      "ledger": 12863
+    },
+    {
+      "item": "arch/mips64/signal.rs: UserContext::from_trap (method)",
+      "born": "MIPS64",
+      "ledger": 12863
+    },
+    {
+      "item": "arch/mips64/trap.rs: TrapFrame (struct)",
+      "born": "MIPS64",
+      "ledger": 12863
+    },
+    {
       "item": "arch/riscv64/mod.rs: TrapFrame (re-export)",
       "born": "RV64",
       "ledger": 12594

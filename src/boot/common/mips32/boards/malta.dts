@@ -1,0 +1,8 @@
+/dts-v1/;
+/* QEMU: -M malta -cpu 24KEc -m 256. */
+/ { #address-cells = <1>; #size-cells = <1>; model = "QEMU Malta"; compatible = "mti,malta";
+  chosen { stdout-path = "/serial@180003f8"; bootargs = ""; };
+  cpus { #address-cells = <1>; #size-cells = <0>; timebase-frequency = <100000000>; cpu@0 { device_type = "cpu"; compatible = "mti,mips24KEc"; reg = <0>; }; };
+  memory@0 { device_type = "memory"; reg = <0 0x10000000>; };
+  serial@180003f8 { compatible = "ns16550a"; reg = <0x180003f8 8>; reg-shift = <0>; };
+};

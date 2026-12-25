@@ -6,16 +6,18 @@
 //! — because the failure mode of a silent layout mismatch is a triple fault
 //! with nothing on the serial port to say why.
 //!
-//! # One layout per word width
+//! # One layout per word width, and MIPS
 //!
 //! Where things live in the virtual address space is a [`Layout`], and there
-//! are two: [`LAYOUT_64`], which x86-64 and AArch64 share constant for
-//! constant, and [`LAYOUT_32`] for ARMv7-A, which cannot hold a single one of
-//! them. The crate root re-exports the one matching the target's pointer width
-//! under the names the rest of the tree uses, so generic code says
-//! [`PHYSMAP_BASE`] and never a width. Both layouts are checked at compile time
-//! on every build, and the host tests read both — which is how the 32-bit one
-//! is tested by a machine that is not 32-bit.
+//! are four. [`LAYOUT_64`] is x86-64's, AArch64's and RV64's, constant for
+//! constant, and [`LAYOUT_32`] ARMv7-A's, which cannot hold a single one of
+//! them. MIPS divides the address space in the processor and not in tables, so
+//! its two ports have [`LAYOUT_MIPS32`] and [`LAYOUT_MIPS64`]. `arch` picks the
+//! one for the target -- by architecture on MIPS, by pointer width elsewhere --
+//! and the crate root exports it under the names the rest of the tree uses, so
+//! generic code says [`PHYSMAP_BASE`] and never a width. All four are checked
+//! at compile time on every build, and the host tests read all four — which is
+//! how the others are tested by a machine that uses one.
 //!
 //! [`BootInfo`] itself has *one* layout on every width. Its addresses are
 //! `u64` even where a pointer would be four bytes, so the structure the host
@@ -44,6 +46,7 @@
 
 use core::fmt;
 
+mod arch;
 mod kaslr;
 pub mod pstore;
 pub use kaslr::{
@@ -82,6 +85,8 @@ pub const BOOTINFO_MAGIC: u64 = 0x4645_5252_4958_4249;
 /// point and table (`docs/DMI.md`), and [`MemKind::Smbios`]. Version 10 added
 /// [`Arch::Riscv64`]: the layout is version 9's, and a version 9 kernel would
 /// read machine number 3 as no [`Arch`] at all, so the number moved.
+/// [`Arch::Mips32`] and [`Arch::Mips64`] moved it no further: their loaders carry
+/// their own kernel, so no kernel ever meets a number it does not know.
 pub const BOOTINFO_VERSION: u32 = 10;
 
 /// Bytes at the start of the loader's SMBIOS copy that hold the entry point,
@@ -280,9 +285,47 @@ pub const LAYOUT_32: Layout = Layout {
     kernel_base: 0xF000_0000,
 };
 
+/// The layout of MIPS32, whose upper half the architecture has already divided.
+///
+/// `0x8000_0000` to `0xA000_0000` is `kseg0`, a cached window onto the first
+/// 512 MiB of physical memory that no translation can change, so the direct
+/// map is that. The next 512 MiB are the same memory uncached. Only the last
+/// gibibyte is translated: the vmap area, and the image where [`LAYOUT_32`]
+/// has it.
+pub const LAYOUT_MIPS32: Layout = Layout {
+    address_bits: 32,
+    user_end: 0x8000_0000,
+    kernel_half: 0x8000_0000,
+    physmap_base: 0x8000_0000,
+    physmap_end: 0xA000_0000,
+    vmap_base: 0xC000_0000,
+    vmap_size: 0x2000_0000,
+    vmap_reserved: 0x0400_0000,
+    kernel_base: 0xF000_0000,
+};
+
+/// The layout of MIPS64, whose segments the architecture has already placed.
+///
+/// `0x9800_0000_0000_0000` is `xkphys`, cached: all physical memory, with no
+/// translation, so the direct map is the first 64 GiB of that. The vmap area
+/// is in `xkseg`, which is translated, and the image is in `ckseg2` and
+/// `ckseg3`, the last gibibyte, which is translated too and which a 32-bit
+/// signed constant reaches.
+pub const LAYOUT_MIPS64: Layout = Layout {
+    address_bits: 64,
+    user_end: 0x0000_0040_0000_0000,
+    kernel_half: 0x9800_0000_0000_0000,
+    physmap_base: 0x9800_0000_0000_0000,
+    physmap_end: 0x9800_0010_0000_0000,
+    vmap_base: 0xC000_0050_0000_0000,
+    vmap_size: 0x0000_0020_0000_0000,
+    vmap_reserved: 0x1_0000_0000,
+    kernel_base: 0xFFFF_FFFF_C000_0000,
+};
+
 // Compile-time rather than tests on purpose: an overlap between the direct map
 // and the vmap area is not something to discover from a failing test run, and
-// a `const` assertion fails in the build that introduced it. Both layouts are
+// a `const` assertion fails in the build that introduced it. All layouts are
 // checked on every build, whichever one the build uses.
 const _: () = assert!(
     LAYOUT_64.violation().is_none(),
@@ -292,13 +335,16 @@ const _: () = assert!(
     LAYOUT_32.violation().is_none(),
     "LAYOUT_32 is inconsistent; the layout tests name the rule"
 );
+const _: () = assert!(
+    LAYOUT_MIPS32.violation().is_none(),
+    "LAYOUT_MIPS32 is inconsistent; the layout tests name the rule"
+);
+const _: () = assert!(
+    LAYOUT_MIPS64.violation().is_none(),
+    "LAYOUT_MIPS64 is inconsistent; the layout tests name the rule"
+);
 
-/// The layout this build uses.
-#[cfg(target_pointer_width = "64")]
-pub const LAYOUT: Layout = LAYOUT_64;
-/// The layout this build uses.
-#[cfg(target_pointer_width = "32")]
-pub const LAYOUT: Layout = LAYOUT_32;
+pub use arch::LAYOUT;
 
 /// Base of the direct map of all physical RAM.
 ///
@@ -772,6 +818,12 @@ pub enum Arch {
     /// 64-bit RISC-V, RV64GC in supervisor mode under an SBI, with Sv48
     /// paging so that [`LAYOUT_64`] holds unchanged (`docs/riscv64.md`).
     Riscv64 = 3,
+    /// 32-bit little-endian MIPS, release 2, with a software-filled
+    /// translation buffer (`docs/mips32.md`).
+    Mips32 = 4,
+    /// 64-bit little-endian MIPS, release 1, with a software-filled
+    /// translation buffer (`docs/mips64.md`).
+    Mips64 = 5,
 }
 
 impl Arch {
@@ -783,6 +835,7 @@ impl Arch {
             Arch::AArch64 => 183,
             Arch::Armv7a => 40,
             Arch::Riscv64 => 243,
+            Arch::Mips32 | Arch::Mips64 => 8,
         }
     }
 
@@ -794,6 +847,8 @@ impl Arch {
             Arch::AArch64 => "aarch64",
             Arch::Armv7a => "armv7a",
             Arch::Riscv64 => "riscv64",
+            Arch::Mips32 => "mips32",
+            Arch::Mips64 => "mips64",
         }
     }
 }
@@ -2236,6 +2291,35 @@ mod tests {
     fn both_layouts_are_consistent() {
         assert_eq!(LAYOUT_64.violation(), None, "LAYOUT_64");
         assert_eq!(LAYOUT_32.violation(), None, "LAYOUT_32");
+        assert_eq!(LAYOUT_MIPS32.violation(), None, "LAYOUT_MIPS32");
+        assert_eq!(LAYOUT_MIPS64.violation(), None, "LAYOUT_MIPS64");
+    }
+
+    #[test]
+    fn the_mips_layouts_lie_in_the_processors_segments() {
+        // MIPS32: kuseg to 0x8000_0000, kseg0 (cached, not translated) for the
+        // direct map, kseg1 (the same uncached) left out, the rest translated.
+        let layout = LAYOUT_MIPS32;
+        assert_eq!(layout.user_end, 0x8000_0000);
+        assert_eq!(
+            (layout.physmap_base, layout.physmap_end),
+            (0x8000_0000, 0xA000_0000)
+        );
+        assert!(layout.vmap_base >= 0xC000_0000, "vmap is translated");
+        assert!(layout.kernel_base >= layout.vmap_end(), "so is the image");
+        assert!(layout.kernel_base < 1 << 32);
+        // MIPS64: the direct map in xkphys with the cached attribute, the vmap
+        // area in xkseg, the image in ckseg2 and up, all but the first translated.
+        let layout = LAYOUT_MIPS64;
+        assert!(layout.user_end <= 1 << 40, "inside xuseg");
+        assert_eq!(layout.physmap_base, 0x9800_0000_0000_0000);
+        assert!(
+            layout.physmap_end < 0xA000_0000_0000_0000,
+            "the next attribute's window"
+        );
+        assert!(layout.vmap_base >= 0xC000_0000_0000_0000);
+        assert!(layout.vmap_end() < 0xFFFF_FFFF_8000_0000, "below ckseg0");
+        assert_eq!(layout.kernel_base, 0xFFFF_FFFF_C000_0000);
     }
 
     #[test]
@@ -2622,6 +2706,11 @@ mod tests {
         assert_eq!(Arch::Armv7a.name(), "armv7a");
         assert_eq!(Arch::Riscv64.elf_machine(), 243);
         assert_eq!(Arch::Riscv64.name(), "riscv64");
+        // One machine number for both: the ELF class tells them apart.
+        assert_eq!(Arch::Mips32.elf_machine(), 8);
+        assert_eq!(Arch::Mips32.name(), "mips32");
+        assert_eq!(Arch::Mips64.elf_machine(), 8);
+        assert_eq!(Arch::Mips64.name(), "mips64");
     }
 
     #[test]

@@ -194,6 +194,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrix-boot-mips32"
+version = "0.3.1"
+dependencies = [
+ "ferrix-bootinfo",
+ "ferrix-elf",
+ "ferrix-fdt",
+ "ferrix-paging",
+]
+
+[[package]]
+name = "ferrix-boot-mips64"
+version = "0.3.1"
+dependencies = [
+ "ferrix-bootinfo",
+ "ferrix-elf",
+ "ferrix-fdt",
+ "ferrix-paging",
+]
+
+[[package]]
 name = "ferrix-boot-pixel7"
 version = "0.3.1"
 dependencies = [

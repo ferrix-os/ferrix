@@ -284,8 +284,8 @@ pub struct Task {
     restricted_mode: AtomicBool,
     /// What it holds once it has entered restricted mode; only it reaches it.
     #[cfg_attr(
-        target_arch = "arm",
-        allow(dead_code, reason = "ARMv7-A has no restricted mode")
+        any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"),
+        allow(dead_code, reason = "ARMv7-A and MIPS have no restricted mode")
     )]
     restricted_state: UnsafeCell<Option<Box<arch::RestrictedState>>>,
     /// The node its drop hands to the reaper where it may not sleep (F-104): made
@@ -756,16 +756,16 @@ impl Task {
 
     /// Its mode is now `restricted`. By itself, with interrupts masked.
     #[cfg_attr(
-        target_arch = "arm",
-        expect(dead_code, reason = "ARMv7-A has no restricted mode")
+        any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"),
+        expect(dead_code, reason = "ARMv7-A and MIPS have no restricted mode")
     )]
     pub(super) fn set_restricted(&self, restricted: bool) {
         self.restricted_mode.store(restricted, Ordering::Relaxed);
     }
 
     #[cfg_attr(
-        target_arch = "arm",
-        allow(dead_code, reason = "ARMv7-A has no restricted mode")
+        any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"),
+        allow(dead_code, reason = "ARMv7-A and MIPS have no restricted mode")
     )]
     /// Its restricted-mode record.
     ///

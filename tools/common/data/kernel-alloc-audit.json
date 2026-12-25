@@ -31,6 +31,16 @@
       "what": "the distributor's, CPU interface's and V2M's windows, at bring-up",
       "sites": 4
     },
+    "arch/mips32/smp.rs": {
+      "bucket": "boot",
+      "what": "the one processor, listed at bring-up",
+      "sites": 1
+    },
+    "arch/mips64/smp.rs": {
+      "bucket": "boot",
+      "what": "the one processor, listed at bring-up",
+      "sites": 1
+    },
     "arch/riscv64/aia.rs": {
       "bucket": "boot",
       "what": "the APLIC domain's window, mapped once at bring-up",

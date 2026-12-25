@@ -202,6 +202,40 @@ pub struct Riscv64Registers {
     pub pc: u64,
 }
 
+/// A MIPS32 thread's registers, as `exception_state` reads and writes them:
+/// 36 words of 32 bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(C)]
+pub struct Mips32Registers {
+    /// `$0` to `$31`. `$0` reads as zero; `$29` is the stack pointer.
+    pub r: [u32; 32],
+    /// The multiplier's upper word.
+    pub hi: u32,
+    /// The multiplier's lower word.
+    pub lo: u32,
+    /// The program counter.
+    pub pc: u32,
+    /// Zero.
+    pub reserved: u32,
+}
+
+/// A MIPS64 thread's registers, as `exception_state` reads and writes them:
+/// 36 words of 64 bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(C)]
+pub struct Mips64Registers {
+    /// `$0` to `$31`. `$0` reads as zero; `$29` is the stack pointer.
+    pub r: [u64; 32],
+    /// The multiplier's upper word.
+    pub hi: u64,
+    /// The multiplier's lower word.
+    pub lo: u64,
+    /// The program counter.
+    pub pc: u64,
+    /// Zero.
+    pub reserved: u64,
+}
+
 pub use crate::arch::Registers;
 
 /// Bytes in [`X86_64Registers`].
@@ -212,6 +246,12 @@ pub const AARCH64_REGISTERS_BYTES: usize = 34 * 8;
 pub const ARMV7A_REGISTERS_BYTES: usize = 18 * 4;
 /// Bytes in [`Riscv64Registers`].
 pub const RISCV64_REGISTERS_BYTES: usize = 32 * 8;
+
+/// Bytes in [`Mips32Registers`].
+pub const MIPS32_REGISTERS_BYTES: usize = 36 * 4;
+
+/// Bytes in [`Mips64Registers`].
+pub const MIPS64_REGISTERS_BYTES: usize = 36 * 8;
 
 /// The words of a register set, in their order, for copying through a
 /// buffer as native-endian bytes.
@@ -320,6 +360,76 @@ impl Words for Riscv64Registers {
             *slot = at(index)?;
         }
         Some(Riscv64Registers { x, pc: at(31)? })
+    }
+}
+
+impl Words for Mips32Registers {
+    const BYTES: usize = MIPS32_REGISTERS_BYTES;
+
+    fn write(&self, out: &mut [u8]) {
+        let words = self
+            .r
+            .iter()
+            .copied()
+            .chain([self.hi, self.lo, self.pc, self.reserved]);
+        for (index, value) in words.enumerate() {
+            if let Some(slot) = out.get_mut(index * 4..index * 4 + 4) {
+                slot.copy_from_slice(&value.to_ne_bytes());
+            }
+        }
+    }
+
+    fn read(bytes: &[u8]) -> Option<Mips32Registers> {
+        if bytes.len() != Self::BYTES {
+            return None;
+        }
+        let at = |index| word::<4>(bytes, index).map(u32::from_ne_bytes);
+        let mut r = [0_u32; 32];
+        for (index, slot) in r.iter_mut().enumerate() {
+            *slot = at(index)?;
+        }
+        Some(Mips32Registers {
+            r,
+            hi: at(32)?,
+            lo: at(33)?,
+            pc: at(34)?,
+            reserved: at(35)?,
+        })
+    }
+}
+
+impl Words for Mips64Registers {
+    const BYTES: usize = MIPS64_REGISTERS_BYTES;
+
+    fn write(&self, out: &mut [u8]) {
+        let words = self
+            .r
+            .iter()
+            .copied()
+            .chain([self.hi, self.lo, self.pc, self.reserved]);
+        for (index, value) in words.enumerate() {
+            if let Some(slot) = out.get_mut(index * 8..index * 8 + 8) {
+                slot.copy_from_slice(&value.to_ne_bytes());
+            }
+        }
+    }
+
+    fn read(bytes: &[u8]) -> Option<Mips64Registers> {
+        if bytes.len() != Self::BYTES {
+            return None;
+        }
+        let at = |index| word::<8>(bytes, index).map(u64::from_ne_bytes);
+        let mut r = [0_u64; 32];
+        for (index, slot) in r.iter_mut().enumerate() {
+            *slot = at(index)?;
+        }
+        Some(Mips64Registers {
+            r,
+            hi: at(32)?,
+            lo: at(33)?,
+            pc: at(34)?,
+            reserved: at(35)?,
+        })
     }
 }
 

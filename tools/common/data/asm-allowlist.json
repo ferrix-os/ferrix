@@ -14,8 +14,9 @@
     "'Convenient in assembly' is not a reason. 'Faster in assembly' is not a",
     "reason either -- measure it, then argue it in the entry."
   ],
-  "max_total_lines": 2808,
+  "max_total_lines": 3811,
   "//max_total_lines": [
+    "3811 for the experimental MIPS32 and MIPS64 ports (tier 3, docs/mips32.md, docs/mips64.md; +1003): eleven files, each argued in its own entry. Two thirds are the exception entries: MIPS has no page-table walker, so each port also carries its refill handler and the code that empties the translation buffer. No other architecture's lines changed, and no gate builds these.",
     "2808 for the one `csrw stimecmp` in riscv64/sbi.rs that arms a hart's own timer (Sstc) without a call to the firmware; see that file's entry.",
     "2354 for the opt-in BIOS diagnostic (design ledger 12414). Three header directives request a framebuffer and one IN reads PCI selector/data. See docs/ASSEMBLY.md.",
     "2350 since 2026-12-13, 2261 + 83 + 6 for the QEMU x86-64 BIOS prototype. Reviewed: ledger 12406 (2026-12-13, OK IF B1-B3), 2350/2350. bios-final.log BOOT-OK and linuxless-final.log BOOT-UNCHECKED, both status 33. See the two src/boot/common/bios entries and docs/ASSEMBLY.md.",
@@ -274,6 +275,61 @@
       "file": "src/user/system/native/rt/src/arch/x86_64.rs",
       "max_lines": 47,
       "reason": "`_start`: `ferrix_enter_user` enters a process with `SYSRET` and the stack a multiple of 16 with no return address, where a function expects to be entered by a `call` eight bytes below that; the stack is aligned, RBP zeroed, and `ferrix_rt_start` called with the bootstrap handle still in RDI. The trap: `SYSCALL` with the number in RAX, arguments in RDI, RSI, RDX, R10, R8, R9 and RCX and R11 destroyed, as `ferrix_syscall_stub` in src/kernel/core/arch/x86_64/syscall.rs defines -- the instruction and a line per register operand, for a call and for `exit_group`, because the register assignment is the contract."
+    },
+    {
+      "file": "src/boot/common/mips32/src/entry.rs",
+      "max_lines": 145,
+      "reason": "The MIPS32 loader's first instructions and its jump into the kernel. No MIPS firmware offers UEFI: LiteX's BIOS, U-Boot or QEMU copies the image and jumps to it with the caches in whatever state it left them and no stack. So it invalidates the caches by index, turns kseg0's cache on from the uncached window, puts vectors of its own in the first page so that an exception is reported and not lost in the firmware's, clears .bss and sets the stack; and at the end empties the translation buffer, fills the page-table root, and enters the kernel. Cache operations, TLB writes and coprocessor-0 registers have no Rust spelling."
+    },
+    {
+      "file": "src/boot/common/mips64/src/entry.rs",
+      "max_lines": 155,
+      "reason": "As the MIPS32 loader's entry.rs, for a MIPS64 core of release 1: the same steps in 64-bit registers and segments (xkphys and ckseg0 instead of kseg0), with the hazard barriers release 1 needs spelled as nops."
+    },
+    {
+      "file": "src/kernel/core/arch/mips32/cpu.rs",
+      "max_lines": 8,
+      "reason": "CPU primitives, one instruction each, as RV64's cpu.rs: mfc0 and mtc0 of the coprocessor-0 registers, di and ei, wait, sync, ehb, and the cache operation that writes back or drops a line. None has a Rust spelling."
+    },
+    {
+      "file": "src/kernel/core/arch/mips64/cpu.rs",
+      "max_lines": 7,
+      "reason": "As MIPS32's cpu.rs, for release 1: mfc0, mtc0 and dmtc0 with their hazard barriers, wait, sync and the cache operation. None has a Rust spelling."
+    },
+    {
+      "file": "src/kernel/core/arch/mips32/idle.rs",
+      "max_lines": 14,
+      "reason": "The wait for an interrupt as a marked range of instructions. An interrupt that comes between the last look for work and the wait would leave the processor asleep with work waiting; taken inside the range it returns past its end. The range is addresses, which Rust cannot name."
+    },
+    {
+      "file": "src/kernel/core/arch/mips32/mmio.rs",
+      "max_lines": 2,
+      "reason": "The device register accessors, one load or store each, written so that the compiler cannot pick a form that touches more than the register, followed by sync."
+    },
+    {
+      "file": "src/kernel/core/arch/mips64/mmio.rs",
+      "max_lines": 2,
+      "reason": "As MIPS32's mmio.rs."
+    },
+    {
+      "file": "src/kernel/core/arch/mips32/switch.rs",
+      "max_lines": 39,
+      "reason": "The context switch (`ferrix_switch`) and a new task's first instructions, as RV64's switch.rs: the callee-saved registers of the o32 convention saved and loaded and the stack pointer changed. There is no floating-point state: the port has no unit."
+    },
+    {
+      "file": "src/kernel/core/arch/mips64/switch.rs",
+      "max_lines": 39,
+      "reason": "As MIPS32's switch.rs, with 64-bit registers and the n64 convention's callee-saved set."
+    },
+    {
+      "file": "src/kernel/core/arch/mips32/trap.rs",
+      "max_lines": 260,
+      "reason": "What the processor jumps to: the translation refill, the general exception and the interrupt vector, each at a fixed offset of the first page of memory, with every interrupted register live and only k0 and k1 free. MIPS has no page-table walker, so the refill handler is the kernel's: it walks the three-level table. The entry is in two halves, one that may touch only unmapped memory and one that may not be interrupted by a refill, finds the kernel stack, saves the registers to a TrapFrame and restores them; and the two routines that empty the translation buffer, which must run from unmapped memory."
+    },
+    {
+      "file": "src/kernel/core/arch/mips64/trap.rs",
+      "max_lines": 332,
+      "reason": "As MIPS32's trap.rs, for MIPS64 release 1: the 64-bit refill vector with a three-level table, the entry and return with 64-bit registers, address space numbers written on the way out, the translation buffer flushes with BERI's hashed second part, and the marked wait for an interrupt that MIPS32 has in idle.rs."
     },
     {
       "file": "src/boot/common/uefi/src/arch/riscv64.rs",

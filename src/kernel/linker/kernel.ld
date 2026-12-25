@@ -98,6 +98,7 @@ SECTIONS
     /DISCARD/ : {
         *(.eh_frame) *(.eh_frame_hdr) *(.eh_frame*)
         *(.ARM.exidx*) *(.ARM.extab*)
+        *(.MIPS.*) *(.reginfo) *(.pdr) *(.mdebug.*)
         *(.note) *(.note.*)
         *(.comment)
         *(.interp)

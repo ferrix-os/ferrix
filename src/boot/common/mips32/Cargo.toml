@@ -1,0 +1,23 @@
+[package]
+name = "ferrix-boot-mips32"
+description = "Loader that starts Ferrix on MIPS32 boards from firmware that can only copy an image and jump to it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ferrix-boot-mips32"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+ferrix-bootinfo.workspace = true
+ferrix-elf.workspace = true
+ferrix-fdt.workspace = true
+ferrix-paging.workspace = true
+
+[lints]
+workspace = true

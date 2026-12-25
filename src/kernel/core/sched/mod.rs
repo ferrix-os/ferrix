@@ -4029,8 +4029,8 @@ pub fn running_bare() -> bool {
 
 /// Whether the running task is a thread of a shared process.
 #[cfg_attr(
-    target_arch = "arm",
-    expect(dead_code, reason = "ARMv7-A has no restricted mode")
+    any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"),
+    expect(dead_code, reason = "ARMv7-A and MIPS have no restricted mode")
 )]
 #[inline(always)]
 pub(crate) fn running_in_region() -> bool {
@@ -4043,8 +4043,8 @@ pub(crate) fn running_in_region() -> bool {
 
 /// The running task's mode is now `restricted`. With interrupts masked.
 #[cfg_attr(
-    target_arch = "arm",
-    expect(dead_code, reason = "ARMv7-A has no restricted mode")
+    any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"),
+    expect(dead_code, reason = "ARMv7-A and MIPS have no restricted mode")
 )]
 #[inline(always)]
 pub(crate) fn set_running_restricted(restricted: bool) {
@@ -4057,8 +4057,8 @@ pub(crate) fn set_running_restricted(restricted: bool) {
 }
 
 #[cfg_attr(
-    target_arch = "arm",
-    expect(dead_code, reason = "ARMv7-A has no restricted mode")
+    any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"),
+    expect(dead_code, reason = "ARMv7-A and MIPS have no restricted mode")
 )]
 /// The running task's restricted-mode record, as a slot to fill.
 ///

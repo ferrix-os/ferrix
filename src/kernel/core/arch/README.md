@@ -17,6 +17,8 @@ what is claimed, and for which machine, is in `docs/certification/`.
 | AArch64 | 1 | `aarch64/` | QEMU, a Pixel 7 on all eight cores | |
 | ARMv7-A | 1 | `armv7a/` | QEMU, an STM32MP157D-DK1 board | no IOMMU, so a driver's device reaches all memory and needs `ferrix.unisolated` |
 | RISC-V RV64 | 2 | `riscv64/` | QEMU, `max` included; a soft core on a Tang Mega 138K with the web appliance, without Linux programs | not in `--arch all`; `check` lints neither its kernel nor its programs; `--kernel-profile fast` does not build |
+| MIPS32 | 3 | `mips32/` | QEMU and a simulated soft core; no hardware yet | a boot with the self-checks stops with FX-0204: the control of the write-xor-execute sweep fails, as this loader makes no identity map, and the sweep, the sealed-image check and the reclaim under the checks have not run; several architecture checks say `Ok` without checking. Separately, the processor has no execute permission, so write-xor-execute is not enforced. No programs, no second processor, no device interrupts, no `cargo xtask` ([docs/mips32.md](../../../../docs/mips32.md)) |
+| MIPS64 | 3 | `mips64/` | QEMU; a soft core on a Tang Mega 138K, once, without the self-checks | as MIPS32; its root tags are in use and unchecked ([docs/mips64.md](../../../../docs/mips64.md)) |
 
 ## Changing a tier
 

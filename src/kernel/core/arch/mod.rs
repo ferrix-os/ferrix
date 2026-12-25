@@ -10,6 +10,10 @@
 pub mod aarch64;
 #[cfg(target_arch = "arm")]
 pub mod armv7a;
+#[cfg(target_arch = "mips")]
+pub mod mips32;
+#[cfg(target_arch = "mips64")]
+pub mod mips64;
 #[cfg(target_arch = "riscv64")]
 pub mod riscv64;
 #[cfg(target_arch = "x86_64")]
@@ -32,6 +36,10 @@ pub mod bios;
 pub(crate) use aarch64::rehome_check;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::rehome_check;
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::rehome_check;
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::rehome_check;
 #[cfg(target_arch = "riscv64")]
 pub(crate) use riscv64::rehome_check;
 #[cfg(target_arch = "x86_64")]
@@ -44,6 +52,10 @@ pub mod speculation_check;
 use aarch64::speculation as machine_speculation;
 #[cfg(target_arch = "arm")]
 use armv7a::speculation as machine_speculation;
+#[cfg(target_arch = "mips")]
+use mips32::speculation as machine_speculation;
+#[cfg(target_arch = "mips64")]
+use mips64::speculation as machine_speculation;
 #[cfg(target_arch = "riscv64")]
 use riscv64::speculation as machine_speculation;
 pub(crate) use speculation::exit_barrier_built;
@@ -89,6 +101,10 @@ pub fn bare_programs() -> (&'static [u8], &'static [u8], Option<&'static [u8]>) 
     use aarch64::{BARE_ARGUMENTS_PROGRAM, BARE_PROGRAM, BARE_SPIN_PROGRAM};
     #[cfg(target_arch = "arm")]
     use armv7a::{BARE_ARGUMENTS_PROGRAM, BARE_PROGRAM, BARE_SPIN_PROGRAM};
+    #[cfg(target_arch = "mips")]
+    use mips32::{BARE_ARGUMENTS_PROGRAM, BARE_PROGRAM, BARE_SPIN_PROGRAM};
+    #[cfg(target_arch = "mips64")]
+    use mips64::{BARE_ARGUMENTS_PROGRAM, BARE_PROGRAM, BARE_SPIN_PROGRAM};
     #[cfg(target_arch = "riscv64")]
     use riscv64::{BARE_ARGUMENTS_PROGRAM, BARE_PROGRAM, BARE_SPIN_PROGRAM};
     #[cfg(target_arch = "x86_64")]
@@ -103,6 +119,10 @@ pub fn bare_exit_program() -> &'static [u8] {
     use aarch64::BARE_EXIT_PROGRAM;
     #[cfg(target_arch = "arm")]
     use armv7a::BARE_EXIT_PROGRAM;
+    #[cfg(target_arch = "mips")]
+    use mips32::BARE_EXIT_PROGRAM;
+    #[cfg(target_arch = "mips64")]
+    use mips64::BARE_EXIT_PROGRAM;
     #[cfg(target_arch = "riscv64")]
     use riscv64::BARE_EXIT_PROGRAM;
     #[cfg(target_arch = "x86_64")]
@@ -168,6 +188,18 @@ pub use armv7a::exception_check;
 #[cfg(target_arch = "arm")]
 #[doc(hidden)]
 pub use armv7a::programs_check;
+#[cfg(target_arch = "mips")]
+#[doc(hidden)]
+pub use mips32::exception_check;
+#[cfg(target_arch = "mips")]
+#[doc(hidden)]
+pub use mips32::programs_check;
+#[cfg(target_arch = "mips64")]
+#[doc(hidden)]
+pub use mips64::exception_check;
+#[cfg(target_arch = "mips64")]
+#[doc(hidden)]
+pub use mips64::programs_check;
 #[cfg(target_arch = "riscv64")]
 #[doc(hidden)]
 pub use riscv64::exception_check;
@@ -296,6 +328,100 @@ pub use armv7a::{
 };
 #[cfg(all(target_arch = "arm", ferrix_schedule = "windows", ferrix_checks = "on"))]
 pub(crate) use armv7a::{WINDOW_TIMER_HONEST, window_check_under_hypervisor};
+#[cfg(target_arch = "mips")]
+pub use mips32::shutdown as power_off;
+#[cfg(all(target_arch = "mips", not(ferrix_schedule = "windows")))]
+pub(crate) use mips32::timer_is_register;
+#[cfg(target_arch = "mips")]
+pub use mips32::{
+    ARCH, COMPAT_USER_END, EPOLL_EVENT_BYTES, Irq, NAME, OPEN_FLAGS, STAT_LAYOUT, TrapFrame,
+    USER_ARGUMENT_PROGRAM, USER_COW_PROGRAM, USER_EXEC_PROGRAM, USER_FAULT_PROGRAM,
+    USER_FORK_PROGRAM, USER_KERNEL_TIME_PROGRAM, USER_MPROTECT_PROGRAM, USER_NAMESPACE_PROGRAM,
+    USER_NATIVE_PROGRAM, USER_SHARED_PROGRAM, USER_SPIN_PROGRAM, USER_TEST_PROGRAM,
+    USER_TEST_STATUS, UserState, audit_arch, counter_hz, enter_user, image_abi, interrupts_enabled,
+    read_console_byte, reset_user_state, resume_user, set_thread_area, syscall_rollback_value,
+    take_console_byte, thread_area, user_base, user_hwcaps, user_platform,
+};
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::{
+    CpuStarter, MSI_KNOWS_SEGMENT, PageEncoding, ROOT_TAG_SLOTS, SHOOTDOWN_REACHES_EVERY_TAG,
+    advance_past_breakpoint, check_root_tags, classify, console_receive_irq, cpu_local,
+    cpu_local_register, describe_cpus, drain_console, enable_console_receive, flip_user_root,
+    flush_tlb, forbid_user_access, frame_pointer, hardware_id, identity_root, install_user_root,
+    ipi_irq, last_root_write, mask_interrupt, msi_doorbell, permit_user_access, prepare_stack,
+    prepare_user_root, report_trap, restore_user_state, returned_to_service, root_tag_now,
+    save_user_state, send_ipi_to_others, service_interrupts, set_cpu_local, switch_to, system_call,
+    timer_arm, timer_disarm, timer_disarm_fired, timer_irq, uninstall_user_root, unmask_interrupt,
+    user_address_translates,
+};
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::{
+    EMERGENCY_STACKS, KERNEL_STACK_LOWER_GUARD_PAGES, KERNEL_STACK_PAGES, check_stack_entry,
+};
+#[cfg(target_arch = "mips")]
+pub use mips32::{
+    FAST_WRITE_READ, UserRegs, counter_now, decode_compat_syscall, decode_syscall,
+    disable_interrupts, enable_interrupts, hardware_random, msi_allocate, reset, shutdown,
+};
+#[cfg(target_arch = "mips")]
+pub use mips32::{
+    TLB_FLUSH_IS_BROADCAST, USER_STEP_PROGRAM, USER_STEP_STATUS, breakpoint, console,
+    drop_identity_map, halt, identity_map_live, init_console, init_interrupts, init_traps,
+    kernel_write_protected, wait_for_interrupt, wait_for_work,
+};
+#[cfg(all(
+    target_arch = "mips",
+    ferrix_schedule = "windows",
+    ferrix_checks = "on"
+))]
+pub(crate) use mips32::{WINDOW_TIMER_HONEST, window_check_under_hypervisor};
+#[cfg(target_arch = "mips64")]
+pub use mips64::shutdown as power_off;
+#[cfg(all(target_arch = "mips64", not(ferrix_schedule = "windows")))]
+pub(crate) use mips64::timer_is_register;
+#[cfg(target_arch = "mips64")]
+pub use mips64::{
+    ARCH, COMPAT_USER_END, EPOLL_EVENT_BYTES, Irq, NAME, OPEN_FLAGS, STAT_LAYOUT, TrapFrame,
+    USER_ARGUMENT_PROGRAM, USER_COW_PROGRAM, USER_EXEC_PROGRAM, USER_FAULT_PROGRAM,
+    USER_FORK_PROGRAM, USER_KERNEL_TIME_PROGRAM, USER_MPROTECT_PROGRAM, USER_NAMESPACE_PROGRAM,
+    USER_NATIVE_PROGRAM, USER_SHARED_PROGRAM, USER_SPIN_PROGRAM, USER_TEST_PROGRAM,
+    USER_TEST_STATUS, UserState, audit_arch, counter_hz, enter_user, image_abi, interrupts_enabled,
+    read_console_byte, reset_user_state, resume_user, set_thread_area, syscall_rollback_value,
+    take_console_byte, thread_area, user_base, user_hwcaps, user_platform,
+};
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::{
+    CpuStarter, MSI_KNOWS_SEGMENT, PageEncoding, ROOT_TAG_SLOTS, SHOOTDOWN_REACHES_EVERY_TAG,
+    advance_past_breakpoint, check_root_tags, classify, console_receive_irq, cpu_local,
+    cpu_local_register, describe_cpus, drain_console, enable_console_receive, flip_user_root,
+    flush_tlb, forbid_user_access, frame_pointer, hardware_id, identity_root, install_user_root,
+    ipi_irq, last_root_write, mask_interrupt, msi_doorbell, permit_user_access, prepare_stack,
+    prepare_user_root, report_trap, restore_user_state, returned_to_service, root_tag_now,
+    save_user_state, send_ipi_to_others, service_interrupts, set_cpu_local, switch_to, system_call,
+    timer_arm, timer_disarm, timer_disarm_fired, timer_irq, uninstall_user_root, unmask_interrupt,
+    user_address_translates,
+};
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::{
+    EMERGENCY_STACKS, KERNEL_STACK_LOWER_GUARD_PAGES, KERNEL_STACK_PAGES, check_stack_entry,
+};
+#[cfg(target_arch = "mips64")]
+pub use mips64::{
+    FAST_WRITE_READ, UserRegs, counter_now, decode_compat_syscall, decode_syscall,
+    disable_interrupts, enable_interrupts, hardware_random, msi_allocate, reset, shutdown,
+};
+#[cfg(target_arch = "mips64")]
+pub use mips64::{
+    TLB_FLUSH_IS_BROADCAST, USER_STEP_PROGRAM, USER_STEP_STATUS, breakpoint, console,
+    drop_identity_map, halt, identity_map_live, init_console, init_interrupts, init_traps,
+    kernel_write_protected, wait_for_interrupt, wait_for_work,
+};
+#[cfg(all(
+    target_arch = "mips64",
+    ferrix_schedule = "windows",
+    ferrix_checks = "on"
+))]
+pub(crate) use mips64::{WINDOW_TIMER_HONEST, window_check_under_hypervisor};
 /// As AArch64's.
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::shutdown as power_off;
@@ -357,6 +483,10 @@ pub(crate) use x86_64::{WINDOW_TIMER_HONEST, window_check_under_hypervisor};
 pub use aarch64::speculation::midr_of;
 #[cfg(target_arch = "arm")]
 pub use armv7a::speculation::midr_of;
+#[cfg(target_arch = "mips")]
+pub use mips32::speculation::midr_of;
+#[cfg(target_arch = "mips64")]
+pub use mips64::speculation::midr_of;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::speculation::midr_of;
 #[cfg(all(target_arch = "x86_64", not(ferrix_schedule = "windows")))]
@@ -415,27 +545,52 @@ pub(crate) unsafe fn copy_mc(out: &mut [u8], source: u64) -> Copied {
 }
 
 /// ARMv7-A stands down: no write of a whole line reads nothing there.
-#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
+#[cfg(any(
+    target_arch = "arm",
+    target_arch = "riscv64",
+    target_arch = "mips",
+    target_arch = "mips64"
+))]
 pub(crate) const fn scrub_ready() -> Result<(), &'static str> {
     Err("ARMv7-A has no write of a whole line that reads nothing")
 }
 
 /// Never reached on ARMv7-A: [`scrub_ready`] refused first.
-#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
+#[cfg(any(
+    target_arch = "arm",
+    target_arch = "riscv64",
+    target_arch = "mips",
+    target_arch = "mips64"
+))]
 pub(crate) fn fill_without_reading(_virt: u64, _len: u64, _value: &dyn Fn(u64) -> u64) {}
 
 /// Never reached on ARMv7-A: [`scrub_ready`] refused first.
-#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
+#[cfg(any(
+    target_arch = "arm",
+    target_arch = "riscv64",
+    target_arch = "mips",
+    target_arch = "mips64"
+))]
 pub(crate) fn evict_to_coherency(_virt: u64, _len: u64) {}
 
 /// Not asked on ARMv7-A, which stands down whatever it runs on.
-#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
+#[cfg(any(
+    target_arch = "arm",
+    target_arch = "riscv64",
+    target_arch = "mips",
+    target_arch = "mips64"
+))]
 pub(crate) const fn is_guest(_view: &ferrix_bootinfo::BootView<'_>) -> bool {
     false
 }
 
 /// Not asked on ARMv7-A, which stands down whatever it runs on.
-#[cfg(any(target_arch = "arm", target_arch = "riscv64"))]
+#[cfg(any(
+    target_arch = "arm",
+    target_arch = "riscv64",
+    target_arch = "mips",
+    target_arch = "mips64"
+))]
 pub(crate) const fn hypervisor_seen(_view: &ferrix_bootinfo::BootView<'_>) -> bool {
     false
 }
@@ -596,6 +751,10 @@ pub const fn check_boot_options(_view: &ferrix_bootinfo::BootView<'_>) -> Result
 pub use aarch64::selector_skips_total;
 #[cfg(target_arch = "arm")]
 pub use armv7a::selector_skips_total;
+#[cfg(target_arch = "mips")]
+pub use mips32::selector_skips_total;
+#[cfg(target_arch = "mips64")]
+pub use mips64::selector_skips_total;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::selector_skips_total;
 #[cfg(target_arch = "x86_64")]
@@ -605,9 +764,13 @@ pub use x86_64::selector_skips_total;
 // could read: ARMv7-A's (`syscall::sigpage`, F-48).
 #[cfg(target_arch = "arm")]
 pub use armv7a::sigpage_code;
+#[cfg(target_arch = "mips")]
+pub use mips32::sigpage_code;
+#[cfg(target_arch = "mips64")]
+pub use mips64::sigpage_code;
 
 /// No signal return page: the vDSO has the trampoline here.
-#[cfg(not(target_arch = "arm"))]
+#[cfg(not(any(target_arch = "arm", target_arch = "mips", target_arch = "mips64")))]
 pub const fn sigpage_code() -> Option<&'static [u8]> {
     None
 }
@@ -622,6 +785,10 @@ pub const fn sigpage_code() -> Option<&'static [u8]> {
 pub use aarch64::check_machine;
 #[cfg(target_arch = "arm")]
 pub use armv7a::check_machine;
+#[cfg(target_arch = "mips")]
+pub use mips32::check_machine;
+#[cfg(target_arch = "mips64")]
+pub use mips64::check_machine;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::check_machine;
 #[cfg(target_arch = "x86_64")]
@@ -648,6 +815,10 @@ pub struct DistributorCheck {
 pub use aarch64::check_distributor;
 #[cfg(target_arch = "arm")]
 pub use armv7a::check_distributor;
+#[cfg(target_arch = "mips")]
+pub use mips32::check_distributor;
+#[cfg(target_arch = "mips64")]
+pub use mips64::check_distributor;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::check_distributor;
 
@@ -677,6 +848,14 @@ pub use aarch64::start_watchdogs;
 pub use armv7a::init_watchdogs;
 #[cfg(target_arch = "arm")]
 pub use armv7a::start_watchdogs;
+#[cfg(target_arch = "mips")]
+pub use mips32::init_watchdogs;
+#[cfg(target_arch = "mips")]
+pub use mips32::start_watchdogs;
+#[cfg(target_arch = "mips64")]
+pub use mips64::init_watchdogs;
+#[cfg(target_arch = "mips64")]
+pub use mips64::start_watchdogs;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::init_watchdogs;
 #[cfg(target_arch = "riscv64")]
@@ -692,6 +871,10 @@ pub use x86_64::start_watchdogs;
 pub use aarch64::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
 #[cfg(target_arch = "arm")]
 pub use armv7a::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
+#[cfg(target_arch = "mips")]
+pub use mips32::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
+#[cfg(target_arch = "mips64")]
+pub use mips64::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
 #[cfg(target_arch = "x86_64")]
@@ -701,6 +884,10 @@ pub use x86_64::{USER_BOOTSTRAP_PROGRAM, USER_GETUID_PROGRAM};
 pub use aarch64::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
 #[cfg(target_arch = "arm")]
 pub use armv7a::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
+#[cfg(target_arch = "mips")]
+pub use mips32::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
+#[cfg(target_arch = "mips64")]
+pub use mips64::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
 #[cfg(target_arch = "x86_64")]
@@ -723,6 +910,22 @@ pub use armv7a::{
 };
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::{exception_code, fault_signal};
+#[cfg(target_arch = "mips")]
+pub use mips32::{
+    SIGNAL_RED_ZONE, USER_DETHREAD_PROGRAM, USER_EXITS_PROGRAM, USER_HANDOFF_PROGRAM,
+    USER_SIGNAL_PROGRAM, USER_STOPPED_PROGRAM, USER_SYSLOG_PROGRAM, USER_THREAD_PROGRAM,
+    USER_XSTATE_PROGRAM, UserContext, restore_signal_frame, setup_signal_frame,
+};
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::{exception_code, fault_signal};
+#[cfg(target_arch = "mips64")]
+pub use mips64::{
+    SIGNAL_RED_ZONE, USER_DETHREAD_PROGRAM, USER_EXITS_PROGRAM, USER_HANDOFF_PROGRAM,
+    USER_SIGNAL_PROGRAM, USER_STOPPED_PROGRAM, USER_SYSLOG_PROGRAM, USER_THREAD_PROGRAM,
+    USER_XSTATE_PROGRAM, UserContext, restore_signal_frame, setup_signal_frame,
+};
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::{exception_code, fault_signal};
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::{
     SIGNAL_RED_ZONE, USER_DETHREAD_PROGRAM, USER_EXITS_PROGRAM, USER_HANDOFF_PROGRAM,
@@ -785,6 +988,14 @@ pub(crate) use aarch64::{flush_tlb_page, publish_tables, send_ipi_to};
 pub use armv7a::USER_RMAP_PROGRAM;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::{flush_tlb_page, publish_tables, send_ipi_to};
+#[cfg(target_arch = "mips")]
+pub use mips32::USER_RMAP_PROGRAM;
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::{flush_tlb_page, publish_tables, send_ipi_to};
+#[cfg(target_arch = "mips64")]
+pub use mips64::USER_RMAP_PROGRAM;
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::{flush_tlb_page, publish_tables, send_ipi_to};
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::USER_RMAP_PROGRAM;
 #[cfg(target_arch = "riscv64")]
@@ -799,6 +1010,10 @@ pub(crate) use x86_64::{flush_tlb_page, publish_tables, send_ipi_to};
 pub use aarch64::dma_barrier;
 #[cfg(target_arch = "arm")]
 pub use armv7a::dma_barrier;
+#[cfg(target_arch = "mips")]
+pub use mips32::dma_barrier;
+#[cfg(target_arch = "mips64")]
+pub use mips64::dma_barrier;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::dma_barrier;
 #[cfg(target_arch = "x86_64")]
@@ -816,6 +1031,10 @@ pub(crate) use percpu::this_cpu_read;
 pub(crate) use aarch64::mmio;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::mmio;
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::mmio;
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::mmio;
 #[cfg(target_arch = "riscv64")]
 pub(crate) use riscv64::mmio;
 #[cfg(target_arch = "x86_64")]
@@ -826,6 +1045,10 @@ pub(crate) use x86_64::mmio;
 pub(crate) use aarch64::init_speculation;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::init_speculation;
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::init_speculation;
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::init_speculation;
 #[cfg(target_arch = "riscv64")]
 pub(crate) use riscv64::init_speculation;
 #[cfg(target_arch = "x86_64")]
@@ -838,6 +1061,10 @@ pub(crate) use x86_64::init_speculation;
 pub use aarch64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 #[cfg(target_arch = "arm")]
 pub use armv7a::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
+#[cfg(target_arch = "mips")]
+pub use mips32::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
+#[cfg(target_arch = "mips64")]
+pub use mips64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 #[cfg(target_arch = "x86_64")]
@@ -850,6 +1077,10 @@ pub use x86_64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 pub use aarch64::ring3_reads_counter;
 #[cfg(target_arch = "arm")]
 pub use armv7a::ring3_reads_counter;
+#[cfg(target_arch = "mips")]
+pub use mips32::ring3_reads_counter;
+#[cfg(target_arch = "mips64")]
+pub use mips64::ring3_reads_counter;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::ring3_reads_counter;
 #[cfg(target_arch = "x86_64")]
@@ -860,6 +1091,10 @@ pub use x86_64::ring3_reads_counter;
 pub use aarch64::lift_reads_counter;
 #[cfg(target_arch = "arm")]
 pub use armv7a::lift_reads_counter;
+#[cfg(target_arch = "mips")]
+pub use mips32::lift_reads_counter;
+#[cfg(target_arch = "mips64")]
+pub use mips64::lift_reads_counter;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::lift_reads_counter;
 #[cfg(target_arch = "x86_64")]
@@ -871,6 +1106,10 @@ pub use x86_64::lift_reads_counter;
 pub(crate) use aarch64::{cheap_counter, cheap_counter_is_clock};
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::{cheap_counter, cheap_counter_is_clock};
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::{cheap_counter, cheap_counter_is_clock};
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::{cheap_counter, cheap_counter_is_clock};
 #[cfg(target_arch = "riscv64")]
 pub(crate) use riscv64::{cheap_counter, cheap_counter_is_clock};
 #[cfg(target_arch = "x86_64")]
@@ -881,13 +1120,17 @@ pub(crate) use x86_64::{cheap_counter, cheap_counter_is_clock};
 // docs/BACKLOG.md row; x86-64's counter is the TSC, which nothing closes.
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::check_user_counter;
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::check_user_counter;
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::check_user_counter;
 
 /// What user mode may read of the timer, checked: nothing yet here.
 ///
 /// # Errors
 ///
 /// None.
-#[cfg(not(target_arch = "arm"))]
+#[cfg(not(any(target_arch = "arm", target_arch = "mips", target_arch = "mips64")))]
 #[expect(
     clippy::unnecessary_wraps,
     reason = "ARMv7-A's check returns what failed, and the caller is shared"
@@ -986,6 +1229,10 @@ pub(crate) fn retire_poisoned(page: u64) {
 pub(crate) use aarch64::check_smt;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::check_smt;
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::check_smt;
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::check_smt;
 #[cfg(target_arch = "riscv64")]
 pub(crate) use riscv64::check_smt;
 #[cfg(target_arch = "x86_64")]
@@ -997,6 +1244,10 @@ pub(crate) use x86_64::check_smt;
 pub(crate) use aarch64::mpidr;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::mpidr;
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::mpidr;
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::mpidr;
 #[cfg(target_arch = "riscv64")]
 pub(crate) use riscv64::mpidr;
 
@@ -1008,6 +1259,10 @@ pub(crate) use riscv64::mpidr;
 pub use aarch64::clean_for_device;
 #[cfg(target_arch = "arm")]
 pub use armv7a::clean_for_device;
+#[cfg(target_arch = "mips")]
+pub use mips32::clean_for_device;
+#[cfg(target_arch = "mips64")]
+pub use mips64::clean_for_device;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::clean_for_device;
 #[cfg(target_arch = "x86_64")]
@@ -1021,6 +1276,10 @@ pub use x86_64::clean_for_device;
 pub(crate) use aarch64::write_back_for_reset;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::write_back_for_reset;
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::write_back_for_reset;
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::write_back_for_reset;
 #[cfg(target_arch = "riscv64")]
 pub(crate) use riscv64::write_back_for_reset;
 #[cfg(target_arch = "x86_64")]
@@ -1035,6 +1294,10 @@ pub(crate) use x86_64::write_back_for_reset;
 pub(crate) use aarch64::clean_for_walker;
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::clean_for_walker;
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::clean_for_walker;
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::clean_for_walker;
 #[cfg(target_arch = "riscv64")]
 pub(crate) use riscv64::clean_for_walker;
 #[cfg(target_arch = "x86_64")]
@@ -1048,6 +1311,10 @@ pub(crate) use x86_64::clean_for_walker;
 pub use aarch64::flush_for_device;
 #[cfg(target_arch = "arm")]
 pub use armv7a::flush_for_device;
+#[cfg(target_arch = "mips")]
+pub use mips32::flush_for_device;
+#[cfg(target_arch = "mips64")]
+pub use mips64::flush_for_device;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::flush_for_device;
 #[cfg(target_arch = "x86_64")]
@@ -1060,6 +1327,10 @@ pub use x86_64::flush_for_device;
 use aarch64::FRAMEBUFFER_FLAGS;
 #[cfg(target_arch = "arm")]
 use armv7a::FRAMEBUFFER_FLAGS;
+#[cfg(target_arch = "mips")]
+use mips32::FRAMEBUFFER_FLAGS;
+#[cfg(target_arch = "mips64")]
+use mips64::FRAMEBUFFER_FLAGS;
 #[cfg(target_arch = "riscv64")]
 use riscv64::FRAMEBUFFER_FLAGS;
 #[cfg(target_arch = "x86_64")]
@@ -1109,6 +1380,10 @@ pub const fn flush_window(_virt: u64, _len: u64) {}
 pub use aarch64::LENDS_FRAMEBUFFER;
 #[cfg(target_arch = "arm")]
 pub use armv7a::LENDS_FRAMEBUFFER;
+#[cfg(target_arch = "mips")]
+pub use mips32::LENDS_FRAMEBUFFER;
+#[cfg(target_arch = "mips64")]
+pub use mips64::LENDS_FRAMEBUFFER;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::LENDS_FRAMEBUFFER;
 #[cfg(target_arch = "x86_64")]
@@ -1146,6 +1421,10 @@ pub const fn mtrr_type(_phys: u64, _len: u64) -> Option<u8> {
 pub use aarch64::firmware_entropy;
 #[cfg(target_arch = "arm")]
 pub use armv7a::firmware_entropy;
+#[cfg(target_arch = "mips")]
+pub use mips32::firmware_entropy;
+#[cfg(target_arch = "mips64")]
+pub use mips64::firmware_entropy;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::firmware_entropy;
 #[cfg(target_arch = "x86_64")]
@@ -1159,6 +1438,10 @@ pub use x86_64::firmware_entropy;
 pub use aarch64::sync_instructions;
 #[cfg(target_arch = "arm")]
 pub use armv7a::sync_instructions;
+#[cfg(target_arch = "mips")]
+pub use mips32::sync_instructions;
+#[cfg(target_arch = "mips64")]
+pub use mips64::sync_instructions;
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::sync_instructions;
 #[cfg(target_arch = "x86_64")]
@@ -1171,6 +1454,10 @@ pub(crate) mod inspect;
 pub(crate) use aarch64::inspect::{SWITCH_FRAME, entry_frame};
 #[cfg(target_arch = "arm")]
 pub(crate) use armv7a::inspect::{SWITCH_FRAME, entry_frame};
+#[cfg(target_arch = "mips")]
+pub(crate) use mips32::inspect::{SWITCH_FRAME, entry_frame};
+#[cfg(target_arch = "mips64")]
+pub(crate) use mips64::inspect::{SWITCH_FRAME, entry_frame};
 #[cfg(target_arch = "riscv64")]
 pub(crate) use riscv64::inspect::{SWITCH_FRAME, entry_frame};
 #[cfg(target_arch = "x86_64")]
@@ -1190,13 +1477,13 @@ pub use aarch64::restricted::{
     context_bytes as restricted_context_bytes, set_vector_bytes as restricted_set_vector_bytes,
     vector_bytes as restricted_vector_bytes,
 };
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"))]
 pub(crate) use no_restricted::{
     RestrictedState, forget_copy_miss, is_vector_in_kernel, note_copy_miss,
     restricted_before_switch, restricted_fault_exit, restricted_kick_on_trap, restricted_land_copy,
     restricted_lazy_vector_trap,
 };
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"))]
 pub use no_restricted::{
     restricted_context_bytes, restricted_set_vector_bytes, restricted_vector_bytes,
 };
@@ -1271,11 +1558,15 @@ pub use x86_64::restricted::{
     vector_bytes as restricted_vector_bytes,
 };
 /// Whether this architecture has restricted mode and shared processes.
-pub const HAS_RESTRICTED: bool = !cfg!(target_arch = "arm");
+pub const HAS_RESTRICTED: bool = !cfg!(any(
+    target_arch = "arm",
+    target_arch = "mips",
+    target_arch = "mips64"
+));
 
 /// What an architecture without restricted mode answers: nothing can enter it,
 /// so its way out is never reached.
-#[cfg(target_arch = "arm")]
+#[cfg(any(target_arch = "arm", target_arch = "mips", target_arch = "mips64"))]
 mod no_restricted {
     #![allow(clippy::unnecessary_wraps, reason = "the same signatures as x86-64's")]
     use ferrix_errno::Errno;

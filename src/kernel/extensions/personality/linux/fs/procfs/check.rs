@@ -360,6 +360,8 @@ fn check_cpuinfo(ns: &Namespace) -> Result<(), &'static str> {
             &["Features\t:", "CPU architecture: "]
         }
         ferrix_bootinfo::Arch::Riscv64 => &["hart\t\t: ", "isa\t\t: rv64"],
+        // No Linux personality is built for either.
+        ferrix_bootinfo::Arch::Mips32 | ferrix_bootinfo::Arch::Mips64 => &[],
     };
     for (block, logical) in blocks.iter().zip(online) {
         let first = block.lines().next().unwrap_or_default();
