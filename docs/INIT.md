@@ -1612,7 +1612,9 @@ branch, since each is a part of the same event loop, gated together by
   dropped once 4 MiB of answers wait unsent. `/bin/svc` has systemctl's
   verbs: `status`, `list [--failed]`, `start`, `stop`, `restart`,
   `try-restart` (a restart of a unit that runs, and nothing for one that
-  does not: what `pkg` asks after an upgrade, `docs/PACKAGES.md` §3.4), `reload`,
+  does not: what `pkg` asks after an upgrade, `docs/PACKAGES.md` §3.4; it
+  is the client's status call and then a restart, so a unit stopped between
+  the two is started again), `reload`,
   `isolate`, `reset-failed`, `poweroff`, `reboot`, `log [-n N]`,
   `daemon-reload`, `enable`, `disable`, `mask`, `unmask`, `set-property
   [--persistent]`, `scope` and `top`, with systemctl's exit statuses (3 for

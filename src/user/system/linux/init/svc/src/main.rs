@@ -324,7 +324,6 @@ fn describe(record: &Record) -> String {
     line
 }
 
-/// `svc status unit`.
 /// Whether a unit in `active` state is running, or on its way up or
 /// reloading: what `try-restart` restarts.
 fn is_running(active: &str) -> bool {
@@ -334,7 +333,8 @@ fn is_running(active: &str) -> bool {
 /// `svc try-restart unit`: restart it if it runs, and leave it as it is if
 /// not, as systemd's verb does. A package upgrade asks this of the units
 /// it replaced (`docs/PACKAGES.md` §3.4), so a service the person stopped
-/// stays stopped.
+/// stays stopped. It is two calls, not one: a unit stopped between the
+/// status and the restart is started again (`docs/INIT.md` §16).
 fn try_restart(unit: &str) -> Result<u8, Failure> {
     let units = units(ask(&Call::Status(Some(unit.to_owned())))?)?;
     match units.first() {
@@ -357,6 +357,7 @@ fn try_restart(unit: &str) -> Result<u8, Failure> {
     }
 }
 
+/// `svc status unit`.
 fn status(unit: &str) -> Result<u8, Failure> {
     let units = units(ask(&Call::Status(Some(unit.to_owned())))?)?;
     let Some(status) = units.first() else {
