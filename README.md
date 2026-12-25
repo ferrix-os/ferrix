@@ -73,9 +73,10 @@ ferrofetch beside it.*
 - **RISC-V:** the same kernel boots on 64-bit RISC-V under QEMU, its `max`
   profile included: user mode, the AIA's interrupt files, PCI behind a RISC-V
   IOMMU with each device's interrupts kept to its own file, and Linux programs
-  through `linuxd` ([docs/riscv64.md](docs/riscv64.md)). No RISC-V hardware
-  has run it yet; an FPGA softcore for the Tang boards is being built beside
-  it ([the handover](docs/handover/2026-12-20-rv64-fpga.md)).
+  through `linuxd` ([docs/riscv64.md](docs/riscv64.md)). On a Tang Mega 138K, a
+  soft core in the FPGA runs its web appliance, without Linux programs. How well
+  each architecture is supported is in
+  [its table of tiers](src/kernel/core/arch/README.md).
 - **When hardware fails:** on x86-64, Intel and AMD, Ferrix reads the
   processor's error banks and logs every machine check, corrected ones
   included (`/proc/ferrix-mce`). A bad page a program reads ends that

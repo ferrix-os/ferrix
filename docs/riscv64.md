@@ -8,8 +8,10 @@ test-boot, test-linuxd, test-init, test-shell, test-vfs, test-threads
 (ledger 12594, 12612). test-vfs's last command, F-153, passed at 88c8a27e2
 (ledger 12623). RV64 is not in `--arch all` yet (`Arch::ALL` in
 `tools/common/xtask/src/paths.rs`), and no certification claim names it.
-No hardware has run it: the open item is BACKLOG P3's "RV64's interrupt
-isolation on hardware". The handover for the FPGA work is
+Since 017bc860f (2026-12-25) the web appliance, without Linux programs, also
+runs on a soft core in a Tang Mega 138K. The max profile has run on no RISC-V
+hardware; open is BACKLOG P3's "RV64's interrupt isolation on hardware". Its
+support tier is in `src/kernel/core/arch/README.md`. The handover for the FPGA work is
 `docs/handover/2026-12-20-rv64-fpga.md`.
 
 It is separate from the Tang Nano 20K fixed-map experiment
