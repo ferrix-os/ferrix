@@ -15,8 +15,9 @@ does not know it, and no gate builds it.
 
 With `CHECKS=on` the boot runs the self-checks and stops with FX-0204: the
 control of the write-xor-execute sweep fails, and the sweep never runs (below).
-Without it, the default, it ends in `FERRIX-BOOT-UNCHECKED` and the kernel turns
-the machine off.
+Without it, the default, it ends in `FERRIX-BOOT-UNCHECKED`, then
+`FERRIX-POWER-OFF` and `FERRIX-POWER-OFF-FAILED`, and the kernel halts: the port
+has no way to switch a machine off, so end QEMU by hand.
 
 For another board, put its device tree beside `boards/malta.dts`: memory, the
 serial port (`ns16550a` or `litex,liteuart`) and the counter's rate. Firmware
@@ -33,7 +34,7 @@ computer with a BERI at 25 MHz.
   after them, up to FX-0204, which stops the boot (below, with what these checks
   do not look at).
 - Without them, on a BERI in a Tang Mega 138K, 25 December 2026: one start,
-  through stage 12 to the kernel's own power-off.
+  through stage 12 to `FERRIX-POWER-OFF`.
 
 ### What the self-checks do not check here
 
