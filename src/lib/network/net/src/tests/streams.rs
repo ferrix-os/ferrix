@@ -729,6 +729,46 @@ fn a_refused_connection_is_an_error_not_an_end() {
     );
 }
 
+#[test]
+fn cancelled_handshakes_release_their_sockets() {
+    let mut wire = Wire::new();
+    let local = at(TWO, 8085);
+    let listener = wire.two.open_tcp(Family::V4);
+    wire.two.bind(listener, local).expect("bound");
+    wire.two.listen(listener, 1).expect("listening");
+
+    // Populate both neighbour caches and keep one accepted stream alive.
+    let client = wire.one.open_tcp(Family::V4);
+    wire.one.connect(client, local, wire.now).expect("first");
+    wire.exchange();
+    let served = wire.two.accept(listener).expect("accepted");
+    let baseline = wire.two.sockets().count();
+    for attempt in 1..=32 {
+        // Lose the first reply. The client cancels before the retry arrives.
+        let waiting = wire.one.open_tcp(Family::V4);
+        wire.lose.push(wire.frames + 1);
+        wire.one
+            .connect(waiting, local, wire.now)
+            .expect("connecting");
+        wire.exchange();
+        let Some(Socket::Listen(queue)) = wire.two.socket(listener) else {
+            panic!("lost listener");
+        };
+        assert_eq!(queue.pending.len(), 1);
+        wire.one.close(waiting);
+        // Normally the retry meets a reset. On the last attempt the link
+        // goes away altogether, so the server has to time out.
+        if attempt == 32 {
+            wire.lose.extend(wire.frames..wire.frames + 32);
+        }
+        wire.settle();
+        wire.lose.clear();
+        assert_eq!(wire.two.accept(listener), Err(Error::WouldBlock));
+    }
+    assert_eq!(state(&wire.two, served), Some(State::Established));
+    assert_eq!(wire.two.sockets().count(), baseline);
+}
+
 /// Keep one real conversation open while a one-place listener is at
 /// capacity. Only the two in-memory stacks and their virtual clock run.
 fn listener_pressure(pending: bool) {

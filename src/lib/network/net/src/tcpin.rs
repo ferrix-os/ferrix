@@ -244,6 +244,11 @@ impl Stack {
         }
         if let Some(Socket::Stream(stream)) = self.sockets.get_mut(&id.0) {
             stream.listener = None;
+            // A failed handshake never reaches accept, so no caller will
+            // close it. Let reap release the socket and its memory charge.
+            if dead {
+                stream.closing = true;
+            }
         }
     }
 
