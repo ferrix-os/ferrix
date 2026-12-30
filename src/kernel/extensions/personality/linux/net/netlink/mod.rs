@@ -330,10 +330,12 @@ impl NetlinkSocket {
             privileged,
         );
         buffer.truncate(written);
-        self.queue(&buffer)?;
+        // Some may be queued though not all could be: they are told of too.
+        let queued = self.queue(&buffer);
         // The queue is this socket's, not the stack's, so the net core, which
         // wakes who waits for a socket of the stack's, says nothing of it.
         self.ns.core().progress().wake_all();
+        queued?;
         Ok(data.len())
     }
 

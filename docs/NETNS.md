@@ -89,7 +89,7 @@ device. `net::device`'s `NODES` remembers which device node a device key came fr
 NetNamespace
   id: u64                       what /proc/<pid>/ns/net names (net:[id])
   owner: Arc<UserNamespace>     the user namespace that was current when it was made
-  core: NetCore                 the Stack, pending, progress, transmit_wakers: as today
+  core: NetCore                 the Stack, pending, waiters, progress, transmit_wakers
   tables: Option<SpinLock<Charge>>   F-37; None for the first
   _charge: Option<Charge>       F-37; None for the first
 ```
@@ -359,6 +359,7 @@ after. The first namespace is charged nothing, as before.
 |---|---|---|---|
 | `NetCore::stack` | `SpinLock` | one namespace's `Stack` | after nothing; **never two at once** (the forward loop takes them one after the other) |
 | `NetCore::pending`, `transmit_wakers` | `SpinLock` | as today | after `stack`, as today |
+| `NetCore::waiters` | `SpinLock` | each open socket's wait queue, by its id | never with `stack`; held while the queues are woken, so a queue's locks and the run queues' come after it |
 | `LIVE` | `SpinLock` | the list of live namespaces | a leaf; cloned out before any tick |
 | `PAIRS`, `Pair::ends` | `SpinLock` | the pair table, each pair's two ends | leaves; never held with a stack lock; released before a stack is entered |
 | `DEVICES` | `SpinLock` | the device registry | a leaf, as above |

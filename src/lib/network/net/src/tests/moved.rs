@@ -77,8 +77,8 @@ fn more_data_moves_a_connection_that_was_readable_already() {
     }
 }
 
-/// Every call asks every connection for something to send, and every tick
-/// what the clock wants of it. One with nothing to say has not moved.
+/// A connection is asked for something to send, and by a tick what the clock
+/// wants of it. One with nothing to say has not moved.
 #[test]
 fn asking_idle_connections_moves_none() {
     let mut wire = Wire::new();

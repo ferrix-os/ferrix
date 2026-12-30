@@ -286,6 +286,11 @@ impl InetSocket {
         fs::socket::open_on_sockfs(socket, ino, nonblock)
     }
 
+    /// Where a call on it waits, for the self-check.
+    pub(super) fn waiters(&self) -> &WaitQueue {
+        &self.queue
+    }
+
     /// Its type.
     pub(crate) const fn kind(&self) -> InetKind {
         self.kind

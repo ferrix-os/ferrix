@@ -43,6 +43,9 @@ pub(crate) enum Host {
 
 /// See that the index finds the connection a walk of the table would.
 fn found_as_by_walking(stack: &Stack) {
+    let streams = stack.sockets.values();
+    let streams = streams.filter(|socket| matches!(socket, Socket::Stream(_)));
+    assert_eq!(stack.sockets.indexed(), streams.count());
     for (id, socket) in stack.sockets.iter() {
         if let Socket::Stream(stream) = socket {
             let (local, remote) = (stream.local, stream.remote);
@@ -60,8 +63,13 @@ fn found_as_by_walking(stack: &Stack) {
 fn next_frame(stack: &mut Stack, now: Millis) -> Option<Outgoing> {
     let frame = watched(stack, |stack| stack.poll_transmit(now));
     if frame.is_none() {
+        // Asking all also lets go of the finished ones and arms a timer that
+        // was not: neither may be left for it to do.
+        let state = |stack: &Stack| (stack.sockets.len(), stack.resting.len(), stack.poll_at());
+        let before = state(stack);
         stack.sockets.ask_all();
         let missed = stack.poll_transmit(now);
+        assert_eq!(state(stack), before, "a connection was left undone");
         assert!(
             missed.is_none(),
             "a connection had {missed:?} and was not asked"

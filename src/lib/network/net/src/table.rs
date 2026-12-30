@@ -97,7 +97,7 @@ fn standing(socket: &Socket) -> (Readiness, Option<State>) {
 type StreamKey = (IpAddress, u16, IpAddress, u16, u32);
 
 /// The key of `socket`, numbered `id`, if it is a connection. Its endpoints
-/// are its own for life.
+/// are its own for life: nothing may write them once it is in the table.
 fn key_of(id: u32, socket: &Socket) -> Option<StreamKey> {
     let Socket::Stream(stream) = socket else {
         return None;
@@ -138,22 +138,28 @@ impl Table {
     pub(crate) fn get_mut(&mut self, id: &u32) -> Option<&mut Socket> {
         let socket = self.sockets.get_mut(id)?;
         self.moved.note(*id);
-        self.unasked.note(*id);
+        // Only a connection ever has something to be asked for.
+        if matches!(socket, Socket::Stream(_)) {
+            self.unasked.note(*id);
+        }
         Some(socket)
     }
 
     /// Put `socket` in the table as `id`.
     pub(crate) fn put(&mut self, id: u32, socket: Socket) -> Option<Socket> {
         self.moved.note(id);
-        self.unasked.note(id);
-        if let Some(key) = key_of(id, &socket) {
-            let _ = self.streams.insert(key);
-        }
-        self.raws += usize::from(matches!(socket, Socket::Raw(_)));
+        let key = key_of(id, &socket);
+        let raw = matches!(socket, Socket::Raw(_));
         let was = self.sockets.insert(id, socket);
+        // The one replaced first: it may have had the same key.
         if let Some(was) = &was {
             self.forget(id, was);
         }
+        if let Some(key) = key {
+            self.unasked.note(id);
+            let _ = self.streams.insert(key);
+        }
+        self.raws += usize::from(raw);
         was
     }
 
@@ -190,6 +196,12 @@ impl Table {
         .into_iter()
         .filter_map(near)
         .min()
+    }
+
+    /// How many connections the index holds, for the tests.
+    #[cfg(test)]
+    pub(crate) fn indexed(&self) -> usize {
+        self.streams.len()
     }
 
     /// Whether any socket is a raw one.

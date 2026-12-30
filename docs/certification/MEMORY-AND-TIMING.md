@@ -2165,8 +2165,15 @@ woke the queue, an interrupt handler included. Its bound:
   go.
 * **Marks on one queue** are bounded by the registrations charged to the
   jobs that made them: a queue many jobs share (the net core's progress
-  queue, every inet registration of a namespace) carries all of theirs
+  queue, every netlink registration of a namespace; every inet one until
+  2026-12-30) carries all of theirs
   (`VULNERABILITY-ANALYSIS.md`, T.EXHAUST path 11).
+* **Sockets that moved together**: a call into a namespace's stack wakes the
+  queue of each socket it changed, with preemption off under
+  `NetCore::waiters`. One to 16 are named; past 16 every open socket's of the
+  namespace is woken, which the jobs' memory limits bound (F-37). A frame or
+  a call changes one socket, or a listener and its connection; closing a
+  listener or a tick with many timers due can change more. Not measured.
 * **Nesting**: a list's queue is hooked only by the marks of the epoll sets
   that hold its set, at most `MAX_NESTS` deep, so the chain of hook locks is
   at most `MAX_NESTS + 1` long, and acyclic (`fs::epoll`'s `NESTING` lock

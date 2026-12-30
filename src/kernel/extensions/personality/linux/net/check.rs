@@ -6,7 +6,7 @@
 //! the stack builds a packet, the packet goes round the loopback and back up
 //! through the input path, and the bytes come out of the other socket.
 //!
-//! Five things are required:
+//! Required are:
 //!
 //! * the loopback interface is up and owns `127.0.0.1` and `::1`;
 //! * a UDP datagram sent to a bound port arrives with the sender's address,
@@ -22,6 +22,8 @@
 //!   `EADDRINUSE` both, though both set `SO_REUSEADDR` -- as Linux keeps a
 //!   listener's port, so a second listener cannot take its connections;
 //! * the same over IPv6, so that the second family is not a claim;
+//! * a call blocked on a socket is ended by the wake its data brings, not by
+//!   its own recheck, and a socket nothing happened to is not woken;
 //! * the options Wine reads for a Windows program -- `SO_LINGER`,
 //!   `SO_OOBINLINE`, TCP's keep-alive timing, path MTU discovery -- read
 //!   back, as Linux's defaults and then as set, on a dual-stack socket: an
@@ -35,6 +37,7 @@
 
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use ferrix_linux_abi::errno::Errno;
 use ferrix_net::socket::Family;
@@ -42,6 +45,7 @@ use ferrix_net::{Endpoint, IpAddress, Ipv4, Ipv6};
 
 use super::socket::{InetKind, InetSocket, of};
 use crate::net;
+use crate::sync::SpinLock;
 
 /// What the check saw.
 #[derive(Debug, Default)]
@@ -137,6 +141,7 @@ pub fn run() -> Result<Report, &'static str> {
         7_785,
     )?;
     listeners_keep_their_port(&mut report, 7_783)?;
+    only_its_own_waiter_is_woken(7_786)?;
     options_read_back(&mut report)?;
     raw_icmp(&mut report)?;
     raw_icmpv6(&mut report)?;
@@ -150,6 +155,102 @@ pub fn run() -> Result<Report, &'static str> {
         return Err("the loopback check left frames waiting for a driver");
     }
     Ok(report)
+}
+
+/// The socket the check below waits on, for the task that ends its wait.
+static WAITED_ON: SpinLock<Option<Arc<InetSocket>>> = SpinLock::new(None);
+
+/// Whether that task has done its part.
+static ENDED: AtomicBool = AtomicBool::new(false);
+
+/// How often a wait may be ended by its recheck before that is a fault.
+const WAKE_ROUNDS: usize = 20;
+
+/// Once somebody waits on [`WAITED_ON`], send to its port, `port`, or connect
+/// to it if it is a listener.
+fn end_the_wait(port: usize) {
+    // Taken in a statement of its own: the lock is not held over the wait.
+    let waited_on = WAITED_ON.lock().take();
+    if let Some(waited_on) = waited_on {
+        let kind = waited_on.kind();
+        let to = encode(
+            IpAddress::V4(Ipv4::LOOPBACK),
+            u16::try_from(port).unwrap_or(0),
+        );
+        for _ in 0..1_000 {
+            if waited_on.waiters().listed_now() > 0 {
+                break;
+            }
+            crate::sched::sleep_until(crate::timer::now_nanos().saturating_add(200_000));
+        }
+        if let Ok(other) = socket(Family::V4, kind) {
+            if matches!(kind, InetKind::Stream) {
+                let _ = other.connect(&to, false);
+            } else {
+                let _ = other.send(BODY, 0, false, Some(&to));
+            }
+        }
+    }
+    ENDED.store(true, Ordering::Release);
+}
+
+/// A blocked `recv` and a blocked `accept` end by a wake of their socket's own
+/// queue, and a socket that nothing happens to hears nothing of either.
+///
+/// A wait looks again by itself every few milliseconds, so one with no wake
+/// ends too, only late: what ended it is asked of the queue.
+fn only_its_own_waiter_is_woken(port: u16) -> Result<(), &'static str> {
+    let bystander = socket(Family::V4, InetKind::Datagram)?;
+    let address = |port| encode(IpAddress::V4(Ipv4::LOOPBACK), port);
+    bystander
+        .bind(&address(port + 1))
+        .map_err(|_| "the bystander's bind failed")?;
+    let heard = bystander.waiters().wakes();
+    for kind in [InetKind::Datagram, InetKind::Stream] {
+        let waited_on = socket(Family::V4, kind)?;
+        waited_on
+            .bind(&address(port))
+            .map_err(|_| "a bind for the wake check failed")?;
+        if matches!(kind, InetKind::Stream) {
+            waited_on
+                .listen(4)
+                .map_err(|_| "a listen for the wake check failed")?;
+        }
+        let ended = waited_on.waiters().waits_ended_by_a_wake();
+        for _ in 0..WAKE_ROUNDS {
+            ENDED.store(false, Ordering::Release);
+            *WAITED_ON.lock() = Some(Arc::clone(&waited_on));
+            let _ender = crate::sched::spawn(
+                "wait ender",
+                end_the_wait,
+                usize::from(port),
+                ferrix_sched::NICE_0_WEIGHT,
+            )?;
+            if matches!(kind, InetKind::Stream) {
+                let _ = waited_on
+                    .accept(false, false, (0, 0))
+                    .map_err(|_| "a blocked accept failed")?;
+            } else {
+                let mut out = [0_u8; 64];
+                let _ = waited_on
+                    .recv(&mut out, 0, false)
+                    .map_err(|_| "a blocked receive failed")?;
+            }
+            while !ENDED.load(Ordering::Acquire) {
+                crate::sched::sleep_until(crate::timer::now_nanos().saturating_add(200_000));
+            }
+            if waited_on.waiters().waits_ended_by_a_wake() != ended {
+                break;
+            }
+        }
+        if waited_on.waiters().waits_ended_by_a_wake() == ended {
+            return Err("a call blocked on a socket was never woken by what it waited for");
+        }
+    }
+    if bystander.waiters().wakes() != heard {
+        return Err("a socket nothing happened to was woken for another's traffic");
+    }
+    Ok(())
 }
 
 /// A socket of a kind, as the inode behind the open file it comes as.

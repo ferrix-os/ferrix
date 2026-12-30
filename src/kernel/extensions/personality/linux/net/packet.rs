@@ -12,6 +12,7 @@ use alloc::vec::Vec;
 use core::any::Any;
 use core::fmt;
 
+use ferrix_kmem::{Charge, arc_footprint};
 use ferrix_linux_abi::errno::Errno;
 use ferrix_linux_abi::socket::{
     AF_PACKET, MSG_DONTWAIT, MSG_PEEK, SO_DOMAIN, SO_ERROR, SO_PROTOCOL, SO_RCVBUF,
@@ -65,6 +66,10 @@ pub struct PacketSocket {
     metadata: Metadata,
     /// What a program has set.
     options: SpinLock<Options>,
+    /// Its heap and its entries in the tables of the stack and the queues,
+    /// charged to the job that opened it (certification finding F-37). The
+    /// frames it holds are charged in the stack.
+    _charge: Charge,
 }
 
 impl fmt::Debug for PacketSocket {
@@ -90,7 +95,7 @@ impl PacketSocket {
     ///
     /// # Errors
     ///
-    /// Whatever [`OpenFile::new`] refuses, which for a socket is nothing.
+    /// `ENOMEM` past the job's memory.
     pub fn open(
         ns: &Arc<NetNamespace>,
         kind: PacketKind,
@@ -98,6 +103,14 @@ impl PacketSocket {
         nonblock: bool,
         owner: (u32, u32),
     ) -> Result<Arc<OpenFile>, Errno> {
+        // Before the stack has a socket to leak if it is refused.
+        let charge = Charge::bytes(
+            arc_footprint::<PacketSocket>()
+                .saturating_add(2 * size_of::<(u32, ferrix_net::packet::PacketSocket)>())
+                .saturating_add(arc_footprint::<WaitQueue>())
+                .saturating_add(2 * size_of::<(SocketId, Arc<WaitQueue>)>()),
+        )
+        .map_err(|_| Errno::ENOMEM)?;
         let id = ns
             .core()
             .with(|stack, _| stack.open_packet(kind, u16::from_be(protocol)));
@@ -119,6 +132,7 @@ impl PacketSocket {
                 send_buffer: SOCKET_BUFFER_DEFAULT,
                 receive_buffer: SOCKET_BUFFER_DEFAULT,
             }),
+            _charge: charge,
         });
         fs::socket::open_on_sockfs(socket, ino, nonblock)
     }

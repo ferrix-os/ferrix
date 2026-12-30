@@ -74,8 +74,9 @@
 //! against that on 2026-10-17, and against the rule that it runs inside a
 //! wait's last look (no blocking, no sleeping lock): pipes, eventfd,
 //! timerfd, inotify, the two pty ends, signalfd, pidfd, cgroupfs's event
-//! files, port descriptors, the three net sockets (the net core's progress
-//! queue), sync files, fences, evdev, DRM, the two PCM nodes, the console
+//! files, port descriptors, the three net sockets (an IP and a packet
+//! socket's own queue, netlink's the net core's progress queue; read again
+//! 2026-12-30), sync files, fences, evdev, DRM, the two PCM nodes, the console
 //! (trusted only once its input is interrupt-driven) and epoll itself name
 //! queues that every change wakes, take a spin lock or none, and never
 //! change which queues they name; a render node names none and answers

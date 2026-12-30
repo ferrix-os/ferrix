@@ -78,8 +78,19 @@ struct Reader {
 
 impl Reader {
     /// Append to `out`, in order, the records after `high` and at most
-    /// [`WINDOW`] past it.
+    /// [`WINDOW`] past it; or past the first there is, where that is further
+    /// on: a store whose oldest segments are gone, or a gap in it, once had
+    /// nothing in the window for ever, and nothing was sent again.
     fn more(&mut self, dirs: &[PathBuf], out: &mut Vec<Record>) {
+        if let Some(next) = self.window(dirs, out) {
+            self.high = next.saturating_sub(1);
+            let _ = self.window(dirs, out);
+        }
+    }
+
+    /// [`Reader::more`] within the window alone. If that is empty, the first
+    /// record past it.
+    fn window(&mut self, dirs: &[PathBuf], out: &mut Vec<Record>) -> Option<u64> {
         let segments = self.listing.segments(dirs).to_vec();
         // A sealed segment's records were read when it was first seen
         // sealed, and it gains none: it is not looked at again, its size
@@ -96,11 +107,13 @@ impl Reader {
             })
             .collect();
         if sizes == self.seen {
-            return;
+            return None;
         }
         let top = self.high.saturating_add(WINDOW);
         let mut fresh: Vec<Record> = Vec::new();
         let mut cut = false;
+        let mut next: Option<u64> = None;
+        let mut past = |seqnum: u64| next = Some(next.map_or(seqnum, |least| least.min(seqnum)));
         self.sealed
             .retain(|(name, _)| sizes.iter().any(|(each, _)| each == name));
         for each in &segments {
@@ -109,6 +122,7 @@ impl Reader {
             // [`WINDOW`] records decoded all that were left and kept those:
             // a core for the better part of an hour (the N150, 2026-12-30).
             if each.first > top {
+                past(each.first);
                 cut = true;
                 continue;
             }
@@ -120,6 +134,7 @@ impl Reader {
             let mut over = false;
             for record in records {
                 if record.seqnum > top {
+                    past(record.seqnum);
                     over = true;
                 } else if record.seqnum > self.high {
                     fresh.push(record);
@@ -149,7 +164,9 @@ impl Reader {
             }
         }
         self.seen = if cut { Vec::new() } else { sizes };
+        let next = next.filter(|_| fresh.is_empty());
         out.extend(fresh);
+        next
     }
 
     /// The last sequence number of `each` if it is sealed, from its
@@ -803,6 +820,29 @@ mod tests {
         reader.more(&dirs, &mut got);
         assert_eq!(reader.listing.reads, reads);
         assert_eq!(got.last().map(|record| record.seqnum), Some(6));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Records that begin, or go on, further than a window past the last read
+    /// are read all the same.
+    #[test]
+    fn a_gap_wider_than_the_window_is_read_past() {
+        let dir = std::env::temp_dir().join(format!("lode-upload-gap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dirs = [dir.clone()];
+        let mut writer = store::Writer::open(&dir, [7; 16]).unwrap();
+        let mut reader = Reader::default();
+        let mut got = Vec::new();
+        let first = 3 * WINDOW;
+        writer.append(&[record(first)], "box").unwrap();
+        reader.more(&dirs, &mut got);
+        writer.append(&[record(3 * first)], "box").unwrap();
+        reader.more(&dirs, &mut got);
+        writer.seal().unwrap();
+        writer.append(&[record(9 * first)], "box").unwrap();
+        reader.more(&dirs, &mut got);
+        let seqs: Vec<u64> = got.iter().map(|record| record.seqnum).collect();
+        assert_eq!(seqs, [first, 3 * first, 9 * first]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

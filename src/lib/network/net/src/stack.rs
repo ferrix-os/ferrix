@@ -146,7 +146,7 @@ pub struct Stack {
     pub(crate) sockets: crate::table::Table,
     /// Connections every program has let go of and that only wait out
     /// `TIME-WAIT` (`resting.rs`), apart from [`Stack::sockets`] because every
-    /// frame walks that table.
+    /// tick walks that table.
     pub(crate) resting: BTreeMap<u32, Socket>,
     /// No connection in `resting` is due before this.
     pub(crate) rest_until: Option<Millis>,
