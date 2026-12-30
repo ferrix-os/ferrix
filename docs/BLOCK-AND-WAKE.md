@@ -391,7 +391,9 @@ Cases (`fs::epoll_check`), each with a control through `gate.sh control`:
   `distrusted`), asserted in the check build.
 - A blocking wait on a trusted set whose file changes without a wake (a
   defect the rescan is there for) is reported by the rescan within 1.5 s. The
-  control drops the rescan term.
+  control drops the rescan term. Since 2026-12-30 it is a call of its own
+  (`epoll_check::run_rescan`), made on `stages_check`'s worker after the crash
+  hold's check, so its second is spent beside `cgroupfs`'s waits.
 
 No requirement (load ring; nothing a program sees changes); no ids.
 

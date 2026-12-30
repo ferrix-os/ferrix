@@ -187,14 +187,6 @@ pub fn run() -> Result<Report, &'static str> {
     crate::sched::wait_until_reaper_quiet(crate::sched::REAPER_PATIENCE_NANOS)?;
     let window = mm::FrameWindow::open();
     let counts = check_once(&process)?;
-    // The rescan case is the first run's alone: it must have run and
-    // passed, and the boot says so (ledger 9702 EC4).
-    if !RESCAN_PASSED.load(Ordering::Acquire) {
-        return Err("the rescan case did not run in the epoll check's first run");
-    }
-    crate::console::println!(
-        "  epoll    the rescan found a change nothing woke within its second (first run)"
-    );
     the_rescan_due_time_is_never_late()?;
     crate::sched::wait_until_reaper_quiet(crate::sched::REAPER_PATIENCE_NANOS)?;
     let leaked = window.kept();
@@ -211,8 +203,44 @@ pub fn run() -> Result<Report, &'static str> {
     })
 }
 
+/// The rescan's case, in a process of its own and apart from [`run`]: it
+/// waits out the rescan's whole second, which `stages_check`'s worker spends
+/// beside other waits instead of before them. Only once [`run`] is over,
+/// whose waiter it borrows. The boot says it passed (ledger 9702 EC4).
+///
+/// # Errors
+///
+/// What was not as `docs/BLOCK-AND-WAKE.md` §4.4 has it, by name.
+pub fn run_rescan() -> Result<(), &'static str> {
+    let process =
+        process::new_for_check().map_err(|_| "could not make a process for the epoll check")?;
+    let page = map_page(&process)?;
+    let outcome = the_rescan_finds_a_change_nothing_woke(&process, page);
+    let_go(&process, page);
+    outcome?;
+    crate::console::println!("  epoll    the rescan found a change nothing woke within its second");
+    Ok(())
+}
+
 /// One run: stage the page, check, and close whatever was opened.
 fn check_once(process: &Arc<Process>) -> Result<Counts, &'static str> {
+    let page = map_page(process)?;
+    let mut counts = Counts::default();
+    let outcome = stage(process, page)
+        .and_then(|()| check_creation(process, page, &mut counts))
+        .and_then(|()| check_levels_edges_and_one_shots(process, page, &mut counts))
+        .and_then(|()| check_turns_and_closing(process, page, &mut counts))
+        .and_then(|()| check_nesting(process, page, &mut counts))
+        .and_then(|()| check_refusals(process, page, &mut counts))
+        .and_then(|()| check_wait_refusals(process, page, &mut counts))
+        .and_then(|()| check_the_ready_list(process, page, &mut counts))
+        .and_then(|()| check_fdinfo(process, page));
+    let_go(process, page);
+    outcome.map(|()| counts)
+}
+
+/// A page of `process`'s own for a run's constants and events.
+fn map_page(process: &Process) -> Result<u64, &'static str> {
     let page = memory::sys_mmap(
         process,
         &MmapRequest {
@@ -226,22 +254,15 @@ fn check_once(process: &Arc<Process>) -> Result<Counts, &'static str> {
         },
     )
     .map_err(|_| "a page for the epoll check was refused")?;
-    let page = u64::try_from(page).map_err(|_| "mmap returned an impossible address")?;
-    let mut counts = Counts::default();
-    let outcome = stage(process, page)
-        .and_then(|()| check_creation(process, page, &mut counts))
-        .and_then(|()| check_levels_edges_and_one_shots(process, page, &mut counts))
-        .and_then(|()| check_turns_and_closing(process, page, &mut counts))
-        .and_then(|()| check_nesting(process, page, &mut counts))
-        .and_then(|()| check_refusals(process, page, &mut counts))
-        .and_then(|()| check_wait_refusals(process, page, &mut counts))
-        .and_then(|()| check_the_ready_list(process, page, &mut counts))
-        .and_then(|()| check_fdinfo(process, page));
+    u64::try_from(page).map_err(|_| "mmap returned an impossible address")
+}
+
+/// Close whatever a run opened, and unmap its page.
+fn let_go(process: &Process, page: u64) {
     for fd in 3..64 {
         let _ = fd::sys_close(process, fd);
     }
     let _ = memory::sys_munmap(process, page, PAGE_SIZE);
-    outcome.map(|()| counts)
 }
 
 /// Write the constant parts of the page.
@@ -883,7 +904,6 @@ fn check_the_ready_list(
     a_blocking_wait_looks_once_after_its_wake(process, page, counts)?;
     a_write_between_listing_and_test_is_reported(process, page, counts)?;
     a_sleeping_wait_finds_a_distrusted_change(process, page, counts)?;
-    the_rescan_finds_a_change_nothing_woke(process, page, counts)?;
     the_walk_count_follows_the_kinds(process, page)?;
     Ok(())
 }
@@ -1959,27 +1979,15 @@ fn a_sleeping_wait_finds_a_distrusted_change(
 /// second, and half a second's room.
 const RESCAN_WITHIN_NANOS: u64 = 1_500_000_000;
 
-/// Whether this boot's run of the check has made the rescan case: a second
-/// of the boot's time, so made by the first run only.
-static RESCAN_CHECKED: AtomicBool = AtomicBool::new(false);
-
-/// Whether the rescan case, made by the first run, passed: the second run
-/// refuses to finish without it and says so (ledger 9702 EC4).
-static RESCAN_PASSED: AtomicBool = AtomicBool::new(false);
-
 /// A wait asleep on a trusted set whose file changes without a wake -- the
 /// defect in a file the rescan is there for -- is ended by the rescan at its
-/// second's recheck, though nothing woke the set. Made by the first of the
-/// check's two runs only: it waits out a second, and the frames the second
-/// run counts are the other cases' to answer for.
+/// second's recheck, though nothing woke the set. [`run_rescan`]'s alone: it
+/// waits out a second, and the frames [`run`]'s second run counts are the
+/// other cases' to answer for.
 fn the_rescan_finds_a_change_nothing_woke(
     process: &Arc<Process>,
     page: u64,
-    counts: &mut Counts,
 ) -> Result<(), &'static str> {
-    if RESCAN_CHECKED.swap(true, Ordering::AcqRel) {
-        return Ok(());
-    }
     let set = create(process, 0)?;
     let inner = set_of(process, set)?;
     let (file, fd) = steered(process, true)?;
@@ -2014,8 +2022,6 @@ fn the_rescan_finds_a_change_nothing_woke(
     if !moved {
         return Err("a rescan left its set's next due time at or before the wait it ended");
     }
-    RESCAN_PASSED.store(true, Ordering::Release);
-    counts.events += 1;
     Ok(())
 }
 

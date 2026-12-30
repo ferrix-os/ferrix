@@ -1977,6 +1977,8 @@ reaped. Lines come out whole; each check's own order holds, `crashes` moves. One
 and two (`--smp 1`, ARMv7-A `--smp 2`) use the same table: a waiting check overlaps there
 too, which is why the crash hold's 2 s helps all forms. The first entry is the crash
 hold, beside cgroupfs's freezer, cpu and io cases, whose programs end by SIGKILL.
+Since 2026-12-30 the same worker then runs the epoll check's rescan case, one wait asleep
+for the rescan's second (2026-11-13's, 1.0 s of every boot until then).
 What would go further is per-check frame accounting, new core work: the customer's call.
 The worker's cost, measured once on ARMv7-A `--smp 2` (S5, not a gate): 16 frames of stack
 beside what the hold holds, the least free over the overlap 92,985 frames against 93,275 as

@@ -844,19 +844,25 @@ const WORKER_STACK_PAGES: u64 = ferrix_bootinfo::BOOT_STACK_SIZE / PAGE_SIZE;
 
 /// The checks workers run.
 static WORKER_CHECKS: [WorkerCheck; 1] = [
-    // Beside `cgroupfs`'s freezer, cpu and io cases, which it reaches through
-    // `from_here`. Almost all of it is waiting out the hold's real deadline. Its
+    // The crash hold's check and then the epoll rescan's, one after the other.
+    // Beside `cgroupfs`'s freezer, cpu and io cases, which they reach through
+    // `from_here`. Almost all of the first is waiting out the hold's real deadline. Its
     // ARMED is one global: those cases make no fatal fault (their programs end by
     // SIGKILL); `oom_check`, which does, has ended by then. Its processes are of no
     // cgroup those cases look at, its bounds are half a second and more over
     // releases of microseconds, and it opens no frame window.
+    // The second is one wait asleep for the rescan's second, bounded at half a second
+    // more. It begins once the hold is disarmed and its program makes no fault; its
+    // waiter is `epoll_check`'s one, whose own run has ended and which no case beside
+    // it uses; its process is of no cgroup those cases look at, and it opens no frame
+    // window.
     WorkerCheck {
-        name: "crash hold",
-        run: check_crash_hold,
+        name: "crash hold and epoll rescan",
+        run: check_waits,
     },
 ];
 
-/// [`WORKER_CHECKS`]' index of the crash hold.
+/// [`WORKER_CHECKS`]' index of the crash hold and the epoll rescan.
 const CRASH_HOLD: usize = 0;
 
 /// The tasks running [`WORKER_CHECKS`], by index.
@@ -913,6 +919,22 @@ fn start_crash_hold() {
 /// [`CRASH_HOLD`]'s end, once `cgroupfs`'s check is over.
 fn end_crash_hold() {
     join_worker(CRASH_HOLD);
+}
+
+/// What [`CRASH_HOLD`]'s worker runs: two checks that are nearly all waiting.
+fn check_waits() {
+    check_crash_hold();
+    check_epoll_rescan();
+}
+
+/// The epoll check's rescan case, which waits out the rescan's second.
+fn check_epoll_rescan() {
+    if let Err(problem) = fs::epoll_check::run_rescan() {
+        fatal!(
+            catalog::STAGE8_EPOLL,
+            "stage 8 epoll self-check failed: {problem}"
+        );
+    }
 }
 
 /// The crash hold's check (`fs::crashes`, `docs/LOGGING.md` §21): a fault
