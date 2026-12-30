@@ -12,6 +12,7 @@ use super::rig::{Paths, Rig};
 use crate::Options;
 use crate::event::{
     Action, ActiveState, Event, Name, OpResult, Pid, PowerAction, Reply, Request, Token, UnitId,
+    Whom,
 };
 use crate::limits::{Memory, Tasks};
 use crate::restart::Ended;
@@ -889,6 +890,30 @@ fn a_scope_groups_processes_init_did_not_start() {
     let gone = rig.emptied("session-1.scope");
     assert_eq!(rig.kills(&gone), owned(&[("session-1.scope", "remove")]));
     assert_eq!(rig.state("session-1.scope"), ActiveState::Inactive);
+}
+
+#[test]
+fn a_login_session_is_hung_up_on_and_another_scope_is_not() {
+    for (name, hung_up) in [("session-1.scope", true), ("probe.scope", false)] {
+        let mut rig = Rig::new(&[]);
+        let _ = rig.boot();
+        let _ = rig.request(Request::Scope {
+            unit: String::from(name),
+            slice: None,
+            pids: alloc::vec![Pid(4242)],
+        });
+        let unit = rig.id(name);
+        let stopped = rig.request(Request::Stop(String::from(name), crate::Mode::Replace));
+        let sent = |signal| {
+            stopped.contains(&Action::Signal {
+                unit,
+                signal,
+                whom: Whom::Group,
+            })
+        };
+        assert!(sent(Signal::TERM), "{name}: {stopped:?}");
+        assert_eq!(sent(Signal::HUP), hung_up, "{name}: {stopped:?}");
+    }
 }
 
 #[test]

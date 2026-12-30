@@ -17,7 +17,7 @@ use super::{Manager, OpId, Sub};
 use crate::event::{Action, ActiveState, Errno, MountSpec, OpResult, UnitId, Whom};
 use crate::kind::{Config, Device, KillMode};
 use crate::name::UnitType;
-use crate::value::Span;
+use crate::value::{Signal, Span};
 
 impl Manager {
     /// A slice's start: its cgroup, then up.
@@ -61,7 +61,9 @@ impl Manager {
         }
     }
 
-    /// A scope's stop: the signal to all of it, then `cgroup.kill`.
+    /// A scope's stop: the signal to all of it, then `cgroup.kill`. A login's session,
+    /// `session-N.scope`, is hung up on besides, as logind has it (`SendSIGHUP=yes`): its
+    /// shell ignores the signal, and held every restart for the whole of the timeout.
     pub(super) fn scope_stop(&mut self, unit: UnitId) {
         let Some((kill, timeout)) = self.scope_kill(unit) else {
             return;
@@ -77,6 +79,13 @@ impl Manager {
             signal: kill.signal,
             whom: Whom::Group,
         });
+        if kill.send_sighup || self.display(unit).starts_with("session-") {
+            self.emit(Action::Signal {
+                unit,
+                signal: Signal::HUP,
+                whom: Whom::Group,
+            });
+        }
         let deadline = match timeout {
             Span::Finite(duration) => Some(self.now + duration),
             Span::Infinity => None,
