@@ -7,6 +7,8 @@
 //! with a reset, which is what tells the other end to stop retransmitting
 //! rather than leaving it to time out.
 
+use alloc::boxed::Box;
+
 use ferrix_kmem::{Charge, boxed_footprint};
 use ferrix_nettcp::{Connection, Request, SeqNumber, State};
 use ferrix_netwire::tcp::{self, Flags};
@@ -16,6 +18,16 @@ use crate::addr::{Endpoint, IpAddress};
 use crate::input::pseudo_of;
 use crate::socket::{Error, Options, Socket, SocketId, StreamSocket};
 use crate::stack::{Millis, Stack};
+
+/// What a segment that may bring a SYN cookie back came to.
+enum Redeemed {
+    /// It brought none.
+    No,
+    /// It brought one, and no connection was made of it.
+    Dropped,
+    /// It brought one, and this is its connection.
+    Opened(Box<StreamSocket>),
+}
 
 impl Stack {
     /// Take a TCP segment.
@@ -55,15 +67,13 @@ impl Stack {
             && !segment.header.flags.contains(Flags::ACK)
             && let Some(listener) = self.find_listener(local)
         {
-            self.open_from_request(listener, local, remote, &segment, now);
+            if let Some(stream) = self.requested(listener, local, remote, &segment, now) {
+                let _ = self.keep_stream(listener, stream);
+            }
             return;
         }
 
-        if self.cookies_at.is_some()
-            && let Some(listener) = self.find_listener(local)
-            && let Some(connection) = self.redeem_cookie(local, remote, &segment, now)
-        {
-            self.open_from_cookie(listener, local, remote, connection, &segment, now);
+        if self.cookies_at.is_some() && self.cookie_input(local, remote, &segment, now) {
             return;
         }
 
@@ -110,24 +120,30 @@ impl Stack {
         best.map(|(_, id)| SocketId(id))
     }
 
-    /// Answer a connection request with a connection of its own.
-    fn open_from_request(
+    /// The connection that answers a connection request, for
+    /// [`Stack::keep_stream`].
+    ///
+    /// It is built by value, over a kilobyte of stack, and handed on boxed:
+    /// putting it in the table is the deepest thing a segment asks, and must
+    /// not stand below that (F-107). Never inlined, for the same reason.
+    #[inline(never)]
+    fn requested(
         &mut self,
         listener: SocketId,
         local: Endpoint,
         remote: Endpoint,
         segment: &tcp::Segment<'_>,
         now: Millis,
-    ) {
+    ) -> Option<Box<StreamSocket>> {
         let Some(Socket::Listen(waiting)) = self.sockets.get(&listener.0) else {
-            return;
+            return None;
         };
         if waiting.ready.len() >= waiting.backlog {
             // The program has not taken the connections it has. The peer asks
             // again, and by then it may have.
             self.counters.no_socket += 1;
             self.counters.tcp_backlog += 1;
-            return;
+            return None;
         }
         let crowded = waiting.pending.len() >= waiting.backlog;
         let request = Request {
@@ -143,26 +159,52 @@ impl Stack {
             if let Some(header) = self.cookie_answer(local, remote, request, now) {
                 self.send_segment(local, remote, &header, now);
             }
-            return;
+            return None;
         }
         let iss = self.first_sequence(local, remote, now);
         let config = self.tcp_config(remote.address);
         let mut connection = Connection::accept(config, local.port, remote.port, iss, &request);
         connection.set_timestamp_offset(self.stamp_offset(local, remote));
-        let _ = self.keep_connection(listener, local, remote, connection);
+        self.stream_of(listener, local, remote, connection)
+    }
+
+    /// Take a segment that may bring a SYN cookie back, and say whether it did.
+    fn cookie_input(
+        &mut self,
+        local: Endpoint,
+        remote: Endpoint,
+        segment: &tcp::Segment<'_>,
+        now: Millis,
+    ) -> bool {
+        let Some(listener) = self.find_listener(local) else {
+            return false;
+        };
+        match self.redeemed(listener, local, remote, segment, now) {
+            Redeemed::No => return false,
+            Redeemed::Dropped => {}
+            Redeemed::Opened(stream) => {
+                let id = self.keep_stream(listener, stream);
+                self.counters.delivered += 1;
+                self.promote(id);
+            }
+        }
+        true
     }
 
     /// Open the connection a SYN cookie stood for with the segment that brought
-    /// it back.
-    fn open_from_cookie(
+    /// it back. Boxed and never inlined, as [`Stack::requested`] is.
+    #[inline(never)]
+    fn redeemed(
         &mut self,
         listener: SocketId,
         local: Endpoint,
         remote: Endpoint,
-        mut connection: Connection,
         segment: &tcp::Segment<'_>,
         now: Millis,
-    ) {
+    ) -> Redeemed {
+        let Some(mut connection) = self.redeem_cookie(local, remote, segment, now) else {
+            return Redeemed::No;
+        };
         let full = match self.sockets.get(&listener.0) {
             Some(Socket::Listen(waiting)) => waiting.ready.len() >= waiting.backlog,
             _ => true,
@@ -171,27 +213,25 @@ impl Stack {
             // The peer sends its data again, and the cookie with it.
             self.counters.no_socket += 1;
             self.counters.tcp_backlog += 1;
-            return;
+            return Redeemed::Dropped;
         }
         let _ = connection.on_segment(now, segment);
         if !connection.state().is_synchronised() {
-            return;
+            return Redeemed::Dropped;
         }
-        if let Some(id) = self.keep_connection(listener, local, remote, connection) {
-            self.counters.delivered += 1;
-            self.promote(id);
-        }
+        self.stream_of(listener, local, remote, connection)
+            .map_or(Redeemed::Dropped, Redeemed::Opened)
     }
 
-    /// Put a connection of `listener`'s in the table, charged to its job, which
+    /// The socket of a connection of `listener`'s, charged to its job, which
     /// may be at its limit: then it is dropped, as with a full backlog.
-    fn keep_connection(
+    fn stream_of(
         &mut self,
         listener: SocketId,
         local: Endpoint,
         remote: Endpoint,
         mut connection: Connection,
-    ) -> Option<SocketId> {
+    ) -> Option<Box<StreamSocket>> {
         let Some(Socket::Listen(waiting)) = self.sockets.get(&listener.0) else {
             return None;
         };
@@ -202,7 +242,7 @@ impl Stack {
             self.counters.tcp_charge += 1;
             return None;
         };
-        let id = self.install_stream(StreamSocket {
+        Some(Box::new(StreamSocket {
             family,
             local,
             remote,
@@ -213,12 +253,17 @@ impl Stack {
             listener: Some(listener),
             closing: false,
             heap,
-        });
+        }))
+    }
+
+    /// Put a connection of `listener`'s in the table, waiting for its handshake.
+    fn keep_stream(&mut self, listener: SocketId, stream: Box<StreamSocket>) -> SocketId {
+        let id = self.install_socket(Socket::Stream(stream));
         if let Some(Socket::Listen(waiting)) = self.sockets.get_mut(&listener.0) {
             waiting.pending.push(id);
         }
         self.counters.accepted += 1;
-        Some(id)
+        id
     }
 
     /// Move a connection that finished its handshake onto its listener's
@@ -250,11 +295,6 @@ impl Stack {
                 stream.closing = true;
             }
         }
-    }
-
-    /// Put a stream socket in the table.
-    fn install_stream(&mut self, stream: StreamSocket) -> SocketId {
-        self.install_socket(Socket::Stream(alloc::boxed::Box::new(stream)))
     }
 
     /// Answer a segment that belongs to no connection.
