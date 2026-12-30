@@ -391,7 +391,12 @@ frames always took: clean cache reclaimed first, then the fault fails
   at most `HEAP_RECLAIMS` (8) reclaims, each of at most
   `HEAP_RECLAIM_MOST` (16384) pages and the shortfall to the watermark (at
   most 8193), so at most 8 x 24577 pages, as a pin's; it stops at the first
-  that gives nothing back. While the headroom is short, each allocation
+  that gives nothing back. A reclaim needs no heap to give back (F-167): its
+  lists of 32 pages and of 8 dentries stand on the stack, the writable mounts
+  are looked up one at a time, and where a take cannot have its list it goes 8
+  pages at a time (`Vmo::decommit_clean_in_chunks`), a shootdown each. The
+  pages' list costs `cache::reclaim` 272 bytes of stack, on a path
+  `check-stack-depth` does not walk to its end (`docs/BACKLOG.md`). While the headroom is short, each allocation
   that may block and sees the flag makes one reclaim of `HEAP_RECLAIM_LEAST`
   (32) pages and the shortfall, one task at a time (`REFILLING`), and none
   within `REFILL_PAUSE_NANOS` (10 ms) of one that gave nothing back. The

@@ -96,10 +96,20 @@ impl Filler for Disk {
         true
     }
 
-    fn reclaim_clean(&self, pages: &mut Vec<u64>, drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
+    fn reclaim_clean(&self, pages: &mut [u64], drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
         let written = self.written.load(Ordering::Relaxed);
-        pages.retain(|&page| page != written);
-        if pages.is_empty() { 0 } else { drop(pages) }
+        // The written page, if it is there, goes behind the others.
+        let clean = match pages.iter().position(|&page| page == written) {
+            Some(at) => {
+                pages.get_mut(at..).unwrap_or_default().rotate_left(1);
+                pages.len() - 1
+            }
+            None => pages.len(),
+        };
+        match pages.get(..clean) {
+            Some(clean) if !clean.is_empty() => drop(clean),
+            _ => 0,
+        }
     }
 
     fn is_sourced(&self, _index: u64) -> bool {
@@ -846,6 +856,27 @@ fn hold_every_free_frame(held: &mut Vec<(u64, u8)>) {
     }
 }
 
+/// Take every object the kernel heap still holds free, of every size class,
+/// into `used` until it is full. With every free frame held already
+/// ([`hold_every_free_frame`]), nothing is left to allocate then. Marked
+/// inside a reclaim, so that a refusal here is not itself answered by one.
+fn use_up_the_heap(used: &mut Vec<Vec<u8>>) {
+    let marked = crate::sched::with_current(|task| task.swap_reclaiming(true)).is_some();
+    for size in ferrix_heap::CLASS_SIZES.into_iter().rev() {
+        while used.len() < used.capacity() {
+            let mut object: Vec<u8> = Vec::new();
+            if object.try_reserve_exact(size).is_err() {
+                break;
+            }
+            // NOALLOC: into the room the caller reserved.
+            used.push(object);
+        }
+    }
+    if marked {
+        let _ = crate::sched::with_current(|task| task.swap_reclaiming(false));
+    }
+}
+
 /// The kernel heap's reclaim and kill are never begun in interrupt service
 /// (L.mm.136, L.mm.138): `mm::heap_may_reclaim`, which both ask first, says
 /// yes in this task, with interrupts on and nothing held, and no for the same
@@ -873,18 +904,30 @@ fn check_no_heap_reclaim_in_interrupt_service() -> Result<(), &'static str> {
 /// which one must show the reclaim, and a request not served at all fails
 /// at once.
 ///
+/// The heap's own free objects are used up too: the reclaim begins with
+/// nothing to allocate. Its list of pages came from the heap until
+/// 2026-12-30, and whether a boot met that followed what its size class
+/// happened to hold.
+///
 /// Verifies: L.mm.136
 fn check_a_refused_heap_allocation_reclaims() -> Result<(), &'static str> {
     const PAGES: u64 = 512;
+    /// The most free objects the heap is asked for: 384 KiB of list.
+    const OBJECTS: usize = 16 * 1024;
     let file = source_file(PAGES)?;
     let outcome = (|| {
         for _ in 0..3 {
             let mut held: Vec<(u64, u8)> = Vec::new();
             held.try_reserve_exact(held_room(mm::free_frames()))
                 .map_err(|_| "no room for the heap-reclaim check's list of frames")?;
+            let mut used: Vec<Vec<u8>> = Vec::new();
+            used.try_reserve_exact(OBJECTS)
+                .map_err(|_| "no room for the heap-reclaim check's list of objects")?;
             let before = mm::heap_reclaimed();
             let _ = mm::drain_caches();
             hold_every_free_frame(&mut held);
+            use_up_the_heap(&mut used);
+            let (taken, spent) = (used.len(), used.len() < OBJECTS);
             // A page of heap: a block of its own, which no cached object serves.
             let mut page: Vec<u8> = Vec::new();
             let served = page.try_reserve_exact(PAGE_SIZE as usize).is_ok();
@@ -893,6 +936,10 @@ fn check_a_refused_heap_allocation_reclaims() -> Result<(), &'static str> {
             for (frame, order) in held.drain(..) {
                 mm::deallocate_frames(frame, order);
             }
+            drop(used);
+            if !spent {
+                return Err("the heap-reclaim check could not use up the heap's free objects");
+            }
             if !served {
                 return Err(
                     "a page of heap refused at the floor, with clean cache to give back, \
@@ -900,6 +947,10 @@ fn check_a_refused_heap_allocation_reclaims() -> Result<(), &'static str> {
                 );
             }
             if after > before {
+                crate::console::println!(
+                    "  reclaim  a page of heap served at the floor, the heap's {taken} free objects \
+                     taken first (at most {OBJECTS})"
+                );
                 return Ok(());
             }
         }

@@ -2097,7 +2097,7 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("user::cache::take_from", "user::vmo::Vmo::reclaim_clean",
                 "user::vmo::reclaim_clean", "user::vmo::Vmo::decommit_clean_range",
                 "user::vmo::Vmo::take_clean_range", "user::vmo::Vmo::take_range_if",
-                "user::vmo::Pages::take_clean_into", "user::vmo::Vmo::decommit_in_chunks");
+                "user::vmo::Pages::take_clean_into", "user::vmo::Vmo::decommit_clean_in_chunks");
         }
         // The dentry and inode caches as reclaimable (docs/CGROUPS.md
         // section 10): the follow-on of stage 13 M1's note left open, in

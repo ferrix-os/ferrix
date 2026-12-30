@@ -44,8 +44,9 @@ pub const DEFAULT_CACHE: usize = 4096;
 const PAGED_LOOKS: usize = 2;
 
 /// How many dentries one round of [`Namespace::shrink`] takes out of the
-/// cache under its lock, in room had before the lock is taken.
-const SHRINK_BATCH: usize = 32;
+/// cache under its lock, into room on the stack: a shrink is part of what an
+/// allocation the heap refused asks for, and may find no heap of its own.
+const SHRINK_BATCH: usize = 8;
 
 /// What one mount allows, apart from what its filesystem does: Linux's
 /// per-mount `MNT_*` flags, which `mount(2)` sets from its `MS_*` flags and
@@ -1059,33 +1060,30 @@ impl Namespace {
         let mut at = 0;
         while given < want && rounds > 0 {
             rounds -= 1;
-            let mut picked: Vec<Arc<Dentry>> = Vec::new();
-            if picked.try_reserve_exact(SHRINK_BATCH).is_err() {
-                break;
-            }
+            let mut picked: [Option<Arc<Dentry>>; SHRINK_BATCH] = Default::default();
+            let mut room = picked.iter_mut();
             let mut cache = self.shared.cache.lock();
             // No more than what is still wanted, in whole dentries.
             let mut picked_bytes = 0_u64;
-            while at < cache.len()
-                && picked.len() < SHRINK_BATCH
-                && given.saturating_add(picked_bytes) < want
-            {
+            while at < cache.len() && room.len() > 0 && given.saturating_add(picked_bytes) < want {
                 let unused = cache
                     .get(at)
                     .is_some_and(|d| Arc::strong_count(d) == 1 && takes(d.charge().0));
-                if unused && let Some(taken) = cache.remove(at) {
-                    picked_bytes = picked_bytes.saturating_add(taken.charge().1);
-                    // Within the room had above.
-                    picked.push(taken);
-                } else {
+                let Some(taken) = unused.then(|| cache.remove(at)).flatten() else {
                     at += 1;
+                    continue;
+                };
+                picked_bytes = picked_bytes.saturating_add(taken.charge().1);
+                // There is room: the loop asks.
+                if let Some(slot) = room.next() {
+                    *slot = Some(taken);
                 }
             }
             drop(cache);
-            if picked.is_empty() {
+            if room.len() == SHRINK_BATCH {
                 break;
             }
-            for dentry in picked {
+            for dentry in picked.into_iter().flatten() {
                 // As an eviction lets go: kept while its file holds pages.
                 if let Some(dentry) = self.keep_for_pages(dentry) {
                     given = given.saturating_add(freed(dentry));

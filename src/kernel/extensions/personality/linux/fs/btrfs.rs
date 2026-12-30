@@ -429,14 +429,24 @@ fn writable() -> Vec<Arc<RwBtrfs<Disk>>> {
 ///
 /// Must be called where a task may sleep and with no lock held, as the
 /// reclaim that calls it is: a volume's lock is a sleeping lock, taken here
-/// only if it is free.
+/// only if it is free. The mounts are looked up one at a time, by place, for
+/// want of a list: the reclaim may have no heap to make one. A mount made or
+/// gone meanwhile can move one past the place, which this reclaim then skips.
 pub(crate) fn drop_clean(want: u64) -> u64 {
     let mut given = 0u64;
-    for volume in writable() {
-        if given >= want {
+    let mut place = 0;
+    while given < want {
+        let Some(entry) = WRITABLE
+            .lock()
+            .get(place)
+            .map(|(volume, _)| volume.upgrade())
+        else {
             break;
+        };
+        place += 1;
+        if let Some(volume) = entry {
+            given = given.saturating_add(volume.drop_clean(want - given));
         }
-        given = given.saturating_add(volume.drop_clean(want - given));
     }
     given
 }

@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1662,
+  "unreached": 1661,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -2536,10 +2536,6 @@
         "fn Vmo::commit_within": {
           "digest": "5f78f77b8df61b11",
           "offsets": [15, 16]
-        },
-        "fn Vmo::decommit_clean_range": {
-          "digest": "854942b59d8031f6",
-          "offsets": [7]
         },
         "fn Vmo::flush_if_combining": {
           "digest": "e42f02341db0ad1c",

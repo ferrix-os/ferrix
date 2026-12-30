@@ -5822,3 +5822,16 @@ fn a_lazy_unmount_keeps_every_locked_mount_in_room_made_first() {
         );
     }
 }
+
+#[test]
+fn keep_where_moves_what_it_keeps_to_the_front_in_order() {
+    use crate::tmpfs::keep_where;
+    let kept =
+        |pages: &[u64], keep: fn(u64) -> bool| keep_where(&mut pages.to_vec(), keep).to_vec();
+    assert_eq!(kept(&[0, 1, 2, 3, 4], |page| page % 2 == 0), [0, 2, 4]);
+    assert_eq!(kept(&[1, 2, 3], |page| page != 3), [1, 2]);
+    assert_eq!(kept(&[1, 2, 3], |page| page != 1), [2, 3]);
+    assert_eq!(kept(&[1, 2, 3], |_| true), [1, 2, 3]);
+    assert!(kept(&[1, 2, 3], |_| false).is_empty());
+    assert!(kept(&[], |_| true).is_empty());
+}

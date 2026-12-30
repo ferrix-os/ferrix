@@ -96,7 +96,8 @@ use crate::object::quota::{self, Counter};
 use crate::sync::SpinLock;
 
 /// Pages chosen from one object before they are taken, bounding the list
-/// reclaim builds.
+/// reclaim builds. It stands on the stack, 256 bytes: a reclaim is what an
+/// allocation the heap refused asks for, and may find no heap of its own.
 const BATCH: usize = 32;
 
 /// Every object made for a file, weakly, and the walks of it under way.
@@ -597,20 +598,19 @@ fn take_from(
         return (done, None);
     }
     let mut from = from;
+    let mut picked = [0_u64; BATCH];
     while done.stolen < want {
-        let Ok(mut picked) = fallible::try_with_capacity::<u64>(BATCH) else {
-            break;
-        };
         let room = usize::try_from(want - done.stolen)
             .unwrap_or(BATCH)
             .min(BATCH);
-        let next = vmo.pick_pages(from, room, &mut picked, &mut |frame| {
+        let list = picked.get_mut(..room).unwrap_or_default();
+        let (noted, next) = vmo.pick_pages(from, list, &mut |frame| {
             done.scanned += 1;
             takes(mm::frame_owner(frame), scope, low) && spares(frame, requester)
         });
         // Only the pages the source still holds clean, while it holds them
         // still: a writable file's written pages stay.
-        done.stolen += vmo.reclaim_clean(&mut picked);
+        done.stolen += vmo.reclaim_clean(picked.get_mut(..noted).unwrap_or_default());
         match next {
             Some(index) => from = index,
             None => return (done, None),

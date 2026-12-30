@@ -8,7 +8,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1662 | 344 | 208 | **1110** |
+| x86_64 | coverage | 1661 | 344 | 208 | **1109** |
 | aarch64 | debug | 560 | 279 | 126 | **155** |
 | armv7a | debug | 837 | 343 | 287 | **207** |
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1662** unreached statements, coverage profile.
+**1661** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -29,7 +29,7 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when something has already failed | 59 | 4% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 208 | 13% |
-| Needs a test | 1110 | 67% |
+| Needs a test | 1109 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
 
@@ -131,7 +131,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `core` | `iommu.rs` |
 
-### x86_64: Needs a test — 1110 statements
+### x86_64: Needs a test — 1109 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -142,7 +142,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 65 | `core` | `arch/x86_64/msrlog.rs` |
 | 58 | `item` | `main.rs` |
 | 46 | `item` | `discovery/firmware.rs` |
-| 46 | `core` | `user/vmo.rs` |
+| 45 | `core` | `user/vmo.rs` |
 | 39 | `core` | `sched/direct.rs` |
 | 38 | `core` | `arch/x86_64/mod.rs` |
 | 38 | `item` | `discovery/pci/virtio.rs` |

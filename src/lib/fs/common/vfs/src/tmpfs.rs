@@ -206,6 +206,22 @@ pub trait Pages: Send + Sync + fmt::Debug {
     fn dirty_changed(&self) {}
 }
 
+/// Move those of `pages` that `keep` accepts to the front, in their order, and
+/// answer them: `Vec::retain` for a list that is not a `Vec`.
+pub fn keep_where(pages: &mut [u64], mut keep: impl FnMut(u64) -> bool) -> &[u64] {
+    let mut kept = 0;
+    for from in 0..pages.len() {
+        if let Some(page) = pages.get(from).copied()
+            && keep(page)
+            && let Some(to) = pages.get_mut(kept)
+        {
+            *to = page;
+            kept += 1;
+        }
+    }
+    pages.get(..kept).unwrap_or_default()
+}
+
 /// Where a file's pages come from when the cache does not have them.
 ///
 /// The page cache is the inode's [`Pages`], on tmpfs and btrfs alike, and a
@@ -285,10 +301,11 @@ pub trait PageSource: Send + Sync + fmt::Debug {
         false
     }
 
-    /// Reclaim's question, page by page: keep in `pages` (indices, lowest
-    /// first) only those whose bytes the source holds as the cache does --
-    /// none written since its last writeback, none a write is copying into
-    /// or a writeback is reading -- and call `drop` with them while the file
+    /// Reclaim's question, page by page: move to the front of `pages`
+    /// (indices, lowest first) those whose bytes the source holds as the cache
+    /// does -- none written since its last writeback, none a write is copying
+    /// into or a writeback is reading ([`keep_where`]) -- and call `drop` with
+    /// those alone while the file
     /// holds them still, so that no write or writeback reaches one of them
     /// before `drop` returns. Answers what `drop` answered, the pages it gave
     /// back; 0 without calling it when none is clean.
@@ -296,8 +313,10 @@ pub trait PageSource: Send + Sync + fmt::Debug {
     /// Called with no spin lock held; `drop` takes the pages out of every
     /// mapping, so the source holds none of its own across the call either.
     /// The default is for a source whose every page is clean whenever
-    /// [`PageSource::reclaimable`] says so: a read-only mount's.
-    fn reclaim_clean(&self, pages: &mut Vec<u64>, drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
+    /// [`PageSource::reclaimable`] says so: a read-only mount's. It allocates
+    /// nothing on the way to `drop`: a reclaim is asked where there may be
+    /// nothing left to allocate.
+    fn reclaim_clean(&self, pages: &mut [u64], drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
         if self.reclaimable() && !pages.is_empty() {
             drop(pages)
         } else {

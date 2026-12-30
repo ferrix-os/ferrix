@@ -507,7 +507,7 @@ impl Filler for Fill {
     /// comes because the volume refused it, is seen (consultant ledger 9898
     /// L2). The pages come lowest first, so those to give back are the ones
     /// before the first that reaches past the bound.
-    fn reclaim_clean(&self, pages: &mut Vec<u64>, drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
+    fn reclaim_clean(&self, pages: &mut [u64], drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
         self.source.reclaim_clean(pages, &mut |clean| {
             let below = self.below.load(Ordering::Acquire);
             let reaches_past = |index: u64| {

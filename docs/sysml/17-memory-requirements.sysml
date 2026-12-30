@@ -549,13 +549,17 @@ package FerrixMemoryRequirements {
             attribute :>> statement = "A heap allocation the heap refused after the drain shall,
                 where it may block, reclaim clean cache and try again while a reclaim gives some
                 back, at most eight times; not where it may not block, not inside a reclaim, and
-                not for a refusal the failure injection made.";
+                not for a refusal the failure injection made. The reclaim shall give pages back
+                though no heap allocation of its own is served.";
             attribute :>> criterion = "The page cache's self-check with kernel objects alone
                 (user::rehome_cache_check, check_a_refused_heap_allocation_reclaims): with a
-                512-page cached file of the check's own source and every free frame held, a
-                page of heap is served and the count of refused allocations a reclaim let in
-                grows, in at most three tries. Control: heap_or_reclaim answering None at
-                once -- the boot stops on the check's 'was not served after a reclaim'. Not in
+                512-page cached file of the check's own source, every free frame held and
+                every free object of every size class of the heap taken, a page of heap is
+                served and the count of refused allocations a reclaim let in grows, in at most
+                three tries. Controls: heap_or_reclaim answering None at once, and take_from's
+                list of pages had from the heap -- the boot stops on the check's 'was not served
+                after a reclaim'. The file is mapped by nobody: what a mapped one's
+                invalidation needs, and a file system's own source, are by reading. Not in
                 interrupt service (check_no_heap_reclaim_in_interrupt_service): heap_may_reclaim
                 answers yes in the check's task, with interrupts on and nothing held, and no for
                 the same task inside irq::serviced, where only its interrupt test can say no.
@@ -563,7 +567,8 @@ package FerrixMemoryRequirements {
                 reclaim or kill inside interrupt service' (f107-irq-c1).";
             attribute :>> parent = "H.MEM.11";
             attribute :>> unit = ("mm::heap_or_reclaim", "mm::heap_may_reclaim",
-                "mm::injection_refused", "mm::reclaim_for_kernel");
+                "mm::injection_refused", "mm::reclaim_for_kernel", "user::cache::take_from",
+                "user::vmo::Vmo::pick_pages");
         }
         requirement <'L.mm.137'> theKernelsHeadroomIsRefilled : ItemLowLevel {
             attribute :>> statement = "When a kernel frame leaves fewer than half the watermark

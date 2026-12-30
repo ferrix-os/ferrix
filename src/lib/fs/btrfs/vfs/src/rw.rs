@@ -208,7 +208,7 @@ use ferrix_btrfs::items::Timespec as BtrfsTime;
 use ferrix_btrfs_write::fs::NewInode;
 use ferrix_btrfs_write::{Error as WriteError, Reserve, Unsupported, WriteDevice, WriteVolume};
 use ferrix_sync::{Parker, Parking, SleepLock, SleepLockGuard};
-use ferrix_vfs::tmpfs::{PAGE_SIZE, PageSource, Pages, Storage};
+use ferrix_vfs::tmpfs::{PAGE_SIZE, PageSource, Pages, Storage, keep_where};
 use ferrix_vfs::{
     Clock, DirEntry, Errno, FIRST_CURSOR, FileSystem, FileType, Inode, Metadata, NewNode, Result,
     SetAttributes, StatFs, Timespec,
@@ -1389,20 +1389,21 @@ impl<D: WriteHandle> PageSource for Source<D> {
     /// `reclaiming` set, so that no write starts on the file until they are
     /// gone. A reclaim of this file already under way is left to finish: its
     /// pages are not handed over twice.
-    fn reclaim_clean(&self, pages: &mut Vec<u64>, drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
-        {
+    fn reclaim_clean(&self, pages: &mut [u64], drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
+        let clean = {
             let dirty = self.dirty.lock();
             let mut still = self.still.lock();
             if still.reclaiming {
                 return 0;
             }
-            pages.retain(|&page| !dirty.contains(&page) && !still.holds(page));
-            if pages.is_empty() {
+            let clean = keep_where(pages, |page| !dirty.contains(&page) && !still.holds(page));
+            if clean.is_empty() {
                 return 0;
             }
             still.reclaiming = true;
-        }
-        let stolen = drop(pages);
+            clean
+        };
+        let stolen = drop(clean);
         self.still.lock().reclaiming = false;
         self.shared.wake();
         stolen

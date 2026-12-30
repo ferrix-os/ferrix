@@ -423,8 +423,8 @@
     },
     "user/cache.rs": {
       "bucket": "job",
-      "what": "register and take_from under a job's cache",
-      "sites": 5
+      "what": "register under a job's cache, and the copied list a count walks",
+      "sites": 4
     },
     "user/memory_type.rs": {
       "bucket": "boot",
@@ -449,7 +449,7 @@
     "user/vmo.rs": {
       "bucket": "job",
       "what": "the object's payer or charge_target",
-      "sites": 52
+      "sites": 51
     },
     "vmap.rs": {
       "bucket": "pool",

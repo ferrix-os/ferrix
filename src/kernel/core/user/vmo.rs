@@ -315,15 +315,16 @@ pub trait Filler: Send + Sync + fmt::Debug {
         false
     }
 
-    /// Keep in `pages` those the source holds as the object does, and call
-    /// `drop` with them while the file holds them still: no write copies into
+    /// Move to the front of `pages` those the source holds as the object does,
+    /// and call `drop` with those alone while the file holds them still: no write copies into
     /// one and no writeback reads one until `drop` returns. What `drop` gave
     /// back. The default, for a source whose every page is clean whenever
     /// [`Filler::reclaimable`] says so, drops them all; never with none.
+    /// Nothing on the way to `drop` allocates (L.mm.136).
     ///
     /// Called with no spin lock held, as `drop`, which is
     /// [`Vmo::decommit_range`]'s caller, must be.
-    fn reclaim_clean(&self, pages: &mut Vec<u64>, drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
+    fn reclaim_clean(&self, pages: &mut [u64], drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
         if self.reclaimable() && !pages.is_empty() {
             drop(pages)
         } else {
@@ -832,6 +833,10 @@ fn runs_of(frames: &[(u64, Frame)], out: &mut [(u64, u64)]) -> usize {
 /// out.
 const CHUNK: usize = 32;
 
+/// [`CHUNK`] for a reclaim's take, which stands below whatever allocation the
+/// heap refused: a fourth of the list, and of the runs, on the stack.
+const CLEAN_CHUNK: usize = 8;
+
 /// The address space phase one ran under the lock of, which phase two must
 /// therefore not visit.
 #[derive(Debug)]
@@ -1169,7 +1174,7 @@ impl Vmo {
     /// pages lock ([`Vmo::take_clean_range`]), and leaves one that was written.
     ///
     /// Must be called with no spin lock held, as [`Vmo::decommit_range`] must.
-    pub(crate) fn reclaim_clean(&self, picked: &mut Vec<u64>) -> u64 {
+    pub(crate) fn reclaim_clean(&self, picked: &mut [u64]) -> u64 {
         if !self.reclaimable() {
             return 0;
         }
@@ -1194,31 +1199,32 @@ impl Vmo {
     }
 
     /// Note, in `out`, the index of each committed page from `from` whose
-    /// frame `pick` accepts and that is not held, until `room` are noted or
+    /// frame `pick` accepts and that is not held, until `out` is full or
     /// [`CHUNK`]-many pages were looked at; `pick` sees each page looked at.
-    /// `out` has room for `room` already. The index to go on from, or
-    /// `None` at the end of the object.
+    /// How many are noted, and the index to go on from, or `None` at the end
+    /// of the object.
     pub(crate) fn pick_pages(
         &self,
         from: u64,
-        room: usize,
-        out: &mut Vec<u64>,
+        out: &mut [u64],
         pick: &mut dyn FnMut(Frame) -> bool,
-    ) -> Option<u64> {
+    ) -> (usize, Option<u64>) {
+        let mut noted = 0;
         // SEAL: read
         let state = self.pages.lock();
         for (looked, (&index, &frame)) in state.frames.range(from..).enumerate() {
-            if out.len() >= room || looked >= CHUNK {
-                return Some(index);
+            if noted >= out.len() || looked >= CHUNK {
+                return (noted, Some(index));
             }
             if !state.held.contains_key(&index)
                 && pick(frame)
-                && crate::fallible::push_within(out, index).is_err()
+                && let Some(slot) = out.get_mut(noted)
             {
-                return Some(index);
+                *slot = index;
+                noted += 1;
             }
         }
-        None
+        (noted, None)
     }
 
     /// Call `visit` with the frame of each committed page.
@@ -2386,7 +2392,7 @@ impl Vmo {
                 self.retire(retired, None);
                 given
             }
-            Err(AllocError) => self.decommit_in_chunks(first, first.saturating_add(pages), false),
+            Err(AllocError) => self.decommit_in_chunks(first, first.saturating_add(pages)),
         }
     }
 
@@ -2403,16 +2409,17 @@ impl Vmo {
                 self.retire(retired, None);
                 given
             }
-            Err(AllocError) => self.decommit_in_chunks(first, first.saturating_add(pages), true),
+            Err(AllocError) => self.decommit_clean_in_chunks(first, first.saturating_add(pages)),
         }
     }
 
     /// [`Vmo::decommit_range`] over `first..end` with no memory for the list
     /// of what it takes: [`CHUNK`] pages at a time, each chunk through all
     /// three phases before the next is taken. Slower -- a shootdown a chunk
-    /// -- and the same in the end. With `clean`, for reclaim, a chunk leaves every
-    /// page a mapping wrote ([`Pages::take_clean_into`]).
-    fn decommit_in_chunks(&self, first: u64, end: u64, clean: bool) -> usize {
+    /// -- and the same in the end. Never inlined: its arrays would stand below
+    /// the take that has its list, too (F-107).
+    #[inline(never)]
+    fn decommit_in_chunks(&self, first: u64, end: u64) -> usize {
         #[cfg(ferrix_personality = "user")]
         if self.is_placed() {
             return 0;
@@ -2427,15 +2434,44 @@ impl Vmo {
                 if state.sealed {
                     break;
                 }
-                if clean {
-                    state.take_clean_into(start, end, &mut chunk)
-                } else {
-                    state.take_into(start, end, &mut chunk, false)
-                }
+                state.take_into(start, end, &mut chunk, false)
             };
             let frames = chunk.get(..taken).unwrap_or(&[]);
             given += frames.len();
             let mut runs = [(0, 0); RUNS];
+            let count = runs_of(frames, &mut runs);
+            self.retire_runs(frames, true, runs.get(..count).unwrap_or(&[]), None, false);
+            from = next;
+        }
+        given
+    }
+
+    /// [`Vmo::decommit_in_chunks`] for reclaim: [`CLEAN_CHUNK`] pages at a
+    /// time, and a chunk leaves every page a mapping wrote
+    /// ([`Pages::take_clean_into`]). Never inlined: its arrays would stand
+    /// below the take that has its list, too (F-107).
+    #[inline(never)]
+    fn decommit_clean_in_chunks(&self, first: u64, end: u64) -> usize {
+        #[cfg(ferrix_personality = "user")]
+        if self.is_placed() {
+            return 0;
+        }
+        let mut given = 0;
+        let mut from = Some(first);
+        while let Some(start) = from {
+            let mut chunk = [(0, 0); CLEAN_CHUNK];
+            let (taken, next) = {
+                // SEAL: refused
+                let mut state = self.pages.lock();
+                if state.sealed {
+                    break;
+                }
+                state.take_clean_into(start, end, &mut chunk)
+            };
+            let frames = chunk.get(..taken).unwrap_or(&[]);
+            given += frames.len();
+            // No more runs than frames.
+            let mut runs = [(0, 0); CLEAN_CHUNK];
             let count = runs_of(frames, &mut runs);
             self.retire_runs(frames, true, runs.get(..count).unwrap_or(&[]), None, false);
             from = next;

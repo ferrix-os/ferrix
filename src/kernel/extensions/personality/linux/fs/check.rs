@@ -692,7 +692,7 @@ impl PageSource for CutSource {
 
     /// Every page handed is clean, as by default; before they go, the cut
     /// `cut_in_reclaim` asks for.
-    fn reclaim_clean(&self, pages: &mut Vec<u64>, drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
+    fn reclaim_clean(&self, pages: &mut [u64], drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
         let cut = self.cut_in_reclaim.swap(u64::MAX, Ordering::Relaxed);
         let store = self.store.lock().clone();
         if cut != u64::MAX
