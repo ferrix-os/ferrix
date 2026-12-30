@@ -128,6 +128,16 @@ resident-counts work owns: trimmed, ARMv7-A could go back to four, on a
 ledger line of its own). The per-processor interrupt stack (column (c)) is
 a BACKLOG row, a later improvement, not started.
 
+### 1b. The reclaim walked to its end (2026-12-30)
+
+The figures above stop at a reclaim's first `dyn` call. Followed, a reclaim is
+7,048 / 6,848 / 5,840 bytes deep (x86-64 / AArch64 / ARMv7-A), wherever an
+allocation the heap refuses asks for one, and x86-64's worst line read 19,376 of
+20,480. `retire_runs` trimmed (`forget_together` and `forget_one_at_a_time` are
+functions of their own), it is 6,280 on x86-64, and x86-64 has six pages: the
+same rule, trim first and then pages only as far as the figures need. Trimmed by
+2,304 bytes more it could go back to five.
+
 **One release body on a kernel stack (2026-11-13, F-113; ledger 9414, 9427).** A process's release sends signals (its parent's exit signal, a namespace's init's `SIGKILL` to every member), and a fatal one ends its target, which is released at once when no thread of it is live: a target's own exit racing its killer's look at the live count let the killer run that release inside its own, at every link of a chain, with no bound. Now a release reached while another runs on the same task is owed to the outermost release there and run after it, before it returns (`Process::release`): a Linux thread keeps the list on its `Thread`, a kernel task in one of 16 slots found by its address. The residual: a 17th kernel task inside a release at once, or a process no longer listed, releases at once as before, counted in every build and said once ("release: no slot for a kernel task's owed list; released at once"). `check-stack-depth`'s listing names the entry bounded; `test-release-chain` holds nesting to one.
 
 ## 2. B: the emptying is an emptier task's

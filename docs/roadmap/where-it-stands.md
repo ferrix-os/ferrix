@@ -239,9 +239,9 @@ on a branch is not listed.
   to the reaper (F-104, ed534de8d). F-107 followed on 2026-11-12: `check-stack-depth`
   reads one figure a kernel and follows x86-64's and ARMv7-A's calls
   (babb669bc), and a kernel stack holds its deepest path with a page left
-  after the deepest locals were trimmed (76037146d): five pages on x86-64
-  (20,480 bytes, and 20 KiB interrupt stacks) and on ARMv7-A, six on AArch64
-  (24,576); `check-stack-depth` and `check-frames` are green on all three.
+  after the deepest locals were trimmed (76037146d): five pages on ARMv7-A
+  (20,480 bytes), six on AArch64 and, since 2026-12-30, on x86-64 (24,576, and
+  24 KiB interrupt stacks); `check-stack-depth` and `check-frames` are green on all three.
   The row lists every recursion under a judged line with its bound (fa6f58e8f).
 * **The crate split** (`docs/microkernel/CRATE-SPLIT.md`, the customer's place
   `src/kernel/extensions/`, 2026-11-05). S0 (the kernel checks read one record

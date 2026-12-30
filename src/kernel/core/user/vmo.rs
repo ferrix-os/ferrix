@@ -2911,7 +2911,8 @@ impl Vmo {
     /// space's address and the id -- and each step takes the least key past
     /// the last one visited. A mapper there all along is visited exactly once;
     /// one attached meanwhile cannot reach the frames, which were out of the
-    /// object before it came.
+    /// object before it came. Never inlined, as [`forget_together`] is not.
+    #[inline(never)]
     fn forget_one_at_a_time(
         &self,
         except: Option<&AddressSpace>,
@@ -2968,7 +2969,10 @@ struct Visit {
 }
 
 /// Phase two with the list: ask every space in `visits`, then one shootdown
-/// for all of them and `own`'s, then release what cuts took.
+/// for all of them and `own`'s, then release what cuts took. Never inlined: its
+/// set of pages would stand below [`Vmo::mapped_by`]'s allocation, which is the
+/// deepest thing a retirement asks (F-107).
+#[inline(never)]
 fn forget_together(
     mut visits: Vec<Visit>,
     runs: &[(u64, u64)],

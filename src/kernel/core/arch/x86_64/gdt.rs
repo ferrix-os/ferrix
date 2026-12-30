@@ -195,8 +195,8 @@ const IST_STACKS: usize = 4;
 /// Bytes in each interrupt stack table stack.
 ///
 /// The same as a vmap stack, which is what a secondary processor's come from:
-/// five pages since F-107.
-const IST_STACK_SIZE: usize = 20 * 1024;
+/// six pages since 2026-12-30.
+const IST_STACK_SIZE: usize = 24 * 1024;
 
 /// Bytes left above each IST entry: one word counting the exceptions using the
 /// stack, and one to keep the entry sixteen-byte aligned. `trap.rs`'s paranoid

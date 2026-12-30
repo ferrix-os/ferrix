@@ -138,7 +138,7 @@ pub(crate) struct InputDevice {
     ///
     /// Boxed. A `Session` holds every bitmap the device declared and a whole
     /// report's worth of events -- several kilobytes -- and a kernel task
-    /// has four pages of stack (`vmap::STACK_PAGES`). Built on the stack
+    /// has a few pages of stack (`vmap::STACK_PAGES`). Built on the stack
     /// and moved into an `Arc` it overflowed that stack, and a kernel stack
     /// that overflows is a double fault.
     pub(crate) session: SpinLock<Box<Session>>,

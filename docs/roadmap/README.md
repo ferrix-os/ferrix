@@ -175,7 +175,7 @@ The sidebar marks each stage: ✓ done, ◐ in progress, ○ not started.
   v0.3.0 (tagged 2026-11-08), v0.3.1 (2026-11-25) and Rust 1.99.1; memory under pressure (the heap
   reclaims at the floor and asks the OOM kill for room, a btrfs abort no longer
   poisons reads, `memkeep` keeps free memory above a mark), a hung program
-  restarted rather than the machine reset, kernel stacks of five, six and five
+  restarted rather than the machine reset, kernel stacks of six, six and five
   pages with a check that holds the deepest path, an exit that is never refused,
   `/proc/meminfo` and resident counts kept rather than walked, a futex wait on
   no queue and an epoll wait that does not walk its registrations, fixes and a

@@ -31,8 +31,15 @@ counted. Each architecture prints how many calls and jumps through a register or
 follow. An image with a call through a long-branch thunk or through a GOT slot that resolves to no
 function is not judged, and the row fails on it.
 
-A LOWER BOUND, and read as one: calls through a register or memory (a `dyn` or a function pointer)
-are not followed, nor failure paths, formatting and drops; `job::notify`'s `Once` is left out below
+A RECLAIM (F-167's review, ledger 12868): the deepest thing an allocation can ask, and the pages go back
+through a `dyn` twice and a closure twice. Those calls are named by hand at `HIDDEN_CALLS`, each pattern
+failing closed when no function matches it, and the reclaim is walked once, by itself: it is never begun
+inside itself, but what it allocates it does ask of the allocator that is already below it, so its depth
+stands whole wherever a line reaches it (`fold_reclaim`).
+
+A LOWER BOUND, and read as one: other calls through a register or memory (a `dyn` or a function pointer)
+are not followed, `Filler::fill` among them, by which a fault on a file's page reads the disk on the
+faulting task's stack and which by hand is deeper than any line here (F-168, open); nor failure paths, formatting and drops; `job::notify`'s `Once` is left out below
 `with_context` (its first use is at boot). A tail call counts as a call, its caller's frame kept. It
 catches a by-value copy back on a path it walks; it does not prove no other path is deeper.
 """
@@ -86,6 +93,8 @@ NOT_JUDGED = {}
 # `Vmo::retire` passes `cut` false, and `ShadowCopies` exists only with `cut`, which only `cut_mappings`
 # passes, so nothing below `sys_clone` reaches this; a truncation does, not through clone.
 CLONE_CANNOT = "ShadowCopies>::finish"
+# Giving clean cache back, which an allocation the heap refused asks for: see `RECLAIM_CANNOT`.
+RECLAIM = "ferrix_kernel_core::user::cache::reclaim"
 # What a timer's interrupt cannot reach, though a call leads there: each is begun only behind a test
 # that refuses it in an interrupt, which a call graph cannot read (ledger 8665, 8738 C1-C3). Each names
 # its guard, the requirement that makes it so and the control that fired when the guard went, and
@@ -110,7 +119,64 @@ INTERRUPT_CANNOT = {
         "interrupts are masked, and its `irq::in_interrupt` test says no there too (L.mm.138, "
         "L.mm.136's case): control f107-irq-c1, the interrupt test removed",
     ),
+    RECLAIM: (
+        "callers",
+        None,
+        "from a timer's interrupt the calls lead to the reclaim by the kernel's allocator alone "
+        "(`mm::heap_or_reclaim`, `mm::reservation_grow`), and both ask `mm::heap_may_reclaim` first, as the "
+        "kill does (L.mm.136): the same control. Any other caller there is a problem (`RECLAIM_GUARDED`). "
+        "A heap charge asks for one too (`quota::KernelHeap`'s, through a `dyn` no walk follows), behind "
+        "`sched::may_block`",
+    ),
 }
+# What a reclaim (`RECLAIM`) does not reach though a call leads there. Itself and the heap's kill: it marks
+# its task for its length, and `mm::heap_may_reclaim` says no to a marked task, so an allocation it makes is
+# refused as it stands (L.mm.136, FX-0973). A cut's copies: `Vmo::reclaim_clean` retires with `cut` false,
+# and `AddressSpace::forget_runs` takes a shadow's pages, by `Vmo::take_range`, only for the file a cut names.
+RECLAIM_CANNOT = re.compile(
+    r"^ferrix_kernel_core::(user::cache::reclaim|object::oom::for_kernel_heap)$"
+    r"|ShadowCopies>::finish$|^<ferrix_kernel_core::user::vmo::Vmo>::take_range$"
+)
+# The reclaim's callers that a timer's interrupt reaches, each asking `mm::heap_may_reclaim` itself, the
+# allocator where one of them is inlined into it. `mm::reclaim_for_kernel` asks nothing: where an image
+# keeps it as a function of its own, its callers are judged in its place.
+RECLAIM_THROUGH = "ferrix_kernel_core::mm::reclaim_for_kernel"
+RECLAIM_GUARDED = re.compile(
+    r"^ferrix_kernel_core::mm::(refill_headroom|heap_or_reclaim|reservation_grow)$"
+    r"|^<ferrix_kernel_core::mm::KernelAllocator as core::alloc::global::GlobalAlloc>::(alloc|realloc)$"
+)
+# Calls on a reclaim's way that go through a `dyn`, a closure handed on or a function pointer, which no
+# disassembly names: (the callers, the callees, what the call is). Each pattern is matched against every
+# function but a check's (`A_CHECK`), and all of its callers are taken to call all of its callees. In an image
+# with the syscall layer a pattern that matches nothing is a problem: the call was renamed, name it again.
+A_CHECK = re.compile(r"_check::|::check::|raised_checks|_check>|::check>")
+HIDDEN_CALLS = (
+    (
+        r"^<ferrix_kernel_core::user::vmo::Vmo>::reclaim_clean$",
+        r" as ferrix_kernel_core::user::vmo::Filler>::reclaim_clean$",
+        "the object's `dyn Filler`",
+    ),
+    (
+        r" as ferrix_kernel_core::user::vmo::Filler>::reclaim_clean$",
+        r" as ferrix_vfs::tmpfs::PageSource>::reclaim_clean$",
+        "the file's `dyn PageSource`",
+    ),
+    (
+        r" as ferrix_vfs::tmpfs::PageSource>::reclaim_clean$",
+        r" as ferrix_kernel_core::user::vmo::Filler>::reclaim_clean::\{closure#0\}$",
+        "`drop`, which the filler hands its source",
+    ),
+    (
+        r" as ferrix_kernel_core::user::vmo::Filler>::reclaim_clean::\{closure#0\}$",
+        r"^<ferrix_kernel_core::user::vmo::Vmo>::reclaim_clean::\{closure#0\}$",
+        "`drop`, which the object hands its filler",
+    ),
+    (
+        r"^ferrix_kernel_core::user::cache::(shrink|reclaim)$",
+        r"^ferrix_kernel_load::fs::shrink_dentries$",
+        "the filesystem's shrinker (`cache::install_shrinker`)",
+    ),
+)
 # What `Drop for Task` hands the reaper where it may not sleep, and so does not reach there; and what
 # its two slots hold, nothing at a drop (FX-0534's rule): a slot's payload is reached by no last drop.
 HANDED_OVER = re.compile(
@@ -214,6 +280,8 @@ RECURSIONS = (
         (r"<ferrix_kernel_core::user::vmo::Vmo>::retire_runs$",
          r"<ferrix_kernel_core::user::vmo::Vmo>::retire$",
          r"<ferrix_kernel_core::user::vmo::Vmo>::decommit_in_chunks$",
+         r"<ferrix_kernel_core::user::vmo::Vmo>::forget_one_at_a_time$",
+         r"^ferrix_kernel_core::user::vmo::forget_together$",
          r"<ferrix_kernel_core::user::vmo::ShadowCopies>::finish$"),
         True,
         "retire_runs hands back ShadowCopies only with `cut` (a truncation, Vmo::cut_mappings: "
@@ -704,6 +772,62 @@ def drop_rest(frames, calls, problems):
     return walk.depth(start)
 
 
+def reclaims_in_interrupt(walk, calls, starts, problems):
+    """A problem for each function `walk` reaches from an interrupt's `starts` that calls the reclaim and is
+    none of `RECLAIM_GUARDED`: the reclaim is cut there whole, for a test its callers make."""
+    seen, todo = set(starts), list(starts)
+    while todo:
+        name = todo.pop()
+        asks = {RECLAIM, RECLAIM_THROUGH} & set(calls.get(name, ()))
+        if asks and name != RECLAIM_THROUGH and not RECLAIM_GUARDED.search(name):
+            problems.append(
+                f"`{name[:100]}` calls the reclaim and is reached from a timer's interrupt: it is not one of "
+                "RECLAIM_GUARDED, so say what refuses it there"
+            )
+        for callee in walk.callees(name):
+            if callee not in seen:
+                seen.add(callee)
+                todo.append(callee)
+
+
+def hidden_calls(frames, calls, user, problems, hidden=HIDDEN_CALLS):
+    """`calls` with `HIDDEN_CALLS`' calls in it, and how many were added; a pattern that matches no
+    function is a problem, but in a user kernel, whose files are linuxd's."""
+    out, added = dict(calls), 0
+    for callers, callees, what in hidden:
+        both = [
+            sorted(name for name in frames if re.search(pattern, name) and not A_CHECK.search(name))
+            for pattern in (callers, callees)
+        ]
+        for pattern, found in zip((callers, callees), both):
+            if not found and not user:
+                problems.append(f"no function matches `{pattern}` ({what}): the hidden call was renamed, name it again")
+        # The shrinker's caller may be inlined into the reclaim: both patterns' functions then call it.
+        for caller in both[0]:
+            more = sorted(set(out.get(caller, ())) | set(both[1]))
+            added += len(more) - len(out.get(caller, ()))
+            out[caller] = more
+    return out, added
+
+
+def fold_reclaim(frames, calls, call_bytes):
+    """The reclaim walked by itself, and `frames` and `calls` in which it is one function of that depth
+    that calls nothing: what it allocates goes through the allocator that called it a second time, which a
+    walk that counts a function once would miss. Answers them with the reclaim's walk, or None for it in an
+    image with no reclaim."""
+    if RECLAIM not in frames:
+        return frames, calls, None
+    walk = Walk(
+        frames,
+        calls,
+        lambda name: bool(LEAVE_OUT.search(name) or RECLAIM_CANNOT.search(name)),
+        call_bytes,
+    )
+    whole = dict(frames)
+    whole[RECLAIM] = walk.depth(RECLAIM) - call_bytes
+    return whole, dict(calls, **{RECLAIM: []}), walk
+
+
 def empties_nothing(frames, calls, problems):
     """L.object.374's walks: from each rule's start by the calls the walk follows, the functions
     reached, and a problem for each way to what it must not reach. Answers a line's text, or None for
@@ -764,11 +888,18 @@ def judge(frames, calls, arch, stack_bytes, unresolved=0, show_chains=False, unf
     if why_not:
         problems.append(f"{arch}: {why_not}")
     each = CALL_BYTES[arch]
-    plain = Walk(frames, calls, LEAVE_OUT.search, each)
+    user = not any("ferrix_kernel_load::" in name for name in frames)
+    seen_calls, hidden = hidden_calls(frames, calls, user, problems)
+    folded, below_reclaim, reclaim_walk = fold_reclaim(frames, seen_calls, each)
+    plain = Walk(folded, below_reclaim, LEAVE_OUT.search, each)
+    # The emptier is marked inside a reclaim for its whole life (L.object.376), so it begins none.
+    marked = Walk(
+        frames, calls, lambda name: bool(LEAVE_OUT.search(name)) or name == RECLAIM, each
+    )
     whole = {name for name, (kind, _, _) in INTERRUPT_CANNOT.items() if kind == "callers"}
     inside = {name: kept for name, (kind, kept, _) in INTERRUPT_CANNOT.items() if kind == "inside"}
     under_irq = Walk(frames, calls, lambda name: bool(LEAVE_OUT.search(name)) or name in whole, each, inside)
-    clone_walk = Walk(frames, calls, lambda name: bool(LEAVE_OUT.search(name)) or CLONE_CANNOT in name, each)
+    clone_walk = Walk(folded, below_reclaim, lambda name: bool(LEAVE_OUT.search(name)) or CLONE_CANNOT in name, each)
 
     def chain_line(label, chain):
         if show_chains:
@@ -808,7 +939,6 @@ def judge(frames, calls, arch, stack_bytes, unresolved=0, show_chains=False, unf
         f"stack-depth: {arch}: under a timer's interrupt, not walked (INTERRUPT_CANNOT): "
         + (", ".join(cut) or "none in this image")
     )
-    user = not any("ferrix_kernel_load::" in name for name in frames)
     rows_named(frames, user, problems)
     paths = (
         (("a region's process made", way_in + USER_NATIVE, USER_SUBTREE),)
@@ -840,6 +970,7 @@ def judge(frames, calls, arch, stack_bytes, unresolved=0, show_chains=False, unf
             if deep_timer is None:
                 top = max((timer, above or timer), key=lambda name: (under_irq.depth(name), name))
                 deep_timer = under_irq.depth(top) + rest
+                reclaims_in_interrupt(under_irq, calls, {name for name in (timer, above) if name}, problems)
                 chain_line("a timer's interrupt", under_irq.chain(top))
             total = frame["entry"] + sum(frames[name] + each for name in names)
             depth = plain.depth(below)
@@ -853,6 +984,12 @@ def judge(frames, calls, arch, stack_bytes, unresolved=0, show_chains=False, unf
                 problems.append(
                     f"{arch}: {label} under a timer's interrupt reaches {worst} of {stack_bytes} bytes, {floor} to be left"
                 )
+        if reclaim_walk:
+            lines.append(
+                f"stack-depth: {arch}: a reclaim, wherever a line reaches one: {reclaim_walk.depth(RECLAIM)}, "
+                f"{hidden} hidden calls named by hand"
+            )
+            chain_line("a reclaim", reclaim_walk.chain(RECLAIM))
         # All of what direct calls reach below `sys_clone`, as possible, but what `CLONE_CANNOT` says.
         clone = None if user else named_on_path(frames, "family::sys_clone", problems)
         if clone:
@@ -888,13 +1025,13 @@ def judge(frames, calls, arch, stack_bytes, unresolved=0, show_chains=False, unf
                 )
         # The OOM kill's emptier, a kernel task: its chunk under a timer's interrupt (L.object.376).
         if EMPTIER in frames:
-            depth = plain.depth(EMPTIER)
+            depth = marked.depth(EMPTIER)
             worst = depth + frame["interrupt"] + deep_timer
             lines.append(
                 f"stack-depth: {arch}: the OOM emptier: {depth} + {frame['interrupt']} + {deep_timer} the "
                 f"timer's = {worst} of {stack_bytes}, a lower bound{remark}"
             )
-            chain_line("the OOM emptier", plain.chain(EMPTIER))
+            chain_line("the OOM emptier", marked.chain(EMPTIER))
             if worst > stack_bytes - floor:
                 problems.append(
                     f"{arch}: the OOM emptier under a timer's interrupt reaches {worst} of {stack_bytes} bytes, "
@@ -921,9 +1058,11 @@ def judge(frames, calls, arch, stack_bytes, unresolved=0, show_chains=False, unf
         ]
         roots += [(clone_walk, clone)] if clone else []
         roots += [(under_irq, name) for name in (timer, above) if name]
-        roots += [(plain, name) for name in (EXIT, EMPTIER) if name in frames]
+        roots += [(plain, EXIT)] if EXIT in frames else []
+        roots += [(marked, EMPTIER)] if EMPTIER in frames else []
+        roots += [(reclaim_walk, RECLAIM)] if reclaim_walk else []
         parts = sorted({part for walk, start in roots for part in walk.recursions(start)})
-        judge_recursions(arch, frames, parts, user, lines, problems, calls=calls)
+        judge_recursions(arch, frames, parts, user, lines, problems, calls=seen_calls)
     except CycleTooLarge as refused:
         problems.append(f"{arch}: {refused}")
     return lines, problems
@@ -1053,6 +1192,47 @@ def self_test():
     assert not_judged("x86_64", {"f": []}, 0) is None
     _, refused = judge({"f": 8}, {"f": ["__ARMv7ABSLongThunk_g"]}, "armv7a", 16384)
     assert any("not judged" in problem for problem in refused), refused
+    # A reclaim's hidden calls (F-167's review): named, each is followed, a check's function is not taken
+    # for the kernel's, and a pattern nothing matches is a problem but in a user kernel. The reclaim is then
+    # one function of its own whole depth, the allocator below it counted again; what its mark refuses is not
+    # below it.
+    top, alloc_name, source = "top", "alloc", "<fs::Disk as k::Source>::give"
+    sizes = {top: 8, alloc_name: 16, RECLAIM: 100, "give": 4, source: 200, "<x_check::S as k::Source>::give": 900}
+    edges = {top: [alloc_name], alloc_name: [RECLAIM], RECLAIM: ["give"], source: [alloc_name]}
+    named = ((r"^give$", r" as k::Source>::give$", "a dyn"),)
+    found = []
+    linked, added = hidden_calls(sizes, edges, False, found, named)
+    assert linked["give"] == [source] and added == 1 and not found and "give" not in edges, linked
+    whole_sizes, whole_edges, alone = fold_reclaim(sizes, linked, 8)
+    assert alone.depth(RECLAIM) == 100 + 4 + 200 + 16 + 4 * 8, alone.chain(RECLAIM)
+    assert Walk(whole_sizes, whole_edges, lambda name: False, 8).depth(top) == 8 + 16 + 320 + 6 * 8
+    assert fold_reclaim({"f": 8}, {}, 0) == ({"f": 8}, {}, None), "an image with no reclaim"
+    for pattern in ((r"^gone$", r" as k::Source>::give$", "x"), (r"^give$", r"^gone$", "x")):
+        found = []
+        hidden_calls(sizes, edges, False, found, (pattern,))
+        assert len(found) == 1 and "renamed" in found[0], found
+        found = []
+        hidden_calls(sizes, edges, True, found, (pattern,))
+        assert not found, "a user kernel is excepted"
+    # A caller of the reclaim that an interrupt reaches is one of the guarded ones, or a problem.
+    guarded_name = "<ferrix_kernel_core::mm::KernelAllocator as core::alloc::global::GlobalAlloc>::alloc"
+    beats = {"tick": 8, guarded_name: 8, "other": 8, RECLAIM: 100}
+    ways = {"tick": [guarded_name], guarded_name: [RECLAIM], "other": [RECLAIM]}
+    found = []
+    reclaims_in_interrupt(Walk(beats, ways, lambda name: name == RECLAIM), ways, {"tick"}, found)
+    assert not found, found
+    ways["tick"] = [guarded_name, "other"]
+    reclaims_in_interrupt(Walk(beats, ways, lambda name: name == RECLAIM), ways, {"tick"}, found)
+    assert len(found) == 1 and "`other`" in found[0], found
+    # The one that asks nothing: not a problem itself, and an unguarded caller of it is.
+    beats[RECLAIM_THROUGH] = 8
+    ways[RECLAIM_THROUGH], ways[guarded_name], ways["tick"] = [RECLAIM], [RECLAIM_THROUGH], [guarded_name]
+    found = []
+    reclaims_in_interrupt(Walk(beats, ways, lambda name: name == RECLAIM), ways, {"tick"}, found)
+    assert not found, found
+    ways["tick"], ways["other"] = [guarded_name, "other"], [RECLAIM_THROUGH]
+    reclaims_in_interrupt(Walk(beats, ways, lambda name: name == RECLAIM), ways, {"tick"}, found)
+    assert len(found) == 1 and "`other`" in found[0], found
     # L.object.374: the kill reaching an unmap, or its hand-off the allocator, is a problem; a way
     # through a switch or a task's last drop in a wake is not followed.
     kill, hand = EMPTIES_NOTHING[0][0], EMPTIES_NOTHING[1][0]
