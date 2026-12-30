@@ -233,7 +233,8 @@ const SERVICE_ROWS: &str = "[[partition]]\nname = \"front\"\nimage = \"sbin/serv
 app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\nhanded = [\"sbin/partition-hello\", { path = \"sbin/devmgr\", kind = \"public\" }]\n\n\
 [[partition]]\nname = \"back\"\nimage = \"sbin/service-probe\"\nrole = \"service\"\napp = \"probe\"\n\
 reserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\n\n\
-[[link]]\nfrom = \"front\"\nto = \"back\"\nkind = \"channel\"\nname = \"peer\"\n";
+[[link]]\nfrom = \"front\"\nto = \"back\"\nkind = \"channel\"\nname = \"peer\"\n\n\
+[[link]]\nfrom = \"back\"\nkind = \"log\"\nname = \"kernel-log\"\n";
 
 /// The row's verdict, given in the watch's hook on every line to there (and, with
 /// `--net`, after the unit is up and the host's TCP 7 was answered), so that it is given
@@ -467,6 +468,7 @@ const STARTS: u32 = 3;
 ///
 /// Verifies: L.object.390, L.object.396, L.object.397, L.object.398, L.object.399, L.object.413
 /// Verifies: H.SCHED.32, L.object.420, L.object.421
+/// Verifies: L.object.435, L.object.436
 fn test_services(args: &Args) -> Result<()> {
     boot_services(
         args,
@@ -1124,6 +1126,11 @@ fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
                 "service-probe  front start {start}: answered by start {start}, on a channel of this start"
             ),
             format!("service-probe  front start {start}: one VMO mapped twice shares its pages"),
+            // The row's one `log` link is the back's (L.object.436).
+            format!(
+                "service-probe  back start {start}: reads the kernel log to its end, its own line in it"
+            ),
+            format!("service-probe  front start {start}: the kernel log refused: AccessDenied"),
         ] {
             if at(&wanted).is_none() {
                 missing.push(wanted);

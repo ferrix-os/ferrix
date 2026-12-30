@@ -475,13 +475,8 @@
       "recursive": false
     },
     "src/lib/proto/partition-desc/src/lib.rs::check_kind": {
-      "complexity": 18,
-      "lines": 24,
-      "recursive": false
-    },
-    "src/lib/proto/partition-desc/src/lib.rs::check_links": {
-      "complexity": 23,
-      "lines": 24,
+      "complexity": 15,
+      "lines": 17,
       "recursive": false
     },
     "src/lib/proto/partition-desc/src/lib.rs::check_ports": {
@@ -521,7 +516,7 @@
     },
     "syscall/native.rs::answer": {
       "complexity": 44,
-      "lines": 154,
+      "lines": 155,
       "recursive": false
     },
     "syscall/native.rs::channel_read": {
@@ -575,8 +570,8 @@
       "recursive": false
     },
     "syscall/native/lift.rs::call": {
-      "complexity": 70,
-      "lines": 158,
+      "complexity": 66,
+      "lines": 148,
       "recursive": false
     },
     "syscall/native/region.rs::answer": {

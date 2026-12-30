@@ -31,6 +31,30 @@ The consultant's ledger (2026-12-09, the review of `wip/d08b-debts-r4`, question
 "lode and a processor service token under a user kernel, a BOOT-AUTHORITY §3 row" with the
 customer, as a flip precondition nobody owned. The customer has now given it to this project.
 
+## 1a. Until then: `lode` as a Linux program
+
+`lode` makes Linux calls alone (§5a), so `linuxd` can run it as it runs any program. `build --log`
+under a `personality=user` profile carries a `lode.service` of its own over the shipped one:
+`Type=exec`, `ExecStart=/sbin/lode serve --linux`, which is the service without init's channel.
+It is a stopgap for a development image, not NS-1:
+
+* It has what programs and init's units say, and `linuxd`'s `/dev/kmsg`; not what the kernel
+  itself or a native service writes on the debug log before Linux starts.
+* It becomes uid 91, but its job is no box: whoever is root in the Linux partition can stop it
+  and change its store. Nothing the claim relies on may be shown by it (N2).
+* **What it says is not lost with it.** `linuxd`'s console is the debug log, so every line init
+  or a program prints is in the kernel's log too, marked as a program's. One service unit of the
+  image may read that log (`[service] reads-log = "UNIT"`, a `log` link, `DEBUG_READ`, BOOT-AUTHORITY
+  §3) and take it off the machine: Linux can add to it, and can neither read nor change what the unit
+  has taken. It can push out what the unit has not taken yet, by printing the ring full first
+  (`log_buf_len=` makes it longer); the numbers skipped then say so.
+  That is NS-2's reader with the debug log's handle in the place of a new object. K1 is
+  amended by ledger 12873: `WRITE` and `TRANSFER` stand beside `READ`, for a service unit and not
+  a `log` row. K2's lost lines are numbers skipped. K3: the ring holds no kernel virtual address
+  (H.BOOT.9); it does hold physical ones and other programs' addresses, and what every program
+  prints.
+* No processor service token, as §2 has it, and no watchdog: init starts it again when it ends.
+
 ## 2. Finding: under `max` there is no processor service token to give
 
 Read in the tree on 3042e1065:

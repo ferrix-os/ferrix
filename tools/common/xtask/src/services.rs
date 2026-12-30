@@ -91,6 +91,12 @@ fn rows_of(mut services: Vec<(&str, &Service)>) -> Result<Option<String>> {
                 link.from, link.to, link.name
             );
         }
+        if let Some(unit) = &service.reads_log {
+            let _ = write!(
+                links,
+                "[[link]]\nfrom = \"{app}-{unit}\"\nkind = \"log\"\nname = \"kernel-log\"\n\n"
+            );
+        }
         for tpm in &service.tpm {
             let _ = write!(
                 links,

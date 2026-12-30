@@ -33,8 +33,8 @@
 //! # The log
 //!
 //! Every byte sent, the kernel's lines and programs' output alike, is also
-//! recorded in the kernel [`log`], which `syslog(2)` and a log control
-//! channel read. Recording is the one thing this module asks of it, and it
+//! recorded in the kernel [`log`], which `syslog(2)`, a log control
+//! channel and `DEBUG_READ` read. Recording is the one thing this module asks of it, and it
 //! takes no lock and never waits. The lines that say where the kernel is in
 //! memory are sent with [`println_unlogged!`] instead and are not recorded:
 //! [`write_unlogged`] lists them.

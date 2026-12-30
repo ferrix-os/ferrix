@@ -698,6 +698,23 @@ fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
 /// Where a version-2 partition's service part ends, from its start.
 const PARTITION_2_END: usize = PARTITION_BYTES_2;
 
+/// Verifies: L.object.436
+#[test]
+fn one_unit_alone_reads_the_kernel_log() {
+    let log = |row: u16, to: u16| link(row, to, LINK_LOG, b"kernel-log");
+    let bytes = file_2(&[log(1, 1)]);
+    let parsed = Description::parse(&bytes).unwrap();
+    assert_eq!(parsed.links().next().unwrap().kind(), LINK_LOG);
+    let mut said = log(1, 1);
+    said[PAYLOAD_AT] = 1;
+    for bad in [vec![log(1, 2)], vec![said], vec![log(1, 1), log(2, 2)]] {
+        assert_eq!(
+            Description::parse(&file_2(&bad)).err(),
+            Some(Malformed::Link)
+        );
+    }
+}
+
 /// Verifies: L.object.379
 #[test]
 fn the_tpms_record_names_no_place() {

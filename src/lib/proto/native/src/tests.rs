@@ -1245,6 +1245,7 @@ fn every_call_in_the_native_table_has_a_wrapper() {
     let _ = Device::from_owned(handle()).bind_domain();
     let _ = Device::from_owned(handle()).served();
     let _ = crate::lift_calls::debug_write(&sys, Handle(1), b"");
+    let _ = crate::lift_calls::debug_read(&sys, Handle(1), 0, &mut [0; 32]);
     let _ = crate::lift_calls::thread_yield(&sys);
     let _ = crate::lift_calls::clock_read(&sys, 0);
     let _ = crate::lift_calls::thread_affinity(&sys, 0, &[0; 8]);

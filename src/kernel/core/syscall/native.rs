@@ -639,6 +639,7 @@ fn answer(call: NativeCall, caller: &dyn Host, a: [u64; 6]) -> Result<usize, Err
         | NativeCall::SpaceWrite
         | NativeCall::SpaceClone => space_call(call, process, &a),
         NativeCall::DebugWrite
+        | NativeCall::DebugRead
         | NativeCall::ObjectKind
         | NativeCall::ThreadYield
         | NativeCall::ClockRead

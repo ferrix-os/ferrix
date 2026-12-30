@@ -33,3 +33,8 @@ most = "16"
 
 [tpm]
 slots = ["0-7"]
+
+[kernel-log]
+# How many units of an image may read the kernel log: what every program of the machine
+# prints, so whoever reads it is trusted with that. The format's bound is one.
+readers = "1"

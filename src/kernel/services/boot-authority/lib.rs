@@ -11,7 +11,7 @@
 
 use ferrix_native_abi::rights::{
     HANDED_DATA_RIGHTS, HANDED_IMAGE_RIGHTS, IMAGE_RIGHTS, Rights, TPM_DEVICE_RIGHTS,
-    UNIT_DATA_RIGHTS, UNIT_LOG_RIGHTS, UNIT_NET_RIGHTS,
+    UNIT_DATA_RIGHTS, UNIT_LOG_READER_RIGHTS, UNIT_LOG_RIGHTS, UNIT_NET_RIGHTS,
 };
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 
@@ -25,6 +25,8 @@ pub enum Held {
     Job,
     /// The debug log's write handle.
     DebugLog,
+    /// The debug log's handle of the one unit that also reads it, in its write handle's place.
+    LogReader,
     /// The partitions description, sealed.
     Description,
     /// A program's image, sealed.
@@ -67,7 +69,7 @@ fn is_of(object: BootObject, held: Held) -> bool {
     matches!(
         (object, held),
         (BootObject::Job, Held::Job)
-            | (BootObject::DebugLog, Held::DebugLog)
+            | (BootObject::DebugLog, Held::DebugLog | Held::LogReader)
             | (BootObject::Channel, Held::Channel | Held::Network)
             | (BootObject::Device, Held::DeviceGiven | Held::DeviceKept)
             | (
@@ -138,6 +140,8 @@ const MOST_ROWS: usize = 8;
 /// As a channel message holds.
 const MANY: usize = CHANNEL_MAX_HANDLES;
 
+/// The manager's, which also gives one unit its reader's handle (`UNIT_LOG_READER_RIGHTS`).
+const LOG_TO_PASS_ON_AND_READ: Rights = Rights(LOG_TO_PASS_ON.0 | Rights::READ.0);
 const LOG_TO_PASS_ON: Rights = Rights(Rights::WRITE.0 | Rights::DUPLICATE.0 | Rights::TRANSFER.0);
 const ARCHIVE: Rights = Rights(Rights::VMO.0 & !Rights::WRITE.0);
 
@@ -183,7 +187,7 @@ impl<const EXPLICIT_BIND: bool, const RETYPED: bool> Grants<EXPLICIT_BIND, RETYP
         },
         Row {
             held: Held::DebugLog,
-            rights: LOG_TO_PASS_ON,
+            rights: LOG_TO_PASS_ON_AND_READ,
             most: 1,
         },
         Row {
@@ -244,6 +248,11 @@ pub(crate) const SERVICE: Rows = Rows(&[
     Row {
         held: Held::DebugLog,
         rights: UNIT_LOG_RIGHTS,
+        most: 1,
+    },
+    Row {
+        held: Held::LogReader,
+        rights: UNIT_LOG_READER_RIGHTS,
         most: 1,
     },
     Row {

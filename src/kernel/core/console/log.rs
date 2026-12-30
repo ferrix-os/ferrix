@@ -10,11 +10,12 @@
 //! lines that carry the kernel's layout, which go to the port and the panic
 //! screen and nowhere else: see `console::write_unlogged`.
 //!
-//! Two readers take it out. `syslog(2)` (`dmesg`), in the Linux personality,
+//! Three readers take it out. `syslog(2)` (`dmesg`), in the Linux personality,
 //! and a ring-3 driver that holds a device whose binding may read the log --
 //! the Pixel 7's USB serial port -- through a log control channel
-//! (`src/kernel/core/interfaces/logctl`, `src/lib/proto/logctl`). Both are privileged: program output
-//! is here, and a program's output is its own.
+//! (`src/kernel/core/interfaces/logctl`, `src/lib/proto/logctl`), and under `personality=user` the one
+//! service unit whose debug log handle has `READ` (`DEBUG_READ`, L.object.435). All are
+//! privileged: program output is here, and a program's output is its own.
 //!
 //! # Why a ring of atomics
 //!

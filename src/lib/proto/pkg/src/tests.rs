@@ -1149,6 +1149,14 @@ fn a_service_reads_every_table() {
     );
     assert_eq!(service.links[0].to, "back");
     assert_eq!(service.tpm[0].slot, 3);
+    assert_eq!(service.reads_log, None);
+    let reader = |unit: &str| {
+        let with = format!("[service]\nreads-log = \"{unit}\"\n");
+        manifest::recipe(&SERVICE_APP.replacen("[service]\n", &with, 1))
+    };
+    let read = reader("back").unwrap().service.unwrap().reads_log;
+    assert_eq!(read.as_deref(), Some("back"));
+    assert!(reader("nobody").is_err());
     assert!(manifest::recipe(APP).unwrap().service.is_none());
 }
 

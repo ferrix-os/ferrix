@@ -49,6 +49,8 @@ pub struct Service {
     pub links: Vec<Link>,
     /// `[[service.tpm]]`: a unit's slot at the TPM service (NS-13).
     pub tpm: Vec<Tpm>,
+    /// `[service] reads-log`: the unit that reads the kernel log, if one does.
+    pub reads_log: Option<String>,
 }
 
 /// `[[service.unit]]`.
@@ -171,7 +173,7 @@ pub fn read(document: &Document, app: &str, files: &[FileSpec]) -> Result<Option
         return Ok(None);
     };
     later_keys(table, &["level", "window"])?;
-    known_keys(table, &["restart", "log-rate"])?;
+    known_keys(table, &["restart", "log-rate", "reads-log"])?;
     let restarts = restart(text(table, "restart")?.as_str())?;
     let log_rate = match optional(table, "log-rate")? {
         None => None,
@@ -200,6 +202,10 @@ pub fn read(document: &Document, app: &str, files: &[FileSpec]) -> Result<Option
         units.iter().map(|unit| unit.name.as_str()),
     )?;
     let unit_names: Vec<&str> = units.iter().map(|unit| unit.name.as_str()).collect();
+    let reads_log = match optional(table, "reads-log")? {
+        None => None,
+        Some(_) => Some(known_unit(table, "reads-log", &unit_names)?),
+    };
     let ports = document
         .array("service.port")
         .map(|table| read_port(table, &unit_names))
@@ -232,6 +238,7 @@ pub fn read(document: &Document, app: &str, files: &[FileSpec]) -> Result<Option
         ports,
         links,
         tpm,
+        reads_log,
     }))
 }
 

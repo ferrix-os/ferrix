@@ -1493,7 +1493,7 @@ package FerrixDeviceRequirements {
             attribute :>> criterion = "test-first-processes reads each first process's line with its prefix; a
                 call with no such handle is refused by native_check; a QM process's line reads as anything, stated.";
             attribute :>> parent = "H.DEV.13";
-            attribute :>> unit = "syscall::native::lift::call";
+            attribute :>> unit = "syscall::native::lift::debug_write";
         }
         requirement <'L.device.85'> theDebugLogHasABudget : ItemLowLevel {
             attribute :>> statement = "A process shall write at most its budget of bytes a second to the debug log,

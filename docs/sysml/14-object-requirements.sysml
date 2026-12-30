@@ -4229,7 +4229,7 @@ package FerrixObjectRequirements {
                 every personality=user boot and by check-first-rows.py against BOOT-AUTHORITY
                 section 3. Ledger 11750 N1a: item code, not the manager's.";
             attribute :>> parent = "H.DEV.13";
-            attribute :>> unit = ("syscall::native::lift::call", "first_rows::Rows::judge", "ferrix_kernel_boot_authority::Rows::judge");
+            attribute :>> unit = ("syscall::native::lift::debug_write", "first_rows::Rows::judge", "ferrix_kernel_boot_authority::Rows::judge");
         }
         requirement <'L.object.325'> theDescriptionIsReadWithinItsBounds : ItemLowLevel {
             attribute :>> statement = "ferrix_partition_desc shall accept a well-formed description
@@ -4395,6 +4395,44 @@ package FerrixObjectRequirements {
                 BAD_STATE, nwc2-ctl-noset).";
             attribute :>> parent = "H.SCHED.32";
             attribute :>> unit = ("syscall::native::lift::clock_read", "timer::wall_seconds");
+        }
+        requirement <'L.object.435'> theLogsReaderHasTheRight : ItemLowLevel {
+            attribute :>> statement = "Under personality=user, DEBUG_READ through a debug log
+                handle with READ shall answer the kernel log's line of the number asked for, or
+                the first kept after it, cut to the room given, with its number, its time, its
+                whole length and its priority; SHOULD_WAIT when there is none or each of eight
+                lines found was replaced while it was copied; ACCESS_DENIED through a handle
+                without READ, WRONG_TYPE through one of another object, and INVALID_ARGS for
+                less room than a line's head. A measured process's DEBUG_WRITE shall make one
+                line, whatever it holds, so that no line of the kernel's facility is such a
+                process's without its number.";
+            attribute :>> criterion = "test-services, x86-64 and AArch64: service-probe's back
+                reads the log from its first line kept to its end, the numbers only rising, its
+                own line among them at the kernel's facility, of its length and between two
+                readings of the clock, though it held a newline, and no line of a unit without
+                its number; the same line cut to four bytes with its whole length; a buffer
+                short by a byte and its job's handle refused. Its front, whose handle has no
+                READ, is refused. A line whole and not mixed is L.console.51's and
+                L.console.29's; that the two hold together here is by reading. ferrix-native-abi's
+                host test a_log_line_reads_back_as_it_was_written. Controls: the right not
+                asked for; the facility, the whole length and the newline each let through.
+                Ledger 12873.";
+            attribute :>> parent = "H.TRAP.13";
+            attribute :>> unit = ("syscall::native::lift::debug_read",
+                "syscall::native::lift::debug_write");
+        }
+        requirement <'L.object.436'> oneUnitReadsTheLog : ItemLowLevel {
+            attribute :>> statement = "A description shall name at most one service unit as the
+                kernel log's reader, by a log link of its own row with no payload.";
+            attribute :>> criterion = "ferrix-partition-desc's host test
+                one_unit_alone_reads_the_kernel_log and check-partitions.py's plants (a second
+                reader, another row, a payload). Controls: a second reader let through; a
+                payload let through (the host test FAILED). What the manager does with it is
+                L.object.389's row in BOOT-AUTHORITY section 9 (ledger 11750 N1a, 12873).";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("ferrix_partition_desc::check_kind",
+                "ferrix_partition_desc::Description::check_links",
+                "ferrix_partition_desc::collide", "ferrix_partition_desc::Link::check_own");
         }
         requirement <'L.object.326'> theManagersDeathStopsTheMachine : ItemLowLevel {
             attribute :>> statement = "The manager's end, a clean exit included, shall stop the machine with

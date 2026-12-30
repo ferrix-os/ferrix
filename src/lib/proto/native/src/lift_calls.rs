@@ -17,6 +17,24 @@ pub fn debug_write<S: Syscall>(sys: S, log: Handle, bytes: &[u8]) -> Result<(), 
             .make(sys),
     )
 }
+/// `DEBUG_READ`: the kernel log's line `seq`, or the first kept after it, into `out`: how
+/// many bytes, a `LogLine` and its text. `ShouldWait` when there is none yet.
+pub fn debug_read<S: Syscall>(
+    sys: S,
+    log: Handle,
+    seq: u64,
+    out: &mut [u8],
+) -> Result<usize, Error> {
+    let room = out.len();
+    decode(
+        Call::new(nr::DEBUG_READ)
+            .value(register(log))
+            .value(seq as usize)
+            .output(out)
+            .value(room)
+            .make(sys),
+    )
+}
 /// `THREAD_YIELD`.
 pub fn thread_yield<S: Syscall>(sys: S) -> Result<(), Error> {
     decode_unit(Call::new(nr::THREAD_YIELD).make(sys))

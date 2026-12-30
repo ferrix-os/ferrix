@@ -63,6 +63,8 @@
 //!                    grant on the file server, `to` its ROLE_FILES row (BTRFSD-GRANTS.md §4)
 //!      LINK_TPM:     slot u8 <= 7, mode u8 = 1 (seal and unseal): a unit's link to the TPM
 //!                    service, `to` the one ROLE_TPM row (TPM-SEALED-KEYS.md §4)
+//!      LINK_LOG:     none: the one unit of the description that reads the kernel log, `to` =
+//!                    `from` (LODE-USER-KERNEL.md §1a)
 //! A ROLE_TPM row (at most one) holds only KIND_TPM devices, and only it holds them.
 //! ```
 
@@ -111,6 +113,8 @@ pub const LINK_NET: u32 = 2;
 pub const LINK_FILES: u32 = 3;
 /// A unit's link to the TPM service (TPM-SEALED-KEYS.md §4).
 pub const LINK_TPM: u32 = 4;
+/// The right to read the kernel log, which one unit of a description may have.
+pub const LINK_LOG: u32 = 5;
 /// The most a `tpm` link's slot may be.
 pub const MAX_TPM_SLOT: u8 = 7;
 /// A `tpm` link's one mode: seal and unseal.
@@ -496,23 +500,8 @@ impl<'a> Description<'a> {
                 return Err(Malformed::Link);
             }
             check_kind(&link, &from, &to)?;
-            // No two links of one row by one name; one network link a unit; one grant a label.
-            for other in self.links().take(index) {
-                let same_name = other.from() == link.from() && other.name() == link.name();
-                let two_nets = link.kind() == LINK_NET
-                    && other.kind() == LINK_NET
-                    && other.from() == link.from();
-                let one_label = link.kind() == LINK_FILES
-                    && other.kind() == LINK_FILES
-                    && other.grant_label() == link.grant_label();
-                let shared_port =
-                    link.kind() == LINK_NET && other.kind() == LINK_NET && link.ports_meet(&other);
-                let one_slot = link.kind() == LINK_TPM
-                    && other.kind() == LINK_TPM
-                    && other.tpm_slot() == link.tpm_slot();
-                if same_name || two_nets || one_label || shared_port || one_slot {
-                    return Err(Malformed::Link);
-                }
+            if self.links().take(index).any(|other| collide(&link, &other)) {
+                return Err(Malformed::Link);
             }
         }
         Ok(())
@@ -589,6 +578,22 @@ fn check_handed(part: &[u8], handed: usize) -> Result<(), Malformed> {
     Ok(())
 }
 
+/// Whether two links may not be in one description: two of one row by one name; two network
+/// links of a unit, or one port in two; one volume granted twice; one TPM slot; two readers
+/// of the kernel log.
+fn collide(link: &Link<'_>, other: &Link<'_>) -> bool {
+    let same_name = other.from() == link.from() && other.name() == link.name();
+    same_name
+        || link.kind() == other.kind()
+            && match link.kind() {
+                LINK_NET => other.from() == link.from() || link.ports_meet(other),
+                LINK_FILES => other.grant_label() == link.grant_label(),
+                LINK_TPM => other.tpm_slot() == link.tpm_slot(),
+                LINK_LOG => true,
+                _ => false,
+            }
+}
+
 /// D3: a link's kind, joined to the kind of row it may join, and its payload.
 fn check_kind(link: &Link<'_>, from: &Partition<'_>, to: &Partition<'_>) -> Result<(), Malformed> {
     match link.kind() {
@@ -601,12 +606,7 @@ fn check_kind(link: &Link<'_>, from: &Partition<'_>, to: &Partition<'_>) -> Resu
                 return Err(Malformed::Link);
             }
         }
-        LINK_NET => {
-            if link.from() != link.to() {
-                return Err(Malformed::Link);
-            }
-            link.check_ports()?;
-        }
+        LINK_NET | LINK_LOG => link.check_own()?,
         LINK_FILES => {
             if to.role() != ROLE_FILES {
                 return Err(Malformed::Link);
@@ -614,12 +614,7 @@ fn check_kind(link: &Link<'_>, from: &Partition<'_>, to: &Partition<'_>) -> Resu
             link.check_grant()?;
         }
         LINK_TPM => {
-            let payload = link.payload();
-            if to.role() != ROLE_TPM
-                || link.tpm_slot().is_none_or(|slot| slot > MAX_TPM_SLOT)
-                || payload.get(1) != Some(&TPM_SEAL_UNSEAL)
-                || !zero(payload.get(2..).unwrap_or(&[1]))
-            {
+            if to.role() != ROLE_TPM || !link.is_a_slot() {
                 return Err(Malformed::Link);
             }
         }
@@ -901,6 +896,30 @@ pub struct Link<'a> {
 }
 
 impl<'a> Link<'a> {
+    /// A link of its unit's own, `to` its `from`: its ports, or the kernel log and nothing
+    /// said of it.
+    fn check_own(&self) -> Result<(), Malformed> {
+        if self.from() != self.to() {
+            return Err(Malformed::Link);
+        }
+        if self.kind() == LINK_NET {
+            return self.check_ports();
+        }
+        if zero(self.payload()) {
+            Ok(())
+        } else {
+            Err(Malformed::Link)
+        }
+    }
+
+    /// Whether its payload is a `tpm` link's: a slot there is, its one mode, and no more.
+    fn is_a_slot(&self) -> bool {
+        let payload = self.payload();
+        self.tpm_slot().is_some_and(|slot| slot <= MAX_TPM_SLOT)
+            && payload.get(1) == Some(&TPM_SEAL_UNSEAL)
+            && zero(payload.get(2..).unwrap_or(&[1]))
+    }
+
     /// The row it starts from.
     #[must_use]
     pub fn from(&self) -> u16 {

@@ -14,11 +14,13 @@
 
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::rights::{
-    IMAGE_RIGHTS, Requested, Rights, UNIT_DATA_RIGHTS, UNIT_LOG_RIGHTS, UNIT_NET_RIGHTS,
+    IMAGE_RIGHTS, Requested, Rights, UNIT_DATA_RIGHTS, UNIT_LOG_READER_RIGHTS, UNIT_LOG_RIGHTS,
+    UNIT_NET_RIGHTS,
 };
 use ferrix_native_abi::signals::Signals;
 use ferrix_partition_desc::{
-    Description, HANDED_PUBLIC, LINK_CHANNEL, LINK_NET, LINK_TPM, MAX_HANDED, MAX_PARTITIONS,
+    Description, HANDED_PUBLIC, LINK_CHANNEL, LINK_LOG, LINK_NET, LINK_TPM, MAX_HANDED,
+    MAX_PARTITIONS,
 };
 use ferrix_process_builder::build;
 use ferrix_rt::Kernel;
@@ -55,6 +57,8 @@ const EMPTY_PATIENCE: u64 = 5_000_000_000;
 /// (`first_rows.rs`'s `SERVICE`, BOOT-AUTHORITY §3).
 const UNIT_JOB: Rights = Rights::JOB;
 const UNIT_LOG: Rights = UNIT_LOG_RIGHTS;
+/// The same of the unit a `log` link names, which reads it too.
+const UNIT_LOG_READER: Rights = UNIT_LOG_READER_RIGHTS;
 const UNIT_IMAGE: Rights = IMAGE_RIGHTS;
 /// A data file or public file: read and mapped, never executed or written.
 const UNIT_DATA: Rights = UNIT_DATA_RIGHTS;
@@ -79,6 +83,8 @@ pub(crate) struct Unit {
     /// Its share of its service's rate on the debug log, bytes a second (NS-12): the row's
     /// rate split evenly over the service's units, so that together they write no more.
     log_rate: u64,
+    /// Whether a `log` link names it: its log handle reads the kernel log.
+    reads_log: bool,
     /// Its end of the kernel's network pair, if its row has a `net` link: the one end kept
     /// across starts (11596 Q2), a duplicate without `DUPLICATE` given to each.
     net: Option<(Channel<Kernel>, [u8; 32])>,
@@ -169,6 +175,9 @@ impl Services {
                     let units = description.service_of(row).count().max(1) as u64;
                     (u64::from(partition.log_rate()) / units).max(1)
                 },
+                reads_log: description
+                    .links()
+                    .any(|link| link.kind() == LINK_LOG && usize::from(link.from()) == row),
                 net: net.map(|end| (end, net_name(description, row))),
                 job: None,
                 process: None,
@@ -563,8 +572,12 @@ fn start_unit(
     give(
         &mut handles,
         &mut next,
-        line.duplicate(Requested::Exactly(UNIT_LOG))
-            .map_err(|_| "no debug log for it")?,
+        line.duplicate(Requested::Exactly(if unit.reads_log {
+            UNIT_LOG_READER
+        } else {
+            UNIT_LOG
+        }))
+        .map_err(|_| "no debug log for it")?,
     );
     let mut handed = 0_u8;
     for (vmo, _, flags) in unit.handed.iter().flatten() {

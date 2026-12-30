@@ -78,10 +78,17 @@ This is §5's table, row by row:
 **No process gets the root job.** No handle goes to more than its row. A first process that needs to
 start a child starts it in its own job, by K15.
 
-**The debug log's write handle** is a new small object: `Object::DebugLog`, one per kernel, rights
-`WRITE | TRANSFER | DUPLICATE`, and **`DEBUG_WRITE` (0x10B0): `(log, *bytes, len)`**, needing
+**The debug log's handle** is a new small object: `Object::DebugLog`, one per kernel, rights
+`WRITE | TRANSFER | DUPLICATE` (the manager's with `READ` too, below), and **`DEBUG_WRITE` (0x10B0): `(log, *bytes, len)`**, needing
 `WRITE`, bounded per call and rate-limited (a line prefix naming the process; bytes the console's
 filter passes). 0x10C3 is `DEVICE_SERVED` (ledger 6542, R9); the one debug log is this call. A driver gets a duplicate from devmgr; a Linux program never does.
+
+**`DEBUG_READ` (0x10B1): `(log, seq, *bytes, len)`**, needing `READ`, answers one line of the kernel
+log: its number, when it began, its whole length, its priority and its text (`types::LogLine`). Facility
+0 is the kernel's own word: a measured program's line, which the kernel prefixes with the process's
+number and keeps to one line whatever it holds, among them. What an unmeasured program prints, `linuxd`'s and so every Linux program's, has
+facility 1, so it cannot be taken for the kernel's. The manager alone is given `READ`, and hands it on
+to the one unit a description's `log` link names (`LogReader`, L.object.435, L.object.436).
 
 **The time page's VMO**: `TIME_PAGE` as a handle in the table, read-only, so `linuxd` needs no call.
 M5-LIFT's 0x10B7 is withdrawn before release, agreed by reading mk-lift's branch (BA.9).
@@ -96,7 +103,7 @@ comes from M8 (N.9). What a role is given today (the prose table above says what
 | Role | Kind | Rights | Maximum |
 |---|---|---|---|
 | `MANAGER` | `Job` | `Rights::JOB` | `1` |
-| `MANAGER` | `DebugLog` | `LOG_TO_PASS_ON` | `1` |
+| `MANAGER` | `DebugLog` | `LOG_TO_PASS_ON_AND_READ` | `1` |
 | `MANAGER` | `Description` | `Rights(Rights::READ.0 | Rights::MAP.0 | Rights::TRANSFER.0)` | `1` |
 | `MANAGER` | `Image` | `IMAGE_RIGHTS` | `MANY` |
 | `MANAGER` | `Handed` | `HANDED_IMAGE_RIGHTS` | `MANY` |
@@ -122,6 +129,7 @@ comes from M8 (N.9). What a role is given today (the prose table above says what
 | `FURTHER` | `Channel` | `Rights::CHANNEL` | `1` |
 | `SERVICE` | `Job` | `Rights::JOB` | `1` |
 | `SERVICE` | `DebugLog` | `UNIT_LOG_RIGHTS` | `1` |
+| `SERVICE` | `LogReader` | `UNIT_LOG_READER_RIGHTS` | `1` |
 | `SERVICE` | `Image` | `IMAGE_RIGHTS` | `4` |
 | `SERVICE` | `Data` | `UNIT_DATA_RIGHTS` | `4` |
 | `SERVICE` | `Channel` | `Rights::CHANNEL` | `32` |
@@ -133,7 +141,8 @@ comes from M8 (N.9). What a role is given today (the prose table above says what
 **`SERVICE`** (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a; ledger 11563 D4) is what the
 manager, not the kernel, hands each start of a native service's unit: a measured job of its own
 (`JOB`, no `RESERVE`: its frames come from the partitions' promise, its row's limit set on the job),
-the debug log with `UNIT_LOG_RIGHTS` (`WRITE | TRANSFER`: never duplicated), each image its row hands
+the debug log with `UNIT_LOG_RIGHTS` (`WRITE | TRANSFER`: never duplicated), or for the one unit
+the description's `log` link names `UNIT_LOG_READER_RIGHTS` in its place (`READ` besides), each image its row hands
 it with `IMAGE_RIGHTS` and each data or public data file with `UNIT_DATA_RIGHTS` (`READ | MAP |
 TRANSFER`: never written or executed; a public file is named without a digest, ledger 11632 T5),
 four handed files at most, and an end of each of its row's `channel` links (at most 32), and
@@ -249,7 +258,7 @@ the model.
 | L.object.386 | a description's version is explicit: version 1 is read exactly as before, version 2 by its own rules, any other refused as `Version` | `ferrix-partition-desc` host tests (`version_1_has_no_service...`); the fuzz target | owed: the version test removed: a version-3 file parses |
 | L.object.387 | every field and count of version 2 is bounded and each bound refused by the parser: header, service part, handed files, links, ports, grants, the TPM link | host tests, one per bound; the fuzz target `partition_desc`; `check-partitions.py --self-test` plants each, apart | the checker's 33 plants, each refused, in `check`; each parser bound's own control owed |
 | L.object.388 | a link joins rows that exist: `channel` two units of one app, `net` a unit to itself, `files` a unit to the file server, `tpm` a unit to the TPM row; one name a row, one network link a unit, one holder a grant label or a TPM slot, no port declared twice | host tests; the checker's plants | owed |
-| L.object.389 | a unit holds exactly `SERVICE`'s handles (§3): its job, the log without `DUPLICATE`, its handed files with their rights, its channel ends | `test-services`: each unit checks its own start and says so, at each start | owed: a handle more, or the log given `DUPLICATE`: the unit's line FAILED |
+| L.object.389 | a unit holds exactly `SERVICE`'s handles (§3): its job, the log without `DUPLICATE`, with `READ` only where the row's `log` link says so, its handed files with their rights, its channel ends | `test-services`: each unit checks its own start and says so, at each start | owed: a handle more, or the log given `DUPLICATE`: the unit's line FAILED |
 | L.object.390 | the services' promises together are bounded by the parser, and counted in the partitions' promise | host test (`the_services_promises_together_are_bounded`); `promise_for_partitions` | owed |
 | L.object.391 | a unit's image and each handed file are sealed by the kernel and their digests compared with the row's by the manager before it starts the unit; a public data file has no digest, is compared with none, and is handed read-only and not executable | `test-services` (an image and a public file handed); host tests of the handed flags; the checker | owed: a digest changed: the unit is not started |
 | L.object.392 | a unit's end ends every job of its service, and no unit of it starts again until each is empty | `test-services`: no line of an earlier start after a later one began, three times | the end skipped (`d11p-ns4a-ctl-r1-*`): FIRED, "R1: back start 0 was alive after start 1 began" |
@@ -280,6 +289,8 @@ manager's place in the item's manifest is settled.
 |---|---|---|---|
 | L.object.400 | a service row carries its debug-log rate (zero: the default); past 2,048 bytes a second, rows of one service disagreeing, or every service's rate together past 16,384 is refused by the parser and the checker | `ferrix-partition-desc` host tests (`a_services_debug_log_rate_is_its_rows_its_apps_and_bounded`, `every_services_debug_log_rate_together_is_at_most_an_eighth_of_the_ring`, the description's most equal to the kernel's); `check-partitions.py --self-test`'s two plants | the checker's plants, each refused, in `check` |
 | L.object.401 | the manager sets each unit's job's rate from its row, split over the service's units, before the unit runs; the kernel takes a job's rate once and then only lower, never zero or past 2,048, and never on a job with a rated job above it (ledger 11694 J1) | `test-services-flood`: the unit held to it; the unit's raise of its own job's rate and its rate on its own child job both refused | the raise allowed; a rate inside a service allowed: each FIRED, the row FAILED |
+| L.object.435 | `DEBUG_READ` through a handle with `READ` answers a line of the kernel log, cut to the room, with its number, time, length and priority; a measured writer's text is one line (ledger 12873) | `test-services`: the back reads to the end with its own line in it, the front is refused | the right not asked for; the facility, the length, a newline let through: the back's or front's line FAILED |
+| L.object.436 | a description names one reader of the kernel log at most, by a `log` link of its own row with no payload (ledger 12873) | `ferrix-partition-desc` host test; `check-partitions.py`'s plants | a second reader; a payload |
 | L.object.402 | `DEBUG_WRITE` from a process charges the nearest job of its line with a rate, so every process of a unit's job tree shares it | `test-services-flood`: the flooder's bytes, as the kernel's flood check counts them, within its burst before the marker and its rate after it | the service path removed (the process's own 1 MiB a second instead): FIRED as L.object.404's |
 | L.object.403 | every write charged to a service's job is also taken from one kernel-wide share of an eighth of the ring a second | `test-services-share --kernel-profile max`: eight services at 2,048 each (their rates together the share, their bursts together the ring) took together no more than the share's burst and rate; eight, since nine at the most are refused by L.object.400 | the share removed: past it, the row FAILED |
 | L.object.404 | a service flooding the debug log leaves the kernel's own lines readable: under `checks=on` the kernel says a marker line at a process's first refused write, or once a service's process has had 8 KiB taken; then "overwritten" as soon as the ring passes the marker, or "still readable" once at least a second has gone by in which the process offered twice the ring's bytes; the line says what every service together took since the first took | `test-services-flood --kernel-profile max`: "the kernel's marker is still readable", and the flooder's counts within its bound | the service path removed: the marker said at 8 KiB, then overwritten, the row FAILED |

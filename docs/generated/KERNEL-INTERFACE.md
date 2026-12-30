@@ -2456,7 +2456,7 @@ checks above is `pub` for raised checks (F3).
 | `write_record` | fn | load |  |
 | `write_unlogged` | fn | - |  |
 | `input` | mod | load, bin |  |
-| `log` | mod | load, bin |  |
+| `log` | mod | item, load, bin |  |
 | `log_check` | mod | bin |  |
 | `output` | mod | bin (checks) | pub for raised checks |
 | `pstore` | mod | item, load, bin |  |
@@ -2487,18 +2487,18 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `capacity` | fn | load |  |
 | `first_line` | fn | load |  |
-| `line_from` | fn | load |  |
+| `line_from` | fn | item, load |  |
 | `lines_begun` | fn | load |  |
-| `read` | fn | load |  |
+| `read` | fn | item, load |  |
 | `size_from` | fn | bin |  |
 | `written` | fn | load |  |
 | `Line` | struct | load |  |
 | `Read` | struct | item, load |  |
 | `Line::end` | field | item, load, bin |  |
-| `Line::priority` | field | load |  |
-| `Line::seq` | field | load |  |
+| `Line::priority` | field | item, load |  |
+| `Line::seq` | field | item, load |  |
 | `Line::start` | field | item, load, bin |  |
-| `Line::usec` | field | load |  |
+| `Line::usec` | field | item, load |  |
 | `Read::copied` | field | item, load, bin |  |
 | `Read::lost` | field | item, load, bin |  |
 

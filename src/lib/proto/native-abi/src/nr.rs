@@ -309,6 +309,11 @@ pub const PAGER_QUERY_DIRTY: usize = 0x1078;
 pub const CHARGE_TICKET: usize = 0x1070;
 /// `(log handle, ptr, len)`. M5's lift (`docs/microkernel/M5-LIFT.md` §2): the debug log.
 pub const DEBUG_WRITE: usize = 0x10B0;
+/// `(log handle, seq, ptr, len)` → bytes: the kernel log's line `seq`, or the first kept
+/// after it, as a [`crate::types::LogLine`] and its text; `SHOULD_WAIT` when there is none
+/// yet, or each one tried was replaced as it was copied. The handle needs `READ`. A 32-bit
+/// machine's register cuts `seq` to 32 bits.
+pub const DEBUG_READ: usize = 0x10B1;
 /// `(handle)` → the object's kind in bits 32 up ([`crate::lift`]) and the handle's rights below.
 pub const OBJECT_KIND: usize = 0x10B9;
 /// `()`. Give up the processor.
@@ -1020,6 +1025,8 @@ pub enum NativeCall {
     RestrictedResume,
     /// `(log, ptr, len)`: bytes to the kernel's debug log.
     DebugWrite,
+    /// [`DEBUG_READ`].
+    DebugRead,
     /// `(handle)` → kind and rights.
     ObjectKind,
     /// `()`: give up the processor.
@@ -1172,7 +1179,7 @@ pub enum CopyMiss {
 macro_rules! native_calls {
     ($($call:ident => $nr:ident, $restricted:ident, $miss:ident;)+) => {
         /// Every native call, in number order.
-        pub const ALL: [NativeCall; 136] = [$(NativeCall::$call,)+];
+        pub const ALL: [NativeCall; 137] = [$(NativeCall::$call,)+];
 
         /// The call a number names, or `None` for a gap.
         #[must_use]
@@ -1331,6 +1338,7 @@ native_calls! {
     PagerKeep => PAGER_KEEP, Answered, AnswersFault;
     PagerTakeUp => PAGER_TAKE_UP, Answered, AnswersFault;
     DebugWrite => DEBUG_WRITE, NormalOnly, AnswersFault;
+    DebugRead => DEBUG_READ, NormalOnly, AnswersFault;
     ThreadYield => THREAD_YIELD, NormalOnly, AnswersFault;
     ClockRead => CLOCK_READ, NormalOnly, AnswersFault;
     RandomFill => RANDOM_FILL, NormalOnly, AnswersFault;

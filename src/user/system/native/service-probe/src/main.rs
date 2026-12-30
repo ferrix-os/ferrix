@@ -11,6 +11,9 @@
 //! it is alive every 50 ms until it is ended. So an old back still running after a new
 //! start, or a channel of an old start in a new unit's hands, shows in the lines.
 //!
+//! Each of the two then asks for the kernel log: the back, which the row's `log` link names,
+//! is given it, and the front is refused.
+//!
 //! A unit with no link is the flooder (NS-12, L.object.404): after its check it writes to
 //! the debug log as fast as it can for three seconds, then sleeps until it is ended; the
 //! kernel's flood check says what it took and refused.
@@ -117,6 +120,9 @@ fn main(bootstrap: Bootstrap) -> i32 {
             "service-probe  FAILED: {role} start {generation}: row {holds_row}, job {job_works}, log {log_alone}, images {images_sealed}"
         );
     }
+    if front.is_some() || back.is_some() {
+        kernel_log(role, generation, log, job.as_owned().raw());
+    }
     if let Some(link) = front {
         maps_share(role, generation);
         wall_clock(role, generation);
@@ -129,6 +135,74 @@ fn main(bootstrap: Bootstrap) -> i32 {
     rates_held(&job, generation);
     run_flood(log);
     0
+}
+
+/// The kernel log through this unit's debug log handle (L.object.435, 436): every line from
+/// the first kept, their numbers only rising, this unit's own among them as the kernel's
+/// word and when it was written, and none of a unit's without its number, though this one
+/// says two lines at once; a line cut to the room there is, and room for less than its head
+/// and another kind of handle refused. Or the refusal, said.
+fn kernel_log(role: &str, generation: u32, log: Handle, job: Handle) {
+    use ferrix_native_abi::types::LogLine;
+    use ferrix_rt::native::Error;
+    let read = |seq: u64, room: &mut [u8]| {
+        ferrix_rt::native::lift_calls::debug_read(Kernel, log, seq, room)
+    };
+    let before = now() / 1000;
+    ferrix_rt::notice!("service-probe  {role} start {generation}: two\nservice-probe  unsigned");
+    let after = now() / 1000;
+    let mut bytes = [0_u8; 512];
+    let (mut next, mut count, mut mine) = (0_u64, 0_u32, None);
+    let (mut rising, mut unsigned) = (true, false);
+    let end = loop {
+        match read(next, &mut bytes) {
+            Ok(length) => {
+                let Some((line, text)) = bytes.get(..length).and_then(LogLine::decode) else {
+                    break Ok("a line without its head");
+                };
+                rising &= line.seq >= next;
+                next = line.seq + 1;
+                count += 1;
+                unsigned |= line.is_kernels() && text.starts_with(b"service-probe");
+                if line.is_kernels() && holds(text, b": two ") && holds(text, role.as_bytes()) {
+                    let whole = line.length as usize == text.len();
+                    let timely = (before..=after).contains(&line.usec);
+                    mine = Some((line.seq, line.length, whole && timely));
+                }
+            }
+            Err(Error::ShouldWait) => break Ok("its end"),
+            Err(why) => break Err(why),
+        }
+    };
+    let own = mine.is_some_and(|(seq, length, whole)| {
+        let cut = read(seq, bytes.get_mut(..LogLine::BYTES + 4).unwrap_or_default());
+        let said = cut
+            .ok()
+            .and_then(|size| bytes.get(..size))
+            .and_then(LogLine::decode);
+        whole && said.is_some_and(|(line, text)| line.length == length && text.len() == 4)
+    });
+    let short = read(0, bytes.get_mut(..LogLine::BYTES - 1).unwrap_or_default());
+    let other = ferrix_rt::native::lift_calls::debug_read(Kernel, job, 0, &mut bytes);
+    let refused = short == Err(Error::InvalidArgs) && other == Err(Error::WrongType);
+    match end {
+        Ok("its end") if count > 0 && own && rising && !unsigned && refused => {
+            ferrix_rt::notice!(
+                "service-probe  {role} start {generation}: reads the kernel log to its end, its own line in it"
+            );
+        }
+        Ok(end) => ferrix_rt::notice!(
+            "service-probe  FAILED: {role} start {generation}: the kernel log to {end}: {count} lines, own {own}, rising {rising}, unsigned {unsigned}, refused {refused}"
+        ),
+        Err(why) => ferrix_rt::notice!(
+            "service-probe  {role} start {generation}: the kernel log refused: {why:?}"
+        ),
+    }
+}
+
+/// Whether `text` holds `part`.
+fn holds(text: &[u8], part: &[u8]) -> bool {
+    text.windows(part.len()).any(|window| window == part)
 }
 
 /// The wall clock, `CLOCK_READ` 1 (NATIVE-SERVICES.md §8, NS-11a, L.object.421), read

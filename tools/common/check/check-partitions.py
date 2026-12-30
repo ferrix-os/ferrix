@@ -30,7 +30,7 @@ SERVICE_PART = HANDED_AT + 4 * HANDED
 PARTITION_2 = PARTITION + SERVICE_PART
 LINK, MAX_LINKS, MAX_HANDED = 256, 32, 4
 ROLE_FILES, ROLE_LINUX, ROLE_SERVICE, ROLE_TPM = 1, 2, 3, 5
-CHANNEL, NET, FILES, TPM = 1, 2, 3, 4
+CHANNEL, NET, FILES, TPM, LOG = 1, 2, 3, 4, 5
 KIND_TPM = 3
 HANDED_DATA, HANDED_PUBLIC = 1, 2
 SERVICE_MOST, SERVICES_MOST, MOST_RESTARTS = 1 << 30, 2 << 30, 1000
@@ -198,7 +198,7 @@ def links(
 ) -> int:
     """The links table; answers how many `net` links, each a channel the manager holds.
     Each link read whole goes into `found`, for the policy and the rendering."""
-    nets = 0
+    nets = readers = 0
     seen_names: set[tuple[int, str]] = set()
     netted: set[int] = set()
     labels: set = set()
@@ -242,6 +242,14 @@ def links(
                     ):
                         problems.append(f"link {name}: a port link {other_name} declares too")
             declared.append((name, payload))
+        elif kind == LOG:
+            if source != target:
+                problems.append(f"link {name}: a log link to another row")
+            if payload.strip(b"\0"):
+                problems.append(f"link {name}: a log link with a payload")
+            readers += 1
+            if readers > 1:
+                problems.append(f"link {name}: a second reader of the kernel log")
         elif kind == TPM:
             slot, mode = payload[0], payload[1]
             if rows[target]["role"] != ROLE_TPM:
@@ -424,6 +432,7 @@ def read_policy(path: str, problems: list[str]) -> dict:
         "counts": {"units", "links", "services"},
         "restart": {"most"},
         "tpm": {"slots"},
+        "kernel-log": {"readers"},
     }
     for table, keys in raw.items():
         if table not in known or not isinstance(keys, dict):
@@ -452,12 +461,13 @@ def read_policy(path: str, problems: list[str]) -> dict:
         "links": count(counts["links"], "[counts] links", problems),
         "services": count(counts["services"], "[counts] services", problems),
         "restarts": count(raw["restart"]["most"], "[restart] most", problems),
+        "readers": count(raw["kernel-log"]["readers"], "[kernel-log] readers", problems),
         "slots": span_list(raw["tpm"]["slots"], "[tpm] slots", problems, 0),
     }
     for key, most in (
         ("unit_promise", SERVICE_MOST), ("unit_limit", SERVICE_MOST), ("app_promise", SERVICES_MOST),
         ("all_promise", SERVICES_MOST), ("rate", LOG_RATE_MAX), ("rates", LOG_RATES_MOST),
-        ("restarts", MOST_RESTARTS), ("links", MAX_LINKS), ("services", 16), ("units", 16),
+        ("restarts", MOST_RESTARTS), ("links", MAX_LINKS), ("services", 16), ("units", 16), ("readers", 1),
     ):
         if policy[key] > most:
             problems.append(f"policy: {key} {policy[key]} is past the format's {most}")
@@ -506,13 +516,17 @@ def policed(read: dict, policy: dict, claim: bool, from_test: bool = False) -> l
         if promised > policy["app_promise"]:
             problems.append(f"service {app}: {promised} bytes promised past the policy's {policy['app_promise']}")
         indices = {index for index, row in enumerate(rows) if row in members}
-        linked = sum(link["from"] in indices for link in found)
+        # Not the kernel log's: its readers have a count of their own.
+        linked = sum(link["from"] in indices and link["kind"] != LOG for link in found)
         if linked > policy["links"]:
             problems.append(f"service {app}: {linked} links past the policy's {policy['links']}")
     if sum(row["promise"] for row in units) > policy["all_promise"]:
         problems.append(f"services promised {sum(row['promise'] for row in units)} bytes past the policy's {policy['all_promise']}")
     if rates > policy["rates"]:
         problems.append(f"services' debug-log rates come to {rates} past the policy's {policy['rates']}")
+    readers = sum(link["kind"] == LOG for link in found)
+    if readers > policy["readers"]:
+        problems.append(f"{readers} readers of the kernel log past the policy's {policy['readers']}")
     for link in found:
         if link["kind"] == NET:
             for protocol in (6, 17):
@@ -526,7 +540,7 @@ def policed(read: dict, policy: dict, claim: bool, from_test: bool = False) -> l
     return problems
 
 
-KINDS_NAMED = {CHANNEL: "channel", NET: "net", FILES: "files", TPM: "tpm"}
+KINDS_NAMED = {CHANNEL: "channel", NET: "net", FILES: "files", TPM: "tpm", LOG: "log"}
 ROLES_NAMED = {0: "plain", ROLE_FILES: "files", ROLE_LINUX: "linux", ROLE_SERVICE: "service", ROLE_TPM: "tpm"}
 
 
@@ -560,6 +574,8 @@ def render(read: dict, digests: bool) -> str:
                     tcp = [f"{a}" if a == b else f"{a}-{b}" for a, b in spans(link["payload"], 6)]
                     udp = [f"{a}" if a == b else f"{a}-{b}" for a, b in spans(link["payload"], 17)]
                     out.append(f"    net {link['name']}: tcp {', '.join(tcp) or '-'}; udp {', '.join(udp) or '-'}")
+                elif link["kind"] == LOG:
+                    out.append(f"    log {link['name']}: reads the kernel log")
                 elif link["kind"] == TPM:
                     out.append(f"    tpm {link['name']}: slot {link['payload'][0]} of {rows[link['to']]['name']}")
                 elif link["kind"] == FILES:
@@ -707,6 +723,43 @@ TPM_PLANTS = [
 ]
 
 
+# Two units, one of which reads the kernel log (LODE-USER-KERNEL.md §1a).
+LOG_SAMPLE = """
+[[partition]]
+name = "front"
+image = "sbin/front"
+role = "service"
+app = "example"
+reserve_pages = 4
+limit_bytes = 1048576
+
+[[partition]]
+name = "vault"
+image = "sbin/vault"
+role = "service"
+app = "example"
+reserve_pages = 4
+limit_bytes = 1048576
+
+[[link]]
+from = "front"
+kind = "log"
+name = "kernel-log"
+
+[[link]]
+from = "vault"
+to = "front"
+kind = "channel"
+name = "peer"
+"""
+LOG_LINKS = HEADER_2 + 2 * PARTITION_2
+LOG_PLANTS = [
+    ("a log link elsewhere", lambda d: d.__setitem__(LOG_LINKS + 2, 1), "a log link to another row"),
+    ("a log link's payload", lambda d: d.__setitem__(LOG_LINKS + 40, 1), "a log link with a payload"),
+    ("two readers", lambda d: (d.__setitem__(LOG_LINKS + LINK + 4, 5), d.__setitem__(LOG_LINKS + LINK + 2, 1)), "a second reader"),
+]
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 POLICY = os.path.join(REPO, "tools", "common", "data", "service-policy.toml")
@@ -776,13 +829,14 @@ def policy_plants(root: str) -> int:
             judge(handle.read(), root, None, read)
         return policed(read, policy, claim)
 
-    for sample in ("services", "tpm"):
+    for sample in ("services", "tpm", "log"):
         problems = judged(sample, base, False)
         if problems:
             print(f"check-partitions: self-test: the policy refuses the {sample} sample: {problems}")
             failed += 1
     cases = [(what, change, words, "services") for what, change, words in POLICY_PLANTS]
     cases.append(("a TPM slot outside", ("tpm", "slots", ["0-2"]), "TPM slot 3 outside", "tpm"))
+    cases.append(("a reader where none may be", ("kernel-log", "readers", "0"), "1 readers of the kernel log", "log"))
     for what, (table, key, value), words, sample in cases:
         raw = {name: dict(keys) for name, keys in base.items()}
         raw[table][key] = value
@@ -840,12 +894,13 @@ def self_test() -> int:
             with open(f"{root}/{path}", "wb") as handle:
                 handle.write(content)
         failed = planted(SAMPLE, PLANTS, root, "services") + planted(TPM_SAMPLE, TPM_PLANTS, root, "tpm")
+        failed += planted(LOG_SAMPLE, LOG_PLANTS, root, "log")
         failed += policy_plants(root)
         failed += rendering_plants(root)
         if failed:
             return 1
-        count = len(PLANTS) + len(TPM_PLANTS)
-        policed_count = len(POLICY_PLANTS) + 3
+        count = len(PLANTS) + len(TPM_PLANTS) + len(LOG_PLANTS)
+        policed_count = len(POLICY_PLANTS) + 4
         print(
             f"check-partitions: self-test passed: the generator's version-2 samples are accepted and {count} plants are refused; "
             f"the policy accepts them, holds the Linux side's ports, and {policed_count} policy plants are refused; "

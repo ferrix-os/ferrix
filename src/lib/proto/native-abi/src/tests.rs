@@ -79,6 +79,34 @@ fn pinning_sits_in_the_vmo_block() {
     );
 }
 
+/// Verifies: L.object.435
+#[test]
+fn a_log_line_reads_back_as_it_was_written() {
+    use crate::types::LogLine;
+    let line = LogLine {
+        seq: 0x0102_0304_0506_0708,
+        usec: 9,
+        length: 4_000,
+        priority: 14,
+    };
+    let mut bytes = line.encode().to_vec();
+    bytes.extend_from_slice(b"text");
+    assert_eq!(LogLine::decode(&bytes), Some((line, &b"text"[..])));
+    assert_eq!(LogLine::decode(&bytes[..LogLine::BYTES - 1]), None);
+    assert!(
+        !line.is_kernels()
+            && LogLine {
+                priority: 6,
+                ..line
+            }
+            .is_kernels()
+    );
+    let reader = crate::rights::UNIT_LOG_READER_RIGHTS;
+    // The whole of it: check-first-rows.py compares the constants by name alone.
+    let whole = Rights::WRITE.0 | Rights::TRANSFER.0 | Rights::READ.0;
+    assert_eq!(reader, Rights(whole));
+}
+
 #[test]
 fn process_creation_opens_its_block() {
     assert_eq!(nr::decode(0x1030), Some(NativeCall::ProcessCreate));

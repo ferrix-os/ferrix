@@ -43,8 +43,10 @@ pub(super) use served::call;
 mod served {
     use ferrix_native_abi::handle::Handle;
     use ferrix_native_abi::rights::Rights;
+    use ferrix_native_abi::types::LogLine;
 
     use super::{Errno, NativeCall, Process};
+    use crate::console::log;
     use crate::object::Object;
     use crate::syscall::native::{copy_in, table_error};
     use crate::syscall::uaccess;
@@ -59,7 +61,15 @@ mod served {
     impl core::fmt::Display for LogText<'_> {
         fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
             let text = self.0.strip_suffix(b"\n").unwrap_or(self.0);
-            f.write_str(core::str::from_utf8(text).unwrap_or("(not text)"))
+            let text = core::str::from_utf8(text).unwrap_or("(not text)");
+            // One line whatever is in it: a second would be the kernel's, with no writer named.
+            for (at, part) in text.split(['\n', '\r']).enumerate() {
+                if at > 0 {
+                    f.write_str(" ")?;
+                }
+                f.write_str(part)?;
+            }
+            Ok(())
         }
     }
 
@@ -75,6 +85,75 @@ mod served {
             }
             Ok(())
         })
+    }
+
+    /// `DEBUG_WRITE`: a holder's bytes on the console, within its budget.
+    fn debug_write(process: &Process, a: &[u64; 6]) -> Result<usize, Errno> {
+        holds(process, a[0], &Object::DebugLog, Rights::WRITE)?;
+        if a[2] > MOST {
+            return Err(status::INVALID_ARGS);
+        }
+        if !process.debug_budget_takes(a[2]) {
+            return Err(status::SHOULD_WAIT);
+        }
+        let bytes = copy_in(process, a[1], a[2] as usize)?;
+        // Who said a measured process's line is the kernel's to say: a QM
+        // process's line can read as anything, and carries no such word.
+        if process.own_space().is_measured() {
+            crate::console::println!("  [{}] {}", process.pid(), LogText(&bytes));
+        } else {
+            crate::console::write_bytes(&bytes);
+        }
+        Ok(0)
+    }
+
+    /// `DEBUG_READ`: a line of the kernel log, whole or its start, with its number, its time
+    /// and whose it is. A line overwritten while it was copied is passed over for the next,
+    /// so many times and no more, however fast the log is written.
+    ///
+    /// Never inlined: its buffer would be on every native call's stack.
+    #[inline(never)]
+    fn debug_read(process: &Process, a: &[u64; 6]) -> Result<usize, Errno> {
+        const HEAD: usize = LogLine::BYTES;
+        /// The head and the most of a line one call answers: a longer one is cut.
+        const ROOM: usize = 2048;
+        /// The most lines one call tries.
+        const TRIES: usize = 8;
+        holds(process, a[0], &Object::DebugLog, Rights::READ)?;
+        let mut out = [0_u8; ROOM];
+        let room = usize::try_from(a[3])
+            .unwrap_or(ROOM)
+            .min(ROOM)
+            .checked_sub(HEAD)
+            .ok_or(status::INVALID_ARGS)?;
+        let mut seq = a[1];
+        for _ in 0..TRIES {
+            let line = log::line_from(seq).ok_or(status::SHOULD_WAIT)?;
+            let length = usize::try_from(line.end.saturating_sub(line.start)).unwrap_or(room);
+            let text = length.min(room);
+            let mut cursor = line.start;
+            let read = log::read(
+                &mut cursor,
+                out.get_mut(HEAD..HEAD + text).unwrap_or_default(),
+            );
+            if read.lost != 0 || read.copied != text {
+                seq = line.seq.saturating_add(1);
+                continue;
+            }
+            let head = LogLine {
+                seq: line.seq,
+                usec: line.usec,
+                length: u32::try_from(length).unwrap_or(u32::MAX),
+                priority: u32::from(line.priority),
+            };
+            for (to, byte) in out.iter_mut().zip(head.encode()) {
+                *to = byte;
+            }
+            let said = out.get(..HEAD + text).unwrap_or_default();
+            uaccess::copy_to_user(process.caller_space(), a[2], said).map_err(|_| status::FAULT)?;
+            return Ok(said.len());
+        }
+        Err(status::SHOULD_WAIT)
     }
 
     /// The thread a `THREAD_AFFINITY` names, if its handle may manage it.
@@ -202,24 +281,8 @@ mod served {
         a: &[u64; 6],
     ) -> Result<usize, Errno> {
         match call {
-            NativeCall::DebugWrite => {
-                holds(process, a[0], &Object::DebugLog, Rights::WRITE)?;
-                if a[2] > MOST {
-                    return Err(status::INVALID_ARGS);
-                }
-                if !process.debug_budget_takes(a[2]) {
-                    return Err(status::SHOULD_WAIT);
-                }
-                let bytes = copy_in(process, a[1], a[2] as usize)?;
-                // Who said a measured process's line is the kernel's to say: a QM
-                // process's line can read as anything, and carries no such word.
-                if process.own_space().is_measured() {
-                    crate::console::println!("  [{}] {}", process.pid(), LogText(&bytes));
-                } else {
-                    crate::console::write_bytes(&bytes);
-                }
-                Ok(0)
-            }
+            NativeCall::DebugWrite => debug_write(process, a),
+            NativeCall::DebugRead => debug_read(process, a),
             NativeCall::ObjectKind => {
                 use ferrix_native_abi::lift::{KIND_CHANNEL, KIND_OTHER, KIND_PORT, KIND_VMO};
                 let handle = Handle(u32::try_from(a[0]).map_err(|_| status::BAD_HANDLE)?);

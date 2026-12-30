@@ -99,7 +99,8 @@ added to the item under this cfg alone:
 | Number | Call | Why |
 |---|---|---|
 | 0x10B0 | `DEBUG_WRITE(log, ptr, len)` | §2.1's write-only debug log, by a handle. It stays here: boot authority holds a budget per holder and a measured process's prefix on this one call (L.device.84-85). |
-| 0x10B1 | `OBJECT_KIND(handle)` → kind, rights | what a handle in a driver's message is, for the bridge (§11) |
+| 0x10B1 | `DEBUG_READ(log, seq, ptr, len)` → bytes | the kernel log, for a handle with `READ`: none of `linuxd`'s (BOOT-AUTHORITY.md §3, L.object.435) |
+| 0x10B9 | `OBJECT_KIND(handle)` → kind, rights | what a handle in a driver's message is, for the bridge (§11) |
 | 0x10B4 | `THREAD_YIELD()` | a contended shim lock; `sched_yield` |
 | 0x10B5 | `CLOCK_READ(which)` → value | 0 the clock, 2 the counter's frequency when ring 3 can read the counter, 3 and 4 the hwcaps, 5 the processor. Ends with the time page |
 | 0x10B6 | `RANDOM_FILL(ptr, len)` | §2.1's entropy call |

@@ -812,3 +812,64 @@ pub const SYNC_FLAGS: u64 = SYNC_CLOEXEC;
 pub const SYNC_DEADLINE_DEFAULT_MS: u64 = 5_000;
 /// The longest deadline a fence is given, whatever the driver asks.
 pub const SYNC_DEADLINE_MAX_MS: u64 = 10_000;
+
+/// What `DEBUG_READ` writes before a line's text: little-endian, [`LogLine::BYTES`] long.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct LogLine {
+    /// The line's number. Past the one asked for by as many as were lost.
+    pub seq: u64,
+    /// When it began, in microseconds of the monotonic clock.
+    pub usec: u64,
+    /// The whole line's length: more than the text that follows where the room was short.
+    pub length: u32,
+    /// Its priority and facility, as `syslog` has them. Facility 0 is the kernel's own
+    /// word, a measured program's line with its number among them, and no other program can
+    /// write it.
+    pub priority: u32,
+}
+
+impl LogLine {
+    /// Its length in bytes.
+    pub const BYTES: usize = 24;
+
+    /// As the kernel writes it.
+    #[must_use]
+    pub fn encode(&self) -> [u8; Self::BYTES] {
+        let mut out = [0; Self::BYTES];
+        let words = self
+            .seq
+            .to_le_bytes()
+            .into_iter()
+            .chain(self.usec.to_le_bytes());
+        let halves = self
+            .length
+            .to_le_bytes()
+            .into_iter()
+            .chain(self.priority.to_le_bytes());
+        for (to, byte) in out.iter_mut().zip(words.chain(halves)) {
+            *to = byte;
+        }
+        out
+    }
+
+    /// Read back, with the text after it; `None` when `bytes` is too short.
+    #[must_use]
+    pub fn decode(bytes: &[u8]) -> Option<(LogLine, &[u8])> {
+        let (head, text) = bytes.split_first_chunk::<{ Self::BYTES }>()?;
+        let long = |at: usize| Some(u64::from_le_bytes(head.get(at..at + 8)?.try_into().ok()?));
+        let word = |at: usize| Some(u32::from_le_bytes(head.get(at..at + 4)?.try_into().ok()?));
+        let line = LogLine {
+            seq: long(0)?,
+            usec: long(8)?,
+            length: word(16)?,
+            priority: word(20)?,
+        };
+        Some((line, text))
+    }
+
+    /// Whether the kernel vouches for who wrote it.
+    #[must_use]
+    pub const fn is_kernels(&self) -> bool {
+        self.priority >> 3 == 0
+    }
+}

@@ -3267,7 +3267,7 @@ the investigation's bench, its variants, binaries (`SHA256SUMS`), runs and
 The board was not written: the program went over the serial line with
 `loady`, and the board was left booted as it was found.
 
-**The debug log under `personality=user` (L.device.84-85, BA.6).** `DEBUG_WRITE` copies one call's bound in, outside the console lock, and holds that lock for one line's output through the UART, as any kernel line does: its hold is a line's bytes at the port's rate, the same term the console already has, stated against HardRt. A process past its bytes a second is answered `SHOULD_WAIT` before any of that.
+**The debug log under `personality=user` (L.device.84-85, BA.6).** `DEBUG_WRITE` copies one call's bound in, outside the console lock, and holds that lock for one line's output through the UART, as any kernel line does: its hold is a line's bytes at the port's rate, the same term the console already has, stated against HardRt. A process past its bytes a second is answered `SHOULD_WAIT` before any of that. `DEBUG_READ` (L.object.435) takes no lock and never waits: it copies one line of at most 2,024 bytes from the ring to a buffer of 2 KiB on its own stack frame, at most eight times when writers replace the lines under it, and then out once.
 
 ### 2.2aj The block ring's write reserve (`interfaces::block_ring`, load ring, 2026-11-08)
 
