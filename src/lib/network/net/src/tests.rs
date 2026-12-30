@@ -4,6 +4,7 @@ mod addresses;
 mod datagrams;
 mod flood;
 mod harness;
+mod moved;
 mod namespaces;
 mod packets;
 mod path;

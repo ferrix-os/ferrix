@@ -67,6 +67,7 @@ pub mod route;
 mod secret;
 pub mod socket;
 pub mod stack;
+mod table;
 mod tcpin;
 mod transfer;
 
@@ -75,6 +76,7 @@ pub use iface::{Interface, Medium};
 pub use route::{Route, Routes};
 pub use socket::{Error, Family, Readiness, Shutdown, Socket, SocketId};
 pub use stack::{Config, Millis, Outgoing, Stack};
+pub use table::Moved;
 pub use transfer::{Received, to_v6};
 
 #[cfg(test)]

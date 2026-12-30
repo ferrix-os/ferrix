@@ -19,15 +19,18 @@
 //! touches the program's memory. The pattern is `crate::fs::socket`'s and the
 //! reason is the same one.
 //!
-//! # One wait queue for every socket
+//! # A wait queue for each socket
 //!
-//! A socket does not have a queue of its own: they all wait on
-//! [`NetCore::progress`], which is woken whenever anything moved, and each
-//! waiter re-checks its own condition. That is a thundering herd in the
-//! textbook sense and it is the right trade here -- a host has tens of
-//! sockets, not thousands, and the alternative is a queue per socket that the
-//! stack would have to know about, which would put the kernel's waiting
-//! machinery inside the library that is meant to be testable without it.
+//! Each socket has a queue of its own ([`NetCore::watch`]), and a call into
+//! the stack wakes those of the sockets it moved. The stack knows of no queue:
+//! it names the sockets that may have changed (`ferrix_net::Moved`), which it
+//! can say, and be tested saying, without the kernel's waiting machinery.
+//!
+//! They all waited on one queue until 2026-12-30, on the ground that a host
+//! has tens of sockets. It has, but each arrival and each receive woke every
+//! one of them: on the N150, a download by one program woke an X server that
+//! had no part in it 69,000 times a second, and Steam left open halved the
+//! machine's throughput (986 to 551 Mbit/s).
 //!
 //! # The clock is milliseconds
 //!
@@ -50,11 +53,13 @@ pub(crate) mod veth;
 pub use namespace::first;
 pub(crate) use namespace::{NetNamespace, acting};
 
+use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
+use ferrix_linux_abi::errno::Errno;
 use ferrix_net::stack::{Millis, Outgoing};
-use ferrix_net::{Interface, Stack};
+use ferrix_net::{Interface, Moved, SocketId, Stack};
 
 use crate::object::port::Port;
 use crate::sched::WaitQueue;
@@ -71,30 +76,27 @@ static RESERVED: SpinLock<Vec<(u8, u16, u16)>> = SpinLock::new(Vec::new());
 /// # Errors
 ///
 /// `ENOMEM` for a list that does not fit.
-pub fn set_reserved(
-    spans: impl Iterator<Item = (u8, u16, u16)> + Clone,
-) -> Result<(), ferrix_linux_abi::errno::Errno> {
+pub fn set_reserved(spans: impl Iterator<Item = (u8, u16, u16)> + Clone) -> Result<(), Errno> {
     let mut held = Vec::new();
     for span in spans.clone() {
-        held.try_reserve(1)
-            .map_err(|_| ferrix_linux_abi::errno::Errno::ENOMEM)?;
+        held.try_reserve(1).map_err(|_| Errno::ENOMEM)?;
         // NOALLOC: the room is made by try_reserve just above.
         held.push(span);
     }
     first()
         .core()
         .with(|stack, _| stack.reserve_ports(spans))
-        .map_err(|_| ferrix_linux_abi::errno::Errno::ENOMEM)?;
+        .map_err(|_| Errno::ENOMEM)?;
     *RESERVED.lock() = held;
     Ok(())
 }
 
 /// What [`set_reserved`] reserved, onto a new namespace's `stack`.
-pub(crate) fn reserve_in(stack: &mut Stack) -> Result<(), ferrix_linux_abi::errno::Errno> {
+pub(crate) fn reserve_in(stack: &mut Stack) -> Result<(), Errno> {
     let held = RESERVED.lock();
     stack
         .reserve_ports(held.iter().copied())
-        .map_err(|_| ferrix_linux_abi::errno::Errno::ENOMEM)
+        .map_err(|_| Errno::ENOMEM)
 }
 
 /// The key a transmit wake-up is queued on a ring's port with: its bells are 1
@@ -133,8 +135,14 @@ pub struct NetCore {
     /// Locked after the stack and before `transmit_wakers` when nested, as
     /// `take_frames` does: the stack, then this, then the wakers.
     pending: SpinLock<Pending>,
-    /// Woken whenever anything in the stack moved.
+    /// Where what waits for no socket of the stack's waits: netlink's readers,
+    /// whose replies are queued outside it.
     progress: Arc<WaitQueue>,
+    /// Each open socket's queue.
+    ///
+    /// Taken with the stack unlocked, and held while the queues it names are
+    /// woken, which takes no lock of the net core's.
+    waiters: SpinLock<BTreeMap<SocketId, Arc<WaitQueue>>>,
     /// The port each driven interface's ring sleeps on, which hears when
     /// frames are queued for that interface. Without it a frame waits until
     /// the ring wakes for its driver or its recheck, up to 20 ms, and every
@@ -178,12 +186,13 @@ impl NetCore {
             stack: SpinLock::new(seeded(stack)),
             pending: SpinLock::new(Pending::default()),
             progress,
+            waiters: SpinLock::new(BTreeMap::new()),
             transmit_wakers: SpinLock::new(Vec::new()),
         }
     }
 
     /// Run `body` with the stack locked, then move what it produced and wake
-    /// whoever was waiting.
+    /// whoever was waiting for a socket that changed.
     ///
     /// Nothing inside `body` may sleep: the lock disables preemption. Copy out
     /// of the stack and act on it afterwards.
@@ -202,23 +211,24 @@ impl NetCore {
         body: impl FnOnce(&mut Stack, Millis) -> T,
     ) -> (T, Vec<veth::Frame>) {
         let at = now();
-        let (answer, queued_for, crossing) = {
+        let (answer, queued_for, crossing, moved) = {
             let mut stack = self.stack.lock();
             let answer = body(&mut stack, at);
             let (queued_for, crossing) = self.take_frames(&mut stack, at);
-            (answer, queued_for, crossing)
+            // Last: a frame taken may have come back up the loopback.
+            (answer, queued_for, crossing, stack.take_moved())
         };
-        self.progress.wake_all();
+        self.wake_waiters(&moved);
         self.wake_transmitters(&queued_for);
         (answer, crossing)
     }
 
     /// Run `body` with the stack locked and read only, waking nobody.
     ///
-    /// For a readiness question. [`NetCore::with`] wakes everyone waiting on
-    /// the stack, which is right after a change and wrong for a look: a wait
-    /// that asks whether its socket is ready from inside its own wait would
-    /// wake itself, and two such waits would wake each other forever.
+    /// For a readiness question. [`NetCore::with`] wakes who waits for a
+    /// socket `body` reached to change, which is wrong for a look: a wait that
+    /// asks whether its socket is ready from inside its own wait would wake
+    /// itself.
     pub fn look<T>(&self, body: impl FnOnce(&Stack) -> T) -> T {
         body(&self.stack.lock())
     }
@@ -226,14 +236,53 @@ impl NetCore {
     /// Let the clock reach now, and move what that produced.
     fn tick(&self) {
         let at = now();
-        let (queued_for, crossing) = {
+        let (queued_for, crossing, moved) = {
             let mut stack = self.stack.lock();
             stack.on_timer(at);
-            self.take_frames(&mut stack, at)
+            let (queued_for, crossing) = self.take_frames(&mut stack, at);
+            (queued_for, crossing, stack.take_moved())
         };
-        self.progress.wake_all();
+        self.wake_waiters(&moved);
         self.wake_transmitters(&queued_for);
         veth::forward(crossing);
+    }
+
+    /// Give the stack's socket `id` a queue, woken after every change to it.
+    ///
+    /// # Errors
+    ///
+    /// `ENOMEM` with no memory for it.
+    pub(crate) fn watch(&self, id: SocketId) -> Result<Arc<WaitQueue>, Errno> {
+        let queue = crate::fallible::try_arc(WaitQueue::new()).map_err(|_| Errno::ENOMEM)?;
+        let _ = crate::fallible::insert(&mut self.waiters.lock(), id, Arc::clone(&queue))
+            .map_err(|_| Errno::ENOMEM)?;
+        Ok(queue)
+    }
+
+    /// Forget the queue of the socket `id`, whose file has gone.
+    pub(crate) fn unwatch(&self, id: SocketId) {
+        let gone = self.waiters.lock().remove(&id);
+        drop(gone);
+    }
+
+    /// Wake whoever waits for a socket in `moved`, with the stack unlocked.
+    fn wake_waiters(&self, moved: &Moved) {
+        if moved.is_empty() {
+            return;
+        }
+        let waiters = self.waiters.lock();
+        match moved.sockets() {
+            Some(sockets) => {
+                for queue in sockets.filter_map(|id| waiters.get(&id)) {
+                    queue.wake_all();
+                }
+            }
+            None => {
+                for queue in waiters.values() {
+                    queue.wake_all();
+                }
+            }
+        }
     }
 
     /// Empty the stack's egress into the pending queue, and answer which
@@ -407,7 +456,7 @@ impl NetCore {
         });
     }
 
-    /// Where a socket waits.
+    /// Where netlink's readers wait.
     pub(crate) fn progress(&self) -> &WaitQueue {
         &self.progress
     }

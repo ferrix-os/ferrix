@@ -331,11 +331,8 @@ impl NetlinkSocket {
         );
         buffer.truncate(written);
         self.queue(&buffer)?;
-        // The queue is this socket's, not the stack's, so the wake the net
-        // core made while it was locked came too early for it. Waking again
-        // costs a walk of an empty queue in the common case and is the
-        // difference between a blocked reader waking now and waking on the
-        // driving task's next tick.
+        // The queue is this socket's, not the stack's, so the net core, which
+        // wakes who waits for a socket of the stack's, says nothing of it.
         self.ns.core().progress().wake_all();
         Ok(data.len())
     }
@@ -553,8 +550,7 @@ impl Inode for NetlinkSocket {
         self.readiness()
     }
 
-    /// The net core's progress queue, which every change a socket's
-    /// readiness reads wakes.
+    /// The net core's progress queue, which every reply queued wakes.
     fn poll_changes(&self) -> Option<u64> {
         Some(self.ns.core().progress().wakes())
     }

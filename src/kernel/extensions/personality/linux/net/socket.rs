@@ -40,6 +40,7 @@ use ferrix_vfs::{Inode, Metadata, OpenFile, Readiness};
 
 use crate::fs;
 use crate::net::NetNamespace;
+use crate::sched::WaitQueue;
 use crate::sync::SpinLock;
 
 /// What kind of `AF_INET` socket this is.
@@ -117,6 +118,8 @@ pub(crate) struct InetSocket {
     ns: Arc<NetNamespace>,
     /// Which socket in the stack.
     id: SocketId,
+    /// Where a call on it waits, and what an `epoll` of it hears.
+    queue: Arc<WaitQueue>,
     /// What kind it is.
     kind: InetKind,
     /// Which family it was opened as.
@@ -132,13 +135,15 @@ pub(crate) struct InetSocket {
 }
 
 /// What an open socket holds of the heap beside what the stack charges: the
-/// socket, and its entry in the stack's table, B-tree nodes being at least
-/// half full.
+/// socket, its queue, and its entries in the tables of the stack, the files
+/// and the queues, B-tree nodes being at least half full.
 fn socket_charge() -> Result<Charge, Errno> {
     Charge::bytes(
         arc_footprint::<InetSocket>()
             .saturating_add(2 * size_of::<(u32, NetSocket)>())
-            .saturating_add(2 * size_of::<((u64, SocketId), FileOf)>()),
+            .saturating_add(2 * size_of::<((u64, SocketId), FileOf)>())
+            .saturating_add(arc_footprint::<WaitQueue>())
+            .saturating_add(2 * size_of::<(SocketId, Arc<WaitQueue>)>()),
     )
     .map_err(|_| Errno::ENOMEM)
 }
@@ -187,6 +192,7 @@ impl fmt::Debug for InetSocket {
 impl Drop for InetSocket {
     fn drop(&mut self) {
         let _ = FILES.lock().remove(&(self.ns.id(), self.id));
+        self.ns.core().unwatch(self.id);
         self.ns.core().with(|stack, _| stack.close(self.id));
     }
 }
@@ -250,10 +256,15 @@ impl InetSocket {
         owner: (u32, u32),
         charge: Charge,
     ) -> Result<Arc<OpenFile>, Errno> {
+        let queue = ns.core().watch(id).inspect_err(|_| {
+            // No file will close it.
+            ns.core().with(|stack, _| stack.close(id));
+        })?;
         let ino = fs::socket::next_ino();
         let socket = Arc::new(InetSocket {
             ns: Arc::clone(ns),
             id,
+            queue,
             kind,
             family,
             metadata: fs::socket::socket_metadata(ino, owner),
@@ -625,9 +636,9 @@ impl InetSocket {
         fs::socket::deadline_after(timeout)
     }
 
-    /// Wait for the stack to move, or for a signal or the deadline.
+    /// Wait for this socket to change, or for a signal or the deadline.
     fn wait(&self, ready: impl FnMut() -> bool, deadline: u64) -> Result<(), Errno> {
-        fs::socket::wait_on(self.ns.core().progress(), ready, deadline)
+        fs::socket::wait_on(&self.queue, ready, deadline)
     }
 }
 
@@ -1083,14 +1094,13 @@ impl Inode for InetSocket {
         self.readiness()
     }
 
-    /// The net core's progress queue, which every change a socket's
-    /// readiness reads wakes.
+    /// This socket's queue, which every change its readiness reads wakes.
     fn poll_changes(&self) -> Option<u64> {
-        Some(self.ns.core().progress().wakes())
+        Some(self.queue.wakes())
     }
 
     fn poll_queues(&self, visit: &mut dyn FnMut(ferrix_vfs::WakeSource)) -> bool {
-        visit(self.ns.core().progress_source());
+        visit(fs::wake::shared(&self.queue));
         true
     }
 

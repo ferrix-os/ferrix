@@ -249,6 +249,7 @@ impl Stack {
             return Err(Error::NoDevice);
         }
         let socket = self.packets.get_mut(&id.0).ok_or(Error::NoSocket)?;
+        self.sockets.moved.note(id.0);
         if protocol != 0 {
             socket.protocol = protocol;
         }
@@ -329,6 +330,7 @@ impl Stack {
         peek: bool,
     ) -> Result<Received, Error> {
         let socket = self.packets.get_mut(&id.0).ok_or(Error::NoSocket)?;
+        self.sockets.moved.note(id.0);
         let frame = socket.peek().ok_or(Error::WouldBlock)?;
         let mut copied = 0;
         for (slot, byte) in out.iter_mut().zip(frame.bytes.iter()) {
@@ -373,7 +375,7 @@ impl Stack {
         } else {
             PacketType::Host
         };
-        for socket in self.packets.values_mut() {
+        for (id, socket) in &mut self.packets {
             if !socket.wants(interface, header.ethertype) {
                 continue;
             }
@@ -381,13 +383,15 @@ impl Stack {
                 PacketKind::Raw => frame,
                 PacketKind::Datagram => payload,
             };
-            let _ = socket.deliver(Frame {
+            if socket.deliver(Frame {
                 interface,
                 protocol: header.ethertype,
                 source: header.source,
                 kind,
                 bytes: bytes.to_vec(),
-            });
+            }) {
+                self.sockets.moved.note(*id);
+            }
         }
     }
 }

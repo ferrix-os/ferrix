@@ -104,6 +104,14 @@ impl Reader {
         self.sealed
             .retain(|(name, _)| sizes.iter().any(|(each, _)| each == name));
         for each in &segments {
+            // One that begins past what this read may give is not opened. A
+            // backlog is hundreds of segments, and each read of
+            // [`WINDOW`] records decoded all that were left and kept those:
+            // a core for the better part of an hour (the N150, 2026-12-30).
+            if each.first > top {
+                cut = true;
+                continue;
+            }
             let last = self.sealed_last(each);
             if last.is_some_and(|last| last <= self.high) {
                 continue;
@@ -795,6 +803,31 @@ mod tests {
         reader.more(&dirs, &mut got);
         assert_eq!(reader.listing.reads, reads);
         assert_eq!(got.last().map(|record| record.seqnum), Some(6));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A backlog is read a window at a time, and a segment that begins past
+    /// the window is not opened before its turn.
+    #[test]
+    fn a_backlog_is_read_without_opening_the_segments_past_the_window() {
+        let dir = std::env::temp_dir().join(format!("lode-upload-backlog-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dirs = [dir.clone()];
+        let mut writer = store::Writer::open(&dir, [7; 16]).unwrap();
+        for start in [1, WINDOW + 1, 2 * WINDOW + 1] {
+            let batch: Vec<Record> = (start..start + WINDOW).map(record).collect();
+            writer.append(&batch, "box").unwrap();
+            writer.seal().unwrap();
+        }
+        let mut reader = Reader::default();
+        let mut got = Vec::new();
+        for turn in 1..=3 {
+            reader.more(&dirs, &mut got);
+            assert_eq!(reader.high, turn * WINDOW);
+            assert_eq!(reader.sealed.len() as u64, turn);
+        }
+        let seqs: Vec<u64> = got.iter().map(|record| record.seqnum).collect();
+        assert_eq!(seqs, (1..=3 * WINDOW).collect::<Vec<u64>>());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

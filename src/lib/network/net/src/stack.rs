@@ -142,8 +142,8 @@ pub struct Stack {
     pub(crate) routes: Routes,
     /// The neighbour cache.
     pub(crate) neighbors: Neighbors,
-    /// Every socket, by identifier.
-    pub(crate) sockets: BTreeMap<u32, Socket>,
+    /// Every socket, by identifier, and which of them moved.
+    pub(crate) sockets: crate::table::Table,
     /// Connections every program has let go of and that only wait out
     /// `TIME-WAIT` (`resting.rs`), apart from [`Stack::sockets`] because every
     /// frame walks that table.
@@ -192,7 +192,7 @@ impl Stack {
             interfaces: Vec::new(),
             routes: Routes::new(),
             neighbors: Neighbors::new(),
-            sockets: BTreeMap::new(),
+            sockets: crate::table::Table::default(),
             resting: BTreeMap::new(),
             rest_until: None,
             packets: BTreeMap::new(),
@@ -624,7 +624,7 @@ impl Stack {
     /// Put a socket in the table and answer its identifier.
     pub(crate) fn install_socket(&mut self, socket: Socket) -> SocketId {
         let id = self.allocate_id();
-        let _ = self.sockets.insert(id.0, socket);
+        let _ = self.sockets.put(id.0, socket);
         id
     }
 
@@ -666,6 +666,7 @@ impl Stack {
     /// cleanly first, which is what Linux does to an unread socket.
     pub fn close(&mut self, id: SocketId) {
         if self.packets.remove(&id.0).is_some() {
+            self.sockets.moved.note(id.0);
             return;
         }
         let Some(socket) = self.sockets.remove(&id.0) else {
@@ -683,7 +684,7 @@ impl Stack {
                 // Keep it until its close has been acknowledged, so the peer
                 // sees a close rather than a connection that stopped
                 // answering. `reap` takes it away when it reaches CLOSED.
-                let _ = self.sockets.insert(id.0, Socket::Stream(stream));
+                let _ = self.sockets.put(id.0, Socket::Stream(stream));
                 self.detach_from_listeners(id);
             }
             Socket::Listen(listener) => {
@@ -705,12 +706,15 @@ impl Stack {
 
     /// Stop any listener from still counting `id` among its connections.
     fn detach_from_listeners(&mut self, id: SocketId) {
-        for socket in self.sockets.values_mut() {
-            if let Socket::Listen(listener) = socket {
-                listener.ready.retain(|waiting| *waiting != id);
-                listener.pending.retain(|waiting| *waiting != id);
-            }
-        }
+        self.sockets.each(|socket| {
+            let Socket::Listen(listener) = socket else {
+                return false;
+            };
+            let had = listener.ready.len();
+            listener.ready.retain(|waiting| *waiting != id);
+            listener.pending.retain(|waiting| *waiting != id);
+            listener.ready.len() != had
+        });
     }
 
     /// What the socket can do right now.
@@ -1054,7 +1058,7 @@ impl Stack {
         connection
             .charge_to(heap.owner())
             .map_err(|_| Error::NoMemory)?;
-        let _ = self.sockets.insert(
+        let _ = self.sockets.put(
             id.0,
             Socket::Stream(alloc::boxed::Box::new(StreamSocket {
                 family,

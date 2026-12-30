@@ -131,19 +131,21 @@ impl Stack {
         loop {
             // The transmit description owns its header. The borrow ends
             // before send_ip needs the rest of the stack.
-            let Some(Socket::Stream(stream)) = self.sockets.get_mut(&id) else {
+            let asked = self.sockets.visit(&id, |socket| {
+                let Socket::Stream(stream) = socket else {
+                    return None;
+                };
+                let transmit = stream.connection.poll_transmit(now, payload)?;
+                // Never in pieces: what a path refuses it says, and the
+                // connection then sends less (RFC 1191).
+                let options = crate::socket::Options {
+                    udp_dont_fragment: true,
+                    ..stream.options
+                };
+                Some((transmit, stream.local, stream.remote, options))
+            });
+            let Some((transmit, local, remote, options)) = asked.flatten() else {
                 return;
-            };
-            let Some(transmit) = stream.connection.poll_transmit(now, payload) else {
-                return;
-            };
-            let local = stream.local;
-            let remote = stream.remote;
-            // Never in pieces: what a path refuses it says, and the connection
-            // then sends less (RFC 1191).
-            let options = crate::socket::Options {
-                udp_dont_fragment: true,
-                ..stream.options
             };
             let body = payload.get(..transmit.payload_len).unwrap_or_default();
             let pseudo = pseudo_of(local.address, remote.address);
@@ -184,9 +186,11 @@ impl Stack {
             .map(|(id, _)| *id)
             .collect();
         for id in &ids {
-            if let Some(Socket::Stream(stream)) = self.sockets.get_mut(id) {
-                let _ = stream.connection.on_timer(now);
-            }
+            let _ = self.sockets.visit(id, |socket| {
+                if let Socket::Stream(stream) = socket {
+                    let _ = stream.connection.on_timer(now);
+                }
+            });
         }
         for id in ids {
             self.promote(SocketId(id));

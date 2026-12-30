@@ -235,9 +235,9 @@ impl Stack {
     ) {
         let kind = message.first().copied();
         let mut delivered = false;
-        for socket in self.sockets.values_mut() {
+        self.sockets.each(|socket| {
             let Socket::Raw(raw) = socket else {
-                continue;
+                return false;
             };
             let datagram = &raw.datagram;
             let wanted = raw.protocol == protocol
@@ -252,26 +252,28 @@ impl Stack {
                     .device
                     .is_none_or(|device| device == interface);
             if !wanted {
-                continue;
+                return false;
             }
             if raw.checksum.is_some()
                 && upper_layer_sum(message, source, destination, protocol) != Some(0)
             {
-                continue;
+                return false;
             }
             if protocol == crate::socket::RawSocket::IPPROTO_ICMPV6
                 && kind.is_some_and(|kind| !raw.passes_icmp6(kind))
             {
-                continue;
+                return false;
             }
-            delivered |= raw.datagram.deliver(Datagram {
+            let kept = raw.datagram.deliver(Datagram {
                 remote: Endpoint::new(source, 0),
                 local: destination,
                 interface,
                 hop_limit,
                 payload: message.to_vec(),
             });
-        }
+            delivered |= kept;
+            kept
+        });
         if delivered {
             self.counters.delivered += 1;
         }
@@ -298,9 +300,9 @@ impl Stack {
         let header_len = usize::from(packet.first().map_or(0, |byte| byte & 0x0F)) * 4;
         let icmp_type = packet.get(header_len).copied();
         let mut delivered = false;
-        for socket in self.sockets.values_mut() {
+        self.sockets.each(|socket| {
             let Socket::Raw(raw) = socket else {
-                continue;
+                return false;
             };
             let datagram = &raw.datagram;
             let wanted = raw.protocol == protocol
@@ -316,21 +318,23 @@ impl Stack {
                     .device
                     .is_none_or(|device| device == interface);
             if !wanted {
-                continue;
+                return false;
             }
             if protocol == ipv4::protocol::ICMP
                 && icmp_type.is_some_and(|kind| kind < 32 && raw.icmp_filter & (1 << kind) != 0)
             {
-                continue;
+                return false;
             }
-            delivered |= raw.datagram.deliver(Datagram {
+            let kept = raw.datagram.deliver(Datagram {
                 remote: Endpoint::new(source, 0),
                 local: destination,
                 interface,
                 hop_limit: packet.get(8).copied().unwrap_or(0),
                 payload: packet.to_vec(),
             });
-        }
+            delivered |= kept;
+            kept
+        });
         if delivered {
             self.counters.delivered += 1;
         }

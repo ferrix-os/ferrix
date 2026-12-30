@@ -26,6 +26,7 @@ use ferrix_vfs::{Inode, Metadata, OpenFile, Readiness};
 use crate::fs;
 use crate::net::NetNamespace;
 use crate::net::socket::Received;
+use crate::sched::WaitQueue;
 use crate::sync::SpinLock;
 
 /// `ARPHRD_ETHER`, the hardware type every interface that carries frames has
@@ -54,6 +55,8 @@ pub struct PacketSocket {
     ns: Arc<NetNamespace>,
     /// Which socket in the stack.
     id: SocketId,
+    /// Where a call on it waits, and what an `epoll` of it hears.
+    queue: Arc<WaitQueue>,
     /// Whole frames or payloads.
     kind: PacketKind,
     /// The protocol `socket` named, as it was given: in network byte order.
@@ -76,6 +79,7 @@ impl fmt::Debug for PacketSocket {
 
 impl Drop for PacketSocket {
     fn drop(&mut self) {
+        self.ns.core().unwatch(self.id);
         self.ns.core().with(|stack, _| stack.close(self.id));
     }
 }
@@ -97,10 +101,15 @@ impl PacketSocket {
         let id = ns
             .core()
             .with(|stack, _| stack.open_packet(kind, u16::from_be(protocol)));
+        let queue = ns.core().watch(id).inspect_err(|_| {
+            // No file will close it.
+            ns.core().with(|stack, _| stack.close(id));
+        })?;
         let ino = fs::socket::next_ino();
         let socket = Arc::new(PacketSocket {
             ns: Arc::clone(ns),
             id,
+            queue,
             kind,
             opened_protocol: protocol,
             metadata: fs::socket::socket_metadata(ino, owner),
@@ -227,11 +236,7 @@ impl PacketSocket {
                 Err(ferrix_net::Error::WouldBlock) => {}
                 Err(other) => return Err(errno(other)),
             }
-            fs::socket::wait_on(
-                self.ns.core().progress(),
-                || self.readiness().readable,
-                deadline,
-            )?;
+            fs::socket::wait_on(&self.queue, || self.readiness().readable, deadline)?;
         }
     }
 
@@ -382,14 +387,13 @@ impl Inode for PacketSocket {
         self.readiness()
     }
 
-    /// The net core's progress queue, which every change a socket's
-    /// readiness reads wakes.
+    /// This socket's queue, which every change its readiness reads wakes.
     fn poll_changes(&self) -> Option<u64> {
-        Some(self.ns.core().progress().wakes())
+        Some(self.queue.wakes())
     }
 
     fn poll_queues(&self, visit: &mut dyn FnMut(ferrix_vfs::WakeSource)) -> bool {
-        visit(self.ns.core().progress_source());
+        visit(fs::wake::shared(&self.queue));
         true
     }
 

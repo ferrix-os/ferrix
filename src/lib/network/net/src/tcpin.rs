@@ -92,7 +92,7 @@ impl Stack {
     /// The listener that would take a connection to `local`.
     fn find_listener(&self, local: Endpoint) -> Option<SocketId> {
         let mut best: Option<(u8, u32)> = None;
-        for (id, socket) in &self.sockets {
+        for (id, socket) in self.sockets.iter() {
             let Socket::Listen(listener) = socket else {
                 continue;
             };

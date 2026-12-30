@@ -51,7 +51,7 @@ impl Stack {
     /// Put the connection `id` back among the sockets, if it rests.
     pub(crate) fn wake(&mut self, id: u32) {
         if let Some(socket) = self.resting.remove(&id) {
-            let _ = self.sockets.insert(id, socket);
+            let _ = self.sockets.put(id, socket);
         }
         if self.resting.is_empty() {
             self.rest_until = None;

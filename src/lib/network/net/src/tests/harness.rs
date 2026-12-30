@@ -40,6 +40,34 @@ pub(crate) enum Host {
     Two,
 }
 
+/// Run `body` on `stack`, and see that every socket whose readiness it changed
+/// is named as moved: what waits for one is woken by nothing else.
+pub(crate) fn watched<T>(stack: &mut Stack, body: impl FnOnce(&mut Stack) -> T) -> T {
+    let look = |stack: &Stack| -> Vec<_> {
+        stack
+            .sockets()
+            .map(|(id, _)| id)
+            .chain(stack.packets.keys().copied().map(SocketId))
+            .map(|id| (id, stack.readiness(id)))
+            .collect()
+    };
+    let _ = stack.take_moved();
+    let before = look(stack);
+    let answer = body(stack);
+    let moved = stack.take_moved();
+    for (id, was) in before {
+        let is = stack.readiness(id);
+        let named = moved
+            .sockets()
+            .is_none_or(|mut sockets| sockets.any(|each| each == id));
+        assert!(
+            was == is || named,
+            "{id:?} went from {was:?} to {is:?} unsaid"
+        );
+    }
+    answer
+}
+
 /// Two hosts on one link.
 pub(crate) struct Wire {
     /// The host at [`ONE`].
@@ -111,19 +139,25 @@ impl Wire {
     /// did.
     fn carry(&mut self) -> bool {
         let now = self.now;
-        if let Some(outgoing) = self.one.poll_transmit(now) {
+        if let Some(outgoing) = watched(&mut self.one, |stack| stack.poll_transmit(now)) {
             let ordinal = self.frames;
             self.frames += 1;
             if !self.lose.contains(&ordinal) {
-                self.two.receive(self.link, &outgoing.frame, now);
+                let link = self.link;
+                watched(&mut self.two, |stack| {
+                    stack.receive(link, &outgoing.frame, now);
+                });
             }
             return true;
         }
-        if let Some(outgoing) = self.two.poll_transmit(now) {
+        if let Some(outgoing) = watched(&mut self.two, |stack| stack.poll_transmit(now)) {
             let ordinal = self.frames;
             self.frames += 1;
             if !self.lose.contains(&ordinal) {
-                self.one.receive(self.link, &outgoing.frame, now);
+                let link = self.link;
+                watched(&mut self.one, |stack| {
+                    stack.receive(link, &outgoing.frame, now);
+                });
             }
             return true;
         }
@@ -141,16 +175,18 @@ impl Wire {
             return false;
         };
         self.now = at.max(self.now);
-        self.one.on_timer(self.now);
-        self.two.on_timer(self.now);
+        let at = self.now;
+        watched(&mut self.one, |stack| stack.on_timer(at));
+        watched(&mut self.two, |stack| stack.on_timer(at));
         true
     }
 
     /// Move the clock by hand.
     pub(crate) fn advance(&mut self, millis: Millis) {
         self.now += millis;
-        self.one.on_timer(self.now);
-        self.two.on_timer(self.now);
+        let at = self.now;
+        watched(&mut self.one, |stack| stack.on_timer(at));
+        watched(&mut self.two, |stack| stack.on_timer(at));
     }
 
     /// Read everything a socket has, settling between reads.
@@ -234,7 +270,8 @@ impl Alone {
     pub(crate) fn settle(&mut self) {
         let mut ticks = 0;
         for _ in 0..BUDGET {
-            if self.stack.poll_transmit(self.now).is_some() {
+            let now = self.now;
+            if watched(&mut self.stack, |stack| stack.poll_transmit(now)).is_some() {
                 // A frame for a real interface, which this host has none of.
                 continue;
             }
@@ -246,7 +283,8 @@ impl Alone {
                 return;
             };
             self.now = at.max(self.now);
-            self.stack.on_timer(self.now);
+            let now = self.now;
+            watched(&mut self.stack, |stack| stack.on_timer(now));
         }
         panic!("the host never settled");
     }

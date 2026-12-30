@@ -30,7 +30,7 @@ a **single global**:
 
 | Global | Where | What |
 |---|---|---|
-| `CORE: Once<NetCore>`, reached by `net::core()` | `net/mod.rs` | the `Stack` behind one `SpinLock`, `pending` (frames waiting for a driver), `progress` (the one wait queue every socket sleeps on), `transmit_wakers` (interface index to the port of the ring serving it) |
+| `CORE: Once<NetCore>`, reached by `net::core()` | `net/mod.rs` | the `Stack` behind one `SpinLock`, `pending` (frames waiting for a driver), `waiters` (each open socket's wait queue), `progress` (where netlink's readers wait), `transmit_wakers` (interface index to the port of the ring serving it) |
 | `FILES: SpinLock<BTreeMap<SocketId, FileOf>>` | `net/socket.rs` | socket id to sockfs inode and owner, for `/proc/net/tcp` |
 | `NEXT_PORT` | `net/netlink/mod.rs` | netlink port numbers; only ever compared for difference |
 | `NODES: Vec<(key, device node)>` | `net/device.rs` (written by `interfaces/net_ring/mod.rs`) | which device node serves which device, by its key |

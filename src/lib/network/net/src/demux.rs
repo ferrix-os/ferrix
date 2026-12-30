@@ -33,7 +33,7 @@ impl Stack {
         icmp: bool,
     ) -> Option<u32> {
         let mut best: Option<(u8, u32)> = None;
-        for (id, socket) in &self.sockets {
+        for (id, socket) in self.sockets.iter() {
             let candidate = match socket {
                 Socket::Udp(datagram) if !icmp => datagram,
                 Socket::Icmp(datagram) if icmp => datagram,
