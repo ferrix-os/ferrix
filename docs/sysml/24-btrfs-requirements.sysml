@@ -1392,7 +1392,7 @@ package FerrixBtrfsRequirements {
         requirement <'L.btrfs.123'> aReloadShortOfMemoryIsTriedAgain : ItemLowLevel {
             attribute :>> statement = "A mount whose reload of the last commit ran out of memory
                 shall answer ENOMEM, not EIO, to an operation about itself until a later use
-                reloads it, and EIO to one about writes made before the abort; try the reload
+                other than a page-in reloads it (L.btrfs.155), and EIO to one about writes made before the abort; try the reload
                 at most once a quarter of a second; say so once; and then read the last commit
                 read-only.";
             attribute :>> criterion = "Through a mount, a commit whose device write fails,
@@ -1405,6 +1405,39 @@ package FerrixBtrfsRequirements {
                 answers EROFS. The retry is ferrix-btrfs-vfs's Shared::lock, load code that
                 cannot be a unit (check-traceability refuses it); the unit is the item's half,
                 the reload it calls again.";
+            attribute :>> parent = "H.STORE.8";
+            attribute :>> unit = "ferrix_btrfs_write::open::WriteVolume::reload_read_only";
+        }
+        // F-168: a page-in runs on the stack of a fault.
+        requirement <'L.btrfs.154'> aPageInDeletesNothing : ItemLowLevel {
+            attribute :>> statement = "A page-in of a writable mount shall change nothing on
+                the volume: a file with no name left whose last user has gone shall be
+                deleted by the next other operation, a sync at the latest.";
+            attribute :>> criterion = "Through a mount whose volume was handed a reservation
+                that counts what asks it, with an unlinked file's last reference dropped, a
+                page-in of another file reads its bytes and asks nothing, and the lookup after
+                it asks at least once. Control: the page-in taking the volume as every other
+                operation does asks once.";
+            attribute :>> parent = "H.STORE.8";
+            attribute :>> unit = "ferrix_btrfs_write::fs::WriteVolume::read_file";
+        }
+        requirement <'L.btrfs.155'> aPageInReloadsNothing : ItemLowLevel {
+            attribute :>> statement = "An operation that aborts the transaction shall reload the
+                volume from its last commit before it lets the volume go. A page-in that finds
+                a volume whose reload ran out of memory shall answer ENOMEM and not reload it;
+                the mount shall tell its host each time a reload runs out, and reload when the
+                host asks, no sooner than the pause of L.btrfs.123.";
+            attribute :>> criterion = "Through a mount, a commit whose device write fails: with
+                memory, the page-in after it reads the last commit with no other use between.
+                With the reload out of memory the host is told once, three page-ins a second
+                later answer ENOMEM with memory back, the host's request answers that no reload
+                is owed, and the page-in after it reads. Controls: the page-in taking the
+                volume as every other operation does reads at once; the reload left to the next
+                use, the first page-in answers EIO. On the stage 12 disk, a kernel mount
+                whose commit aborted and whose reload ran out, by refused allocations, is
+                read again by the disks' committer's wait and its last commit reads back
+                whole; control: the committer finds no volume owed. As L.btrfs.123's, the
+                mount's half is load code; the unit is the reload it calls.";
             attribute :>> parent = "H.STORE.8";
             attribute :>> unit = "ferrix_btrfs_write::open::WriteVolume::reload_read_only";
         }

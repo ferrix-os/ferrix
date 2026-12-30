@@ -37,9 +37,15 @@ failing closed when no function matches it, and the reclaim is walked once, by i
 inside itself, but what it allocates it does ask of the allocator that is already below it, so its depth
 stands whole wherever a line reaches it (`fold_reclaim`).
 
+A FAULT ON A FILE'S PAGE (F-168) reads the disk on the faulting task's stack, through four more `dyn`s:
+the object's filler, the file's source, the volume's disk and the disk below that. They are named at
+`HIDDEN_CALLS` too, so every line that copies to or from a program holds a fault, and a program's own
+fault has a line. What is asked of the heap below them is asked under a spin lock or in a reserved
+section, where the heap refuses rather than reclaim: named at `AS_IT_STANDS`, each with the lock or the
+section, and walked without the reclaim (`fold_as_it_stands`).
+
 A LOWER BOUND, and read as one: other calls through a register or memory (a `dyn` or a function pointer)
-are not followed, `Filler::fill` among them, by which a fault on a file's page reads the disk on the
-faulting task's stack and which by hand is deeper than any line here (F-168, open); nor failure paths, formatting and drops; `job::notify`'s `Once` is left out below
+are not followed; nor failure paths, formatting and drops; `job::notify`'s `Once` is left out below
 `with_context` (its first use is at boot). A tail call counts as a call, its caller's frame kept. It
 catches a by-value copy back on a path it walks; it does not prove no other path is deeper.
 """
@@ -150,6 +156,11 @@ RECLAIM_GUARDED = re.compile(
 # function but a check's (`A_CHECK`), and all of its callers are taken to call all of its callees. In an image
 # with the syscall layer a pattern that matches nothing is a problem: the call was renamed, name it again.
 A_CHECK = re.compile(r"_check::|::check::|raised_checks|_check>|::check>")
+# A disk's read, by every disk a mount may stand on.
+DISK_READ = (
+    r"^<ferrix_kernel_load::(fs::blkio::Accounted|fs::partitions::Partition|fs::served::ServedDisk"
+    r"|interfaces::block_ring::RingDisk) as ferrix_kernel_load::fs::block::BlockDevice>::read$"
+)
 HIDDEN_CALLS = (
     (
         r"^<ferrix_kernel_core::user::vmo::Vmo>::reclaim_clean$",
@@ -176,7 +187,67 @@ HIDDEN_CALLS = (
         r"^ferrix_kernel_load::fs::shrink_dentries$",
         "the filesystem's shrinker (`cache::install_shrinker`)",
     ),
+    (
+        r"^<ferrix_kernel_core::user::vmo::Vmo>::(fill_for_fault|fill_one_page)$",
+        r" as ferrix_kernel_core::user::vmo::Filler>::fill(_one)?$",
+        "a fault's fill, through the object's `dyn Filler`",
+    ),
+    (
+        r"^<ferrix_kernel_load::fs::pages::Fill(>| as ferrix_kernel_core::user::vmo::Filler>)::fill",
+        r" as ferrix_vfs::tmpfs::PageSource>::fill_range$",
+        "a fill's read, through the file's `dyn PageSource`",
+    ),
+    (
+        r"^<ferrix_kernel_load::fs::btrfs::Disk as ferrix_btrfs::volume::Device>::read_at$",
+        DISK_READ,
+        "the volume's `dyn BlockDevice`",
+    ),
+    (
+        r"^<ferrix_kernel_load::fs::(blkio::Accounted|partitions::Partition) as .*BlockDevice>::read$"
+        r"|^<ferrix_kernel_load::fs::blkio::Accounted>::in_turn::<.* as .*BlockDevice>::read::\{closure#0\}>$",
+        DISK_READ,
+        "the `dyn BlockDevice` a partition or an accounted disk stands on",
+    ),
 )
+# What runs whole where the heap refuses rather than begin a reclaim or a kill (`mm::heap_may_reclaim`, as
+# `sched::may_block` says no: preemption off or interrupts masked, L.mm.136), and `large::purge` returns at
+# once. Each: its functions, what keeps it so, and, where that is a lock its callers hold and not itself,
+# the callers known to: any other is a problem (`unlocked_callers`). Walked by itself without those, and folded into every
+# line (`fold_as_it_stands`). A name gone from the image folds nothing, so a line reads deeper, never less.
+AS_IT_STANDS = (
+    (
+        r"^ferrix_kernel_core::fallible::insert(_into_set)?::<",
+        "a map's or a set's insert in a reserved section, interrupts masked until it returns (L.mm.37)",
+        None,
+    ),
+    (
+        r"^ferrix_fallible::try_push::<alloc::sync::Arc<ferrix_kernel_core::sched::task::Task>>$",
+        "`WaitQueue`'s list of waiters grown, under its lock, which masks interrupts: both of its callers",
+        r"^<ferrix_kernel_core::sched::wait::WaitQueue>::(wait_sliced|wait_on_any)::<",
+    ),
+    (r"^<ferrix_kernel_core::object::port::Port>::queue_user$", "the port's queue grown under its lock", None),
+    (
+        r"^<ferrix_kernel_load::interfaces::block_ring::RingDisk>::submit$",
+        "a disk's request queued under the disk's lock, held for all of it that asks the heap",
+        None,
+    ),
+    (
+        r"^<ferrix_block::fair::Fair>::enqueue$",
+        "a request put in a disk's fair queue, under that queue's lock, which its caller takes",
+        r"^<ferrix_kernel_load::fs::blkio::Accounted>::in_turn::<",
+    ),
+    (r"^<ferrix_btrfs_vfs::cache::NodeCache>::insert$", "a tree node kept, under the cache's lock", None),
+    (
+        r"^ferrix_kernel_load::fs::btrfs::bounce_as_it_stands$",
+        "a misaligned read's buffer, asked for under a spin lock",
+        None,
+    ),
+)
+# A library's insert in a reserved section (L.mm.63): the kernel's section is called through a pointer and
+# runs the insert through a `dyn FnMut`. The insert's name is the caller's with this after it.
+IN_SECTION = re.compile(r"^ferrix_fallible::in_section::<.*>$")
+IN_SECTION_RUNS = "::{closure#0}"
+LIBRARY_SECTION = "ferrix_kernel_core::fallible::library_section"
 # What `Drop for Task` hands the reaper where it may not sleep, and so does not reach there; and what
 # its two slots hold, nothing at a drop (FX-0534's rule): a slot's payload is reached by no last drop.
 HANDED_OVER = re.compile(
@@ -223,6 +294,9 @@ EMPTIER = "ferrix_kernel_core::object::oom::emptier"
 # signal's frame on the user stack, or ends the calling thread (`leave_current`) and with the last
 # one releases its process and unmaps the whole space, under the way in and a timer's interrupt.
 EXIT = "ferrix_kernel_load::syscall::deliver::return_to_user"
+# A program's own fault, and its way in on every architecture (F-168).
+FAULT_WAY_IN = ["ferrix_trap_entry", "ferrix_kernel_core::trap::dispatch", "ferrix_kernel_core::trap::resolve_user_fault"]
+FAULT = "ferrix_kernel_core::object::oom::user_fault"
 # Recursions under a judged line (the product owner, 2026-11-12, after a real overflow on x86-64's
 # exit through a sort of tens of thousands of ids, F-112). A walk counts a function met twice on a
 # chain once, so no figure holds a recursion's depth. SAFETY-MANUAL.md's FM-9: recursion in the item
@@ -288,6 +362,18 @@ RECURSIONS = (
         "AddressSpace::forget_runs finds copies only for the file it cuts), and finish gives them back "
         "through decommit_from or retire, both of which call retire_runs with `cut` false, which finds "
         "no copies: one level more, never two",
+        None,
+    ),
+    (
+        "a disk below a disk",
+        (r"^<ferrix_kernel_load::fs::blkio::Accounted>::in_turn::<",
+         r"^<ferrix_kernel_load::fs::blkio::Accounted as .*BlockDevice>::read$",
+         r"^<ferrix_kernel_load::fs::partitions::Partition as .*BlockDevice>::read$"),
+        True,
+        "a partition stands on a registered whole disk, and that is a driver's or a server's with its "
+        "accounting around it (`blkio::account_disk`, called for those two alone; `partitions::scan` reads "
+        "whole disks and registers what it makes without accounting): one of each, which is what the walk "
+        "counts",
         None,
     ),
     (
@@ -629,16 +715,17 @@ class Walk:
         """The cyclic parts reachable from `start` by the calls this walk follows, each a sorted
         tuple of its functions, in name order."""
         self.read(start)
-        seen, todo, found = {start}, [start], set()
+        return sorted({self.cycles[name] for name in self.reached(start) if name in self.cycles})
+
+    def reached(self, start):
+        """`start` and every function reachable from it by the calls this walk follows."""
+        seen, todo = {start}, [start]
         while todo:
-            name = todo.pop()
-            if name in self.cycles:
-                found.add(self.cycles[name])
-            for callee in self.callees(name):
+            for callee in self.callees(todo.pop()):
                 if callee not in seen:
                     seen.add(callee)
                     todo.append(callee)
-        return sorted(found)
+        return seen
 
     def callees(self, name):
         kept = self.inside.get(name)
@@ -810,6 +897,49 @@ def hidden_calls(frames, calls, user, problems, hidden=HIDDEN_CALLS):
     return out, added
 
 
+def fold_as_it_stands(frames, calls, call_bytes):
+    """`frames` and `calls` in which each of `AS_IT_STANDS` and each library's insert in a section
+    (`IN_SECTION`) is one function of its whole depth, no reclaim, kill or purge below it, that calls
+    nothing; with the walk that read them and the functions folded."""
+    inside = {name: kept for name, (kind, kept, _) in INTERRUPT_CANNOT.items() if kind == "inside"}
+    never = {name for name, (kind, _, _) in INTERRUPT_CANNOT.items() if kind == "callers"}
+
+    def refused(name):
+        return bool(LEAVE_OUT.search(name)) or name in never
+
+    linked = dict(calls)
+    sections = [name for name in frames if IN_SECTION.search(name) and name + IN_SECTION_RUNS in frames]
+    if LIBRARY_SECTION in frames:
+        # Each its own way through the section, which one function in a graph would mix.
+        for name in sections:
+            own = LIBRARY_SECTION + " for " + name
+            frames = dict(frames, **{own: frames[LIBRARY_SECTION]})
+            linked[own] = [*linked.get(LIBRARY_SECTION, ()), name + IN_SECTION_RUNS]
+            linked[name] = [own]
+    walk = Walk(frames, linked, refused, call_bytes, inside)
+    named = [re.compile(pattern) for pattern, _, _ in AS_IT_STANDS]
+    folded = sections + [name for name in frames if any(pattern.search(name) for pattern in named)]
+    whole = dict(frames, **{name: walk.depth(name) - call_bytes for name in folded})
+    return whole, dict(linked, **{name: [] for name in folded}), walk, sorted(folded)
+
+
+def unlocked_callers(calls, problems, standing=AS_IT_STANDS):
+    """A problem for each caller of a function that stands on its callers' lock which is not known to hold
+    it: folded unseen, a reclaim it begins would be in no line. A check's own caller is not the kernel's."""
+    for pattern, what, callers in standing:
+        if callers is None:
+            continue
+        for name in sorted(calls):
+            if A_CHECK.search(name) or re.search(callers, name):
+                continue
+            problems.extend(
+                f"`{name[:100]}` calls `{callee[:80]}` and is not known to hold its lock ({what}): "
+                "say so in AS_IT_STANDS, or the reclaim it may begin is in no line"
+                for callee in calls[name]
+                if re.search(pattern, callee)
+            )
+
+
 def fold_reclaim(frames, calls, call_bytes):
     """The reclaim walked by itself, and `frames` and `calls` in which it is one function of that depth
     that calls nothing: what it allocates goes through the allocator that called it a second time, which a
@@ -890,7 +1020,9 @@ def judge(frames, calls, arch, stack_bytes, unresolved=0, show_chains=False, unf
     each = CALL_BYTES[arch]
     user = not any("ferrix_kernel_load::" in name for name in frames)
     seen_calls, hidden = hidden_calls(frames, calls, user, problems)
-    folded, below_reclaim, reclaim_walk = fold_reclaim(frames, seen_calls, each)
+    unlocked_callers(calls, problems)
+    standing, standing_calls, standing_walk, stood = fold_as_it_stands(frames, seen_calls, each)
+    folded, below_reclaim, reclaim_walk = fold_reclaim(standing, standing_calls, each)
     plain = Walk(folded, below_reclaim, LEAVE_OUT.search, each)
     # The emptier is marked inside a reclaim for its whole life (L.object.376), so it begins none.
     marked = Walk(
@@ -1006,6 +1138,24 @@ def judge(frames, calls, arch, stack_bytes, unresolved=0, show_chains=False, unf
                 problems.append(
                     f"{arch}: clone by every direct call reaches {worst} of {stack_bytes} bytes, {floor} to be left"
                 )
+        # A program's own fault: the trap's frame, the dispatcher and the fault, which on a file's page
+        # reads the disk (F-168), under a timer's interrupt.
+        faults = None if user else named_on_path(frames, FAULT, problems)
+        if faults:
+            ways = [named_on_path(frames, part, problems) for part in FAULT_WAY_IN]
+            total = frame["interrupt"] + sum(frames[name] + each for name in ways if name)
+            depth = plain.depth(faults)
+            worst = total + depth + frame["interrupt"] + deep_timer
+            lines.append(
+                f"stack-depth: {arch}: a program's own fault: {total} + {depth} + {frame['interrupt']} + "
+                f"{deep_timer} the timer's = {worst} of {stack_bytes}, a lower bound{remark}"
+            )
+            chain_line("a program's own fault", plain.chain(faults))
+            if worst > stack_bytes - floor:
+                problems.append(
+                    f"{arch}: a program's own fault under a timer's interrupt reaches {worst} of {stack_bytes} "
+                    f"bytes, {floor} to be left"
+                )
         # The way out of a system call: a signal's frame, or a thread's end with its process
         # released and its space unmapped, under the way in and a timer's interrupt.
         if not user and EXIT in frames:
@@ -1059,8 +1209,12 @@ def judge(frames, calls, arch, stack_bytes, unresolved=0, show_chains=False, unf
         roots += [(clone_walk, clone)] if clone else []
         roots += [(under_irq, name) for name in (timer, above) if name]
         roots += [(plain, EXIT)] if EXIT in frames else []
+        roots += [(plain, faults)] if faults else []
         roots += [(marked, EMPTIER)] if EMPTIER in frames else []
         roots += [(reclaim_walk, RECLAIM)] if reclaim_walk else []
+        # What was folded calls nothing in those walks: read where it was walked, if a line reaches it.
+        reached = set().union(*(walk.reached(start) for walk, start in roots)) if roots else set()
+        roots += [(standing_walk, name) for name in stood if name in reached]
         parts = sorted({part for walk, start in roots for part in walk.recursions(start)})
         judge_recursions(arch, frames, parts, user, lines, problems, calls=seen_calls)
     except CycleTooLarge as refused:
@@ -1214,6 +1368,37 @@ def self_test():
         found = []
         hidden_calls(sizes, edges, True, found, (pattern,))
         assert not found, "a user kernel is excepted"
+    # What runs where the heap refuses (F-168): folded whole without the reclaim, the kill or what `purge`
+    # does past its guard, and a library's insert each through the section of its own, so one's insert is
+    # not under another's. A name that is not there folds nothing.
+    kept, purge = "ferrix_kernel_core::fallible::insert::<u8, u8>", "ferrix_kernel_core::mm::large::purge"
+    small, large = (f"ferrix_fallible::in_section::<{which}, x>" for which in ("small", "large"))
+    may, killer = "ferrix_kernel_core::sched::may_block", "ferrix_kernel_core::object::oom::for_kernel_heap"
+    sizes = {kept: 8, alloc_name: 16, RECLAIM: 1000, killer: 2000, purge: 4, may: 2, "flush": 500, "other": 1}
+    sizes |= {small: 10, small + IN_SECTION_RUNS: 20, large: 10, large + IN_SECTION_RUNS: 300, LIBRARY_SECTION: 40}
+    edges = {
+        "other": [kept, small, alloc_name],
+        kept: [alloc_name],
+        small: [small + IN_SECTION_RUNS],
+        small + IN_SECTION_RUNS: [alloc_name],
+        alloc_name: [RECLAIM, killer, purge],
+        purge: [may, "flush"],
+    }
+    whole_sizes, whole_edges, alone, stood = fold_as_it_stands(sizes, edges, 0)
+    assert stood == sorted((kept, small, large)), stood
+    assert whole_sizes[kept] == 8 + 16 + 4 + 2 and whole_edges[kept] == [], whole_sizes[kept]
+    assert whole_sizes[small] == 10 + 40 + 20 + 16 + 4 + 2, alone.chain(small)
+    assert whole_sizes[large] == 10 + 40 + 300, alone.chain(large)
+    assert whole_sizes[alloc_name] == 16 and whole_edges[alloc_name] == edges[alloc_name], "elsewhere it may"
+    assert Walk(whole_sizes, whole_edges, lambda name: False).depth("other") == 1 + 16 + 2000
+    # What stands on its callers' lock: a caller known to hold it, a check's, and one that is neither.
+    locked = ((r"^push$", "the list's lock", r"^wait$"), (r"^own$", "its own lock", None))
+    found = []
+    unlocked_callers({"wait": ["push"], "x_check::run": ["push"], "any": ["own"]}, found, locked)
+    assert not found, found
+    unlocked_callers({"wait": ["push"], "newcomer": ["push", "own"]}, found, locked)
+    assert len(found) == 1 and "`newcomer`" in found[0], found
+    assert fold_as_it_stands({"f": 8}, {}, 0)[::3] == ({"f": 8}, []), "an image with none of them"
     # A caller of the reclaim that an interrupt reaches is one of the guarded ones, or a problem.
     guarded_name = "<ferrix_kernel_core::mm::KernelAllocator as core::alloc::global::GlobalAlloc>::alloc"
     beats = {"tick": 8, guarded_name: 8, "other": 8, RECLAIM: 100}

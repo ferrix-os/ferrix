@@ -1247,6 +1247,11 @@ const PAYLOAD_CAP: usize = 128 * 1024;
 /// `RESERVE_ELEMENTS * PAYLOAD_CAP`, 256 KiB, per disk.
 const RESERVE_ELEMENTS: usize = 2;
 
+/// The most requests a read has queued at a time: their ids stand on the
+/// stack. A read-ahead's 128 KiB is this many of a device that takes no more
+/// than 8 KiB at once.
+const READ_PIECES: usize = 16;
+
 /// How long a writer waits for a reserved payload to come back, when the
 /// heap and the reserve both refused it, before its write answers ENOMEM
 /// (L.device.86). Not ended by a kill: the write is the filesystem's, for
@@ -1822,6 +1827,48 @@ impl RingDisk {
         Ok(id)
     }
 
+    /// Read at most [`READ_PIECES`] requests of `most` bytes from sector `at`
+    /// into `buf`, sectors of `size` bytes: all queued, then waited for.
+    fn read_pieces(
+        &self,
+        mut at: u64,
+        buf: &mut [u8],
+        most: usize,
+        size: usize,
+    ) -> Result<(), Errno> {
+        let mut ids = [0_u64; READ_PIECES];
+        let mut queued = 0;
+        let slot = self.slot();
+        let mut outcome = Ok(());
+        for (chunk, id) in buf.chunks(most).zip(&mut ids) {
+            let sectors = u32::try_from(chunk.len() / size).map_err(|_| Errno::EIO);
+            let asked = sectors.and_then(|count| {
+                let next = at.checked_add(u64::from(count)).ok_or(Errno::EIO)?;
+                *id = self.submit(Request::read(0, at, count), None, slot)?;
+                Ok(next)
+            });
+            match asked {
+                Ok(next) => at = next,
+                Err(errno) => {
+                    outcome = Err(errno);
+                    break;
+                }
+            }
+            queued += 1;
+        }
+        // What was queued is waited for and collected even after a piece
+        // failed to queue, so that no answer is left behind.
+        let ids = ids.get(..queued).unwrap_or_default();
+        self.wait(ids, slot);
+        for (&id, chunk) in ids.iter().zip(buf.chunks_mut(most)) {
+            let collected = self.collect(id, chunk);
+            if outcome.is_ok() {
+                outcome = collected;
+            }
+        }
+        outcome
+    }
+
     /// Sleep on queue `slot` until every request `ids` names has an answer,
     /// the ring is over, or the patience runs out.
     fn wait(&self, ids: &[u64], slot: usize) {
@@ -2075,9 +2122,12 @@ impl RingDisk {
 }
 
 impl BlockDevice for RingDisk {
-    /// Read whole sectors, split into what the device takes at once. Every
-    /// piece is queued before any is waited for, so a read longer than one
-    /// request is one wait, not one per piece.
+    /// Read whole sectors, split into what the device takes at once. Up to
+    /// [`READ_PIECES`] pieces are queued before any is waited for, so a read
+    /// longer than one request is one wait, not one per piece. Their ids stand
+    /// on the stack: a read is made for a fault too, deep on its task's stack,
+    /// where nothing may ask the heap for what it would have to reclaim
+    /// (F-168).
     fn read(&self, sector: u64, buf: &mut [u8]) -> Result<(), Errno> {
         let size = usize::try_from(self.device.block_size()).map_err(|_| Errno::EIO)?;
         if size == 0 || buf.is_empty() || !buf.len().is_multiple_of(size) {
@@ -2087,42 +2137,13 @@ impl BlockDevice for RingDisk {
             .unwrap_or(usize::MAX)
             .saturating_mul(size)
             .max(size);
-        let mut ids = Vec::new();
-        ids.try_reserve_exact(buf.len().div_ceil(most))
-            .map_err(|_| Errno::ENOMEM)?;
-        let slot = self.slot();
-        let mut outcome = Ok(());
         let mut at = sector;
-        for chunk in buf.chunks(most) {
-            let Ok(count) = u32::try_from(chunk.len() / size) else {
-                outcome = Err(Errno::EIO);
-                break;
-            };
-            let next = at.checked_add(u64::from(count));
-            match self.submit(Request::read(0, at, count), None, slot) {
-                // NOALLOC: one id per chunk, reserved above.
-                Ok(id) => ids.push(id),
-                Err(errno) => {
-                    outcome = Err(errno);
-                    break;
-                }
-            }
-            let Some(next) = next else {
-                outcome = Err(Errno::EIO);
-                break;
-            };
-            at = next;
+        for run in buf.chunks_mut(most.saturating_mul(READ_PIECES)) {
+            let sectors = (run.len() / size) as u64;
+            self.read_pieces(at, run, most, size)?;
+            at = at.checked_add(sectors).ok_or(Errno::EIO)?;
         }
-        // What was queued is waited for and collected even after a piece
-        // failed to queue, so that no answer is left behind.
-        self.wait(&ids, slot);
-        for (&id, chunk) in ids.iter().zip(buf.chunks_mut(most)) {
-            let collected = self.collect(id, chunk);
-            if outcome.is_ok() {
-                outcome = collected;
-            }
-        }
-        outcome
+        Ok(())
     }
 
     fn sectors(&self) -> u64 {

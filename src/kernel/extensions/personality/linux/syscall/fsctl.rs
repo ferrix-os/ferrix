@@ -537,7 +537,11 @@ fn filesystem_named(
             if read_only {
                 fs::btrfs::mount(meta.rdev)
             } else {
-                fs::btrfs::mount_rw(meta.rdev)
+                let volume = fs::btrfs::mount_rw(meta.rdev)?;
+                // For a reload its faults may need. With no memory for the
+                // task, any other use of the mount does that.
+                let _ = fs::root_disk::start_committer();
+                Ok(volume)
             }
         }
         _ => Err(Errno::ENODEV),

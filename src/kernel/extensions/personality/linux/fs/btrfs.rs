@@ -119,6 +119,20 @@ impl fmt::Debug for Disk {
     }
 }
 
+/// Held while a misaligned read's buffer is asked for, and for nothing else.
+static BOUNCE: SpinLock<()> = SpinLock::new(());
+
+/// `bytes` of zeroes, or `None` when the heap has no room for them as it
+/// stands: under a spin lock, where the heap refuses rather than reclaim
+/// (`mm::heap_may_reclaim`). For a read, which a fault makes with a tree walk
+/// already on its task's stack (F-168); its `ENOMEM` has the fault reclaim and
+/// try again. Not inlined, for `check-stack-depth` to know it by name.
+#[inline(never)]
+fn bounce_as_it_stands(bytes: usize) -> Option<Vec<u8>> {
+    let _held = BOUNCE.lock();
+    fallible::try_filled(0u8, bytes).ok()
+}
+
 impl Device for Disk {
     /// Read `buf.len()` bytes at `physical`.
     ///
@@ -151,7 +165,7 @@ impl Device for Disk {
         }
         let sectors = end.div_ceil(self.sector).saturating_sub(first);
         let bytes = usize::try_from(sectors.saturating_mul(self.sector)).map_err(|_| failed)?;
-        let mut bounce = fallible::try_filled(0u8, bytes).map_err(|_| BtrfsError::OutOfMemory)?;
+        let mut bounce = bounce_as_it_stands(bytes).ok_or(BtrfsError::OutOfMemory)?;
         self.device.read(first, &mut bounce).map_err(|_| failed)?;
         let skip = usize::try_from(physical - first * self.sector).map_err(|_| failed)?;
         let taken = bounce.get(skip..skip + buf.len()).ok_or(failed)?;
@@ -270,6 +284,7 @@ pub(crate) fn mount_rw(rdev: u64) -> Result<Arc<dyn FileSystem>, Errno> {
         reserve,
     )?;
     list_writable(&volume, entry)?;
+    volume.tell_when_short(super::root_disk::read_volumes_again);
     Ok(volume as Arc<dyn FileSystem>)
 }
 
@@ -449,6 +464,28 @@ pub(crate) fn drop_clean(want: u64) -> u64 {
         }
     }
     given
+}
+
+/// Read the writable mounts again whose reload after an aborted transaction
+/// ran out of memory. Whether one is still owed it. Must be called with no
+/// lock held and little on the stack: the committer's. Looked up by place, as
+/// [`drop_clean`] does, since memory is short.
+pub(crate) fn read_again() -> bool {
+    let mut owed = false;
+    let mut place = 0;
+    loop {
+        let Some(entry) = WRITABLE
+            .lock()
+            .get(place)
+            .map(|(volume, _)| volume.upgrade())
+        else {
+            return owed;
+        };
+        place += 1;
+        if let Some(volume) = entry {
+            owed |= volume.read_again();
+        }
+    }
 }
 
 /// The writable mount `filesystem` is, if it is listed: for the checks,

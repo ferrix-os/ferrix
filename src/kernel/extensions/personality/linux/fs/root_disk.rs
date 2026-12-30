@@ -72,6 +72,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use ferrix_bootinfo::BootView;
 use ferrix_btrfs::crc32c::crc32c;
+use ferrix_btrfs_vfs::rw::RELOAD_PAUSE;
 use ferrix_sync::Once;
 use ferrix_vfs::initramfs::{self, makedev};
 use ferrix_vfs::{Access, Context, Errno, FileSystem, Location, OpenFlags, SetAttributes};
@@ -414,16 +415,70 @@ fn mount_kernel_filesystems(inside: &Context) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// The committer: sleep, commit, forever.
-fn commit_forever(_: usize) {
+/// Set by [`read_volumes_again`] for the committer, which takes it.
+static READ_AGAIN: AtomicBool = AtomicBool::new(false);
+
+/// Where the committer waits for its next commit, or for [`READ_AGAIN`].
+static WAKE: sched::WaitQueue = sched::WaitQueue::new();
+
+/// Have the committer read the aborted volumes again whose reload ran out of
+/// memory, from its own stack: a fault on a file's page does not
+/// (`ferrix_btrfs_vfs::rw`, "A page-in does nothing but read"). What a
+/// writable mount calls as a reload runs out, holding the volume's lock.
+/// No volume of the server's does (`served::read_again`).
+#[cfg_attr(
+    ferrix_fs = "server",
+    expect(dead_code, reason = "no mount here reloads")
+)]
+pub(crate) fn read_volumes_again() {
+    READ_AGAIN.store(true, Ordering::SeqCst);
+    WAKE.wake_all();
+}
+
+/// Wait until `due`, reading volumes again whenever that is asked: at once
+/// and then every [`RELOAD_PAUSE`] until none is owed one, or it is `due`.
+/// `owed` is whether one was as this was called; answers whether one is now.
+pub(crate) fn read_again_until(due: u64, mut owed: bool) -> bool {
+    let pause = u64::try_from(RELOAD_PAUSE.as_nanos()).unwrap_or(u64::MAX);
     loop {
-        sched::sleep_for(COMMIT_INTERVAL);
+        let next = if owed {
+            crate::timer::now_nanos().saturating_add(pause).min(due)
+        } else {
+            due
+        };
+        // Taken before the volumes are looked at, so that one which runs out
+        // again meanwhile asks again.
+        let asked = WAKE.wait_trusting_until(|| READ_AGAIN.swap(false, Ordering::SeqCst), next);
+        if crate::timer::now_nanos() >= due {
+            return asked || owed;
+        }
+        if asked || owed {
+            owed = fs::btrfs::read_again();
+        }
+    }
+}
+
+/// Read volumes again if that was asked since, or is `owed`; answers whether
+/// it is now. Between two commits, so that a fault on one volume does not wait
+/// for the commit of the others.
+fn read_again_between(owed: bool) -> bool {
+    (READ_AGAIN.swap(false, Ordering::SeqCst) || owed) && fs::btrfs::read_again()
+}
+
+/// The committer: wait, commit, forever.
+fn commit_forever(_: usize) {
+    let mut owed = false;
+    loop {
+        let due = crate::timer::now_nanos().saturating_add(COMMIT_INTERVAL);
+        owed = read_again_until(due, owed);
         if sync().is_err() {
             println!("  root     the periodic commit of / failed");
         }
+        owed = read_again_between(owed);
         if fs::data_disk::sync().is_err() {
             println!("  data     the periodic commit of /data failed");
         }
+        owed = read_again_between(owed);
         if fs::home_disk::sync().is_err() {
             println!("  home     the periodic commit of /home failed");
         }

@@ -517,7 +517,7 @@ fn the_node_cache_is_bounded_and_gives_a_hit_entry_a_second_chance() {
     );
     assert_eq!(
         cache.get(1, 4).as_deref(),
-        Some(&[1u8; 4][..]),
+        Some(&vec![1u8; 4].into_boxed_slice()),
         "entry 1 kept its bytes on its second chance"
     );
     assert!(cache.get(3, 4).is_some(), "the new entry is held");

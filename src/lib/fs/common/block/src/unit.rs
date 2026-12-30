@@ -83,7 +83,54 @@ impl Unit {
         self.parts.extend(right.parts);
         // A front merge puts the newer request's range first; the parts list
         // stays in submission order regardless.
-        self.parts.sort_unstable_by_key(|part| part.seq);
+        in_order(&mut self.parts);
         self
+    }
+}
+
+/// Put `parts` in submission order. Two units' parts are two lists in order,
+/// so nearly every part is in its place already and none moves twice. Not
+/// `core`'s sort, which recurses and keeps kilobytes of the kernel's stack
+/// for itself, under a disk read that may be a fault's (F-168).
+fn in_order(parts: &mut [Part]) {
+    for end in 1..=parts.len() {
+        let Some((last, before)) = parts.get_mut(..end).and_then(|run| run.split_last_mut()) else {
+            return;
+        };
+        let place = before.partition_point(|part| part.seq <= last.seq);
+        if let Some(later) = parts.get_mut(place..end) {
+            later.rotate_right(1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::request::{Flags, RequestId};
+
+    /// A part whose submission order is `seq`, and nothing else.
+    fn numbered(seq: u64) -> Part {
+        Part {
+            id: RequestId(seq),
+            sector: 0,
+            count: 1,
+            flags: Flags::default(),
+            arrival: 0,
+            deadline: 0,
+            seq,
+        }
+    }
+
+    /// Two lists in order, one after the other, come out as `core`'s sort
+    /// puts them, however they lie: every split of every small set.
+    #[test]
+    fn two_lists_in_order_come_out_as_one() {
+        for chosen in 0_u32..1 << 10 {
+            let of = |bit: u32| (0..10_u64).filter(move |&seq| (chosen >> seq) & 1 == bit);
+            let mut parts: Vec<Part> = of(1).chain(of(0)).map(numbered).collect();
+            in_order(&mut parts);
+            assert!(parts.iter().map(|part| part.seq).eq(0..10), "{chosen:#b}");
+        }
     }
 }

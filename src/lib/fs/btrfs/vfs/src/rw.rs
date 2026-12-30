@@ -149,9 +149,9 @@
 //! # After an aborted transaction
 //!
 //! An edit that fails half-way -- a disk error under a tree, a volume that
-//! contradicts itself -- aborts the transaction, which nothing may commit. The next use
-//! of the volume reloads it from its last commit and makes the mount
-//! read-only, says so through the `notice` the mount was given, and goes on
+//! contradicts itself -- aborts the transaction, which nothing may commit. The
+//! operation that aborted it reloads the volume from its last commit as it
+//! lets the lock go (`Using`), which makes the mount read-only, says so through the `notice` the mount was given, and goes on
 //! answering reads; Linux turns a btrfs mount read-only on an abort too.
 //! What the aborted transaction held is lost, as on Linux. A change of names
 //! is answered `EROFS` before the name is looked for, and the VFS asks again
@@ -160,7 +160,7 @@
 //!
 //! The reload reads the last commit's chunks, roots and free space again,
 //! and that takes memory. A reload that ran out of it is tried again at
-//! the next use, answering `ENOMEM` until one works -- so while memory is
+//! the next use but a page-in, answering `ENOMEM` until one works -- so while memory is
 //! short every use reads the chunk tree and the roots again, and fails --
 //! and only one that could not read the disk leaves the mount answering
 //! `EIO` for good. `ENOMEM`, not `EIO`, because a page-in answered `EIO`
@@ -172,12 +172,28 @@
 //! from then on, which ended every program it held (2026-11-08,
 //! `docs/BTRFS-PRESSURE.md`).
 //!
+//! # A page-in does nothing but read
+//!
+//! A page of a file is filled on the stack of whoever touched it: a fault's,
+//! which may stand under a signal's frame or a system call's copy already.
+//! So a page-in (`Source`) takes the volume by `Shared::lock_to_read`,
+//! which neither deletes the files whose last user has gone nor reads an
+//! aborted volume again; both go deeper than the read (F-168). Every other
+//! operation does the first, the next `sync` at the latest. For the second,
+//! a page-in only ever meets a volume whose reload ran out of memory, since
+//! whoever aborts a transaction reloads the volume before it lets go. It
+//! answers `ENOMEM`, and the reload goes again at the next other use, a
+//! `read` or a `write` of a file included; a host whose programs may do
+//! nothing but fault is told as a reload runs out
+//! ([`RwBtrfs::tell_when_short`]) and calls [`RwBtrfs::read_again`] from a
+//! task of its own until it answers that none is owed.
+//!
 //! # Clean tree nodes are given back between operations
 //!
 //! The volume keeps the tree nodes it read and did not change, a cache of
 //! the disk, and never drops one inside an operation: a walk down a tree
 //! goes back to the nodes it loaded (finding F-99). So the cache is brought
-//! back to its size each time the lock is taken (`Shared::lock`), before
+//! back to its size each time the lock is taken (`Shared::lock_to_read`), before
 //! the operation that took it runs, and a reclaim of the whole machine asks
 //! for clean nodes the same way, between operations: `RwBtrfs::drop_clean`
 //! takes the lock only if it is free, so a reclaim never waits for an
@@ -189,8 +205,8 @@
 //!
 //! Unlinking a file that something still holds leaves the inode with an
 //! orphan item, as btrfs does. When the last reference to the inode object
-//! goes, its number joins a list the next operation drains, which deletes it
-//! for good. A crash before that leaves the orphan item, and the next mount
+//! goes, its number joins a list the next operation but a page-in drains,
+//! which deletes it for good. A crash before that leaves the orphan item, and the next mount
 //! cleans it up.
 
 use alloc::boxed::Box;
@@ -247,6 +263,10 @@ impl<T: WriteDevice + Send + Sync + 'static> WriteHandle for T {}
 /// privileged caller lets one more reload through, no worse than before
 /// the pause was kept (ledger 8268 M1).
 const RELOAD_PAUSE_NANOS: u64 = 250_000_000;
+
+/// How long after a reload that ran out of memory the next may be tried:
+/// what a caller of [`RwBtrfs::read_again`] waits between two calls.
+pub const RELOAD_PAUSE: core::time::Duration = core::time::Duration::from_nanos(RELOAD_PAUSE_NANOS);
 
 /// What every inode of one writable mount shares.
 ///
@@ -316,6 +336,9 @@ struct Shared<D> {
     reloaded_at: AtomicU64,
     /// Where the mount says that it went read-only, and why.
     notice: fn(fmt::Arguments<'_>),
+    /// Told each time a reload ran out of memory, if the host asked to be:
+    /// see "A page-in does nothing but read".
+    tell_short: SpinLock<Option<fn()>>,
     /// Where a writeback waits for the lock's waiters to have had their turn
     /// (`give_way`), and a write for reclaim to be done with a file's pages
     /// (`Node::hold_still`); `None` with no memory for one, when both spin.
@@ -410,6 +433,7 @@ impl<D: WriteHandle> RwBtrfs<D> {
             short: AtomicBool::new(false),
             reloaded_at: AtomicU64::new(0),
             notice,
+            tell_short: SpinLock::new(None),
             turn: parker.new_parking(),
             arrived: AtomicU64::new(0),
             admitted: AtomicU64::new(0),
@@ -440,6 +464,28 @@ impl<D: WriteHandle> RwBtrfs<D> {
             Some(volume) => Held::new(&self.shared, volume).drop_clean(want),
             None => 0,
         }
+    }
+
+    /// Have `tell` called each time a reload of the aborted volume ran out of
+    /// memory. It is called with the volume's lock held, so it may not use
+    /// this mount nor wait: it wakes the task that calls
+    /// [`RwBtrfs::read_again`]. Without it a program that does nothing but
+    /// fault on this mount's files waits for another use of the mount.
+    pub fn tell_when_short(&self, tell: fn()) {
+        *self.shared.tell_short.lock() = Some(tell);
+    }
+
+    /// Read an aborted volume's last commit again if its last reload ran out
+    /// of memory and the pause after it is over. Whether one is still owed:
+    /// to be called again after [`RELOAD_PAUSE`].
+    pub fn read_again(&self) -> bool {
+        self.shared.read_again_if_short();
+        self.reload_owed()
+    }
+
+    /// Whether the last reload ran out of memory and none has worked since.
+    pub fn reload_owed(&self) -> bool {
+        self.shared.short.load(Ordering::Relaxed)
     }
 
     /// What the volume's clean tree nodes held of the heap when its lock was
@@ -484,19 +530,73 @@ impl<D: WriteHandle> Drop for Held<'_, D> {
     }
 }
 
+/// The volume under its lock, for an operation that may change it. If the
+/// operation aborted the transaction, letting the volume go reloads it first:
+/// here, on the stack of what aborted it, and not at the next use, which may
+/// be a page-in. A reload that ran out of memory is not tried a second time
+/// here; [`Shared::lock`] does, once its pause is over.
+struct Using<'a, D: WriteHandle>(Held<'a, D>);
+
+impl<D: WriteHandle> core::ops::Deref for Using<'_, D> {
+    type Target = WriteVolume<D>;
+
+    fn deref(&self) -> &WriteVolume<D> {
+        &self.0
+    }
+}
+
+impl<D: WriteHandle> core::ops::DerefMut for Using<'_, D> {
+    fn deref_mut(&mut self) -> &mut WriteVolume<D> {
+        &mut self.0
+    }
+}
+
+impl<D: WriteHandle> Drop for Using<'_, D> {
+    fn drop(&mut self) {
+        let shared = self.0.shared;
+        if !shared.short.load(Ordering::Relaxed) {
+            shared.reload_if_aborted(&mut self.0);
+        }
+    }
+}
+
 impl<D: WriteHandle> Shared<D> {
-    /// The volume, under its lock. One whose transaction an earlier edit
-    /// aborted is reloaded read-only from its last commit first: see "After
-    /// an aborted transaction". Its clean nodes are brought back to their
-    /// number here, between operations, and nowhere inside one: see "Clean
-    /// tree nodes are given back between operations".
-    fn lock(&self) -> Held<'_, D> {
+    /// The volume, under its lock, for an operation. One whose reload ran out
+    /// of memory is read again first, once its pause is over: see "After an
+    /// aborted transaction".
+    fn lock(&self) -> Using<'_, D> {
+        let mut volume = self.lock_to_read();
+        self.reload_if_aborted(&mut volume);
+        Using(volume)
+    }
+
+    /// The volume, under its lock, for a page-in: nothing is done on the
+    /// caller's stack but the read it came for (see "A page-in does nothing
+    /// but read"). The volume's clean nodes are brought back to their number
+    /// here, between operations, and nowhere inside one: see "Clean tree
+    /// nodes are given back between operations".
+    fn lock_to_read(&self) -> Held<'_, D> {
         let _ = self.arrived.fetch_add(1, Ordering::SeqCst);
         let mut volume = Held::new(self, self.volume.lock());
         let _ = self.admitted.fetch_add(1, Ordering::SeqCst);
         volume.trim_clean();
         // A writeback between slices may be waiting for this one's turn.
         self.wake();
+        volume
+    }
+
+    /// [`Shared::reload_if_aborted`] under the lock, if the last reload ran
+    /// out of memory: for a use that would only page in, before it does.
+    fn read_again_if_short(&self) {
+        if self.short.load(Ordering::Relaxed) {
+            drop(self.lock());
+        }
+    }
+
+    /// Reload the volume read-only from its last commit if its transaction
+    /// was aborted, unless the disk could not be read before or the last
+    /// reload ran out of memory a moment ago.
+    fn reload_if_aborted(&self, volume: &mut WriteVolume<D>) {
         if let Some(cause) = volume.aborted()
             && !*self.unreadable.lock()
             && self.may_reload()
@@ -536,6 +636,10 @@ impl<D: WriteHandle> Shared<D> {
                              the abort) until then"
                         ));
                     }
+                    let tell = *self.tell_short.lock();
+                    if let Some(tell) = tell {
+                        tell();
+                    }
                 }
                 // Left aborted: every answer stays EIO, said once.
                 Err(error) => {
@@ -547,9 +651,8 @@ impl<D: WriteHandle> Shared<D> {
                     ));
                 }
             }
-            self.note_room(&volume);
+            self.note_room(volume);
         }
-        volume
     }
 
     /// The answer to `error` from the volume: [`errno`]'s, except that a
@@ -674,6 +777,15 @@ impl<D: WriteHandle> Shared<D> {
                 return;
             }
         }
+    }
+
+    /// Run `op`, which only reads, with the volume, translating its error, and
+    /// do nothing else: for a page-in, see "A page-in does nothing but read".
+    fn read<T>(
+        &self,
+        op: impl FnOnce(&mut WriteVolume<D>) -> core::result::Result<T, WriteError>,
+    ) -> Result<T> {
+        op(&mut self.lock_to_read()).map_err(|error| self.errno(error))
     }
 
     /// Run `op` with the volume, translating its error. Evictions queued by
@@ -1427,7 +1539,7 @@ impl<D: WriteHandle> PageSource for Source<D> {
         let read = match crate::try_zeroed(page.saturating_mul(pages.len())) {
             Some(mut run) => self
                 .shared
-                .with(|volume| volume.read_file(ino, offset, &mut run))
+                .read(|volume| volume.read_file(ino, offset, &mut run))
                 .map(|_| Some(run)),
             None => Ok(None),
         };
@@ -1446,7 +1558,7 @@ impl<D: WriteHandle> PageSource for Source<D> {
                 let mut filled = 0;
                 for (index, target) in pages.iter_mut().enumerate() {
                     let at = offset.saturating_add(PAGE_SIZE.saturating_mul(index as u64));
-                    match self.shared.with(|volume| volume.read_file(ino, at, target)) {
+                    match self.shared.read(|volume| volume.read_file(ino, at, target)) {
                         // Past the volume's own size it writes nothing, and a
                         // file longer in memory reads as zeros there.
                         Ok(got) => {
@@ -1571,6 +1683,7 @@ impl<D: WriteHandle> Inode for Node<D> {
         }
         let len = usize::try_from(size - offset).map_or(buf.len(), |rest| rest.min(buf.len()));
         let out = buf.get_mut(..len).unwrap_or_default();
+        self.shared.read_again_if_short();
         self.pages()?.read(offset, out)?;
         Ok(len)
     }
@@ -1581,6 +1694,7 @@ impl<D: WriteHandle> Inode for Node<D> {
         if self.kind != FileType::Regular {
             return Err(Errno::EINVAL);
         }
+        self.shared.read_again_if_short();
         let pages = self.pages()?;
         let at = if append {
             self.meta.lock().size

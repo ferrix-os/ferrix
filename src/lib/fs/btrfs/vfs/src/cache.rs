@@ -11,12 +11,18 @@
 //! trusts it more: `ferrix-btrfs` still checks every node's level, generation,
 //! fsid and checksum against what its parent promised.
 //!
-//! Entries are shared `Arc<[u8]>`s. A hit takes a reference under the lock and
-//! copies with the lock released; a miss reads the device with no lock held and
-//! keeps the bytes only if no racing reader already did. Eviction is CLOCK over
+//! Entries are shared `Arc<Box<[u8]>>`s. A hit takes a reference under the lock
+//! and copies with the lock released; a miss reads the device with no lock held
+//! and keeps the bytes only if no racing reader already did, and only if the
+//! heap has room for them as it stands. A node is read with a tree walk on the
+//! stack, a fault's among them, so no memory is asked for that the kernel would
+//! have to reclaim first (F-168): the copy is made under the lock, a spin lock,
+//! under which the kernel's heap refuses instead, and what is refused is not
+//! kept. Eviction is CLOCK over
 //! a fixed number of entries. Stage 12, which writes, must invalidate by
 //! physical range before a cache like this sits under a writable volume.
 
+use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::sync::Arc;
 use core::fmt;
@@ -31,10 +37,18 @@ pub(crate) const ENTRIES: usize = 1024;
 
 /// One cached read.
 struct Entry {
-    bytes: Arc<[u8]>,
+    bytes: Arc<Box<[u8]>>,
     /// Set by a hit and cleared as the clock hand passes: CLOCK's second
     /// chance.
     referenced: bool,
+}
+
+/// A shared copy of `bytes`, or `None` with no room for one.
+fn shared(bytes: &[u8]) -> Option<Arc<Box<[u8]>>> {
+    let copy = ferrix_fallible::try_boxed_slice(bytes).ok()?;
+    let node = ferrix_fallible::arc_layout::<Box<[u8]>>()?.size();
+    // One small block, in the section a map insert runs in.
+    ferrix_fallible::in_section(node, || Arc::new(copy)).ok()
 }
 
 /// The cache's state, behind a spin lock held only to look up or insert.
@@ -95,7 +109,7 @@ impl NodeCache {
     }
 
     /// The bytes held for a read of `len` bytes at `physical`, if any.
-    pub(crate) fn get(&self, physical: u64, len: usize) -> Option<Arc<[u8]>> {
+    pub(crate) fn get(&self, physical: u64, len: usize) -> Option<Arc<Box<[u8]>>> {
         let mut table = self.table.lock();
         let found = match table.entries.get_mut(&physical) {
             Some(entry) if entry.bytes.len() == len => {
@@ -112,29 +126,38 @@ impl NodeCache {
         found
     }
 
-    /// Keep `bytes`, read at `physical`, unless a racing reader already did.
-    /// The copy is made before the lock is taken.
+    /// Keep `bytes`, read at `physical`, unless a racing reader already did or
+    /// the heap has no room for them. Everything it asks of the heap it asks
+    /// holding the lock, so that no reclaim begins here: see the module's
+    /// documentation. Not inlined, for `check-stack-depth` to know it by name.
+    #[inline(never)]
     pub(crate) fn insert(&self, physical: u64, bytes: &[u8]) {
-        let copy: Arc<[u8]> = Arc::from(bytes);
         let mut table = self.table.lock();
+        let held = table.entries.get(&physical);
+        if held.is_some_and(|entry| entry.bytes.len() == bytes.len()) {
+            return;
+        }
+        let Some(copy) = shared(bytes) else {
+            return;
+        };
         if let Some(entry) = table.entries.get_mut(&physical) {
-            if entry.bytes.len() != copy.len() {
-                entry.bytes = copy;
-                entry.referenced = false;
-            }
+            entry.bytes = copy;
+            entry.referenced = false;
             return;
         }
         if table.entries.len() >= table.capacity {
             table.evict();
         }
-        let _previous = table.entries.insert(
-            physical,
-            Entry {
-                bytes: copy,
-                referenced: false,
-            },
-        );
-        table.clock.push_back(physical);
+        if ferrix_fallible::try_push_back(&mut table.clock, physical).is_err() {
+            return;
+        }
+        let entry = Entry {
+            bytes: copy,
+            referenced: false,
+        };
+        if ferrix_fallible::try_map_insert(&mut table.entries, physical, entry).is_err() {
+            let _ = table.clock.pop_back();
+        }
     }
 
     /// Hits, misses and entries held, for tests and diagnostics.

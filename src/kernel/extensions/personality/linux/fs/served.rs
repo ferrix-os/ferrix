@@ -595,6 +595,13 @@ pub(crate) fn drop_clean(_want: u64) -> u64 {
     0
 }
 
+/// None is ever owed: the server's reads come in by `read_at`, which reads a
+/// volume again itself when its last reload ran out of memory
+/// (`ferrix_btrfs_vfs::rw`, "A page-in does nothing but read").
+pub(crate) fn read_again() -> bool {
+    false
+}
+
 /// As [`drop_clean`].
 pub(crate) fn clean_bytes() -> u64 {
     0

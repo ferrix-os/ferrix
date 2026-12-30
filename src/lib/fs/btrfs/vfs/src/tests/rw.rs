@@ -152,6 +152,10 @@ impl Clock for Stepping {
     }
 }
 
+/// A `notice` for a mount whose words no test reads: [`NOTICES`] is every
+/// test's, and one counts what stands in it.
+const QUIET: fn(core::fmt::Arguments<'_>) = |_| {};
+
 /// What mounts have said through their `notice`.
 static NOTICES: Mutex<Vec<std::string::String>> = Mutex::new(Vec::new());
 
@@ -1294,13 +1298,14 @@ fn memory_running_out_is_enomem_and_the_mount_keeps_its_last_commit() {
         disk: disk.clone(),
         starved: Arc::default(),
     };
+    let clock = Arc::new(Stepping::default());
     let fs = RwBtrfs::mount(
         device.clone(),
         0x0800_0013,
         storage(),
-        Arc::new(Fixed),
+        Arc::clone(&clock) as Arc<dyn Clock>,
         &SpinParker,
-        notice,
+        QUIET,
     )
     .unwrap();
     let root = fs.root();
@@ -1313,7 +1318,12 @@ fn memory_running_out_is_enomem_and_the_mount_keeps_its_last_commit() {
     assert_eq!(fs.sync(), Err(Errno::ENOMEM));
     device.starve(false);
     assert_eq!(read_all(&kept), vec![1u8; 50_000]);
-    assert!(fs.root().lookup(b"lost").is_err());
+    // The commit reloaded the volume as it let it go, and ran out as well: the
+    // next use past the pause does it.
+    assert_eq!(fs.root().lookup(b"kept").err(), Some(Errno::ENOMEM));
+    clock.advance_ms(250);
+    assert!(fs.root().lookup(b"kept").is_ok());
+    assert_eq!(fs.root().lookup(b"lost").err(), Some(Errno::ENOENT));
     drop((kept, root, fs));
     let fs = mount(&disk);
     assert!(fs.root().lookup(b"kept").is_ok());
@@ -2413,4 +2423,139 @@ fn a_run_read_again_by_the_page_leaves_nothing_of_the_buffer() {
         "a page past the volume's size kept what its buffer held"
     );
     drop(file);
+}
+
+/// A reservation that counts how often it was asked to grow: once by every
+/// operation that changes the volume, and never by a read.
+#[derive(Debug)]
+struct Counted(Arc<std::sync::atomic::AtomicU64>);
+
+impl ferrix_btrfs_write::Reserve for Counted {
+    fn grow_to(&self, _frames: u64) -> bool {
+        let _ = self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        true
+    }
+    fn drawn(&self) -> u64 {
+        0
+    }
+    fn most(&self) -> u64 {
+        u64::MAX
+    }
+    fn within(&self, body: &mut dyn FnMut()) {
+        body();
+    }
+    fn shrink(&self) {}
+}
+
+/// The last source a [`Sourced`] store was made over.
+fn last_source(
+    kept: &Mutex<Option<Arc<dyn ferrix_vfs::tmpfs::PageSource>>>,
+) -> Arc<dyn ferrix_vfs::tmpfs::PageSource> {
+    kept.lock().unwrap().clone().expect("a file has a store")
+}
+
+/// A page-in runs on the stack of a fault, so it only reads: a file whose
+/// last user has gone is deleted by the next other use of the volume (F-168).
+///
+/// Verifies: L.btrfs.154
+#[test]
+fn a_page_in_deletes_no_file_whose_last_user_has_gone() {
+    let asked = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let storage = Sourced {
+        heap: HeapStorage::new(1 << 30),
+        source: Arc::default(),
+    };
+    let source = Arc::clone(&storage.source);
+    let fs = RwBtrfs::mount_reserved(
+        Disk::new(BLANK),
+        0x0800_0022,
+        Arc::new(storage),
+        Arc::new(Fixed),
+        &SpinParker,
+        QUIET,
+        Some(Box::new(Counted(Arc::clone(&asked)))),
+    )
+    .unwrap();
+    let root = fs.root();
+    let gone = make_file(&root, b"gone", &[1u8; 50_000]);
+    let kept = make_file(&root, b"kept", &[2u8; 4096]);
+    let source = last_source(&source);
+    fs.sync().unwrap();
+    root.unlink(b"gone").unwrap();
+    drop(gone);
+    let changes = || asked.load(std::sync::atomic::Ordering::Relaxed);
+    let before = changes();
+    let mut page = vec![0u8; 4096];
+    source.fill(0, &mut page).unwrap();
+    assert_eq!(page, vec![2u8; 4096]);
+    assert_eq!(changes(), before, "the page-in changed the volume");
+    assert!(root.lookup(b"kept").is_ok());
+    assert!(changes() > before, "and the next use did not delete it");
+    drop(kept);
+}
+
+/// How often `a_page_in_leaves_a_short_volume_to_others`'s mount said that
+/// its reload ran out of memory.
+static TOLD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// What aborts a transaction reloads the volume before it lets go, so a
+/// page-in after it reads; and one that meets a volume whose reload ran out
+/// of memory answers `ENOMEM` and leaves the reload to others, who are told
+/// (F-168).
+///
+/// Verifies: L.btrfs.155
+#[test]
+fn a_page_in_leaves_a_short_volume_to_others() {
+    use std::sync::atomic::Ordering::Relaxed;
+    for short in [false, true] {
+        let (fail, starve) = (Arc::default(), Arc::default());
+        let clock = Arc::new(Stepping::default());
+        let storage = Sourced {
+            heap: HeapStorage::new(1 << 30),
+            source: Arc::default(),
+        };
+        let source = Arc::clone(&storage.source);
+        let fs = RwBtrfs::mount(
+            Failing {
+                disk: Disk::new(BLANK),
+                fail: Arc::clone(&fail),
+                fail_reads: Arc::default(),
+                starve_reads: Arc::clone(&starve),
+            },
+            0x0800_0023,
+            Arc::new(storage),
+            Arc::clone(&clock) as Arc<dyn Clock>,
+            &SpinParker,
+            QUIET,
+        )
+        .unwrap();
+        fs.tell_when_short(|| {
+            let _ = TOLD.fetch_add(1, Relaxed);
+        });
+        let root = fs.root();
+        let kept = make_file(&root, b"kept", &[3u8; 4096]);
+        let source = last_source(&source);
+        fs.sync().unwrap();
+        drop(make_file(&root, b"lost", &[4u8; 4096]));
+        fail.store(true, Relaxed);
+        starve.store(short, Relaxed);
+        assert_eq!(fs.sync(), Err(Errno::EIO));
+        fail.store(false, Relaxed);
+        starve.store(false, Relaxed);
+        let mut page = vec![0u8; 4096];
+        if short {
+            assert_eq!(TOLD.load(Relaxed), 1, "the host was not told, once");
+            // Past the pause, when any other use would reload it.
+            clock.advance_ms(1000);
+            for _ in 0..3 {
+                assert_eq!(source.fill(0, &mut page), Err(Errno::ENOMEM));
+            }
+            assert!(!fs.read_again(), "a reload is owed with memory back");
+        } else {
+            assert_eq!(TOLD.load(Relaxed), 0);
+        }
+        source.fill(0, &mut page).unwrap();
+        assert_eq!(page, vec![3u8; 4096]);
+        drop(kept);
+    }
 }

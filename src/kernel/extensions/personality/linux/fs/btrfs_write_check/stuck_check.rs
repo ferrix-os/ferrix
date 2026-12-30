@@ -17,6 +17,10 @@
 //! must find the other file whole. With the failure off, the next sync must
 //! commit the first file as well.
 
+/// The volume whose reload ran out of memory, on the same disk with nothing
+/// else mounted.
+pub(super) mod reload_check;
+
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec;

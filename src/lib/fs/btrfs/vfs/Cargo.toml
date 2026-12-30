@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 ferrix-btrfs.workspace = true
 ferrix-btrfs-write.workspace = true
+ferrix-fallible.workspace = true
 ferrix-sync.workspace = true
 ferrix-vfs.workspace = true
 

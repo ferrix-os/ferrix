@@ -192,18 +192,29 @@ fn weight_on(
 }
 
 /// The slots a request of the running task is charged to: its job's, then
-/// each above, then the machine's.
-fn chain() -> Vec<u32> {
-    let mut slots = Vec::new();
-    let mut at = crate::sched::running_group();
-    while at != quota::NONE {
-        if fallible::try_push(&mut slots, at).is_err() {
-            return slots;
-        }
-        at = quota::parent_of(at);
+/// each above, then the machine's. Walked, not listed: a list was memory that
+/// a request could be refused, and so not charged for, and that a read made
+/// for a fault asked for deep on its task's stack (F-168). A slot holds the
+/// one above it, and the task its own, so the walk ends, and is the same each
+/// time while the task stays in its job. A task moved to another as it slept,
+/// whose old job then ended, may find the slot another job's and charge that:
+/// the list could do so for its first slot, this for those above it too.
+#[derive(Clone, Copy)]
+struct Chain(Option<u32>);
+
+impl Iterator for Chain {
+    type Item = u32;
+
+    fn next(&mut self) -> Option<u32> {
+        let at = self.0?;
+        self.0 = (at != quota::NONE).then(|| quota::parent_of(at));
+        Some(at)
     }
-    let _ = fallible::try_push(&mut slots, quota::NONE);
-    slots
+}
+
+/// The running task's [`Chain`].
+fn chain() -> Chain {
+    Chain(Some(crate::sched::running_group()))
 }
 
 /// The entry for `slot` and `device`, made if the table has none for this job.
@@ -245,12 +256,12 @@ pub(crate) fn account(device: (u32, u32), way: Direction, bytes: u64) {
             Direction::Read => entry.read,
             Direction::Write => entry.write,
         };
-        for &slot in &slots {
+        for slot in slots {
             if let Some(entry) = table.get(&(slot, device.0, device.1)) {
                 start = start.max(throttle(entry).earliest(now));
             }
         }
-        for &slot in &slots {
+        for slot in slots {
             if let Some(entry) = table.get_mut(&(slot, device.0, device.1)) {
                 match way {
                     Direction::Read => entry.read.commit(start, bytes),
@@ -264,7 +275,7 @@ pub(crate) fn account(device: (u32, u32), way: Direction, bytes: u64) {
         crate::sched::sleep_until(start);
     }
     let mut table = TABLE.lock();
-    for &slot in &slots {
+    for slot in slots {
         if let Some(entry) = entry_of(&mut table, slot, device) {
             match way {
                 Direction::Read => {
@@ -505,18 +516,17 @@ impl Accounted {
         }
         let device = (self.major, self.minor);
         let slots = chain();
-        let own = slots.first().copied().unwrap_or(quota::NONE);
+        let own = slots.0.unwrap_or(quota::NONE);
         let (last, cost, urgent) = {
             let shapes = SHAPES.lock();
             let defaults = DEFAULTS.lock();
             // The weights from the submitter's job up, the machine's last:
             // the root has no weight, and charges none.
             let weights = slots
-                .iter()
-                .filter(|&&slot| slot != quota::NONE)
-                .map(|&slot| weight_on(&shapes, &defaults, slot, device));
+                .filter(|&slot| slot != quota::NONE)
+                .map(|slot| weight_on(&shapes, &defaults, slot, device));
             let cost = weighted_cost(bytes, weights);
-            let urgent = slots.iter().any(|&slot| {
+            let urgent = slots.into_iter().any(|slot| {
                 shapes
                     .get(&(slot, device.0, device.1))
                     .is_some_and(|shape| shape.target != 0 && shape.latency > shape.target)
@@ -571,7 +581,7 @@ impl Accounted {
         self.turn.wake_all();
         let took = crate::timer::now_nanos().saturating_sub(queued);
         let mut shapes = SHAPES.lock();
-        for &slot in &slots {
+        for slot in slots {
             if let Some(shape) = shapes.get_mut(&(slot, device.0, device.1))
                 && shape.target != 0
             {

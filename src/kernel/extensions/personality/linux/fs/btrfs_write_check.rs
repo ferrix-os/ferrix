@@ -419,6 +419,15 @@ pub fn run() -> Result<Report, &'static str> {
              by its edits and commits with none past it, nothing promised between operations, \
              unbound once unmounted; mounted again with none free, without one"
         );
+        // This line and the one after the check bracket the aborts it asks
+        // for: `test-btrfs-pressure` fails on any other.
+        crate::console::println!("  btrfs-rw a transaction is aborted on purpose next");
+        let after = stuck_check::reload_check::run(rdev)?;
+        crate::console::println!(
+            "  btrfs-rw a volume whose reload ran out of memory after an aborted transaction was \
+             read again by the committer's wait, {after} ms after it was asked; its last commit \
+             read back whole"
+        );
         stuck_check::run(rdev)?;
         let back = fs::btrfs::mount_rw(rdev)
             .map_err(|_| "the volume would not mount again after the stuck-file check")?;

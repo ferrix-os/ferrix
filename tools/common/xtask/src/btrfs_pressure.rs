@@ -693,6 +693,25 @@ fn judge_evict(ours: &[&str]) -> std::result::Result<(), String> {
     Ok(())
 }
 
+/// What the kernel's stage 12 check (`btrfs_write_check/stuck_check/reload_check.rs`) says
+/// before it aborts a transaction on purpose, and what it says once it is done.
+const ABORTS_ON_PURPOSE: &str = "btrfs-rw a transaction is aborted on purpose next";
+const ABORTED_ON_PURPOSE: &str = "btrfs-rw a volume whose reload ran out of memory";
+
+/// The first line that says a transaction was aborted, but for the ones the
+/// kernel's own check asked for: between its two lines, and nowhere else.
+fn aborted<'a>(kernel: &[&'a str]) -> Option<&'a str> {
+    let mut on_purpose = false;
+    kernel.iter().copied().find(|line| {
+        if line.contains(ABORTS_ON_PURPOSE) {
+            on_purpose = true;
+        } else if line.contains(ABORTED_ON_PURPOSE) {
+            on_purpose = false;
+        }
+        !on_purpose && line.contains("a transaction was aborted")
+    })
+}
+
 /// Verifies: L.mm.137
 ///
 /// Whether the commit boot finished, nothing failed, every name was made,
@@ -700,10 +719,7 @@ fn judge_evict(ours: &[&str]) -> std::result::Result<(), String> {
 /// writable mount says, through its notice, when an edit or a commit fails
 /// half-way (`ferrix_btrfs_vfs::rw`, "After an aborted transaction").
 fn judge_commit(ours: &[&str], kernel: &[&str]) -> std::result::Result<(), String> {
-    if let Some(aborted) = kernel
-        .iter()
-        .find(|l| l.contains("a transaction was aborted"))
-    {
+    if let Some(aborted) = aborted(kernel) {
         return Err(format!("the volume aborted a transaction: {aborted}"));
     }
     if !ours.contains(&DONE) {
@@ -788,10 +804,7 @@ fn judge_heap_kills(kind: Kind, lines: &[String], served: bool) -> std::result::
 /// Linux's is. Where linuxd serves the programs (`served`) the hog keeps its memory and the names
 /// are made beside it: [`judge_heap_kills`] lets nothing be killed there.
 fn judge_hog(ours: &[&str], kernel: &[&str], served: bool) -> std::result::Result<(), String> {
-    if let Some(aborted) = kernel
-        .iter()
-        .find(|l| l.contains("a transaction was aborted"))
-    {
+    if let Some(aborted) = aborted(kernel) {
         return Err(format!("the volume aborted a transaction: {aborted}"));
     }
     let kills = kernel.iter().filter(|l| l.contains(HOG_KILL)).count();
@@ -944,6 +957,22 @@ mod tests {
                 Ok(())
             );
         }
+    }
+
+    #[test]
+    fn an_abort_is_the_checks_own_only_between_its_two_lines() {
+        let said = "  btrfs    a transaction was aborted (out of memory), and the last commit could not be read again yet";
+        let (from, to) = (
+            format!("   26.42 |   {ABORTS_ON_PURPOSE}"),
+            format!(
+                "   26.74 |   {ABORTED_ON_PURPOSE} after an aborted transaction was read again"
+            ),
+        );
+        let (from, to) = (from.as_str(), to.as_str());
+        assert_eq!(aborted(&[from, said, said, to]), None);
+        assert_eq!(aborted(&[said, from, to]), Some(said));
+        assert_eq!(aborted(&[from, said, to, said]), Some(said));
+        assert_eq!(aborted(&[from, to]), None);
     }
 
     #[test]
