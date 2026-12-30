@@ -153,6 +153,7 @@ mod hyprix_gpu;
 mod image_file;
 mod init;
 mod init_file;
+mod init_image;
 mod initramfs;
 mod input;
 mod installer;
@@ -558,6 +559,12 @@ OPTIONS:
     --init <PATH|ferrousli>              The busybox; {arch} is replaced. build, run, flash, deploy: [or FERRIX_INIT]
                                          start `sh -i`, with the applets linked in /bin.
                                          `ferrousli`: the x86_64 busybox built against ferrousli, rebuilt when stale
+    --account <NAME=UID>                 build --disk-root, run: a system account nobody logs in to, for a
+                                         unit's User=
+    --only-apps                          build --disk-root, run: the apps --app names and no others
+    --log                                build --disk-root, run: keep the log with lode
+    --tools <BUSYBOX>                    build --disk-root, run: that busybox's applets in /bin, with
+                                         /sbin/init still pid 1
     --init-path <PATH>                   build, run, test-boot: ferrix.init=PATH in CMDLINE.TXT, so the
                                          kernel starts pid 1 from that file in the image, and the
                                          program built in only if it will not start
@@ -1449,11 +1456,17 @@ fn build_init_image(arch: Arch, args: &Args) -> Result<(PathBuf, PathBuf)> {
     // `--auth-seed`: authd, its seeds and the accounts it needs.
     carried.extend(auth::with_seeds(arch, args)?);
     // The apps, each installed from its package (`docs/APPS.md` §5).
-    carried.extend(apps::installed(arch, args)?);
+    carried.extend(if args.only_apps {
+        apps::named(arch, args)?
+    } else {
+        apps::installed(arch, args)?
+    });
     // `dmesg`, in busybox's place.
     carried.extend(dmesg::carried(arch)?);
     // The event log's reader (`crate::eventlog`).
     carried.extend(eventlog::carried(arch)?);
+    // `--ssh-key`, `--account` and `--tools`: what a machine elsewhere needs.
+    init_image::complete(arch, args, &mut carried)?;
     let initramfs =
         initramfs::build_with_utilities(None, &natives, shell.as_deref(), &utilities, &carried)?;
     let mut cmdline = init::command_line();

@@ -406,6 +406,16 @@ pub(crate) struct Args {
     /// `--auth-seed-file ACCOUNT=FILE`: the same, with the password the
     /// file's first line, for a script.
     pub(crate) auth_seed_files: Vec<(String, std::path::PathBuf)>,
+    /// `--account NAME=UID`, as many as given: a system account in the image, for a
+    /// unit's `User=` (`crate::init_image`).
+    pub(crate) accounts: Vec<(String, u32)>,
+    /// `--only-apps`: no app but the ones `--app` names, for a machine without a desktop.
+    pub(crate) only_apps: bool,
+    /// `--log`: the image keeps its log with lode (`crate::lode::kept`).
+    pub(crate) log: bool,
+    /// `--tools BUSYBOX`: its applets beside `/sbin/init`, which is still pid 1
+    /// (`crate::init_image`).
+    pub(crate) tools: Option<String>,
     /// `--sabotage NAME`: `test-auth` against an `authd` built with one of
     /// its refusals turned off, which must fail (`authd`'s `sabotage.rs`).
     pub(crate) sabotage: Option<String>,
@@ -728,6 +738,8 @@ const ROOT_FLAGS: [&str; 6] = [
 const SWITCHES: &[&str] = &[
     "--chrome",
     "--login",
+    "--log",
+    "--only-apps",
     "--nvidia",
     "--update",
     "--nvme",
@@ -1019,6 +1031,17 @@ impl Args {
         Ok(())
     }
 
+    /// `--account` and `--tools`, what an image with init has besides.
+    fn system(&mut self, flag: &str, items: &mut impl Iterator<Item = String>) -> Result<()> {
+        let raw = value(items, flag)?;
+        if flag == "--tools" {
+            self.tools = Some(raw);
+        } else {
+            self.accounts.push(crate::init_image::account(&raw)?);
+        }
+        Ok(())
+    }
+
     /// Parse an iterator of arguments, `cargo xtask` and the command name
     /// having already been stripped by the caller.
     /// A flag that only turns something on: `--chrome`, `--login`,
@@ -1028,6 +1051,8 @@ impl Args {
         match flag {
             "--chrome" => self.chrome = true,
             "--login" => self.login = true,
+            "--log" => self.log = true,
+            "--only-apps" => self.only_apps = true,
             "--update" => self.update = true,
             "--nvme" => self.nvme = true,
             "--i686" => self.i686 = true,
@@ -1098,6 +1123,7 @@ impl Args {
                 "--auth-seed" | "--auth-seed-file" | "--sabotage" => {
                     args.auth(&item, &mut items)?;
                 }
+                "--account" | "--tools" => args.system(&item, &mut items)?,
                 "--display" => args.display = true,
                 // A 3D card is still a card: `--gl` on its own turns the
                 // display on, so nobody has to write both; and Venus is

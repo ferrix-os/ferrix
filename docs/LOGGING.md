@@ -29,6 +29,7 @@ or by the name it was started under:
 | Started as | Role |
 |---|---|
 | `lode serve` (what `lode.service` runs) | the service: takes records in, stores them |
+| `lode serve --linux` | the same as a Linux program under a user kernel (`docs/microkernel/LODE-USER-KERNEL.md` §1a) |
 | `lode [options]`, or `journalctl [options]` through a link | the reader, with journalctl's options; the link exists only where the Linux personality does (`linux_abi=on`) |
 | `lode status`, `top`, `level`, `reload`, `delete`, `verify`, `recover`, `config`, `save`, `cat`, `upload`, `receive` | administration; `lode cat` is `systemd-cat` (also linked under that name); `upload` and `receive` run as units of their own (§10) |
 

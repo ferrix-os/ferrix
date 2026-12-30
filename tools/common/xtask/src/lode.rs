@@ -82,6 +82,39 @@ pub(crate) fn enabled() -> File {
     }
 }
 
+/// [`UNIT`] under a `personality=user` kernel, over the shipped one: init has no way to start a
+/// native service there, and only `linuxd` answers lode's Linux calls, so lode is one of its
+/// programs. It has the services' and programs' lines, not the kernel's own, and is no safer
+/// from root than they are, until docs/microkernel/LODE-USER-KERNEL.md is built.
+const LINUX_UNIT: &str = "\
+# Written by cargo xtask, for build --log under a user kernel.
+[Unit]
+Description=The log manager, as a Linux program
+DefaultDependencies=no
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/sbin/lode serve --linux
+Restart=always
+RestartSec=1s
+MemoryMax=96M
+TasksMax=16
+";
+
+/// `build --log`: lode enabled, as the image's kernel can start it.
+pub(crate) fn kept() -> Vec<File> {
+    let mut files = vec![enabled()];
+    if init::lifted() {
+        files.push(File {
+            path: format!("etc/ferrix/units/{UNIT}"),
+            mode: 0o644,
+            content: Content::Bytes(LINUX_UNIT.as_bytes().to_vec()),
+        });
+    }
+    files
+}
+
 /// The crash collector's unit, shipped beside [`UNIT`].
 pub(crate) const CRASHD_UNIT: &str = "lode-crashd.service";
 

@@ -357,6 +357,10 @@ pub(crate) fn run() -> i32 {
                 Err(why) => usage(&why),
             };
         }
+        // Under a user kernel, where init has no channel to start it with.
+        Some("serve") if rest.get(1).is_some_and(|word| word == "--linux") => {
+            return crate::serve(None);
+        }
         Some("serve") => {
             complain("lode: `serve` is the service, which init starts (lode.service)");
             return 1;

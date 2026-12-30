@@ -157,10 +157,13 @@ struct Sealing {
 /// again soon whatever a segment's size.
 const FRAMES_A_TURN: usize = 4;
 
-/// Run the service on init's channel.
-pub(crate) fn run(channel: &Channel<Kernel>) -> Result<(), Step> {
+/// Run the service on init's channel, or on none: under a user kernel lode can be a Linux
+/// service of init's (`lode serve --linux`), which no channel comes with. It then takes no core
+/// out of service, has no watchdog, and is stopped by a signal; its records are as they were,
+/// but `/dev/kmsg` there is `linuxd`'s, not the kernel's.
+pub(crate) fn run(channel: Option<&Channel<Kernel>>) -> Result<(), Step> {
     // First, before anything is read from init: its GRANT waits there.
-    let cpu_service = crate::quarantine::Token::take(channel);
+    let cpu_service = channel.and_then(crate::quarantine::Token::take);
     let kmsg = sys::open(b"/dev/kmsg", sys::O_RDONLY | sys::O_NONBLOCK).map_err(|_| Step::Kmsg)?;
     let volatile = store_dir(&[b"/run/log"], store::VOLATILE).ok_or(Step::Store)?;
     let persistent = store_dir(&[b"/var", b"/var/log"], store::PERSISTENT);
@@ -224,7 +227,9 @@ pub(crate) fn run(channel: &Channel<Kernel>) -> Result<(), Step> {
         ));
     }
     let _ = store.append(said, &zone).map_err(|()| Step::Segment)?;
-    say_ready(channel)?;
+    if let Some(channel) = channel {
+        say_ready(channel)?;
+    }
     let limiter = Limiter::new(rules);
     let mut service = Service {
         kmsg,
@@ -413,7 +418,7 @@ fn configuration(said: &mut Vec<Record>, now: Now) -> Configuration {
 impl Service {
     /// The loop: read the kernel log and the seat's owner, store what they
     /// say, until init lets go.
-    fn serve(&mut self, channel: &Channel<Kernel>, restarted: bool) -> Result<(), Step> {
+    fn serve(&mut self, channel: Option<&Channel<Kernel>>, restarted: bool) -> Result<(), Step> {
         let mut first_start = !restarted && self.sequence.last.is_none();
         if restarted {
             self.seed_identities();
@@ -480,14 +485,16 @@ impl Service {
             let compressing = self.store.compress_some();
             self.sweep_blobs(now);
             self.import_pstore(now);
-            if closed(channel) {
+            if channel.is_some_and(closed) {
                 self.store.sync_if(true, now.monotonic_us);
                 return Ok(());
             }
             // From the loop itself, so a loop that stops stops the ping
             // (`docs/WATCHDOG-STAGES.md` §5.5): once a second at most.
             if pinged_us.is_none_or(|at| now.monotonic_us.saturating_sub(at) >= PING_US) {
-                ping(channel);
+                if let Some(channel) = channel {
+                    ping(channel);
+                }
                 pinged_us = Some(now.monotonic_us);
             }
             #[cfg(debug_assertions)]

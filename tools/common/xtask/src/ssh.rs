@@ -175,6 +175,115 @@ const ONLINE_PATH: &str = "etc/ferrix/online";
 /// Keys without the server, a key that is none, or a host key `ssh-keygen`
 /// could not make.
 pub(crate) fn for_image(args: &Args, carried: &[File]) -> Result<Vec<File>> {
+    let mut files = image_files(args, carried)?;
+    if !files.is_empty() {
+        files.push(File {
+            path: ONLINE_PATH.to_owned(),
+            mode: 0o755,
+            content: Content::Bytes(start_script().into_bytes()),
+        });
+    }
+    Ok(files)
+}
+
+/// [`for_image`] for an image whose pid 1 is `/sbin/init`: the keys, and units
+/// in the script's place, which start the server again when it ends. What it
+/// says goes to the machine's log.
+///
+/// Where the image has a password for `ferrix` (`--auth-seed`), the server is
+/// that account's and not root's: init opens the port and hands it over, and
+/// whoever logs in becomes root by `su` with that password, or not at all.
+///
+/// # Errors
+///
+/// As [`for_image`].
+pub(crate) fn for_init(args: &Args, carried: &[File]) -> Result<Vec<File>> {
+    let mut files = image_files(args, carried)?;
+    if files.is_empty() {
+        return Ok(files);
+    }
+    let named = |account: &str| {
+        args.auth_seeds.iter().any(|seed| seed == account)
+            || args.auth_seed_files.iter().any(|(seed, _)| seed == account)
+    };
+    if named(PERSON) {
+        println!("  ssh: the server runs as {PERSON}; root is {PERSON}'s with `su` and a password");
+        files.extend(crate::init::wanted_unit("sshd.socket", &socket_unit()));
+        files.extend(crate::init::wanted_unit("sshd-keys.service", &keys_unit()));
+        files.extend(crate::init::wanted_unit("sshd.service", &unit(true)));
+    } else {
+        files.extend(crate::init::wanted_unit("sshd.service", &unit(false)));
+    }
+    Ok(files)
+}
+
+/// Whose account the server is, where it is not root's.
+const PERSON: &str = "ferrix";
+/// Where that account finds the server's keys: the image's own are root's to read.
+const OWN_KEYS: &str = "/run/sshd";
+
+/// The server's port, which init opens: the first thousand are root's.
+fn socket_unit() -> String {
+    format!(
+        "# Written by cargo xtask, for build --ssh-key.\n\
+         [Unit]\n\
+         Description=The SSH server's port\n\
+         \n\
+         [Socket]\n\
+         ListenStream=0.0.0.0:{GUEST_PORT}\n"
+    )
+}
+
+/// The server's keys, copied for its account at each boot.
+fn keys_unit() -> String {
+    format!(
+        "# Written by cargo xtask, for build --ssh-key.\n\
+         [Unit]\n\
+         Description=The SSH server's keys, for its account\n\
+         Before=sshd.service\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         ExecStart=/bin/sh -c 'umask 077; mkdir -p {OWN_KEYS} && \
+         cp /{HOST_KEY_PATH} /{KEYS_PATH} {OWN_KEYS}/ && chown -hR {PERSON}:{PERSON} {OWN_KEYS}'\n"
+    )
+}
+
+/// The server as a unit, `apart` as an account of its own or as root.
+fn unit(apart: bool) -> String {
+    let (more, own, keys) = if apart {
+        (
+            "Requires=sshd.socket sshd-keys.service\nAfter=sshd.socket sshd-keys.service\n",
+            format!("User={PERSON}\n"),
+            OWN_KEYS.to_owned(),
+        )
+    } else {
+        ("", String::new(), "/etc/ferrix".to_owned())
+    };
+    format!(
+        "# Written by cargo xtask, for build --ssh-key.\n\
+         [Unit]\n\
+         Description=The SSH server\n\
+         {more}\
+         StartLimitIntervalSec=0\n\
+         \n\
+         [Service]\n\
+         Type=exec\n\
+         {own}\
+         ExecStart=/{SERVER_PATH} -b 0.0.0.0 -p {GUEST_PORT} -h {keys}/ssh_host_ed25519_key \
+         --authorized-keys {keys}/authorized_keys\n\
+         Restart=always\n\
+         RestartSec=1s\n\
+         # What a session left running outlives the server, and one that takes all\n\
+         # the memory does not take the way in with it.\n\
+         KillMode=process\n\
+         OOMPolicy=continue\n"
+    )
+}
+
+/// The keys an image's server has: none without `--ssh-key`.
+fn image_files(args: &Args, carried: &[File]) -> Result<Vec<File>> {
     if args.ssh_keys.is_empty() || args.ssh.is_some() {
         return Ok(Vec::new());
     }
@@ -187,12 +296,6 @@ pub(crate) fn for_image(args: &Args, carried: &[File]) -> Result<Vec<File>> {
         .ok_or_else(|| Error::new("--ssh-key: no home directory to keep the host key in"))?;
     let keys = image_keys(&named_keys(&args.ssh_keys)?)?;
     let host_key = host_key(&guest_dir(&home).join("image"))?;
-    let start = format!(
-        "#!/bin/sh\n# Written by cargo xtask build --ssh-key.\n\
-         /{SERVER_PATH} -b 0.0.0.0 -p {GUEST_PORT} -h /{HOST_KEY_PATH} \
-         --authorized-keys /{KEYS_PATH} </dev/null >/dev/null 2>&1 &\n\
-         for each in /{ONLINE_PATH}.d/*; do [ -x \"$each\" ] && \"$each\"; done\n"
-    );
     println!(
         "  ssh: sshdt on port {GUEST_PORT}, for the keys --ssh-key named alone; every image built \
          so here carries the same private host key, so keep it as you would that key"
@@ -205,8 +308,17 @@ pub(crate) fn for_image(args: &Args, carried: &[File]) -> Result<Vec<File>> {
     Ok(vec![
         file(KEYS_PATH, 0o644, keys),
         file(HOST_KEY_PATH, 0o600, host_key),
-        file(ONLINE_PATH, 0o755, start.into_bytes()),
     ])
+}
+
+/// What starts the server, and then what the apps start.
+fn start_script() -> String {
+    format!(
+        "#!/bin/sh\n# Written by cargo xtask build --ssh-key.\n\
+         /{SERVER_PATH} -b 0.0.0.0 -p {GUEST_PORT} -h /{HOST_KEY_PATH} \
+         --authorized-keys /{KEYS_PATH} </dev/null >/dev/null 2>&1 &\n\
+         for each in /{ONLINE_PATH}.d/*; do [ -x \"$each\" ] && \"$each\"; done\n"
+    )
 }
 
 /// The named keys as one `authorized_keys` file.

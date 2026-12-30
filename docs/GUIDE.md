@@ -199,6 +199,21 @@ a guest has open (it asks `qemu-io`, which comes with QEMU's tools), and does
 not write a profile whose loader starts only a signed slot. Without `--disk-root`, `build`
 writes an image whose `/` is in memory.
 
+For a machine elsewhere, such as a server in a cloud, `--app sshdt --ssh-key <FILE>` adds an SSH
+server for the named keys alone and the DHCP clients, each a unit that init starts again when it
+ends. Beside them:
+
+* `--only-apps` leaves out the apps that come by default, most of them a desktop's;
+* `--account <NAME=UID>` makes an account for a unit's `User=`, one nobody logs in to;
+* `--log` keeps the log with `lode`;
+* `--tools <BUSYBOX>` links that busybox's applets in `/bin`, where nothing else has the name;
+* `--login --auth-seed-file root=<FILE>` has the console ask for root's password.
+* `--auth-seed-file ferrix=<FILE>` beside `--ssh-key` runs the SSH server as `ferrix` and not as
+  root. Whoever logs in becomes root with `su` and that file's password.
+
+With `--init <BUSYBOX>` instead, pid 1 is that busybox's shell as root, and it starts the network
+and the server once, from `/etc/profile`.
+
 ### The least system that starts
 
 `cargo xtask build --arch x86_64 --kernel-profile max --minimal --set checks=off`

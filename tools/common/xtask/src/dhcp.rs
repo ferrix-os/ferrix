@@ -64,6 +64,35 @@ pub(crate) fn carried(arch: Arch) -> Result<Vec<File>> {
     }])
 }
 
+/// The client as two units, for an image whose pid 1 is `/sbin/init`: one holds an IPv4
+/// lease for `eth0`, as [`hold_the_lease`] wants it held, one an IPv6 one, which most
+/// networks have none of. Each is started again until there is an `eth0`.
+pub(crate) fn units() -> Vec<File> {
+    [
+        ("dhcpc", "IPv4", "-i eth0 -t 5 -T 2"),
+        ("dhcpc6", "IPv6", "-6 -i eth0"),
+    ]
+    .into_iter()
+    .flat_map(|(name, family, options)| {
+        crate::init::wanted_unit(
+            &format!("{name}.service"),
+            &format!(
+                "# Written by cargo xtask.\n\
+                     [Unit]\n\
+                     Description=An {family} address for eth0\n\
+                     StartLimitIntervalSec=0\n\
+                     \n\
+                     [Service]\n\
+                     Type=exec\n\
+                     ExecStart=/{PROGRAM} {options}\n\
+                     Restart=always\n\
+                     RestartSec=2s\n"
+            ),
+        )
+    })
+    .collect()
+}
+
 /// Refuse an image whose partitions description (`description`, `etc/ferrix/partitions`) grants a native service a
 /// port and whose network start-up (`script`) runs its DHCP client with `-q`
 /// (`docs/microkernel/NATIVE-SERVICES-NET.md` §5.1, ledger 11596 P5): with `-q` the client

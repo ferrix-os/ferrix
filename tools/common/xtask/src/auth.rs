@@ -395,13 +395,23 @@ pub(crate) fn seed(account: &str, password: &str) -> Result<File> {
     })
 }
 
+/// The accounts of an image without `authd`: root and `ferrix`.
+pub(crate) fn people() -> String {
+    "root:x:0:0:root:/:/bin/sh\nferrix:x:1000:1000:ferrix:/:/bin/sh\n".to_owned()
+}
+
+/// [`people`]'s groups.
+pub(crate) fn peoples_groups() -> String {
+    "root:x:0:\nferrix:x:1000:\n".to_owned()
+}
+
 /// The test's accounts: root, `ferrix`, and `auth`.
 pub(crate) fn passwd() -> String {
-    format!("root:x:0:0:root:/:/bin/sh\nferrix:x:1000:1000:ferrix:/:/bin/sh\n{PASSWD_LINE}")
+    format!("{}{PASSWD_LINE}", people())
 }
 
 pub(crate) fn group() -> String {
-    format!("root:x:0:\nferrix:x:1000:\n{GROUP_LINE}")
+    format!("{}{GROUP_LINE}", peoples_groups())
 }
 
 /// `cargo xtask test-auth`.

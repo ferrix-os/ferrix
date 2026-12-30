@@ -73,6 +73,9 @@ pub(crate) const TASKS: &[Task] = &[Task {
 /// Where the init is, and what `ferrix.init=` names.
 pub(crate) const PATH: &str = "/sbin/init";
 
+/// The shell of an account nobody logs in to. No image has it: naming it is enough.
+pub(crate) const NOBODYS_SHELL: &str = "/sbin/nologin";
+
 /// The shipped units, beside this module in the tree.
 const UNITS: &str = "src/user/system/linux/init/units";
 
@@ -576,6 +579,22 @@ pub(crate) fn carried(arch: Arch) -> Result<Vec<File>> {
         content: Content::Link("multi-user.target".to_owned()),
     });
     Ok(files)
+}
+
+/// The unit `name` holding `text`, and the link that has `multi-user.target` start it.
+pub(crate) fn wanted_unit(name: &str, text: &str) -> [File; 2] {
+    [
+        File {
+            path: format!("etc/ferrix/units/{name}"),
+            mode: 0o644,
+            content: Content::Bytes(text.as_bytes().to_vec()),
+        },
+        File {
+            path: format!("etc/ferrix/units/multi-user.target.wants/{name}"),
+            mode: 0o777,
+            content: Content::Link(format!("/etc/ferrix/units/{name}")),
+        },
+    ]
 }
 
 /// The command line an image that boots init carries (§8.1): init as pid
@@ -2137,7 +2156,7 @@ fn directory(at: &mut Watching<'_>, failures: &mut Vec<String>) -> Result<()> {
 }
 
 /// Under `personality=user`, where some of what this row reads is not Linux's to show.
-fn lifted() -> bool {
+pub(crate) fn lifted() -> bool {
     crate::flags::this_run().is_ok_and(|flags| flags.value("personality") == Some("user"))
 }
 

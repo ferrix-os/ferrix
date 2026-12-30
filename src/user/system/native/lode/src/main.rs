@@ -42,22 +42,28 @@ mod units;
 mod upload;
 mod zone;
 
-use ferrix_rt::Bootstrap;
+use ferrix_rt::native::channel::Channel;
+use ferrix_rt::{Bootstrap, Kernel};
 
 ferrix_rt::entry!(main);
 
 fn main(bootstrap: Bootstrap) -> i32 {
     match bootstrap {
-        Some(channel) => match serve::run(&channel) {
-            Ok(()) => 0,
-            Err(step) => {
-                let _ = sys::write_all(
-                    2,
-                    alloc::format!("lode: the service stopped at {step:?}\n").as_bytes(),
-                );
-                step as i32
-            }
-        },
+        Some(channel) => serve(Some(&channel)),
         None => cli::run(),
+    }
+}
+
+/// The service, and what it ended with as a status.
+pub(crate) fn serve(channel: Option<&Channel<Kernel>>) -> i32 {
+    match serve::run(channel) {
+        Ok(()) => 0,
+        Err(step) => {
+            let _ = sys::write_all(
+                2,
+                alloc::format!("lode: the service stopped at {step:?}\n").as_bytes(),
+            );
+            step as i32
+        }
     }
 }

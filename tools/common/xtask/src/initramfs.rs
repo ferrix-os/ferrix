@@ -1007,6 +1007,29 @@ fn busybox_owns(
         || ports.iter().any(|file| file.path == path))
 }
 
+/// Busybox at [`PROGRAM_PATH`] and a link for each applet nothing else has the name of, for an
+/// image whose pid 1 it is not: `carried` and `uutils` are what the image has already.
+pub(crate) fn tools(
+    busybox: &[u8],
+    uutils: &[(&str, Vec<u8>)],
+    carried: &[ports::File],
+) -> Vec<ports::File> {
+    let program = ports::File {
+        path: PROGRAM_PATH.to_owned(),
+        mode: 0o755,
+        content: ports::Content::Bytes(busybox.to_vec()),
+    };
+    let links = APPLETS
+        .iter()
+        .filter(|applet| busybox_owns(applet, true, uutils, carried))
+        .map(|applet| ports::File {
+            path: format!("bin/{applet}"),
+            mode: 0o777,
+            content: ports::Content::Link("busybox".to_owned()),
+        });
+    core::iter::once(program).chain(links).collect()
+}
+
 /// The bytes of the regular file `name` in the newc archive `archive`, by
 /// its headers alone: what the image carries, read back from the archive the
 /// image was given.
