@@ -221,6 +221,47 @@ fn eth0_cannot_speak_from_a_units_port() {
 }
 
 #[test]
+fn eth0_asks_a_clouds_metadata_service_for_names_alone() {
+    let table = steering();
+    let metadata = [169, 254, 169, 254];
+    let to = |address, protocol, port| {
+        ip_frame(WIRE, PEER_MAC, LEASE, address, protocol, (40_000, port))
+    };
+    let refused = Err(Dropped::Metadata);
+    assert_eq!(table.from_eth0(&to(metadata, tcp::PROTOCOL, 80)), refused);
+    assert_eq!(table.from_eth0(&to(metadata, tcp::PROTOCOL, 443)), refused);
+    assert_eq!(
+        table.from_eth0(&to(metadata, ipv4::protocol::UDP, 80)),
+        refused
+    );
+    assert_eq!(
+        table.from_eth0(&to(metadata, ipv4::protocol::UDP, 53)),
+        Ok(())
+    );
+    assert_eq!(table.from_eth0(&to(metadata, tcp::PROTOCOL, 53)), Ok(()));
+    assert_eq!(table.from_eth0(&to(PEER, tcp::PROTOCOL, 80)), Ok(()));
+    // A later fragment, a header that does not parse, and what is neither TCP nor UDP.
+    let mut fragment = to(metadata, tcp::PROTOCOL, 53);
+    fragment[21] = 1;
+    assert_eq!(table.from_eth0(&fragment), refused);
+    let mut broken = to(metadata, tcp::PROTOCOL, 53);
+    broken[14] = 0x41;
+    assert_eq!(table.from_eth0(&broken), refused);
+    let ping = wrap(
+        WIRE,
+        PEER_MAC,
+        LEASE,
+        metadata,
+        ipv4::protocol::ICMP,
+        &[8; 8],
+    );
+    assert_eq!(table.from_eth0(&ping), refused);
+    // A unit still may: it is whose credentials they are.
+    let asks = ip_frame(WIRE, PEER_MAC, LEASE, metadata, tcp::PROTOCOL, (61_000, 80));
+    assert_eq!(table.from_unit(0, &asks, Some(LEASE)), Ok(()));
+}
+
+#[test]
 fn declarations_are_bounded_and_disjoint() {
     let mut table = steering();
     let mut taken = Declared::default();

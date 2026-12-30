@@ -22,7 +22,10 @@
 //!   port to check). A unit's frame goes to the wire and nowhere else.
 //! * **From `eth0`**: a TCP or UDP frame whose source port is a unit's is dropped, so a
 //!   Linux program with a raw socket cannot speak as a unit's flow; and an IPv6 frame that
-//!   hides its port behind headers that do not end, or in a later fragment.
+//!   hides its port behind headers that do not end, or in a later fragment. And nothing but
+//!   a question of DNS goes to a cloud's metadata service: it gives whoever asks the
+//!   machine's credentials, which are the units' to use and would let a Linux program act as
+//!   they do.
 //!
 //! Fragments: an IPv4 fragment after the first carries no port, so from the wire it goes to
 //! `eth0` (a unit's fragmented datagram is not reassembled for it in the MVP, stated) and
@@ -34,6 +37,20 @@ use ferrix_netwire::{arp, icmpv4, icmpv6, ipv4, ipv6, ndp};
 use crate::Mac;
 use crate::dhcp::Address;
 use crate::six;
+
+/// Where a cloud answers a machine about itself, its credentials among the answers: the one
+/// IPv4 address all clouds use, and Amazon's and Oracle's IPv6 ones.
+const METADATA: Address = [169, 254, 169, 254];
+const METADATA_SIX: [six::Address; 2] = [
+    [
+        0xFD, 0, 0x0E, 0xC2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54,
+    ],
+    [
+        0xFD, 0, 0, 0xC1, 0, 0, 0, 0, 0, 0, 0, 0, 0xA9, 0xFE, 0xA9, 0xFE,
+    ],
+];
+/// What may be asked there all the same: Oracle's resolver has the same address.
+const DNS: u16 = 53;
 
 /// The most units with ports.
 pub const MAX_UNITS: usize = 8;
@@ -136,6 +153,8 @@ pub enum Dropped {
     Kind,
     /// From `eth0`: a source port a unit holds.
     UnitsPort,
+    /// From `eth0`: to a cloud's metadata service, and no question of DNS.
+    Metadata,
 }
 
 /// The machine's addresses, which a unit may speak from.
@@ -436,6 +455,9 @@ impl Steering {
         let Ok((header, payload)) = ethernet::Header::parse(frame) else {
             return Ok(());
         };
+        if to_metadata(header.ethertype, payload) {
+            return Err(Dropped::Metadata);
+        }
         let spoken = match header.ethertype {
             ethertype::IPV4 => ipv4_source(payload),
             ethertype::IPV6 => ipv6_source(payload)?,
@@ -467,6 +489,25 @@ fn unit_ipv4(declared: &Declared, bytes: &[u8], address: Address) -> Result<(), 
         return Err(Dropped::Port);
     }
     Ok(())
+}
+
+/// Whether a packet goes to a cloud's metadata service and is not surely DNS. The address is
+/// read from its place in the header alone, so that a header that does not parse is no way by.
+fn to_metadata(kind: u16, bytes: &[u8]) -> bool {
+    match kind {
+        ethertype::IPV4 => {
+            bytes.get(16..20) == Some(&METADATA[..])
+                && !ipv4::Header::parse(bytes).is_ok_and(|packet| {
+                    packet.header.fragment_offset == 0
+                        && Protocol::of(packet.header.protocol).is_some()
+                        && ports(packet.payload).is_some_and(|(_, to)| to == DNS)
+                })
+        }
+        ethertype::IPV6 => METADATA_SIX
+            .iter()
+            .any(|address| bytes.get(24..40) == Some(&address[..])),
+        _ => false,
+    }
 }
 
 /// The protocol and source port an IPv4 packet speaks from, if it says one.
