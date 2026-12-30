@@ -1301,7 +1301,9 @@ fn test_net(args: &Args) -> Result<()> {
         // only a fault-armed build of it does (`net::restart_command`).
         native::arm_net_fault(&mut natives, arch, args.release)?;
         let initramfs = initramfs::build(Some(&program), &natives, None, &ports)?;
-        let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+        // The network's driver, as `sem::boot`'s disk's.
+        let cmdline = arch_cmdline(arch, &args);
+        let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, cmdline.as_deref())?;
         if let Err(error) = qemu::test_net(arch, &image, &kernel, &programs, &args, net::restarted)
         {
             eprintln!("\n  {error}");

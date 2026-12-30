@@ -264,7 +264,10 @@ pub(crate) fn boot_told(
     let loader = cargo::build_loader(arch, args.release)?;
     let kernel = cargo::build_kernel_with_init(arch, args.release, program, told)?;
     let natives = native::build(arch, args.release)?;
-    let image = fat::write_image(arch, &loader, &kernel, &natives, None)?;
+    // On ARMv7-A with the word every image of it carries: devmgr starts no driver there
+    // without it, and a test's disk never comes up (`docs/DMA-GATE.md`).
+    let cmdline = crate::arch_cmdline(arch, args);
+    let image = fat::write_image(arch, &loader, &kernel, &natives, cmdline.as_deref())?;
     let lines = qemu::watch_then(arch, &image, &kernel, args, shell::EXITED, |_| Ok(()))?;
     let after_boot = lines
         .iter()

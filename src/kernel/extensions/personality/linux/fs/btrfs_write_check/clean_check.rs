@@ -7,6 +7,8 @@
 //!   `MemAvailable`;
 //! * a job's `memory.max` reclaim takes none of them: they are charged to no
 //!   job;
+//! * `btrfs::drop_clean` takes some with every fallible allocation of its task refused
+//!   (F-167): a reclaim is asked for where there may be nothing to allocate;
 //! * a reclaim of the machine takes them, oldest first, a batch at a time;
 //! * giving them all back raises the free frames, not only the heap's free
 //!   bytes, and the listing read again comes off the disk the same.
@@ -83,7 +85,8 @@ pub(super) fn run(rdev: u64) -> Result<Found, &'static str> {
     if volume.clean_bytes() != held {
         return Err("a job's reclaim took clean btrfs nodes, which no job is charged for");
     }
-    let reclaimed = reclaim_reaches(&volume, held)?;
+    gives_with_no_heap()?;
+    let reclaimed = reclaim_reaches(&volume, volume.clean_bytes())?;
     let (given, frames) = give_all_back(&volume)?;
     if list()? != listed {
         return Err("the wide directory listed otherwise after its nodes were given back");
@@ -97,6 +100,26 @@ pub(super) fn run(rdev: u64) -> Result<Found, &'static str> {
         given,
         frames,
     })
+}
+
+/// A byte's worth of nodes taken from the mounts with this task's every fallible
+/// allocation failing: a list of the mounts would be refused, and nothing given.
+/// Judged over every mount: any of them may answer, the one unmounted for this
+/// check too while something still holds it.
+fn gives_with_no_heap() -> Result<(), &'static str> {
+    let task = crate::sched::current_id().ok_or("the clean-node check runs on no task")?;
+    let before = fs::btrfs::clean_bytes();
+    crate::fallible::inject(task, 1);
+    let given = fs::btrfs::drop_clean(1);
+    let _ = crate::fallible::stop_injecting();
+    let after = fs::btrfs::clean_bytes();
+    if given == 0 {
+        return Err("with every fallible allocation refused no clean btrfs node was given back");
+    }
+    if after.saturating_add(given) > before {
+        return Err("the clean btrfs nodes given back are still counted as held");
+    }
+    Ok(())
 }
 
 /// Make the wide directory and sync it.
