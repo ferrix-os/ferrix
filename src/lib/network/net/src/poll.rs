@@ -93,16 +93,11 @@ impl Stack {
         None
     }
 
-    /// Ask every connection for a segment, and fill the egress queue.
+    /// Ask every connection that changed, or that a timer came due for, for
+    /// its segments, and fill the egress queue.
     fn pump(&mut self, now: Millis) {
-        let ids: Vec<u32> = self
-            .sockets
-            .iter()
-            .filter(|(_, socket)| matches!(socket, Socket::Stream(_)))
-            .map(|(id, _)| *id)
-            .collect();
-        if ids.is_empty() {
-            self.reap();
+        let unasked = self.sockets.take_unasked();
+        if unasked.is_empty() {
             return;
         }
         // One scratch buffer for the whole pass. Only the initialized
@@ -115,15 +110,31 @@ impl Stack {
         // waits for the next poll.
         let mut payload = Vec::new();
         if payload.try_reserve_exact(SEGMENT_BUFFER).is_err() {
-            self.reap();
+            self.sockets.ask_all();
             return;
         }
         // NOALLOC: room for all of it was had above.
         payload.resize(SEGMENT_BUFFER, 0_u8);
-        for id in ids {
+        let Some(ids) = unasked.sockets() else {
+            for id in self.streams() {
+                self.pump_stream(id, now, &mut payload);
+            }
+            self.reap();
+            return;
+        };
+        for SocketId(id) in ids {
             self.pump_stream(id, now, &mut payload);
+            self.let_go(id);
         }
-        self.reap();
+    }
+
+    /// Every connection's number.
+    fn streams(&self) -> Vec<u32> {
+        self.sockets
+            .iter()
+            .filter(|(_, socket)| matches!(socket, Socket::Stream(_)))
+            .map(|(id, _)| *id)
+            .collect()
     }
 
     /// Take every segment one connection wants to send.
@@ -179,13 +190,19 @@ impl Stack {
         }
         self.reassembly.expire(now);
         self.wake_due(now);
+        // The others have nothing for the clock to do, and so nothing new to
+        // send either.
         let ids: Vec<u32> = self
             .sockets
             .iter()
-            .filter(|(_, socket)| matches!(socket, Socket::Stream(_)))
+            .filter(|(_, socket)| match socket {
+                Socket::Stream(stream) => stream.connection.poll_at().is_some_and(|at| at <= now),
+                _ => false,
+            })
             .map(|(id, _)| *id)
             .collect();
         for id in &ids {
+            self.sockets.ask(*id);
             let _ = self.sockets.visit(id, |socket| {
                 if let Socket::Stream(stream) = socket {
                     let _ = stream.connection.on_timer(now);
@@ -218,23 +235,24 @@ impl Stack {
     /// close has been acknowledged, so the peer sees a close rather than
     /// silence. This is where it finally goes.
     pub(crate) fn reap(&mut self) {
-        let dead: Vec<u32> = self
-            .sockets
-            .iter()
-            .filter_map(|(id, socket)| match socket {
-                Socket::Stream(stream)
-                    if stream.connection.is_finished()
-                        && stream.closing
-                        && stream.listener.is_none() =>
-                {
-                    Some(*id)
-                }
-                _ => None,
-            })
-            .collect();
-        for id in dead {
-            let _ = self.sockets.remove(&id);
+        for id in self.streams() {
+            self.let_go(id);
         }
-        self.rest();
+    }
+
+    /// [`Stack::reap`] for the one connection `id`: forgotten if it has
+    /// finished, laid to rest if it only waits out `TIME-WAIT`.
+    fn let_go(&mut self, id: u32) {
+        let Some(Socket::Stream(stream)) = self.sockets.get(&id) else {
+            return;
+        };
+        if !stream.closing || stream.listener.is_some() {
+            return;
+        }
+        if stream.connection.is_finished() {
+            let _ = self.sockets.remove(&id);
+        } else if stream.connection.is_waiting_out() {
+            self.rest(id);
+        }
     }
 }

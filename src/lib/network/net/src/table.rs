@@ -1,4 +1,5 @@
-//! The socket table, which remembers which sockets moved.
+//! The socket table, which remembers which sockets moved, and finds what a
+//! packet asks for without walking the table.
 //!
 //! What waits for a socket wants to hear of that socket and of no other. So
 //! the table can be read like the map it is, but changed only through the
@@ -7,17 +8,26 @@
 //! every call into the stack ([`Stack::take_moved`]) and wakes those sockets'
 //! waiters. The library still knows of no waiter.
 //!
-//! A socket is listed when it *may* have changed. Two passes look at every
-//! connection each time -- what has it to send, and what does the clock ask of
-//! it -- and those list one only when what it can do changed
-//! ([`Table::visit`]): listing all they look at would wake everyone for
-//! everything.
+//! A socket is listed when it *may* have changed. Two passes ask connections
+//! something -- what has it to send, and what does the clock ask of it -- and
+//! those list one only when what it can do changed ([`Table::visit`]): being
+//! asked is no change.
+//!
+//! A program with many connections must not pay for all of them at each
+//! packet of one. Every packet and every receive once walked the table five
+//! times; on the N150 a download at 986 Mbit/s fell to 337 beside 80
+//! connections with nothing to say, about what Steam keeps (2026-12-30). So a
+//! connection is asked for something to send only after a change to it or a
+//! timer of it ([`Table::take_unasked`]), found by its endpoints
+//! ([`Table::stream`]), and raw sockets are looked for only where there are
+//! any.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::ops::Deref;
 
 use ferrix_nettcp::State;
 
+use crate::addr::{Endpoint, IpAddress, Ipv4, Ipv6};
 use crate::socket::{Readiness, Socket, SocketId};
 use crate::stack::Stack;
 
@@ -50,6 +60,11 @@ impl Moved {
         }
     }
 
+    /// Any socket at all.
+    fn note_all(&mut self) {
+        self.all = true;
+    }
+
     /// The numbers named.
     fn named(&self) -> &[u32] {
         self.ids.get(..self.len).unwrap_or_default()
@@ -77,6 +92,24 @@ fn standing(socket: &Socket) -> (Readiness, Option<State>) {
     (socket.readiness(), state)
 }
 
+/// A connection as a packet names it: the far end, the near end, and its
+/// number, which puts the oldest of two alike first.
+type StreamKey = (IpAddress, u16, IpAddress, u16, u32);
+
+/// The key of `socket`, numbered `id`, if it is a connection. Its endpoints
+/// are its own for life.
+fn key_of(id: u32, socket: &Socket) -> Option<StreamKey> {
+    let Socket::Stream(stream) = socket else {
+        return None;
+    };
+    let (far, near) = (stream.remote, stream.local);
+    Some((far.address, far.port, near.address, near.port, id))
+}
+
+/// The heap a connection's entry in the index takes, B-tree nodes being at
+/// least half full.
+pub(crate) const STREAM_ENTRY: usize = 2 * size_of::<StreamKey>();
+
 /// Every socket with an IP address, by its number.
 #[derive(Debug, Default)]
 pub(crate) struct Table {
@@ -84,6 +117,12 @@ pub(crate) struct Table {
     sockets: BTreeMap<u32, Socket>,
     /// Which moved.
     pub(crate) moved: Moved,
+    /// Which may have something to send and were not asked since.
+    unasked: Moved,
+    /// The connections, by their endpoints.
+    streams: BTreeSet<StreamKey>,
+    /// How many are raw sockets.
+    raws: usize,
 }
 
 impl Deref for Table {
@@ -99,20 +138,80 @@ impl Table {
     pub(crate) fn get_mut(&mut self, id: &u32) -> Option<&mut Socket> {
         let socket = self.sockets.get_mut(id)?;
         self.moved.note(*id);
+        self.unasked.note(*id);
         Some(socket)
     }
 
     /// Put `socket` in the table as `id`.
     pub(crate) fn put(&mut self, id: u32, socket: Socket) -> Option<Socket> {
         self.moved.note(id);
-        self.sockets.insert(id, socket)
+        self.unasked.note(id);
+        if let Some(key) = key_of(id, &socket) {
+            let _ = self.streams.insert(key);
+        }
+        self.raws += usize::from(matches!(socket, Socket::Raw(_)));
+        let was = self.sockets.insert(id, socket);
+        if let Some(was) = &was {
+            self.forget(id, was);
+        }
+        was
     }
 
     /// Take the socket `id` out.
     pub(crate) fn remove(&mut self, id: &u32) -> Option<Socket> {
         let socket = self.sockets.remove(id)?;
         self.moved.note(*id);
+        self.forget(*id, &socket);
         Some(socket)
+    }
+
+    /// Take what is known of `socket`, which left the table, out of the index
+    /// and the count.
+    fn forget(&mut self, id: u32, socket: &Socket) {
+        if let Some(key) = key_of(id, socket) {
+            let _ = self.streams.remove(&key);
+        }
+        self.raws -= usize::from(matches!(socket, Socket::Raw(_)));
+    }
+
+    /// The connection between `local` and `remote`, one bound to no address
+    /// of this host's among them; the oldest of several.
+    pub(crate) fn stream(&self, local: Endpoint, remote: Endpoint) -> Option<u32> {
+        let near = |address: IpAddress| {
+            let key = |id| (remote.address, remote.port, address, local.port, id);
+            let mut alike = self.streams.range(key(0)..=key(u32::MAX));
+            alike.next().map(|found| found.4)
+        };
+        [
+            local.address,
+            IpAddress::V4(Ipv4::UNSPECIFIED),
+            IpAddress::V6(Ipv6::UNSPECIFIED),
+        ]
+        .into_iter()
+        .filter_map(near)
+        .min()
+    }
+
+    /// Whether any socket is a raw one.
+    pub(crate) const fn has_raw(&self) -> bool {
+        self.raws > 0
+    }
+
+    /// Ask the connection `id` for something to send at the next poll, though
+    /// it did not move: a timer of its came due.
+    pub(crate) fn ask(&mut self, id: u32) {
+        self.unasked.note(id);
+    }
+
+    /// Ask every connection at the next poll.
+    pub(crate) fn ask_all(&mut self) {
+        self.unasked.note_all();
+    }
+
+    /// The sockets to ask for something to send: a connection asked until it
+    /// had nothing has nothing until it changes or a timer of its comes due.
+    pub(crate) fn take_unasked(&mut self) -> Moved {
+        core::mem::take(&mut self.unasked)
     }
 
     /// Run `body` on the socket `id`, which moved only if what it can do is
@@ -123,6 +222,7 @@ impl Table {
         let answer = body(socket);
         if standing(socket) != before {
             self.moved.note(*id);
+            self.unasked.note(*id);
         }
         Some(answer)
     }

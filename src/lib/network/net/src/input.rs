@@ -233,6 +233,9 @@ impl Stack {
         message: &[u8],
         hop_limit: u8,
     ) {
+        if !self.sockets.has_raw() {
+            return;
+        }
         let kind = message.first().copied();
         let mut delivered = false;
         self.sockets.each(|socket| {
@@ -288,6 +291,9 @@ impl Stack {
     /// is pinned to no interface or to this one. `IPPROTO_RAW` takes nothing,
     /// and a raw ICMP socket skips the types its `ICMP_FILTER` names.
     fn raw_input_v4(&mut self, interface: u32, packet: &[u8], protocol: u8) {
+        if !self.sockets.has_raw() {
+            return;
+        }
         let address_at = |at: usize| {
             packet
                 .get(at..at + 4)
@@ -345,11 +351,7 @@ impl Stack {
     /// of the whole, which is what a raw socket on Linux reads too, less any
     /// options, which only the first fragment is sure to carry.
     fn raw_input_reassembled(&mut self, interface: u32, last: &ipv4::Header, payload: &[u8]) {
-        let has_raw = self
-            .sockets
-            .values()
-            .any(|socket| matches!(socket, Socket::Raw(_)));
-        if !has_raw {
+        if !self.sockets.has_raw() {
             return;
         }
         let header = ipv4::Header {

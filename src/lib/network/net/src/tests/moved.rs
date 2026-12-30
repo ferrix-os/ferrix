@@ -5,7 +5,7 @@
 use alloc::vec::Vec;
 
 use crate::addr::Ipv4;
-use crate::socket::{Family, SocketId};
+use crate::socket::{Family, Socket, SocketId};
 use crate::stack::Stack;
 use crate::tests::harness::{Alone, TWO, Wire, at};
 
@@ -135,4 +135,69 @@ fn more_sockets_than_are_named_are_all_said_to_have_moved() {
     }
     assert_eq!(moved(&mut host.stack), None);
     assert_eq!(moved(&mut host.stack), Some(Vec::new()));
+}
+
+/// What one connection does costs nothing for the others: only it is asked
+/// for something to send.
+#[test]
+fn a_change_to_one_connection_asks_no_other_for_something_to_send() {
+    let mut wire = Wire::new();
+    let (clients, servers, _) = connected(&mut wire, 9);
+    wire.settle();
+    assert!(wire.one.poll_transmit(wire.now).is_none());
+    assert!(wire.two.poll_transmit(wire.now).is_none());
+    let _ = wire
+        .one
+        .send(clients[4], b"for the fifth", None, wire.now)
+        .expect("sent");
+    let asked = |stack: &mut Stack| -> Option<Vec<u32>> {
+        let unasked = stack.sockets.take_unasked();
+        let ids = unasked.sockets()?.map(|id| id.0).collect();
+        // Put back, for the poll that follows.
+        stack.sockets.ask_all();
+        Some(ids)
+    };
+    assert_eq!(asked(&mut wire.one), Some([clients[4].0].to_vec()));
+    deliver(&mut wire);
+    assert_eq!(asked(&mut wire.two), Some([servers[4].0].to_vec()));
+}
+
+/// The clock asks only the connections a timer of theirs came due for.
+#[test]
+fn a_tick_asks_only_the_connection_whose_timer_is_due() {
+    let mut wire = Wire::new();
+    let (clients, _, _) = connected(&mut wire, 5);
+    wire.settle();
+    assert!(wire.one.poll_transmit(wire.now).is_none());
+    let _ = wire
+        .one
+        .send(clients[2], b"lost", None, wire.now)
+        .expect("sent");
+    // Sent, and never handed over.
+    assert!(wire.one.poll_transmit(wire.now).is_some());
+    assert!(wire.one.poll_transmit(wire.now).is_none());
+    let Some(Socket::Stream(stream)) = wire.one.socket(clients[2]) else {
+        panic!("the connection is there");
+    };
+    let due = stream.connection.poll_at().expect("a retransmission");
+    wire.one.on_timer(due - 1);
+    assert!(wire.one.sockets.take_unasked().is_empty());
+    wire.one.on_timer(due);
+    let unasked = wire.one.sockets.take_unasked();
+    let ids: Vec<u32> = unasked.sockets().expect("few").map(|id| id.0).collect();
+    assert_eq!(ids, [clients[2].0]);
+}
+
+/// Raw sockets are looked for only where there are any, and are found again
+/// after others have gone.
+#[test]
+fn raw_sockets_are_counted_in_and_out() {
+    let mut host = Alone::new();
+    assert!(!host.stack.sockets.has_raw());
+    let first = host.stack.open_raw(Family::V4, 1);
+    let second = host.stack.open_raw(Family::V6, 58);
+    host.stack.close(first);
+    assert!(host.stack.sockets.has_raw());
+    host.stack.close(second);
+    assert!(!host.stack.sockets.has_raw());
 }

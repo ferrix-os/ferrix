@@ -1054,7 +1054,8 @@ impl Stack {
         let config = self.tcp_config(remote.address);
         let mut connection = Connection::connect(config, local.port, remote.port, iss);
         connection.set_timestamp_offset(self.stamp_offset(local, remote));
-        let heap = Charge::bytes(boxed_footprint::<StreamSocket>()).map_err(|_| Error::NoMemory)?;
+        let heap = Charge::bytes(boxed_footprint::<StreamSocket>() + crate::table::STREAM_ENTRY)
+            .map_err(|_| Error::NoMemory)?;
         connection
             .charge_to(heap.owner())
             .map_err(|_| Error::NoMemory)?;

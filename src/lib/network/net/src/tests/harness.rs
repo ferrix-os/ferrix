@@ -10,8 +10,9 @@ use alloc::vec::Vec;
 use crate::addr::{Endpoint, IpAddress, IpCidr, Ipv4, Ipv6};
 use crate::iface::{Address, Interface};
 use crate::route::{Origin, Route};
-use crate::socket::SocketId;
-use crate::stack::{Config, Millis, Stack};
+use crate::socket::{Socket, SocketId};
+use crate::stack::{Config, Millis, Outgoing, Stack};
+use crate::tcpin::find_stream;
 
 /// The first host's address.
 pub(crate) const ONE: Ipv4 = Ipv4::new([10, 0, 0, 1]);
@@ -40,6 +41,35 @@ pub(crate) enum Host {
     Two,
 }
 
+/// See that the index finds the connection a walk of the table would.
+fn found_as_by_walking(stack: &Stack) {
+    for (id, socket) in stack.sockets.iter() {
+        if let Socket::Stream(stream) = socket {
+            let (local, remote) = (stream.local, stream.remote);
+            assert_eq!(
+                stack.sockets.stream(local, remote),
+                find_stream(&stack.sockets, local, remote),
+                "looking for {id}"
+            );
+        }
+    }
+}
+
+/// The next frame of `stack`. If it has none, no connection has: not even one
+/// it did not ask.
+fn next_frame(stack: &mut Stack, now: Millis) -> Option<Outgoing> {
+    let frame = watched(stack, |stack| stack.poll_transmit(now));
+    if frame.is_none() {
+        stack.sockets.ask_all();
+        let missed = stack.poll_transmit(now);
+        assert!(
+            missed.is_none(),
+            "a connection had {missed:?} and was not asked"
+        );
+    }
+    frame
+}
+
 /// Run `body` on `stack`, and see that every socket whose readiness it changed
 /// is named as moved: what waits for one is woken by nothing else.
 pub(crate) fn watched<T>(stack: &mut Stack, body: impl FnOnce(&mut Stack) -> T) -> T {
@@ -55,6 +85,7 @@ pub(crate) fn watched<T>(stack: &mut Stack, body: impl FnOnce(&mut Stack) -> T) 
     let before = look(stack);
     let answer = body(stack);
     let moved = stack.take_moved();
+    found_as_by_walking(stack);
     for (id, was) in before {
         let is = stack.readiness(id);
         let named = moved
@@ -139,7 +170,7 @@ impl Wire {
     /// did.
     fn carry(&mut self) -> bool {
         let now = self.now;
-        if let Some(outgoing) = watched(&mut self.one, |stack| stack.poll_transmit(now)) {
+        if let Some(outgoing) = next_frame(&mut self.one, now) {
             let ordinal = self.frames;
             self.frames += 1;
             if !self.lose.contains(&ordinal) {
@@ -150,7 +181,7 @@ impl Wire {
             }
             return true;
         }
-        if let Some(outgoing) = watched(&mut self.two, |stack| stack.poll_transmit(now)) {
+        if let Some(outgoing) = next_frame(&mut self.two, now) {
             let ordinal = self.frames;
             self.frames += 1;
             if !self.lose.contains(&ordinal) {
@@ -271,7 +302,7 @@ impl Alone {
         let mut ticks = 0;
         for _ in 0..BUDGET {
             let now = self.now;
-            if watched(&mut self.stack, |stack| stack.poll_transmit(now)).is_some() {
+            if next_frame(&mut self.stack, now).is_some() {
                 // A frame for a real interface, which this host has none of.
                 continue;
             }

@@ -24,28 +24,17 @@ fn due_at(socket: &Socket) -> Option<Millis> {
 }
 
 impl Stack {
-    /// Lay the connections to rest that nobody holds and that have nothing
-    /// left to do.
-    pub(crate) fn rest(&mut self) {
-        while let Some(id) = self.sockets.iter().find_map(|(id, socket)| match socket {
-            Socket::Stream(stream)
-                if stream.closing
-                    && stream.listener.is_none()
-                    && stream.connection.is_waiting_out() =>
-            {
-                Some(*id)
-            }
-            _ => None,
-        }) {
-            let Some(socket) = self.sockets.remove(&id) else {
-                return;
-            };
-            self.rest_until = [self.rest_until, due_at(&socket)]
-                .into_iter()
-                .flatten()
-                .min();
-            let _ = self.resting.insert(id, socket);
-        }
+    /// Lay the connection `id` to rest, which nobody holds and which has
+    /// nothing left to do.
+    pub(crate) fn rest(&mut self, id: u32) {
+        let Some(socket) = self.sockets.remove(&id) else {
+            return;
+        };
+        self.rest_until = [self.rest_until, due_at(&socket)]
+            .into_iter()
+            .flatten()
+            .min();
+        let _ = self.resting.insert(id, socket);
     }
 
     /// Put the connection `id` back among the sockets, if it rests.

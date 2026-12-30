@@ -18,6 +18,7 @@ use crate::addr::{Endpoint, IpAddress};
 use crate::input::pseudo_of;
 use crate::socket::{Error, Options, Socket, SocketId, StreamSocket};
 use crate::stack::{Millis, Stack};
+use crate::table::STREAM_ENTRY;
 
 /// What a segment that may bring a SYN cookie back came to.
 enum Redeemed {
@@ -86,7 +87,7 @@ impl Stack {
 
     /// The connection those four numbers name.
     pub(crate) fn find_stream_socket(&self, local: Endpoint, remote: Endpoint) -> Option<u32> {
-        find_stream(&self.sockets, local, remote)
+        self.sockets.stream(local, remote)
     }
 
     /// The listener that would take a connection to `local`.
@@ -236,7 +237,7 @@ impl Stack {
             return None;
         };
         let (family, options, owner) = (waiting.family, waiting.options, waiting.owner);
-        let heap = Charge::to(owner, boxed_footprint::<StreamSocket>()).ok();
+        let heap = Charge::to(owner, boxed_footprint::<StreamSocket>() + STREAM_ENTRY).ok();
         let Some(heap) = heap.filter(|_| connection.charge_to(owner).is_ok()) else {
             self.counters.no_socket += 1;
             self.counters.tcp_charge += 1;
