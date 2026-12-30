@@ -58,6 +58,8 @@ const fn n(key: &'static str, name: &'static str, group: FieldGroup) -> FieldNam
 /// their group.
 pub const NAMES: &[FieldName] = &[
     n("MESSAGE", "Message", FieldGroup::Message),
+    n("LABEL", "Label", FieldGroup::Message),
+    n("CLIENT", "Client network", FieldGroup::Origin),
     n("PRIORITY", "Level", FieldGroup::Message),
     n("FERRIX_PRIORITY_SOURCE", "Level from", FieldGroup::Message),
     n("FERRIX_PRIORITY_WORD", "Level word", FieldGroup::Message),

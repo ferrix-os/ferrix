@@ -130,8 +130,13 @@ pub fn parse_rules(text: &str) -> Result<Vec<Rule>, RuleError> {
     let mut rules = Vec::new();
     for (index, raw) in text.lines().enumerate() {
         let line = raw.split_once('#').map_or(raw, |(before, _)| before).trim();
-        // An alert is a rule too, the alerts' own (`crate::alert`).
-        if line.is_empty() || crate::alert::is_alert(raw.trim()) {
+        // An alert, a label and a metric are rules too, for others to
+        // read (`crate::alert`, `crate::label`, `crate::metric`).
+        if line.is_empty()
+            || crate::alert::is_alert(raw.trim())
+            || crate::label::is_label(raw.trim())
+            || crate::metric::is_metric(raw.trim())
+        {
             continue;
         }
         let error = |why: &str| RuleError {

@@ -544,8 +544,10 @@ id = "proton" and MESSAGE ~ /trace:fps/
 driver = "intel-xelp" or (unit = "hyprix.service" and priority <= err)
 ```
 
-Regular expressions are Rust's `regex` (linear time, no backtracking), so
-a rule cannot hang `lode`. A filter compiles to a plan that uses the field
+Regular expressions are matched in linear time with no backtracking
+(`ferrix_lode_core::regex`, the one `-g` uses), so a rule cannot hang `lode`.
+As built: after `~` and `!~` alone, `/pattern/i` for any case, `\/` for a slash;
+quoted text is found as it is. A filter compiles to a plan that uses the field
 indexes and segment summaries (§8.4) for its indexed tests and scans only
 what they leave. journalctl's own arguments are sugar that compiles to it:
 `-u 'nginx*'`, `-u '!noisy.service'` (exclusion), `-t`, `-p`,
@@ -687,6 +689,58 @@ to a stopped lode is done within a second, and the first line after lode
 comes back says what was shed, the error after the flood kept (`behind`);
 `--tee` as user ferrix makes its file 0644 and a second writer opens it
 (`tee mode`).
+
+### 7.6 Labels and the client
+
+A label is what a record is about, said by a rule and not by whoever wrote
+it (asked for by the customer on 2026-12-30):
+
+```
+label "my scanner" where FG_FIELDS ~ /my-scanner\/[0-9]/
+nolabel where client = "192.0.2.0/24"
+```
+
+The first rule that matches decides: `label` names the record, `nolabel`
+gives it no name. As built (`ferrix_lode_core::label`), a label is put on a
+record as it is read, by lode-viewer, in the field `LABEL` (`label` in §6's
+language), so the store holds what was said and nothing else, and a rule
+written today names last month's records too. Putting them on as records are
+stored, for alerts (§7.4), is still to come.
+
+`CLIENT` (`client`) is put on the same way (`ferrix_lode_core::client`): the
+network a record's client is in, an IPv4 /24 or an IPv6 /48, from whichever
+field or words its program put the address in. It is a network because an
+access log that names nobody has no more.
+
+lode's own rules are a file in this language,
+`src/lib/log/lode/rules/builtin.rules`: attacks in requests (records with
+ferrgate's `FG_STATUS`, or a request line in the message), and logins refused
+by sshdt, OpenSSH and Starling. A person's are looked at first, from
+`~/.config/ferrix/lode/labels.rules`; one of a built-in one's name replaces it.
+
+### 7.7 Metrics
+
+A metric is a number made of the records an expression matches, for each value
+of a field:
+
+```
+metric "NAME" [count | sum FIELD | max FIELD] [where EXPRESSION] [by FIELD] [split FIELD] [mark EXPRESSION]
+
+metric "Attackers" count where label = "*" by client split label mark message ~ /^login accepted |^Accepted /
+metric "Web traffic" sum FG_BYTES where FG_STATUS = "*" by client split FG_STATUS
+metric "Errors by source" count where priority <= err by id split priority
+```
+
+`split` says how each number is made up; `mark` singles out the values with a
+record it matches, counted or not, and puts them first. A FIELD is any field:
+what fills it -- a program, a label's rule, the client -- is nothing to a
+metric, so no kind of record has a page or code of its own; the attackers of a
+web server are the first line above. As built (`ferrix_lode_core::metric`) they
+are made by lode-viewer over the boot shown. The built-in ones are in the same
+file as the labels; a person's, made on the viewer's Metrics page, are in
+`~/.config/ferrix/lode/metrics.rules`, where one of a built-in one's name
+replaces it. `lode metric` on the command line and alerts on a metric's number
+are still to come.
 
 ## 8. Storage
 

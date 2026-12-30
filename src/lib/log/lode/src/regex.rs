@@ -46,6 +46,76 @@ pub struct Regex {
     program: Vec<Inst>,
     /// Whether case is folded.
     fold: bool,
+    /// Where a match can begin.
+    starts: Starts,
+}
+
+/// The characters a match can begin with: a text is mostly places where none
+/// does, and no thread is begun there.
+#[derive(Debug, Clone)]
+struct Starts {
+    /// By ASCII character.
+    ascii: [bool; 128],
+    /// Whether any other character may.
+    other: bool,
+    /// The pattern can match nothing at all: anywhere is a start.
+    anywhere: bool,
+}
+
+impl Starts {
+    /// Those of `program`. An assertion is taken to hold, which only allows
+    /// more starts than there are.
+    fn of(program: &[Inst]) -> Starts {
+        let mut starts = Starts {
+            ascii: [false; 128],
+            other: false,
+            anywhere: false,
+        };
+        let mut seen = alloc::vec![false; program.len()];
+        let mut stack = alloc::vec![0_usize];
+        while let Some(pc) = stack.pop() {
+            match seen.get_mut(pc) {
+                Some(seen) if !*seen => *seen = true,
+                _ => continue,
+            }
+            let mut takes = |wanted: &dyn Fn(char) -> bool| {
+                for (code, slot) in (0_u8..).zip(starts.ascii.iter_mut()) {
+                    *slot |= wanted(char::from(code));
+                }
+            };
+            match program.get(pc) {
+                Some(Inst::Char(c)) => {
+                    takes(&|other| other == *c);
+                    starts.other |= !c.is_ascii();
+                }
+                Some(Inst::Any) => {
+                    takes(&|c| c != '\n');
+                    starts.other = true;
+                }
+                Some(Inst::Class(class)) => {
+                    takes(&|c| class.has(c));
+                    starts.other = true;
+                }
+                Some(Inst::Split(first, second)) => stack.extend([*first, *second]),
+                Some(Inst::Jump(to)) => stack.push(*to),
+                Some(Inst::Start | Inst::End | Inst::Boundary(_)) => stack.push(pc + 1),
+                Some(Inst::Match) | None => starts.anywhere = true,
+            }
+        }
+        starts
+    }
+
+    /// Whether a match may begin before `next`, `None` at the text's end.
+    fn may(&self, next: Option<char>) -> bool {
+        self.anywhere
+            || next.is_some_and(|c| {
+                usize::try_from(u32::from(c))
+                    .ok()
+                    .and_then(|code| self.ascii.get(code))
+                    .copied()
+                    .unwrap_or(self.other)
+            })
+    }
 }
 
 /// A set of characters: ranges, and whether the set is their complement.
@@ -132,7 +202,12 @@ impl Regex {
         let mut program = Vec::new();
         compile(&node, &mut program).map_err(|why| Error { at: 0, why })?;
         program.push(Inst::Match);
-        Ok(Regex { program, fold })
+        let starts = Starts::of(&program);
+        Ok(Regex {
+            program,
+            fold,
+            starts,
+        })
     }
 
     /// Whether the pattern matches anywhere in `text`.
@@ -143,8 +218,12 @@ impl Regex {
         let mut next = Threads::new(self.program.len());
         let length = chars.len();
         for at in 0..=length {
-            // Unanchored: a thread begins at every position.
-            self.add(&mut current, 0, at, &chars);
+            // Unanchored: a thread begins at every position a match can.
+            if self.starts.may(chars.get(at).copied()) {
+                self.add(&mut current, 0, at, &chars);
+            } else if current.list.is_empty() {
+                continue;
+            }
             if current.has_match {
                 return true;
             }

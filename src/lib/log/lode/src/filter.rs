@@ -10,15 +10,18 @@
 //! test  := field op value
 //! op    := "=" | "!=" | "<" | "<=" | ">" | ">=" | "~" | "!~"
 //! value := "quoted, with \" and \\" | a bare word
+//!        | /a regular expression/ | /one in any case/i      (after `~` and `!~`)
 //! ```
 //!
 //! `=` and `!=` match a glob (`*`, `?`, `[...]`, `[!...]`) against the whole
-//! value; `~` and `!~` look for it anywhere in the value (a regular
-//! expression's place, which a later step fills). `priority` (or `level`)
+//! value; `~` and `!~` look for it anywhere in the value, or for a regular
+//! expression ([`crate::regex`]) written between slashes, a `/` in it as
+//! `\/`: `message ~ /took [0-9]{3,} ms/`. A value that begins with a slash
+//! and is none is quoted: `message ~ "/dev/null"`. `priority` (or `level`)
 //! compares levels by number or name (`priority <= err`); `unspecified`, a
 //! record with no level, is outside every range and matches only `=` and
 //! `!=` (`level = unspecified`). The short names `unit`, `id`,
-//! `message`, `pid`, `transport`, `subsystem`, `mark`, `crash`, `rule` and `session` stand for the
+//! `message`, `pid`, `transport`, `subsystem`, `mark`, `crash`, `rule`, `label`, `client` and `session` stand for the
 //! fields they mean; any other name is a field's own, upper case. A test on
 //! a field the record does not have is false for `=`, `<`, `>` and `~`, and
 //! true for `!=` and `!~`.
@@ -28,6 +31,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::record::{Record, UNSPECIFIED, level};
+use crate::regex::Regex;
 
 /// A parsed expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,9 +55,29 @@ pub struct Test {
     pub field: Selector,
     /// How.
     pub op: Op,
-    /// With what.
+    /// With what; a regular expression's text when `pattern` has it.
     pub value: Vec<u8>,
+    /// The regular expression `~` and `!~` look for, when it is one.
+    pub pattern: Option<Box<Pattern>>,
 }
+
+/// A compiled regular expression, the same as another made from the same
+/// text.
+#[derive(Debug, Clone)]
+pub struct Pattern {
+    /// Its text, and whether case is ignored.
+    text: (String, bool),
+    /// It compiled.
+    regex: Regex,
+}
+
+impl PartialEq for Pattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.text == other.text
+    }
+}
+
+impl Eq for Pattern {}
 
 /// What a test reads off a record.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +146,15 @@ impl Test {
             field: selector(name),
             op,
             value: Vec::from(value),
+            pattern: None,
+        }
+    }
+
+    /// Whether `~`'s value is somewhere in `text`.
+    fn found(&self, text: &[u8]) -> bool {
+        match &self.pattern {
+            Some(pattern) => pattern.regex.is_match(text),
+            None => contains(&self.value, text),
         }
     }
 
@@ -154,8 +187,8 @@ impl Test {
                 match self.op {
                     Op::Eq => glob(&self.value, value),
                     Op::Ne => !glob(&self.value, value),
-                    Op::Has => contains(&self.value, value),
-                    Op::HasNot => !contains(&self.value, value),
+                    Op::Has => self.found(value),
+                    Op::HasNot => !self.found(value),
                     op => compare(op, order(value, &self.value), || false),
                 }
             }
@@ -191,7 +224,8 @@ fn order(left: &[u8], right: &[u8]) -> core::cmp::Ordering {
 }
 
 /// What a name in an expression reads.
-fn selector(name: &str) -> Selector {
+#[must_use]
+pub fn selector(name: &str) -> Selector {
     let names: &[&str] = match name {
         "priority" | "PRIORITY" | "prio" | "level" | "FERRIX_LEVEL" => {
             return Selector::Priority;
@@ -205,6 +239,8 @@ fn selector(name: &str) -> Selector {
         "mark" => &["MARK"],
         "crash" => &["CRASH_SIGNAL"],
         "rule" => &["RULE"],
+        "label" => &[crate::label::LABEL],
+        "client" => &[crate::client::CLIENT],
         "session" => &["SESSION_ID"],
         "driver" => &["_FERRIX_DRIVER"],
         "invocation" => &["_SYSTEMD_INVOCATION_ID"],
@@ -341,6 +377,8 @@ enum Lexeme {
     Bang,
     /// A word or a quoted string.
     Word(Vec<u8>, bool),
+    /// A regular expression, and whether it ignores case.
+    Pattern(String, bool),
 }
 
 /// Split `text` into tokens.
@@ -369,6 +407,9 @@ fn tokens(text: &str) -> Result<Vec<Token>, ParseError> {
             b'~' => (Lexeme::Op(Op::Has), 1),
             b'!' => (Lexeme::Bang, 1),
             b'"' | b'\'' => quoted(bytes, at, byte)?,
+            b'/' if matches!(out.last(), Some((_, Lexeme::Op(Op::Has | Op::HasNot)))) => {
+                pattern(text, at)?
+            }
             _ => {
                 let end = bytes
                     .get(at..)
@@ -422,6 +463,44 @@ fn quoted(bytes: &[u8], at: usize, quote: u8) -> Result<(Lexeme, usize), ParseEr
         }
     }
     Ok((Lexeme::Word(value, true), place + 1 - at))
+}
+
+/// A regular expression between slashes from `at`, `i` after it for any case.
+/// `\/` is a slash; every other `\` is the expression's own.
+fn pattern(text: &str, at: usize) -> Result<(Lexeme, usize), ParseError> {
+    let mut value = String::new();
+    let mut chars = text.get(at + 1..).unwrap_or_default().char_indices();
+    while let Some((place, c)) = chars.next() {
+        match c {
+            '/' => {
+                let end = at + 1 + place + 1;
+                let rest = text.get(end..).unwrap_or_default();
+                let fold = rest.starts_with('i');
+                let after = rest.chars().nth(usize::from(fold));
+                if after.is_some_and(|c| !c.is_whitespace() && c != ')') {
+                    return Err(ParseError {
+                        at: end,
+                        why: "only `i` or a space may follow a regular expression's `/`; \
+                              quote a value that begins with a slash",
+                    });
+                }
+                return Ok((Lexeme::Pattern(value, fold), end - at + usize::from(fold)));
+            }
+            '\\' => match chars.next() {
+                Some((_, '/')) => value.push('/'),
+                Some((_, next)) => {
+                    value.push('\\');
+                    value.push(next);
+                }
+                None => value.push('\\'),
+            },
+            c => value.push(c),
+        }
+    }
+    Err(ParseError {
+        at,
+        why: "a regular expression with no `/` at its end; quote a value that begins with a slash",
+    })
 }
 
 /// A recursive-descent parser over tokens.
@@ -508,15 +587,36 @@ impl Parser {
                 why: "a comparison was expected after the field name",
             });
         };
-        let Some((_, Lexeme::Word(value, _))) = self.tokens.get(self.at + 2).cloned() else {
-            return Err(ParseError {
-                at,
-                why: "a value was expected after the comparison",
-            });
+        let name = String::from_utf8_lossy(&name).into_owned();
+        let test = match self.tokens.get(self.at + 2).cloned() {
+            Some((_, Lexeme::Word(value, _))) => Test::field(&name, op, &value),
+            Some((place, Lexeme::Pattern(text, fold))) => {
+                let regex = Regex::new(&text, fold).map_err(|error| ParseError {
+                    at: place + 1 + error.at,
+                    why: error.why,
+                })?;
+                let mut test = Test::field(&name, op, text.as_bytes());
+                if test.field == Selector::Priority {
+                    return Err(ParseError {
+                        at: place,
+                        why: "a level is a name or a number, not a regular expression",
+                    });
+                }
+                test.pattern = Some(Box::new(Pattern {
+                    text: (text, fold),
+                    regex,
+                }));
+                test
+            }
+            _ => {
+                return Err(ParseError {
+                    at,
+                    why: "a value was expected after the comparison",
+                });
+            }
         };
         self.at += 3;
-        let name = String::from_utf8_lossy(&name).into_owned();
-        Ok(Expr::Test(Test::field(&name, op, &value)))
+        Ok(Expr::Test(test))
     }
 }
 
