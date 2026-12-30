@@ -2305,6 +2305,14 @@ pub struct BringUp {
     pub why: Option<&'static str>,
 }
 
+impl BringUp {
+    /// Count a unit left alone, and why.
+    fn refuse(&mut self, why: &'static str) {
+        self.refused += 1;
+        self.why = Some(why);
+    }
+}
+
 /// Whether the firmware's tables prove there is no IOMMU, as [`bring_up`]
 /// read them. A device tree proves nothing, so it stays false there.
 static ABSENT: AtomicBool = AtomicBool::new(false);
@@ -2465,8 +2473,7 @@ fn bring_up_vtd(
                 Some(index)
             }
             Err(why) => {
-                report.refused += 1;
-                report.why = Some(why);
+                report.refuse(why);
                 None
             }
         };
@@ -2633,10 +2640,7 @@ fn bring_up_smmu(table: &iort::Iort<'_>, programmed: &mut Programmed, report: &m
                 programmed.smmu_phys.push(smmu.base_address);
                 report.smmu_v3 += 1;
             }
-            Err(why) => {
-                report.refused += 1;
-                report.why = Some(why);
-            }
+            Err(why) => report.refuse(why),
         }
     }
     for node in table.nodes() {
@@ -2674,6 +2678,9 @@ fn bring_up_smmu(table: &iort::Iort<'_>, programmed: &mut Programmed, report: &m
 /// comes up: its registers are kept from drivers, and a function whose
 /// requests arrive there is counted behind it, untranslated, never bypassing.
 #[cfg(ferrix_iommu_riscv)]
+// Not inlined: `bring_up` would stand over a page with it on ARMv7-A, whose
+// stacks have no probes (F-100).
+#[inline(never)]
 fn bring_up_riscv(tree: &Fdt<'_>, programmed: &mut Programmed, report: &mut BringUp) {
     // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.
     tree.pci_routes(|route| programmed.riscv_routes.push(route));
@@ -2733,10 +2740,7 @@ fn bring_up_riscv(tree: &Fdt<'_>, programmed: &mut Programmed, report: &mut Brin
 fn count_riscv(opened: Result<(), &'static str>, report: &mut BringUp) {
     match opened {
         Ok(()) => report.riscv += 1,
-        Err(why) => {
-            report.refused += 1;
-            report.why = Some(why);
-        }
+        Err(why) => report.refuse(why),
     }
 }
 

@@ -162,7 +162,7 @@ package FerrixIommuRequirements {
             attribute :>> parent = "H.DMA.1";
             attribute :>> unit = ("iommu::bring_up_vtd", "iommu::bring_up_smmu",
                 "iommu::vtd::Unit::open", "iommu::smmuv3::Unit::open",
-                "iommu::vtd::say_refused");
+                "iommu::vtd::say_refused", "iommu::BringUp::refuse");
         }
         requirement <'L.iommu.9'> noDomainReachesNothing : ItemLowLevel {
             attribute :>> statement = "Once a unit translates, a function behind it with

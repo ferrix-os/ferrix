@@ -304,8 +304,7 @@ pub(crate) fn bring_up(
             }
             Err(why) => {
                 println!("  iommu    amd-vi unit {:#x}: left alone: {why}", unit.base);
-                report.refused += 1;
-                report.why = Some(why);
+                report.refuse(why);
             }
         }
         // FATAL-ALLOC: boot only: IOMMU units are found, placed and programmed once, before any program runs.

@@ -711,16 +711,6 @@
   }
  },
  "present/release": {
-  "<ferrix_kernel_core::discovery::tree::VirtioMmio as ferrix_kernel_core::discovery::finder::Finder>::find": {
-   "frame": 4200,
-   "kind": "product",
-   "stack": "task"
-  },
-  "<ferrix_kernel_item::discovery::pci::Enumeration as ferrix_kernel_core::discovery::finder::Finder>::find": {
-   "frame": 4168,
-   "kind": "product",
-   "stack": "task"
-  },
   "<ferrix_kernel_load::fs::cgroupfs::reclaim_check::Group>::as_task::<core::result::Result<(), ferrix_errno::Errno>, ferrix_kernel_load::fs::cgroupfs::io_check::accounting::{closure#0}>": {
    "frame": 4144,
    "kind": "check",
@@ -746,11 +736,6 @@
    "kind": "check",
    "stack": "task"
   },
-  "core::slice::sort::stable::driftsort_main::<(u32, alloc::sync::Arc<ferrix_kernel_load::syscall::process::Process>), <[(u32, alloc::sync::Arc<ferrix_kernel_load::syscall::process::Process>)]>::sort_by_key<u32, ferrix_kernel_load::fs::procfs::list_root::{closure#3}>::{closure#0}, alloc::vec::Vec<(u32, alloc::sync::Arc<ferrix_kernel_load::syscall::process::Process>)>>": {
-   "frame": 4136,
-   "kind": "product",
-   "stack": "task"
-  },
   "core::slice::sort::stable::driftsort_main::<ferrix_kernel_load::syscall::load::FileRun, <[ferrix_kernel_load::syscall::load::FileRun]>::sort_by_key<u64, ferrix_kernel_load::syscall::load::file_runs::{closure#4}>::{closure#0}, alloc::vec::Vec<ferrix_kernel_load::syscall::load::FileRun>>": {
    "frame": 4136,
    "kind": "product",
@@ -760,11 +745,6 @@
    "frame": 4136,
    "kind": "product",
    "stack": "task"
-  },
-  "ferrix_kernel::kmain": {
-   "frame": 12248,
-   "kind": "product",
-   "stack": "boot"
   },
   "ferrix_kernel_core::device::check::check_input_functions": {
    "frame": 9736,
@@ -807,7 +787,7 @@
    "stack": "task"
   },
   "ferrix_kernel_core::discovery::tree::find_generic": {
-   "frame": 5712,
+   "frame": 5680,
    "kind": "product",
    "stack": "task"
   },
@@ -846,11 +826,6 @@
    "kind": "check",
    "stack": "task"
   },
-  "ferrix_kernel_load::fs::cgroupfs::io_check::reads": {
-   "frame": 4160,
-   "kind": "check",
-   "stack": "task"
-  },
   "ferrix_kernel_load::fs::cgroupfs::reclaim_check::tmpfs_read_throttled": {
    "frame": 4248,
    "kind": "check",
@@ -877,7 +852,7 @@
    "stack": "task"
   },
   "ferrix_kernel_load::interfaces::block_ring::hop_check::depth_one": {
-   "frame": 5200,
+   "frame": 5192,
    "kind": "check",
    "stack": "task"
   },
@@ -897,7 +872,7 @@
    "stack": "task"
   },
   "ferrix_kernel_load::interfaces::input::serve": {
-   "frame": 5208,
+   "frame": 5200,
    "kind": "product",
    "stack": "task"
   },

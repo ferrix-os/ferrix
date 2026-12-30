@@ -128,10 +128,38 @@ ABSENT: dict[tuple[str, str, int], str] = {
         "no instruction of the x86-64 release image carries this line in its inline chain: "
         "the Once's closure (Vec::from of the option) is folded with an identical one, by "
         "reading; AArch64's image holds it"),
+    ("aarch64", "src/kernel/core/iommu.rs", 3339): (
+        "nothing in this image provokes a fault: `Domain::provoke` and `provoke_interrupt` are "
+        "called from amdvi_check.rs and device/check.rs under ferrix_iommu_pc or _riscv, and from "
+        "pci/virtio.rs, which personality=user leaves out; by a search for the callers"),
+    ("aarch64", "src/kernel/core/iommu.rs", 3379): (
+        "nothing in this image provokes a fault: `Domain::provoke` and `provoke_interrupt` are "
+        "called from amdvi_check.rs and device/check.rs under ferrix_iommu_pc or _riscv, and from "
+        "pci/virtio.rs, which personality=user leaves out; by a search for the callers"),
+    ("aarch64", "src/kernel/core/discovery/pci.rs", 510): (
+        "the caller's `if let` over `port_host`, which without dma_queues=kernel is a const fn "
+        "that answers None (the same file), so the compiler drops the push"),
+    ("x86_64", "src/kernel/core/discovery/pci.rs", 510): (
+        "the caller's `if let` over `port_host`, which without dma_queues=kernel is a const fn "
+        "that answers None (the same file), so the compiler drops the push"),
     ("x86_64", "src/kernel/core/arch/x86_64/smp.rs", 93): (
         "the collect's code carries the iterator chain's lines (88-92) in the x86-64 release "
         "image, not this one, by reading; the same function's other sites map"),
 }
+
+# Source a build leaves out whole by a cfg of src/kernel/build.rs, and the files that are
+# nothing but it. A micro kernel carries the IOMMU of its own architecture alone. That it was
+# left out is read off the image, not off the build's arguments: a site under the cfg is
+# passed as absent only where the image has no instruction of any of these files.
+FAMILIES = {
+    "ferrix_iommu_pc": (
+        "src/kernel/core/iommu/amdvi.rs", "src/kernel/core/iommu/ivrs.rs",
+        "src/kernel/core/iommu/remapping.rs", "src/kernel/core/iommu/vtd.rs"),
+    "ferrix_iommu_smmu": ("src/kernel/core/iommu/smmuv3.rs",),
+    "ferrix_iommu_riscv": ("src/kernel/core/iommu/riscv.rs",),
+}
+
+CFG = re.compile(r"#\[cfg\((\w+)\)\]")
 
 HEAD = re.compile(r"^([0-9a-f]+) <(.+)>:$")
 LINE = re.compile(r"^; (/.+\.rs):(\d+)")
@@ -431,6 +459,41 @@ def start_takers(text: str, elf: bytes, arch: str) -> set[str]:
     return takers
 
 
+def governed(source: str, line: int) -> set[str]:
+    """The plain cfgs, `#[cfg(name)]`, that what `line` of `source` is in stands under: each
+    governs the item, statement or block after it, to its closing brace or its semicolon.
+    Any other form, a `not` among them, governs nothing here."""
+    masked = module("rustlex").mask(source)
+    at = sum(len(text) + 1 for text in masked.split("\n")[: line - 1])
+    found = set()
+    for attribute in CFG.finditer(masked):
+        depth = 0
+        for end in range(attribute.end(), len(masked)):
+            letter = masked[end]
+            if letter in "([{":
+                depth += 1
+            elif letter in ")]}":
+                depth -= 1
+                if depth < 0 or (depth == 0 and letter == "}"):
+                    break
+            elif letter == ";" and depth == 0:
+                break
+        if attribute.end() <= at <= end:
+            found.add(attribute.group(1))
+    return found
+
+
+def left_out(path: str, line: int, held) -> str | None:
+    """The family of FAMILIES that `path`:`line` belongs to, if this image has none of it."""
+    names = {name for name, files in FAMILIES.items() if path in files}
+    if not names and Path(path).exists():
+        names = governed(Path(path).read_text(encoding="utf-8"), line)
+    for name in sorted(names & set(FAMILIES)):
+        if not any(where[0] in FAMILIES[name] for where in held):
+            return name
+    return None
+
+
 def missing_entries(names: set[str], arch: str) -> list[str]:
     """The entries ENTRIES names that the image does not hold by that name."""
     return [entry for entry in ENTRIES[arch] if entry not in names]
@@ -504,6 +567,8 @@ def judge(sites, held, roots, calls, show_paths=False, exempt=None, guards=None,
             lines.append(f"  not in this image, another architecture's: {path}:{line}")
         elif (arch, path, line) in ABSENT:
             lines.append(f"  not in this image, by ABSENT: {path}:{line}: {ABSENT[(arch, path, line)]}")
+        elif family := left_out(path, line, held):
+            lines.append(f"  not in this image, which has nothing of {family}: {path}:{line}")
         else:
             problems.append(f"{path}:{line} is a site no instruction of this image carries, and ABSENT does not say why")
     return lines, problems
@@ -528,6 +593,16 @@ def self_test() -> list[str]:
     lines, problems = judge([("src/kernel/core/arch/x86_64/a.rs", 9)], held, set(), calls, arch="aarch64")
     if problems or not any("another architecture's" in line for line in lines):
         failed.append("another architecture's site passed as absent")
+    vtd, smmu = FAMILIES["ferrix_iommu_pc"][-1], FAMILIES["ferrix_iommu_smmu"][0]
+    lines, problems = judge([(vtd, 9)], {(smmu, 1): {"boot"}}, set(), calls)
+    if problems or not any("nothing of ferrix_iommu_pc" in line for line in lines):
+        failed.append("a site of a family the image has nothing of passed as absent")
+    _, problems = judge([(vtd, 9)], {(vtd, 1): {"boot"}}, set(), calls)
+    if not problems:
+        failed.append("a site with no code, of a family the image has some of")
+    source = "#[cfg(a)]\nfn f() {\n    g(\"}\");\n    h();\n}\nfn i() {\n    #[cfg(b)]\n    j();\n    k();\n}\n"
+    if [governed(source, line) for line in (4, 8, 9)] != [{"a"}, {"b"}, set()]:
+        failed.append("what a cfg governs")
     if not missing_entries({"other"}, "aarch64"):
         failed.append("an entry renamed")
     text = "0000000000001000 <f>:\n; /x/a.rs:7\n    1000: nop\n0000000000002000 <g>:\n    2000: adrp x1, 0x1000\n    2004: add x1, x1, #0x0\n"
@@ -549,7 +624,7 @@ def main() -> int:
     if failed:
         return 1
     if "--self-test" in sys.argv:
-        print("fatal-alloc-boot: self-test: 9 planted shapes FIRED")
+        print("fatal-alloc-boot: self-test: 12 planted shapes FIRED")
         return 0
     unknown = [word for word in sys.argv[3:] if word != "--paths"]
     if len(sys.argv) < 3 or unknown:
