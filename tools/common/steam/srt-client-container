@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for the container the 64-bit client starts itself again in
+# (steamrt64/pv-run.sh): the command after "--" runs directly, with the
+# libraries _v2-entry-point gives.
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+exec /steam/steamrt/_v2-entry-point "$@"

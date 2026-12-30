@@ -20,7 +20,8 @@
 //! Beyond the Steam gates' links and `uname` (`crate::steam`) and yserver's
 //! links, the guest scripts and the stand-ins `client.sh` names, all from
 //! `tools/common/steam/`: the steamrt64 entry point that runs `steamwebhelper`
-//! without pressure-vessel, a logger that logs nothing, and `lsof` at
+//! without pressure-vessel and what the 64-bit client starts itself and a
+//! game through, a logger that logs nothing, and `lsof` at
 //! `/usr/bin`, the one place of four the client looks for it that the
 //! initramfs can hold. `docs/STEAM.md` has the table of these and of the
 //! kernel fixes that retire them.
@@ -56,6 +57,18 @@ const CLIENT: &[u8] = include_bytes!("../../../steam/client.sh");
 
 /// The steamrt64 entry point's stand-in.
 const ENTRY_POINT: &[u8] = include_bytes!("../../../steam/_v2-entry-point");
+
+/// The stand-in for the container the 64-bit client starts itself again in.
+const CONTAINER: &[u8] = include_bytes!("../../../steam/srt-client-container");
+
+/// The stand-in for the way out of that container, by which a game starts.
+const LAUNCH_CLIENT: &[u8] = include_bytes!("../../../steam/steam-runtime-launch-client");
+
+/// The runtime's own supervisor of a game, where the client looks for it.
+const SUPERVISOR: &[u8] = include_bytes!("../../../steam/steam-runtime-supervisor");
+
+/// What tells the 64-bit client it is in its runtime already.
+const OS_RELEASE: &[u8] = include_bytes!("../../../steam/os-release");
 
 /// The compatibility tool `client.sh` maps native games to, so Steam runs
 /// them directly rather than in the Steam Linux Runtime's container.
@@ -103,6 +116,22 @@ const SCRIPTS: &[(&str, &[u8], u32)] = &[
     ("steam/run.sh", RUN, 0o644),
     ("steam/client.sh", CLIENT, 0o644),
     ("steam/steamrt/_v2-entry-point", ENTRY_POINT, 0o755),
+    (
+        "steam/steamrt/pressure-vessel/libexec/steam-runtime-tools-0/srt-client-container",
+        CONTAINER,
+        0o755,
+    ),
+    (
+        "steam/steamrt/bin/steam-runtime-launch-client",
+        LAUNCH_CLIENT,
+        0o755,
+    ),
+    (
+        "steam/steamrt/bin/steam-runtime-supervisor",
+        SUPERVISOR,
+        0o755,
+    ),
+    ("etc/os-release", OS_RELEASE, 0o644),
     (
         "steam/scout/usr/libexec/steam-runtime-tools-0/logger-0.bash",
         LOGGER,
@@ -512,6 +541,15 @@ mod tests {
         let client = std::str::from_utf8(CLIENT).expect("client.sh is text");
         assert!(client.contains("STEAM_RUNTIME_STEAMRT=/steam/steamrt"));
         assert!(client.contains("STEAM_RUNTIME_SCOUT=/steam/scout"));
+        // The 64-bit client, wherever a client is started.
+        assert_eq!(
+            client
+                .matches("_v2-entry-point -- $S/steamrt64/steam")
+                .count(),
+            2
+        );
+        let entry = std::str::from_utf8(ENTRY_POINT).expect("the stand-in is text");
+        assert!(entry.contains("export PATH=/steam/steamrt/bin:"));
         assert!(
             client.contains("export PATH=/steam/bin:"),
             "Linux's uname first"

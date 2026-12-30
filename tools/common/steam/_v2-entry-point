@@ -36,7 +36,9 @@ done
 # gate's guest, which installs the client afresh, 2026-11-12).
 helper=/data/steam/ubuntu12_64
 [ -e /data/steam/steamrt64/libcef.so ] && helper=/data/steam/steamrt64:$helper
-export LD_LIBRARY_PATH=$helper:/usr/lib/x86_64-linux-gnu:$runtime/lib/x86_64-linux-gnu:$runtime/lib
+export LD_LIBRARY_PATH=$helper:/usr/lib/x86_64-linux-gnu:$runtime/lib/x86_64-linux-gnu:$runtime/lib/x86_64-linux-gnu/pulseaudio:$runtime/lib
+# What the 64-bit client starts a game through, before scout's of the same name.
+export PATH=/steam/steamrt/bin:$PATH
 export LIBGL_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri
 unset LD_PRELOAD WAYLAND_DISPLAY
 export SDL_VIDEO_DRIVER=x11

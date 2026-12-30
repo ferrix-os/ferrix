@@ -1,0 +1,9 @@
+# The 64-bit Steam client asks for this ID, by which it knows it is in its
+# runtime and need not start itself again in one (docs/STEAM.md).
+NAME="Ferrix"
+PRETTY_NAME="Ferrix"
+ID=steamrt
+ID_LIKE=debian
+VERSION_ID="3"
+VERSION_CODENAME=steamrt3c
+VARIANT_ID=platform

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stands in for the Steam Runtime's program of this name, through which the
+# 64-bit client starts a game (docs/STEAM.md): the real one carries the command
+# out of the client's container over D-Bus. There is no container
+# (_v2-entry-point), so the command after "--" runs here, with the descriptors
+# it was given.
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+[ $# -gt 1 ] || exit 125
+shift
+exec "$@"

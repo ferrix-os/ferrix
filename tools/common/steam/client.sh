@@ -2,7 +2,8 @@
 # run.sh as uid 1000: as root the client moves its effective uid to the
 # home's owner partway through, and GTK2's setuid check then exits.
 #
-# It starts Valve's 32-bit ubuntu12_32/steam directly, with the environment
+# It starts Valve's client directly, the 64-bit steamrt64/steam once an update
+# has brought it and the 32-bit ubuntu12_32/steam until then, with the environment
 # steam.sh would give it, rather than through steam.sh: steam.sh stops at
 # scout's user-namespace check (docs/I386.md, I5b). From the bootstrap the
 # first start downloads and installs the client and exits 42 to be started
@@ -27,6 +28,7 @@ export PATH=$RT/amd64/bin:$RT/amd64/usr/bin:$RT/usr/bin:$PATH
 # hand it to the running client, as a second `steam` does, before anything
 # below takes the running client's place (its pid file).
 if [ $# -gt 0 ]; then
+    [ -x $S/steamrt64/steam ] && exec /steam/steamrt/_v2-entry-point -- $S/steamrt64/steam "$@"
     exec $S/ubuntu12_32/steam "$@"
 fi
 mkdir -p $HOME/.steam/sdk32 $HOME/.steam/sdk64
@@ -146,7 +148,13 @@ while [ $n -lt 4 ]; do
     echo "steam-window: starting the client, try $n"
     # The updater's progress lines, several a second while it downloads,
     # are left out of the transcript (GNU grep, which can flush each line).
-    ( $S/ubuntu12_32/steam -srt-logger-opened -no-cef-sandbox -cef-disable-gpu -cef-disable-gpu-compositing $STEAM_WINDOW_ARGS; echo $? > /tmp/steam-status ) 2>&1 \
+    # Once the 64-bit client is there, its web helper and steamclient.so are of
+    # its version, and beside the 32-bit client the helper ends at "Unknown IPC
+    # call" every ten seconds (the N150, 2026-12-30). An update brings it
+    # between two tries, so each asks again.
+    client=$S/ubuntu12_32/steam
+    [ -x $S/steamrt64/steam ] && client="/steam/steamrt/_v2-entry-point -- $S/steamrt64/steam"
+    ( $client -srt-logger-opened -no-cef-sandbox -cef-disable-gpu -cef-disable-gpu-compositing $STEAM_WINDOW_ARGS; echo $? > /tmp/steam-status ) 2>&1 \
         | env -u LD_LIBRARY_PATH -u LD_PRELOAD /data/usr/bin/grep --line-buffered -v -e 'Downloading update (' -e 'Set percent complete' -e '%] ' \
         | sed 's/^/steam-window: out: /'
     status=$(cat /tmp/steam-status)

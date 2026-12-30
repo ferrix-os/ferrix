@@ -1,0 +1,5 @@
+#!/bin/sh
+# The Steam Runtime's own supervisor, which the 64-bit client puts over a game,
+# from the client's download: the client looks for it in the directory of the
+# stand-ins (STEAM_RUNTIME_STEAMRT).
+exec /data/steam/steamrt64/pv-runtime/steam-runtime-steamrt/bin/steam-runtime-supervisor "$@"
