@@ -7,6 +7,7 @@
 //!   TLS and kept, a lode store for each machine that sends.
 //! * [`otlp`] and [`json`]: any program's own log, as OpenTelemetry's OTLP or
 //!   plain JSON.
+//! * [`grants`]: which programs may send, each by a token of its own.
 //! * [`keep`]: how much of it is kept, each store a ring.
 //! * [`notify`]: lode's alerts, sent to an ntfy server.
 //! * [`watch`]: the person's rules: how much is kept, labels, alerts.
@@ -18,6 +19,7 @@
 //! * [`store`]: a lode store on a file system, read and written with
 //!   `ferrix-lode-core`.
 
+pub mod grants;
 pub mod json;
 pub mod keep;
 pub mod notify;

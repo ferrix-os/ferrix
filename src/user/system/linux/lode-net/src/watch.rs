@@ -13,6 +13,7 @@ use ferrix_lode_core::label::{self, LABEL, Label};
 use ferrix_lode_core::nets::Nets;
 use ferrix_lode_core::record::Record;
 
+use crate::grants::{self, Grant, Grants, Spent};
 use crate::keep::Keep;
 use crate::notify::{Outbox, Target, open_to_others};
 use crate::store::now_us;
@@ -30,13 +31,19 @@ pub const NETS: &str = ".networks.tsv.gz";
 const NETS_MAX: usize = 256 * 1024 * 1024;
 
 /// The files, and what each is for.
-const FILES: [&str; 4] = ["keep.conf", "labels.rules", "alerts.rules", "ntfy.conf"];
+const FILES: [&str; 5] = [
+    "keep.conf",
+    "labels.rules",
+    "alerts.rules",
+    "ntfy.conf",
+    grants::FILE,
+];
 
 /// The rules, as last read.
 #[derive(Debug)]
 struct Rules {
     /// Each file's time when it was read, the table's last.
-    stamps: [Option<SystemTime>; 5],
+    stamps: [Option<SystemTime>; 6],
     /// When they were last looked at.
     looked: Instant,
     /// How much is kept.
@@ -50,6 +57,10 @@ struct Rules {
     outbox: Option<(Target, Arc<Outbox>)>,
     /// Whose the networks are.
     nets: Arc<Nets>,
+    /// Which programs may send.
+    grants: Grants,
+    /// What each of them sent.
+    spent: Spent,
 }
 
 /// The rules, kept up to date.
@@ -74,13 +85,15 @@ impl Watch {
             nets: root.join(NETS),
             began: Instant::now(),
             rules: Mutex::new(Rules {
-                stamps: [None; 5],
+                stamps: [None; 6],
                 looked: Instant::now(),
                 keep: Keep::default(),
                 labels: label::parse(label::BUILTIN).unwrap_or_default(),
                 alerts: Alerts::default(),
                 outbox: None,
                 nets: Arc::default(),
+                grants: Grants::default(),
+                spent: Spent::default(),
             }),
         };
         if let Ok(mut rules) = watch.rules.lock() {
@@ -131,7 +144,7 @@ impl Watch {
             };
             match done {
                 Ok(what) => println!("lode-receive: {}: {what}", path.display()),
-                Err(why) => println!("lode-receive: {}: {why}; as before", path.display()),
+                Err(why) => println!("lode-receive: {}: {why}; not used", path.display()),
             }
         }
     }
@@ -143,6 +156,26 @@ impl Watch {
             self.read(&mut rules);
         }
         Some(take(&mut rules))
+    }
+
+    /// The grant of the token in `authorization`. The file is looked at each
+    /// time: a grant taken away lets nobody in from then on.
+    #[must_use]
+    pub fn granted(&self, authorization: &str) -> Option<Grant> {
+        let mut rules = self.rules.lock().ok()?;
+        self.read(&mut rules);
+        rules.grants.of(authorization).cloned()
+    }
+
+    /// Count `bytes` that `grant` sent; the seconds to wait when it may not.
+    ///
+    /// # Errors
+    ///
+    /// When that is more than it may send.
+    pub fn spend(&self, grant: &Grant, bytes: usize) -> Result<(), u64> {
+        let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
+        self.with(|rules| rules.spent.add(grant, bytes, now_us()))
+            .unwrap_or(Err(60))
     }
 
     /// How much is kept.
@@ -220,6 +253,15 @@ impl Rules {
                 let count = alerts.len();
                 self.alerts = Alerts::new(alerts);
                 Ok(format!("{count} alerts"))
+            }
+            grants::FILE => {
+                // What does not read lets nobody in, and not whom it did before.
+                self.grants = Grants::default();
+                if open_to_others(path) {
+                    return Err(String::from("others may read it; `chmod 600` it"));
+                }
+                self.grants = Grants::parse(text)?;
+                Ok(format!("{} programs may send", self.grants.all().len()))
             }
             _ => {
                 if text.trim().is_empty() {

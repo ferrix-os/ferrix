@@ -12,13 +12,14 @@
 //!
 //! Any program's own log comes as OTLP or plain JSON ([`crate::otlp`]), from a
 //! paired machine over TLS or, unencrypted, from this machine itself on a
-//! loopback address ([`serve_here`]). It has no sequence numbers and no boot, so
+//! loopback address ([`serve_here`]), by the token of a grant
+//! ([`crate::grants`]). It has no sequence numbers and no boot, so
 //! the receiver numbers it, and one store is one run of records from its
 //! first to its last:
 //!
 //! ```text
-//! <root>/host-<name>/       programs of this machine, or that say they are
-//!                           of another (`paired=local` in its `machine`)
+//! <root>/host-<store>/      those of a grant, whatever machine they say they
+//!                           are of (`paired=local` in its `machine`)
 //! <root>/host-<paired>-programs/   those of a paired machine
 //! ```
 //!
@@ -47,7 +48,8 @@ use ferrix_lode_core::upload;
 
 use sha2::{Digest as _, Sha256};
 
-use crate::otlp;
+use crate::grants::Grant;
+use crate::otlp::{self, Sent};
 use crate::pki::Pki;
 use crate::store::{BlobWriter, Writer};
 use crate::watch::Watch;
@@ -94,6 +96,10 @@ pub struct Receiver {
     zone: Zone,
 }
 
+/// The field that says which grant or paired machine sent a program's record.
+/// Only lode writes a name with `_` before it.
+pub const SENDER: &str = "_LODE_SENDER";
+
 /// The name programs of this machine are paired under: `pair` gives it to none.
 pub const LOCAL: &str = "local";
 
@@ -128,9 +134,35 @@ impl Receiver {
         }
     }
 
-    /// Take one request of programs' own logs, from this machine (`paired` is
-    /// [`LOCAL`]) or a paired one. The status, and a line for the log.
-    pub fn take_programs(&self, head: &[u8], body: &[u8], paired: &str) -> (u16, String) {
+    /// The grant a request of this machine's is sent by, if it has one.
+    #[must_use]
+    pub fn granted(&self, head: &[u8]) -> Option<Grant> {
+        self.watch
+            .granted(upload::header(head, "Authorization").unwrap_or_default())
+    }
+
+    /// Take one request of a grant's program. The status, and a line for the log.
+    pub fn take_granted(&self, head: &[u8], body: &[u8], grant: &Grant) -> (u16, String) {
+        if let Err(seconds) = self.watch.spend(grant, body.len()) {
+            return (
+                429,
+                format!("{}: more than it may send; {seconds} s to go", grant.name),
+            );
+        }
+        self.take_programs(head, body, &grant.name, &grant.store, LOCAL)
+    }
+
+    /// Take one request of programs' own logs: `sender` sent it, a grant or a
+    /// paired machine, and it goes into the store `host-<store>`, bound to
+    /// `paired`. The status, and a line for the log.
+    fn take_programs(
+        &self,
+        head: &[u8],
+        body: &[u8],
+        sender: &str,
+        store: &str,
+        paired: &str,
+    ) -> (u16, String) {
         let Some(("POST", path)) = upload::request_line(head) else {
             return (405, String::from("not a POST"));
         };
@@ -175,28 +207,21 @@ impl Receiver {
             Ok(sent) => sent,
             Err(why) => return (400, why),
         };
-        let mut machines: Vec<(String, Vec<Record>)> = Vec::new();
-        for each in sent {
-            // A paired machine writes one store, its own, whatever it says.
-            let host = if paired == LOCAL {
-                let host = clean(each.host.as_deref().unwrap_or_default());
-                if host.is_empty() { this_host() } else { host }
-            } else {
-                format!("{paired}-programs")
-            };
-            match machines.iter_mut().find(|(known, _)| *known == host) {
-                Some((_, records)) => records.push(each.record),
-                None => machines.push((host, vec![each.record])),
-            }
+        let records = sent
+            .into_iter()
+            .map(|Sent { host, mut record }| {
+                record.push(SENDER, sender.as_bytes());
+                // The machine it says it is of, where that is not the store's name.
+                if let Some(host) = host.filter(|host| host != store) {
+                    record.push("HOST_NAME", host.as_bytes());
+                }
+                record
+            })
+            .collect();
+        match self.keep_programs(store, records, paired) {
+            Ok(count) => (200, format!("{count} record(s) of {sender} kept")),
+            Err(answer) => answer,
         }
-        let mut kept = 0;
-        for (host, records) in machines {
-            match self.keep_programs(&host, records, paired) {
-                Ok(count) => kept += count,
-                Err(answer) => return answer,
-            }
-        }
-        (200, format!("{kept} record(s) of programs kept"))
     }
 
     /// Store programs' `records` for the machine `host`; how many.
@@ -305,7 +330,7 @@ impl Receiver {
         if let (Some((_, OTLP_PATH | PLAIN_PATH)), Some(name)) =
             (upload::request_line(head), paired.as_deref())
         {
-            return self.take_programs(head, body, name);
+            return self.take_programs(head, body, name, &format!("{name}-programs"), name);
         }
         let kind = upload::header(head, "Content-Type").unwrap_or_default();
         if kind.starts_with(upload::BLOB_CONTENT_TYPE) {
@@ -445,17 +470,6 @@ fn zone() -> Zone {
     .unwrap_or_else(Zone::utc)
 }
 
-/// This machine's name, or `this` when it has none.
-fn this_host() -> String {
-    let name = fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
-    let name = clean(name.trim());
-    if name.is_empty() {
-        String::from("this")
-    } else {
-        name
-    }
-}
-
 /// The run of records programs' logs in `dir` are: they come from no boot of
 /// their machine's that anybody knows, and the viewer shows a run at a time.
 fn run_of(dir: &str) -> [u8; 16] {
@@ -522,7 +536,7 @@ fn connection(
         .map_err(|error| error.to_string())?;
     let connection = rustls::ServerConnection::new(tls).map_err(|error| error.to_string())?;
     let mut stream = rustls::StreamOwned::new(connection, stream);
-    let (head, body) = request(&mut stream)?;
+    let (head, body) = request(&mut stream, |_| None)?;
     let client = stream
         .conn
         .peer_certificates()
@@ -536,16 +550,24 @@ fn connection(
 }
 
 /// Read one request from `stream`: its head, and its body with its chunks put
-/// together. One too large is answered.
+/// together. One too large is answered, and one `refuse` has a status for, by
+/// its head: its body is not waited for.
 fn request(
     stream: &mut (impl std::io::Read + std::io::Write),
+    refuse: impl Fn(&[u8]) -> Option<(u16, String)>,
 ) -> Result<(Vec<u8>, Vec<u8>), String> {
     let mut request = Vec::new();
     let mut chunk = [0_u8; 16 * 1024];
     let mut asked = false;
+    let mut known = false;
     loop {
         if let Some((start, length)) = upload::request_head(&request) {
             let head = request.get(..start).unwrap_or_default();
+            if !known && let Some((status, why)) = refuse(head) {
+                let _ = answer(stream, status, head);
+                return Err(format!("{status} {why}"));
+            }
+            known = true;
             let chunked = upload::header(head, "Transfer-Encoding")
                 .is_some_and(|coding| coding.eq_ignore_ascii_case("chunked"));
             if length > BODY_MAX || request.len() > start + BODY_MAX + 64 * 1024 {
@@ -624,21 +646,7 @@ pub fn serve_here(receiver: &Arc<Receiver>, listener: &TcpListener) {
         let _ = std::thread::Builder::new()
             .name(String::from("lode-programs"))
             .spawn(move || {
-                let done = stream
-                    .set_read_timeout(Some(PATIENCE))
-                    .and_then(|()| stream.set_write_timeout(Some(PATIENCE)))
-                    .map_err(|error| error.to_string())
-                    .and_then(|()| request(&mut stream))
-                    .and_then(|(head, body)| {
-                        let (status, line) = if from_a_page(&head) {
-                            (403, String::from("a web page's request"))
-                        } else {
-                            receiver.take_programs(&head, &body, LOCAL)
-                        };
-                        answer(&mut stream, status, &head)
-                            .map(|()| (status, line))
-                            .map_err(|error| format!("answering: {error}"))
-                    });
+                let done = program(&receiver, &mut stream);
                 // What went well is not said: a program may send every second.
                 match done {
                     Ok((200, _)) => {}
@@ -647,6 +655,29 @@ pub fn serve_here(receiver: &Arc<Receiver>, listener: &TcpListener) {
                 }
             });
     }
+}
+
+/// One request of a program of this machine: the status it was answered, and a
+/// line for the log.
+fn program(receiver: &Receiver, stream: &mut TcpStream) -> Result<(u16, String), String> {
+    let no_token = || (401, String::from("no token of a grant"));
+    stream
+        .set_read_timeout(Some(PATIENCE))
+        .and_then(|()| stream.set_write_timeout(Some(PATIENCE)))
+        .map_err(|error| error.to_string())?;
+    let (head, body) = request(stream, |head| {
+        if from_a_page(head) {
+            return Some((403, String::from("a web page's request")));
+        }
+        receiver.granted(head).is_none().then(no_token)
+    })?;
+    // Asked again: it may have been taken away while the body came.
+    let (status, line) = match receiver.granted(&head) {
+        Some(grant) => receiver.take_granted(&head, &body, &grant),
+        None => no_token(),
+    };
+    answer(stream, status, &head).map_err(|error| format!("answering: {error}"))?;
+    Ok((status, line))
 }
 
 /// Whether a browser sent `head` for some page: it names the page's origin, or
@@ -680,19 +711,27 @@ fn answer(stream: &mut impl std::io::Write, status: u16, head: &[u8]) -> std::io
     } else {
         ("", "")
     };
+    let more = match status {
+        401 => "WWW-Authenticate: Bearer\r\n",
+        // The hour's end may be far; a sender that asks sooner is told again.
+        429 => "Retry-After: 60\r\n",
+        _ => "",
+    };
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
+        401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Content Too Large",
         415 => "Unsupported Media Type",
+        429 => "Too Many Requests",
         _ => "Service Unavailable",
     };
     stream.write_all(
         format!(
-            "HTTP/1.1 {status} {reason}\r\n{kind}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "HTTP/1.1 {status} {reason}\r\n{kind}{more}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         )
         .as_bytes(),

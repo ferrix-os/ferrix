@@ -1217,17 +1217,30 @@ Ferrix's:
   only on a loopback address: `POST /v1/logs`, protobuf or JSON, gzip or none, in
   chunks or not. Traces and metrics are answered 404.
 * `POST /logs` takes plain JSON, one object, an array or one a line, for a script:
-  `curl -H 'Content-Type: application/json' -d '{"message":"backup done",
-  "level":"warn","service":"backup"}' http://127.0.0.1:4318/logs`.
+  `curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json'
+  -d '{"message":"backup done","level":"warn","service":"backup"}'
+  http://127.0.0.1:4318/logs`.
 * A paired machine's programs send the same two over its TLS, with its certificate.
+* **Each program by a token of its own** (the customer, 2026-12-30). OpenTelemetry
+  has no accounts, but its senders have headers: `lode-receive grant NAME` makes a
+  token, says it once and with it the line a program needs,
+  `OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20TOKEN"`. Without one the
+  answer is 401, before a body is read. A grant's records go into its own store
+  (its name's, or `--store`), whatever machine they say they are of, and have its
+  name in `_LODE_SENDER` (`sender`), which no sender can write; more than its limit
+  within an hour (64 MiB) is answered 429. `grants` lists them, `revoke NAME`
+  ends one at once. `~/.config/ferrix/lode/grants.conf` has the tokens' SHA-256
+  alone; if it does not read, or others may read it, nobody is let in. This
+  tells programs apart. It is no wall inside one account: what runs as the user
+  who keeps the stores can read them.
 * A web page cannot: a request with an `Origin`, for another host name than this
   machine's, or of a kind a browser sends without asking first is refused.
 
 An attribute is a field, its name in capitals (`http.status_code` is
 `HTTP_STATUS_CODE`); one that begins with `_` loses that, since only lode writes
 those. The records have no boot and no numbers of their own: the receiver numbers
-them, and a store of theirs is one run. It is `host-<host.name>`, and
-never one a machine writes itself; a paired machine's is always its own.
+them, and a store of theirs is one run. It is never one a machine writes itself;
+a paired machine's programs have `host-<machine>-programs`.
 
 **A ring.** `~/.config/ferrix/lode/keep.conf` says how much is kept, of every
 store, a machine's own too:

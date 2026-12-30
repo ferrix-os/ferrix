@@ -60,6 +60,7 @@ pub const NAMES: &[FieldName] = &[
     n("MESSAGE", "Message", FieldGroup::Message),
     n("LABEL", "Label", FieldGroup::Message),
     n("CLIENT", "Client network", FieldGroup::Origin),
+    n("_LODE_SENDER", "Sent by", FieldGroup::Origin),
     n("CLIENT_COUNTRY", "Client country", FieldGroup::Origin),
     n("CLIENT_OWNER", "Network owner", FieldGroup::Origin),
     n("PRIORITY", "Level", FieldGroup::Message),

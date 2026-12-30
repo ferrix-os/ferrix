@@ -267,6 +267,7 @@ pub fn selector(name: &str) -> Selector {
         "rule" => &["RULE"],
         "label" => &[crate::label::LABEL],
         "client" => &[crate::client::CLIENT],
+        "sender" => &["_LODE_SENDER"],
         "country" => &[crate::nets::COUNTRY],
         "owner" => &[crate::nets::OWNER],
         "session" => &["SESSION_ID"],

@@ -6,13 +6,19 @@
 //! lode-receive run [--listen ADDR:PORT] [--local ADDR:PORT] [--root DIR] [--rules DIR] [--allow-unpaired]
 //! lode-receive check [--root DIR] [--json]
 //! lode-receive install-service [--listen ADDR:PORT] [--local ADDR:PORT] [--root DIR] [--json]
+//! lode-receive grant NAME [--store STORE] [--limit SIZE] [--rules DIR] [--json]
+//!                                                   let a program send here: its token, said once
+//! lode-receive grants [--rules DIR] [--json]        the programs that may
+//! lode-receive revoke NAME [--rules DIR]            let it no more, from now on
 //! lode-receive tell [--rules DIR] TEXT             TEXT sent where alerts go, to try it
 //! lode-receive show --machine DIR [--root DIR]     a machine's records, journald's JSON a line
 //! ```
 //!
 //! `--local` takes this machine's own programs' logs, as OpenTelemetry's OTLP or
 //! plain JSON (`lode_net::otlp`): 127.0.0.1:4318 is where they send it unless
-//! told otherwise. `--rules` is where keep.conf, labels.rules, alerts.rules and
+//! told otherwise. Each needs the token of a grant; its records go into the store
+//! of its name, or `--store`, at most `--limit` of them (64M) within an hour.
+//! `--rules` is where grants.conf, keep.conf, labels.rules, alerts.rules and
 //! ntfy.conf are (`lode_net::watch`): ~/.config/ferrix/lode.
 //!
 //! Exit status: 0 done; 1 an error running; 2 usage; 3 `check` found no
@@ -22,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use lode_net::grants;
 use lode_net::pki::Pki;
 use lode_net::receive::{self, Receiver};
 
@@ -49,12 +56,16 @@ struct Options {
     local: Option<std::net::SocketAddr>,
     /// `--rules`.
     rules: Option<PathBuf>,
+    /// `--store`.
+    store: Option<String>,
+    /// `--limit`.
+    limit: Option<u64>,
     /// The words that are no option.
     words: Vec<String>,
 }
 
 /// The subcommands, for whoever names none.
-const COMMANDS: &str = "pair, run, check, show, tell or install-service";
+const COMMANDS: &str = "pair, run, check, show, grant, grants, revoke, tell or install-service";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -67,6 +78,9 @@ fn main() -> ExitCode {
             "install-service" => install(&options),
             "show" => show(&options),
             "tell" => tell(&options),
+            "grant" => grant(&options),
+            "grants" => list_grants(&options),
+            "revoke" => revoke(&options),
             other => Err(Failure(2, format!("{other}: {COMMANDS}"))),
         }),
         None => Err(Failure(2, String::from(COMMANDS))),
@@ -127,6 +141,15 @@ fn parse(args: &[String]) -> Result<Options, Failure> {
                                 ),
                             )
                         })?,
+                );
+            }
+            "--store" => options.store = Some(value("--store")?),
+            "--limit" => {
+                let size = value("--limit")?;
+                options.limit = Some(
+                    ferrix_lode_core::retention::size_bytes(&size)
+                        .filter(|&size| size > 0)
+                        .ok_or_else(|| Failure(2, format!("{size}: not a size, as 64M")))?,
                 );
             }
             "--rules" => options.rules = Some(PathBuf::from(value("--rules")?)),
@@ -312,6 +335,95 @@ fn run(options: &Options) -> Result<u8, Failure> {
     }
     receive::serve(&receiver, &listener, &tls);
     Ok(1)
+}
+
+/// The rules' directory, or why there is none.
+fn rules_dir(options: &Options) -> Result<PathBuf, Failure> {
+    rules(options).ok_or_else(|| Failure(1, String::from("no HOME; give --rules")))
+}
+
+/// `grant`: a token for a program, said once.
+fn grant(options: &Options) -> Result<u8, Failure> {
+    let [name] = options.words.as_slice() else {
+        return Err(Failure(2, String::from("grant NAME")));
+    };
+    let dir = rules_dir(options)?;
+    let mut grants = grants::read(&dir).map_err(|why| Failure(1, why))?;
+    let store = options.store.as_deref().unwrap_or(name);
+    let today = receive::rfc3339(lode_net::store::now_us());
+    let day = today.split('T').next().unwrap_or_default();
+    let token = grants
+        .add(name, store, options.limit.unwrap_or(grants::LIMIT), day)
+        .map_err(|why| Failure(2, why))?;
+    grants::write(&dir, &grants).map_err(|why| Failure(1, why))?;
+    if options.json {
+        println!(
+            "{{\"name\":{},\"store\":{},\"token\":{}}}",
+            quoted(name),
+            quoted(store),
+            quoted(&token)
+        );
+    } else {
+        println!(
+            "{name} may send now, into host-{store}. Its token, which is not said again:\n\n  {token}\n\n\
+             A program with OpenTelemetry:\n\n  \
+             OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\n  \
+             OTEL_EXPORTER_OTLP_HEADERS=\"Authorization=Bearer%20{token}\"\n\n\
+             A script:\n\n  curl -H \"Authorization: Bearer $TOKEN\" -H 'Content-Type: application/json' \\\n       \
+             -d '{{\"message\":\"it works\"}}' http://127.0.0.1:4318/logs"
+        );
+    }
+    Ok(0)
+}
+
+/// `grants`: who may send.
+fn list_grants(options: &Options) -> Result<u8, Failure> {
+    let grants = grants::read(&rules_dir(options)?).map_err(|why| Failure(1, why))?;
+    if options.json {
+        let list: Vec<String> = grants
+            .all()
+            .iter()
+            .map(|each| {
+                format!(
+                    "{{\"name\":{},\"store\":{},\"limit\":{},\"made\":{}}}",
+                    quoted(&each.name),
+                    quoted(&each.store),
+                    each.limit,
+                    quoted(&each.made)
+                )
+            })
+            .collect();
+        println!("[{}]", list.join(","));
+        return Ok(0);
+    }
+    if grants.all().is_empty() {
+        println!("no program may send; `lode-receive grant NAME` lets one");
+    }
+    for each in grants.all() {
+        println!(
+            "{}  into host-{}  {} MiB an hour  since {}",
+            each.name,
+            each.store,
+            each.limit >> 20,
+            each.made
+        );
+    }
+    Ok(0)
+}
+
+/// `revoke`: a program may send no more.
+fn revoke(options: &Options) -> Result<u8, Failure> {
+    let [name] = options.words.as_slice() else {
+        return Err(Failure(2, String::from("revoke NAME")));
+    };
+    let dir = rules_dir(options)?;
+    let mut grants = grants::read(&dir).map_err(|why| Failure(1, why))?;
+    if !grants.remove(name) {
+        return Err(Failure(1, format!("{name} has no grant")));
+    }
+    grants::write(&dir, &grants).map_err(|why| Failure(1, why))?;
+    println!("{name} may send no more; what it sent is kept");
+    Ok(0)
 }
 
 /// `tell`: a message sent where alerts go, now.
