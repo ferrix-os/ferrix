@@ -339,6 +339,16 @@ impl Client {
     pub fn connect_to(path: &Path) -> Result<Self, Error> {
         let stream = std::os::unix::net::UnixStream::connect(path)
             .map_err(|error| Error::NoDisplay(format!("{}: {error}", path.display())))?;
+        Self::over(stream)
+    }
+
+    /// The same, over a connection already made: to a compositor in the
+    /// program itself, as tole's page has one.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::connect`].
+    pub fn over(stream: std::os::unix::net::UnixStream) -> Result<Self, Error> {
         let connection = Connection::new(stream)?;
         let mut client = Self {
             connection,

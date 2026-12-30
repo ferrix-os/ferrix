@@ -841,6 +841,56 @@ tests as one of the Linux workspaces. Apps reach it by relative path, as
 they reach the toolkit. A change to tole is two landings, as for every
 component (`docs/CONVENTIONS.md`).
 
+### 4.14 A window as a web page
+
+A program started with `TOLE_WEB=ADDRESS:PORT` opens no window on a
+desktop: it serves a page that shows its window (`tole/src/web`). The
+program is not told and is not changed, and every program built with the
+`wayland` feature has it.
+
+* **What it is.** The program runs where it was started and keeps its
+  state, layout and files; the page has elements and sends back input. GTK's
+  Broadway works so too, but sends text as pictures. The other way, the
+  program compiled to WebAssembly, would need every program changed
+  that reads a file or opens a socket, which is all of them.
+* **Elements.** The scene's drawing operations (§4.6) become absolutely
+  placed elements: a fill or an outline is a `div`, a path an `svg`, an
+  image an `img`, a cut or an opacity group a `div` around the rest. Text is
+  text, in the font file it was shaped with, its baseline measured once for
+  each font and size and its width held to the run's. An element is known by
+  its item and which of its operations it is; two frames are compared, and
+  the page is sent the steps between them. Scrolling a list by a turn of the
+  wheel is about 1.5 KB.
+* **The connection.** The window's Wayland connection goes to a compositor
+  of one client in a thread (`web/display.rs`), read by the desktop's own
+  `compositor-server`. A program that uses the connection itself -- the
+  viewer's timers, waker and clipboard -- gets the answers a desktop gives.
+* **Viewers.** All who open the page see one window. It has the size of
+  whoever acted last, and what the program copies goes to them. A viewer
+  says when it drew a frame and is at most two ahead, so a slow one skips
+  frames; where nobody looks nothing is drawn.
+* **Who may look.** Whoever has the key: `TOLE_WEB_KEY`, or 128 random
+  bits made at each start and printed with the address. It moves to an
+  `HttpOnly`, `SameSite=Strict` cookie; the WebSocket also asks for the
+  page's own origin; the page may load nothing but its own files. A viewer
+  uses the program with all it may do. It is
+  plain HTTP: beyond this machine it goes behind a server with TLS.
+* **Files.** The viewer's files are on the viewer's machine, so
+  `FileDialog` there is the browser's own chooser and the program's is not
+  drawn. It has a `FileChooser` in it, an element that asks whoever shows
+  the window (`Ui::file_request`); a desktop does not answer, and the
+  dialog is as it was. A file chosen is sent to the program's machine, held
+  to `acceptedTypes` there, and kept in `~/.local/state/tole-web/APP_ID/`,
+  its user's alone, since a program may remember the path; the program is
+  told `accepted(path)`. 256 MB is the most. A file saved is a download:
+  the program is given a path at once, and what it writes there is sent
+  when it has been left alone for a moment, each time it is written.
+* **What it lacks.** Files sent are never deleted. Paste from a program's own menu reads the program's
+  selection, not the browser's, which only Ctrl+V may. A font collection's
+  faces after the first are asked of the viewer's machine. Screen readers
+  hear the words but not which is a button (§4.8). There is one window for
+  each program, and no page of its own for each viewer.
+
 ## 5. Testing
 
 * **Host tests** for every part: bindings and dirty propagation, layouts

@@ -663,6 +663,13 @@ impl Fonts {
         })
     }
 
+    /// Face `face`'s file as it is, and the face's index in it: for a
+    /// program that hands the font on, as a page does to its browser.
+    /// `None` when the file cannot be read.
+    pub fn file(&mut self, face: FaceId) -> Option<(Arc<[u8]>, u32)> {
+        self.load(face)
+    }
+
     /// Face `face`'s file and its index in it, read now if it was not.
     fn load(&mut self, face: FaceId) -> Option<(Arc<[u8]>, u32)> {
         let index = face.index();
