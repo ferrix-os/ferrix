@@ -15,12 +15,17 @@ use crate::record::Record;
 pub const CLIENT: &str = "CLIENT";
 
 /// The fields that hold a client's address, or its network.
-const FIELDS: [&str; 5] = [
+const FIELDS: [&str; 9] = [
     "FG_FROM",
     "SSH_PEER",
     "REMOTE_ADDR",
     "CLIENT_IP",
     "PEER_ADDR",
+    // OpenTelemetry's names for it.
+    "CLIENT_ADDRESS",
+    "NETWORK_PEER_ADDRESS",
+    "SOURCE_ADDRESS",
+    "HTTP_CLIENT_IP",
 ];
 /// What a client's address follows in a message.
 const BEFORE: [&str; 5] = ["peer=\"", "peer=", " from ", "rhost=", "client="];

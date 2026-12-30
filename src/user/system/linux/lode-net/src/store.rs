@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use ferrix_lode_core::blob;
 use ferrix_lode_core::compress;
 use ferrix_lode_core::record::Record;
+use ferrix_lode_core::retention::DAY_US;
 use ferrix_lode_core::segment::{self, Header};
 use ferrix_lode_core::summary::Summary;
 
@@ -229,8 +230,8 @@ fn push_segment(path: PathBuf, name: String, out: &mut Vec<Segment>) {
 }
 
 /// A store being written by the receiver: one segment open at a time,
-/// sealed at [`SEGMENT_MAX`] or a new boot -- summarised and compressed, as
-/// lode seals its own.
+/// sealed at its limit, a day old or at a new boot -- summarised and
+/// compressed, as lode seals its own. A day, so that an age can expire it.
 #[derive(Debug)]
 pub struct Writer {
     /// The store's directory.
@@ -239,6 +240,10 @@ pub struct Writer {
     open: Option<Open>,
     /// The machine's id, for new segments' headers.
     machine_id: [u8; 16],
+    /// The largest a segment grows.
+    segment_max: u64,
+    /// Whether one was sealed since [`Writer::take_sealed`].
+    sealed: bool,
 }
 
 /// A segment being appended to.
@@ -254,6 +259,8 @@ struct Open {
     boot_id: [u8; 16],
     /// Its last sequence number.
     last: u64,
+    /// When it was begun.
+    created_us: u64,
 }
 
 impl Writer {
@@ -269,6 +276,8 @@ impl Writer {
             dir: dir.to_owned(),
             open: None,
             machine_id,
+            segment_max: SEGMENT_MAX,
+            sealed: false,
         };
         if let Some(newest) = segments(&[dir.to_owned()]).pop()
             && newest.summary().is_none()
@@ -288,9 +297,21 @@ impl Writer {
                     .records
                     .last()
                     .map_or(0, |found| found.record.seqnum),
+                created_us: scanned.header.created_us,
             });
         }
         Ok(writer)
+    }
+
+    /// Let segments grow to `bytes`, and no larger.
+    pub fn limit(&mut self, bytes: u64) {
+        self.segment_max = bytes;
+    }
+
+    /// Whether a segment was sealed since this was last asked: then there may
+    /// be more than is kept.
+    pub fn take_sealed(&mut self) -> bool {
+        std::mem::take(&mut self.sealed)
     }
 
     /// The highest sequence number stored, and the boots the store holds:
@@ -326,7 +347,8 @@ impl Writer {
         for record in records {
             let stale = self.open.as_ref().is_some_and(|open| {
                 open.boot_id != record.boot_id
-                    || open.size >= SEGMENT_MAX
+                    || open.size >= self.segment_max
+                    || now_us().saturating_sub(open.created_us) > DAY_US
                     || record.seqnum <= open.last
             });
             if stale {
@@ -375,6 +397,7 @@ impl Writer {
             size: bytes.len() as u64,
             boot_id: record.boot_id,
             last: 0,
+            created_us: header.created_us,
         });
         Ok(())
     }
@@ -388,6 +411,7 @@ impl Writer {
         let Some(open) = self.open.take() else {
             return Ok(());
         };
+        self.sealed = true;
         open.file.sync_data()?;
         drop(open.file);
         let raw = fs::read(&open.path)?;

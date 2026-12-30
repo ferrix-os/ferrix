@@ -3,9 +3,9 @@
 //!
 //! ```text
 //! metric "NAME" [count | sum FIELD | max FIELD] [where EXPRESSION]
-//!               [by FIELD] [split FIELD] [mark EXPRESSION]
+//!               [by FIELD] [show FIELD, ...] [split FIELD] [mark EXPRESSION]
 //!
-//! metric "Attackers" count where label = "*" by client split label mark message ~ /^login accepted/
+//! metric "Attackers" count where label = "*" by client show owner split label mark message ~ /^login accepted/
 //! metric "Web traffic" sum FG_BYTES where FG_STATUS = "*" by client
 //! ```
 //!
@@ -13,6 +13,8 @@
 //!   number; `count` when none is said.
 //! * `by` makes a group for each value a field has, one of all without it. A
 //!   record with no such field is in none.
+//! * `show` says of each group what other fields are in it, the last value of
+//!   each.
 //! * `split` says how a group's number is made up, by another field.
 //! * `mark` singles out the groups with a record it matches, counted or not.
 //!
@@ -54,6 +56,8 @@ pub struct Metric {
     pub filter: Expr,
     /// A group for each value of this.
     pub by: Option<Selector>,
+    /// What else is said of a group.
+    pub show: Vec<Selector>,
     /// The number's parts, by this.
     pub split: Option<Selector>,
     /// The groups with such a record are marked.
@@ -65,6 +69,8 @@ pub struct Metric {
 pub struct Group {
     /// The value; empty when the metric has no `by`.
     pub key: String,
+    /// What its records have in the fields `show` names, those that have any.
+    pub shown: Vec<String>,
     /// The number.
     pub value: u64,
     /// How many records it is made of.
@@ -118,6 +124,7 @@ pub fn parse_one(text: &str) -> Result<Metric, &'static str> {
         measure: Measure::Count,
         filter: Expr::All,
         by: None,
+        show: Vec::new(),
         split: None,
         mark: None,
     };
@@ -127,7 +134,9 @@ pub fn parse_one(text: &str) -> Result<Metric, &'static str> {
         // `count`, `sum` and `max` are one place: only one of them is said.
         let place = place.max(3);
         if place <= last {
-            return Err("in this order, each once: count, sum or max; where; by; split; mark");
+            return Err(
+                "in this order, each once: count, sum or max; where; by; show; split; mark",
+            );
         }
         last = place;
         let field = || {
@@ -143,6 +152,14 @@ pub fn parse_one(text: &str) -> Result<Metric, &'static str> {
             "max" => metric.measure = Measure::Max(field()?),
             "where" => metric.filter = expr()?,
             "by" => metric.by = Some(field()?),
+            "show" => {
+                for name in value.split(',').map(str::trim) {
+                    if name.is_empty() || name.contains(char::is_whitespace) {
+                        return Err("fields' names are wanted after `show`, with commas between");
+                    }
+                    metric.show.push(filter::selector(name));
+                }
+            }
             "split" => metric.split = Some(field()?),
             _ => metric.mark = Some(expr()?),
         }
@@ -151,7 +168,9 @@ pub fn parse_one(text: &str) -> Result<Metric, &'static str> {
 }
 
 /// The clauses' words, in their order.
-const ORDER: [&str; 7] = ["count", "sum", "max", "where", "by", "split", "mark"];
+const ORDER: [&str; 8] = [
+    "count", "sum", "max", "where", "by", "show", "split", "mark",
+];
 
 /// `text` parted at its clauses' words, each with what follows it. A word in
 /// quotes or in a regular expression is none of them.
@@ -186,7 +205,7 @@ fn clauses(text: &str) -> Result<Vec<(&'static str, &str)>, &'static str> {
         before = c;
     }
     if text.get(..found.first().map_or(text.len(), |first| first.1)) != Some("") {
-        return Err("after its name a metric has count, sum, max, where, by, split or mark");
+        return Err("after its name a metric has count, sum, max, where, by, show, split or mark");
     }
     Ok(found
         .iter()
@@ -223,27 +242,6 @@ fn as_said(value: &str) -> String {
     said
 }
 
-/// The levels' names, by number, as the filter language has them.
-const LEVELS: [&str; 8] = [
-    "emerg", "alert", "crit", "err", "warning", "notice", "info", "debug",
-];
-
-/// What `field` is in `record`, as text.
-fn read<'a>(field: &Selector, record: &'a Record) -> Option<Cow<'a, str>> {
-    match field {
-        Selector::Priority => Some(Cow::Borrowed(
-            LEVELS
-                .get(usize::from(record.priority))
-                .copied()
-                .unwrap_or("unspecified"),
-        )),
-        Selector::Fields(names) => names
-            .iter()
-            .find_map(|name| record.get(name))
-            .map(String::from_utf8_lossy),
-    }
-}
-
 impl Metric {
     /// The metric over `records`: its groups, those marked first, then those
     /// with the highest number. A group with nothing counted is none.
@@ -253,7 +251,7 @@ impl Metric {
         for (at, record) in records.enumerate() {
             let key = match &self.by {
                 None => Cow::Borrowed(""),
-                Some(by) => match read(by, record) {
+                Some(by) => match by.read(record) {
                     Some(key) if !key.is_empty() => key,
                     _ => continue,
                 },
@@ -274,13 +272,21 @@ impl Metric {
                 continue;
             };
             group.records.push(at);
+            group.shown.resize(self.show.len(), String::new());
+            for (said, field) in group.shown.iter_mut().zip(&self.show) {
+                if let Some(value) = field.read(record) {
+                    *said = value.into_owned();
+                }
+            }
             group.marked +=
                 usize::from(self.mark.as_ref().is_some_and(|mark| mark.matches(record)));
             if !self.filter.matches(record) {
                 continue;
             }
             let number = |field: &Selector| {
-                read(field, record).and_then(|value| value.trim().parse::<u64>().ok())
+                field
+                    .read(record)
+                    .and_then(|value| value.trim().parse::<u64>().ok())
             };
             let (value, join): (Option<u64>, fn(u64, u64) -> u64) = match &self.measure {
                 Measure::Count => (Some(1), u64::saturating_add),
@@ -293,7 +299,7 @@ impl Metric {
             group.counted += 1;
             group.value = join(group.value, value);
             if let Some(split) = &self.split {
-                let part = read(split, record).unwrap_or(Cow::Borrowed("(none)"));
+                let part = split.read(record).unwrap_or(Cow::Borrowed("(none)"));
                 let part = parts.entry(part.into_owned()).or_default();
                 *part = join(*part, value);
             }
@@ -303,6 +309,7 @@ impl Metric {
             .filter(|(group, _)| group.counted > 0)
             .map(|(mut group, parts)| {
                 group.parts = parts.into_iter().collect();
+                group.shown.retain(|said| !said.is_empty());
                 group.parts.sort_by_key(|part| core::cmp::Reverse(part.1));
                 group
             })

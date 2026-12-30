@@ -22,8 +22,10 @@ label "WordPress" where (FG_STATUS = "*" or message ~ " HTTP/") and (message ~ /
 label "looks for admin pages" where (FG_STATUS = "*" or message ~ " HTTP/") and (message ~ /actuator|phpinfo|info\.php|_profiler|telescope|_ignition|server-status|\/debug|\/console|phpmyadmin|swagger|openapi|graphql|\/solr|_catalog|login|logon|signin|CSCOE|geoserver|sitecore|\/admin|\/manage/i or FG_BODY ~ /actuator|phpinfo|info\.php|_profiler|telescope|_ignition|server-status|\/debug|\/console|phpmyadmin|swagger|openapi|graphql|\/solr|_catalog|login|logon|signin|CSCOE|geoserver|sitecore|\/admin|\/manage/i)
 label "malformed request" where FG_REFUSED = "*"
 
-metric "Attackers" count where label = "*" by client split label mark message ~ /^login accepted |^Accepted /
-metric "Refused logins" count where label = "refused login" by client split id
-metric "Web traffic" sum FG_BYTES where FG_STATUS = "*" by client split FG_STATUS
+metric "Attackers" count where label = "*" by client show owner, country split label mark message ~ /^login accepted |^Accepted /
+metric "Attacks by network owner" count where label = "*" by owner show country split client
+metric "Attacks by country" count where label = "*" by country split owner
+metric "Refused logins" count where label = "refused login" by client show owner, country split id
+metric "Web traffic" sum FG_BYTES where FG_STATUS = "*" by client show owner, country split FG_STATUS
 metric "Errors by source" count where priority <= err by id split priority
 metric "Records by source" count by id split priority

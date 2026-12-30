@@ -10,6 +10,18 @@
 //! <root>/.receive.lock      held while `lode-receive run` is
 //! ```
 //!
+//! Any program's own log comes as OTLP or plain JSON ([`crate::otlp`]), from a
+//! paired machine over TLS or, unencrypted, from this machine itself on a
+//! loopback address ([`serve_here`]). It has no sequence numbers and no boot, so
+//! the receiver numbers it, and one store is one run of records from its
+//! first to its last:
+//!
+//! ```text
+//! <root>/host-<name>/       programs of this machine, or that say they are
+//!                           of another (`paired=local` in its `machine`)
+//! <root>/host-<paired>-programs/   those of a paired machine
+//! ```
+//!
 //! A blob (`docs/LOGGING.md` §21.4) comes as a `POST` of its own, its
 //! SHA-256 checked against the id it is sent as, and is kept in that
 //! machine's blob container, `<root>/<dir>/blobs/`, once.
@@ -22,7 +34,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::net::{TcpListener, TcpStream};
 use std::os::fd::AsRawFd as _;
 use std::path::{Path, PathBuf};
@@ -30,13 +42,23 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ferrix_lode_core::record::Record;
+use ferrix_lode_core::time::Zone;
 use ferrix_lode_core::upload;
 
+use sha2::{Digest as _, Sha256};
+
+use crate::otlp;
 use crate::pki::Pki;
 use crate::store::{BlobWriter, Writer};
+use crate::watch::Watch;
 
 /// The default port, journal-remote's.
 pub const PORT: u16 = upload::DEFAULT_PORT;
+
+/// Where OTLP's logs are sent.
+const OTLP_PATH: &str = "/v1/logs";
+/// Where a script's plain JSON is.
+const PLAIN_PATH: &str = "/logs";
 
 /// The largest body taken.
 const BODY_MAX: usize = 64 * 1024 * 1024;
@@ -66,18 +88,194 @@ pub struct Receiver {
     machines: Mutex<HashMap<String, Machine>>,
     /// Their blob containers, by directory name.
     blobs: Mutex<HashMap<String, BlobWriter>>,
+    /// The person's rules.
+    watch: Watch,
+    /// This machine's zone, which programs' records are shown at: they say none.
+    zone: Zone,
 }
+
+/// The name programs of this machine are paired under: `pair` gives it to none.
+pub const LOCAL: &str = "local";
 
 impl Receiver {
     /// A receiver keeping its stores under `root`.
     #[must_use]
     pub fn new(root: &Path) -> Receiver {
+        Receiver::with(root, None)
+    }
+
+    /// The same, by the person's rules in the directory `rules`.
+    #[must_use]
+    pub fn with(root: &Path, rules: Option<PathBuf>) -> Receiver {
         Receiver {
             root: root.to_owned(),
             pki: Pki::at(root),
             machines: Mutex::new(HashMap::new()),
             blobs: Mutex::new(HashMap::new()),
+            watch: Watch::new(rules, root),
+            zone: zone(),
         }
+    }
+
+    /// Remove what is past what is kept.
+    pub fn trim(&self) {
+        // With the machines' lock held, so no segment is begun meanwhile.
+        let Ok(_machines) = self.machines.lock() else {
+            return;
+        };
+        for name in self.watch.keep().trim(&self.root) {
+            println!("lode-receive: {name}: the oldest, removed for what is new");
+        }
+    }
+
+    /// Take one request of programs' own logs, from this machine (`paired` is
+    /// [`LOCAL`]) or a paired one. The status, and a line for the log.
+    pub fn take_programs(&self, head: &[u8], body: &[u8], paired: &str) -> (u16, String) {
+        let Some(("POST", path)) = upload::request_line(head) else {
+            return (405, String::from("not a POST"));
+        };
+        let unpacked;
+        let body = match upload::header(head, "Content-Encoding") {
+            None | Some("" | "identity") => body,
+            Some(coding) if coding.eq_ignore_ascii_case("gzip") => {
+                match ferrix_lode_core::gzip::unpack(body, BODY_MAX) {
+                    Some(bytes) => {
+                        unpacked = bytes;
+                        &unpacked
+                    }
+                    None => return (400, String::from("not gzip, or too large")),
+                }
+            }
+            Some(other) => return (415, format!("content encoding {other:?}")),
+        };
+        let kind = upload::header(head, "Content-Type")
+            .unwrap_or_default()
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        let now = crate::store::now_us();
+        let text = || std::str::from_utf8(body).map_err(|_| String::from("not UTF-8"));
+        let sent = match (path.split('?').next().unwrap_or(path), kind.as_str()) {
+            (OTLP_PATH, "application/x-protobuf") => otlp::protobuf(body, now),
+            (OTLP_PATH, "application/json") => text().and_then(|text| otlp::json(text, now)),
+            (OTLP_PATH, other) => return (415, format!("content type {other:?}")),
+            // What a page of a browser may send without asking first -- a form,
+            // plain text -- is not taken.
+            (PLAIN_PATH, "application/json" | "application/x-ndjson") => {
+                text().and_then(|text| otlp::plain(text, now))
+            }
+            (PLAIN_PATH, other) => return (415, format!("content type {other:?}")),
+            // Traces and metrics are not logs; a sender set to give all three is
+            // told so and goes on with the logs.
+            (path, _) => return (404, format!("{path}: only {OTLP_PATH} and {PLAIN_PATH}")),
+        };
+        let sent = match sent {
+            Ok(sent) => sent,
+            Err(why) => return (400, why),
+        };
+        let mut machines: Vec<(String, Vec<Record>)> = Vec::new();
+        for each in sent {
+            // A paired machine writes one store, its own, whatever it says.
+            let host = if paired == LOCAL {
+                let host = clean(each.host.as_deref().unwrap_or_default());
+                if host.is_empty() { this_host() } else { host }
+            } else {
+                format!("{paired}-programs")
+            };
+            match machines.iter_mut().find(|(known, _)| *known == host) {
+                Some((_, records)) => records.push(each.record),
+                None => machines.push((host, vec![each.record])),
+            }
+        }
+        let mut kept = 0;
+        for (host, records) in machines {
+            match self.keep_programs(&host, records, paired) {
+                Ok(count) => kept += count,
+                Err(answer) => return answer,
+            }
+        }
+        (200, format!("{kept} record(s) of programs kept"))
+    }
+
+    /// Store programs' `records` for the machine `host`; how many.
+    fn keep_programs(
+        &self,
+        host: &str,
+        mut records: Vec<Record>,
+        paired: &str,
+    ) -> Result<usize, (u16, String)> {
+        let dir = format!("host-{host}");
+        let label = self.root.join(&dir).join("machine");
+        // A machine that sends its own log is not added to by a program.
+        if let Ok(text) = fs::read_to_string(&label)
+            && !text
+                .lines()
+                .any(|line| line.strip_prefix("paired=") == Some(paired))
+        {
+            return Err((403, format!("{dir} is a machine's own store")));
+        }
+        self.watch.name_clients(&mut records);
+        let sealed = {
+            let Ok(mut machines) = self.machines.lock() else {
+                return Err((500, String::from("the receiver's state is poisoned")));
+            };
+            let machine = self.opened(&mut machines, &dir, [0; 16])?;
+            let boot_id = run_of(&dir);
+            for record in &mut records {
+                machine.highest += 1;
+                record.seqnum = machine.highest;
+                record.boot_id = boot_id;
+                record.utc_offset_s = self.zone.offset_at(record.realtime_us);
+            }
+            machine
+                .writer
+                .append(&records, host)
+                .map_err(|error| (503, format!("{dir}: {error}")))?;
+            if !machine.boots.contains(&boot_id) {
+                machine.boots.push(boot_id);
+            }
+            machine.writer.take_sealed()
+        };
+        self.seen(&label, host, paired);
+        self.watch.look_at(&records);
+        if sealed {
+            self.trim();
+        }
+        Ok(records.len())
+    }
+
+    /// The machine in `dir`, opened if it is not.
+    fn opened<'m>(
+        &self,
+        machines: &'m mut HashMap<String, Machine>,
+        dir: &str,
+        machine_id: [u8; 16],
+    ) -> Result<&'m mut Machine, (u16, String)> {
+        Ok(match machines.entry(dir.to_owned()) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let mut writer = Writer::open(&self.root.join(dir), machine_id)
+                    .map_err(|error| (503, format!("{dir}: {error}")))?;
+                writer.limit(self.watch.keep().of(dir).segment());
+                let (highest, boots) = writer.known();
+                entry.insert(Machine {
+                    writer,
+                    highest,
+                    boots,
+                })
+            }
+        })
+    }
+
+    /// Write at `label` whose store it is beside, and that it was just heard of.
+    fn seen(&self, label: &Path, host: &str, paired: &str) {
+        let text = format!(
+            "hostname={host}\nlast_seen={}\npaired={paired}\n",
+            rfc3339(crate::store::now_us()),
+        );
+        let _ = crate::store::replace(label, text.as_bytes());
     }
 
     /// Take one upload: `head` and `body` of a request, from a client whose
@@ -104,6 +302,11 @@ impl Receiver {
             },
             None => None,
         };
+        if let (Some((_, OTLP_PATH | PLAIN_PATH)), Some(name)) =
+            (upload::request_line(head), paired.as_deref())
+        {
+            return self.take_programs(head, body, name);
+        }
         let kind = upload::header(head, "Content-Type").unwrap_or_default();
         if kind.starts_with(upload::BLOB_CONTENT_TYPE) {
             return self.take_blob(head, body, paired.as_deref());
@@ -128,21 +331,9 @@ impl Receiver {
         let Ok(mut machines) = self.machines.lock() else {
             return (500, String::from("the receiver's state is poisoned"));
         };
-        let machine = match machines.entry(dir.clone()) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                match Writer::open(&self.root.join(&dir), machine_id) {
-                    Ok(writer) => {
-                        let (highest, boots) = writer.known();
-                        entry.insert(Machine {
-                            writer,
-                            highest,
-                            boots,
-                        })
-                    }
-                    Err(error) => return (503, format!("{dir}: {error}")),
-                }
-            }
+        let machine = match self.opened(&mut machines, &dir, machine_id) {
+            Ok(machine) => machine,
+            Err(answer) => return answer,
         };
         let fresh: Vec<Record> = records
             .into_iter()
@@ -165,12 +356,13 @@ impl Receiver {
                 machine.boots.push(record.boot_id);
             }
         }
-        let text = format!(
-            "hostname={host_name}\nlast_seen={}\npaired={}\n",
-            rfc3339(crate::store::now_us()),
-            paired.as_deref().unwrap_or_default()
-        );
-        let _ = crate::store::replace(&label, text.as_bytes());
+        let sealed = machine.writer.take_sealed();
+        drop(machines);
+        self.seen(&label, &host_name, paired.as_deref().unwrap_or_default());
+        self.watch.look_at(&fresh);
+        if sealed {
+            self.trim();
+        }
         (200, format!("{dir}: {count} record(s) kept"))
     }
 
@@ -243,6 +435,38 @@ impl Receiver {
     }
 }
 
+/// This machine's zone, or UTC.
+fn zone() -> Zone {
+    let rule = std::env::var("TZ").ok().and_then(|text| Zone::posix(&text));
+    rule.or_else(|| {
+        let bytes = fs::read("/etc/localtime").ok()?;
+        Zone::posix(ferrix_lode_core::time::tzif_footer(&bytes)?)
+    })
+    .unwrap_or_else(Zone::utc)
+}
+
+/// This machine's name, or `this` when it has none.
+fn this_host() -> String {
+    let name = fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+    let name = clean(name.trim());
+    if name.is_empty() {
+        String::from("this")
+    } else {
+        name
+    }
+}
+
+/// The run of records programs' logs in `dir` are: they come from no boot of
+/// their machine's that anybody knows, and the viewer shows a run at a time.
+fn run_of(dir: &str) -> [u8; 16] {
+    let digest = Sha256::digest(format!("lode: programs in {dir}"));
+    let mut id = [0; 16];
+    for (to, from) in id.iter_mut().zip(digest.iter()) {
+        *to = *from;
+    }
+    id
+}
+
 /// A host name as a directory name: letters, digits, `-` and `.`, at most
 /// 64; anything else dropped.
 fn clean(text: &str) -> String {
@@ -298,16 +522,52 @@ fn connection(
         .map_err(|error| error.to_string())?;
     let connection = rustls::ServerConnection::new(tls).map_err(|error| error.to_string())?;
     let mut stream = rustls::StreamOwned::new(connection, stream);
+    let (head, body) = request(&mut stream)?;
+    let client = stream
+        .conn
+        .peer_certificates()
+        .and_then(<[_]>::first)
+        .map(|cert| crate::tls::fingerprint(cert));
+    let (status, line) = receiver.take(&head, &body, client.as_deref());
+    answer(&mut stream, status, &head).map_err(|error| format!("answering: {error}"))?;
+    stream.conn.send_close_notify();
+    let _ = std::io::Write::flush(&mut stream);
+    Ok(format!("{status} {line}"))
+}
+
+/// Read one request from `stream`: its head, and its body with its chunks put
+/// together. One too large is answered.
+fn request(
+    stream: &mut (impl std::io::Read + std::io::Write),
+) -> Result<(Vec<u8>, Vec<u8>), String> {
     let mut request = Vec::new();
     let mut chunk = [0_u8; 16 * 1024];
-    let (start, length) = loop {
+    let mut asked = false;
+    loop {
         if let Some((start, length)) = upload::request_head(&request) {
-            if length > BODY_MAX {
-                let _ = answer(&mut stream, 413);
-                return Err(format!("a body of {length} bytes"));
+            let head = request.get(..start).unwrap_or_default();
+            let chunked = upload::header(head, "Transfer-Encoding")
+                .is_some_and(|coding| coding.eq_ignore_ascii_case("chunked"));
+            if length > BODY_MAX || request.len() > start + BODY_MAX + 64 * 1024 {
+                let _ = answer(stream, 413, head);
+                return Err(format!("a body of {} bytes", length.max(request.len())));
             }
-            if request.len() >= start + length {
-                break (start, length);
+            let body = request.get(start..).unwrap_or_default();
+            let whole = if chunked {
+                unchunk(body)?
+            } else {
+                body.get(..length).map(Vec::from)
+            };
+            if let Some(body) = whole {
+                return Ok((head.to_vec(), body));
+            }
+            // curl asks before it sends a large body.
+            if !asked && upload::header(head, "Expect").is_some() {
+                asked = true;
+                stream
+                    .write_all(b"HTTP/1.1 100 Continue\r\n\r\n")
+                    .and_then(|()| stream.flush())
+                    .map_err(|error| error.to_string())?;
             }
         } else if request.len() > 64 * 1024 {
             return Err(String::from("a head that does not end"));
@@ -315,37 +575,127 @@ fn connection(
         match stream.read(&mut chunk) {
             Ok(0) => return Err(String::from("closed mid-request")),
             Ok(got) => request.extend_from_slice(chunk.get(..got).unwrap_or_default()),
-            Err(error) => return Err(format!("TLS: {error}")),
+            Err(error) => return Err(error.to_string()),
         }
-    };
-    let client = stream
-        .conn
-        .peer_certificates()
-        .and_then(<[_]>::first)
-        .map(|cert| crate::tls::fingerprint(cert));
-    let head = request.get(..start).unwrap_or_default();
-    let body = request.get(start..start + length).unwrap_or_default();
-    let (status, line) = receiver.take(head, body, client.as_deref());
-    answer(&mut stream, status).map_err(|error| format!("answering: {error}"))?;
-    stream.conn.send_close_notify();
-    let _ = std::io::Write::flush(&mut stream);
-    Ok(format!("{status} {line}"))
+    }
 }
 
-/// Answer `status`, and close.
-fn answer(stream: &mut impl std::io::Write, status: u16) -> std::io::Result<()> {
+/// A chunked body (RFC 9112 §7.1) put together; `None` when more is to come.
+fn unchunk(mut rest: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let mut out = Vec::new();
+    loop {
+        let Some(end) = rest.windows(2).position(|two| two == b"\r\n") else {
+            return if rest.len() > 1024 {
+                Err(String::from("a chunk's size that does not end"))
+            } else {
+                Ok(None)
+            };
+        };
+        let size = std::str::from_utf8(rest.get(..end).unwrap_or_default())
+            .ok()
+            .and_then(|line| usize::from_str_radix(line.split(';').next()?.trim(), 16).ok())
+            .filter(|&size| size <= BODY_MAX && out.len() + size <= BODY_MAX)
+            .ok_or("a chunk's size that is none, or too large")?;
+        rest = rest.get(end + 2..).unwrap_or_default();
+        if size == 0 {
+            // What trailers there are, are not read.
+            return Ok(Some(out));
+        }
+        let Some((bytes, after)) = rest.split_at_checked(size) else {
+            return Ok(None);
+        };
+        out.extend_from_slice(bytes);
+        rest = match after {
+            [b'\r', b'\n', after @ ..] => after,
+            [] | [b'\r'] => return Ok(None),
+            _ => return Err(String::from("a chunk longer than it says")),
+        };
+    }
+}
+
+/// Serve programs of this machine on `listener`, for ever, with no TLS: only
+/// they reach a loopback address.
+pub fn serve_here(receiver: &Arc<Receiver>, listener: &TcpListener) {
+    for stream in listener.incoming() {
+        let Ok(mut stream) = stream else {
+            continue;
+        };
+        let receiver = Arc::clone(receiver);
+        let _ = std::thread::Builder::new()
+            .name(String::from("lode-programs"))
+            .spawn(move || {
+                let done = stream
+                    .set_read_timeout(Some(PATIENCE))
+                    .and_then(|()| stream.set_write_timeout(Some(PATIENCE)))
+                    .map_err(|error| error.to_string())
+                    .and_then(|()| request(&mut stream))
+                    .and_then(|(head, body)| {
+                        let (status, line) = if from_a_page(&head) {
+                            (403, String::from("a web page's request"))
+                        } else {
+                            receiver.take_programs(&head, &body, LOCAL)
+                        };
+                        answer(&mut stream, status, &head)
+                            .map(|()| (status, line))
+                            .map_err(|error| format!("answering: {error}"))
+                    });
+                // What went well is not said: a program may send every second.
+                match done {
+                    Ok((200, _)) => {}
+                    Ok((status, line)) => println!("lode-receive: a program: {status} {line}"),
+                    Err(why) => println!("lode-receive: a program: {why}"),
+                }
+            });
+    }
+}
+
+/// Whether a browser sent `head` for some page: it names the page's origin, or
+/// reached this machine by another name than its own (a name its owner points
+/// here, "DNS rebinding").
+fn from_a_page(head: &[u8]) -> bool {
+    if upload::header(head, "Origin").is_some() {
+        return true;
+    }
+    let host = upload::header(head, "Host").unwrap_or_default();
+    let name = host
+        .rsplit_once(':')
+        .filter(|(_, port)| port.bytes().all(|byte| byte.is_ascii_digit()))
+        .map_or(host, |(name, _)| name);
+    let here = name.eq_ignore_ascii_case("localhost")
+        || name
+            .trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback());
+    !here
+}
+
+/// Answer `status` to the request of `head`, and close. OTLP's answer is a
+/// message with nothing in it, in the request's own encoding.
+fn answer(stream: &mut impl std::io::Write, status: u16, head: &[u8]) -> std::io::Result<()> {
+    let kind = upload::header(head, "Content-Type").unwrap_or_default();
+    let (kind, body) = if kind.starts_with("application/json") {
+        ("Content-Type: application/json\r\n", "{}")
+    } else if kind.starts_with("application/x-protobuf") {
+        ("Content-Type: application/x-protobuf\r\n", "")
+    } else {
+        ("", "")
+    };
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
         403 => "Forbidden",
+        404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Content Too Large",
         415 => "Unsupported Media Type",
         _ => "Service Unavailable",
     };
     stream.write_all(
-        format!("HTTP/1.1 {status} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-            .as_bytes(),
+        format!(
+            "HTTP/1.1 {status} {reason}\r\n{kind}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .as_bytes(),
     )?;
     stream.flush()
 }

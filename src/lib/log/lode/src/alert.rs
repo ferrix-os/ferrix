@@ -4,8 +4,8 @@
 //! An alert is a line of `/etc/ferrix/lode.d/*.rules`:
 //!
 //! ```text
-//! alert [NAME] [rate > N/DURATION] [where EXPR] notify "TEXT"
-//! alert [NAME] [rate > N/DURATION] [where EXPR] start UNIT
+//! alert [NAME] [per FIELD] [rate > N/DURATION] [where EXPR] notify "TEXT"
+//! alert [NAME] [per FIELD] [rate > N/DURATION] [where EXPR] start UNIT
 //! ```
 //!
 //! Without a rate, every record the filter lets through fires it; with
@@ -21,7 +21,11 @@
 //! `/run/lode/alerts` -- the desktop's notifyd, a box run's `lode alerts` --
 //! and `start` a request to init, which starts the unit only if its file
 //! says `StartableBy=lode`. In `TEXT`, `%n` is the alert's name, `%s` the
-//! source and `%c` how many records fired it; in `UNIT`, `%n` alone.
+//! source, `%c` how many records fired it and `%m` the message of the last of
+//! them; in `UNIT`, `%n` alone.
+//!
+//! `per FIELD` counts by that field's value in the source's place: a login
+//! let in `per client` is one alert for each network, however many there are.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -32,6 +36,9 @@ use crate::record::Record;
 
 /// How long an alert stays quiet for a source after firing for it.
 pub const DEDUPE_US: u64 = 600_000_000;
+
+/// The most characters of a record's message `%m` stands for.
+const MESSAGE_MAX: usize = 300;
 
 /// `MESSAGE_ID` of the record that says an alert fired.
 pub const MESSAGE_ID_ALERT: &str = "a1e47f1e0b5c4d3e8f2a6b9c0d1e2f3a";
@@ -56,6 +63,8 @@ pub struct Alert {
     pub name: String,
     /// More than this many records within this window, in microseconds.
     pub rate: Option<(u64, u64)>,
+    /// The field whose values are counted apart; the source without one.
+    pub per: Option<filter::Selector>,
     /// Which records count.
     pub filter: Option<Expr>,
     /// What it does.
@@ -205,6 +214,12 @@ fn parse_one(line: &str, number: usize) -> Result<Alert, &'static str> {
         rate = Some((count, window));
         let _ = words.drain(at..at + 3);
     }
+    let mut per = None;
+    if let Some(at) = words.iter().position(|word| *word == "per") {
+        let field = words.get(at + 1).ok_or("per FIELD")?;
+        per = Some(filter::selector(field));
+        let _ = words.drain(at..at + 2);
+    }
     let name = match words.as_slice() {
         [] => alloc::format!("alert-{number}"),
         [name] => String::from(*name),
@@ -213,6 +228,7 @@ fn parse_one(line: &str, number: usize) -> Result<Alert, &'static str> {
     Ok(Alert {
         name,
         rate,
+        per,
         filter,
         action,
     })
@@ -288,7 +304,7 @@ impl Alerts {
         if record.get_str("MESSAGE_ID") == Some(MESSAGE_ID_ALERT) {
             return;
         }
-        let source = limit::source(record);
+        let written_by = limit::source(record);
         for (alert, seen) in self.alerts.iter().zip(self.state.iter_mut()) {
             if alert
                 .filter
@@ -297,6 +313,12 @@ impl Alerts {
             {
                 continue;
             }
+            let source = match &alert.per {
+                Some(per) => per
+                    .read(record)
+                    .map_or_else(Vec::new, |value| Vec::from(value.as_bytes())),
+                None => written_by.clone(),
+            };
             let at = match seen.iter().position(|each| each.source == source) {
                 Some(at) => at,
                 None => {
@@ -333,9 +355,11 @@ impl Alerts {
                     source: shown.clone(),
                     count: each.count,
                     action: match &alert.action {
-                        Action::Notify(text) => {
-                            Action::Notify(expand(text, &alert.name, Some((&shown, each.count))))
-                        }
+                        Action::Notify(text) => Action::Notify(expand(
+                            text,
+                            &alert.name,
+                            Some((&shown, each.count, record.message())),
+                        )),
                         Action::Start(unit) => Action::Start(expand(unit, &alert.name, None)),
                     },
                 });
@@ -346,7 +370,7 @@ impl Alerts {
 
 /// `text` with `%n` the alert's name, and with `fired` (the source and the
 /// count) `%s` and `%c`; `%%` is `%`, anything else after `%` as written.
-fn expand(text: &str, name: &str, fired: Option<(&str, u64)>) -> String {
+fn expand(text: &str, name: &str, fired: Option<(&str, u64, &[u8])>) -> String {
     let mut out = String::new();
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
@@ -356,8 +380,15 @@ fn expand(text: &str, name: &str, fired: Option<(&str, u64)>) -> String {
         }
         match (chars.next(), fired) {
             (Some('n'), _) => out.push_str(name),
-            (Some('s'), Some((source, _))) => out.push_str(source),
-            (Some('c'), Some((_, count))) => out.push_str(&alloc::format!("{count}")),
+            (Some('s'), Some((source, _, _))) => out.push_str(source),
+            (Some('c'), Some((_, count, _))) => out.push_str(&alloc::format!("{count}")),
+            // A stranger may have written it: on one line, and not all of it.
+            (Some('m'), Some((_, _, message))) => out.extend(
+                String::from_utf8_lossy(message)
+                    .chars()
+                    .map(|c| if c.is_control() { ' ' } else { c })
+                    .take(MESSAGE_MAX),
+            ),
             (Some('%'), _) => out.push('%'),
             (Some(other), _) => {
                 out.push('%');

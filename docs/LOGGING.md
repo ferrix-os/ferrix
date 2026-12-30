@@ -724,14 +724,14 @@ A metric is a number made of the records an expression matches, for each value
 of a field:
 
 ```
-metric "NAME" [count | sum FIELD | max FIELD] [where EXPRESSION] [by FIELD] [split FIELD] [mark EXPRESSION]
+metric "NAME" [count | sum FIELD | max FIELD] [where EXPRESSION] [by FIELD] [show FIELD, ...] [split FIELD] [mark EXPRESSION]
 
-metric "Attackers" count where label = "*" by client split label mark message ~ /^login accepted |^Accepted /
+metric "Attackers" count where label = "*" by client show owner, country split label mark message ~ /^login accepted |^Accepted /
 metric "Web traffic" sum FG_BYTES where FG_STATUS = "*" by client split FG_STATUS
 metric "Errors by source" count where priority <= err by id split priority
 ```
 
-`split` says how each number is made up; `mark` singles out the values with a
+`show` says of each value what other fields hold; `split` how each number is made up; `mark` singles out the values with a
 record it matches, counted or not, and puts them first. A FIELD is any field:
 what fills it -- a program, a label's rule, the client -- is nothing to a
 metric, so no kind of record has a page or code of its own; the attackers of a
@@ -1205,6 +1205,64 @@ it (#5242: journal-remote ignores rotation).
 interleaves hosts by wall-clock time with the host shown (#34169). Within
 one boot, order is by monotonic time, which survives a wall-clock jump
 (#5345); across boots and hosts, by wall clock.
+
+### 10.5 Any program, on any system
+
+(Asked for by the customer on 2026-12-30; as built, in `lode-receive`.)
+OpenTelemetry's OTLP over HTTP is what most languages' logging already has an
+exporter for, on every system, so it is lode's way in for a program that is not
+Ferrix's:
+
+* `run --local 127.0.0.1:4318` takes this machine's programs, with no TLS and so
+  only on a loopback address: `POST /v1/logs`, protobuf or JSON, gzip or none, in
+  chunks or not. Traces and metrics are answered 404.
+* `POST /logs` takes plain JSON, one object, an array or one a line, for a script:
+  `curl -H 'Content-Type: application/json' -d '{"message":"backup done",
+  "level":"warn","service":"backup"}' http://127.0.0.1:4318/logs`.
+* A paired machine's programs send the same two over its TLS, with its certificate.
+* A web page cannot: a request with an `Origin`, for another host name than this
+  machine's, or of a kind a browser sends without asking first is refused.
+
+An attribute is a field, its name in capitals (`http.status_code` is
+`HTTP_STATUS_CODE`); one that begins with `_` loses that, since only lode writes
+those. The records have no boot and no numbers of their own: the receiver numbers
+them, and a store of theirs is one run. It is `host-<host.name>`, and
+never one a machine writes itself; a paired machine's is always its own.
+
+**A ring.** `~/.config/ferrix/lode/keep.conf` says how much is kept, of every
+store, a machine's own too:
+
+```
+keep host-demo* max 500M for 1y
+keep *          max 1G
+total 5G
+```
+
+A store past its size, or all of them past the total, loses its oldest segment as
+a new one is begun; without the file it is 1 GiB each and 5 GiB in all.
+
+**Whose a client is.** The country and the owner of a client's network
+(`country`, `owner`) are put on a record as it comes, from iptoasn.com's table
+(public domain; `.networks.tsv.gz` beside the stores), and stay: networks change
+hands. The viewer fetches the table when asked to (Update at its sidebar's foot)
+and looks up here what a record does not say, so nobody is told which addresses a
+log has.
+
+### 10.6 Alerts to a phone
+
+`~/.config/ferrix/lode/alerts.rules` has §7.4's alerts, looked at as records come
+to `lode-receive`, with their labels and clients:
+
+```
+alert login! per client where message ~ /^login accepted/ and client != "192.0.2.0/24" notify "Logged in from %s: %m"
+```
+
+`per FIELD` counts, and is quiet for ten minutes, by that field's value; `%m` is the
+record's message; a name that ends in `!` may ring. They go to the ntfy server
+`ntfy.conf` beside it names (`url`, `token`; readable by its owner alone), whose
+app on a phone subscribes to the topic. An alert waits until the server takes it;
+a record over an hour old is history and tells nobody. `lode-receive tell TEXT`
+tries it. The files are read again when they change.
 
 ## 11. Isolation and restart
 

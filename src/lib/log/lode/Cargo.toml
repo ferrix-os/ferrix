@@ -12,6 +12,9 @@ publish.workspace = true
 ruzstd = { version = "0.9.1", default-features = false }
 # SHA-256, which names a blob (docs/LOGGING.md §21.4).
 ferrix-slots.workspace = true
+# gzip, which OpenTelemetry's senders and the table of networks come in; the
+# btrfs crate unpacks its zlib extents with it too.
+miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 
 [lints]
 workspace = true

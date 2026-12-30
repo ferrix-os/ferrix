@@ -21,11 +21,13 @@
 //! compares levels by number or name (`priority <= err`); `unspecified`, a
 //! record with no level, is outside every range and matches only `=` and
 //! `!=` (`level = unspecified`). The short names `unit`, `id`,
-//! `message`, `pid`, `transport`, `subsystem`, `mark`, `crash`, `rule`, `label`, `client` and `session` stand for the
+//! `message`, `pid`, `transport`, `subsystem`, `mark`, `crash`, `rule`, `label`, `client`, `country`,
+//! `owner` and `session` stand for the
 //! fields they mean; any other name is a field's own, upper case. A test on
 //! a field the record does not have is false for `=`, `<`, `>` and `~`, and
 //! true for `!=` and `!~`.
 
+use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -86,6 +88,30 @@ pub enum Selector {
     Priority,
     /// The first of these fields the record has.
     Fields(Vec<String>),
+}
+
+/// The levels' names, by number, as this language has them.
+const LEVELS: [&str; 8] = [
+    "emerg", "alert", "crit", "err", "warning", "notice", "info", "debug",
+];
+
+impl Selector {
+    /// What it is in `record`, as text.
+    #[must_use]
+    pub fn read<'a>(&self, record: &'a Record) -> Option<Cow<'a, str>> {
+        match self {
+            Selector::Priority => Some(Cow::Borrowed(
+                LEVELS
+                    .get(usize::from(record.priority))
+                    .copied()
+                    .unwrap_or("unspecified"),
+            )),
+            Selector::Fields(names) => names
+                .iter()
+                .find_map(|name| record.get(name))
+                .map(String::from_utf8_lossy),
+        }
+    }
 }
 
 /// A comparison.
@@ -241,6 +267,8 @@ pub fn selector(name: &str) -> Selector {
         "rule" => &["RULE"],
         "label" => &[crate::label::LABEL],
         "client" => &[crate::client::CLIENT],
+        "country" => &[crate::nets::COUNTRY],
+        "owner" => &[crate::nets::OWNER],
         "session" => &["SESSION_ID"],
         "driver" => &["_FERRIX_DRIVER"],
         "invocation" => &["_SYSTEMD_INVOCATION_ID"],

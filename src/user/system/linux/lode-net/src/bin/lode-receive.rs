@@ -3,11 +3,17 @@
 //!
 //! ```text
 //! lode-receive pair --machine NAME --server-name HOST [--server-name HOST]... [--port P] [--root DIR] [--json]
-//! lode-receive run [--listen ADDR:PORT] [--root DIR] [--allow-unpaired]
+//! lode-receive run [--listen ADDR:PORT] [--local ADDR:PORT] [--root DIR] [--rules DIR] [--allow-unpaired]
 //! lode-receive check [--root DIR] [--json]
-//! lode-receive install-service [--listen ADDR:PORT] [--root DIR] [--json]
+//! lode-receive install-service [--listen ADDR:PORT] [--local ADDR:PORT] [--root DIR] [--json]
+//! lode-receive tell [--rules DIR] TEXT             TEXT sent where alerts go, to try it
 //! lode-receive show --machine DIR [--root DIR]     a machine's records, journald's JSON a line
 //! ```
+//!
+//! `--local` takes this machine's own programs' logs, as OpenTelemetry's OTLP or
+//! plain JSON (`lode_net::otlp`): 127.0.0.1:4318 is where they send it unless
+//! told otherwise. `--rules` is where keep.conf, labels.rules, alerts.rules and
+//! ntfy.conf are (`lode_net::watch`): ~/.config/ferrix/lode.
 //!
 //! Exit status: 0 done; 1 an error running; 2 usage; 3 `check` found no
 //! receiver running; 4 certificate or key trouble.
@@ -39,7 +45,16 @@ struct Options {
     listen: Option<String>,
     /// `--allow-unpaired`.
     unpaired: bool,
+    /// `--local`.
+    local: Option<std::net::SocketAddr>,
+    /// `--rules`.
+    rules: Option<PathBuf>,
+    /// The words that are no option.
+    words: Vec<String>,
 }
+
+/// The subcommands, for whoever names none.
+const COMMANDS: &str = "pair, run, check, show, tell or install-service";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -51,15 +66,10 @@ fn main() -> ExitCode {
             "check" => check(&options),
             "install-service" => install(&options),
             "show" => show(&options),
-            other => Err(Failure(
-                2,
-                format!("{other}: pair, run, check or install-service"),
-            )),
+            "tell" => tell(&options),
+            other => Err(Failure(2, format!("{other}: {COMMANDS}"))),
         }),
-        None => Err(Failure(
-            2,
-            String::from("pair, run, check or install-service"),
-        )),
+        None => Err(Failure(2, String::from(COMMANDS))),
     };
     match result {
         Ok(code) => ExitCode::from(code),
@@ -101,6 +111,26 @@ fn parse(args: &[String]) -> Result<Options, Failure> {
             }
             "--listen" => options.listen = Some(value("--listen")?),
             "--allow-unpaired" => options.unpaired = true,
+            "--local" => {
+                let address = value("--local")?;
+                options.local = Some(
+                    address
+                        .parse()
+                        .ok()
+                        .filter(|address: &std::net::SocketAddr| address.ip().is_loopback())
+                        .ok_or_else(|| {
+                            Failure(
+                                2,
+                                format!(
+                                    "{address}: not a loopback address and a port, as \
+                                     127.0.0.1:4318: what comes there is not encrypted"
+                                ),
+                            )
+                        })?,
+                );
+            }
+            "--rules" => options.rules = Some(PathBuf::from(value("--rules")?)),
+            text if !text.starts_with('-') => options.words.push(text.to_owned()),
             other => return Err(Failure(2, format!("{other}: not an option"))),
         }
     }
@@ -124,6 +154,16 @@ fn root(options: &Options) -> Result<PathBuf, Failure> {
     Ok(home.join("ferrix/lode-receive"))
 }
 
+/// `--rules`, or `~/.config/ferrix/lode`.
+fn rules(options: &Options) -> Option<PathBuf> {
+    options.rules.clone().or_else(|| {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".config")))
+            .map(|config| config.join("ferrix/lode"))
+    })
+}
+
 /// `--listen`, or every address on `--port` (19532).
 fn listen(options: &Options) -> String {
     options
@@ -137,7 +177,15 @@ fn pair(options: &Options) -> Result<u8, Failure> {
     let name = options
         .machine
         .as_deref()
-        .ok_or_else(|| Failure(2, String::from("pair needs --machine NAME")))?;
+        .filter(|name| *name != receive::LOCAL)
+        .ok_or_else(|| {
+            Failure(
+                2,
+                String::from(
+                    "pair needs --machine NAME, and not `local`: this machine's programs are",
+                ),
+            )
+        })?;
     let root = root(options)?;
     let port = options.port.unwrap_or(receive::PORT);
     let paired = Pki::at(&root)
@@ -207,8 +255,16 @@ fn run(options: &Options) -> Result<u8, Failure> {
     let listen = listen(options);
     let pki = Pki::at(&root);
     let (cert, key) = pki.server();
-    let tls = lode_net::tls::server(&cert, &key, &pki.ca(), options.unpaired)
-        .map_err(|why| Failure(4, format!("{why} (run `lode-receive pair` first)")))?;
+    // With no machine paired there is no certificate, and nobody to take logs
+    // from but this machine's own programs.
+    let tls = if options.local.is_some() && !cert.exists() {
+        None
+    } else {
+        Some(
+            lode_net::tls::server(&cert, &key, &pki.ca(), options.unpaired)
+                .map_err(|why| Failure(4, format!("{why} (run `lode-receive pair` first)")))?,
+        )
+    };
     let Some(_lock) =
         receive::lock(&root, &listen).map_err(|error| Failure(1, error.to_string()))?
     else {
@@ -217,10 +273,32 @@ fn run(options: &Options) -> Result<u8, Failure> {
             format!("another lode-receive keeps {}", root.display()),
         ));
     };
-    let listener = std::net::TcpListener::bind(&listen)
-        .map_err(|error| Failure(1, format!("{listen}: {error}")))?;
+    let bind = |address: &str| {
+        std::net::TcpListener::bind(address)
+            .map_err(|error| Failure(1, format!("{address}: {error}")))
+    };
+    let receiver = Arc::new(Receiver::with(&root, rules(options)));
+    receiver.trim();
+    let here = options
+        .local
+        .map(|address| bind(&address.to_string()))
+        .transpose()?;
+    let Some(tls) = tls else {
+        if let (Some(here), Some(address)) = (here, options.local) {
+            println!(
+                "lode-receive: this machine's programs on http://{address}, keeping {}",
+                root.display()
+            );
+            receive::serve_here(&receiver, &here);
+        }
+        return Ok(1);
+    };
+    let listener = bind(&listen)?;
     println!(
-        "lode-receive: on {listen}, keeping {}{}",
+        "lode-receive: on {listen}{}, keeping {}{}",
+        options.local.map_or_else(String::new, |address| format!(
+            ", this machine's programs on http://{address}"
+        )),
         root.display(),
         if options.unpaired {
             ", unpaired machines taken"
@@ -228,8 +306,31 @@ fn run(options: &Options) -> Result<u8, Failure> {
             ""
         }
     );
-    receive::serve(&Arc::new(Receiver::new(&root)), &listener, &tls);
+    if let Some(here) = here {
+        let receiver = Arc::clone(&receiver);
+        let _ = std::thread::spawn(move || receive::serve_here(&receiver, &here));
+    }
+    receive::serve(&receiver, &listener, &tls);
     Ok(1)
+}
+
+/// `tell`: a message sent where alerts go, now.
+fn tell(options: &Options) -> Result<u8, Failure> {
+    let path = rules(options)
+        .ok_or_else(|| Failure(1, String::from("no HOME for ntfy.conf; give --rules")))?
+        .join("ntfy.conf");
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| Failure(1, format!("{}: {error}", path.display())))?;
+    let target = lode_net::notify::Target::parse(&text)
+        .map_err(|why| Failure(1, format!("{}: {why}", path.display())))?;
+    if options.words.is_empty() {
+        return Err(Failure(2, String::from("tell TEXT")));
+    }
+    target
+        .send("Lode", &options.words.join(" "), false)
+        .map_err(|why| Failure(1, why))?;
+    println!("sent");
+    Ok(0)
 }
 
 /// `check`.
@@ -325,10 +426,13 @@ fn install(options: &Options) -> Result<u8, Failure> {
     let text = format!(
         "# Written by `lode-receive install-service` (docs/LOGGING.md §10.3).\n\
          [Unit]\nDescription=lode-receive: logs from Ferrix machines\n\n\
-         [Service]\nExecStart={} run --root {} --listen {listen}\nRestart=on-failure\n\
+         [Service]\nExecStart={} run --root {} --listen {listen}{}\nRestart=on-failure\n\
          RestartSec=5s\n\n[Install]\nWantedBy=default.target\n",
         program.display(),
-        root.display()
+        root.display(),
+        options
+            .local
+            .map_or_else(String::new, |address| format!(" --local {address}"))
     );
     if let Some(dir) = unit.parent() {
         std::fs::create_dir_all(dir).map_err(|error| Failure(1, error.to_string()))?;

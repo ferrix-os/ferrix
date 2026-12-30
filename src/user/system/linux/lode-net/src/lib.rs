@@ -5,6 +5,11 @@
 //!   moved on the destination's `2xx`.
 //! * [`receive`]: `lode-receive`, on a Linux host: the uploads taken in over
 //!   TLS and kept, a lode store for each machine that sends.
+//! * [`otlp`] and [`json`]: any program's own log, as OpenTelemetry's OTLP or
+//!   plain JSON.
+//! * [`keep`]: how much of it is kept, each store a ring.
+//! * [`notify`]: lode's alerts, sent to an ntfy server.
+//! * [`watch`]: the person's rules: how much is kept, labels, alerts.
 //! * [`pki`]: the CA and the certificates `lode-receive pair` makes.
 //! * [`provider`] and [`random`]: rustls's crypto, pure Rust, TLS 1.3 with
 //!   ChaCha20-Poly1305, X25519 and Ed25519 alone; the kernel's random
@@ -13,6 +18,10 @@
 //! * [`store`]: a lode store on a file system, read and written with
 //!   `ferrix-lode-core`.
 
+pub mod json;
+pub mod keep;
+pub mod notify;
+pub mod otlp;
 pub mod pki;
 pub mod provider;
 pub mod random;
@@ -20,3 +29,4 @@ pub mod receive;
 pub mod store;
 pub mod tls;
 pub mod upload;
+pub mod watch;

@@ -3066,6 +3066,14 @@ fn a_metric_is_a_number_for_each_value_of_a_field() {
         (2, &[0, 1, 2][..])
     );
     assert_eq!(groups[1].parts.len(), 2);
+    // What else is known of a value, and nothing where nothing is.
+    let groups = of("\"S\" by client show LABEL, BYTES");
+    let shown: Vec<&[String]> = groups.iter().map(|g| g.shown.as_slice()).collect();
+    assert_eq!(shown[0], ["y", "5"]);
+    assert_eq!(
+        (shown[1], shown[2].len()),
+        (&["x".into(), "none".into()][..], 0)
+    );
     // Any field, any measure; a value that is no number is not counted.
     assert_eq!(
         short(&of("\"B\" sum BYTES by client")),
@@ -3104,16 +3112,18 @@ fn a_metric_is_a_number_for_each_value_of_a_field() {
         ("\"a\" count sum BYTES", "order"),
         ("\"a\" by two words", "one field"),
         ("\"a\" sum", "one field"),
+        ("\"a\" show a b", "commas"),
+        ("\"a\" show a,", "commas"),
         ("\"a\" where id =", "value"),
     ] {
         let error = metric::parse_one(text).unwrap_err();
         assert!(error.contains(why), "{text}: {error}");
     }
     let builtin = metric::parse(crate::label::BUILTIN).unwrap();
-    assert_eq!(builtin.len(), 5);
+    assert_eq!(builtin.len(), 7);
     let own = metric::parse("metric \"Attackers\" count by id").unwrap();
     let all = metric::together(own, builtin);
-    assert_eq!(all.len(), 5);
+    assert_eq!(all.len(), 7);
     assert_eq!(all.last().unwrap().by, Some(filter::selector("id")));
 }
 
@@ -3138,4 +3148,113 @@ fn a_regular_expression_finds_what_begins_anywhere() {
     // A thread begun goes on where none can begin.
     assert!(hit("a[0-9]+z", "--a123z--") && !hit("a[0-9]+z", "--a12-z--"));
     assert!(hit("^ab", "ab") && !hit("^ab", "xab"));
+}
+
+#[test]
+fn a_network_has_an_owner_and_a_country() {
+    use crate::nets::Nets;
+    let text = "192.0.2.0\t192.0.2.255\t64500\tDE\tEXAMPLE Example Net GmbH\n\
+                198.51.100.128\t198.51.100.255\t64501\tFR\tOTHER - Other Ltd.\n\
+                203.0.113.0\t203.0.113.255\t0\tNone\tNot routed\n\
+                2001:db8::\t2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\t64500\tDE\tEXAMPLE Example Net GmbH\n\
+                broken line\nx\ty\t1\tDE\tz\n";
+    let nets = Nets::read(text);
+    assert_eq!(nets.len(), 3);
+    let net = Some(("DE", "Example Net GmbH"));
+    for address in ["192.0.2.0/24", "192.0.2.255", "2001:db8:5::/48"] {
+        assert_eq!(nets.of(address), net, "{address}");
+    }
+    assert_eq!(nets.of("198.51.100.200"), Some(("FR", "Other Ltd.")));
+    for address in [
+        "192.0.1.255",
+        "192.0.3.0",
+        "198.51.100.1",
+        "203.0.113.1",
+        "0.0.0.0",
+        "::",
+        "x",
+    ] {
+        assert_eq!(nets.of(address), None, "{address}");
+    }
+    let mut record = Record::new(6, 0, 0);
+    nets.add_to(&mut record);
+    assert!(record.fields.is_empty(), "no client, no country");
+    record.push("CLIENT", b"192.0.2.0/24");
+    nets.add_to(&mut record);
+    assert_eq!(record.get_str("CLIENT_COUNTRY"), Some("DE"));
+    assert!(
+        filter::parse("country = DE and owner ~ Example")
+            .unwrap()
+            .matches(&record)
+    );
+    // What was put on it when it came is not put on it again.
+    let mut old = Record::new(6, 0, 0);
+    old.push("CLIENT", b"192.0.2.0/24");
+    old.push("CLIENT_COUNTRY", b"NL");
+    nets.add_to(&mut old);
+    assert_eq!(
+        (old.fields.len(), old.get_str("CLIENT_COUNTRY")),
+        (2, Some("NL"))
+    );
+}
+
+#[test]
+fn an_alert_counts_by_a_field_and_says_what_was_said() {
+    use crate::alert::{self, Action, Alerts};
+    let text = "alert in per client where message ~ /^login accepted/ notify \"%s: %m (%c)\"\n\
+                alert many per client rate > 2/1m where label = \"refused login\" notify \"%c from %s\"\n";
+    let mut alerts = Alerts::new(alert::parse(text).unwrap());
+    let mut say = |at: u64, client: &str, label: &str, message: &str| -> Vec<String> {
+        let mut record = Record::new(6, 0, 0);
+        record.push("SYSLOG_IDENTIFIER", b"sshdt");
+        record.push("MESSAGE", message.as_bytes());
+        record.push("CLIENT", client.as_bytes());
+        if !label.is_empty() {
+            record.push("LABEL", label.as_bytes());
+        }
+        let mut fired = Vec::new();
+        alerts.observe(&record, at * 1_000_000, &mut fired);
+        fired
+            .into_iter()
+            .map(|each| match each.action {
+                Action::Notify(text) | Action::Start(text) => text,
+            })
+            .collect()
+    };
+    assert_eq!(
+        say(1, "a", "", "login accepted\nx"),
+        ["a: login accepted x (1)"]
+    );
+    // Another network within ten minutes is another alert; the same is none.
+    assert_eq!(say(2, "b", "", "login accepted y").len(), 1);
+    assert!(say(3, "a", "", "login accepted z").is_empty());
+    assert_eq!(say(700, "a", "", "login accepted z").len(), 1);
+    for at in 0..2 {
+        assert!(say(800 + at, "c", "refused login", "no").is_empty());
+    }
+    assert_eq!(say(803, "c", "refused login", "no"), ["3 from c"]);
+    assert!(alert::parse("alert per where id = a notify \"x\"").is_err());
+    let long = say(
+        2000,
+        "d",
+        "",
+        &alloc::format!("login accepted {}", "x".repeat(1000)),
+    );
+    assert_eq!(long[0].chars().count(), 300 + "d:  (1)".len());
+}
+
+#[test]
+fn gzip_is_unpacked_within_its_bound() {
+    use crate::gzip::unpack;
+    // `printf 'hello hello hello\n' | gzip -N`, from a file named `a`.
+    let mut packed: Vec<u8> = Vec::from([0x1f, 0x8b, 8, 8, 0, 0, 0, 0, 0, 3, b'a', 0]);
+    let text = b"hello hello hello\n";
+    packed.extend(miniz_oxide::deflate::compress_to_vec(text, 6));
+    packed.extend([0, 0, 0, 0, 18, 0, 0, 0]);
+    assert_eq!(unpack(&packed, 18).as_deref(), Some(&text[..]));
+    assert_eq!(unpack(&packed, 17), None, "larger than is wanted");
+    for end in 0..packed.len() {
+        assert_eq!(unpack(&packed[..end], 100), None, "{end}");
+    }
+    assert_eq!(unpack(b"plain text that is none", 100), None);
 }
