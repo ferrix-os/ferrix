@@ -4,6 +4,7 @@ extern crate std;
 
 use std::{format, vec, vec::Vec};
 
+use super::found::put;
 use super::*;
 
 /// A header for `capacity` and `sequence` with `written` set.

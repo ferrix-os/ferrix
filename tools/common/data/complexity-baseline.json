@@ -19,7 +19,7 @@
       "lines": 40,
       "recursive": false
     },
-    "arch/aarch64/signal.rs::setup_signal_frame": {
+    "arch/aarch64/signal/frame.rs::setup_signal_frame": {
       "complexity": 22,
       "lines": 40,
       "recursive": false
@@ -59,7 +59,7 @@
       "lines": 32,
       "recursive": false
     },
-    "arch/x86_64/signal.rs::setup_native": {
+    "arch/x86_64/signal/frame.rs::setup_native": {
       "complexity": 17,
       "lines": 27,
       "recursive": false
@@ -444,7 +444,7 @@
       "lines": 35,
       "recursive": false
     },
-    "src/lib/platform/elf/src/lib.rs::next": {
+    "src/lib/platform/elf/src/relocations.rs::next": {
       "complexity": 16,
       "lines": 30,
       "recursive": false
@@ -454,7 +454,7 @@
       "lines": 19,
       "recursive": false
     },
-    "src/lib/platform/elf/src/lib.rs::relocations": {
+    "src/lib/platform/elf/src/relocations.rs::relocations": {
       "complexity": 25,
       "lines": 54,
       "recursive": false

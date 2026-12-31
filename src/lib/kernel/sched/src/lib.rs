@@ -74,6 +74,7 @@ extern crate alloc;
 
 mod balance;
 mod domain;
+mod entity;
 mod oneshot;
 mod timeline;
 mod tree;
@@ -90,6 +91,7 @@ pub use balance::{
     wake_wide,
 };
 pub use domain::{Class, CpuSet, Domain, MAX_CPUS, Mode, WORDS, check_partition};
+use entity::Entity;
 pub use oneshot::{OneShot, after_decision};
 pub use timeline::Timeline;
 use tree::{Key, Tree, before};
@@ -383,37 +385,6 @@ pub struct Refused<T> {
 /// A running entity taken off its queue: its identifier, its data, what it
 /// carries away and its slot, as [`RunQueue::remove_curr`] answers it.
 pub type Left<T> = (u64, T, EntityState, Slot<T>);
-
-/// One entity, while it is on a queue.
-#[derive(Debug)]
-pub(crate) struct Entity<T> {
-    /// The caller's name for it.
-    pub(crate) id: u64,
-    /// Its share of the CPU.
-    pub(crate) weight: u32,
-    /// Virtual nanoseconds of service, advancing at `NICE_0_WEIGHT / weight`
-    /// times the rate it runs.
-    pub(crate) vruntime: u64,
-    /// Where its current request ends, in virtual time.
-    pub(crate) deadline: u64,
-    /// Real nanoseconds it has run for.
-    pub(crate) sum_exec: u64,
-    /// The slice it asks for, or zero for the queue's: [`EntityState::request_ns`].
-    pub(crate) request_ns: u64,
-    /// The caller's data: always there while the entity is on a queue, and
-    /// taken out as it leaves, so that the slot it came in goes back empty.
-    pub(crate) payload: Option<T>,
-}
-
-impl<T> Entity<T> {
-    /// Where it sorts in the tree.
-    pub(crate) const fn key(&self) -> Key {
-        Key {
-            deadline: self.deadline,
-            id: self.id,
-        }
-    }
-}
 
 /// An entity as the caller sees it.
 #[derive(Debug)]
