@@ -1586,7 +1586,7 @@ What bounds the work in them:
 A spin lock over the bridges PCI enumeration found, written only at stage
 10 (`iommu::learn_bridge`, one push per bridge) and read from then on. It is
 a leaf: nothing is taken under it. The longest hold is a function's first
-domain (`iommu::vtd_unit_for`, under the device node's domain lock): for
+domain (`iommu::pc::vtd_unit_for`, under the device node's domain lock): for
 each of the unit's kept DMAR scopes, a path of at most 124 hops each
 matched against every bridge, and then up to 256 steps up the bus numbers,
 each a pass over the bridges -- at most scopes × (hops + 256) × bridges
@@ -2981,7 +2981,7 @@ A fault on, or a kernel copy into, an absent page of a pager-backed VMO
   (`ferrix_vfs::tmpfs`, §2.2l); `Process`'s heap lock where a call copies
   under it. A `PAGER_VMO_NO_COPY_WAIT` VMO never makes a copy wait.
 
-### 2.2r An RMRR's identity domain at bring-up (`iommu::bring_up_vtd`, K2)
+### 2.2r An RMRR's identity domain at bring-up (`iommu::pc::bring_up_vtd`, K2)
 
 Before any program runs, once per VT-d unit whose RMRRs are honoured
 (`L.iommu.73`), `vtd::Unit::attach_identity` maps each RMRR page at its own

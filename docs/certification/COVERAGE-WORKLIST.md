@@ -14,13 +14,13 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 |---|---:|---:|---:|---:|
 | [`arch/x86_64`](#archx86_64) | 394 | - | - | 17 |
 | [`sched`](#sched) | 149 | 2 | 2 | 11 |
-| [`discovery`](#discovery) | 121 | 48 | 65 | 8 |
+| [`discovery`](#discovery) | 133 | 100 | 121 | 9 |
 | [`syscall`](#syscall) | 111 | 8 | 8 | 3 |
-| [`user`](#user) | 61 | - | 1 | 3 |
+| [`user`](#user) | 67 | - | 1 | 4 |
 | [`main`](#main) | 58 | 6 | 4 | 1 |
 | [`object`](#object) | 51 | 11 | 32 | 8 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
-| [`iommu`](#iommu) | 27 | - | - | 2 |
+| [`iommu`](#iommu) | 33 | - | - | 3 |
 | [`init`](#init) | 24 | 12 | 12 | 1 |
 | [`trap`](#trap) | 11 | - | - | 1 |
 | [`smp`](#smp) | 8 | 4 | 4 | 1 |
@@ -36,7 +36,8 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`random`](#random) | 2 | 2 | 2 | 1 |
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
-| **Total** | **1083** | **102** | **150** | 75 |
+| [`src`](#src) | 1 | 1 | 1 | 1 |
+| **Total** | **1108** | **155** | **207** | 79 |
 
 ---
 
@@ -152,7 +153,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | `sched/wait.rs` | `core` | 15 | 0 | 0 | 0 | - |
 | `sched/inspect.rs` | `core` | 13 | - | - | 13 | `fn sample` +9; `fn call_of` +0, +1, +2, +4, +5, +7; `fn field` +1; `fn read_call` +1, +3, +6, +11, +14 |
 | `sched/mod.rs` | `core` | 13 | 2 | 1 | 1 | `fn prepare_user` +38 |
-| `sched/preempt.rs` | `core` | 12 | - | - | 12 | `fn start_counting` +8; `fn enable_for_switch` +2; `fn raise_masked` +0, +1, +4; `fn lower_masked` +1, +2, +4; `fn enable_from` +8; `fn unmatched` +0, +1, +3 |
+| `sched/preempt.rs` | `core` | 12 | 0 | 0 | 0 | - |
 | `sched/vtime.rs` | `core` | 11 | - | - | 11 | `fn slot` +5; `fn debug_assert_this_cpu` +2, +6; `fn leaving_stamped` +6; `fn direct_switch` +1, +2, +6, +11, +13, +17, +21 |
 | `sched/task.rs` | `core` | 10 | 0 | 1 | 0 | - |
 | `sched/borrow.rs` | `core` | 5 | - | - | 5 | `fn with_current` +4; `fn audit` +14; `fn Site::name` +0, +1, +8 |
@@ -165,6 +166,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
+| `discovery/devmgr/hybrid.rs` | `item` | 12 | 52 | 56 | 9 | `fn start` +2; `fn start_in` +10, +40; `fn may_start_again` +9, +13, +14; `fn report_then_listen` +15, +20; `fn listen` +36 |
 | `discovery/pci/virtio.rs` | `item` | 38 | 31 | 47 | 28 | `fn Delivery::arm` +14, +17, +23; `fn refusal` +3, +5, +6; `fn entropy` +9, +18, +24, +33, +36, +37, +42, +50, +63, +83, +91, +93, +102; `fn drive` +25, +29, +34, +59, +83, +88, +96, +103; `fn probe_out_of_domain` +44 |
 | `discovery/firmware.rs` | `item` | 46 | - | - | 46 | `fn FirmwareFramebuffer::new` +3; `fn FirmwareFramebuffer::lend` +1, +2, +3, +4, +7, +8, +9; `fn FirmwareFramebuffer::lend_to` +5, +6, +8, +9; `fn FirmwareFramebuffer::may_lend_here` +4; `fn FirmwareFramebuffer::hold` +0, +2, +3, +6, +7, +11; `fn refuses` +1, +2; `fn Finder for FirmwareFramebuffer::name` +0, +2; `fn Finder for FirmwareFramebuffer::find` +4, +5, +7, +8, +9, +10, +14, +15, +16, +17, +20, +21, +22, +27; `fn Finder for FirmwareFramebuffer::failure` +0, +1, +3; `fn Finder for FirmwareFramebuffer::report` +3, +4, +6, +9, +11; `fn mtrr_name` +1 |
 | `discovery/devmgr.rs` | `item` | 10 | 17 | 18 | 3 | `fn start_program` +10; `fn read_option` +8, +15 |
@@ -192,6 +194,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 |---|---|---:|---:|---:|---:|---|
 | `user/vmo.rs` | `core` | 45 | 0 | 1 | 0 | - |
 | `user/space.rs` | `core` | 15 | 0 | 0 | 0 | - |
+| `user/space/linux_policy.rs` | `core` | 6 | - | 0 | 0 | - |
 | `user/cache.rs` | `core` | 1 | - | - | 1 | `fn List::close_up` +2 |
 
 ---
@@ -238,6 +241,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 |---|---|---:|---:|---:|---:|---|
 | `iommu/remapping.rs` | `core` | 15 | - | - | 15 | `fn bring_up` +17, +26, +30, +40, +44, +54; `fn prepare_console` +27; `fn unmask_console` +1, +2, +4, +5; `fn finish_console` +12; `fn note_check_vector` +5; `fn note_retired_delivery` +4, +6 |
 | `iommu.rs` | `core` | 12 | 0 | 0 | 0 | - |
+| `iommu/pc.rs` | `core` | 6 | - | - | 6 | `fn IdentityDomain::regions` +0, +2; `fn Display for Unhonoured::fmt` +0, +1, +2, +3 |
 
 ---
 
@@ -359,4 +363,12 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
 | `signal_frame.rs` | `core` | 0 | 0 | 1 | 0 | - |
+
+---
+
+## `src`
+
+| File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
+|---|---|---:|---:|---:|---:|---|
+| `src/kernel/services/pci-hosts/lib.rs` | `item` | 1 | 1 | 1 | 1 | `fn buses_overlap` +1 |
 

@@ -2183,8 +2183,8 @@ package FerrixX8664Requirements {
              * image runs in. */
 
         requirement <'L.x86_64.72'> int80IsAnI386Call : ItemLowLevel {
-            attribute :>> statement = "An int $0x80 from ring 3 shall be answered as
-                an i386 system call: through a gate ring 3 may use, classified as a
+            attribute :>> statement = "In a kernel that holds the Linux ABI, an
+                int $0x80 from ring 3 shall be answered as an i386 system call: through a gate ring 3 may use, classified as a
                 system call, its number from EAX and arguments from EBX, ECX and EDX
                 as their low 32 bits, decoded through the i386 table, its result in
                 EAX.";
@@ -3715,9 +3715,24 @@ package FerrixX8664Requirements {
                 "trap::system_call",
                 "trap::set_syscall_entry");
         }
+        requirement <'L.trap.31'> aMicroKernelTakesNoNumberForLinuxs : ItemLowLevel {
+            attribute :>> statement = "In a kernel that holds no Linux ABI
+                (ferrix_shape = micro) on x86-64, AArch64 and RISC-V, decode_syscall
+                and decode_compat_syscall shall answer none for every number, so that
+                dispatch_with answers -ENOSYS to every number outside the native
+                range, by either entry.";
+            attribute :>> criterion = "The `item` line of fast and max
+                (syscall/rehome_check.rs): each of 0 to 511, which every Linux table's
+                shared numbers are within, decodes to none through both and is
+                answered -38 as a native-entry and as a compat-entry call; 20, 119 and
+                173 are among them, i386's getpid, sigreturn and rt_sigreturn.";
+            attribute :>> parent = "H.TRAP.11";
+            attribute :>> unit = ("arch::no_linux::decode_syscall",
+                "arch::no_linux::decode_compat_syscall");
+        }
         requirement <'L.x86_64.119'> theX8664TableIsCompiledIn : ItemLowLevel {
-            attribute :>> statement = "decode_syscall shall decode a number through
-                x86-64's own table.";
+            attribute :>> statement = "In a kernel that holds the Linux ABI,
+                decode_syscall shall decode a number through x86-64's own table.";
             attribute :>> criterion = "Of getpid's numbers in the three tables,
                 exactly x86-64's decodes to getpid, and dispatching it answers a pid
                 above zero.";

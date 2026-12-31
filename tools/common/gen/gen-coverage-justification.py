@@ -559,7 +559,10 @@ def render_worklist(
     rings: dict[str, str] = {}
     for arch, measured in coverage.items():
         unreached = residuals[arch]["files"]
-        for path, entry in measured["files"].items():
+        # And a file only the residual names, which a landing split off a measured one:
+        # its unreached statements were measured where they stood (ledger 12883 Z7).
+        apart = {path: entry for path, entry in unreached.items() if path not in measured["files"]}
+        for path, entry in [*measured["files"].items(), *apart.items()]:
             if entry["ring"] not in ("core", "item"):
                 continue
             if categorise(path, arch) != "needs-a-test":

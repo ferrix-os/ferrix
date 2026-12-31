@@ -206,3 +206,7 @@ log" is the right answer to the wrong question, seen on a5a53b844
 (`fin-mce-pow-desk2`) and on its base 3cdf9eb88 alike (`base-mce-pow-desk3`), so
 the ring-0 split is not its cause (consultant ledger 12882, R1). To do: the
 exception, with its reason and what it does not show, then the row on `present`.
+
+**Closed 2026-12-31:** the exception is in `boot-option-exceptions.toml`, and the row
+PASSED on `present` at the first attempt (`ow1-mcepow`): the frame kept in the event
+log, kept out of a cold boot after a power cut, nothing written after.

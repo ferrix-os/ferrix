@@ -137,6 +137,35 @@ fn check_an_unknown_number_is_enosys() -> Result<(), &'static str> {
     Ok(())
 }
 
+/// A kernel with no Linux ABI in it takes no number for a Linux call: neither table's
+/// decode answers one, and either entry's call is refused with `ENOSYS`, a signal's
+/// return among them.
+///
+/// Verifies: L.trap.31
+#[cfg(ferrix_shape = "micro")]
+fn check_no_number_is_a_linux_call() -> Result<(), &'static str> {
+    let enosys = Outcome::Return(Errno::ENOSYS.as_return_value());
+    for number in 0..512 {
+        if crate::arch::decode_syscall(number).is_some()
+            || crate::arch::decode_compat_syscall(number).is_some()
+        {
+            return Err("a kernel with no Linux ABI took a number for a Linux call");
+        }
+        for abi in [Abi::Native, Abi::Compat] {
+            let args = SyscallArgs {
+                abi,
+                number,
+                args: [0; 6],
+                ip: 0,
+            };
+            if crate::syscall::dispatch(&args, None) != enosys {
+                return Err("a Linux number was not refused with ENOSYS");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A job is sealed exactly when made with `JOB_SEALED` or inside a sealed job;
 /// `job_create` refuses any other option bit before anything is made.
 ///
@@ -533,6 +562,11 @@ fn check_drivers_sealed() -> Result<u64, &'static str> {
 /// The first thing that was not so, by name.
 fn run_early() -> Result<u64, &'static str> {
     check_an_unknown_number_is_enosys()?;
+    // Where linuxd runs its programs in restricted mode, so the kernel answers none of them.
+    #[cfg(ferrix_shape = "micro")]
+    if crate::arch::HAS_RESTRICTED {
+        check_no_number_is_a_linux_call()?;
+    }
     check_job_create()?;
     // Nothing under `personality=user` makes an object write-combining (M.4).
     #[cfg(all(ferrix_personality = "user", ferrix_load_built = "none"))]

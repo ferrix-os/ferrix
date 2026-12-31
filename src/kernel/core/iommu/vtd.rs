@@ -351,7 +351,7 @@ pub struct Unit {
     /// Whether its walk takes 2 MiB second-level entries (`CAP.SLLPS`).
     blocks: bool,
     /// Whether translation is on: false for a unit an RMRR holds, which
-    /// only remaps (`iommu::bring_up_vtd`).
+    /// only remaps (`iommu::pc::bring_up_vtd`).
     translating: AtomicBool,
     /// Offset of the IOTLB invalidation register.
     iotlb: u64,
