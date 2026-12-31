@@ -388,9 +388,11 @@ Less than asked for: **`arch/` is the code that can only be ring 0.**
 
 ### 3.9 One first process
 
+**Its design is `FIRST-PROCESS.md` (2026-12-31), taken out of turn on the customer's word; step 1 is built (ledger 12886), step 2 a design that is NOT YET (12881).** It answers TK.12's list below, finds that `partmgr`'s sealed job may not start `linuxd` itself, and has the manager ask the kernel for a partition, which the kernel makes and knows nothing more of.
+
 BOOT-AUTHORITY §1 has the kernel start three: manager, devmgr, linuxd. Under `first_process=one` the kernel starts `partmgr` alone with a
 fixed table, as seL4 starts its root task; `partmgr` starts devmgr and linuxd with the same handles. `first_rows.rs`, `boot_authority.rs`,
-`linuxd_start.rs`, `discovery/first_image.rs`: 1,409 lines to about 570. L12's rule holds, since `partmgr` is certified. About 800 lines move **into the item**, which a count flatters. Standalone small; D6.
+`linuxd_start.rs`, `discovery/first_image.rs`: 1,409 lines to about 570. `partmgr` was taken here for certified; it is in no ring of `certification-item.json` (BA.9), so what moves leaves the item until it is brought in (FP.14). Standalone small; D6.
 
 **Owed (TK.12).** H.DEV.12 ("pass from the kernel to their holders directly"), H.DEV.13, L.object.320-321 rewritten: kernel-judged rows become `partmgr`'s. The table excludes the root job (BA.12). BA.2 and §2's filter go to `partmgr`, and BA.13's kernel parser goes, a gain, but K16.9's `max_processes` must still reach the kernel: how is owed. BA.8: the kernel's watch is on `partmgr` alone, and `disable_dma` on devmgr's death is reached how. L.init.2, read by whom. K14's `grant_starter` of devmgr and linuxd, L.object.334's exception narrowed. `partmgr` starts on every boot, so its death stops a Linux-only `fast` machine, FX-0954.
 
