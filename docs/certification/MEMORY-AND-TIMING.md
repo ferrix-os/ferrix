@@ -444,8 +444,11 @@ frames always took: clean cache reclaimed first, then the fault fails
   refused with no memory limit full is retried in the kernel, from
   `oom::user_fault` and `oom::fault` alike, its answers counted: at most
   `MACHINE_RECLAIMS` (16) machine-wide reclaims, each of `RECLAIM_PAGES`
-  (32) and what the free count lacks of the watermark (at most 8192), so at
-  most 16 x 8224 pages; then, once a reclaim gave nothing or those are
+  (32) and what the free count lacks of the programs' floor, which is the
+  watermark and the reservations' outstanding promise (`L.mm.82`). That is at
+  most the watermark (at most 8192) and one: only the kernel's own frames take
+  the count under that floor, and they stop at the promise (`L.mm.78`). So at
+  most 16 x 8225 pages; then, once a reclaim gave nothing or those are
   spent, the machine-wide kill; and at most `MOST_ANSWERS` (1024) answers
   in all, the waits for an ending victim and while another fault chooses
   each 1 ms (`PAUSE_NANOS`), about a second, after which the fault fails as
@@ -459,8 +462,8 @@ frames always took: clean cache reclaimed first, then the fault fails
   frame reclaims clean cache (`oom::reclaim_for`), in the job whose
   `memory.max` is full or machine-wide, and tries again while a reclaim
   gives back: at most 16 reclaims (`PIN_RECLAIMS`), each of at most
-  `RECLAIM_FOR_MOST` (16384) pages and, machine-wide, the watermark's
-  shortfall (at most 8192), so one pin call reclaims at most 16 x 24576 =
+  `RECLAIM_FOR_MOST` (16384) pages and, machine-wide, what the free count
+  lacks of the programs' floor (`L.mm.82`; at most the watermark, 8192), so one pin call reclaims at most 16 x 24576 =
   393216 pages, with no lock held across a reclaim. A pin kills nobody: it
   answers `NO_MEMORY`.
 * **The kernel's own users of the program routes**, which the watermark

@@ -1228,13 +1228,20 @@ package FerrixMemoryRequirements {
             attribute :>> statement = "program_floor shall answer W + O, the
                 least free count a program's frame not drawn from a reservation is
                 given at, which a machine-wide reclaim for a frame lifts the free
-                count over (the load's fs::pages::reclaim_want).";
+                count over: a page of a file's (the load's fs::pages::reclaim_want), a
+                fault's (object::oom::machine_want) and a refused charge's
+                (object::oom::reclaim_for).";
             attribute :>> criterion = "At stage 2, with 64 frames promised,
                 program_floor answers W + 64, and program frames taken until
                 refused leave exactly that free; test-btrfs-pressure writes and
-                deletes its GiBs with no ENOSPC.";
+                deletes its GiBs with no ENOSPC. At stage 6, with 1,024 frames promised, the
+                free count held 512 under program_floor and clean cache to give back, one
+                reclaim for a fault leaves the free count over it, and so does one for a
+                pin. Controls: the promise left out of either -- 'left the free count under
+                the programs' floor'.";
             attribute :>> parent = "H.QUOTA.15";
-            attribute :>> unit = "mm::program_floor";
+            attribute :>> unit = ("mm::program_floor", "object::oom::machine_want",
+                "object::oom::reclaim_for");
         }
         requirement <'L.user.145'> aReclaimSparesAnothersReservation : ItemLowLevel {
             attribute :>> statement = "A reclaim shall not take a frame drawn from

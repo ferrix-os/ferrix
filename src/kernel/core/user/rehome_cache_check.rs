@@ -21,6 +21,7 @@ use ferrix_vma::VmaFlags;
 
 use crate::mm;
 use crate::object::job::Job;
+use crate::object::oom;
 use crate::object::quota::{self, Mark, Quota, Resource};
 use crate::sync::SpinLock;
 use crate::user::cache::{self, Asked};
@@ -28,7 +29,7 @@ use crate::user::space::{Access, AddressSpace, FileMapping, FilePlace};
 use crate::user::vmo::{self, Filler, ReclaimHook, Vmo, VmoError};
 
 /// How many cases one run makes: the boot line's count.
-const CASES: u64 = 15;
+const CASES: u64 = 16;
 
 /// Run them, and answer how many cases they are. `Err` names the first thing
 /// that was not true.
@@ -59,7 +60,8 @@ fn cases() -> Result<(), &'static str> {
     check_no_heap_reclaim_in_interrupt_service()?;
     check_a_refused_heap_allocation_reclaims()?;
     check_a_refused_reservation_growth_reclaims()?;
-    check_a_growth_outlasts_who_takes_what_it_reclaims()
+    check_a_growth_outlasts_who_takes_what_it_reclaims()?;
+    check_a_reclaim_for_a_program_lifts_over_the_promise()
 }
 
 /// A cached file whose reclaim's pages are taken again at once, as programs
@@ -1182,6 +1184,73 @@ fn outlasts_a_rival(pages: u64) -> Result<bool, &'static str> {
         );
     }
     Ok(short && left == 0)
+}
+
+/// One reclaim for a program at the machine's floor leaves it a frame, with
+/// frames promised to a reservation too (L.mm.82): a fault's
+/// (`oom::machine_out_of_memory_among`), and a charge's for a pin
+/// (`oom::reclaim_for`). [`PROMISED`] frames are promised, and the free count
+/// is held more than a fill's worth under the programs' floor, which is the
+/// watermark and that promise, while it is over the watermark alone. A fault
+/// that asked for what the watermark lacks got 32 pages a time and killed at
+/// the sixteenth beside a cache of clean pages.
+///
+/// Its negative control: the promise left out of either.
+///
+/// Verifies: L.mm.82
+fn check_a_reclaim_for_a_program_lifts_over_the_promise() -> Result<(), &'static str> {
+    /// Frames promised, and pages of clean cache: more than are missing.
+    const PROMISED: u64 = 1024;
+    // How far under the programs' floor the free count is held: further than
+    // the 32 pages a fault asks for whatever is missing. With a watermark less
+    // than this it is held a watermark under, where the kernel's frames stop
+    // at the promise: 256 frames on the smallest machine.
+    let missing = PROMISED / 2;
+    let space = AddressSpace::new().map_err(|_| "no address space for the promise check")?;
+    let entry = mm::reservation_bind().ok_or("no reservation was free for the promise check")?;
+    let outcome = (|| {
+        mm::reservation_resize(entry, PROMISED)
+            .map_err(|_| "the promise check's reservation was refused")?;
+        for pin in [false, true] {
+            let file = source_file(PROMISED)?;
+            let mut held: Vec<(u64, u8)> = Vec::new();
+            held.try_reserve_exact(held_room(mm::free_frames()))
+                .map_err(|_| "no room for the promise check's list of frames")?;
+            let _ = mm::drain_caches();
+            // Frames a large free keeps would answer the pin with no reclaim.
+            let _ = mm::large::purge_held();
+            let least = mm::program_floor().saturating_sub(missing);
+            hold_free_frames_down_to(&mut held, least);
+            let under = mm::free_frames() < mm::program_floor();
+            let again = if pin {
+                oom::reclaim_for(1)
+            } else {
+                oom::machine_out_of_memory_among(&space, 0, || Err::<Vec<_>, ()>(()))
+                    == oom::Answer::Retry
+            };
+            let room = mm::free_frames() > mm::program_floor();
+            for (frame, order) in held.drain(..) {
+                mm::deallocate_frames(frame, order);
+            }
+            drop(file);
+            if !under {
+                return Err("the promise check could not hold the free count under the floor");
+            }
+            if !again || !room {
+                return Err(if pin {
+                    "a reclaim for a pin beside a promise left the free count under the \
+                     programs' floor, with clean cache left"
+                } else {
+                    "a reclaim for a fault beside a promise left the free count under the \
+                     programs' floor, with clean cache left"
+                });
+            }
+        }
+        Ok(())
+    })();
+    let _ = mm::reservation_resize(entry, 0);
+    mm::reservation_unbind(entry);
+    outcome
 }
 
 /// `irq::serviced` as interrupt service runs it, with the task held on its

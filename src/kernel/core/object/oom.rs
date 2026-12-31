@@ -340,11 +340,15 @@ pub fn out_of_memory_at(space: &AddressSpace, attempt: u32) -> Answer {
 }
 
 /// Pages one reclaim with the machine out of frames asks for: a fill's
-/// worth, and what the free count lacks of the floor besides, so that the
-/// retry finds a frame unless another task took it first (as
-/// `fs::pages::reclaim_want` asks for a fill).
+/// worth, and what the free count lacks of the programs' floor besides
+/// (`mm::program_floor`, `L.mm.82`), so that the retry finds a frame unless
+/// another task took it first (as `fs::pages::reclaim_want` asks for a fill).
+/// Until 2026-12-31 the reservations' promise was left out: beside a btrfs
+/// write's, each of a fault's reclaims gave the fill's worth alone, and with
+/// more than [`MACHINE_RECLAIMS`] of them missing the fault killed beside a
+/// full cache.
 fn machine_want() -> u64 {
-    let short = crate::mm::watermark()
+    let short = crate::mm::program_floor()
         .saturating_add(1)
         .saturating_sub(crate::mm::free_frames());
     RECLAIM_PAGES.saturating_add(short)
@@ -373,7 +377,7 @@ pub fn reclaim_for(pages: u64) -> bool {
         // (`mm::large`, R6F.7).
         None if crate::mm::large::purge_held() => true,
         None => {
-            let short = crate::mm::watermark()
+            let short = crate::mm::program_floor()
                 .saturating_add(1)
                 .saturating_sub(crate::mm::free_frames());
             cache::reclaim(quota::NONE, run.saturating_add(short)).gave()
