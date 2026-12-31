@@ -35,6 +35,8 @@ pub(super) mod speculation;
 pub mod switch;
 pub mod trap;
 
+#[cfg(ferrix_shape = "micro")]
+pub use super::no_linux::{decode_compat_syscall, decode_syscall};
 pub use signal::{SIGNAL_RED_ZONE, UserContext, restore_signal_frame, setup_signal_frame};
 pub(crate) use smp::{CpuStarter, describe_cpus, hardware_id};
 pub use switch::{UserState, reset_user_state};
@@ -174,6 +176,7 @@ pub(crate) fn send_ipi_to_others() -> Result<(), &'static str> {
 }
 
 /// The Linux number `number` names, as RISC-V's asm-generic table has it.
+#[cfg(not(ferrix_shape = "micro"))]
 pub fn decode_syscall(number: usize) -> Option<Syscall> {
     nr::from_riscv64(super::nospec_index(number, nr::AARCH64_END)?)
 }
@@ -204,6 +207,7 @@ pub fn image_abi(_class: ferrix_elf::Class, machine: u16) -> Option<crate::trap:
 pub const COMPAT_USER_END: u64 = ferrix_bootinfo::USER_VIRT_END;
 
 /// No compatibility ABI on RISC-V.
+#[cfg(not(ferrix_shape = "micro"))]
 pub const fn decode_compat_syscall(_number: usize) -> Option<Syscall> {
     None
 }

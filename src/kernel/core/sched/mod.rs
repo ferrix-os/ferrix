@@ -71,7 +71,12 @@ pub mod reserve;
 pub mod reserve_check;
 mod slice_check;
 mod task;
+#[cfg(not(ferrix_shape = "micro"))]
 pub mod trip;
+#[cfg(ferrix_shape = "micro")]
+pub mod trip_off;
+#[cfg(ferrix_shape = "micro")]
+pub use trip_off as trip;
 pub mod vtime;
 mod wait;
 /// `schedule=windows`'s frame (K9 §4, ledger 7460).
@@ -5012,5 +5017,7 @@ pub fn decision_pending_here() -> bool {
 
 // A view of a task that is not running, from outside it (`docs/DEBUG.md`),
 // and its boot check.
+#[cfg(not(ferrix_shape = "micro"))]
 pub mod inspect;
+#[cfg(not(ferrix_shape = "micro"))]
 pub mod inspect_check;

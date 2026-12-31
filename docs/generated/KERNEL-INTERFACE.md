@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-4039 declarations in the core's files, 268 in the item's; 444 checks-only.
+4063 declarations in the core's files, 268 in the item's; 444 checks-only.
 
 ## ferrix-kernel-core
 
@@ -877,6 +877,8 @@ checks above is `pub` for raised checks (F3).
 | `UserState` | re-export | load |  |
 | `breakpoint` | re-export | load, bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `clean_for_device` | re-export | load |  |
+| `decode_compat_syscall` | re-export | item, load |  |
+| `decode_syscall` | re-export | item, load |  |
 | `dma_barrier` | re-export | item |  |
 | `enter_user` | re-export | load |  |
 | `flush_for_device` | re-export | item |  |
@@ -947,14 +949,21 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `SIGNAL_RED_ZONE` | const | load |  |
-| `restore_signal_frame` | fn | load |  |
-| `setup_signal_frame` | fn | load |  |
+| `restore_signal_frame` | re-export | load |  |
+| `setup_signal_frame` | re-export | load |  |
 | `UserContext` | struct | load |  |
 | `UserContext::from_trap` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `UserContext::rewind_syscall` | method | load |  |
 | `UserContext::set_syscall_result` | method | load |  |
 | `UserContext::stack_pointer` | method | load |  |
 | `UserContext::syscall_result` | method | load |  |
+
+### `arch::aarch64::signal::frame`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `restore_signal_frame` | fn | load |  |
+| `setup_signal_frame` | fn | load |  |
 
 ### `arch::aarch64::speculation`
 
@@ -1631,6 +1640,13 @@ checks above is `pub` for raised checks (F3).
 | `Ports::write32` | method | item, load |  |
 | `Ports::write8` | method | item |  |
 
+### `arch::no_linux`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `decode_compat_syscall` | fn | item, load |  |
+| `decode_syscall` | fn | item, load |  |
+
 ### `arch::no_restricted`
 
 | Item | Kind | Named by | Note |
@@ -1744,6 +1760,8 @@ checks above is `pub` for raised checks (F3).
 | `UserRegs` | re-export | item, load, bin |  |
 | `UserState` | re-export | load |  |
 | `breakpoint` | re-export | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `decode_compat_syscall` | re-export | item, load |  |
+| `decode_syscall` | re-export | item, load |  |
 | `enter_user` | re-export | load |  |
 | `reset_user_state` | re-export | load |  |
 | `restore_signal_frame` | re-export | load |  |
@@ -1997,6 +2015,8 @@ checks above is `pub` for raised checks (F3).
 | `UserState` | re-export | load |  |
 | `breakpoint` | re-export | load, bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `check_hwp_processors` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `decode_compat_syscall` | re-export | item, load |  |
+| `decode_syscall` | re-export | item, load |  |
 | `dma_barrier` | re-export | item |  |
 | `flush_window` | re-export | bin |  |
 | `hardware_random` | re-export | item |  |
@@ -2170,14 +2190,21 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `SIGNAL_RED_ZONE` | const | load |  |
-| `restore_signal_frame` | fn | load |  |
-| `setup_signal_frame` | fn | load |  |
+| `restore_signal_frame` | re-export | load |  |
+| `setup_signal_frame` | re-export | load |  |
 | `UserContext` | struct | load |  |
 | `UserContext::from_trap` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `UserContext::rewind_syscall` | method | load |  |
 | `UserContext::set_syscall_result` | method | load |  |
 | `UserContext::stack_pointer` | method | load |  |
 | `UserContext::syscall_result` | method | load |  |
+
+### `arch::x86_64::signal::frame`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `restore_signal_frame` | fn | load |  |
+| `setup_signal_frame` | fn | load |  |
 
 ### `arch::x86_64::switch`
 
@@ -2253,8 +2280,15 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
-| `USER_VDSO_PROGRAM` | const | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `vdso_can_read_counter` | fn | load |  |
+| `USER_VDSO_PROGRAM` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `vdso_spec` | re-export | load |  |
+
+### `arch::x86_64::vdso::image`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `USER_VDSO_PROGRAM` | const | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `vdso_spec` | fn | load |  |
 
 ### `audit`
@@ -2396,6 +2430,13 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `StillServed` | enum | item, load |  |
+| `Claims` | re-export | load |  |
+| `Numbers` | re-export | load |  |
+
+### `claim::held`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
 | `Claims` | struct | load |  |
 | `Numbers` | struct | load |  |
 | `Claims::claim` | method | item, load |  |
@@ -2904,14 +2945,11 @@ checks above is `pub` for raised checks (F3).
 | `amdvi_off_asked` | fn | bin |  |
 | `bring_up` | fn | bin |  |
 | `domain_for` | fn | item, load |  |
-| `frames_outside_allocator` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `identity_regions` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `kept_apart` | fn | item |  |
 | `learn_bridge` | fn | item |  |
 | `message_requester` | fn | item |  |
 | `note_goes_round` | fn | item |  |
 | `proven_absent` | fn | item |  |
-| `register_invalidations_pending` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `report` | fn | bin |  |
 | `report_unchecked_faults` | fn | bin |  |
 | `vtd_off_asked` | fn | bin |  |
@@ -2922,18 +2960,21 @@ checks above is `pub` for raised checks (F3).
 | `remapping` | mod | load (checks) | pub for raised checks |
 | `vtd` | mod | load (checks) | pub for raised checks |
 | `CHECK_VECTOR` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `IdentityDomain` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `Invalidations` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `check_dma_faults` | re-export | bin |  |
 | `check_gate` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `console_vectors` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `frames_outside_allocator` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `identity_regions` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `invalidations` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `register_invalidations_pending` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `route` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `stray_deliveries` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `PROGRAMMED` | static | load (checks) | checks-only |
 | `BringUp` | struct | bin |  |
 | `Domain` | struct | item, load |  |
 | `Fault` | struct | item, load |  |
-| `IdentityDomain` | struct | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `Pinned` | struct | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `Programmed` | struct | - | checks-only |
 | `BringUp::refused` | field | item, load, bin |  |
@@ -2964,9 +3005,6 @@ checks above is `pub` for raised checks (F3).
 | `Fault::stream` | field | item, load |  |
 | `Fault::write` | field | item, load |  |
 | `Fault::write_to` | method | item, load |  |
-| `IdentityDomain::claim` | method | item, load |  |
-| `IdentityDomain::claimed` | method | load |  |
-| `IdentityDomain::new` | method | item, load, bin |  |
 | `Pinned::addresses` | field | item, load, bin |  |
 | `Pinned::domain` | field | item, load |  |
 | `Pinned::addresses` | method | item, load, bin |  |
@@ -3003,6 +3041,18 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `waits_with_interrupts_on` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+
+### `iommu::pc`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `frames_outside_allocator` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `identity_regions` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `register_invalidations_pending` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `IdentityDomain` | struct | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `IdentityDomain::claim` | method | item, load |  |
+| `IdentityDomain::claimed` | method | load |  |
+| `IdentityDomain::new` | method | item, load, bin |  |
 
 ### `iommu::remapping`
 
@@ -4159,6 +4209,7 @@ checks above is `pub` for raised checks (F3).
 | `reserve` | mod | item, load |  |
 | `reserve_check` | mod | bin |  |
 | `trip` | mod | item, load |  |
+| `trip_off` | mod | item, load |  |
 | `vtime` | mod | item, load |  |
 | `windows` | mod | item, bin |  |
 | `windows_check` | mod | bin |  |
@@ -4183,6 +4234,7 @@ checks above is `pub` for raised checks (F3).
 | `run_checks` | re-export | bin |  |
 | `set_affinity` | re-export | item, load |  |
 | `take_next` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `trip` | re-export | item, load |  |
 | `with_current` | re-export | item, load |  |
 | `CpuReport` | struct | - |  |
 | `CpuTime` | struct | load |  |
@@ -4376,6 +4428,13 @@ checks above is `pub` for raised checks (F3).
 | `Trip::at` | field | item, load, bin |  |
 | `Trip::cpu` | field | item, load |  |
 | `Trip::skipped` | field | item, load, bin |  |
+
+### `sched::trip_off`
+
+| Item | Kind | Named by | Note |
+|---|---|---|---|
+| `port_rung` | fn | item |  |
+| `port_taken` | fn | item |  |
 
 ### `sched::vtime`
 

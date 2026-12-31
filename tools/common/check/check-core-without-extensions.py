@@ -65,14 +65,15 @@ ROOT = Path(__file__).resolve().parent.parent.parent.parent
 BINARY = "ferrix-kernel"
 TARGETS = ("x86_64-unknown-none", "aarch64-unknown-none-softfloat", "armv7a-none-eabi")
 KEY = 'cfg(ferrix_personality = "kernel")'
-BOARD_KEY = 'cfg(ferrix_board_glue = "on")'
+BOARD_KEY = 'cfg(all(ferrix_board_glue = "on", not(ferrix_personality = "user")))'
 KEYS = (KEY, BOARD_KEY)
 # The builds without the Linux personality in ring 0 (9361 K1), as
 # (personality, linux_abi, board_glue): each combination the flag file allows.
 WITHOUT = (("user", "on", "on"), ("user", "on", "off"), ("none", "off", "on"), ("none", "off", "off"))
 WITH = ("kernel", "on", "on")
-# The board glue: a kernel without the Linux personality may name it where
-# board_glue=on, and no other extension (ledger 9212 Q1.1, Q1.4).
+# The board glue: a kernel without the Linux ABI may name it where board_glue=on,
+# and no other extension (ledger 9212 Q1.1, Q1.4); a personality=user kernel, which
+# registers no board, names none.
 BOARD_GLUE = ("ferrix-kernel-board-gs201-usb", "ferrix-kernel-board-stm32mp1")
 # The libraries that exist only for the Linux personality and that an `off`
 # tree still names, each with the step that removes it (ledger 9212 O2: E6 is
@@ -336,7 +337,7 @@ def main() -> int:
             personality, linux_abi, board_glue = flags
             label = f"{target} personality={personality} linux_abi={linux_abi} board_glue={board_glue}"
             packages = tree(target, *flags)
-            problems += without_problems(label, packages, place, board_glue == "on")
+            problems += without_problems(label, packages, place, board_glue == "on" and personality != "user")
             parts = sorted(name for name, path in packages.items() if path.startswith(place + "/"))
             summary.append(f"{label}: {len(packages)} packages, of the parts' place only {', '.join(parts) or 'none'}")
             if linux_abi == "off":

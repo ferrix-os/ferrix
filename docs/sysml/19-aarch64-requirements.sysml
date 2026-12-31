@@ -178,8 +178,8 @@ package FerrixAarch64Requirements {
                 the generic layer's behaviour, and a check of the frame's layout
                 on this architecture is not written.";
             attribute :>> parent = "H.TRAP.9";
-            attribute :>> unit = ("arch::aarch64::signal::setup_signal_frame",
-                "arch::aarch64::signal::write_frame_record",
+            attribute :>> unit = ("arch::aarch64::signal::frame::setup_signal_frame",
+                "arch::aarch64::signal::frame::write_frame_record",
                 "arch::aarch64::signal::UserContext::stack_pointer",
                 "arch::aarch64::signal::UserContext::syscall_result",
                 "arch::aarch64::signal::UserContext::set_syscall_result");
@@ -194,8 +194,8 @@ package FerrixAarch64Requirements {
                 fpsimd-less frame is refused; not written as a check here (the
                 x86-64 part of H.TRAP.5 has its forged frames).";
             attribute :>> parent = "H.TRAP.5";
-            attribute :>> unit = ("arch::aarch64::signal::restore_signal_frame",
-                "arch::aarch64::signal::find_fpsimd");
+            attribute :>> unit = ("arch::aarch64::signal::frame::restore_signal_frame",
+                "arch::aarch64::signal::frame::find_fpsimd");
         }
     }
 

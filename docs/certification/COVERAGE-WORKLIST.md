@@ -20,7 +20,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`main`](#main) | 58 | 6 | 4 | 1 |
 | [`object`](#object) | 51 | 11 | 32 | 8 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
-| [`iommu`](#iommu) | 34 | - | - | 2 |
+| [`iommu`](#iommu) | 27 | - | - | 2 |
 | [`init`](#init) | 24 | 12 | 12 | 1 |
 | [`trap`](#trap) | 11 | - | - | 1 |
 | [`smp`](#smp) | 8 | 4 | 4 | 1 |
@@ -36,7 +36,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`random`](#random) | 2 | 2 | 2 | 1 |
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
-| **Total** | **1090** | **102** | **150** | 75 |
+| **Total** | **1083** | **102** | **150** | 75 |
 
 ---
 
@@ -235,8 +235,8 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `iommu.rs` | `core` | 19 | 0 | 0 | 0 | - |
 | `iommu/remapping.rs` | `core` | 15 | - | - | 15 | `fn bring_up` +17, +26, +30, +40, +44, +54; `fn prepare_console` +27; `fn unmask_console` +1, +2, +4, +5; `fn finish_console` +12; `fn note_check_vector` +5; `fn note_retired_delivery` +4, +6 |
+| `iommu.rs` | `core` | 12 | 0 | 0 | 0 | - |
 
 ---
 

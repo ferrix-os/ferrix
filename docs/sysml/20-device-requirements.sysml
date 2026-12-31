@@ -48,7 +48,7 @@ package FerrixDeviceRequirements {
             attribute :>> criterion = "A published node nobody holds is claimed,
                 and a second claim of it is refused.";
             attribute :>> parent = "H.DEV.1";
-            attribute :>> unit = ("claim::Claims::claim", "claim::Claims::claim_up_to");
+            attribute :>> unit = ("claim::held::Claims::claim", "claim::held::Claims::claim_up_to");
         }
         requirement <'L.claim.2'> aSharedNodeUpToItsLimit : ItemLowLevel {
             attribute :>> statement = "Claims::claim_up_to shall record up to its
@@ -57,7 +57,7 @@ package FerrixDeviceRequirements {
             attribute :>> criterion = "At a limit of 2, two claims of one node
                 through two channels are recorded and a third is refused.";
             attribute :>> parent = "H.DEV.1";
-            attribute :>> unit = "claim::Claims::claim_up_to";
+            attribute :>> unit = "claim::held::Claims::claim_up_to";
         }
         requirement <'L.claim.3'> refusedUnderAnyLiveDriver : ItemLowLevel {
             attribute :>> statement = "Claims::wait_until_released shall answer
@@ -67,8 +67,8 @@ package FerrixDeviceRequirements {
                 one driver end closed and the other open, the wait answers
                 ByADriver.";
             attribute :>> parent = "H.DEV.2";
-            attribute :>> unit = ("claim::Claims::wait_until_released",
-                "claim::Claims::wait_within", "claim::Claims::is_held_by_a_driver");
+            attribute :>> unit = ("claim::held::Claims::wait_until_released",
+                "claim::held::Claims::wait_within", "claim::held::Claims::is_held_by_a_driver");
         }
         requirement <'L.claim.4'> aReleaseEndsTheWait : ItemLowLevel {
             attribute :>> statement = "A wait for a node whose drivers have gone
@@ -78,8 +78,8 @@ package FerrixDeviceRequirements {
                 Ok at once, and a wait parked on a node released by another task
                 once the wait is blocked ends Ok.";
             attribute :>> parent = "H.DEV.4";
-            attribute :>> unit = ("claim::Claims::wait_within",
-                "claim::Claims::is_claimed", "claim::Claims::release");
+            attribute :>> unit = ("claim::held::Claims::wait_within",
+                "claim::held::Claims::is_claimed", "claim::held::Claims::release");
         }
         requirement <'L.claim.5'> aCancelledWaitIsToldWaiting : ItemLowLevel {
             attribute :>> statement = "A wait for a node still claimed shall answer
@@ -88,7 +88,7 @@ package FerrixDeviceRequirements {
                 and whose claim stands, cancelled, answers Waiting; after the
                 release, the same wait answers Ok.";
             attribute :>> parent = "H.DEV.4";
-            attribute :>> unit = "claim::Claims::wait_within";
+            attribute :>> unit = "claim::held::Claims::wait_within";
         }
         requirement <'L.claim.6'> theWaitHasAPatience : ItemLowLevel {
             attribute :>> statement = "A wait for a node still claimed shall answer
@@ -96,7 +96,7 @@ package FerrixDeviceRequirements {
             attribute :>> criterion = "A wait of 10 ms on a node whose driver end
                 has closed and whose claim stands answers Waiting.";
             attribute :>> parent = "H.DEV.4";
-            attribute :>> unit = "claim::Claims::wait_within";
+            attribute :>> unit = "claim::held::Claims::wait_within";
         }
         requirement <'L.claim.7'> oneClaimLetGo : ItemLowLevel {
             attribute :>> statement = "Claims::release_one shall let go only the
@@ -106,7 +106,7 @@ package FerrixDeviceRequirements {
                 the node waited for under the other's driver; the other let go
                 frees it.";
             attribute :>> parent = "H.DEV.1";
-            attribute :>> unit = "claim::Claims::release_one";
+            attribute :>> unit = "claim::held::Claims::release_one";
         }
         requirement <'L.claim.8'> refusedForMemory : ItemLowLevel {
             attribute :>> statement = "A claim, or a node's number, with no memory
@@ -116,7 +116,7 @@ package FerrixDeviceRequirements {
                 the one allocation of a number refused, none is taken and the next
                 is the first.";
             attribute :>> parent = "H.MEM.11";
-            attribute :>> unit = ("claim::Claims::claim_up_to", "claim::Numbers::take");
+            attribute :>> unit = ("claim::held::Claims::claim_up_to", "claim::held::Numbers::take");
         }
         requirement <'L.claim.9'> theLowestFreeNumber : ItemLowLevel {
             attribute :>> statement = "Numbers::take shall give the lowest number
@@ -125,7 +125,7 @@ package FerrixDeviceRequirements {
             attribute :>> criterion = "From 7, two numbers taken are 7 and 8; 7
                 given back is the next taken.";
             attribute :>> parent = "H.DEV.3";
-            attribute :>> unit = ("claim::Numbers::take", "claim::Numbers::give_back");
+            attribute :>> unit = ("claim::held::Numbers::take", "claim::held::Numbers::give_back");
         }
     }
 
@@ -661,7 +661,7 @@ package FerrixDeviceRequirements {
                 compatibility route the boot panics.";
             attribute :>> parent = "H.DMA.9";
             attribute :>> unit = ("iommu::remapping::route",
-                "arch::x86_64::msi::msi_allocate", "iommu::name_functions_without_vectors");
+                "arch::x86_64::msi::msi_allocate", "iommu::pc::name_functions_without_vectors");
         }
         requirement <'L.device.55'> isolationAnsweredBeforeAnyPin : ItemLowLevel {
             attribute :>> statement = "device_isolation shall answer bit 0 for

@@ -30,6 +30,8 @@ mod timer;
 pub mod trap;
 mod trng;
 
+#[cfg(ferrix_shape = "micro")]
+pub use super::no_linux::{decode_compat_syscall, decode_syscall};
 /// Clean and drop a buffer's lines, for memory about to be shared with such a
 /// device through a mapping that bypasses the caches.
 pub use cpu::clean_invalidate_to_poc as flush_for_device;
@@ -45,7 +47,9 @@ pub(crate) use cpu::clean_to_poc as clean_for_walker;
 pub(crate) use cpu::clean_to_poc as write_back_for_reset;
 pub use cpu::hardware_random;
 pub use cpu::sync_instructions;
-pub use signal::{SIGNAL_RED_ZONE, UserContext, restore_signal_frame, setup_signal_frame};
+pub use signal::{SIGNAL_RED_ZONE, UserContext};
+#[cfg(not(ferrix_shape = "micro"))]
+pub use signal::{restore_signal_frame, setup_signal_frame};
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
@@ -302,6 +306,7 @@ pub const USER_RMAP_PROGRAM: &[u8] = &[
 /// jump table of, so it is bounded and clamped first: a processor that
 /// mispredicts the table's own bounds check then jumps through slot zero
 /// rather than through whatever lies past the table (Spectre variant 1).
+#[cfg(not(ferrix_shape = "micro"))]
 pub fn decode_syscall(number: usize) -> Option<Syscall> {
     nr::from_aarch64(super::nospec_index(number, nr::AARCH64_END)?)
 }
@@ -339,6 +344,7 @@ pub const COMPAT_USER_END: u64 = ferrix_bootinfo::USER_VIRT_END;
 /// A compatibility-mode call: none on this architecture, which has no
 /// second ABI to run. Every entry here is [`crate::trap::Abi::Native`], so
 /// this is never asked; it answers as `ENOSYS` would if it were.
+#[cfg(not(ferrix_shape = "micro"))]
 pub const fn decode_compat_syscall(_number: usize) -> Option<Syscall> {
     None
 }

@@ -277,6 +277,9 @@ fn reaches_pci_acs(path: &str) -> bool {
         "src/kernel/core/device/canary.rs",
         "src/kernel/core/discovery/pci.rs",
         "src/kernel/core/iommu.rs",
+        "src/kernel/core/iommu/pc.rs",
+        "src/kernel/core/iommu/smmu.rs",
+        "src/kernel/core/iommu/riscv_routes.rs",
         "src/kernel/services/partition-devices/",
         "src/lib/platform/pci/src/acs.rs",
         "tools/common/xtask/src/pci_acs.rs",
@@ -335,9 +338,13 @@ fn reaches_held_queue(path: &str) -> bool {
 fn reaches_iommu_placement(path: &str) -> bool {
     [
         "src/kernel/core/iommu.rs",
+        "src/kernel/core/iommu/pc.rs",
+        "src/kernel/core/iommu/smmu.rs",
+        "src/kernel/core/iommu/riscv_routes.rs",
         "src/kernel/core/discovery/pci.rs",
         "src/kernel/core/discovery/pci/platform.rs",
         "src/lib/drivers/virtio/src/pci.rs",
+        "src/lib/drivers/virtio/src/pci/offer.rs",
         "tools/common/xtask/src/dma_refused.rs",
     ]
     .contains(&path)

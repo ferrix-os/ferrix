@@ -28,10 +28,8 @@ use ferrix_linux_abi::sigframe32::{
 use ferrix_linux_abi::types::SA_SIGINFO;
 
 use super::super::{cpu, gdt, switch};
-use super::{
-    FLAGS_ALWAYS, FLAGS_CLEARED_FOR_HANDLER, FLAGS_RESTORABLE, FXSAVE_BYTES, USER_CS32, USER_SS,
-    UserContext, restore_fpu,
-};
+use super::frame::{FLAGS_CLEARED_FOR_HANDLER, FXSAVE_BYTES, restore_fpu};
+use super::{FLAGS_ALWAYS, FLAGS_RESTORABLE, USER_CS32, USER_SS, UserContext};
 use crate::signal_frame::{BadFrame, FrameBytes, FrameRequest, Restored, StackRecord};
 use crate::user::space::AddressSpace;
 

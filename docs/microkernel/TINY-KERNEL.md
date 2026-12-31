@@ -44,7 +44,7 @@ assumes independent errors, which one author in one direction does not give. Exp
   own arena, native eager maps, job paths. No step is built. **Every limit row in §5 misses today and still misses.**
 * **What it does not do.** A third of A's fall removes no executed product code (§4.4), and the TSF shrinks partly
   because the claim shrinks (§6). Moving a line changes the count more than the risk.
-* **First step:** Cut 0, the ratchet, built (§7). Then Cut 1's `cfg` of IOMMU units by architecture, under its own review; not started.
+* **First step:** Cut 0, the ratchet, built (§7). Then Cut 1, whose first part landed 2026-12-31 (§7, *Cut 1, the first part*).
 
 ## 1. How to count
 
@@ -667,6 +667,14 @@ down in the same commit. Sizes are estimates, AArch64 `max` / x86-64 `fast`. Poi
 | **Cut 7** | `device_bus=devmgr`, §3.6's second form: matching, naming and DEVICES leave; the walk, the parser and the checks stay. D7 yes, and it covers this form: about 8,100 by A | -3,579 / -3,619 | -4,519 / -3,048 | 40,236 / 47,758 | 25 | Yes, if its design holds | OK IF TR.14-TR.18 (7383): its code may start once they are folded |
 | **Cut 8** | `first_process=one`. D6 yes | -1,242 | -1,042 | **37,952 / 45,474** | 10 | Small; do last | OK IF TK.12 |
 | | **Total** | **-32,827 / -32,637** | | | **about 130, my guess** | M6's guess was 70, "re-sized after K16" | |
+
+**Cut 1, the first part (2026-12-31).** Files split along what ring 0 reads, moved and not edited; `max`'s count A falls from 89,263 to 81,453 on AArch64 and from 98,712 to 91,138 on x86-64, its count B by about 1,480 and 1,190. What left:
+
+* host tests kept inside nine library files (about 1,900 lines);
+* of the libraries: `linux-abi`'s call table (a micro kernel decodes no number against it: every one is `ENOSYS`, as it was), the vDSO's image, the relocations, `RwSpinLock`, the virtqueue, virtio's transport, `devmgr`'s side of its messages, the loader's side of `pstore` and KASLR, disk names, and in `max` the fair queue;
+* of the kernel: each IOMMU family's part of `iommu.rs`, the signal frames, the vDSO's code, `sched/inspect.rs`, the block ring's trip trace, the claims' tables, and the board glue, which every `personality=user` kernel compiled and none installed.
+
+`present`'s and `desktop`'s bodies are equal to the base's under `compare-kernel-symbols.py`'s strong mask. **It is a fall of the count, not of the risk** (§4.4): `.text` moves by less than 0.1%, because the linker had already dropped nearly all of it. A file of constants the kernel does use (`native-abi`'s `nr.rs`, `types.rs`) was left counted on purpose. Of Cut 1 are still owed: `msrlog`, `framebuffer`, SMBIOS, `oom`, `signal_frame.rs`, the page-table formats per architecture, `bootinfo`'s layouts per width, `fdt` out of x86-64.
 
 **Each cut's rows that stand for the game (§3.0)**, on `--kernel-profile desktop`, beside its own, a minimum to which rule 3's body differences add: Cut 1 none, unless a split moves a body; Cut 2 `bench-ipc`; Cut 3 `mmap-munmap-4K`, `mmap-touch-munmap-4K`, `fork-exec-wait`, `pagecache-miss-4K`, `test-wine-sync`, `test-game-rig`, `test-endfield-proton`; Cut 4 `fork-exec-wait`, `futex-thread-pingpong`, `mmap-touch-munmap-4K`, `pagecache-miss-4K` (`Charge` sits on `desktop`'s page charge); **Cut 5 `futex-thread-pingpong`, `signal-self`, `bench-ipc`, `test-game-rig`, `test-frames`, `test-unity`, `test-wine-sync`, `test-endfield-proton`**, since the switch is every frame's, and §3.0 rule 7's frame-time A/B; Cut 6 `null-getppid`, `getppid-mean`, `signal-self`, and `futex-thread-pingpong`, `mmap-munmap-4K` where `smp.rs`, audit or console bodies move on `desktop`; Cut 7 `test-compositor`, `test-frames`, `test-unity`; Cut 8 none on `desktop`. Every cut also owes §3.0 rule 6's rows on `desktop` and `present`: `test-boot` on its four boots, for stage 9's `quota`, `pager` and regions checks, and `test-jobs` on x86-64.
 

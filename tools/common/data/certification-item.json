@@ -84,7 +84,7 @@
       ],
       "src/kernel/Cargo.toml": [
         "cfg(ferrix_personality = \"kernel\")",
-        "cfg(ferrix_board_glue = \"on\")",
+        "cfg(all(ferrix_board_glue = \"on\", not(ferrix_personality = \"user\")))",
         "cfg(ferrix_board_watchdog = \"gs201\")",
         "cfg(ferrix_board_uart = \"stm32\")"
       ]
@@ -293,6 +293,7 @@
         "board_uart.rs",
         "boot_checks.rs",
         "claim.rs",
+        "claim/**",
         "console.rs",
         "console/**",
         "config_space/mod.rs",
@@ -1376,11 +1377,14 @@
   "lift_reuse": {
     "devmgr_policy.rs": "Bind and unbind exchanges in linuxd and the hybrid item.",
     "//": "Kernel sources the shim compiles by position into linuxd (M5-LIFT §1, ledger 6012 R6): by file, no glob, each with its reason; check-lift.py walks the module tree and the set must equal this. Linuxd's runs are no evidence for any of them.",
+    "arch/aarch64/signal/frame.rs": "signal frames, pure, as x86-64's",
     "arch/aarch64/signal.rs": "signal frames, pure, as x86-64's: its register state through the shim's switch.rs",
     "arch/riscv64/signal.rs": "signal frames, pure, as AArch64's: its register state through the shim's switch.rs",
     "arch/x86_64/signal.rs": "signal frames, pure (MICROKERNEL §2.1)",
+    "arch/x86_64/signal/frame.rs": "signal frames, pure (MICROKERNEL §2.1)",
     "arch/x86_64/signal/compat.rs": "signal frames, pure (MICROKERNEL §2.1)",
     "claim.rs": "one-shot claims, pure",
+    "claim/held.rs": "one-shot claims, pure",
     "console/log.rs": "the log ring, pure",
     "fallible.rs": "fallible allocation, pure",
     "hooks.rs": "registered function pointers, pure",
@@ -1417,7 +1421,8 @@
     "user/space/linux_policy.rs": "Linux mapping policy and shadow faults on the arena",
     "user/space/placed.rs": "window methods on the shared AddressSpace type (M5-LIFT §10)",
     "user/vmo.rs": "memory objects: same code on the arena (M5-LIFT §10)",
-    "arch/x86_64/vdso.rs": "the vDSO's image: its code is a program's, never run in linuxd"
+    "arch/x86_64/vdso.rs": "whether the vDSO reads the counter, pure",
+    "arch/x86_64/vdso/image.rs": "the vDSO's image: its code is a program's, never run in linuxd"
   },
   "lift_cfg_sites": {
     "//": "ferrix_load_built sites in a load file: a ceiling, lowered as they go (ledger 5714 (9)).",
@@ -1471,6 +1476,6 @@
   ],
   "lift_asm_exceptions": {
     "//": "Reused files that hold asm, with why it never runs in linuxd.",
-    "arch/x86_64/vdso.rs": "global_asm! into read-only data, mapped into programs"
+    "arch/x86_64/vdso/image.rs": "global_asm! into read-only data, mapped into programs"
   }
 }

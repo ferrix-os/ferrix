@@ -128,11 +128,11 @@ ABSENT: dict[tuple[str, str, int], str] = {
         "no instruction of the x86-64 release image carries this line in its inline chain: "
         "the Once's closure (Vec::from of the option) is folded with an identical one, by "
         "reading; AArch64's image holds it"),
-    ("aarch64", "src/kernel/core/iommu.rs", 3339): (
+    ("aarch64", "src/kernel/core/iommu.rs", 2047): (
         "nothing in this image provokes a fault: `Domain::provoke` and `provoke_interrupt` are "
         "called from amdvi_check.rs and device/check.rs under ferrix_iommu_pc or _riscv, and from "
         "pci/virtio.rs, which personality=user leaves out; by a search for the callers"),
-    ("aarch64", "src/kernel/core/iommu.rs", 3379): (
+    ("aarch64", "src/kernel/core/iommu.rs", 2087): (
         "nothing in this image provokes a fault: `Domain::provoke` and `provoke_interrupt` are "
         "called from amdvi_check.rs and device/check.rs under ferrix_iommu_pc or _riscv, and from "
         "pci/virtio.rs, which personality=user leaves out; by a search for the callers"),
@@ -154,9 +154,12 @@ ABSENT: dict[tuple[str, str, int], str] = {
 FAMILIES = {
     "ferrix_iommu_pc": (
         "src/kernel/core/iommu/amdvi.rs", "src/kernel/core/iommu/ivrs.rs",
-        "src/kernel/core/iommu/remapping.rs", "src/kernel/core/iommu/vtd.rs"),
-    "ferrix_iommu_smmu": ("src/kernel/core/iommu/smmuv3.rs",),
-    "ferrix_iommu_riscv": ("src/kernel/core/iommu/riscv.rs",),
+        "src/kernel/core/iommu/pc.rs", "src/kernel/core/iommu/remapping.rs",
+        "src/kernel/core/iommu/vtd.rs"),
+    "ferrix_iommu_smmu": (
+        "src/kernel/core/iommu/smmu.rs", "src/kernel/core/iommu/smmuv3.rs"),
+    "ferrix_iommu_riscv": (
+        "src/kernel/core/iommu/riscv.rs", "src/kernel/core/iommu/riscv_routes.rs"),
 }
 
 CFG = re.compile(r"#\[cfg\((\w+)\)\]")

@@ -172,7 +172,9 @@ after this branch has landed); E3 starts as a design note (N1-N12).
 file, `on` in every profile, `off` allowing `none` alone and conflicting with
 `personality=kernel`, since the load in ring 0 requires the boards'
 registrations (Q1.1, Q1.3). The two board crates are dependencies of the
-binary only in its table keyed `cfg(ferrix_board_glue = "on")`; an `off`
+binary only in its table keyed `cfg(ferrix_board_glue = "on")` (since
+2026-12-31 `cfg(all(ferrix_board_glue = "on", not(ferrix_personality = "user")))`,
+because a `personality=user` kernel registers no board); an `off`
 kernel without the Linux ABI has a `register_load` of its own, which
 requires no board registration and says on its `hooks` line that the kernel
 has no board glue: a board's own peripherals are never published and no boot

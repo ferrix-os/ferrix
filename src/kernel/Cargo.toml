@@ -27,10 +27,11 @@ ferrix-ustack.workspace = true
 
 # The board glue, installed by the composition root (docs/microkernel/
 # CRATE-SPLIT.md S2): parts that need the core and the item alone, which a
-# kernel without the Linux personality installs too. Only a board_glue=on
-# build depends on them (docs/microkernel/CORE-WITHOUT-EXTENSIONS.md E1b);
-# keyed as the table below is.
-[target.'cfg(ferrix_board_glue = "on")'.dependencies]
+# kernel without the Linux ABI installs too. Only a board_glue=on build whose
+# composition root installs them depends on them (docs/microkernel/
+# CORE-WITHOUT-EXTENSIONS.md E1b): a personality=user kernel registers no board,
+# so it is built without either. Keyed as the table below is.
+[target.'cfg(all(ferrix_board_glue = "on", not(ferrix_personality = "user")))'.dependencies]
 ferrix-kernel-board-gs201-usb.workspace = true
 ferrix-kernel-board-stm32mp1.workspace = true
 

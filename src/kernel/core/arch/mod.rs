@@ -898,10 +898,12 @@ pub use x86_64::{USER_INTO_CGROUP_PROGRAM, USER_OOM_PROGRAM};
 pub use aarch64::{
     SIGNAL_RED_ZONE, USER_DETHREAD_PROGRAM, USER_EXITS_PROGRAM, USER_HANDOFF_PROGRAM,
     USER_SIGNAL_PROGRAM, USER_STOPPED_PROGRAM, USER_SYSLOG_PROGRAM, USER_THREAD_PROGRAM,
-    USER_XSTATE_PROGRAM, UserContext, restore_signal_frame, setup_signal_frame,
+    USER_XSTATE_PROGRAM, UserContext,
 };
 #[cfg(target_arch = "aarch64")]
 pub(crate) use aarch64::{exception_code, fault_signal};
+#[cfg(all(target_arch = "aarch64", not(ferrix_shape = "micro")))]
+pub use aarch64::{restore_signal_frame, setup_signal_frame};
 #[cfg(target_arch = "arm")]
 pub use armv7a::{
     SIGNAL_RED_ZONE, USER_DETHREAD_PROGRAM, USER_EXITS_PROGRAM, USER_HANDOFF_PROGRAM,
@@ -1021,6 +1023,15 @@ pub use x86_64::dma_barrier;
 
 // A word of this processor's own record, read and changed atomically against
 // interrupts and migration: the preemption count (`sched::preempt`).
+#[cfg(all(
+    ferrix_shape = "micro",
+    any(
+        target_arch = "x86_64",
+        target_arch = "aarch64",
+        target_arch = "riscv64"
+    )
+))]
+mod no_linux;
 mod percpu;
 pub use percpu::this_cpu_add;
 pub(crate) use percpu::this_cpu_read;
@@ -1068,7 +1079,9 @@ pub use mips64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 #[cfg(target_arch = "riscv64")]
 pub use riscv64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
 #[cfg(target_arch = "x86_64")]
-pub use x86_64::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
+pub use x86_64::vdso_can_read_counter;
+#[cfg(all(target_arch = "x86_64", not(ferrix_shape = "micro")))]
+pub use x86_64::{USER_VDSO_PROGRAM, vdso_spec};
 
 // Whether a program can read the counter the kernel's clock counts, for a
 // driver's own timings: a separate question from the vDSO's, which only

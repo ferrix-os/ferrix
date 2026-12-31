@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1661,
+  "unreached": 1660,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -1264,18 +1264,6 @@
     "iommu.rs": {
       "ring": "core",
       "items": {
-        "fn Display for Unhonoured::fmt": {
-          "digest": "aba48f798ff90ce9",
-          "offsets": [0, 1, 2, 3]
-        },
-        "fn IdentityDomain::regions": {
-          "digest": "c2b196e3e57fdb6f",
-          "offsets": [0, 2]
-        },
-        "fn Programmed::identity_of": {
-          "digest": "46fe147ef99f572d",
-          "offsets": [4]
-        },
         "fn announce_intel_gpu": {
           "digest": "b02a0b2022f332e7",
           "offsets": [3, 10, 14, 15]
@@ -1295,6 +1283,19 @@
         "fn report_unchecked_faults": {
           "digest": "be2147992c426114",
           "offsets": [0, 1, 7, 10]
+        }
+      }
+    },
+    "iommu/pc.rs": {
+      "ring": "core",
+      "items": {
+        "fn Display for Unhonoured::fmt": {
+          "digest": "aba48f798ff90ce9",
+          "offsets": [0, 1, 2, 3]
+        },
+        "fn IdentityDomain::regions": {
+          "digest": "c2b196e3e57fdb6f",
+          "offsets": [0, 2]
         }
       }
     },

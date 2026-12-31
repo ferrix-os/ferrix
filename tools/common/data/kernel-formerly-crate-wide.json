@@ -1065,7 +1065,11 @@
       "before": "pub(crate)"
     },
     {
-      "item": "arch/x86_64/vdso.rs: USER_VDSO_PROGRAM (const)",
+      "item": "arch/x86_64/vdso/image.rs: USER_VDSO_PROGRAM (const)",
+      "before": "pub(crate)"
+    },
+    {
+      "item": "arch/x86_64/vdso.rs: USER_VDSO_PROGRAM (re-export)",
       "before": "pub(crate)"
     },
     {
@@ -1132,7 +1136,7 @@
       "before": "pub(crate)"
     },
     {
-      "item": "claim.rs: Claims::wait_within (method)",
+      "item": "claim/held.rs: Claims::wait_within (method)",
       "before": "pub(crate)"
     },
     {
@@ -1321,7 +1325,11 @@
       "before": "pub(crate)"
     },
     {
-      "item": "iommu.rs: IdentityDomain (struct)",
+      "item": "iommu/pc.rs: IdentityDomain (struct)",
+      "before": "pub(crate)"
+    },
+    {
+      "item": "iommu.rs: IdentityDomain (re-export)",
       "before": "pub(crate)"
     },
     {
@@ -1345,11 +1353,19 @@
       "before": "pub(crate)"
     },
     {
-      "item": "iommu.rs: frames_outside_allocator (fn)",
+      "item": "iommu/pc.rs: frames_outside_allocator (fn)",
       "before": "pub(crate)"
     },
     {
-      "item": "iommu.rs: identity_regions (fn)",
+      "item": "iommu.rs: frames_outside_allocator (re-export)",
+      "before": "pub(crate)"
+    },
+    {
+      "item": "iommu/pc.rs: identity_regions (fn)",
+      "before": "pub(crate)"
+    },
+    {
+      "item": "iommu.rs: identity_regions (re-export)",
       "before": "pub(crate)"
     },
     {
@@ -1357,7 +1373,11 @@
       "before": "pub(crate)"
     },
     {
-      "item": "iommu.rs: register_invalidations_pending (fn)",
+      "item": "iommu/pc.rs: register_invalidations_pending (fn)",
+      "before": "pub(crate)"
+    },
+    {
+      "item": "iommu.rs: register_invalidations_pending (re-export)",
       "before": "pub(crate)"
     },
     {

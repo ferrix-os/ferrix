@@ -76,6 +76,8 @@ pub mod switch;
 pub mod syscall;
 pub mod trap;
 
+#[cfg(ferrix_shape = "micro")]
+pub use super::no_linux::{decode_compat_syscall, decode_syscall};
 pub use cpu::hardware_random;
 pub use signal::{SIGNAL_RED_ZONE, UserContext};
 #[cfg(not(ferrix_shape = "micro"))]
@@ -724,6 +726,7 @@ const ROOT_SLOTS: usize = 512;
 /// jump table of, so it is bounded and clamped first: a processor that
 /// mispredicts the table's own bounds check then jumps through slot zero
 /// rather than through whatever lies past the table (Spectre variant 1).
+#[cfg(not(ferrix_shape = "micro"))]
 pub fn decode_syscall(number: usize) -> Option<Syscall> {
     nr::from_x86_64(super::nospec_index(number, nr::X86_64_END)?)
 }
@@ -778,6 +781,7 @@ pub const COMPAT_USER_END: u64 = 0xFFFF_E000;
 /// `int $0x80`, from a 32-bit program or a 64-bit one, as on Linux
 /// (`docs/I386.md` §3.2). Clamped against its own table's end for the reason
 /// [`decode_syscall`] is.
+#[cfg(not(ferrix_shape = "micro"))]
 pub fn decode_compat_syscall(number: usize) -> Option<Syscall> {
     nr::from_i386(super::nospec_index(number, nr::I386_END)?)
 }
@@ -2661,7 +2665,9 @@ pub const fn start_watchdogs() {}
 // The vDSO's code and the program that checks it. Declared last, so that the
 // lines above keep the numbers the coverage arguments cite them by.
 mod vdso;
-pub use vdso::{USER_VDSO_PROGRAM, vdso_can_read_counter, vdso_spec};
+pub use vdso::vdso_can_read_counter;
+#[cfg(not(ferrix_shape = "micro"))]
+pub use vdso::{USER_VDSO_PROGRAM, vdso_spec};
 
 /// Whether the lift reads the counter itself, and so is told its rate: when
 /// the vDSO can, the counter being the TSC.

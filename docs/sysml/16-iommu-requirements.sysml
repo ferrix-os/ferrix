@@ -71,7 +71,7 @@ package FerrixIommuRequirements {
                 reported behind the unit at the DRHD's register base as the stream
                 bus << 8 | device << 3 | function.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::place_dmar", "iommu::behind", "iommu::discover");
+            attribute :>> unit = ("iommu::pc::place_dmar", "iommu::behind", "iommu::discover");
         }
         requirement <'L.iommu.4'> iortMappingsArePlaced : ItemLowLevel {
             attribute :>> statement = "place_iort shall place a function behind the
@@ -82,7 +82,7 @@ package FerrixIommuRequirements {
                 reported behind the SMMUv3 at the IORT's base address as the stream
                 its root complex's ID mapping gives.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::place_iort", "iommu::behind");
+            attribute :>> unit = ("iommu::smmu::place_iort", "iommu::behind");
         }
         requirement <'L.iommu.5'> treeMapsArePlaced : ItemLowLevel {
             attribute :>> statement = "place_tree shall place a function behind the
@@ -109,7 +109,7 @@ package FerrixIommuRequirements {
                 function no endpoint scope or mapping otherwise places, is counted 1
                 unresolved and 0 bypassing.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::place_dmar", "iommu::place_iort",
+            attribute :>> unit = ("iommu::pc::place_dmar", "iommu::smmu::place_iort",
                 "iommu::place_tree", "iommu::behind");
         }
     }
@@ -129,8 +129,8 @@ package FerrixIommuRequirements {
                 and recorded by its unit, which a unit does only while translating: 1 or
                 more out-of-domain writes faulted (the `pci` line).";
             attribute :>> parent = "H.DMA.2";
-            attribute :>> unit = ("iommu::bring_up", "iommu::bring_up_vtd",
-                "iommu::bring_up_smmu", "iommu::vtd::Unit::open",
+            attribute :>> unit = ("iommu::bring_up", "iommu::pc::bring_up_vtd",
+                "iommu::smmu::bring_up_smmu", "iommu::vtd::Unit::open",
                 "iommu::vtd::Unit::enable", "iommu::vtd::Unit::command",
                 "iommu::vtd::Unit::invalidate_context",
                 "iommu::vtd::Unit::invalidate_iotlb", "iommu::vtd::Unit::wait",
@@ -139,7 +139,7 @@ package FerrixIommuRequirements {
                 "iommu::smmuv3::Unit::enable", "iommu::smmuv3::Unit::control",
                 "iommu::smmuv3::Unit::command", "iommu::smmuv3::Unit::wait",
                 "iommu::smmuv3::frames", "iommu::smmuv3::write64",
-                "iommu::bring_up_riscv", "iommu::riscv::locate", "iommu::riscv::bar",
+                "iommu::riscv_routes::bring_up_riscv", "iommu::riscv::locate", "iommu::riscv::bar",
                 "iommu::riscv::on_bus", "iommu::riscv::Unit::open",
                 "iommu::riscv::Unit::program", "iommu::riscv::Unit::command",
                 "iommu::riscv::Unit::wait", "iommu::riscv::frames",
@@ -160,7 +160,7 @@ package FerrixIommuRequirements {
                 with its reason on the bring-up line, 0 translating, and its register
                 window is unmapped.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::bring_up_vtd", "iommu::bring_up_smmu",
+            attribute :>> unit = ("iommu::pc::bring_up_vtd", "iommu::smmu::bring_up_smmu",
                 "iommu::vtd::Unit::open", "iommu::smmuv3::Unit::open",
                 "iommu::vtd::say_refused", "iommu::BringUp::refuse");
         }
@@ -191,14 +191,14 @@ package FerrixIommuRequirements {
                 against that stream: 1 or more out-of-domain writes faulted (the `pci`
                 line).";
             attribute :>> parent = "H.DMA.3";
-            attribute :>> unit = ("iommu::domain_for", "iommu::domain_placed", "iommu::vtd_placed",
-                "iommu::vtd_unit_for",
-                "iommu::smmu_stream_for", "iommu::endpoints", "iommu::Domain::with",
+            attribute :>> unit = ("iommu::domain_for", "iommu::domain_placed", "iommu::pc::vtd_placed",
+                "iommu::pc::vtd_unit_for",
+                "iommu::smmu::smmu_stream_for", "iommu::pc::endpoints", "iommu::Domain::with",
                 "iommu::Translation::stream", "iommu::vtd::Unit::attach",
                 "iommu::vtd::Unit::install", "iommu::vtd::read_entry",
                 "iommu::vtd::write_entry", "iommu::smmuv3::Unit::attach",
                 "iommu::smmuv3::read_entry", "iommu::smmuv3::write_entry",
-                "iommu::riscv_stream_for", "iommu::function_of",
+                "iommu::riscv_routes::riscv_stream_for", "iommu::riscv_routes::function_of",
                 "iommu::riscv::Unit::attach", "iommu::riscv::Unit::leaf_for",
                 "iommu::riscv::Unit::context_of", "iommu::riscv::Unit::split",
                 "iommu::riscv::Unit::attached_at", "iommu::riscv::Unit::map_root",
@@ -650,9 +650,9 @@ package FerrixIommuRequirements {
                 the boot panics on the rng's untranslated DMA, and with placement
                 ignoring sub-hierarchies test-boot fails on 2 bypassing.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::place_dmar", "iommu::Scope::places",
-                "iommu::vtd_unit_for", "iommu::learn_bridge", "iommu::bring_up_vtd",
-                "iommu::explicit_dmar", "iommu::record_scopes");
+            attribute :>> unit = ("iommu::pc::place_dmar", "iommu::pc::Scope::places",
+                "iommu::pc::vtd_unit_for", "iommu::learn_bridge", "iommu::pc::bring_up_vtd",
+                "iommu::pc::explicit_dmar", "iommu::pc::record_scopes");
         }
         requirement <'L.iommu.47'> onlyQueuedInvalidation : ItemLowLevel {
             attribute :>> statement = "A VT-d unit without ECAP.QI shall be left
@@ -682,7 +682,7 @@ package FerrixIommuRequirements {
                 "iommu::vtd::Unit::invalidate_context",
                 "iommu::vtd::Unit::invalidate_iotlb",
                 "iommu::vtd::Unit::register_invalidation_pending",
-                "iommu::register_invalidations_pending", "iommu::vtd::invalidations");
+                "iommu::pc::register_invalidations_pending", "iommu::vtd::invalidations");
         }
         requirement <'L.iommu.48'> aFailedInvalidationReleasesNothing : ItemLowLevel {
             attribute :>> statement = "A VT-d invalidation whose wait status is not
@@ -874,8 +874,8 @@ package FerrixIommuRequirements {
                 unresolved; two catch-alls give Several and every such function
                 unresolved; an unfollowed explicit scope is never the catch-all's.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::place_dmar", "iommu::vtd_unit_for",
-                "iommu::record_catch_alls");
+            attribute :>> unit = ("iommu::pc::place_dmar", "iommu::pc::vtd_unit_for",
+                "iommu::pc::record_catch_alls");
         }
         requirement <'L.iommu.63'> anExplicitScopeOutranksTheCatchAll : ItemLowLevel {
             attribute :>> statement = "A function an explicit scope of a VT-d unit
@@ -885,7 +885,7 @@ package FerrixIommuRequirements {
             attribute :>> criterion = "Host test: place with an explicit scope of a
                 refused unit and a catch-all answers the refused unit.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::vtd_unit_for", "iommu::bring_up_vtd");
+            attribute :>> unit = ("iommu::pc::vtd_unit_for", "iommu::pc::bring_up_vtd");
         }
         requirement <'L.iommu.64'> everyFaultRecordIsRead : ItemLowLevel {
             attribute :>> statement = "ferrix_paging::vtd::unit::fault_records shall
@@ -940,8 +940,8 @@ package FerrixIommuRequirements {
                 counted untranslated. QEMU's DMAR has no RMRR, so the boot half
                 rests on the N150's log (its BACKLOG row).";
             attribute :>> parent = ("H.DMA.1", "H.FAIL.1");
-            attribute :>> unit = ("iommu::bring_up_vtd",
-                "iommu::say_unit", "iommu::domain_for", "iommu::discover",
+            attribute :>> unit = ("iommu::pc::bring_up_vtd",
+                "iommu::pc::say_unit", "iommu::domain_for", "iommu::discover",
                 "iommu::translates");
         }
         requirement <'L.iommu.68'> protectedRegionsAreOnlyReadWhereTheyExist : ItemLowLevel {
@@ -980,7 +980,7 @@ package FerrixIommuRequirements {
                 'on', 'OFF', 'off ' and '0' do not. Every checked boot reads Vtd 1
                 back from the audit record.";
             attribute :>> parent = ("H.DMA.1", "H.AUD.7");
-            attribute :>> unit = ("iommu::vtd_off_asked", "iommu::bring_up_vtd");
+            attribute :>> unit = ("iommu::vtd_off_asked", "iommu::pc::bring_up_vtd");
         }
         requirement <'L.iommu.72'> anUncheckedBootSaysItsFaults : ItemLowLevel {
             attribute :>> statement = "A boot that skips its checks shall read
@@ -1012,10 +1012,10 @@ package FerrixIommuRequirements {
                 one page fewer mapped the check fails. Identity before TE on a real
                 RMRR is open: the N150 box row in BACKLOG.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::bring_up_vtd", "iommu::plan_rmrrs",
-                "iommu::attach_identities", "iommu::honour_and_translate",
+            attribute :>> unit = ("iommu::pc::bring_up_vtd", "iommu::pc::plan_rmrrs",
+                "iommu::pc::attach_identities", "iommu::pc::honour_and_translate",
                 "iommu::vtd::Unit::attach_identity",
-                "iommu::say_identity");
+                "iommu::pc::say_identity");
         }
         requirement <'L.iommu.74'> anRmrrThatCannotBeHonouredHoldsItsUnit : ItemLowLevel {
             attribute :>> statement = "An RMRR naming a function behind a VT-d unit
@@ -1038,8 +1038,8 @@ package FerrixIommuRequirements {
                 refused RMRR holds its unit, and the line it prints, rest on code
                 review and the N150 box row: no QEMU table has an RMRR.";
             attribute :>> parent = ("H.DMA.1", "H.FAIL.1");
-            attribute :>> unit = ("iommu::plan_rmrrs", "iommu::frames_outside_allocator",
-                "iommu::say_unit", "iommu::Unhonoured::fmt");
+            attribute :>> unit = ("iommu::pc::plan_rmrrs", "iommu::pc::frames_outside_allocator",
+                "iommu::pc::say_unit", "iommu::pc::Unhonoured::fmt");
         }
         requirement <'L.iommu.75'> rmrrFramesAreNeverTheAllocators : ItemLowLevel {
             attribute :>> statement = "Every frame of an honoured RMRR shall be
@@ -1053,8 +1053,8 @@ package FerrixIommuRequirements {
                 allocator's. Host test: an RMRR over RAM is refused. On a real RMRR:
                 the N150 box row.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::frames_outside_allocator",
-                "iommu::identity_regions");
+            attribute :>> unit = ("iommu::pc::frames_outside_allocator",
+                "iommu::pc::identity_regions");
         }
         requirement <'L.iommu.76'> aPinOverAnRmrrIsRefused : ItemLowLevel {
             attribute :>> statement = "Domain::pin shall refuse, with
@@ -1096,9 +1096,9 @@ package FerrixIommuRequirements {
                 each fail the check. Host test: topology::agrees on the N150's
                 topology.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::domain_for", "iommu::IdentityDomain::claim",
+            attribute :>> unit = ("iommu::domain_for", "iommu::pc::IdentityDomain::claim",
                 "iommu::Domain::drop", "iommu::Translation::detach",
-                "iommu::IdentityDomain::release");
+                "iommu::pc::IdentityDomain::release");
         }
     }
 
@@ -1128,7 +1128,7 @@ package FerrixIommuRequirements {
             attribute :>> unit = ("iommu::vtd::Unit::open", "iommu::vtd::unit_frames",
                 "iommu::vtd::Unit::enable", "iommu::vtd::Unit::start_table",
                 "iommu::vtd::Unit::start_remapping", "iommu::vtd::Unit::translate",
-                "iommu::bring_up_vtd", "iommu::remapping::bring_up",
+                "iommu::pc::bring_up_vtd", "iommu::remapping::bring_up",
                 "iommu::remapping::record");
         }
         requirement <'L.iommu.52'> anEntryIsWrittenOnceAndInvalidated : ItemLowLevel {
@@ -1199,7 +1199,7 @@ package FerrixIommuRequirements {
             attribute :>> parent = "H.DMA.9";
             attribute :>> unit = ("iommu::remapping::interrupts_isolated",
                 "iommu::remapping::function_isolated", "iommu::remapping::note_bypassing",
-                "iommu::report", "iommu::programmed_unit_for");
+                "iommu::report", "iommu::pc::programmed_unit_for");
         }
         requirement <'L.iommu.111'> aRiscVDevicesMessagesReachItsFileAlone : ItemLowLevel {
             attribute :>> statement = "On RV64 a PCI function's interrupts shall count as
@@ -1226,8 +1226,8 @@ package FerrixIommuRequirements {
                 capability alone (isolated with no MSI page table); the routed entry made a
                 write-through to the IMSIC file (the other function's vector arrives).";
             attribute :>> parent = "H.DMA.9";
-            attribute :>> unit = ("iommu::riscv_interrupts_isolated", "iommu::riscv_isolating",
-                "iommu::route_interrupt_file", "iommu::routes_interrupts",
+            attribute :>> unit = ("iommu::riscv_routes::riscv_interrupts_isolated", "iommu::riscv_routes::riscv_isolating",
+                "iommu::riscv_routes::route_interrupt_file", "iommu::riscv_routes::routes_interrupts",
                 "iommu::riscv::Unit::route_interrupts", "iommu::riscv::Unit::routed",
                 "iommu::riscv::Unit::isolates_interrupts",
                 "iommu::riscv::Unit::confines_messages", "iommu::riscv::Unit::msi_table",
@@ -1403,7 +1403,7 @@ package FerrixIommuRequirements {
                 0xfc, its NMI, and its message naming another function's index each
                 fault with reason 0x80 from edu and arrive nowhere.";
             attribute :>> parent = ("H.DMA.9");
-            attribute :>> unit = ("iommu::remapping::route", "iommu::remapper_for");
+            attribute :>> unit = ("iommu::remapping::route", "iommu::pc::remapper_for");
         }
         requirement <'L.iommu.93'> theConsoleLineByItsSpecialEntry : ItemLowLevel {
             attribute :>> statement = "The console's I/O APIC line shall be converted only when an IVHD
@@ -1428,7 +1428,7 @@ package FerrixIommuRequirements {
                 own address, refuses the page beside, and refuses a pin over the
                 page.";
             attribute :>> parent = ("H.DMA.1");
-            attribute :>> unit = ("iommu::ivrs::plan", "iommu::amdvi::Unit::attach_identity", "iommu::IdentityDomain::claim_amdvi", "iommu::ivrs::attach", "iommu::Translation::identity", "device::DeviceNode::give_check_domain");
+            attribute :>> unit = ("iommu::ivrs::plan", "iommu::amdvi::Unit::attach_identity", "iommu::pc::IdentityDomain::claim_amdvi", "iommu::ivrs::attach", "iommu::Translation::identity", "device::DeviceNode::give_check_domain");
         }
         requirement <'L.iommu.95'> unhonourableIvmdHoldsRemappingOnly : ItemLowLevel {
             attribute :>> statement = "An IVMD for every peripheral, one naming a devid the unit does not
@@ -1456,7 +1456,7 @@ package FerrixIommuRequirements {
             attribute :>> criterion = "Host tests: nazuna's bus 0xFF, named by a range and then an alias
                 range, arrives as 00:14.5; an alias select is read as one.";
             attribute :>> parent = ("H.DMA.1");
-            attribute :>> unit = ("iommu::ivrs::placed", "iommu::ivrs_behind", "iommu::amdvi_placed", "iommu::amdvi_unit_for");
+            attribute :>> unit = ("iommu::ivrs::placed", "iommu::pc::ivrs_behind", "iommu::pc::amdvi_placed", "iommu::pc::amdvi_unit_for");
         }
         requirement <'L.iommu.98'> amdviOff : ItemLowLevel {
             attribute :>> statement = "ferrix_paging::amdvi::unit::switched_off shall answer true for the
@@ -1489,7 +1489,7 @@ package FerrixIommuRequirements {
             attribute :>> criterion = "Host test on nazuna's IVRS: 00:00.0 is the root complex; with bus
                 mastering on, of another class, or named by an entry it is not.";
             attribute :>> parent = ("H.DMA.1", "H.DMA.9");
-            attribute :>> unit = ("iommu::ivrs::exempt", "iommu::discover", "iommu::Counted::fmt", "iommu::place_ivrs");
+            attribute :>> unit = ("iommu::ivrs::exempt", "iommu::discover", "iommu::Counted::fmt", "iommu::pc::place_ivrs");
         }
         requirement <'L.iommu.101'> aRetargetIsOneStore : ItemLowLevel {
             attribute :>> statement = "Retargeting a present interrupt remapping
@@ -1580,7 +1580,7 @@ package FerrixIommuRequirements {
                 to its frame in each case.";
             attribute :>> parent = "H.DMA.3";
             attribute :>> unit = ("iommu::Domain::pin", "iommu::Domain::pin_runs",
-                "iommu::Domain::pin_with", "iommu::map_all", "iommu::starts_run",
+                "iommu::Domain::pin_with", "iommu::map_all", "iommu::pc::starts_run",
                 "iommu::Translation::blocks", "iommu::vtd::Unit::map_run",
                 "mm::map_io_run");
         }
@@ -1733,8 +1733,8 @@ package FerrixIommuRequirements {
                 its driver starts; with the drive's own entry naming no unit it is unresolved and its driver is not
                 started.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::riscv_arrival", "iommu::riscv_stream_for", "iommu::place_tree",
-                "iommu::bring_up_riscv", "iommu::message_requester", "iommu::function_of");
+            attribute :>> unit = ("iommu::riscv_routes::riscv_arrival", "iommu::riscv_routes::riscv_stream_for", "iommu::place_tree",
+                "iommu::riscv_routes::bring_up_riscv", "iommu::message_requester", "iommu::riscv_routes::function_of");
         }
         requirement <'L.iommu.118'> aRiscVUnitIsRefusedByNameAndKept : ItemLowLevel {
             attribute :>> statement = "bring_up shall turn translation on for a RISC-V IOMMU the tree describes as a
@@ -1750,9 +1750,9 @@ package FerrixIommuRequirements {
                 and with QEMU's tree they are not. Host tests: a disabled unit's registers are listed, and a unit below a dma-noncoherent node is
                 not coherent.";
             attribute :>> parent = "H.DMA.1";
-            attribute :>> unit = ("iommu::bring_up_riscv", "iommu::open_riscv", "iommu::count_riscv",
+            attribute :>> unit = ("iommu::riscv_routes::bring_up_riscv", "iommu::riscv_routes::open_riscv", "iommu::riscv_routes::count_riscv",
                 "iommu::riscv::platform_refusal", "iommu::riscv::incoherent", "iommu::riscv::Unit::open",
-                "iommu::riscv_loose", "device::Reserved::add_units");
+                "iommu::pc::riscv_loose", "device::Reserved::add_units");
         }
         requirement <'L.iommu.119'> accessControlIsTurnedOn : ItemLowLevel {
             attribute :>> statement = "Before any driver has a PCI function, enumeration shall set in every function

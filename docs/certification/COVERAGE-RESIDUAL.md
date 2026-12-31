@@ -8,7 +8,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1661 | 344 | 208 | **1109** |
+| x86_64 | coverage | 1660 | 344 | 208 | **1108** |
 | aarch64 | debug | 560 | 279 | 126 | **155** |
 | armv7a | debug | 837 | 343 | 287 | **207** |
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1661** unreached statements, coverage profile.
+**1660** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -29,7 +29,7 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when something has already failed | 59 | 4% |
 | Run, and credited to another line | 5 | 0% |
 | Hardware the measured machine does not have | 208 | 13% |
-| Needs a test | 1109 | 67% |
+| Needs a test | 1108 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
 
@@ -131,7 +131,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `core` | `iommu.rs` |
 
-### x86_64: Needs a test — 1109 statements
+### x86_64: Needs a test — 1108 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -155,14 +155,14 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 24 | `item` | `init.rs` |
 | 23 | `core` | `arch/x86_64/cpu.rs` |
 | 21 | `core` | `arch/x86_64/msrlog/decode.rs` |
-| 19 | `core` | `iommu.rs` |
 | 16 | `core` | `arch/x86_64/apic.rs` |
 | 15 | `core` | `arch/x86_64/framebuffer.rs` |
 | 15 | `core` | `iommu/remapping.rs` |
 | 15 | `core` | `sched/wait.rs` |
 | 15 | `core` | `user/space.rs` |
 | 13 | `core` | `sched/inspect.rs` |
-| 239 | | *and 47 more files* |
+| 13 | `core` | `sched/mod.rs` |
+| 244 | | *and 48 more files* |
 
 ### x86_64: argued line by line — 212 statements
 

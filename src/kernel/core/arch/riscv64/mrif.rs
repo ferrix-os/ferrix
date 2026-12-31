@@ -76,7 +76,7 @@ static MAKING: crate::iommu::gate::Gate = crate::iommu::gate::Gate::new();
 /// No identity, no frame or no memory left, or what the IOMMU refused.
 pub(super) fn msi_allocate(device: u32) -> Option<Result<Msi, &'static str>> {
     let doorbell = aia::msi_doorbell()?;
-    if !crate::iommu::routes_interrupts(device) {
+    if !crate::iommu::riscv_routes::routes_interrupts(device) {
         return None;
     }
     Some(allocate(device, doorbell))
@@ -127,7 +127,7 @@ fn make(device: u32, doorbell: u64) -> Result<File, &'static str> {
     let frame = mm::allocate_frames(0).ok_or("no frame for an interrupt file")?;
     mm::zero_frame(frame);
     let phys = frame * PAGE_SIZE;
-    match crate::iommu::route_interrupt_file(device, phys, doorbell, notice) {
+    match crate::iommu::riscv_routes::route_interrupt_file(device, phys, doorbell, notice) {
         Some(Ok(())) => Ok(File {
             device,
             phys,

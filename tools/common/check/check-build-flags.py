@@ -671,6 +671,10 @@ def exception_problems(table: dict, registry: dict, profiles: dict[str, dict]) -
 # declared flag and value of the flags xtask gives rustc.
 DEPENDENCY_TABLES = ("dependencies", "build-dependencies", "dev-dependencies")
 KEYED = re.compile(r'^cfg\(\s*ferrix_([a-z0-9_]+)\s*=\s*"([^"]*)"\s*\)$')
+# One flag's value, but not in the builds one other value names: a part only some of
+# a flag's builds install (the board glue, which no personality=user kernel registers).
+ONE = r'ferrix_([a-z0-9_]+)\s*=\s*"([^"]*)"'
+KEYED_BUT = re.compile(rf'^cfg\(\s*all\(\s*{ONE}\s*,\s*not\(\s*{ONE}\s*\)\s*\)\s*\)$')
 # The three places that list the flags given to rustc, which must agree:
 # xtask's cargo.rs, the build script that refuses a disagreement, and the
 # Ferrocene step, which builds the kernel crates outside xtask.
@@ -734,16 +738,18 @@ def manifest_problems(manifests: list[tuple[str, dict]], reference: dict, flag_f
                 problems.append(f"{rel}: a dependency table keyed {key}; only the manifests "
                                 "certification-item.json's keyed_dependency_tables names may key a table "
                                 "on a build flag, with the keys it lists (rule 6 b)")
-            match = KEYED.match(key)
+            match = KEYED.match(key) or KEYED_BUT.match(key)
             if match is None:
-                problems.append(f"{rel}: the key {key} is not one flag's cfg, cfg(ferrix_<flag> = \"<value>\")")
+                problems.append(f"{rel}: the key {key} is not one flag's cfg, cfg(ferrix_<flag> = \"<value>\"), "
+                                "nor that but for one other value, cfg(all(<one>, not(<one>)))")
                 continue
-            flag, value = match.groups()
-            if value not in declared.get(flag, {}).get("values", {}):
-                problems.append(f"{rel}: the key {key} names an undeclared flag or value (build-flags.toml)")
-            elif flag not in given:
-                problems.append(f"{rel}: the key {key} names {flag}, which xtask does not give rustc "
-                                f"(MANIFEST_FLAGS: {', '.join(sorted(given))})")
+            words = match.groups()
+            for flag, value in zip(words[::2], words[1::2]):
+                if value not in declared.get(flag, {}).get("values", {}):
+                    problems.append(f"{rel}: the key {key} names an undeclared flag or value (build-flags.toml)")
+                elif flag not in given:
+                    problems.append(f"{rel}: the key {key} names {flag}, which xtask does not give rustc "
+                                    f"(MANIFEST_FLAGS: {', '.join(sorted(given))})")
     for rel, keys in sorted(record.items()):
         for key in keys:
             if key not in seen.get(rel, set()):
@@ -1064,6 +1070,14 @@ def _manifest_self_test() -> list[str]:
         ("a key naming a flag xtask does not give rustc",
          ("src/lib/x/Cargo.toml", {"target": {'cfg(ferrix_checks = "on")': {"dependencies": {}}}}),
          "does not give rustc"),
+        ("a two-flag key naming an undeclared value",
+         ("src/lib/x/Cargo.toml", {"target": {
+             'cfg(all(ferrix_linux_abi = "on", not(ferrix_personality = "maybe")))': {"dependencies": {}}}}),
+         "undeclared flag or value"),
+        ("a key of two flags' values at once",
+         ("src/lib/x/Cargo.toml", {"target": {
+             'cfg(all(ferrix_linux_abi = "on", ferrix_personality = "kernel"))': {"dependencies": {}}}}),
+         "is not one flag's cfg"),
         ("a key that is not one flag's cfg",
          ("src/lib/x/Cargo.toml", {"target": {'cfg(any(ferrix_checks = "on", unix))': {"dependencies": {}}}}),
          "is not one flag's cfg"),

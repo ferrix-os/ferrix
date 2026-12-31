@@ -1598,14 +1598,14 @@ package FerrixX8664Requirements {
                 interrupted code's mode it is entered on an i386 frame and the check
                 fails by name.";
             attribute :>> parent = "H.TRAP.9";
-            attribute :>> unit = ("arch::x86_64::signal::setup_signal_frame", "arch::x86_64::signal::setup_native",
-                "arch::x86_64::signal::frame_is_buildable",
-                "arch::x86_64::signal::place",
-                "arch::x86_64::signal::write_fp_area",
+            attribute :>> unit = ("arch::x86_64::signal::frame::setup_signal_frame", "arch::x86_64::signal::frame::setup_native",
+                "arch::x86_64::signal::frame::frame_is_buildable",
+                "arch::x86_64::signal::frame::place",
+                "arch::x86_64::signal::frame::write_fp_area",
                 "arch::x86_64::signal::UserContext::registers",
                 "arch::x86_64::signal::UserContext::store_syscall",
-                "arch::x86_64::signal::restore_signal_frame",
-                "arch::x86_64::signal::restore_fpu",
+                "arch::x86_64::signal::frame::restore_signal_frame",
+                "arch::x86_64::signal::frame::restore_fpu",
                 "arch::x86_64::signal::UserContext::set_registers",
                 "arch::x86_64::signal::resume_context");
         }
@@ -1626,7 +1626,7 @@ package FerrixX8664Requirements {
                 exits 0 (the `sigsegv` line); with the three left zero the
                 program exits 1 and the check fails by name.";
             attribute :>> parent = "H.TRAP.9";
-            attribute :>> unit = "arch::x86_64::signal::put_cause";
+            attribute :>> unit = "arch::x86_64::signal::frame::put_cause";
             attribute :>> scope = "personality=kernel";
         }
         requirement <'L.x86_64.175'> machineCheckTakenOnEveryProcessor : ItemLowLevel {
@@ -1731,7 +1731,7 @@ package FerrixX8664Requirements {
                 code the program exits 25 and the check fails by name; with the 4 GiB
                 refusal removed the boot stops on the kernel's IRETQ.";
             attribute :>> parent = "H.TRAP.5";
-            attribute :>> unit = ("arch::x86_64::signal::restore_signal_frame",
+            attribute :>> unit = ("arch::x86_64::signal::frame::restore_signal_frame",
                 "arch::x86_64::signal::restored_code_selector");
         }
         requirement <'L.x86_64.44'> sanitisedContext : ItemLowLevel {
@@ -1751,8 +1751,8 @@ package FerrixX8664Requirements {
                 clobbered by the handler, reads back after the return for each ABI;
                 a frame with reserved MXCSR bits set returns without a #GP.";
             attribute :>> parent = "H.TRAP.9";
-            attribute :>> unit = ("arch::x86_64::signal::write_fp_area",
-                "arch::x86_64::signal::restore_fpu",
+            attribute :>> unit = ("arch::x86_64::signal::frame::write_fp_area",
+                "arch::x86_64::signal::frame::restore_fpu",
                 "arch::x86_64::signal::compat::write_fpstate");
         }
         requirement <'L.x86_64.46'> frameRefusedAtSetup : ItemLowLevel {
@@ -1762,7 +1762,7 @@ package FerrixX8664Requirements {
             attribute :>> criterion = "A program that signals itself with such a
                 handler is ended with SIGSEGV, 1 of 1 per ABI.";
             attribute :>> parent = "H.TRAP.9";
-            attribute :>> unit = ("arch::x86_64::signal::frame_is_buildable",
+            attribute :>> unit = ("arch::x86_64::signal::frame::frame_is_buildable",
                 "arch::x86_64::signal::compat::place");
         }
     }
@@ -2324,7 +2324,7 @@ package FerrixX8664Requirements {
             attribute :>> parent = ("H.TRAP.4", "H.TRAP.9");
             attribute :>> unit = ("arch::x86_64::trap::classify",
                 "arch::x86_64::trap::fault_signal",
-                "arch::x86_64::signal::put_cause");
+                "arch::x86_64::signal::frame::put_cause");
         }
         requirement <'L.x86_64.210'> anI386IntoIsOverflow : ItemLowLevel {
             doc /* Linux's do_error_trap for X86_TRAP_OF forces SIGSEGV with
@@ -3497,7 +3497,7 @@ package FerrixX8664Requirements {
                 where its code is, and a program calling each answers between two
                 system calls: exit 120.";
             attribute :>> parent = "H.SCHED.9";
-            attribute :>> unit = "arch::x86_64::vdso::vdso_spec";
+            attribute :>> unit = "arch::x86_64::vdso::image::vdso_spec";
         }
         requirement <'L.x86_64.102'> idleProcessorIsWokenByIpi : ItemLowLevel {
             attribute :>> statement = "A secondary that masks interrupts, finds no
@@ -3769,11 +3769,11 @@ package FerrixX8664Requirements {
                 set_xstate_bv's masks both taken out, the boot stops on a #GP in
                 ring 0, under TCG and under KVM.";
             attribute :>> parent = "H.TRAP.9";
-            attribute :>> unit = ("arch::x86_64::signal::uc_flags",
-                "arch::x86_64::signal::fp_area",
-                "arch::x86_64::signal::fp_area_bytes",
-                "arch::x86_64::signal::xstate_in",
-                "arch::x86_64::signal::restore_fpu",
+            attribute :>> unit = ("arch::x86_64::signal::frame::uc_flags",
+                "arch::x86_64::signal::frame::fp_area",
+                "arch::x86_64::signal::frame::fp_area_bytes",
+                "arch::x86_64::signal::frame::xstate_in",
+                "arch::x86_64::signal::frame::restore_fpu",
                 "arch::x86_64::switch::UserState::set_xstate_bv");
         }
         requirement <'L.x86_64.123'> avxWithheldWhereVectorRegistersLeak : ItemLowLevel {

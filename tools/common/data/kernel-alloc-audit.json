@@ -101,11 +101,6 @@
       "what": "the first processes' descriptions, lists and images, the images service units are handed, and their network pairs",
       "sites": 23
     },
-    "claim.rs": {
-      "bucket": "boot",
-      "what": "the device tree's claims, before the seal",
-      "sites": 2
-    },
     "console/input.rs": {
       "bucket": "none",
       "what": "marked NOALLOC: the input ring, sized once",
@@ -209,7 +204,22 @@
     "iommu.rs": {
       "bucket": "job",
       "what": "pin_with's list: the pinning driver's job",
-      "sites": 29
+      "sites": 11
+    },
+    "iommu/pc.rs": {
+      "bucket": "boot",
+      "what": "the units, identity domains, scopes and catch-alls of the DMAR and the IVRS, at bring-up, before the seal",
+      "sites": 11
+    },
+    "iommu/riscv_routes.rs": {
+      "bucket": "boot",
+      "what": "the tree's routes and the units found, at bring-up, before the seal",
+      "sites": 3
+    },
+    "iommu/smmu.rs": {
+      "bucket": "boot",
+      "what": "the IORT's units, at bring-up, before the seal",
+      "sites": 4
     },
     "iommu/amdvi.rs": {
       "bucket": "pool",

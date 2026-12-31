@@ -45,7 +45,7 @@ NOT_BUILT = re.compile(
     r"^(fs/|net/|interfaces/|lift/|lift_|kernel_load|tty|cgroup|init"
     r"|syscall/(?!native|program\.rs|uaccess\.rs|mod\.rs)"
     r"|console/screen\.rs|panic/screen\.rs|discovery/powerctl|discovery/firmware\.rs"
-    r"|discovery/devmgr/hybrid\.rs$|user/space/linux_policy\.rs$"
+    r"|discovery/devmgr/hybrid\.rs$|user/space/linux_policy\.rs$|claim/held\.rs$"
     r"|arch/x86_64/powerctl)"
 )
 # The board glue's parts: compiled into every kernel with board_glue=on, so rustc
