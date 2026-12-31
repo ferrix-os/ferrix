@@ -1631,8 +1631,8 @@ pub static NET_CORE: Explanation = Explanation {
          path: `Stack::poll_transmit`'s loopback turn, or `NetCore::take_frames`, changed.",
         "A socket call reached the stack and the stack did not move: the net core's task is \
          not running, or `NetCore::with` stopped draining the egress after the call.",
-        "A blocking call waited for ever, or only its recheck ended it: the stack changed a socket \
-         `ferrix_net::Moved` does not name, or `NetCore::wake_waiters` woke not the one named.",
+        "A blocked call was never woken, or a socket was for another's traffic: `ferrix_net::Moved` \
+         names too few or too many, or `NetCore::wake_waiters` woke others than those it names.",
         "A connection was refused that should have been made, or made that should have been \
          refused: the listener lookup in `src/lib/network/net`'s TCP input, or the reset it sends a \
          segment with nowhere to go.",

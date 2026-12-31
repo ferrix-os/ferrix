@@ -2175,9 +2175,15 @@ woke the queue, an interrupt handler included. Its bound:
 * **Sockets that moved together**: a call into a namespace's stack wakes the
   queue of each socket it changed, with preemption off under
   `NetCore::waiters`. One to 16 are named; past 16 every open socket's of the
-  namespace is woken, which the jobs' memory limits bound (F-37). A frame or
-  a call changes one socket, or a listener and its connection; closing a
-  listener or a tick with many timers due can change more. Not measured.
+  namespace is woken, which the jobs' memory limits bound (F-37). A call
+  changes one socket, or a listener and its connection, and over the
+  loopback those its own frame reaches as well. A frame changes those of its
+  connection, and beside them every packet socket that wants it and every raw
+  one of its protocol that has room for it: with 17 of these, which take
+  CAP_NET_RAW to open and are read as fast as they fill, each such frame
+  wakes the whole namespace. Closing a
+  listener or a tick with many timers due can change more than 16 too. Not
+  measured (`BACKLOG.md`).
 * **Nesting**: a list's queue is hooked only by the marks of the epoll sets
   that hold its set, at most `MAX_NESTS` deep, so the chain of hook locks is
   at most `MAX_NESTS + 1` long, and acyclic (`fs::epoll`'s `NESTING` lock

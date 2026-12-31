@@ -12,7 +12,10 @@ SITES (H1): `check-fallible-alloc.py`'s own scan of the item's files, its sites 
 marker is FATAL-ALLOC. A site is mapped to the functions of the image any of whose
 instructions has its line in its inline chain (`addr2line -i`), so a site inlined into a
 caller counts as the caller's. A site no instruction comes from is listed as not in this
-image, by file and line.
+image, by file and line, and passed only for one of three reasons, printed with it: its file
+is another architecture's; ABSENT names it with why; or it is in a file, or under a plain
+`#[cfg(name)]`, of a family of FAMILIES of which this image has no instruction at all. Any
+other absent site fails.
 
 ROOTS (H2): what can run after the seal, read from the image: the trap entry
 (`trap::dispatch` on AArch64; the system call entry and every interrupt stub on x86-64,
@@ -28,7 +31,14 @@ function as a root.
 LIMITS (H7): one image's call graph; indirect calls over-approximated by address-taken
 roots; the debug line table trusted to attribute an instruction to its source line; a
 root that runs only before the seal (a boot task spawned and finished early) reads as
-post-seal until it is exempted by name. Markers are counted beside the sites: a marker
+post-seal until it is exempted by name. What a cfg governs is read from the source's
+brackets, not by a parser: it is taken to end at the first closing brace or semicolon, and
+where no item or statement begins (a match arm, a field, a variant, an element) at the first
+comma. Read too short, a site fails. Read too long, a site with no code in the image could
+pass for the family's: so it is for a cfg on a function's last generic parameter, which is
+read as on its body too, and for a second statement on the line where the first one ends;
+the source has neither (ledger 12879 X2). A `not`, an `any`, an `all` and a `cfg!` govern
+nothing here. Markers are counted beside the sites: a marker
 covering no flagged call, or one call flagged twice, is named in the count line.
 """
 import importlib.util
@@ -37,6 +47,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 from collections import deque
 from pathlib import Path
 
@@ -163,6 +174,12 @@ FAMILIES = {
 }
 
 CFG = re.compile(r"#\[cfg\((\w+)\)\]")
+# An item or a statement, after its other attributes: a comma may stand in its generics or
+# its `where` clause and does not end it.
+ITEM = re.compile(
+    r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\s*\([^)]*\))?\s+)?"
+    r"(?:(?:const|enum|extern|fn|impl|let|mod|static|struct|trait|type|unsafe|use)\b"
+    r"|async\s+(?:unsafe|extern|fn)\b|macro_rules\s*!|union\s+\w)")
 
 HEAD = re.compile(r"^([0-9a-f]+) <(.+)>:$")
 LINE = re.compile(r"^; (/.+\.rs):(\d+)")
@@ -464,13 +481,14 @@ def start_takers(text: str, elf: bytes, arch: str) -> set[str]:
 
 def governed(source: str, line: int) -> set[str]:
     """The plain cfgs, `#[cfg(name)]`, that what `line` of `source` is in stands under: each
-    governs the item, statement or block after it, to its closing brace or its semicolon.
-    Any other form, a `not` among them, governs nothing here."""
+    governs the item, statement or block after it, to its closing brace or its semicolon, and
+    a match arm, a field, a variant or an element to its comma. Any other form, a `not` among them, governs nothing here."""
     masked = module("rustlex").mask(source)
     at = sum(len(text) + 1 for text in masked.split("\n")[: line - 1])
     found = set()
     for attribute in CFG.finditer(masked):
         depth = 0
+        item = ITEM.match(masked, attribute.end())
         for end in range(attribute.end(), len(masked)):
             letter = masked[end]
             if letter in "([{":
@@ -479,7 +497,7 @@ def governed(source: str, line: int) -> set[str]:
                 depth -= 1
                 if depth < 0 or (depth == 0 and letter == "}"):
                     break
-            elif letter == ";" and depth == 0:
+            elif depth == 0 and (letter == ";" or (letter == "," and not item)):
                 break
         if attribute.end() <= at <= end:
             found.add(attribute.group(1))
@@ -606,6 +624,25 @@ def self_test() -> list[str]:
     source = "#[cfg(a)]\nfn f() {\n    g(\"}\");\n    h();\n}\nfn i() {\n    #[cfg(b)]\n    j();\n    k();\n}\n"
     if [governed(source, line) for line in (4, 8, 9)] != [{"a"}, {"b"}, set()]:
         failed.append("what a cfg governs")
+    source = (
+        "fn f() {\n    match m {\n        #[cfg(a)]\n        M::A => g(1, 2),\n        M::B => h(),\n    }\n}\n"
+        "struct S {\n    #[cfg(a)]\n    x: u8,\n    y: u8,\n}\n"
+        "#[cfg(a)]\n#[inline]\npub fn k<T, U>(t: T)\nwhere\n    T: V,\n    U: V,\n{\n    l();\n}\n")
+    names = "struct S {\n    #[cfg(a)]\n    union: u8,\n    y: u8,\n}\nconst T: X = [\n    #[cfg(a)]\n    async |x| x,\n    z,\n];\n"
+    if ([governed(source, line) for line in (4, 5, 10, 11, 20)] != [{"a"}, set(), {"a"}, set(), {"a"}]
+            or [governed(names, line) for line in (3, 4, 8, 9)] != [{"a"}, set(), {"a"}, set()]):
+        failed.append("a cfg on an arm or a field ends at its comma")
+    if governed("#[cfg(not(a))]\nfn f() {\n    g();\n}\n", 3):
+        failed.append("a not governs nothing")
+    with tempfile.TemporaryDirectory() as place:
+        shared = f"{place}/shared.rs"
+        Path(shared).write_text(
+            "fn f() {\n    match m {\n        #[cfg(ferrix_iommu_pc)]\n        M::A => g(),\n        M::B => h(),\n"
+            "    }\n    #[cfg(not(ferrix_iommu_pc))]\n    i();\n}\n", encoding="utf-8")
+        for line, image, passes in ((4, smmu, True), (4, vtd, False), (5, smmu, False), (8, smmu, False)):
+            _, problems = judge([(shared, line)], {(image, 1): {"boot"}}, set(), calls)
+            if passes == bool(problems):
+                failed.append(f"a site in a shared file, line {line} of it")
     if not missing_entries({"other"}, "aarch64"):
         failed.append("an entry renamed")
     text = "0000000000001000 <f>:\n; /x/a.rs:7\n    1000: nop\n0000000000002000 <g>:\n    2000: adrp x1, 0x1000\n    2004: add x1, x1, #0x0\n"
@@ -627,7 +664,7 @@ def main() -> int:
     if failed:
         return 1
     if "--self-test" in sys.argv:
-        print("fatal-alloc-boot: self-test: 12 planted shapes FIRED")
+        print("fatal-alloc-boot: self-test: 15 planted shapes FIRED")
         return 0
     unknown = [word for word in sys.argv[3:] if word != "--paths"]
     if len(sys.argv) < 3 or unknown:
