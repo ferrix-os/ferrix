@@ -163,7 +163,9 @@
     {
       "id": "FM-4",
       "mitigated_by": [
-        "src/kernel/core/iommu.rs"
+        "src/kernel/core/iommu.rs",
+        "src/kernel/core/iommu/pc.rs",
+        "src/kernel/core/iommu/smmu.rs"
       ]
     },
     {

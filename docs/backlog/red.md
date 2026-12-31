@@ -186,3 +186,23 @@ under KVM, 2026-12-23. The guest takes its DHCP lease and prints `PING
 10.0.2.2`, and its serial line says no more. The gateway answered about 94 of
 the pings, so the network carried them. To do: find whether the row's
 deadline, the kill of `netd` or the ping's own end is what is missing.
+
+### red-020
+
+`test-mce-restart-power --arch x86_64 --accel tcg` fails before it boots: "boot
+options outside present's permitted set, in no exception for
+test-mce-restart-power on x86_64: ferrix.badframes=off" (`spl4-mce-pow` on
+1ecafd5ca, `base-mce-pow` on 3cdf9eb88, 2026-12-31). The row passes that word to
+show that a `bad_frames = persist` build ignores it, so it needs a line in
+`boot-option-exceptions.toml` for `present`. Until then the way a retired frame is
+kept across a power cut is shown by no row: **H.FAIL.13**, whose criterion is this
+row on a persist build with the word ignored, has no passing evidence of its own,
+and L.mm.110 lacks this part of its. The word stays in the row, since ignoring it is
+what the row shows. Owner: session n150-endfield, in its next landing.
+
+It is not to be run on `desktop`, a `bad_frames = choice` build that honours the
+word: there "boot 2's loader did not keep the frame out from the table and in the
+log" is the right answer to the wrong question, seen on a5a53b844
+(`fin-mce-pow-desk2`) and on its base 3cdf9eb88 alike (`base-mce-pow-desk3`), so
+the ring-0 split is not its cause (consultant ledger 12882, R1). To do: the
+exception, with its reason and what it does not show, then the row on `present`.

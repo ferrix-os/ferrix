@@ -1862,10 +1862,8 @@ fn register_load(_view: &BootView<'_>) {
 
 /// [`register_load`] under `personality=user`: the load is linuxd's, and
 /// nothing above the item is in this kernel to register. The board glue is
-/// registered by neither value of `board_glue` here: with `on` (every profile)
-/// its two crates are compiled into this kernel and named by no code of it,
-/// with `off` not even compiled (docs/microkernel/M5-LIFT.md §2; ledger 9647
-/// (2), C3).
+/// registered and compiled under neither value of `board_glue` here
+/// (docs/microkernel/M5-LIFT.md §2; ledger 9647 (2), C3, and 12882 R4).
 #[cfg(ferrix_personality = "user")]
 fn register_load(_view: &BootView<'_>) {
     println!("  hooks    the load is in user space: nothing registered above the item");

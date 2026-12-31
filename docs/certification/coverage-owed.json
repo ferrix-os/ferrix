@@ -670,6 +670,14 @@
       ],
       "dropped": "carried from develop's evidence, 2 anchors dropped as unmeasured: x86_64 residual discovery/board.rs `fn Boards::new` (1 statement) and `fn Finder for Boards::find` (4 statements), whose text the landing changed.",
       "what": "Boards::new and Boards::find take the LiteEth node on RISC-V; their x86_64 lines are unmeasured until the next x86_64 coverage run measures or argues them again. The fall of `needs a test` from 1115 to 1110 is lines no longer counted, not lines tested. arch::bios::tree_nic and the Sstc write are compiled for RISC-V alone, which no coverage run measures; timer::exactly and its call in CpuQueue::arm_for_next are compiled everywhere and reached there alone (arch::timer_is_register)."
+    },
+    {
+      "landing": "ring 0 split along what it reads (e38efeec3; consultant ledger 12882 R5)",
+      "architectures": [
+        "x86_64"
+      ],
+      "dropped": "Carried onto e38efeec3: 1 anchor dropped as unmeasured, x86_64 residual iommu.rs, `fn Programmed::identity_of` +4, whose visibility changed as it moved to iommu/pc.rs.",
+      "what": "That line, and the six statements the residual names in iommu/pc.rs after the move: `fn Display for Unhonoured::fmt` +0 to +3 and `fn IdentityDomain::regions` +0 and +2. Moved, not edited; none is argued, and all seven are the intel-k2 row's code, reached by check_rmrr_identity or only where a unit's RMRR is not honoured."
     }
   ]
 }

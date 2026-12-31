@@ -48,18 +48,22 @@ NOT_BUILT = re.compile(
     r"|discovery/devmgr/hybrid\.rs$|user/space/linux_policy\.rs$|claim/held\.rs$"
     r"|arch/x86_64/powerctl)"
 )
-# The board glue's parts: compiled into every kernel with board_glue=on, so rustc
-# reads them and `--built` cannot hold them out, but named by no code of this shape,
-# so no symbol of theirs is in the image: check-kernel-shape.py's LEFT_CRATES, by nm,
-# in the same row (R.4, ledger 7017, 10421 I2). Not read here, as not linked.
-NOT_LINKED = re.compile(r"^(platform/st/|platform/google/gs201/usb\.rs)")
-# Each NOT_LINKED part, a file of it, and its crate in check-kernel-shape.py's LEFT_CRATES.
-NOT_LINKED_CRATES = {
+# The board glue's parts: no `personality=user` kernel depends on them (src/kernel/Cargo.toml's
+# keyed table), so they are not built, and `--built` fails where cargo names one of their
+# crates among the build's units. check-kernel-shape.py's LEFT_CRATES holds their symbols out
+# of the image besides, by nm (R.4, ledger 7017, 10421 I2; 12882 R4).
+GLUE = re.compile(r"^(platform/st/|platform/google/gs201/usb\.rs)")
+# Each part, a file of it, and its crate; and each crate's root file, by which its unit is known.
+GLUE_CRATES = {
     "platform/st/stm32mp1.rs": "ferrix_kernel_board_stm32mp1",
     "platform/google/gs201/usb.rs": "ferrix_kernel_board_gs201_usb",
 }
+GLUE_ROOTS = {
+    "ferrix_kernel_board_stm32mp1": f"{kernel_roots.parts_place()}/board/stm32mp1/lib.rs",
+    "ferrix_kernel_board_gs201_usb": f"{kernel_roots.parts_place()}/board/gs201-usb/lib.rs",
+}
 # Read for no claim yet (A.1): armv7a with a row. platform/ was read for R.4
-# (ledger 10421): what it builds is in the audit, the board glue in NOT_LINKED,
+# (ledger 10421): what it builds is in the audit, the board glue in GLUE,
 # and a new file there is unread until the audit names it.
 UNREAD = ("arch/armv7a/",)
 
@@ -122,20 +126,25 @@ def self_test(gate) -> int:
     # names it, so it fails rather than passing as unread.
     if "platform/google/new.rs".startswith(UNREAD) or not problems({"platform/google/new.rs": 1}, {}):
         failed.append("a new platform/ file")
-    # V2 (ledger 10522): every NOT_LINKED path is a part whose crate check-kernel-shape.py
+    # V2 (ledger 10522): every GLUE path is a part whose crate check-kernel-shape.py
     # holds out of the image by nm (LEFT_CRATES), so the two lists cannot part.
     shape = importlib.util.spec_from_file_location(
         "shape", os.path.join(os.path.dirname(os.path.abspath(__file__)), "check-kernel-shape.py")
     )
     held = importlib.util.module_from_spec(shape)
     shape.loader.exec_module(held)
-    for path, crate in NOT_LINKED_CRATES.items():
-        if not NOT_LINKED.match(path) or crate not in held.LEFT_CRATES:
-            failed.append(f"{path}: NOT_LINKED with no crate in LEFT_CRATES")
-    if not NOT_LINKED_CRATES:
-        failed.append("NOT_LINKED names no part")
-    # I2: the board glue is not linked, so not read; nothing else under platform/ is.
-    if not NOT_LINKED.match("platform/st/stm32mp1.rs") or NOT_LINKED.match("platform/google/gs201/watchdog.rs"):
+    for path, crate in GLUE_CRATES.items():
+        if not GLUE.match(path) or crate not in held.LEFT_CRATES:
+            failed.append(f"{path}: GLUE with no crate in LEFT_CRATES")
+        # From cargo's own words, so that a crate the units' reader leaves out would show here.
+        said = json.dumps({"reason": "compiler-artifact", "filenames": [],
+                           "target": {"name": crate, "src_path": "/t/" + GLUE_ROOTS.get(crate, "none")}})
+        if glue_built(said) != [crate] or glue_built(said.replace(crate, "ferrix_kernel_core")):
+            failed.append(f"{crate}: built for ring 0")
+    if not GLUE_CRATES:
+        failed.append("GLUE names no part")
+    # I2: the board glue is not built, so not read; nothing else under platform/ is left out.
+    if not GLUE.match("platform/st/stm32mp1.rs") or GLUE.match("platform/google/gs201/watchdog.rs"):
         failed.append("the board glue's class")
     for path in ("discovery/devmgr/hybrid.rs", "user/space/linux_policy.rs"):
         windows = "C:\\out\\kernel.d: src\\kernel\\core\\" + path.replace("/", "\\")
@@ -169,7 +178,7 @@ def scan(root: str, gate) -> tuple[dict, list[str]]:
                 # matched on that; it is reported by its repo path (S2).
                 module = os.path.relpath(full, base).replace(os.sep, "/")
                 rel = module if source == SOURCE else f"{source}/{module}"
-                if is_check(rel) or NOT_BUILT.match(module) or NOT_LINKED.match(module):
+                if is_check(rel) or NOT_BUILT.match(module) or GLUE.match(module):
                     continue
                 with open(full, encoding="utf-8", errors="replace") as handle:
                     count = sites_in(handle.read(), gate)
@@ -204,6 +213,11 @@ def built_files(directory: str, units: dict[str, list[str]] | None = None) -> se
     return read
 
 
+def glue_built(messages: str) -> list[str]:
+    """The board glue's crates among the units cargo's `messages` name for a ring-0 build."""
+    return sorted(kernel_units.named_units(messages, GLUE_ROOTS))
+
+
 def main() -> int:
     gate = fallible_gate()
     arguments = sys.argv[1:]
@@ -214,11 +228,12 @@ def main() -> int:
         at = arguments.index("--built")
         built = arguments[at + 1]
         del arguments[at : at + 2]
-    units = None
+    units, messages = None, ""
     if "--units" in arguments:
         at = arguments.index("--units")
         with open(arguments[at + 1], encoding="utf-8", errors="replace") as handle:
-            units = kernel_units.named_units(handle.read())
+            messages = handle.read()
+        units = kernel_units.named_units(messages)
         del arguments[at : at + 2]
     root = arguments[0] if arguments else "."
     with open(os.path.join(root, AUDIT), encoding="utf-8") as handle:
@@ -229,6 +244,8 @@ def main() -> int:
         for path in sorted(built_files(built, units)):
             if NOT_BUILT.match(path) and not is_check(path):
                 out.append(f"{path}: rustc read it for ring 0, and this calls it not built")
+        for crate in glue_built(messages):
+            out.append(f"{crate}: built for ring 0, and this calls the board glue not built")
     for line in out:
         print(line)
     if out:

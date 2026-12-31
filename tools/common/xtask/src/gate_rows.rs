@@ -355,6 +355,7 @@ fn reaches_iommu_placement(path: &str) -> bool {
 fn reaches_dma_gate(path: &str) -> bool {
     [
         "src/lib/proto/devmgr-proto/src/admission.rs",
+        "src/lib/proto/devmgr-proto/src/admission/opt_out.rs",
         "src/user/system/native/devmgr/src/main.rs",
         "tools/common/xtask/src/dma_refused.rs",
     ]
@@ -516,6 +517,7 @@ const TEST_MCE_RESTART: &[&str] = &[
 fn reaches_mce_restart(path: &str) -> bool {
     [
         "src/lib/proto/bootinfo/src/pstore.rs",
+        "src/lib/proto/bootinfo/src/pstore/found.rs",
         "src/kernel/core/console/pstore.rs",
         "src/kernel/core/panic.rs",
         "src/kernel/core/mm.rs",
