@@ -88,26 +88,15 @@ pub fn run(view: &ferrix_bootinfo::BootView<'_>) {
         check();
     }
     let served = start_manager();
-    let (block_cores, files, further, netd_ends, reserved) = match served {
-        Some(ends) => (
-            ends.block_cores,
-            ends.files,
-            ends.further,
-            (ends.netd_ends, ends.netd_partition_ends),
-            ends.reserved,
-        ),
-        None => (None, None, Vec::new(), (Vec::new(), 0), None),
-    };
-    if let Some(table) = reserved {
+    if let Some(table) = served.reserved {
         crate::linuxd_start::set_reserved(table);
     }
     // The kernel's word with netd's further ends: how many, from the first, are partitions'
     // cores, the rest units' (F-147). A count past the most cannot be, the ends being held
     // to it; were it, the zero word that stood for it would make devmgr keep none.
-    let (ends, partitions) = netd_ends;
-    let said =
-        ferrix_native_abi::declared::further_ends(partitions.min(ends.len())).unwrap_or_default();
-    let detached = match devmgr::start_detached(block_cores, (ends, said)) {
+    let partitions = served.netd_partition_ends.min(served.netd_ends.len());
+    let said = ferrix_native_abi::declared::further_ends(partitions).unwrap_or_default();
+    let detached = match devmgr::start_detached(served.block_cores, (served.netd_ends, said)) {
         Ok(Some(detached)) => {
             println!("  devmgr   started: its channels go to linuxd");
             Some(detached)
@@ -121,19 +110,20 @@ pub fn run(view: &ferrix_bootinfo::BootView<'_>) {
             None
         }
     };
-    crate::linuxd_start::run_with(view, detached, files, &further);
+    crate::linuxd_start::run_with(view, detached, served.files, &served.further);
 }
 
 /// Held at each start site rather than taken on trust (ledger 6564 Y.3): what the kernel
 /// starts a first process or its drivers in holds them to sealed images.
 pub(crate) fn must_be_measured(job: &job::Job) {
     if !job.measured() {
-        not_measured("a first process's job is not measured");
+        not_started("a first process's job is not measured");
     }
 }
 
-/// The stop for [`must_be_measured`], and its like for a space.
-pub(crate) fn not_measured(what: &str) -> ! {
+/// The stop where a first process cannot start or be waited for: its job or space is not
+/// measured, the archive has no manager, or the manager says no READY.
+pub(crate) fn not_started(what: &str) -> ! {
     fatal!(catalog::FIRST_PROCESSES, "first processes: {what}");
 }
 
@@ -405,10 +395,10 @@ fn node_of(described: &Described<'_>) -> Result<Arc<DeviceNode>, &'static str> {
     .cloned()
 }
 
-/// Start the partition manager, if the image describes partitions, and wait for
-/// READY. With no description it is a machine with no safety partition: said in
-/// a line. A malformed one stops the boot (BA.2).
-fn start_manager() -> Option<Served> {
+/// Start the partition manager, on every boot, and wait for READY. With no description it
+/// is a machine with no safety partition: said in a line, and to the manager. A malformed
+/// one stops the boot (BA.2), and so does an image with no manager.
+fn start_manager() -> Served {
     match try_start_manager() {
         Ok(served) => served,
         Err(why) => fatal!(catalog::PARTITION_DESCRIPTION, "first processes: {why}"),
@@ -416,6 +406,7 @@ fn start_manager() -> Option<Served> {
 }
 
 /// The other ends of a file server's channels, for `devmgr` and `linuxd`.
+#[derive(Default)]
 struct Served {
     block_cores: Option<Arc<Endpoint>>,
     files: Option<Arc<Endpoint>>,
@@ -440,8 +431,13 @@ fn share_of(parsed: &Description<'_>) -> (u64, u64) {
 }
 
 /// The manager's first message (`first::encode`).
-fn opening(parsed: &Description<'_>, images: u32, devices: u32) -> Result<Vec<u8>, &'static str> {
-    let said = first::encode(images, devices, share_of(parsed).0);
+fn opening(
+    parsed: &Description<'_>,
+    images: u32,
+    devices: u32,
+    described: bool,
+) -> Result<Vec<u8>, &'static str> {
+    let said = first::encode(images, devices, share_of(parsed).0, described);
     fallible::try_to_vec(&said).map_err(|_| "no memory")
 }
 
@@ -494,17 +490,13 @@ fn push_handed(
     Ok(images)
 }
 
-/// What the manager's first message carries, onto `transfers`, in the order of its row:
-/// its job, the debug log, the description, the images, the images service units are
-/// handed (NS-4a, each row's in its order, after every row's own), the devices kept, and a
-/// file server's channels. Answers how many images, handed ones included, and devices,
-/// and what stays the kernel's.
-fn manager_transfers(
-    parsed: &Description<'_>,
+/// The handles before the images (`first::FIRST_FIXED_HANDLES`): the job, the debug log,
+/// and the description where there is one.
+fn push_fixed(
     job: &Arc<job::Job>,
-    description: Arc<Vmo>,
+    description: Option<Arc<Vmo>>,
     transfers: &mut Vec<(Object, Rights)>,
-) -> Result<(u32, u32, Served), &'static str> {
+) -> Result<(), &'static str> {
     fallible::push_within(
         transfers,
         (
@@ -518,14 +510,31 @@ fn manager_transfers(
         (Object::DebugLog, const { MANAGER.of(Held::DebugLog) }),
     )
     .map_err(|_| TOO_MANY)?;
-    fallible::push_within(
-        transfers,
-        (
-            Object::Vmo(description),
-            const { MANAGER.of(Held::Description) },
-        ),
-    )
-    .map_err(|_| TOO_MANY)?;
+    if let Some(description) = description {
+        fallible::push_within(
+            transfers,
+            (
+                Object::Vmo(description),
+                const { MANAGER.of(Held::Description) },
+            ),
+        )
+        .map_err(|_| TOO_MANY)?;
+    }
+    Ok(())
+}
+
+/// What the manager's first message carries, onto `transfers`, in the order of its row:
+/// its job, the debug log, the description, the images, the images service units are
+/// handed (NS-4a, each row's in its order, after every row's own), the devices kept, and a
+/// file server's channels. Answers how many images, handed ones included, and devices,
+/// and what stays the kernel's.
+fn manager_transfers(
+    parsed: &Description<'_>,
+    job: &Arc<job::Job>,
+    description: Option<Arc<Vmo>>,
+    transfers: &mut Vec<(Object, Rights)>,
+) -> Result<(u32, u32, Served), &'static str> {
+    push_fixed(job, description, transfers)?;
     let mut images = 0_u32;
     for partition in parsed.partitions() {
         let (image, _) =
@@ -557,14 +566,7 @@ fn manager_transfers(
         }
     }
     // A file server's channels: one end is for it, through the manager.
-    let mut served = Served {
-        block_cores: None,
-        files: None,
-        further: Vec::new(),
-        netd_ends: Vec::new(),
-        netd_partition_ends: 0,
-        reserved: None,
-    };
+    let mut served = Served::default();
     for partition in parsed
         .partitions()
         .filter(|partition| partition.role() == ROLE_LINUX)
@@ -692,19 +694,23 @@ fn the_first_is_the_kernels(end: &Endpoint, message: &[u8]) -> Result<(), &'stat
     }
 }
 
-fn try_start_manager() -> Result<Option<Served>, &'static str> {
+/// The description, sealed for the manager, and its bytes read back whole for the one
+/// parser: neither in an image that has none, which is said.
+fn read_description() -> Result<(Option<Arc<Vmo>>, Option<vmap::Buffer>), &'static str> {
     let Some((description, _)) = sealed_file(DESCRIPTION)? else {
-        println!("  partmgr  no description in the image: no safety partition, no manager");
-        return Ok(None);
+        println!("  partmgr  no description in the image: no safety partition");
+        return Ok((None, None));
     };
-    // Read back whole from the archive, and parsed by the one parser.
-    let bytes = crate::mm::with_initrd(|archive| {
-        ferrix_cpio::file_named(archive, DESCRIPTION)
-            .and_then(|file| fallible::try_to_vec(file).ok())
-    })
-    .flatten()
-    .ok_or("the description could not be read")?;
-    let parsed = Description::parse(&bytes).map_err(|_| "the description is malformed")?;
+    let bytes = read_file(DESCRIPTION).map_err(|_| "the description could not be read")?;
+    Ok((Some(description), Some(bytes)))
+}
+
+fn try_start_manager() -> Result<Served, &'static str> {
+    let (description, bytes) = read_description()?;
+    let parsed = bytes
+        .as_deref()
+        .map_or(Ok(Description::default()), Description::parse)
+        .map_err(|_| "the description is malformed")?;
     let mut transfers = Vec::new();
     fallible::try_reserve(&mut transfers, CHANNEL_MAX_HANDLES).map_err(|_| "no memory")?;
     let job = job::root()
@@ -720,16 +726,16 @@ fn try_start_manager() -> Result<Option<Served>, &'static str> {
     let (images, devices, served) = manager_transfers(&parsed, &job, description, &mut transfers)?;
     MANAGER.judge(transfers.iter().map(|(object, rights)| (object, *rights)))?;
     let (kernel_end, manager_end) = Endpoint::pair().map_err(|_| "no memory for its channel")?;
-    let body = opening(&parsed, images, devices)?;
+    let body = opening(&parsed, images, devices, bytes.is_some())?;
     let handles = transfers.len();
     kernel_end
         .write(Sender::KERNEL, body, handles, || {
             Ok::<_, Infallible>(transfers)
         })
         .map_err(|_| "its first message could not be written")?;
-    let (host, core) = first_process(&job, MANAGER_PATH)?;
+    let (host, core) = first_process(&job)?;
     if !core.own_space().is_measured() {
-        not_measured("the manager's space is not measured");
+        not_started("the manager's space is not measured");
     }
     let bootstrap = core        // FALLIBLE: the handle table's insert hands the object back.
         .with_handles(|table| table.insert(Object::Channel(manager_end), Rights::CHANNEL))
@@ -751,12 +757,12 @@ fn try_start_manager() -> Result<Option<Served>, &'static str> {
                     // manager lives as long as the machine, and dropping this end would
                     // close its channel: its peer closing is not its end, the watch is.
                     let _kept_for_good = Arc::into_raw(kernel_end);
-                    return Ok(Some(served));
+                    return Ok(served);
                 }
             }
             Err(ReadError::Empty) => {
                 if crate::timer::now_nanos() > deadline {
-                    return Err("the manager said nothing in time");
+                    not_started("the manager said nothing in time");
                 }
                 crate::sched::sleep_for(10_000_000);
             }
@@ -764,7 +770,7 @@ fn try_start_manager() -> Result<Option<Served>, &'static str> {
             // one still alive that closed its channel is this.
             Err(_) => {
                 crate::sched::sleep_for(1_000_000_000);
-                return Err("the manager closed its channel before READY");
+                not_started("the manager closed its channel before READY");
             }
         }
     }
@@ -777,11 +783,9 @@ struct First {
     at: EntryPoint,
 }
 
-fn first_process(
-    job: &Arc<job::Job>,
-    path: &[u8],
-) -> Result<(First, Arc<process::Process>), &'static str> {
-    let (image, len) = sealed_file(path)?.ok_or("the manager's image is not in the archive")?;
+fn first_process(job: &Arc<job::Job>) -> Result<(First, Arc<process::Process>), &'static str> {
+    let (image, len) = sealed_file(MANAGER_PATH)?
+        .unwrap_or_else(|| not_started("the manager's image is not in the archive"));
     let space = AddressSpace::new().map_err(|_| "no memory for a space")?;
     space.measure();
     let at = load_sealed(&space, &image, len)?;

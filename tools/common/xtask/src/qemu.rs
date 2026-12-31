@@ -5651,6 +5651,35 @@ pub(crate) fn test_first_processes(
     Ok(())
 }
 
+/// An image with no description: the kernel says so to the manager, which has nothing to
+/// start and says READY; `devmgr` and `linuxd` follow it, in that order.
+/// Verifies: `L.object.320`
+pub(crate) fn test_no_description(
+    arch: Arch,
+    image: &Path,
+    kernel: &Path,
+    args: &Args,
+) -> Result<()> {
+    let watched = watch(arch, image, kernel, args, "linuxd   started")?;
+    let mut lines = watched.lines.iter();
+    for want in [
+        "partmgr  no description in the image: no safety partition",
+        "partmgr  no description: nothing to start",
+        "devmgr   started",
+        "linuxd   started",
+    ] {
+        if !lines.any(|line| line.contains(want)) {
+            return Err(Error::new(format!(
+                "{arch}: `{want}` is missing or out of its order in a boot with no description.\n  \
+                 Serial output is in {}",
+                watched.log.display()
+            )));
+        }
+    }
+    println!("  {arch}: with no description the manager starts first and starts nothing");
+    Ok(())
+}
+
 /// A description naming a device: the manager holds it, and `devmgr` is not given it.
 /// Verifies: `L.object.322`
 pub(crate) fn test_first_processes_held(
@@ -5919,8 +5948,9 @@ pub(crate) fn test_partitions(
     Ok(())
 }
 
-/// A description the boot must not go on with.
-/// Verifies: `L.object.323`
+/// A description the boot must not go on with, or a manager that is not there or says
+/// nothing.
+/// Verifies: `L.object.323`, `L.object.320`
 pub(crate) fn test_description_stops(
     arch: Arch,
     image: &Path,

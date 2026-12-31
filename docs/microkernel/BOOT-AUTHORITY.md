@@ -8,7 +8,7 @@ Ids from mk-authority's block: L.object.320-328. Native calls 0x10C3-0x10C5. Pan
 FX-0952-0954. Everything here is `#[cfg(ferrix_personality = "user")]`, not `ferrix_load_built = "none"`, which `personality=none`
 also sets (BA.1): `present` and `desktop` build none of it.
 
-**Where it stands:** ledger 5896 **OK IF BA.1-BA.13**, 6564 **OK IF Y.1-Y.8**. This commit, in mk-lift's landing on x86_64 under KVM (`personality=user` does not yet build on aarch64): the manager when a description says, devmgr on its own measured host with a measured drivers' job, then `linuxd`; each with its row (`boot-authority`, `Rows::judge` at each start, L.object.321); a description's filter; each one's death. **Later landings:** K14 §5's grant (so a device with `FLAG_NEEDS_CERTIFIED` stops the boot here, Y.1), `btrfsd`, `netd` and further partitions, M6's cuts, K16.
+**Where it stands:** ledger 5896 **OK IF BA.1-BA.13**, 6564 **OK IF Y.1-Y.8**. This commit, in mk-lift's landing on x86_64 under KVM (`personality=user` does not yet build on aarch64): the manager when a description says (since 2026-12-31 on every boot, `FIRST-PROCESS.md` step 1, ledger 12886), devmgr on its own measured host with a measured drivers' job, then `linuxd`; each with its row (`boot-authority`, `Rows::judge` at each start, L.object.321); a description's filter; each one's death. **Later landings:** K14 §5's grant (so a device with `FLAG_NEEDS_CERTIFIED` stops the boot here, Y.1), `btrfsd`, `netd` and further partitions, M6's cuts, K16.
 
 **Owed:**
 * **`linuxd` is neither measured nor sealed (Y.2):** its job is plain and its image is loaded from the archive with no seal or digest, against §1 and K14 §3, since it is the QM personality and builds its programs' code at run time on purpose. Until a BACKLOG row decides, a compromised program in `linuxd` can map new code there; nothing of a safety partition's is in its reach. devmgr's job is measured and not sealed.
@@ -38,7 +38,9 @@ and `init::run` under this cfg (`boot_authority::start`, item ring):
    `partitions`, `drivers`, `linux`. Their reservations (K12) come from the description for the
    first, and the rest of memory is the others' limit as today.
 4. **Start the partition manager first**, and wait for its one READY message (bounded, as devmgr's
-   REPORT), so a safety partition's devices are claimed before devmgr hears of anything.
+   REPORT), so a safety partition's devices are claimed before devmgr hears of anything. On every boot
+   (2026-12-31, `FIRST-PROCESS.md` §5, step 1): with no description the kernel says so in the first
+   message, the manager has two handles and starts nothing; an image with no `/sbin/partmgr` stops.
 5. **Start devmgr**, DEVICES carrying every node **except** the ones §2 hands to the manager, plus the debug log's
    handle and the cores' channel. The kernel waits for no REPORT: its old end goes to `linuxd`, and the device cores'
    channel with it (*Retired calls*: `CORE_OPEN`, `ferrix-devmgr-proto`). The watch on it is registered before the start.
@@ -57,7 +59,8 @@ and at step 5 leaves those nodes out of DEVICES: the filter is the kernel's, so 
 them, whatever devmgr does. A name matching no node stops the boot (`FX-0953`): a safety partition
 is not started short of its device. Handles to them go to the manager as K8's kept handles
 (`KEPT_DEVICE_RIGHTS`: `BIND_DOMAIN`, `DUPLICATE`, `TRANSFER`). On a machine with no description the
-list is empty and devmgr has everything, which is `fast`'s and `max`'s ordinary desktop-less boot.
+list is empty and devmgr has everything. An `fs=server` image, so every ordinary `fast` and `max` one,
+has a description with `btrfsd`'s row alone, and holds no device back either.
 
 The rest of what the description says (budgets, images, restart rule) is the manager's to read: the
 kernel parses as little as it can of it.
@@ -173,7 +176,7 @@ secret, stated.
 
 | Who | What the kernel does | Why |
 |---|---|---|
-| partition manager | safe state: the kernel's panic path, `FX-0954`, stated as the safe state in an AoU; a clean exit takes the same path (BA.8) | the supervisor of the safety partitions is gone, and K4's channels with it; nothing else may hold their authority |
+| partition manager | safe state: the kernel's panic path, `FX-0954`, stated as the safe state in an AoU; a clean exit takes the same path (BA.8) | the supervisor of the safety partitions is gone, and K4's channels with it; nothing else may hold their authority. On a machine with no description too, which has a manager since 2026-12-31: it supervises nothing there yet, and is to be asked for `linuxd` (`FIRST-PROCESS.md`) |
 | devmgr | its `drivers` job is killed. T0's quiesce is devmgr's own act, so the kernel does it: `disable_dma` per node, pin quarantine with no HELLO coming, bounded (BA.8). **No restart until K13**, a BACKLOG row: a line, and `linuxd` sees the channel close and its disk gone, answering `EIO` | the reference configuration "does not move to a devmgr the kernel does not start"; a kernel-driven restart is K13's row |
 | `linuxd` | `linux` job killed (its programs with it, K13's row), the `onexit` policy decides (M5-LIFT §6.4) | §3's K13: a `linuxd` that dies takes its partition's programs with it |
 | a native service's unit | nothing: the manager's watch. It kills every job of the unit's service and waits until each is empty, and only then, by the rows' one restart rule, starts every unit again, each `channel` link made anew; a service with no restart left, or a job that would not empty, stays down, said on the debug log (NS-4a, ledger 11581 R1) | a unit restarted beside what is left of its last start could reach a handle of it; the whole service is the unit of restart |

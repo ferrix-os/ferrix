@@ -344,7 +344,7 @@ pub(crate) fn start_detached(
     crate::boot_authority::must_be_measured(&process.core().job());
     crate::boot_authority::must_be_measured(&job);
     if !process.core().own_space().is_measured() {
-        crate::boot_authority::not_measured("devmgr's space is not measured");
+        crate::boot_authority::not_started("devmgr's space is not measured");
     }
     // Before the start, so that no death is missed (BA.8).
     watch_detached(Arc::clone(&process), job)?;

@@ -226,14 +226,6 @@ why = "named by linuxd_move.rs only to leave it out of the archive linuxd is giv
 
 [[call]]
 file = "src/kernel/core/boot_authority.rs"
-function = "first_process"
-argument = "path"
-count = 1
-class = "forward"
-why = "first_process's own parameter, passed on: it is called with MANAGER_PATH alone"
-
-[[call]]
-file = "src/kernel/core/boot_authority.rs"
 function = "manager_transfers"
 argument = "partition.image()"
 count = 1
@@ -270,7 +262,7 @@ function = "sealed_file"
 argument = "path"
 count = 1
 class = "forward"
-why = "sealed_file's own parameter, passed on: it is called with DESCRIPTION, partition.image() and first_process's path"
+why = "sealed_file's own parameter, passed on: it is called with DESCRIPTION, partition.image() and, by first_process, MANAGER_PATH"
 
 [[call]]
 file = "src/kernel/core/discovery/appliance.rs"

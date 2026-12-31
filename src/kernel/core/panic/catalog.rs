@@ -2463,7 +2463,7 @@ pub static FIRST_PROCESSES: Explanation = Explanation {
               machine can run without them.",
     causes: &[
         "The archive lacks the image, or a sealed image over `SEAL_MAX_PAGES`.",
-        "The manager said nothing within the description's bound.",
+        "The manager said no READY in its bounded time, or closed its channel first.",
     ],
     see: "src/kernel/core/boot_authority.rs; docs/microkernel/BOOT-AUTHORITY.md",
 };
@@ -2472,7 +2472,7 @@ pub static FIRST_PROCESSES: Explanation = Explanation {
 pub static PARTITION_DESCRIPTION: Explanation = Explanation {
     code: "FX-0953",
     title: "the partitions' description cannot be honoured",
-    meaning: "`.ferrix/partitions` is malformed, or names a device no node matches, or one that \
+    meaning: "`etc/ferrix/partitions` is malformed, or names a device no node matches, or one that \
               shares its requester id or its pages with something it does not also name. Reading \
               it as empty would hand a safety partition's device to `devmgr`, so the boot stops.",
     causes: &[

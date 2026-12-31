@@ -750,3 +750,11 @@ fn a_file_server_beside_the_tpm_is_taken_and_beside_a_safety_device_is_not() {
     safety[server + 168] = 1;
     assert_eq!(Description::parse(&safety).err(), Some(Malformed::Role));
 }
+
+#[test]
+fn no_description_describes_nothing_and_is_not_what_bad_bytes_read_as() {
+    let none = Description::default();
+    assert_eq!((none.count(), none.partitions().count()), (0, 0));
+    assert_eq!((none.links().count(), none.ready_millis()), (0, 0));
+    assert!(Description::parse(&[]).is_err());
+}

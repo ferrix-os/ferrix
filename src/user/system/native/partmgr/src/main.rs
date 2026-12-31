@@ -13,7 +13,9 @@
 
 mod services;
 
-use ferrix_native_abi::first::{FIRST_BYTES, FIRST_FIXED_HANDLES, READY_MAGIC, decode};
+use ferrix_native_abi::first::{
+    FIRST_BYTES, FIRST_FIXED_HANDLES, FIRST_HANDLES_ALONE, READY_MAGIC, decode,
+};
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::rights::{Requested, Rights, TPM_DEVICE_RIGHTS, UNIT_LOG_RIGHTS};
 use ferrix_native_abi::signals::Signals;
@@ -208,6 +210,13 @@ fn tpm_channel<'r>(
     running.get(row)?.as_ref()?.start_channel.as_ref()
 }
 
+/// Say READY to the kernel.
+fn ready(channel: &Channel<Kernel>) -> Result<(), Step> {
+    let mut ready = [0_u8; 8];
+    ready[..4].copy_from_slice(&READY_MAGIC.to_le_bytes());
+    channel.write(&ready).map_err(|_| Step::Ready)
+}
+
 fn main(bootstrap: Bootstrap) -> i32 {
     match run(bootstrap) {
         Ok(()) => 0,
@@ -229,7 +238,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     let got = channel
         .read(&mut bytes, &mut handles)
         .map_err(|_| Step::Read)?;
-    let (images, devices, promise) =
+    let (images, devices, promise, described) =
         decode(bytes.get(..got.bytes).unwrap_or(&[])).ok_or(Step::Message)?;
     let (images, devices) = (images as usize, devices as usize);
     let handle = |index: usize| {
@@ -241,6 +250,19 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     let job = Job::from_owned(handle(0));
     let log = handles[1];
     ferrix_rt::log::use_debug_log(log);
+    // The kernel's word that there is none, and its handles agreeing: nothing to start, and
+    // the machine still stops if this process ends (`FX-0954`).
+    if !described {
+        if got.handles != FIRST_HANDLES_ALONE {
+            return Err(Step::Message);
+        }
+        ready(&channel)?;
+        say(format_args!("no description: nothing to start"));
+        let port = port::create(Kernel).map_err(|_| Step::Port)?;
+        loop {
+            let _ = port.wait(Deadline::Never).map_err(|_| Step::Wait)?;
+        }
+    }
     let description_vmo = Vmo::from_owned(handle(2));
 
     let place = core::ptr::addr_of_mut!(DESCRIPTION);
@@ -369,9 +391,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     }
     let tpm = tpm_channel(&description, &running);
     units.start_all(&description, &job, &port, log, tpm);
-    let mut ready = [0_u8; 8];
-    ready[..4].copy_from_slice(&READY_MAGIC.to_le_bytes());
-    channel.write(&ready).map_err(|_| Step::Ready)?;
+    ready(&channel)?;
     say(format_args!("{} partitions in hand", description.count()));
 
     // Supervision: one port, an end or an exception at a time.

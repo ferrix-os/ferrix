@@ -120,6 +120,72 @@ fn held_where_ports_are_open(
     Ok(())
 }
 
+/// The images with no description, with no manager, and with another program in a first
+/// process's place.
+fn without_a_description_or_an_answer(
+    arch: paths::Arch,
+    args: &Args,
+    (loader, kernel): (&std::path::Path, &cargo::Kernel),
+    natives: &[native::Built],
+    carried: &[crate::ports::File],
+) -> Result<()> {
+    // An image with no description: the manager is started all the same, told so, and
+    // has nothing to start (docs/microkernel/FIRST-PROCESS.md §5, step 1).
+    let initramfs = initramfs::build(None, natives, None, &[])?;
+    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+    qemu::test_no_description(arch, &image, kernel, args)?;
+    // And with no manager in it, it stops by name.
+    let unmanaged: Vec<_> = natives
+        .iter()
+        .filter(|built| built.name != "partmgr")
+        .cloned()
+        .collect();
+    let initramfs = initramfs::build(None, &unmanaged, None, &[])?;
+    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+    let why = "the manager's image is not in the archive";
+    qemu::test_description_stops(arch, &image, kernel, args, why)?;
+    // Each first process dying at its start (BA.8, L.object.326, 328), and a manager
+    // that never says READY: another image under that process's name. The manager's
+    // with a description and with none.
+    let dies = native::build_one(
+        arch,
+        args.release,
+        &paths::target_dir(),
+        &native::CRASH_AT_START,
+    )?;
+    let silent = native::build_one(
+        arch,
+        args.release,
+        &paths::target_dir(),
+        &native::SILENT_AT_START,
+    )?;
+    for (victim, by, described) in [
+        ("devmgr", &dies, true),
+        ("partmgr", &dies, true),
+        ("partmgr", &dies, false),
+        ("partmgr", &silent, true),
+        ("partmgr", &silent, false),
+    ] {
+        let mut replaced = natives.to_vec();
+        replaced
+            .iter_mut()
+            .find(|built| built.name == victim)
+            .ok_or_else(|| Error::new(format!("no {victim} to replace")))?
+            .bytes
+            .clone_from(&by.bytes);
+        let carried = if described { carried } else { &[] };
+        let initramfs = initramfs::build(None, &replaced, None, carried)?;
+        let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+        if by.name == silent.name {
+            let why = "the manager said nothing in time";
+            qemu::test_description_stops(arch, &image, kernel, args, why)?;
+        } else {
+            qemu::test_first_process_dies(arch, &image, kernel, args, victim)?;
+        }
+    }
+    Ok(())
+}
+
 fn test_first_processes(args: &Args) -> Result<()> {
     if crate::flags::this_run()?.value("personality") != Some("user") {
         return Err(Error::new("test-first-processes is for --personality user"));
@@ -207,21 +273,7 @@ fn test_first_processes(args: &Args) -> Result<()> {
                 "the description is malformed",
             )?;
         }
-        // Each first process dying at its start (BA.8, L.object.326, 328): an image
-        // that ends at once, under that process's name.
-        let dies = native::build_one(arch, args.release, &target, &native::CRASH_AT_START)?;
-        for victim in ["devmgr", "partmgr"] {
-            let mut dying = natives.clone();
-            dying
-                .iter_mut()
-                .find(|built| built.name == victim)
-                .ok_or_else(|| Error::new(format!("no {victim} to replace")))?
-                .bytes
-                .clone_from(&dies.bytes);
-            let initramfs = initramfs::build(None, &dying, None, &carried)?;
-            let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
-            qemu::test_first_process_dies(arch, &image, &kernel, args, victim)?;
-        }
+        without_a_description_or_an_answer(arch, args, (&loader, &kernel), &natives, &carried)?;
     }
     Ok(())
 }

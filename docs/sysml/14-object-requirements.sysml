@@ -4188,11 +4188,16 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("syscall::native::vmo_map", "syscall::native::space_map");
         }
         requirement <'L.object.320'> firstProcessesStartMeasured : ItemLowLevel {
-            attribute :>> statement = "The manager and each partition it starts shall start measured, in a
-                sealed job, from a sealed image whose digest is on its record, before
-                devmgr and linuxd.";
+            attribute :>> statement = "The manager, on every boot, and each partition it starts shall start
+                measured, in a sealed job, from a sealed image whose digest is on its
+                record, before devmgr and linuxd; where the image has no description, the
+                kernel shall say so to it; and where the image has no manager, or the
+                manager says no READY within the description's bound, or 20 s without
+                one, the boot shall stop with FX-0952.";
             attribute :>> criterion = "test-first-processes: its lines, in that order, and the manager's
-                comparison of the record with the description.";
+                comparison of the record with the description; the same order on an
+                image with no description; and an image with no manager stops by name,
+                as one does whose manager says nothing in time.";
             attribute :>> parent = "H.DEV.12";
             attribute :>> unit = ("boot_authority::run", "boot_authority::try_start_manager");
         }
@@ -4437,7 +4442,8 @@ package FerrixObjectRequirements {
         requirement <'L.object.326'> theManagersDeathStopsTheMachine : ItemLowLevel {
             attribute :>> statement = "The manager's end, a clean exit included, shall stop the machine with
                 FX-0954.";
-            attribute :>> criterion = "test-first-processes: an image ending at once in its place.";
+            attribute :>> criterion = "test-first-processes: an image ending at once in its place, with a
+                description in the archive and with none.";
             attribute :>> parent = "H.DEV.13";
             attribute :>> unit = "boot_authority::watch_manager";
         }

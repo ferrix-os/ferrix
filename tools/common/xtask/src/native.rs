@@ -293,6 +293,14 @@ pub(crate) const CRASH_AT_START: Program = Program {
     directory: DRIVERS,
 };
 
+/// A program that says nothing, ever: in the partition manager's place in one of
+/// `test-first-processes`' images.
+pub(crate) const SILENT_AT_START: Program = Program {
+    package: "ferrix-crash-at-start",
+    binary: "silent-at-start",
+    directory: DRIVERS,
+};
+
 /// The filesystem server (`docs/microkernel/BTRFSD.md`), in an `fs=server` image alone.
 pub(crate) const BTRFSD: Program = Program {
     package: "ferrix-btrfsd",

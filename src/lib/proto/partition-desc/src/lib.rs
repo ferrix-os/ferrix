@@ -278,8 +278,9 @@ pub fn length_of(header: &[u8]) -> Option<usize> {
     }
 }
 
-/// A description, checked whole.
-#[derive(Clone, Copy, Debug)]
+/// A description, checked whole. The default is what an image with none describes: no
+/// partition and no link. A malformed one is never read as that.
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Description<'a> {
     bytes: &'a [u8],
     version: u16,
