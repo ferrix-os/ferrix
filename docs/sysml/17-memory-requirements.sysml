@@ -683,10 +683,13 @@ package FerrixMemoryRequirements {
         requirement <'L.mm.146'> aRefusedReservationGrowthReclaims : ItemLowLevel {
             attribute :>> statement = "A reservation's growth for a heap scope
                 (mm::reservation_grow), refused for want of free frames, shall, where it may
-                block, reclaim clean cache and try the growth again while a reclaim gives some
-                back, at most eight times, with the scope suspended for the reclaim's own
-                allocations, and before its first kill purge the large-request area's kept
-                frames once and try the growth again (L.mm.143); not where it may not block and
+                block, reclaim clean cache and try the growth again, with the scope suspended
+                for the reclaim's own allocations, after every reclaim that gave some back and
+                before any kill: with no kill in the first eight rounds while a reclaim gives
+                some, nor in the first 128 while it gives all it was asked for, whoever took the
+                frames; before a kill it shall purge the large-request area's kept frames and try
+                the growth again where that gave some (L.mm.143); and it shall reclaim after a
+                kill too, but for the eight rounds after a reclaim that found nothing; not where it may not block and
                 not under the failure injection; a refusal for an entry not bound stands at
                 once.";
             attribute :>> criterion = "The page cache's self-check with kernel objects alone
@@ -695,9 +698,15 @@ package FerrixMemoryRequirements {
                 under what a growth of 16 frames needs, the resize alone is refused, the growth
                 is admitted, and the count of growths a reclaim let in grows, in at most three
                 tries. Control: reservation_grow's reclaims removed -- the boot stops on the
-                check's 'was not admitted after a reclaim'.";
+                check's 'was not admitted after a reclaim'. With a 640-page file that takes back
+                the first 320 pages reclaimed of it (check_a_growth_outlasts_who_takes_what_it_
+                reclaims), more than eight reclaims give, the growth is admitted; and so with a
+                file of 325 pages, whose last reclaim gives part of what it asks and enough.
+                Controls: the rounds of a reclaim that gave all bounded at eight, and the kill
+                asked before the resize -- each 'was refused with clean cache left'.";
             attribute :>> parent = "H.MEM.11";
-            attribute :>> unit = ("mm::reservation_grow", "mm::reclaim_for_kernel");
+            attribute :>> unit = ("mm::reservation_grow", "mm::reclaim_for_kernel",
+                "mm::reclaimed_for_kernel");
         }
         // docs/HEAP-SLAB-GIVE-BACK.md (ledger 9543, 9574, 9628 SG.2):
         // design (d)'s D1, an emptied slab page given back without a walk.

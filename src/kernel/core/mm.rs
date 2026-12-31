@@ -1770,6 +1770,16 @@ pub(crate) fn heap_or_drain<T>(mut attempt: impl FnMut() -> Option<T>) -> Option
 /// makes (`fs::pages`, `RECLAIMS`).
 const HEAP_RECLAIMS: u32 = 8;
 
+/// Rounds in which a refused reservation growth asks for no kill while
+/// each reclaim gives back all it was asked for ([`reservation_grow`]): each leaves the
+/// growth short only of what programs took meanwhile, so a few settle it.
+const GROWTH_RECLAIMS: u32 = 128;
+
+/// Rounds a refused reservation growth waits for a kill's memory, a
+/// millisecond each, before it walks the cache again after a reclaim that
+/// found nothing: the volume's lock is held meanwhile.
+const GROWTH_DRY_ROUNDS: u32 = 8;
+
 /// Pages one reclaim for the kernel's heap asks for at least -- a fill's
 /// run, as `object::oom` asks for a fault -- and at most, 64 MiB, as
 /// `object::oom::reclaim_for` bounds one round; and what the free count
@@ -1832,11 +1842,18 @@ fn injection_refused(injected: u64) -> bool {
 /// and what the free count lacks of the watermark besides: whether it gave
 /// any back. Called only where [`heap_may_reclaim`] said yes.
 fn reclaim_for_kernel(pages: u64) -> bool {
+    reclaimed_for_kernel(pages).0
+}
+
+/// [`reclaim_for_kernel`], and whether it gave back every page it asked for:
+/// there was clean cache enough, and may be more.
+fn reclaimed_for_kernel(pages: u64) -> (bool, bool) {
     let short = watermark().saturating_add(1).saturating_sub(free_frames());
     let want = pages
         .clamp(HEAP_RECLAIM_LEAST, HEAP_RECLAIM_MOST)
         .saturating_add(short);
-    crate::user::cache::reclaim(crate::object::quota::NONE, want).gave()
+    let done = crate::user::cache::reclaim(crate::object::quota::NONE, want);
+    (done.gave(), done.stolen >= want)
 }
 
 /// Lift the free count back over the watermark after the kernel's own
@@ -1958,18 +1975,27 @@ fn heap_or_kill(request: Request, injected: u64) -> Option<u64> {
 
 /// Grow reservation `entry` to `frames` for the kernel heap a scoped writer
 /// is about to draw (W1): refused as [`reservation_resize`] refuses, and
-/// then, where it may block and for no failure injection's sake, answered
-/// as the heap answers its own refusal -- reclaims of clean cache while one
-/// gives some back, at most [`HEAP_RECLAIMS`] (`L.mm.146`, as `L.mm.136`
-/// for the heap), then the machine-wide kill while it answers retry, at
-/// most `oom::KERNEL_HEAP_ANSWERS` (`L.mm.138`) -- with the resize tried
-/// again after each. The kill is asked only while the growth is refused for
-/// want of free frames: free frames under the watermark, the outstanding
-/// promise and the growth together, with no clean cache left to give them. The promise is the heap the operation would otherwise take
-/// as it went, so it is made room for the same way, before the operation's
-/// first change rather than in its middle. The caller holds no spin lock
-/// and is in no heap scope's draw: the scope is suspended for the
-/// reclaims' and the kill's own allocations.
+/// then, where it may block and for no failure injection's sake, answered in
+/// at most `oom::KERNEL_HEAP_ANSWERS` rounds (`L.mm.146`). A round reclaims
+/// clean cache and tries the growth again. A reclaim that gave all it was
+/// asked for has cache left, whatever became of what it gave -- programs
+/// filling pages take frames down to the same count -- so no kill is asked in
+/// the first [`GROWTH_RECLAIMS`] rounds of such, nor in the first
+/// [`HEAP_RECLAIMS`] of one that gave part. Past them, or once a reclaim
+/// gives nothing, a round asks the machine-wide kill as well (`L.mm.138`),
+/// and goes on while that answers retry.
+///
+/// Before 2026-12-31 the reclaims ended at eight and the kills went on alone,
+/// one each quarter of a second: a program of four threads turning from
+/// reading files to writing them had the disks' five drivers killed
+/// (test-btrfs-stress).
+///
+/// Refused for want of free frames is: fewer than the watermark, the
+/// outstanding promise and the growth together. The promise is the heap the
+/// operation would otherwise take as it went, so it is made room for before
+/// the operation's first change rather than in its middle. The caller holds
+/// no spin lock and is in no heap scope's draw: the scope is suspended for
+/// the reclaims' and the kill's own allocations.
 ///
 /// # Errors
 ///
@@ -1985,28 +2011,35 @@ pub fn reservation_grow(entry: Reservation, frames: u64) -> Result<(), Refused> 
         return answer;
     }
     let _suspended = heap_scope_suspended();
-    for _ in 0..HEAP_RECLAIMS {
+    // Rounds yet without a reclaim, after one that found nothing.
+    let mut dry = 0;
+    for round in 0..oom::KERNEL_HEAP_ANSWERS {
         let Err(Refused::Short(short)) = answer else {
             return answer;
         };
-        if !reclaim_for_kernel(short) {
-            break;
+        if dry == 0 {
+            // A little more than it is short of: what programs take before
+            // the resize.
+            let (gave, all) = reclaimed_for_kernel(short.saturating_add(HEAP_RECLAIM_LEAST));
+            if gave {
+                answer = reservation_resize(entry, frames);
+                if answer.is_ok() {
+                    let _ = RESERVATION_RECLAIMED.fetch_add(1, Ordering::Relaxed);
+                    return answer;
+                }
+                let most = if all { GROWTH_RECLAIMS } else { HEAP_RECLAIMS };
+                if round < most {
+                    continue;
+                }
+            } else {
+                dry = GROWTH_DRY_ROUNDS;
+            }
+        } else {
+            dry -= 1;
         }
-        answer = reservation_resize(entry, frames);
-        if answer.is_ok() {
-            let _ = RESERVATION_RECLAIMED.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-    // No kill for frames a large free keeps for its shootdown: a purge gives
-    // them back (`L.mm.143`, ledger 8583 C3).
-    if matches!(answer, Err(Refused::Short(_))) && large::purge_held() {
-        answer = reservation_resize(entry, frames);
-    }
-    for _ in 0..oom::KERNEL_HEAP_ANSWERS {
-        if !matches!(answer, Err(Refused::Short(_))) {
-            return answer;
-        }
-        if while_killing(oom::for_kernel_heap) != Answer::Retry {
+        // No kill for frames a large free keeps for its shootdown: a purge
+        // gives them back (`L.mm.143`, ledger 8583 C3).
+        if !large::purge_held() && while_killing(oom::for_kernel_heap) != Answer::Retry {
             break;
         }
         answer = reservation_resize(entry, frames);

@@ -3418,10 +3418,23 @@ has failed. The trade is taken over answering ENOMEM to every btrfs
 operation at the floor.
 
 **Time.** The admission is one resize under the frame allocator's lock.
-Refused for want of free frames, it is answered as a refused heap
-allocation is: at most eight reclaims of clean cache (`L.mm.146`), then the
-machine-wide kill while it answers retry, at most 1024 answers, about a
-second (`L.mm.138`), all with the volume's sleep lock held, so the mount's
+Refused for want of free frames, it is answered in at most 1024 rounds
+(`L.mm.146`). A round reclaims clean cache, what the growth is short of and 32
+pages more, at most 24577, and tries the growth again. A reclaim that gave all
+it was asked for has cache left, whoever took the frames, and one that gave
+part may have: no kill in the first 128 rounds of the one and the first eight
+of the other. Past them, or once a reclaim gives nothing, the round asks the
+machine-wide kill (`L.mm.138`), which waits a millisecond while a victim ends.
+So the time has two parts: the kills' waits, about a second in all, and the
+reclaims, each a walk of the list of cached files, twice round when it falls
+short, and the shrinker's. After one that found nothing the next eight rounds
+make none, so of 1024 rounds of a machine with no cache left 114 walk the
+list; one whose reclaims give part without end walks it 1024 times, and what
+they gave is what bounds it. Until 2026-12-31 the reclaims ended at eight and
+the kills went on alone, one each quarter of a second: test-btrfs-stress, one
+program of four threads turning from reading to writing on 500 MiB, had the
+disks' five drivers killed in a second, in 2 of about 99 boots on record.
+All of it is with the volume's sleep lock held, so the mount's
 other users wait that long, as they waited for the same reclaims and kill
 in the middle of an edit before W1. A refusal after them answers ENOMEM
 with nothing changed.

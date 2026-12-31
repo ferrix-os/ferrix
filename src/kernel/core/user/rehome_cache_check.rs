@@ -28,7 +28,7 @@ use crate::user::space::{Access, AddressSpace, FileMapping, FilePlace};
 use crate::user::vmo::{self, Filler, ReclaimHook, Vmo, VmoError};
 
 /// How many cases one run makes: the boot line's count.
-const CASES: u64 = 14;
+const CASES: u64 = 15;
 
 /// Run them, and answer how many cases they are. `Err` names the first thing
 /// that was not true.
@@ -58,7 +58,57 @@ fn cases() -> Result<(), &'static str> {
     check_a_poisoned_read()?;
     check_no_heap_reclaim_in_interrupt_service()?;
     check_a_refused_heap_allocation_reclaims()?;
-    check_a_refused_reservation_growth_reclaims()
+    check_a_refused_reservation_growth_reclaims()?;
+    check_a_growth_outlasts_who_takes_what_it_reclaims()
+}
+
+/// A cached file whose reclaim's pages are taken again at once, as programs
+/// that fill pages beside it take them, while `left` lasts.
+#[derive(Debug)]
+struct Rival {
+    disk: Disk,
+    /// Pages it still takes.
+    left: AtomicU64,
+    /// The frames it took.
+    took: SpinLock<Vec<u64>>,
+}
+
+impl Filler for Rival {
+    fn fill(&self, vmo: &Vmo, index: u64) -> Result<(), Errno> {
+        self.disk.fill(vmo, index)
+    }
+
+    fn fill_one(&self, vmo: &Vmo, index: u64) -> Result<(), Errno> {
+        self.disk.fill_one(vmo, index)
+    }
+
+    fn reclaimable(&self) -> bool {
+        true
+    }
+
+    fn reclaim_clean(&self, pages: &mut [u64], drop: &mut dyn FnMut(&[u64]) -> u64) -> u64 {
+        let given = self.disk.reclaim_clean(pages, drop);
+        let mut took = self.took.lock();
+        for _ in 0..given.min(self.left.load(Ordering::Relaxed)) {
+            if took.len() == took.capacity() {
+                break;
+            }
+            let Some(frame) = mm::allocate_frames(0) else {
+                break;
+            };
+            took.push(frame);
+            let _ = self.left.fetch_sub(1, Ordering::Relaxed);
+        }
+        given
+    }
+
+    fn is_sourced(&self, index: u64) -> bool {
+        self.disk.is_sourced(index)
+    }
+
+    fn dirty_pages(&self) -> u64 {
+        self.disk.dirty_pages()
+    }
 }
 
 /// A disk file's source of the check's own: each byte is [`pattern`], one page
@@ -1037,6 +1087,101 @@ fn check_a_refused_reservation_growth_reclaims() -> Result<(), &'static str> {
     mm::reservation_unbind(entry);
     drop(file);
     outcome
+}
+
+/// What [`Rival`] takes back of what is reclaimed: more than eight reclaims
+/// of a growth short of one frame give, and less than ten.
+const TAKEN: u64 = 320;
+
+/// A growth whose reclaims' frames others take first is admitted by further
+/// reclaims while the cache has as much as each asks for, and asks for no kill
+/// (L.mm.146): as [`check_a_refused_reservation_growth_reclaims`], with a file
+/// that takes back the first [`TAKEN`] pages reclaimed of it. Writers filling
+/// pages did so to a writable btrfs mount, whose growth then had the disks'
+/// drivers killed one after the other (test-btrfs-stress, 2026-12-31).
+///
+/// Twice: with a file that has pages to spare, and with one whose last pages
+/// are fewer than the round that takes them asks for, and enough. The second
+/// is admitted only if that round tries what it was given before it kills.
+///
+/// Its negative controls: the rounds of a reclaim that gave all bounded at
+/// eight; the kill asked before the resize.
+///
+/// Verifies: L.mm.146
+fn check_a_growth_outlasts_who_takes_what_it_reclaims() -> Result<(), &'static str> {
+    /// Pages to spare: the tenth reclaim gives all it asks for.
+    const AMPLE: u64 = 640;
+    /// Five more than are taken: the tenth reclaim gives what is left.
+    const NEARLY: u64 = TAKEN + 5;
+    for pages in [AMPLE, NEARLY] {
+        let mut asked = false;
+        for _ in 0..3 {
+            asked = outlasts_a_rival(pages)?;
+            if asked {
+                break;
+            }
+        }
+        if !asked {
+            return Err(
+                "a growth beside a rival was admitted before the rival took its pages, \
+                 in three tries",
+            );
+        }
+    }
+    Ok(())
+}
+
+/// One growth of [`GROWTH`] frames, one frame short of room, beside a file of
+/// `pages` pages that takes back the first [`TAKEN`] reclaimed. Whether it was
+/// refused at first and the rival took all of them: frames freed elsewhere
+/// meanwhile may admit it early, which shows nothing.
+fn outlasts_a_rival(pages: u64) -> Result<bool, &'static str> {
+    let mut took = Vec::new();
+    took.try_reserve_exact(TAKEN as usize)
+        .map_err(|_| "no room for the rival's list of frames")?;
+    let rival = crate::fallible::try_arc(Rival {
+        disk: Disk {
+            written: AtomicU64::new(u64::MAX),
+        },
+        left: AtomicU64::new(0),
+        took: SpinLock::new(took),
+    })
+    .map_err(|_| "no source for the rival's file")?;
+    let file = Vmo::new_filled(pages, Some(Arc::clone(&rival) as Arc<dyn Filler>))
+        .map_err(|_| "no object for the rival's file")?;
+    (0..pages).try_for_each(|index| {
+        file.fill_one_page(index)
+            .map_err(|_| "a page of the rival's file would not read in")
+    })?;
+    let mut held: Vec<(u64, u8)> = Vec::new();
+    held.try_reserve_exact(held_room(mm::free_frames()))
+        .map_err(|_| "no room for the rival check's list of frames")?;
+    let entry = mm::reservation_bind().ok_or("no reservation was free for the rival's check")?;
+    let _ = mm::drain_caches();
+    let least = mm::watermark()
+        .saturating_add(mm::outstanding_promise())
+        .saturating_add(GROWTH);
+    hold_free_frames_down_to(&mut held, least);
+    rival.left.store(TAKEN, Ordering::Relaxed);
+    let short = mm::reservation_resize(entry, GROWTH).is_err();
+    let grown = short && mm::reservation_grow(entry, GROWTH).is_ok();
+    let left = rival.left.swap(0, Ordering::Relaxed);
+    let _ = mm::reservation_resize(entry, 0);
+    for (frame, order) in held.drain(..) {
+        mm::deallocate_frames(frame, order);
+    }
+    for frame in rival.took.lock().drain(..) {
+        mm::deallocate_frames(frame, 0);
+    }
+    mm::reservation_unbind(entry);
+    drop(file);
+    if short && !grown {
+        return Err(
+            "a reservation's growth was refused with clean cache left, because others took \
+             what its first reclaims gave",
+        );
+    }
+    Ok(short && left == 0)
 }
 
 /// `irq::serviced` as interrupt service runs it, with the task held on its
