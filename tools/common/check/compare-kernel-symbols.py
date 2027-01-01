@@ -14,8 +14,10 @@ Usage:  compare-kernel-symbols.py BASE_ELF HEAD_ELF [--self-test]
 FERRIX_SYMBOLS_RENAME=OLD=NEW[,OLD=NEW...]: a move of a module into a crate of its own
 (docs/microkernel/CRATE-SPLIT.md §3.3, the recorded crate-name rewrite) renames every path
 under it; each OLD path prefix in the base's names (wherever it stands in a name, a
-generic's argument included) is read as NEW before the comparison. Only whole `::`-ended
-paths are taken, so a rename cannot hide anything but a path's own crate.
+generic's argument included) is read as NEW before the comparison. Either a whole `::`-ended
+path, or one item's full path without it (docs/microkernel/TINY-KERNEL.md §3.1, a free function
+or a static that went to another file) and what is inside that item: its closures, its statics.
+Nothing else of the name's letters is taken, and an entry that named nothing is said.
 
 FERRIX_SYMBOLS_CRATE_MOVE=<why>: a recorded move of items into a crate of their own
 (docs/microkernel/CORE-WITHOUT-EXTENSIONS.md E2, E4; ledger 9784 ruling C, C4). Every crate
@@ -62,8 +64,9 @@ def renames(text: str) -> list[tuple[str, str]]:
     pairs = []
     for pair in filter(None, text.split(",")):
         old, sep, new = pair.partition("=")
-        if not sep or not old.endswith("::") or not new.endswith("::"):
-            raise SystemExit(f"compare-kernel-symbols: FERRIX_SYMBOLS_RENAME {pair}: OLD::=NEW::")
+        # A module, or one item of one: both ends alike, or what was moved is not clear.
+        if not sep or not old or not new or old.endswith("::") != new.endswith("::"):
+            raise SystemExit(f"compare-kernel-symbols: FERRIX_SYMBOLS_RENAME {pair}: OLD::=NEW::, or OLD=NEW of one item")
         pairs.append((old, new))
     return pairs
 
@@ -72,7 +75,11 @@ def renamed(names: dict[str, object], pairs: list[tuple[str, str]]) -> dict[str,
     out = {}
     for name, value in names.items():
         for old, new in pairs:
-            name = re.sub(r"(?<![A-Za-z0-9_])" + re.escape(old), new, name)
+            end = "" if old.endswith("::") else r"(?![A-Za-z0-9_])"
+            name = re.sub(r"(?<![A-Za-z0-9_])" + re.escape(old) + end, new, name)
+        if name in out:
+            # One of the two would hide the other's loss (ledger 12918 Y2).
+            raise SystemExit(f"compare-kernel-symbols: two of the base's names are {name} once renamed")
         out[name] = value
     return out
 
@@ -219,6 +226,15 @@ def self_test() -> int:
     assert not differences(renamed(table(["0 10 T a::m::f"]), pairs), table(["0 10 T b::m::f"])), \
         "a recorded rename was read as a difference"
     assert differences(table(["0 10 T a::m::f"]), table(["0 10 T b::m::f"])), "a rename unrecorded passed"
+    # One item, and what is inside it; not one whose name only begins so.
+    one = renamed({"a::m::f": 1, "a::m::f::{closure#0}": 2, "a::m::from": 3, "b::a::m::g": 4}, renames("a::m::f=a::m::h::f"))
+    assert one == {"a::m::h::f": 1, "a::m::h::f::{closure#0}": 2, "a::m::from": 3, "b::a::m::g": 4}, one
+    for bad in ("a::m::=b", "a=b::", "a", "=b", "a::f=a::h::f"):
+        try:
+            renamed({"a::f": 1, "a::h::f": 2}, renames(bad))
+        except SystemExit:
+            continue
+        raise AssertionError(f"{bad} was taken for a rename, or hid a name under another")
     assert relax(["nop", "adr\tx2, # <>"]) == ["adrp x2, # <>", "add x2, x2, ##"]
     near, far = ["mov\tx0, ##", "nop", "adr\tx8, # <>"], ["mov\tx0, ##", "adrp\tx8, # <>", "add\tx8, x8, ##"]
     assert strong(near) == strong(far), "a relaxed adrp read as changed code"
@@ -245,9 +261,11 @@ def main() -> int:
     if move:
         return crate_move(sys.argv[1], sys.argv[2], move)
     pairs = renames(os.environ.get("FERRIX_SYMBOLS_RENAME", ""))
+    unnamed = symbols(sys.argv[1])
     for old, new in pairs:
-        print(f"compare-kernel-symbols: the base's {old} read as {new} (a recorded move)")
-    base, head = renamed(symbols(sys.argv[1]), pairs), symbols(sys.argv[2])
+        used = sum(name not in renamed({name: 0}, [(old, new)]) for name in unnamed)
+        print(f"compare-kernel-symbols: the base's {old} read as {new} (a recorded move, {used} names)")
+    base, head = renamed(unnamed, pairs), symbols(sys.argv[2])
     found = differences(base, head)
     for line in found:
         print(line)

@@ -8,9 +8,9 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1659 | 344 | 208 | **1107** |
-| aarch64 | debug | 559 | 279 | 126 | **154** |
-| armv7a | debug | 837 | 343 | 287 | **207** |
+| x86_64 | coverage | 1649 | 344 | 207 | **1098** |
+| aarch64 | debug | 554 | 279 | 125 | **150** |
+| armv7a | debug | 831 | 343 | 286 | **202** |
 
 *Argued* is the first four categories below; *hardware absent* is a statement about which machine was measured rather than an argument; *needs a test* is the gap.
 
@@ -18,18 +18,18 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1659** unreached statements, coverage profile.
+**1649** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
-| Unreachable on the measured architecture | 141 | 8% |
+| Unreachable on the measured architecture | 141 | 9% |
 | Reached only when the kernel is stopping | 139 | 8% |
 | Reached only when something has already failed | 59 | 4% |
 | Run, and credited to another line | 5 | 0% |
-| Hardware the measured machine does not have | 208 | 13% |
-| Needs a test | 1107 | 67% |
+| Hardware the measured machine does not have | 207 | 13% |
+| Needs a test | 1098 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
 
@@ -107,7 +107,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `user/space.rs` |
 
-### x86_64: Hardware the measured machine does not have — 208 statements
+### x86_64: Hardware the measured machine does not have — 207 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
@@ -127,11 +127,10 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `console.rs` |
 | 1 | `core` | `console/input.rs` |
 | 1 | `core` | `discovery/acpi.rs` |
-| 1 | `item` | `discovery/devmgr.rs` |
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `core` | `iommu.rs` |
 
-### x86_64: Needs a test — 1107 statements
+### x86_64: Needs a test — 1098 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -162,9 +161,9 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 15 | `core` | `user/space.rs` |
 | 13 | `core` | `sched/inspect.rs` |
 | 13 | `core` | `sched/mod.rs` |
-| 243 | | *and 47 more files* |
+| 234 | | *and 47 more files* |
 
-### x86_64: argued line by line — 212 statements
+### x86_64: argued line by line — 211 statements
 
 From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -205,7 +204,6 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | `console/output.rs` | `fn Transmit::unstall` +9 | Reached only when something has already failed | Bytes that have waited a tenth of a second with nothing sent: the transmit interrupt stopped coming. console::output::check requires the stall count to stay where it was, and a working port never takes it. |
 | `console/output.rs` | `fn check` +2 | Hardware the measured machine does not have | A port with no transmit interrupt, where everything is polled: every machine the suite boots gives its console one. |
 | `discovery/devmgr.rs` | `fn no_files` +1, +2 | Reached only when something has already failed | The reader of a kernel whose filesystem registered none. Every build registers one before devmgr starts, and register_load refuses to boot without it (LOAD_REGISTRATION), so it is never the one called. |
-| `discovery/devmgr.rs` | `fn read_set` +3 | Hardware the measured machine does not have | An image with no /sbin/devmgr: every image xtask builds carries it. |
 | `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +11 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
 | `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +6, +7, +8 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
 | `discovery/devmgr/hybrid.rs` | `fn listen` +46 | Reached only when something has already failed | The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel. |
@@ -323,7 +321,7 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 
 ## aarch64
 
-**559** unreached statements, debug profile.
+**554** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -333,8 +331,8 @@ From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it n
 | Reached only when the kernel is stopping | 115 | 21% |
 | Reached only when something has already failed | 71 | 13% |
 | Run, and credited to another line | 9 | 2% |
-| Hardware the measured machine does not have | 126 | 23% |
-| Needs a test | 154 | 28% |
+| Hardware the measured machine does not have | 125 | 23% |
+| Needs a test | 150 | 27% |
 
 ### aarch64: Unreachable on the measured architecture — 84 statements
 
@@ -411,7 +409,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/wait.rs` |
 | 1 | `item` | `syscall/native.rs` |
 
-### aarch64: Hardware the measured machine does not have — 126 statements
+### aarch64: Hardware the measured machine does not have — 125 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
@@ -433,20 +431,19 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `arch/aarch64/trng.rs` |
 | 1 | `core` | `console.rs` |
 | 1 | `core` | `console/input.rs` |
-| 1 | `item` | `discovery/devmgr.rs` |
 | 1 | `core` | `iommu.rs` |
 | 1 | `core` | `iommu/smmuv3.rs` |
 
-### aarch64: Needs a test — 154 statements
+### aarch64: Needs a test — 150 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 52 | `item` | `discovery/devmgr/hybrid.rs` |
+| 55 | `item` | `discovery/devmgr/hybrid.rs` |
 | 31 | `item` | `discovery/pci/virtio.rs` |
-| 17 | `item` | `discovery/devmgr.rs` |
 | 12 | `item` | `init.rs` |
+| 10 | `item` | `discovery/devmgr.rs` |
 | 6 | `item` | `main.rs` |
 | 4 | `core` | `object/channel.rs` |
 | 4 | `core` | `smp.rs` |
@@ -464,7 +461,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `object/pin.rs` |
 | 1 | `item` | `src/kernel/services/pci-hosts/lib.rs` |
 
-### aarch64: argued line by line — 242 statements
+### aarch64: argued line by line — 241 statements
 
 From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -532,7 +529,6 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 | `console/output.rs` | `fn write_waiting` +14 | Hardware the measured machine does not have | A task's write that found no room in the transmit ring and waits for it, woken when the ring drains. An emulated port sends instantly and never leaves the ring full, so on QEMU every chunk fits at once. |
 | `console/output.rs` | `fn write_waiting` +8 | Hardware the measured machine does not have | A task's write that found no room in the transmit ring and waits for it, woken when the ring drains. An emulated port sends instantly and never leaves the ring full, so on QEMU every chunk fits at once. |
 | `discovery/devmgr.rs` | `fn no_files` +1, +2 | Reached only when something has already failed | The reader of a kernel whose filesystem registered none. Every build registers one before devmgr starts, and register_load refuses to boot without it (LOAD_REGISTRATION), so it is never the one called. |
-| `discovery/devmgr.rs` | `fn read_set` +3 | Hardware the measured machine does not have | An image with no /sbin/devmgr: every image xtask builds carries it. |
 | `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +11 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
 | `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +6, +7, +8 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
 | `discovery/devmgr/hybrid.rs` | `fn listen` +46 | Reached only when something has already failed | The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel. |
@@ -657,18 +653,18 @@ From `coverage-argued-aarch64.json`. Each row is one argument, for the lines it 
 
 ## armv7a
 
-**837** unreached statements, debug profile.
+**831** unreached statements, debug profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
 | Category | Statements | Share |
 |---|---:|---:|
-| Unreachable on the measured architecture | 96 | 11% |
+| Unreachable on the measured architecture | 96 | 12% |
 | Reached only when the kernel is stopping | 168 | 20% |
 | Reached only when something has already failed | 60 | 7% |
 | Run, and credited to another line | 19 | 2% |
-| Hardware the measured machine does not have | 287 | 34% |
-| Needs a test | 207 | 25% |
+| Hardware the measured machine does not have | 286 | 34% |
+| Needs a test | 202 | 24% |
 
 ### armv7a: Unreachable on the measured architecture — 96 statements
 
@@ -744,7 +740,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `console/input.rs` |
 | 1 | `core` | `mm.rs` |
 
-### armv7a: Hardware the measured machine does not have — 287 statements
+### armv7a: Hardware the measured machine does not have — 286 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
@@ -765,20 +761,19 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 2 | `core` | `arch/armv7a/cpu.rs` |
 | 2 | `core` | `mm.rs` |
 | 1 | `core` | `arch/armv7a/switch.rs` |
-| 1 | `item` | `discovery/devmgr.rs` |
 | 1 | `core` | `discovery/fdt.rs` |
 
-### armv7a: Needs a test — 207 statements
+### armv7a: Needs a test — 202 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
 | Statements | Ring | File |
 |---:|---|---|
-| 56 | `item` | `discovery/devmgr/hybrid.rs` |
+| 59 | `item` | `discovery/devmgr/hybrid.rs` |
 | 47 | `item` | `discovery/pci/virtio.rs` |
 | 21 | `core` | `object/pin.rs` |
-| 18 | `item` | `discovery/devmgr.rs` |
 | 12 | `item` | `init.rs` |
+| 10 | `item` | `discovery/devmgr.rs` |
 | 6 | `item` | `syscall/native.rs` |
 | 4 | `core` | `console.rs` |
 | 4 | `item` | `main.rs` |
@@ -801,7 +796,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `sched/task.rs` |
 | 3 | | *and 3 more files* |
 
-### armv7a: argued line by line — 268 statements
+### armv7a: argued line by line — 267 statements
 
 From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
@@ -874,7 +869,6 @@ From `coverage-argued-armv7a.json`. Each row is one argument, for the lines it n
 | `console/screen.rs` | `fn stop` +4 | Hardware the measured machine does not have | Stopping a boot console that is drawing: ARMv7-A's virt has no framebuffer for one to draw on. |
 | `console/screen.rs` | `fn stop` +6 | Hardware the measured machine does not have | Stopping a boot console that is drawing: ARMv7-A's virt has no framebuffer for one to draw on. |
 | `discovery/devmgr.rs` | `fn no_files` +1, +2 | Reached only when something has already failed | The reader of a kernel whose filesystem registered none. Every build registers one before devmgr starts, and register_load refuses to boot without it (LOAD_REGISTRATION), so it is never the one called. |
-| `discovery/devmgr.rs` | `fn read_set` +3 | Hardware the measured machine does not have | An image with no /sbin/devmgr: every image xtask builds carries it. |
 | `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +11 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
 | `discovery/devmgr/hybrid.rs` | `fn forget_devmgr` +6, +7, +8 | Reached only when something has already failed | devmgr has gone: its channel closed. devmgr is the driver supervisor and does not exit in a running system; its end is a failure the listener reports, and no gate kills it. |
 | `discovery/devmgr/hybrid.rs` | `fn listen` +46 | Reached only when something has already failed | The listener's end when devmgr's channel closes: devmgr does not exit in a running system, so the loop never meets a closed channel. |

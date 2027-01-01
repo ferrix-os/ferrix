@@ -1256,7 +1256,12 @@
       "before": "pub(crate)"
     },
     {
-      "item": "discovery/devmgr.rs: driver_ending (fn)",
+      "item": "discovery/devmgr.rs: driver_ending (re-export)",
+      "born": "driver_ending moved to discovery/devmgr/hybrid.rs, its path kept for the checks above (docs/microkernel/FIRST-PROCESS.md section 9.2)",
+      "ledger": 12913
+    },
+    {
+      "item": "discovery/devmgr/hybrid.rs: driver_ending (fn)",
       "before": "pub(crate)"
     },
     {
@@ -1710,6 +1715,11 @@
     {
       "item": "object/port.rs: PORT_CAPACITY (const)",
       "before": "pub(crate)"
+    },
+    {
+      "item": "object/process.rs: Exit::for_check (method)",
+      "born": "devmgr's tables' check, the one caller in the item, went with the tables (docs/microkernel/FIRST-PROCESS.md section 9.2); object/pin/check.rs asks for it still",
+      "ledger": 12913
     },
     {
       "item": "object/process.rs: Process::job_id (method)",

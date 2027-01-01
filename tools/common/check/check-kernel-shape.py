@@ -58,6 +58,9 @@ LEFT = (
     "discovery/powerctl.rs",
     "arch/x86_64/powerctl.rs",
     "discovery/firmware.rs",
+    # What devmgr says after its start, and its later starts: linuxd hears it here
+    # (docs/microkernel/FIRST-PROCESS.md section 9.2, ledger 12913 A3).
+    "discovery/devmgr/hybrid.rs",
     # The board glue, parts since S2 (docs/microkernel/CRATE-SPLIT.md): their
     # files by their repo paths, and their crates in LEFT_CRATES below.
     f"{kernel_roots.parts_place()}/board/stm32mp1/platform/st/stm32mp1.rs",
@@ -115,6 +118,7 @@ REAL_SYMBOLS = (
     ("console::screen::Board::newline", "console/screen.rs"),
     ("panic::screen::draw_code", "panic/screen.rs"),
     ("powerctl::Restorer", "arch/x86_64/powerctl.rs"),
+    ("devmgr::hybrid::", "discovery/devmgr/hybrid.rs"),
 )
 
 

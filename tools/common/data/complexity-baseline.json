@@ -70,8 +70,8 @@
       "recursive": false
     },
     "boot_authority.rs::manager_transfers": {
-      "complexity": 25,
-      "lines": 55,
+      "complexity": 24,
+      "lines": 53,
       "recursive": false
     },
     "boot_authority.rs::try_start_manager": {
@@ -106,12 +106,12 @@
     },
     "discovery/devmgr.rs::start_detached": {
       "complexity": 17,
-      "lines": 43,
+      "lines": 44,
       "recursive": false
     },
     "discovery/devmgr.rs::write_devices": {
       "complexity": 24,
-      "lines": 83,
+      "lines": 86,
       "recursive": false
     },
     "discovery/pci.rs::check_function": {
@@ -480,8 +480,8 @@
       "recursive": false
     },
     "src/lib/proto/partition-desc/src/lib.rs::parse": {
-      "complexity": 23,
-      "lines": 68,
+      "complexity": 20,
+      "lines": 63,
       "recursive": false
     },
     "src/lib/proto/slots/src/gpt.rs::find": {

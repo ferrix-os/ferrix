@@ -1,6 +1,6 @@
 # FIRST-PROCESS: the kernel starts the partition manager, and makes a partition when asked
 
-**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900), and step 2c, the description's row for the machine's partition (§3.6); step 3 is designed in four parts (§9, ledger 12913): 3a and 3b may be built on conditions, 3c not as proposed.** The customer, 2026-12-31, on `max` and `fast`:
+**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900), and step 2c, the description's row for the machine's partition (§3.6); step 3 is designed in four parts (§9, ledger 12913): 3a is built, 3b may be on conditions, 3c not as proposed.** The customer, 2026-12-31, on `max` and `fast`:
 "why is the startup code of linuxd in the kernel [...] that does not make any sense"; to starting now instead of last,
 "yes"; on the first form: "ideally the manager or someone else should request it as they should know that we need such a
 partition from either compile time or run time config". It is `TINY-KERNEL.md` §3.9 and Cut 8 (D6, "yes" 2026-11-05).
@@ -246,7 +246,7 @@ use.
 | **2a** | **Built:** §3.5, the archive's own pages handed on, booted at 16 MiB and at 72 MiB from a disk root before any of 2b is written (FP.12) | -164, *measured* |
 | **2b** | **`linuxd` leaves:** §3.1's request, composed in `partmgr`; `linuxd_start.rs` goes, one way to make a partition comes | -142 in `max`, +11 in `user` and `fast`, *measured*; -150 to -250 was expected |
 | **2c** | **Built:** §3.6, the description's row for the machine's own partition | -2, *measured* |
-| **3a** | *Proposed, §9.2:* what only a kernel with a load does for `devmgr` leaves the `personality=user` files | -250 to -290 in all six sets, *counted, not measured* |
+| **3a** | **Built, §9.2:** what only a kernel with a load does for `devmgr` leaves the `personality=user` files | -331 in `user` and `fast`, -334 in `max`, *measured*; -250 to -290 was expected |
 | **3b** | *Proposed, §9.3:* the manager asks for `devmgr` too | +10 to +50 |
 | **3c** | *Refused as proposed, §9.4:* the filter stays the kernel's; the rest of the description may leave, by a design of its own | -600 to -750 |
 | **Cut 7** | Not this document's: who composes DEVICES, `TINY-KERNEL.md` §3.6 | §3.6's |
@@ -297,7 +297,7 @@ ring of `certification-item.json` (BOOT-AUTHORITY, BA.9).** Step 2b enters `part
 | FP.6 attested messages | §3.3 | FP.13 failures | §3.3 |
 | FP.7 the format | §3.4 | FP.14 the item | §3.6 |
 
-## 9. Step 3: `devmgr` (2027-01-01; no code)
+## 9. Step 3: `devmgr` (2027-01-01)
 
 **Review (ledger 12913; internal, not independent verification, F-27): 3a OK IF A1-A7, 3b OK IF B1-B6, 3c NO as proposed, a
 narrower form may come under C1-C6, the order OK.** Its corrections of fact are made below; its conditions stand at the end of each part.
@@ -305,7 +305,7 @@ narrower form may come under C1-C6, the order OK.** Its corrections of fact are 
 "`devmgr` the same way; the filter and the parser follow it out of ring 0" was one line and one figure, -250 to -350. Read
 in the code it is four things that do not depend on each other, of very different worth and risk.
 
-### 9.1 What ring 0 does for `devmgr` today
+### 9.1 What ring 0 did for `devmgr` before step 3a
 
 Counted without blanks and comments at 3a8f3b16e. `discovery/devmgr.rs` is 810 lines, `boot_authority.rs` 737,
 `ferrix-partition-desc`'s `lib.rs` 800.
@@ -326,24 +326,21 @@ only under `ferrix.devmgr=init`, for a second start that the one call never make
 `CHANNEL` keeps a clone of what is `linuxd`'s end, so the kernel holds open a channel it says it does not hear. That hides a
 fault of `devmgr`'s (A6 below). With `ferrix.devmgr=init` the kernel says that pid 1 starts `devmgr`, and starts it itself.
 
-### 9.2 Step 3a: the bookkeeping goes where it is read
+### 9.2 Step 3a, built: the bookkeeping goes where it is read
 
-The items of the first row move, as they are, into `discovery/devmgr/hybrid.rs`, which a `personality=user` build does not compile. `read_set` hands
-its names to `write_devices` directly. No authority moves, no message changes, `devmgr` sees the same bytes.
+The items of the first row moved, as they were, into `discovery/devmgr/hybrid.rs`, which a `personality=user` build does not compile. There `start_detached` takes
+what `read_set` read and hands its names to `write_devices` itself. No authority moved, no message changed, `devmgr` is sent the same bytes.
 
-* **K16.9** (a table sized at boot refuses and never grows, FX-0984) loses these four tables because they are gone, not
-  because they are unchecked: `hold_the_tables`, `TABLES_AT_SEAL` and their check have nothing left to hold under `retyped`, which is
-  a `personality=user` value. To settle: whether the requirement and the code FX-0984 are retired or kept for the next table.
-* **`present` and `desktop` are untouched:** `test-kernel-symbols` equal on both, as in Cut 1's first part.
-* `ferrix.devmgr=init` is refused in a line by a kernel that cannot do it.
-
-**Conditions (12913).** A1, the facts, is met above. A2: the "bound" arm of `check_drivers_sealed` is built only where `driver_of` is. A3: paths change, so
-`present` and `desktop` owe a rename list with sizes and bodies equal on both architectures, the coverage carried with `--rename`, the units of
-L.user.174 and L.device.49, and `hybrid.rs` on `check-kernel-shape.py`'s lists with a control. A4: FX-0984 goes onto `gen-panic-catalog.py`'s `WITHDRAWN` list, and
-`hold_the_tables`, `TABLES_AT_SEAL` and both checks go; K16.9 stays open for the process table, the address waits and the slot chunks; `K16.md`, BACKLOG, the
-allocation audit and `MAX-DEVICES.md` follow. A5: `by_init` is false in a `personality=user` kernel, whose audit record says today that pid 1 starts `devmgr`.
-A6: without the clone `devmgr` sees its channel closed once `linuxd` ends, and its serve loop re-arms a closed channel, which fires at once: a busy loop
-until the machine stops. `devmgr` is corrected first. A7: the figure, as §5 has it now.
+* **K16.9** loses these tables because a `retyped` kernel has none of them any more: `hold_the_tables`, `TABLES_AT_SEAL`, the capacities, both checks and
+  `seal::sealed`, which only they asked, are gone, and FX-0984 is withdrawn (A4). K16.9 stays open for the process table, the address waits
+  and the slot chunks.
+* **That they are gone** is held by `check-kernel-shape.py`: `hybrid.rs` is on the list of files no such build may read, and no symbol of it may be in the image (A3).
+* **`present` and `desktop`** have the same code under other paths: `test-kernel-symbols --release` on x86-64 and AArch64, with one rename for each
+  item moved (`FERRIX_SYMBOLS_RENAME`, which takes single items since). What of their coverage was dropped is in `coverage-owed.json`.
+* **`ferrix.devmgr=init`** is "not understood" by these kernels, which start `devmgr` themselves, and their audit record no longer says that pid 1 does (A5). Only a hand-made image has the word.
+* **`devmgr` stops listening to a channel whose other end is closed** (A6). The kernel's clone had kept `linuxd`'s end open past `linuxd`; without it `devmgr` sees the
+  end, and had it gone on waiting for more, the wait would have answered at once each time until the machine stopped.
+* `check_drivers_sealed` asks for a bound driver only where the kernel hears of one (A2, L.device.54).
 
 ### 9.3 Step 3b: the manager asks for `devmgr`
 

@@ -128,7 +128,7 @@ here is keyed on `personality=none`, so `max` is unchanged by it (J4):
 
 N0 and N1 land together, so there is no commit at which `retyped` builds under `none` with no
 caller of the seal. And whatever lands: **a retyped boot whose boot authority is not sealed at the
-end of `seal_native` stops by name** (`mm::seal::sealed()`, `mm/seal.rs:74`; under `personality=none`
+end of `seal_native` stops by name** (`mm::seal::sealed()`, which went with its last caller on 2027-01-01 and which this step brings back; under `personality=none`
 and `retyped`, a new catalog entry). Not at the end of `first_processes`, which under `max` comes
 only after `linuxd` has ended (J5). Its control is a `gate.sh` control with a planted source patch
 that removes the seal call, `--expect` on the stop's message, FIRED; no sabotage variable is

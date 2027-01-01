@@ -1,5 +1,6 @@
-//! Micro starts a detached manager and leaves live supervision to linuxd.
-//! The kernel-side report loop and starter below describe hybrid builds.
+//! A `personality=user` kernel starts `devmgr` detached and hears nothing further of it:
+//! what follows of its REPORT, of what it says later and of a later start is the other kernels',
+//! in `devmgr/hybrid.rs`, and so is everything kept for that.
 //!
 //! Starting `devmgr`, and what the kernel says to it: `docs/DEVMGR.md` Â§2.
 //!
@@ -32,12 +33,11 @@ use alloc::vec::Vec;
 use core::convert::Infallible;
 #[cfg(ferrix_kernel_memory = "retyped")]
 use core::sync::atomic::AtomicU16;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 
-use ferrix_blkring::Location;
 use ferrix_blkring::control::DEVICE_RIGHTS;
 use ferrix_bootinfo::{BootView, PAGE_SIZE, option_in};
-use ferrix_devmgr_proto::{BUS_PCI, BUS_PLATFORM, DEVICES_MAX_BYTES, Devices, Message, NAME_BYTES};
+use ferrix_devmgr_proto::{DEVICES_MAX_BYTES, Devices, NAME_BYTES};
 pub(crate) use ferrix_errno::Errno;
 use ferrix_kernel_driver_catalog::Catalog;
 use ferrix_kernel_interfaces::DriverCatalog;
@@ -55,9 +55,8 @@ use crate::first_rows::Judge;
 use crate::first_rows::{DEVMGR, Held};
 use crate::object::channel::{Endpoint, Sender};
 use crate::object::job::{self, Job};
-use crate::object::process::{Exit, Host, Process};
+use crate::object::process::{Host, Process};
 use crate::object::{Object, Transfer};
-use crate::sched::WaitQueue;
 use crate::sync::SpinLock;
 use crate::syscall::native::{self, EntryPoint, StartRefused};
 use crate::user::vmo::Vmo;
@@ -68,21 +67,16 @@ mod hybrid;
 #[cfg(not(ferrix_shape = "micro"))]
 pub use crate::devmgr_policy::Request;
 #[cfg(not(ferrix_shape = "micro"))]
-pub(crate) use hybrid::{REQUEST_PATIENCE_NANOS, devmgr_start, report_request, starter};
+pub(crate) use hybrid::{
+    ANSWERED, PENDING, REQUEST_PATIENCE_NANOS, devmgr_start, note_driver, report_request, starter,
+};
 #[cfg(not(ferrix_shape = "micro"))]
-pub use hybrid::{Report, bound_to, drivers_on, published, request, start, wait_reported};
-
-/// How the driver of the device at `location` ended, if one was noted and
-/// has.
+use hybrid::{BINDINGS, BY_INIT, CHANNEL, fingerprint};
 #[cfg(not(ferrix_shape = "micro"))]
-pub fn driver_ending(location: Location) -> Option<(i32, Option<u32>)> {
-    let exit = DRIVER_ENDINGS
-        .lock()
-        .iter()
-        .find(|(at, _)| *at == location)
-        .map(|(_, exit)| Arc::clone(exit))?;
-    exit.status().map(|status| (status, exit.signal()))
-}
+pub use hybrid::{
+    Bus, Report, bound_to, driver_ending, driver_of, drivers_on, location_of, published, request,
+    start, wait_reported,
+};
 
 /// Micro has no Starter issuer. Preserve the ABI's handle and job errors
 /// and fail closed if a future issuer ever supplies both capabilities.
@@ -165,120 +159,6 @@ pub fn has_reader() -> bool {
     READ_FILE.get().is_some()
 }
 
-/// The kernel's end of `devmgr`'s bootstrap channel, once it is started.
-static CHANNEL: SpinLock<Option<Arc<Endpoint>>> = SpinLock::new(None);
-
-/// The bus a driver drives devices on, as sysfs lists it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Bus {
-    /// PCI functions: `/sys/bus/pci`.
-    Pci,
-    /// Device tree nodes: `/sys/bus/platform`.
-    Platform,
-}
-
-/// What `devmgr` has said about drivers: which it has, and which drives
-/// which device. `devmgr` owns these facts -- its table matches devices to
-/// drivers, and it starts and stops them -- and the kernel only keeps what it
-/// was told, for sysfs to show (`docs/SYSFS.md` Â§3).
-#[derive(Debug)]
-struct Bindings {
-    /// The drivers the manifest names, in DEVICES' order: a driver's number
-    /// in every message is its place here.
-    names: Vec<[u8; NAME_BYTES]>,
-    /// The drivers `devmgr` said it can start, each with its bus.
-    drivers: Vec<(u16, Bus)>,
-    /// Which driver drives which device, by the device's index in
-    /// `device::devices()`.
-    bound: Vec<(usize, u16)>,
-}
-
-static BINDINGS: SpinLock<Bindings> = SpinLock::new(Bindings {
-    names: Vec::new(),
-    drivers: Vec::new(),
-    bound: Vec::new(),
-});
-
-/// Requests sent and not yet collected: each token, and `devmgr`'s answer
-/// once DONE has come.
-pub(crate) static PENDING: SpinLock<Vec<(u16, Option<u32>)>> = SpinLock::new(Vec::new());
-
-/// Woken whenever an answer arrives, or `devmgr` goes.
-pub(crate) static ANSWERED: WaitQueue = WaitQueue::new();
-
-/// A driver's name, as the manifest gave it: a fixed array, so handing one
-/// out allocates nothing. Reads as the name without its padding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DriverName([u8; NAME_BYTES]);
-
-impl core::ops::Deref for DriverName {
-    type Target = [u8];
-
-    fn deref(&self) -> &[u8] {
-        name_bytes(&self.0)
-    }
-}
-
-/// The driver that drives the device with index `device`, if one does.
-pub fn driver_of(device: usize) -> Option<(u16, DriverName)> {
-    let bindings = BINDINGS.lock();
-    let (_, driver) = bindings.bound.iter().find(|(at, _)| *at == device)?;
-    let name = bindings.names.get(usize::from(*driver))?;
-    Some((*driver, DriverName(*name)))
-}
-
-/// Reports from `devmgr` that there was no memory to record: sysfs does not
-/// show those bindings.
-static UNRECORDED: AtomicU64 = AtomicU64::new(0);
-
-/// Take in what a message from `devmgr` says about drivers. Answers whether
-/// it was such a message.
-fn record(message: Message) -> bool {
-    match message {
-        Message::Driver { driver, bus } => {
-            let bus = match bus {
-                BUS_PCI => Bus::Pci,
-                BUS_PLATFORM => Bus::Platform,
-                _ => return true,
-            };
-            let Ok(driver) = u16::try_from(driver) else {
-                return true;
-            };
-            let mut bindings = BINDINGS.lock();
-            if !bindings.drivers.iter().any(|(at, _)| *at == driver)
-                && fallible::push_within(&mut bindings.drivers, (driver, bus)).is_err()
-            {
-                // sysfs will not list the driver: the table is full at the room
-                // taken before the seal, and refuses rather than grows (K16.9).
-                let _ = UNRECORDED.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        Message::Bound { device, driver } => {
-            let (Ok(device), Ok(driver)) = (usize::try_from(device), u16::try_from(driver)) else {
-                return true;
-            };
-            let mut bindings = BINDINGS.lock();
-            bindings.bound.retain(|(at, _)| *at != device);
-            if fallible::push_within(&mut bindings.bound, (device, driver)).is_err() {
-                let _ = UNRECORDED.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        Message::Unbound { device } => {
-            if let Ok(device) = usize::try_from(device) {
-                BINDINGS.lock().bound.retain(|(at, _)| *at != device);
-            }
-        }
-        Message::Done { token, answer } => {
-            if let Some((_, slot)) = PENDING.lock().iter_mut().find(|(at, _)| *at == token) {
-                *slot = Some(answer);
-            }
-            ANSWERED.wake_all();
-        }
-        _ => return false,
-    }
-    true
-}
-
 /// What `linuxd` is handed of `devmgr` (`docs/microkernel/BOOT-AUTHORITY.md`).
 #[cfg(ferrix_personality = "user")]
 #[derive(Debug)]
@@ -305,7 +185,7 @@ pub(crate) fn start_detached(
     block_cores: Option<Arc<Endpoint>>,
     (further_net_cores, said): (Vec<Arc<Endpoint>>, [u8; 8]),
 ) -> Result<Option<Detached>, &'static str> {
-    let Some(files) = read_files()? else {
+    let Some(files) = read_set()? else {
         return Ok(None);
     };
     let (messages, devmgr_end) = Endpoint::pair().map_err(|_| "no memory for devmgr's channel")?;
@@ -333,13 +213,14 @@ pub(crate) fn start_detached(
         .map_err(|_| "netd's partitions could not be said")?;
     let _ = write_devices(
         &messages,
-        files.images()?,
+        fallible::try_to_vec(&files.images).map_err(|_| "no memory for the drivers' images")?,
         Arc::clone(&job),
         Some(devmgr_cores),
         block_cores,
         Some(netd_cores),
+        &files.names,
     )?;
-    let (process, at) = load(&files.set.image)?;
+    let (process, at) = load(&files.image)?;
     // Not a start refused but the boot's stop: the row says so (ledger 6564 Y.3).
     crate::boot_authority::must_be_measured(&process.core().job());
     crate::boot_authority::must_be_measured(&job);
@@ -348,7 +229,7 @@ pub(crate) fn start_detached(
     }
     // Before the start, so that no death is missed (BA.8).
     watch_detached(Arc::clone(&process), job)?;
-    start_program(&process, at, devmgr_end, &messages)?;
+    start_program(&process, at, devmgr_end)?;
     Ok(Some(Detached {
         messages,
         cores,
@@ -407,194 +288,16 @@ struct Set {
     /// Each named driver's image, in the same order.
     images: Vec<Arc<Vmo>>,
     /// How many pages each image's VMO has, in the same order.
+    #[cfg(not(ferrix_shape = "micro"))]
     pages: Vec<u64>,
     /// [`fingerprint`] of the program and the images, as they were read.
+    #[cfg(not(ferrix_shape = "micro"))]
     fingerprint: u64,
 }
 
-/// A start's [`Set`], and whether it came from [`KEPT`].
-struct Files {
-    /// The program, the names and the images.
-    set: Arc<Set>,
-    /// Whether this is a start after the first, from the kept set.
-    kept: bool,
-}
-
-impl Files {
-    /// The images, for a DEVICES message of their own.
-    fn images(&self) -> Result<Vec<Arc<Vmo>>, &'static str> {
-        fallible::try_to_vec(&self.set.images).map_err(|_| "no memory for the drivers' images")
-    }
-}
-
-/// The set the first `devmgr` pid 1 started was started with, kept for every
-/// start after it (`L.user.174`): what MINIX 3's reincarnation server keeps
-/// of a disk driver it may have to start again, and Fuchsia's bootfs of its
-/// driver manager. After the root's switch the tmpfs those files were read
-/// from is given back (`fs::release`), and the root disk's own driver dies
-/// with a `devmgr`'s job, so no later start could read them from either
-/// (`docs/RAM-RELEASE.md` Â§2). Only under `ferrix.devmgr=init`: on the
-/// kernel path nothing starts a second `devmgr`.
-///
-/// The images are VMOs the kernel wrote once and hands with `READ` and
-/// `TRANSFER` only, so nothing can change them; a start checks they have not
-/// changed all the same, by [`fingerprint`], and refuses if they have.
-static KEPT: SpinLock<Option<Arc<Set>>> = SpinLock::new(None);
-
-/// Read `devmgr`, the manifest and every driver it names through the
-/// registered reader -- or, after the first start under
-/// `ferrix.devmgr=init`, take the [`KEPT`] set -- and note the names for
-/// sysfs. `Ok(None)` without `/sbin/devmgr`.
-fn read_files() -> Result<Option<Files>, &'static str> {
-    let kept = KEPT.lock().clone();
-    let (set, kept) = match kept {
-        Some(set) => {
-            if fingerprint(&set.image, &set.images, &set.pages) != Some(set.fingerprint) {
-                crate::console::println!(
-                    "  devmgr   the kept set is not as it was kept: its fingerprint differs; \
-                     devmgr is not started"
-                );
-                return Err("devmgr's kept set changed after it was kept");
-            }
-            (set, true)
-        }
-        None => match read_set()? {
-            Some(set) => {
-                if by_init() {
-                    *KEPT.lock() = Some(Arc::clone(&set));
-                }
-                (set, false)
-            }
-            None => return Ok(None),
-        },
-    };
-    let mut bindings = BINDINGS.lock();
-    bindings.names.clear();
-    if set.names.len() > bindings.names.capacity() && sealed() {
-        return Err("the drivers' names past their table's room after the seal");
-    }
-    fallible::try_extend_from_slice(&mut bindings.names, &set.names)
-        .map_err(|_| "no memory for the drivers' names")?;
-    take_room(&mut bindings, set.names.len())?;
-    Ok(Some(Files { set, kept }))
-}
-
-/// The room of the tables `devmgr`'s messages and its drivers fill, taken at its first
-/// read, before the seal (K16.9, ledger 10655 B2): a driver each of the manifest's,
-/// and a binding and an ending each of the devices, whose slice is fixed once
-/// enumerated (`device::devices` answers a `'static` slice set once). A later read
-/// takes nothing: the room is there. From here on a full table refuses at the push,
-/// by [`fallible::push_within`], and never grows.
-fn take_room(bindings: &mut Bindings, drivers: usize) -> Result<(), &'static str> {
-    let devices = device::devices().len();
-    let short = |vec_len: usize, want: usize| want.saturating_sub(vec_len);
-    let drivers_short = short(bindings.drivers.len(), drivers);
-    let bound_short = short(bindings.bound.len(), devices);
-    fallible::try_reserve(&mut bindings.drivers, drivers_short)
-        .and_then(|()| fallible::try_reserve(&mut bindings.bound, bound_short))
-        .map_err(|_| "no memory for the drivers' tables")?;
-    let mut endings = DRIVER_ENDINGS.lock();
-    let endings_short = short(endings.len(), devices);
-    fallible::try_reserve(&mut endings, endings_short)
-        .map_err(|_| "no memory for the drivers' endings")
-}
-
-/// The capacities of `devmgr`'s tables, names, drivers, bindings and endings: held
-/// equal from the seal on (K16.9, ledger 10655 B1).
-#[cfg(ferrix_kernel_memory = "retyped")]
-pub(crate) fn capacities() -> [usize; 4] {
-    let bindings = BINDINGS.lock();
-    [
-        bindings.names.capacity(),
-        bindings.drivers.capacity(),
-        bindings.bound.capacity(),
-        DRIVER_ENDINGS.lock().capacity(),
-    ]
-}
-
-/// CHECKS-ONLY (K16.9, ledger 10655 B4): through `record`, the path `devmgr`'s
-/// messages take, the drivers' table and the bindings' are filled to their room
-/// and asked for one more each: each refused and counted unrecorded, the room
-/// unmoved; then the entries put in are taken out. Asked at the seal on a checked
-/// `retyped` boot, where the kernel hears no `devmgr` (`start_detached`) and both
-/// tables are empty. Answers what failed.
-#[cfg(all(ferrix_kernel_memory = "retyped", ferrix_checks = "on"))]
-pub(crate) fn tables_refuse_past_their_room() -> Result<(), &'static str> {
-    const PLANTED: u32 = 0x8000;
-    let before = capacities();
-    let refused = UNRECORDED.load(Ordering::Relaxed);
-    let (drivers, bound) = {
-        let bindings = BINDINGS.lock();
-        (
-            bindings.drivers.capacity() - bindings.drivers.len(),
-            bindings.bound.capacity() - bindings.bound.len(),
-        )
-    };
-    for planted in (0_u32..).take(drivers + 1) {
-        let _ = record(Message::Driver {
-            driver: PLANTED + planted,
-            bus: BUS_PCI,
-        });
-    }
-    for placed in (0_u32..).take(bound + 1) {
-        let _ = record(Message::Bound {
-            device: PLANTED + placed,
-            driver: PLANTED,
-        });
-    }
-    let counted = UNRECORDED.load(Ordering::Relaxed) - refused;
-    let endings_refused = endings_past_their_room()?;
-    {
-        let mut bindings = BINDINGS.lock();
-        bindings
-            .drivers
-            .retain(|&(driver, _)| u32::from(driver) < PLANTED);
-        bindings
-            .bound
-            .retain(|&(device, _)| device < PLANTED as usize);
-    }
-    if counted != 2 || !endings_refused {
-        return Err("a push past a boot-sized table's room was not refused");
-    }
-    if capacities() != before {
-        return Err("a boot-sized table's room moved");
-    }
-    Ok(())
-}
-
-/// CHECKS-ONLY: the drivers' endings filled to their room through [`note_ending`] and
-/// asked for one more; whether that one was refused. The entries put in are taken out.
-#[cfg(all(ferrix_kernel_memory = "retyped", ferrix_checks = "on"))]
-fn endings_past_their_room() -> Result<bool, &'static str> {
-    const PLANTED: u32 = 0xFFFF_0000;
-    let exit = Exit::for_check(false).map_err(|_| "no memory for the check's exit record")?;
-    let (room, before) = {
-        let endings = DRIVER_ENDINGS.lock();
-        (endings.capacity() - endings.len(), endings.len())
-    };
-    for at in 0..=room {
-        note_ending(Location(PLANTED | at as u32), Arc::clone(&exit));
-    }
-    let mut endings = DRIVER_ENDINGS.lock();
-    let noted = endings.len() - before;
-    endings.retain(|(location, _)| location.raw() & PLANTED != PLANTED);
-    Ok(noted == room)
-}
-
-/// Whether the seal has been made: never in a build without it.
-fn sealed() -> bool {
-    #[cfg(ferrix_kernel_memory = "retyped")]
-    {
-        crate::mm::seal::sealed()
-    }
-    #[cfg(not(ferrix_kernel_memory = "retyped"))]
-    {
-        false
-    }
-}
-
-/// [`read_files`]' first read, through the registered reader: the whole
-/// set or nothing, so a set is kept only once every file of it was read.
+/// Read `devmgr`, the manifest and every driver it names, through the registered
+/// reader: the whole set or nothing. A kernel that may start `devmgr` again keeps what
+/// its first start read (`hybrid::read_files`), so only once every file of it was read.
 fn read_set() -> Result<Option<Arc<Set>>, &'static str> {
     let read = READ_FILE.get().copied().unwrap_or(no_files);
     let Ok(image) = read(PROGRAM) else {
@@ -603,6 +306,7 @@ fn read_set() -> Result<Option<Arc<Set>>, &'static str> {
     let names = manifest(read)?;
     let mut images = fallible::try_with_capacity(names.len())
         .map_err(|_| "no memory for the drivers' images")?;
+    #[cfg(not(ferrix_shape = "micro"))]
     let mut pages = fallible::try_with_capacity(names.len())
         .map_err(|_| "no memory for the drivers' images")?;
     for name in &names {
@@ -629,33 +333,23 @@ fn read_set() -> Result<Option<Arc<Set>>, &'static str> {
             }
         };
         let _ = fallible::push_within(&mut images, vmo_of(&bytes)?);
+        #[cfg(not(ferrix_shape = "micro"))]
         let _ = fallible::push_within(&mut pages, pages_of(&bytes));
     }
+    #[cfg(not(ferrix_shape = "micro"))]
     let fingerprint = fingerprint(&image, &images, &pages)
         .ok_or("a driver's image could not be read back from its VMO")?;
     let set = fallible::try_arc(Set {
         image,
         names,
         images,
+        #[cfg(not(ferrix_shape = "micro"))]
         pages,
+        #[cfg(not(ferrix_shape = "micro"))]
         fingerprint,
     })
     .map_err(|_| "no memory for devmgr's files")?;
     Ok(Some(set))
-}
-
-/// One FNV-1a over `program` and every page of `images`, read back from
-/// the VMOs: what [`KEPT`] is checked against before each later start. Not a
-/// defence against a writer, of which there is none, but the evidence that
-/// none changed what a start hands on. `None` when a page does not read.
-fn fingerprint(program: &[u8], images: &[Arc<Vmo>], pages: &[u64]) -> Option<u64> {
-    Catalog::fingerprint(
-        program,
-        images,
-        pages,
-        PAGE_SIZE as usize,
-        |vmo, index, offset, piece| vmo.read_page(index, offset, piece).ok(),
-    )
 }
 
 /// The pages [`vmo_of`] gives `bytes`.
@@ -713,7 +407,8 @@ fn give_devices<'a>(
 }
 
 /// Write the DEVICES messages on `kernel_end`: `job` for the drivers, every
-/// device node twice, and `images` by the names [`read_files`] noted.
+/// device node twice, and `images` by their names: the set's own, `names`, or what
+/// `hybrid::read_files` noted of it for sysfs.
 /// Answers how many device nodes went.
 fn write_devices(
     kernel_end: &Endpoint,
@@ -722,11 +417,15 @@ fn write_devices(
     mut cores: Option<Arc<Endpoint>>,
     mut block_cores: Option<Arc<Endpoint>>,
     mut net_cores: Option<Arc<Endpoint>>,
+    #[cfg(ferrix_shape = "micro")] names: &[[u8; NAME_BYTES]],
 ) -> Result<usize, &'static str> {
-    let names = {
+    #[cfg(not(ferrix_shape = "micro"))]
+    let noted = {
         let bindings = BINDINGS.lock();
         fallible::try_to_vec(&bindings.names).map_err(|_| "no memory for the drivers' names")?
     };
+    #[cfg(not(ferrix_shape = "micro"))]
+    let names = noted.as_slice();
     #[cfg(ferrix_personality = "user")]
     let kept = devices_given()?;
     #[cfg(ferrix_personality = "user")]
@@ -749,7 +448,7 @@ fn write_devices(
             devices: 0,
             more: 0,
             first,
-            names: if first { &names } else { &[] },
+            names: if first { names } else { &[] },
             unisolated_allowed: unisolated_allowed(),
             explicit_bind: device::EXPLICIT_BIND,
             debug_log: cfg!(ferrix_personality = "user"),
@@ -864,7 +563,7 @@ fn start_program(
     process: &Arc<dyn Host>,
     at: EntryPoint,
     devmgr_end: Arc<Endpoint>,
-    kernel_end: &Arc<Endpoint>,
+    #[cfg(not(ferrix_shape = "micro"))] kernel_end: &Arc<Endpoint>,
 ) -> Result<(), &'static str> {
     let processes = native::processes().ok_or("nothing is registered to start devmgr with")?;
     let bootstrap = process
@@ -873,7 +572,10 @@ fn start_program(
         .with_handles(|table| table.insert(Object::Channel(devmgr_end), Rights::CHANNEL))
         .map_err(|_| "no room for devmgr's bootstrap handle")?;
     let mut publish = || {
-        *CHANNEL.lock() = Some(Arc::clone(kernel_end));
+        #[cfg(not(ferrix_shape = "micro"))]
+        {
+            *CHANNEL.lock() = Some(Arc::clone(kernel_end));
+        }
         Ok(u64::from(bootstrap.0))
     };
     (processes.start)(process, Some(at), &mut publish).map_err(|why| match why {
@@ -887,9 +589,6 @@ fn start_program(
 /// bring-up, as [`start`] does -- the certified configuration
 /// (`docs/certification/ITEM.md` Â§5).
 const OPTION: &str = "ferrix.devmgr";
-
-/// Whether the command line said `ferrix.devmgr=init`.
-static BY_INIT: AtomicBool = AtomicBool::new(false);
 
 /// The command-line word that lets `devmgr` start a bus master whose DMA
 /// is not translated or whose interrupts are not isolated
@@ -910,6 +609,7 @@ pub fn read_option(view: &BootView<'_>) {
     });
     match value {
         None | Some("kernel") => {}
+        #[cfg(not(ferrix_shape = "micro"))]
         Some("init") => {
             BY_INIT.store(true, Ordering::Relaxed);
             crate::console::println!(
@@ -957,8 +657,15 @@ pub fn unisolated_allowed() -> bool {
 }
 
 /// Whether pid 1 starts `devmgr` on this boot.
+#[cfg(not(ferrix_shape = "micro"))]
 pub fn by_init() -> bool {
     BY_INIT.load(Ordering::Relaxed)
+}
+
+/// Never: this kernel starts `devmgr` itself, whatever the word says.
+#[cfg(ferrix_shape = "micro")]
+pub fn by_init() -> bool {
+    false
 }
 
 /// Make the drivers' job, `drivers.slice`, at bring-up as [`start`] does,
@@ -999,59 +706,6 @@ fn starter_and_job(core: &Process, starter: u64, job: u64) -> Result<Arc<Job>, E
             Err(_) => Err(status::BAD_HANDLE),
         }
     })
-}
-
-/// The process that last mapped each device's registers or took its interrupt,
-/// as how it ends, by the device's PCI location: what a check that waits for a
-/// driver's work looks at to say the driver died, and how, rather than that the
-/// work never came. The record outlives the process, and the latest such
-/// process replaces it: a boot check's own processes use a device before
-/// devmgr's driver does.
-static DRIVER_ENDINGS: SpinLock<Vec<(Location, Arc<Exit>)>> = SpinLock::new(Vec::new());
-
-/// Note that `driver` mapped `node`'s registers or took its interrupt: it is
-/// that device's driver now. Cheap when it is already noted, which every call
-/// after its first is.
-pub(crate) fn note_driver(node: &device::DeviceNode, driver: &Process) {
-    let Some(location) = location_of(node) else {
-        return;
-    };
-    note_ending(location, driver.exit_record());
-}
-
-/// Note `exit` as how the driver of the device at `location` ends: [`note_driver`]'s
-/// table, refused when full at the room taken before the seal.
-fn note_ending(location: Location, exit: Arc<Exit>) {
-    let replaced = {
-        let mut drivers = DRIVER_ENDINGS.lock();
-        match drivers.iter_mut().find(|(at, _)| *at == location) {
-            Some((_, noted)) if Arc::ptr_eq(noted, &exit) => None,
-            Some((_, noted)) => Some(core::mem::replace(noted, exit)),
-            // Not noted when the table is full at the room taken before the
-            // seal (K16.9): a check that asks how the driver ended hears
-            // nothing, and nothing else depends on it.
-            None => {
-                let _ = fallible::push_within(&mut drivers, (location, exit));
-                None
-            }
-        }
-    };
-    // A record let go of here may be the last reference to how an old driver
-    // ended, and is dropped with the table unlocked.
-    drop(replaced);
-}
-
-/// The PCI location `devmgr`'s messages and every ring's HELLO name `node`
-/// by, if it is a PCI function.
-pub fn location_of(node: &device::DeviceNode) -> Option<Location> {
-    let device::Location::Pci(address) = node.location() else {
-        return None;
-    };
-    Some(Location::new(
-        address.segment(),
-        address.bus(),
-        (address.device() << 3) | address.function(),
-    ))
 }
 
 /// What the drivers' job has for its kernel objects, until a description says (K16 Â§4).

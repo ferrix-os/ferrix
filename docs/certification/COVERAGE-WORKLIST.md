@@ -14,7 +14,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 |---|---:|---:|---:|---:|
 | [`arch/x86_64`](#archx86_64) | 394 | - | - | 17 |
 | [`sched`](#sched) | 149 | 2 | 2 | 11 |
-| [`discovery`](#discovery) | 133 | 100 | 121 | 9 |
+| [`discovery`](#discovery) | 124 | 96 | 116 | 9 |
 | [`syscall`](#syscall) | 111 | 8 | 8 | 3 |
 | [`user`](#user) | 67 | - | 1 | 4 |
 | [`main`](#main) | 58 | 6 | 4 | 1 |
@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
 | [`src`](#src) | 1 | 1 | 1 | 1 |
-| **Total** | **1107** | **154** | **207** | 78 |
+| **Total** | **1098** | **150** | **202** | 78 |
 
 ---
 
@@ -117,6 +117,7 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | sebastian-27a, schedule=windows' code, dark (docs/microkernel/K9.md section 4; consultant ledger 10361 D4), owner sebastian-27a | x86_64 | carried from develop's evidence, 1 anchor dropped as unmeasured: x86_64 residual arch/speculation.rs:576 (publish_leaving's wait, now sched::give_way). | arch/speculation.rs's publish_leaving: its wait for a LEAVING slot gives way by sched::give_way (a yield under every schedule but windows, a 1 ms sleep under windows); the edited line is unmeasured until the next x86_64 coverage run measures or argues it again. sched::give_way and the windows code (sched/windows.rs, ferrix-sched-windows) are new code reached only under schedule=windows, which no coverage run builds yet. |
 | tang-rv64, the web appliance on a RISC-V board with LiteEth (consultant ledger 12845 C6) | x86_64, aarch64, armv7a | carried from develop's evidence, 2 anchors dropped as unmeasured: x86_64 residual discovery/board.rs `fn Boards::new` (1 statement) and `fn Finder for Boards::find` (4 statements), whose text the landing changed. | Boards::new and Boards::find take the LiteEth node on RISC-V; their x86_64 lines are unmeasured until the next x86_64 coverage run measures or argues them again. The fall of `needs a test` from 1115 to 1110 is lines no longer counted, not lines tested. arch::bios::tree_nic and the Sstc write are compiled for RISC-V alone, which no coverage run measures; timer::exactly and its call in CpuQueue::arm_for_next are compiled everywhere and reached there alone (arch::timer_is_register). |
 | ring 0 split along what it reads (e38efeec3; consultant ledger 12882 R5) | x86_64 | Carried onto e38efeec3: 1 anchor dropped as unmeasured, x86_64 residual iommu.rs, `fn Programmed::identity_of` +4, whose visibility changed as it moved to iommu/pc.rs. | That line, and the six statements the residual names in iommu/pc.rs after the move: `fn Display for Unhonoured::fmt` +0 to +3 and `fn IdentityDomain::regions` +0 and +2. Moved, not edited; none is argued, and all seven are the intel-k2 row's code, reached by check_rmrr_identity or only where a unit's RMRR is not honoured. |
+| devmgr's bookkeeping out of the personality=user kernels (FIRST-PROCESS step 3a; consultant ledger 12913 A3) | x86_64, aarch64, armv7a | 14 anchors dropped as unmeasured: discovery/devmgr.rs, `fn read_option`, `fn read_set`, `fn start_program` and, on x86_64 and armv7a, `fn write_devices`, each of whose text gained a cfg. What moved to discovery/devmgr/hybrid.rs carried whole. | Those four functions, whose bodies in present and desktop are the base's; and the argument for `fn read_set` +3 (an image with no /sbin/devmgr), which stands and is to be entered again with them. |
 
 ---
 
@@ -166,10 +167,10 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 
 | File | Ring | x86_64 | aarch64 | armv7a | Everywhere | Statements unreached everywhere |
 |---|---|---:|---:|---:|---:|---|
-| `discovery/devmgr/hybrid.rs` | `item` | 12 | 52 | 56 | 9 | `fn start` +2; `fn start_in` +10, +40; `fn may_start_again` +9, +13, +14; `fn report_then_listen` +15, +20; `fn listen` +36 |
+| `discovery/devmgr/hybrid.rs` | `item` | 12 | 55 | 59 | 9 | `fn start` +2; `fn start_in` +10, +40; `fn may_start_again` +9, +13, +14; `fn report_then_listen` +15, +20; `fn listen` +36 |
 | `discovery/pci/virtio.rs` | `item` | 38 | 31 | 47 | 28 | `fn Delivery::arm` +14, +17, +23; `fn refusal` +3, +5, +6; `fn entropy` +9, +18, +24, +33, +36, +37, +42, +50, +63, +83, +91, +93, +102; `fn drive` +25, +29, +34, +59, +83, +88, +96, +103; `fn probe_out_of_domain` +44 |
 | `discovery/firmware.rs` | `item` | 46 | - | - | 46 | `fn FirmwareFramebuffer::new` +3; `fn FirmwareFramebuffer::lend` +1, +2, +3, +4, +7, +8, +9; `fn FirmwareFramebuffer::lend_to` +5, +6, +8, +9; `fn FirmwareFramebuffer::may_lend_here` +4; `fn FirmwareFramebuffer::hold` +0, +2, +3, +6, +7, +11; `fn refuses` +1, +2; `fn Finder for FirmwareFramebuffer::name` +0, +2; `fn Finder for FirmwareFramebuffer::find` +4, +5, +7, +8, +9, +10, +14, +15, +16, +17, +20, +21, +22, +27; `fn Finder for FirmwareFramebuffer::failure` +0, +1, +3; `fn Finder for FirmwareFramebuffer::report` +3, +4, +6, +9, +11; `fn mtrr_name` +1 |
-| `discovery/devmgr.rs` | `item` | 10 | 17 | 18 | 3 | `fn start_program` +10; `fn read_option` +8, +15 |
+| `discovery/devmgr.rs` | `item` | 1 | 10 | 10 | 0 | - |
 | `discovery/board.rs` | `core` | 8 | - | - | 8 | `fn board_clock` +2, +4, +6; `fn Finder for Boards::name` +0, +2; `fn Finder for Boards::failure` +0, +1, +3 |
 | `discovery/powerctl.rs` | `item` | 7 | - | - | 7 | `fn Finder for Power::name` +0, +2; `fn Finder for Power::find` +2, +3; `fn Finder for Power::failure` +0, +1, +3 |
 | `discovery/tree.rs` | `core` | 6 | - | - | 6 | `fn VirtioMmio::new` +2; `fn Finder for VirtioMmio::name` +0, +2; `fn Finder for VirtioMmio::failure` +0, +1, +3 |

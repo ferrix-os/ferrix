@@ -120,18 +120,18 @@ over native calls on a handle, **L** the load's own, **N** not named under
 | `discovery::board::BoardDevice` | N | board glue: M6 |
 | `discovery::board::register_board` | N | board glue: M6 |
 | `discovery::devmgr` | H | the channel to devmgr (§5); the kernel starts devmgr |
-| `discovery::devmgr::Bus` | H | the channel to devmgr (§5); the kernel starts devmgr |
 | `discovery::devmgr::KILL_DRIVER` | H | the channel to devmgr (§5); the kernel starts devmgr |
-| `discovery::devmgr::Pci` | H | the channel to devmgr (§5); the kernel starts devmgr |
-| `discovery::devmgr::Platform` | H | the channel to devmgr (§5); the kernel starts devmgr |
 | `discovery::devmgr::by_init` | H | the channel to devmgr (§5); the kernel starts devmgr |
-| `discovery::devmgr::driver_of` | H | the channel to devmgr (§5); the kernel starts devmgr |
+| `discovery::devmgr::hybrid::Bus` | H | the channel to devmgr (§5); the kernel starts devmgr |
+| `discovery::devmgr::hybrid::Pci` | H | the channel to devmgr (§5); the kernel starts devmgr |
+| `discovery::devmgr::hybrid::Platform` | H | the channel to devmgr (§5); the kernel starts devmgr |
 | `discovery::devmgr::hybrid::bound_to` | H | the channel to devmgr (§5); the kernel starts devmgr |
+| `discovery::devmgr::hybrid::driver_of` | H | the channel to devmgr (§5); the kernel starts devmgr |
 | `discovery::devmgr::hybrid::drivers_on` | H | the channel to devmgr (§5); the kernel starts devmgr |
+| `discovery::devmgr::hybrid::location_of` | H | the channel to devmgr (§5); the kernel starts devmgr |
 | `discovery::devmgr::hybrid::published` | H | the channel to devmgr (§5); the kernel starts devmgr |
 | `discovery::devmgr::hybrid::request` | H | the channel to devmgr (§5); the kernel starts devmgr |
 | `discovery::devmgr::hybrid::wait_reported` | H | the channel to devmgr (§5); the kernel starts devmgr |
-| `discovery::devmgr::location_of` | H | the channel to devmgr (§5); the kernel starts devmgr |
 | `discovery::devmgr::register_reader` | H | the channel to devmgr (§5); the kernel starts devmgr |
 | `discovery::fdt::open` | H | the read-only firmware VMO (§2.1) |
 | `discovery::smbios` | H | the read-only firmware VMO (§2.1) |

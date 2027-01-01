@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-4074 declarations in the core's files, 268 in the item's; 451 checks-only.
+4072 declarations in the core's files, 273 in the item's; 451 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3320,7 +3320,6 @@ checks above is `pub` for raised checks (F3).
 | `report` | fn | item |  |
 | `report_period` | fn | item |  |
 | `seal_after_boot` | fn | item |  |
-| `sealed` | fn | item |  |
 | `walk_at_reports` | fn | item (checks) | checks-only |
 
 ### `mm::seal_check`
@@ -3782,7 +3781,7 @@ checks above is `pub` for raised checks (F3).
 | `DebugRate::rate` | method | item, load |  |
 | `DebugRate::set` | method | item, load |  |
 | `Exit::close` | method | item, load |  |
-| `Exit::for_check` | method | item, load |  |
+| `Exit::for_check` | method | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `Exit::id` | method | item, load, bin |  |
 | `Exit::is_closed` | method | item |  |
 | `Exit::is_terminated` | method | item, load |  |
@@ -3984,7 +3983,6 @@ checks above is `pub` for raised checks (F3).
 | `ANON_MERGE_BROKEN` | static | bin (checks) | checks-only |
 | `AUDIT_STORE` | static | bin |  |
 | `BOOT_OUT_OF_MEMORY` | static | bin |  |
-| `BOOT_TABLE_GREW` | static | item |  |
 | `CHECK_HOOK_LEFT_ARMED` | static | bin |  |
 | `CONSOLE_INPUT` | static | bin |  |
 | `CONSOLE_LOG` | static | bin |  |
@@ -5322,37 +5320,42 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
-| `Bus` | enum | load |  |
 | `by_init` | fn | load, bin |  |
-| `driver_ending` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
-| `driver_of` | fn | load |  |
+| `by_init` | fn | load, bin |  |
 | `has_reader` | fn | bin |  |
-| `location_of` | fn | load |  |
 | `make_drivers_job` | fn | bin |  |
 | `read_file` | fn | load (checks) | checks-only |
 | `read_option` | fn | bin |  |
 | `register_reader` | fn | load |  |
 | `unisolated_allowed` | fn | load, bin |  |
+| `Bus` | re-export | load |  |
 | `Report` | re-export | load, bin |  |
 | `Request` | re-export | load |  |
 | `bound_to` | re-export | load |  |
+| `driver_ending` | re-export | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `driver_of` | re-export | load |  |
 | `drivers_on` | re-export | load |  |
+| `location_of` | re-export | load |  |
 | `published` | re-export | load |  |
 | `request` | re-export | load |  |
 | `start` | re-export | bin |  |
 | `wait_reported` | re-export | load |  |
-| `DriverName` | struct | - |  |
 
 ### `discovery::devmgr::hybrid`
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
+| `Bus` | enum | load |  |
 | `bound_to` | fn | load |  |
+| `driver_ending` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `driver_of` | fn | load |  |
 | `drivers_on` | fn | load |  |
+| `location_of` | fn | load |  |
 | `published` | fn | load |  |
 | `request` | fn | load |  |
 | `start` | fn | bin |  |
 | `wait_reported` | fn | load |  |
+| `DriverName` | struct | - |  |
 | `Report` | struct | load, bin |  |
 | `Report::devices` | field | load, bin |  |
 | `Report::drivers` | field | load, bin |  |

@@ -9,7 +9,7 @@
   ],
   "arch": "aarch64",
   "profile": "debug",
-  "unreached": 559,
+  "unreached": 554,
   "files": {
     "arch/aarch64/console.rs": {
       "ring": "core",
@@ -365,22 +365,6 @@
           "digest": "ec580832d111d0c4",
           "offsets": [1, 2]
         },
-        "fn read_option": {
-          "digest": "3578bb88c33f2759",
-          "offsets": [8, 9, 15]
-        },
-        "fn read_set": {
-          "digest": "958da23124766859",
-          "offsets": [3]
-        },
-        "fn record": {
-          "digest": "9b9e1f6eb72214a1",
-          "offsets": [28, 29, 30]
-        },
-        "fn start_program": {
-          "digest": "849f6b422369c55e",
-          "offsets": [10]
-        },
         "fn starter_and_job": {
           "digest": "a74b081bee28b50b",
           "offsets": [1, 2, 3, 8, 9, 10]
@@ -409,6 +393,10 @@
         "fn may_start_again": {
           "digest": "992e1fb1500396af",
           "offsets": [0, 3, 6, 9, 13, 14, 17]
+        },
+        "fn record": {
+          "digest": "9b9e1f6eb72214a1",
+          "offsets": [28, 29, 30]
         },
         "fn report": {
           "digest": "3375134f3fe32a04",

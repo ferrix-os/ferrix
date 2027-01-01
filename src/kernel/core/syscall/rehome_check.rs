@@ -517,9 +517,12 @@ fn check_drivers_sealed() -> Result<u64, &'static str> {
             .into_iter()
             .find(|job| job.name() == Some("drivers.slice")))
     };
+    // A `personality=user` kernel hears nothing of what its devmgr binds, and this runs before it starts.
+    #[cfg(not(ferrix_shape = "micro"))]
     let bound = (0..device::devices().len()).any(|at| devmgr::driver_of(at).is_some());
     let drivers = match named()? {
         Some(drivers) => drivers,
+        #[cfg(not(ferrix_shape = "micro"))]
         None if bound => return Err("a boot whose devmgr bound a driver has no drivers.slice"),
         None => {
             devmgr::make_drivers_job()?;

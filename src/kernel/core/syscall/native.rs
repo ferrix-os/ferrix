@@ -3951,6 +3951,7 @@ fn interrupt_create(process: &Process, device: Handle, index: u64) -> Result<usi
     // Taking a device's interrupt is what its driver does, and devmgr and a
     // quiesce never do: noted, so that a check waiting for the driver's work
     // can say how the driver ended.
+    #[cfg(not(ferrix_shape = "micro"))]
     crate::discovery::devmgr::note_driver(&node, process);
     let vector = usize::try_from(index)
         .ok()
@@ -3997,6 +3998,7 @@ fn io_mapping_create(process: &Process, device: Handle, spec: u64) -> Result<usi
     }
     certified_grant(process, &node)?;
     // Mapping a device's registers, likewise (see `interrupt_create`).
+    #[cfg(not(ferrix_shape = "micro"))]
     crate::discovery::devmgr::note_driver(&node, process);
     // Registers of a device whose queue the kernel holds are the kernel's.
     if crate::held::holds(&node) {

@@ -1,11 +1,17 @@
-//! Kernel-owned supervision for hybrid builds.
+//! What a kernel with the Linux layer in it does for `devmgr` past its start: it hears its
+//! REPORT and what it says later, keeps which driver drives what for sysfs and how each
+//! ended for the checks, and starts it again from what the first start read. No
+//! `personality=user` kernel builds this file (docs/microkernel/FIRST-PROCESS.md §9.2).
 use super::*;
 use crate::devmgr_policy::Request;
 use crate::fallible::AllocError;
 use crate::object::channel::ReadError;
-use crate::object::process::ProcessRef;
+use crate::object::process::{Exit, ProcessRef};
+use crate::sched::WaitQueue;
 use crate::timer;
-use ferrix_devmgr_proto::{ANSWER_FAILED, SHORT_BYTES};
+use core::sync::atomic::AtomicU64;
+use ferrix_blkring::Location;
+use ferrix_devmgr_proto::{ANSWER_FAILED, BUS_PCI, BUS_PLATFORM, Message, SHORT_BYTES};
 use ferrix_native_abi::signals::Signals;
 use ferrix_native_abi::types::CHANNEL_MAX_BYTES;
 
@@ -18,6 +24,284 @@ const REPORT_PATIENCE_NANOS: u64 = 20_000_000_000;
 /// starts a driver and waits for it to publish, which takes seconds under
 /// TCG, as REPORT does.
 pub(crate) const REQUEST_PATIENCE_NANOS: u64 = REPORT_PATIENCE_NANOS;
+
+/// The kernel's end of `devmgr`'s bootstrap channel, once it is started.
+pub(super) static CHANNEL: SpinLock<Option<Arc<Endpoint>>> = SpinLock::new(None);
+
+/// The bus a driver drives devices on, as sysfs lists it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bus {
+    /// PCI functions: `/sys/bus/pci`.
+    Pci,
+    /// Device tree nodes: `/sys/bus/platform`.
+    Platform,
+}
+
+/// What `devmgr` has said about drivers: which it has, and which drives
+/// which device. `devmgr` owns these facts -- its table matches devices to
+/// drivers, and it starts and stops them -- and the kernel only keeps what it
+/// was told, for sysfs to show (`docs/SYSFS.md` Â§3).
+#[derive(Debug)]
+pub(super) struct Bindings {
+    /// The drivers the manifest names, in DEVICES' order: a driver's number
+    /// in every message is its place here.
+    pub(super) names: Vec<[u8; NAME_BYTES]>,
+    /// The drivers `devmgr` said it can start, each with its bus.
+    drivers: Vec<(u16, Bus)>,
+    /// Which driver drives which device, by the device's index in
+    /// `device::devices()`.
+    bound: Vec<(usize, u16)>,
+}
+
+pub(super) static BINDINGS: SpinLock<Bindings> = SpinLock::new(Bindings {
+    names: Vec::new(),
+    drivers: Vec::new(),
+    bound: Vec::new(),
+});
+
+/// Requests sent and not yet collected: each token, and `devmgr`'s answer
+/// once DONE has come.
+pub(crate) static PENDING: SpinLock<Vec<(u16, Option<u32>)>> = SpinLock::new(Vec::new());
+
+/// Woken whenever an answer arrives, or `devmgr` goes.
+pub(crate) static ANSWERED: WaitQueue = WaitQueue::new();
+
+/// A driver's name, as the manifest gave it: a fixed array, so handing one
+/// out allocates nothing. Reads as the name without its padding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DriverName([u8; NAME_BYTES]);
+
+impl core::ops::Deref for DriverName {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        name_bytes(&self.0)
+    }
+}
+
+/// The driver that drives the device with index `device`, if one does.
+pub fn driver_of(device: usize) -> Option<(u16, DriverName)> {
+    let bindings = BINDINGS.lock();
+    let (_, driver) = bindings.bound.iter().find(|(at, _)| *at == device)?;
+    let name = bindings.names.get(usize::from(*driver))?;
+    Some((*driver, DriverName(*name)))
+}
+
+/// Reports from `devmgr` that there was no memory to record: sysfs does not
+/// show those bindings.
+static UNRECORDED: AtomicU64 = AtomicU64::new(0);
+
+/// Take in what a message from `devmgr` says about drivers. Answers whether
+/// it was such a message.
+fn record(message: Message) -> bool {
+    match message {
+        Message::Driver { driver, bus } => {
+            let bus = match bus {
+                BUS_PCI => Bus::Pci,
+                BUS_PLATFORM => Bus::Platform,
+                _ => return true,
+            };
+            let Ok(driver) = u16::try_from(driver) else {
+                return true;
+            };
+            let mut bindings = BINDINGS.lock();
+            if !bindings.drivers.iter().any(|(at, _)| *at == driver)
+                && fallible::push_within(&mut bindings.drivers, (driver, bus)).is_err()
+            {
+                // sysfs will not list the driver: the table is full at the room
+                // its first read took, and refuses rather than grows.
+                let _ = UNRECORDED.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        Message::Bound { device, driver } => {
+            let (Ok(device), Ok(driver)) = (usize::try_from(device), u16::try_from(driver)) else {
+                return true;
+            };
+            let mut bindings = BINDINGS.lock();
+            bindings.bound.retain(|(at, _)| *at != device);
+            if fallible::push_within(&mut bindings.bound, (device, driver)).is_err() {
+                let _ = UNRECORDED.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        Message::Unbound { device } => {
+            if let Ok(device) = usize::try_from(device) {
+                BINDINGS.lock().bound.retain(|(at, _)| *at != device);
+            }
+        }
+        Message::Done { token, answer } => {
+            if let Some((_, slot)) = PENDING.lock().iter_mut().find(|(at, _)| *at == token) {
+                *slot = Some(answer);
+            }
+            ANSWERED.wake_all();
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// How the driver of the device at `location` ended, if one was noted and
+/// has.
+pub fn driver_ending(location: Location) -> Option<(i32, Option<u32>)> {
+    let exit = DRIVER_ENDINGS
+        .lock()
+        .iter()
+        .find(|(at, _)| *at == location)
+        .map(|(_, exit)| Arc::clone(exit))?;
+    exit.status().map(|status| (status, exit.signal()))
+}
+
+/// A start's [`Set`], and whether it came from [`KEPT`].
+struct Files {
+    /// The program, the names and the images.
+    set: Arc<Set>,
+    /// Whether this is a start after the first, from the kept set.
+    kept: bool,
+}
+
+impl Files {
+    /// The images, for a DEVICES message of their own.
+    fn images(&self) -> Result<Vec<Arc<Vmo>>, &'static str> {
+        fallible::try_to_vec(&self.set.images).map_err(|_| "no memory for the drivers' images")
+    }
+}
+
+/// The set the first `devmgr` pid 1 started was started with, kept for every
+/// start after it (`L.user.174`): what MINIX 3's reincarnation server keeps
+/// of a disk driver it may have to start again, and Fuchsia's bootfs of its
+/// driver manager. After the root's switch the tmpfs those files were read
+/// from is given back (`fs::release`), and the root disk's own driver dies
+/// with a `devmgr`'s job, so no later start could read them from either
+/// (`docs/RAM-RELEASE.md` Â§2). Only under `ferrix.devmgr=init`: on the
+/// kernel path nothing starts a second `devmgr`.
+///
+/// The images are VMOs the kernel wrote once and hands with `READ` and
+/// `TRANSFER` only, so nothing can change them; a start checks they have not
+/// changed all the same, by [`fingerprint`], and refuses if they have.
+static KEPT: SpinLock<Option<Arc<Set>>> = SpinLock::new(None);
+
+/// Read `devmgr`, the manifest and every driver it names through the
+/// registered reader -- or, after the first start under
+/// `ferrix.devmgr=init`, take the [`KEPT`] set -- and note the names for
+/// sysfs. `Ok(None)` without `/sbin/devmgr`.
+fn read_files() -> Result<Option<Files>, &'static str> {
+    let kept = KEPT.lock().clone();
+    let (set, kept) = match kept {
+        Some(set) => {
+            if fingerprint(&set.image, &set.images, &set.pages) != Some(set.fingerprint) {
+                crate::console::println!(
+                    "  devmgr   the kept set is not as it was kept: its fingerprint differs; \
+                     devmgr is not started"
+                );
+                return Err("devmgr's kept set changed after it was kept");
+            }
+            (set, true)
+        }
+        None => match read_set()? {
+            Some(set) => {
+                if by_init() {
+                    *KEPT.lock() = Some(Arc::clone(&set));
+                }
+                (set, false)
+            }
+            None => return Ok(None),
+        },
+    };
+    let mut bindings = BINDINGS.lock();
+    bindings.names.clear();
+    fallible::try_extend_from_slice(&mut bindings.names, &set.names)
+        .map_err(|_| "no memory for the drivers' names")?;
+    take_room(&mut bindings, set.names.len())?;
+    Ok(Some(Files { set, kept }))
+}
+
+/// The room of the tables `devmgr`'s messages and its drivers fill, taken at its first
+/// read: a driver each of the manifest's,
+/// and a binding and an ending each of the devices, whose slice is fixed once
+/// enumerated (`device::devices` answers a `'static` slice set once). A later read
+/// takes nothing: the room is there. From here on a full table refuses at the push,
+/// by [`fallible::push_within`], and never grows.
+fn take_room(bindings: &mut Bindings, drivers: usize) -> Result<(), &'static str> {
+    let devices = device::devices().len();
+    let short = |vec_len: usize, want: usize| want.saturating_sub(vec_len);
+    let drivers_short = short(bindings.drivers.len(), drivers);
+    let bound_short = short(bindings.bound.len(), devices);
+    fallible::try_reserve(&mut bindings.drivers, drivers_short)
+        .and_then(|()| fallible::try_reserve(&mut bindings.bound, bound_short))
+        .map_err(|_| "no memory for the drivers' tables")?;
+    let mut endings = DRIVER_ENDINGS.lock();
+    let endings_short = short(endings.len(), devices);
+    fallible::try_reserve(&mut endings, endings_short)
+        .map_err(|_| "no memory for the drivers' endings")
+}
+
+/// One FNV-1a over `program` and every page of `images`, read back from
+/// the VMOs: what [`KEPT`] is checked against before each later start. Not a
+/// defence against a writer, of which there is none, but the evidence that
+/// none changed what a start hands on. `None` when a page does not read.
+pub(super) fn fingerprint(program: &[u8], images: &[Arc<Vmo>], pages: &[u64]) -> Option<u64> {
+    Catalog::fingerprint(
+        program,
+        images,
+        pages,
+        PAGE_SIZE as usize,
+        |vmo, index, offset, piece| vmo.read_page(index, offset, piece).ok(),
+    )
+}
+
+/// Whether the command line said `ferrix.devmgr=init`.
+pub(super) static BY_INIT: AtomicBool = AtomicBool::new(false);
+
+/// The process that last mapped each device's registers or took its interrupt,
+/// as how it ends, by the device's PCI location: what a check that waits for a
+/// driver's work looks at to say the driver died, and how, rather than that the
+/// work never came. The record outlives the process, and the latest such
+/// process replaces it: a boot check's own processes use a device before
+/// devmgr's driver does.
+static DRIVER_ENDINGS: SpinLock<Vec<(Location, Arc<Exit>)>> = SpinLock::new(Vec::new());
+
+/// Note that `driver` mapped `node`'s registers or took its interrupt: it is
+/// that device's driver now. Cheap when it is already noted, which every call
+/// after its first is.
+pub(crate) fn note_driver(node: &device::DeviceNode, driver: &Process) {
+    let Some(location) = location_of(node) else {
+        return;
+    };
+    note_ending(location, driver.exit_record());
+}
+
+/// Note `exit` as how the driver of the device at `location` ends: [`note_driver`]'s
+/// table, refused when full at the room taken at `devmgr`'s first read.
+fn note_ending(location: Location, exit: Arc<Exit>) {
+    let replaced = {
+        let mut drivers = DRIVER_ENDINGS.lock();
+        match drivers.iter_mut().find(|(at, _)| *at == location) {
+            Some((_, noted)) if Arc::ptr_eq(noted, &exit) => None,
+            Some((_, noted)) => Some(core::mem::replace(noted, exit)),
+            // Not noted when the table is full at that room: a check that asks
+            // how the driver ended hears nothing, and nothing else depends on it.
+            None => {
+                let _ = fallible::push_within(&mut drivers, (location, exit));
+                None
+            }
+        }
+    };
+    // A record let go of here may be the last reference to how an old driver
+    // ended, and is dropped with the table unlocked.
+    drop(replaced);
+}
+
+/// The PCI location `devmgr`'s messages and every ring's HELLO name `node`
+/// by, if it is a PCI function.
+pub fn location_of(node: &device::DeviceNode) -> Option<Location> {
+    let device::Location::Pci(address) = node.location() else {
+        return None;
+    };
+    Some(Location::new(
+        address.segment(),
+        address.bus(),
+        (address.device() << 3) | address.function(),
+    ))
+}
 
 /// The drivers `devmgr` can start on `bus`: each one's number and name.
 ///

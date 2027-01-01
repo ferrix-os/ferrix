@@ -678,6 +678,12 @@
       ],
       "dropped": "Carried onto e38efeec3: 1 anchor dropped as unmeasured, x86_64 residual iommu.rs, `fn Programmed::identity_of` +4, whose visibility changed as it moved to iommu/pc.rs.",
       "what": "That line, and the six statements the residual names in iommu/pc.rs after the move: `fn Display for Unhonoured::fmt` +0 to +3 and `fn IdentityDomain::regions` +0 and +2. Moved, not edited; none is argued, and all seven are the intel-k2 row's code, reached by check_rmrr_identity or only where a unit's RMRR is not honoured."
+    },
+    {
+      "landing": "devmgr's bookkeeping out of the personality=user kernels (FIRST-PROCESS step 3a; consultant ledger 12913 A3)",
+      "architectures": ["x86_64", "aarch64", "armv7a"],
+      "dropped": "14 anchors dropped as unmeasured: discovery/devmgr.rs, `fn read_option`, `fn read_set`, `fn start_program` and, on x86_64 and armv7a, `fn write_devices`, each of whose text gained a cfg. What moved to discovery/devmgr/hybrid.rs carried whole.",
+      "what": "Those four functions, whose bodies in present and desktop are the base's; and the argument for `fn read_set` +3 (an image with no /sbin/devmgr), which stands and is to be entered again with them."
     }
   ]
 }

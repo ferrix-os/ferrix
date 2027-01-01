@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1659,
+  "unreached": 1649,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -960,22 +960,6 @@
         "fn no_files": {
           "digest": "ec580832d111d0c4",
           "offsets": [0, 1, 2]
-        },
-        "fn read_option": {
-          "digest": "3578bb88c33f2759",
-          "offsets": [5, 8, 15]
-        },
-        "fn read_set": {
-          "digest": "958da23124766859",
-          "offsets": [3, 18, 19, 21, 24]
-        },
-        "fn start_program": {
-          "digest": "849f6b422369c55e",
-          "offsets": [10]
-        },
-        "fn write_devices": {
-          "digest": "99b1b62882319f41",
-          "offsets": [97]
         }
       }
     },

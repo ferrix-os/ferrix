@@ -65,6 +65,12 @@ WIDTH = 80
 # published them and why they went. Such a code may come back only under the
 # same name, with its old meaning (a re-landing); never under another.
 WITHDRAWN: dict[str, tuple[str, str]] = {
+    "FX-0984": (
+        "BOOT_TABLE_GREW",
+        "devmgr's tables', which no `kernel_memory=retyped` kernel has since 2027-01-01 (docs/microkernel/"
+        "FIRST-PROCESS.md section 9.2, ledger 12913 A4): it may come back for another table sized at boot, "
+        "under this name and with this meaning alone",
+    ),
     "FX-0975": (
         "SPARE_ACROSS_A_WAIT",
         "the fault path's (8116d9dad), reverted in c52dd5326; docs/BACKLOG.md's fault-path "

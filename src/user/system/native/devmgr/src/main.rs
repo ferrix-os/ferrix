@@ -1427,6 +1427,7 @@ fn serve(
     let events = spawn_events(drivers);
     let mut children = usb::Children::new();
     let _ = channel.wait_async(port, Signals::READABLE | Signals::PEER_CLOSED, KEY_KERNEL);
+    let mut heard = true;
     loop {
         // What arrived while a driver was being waited for comes first.
         while let Some(request) = inbox.take() {
@@ -1444,8 +1445,18 @@ fn serve(
         };
         let key = packet.key;
         if key == KEY_KERNEL {
-            take_requests(channel, inbox);
-            let _ = channel.wait_async(port, Signals::READABLE | Signals::PEER_CLOSED, KEY_KERNEL);
+            // Each wait for a driver left a watch of its own here, and each of them says the end.
+            if take_requests(channel, inbox) {
+                let signals = Signals::READABLE | Signals::PEER_CLOSED;
+                let _ = channel.wait_async(port, signals, KEY_KERNEL);
+            } else if core::mem::take(&mut heard) {
+                say(
+                    Level::Notice,
+                    format_args!(
+                        "devmgr   the other end of its channel is closed: it listens no more"
+                    ),
+                );
+            }
             continue;
         }
         if key == interest::KEY {
@@ -1795,11 +1806,15 @@ fn take_usb(
 /// Everything the kernel has written, kept in `inbox` if it is a request. A
 /// watch left armed by a wait for a driver fires in [`serve`] too, finding
 /// nothing or what this one would have: reading is idempotent.
-fn take_requests(channel: &Channel<Kernel>, inbox: &mut Inbox) {
+///
+/// Answers whether there is anyone to hear further: `false` once the other end is closed,
+/// which a wait on it would answer at once, each time it is asked (ledger 12913, A6).
+fn take_requests(channel: &Channel<Kernel>, inbox: &mut Inbox) -> bool {
     loop {
         let mut short = [0_u8; SHORT_BYTES];
-        let Ok(got) = channel.read(&mut short, &mut []) else {
-            return;
+        let got = match channel.read(&mut short, &mut []) {
+            Ok(got) => got,
+            Err(why) => return !matches!(why, ReadError::Failed(Error::PeerClosed)),
         };
         if let Ok(request @ (Message::Bind { .. } | Message::Unbind { .. })) =
             Message::decode(short.get(..got.bytes).unwrap_or(&[]))
@@ -2207,7 +2222,8 @@ fn swap(
     // so no HELLO can come from it again, and what it left is read off here
     // -- requests kept, anything else dropped -- or the wait for the old
     // image would take it for that one's (the certification consultant's K4).
-    take_requests(channel, inbox);
+    // Whether its other end is closed is for `serve`, which waits on it.
+    let _ = take_requests(channel, inbox);
     entry.image = previous;
     if entry.quiesced && launch_again(channel, port, slot, entry, drivers, inbox, Deadline::Never) {
         ferrix_rt::warn!(

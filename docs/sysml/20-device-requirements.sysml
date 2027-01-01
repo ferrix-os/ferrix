@@ -1069,7 +1069,7 @@ package FerrixDeviceRequirements {
                 three pages and 17 bytes through devmgr's reader, whole and byte
                 for byte. With the reader copying into the heap, the boot panics.";
             attribute :>> parent = "H.BOOT.15";
-            attribute :>> unit = "discovery::devmgr::read_files";
+            attribute :>> unit = "discovery::devmgr::read_set";
         }
 
         requirement <'L.device.50'> processCreateReadsPastAHeapBlock : ItemLowLevel {
@@ -1145,7 +1145,7 @@ package FerrixDeviceRequirements {
                 stage 10's check made it ahead of a user kernel's devmgr; the
                 third and fourth, for a name taken with none kept or no memory,
                 rest on their argued coverage entries, and under checks
-                L.object.344 stops a boot that takes them. And with kernel objects alone, on every profile, the `drv jobs` line (syscall/rehome_check.rs::check_drivers_sealed), which fails a missing slice on a boot whose devmgr bound a driver and makes one on a boot with none.";
+                L.object.344 stops a boot that takes them. And with kernel objects alone, on every profile, the `drv jobs` line (syscall/rehome_check.rs::check_drivers_sealed), which makes a slice on a boot with none; where the kernel hears devmgr, any but personality=user, it fails a missing slice on a boot whose devmgr bound a driver. A personality=user kernel runs it before its devmgr starts.";
             attribute :>> parent = "H.OBJ.22";
             attribute :>> unit = ("discovery::devmgr::drivers_job",
                 "object::job::Job::new_root_as");

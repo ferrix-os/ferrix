@@ -3914,8 +3914,8 @@ package FerrixMemoryRequirements {
                 refused with the line saying it is not as it was kept, and no
                 second devmgr starts (test-init and its control).";
             attribute :>> parent = "H.DEV.4";
-            attribute :>> unit = ("discovery::devmgr::read_files",
-                "discovery::devmgr::read_set", "discovery::devmgr::fingerprint");
+            attribute :>> unit = ("discovery::devmgr::hybrid::read_files",
+                "discovery::devmgr::read_set", "discovery::devmgr::hybrid::fingerprint");
         }
     }
 

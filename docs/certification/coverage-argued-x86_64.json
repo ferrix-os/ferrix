@@ -467,19 +467,6 @@
       ]
     },
     {
-      "file": "discovery/devmgr.rs",
-      "category": "absent-hardware",
-      "match": "return Ok(None);",
-      "why": "An image with no /sbin/devmgr: every image xtask builds carries it.",
-      "anchors": [
-        {
-          "item": "fn read_set",
-          "digest": "958da23124766859",
-          "offsets": [3]
-        }
-      ]
-    },
-    {
       "file": "discovery/devmgr/hybrid.rs",
       "category": "failure-path",
       "match": "_ => return Err(\"devmgr said something other than REPORT fir",

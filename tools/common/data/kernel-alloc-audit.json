@@ -143,8 +143,8 @@
     },
     "discovery/devmgr.rs": {
       "bucket": "boot",
-      "what": "devmgr's image VMOs and DEVICES at boot. take_room reserves binding and driver ending slots before the seal (K16.9, ledger 10655 B2). Later record and note_driver use push_within and refuse when full.",
-      "sites": 34
+      "what": "devmgr's image VMOs and DEVICES at boot. What devmgr says later, its bindings and its drivers' endings, is hybrid.rs's, which no personality=user kernel builds (ledger 12913 A4).",
+      "sites": 27
     },
     "discovery/tpm.rs": {
       "bucket": "boot",
