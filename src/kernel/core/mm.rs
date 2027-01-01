@@ -1580,7 +1580,7 @@ pub(crate) fn heap_drawn_from(address: u64) -> Reservation {
 /// The kernel's `alloc` implementation.
 struct KernelAllocator;
 
-#[cfg(ferrix_kernel_memory = "retyped")]
+#[cfg(ferrix_personality = "user")]
 pub mod initrd_cut;
 #[cfg(ferrix_kernel_memory = "retyped")]
 pub mod seal;

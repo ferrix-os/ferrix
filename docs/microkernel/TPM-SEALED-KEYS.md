@@ -349,7 +349,7 @@ unseals the holder's slot in the same boot, and R2's row must then fail. `devmgr
 the node: the route is the Linux personality's own.
 
 * *What linuxd holds (B1).* Under `personality=user` the devfs is `linuxd`'s, a ring-3 process
-  whose table is `linuxd_start::boot_page`'s alone, held to `first_rows::LINUXD` at the kernel's
+  whose table is `partition_start`'s alone (`Made::finish`, which writes `asked::Numbers::never` as 0 over whatever the manager has there), held to `first_rows::LINUXD` at the kernel's
   hand: no device kind at all. Devices reach it as facts and as `devmgr` drivers' channels.
 * *The plant, whole (12057 C1, C2; 11860 S1-S3's form).* A never-landed side commit holds the
   item's two hunks: `LINUXD` gains a `DeviceKept` row (`MANAGE`, at most 1), and `boot_page` gives

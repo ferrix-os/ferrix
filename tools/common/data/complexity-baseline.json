@@ -70,13 +70,13 @@
       "recursive": false
     },
     "boot_authority.rs::manager_transfers": {
-      "complexity": 27,
-      "lines": 86,
+      "complexity": 25,
+      "lines": 55,
       "recursive": false
     },
     "boot_authority.rs::try_start_manager": {
-      "complexity": 26,
-      "lines": 61,
+      "complexity": 25,
+      "lines": 60,
       "recursive": false
     },
     "device.rs::publish": {
@@ -154,21 +154,6 @@
       "lines": 47,
       "recursive": false
     },
-    "linuxd_start.rs::boot_page": {
-      "complexity": 13,
-      "lines": 62,
-      "recursive": false
-    },
-    "linuxd_start.rs::start": {
-      "complexity": 26,
-      "lines": 89,
-      "recursive": false
-    },
-    "linuxd_start.rs::start_further": {
-      "complexity": 22,
-      "lines": 112,
-      "recursive": false
-    },
     "main.rs::bring_up_processors": {
       "complexity": 9,
       "lines": 60,
@@ -203,6 +188,16 @@
       "complexity": 18,
       "lines": 49,
       "recursive": false
+    },
+    "partition_start.rs::start_all": {
+      "complexity": 20,
+      "lines": 74,
+      "recursive": false
+    },
+    "partition_start.rs::watch": {
+      "complexity": 2,
+      "lines": 16,
+      "recursive": true
     },
     "sched/direct.rs::begin": {
       "complexity": 15,
@@ -444,14 +439,14 @@
       "lines": 35,
       "recursive": false
     },
-    "src/lib/platform/elf/src/relocations.rs::next": {
-      "complexity": 16,
-      "lines": 30,
-      "recursive": false
-    },
     "src/lib/platform/elf/src/lib.rs::read": {
       "complexity": 17,
       "lines": 19,
+      "recursive": false
+    },
+    "src/lib/platform/elf/src/relocations.rs::next": {
+      "complexity": 16,
+      "lines": 30,
       "recursive": false
     },
     "src/lib/platform/elf/src/relocations.rs::relocations": {

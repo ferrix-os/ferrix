@@ -50,7 +50,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 LIST = pathlib.Path("tools/common/data/tpm-measured-files.toml")
 MANAGER = "src/user/system/native/partmgr"
 TOOL = "check-tpm-measured-files"
-CLASSES = {"measured", "digest", "isolated", "check", "left-out"}
+CLASSES = {"measured", "digest", "isolated", "check", "left-out", "unmeasured"}
 CALL_CLASSES = {"digest", "isolated", "public", "check", "forward"}
 # A call of an archive lookup; a definition (`fn read_file(`) is not one.
 CALL = re.compile(r"(?<!fn )\b(file_named|sealed_file|read_file)\s*\(")

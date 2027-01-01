@@ -1,4 +1,8 @@
-//! What the kernel gives `linuxd` at its start (`docs/microkernel/M5-LIFT.md` §6).
+//! What `linuxd` is given at its start (`docs/microkernel/M5-LIFT.md` §6).
+
+mod page;
+
+pub use page::{BOOT_MAGIC, BootPage, reserved_spans, tpm_test_published};
 
 /// `CLOCK_READ`'s question for the wall clock: whole seconds since the epoch,
 /// `BAD_STATE` while nothing set it (NATIVE-SERVICES.md §8, NS-11a). The RTC's time
@@ -38,68 +42,6 @@ pub const PLACE_EXECUTE: u64 = 2;
 /// The most entries one `SPACE_PLACE` takes.
 pub const PLACE_MOST: usize = 64;
 
-/// A boot page's first word: "FXLINUXD" backwards in memory order.
-pub const BOOT_MAGIC: u64 = u64::from_le_bytes(*b"FXLINUXD");
-
-/// The boot page, at the address `linuxd`'s first argument register names: its
-/// handles, in the shared table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(C)]
-pub struct BootPage {
-    /// [`BOOT_MAGIC`].
-    pub magic: u64,
-    /// The partition's region.
-    pub region: u32,
-    /// The partition's job.
-    pub job: u32,
-    /// The initramfs, read only.
-    pub initramfs: u32,
-    /// The debug log's write handle.
-    pub debug_log: u32,
-    /// The console's input.
-    pub console: u32,
-    /// `devmgr`'s channel, what was the kernel's end; 0 with no `devmgr`
-    /// (`docs/microkernel/BOOT-AUTHORITY.md` §3).
-    pub devmgr: u32,
-    /// The device cores' channel, `devmgr`'s requests for a driver's control
-    /// channel; 0 with no `devmgr`.
-    pub cores: u32,
-    /// `btrfsd`'s channel under `fs=server`; 0 in any other build.
-    pub files: u32,
-    /// The initramfs's length in bytes.
-    pub initramfs_bytes: u64,
-    /// The kernel command line's length: its bytes start at [`COMMAND_LINE_AT`].
-    pub command_line_bytes: u32,
-    /// How many processors there are.
-    pub processors: u32,
-    /// The frames linuxd may hold, its arena's size in use: what the kernel
-    /// could give it at its start, so a program's memory runs out here, where the
-    /// load's reclaim and OOM answer, before the kernel's does. [`ARENA_KEPT_FRAMES`]
-    /// of it no program's page takes.
-    pub memory_frames: u64,
-    /// The channel `netd` opens this partition's rings on; 0 with no `devmgr`.
-    pub net_cores: u64,
-    /// How many [`DeviceFact`]s are at [`DEVICES_AT`] in the page.
-    pub devices: u64,
-    /// The time of day firmware gave at boot, in nanoseconds since the epoch; 0 for none.
-    pub wall_clock: u64,
-    /// R2's pass-through control's alone (`docs/microkernel/TPM-SEALED-KEYS.md` section 9,
-    /// ledger 11847, 12038, 12057): a handle to the TPM's node, given only by that control's
-    /// never-landed side commit. The landed kernel writes 0 here, and the first `linuxd`'s
-    /// row holds no device, so a landed kernel that wrote anything else would stop its boot.
-    /// Read only through [`tpm_test_published`].
-    pub tpm_test: u32,
-}
-
-/// Whether `linuxd` publishes `/dev/tpm-test` (R2's pass-through control, ledger 12038 A1,
-/// 12057 C3): only when the Linux personality's `R2_PASSTHROUGH` is true, which no landed
-/// tree has, and the boot page's [`BootPage::tpm_test`] names a handle. While
-/// `passthrough` is false the node does not exist, whatever the field holds.
-#[must_use]
-pub const fn tpm_test_published(passthrough: bool, tpm_test: u32) -> bool {
-    passthrough && tpm_test != 0
-}
-
 /// Frames of linuxd's arena a program's page never takes: linuxd's own heap is
 /// on the same pool, and a section the load entered on `reserve` allocates
 /// without being able to refuse (16 MiB). The kernel counts them when it sizes
@@ -134,12 +76,6 @@ pub const RESERVED_MOST: usize = (COMMAND_LINE_AT - RESERVED_AT - 4) / RESERVED_
 /// Bytes of the reserved table, count included.
 pub const RESERVED_BYTES: usize = COMMAND_LINE_AT - RESERVED_AT;
 
-// The page's fixed part ends before the reserved table.
-const _: () = assert!(
-    size_of::<BootPage>() <= RESERVED_AT,
-    "the boot page's fields reach the reserved table"
-);
-
 /// The reserved table for `spans` (protocol, first, last), or `None` past
 /// [`RESERVED_MOST`].
 #[must_use]
@@ -164,29 +100,6 @@ pub fn reserved_table(spans: impl Iterator<Item = (u8, u16, u16)>) -> Option<[u8
         *slot = byte;
     }
     Some(out)
-}
-
-/// The spans of a reserved table as a boot page holds it, at most [`RESERVED_MOST`]; a
-/// count past it reads as that many.
-pub fn reserved_spans(table: &[u8]) -> impl Iterator<Item = (u8, u16, u16)> + Clone + '_ {
-    let word = |at: usize| {
-        table
-            .get(at..at + 2)
-            .and_then(|two| <[u8; 2]>::try_from(two).ok())
-            .map_or(0, u16::from_le_bytes)
-    };
-    let count = table
-        .get(..4)
-        .and_then(|four| <[u8; 4]>::try_from(four).ok())
-        .map_or(0, u32::from_le_bytes) as usize;
-    (0..count.min(RESERVED_MOST)).map(move |index| {
-        let at = 4 + index * RESERVED_SPAN_BYTES;
-        (
-            table.get(at).copied().unwrap_or(0),
-            word(at + 2),
-            word(at + 4),
-        )
-    })
 }
 
 /// Where in the boot page the command line starts.
@@ -236,89 +149,6 @@ impl DeviceFact {
         out[14..16].copy_from_slice(&self.subsystem.to_le_bytes());
         out[16] = self.revision;
         out[17] = self.secondary_bus;
-        out
-    }
-
-    /// From [`Self::to_bytes`].
-    #[must_use]
-    pub const fn from_bytes(bytes: &[u8; Self::BYTES]) -> DeviceFact {
-        let [
-            l0,
-            l1,
-            l2,
-            l3,
-            v0,
-            v1,
-            d0,
-            d1,
-            c0,
-            c1,
-            c2,
-            c3,
-            sv0,
-            sv1,
-            s0,
-            s1,
-            revision,
-            secondary_bus,
-            ..,
-        ] = *bytes;
-        DeviceFact {
-            location: u32::from_le_bytes([l0, l1, l2, l3]),
-            vendor: u16::from_le_bytes([v0, v1]),
-            device: u16::from_le_bytes([d0, d1]),
-            class: u32::from_le_bytes([c0, c1, c2, c3]),
-            subsystem_vendor: u16::from_le_bytes([sv0, sv1]),
-            subsystem: u16::from_le_bytes([s0, s1]),
-            revision,
-            secondary_bus,
-        }
-    }
-}
-
-impl BootPage {
-    /// Nothing yet.
-    pub const EMPTY: BootPage = BootPage {
-        magic: 0,
-        region: 0,
-        job: 0,
-        initramfs: 0,
-        debug_log: 0,
-        console: 0,
-        devmgr: 0,
-        cores: 0,
-        files: 0,
-        devices: 0,
-        initramfs_bytes: 0,
-        command_line_bytes: 0,
-        processors: 0,
-        memory_frames: 0,
-        net_cores: 0,
-        wall_clock: 0,
-        tpm_test: 0,
-    };
-
-    /// As the kernel writes it.
-    #[must_use]
-    pub fn to_bytes(&self) -> [u8; 96] {
-        let mut out = [0_u8; 96];
-        let words = [
-            self.magic,
-            u64::from(self.region) | u64::from(self.job) << 32,
-            u64::from(self.initramfs) | u64::from(self.debug_log) << 32,
-            u64::from(self.console) | u64::from(self.devmgr) << 32,
-            u64::from(self.cores) | u64::from(self.files) << 32,
-            self.initramfs_bytes,
-            u64::from(self.command_line_bytes) | u64::from(self.processors) << 32,
-            self.memory_frames,
-            self.net_cores,
-            self.devices,
-            self.wall_clock,
-            u64::from(self.tpm_test),
-        ];
-        for (slot, word) in out.as_chunks_mut::<8>().0.iter_mut().zip(words) {
-            slot.copy_from_slice(&word.to_le_bytes());
-        }
         out
     }
 }

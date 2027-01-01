@@ -2417,10 +2417,19 @@ package FerrixItemRequirements {
                 the boot; L.object.322, 323.";
             attribute :>> parent = ("O.CAPABILITY", "ASR-3");
         }
+        requirement <'H.DEV.18'> partitionsOnTheManagersRequest : ItemHighLevel {
+            attribute :>> statement = "Under personality=user the kernel shall make and start a partition
+                that is not a safety partition for the partition manager alone, from one
+                request, holding the request to its form and the machine's memory; it shall
+                start none it was not asked for, know none by name, and let nothing asked for
+                run before the memory is settled.";
+            attribute :>> criterion = "test-first-processes and test-partitions; L.object.438 to 444.";
+            attribute :>> parent = ("O.CAPABILITY", "ASR-3");
+        }
         requirement <'H.DEV.13'> eachFirstProcessEndsSafely : ItemHighLevel {
             attribute :>> statement = "Each first process's death shall leave nothing running on its
                 authority: the manager's is the machine's safe state, devmgr's kills
-                its drivers and quiesces their devices, linuxd's kills its programs.
+                its drivers and quiesces their devices, a partition's kills its programs.
                 This family stands in H.DEV because the block holds no H.OBJ.";
             attribute :>> criterion = "test-first-processes' deaths; L.object.326, 327, 328.";
             attribute :>> parent = ("O.CAPABILITY", "ASR-3");

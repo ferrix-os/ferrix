@@ -20,6 +20,31 @@ path = "src/silent.rs"
 test = false
 bench = false
 
+# The same test's: managers that ask for partitions as they may not.
+[[bin]]
+name = "asks-nothing"
+path = "src/asks.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "asks-early"
+path = "src/asks.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "asks-badly"
+path = "src/asks.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "asks-for-more"
+path = "src/asks.rs"
+test = false
+bench = false
+
 [dependencies]
 ferrix-blkring.workspace = true
 ferrix-native-abi.workspace = true

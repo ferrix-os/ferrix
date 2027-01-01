@@ -409,8 +409,8 @@
         "syscall/unmap_check.rs",
         "build_flags.rs",
         "kernel_item.rs",
-        "linuxd_archive.rs",
-        "linuxd_start.rs",
+        "partition_archive.rs",
+        "partition_start.rs",
         "boot_authority.rs",
         "first_rows.rs",
         "syscall/native/lift.rs",
@@ -615,6 +615,15 @@
         ],
         "below": "ferrix-vfs's `Inode`, which it serves on channel messages, and every length checked in `wire`",
         "above": "`linuxd`'s fs/served.rs and `btrfsd`. No kernel links it. `in_ring0_when` makes component_problems refuse a profile that chooses fs=server above level none, the fail-closed wanted until `btrfsd`'s item at M7 (BD.7)"
+      },
+      "ferrix-partmgr": {
+        "ring": "load",
+        "path": "src/user/system/native/partmgr",
+        "in_ring0_when": [
+          "personality=user"
+        ],
+        "below": "ferrix-rt and the kernel's native calls; the description, and what the kernel says of the machine (L.object.438)",
+        "above": "the kernel, which starts it first and takes its one request for partitions (L.object.439). No kernel links it. Required for certification (MICROKERNEL.md section 6.3, the customer, 2026-10-13); its evidence is F-132's. `in_ring0_when` makes component_problems refuse a profile that chooses personality=user above level none until then"
       },
       "ferrix-blkclient": {
         "ring": "load",
@@ -1369,7 +1378,7 @@
       "discovery/appliance.rs",
       "boot_authority.rs",
       "discovery/devmgr.rs",
-      "linuxd_start.rs"
+      "partition_start.rs"
     ]
   },
   "lift_reuse": {

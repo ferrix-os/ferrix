@@ -4207,8 +4207,8 @@ package FerrixObjectRequirements {
         requirement <'L.object.320'> firstProcessesStartMeasured : ItemLowLevel {
             attribute :>> statement = "The manager, on every boot, and each partition it starts shall start
                 measured, in a sealed job, from a sealed image whose digest is on its
-                record, before devmgr and linuxd; where the image has no description, the
-                kernel shall say so to it; and where the image has no manager, or the
+                record, before devmgr and before any partition it asks for (L.object.439); where the
+                image has no description, the kernel shall say so to it; and where the image has no manager, or the
                 manager says no READY within the description's bound, or 20 s without
                 one, the boot shall stop with FX-0952.";
             attribute :>> criterion = "test-first-processes: its lines, in that order, and the manager's
@@ -4348,15 +4348,15 @@ package FerrixObjectRequirements {
         }
         requirement <'L.object.398'> linuxdIsToldTheUnitsPorts : ItemLowLevel {
             attribute :>> statement = "Every port and range the description's net links declare
-                shall be written by the kernel, as spans, into the first linuxd's BootPage at
-                RESERVED_AT before linuxd runs, at most RESERVED_MOST (20) spans, the boot stopped
-                past them.";
+                shall be said by the kernel, as spans, in the message that opens the manager's request
+                for partitions (L.object.438), at most RESERVED_MOST (20) spans, the boot stopped past
+                them. That linuxd is told them rests on the manager, which puts them into its
+                start page.";
             attribute :>> criterion = "test-services --net: the kernel's and linuxd's counts, and
                 linuxd's binds of 7 and 61,050 refused. Control: the table not written: linuxd
                 says nothing (d11p-n-398-table).";
             attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("boot_authority::push_unit_nets", "linuxd_start::set_reserved",
-                "linuxd_start::write_reserved");
+            attribute :>> unit = ("boot_authority::push_unit_nets", "partition_start::facts");
         }
         requirement <'L.object.399'> anOverlappingPortStopsTheBoot : ItemLowLevel {
             attribute :>> statement = "A description whose net links declare a port twice, one
@@ -4493,18 +4493,104 @@ package FerrixObjectRequirements {
         requirement <'L.object.437'> aDamagedArchiveStopsTheBoot : ItemLowLevel {
             attribute :>> statement = "Under personality=user the boot shall stop with FX-0952, before the
                 kernel reads any file of the startup archive by name, where a header of the
-                archive before its trailer is malformed or the trailer is missing.";
+                archive before its trailer is malformed or the trailer is missing; and where
+                what the image's builder says in sbin/.native-end, whether it was built with a
+                description, is not what is found. An image without that file shall be said to
+                be one.";
             attribute :>> criterion = "test-first-processes: an archive whose description's header is
-                damaged, every program before it whole, stops by name; without the check it
-                boots as an image with no description.";
+                damaged, every program before it whole, stops by name, as do one with the last
+                letter of the description's name changed and one with the builder's word
+                changed; without the checks they boot as an image with no description.";
             attribute :>> parent = "H.DEV.13";
-            attribute :>> unit = "boot_authority::run";
+            attribute :>> unit = ("boot_authority::run", "boot_authority::as_it_was_built");
         }
-        requirement <'L.object.327'> linuxdsDeathKillsItsJob : ItemLowLevel {
-            attribute :>> statement = "linuxd's end shall kill what remains of its partition's job.";
+        requirement <'L.object.438'> theManagerIsToldOfTheMachine : ItemLowLevel {
+            attribute :>> statement = "Once devmgr is started, or is known not to start, the kernel shall write the
+                manager one message: the wall clock, the processors, the reserved ports, the command
+                line, and the PCI functions the enumeration read, at most DEVICES_MOST, a count past
+                them said on the console. No handle and no address shall go with it.";
+            attribute :>> criterion = "Host test what_the_kernel_says_first_reads_back: each field read back, and every
+                prefix of the message and a reserved word not zero refused. Every personality=user
+                boot: linuxd's command line and sysfs, which are made of it.";
+            attribute :>> parent = "H.DEV.18";
+            attribute :>> unit = ("partition_start::request", "partition_start::facts");
+        }
+        requirement <'L.object.439'> theManagerAsksOnce : ItemLowLevel {
+            attribute :>> statement = "The kernel shall take one message as the request for partitions: the first on the
+                manager's channel after L.object.438's, written by the manager's process by the
+                kernel's own record, without a handle, within the bound of its READY begun again. It
+                shall name one to four partitions in the form of ferrix_native_abi::asked, the first the
+                machine's, which alone may ask for the rest of the memory, and no more further ones
+                than the description has rows for. Anything else, and a message before L.object.438's,
+                shall stop the boot with FX-0952. Nothing on that channel shall be read after it.";
+            attribute :>> criterion = "Host tests a_request_reads_back_as_it_was_written and
+                a_request_that_is_not_whole_or_says_what_it_may_not_is_none; the fuzz target
+                native_asked. test-first-processes: managers that ask for nothing, before they are
+                told, in other bytes, and for one partition more than the description has, each
+                stopped by its own line. A sender that is not the manager: its control, th-ctlsend, the
+                manager's number compared the other way round, FIRED.";
+            attribute :>> parent = "H.DEV.18";
+            attribute :>> unit = ("partition_start::run", "partition_start::request");
+        }
+        requirement <'L.object.440'> aPartitionIsMadeOneWay : ItemLowLevel {
+            attribute :>> statement = "Each partition asked for shall be a job beside the manager's, under the root,
+                in a speculation domain of its own where there is more than one, a region in it, its
+                image loaded from the initramfs by the path asked for, and one process. Under
+                kernel_memory=retyped the job shall be promised memory before anything is made at its
+                expense: the frames asked for, or L.object.343's eighth. A further partition that
+                cannot be made shall be said and left out; the machine's shall stop the boot.";
+            attribute :>> criterion = "test-partitions: two, each with its domain, and one ends while the other goes on; and under
+                kernel_memory=retyped a second larger than the machine is left out and the first starts.
+                Every personality=user boot: one.";
+            attribute :>> parent = "H.DEV.18";
+            attribute :>> unit = ("partition_start::make", "partition_start::Made::finish", "partition_start::start_all");
+        }
+        requirement <'L.object.441'> nothingOfAPartitionIsTheManagers : ItemLowLevel {
+            attribute :>> statement = "What a partition is given shall go from the kernel into the partition's own table,
+                held to its row whole before the partition runs (L.object.321), and the manager shall be
+                given no handle to a partition it asked for, nor to its space, job, region or archive.";
+            attribute :>> criterion = "By inspection of partition_start: its one write to the manager's channel has no
+                handle. L.object.321's judgement on every boot.";
+            attribute :>> parent = "H.DEV.18";
+            attribute :>> unit = ("partition_start::give", "partition_start::start_all", "partition_start::Made::finish");
+        }
+        requirement <'L.object.442'> nothingAskedForRunsBeforeTheSeal : ItemLowLevel {
+            attribute :>> statement = "The kernel shall load every partition's image, hand the archive on, settle the
+                memory, make every table, start page, process and watching task, then seal where
+                kernel_memory is retyped, and only then start the processes; nothing shall be made for
+                them by this path after the seal.";
+            attribute :>> criterion = "test-partitions: under kernel_memory=retyped both start after the line that says
+                sealed, in every one of its boots. That nothing is made after it: by inspection of
+                partition_start::start_all.";
+            attribute :>> parent = "H.DEV.18";
+            attribute :>> unit = "partition_start::start_all";
+        }
+        requirement <'L.object.443'> theFirstPartitionsEndIsTheMachines : ItemLowLevel {
+            attribute :>> statement = "The end of the first partition asked for shall be the machine's: a restart, a
+                power-off or a halt by its process's status, and the kernel's rule for an ended
+                init for any other.";
+            attribute :>> criterion = "test-partitions: the first's end ends the machine with a second running. A
+                power-off: test-shell with busybox under max, whose second image powers the machine off by
+                reboot(2) and whose third reads back what that committed (th-tmpfs3). A restart and a halt: by
+                inspection of partition_start::what_was_asked.";
+            attribute :>> parent = "H.DEV.13";
+            attribute :>> unit = "partition_start::what_was_asked";
+        }
+        requirement <'L.object.444'> theKernelsNumbersAreTheKernels : ItemLowLevel {
+            attribute :>> statement = "The kernel shall write every field of ferrix_native_abi::asked::Numbers into its own
+                copy of a start page, over whatever the request has there and zero where it gives
+                nothing, before it maps the page, read only, into the partition.";
+            attribute :>> criterion = "Host test the_kernels_numbers_lie_in_memory_as_it_writes_them. Every
+                personality=user boot: linuxd runs on them.";
+            attribute :>> parent = "H.DEV.18";
+            attribute :>> unit = "partition_start::Made::finish";
+        }
+        requirement <'L.object.327'> aPartitionsEndKillsItsJob : ItemLowLevel {
+            attribute :>> statement = "The end of the process of a partition the manager asked for shall kill what
+                remains of that partition's job.";
             attribute :>> criterion = "test-partitions: a partition's linuxd dying, its line with the count.";
             attribute :>> parent = "H.DEV.13";
-            attribute :>> unit = ("linuxd_start::start", "linuxd_start::start_further");
+            attribute :>> unit = "partition_start::Ready::ended";
         }
         requirement <'L.object.336'> aPostSealRequestWithNoPromiseIsRefused : ItemLowLevel {
             attribute :>> statement = "After the seal a request charged to a job with no promise shall be refused.";
@@ -4547,16 +4633,16 @@ package FerrixObjectRequirements {
         }
         requirement <'L.object.343'> linuxdsPromiseIsTakenWhenTheRootIsBack : ItemLowLevel {
             attribute :>> statement = "linuxd's arena shall be sized from a promise taken after the initramfs is given
-                back, as large as the reservation's admission allows then; the promise made before linuxd's region
-                shall be an eighth of what is free at that moment.";
+                back and every other partition has its own, as large as the reservation's admission allows then; the promise
+                made before linuxd's region shall be an eighth of what is free at that moment.";
             attribute :>> criterion = "mm::seal_check::check_linuxd_promise on every checked retyped boot: the initramfs
                 was not held at the promise, the admission refuses the promise 256 frames more (the check's resolution: frames
                 another processor gives back between the promise and the check can widen what it admits by less than that,
                 so it judges "not less"), and the arena is seven eighths of the entry;
                 its control, the promise taken again above the initramfs's return, FIRED. The first eighth is by
-                inspection of linuxd_start::region_for; no check reads its size.";
+                inspection of partition_start::promise_first; no check reads its size.";
             attribute :>> parent = "H.MEM.32";
-            attribute :>> unit = ("linuxd_start::size_the_arena", "linuxd_start::region_for");
+            attribute :>> unit = ("partition_start::the_rest", "partition_start::promise_first");
             attribute :>> scope = "kernel_memory=retyped";
         }
         requirement <'L.object.344'> theDriversRunInTheirSlice : ItemLowLevel {
@@ -4571,8 +4657,10 @@ package FerrixObjectRequirements {
         requirement <'L.object.345'> aMachineTooSmallIsRefusedByName : ItemLowLevel {
             attribute :>> statement = "A machine whose linuxd arena is under the figure of mm::seal::arena_needed for linuxd's
                 root shall be refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
-                kernel_memory=retyped. So shall, before linuxd's image is loaded, a machine whose free frames beyond the
-                watermark and the promises outstanding are fewer than the image's file fills and an eighth of those free. Neither
+                kernel_memory=retyped. So shall, before its image is loaded, a machine whose free frames beyond the
+                watermark and the promises outstanding are fewer than the image's file of the first partition the manager asks for
+                fills and its first promise: the frames asked for, or an eighth of those free where it asks for the rest. A
+                further partition that does not fit so shall be left out, the boot going on (L.object.440). Neither
                 figure promises that an image's programs fit, and the second counts the file's symbols and not its zeroed
                 memory: an image that is not stripped is refused earlier than it need be.";
             attribute :>> criterion = "mm::seal_check::check_arena_refusal: an arena one frame under what the root and
@@ -4587,7 +4675,7 @@ package FerrixObjectRequirements {
                 loaded the image and ended the servers beside linuxd for want of memory, seen on development boots
                 (docs/microkernel/FIRST-PROCESS.md §3.5).";
             attribute :>> parent = "H.MEM.32";
-            attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed", "linuxd_archive::refuse_too_small");
+            attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed", "partition_start::promise_first");
             attribute :>> scope = "kernel_memory=retyped";
         }
         requirement <'L.object.348'> theDriversHoldOnePromise : ItemLowLevel {
@@ -4630,13 +4718,13 @@ package FerrixObjectRequirements {
             attribute :>> criterion = "test-partitions: a second partition runs programs and ends, and one that dies at once, the
                 first going on; Rows::judge at its start; the first's end ends the machine, shown.";
             attribute :>> parent = "H.DEV.13";
-            attribute :>> unit = "linuxd_start::start_further";
+            attribute :>> unit = ("partition_start::make", "partition_start::Made::finish", "partition_start::Ready::watch");
         }
         requirement <'L.object.347'> eachPartitionASpeculationDomain : ItemLowLevel {
             attribute :>> statement = "With more than one Linux partition, each shall be a speculation domain of its own.";
             attribute :>> criterion = "test-partitions reads two distinct non-zero domains from the kernel's lines; n10 FIRED.";
             attribute :>> parent = "H.DEV.13";
-            attribute :>> unit = "linuxd_start::start";
+            attribute :>> unit = "partition_start::make";
         }
         requirement <'L.object.425'> aFixedPromiseShrinksWithTheMachine : ItemLowLevel {
             attribute :>> statement = "A promise the boot makes of a fixed size shall be whole on a machine with 512 MiB
@@ -4651,11 +4739,16 @@ package FerrixObjectRequirements {
             attribute :>> scope = "kernel_memory=retyped";
         }
         requirement <'L.object.427'> linuxdsArchiveIsTheInitramfssOwnPages : ItemLowLevel {
-            attribute :>> statement = "Under kernel_memory=retyped with one linuxd, the archive linuxd is given shall be the
-                initramfs's own pages, taken out of every reader's reach first and copied in none but the last, which the archive may not fill: all of it, or for ferrix.root=tmpfs what follows the image
-                builder's sbin/.native-end, where that begins a page, the rest being given to the frame allocator. An archive that begins no page shall be copied. The pages
-                shall go to the allocator when linuxd lets the archive go. For ferrix.root=tmpfs they shall be charged to linuxd's
-                partition, its reservation larger by each in the hold that counts it drawn, so that no promise changes, and linuxd shall let them go once it has built its root from them a piece at a time.";
+            attribute :>> statement = "The archive the partitions the manager asks for are given shall be one object for all
+                of them, made of the initramfs's own pages once every one's image is loaded: taken out of every reader's reach
+                first and copied in none but the last, which the archive may not fill. It shall be what follows the file the
+                request names, the rest being given to the frame allocator, or all of it where the request names none; a name that
+                is not in it, and an archive that begins no page, fills none whole, or has a whole page the frame allocator does not
+                describe, shall stop the boot. The pages shall go
+                to the allocator when the last partition lets the archive go. An archive the request says is let go shall be
+                charged to its one partition, whose reservation is larger by each page in the hold that counts it drawn, so that
+                no promise changes; any other shall be charged to nobody. linuxd shall let a root kept in memory's archive go
+                once it has built that root from it a piece at a time.";
             attribute :>> criterion = "Host tests: ferrix-frame's
                 a_reserved_frame_is_adopted_as_it_lies_and_freed_as_any_other; xtask's
                 what_follows_the_native_programs_begins_a_page_and_is_an_archive_of_the_rest; ferrix-vfs's
@@ -4664,16 +4757,15 @@ package FerrixObjectRequirements {
                 an_archive_in_parts_that_is_cut_or_unread_is_refused. Every checked boot of a kernel_memory=retyped kernel:
                 mm::seal_check::check_the_cut, the whole pages from a page's start on and never past the archive's end; its
                 control, the middle of a page taken, FIRED. A checked boot of one linuxd: mm::seal_check::check_the_move, no whole page of the
-                initramfs is still kept back as linuxd's promise is taken, its control, the first page not handed on, FIRED;
+                initramfs is still kept back as linuxd's promise is taken, its control, the first page not handed on, FIRED (th-ctlskip);
                 and that boot reaches its init: with the whole archive, with
                 what follows sbin/.native-end (test-shell with --kernel-option
                 ferrix.root=tmpfs, its log's figure for the arena needed less than the whole archive's), and, no checks built, in 16 MiB with the
-                least image (test-minimal).";
+                least image (test-minimal). A kernel_memory=heap kernel hands the same pages on without those two checks, and is
+                shown by its boots alone.";
             attribute :>> parent = "H.MEM.32";
-            attribute :>> unit = ("linuxd_archive::hand_archive", "linuxd_archive::load_last", "linuxd_archive::fill",
-                "mm::initrd_cut::pages", "mm::initrd_cut::take_from", "mm::initrd_cut::pages_from",
-                "mm::initrd_cut::adopt", "mm::initrd_cut::finish", "mm::reservation::adopted::adopted");
-            attribute :>> scope = "kernel_memory=retyped";
+            attribute :>> unit = ("partition_archive::hand_on", "mm::initrd_cut::take_from", "mm::initrd_cut::pages_from", "mm::initrd_cut::adopt", "mm::initrd_cut::finish",
+                "mm::reservation::adopted::adopted");
         }
         requirement <'L.object.430'> anEndedThreadIsLetGo : ItemLowLevel {
             attribute :>> statement = "A native call shall be answered with no counted reference to the running task held by
@@ -4700,7 +4792,7 @@ package FerrixObjectRequirements {
                 test-btrfs-pressure --kernel-profile fast, 768 MiB filled through btrfs, in which no program and no
                 server is ended for memory and linuxd is refused no page; its control, the share left out, FIRED (F-166).";
             attribute :>> parent = "H.MEM.32";
-            attribute :>> unit = ("ferrix_kernel_partition_memory::Reservations::arena_unpromised", "linuxd_start::unpromised_arena",
+            attribute :>> unit = ("ferrix_kernel_partition_memory::Reservations::arena_unpromised", "partition_start::the_rest",
                 "boot_authority::share_of", "boot_authority::opening");
         }
         requirement <'L.object.432'> aPagePlacedOnceIsNeverGivenBack : ItemLowLevel {

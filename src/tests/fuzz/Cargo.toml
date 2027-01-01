@@ -374,6 +374,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "native_asked"
+path = "fuzz_targets/native_asked.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "native_declared"
 path = "fuzz_targets/native_declared.rs"
 test = false

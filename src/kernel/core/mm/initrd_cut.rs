@@ -1,5 +1,5 @@
 //! The initramfs handed on as it lies: its pages from one offset on taken from its readers,
-//! for the archive linuxd is given ([`crate::linuxd_archive`], L.object.427).
+//! for the archive linuxd is given ([`crate::partition_archive`], L.object.427).
 
 use ferrix_bootinfo::PAGE_SIZE;
 use ferrix_frame::Frame;
@@ -9,41 +9,32 @@ static WHOLE: ferrix_sync::Once<(u64, u64)> = ferrix_sync::Once::new();
 
 /// [`WHOLE`], for the check that nothing of an initramfs handed on is kept back.
 // CHECKS-ONLY: mm::seal_check
+#[cfg(ferrix_kernel_memory = "retyped")]
 pub(crate) fn whole() -> Option<(u64, u64)> {
     WHOLE.get().copied()
 }
 
-/// The frames the initramfs fills whole from its byte `at` on; `None` where there is no
-/// archive, `at` is not inside it or begins no page, or the allocator does not describe every
-/// one of them.
-pub fn pages(at: usize) -> Option<core::ops::Range<Frame>> {
-    let (base, len) = super::initrd_span()?;
-    let pages = pages_from((base, len), at as u64)?;
-    let described = super::initrd_frames(
-        pages.start * PAGE_SIZE,
-        (pages.end - pages.start) * PAGE_SIZE,
-    );
-    (described == pages).then_some(pages)
-}
-
-/// Take the initramfs from its byte `at` on out of every reader's reach, and answer its
-/// [`pages`] there: still nobody's, for [`adopt`]. What is before `at` stays.
+/// Take the initramfs from its byte `at` on out of every reader's reach, and answer the
+/// frames it fills whole there: still nobody's, for [`adopt`]. What is before `at` stays.
 ///
-/// `None`, with nothing taken, where [`pages`] is, or the caller may not block, as
-/// [`super::give_back_initrd`]'s.
+/// `None`, with nothing taken, where there is no archive, `at` is not inside it or begins no
+/// page, the allocator does not describe each of those frames, or the caller may not block,
+/// as [`super::give_back_initrd`]'s.
 pub fn take_from(at: usize) -> Option<core::ops::Range<Frame>> {
     if crate::sched::started() && !crate::sched::may_block() {
         return None;
     }
-    let pages = pages(at)?;
     let mut held = super::INITRD.get()?.lock();
     let whole = (*held)?;
-    let _ = WHOLE.call_once(|| (whole.base, whole.len as u64));
+    let span = (whole.base, whole.len as u64);
+    let pages = pages_from(span, at as u64)?;
+    let (start, length) = (pages.start, pages.end - pages.start);
+    if super::initrd_frames(start * PAGE_SIZE, length * PAGE_SIZE) != pages {
+        return None;
+    }
+    let _ = WHOLE.call_once(|| span);
     // Out of every reader's reach under the lock they hold, before a page goes (`L.mm.100`).
-    *held = (at > 0).then_some(super::Initrd {
-        base: whole.base,
-        len: at,
-    });
+    *held = (at > 0).then_some(super::Initrd { len: at, ..whole });
     Some(pages)
 }
 
@@ -72,9 +63,12 @@ pub fn adopt(frame: Frame) -> bool {
     if crate::object::quota::charge_frame(owner).is_err() {
         return false;
     }
+    // Elsewhere no partition's job has a reservation to count it in.
+    #[cfg(ferrix_kernel_memory = "retyped")]
     let entry = super::reservation_for(owner);
     let adopted = super::with_frames(|frames| {
         let adopted = frames.adopt(frame) && frames.set_owner(frame, owner).is_ok();
+        #[cfg(ferrix_kernel_memory = "retyped")]
         if adopted && entry != super::reservation::NONE {
             super::reservation::adopted::adopted(entry, frame);
         }

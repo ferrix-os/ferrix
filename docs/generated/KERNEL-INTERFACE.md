@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-4070 declarations in the core's files, 268 in the item's; 447 checks-only.
+4069 declarations in the core's files, 268 in the item's; 447 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3143,7 +3143,7 @@ checks above is `pub` for raised checks (F3).
 | `forget_retired_for_check` | fn | load (checks) | checks-only |
 | `frame_references` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `free_frames` | fn | item, load, bin |  |
-| `give_back_initrd` | fn | item, load |  |
+| `give_back_initrd` | fn | load |  |
 | `heap_pages` | fn | load |  |
 | `heap_scope` | fn | load |  |
 | `heap_scope_overruns` | fn | load |  |
@@ -3243,7 +3243,6 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `adopt` | fn | item |  |
 | `finish` | fn | item |  |
-| `pages` | fn | item |  |
 | `take_from` | fn | item |  |
 
 ### `mm::large`

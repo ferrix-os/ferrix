@@ -21,7 +21,7 @@ use ferrix_paging::{MapFlags, Mapper, PhysAddr, PhysMem, Released, VirtAddr};
 use crate::fallible;
 
 /// Frames in the arena: what the kernel sized it to (the boot page's
-/// `memory_frames`), set once by [`init`]. Untouched pages cost nothing. It was
+/// `Numbers::frames`), set once by [`init`]. Untouched pages cost nothing. It was
 /// four gibibytes whatever the machine, which held every Linux program of a user
 /// kernel together to that: a game's working set did not fit
 /// (`docs/microkernel/K16.md` §4.5).

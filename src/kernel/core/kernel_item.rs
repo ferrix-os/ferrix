@@ -62,10 +62,10 @@ pub mod held;
 pub mod init;
 #[cfg(not(ferrix_shape = "micro"))]
 pub mod init_check;
-#[cfg(all(ferrix_personality = "user", ferrix_kernel_memory = "retyped"))]
-pub(crate) mod linuxd_archive;
 #[cfg(ferrix_personality = "user")]
-pub(crate) mod linuxd_start;
+pub(crate) mod partition_archive;
+#[cfg(ferrix_personality = "user")]
+pub(crate) mod partition_start;
 pub mod power;
 pub mod random;
 pub mod syscall;

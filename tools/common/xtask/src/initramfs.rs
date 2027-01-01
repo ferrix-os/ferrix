@@ -431,8 +431,17 @@ pub(crate) fn with_files_changed(
 }
 
 /// The file behind the programs Linux starts none of, whose contents end a page
-/// (`src/kernel/core/linuxd_archive.rs`, `NATIVE_END`).
+/// (`src/kernel/core/boot_authority.rs`, and the partition manager's `asking.rs`).
 pub(crate) const NATIVE_END: &str = "sbin/.native-end";
+
+/// What [`NATIVE_END`] begins with: whether the archive was built with a [`DESCRIPTION`]. The
+/// kernel holds the two against each other, since a changed byte in a file's name or mode
+/// leaves an archive that reads whole and lacks the file (ledger 12888, D1).
+const DESCRIBED: u8 = b'd';
+/// See [`DESCRIBED`].
+const UNDESCRIBED: u8 = b'n';
+/// The partitions description.
+const DESCRIPTION: &str = "etc/ferrix/partitions";
 
 /// Whether `name` is a program only the kernel or the manager starts: no Linux program runs
 /// one. `MANIFEST` is linuxd's to read.
@@ -499,11 +508,13 @@ pub(crate) fn natives_first(archive: &[u8]) -> Result<Vec<u8>> {
     for entry in directories.chain(programs) {
         put(&mut out, entry)?;
     }
-    // Its header and name, then as many zeros as end the page.
+    // Its header and name, then what it says and as many zeros as end the page.
     let head = (out.bytes.len() + 110 + NATIVE_END.len() + 1).next_multiple_of(4);
-    let zeros = vec![0; head.next_multiple_of(PAGE) - head];
+    let described = entries.iter().any(|entry| entry.name == DESCRIPTION);
+    let mut says = vec![if described { DESCRIBED } else { UNDESCRIBED }];
+    says.resize((head + 1).next_multiple_of(PAGE) - head, 0);
     let ino = entries.iter().map(|entry| entry.ino).max().unwrap_or(0) + 1;
-    out.entry(NATIVE_END, 0o100_444, ino, 1, (0, 0), &zeros)?;
+    out.entry(NATIVE_END, 0o100_444, ino, 1, (0, 0), &says)?;
     if !out.bytes.len().is_multiple_of(PAGE) {
         return Err(Error::new(
             "what follows the native programs begins no page",

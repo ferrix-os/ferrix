@@ -88,8 +88,8 @@ const TEST_MINIMAL: &str = "test-minimal --arch x86_64 --kernel-profile max --se
 /// runs, the loader that starts it, and the image.
 const MINIMAL: &[&str] = &[
     "src/boot/common/bios/",
-    "src/kernel/core/linuxd_archive.rs",
-    "src/kernel/core/linuxd_start.rs",
+    "src/kernel/core/partition_archive.rs",
+    "src/kernel/core/partition_start.rs",
     "src/kernel/core/mm.rs",
     "src/kernel/core/mm/",
     "src/lib/fs/common/cpio/",
@@ -132,7 +132,7 @@ const UNMAPPED: &[&str] = &[
 /// the frame allocator and its watermark, btrfs, and the job's memory charge.
 const PRESSURED: &[&str] = &[
     // How the memory is shared between linuxd, btrfsd and the rest (F-166).
-    "src/kernel/core/linuxd_start.rs",
+    "src/kernel/core/partition_start.rs",
     "src/kernel/services/partition-memory/",
     "src/lib/proto/native-abi/src/filecache.rs",
     "src/user/system/native/btrfsd/",
@@ -785,7 +785,7 @@ fn rows_for(path: &str, image_crates: &BTreeSet<String>, rows: &mut Rows) {
     // FERRIX-BOOT-UNCHECKED (BOOT-AUTHORITY.md BA.13, M6.md §3), on top of the kernel's rows.
     if path.ends_with("src/kernel/core/boot_authority.rs")
         || path.ends_with("src/kernel/core/first_rows.rs")
-        || path.ends_with("src/kernel/core/linuxd_start.rs")
+        || path.ends_with("src/kernel/core/partition_start.rs")
         || under("src/user/system/native/partmgr/")
         || under("src/lib/proto/partition-desc/")
     {

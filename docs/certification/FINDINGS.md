@@ -741,7 +741,7 @@ back, L.object.397) and `lift::reserved_table` (`lift.rs`, the spans the
 kernel writes into `linuxd`'s boot page, L.object.398), verified by their
 host tests and the fuzz target `native_declared`. The requirements' units
 are the kernel's glue (`boot_authority::push_unit_nets`,
-`boot_authority::the_first_is_the_kernels`, `linuxd_start::write_reserved`);
+`boot_authority::the_first_is_the_kernels`, `partition_start::facts` (until 2027-01-01 `linuxd_start::write_reserved`));
 those functions' units, coverage and traceability come with this finding's
 close.
 
@@ -5003,7 +5003,7 @@ boot task's, and btrfsd, `devmgr` and the manager ended one after the other,
 each inside its own promise (`d-40.log`). At 64 MiB the same build lost btrfsd and
 `devmgr`, its drivers' job with it, and still reached `multi-user.target`
 (`d-64.log`). That request no longer meets the case, since the
-first promise is an eighth (`linuxd_start::region_for`); any other asker with
+first promise is an eighth (`partition_start::promise_first`); any other asker with
 no room in its own entry still can.
 
 **(b) btrfsd past its promise.** While the cut archive was installed whole onto a

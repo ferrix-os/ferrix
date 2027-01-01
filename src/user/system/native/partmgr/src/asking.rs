@@ -1,0 +1,150 @@
+//! The partitions that are not safety partitions: which there are, what runs in them, what
+//! they are told and how much memory they ask for (`docs/microkernel/FIRST-PROCESS.md` §3). One
+//! request to the kernel, which makes and starts them; nothing of theirs comes back here.
+//!
+//! The machine's own partition runs Linux and is not in a description of version 1 or 2, nor
+//! in an image without one: it is this file's default, said in a line. A description's
+//! [`ROLE_LINUX`] rows are further ones beside it.
+
+use ferrix_native_abi::asked::compose::{Opened, header, opened, record};
+use ferrix_native_abi::asked::{ASK_HEADER, ASKED_BYTES, Asked, MOST, PAGE_BYTES};
+use ferrix_native_abi::handle::Handle;
+use ferrix_native_abi::lift::{
+    BOOT_MAGIC, BootPage, COMMAND_LINE_AT, COMMAND_LINE_MOST, DEVICES_AT, DEVICES_MOST, DeviceFact,
+    RESERVED_AT, RESERVED_BYTES,
+};
+use ferrix_native_abi::signals::Signals;
+use ferrix_partition_desc::{Description, ROLE_LINUX};
+use ferrix_rt::Kernel;
+use ferrix_rt::native::channel::Channel;
+use ferrix_rt::native::handle::{Deadline, Object as _};
+
+use crate::{Step, say, text};
+
+/// The default for the machine's own partition: Linux, and all the memory that is left.
+const LINUX: &[u8] = b"sbin/linuxd";
+/// The file the image's builder puts behind the programs Linux starts none of: a root kept in
+/// memory is made of what follows it, and holds none of them twice.
+const NATIVE_END: &[u8] = b"sbin/.native-end";
+/// What the kernel says first at the most: the fixed part, a command line and the facts.
+const OPEN_MOST: usize = COMMAND_LINE_MOST + 160 + DEVICES_MOST * DeviceFact::BYTES;
+
+/// The two messages and the page being written: static, since there is no heap.
+struct Store {
+    open: [u8; OPEN_MOST],
+    page: [u8; PAGE_BYTES],
+    ask: [u8; ASK_HEADER + MOST * ASKED_BYTES],
+}
+
+static mut STORE: Store = Store {
+    open: [0; OPEN_MOST],
+    page: [0; PAGE_BYTES],
+    ask: [0; ASK_HEADER + MOST * ASKED_BYTES],
+};
+
+/// The value of the command line's `name=`, the first there is.
+fn option<'a>(line: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+    line.split(u8::is_ascii_whitespace)
+        .find_map(|word| word.strip_prefix(name)?.strip_prefix(b"="))
+}
+
+/// Write `bytes` at `at` of `page`; `None` past its end.
+fn put(page: &mut [u8; PAGE_BYTES], at: usize, bytes: &[u8]) -> Option<()> {
+    page.get_mut(at..at + bytes.len())?.copy_from_slice(bytes);
+    Some(())
+}
+
+/// The start page of Linux partition `index`, the machine's the first: the kernel's command
+/// line, and for the machine's the clock, the devices for its sysfs and the ports it leaves
+/// alone. A further one's command line says which it is.
+fn boot_page(page: &mut [u8; PAGE_BYTES], said: &Opened<'_>, index: usize) -> Option<()> {
+    /// What a further partition's command line ends with, and its number.
+    const WHICH: &[u8] = b" ferrix.partition=";
+    page.fill(0);
+    let line = said.line.len();
+    let (mut whole, mut facts, mut wall_clock) = (line, said.facts, said.wall_clock);
+    put(page, COMMAND_LINE_AT, said.line)?;
+    if index == 0 {
+        put(page, RESERVED_AT, said.ports)?;
+        put(page, DEVICES_AT, facts)?;
+    } else {
+        put(page, COMMAND_LINE_AT + line, WHICH)?;
+        let digit = b'0'.checked_add(u8::try_from(index).ok()?)?;
+        put(page, COMMAND_LINE_AT + line + WHICH.len(), &[digit])?;
+        whole += WHICH.len() + 1;
+        (facts, wall_clock) = (&[], 0);
+    }
+    // One past the page's room would lose its last options, silently.
+    if whole > COMMAND_LINE_MOST {
+        return None;
+    }
+    let fixed = BootPage {
+        magic: BOOT_MAGIC,
+        command_line_bytes: u32::try_from(whole).ok()?,
+        processors: said.processors,
+        devices: (facts.len() / DeviceFact::BYTES) as u64,
+        wall_clock,
+        ..BootPage::default()
+    };
+    put(page, 0, &fixed.to_bytes())
+}
+
+/// Wait for what the kernel says of the machine, and ask for the partitions of `description`
+/// and the machine's own.
+pub(crate) fn ask(channel: &Channel<Kernel>, description: &Description<'_>) -> Result<(), Step> {
+    let place = core::ptr::addr_of_mut!(STORE);
+    // SAFETY: this is the process's one thread, it comes here once, and nothing else names the
+    // static.
+    let store = unsafe { &mut *place };
+    let Store { open, page, ask } = store;
+    let _ = channel
+        .wait_one(Signals::READABLE | Signals::PEER_CLOSED, Deadline::Never)
+        .map_err(|_| Step::Read)?;
+    let got = channel
+        .read(open, &mut [Handle::INVALID; 1])
+        .map_err(|_| Step::Read)?;
+    let said = opened(open.get(..got.bytes).unwrap_or(&[])).ok_or(Step::Message)?;
+    const {
+        assert!(
+            RESERVED_BYTES + RESERVED_AT <= COMMAND_LINE_AT,
+            "the ports fit"
+        );
+    };
+
+    let further = || {
+        description
+            .partitions()
+            .filter(|partition| partition.role() == ROLE_LINUX)
+    };
+    let count = 1 + further().count();
+    // A root kept in memory is built once, and its archive then let go; with another partition
+    // beside it, that one goes on holding it.
+    let in_memory = option(said.line, b"ferrix.root") == Some(b"tmpfs");
+    let behind = if in_memory { NATIVE_END } else { &[] };
+    let length = header(ask, count, behind, in_memory && count == 1).ok_or(Step::Ask)?;
+    say(format_args!(
+        "no row for the machine's own partition: {}, and the memory that is left",
+        text(LINUX)
+    ));
+    boot_page(page, &said, 0).ok_or(Step::Line)?;
+    let machines = Asked {
+        image: LINUX,
+        frames: 0,
+        page,
+    };
+    record(ask, 0, &machines).ok_or(Step::Ask)?;
+    for (index, partition) in (1..).zip(further()) {
+        boot_page(page, &said, index).ok_or(Step::Line)?;
+        let asked = Asked {
+            image: partition.image(),
+            frames: partition.reserve_pages(),
+            page,
+        };
+        record(ask, index, &asked).ok_or(Step::Ask)?;
+    }
+    channel
+        .write(ask.get(..length).ok_or(Step::Ask)?)
+        .map_err(|_| Step::Ask)?;
+    say(format_args!("{count} partitions asked for"));
+    Ok(())
+}

@@ -88,14 +88,14 @@ extern "C" fn ferrix_rt_start(boot: usize) -> ! {
     if page.magic != BOOT_MAGIC {
         ferrix_rt::exit(2);
     }
-    sys::set_debug_handle(page.debug_log);
+    sys::set_debug_handle(page.given.debug_log);
     ferrix_rt::set_panic_writer(|line| {
         sys::debug_write(line.as_bytes());
         sys::debug_write(b"\n");
     });
     sys::debug_write(b"  linuxd   up\n");
     syscall::linux::plain_calls::note_the_plain_calls();
-    if HEAP.init(page.memory_frames).is_err() {
+    if HEAP.init(page.given.frames).is_err() {
         sys::debug_write(b"  linuxd   no heap\n");
         ferrix_rt::exit(3);
     }
@@ -121,14 +121,14 @@ extern "C" fn on_its_stack() -> ! {
 }
 
 /// The arena (`mm`): one VMO, and a handle that may map it executable. It is
-/// the size the kernel gave the boot page, `memory_frames`, so a program may use
+/// the size the kernel gave the boot page, `Numbers::frames`, so a program may use
 /// what the partition was promised (`docs/microkernel/K16.md` §4.1, §4.5).
 fn arena() -> Result<(), &'static str> {
     // With room above it, for the pages of VMOs drivers hand over (`bridge`).
     const ARENA_AT: usize = 0x7400_0000_0000;
     // SAFETY: the boot page, as in `ferrix_rt_start`.
     let page = unsafe { &*(BOOT.load(Ordering::Acquire) as *const BootPage) };
-    let arena_bytes = usize::try_from(page.memory_frames)
+    let arena_bytes = usize::try_from(page.given.frames)
         .ok()
         .and_then(|frames| frames.checked_mul(4096))
         .ok_or("  linuxd   an arena past the address space\n")?;
@@ -178,7 +178,7 @@ fn arena() -> Result<(), &'static str> {
         reason = "kept mapped for the program's life: its handle stays open"
     )]
     core::mem::forget(executable);
-    mm::init(at as u64, page.memory_frames);
+    mm::init(at as u64, page.given.frames);
     HEAP.frames_ready();
     mm::lent::init();
     Ok(())
@@ -200,8 +200,8 @@ impl Archive {
     /// would stay for as long as linuxd runs, beside the files made of them. Any other
     /// root has it mapped: a root disk's install reads it later.
     fn take(page: &BootPage, command_line: &str) -> Option<Archive> {
-        let object = Vmo::from_owned(OwnedHandle::from_raw(Kernel, Handle(page.initramfs)));
-        let length = page.initramfs_bytes as usize;
+        let object = Vmo::from_owned(OwnedHandle::from_raw(Kernel, Handle(page.given.archive)));
+        let length = page.given.archive_bytes as usize;
         if ferrix_bootinfo::option_in(command_line, "ferrix.root") == Some("tmpfs") {
             let read = alloc::boxed::Box::new(move |offset: usize, into: &mut [u8]| {
                 into.is_empty() || object.read(into, offset as u64).is_ok()
@@ -261,11 +261,11 @@ fn served(_argument: usize) {
     };
     let (at, length) = (archive.at, archive.length);
     mm::set_initrd(at as u64, length as u64);
-    sys::set_partition(page.region, page.job);
-    sys::set_console_handle(page.console);
+    sys::set_partition(page.given.region, page.given.job);
+    sys::set_console_handle(page.given.console);
     ferrix_kernel_core::smp::set_processors(page.processors as usize);
     match ferrix_kernel_core::lift::core::calls_check::run(
-        Handle(page.job),
+        Handle(page.given.job),
         Handle(sys::arena::writable_handle()),
         Handle(sys::arena::executable_handle()),
     ) {
@@ -287,8 +287,8 @@ fn served(_argument: usize) {
         ferrix_native_abi::lift::DeviceFact::from_bytes(bytes)
     }));
     // R2's pass-through control alone (ledger 12057): never in a landed tree.
-    if ferrix_native_abi::lift::tpm_test_published(fs::tpm_test::R2_PASSTHROUGH, page.tpm_test) {
-        tpm_test::give(page.tpm_test);
+    if ferrix_native_abi::lift::tpm_test_published(fs::tpm_test::R2_PASSTHROUGH, page.given.never) {
+        tpm_test::give(page.given.never);
     }
     // The ports native service units declare, which no Linux program may bind
     // (NATIVE-SERVICES-NET.md §4, NET.6), from the table the kernel wrote in the page.
@@ -350,7 +350,7 @@ fn served(_argument: usize) {
     }
     // The disks, once devmgr's drivers have come up. The cores are its by the
     // channel the kernel gave both (M5-LIFT.md §11).
-    let cored = fs::start_block_side(page.files)
+    let cored = fs::start_block_side(page.given.files)
         .and_then(|()| ferrix_kernel_net_ring::interfaces::net_ring::install())
         .and_then(|()| interfaces::display::install())
         .and_then(|()| interfaces::render::install())
@@ -367,9 +367,9 @@ fn served(_argument: usize) {
         console::write_bytes(b"  linuxd   no task for the network's clock\n");
     }
     // A further partition has this and not the rest: its interface is `netd`'s to give.
-    ferrix_kernel_item::cores::start_for_netd(page.net_cores as u32);
-    if page.cores != 0 {
-        ferrix_kernel_item::cores::start(page.cores, page.devmgr);
+    ferrix_kernel_item::cores::start_for_netd(page.given.net_cores);
+    if page.given.cores != 0 {
+        ferrix_kernel_item::cores::start(page.given.cores, page.given.devmgr);
         let patience = ferrix_kernel_core::timer::now_nanos().saturating_add(20_000_000_000);
         if !ferrix_kernel_item::discovery::devmgr::wait_reported(patience) {
             console::write_bytes(b"  linuxd   devmgr did not report\n");

@@ -125,16 +125,40 @@ const DESCRIPTION_NAME: &[u8] = b"etc/ferrix/partitions\0";
 /// The bytes of a `newc` header, which a file's name follows.
 const CPIO_HEADER: usize = 110;
 
-/// Spoil the magic of the description's header in the archive inside `image`.
-fn damage_the_description(image: &std::path::Path) -> Result<()> {
+/// The same of [`initramfs::NATIVE_END`].
+const WITNESS_NAME: &[u8] = b"sbin/.native-end\0";
+
+/// What of an archive is damaged, one byte each.
+#[derive(Clone, Copy)]
+enum Damage {
+    /// The magic of the description's header: the archive no longer reads whole.
+    Header,
+    /// The last letter of its name: the archive reads whole, and has no description.
+    Name,
+    /// What the builder says of it, in an image that has one.
+    Witness,
+}
+
+/// Damage the archive inside `image`.
+fn damage(image: &std::path::Path, what: Damage) -> Result<()> {
     let at = |why: &str| Error::new(format!("{}: {why}", image.display()));
     let mut bytes = std::fs::read(image).map_err(|e| at(&e.to_string()))?;
-    let header = bytes
-        .windows(CPIO_HEADER + DESCRIPTION_NAME.len())
-        .position(|entry| entry.starts_with(b"070701") && entry.ends_with(DESCRIPTION_NAME))
-        .ok_or_else(|| at("no description in its archive to damage"))?;
-    if let Some(magic) = bytes.get_mut(header) {
-        *magic = b'X';
+    let name = match what {
+        Damage::Header | Damage::Name => DESCRIPTION_NAME,
+        Damage::Witness => WITNESS_NAME,
+    };
+    let entry = bytes
+        .windows(CPIO_HEADER + name.len())
+        .position(|entry| entry.starts_with(b"070701") && entry.ends_with(name))
+        .ok_or_else(|| at("nothing of that name in its archive to damage"))?;
+    let named = entry + CPIO_HEADER + name.len();
+    let (place, byte) = match what {
+        Damage::Header => (entry, b'X'),
+        Damage::Name => (named - 2, b'z'),
+        Damage::Witness => (entry + (named - entry).next_multiple_of(4), b'n'),
+    };
+    if let Some(slot) = bytes.get_mut(place) {
+        *slot = byte;
     }
     std::fs::write(image, bytes).map_err(|e| at(&e.to_string()))
 }
@@ -167,10 +191,29 @@ fn without_a_description_or_an_answer(
     // must not read as an image with no description (L.object.437).
     // Damaged in the finished image, since the builder refuses such an archive.
     let initramfs = initramfs::build(None, natives, None, carried)?;
-    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
-    damage_the_description(&image)?;
-    let why = "the startup archive is damaged";
-    qemu::test_description_stops(arch, &image, kernel, args, why)?;
+    let not_as_built = "the image's description is not as its builder says";
+    for (what, why) in [
+        (Damage::Header, "the startup archive is damaged"),
+        (Damage::Name, not_as_built),
+        (Damage::Witness, not_as_built),
+    ] {
+        let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+        damage(&image, what)?;
+        qemu::test_description_stops(arch, &image, kernel, args, why)?;
+    }
+    // A manager that asks for partitions as it may not (L.object.439).
+    for (program, why) in native::ASKS {
+        let by = native::build_one(arch, args.release, &paths::target_dir(), &program)?;
+        let mut replaced = natives.to_vec();
+        let manager = replaced.iter_mut().find(|built| built.name == "partmgr");
+        manager
+            .ok_or_else(|| Error::new("no partmgr to replace"))?
+            .bytes
+            .clone_from(&by.bytes);
+        let initramfs = initramfs::build(None, &replaced, None, &[])?;
+        let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+        qemu::test_description_stops(arch, &image, kernel, args, why)?;
+    }
     // Each first process dying at its start (BA.8, L.object.326, 328), and a manager
     // that never says READY: another image under that process's name. The manager's
     // with a description and with none.

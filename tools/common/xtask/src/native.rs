@@ -301,6 +301,35 @@ pub(crate) const SILENT_AT_START: Program = Program {
     directory: DRIVERS,
 };
 
+/// Partition managers that ask for partitions as they may not, and what the kernel stops with.
+pub(crate) const ASKS: [(Program, &str); 4] = {
+    const fn asks(binary: &'static str) -> Program {
+        Program {
+            package: "ferrix-crash-at-start",
+            binary,
+            directory: DRIVERS,
+        }
+    }
+    [
+        (
+            asks("asks-nothing"),
+            "the manager asked for no partition in time",
+        ),
+        (
+            asks("asks-early"),
+            "the manager asked for partitions before it was told of the machine",
+        ),
+        (
+            asks("asks-badly"),
+            "the manager's request for partitions is malformed",
+        ),
+        (
+            asks("asks-for-more"),
+            "the manager asks for more partitions than the description names",
+        ),
+    ]
+};
+
 /// The filesystem server (`docs/microkernel/BTRFSD.md`), in an `fs=server` image alone.
 pub(crate) const BTRFSD: Program = Program {
     package: "ferrix-btrfsd",

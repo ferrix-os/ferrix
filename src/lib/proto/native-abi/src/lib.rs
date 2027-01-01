@@ -45,6 +45,7 @@
 #![forbid(unsafe_code)]
 
 pub mod arch;
+pub mod asked;
 pub mod bootstrap;
 pub mod declared;
 pub mod directory;

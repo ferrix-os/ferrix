@@ -14,6 +14,7 @@ use ferrix_errno::Errno;
 use ferrix_kernel_interfaces::PartitionMemory;
 use ferrix_kernel_partition_memory::Reservations;
 use ferrix_native_abi::first::{self, READY_MAGIC};
+use ferrix_native_abi::lift::RESERVED_BYTES;
 use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::status;
 use ferrix_native_abi::types::{CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES};
@@ -34,6 +35,7 @@ use crate::object::channel::{Endpoint, ReadError, Sender};
 use crate::object::job;
 use crate::object::process::{self, Host};
 use crate::panic::{catalog, fatal};
+use crate::partition_start::Given;
 use crate::sync::SpinLock;
 use crate::syscall::native::{self, Argument, EntryPoint, Processes, StartRefused};
 use crate::user::space::AddressSpace;
@@ -94,10 +96,7 @@ pub fn run(view: &ferrix_bootinfo::BootView<'_>) {
     if let Some(check) = FRAME_CHECK.get() {
         check();
     }
-    let served = start_manager();
-    if let Some(table) = served.reserved {
-        crate::linuxd_start::set_reserved(table);
-    }
+    let (served, manager) = start_manager();
     // The kernel's word with netd's further ends: how many, from the first, are partitions'
     // cores, the rest units' (F-147). A count past the most cannot be, the ends being held
     // to it; were it, the zero word that stood for it would make devmgr keep none.
@@ -117,7 +116,20 @@ pub fn run(view: &ferrix_bootinfo::BootView<'_>) {
             None
         }
     };
-    crate::linuxd_start::run_with(view, detached, served.files, &served.further);
+    // `manager.end` lives as long as this: the boot task waits in here for the machine's end,
+    // and dropping it would close the manager's channel, which is not its end.
+    crate::partition_start::run(
+        view,
+        &manager.end,
+        manager.id,
+        Given {
+            devmgr: detached,
+            files: served.files,
+            further: served.further,
+            ports: served.reserved.unwrap_or([0; RESERVED_BYTES]),
+        },
+        manager.patience_nanos,
+    );
 }
 
 /// Held at each start site rather than taken on trust (ledger 6564 Y.3): what the kernel
@@ -152,10 +164,10 @@ pub fn set_seal_check(check: SealCheck) {
 pub type PromiseCheck = fn(&job::Job, bool, (u64, u64));
 
 /// Hand in the check of linuxd's promise (L.object.343), before [`run`]: the
-/// composition root's way to `linuxd_start`, whose module is the item's own.
+/// composition root's way to `partition_start`, whose module is the item's own.
 #[cfg(ferrix_kernel_memory = "retyped")]
 pub fn set_promise_check(check: PromiseCheck) {
-    crate::linuxd_start::set_promise_check(check);
+    crate::partition_start::set_promise_check(check);
 }
 
 /// `devmgr`'s tables' capacities at the seal, held at each report (K16.9, ledger 10655 B1).
@@ -215,7 +227,6 @@ pub(crate) fn seal() {
     #[cfg(ferrix_checks = "on")]
     if crate::checks::run()
         && let Err(why) = devmgr::tables_refuse_past_their_room()
-            .and_then(|()| crate::linuxd_start::watch_refuses_after_the_seal())
     {
         fatal!(catalog::BOOT_TABLE_GREW, "the seal's tables: {why}");
     }
@@ -405,9 +416,9 @@ fn node_of(described: &Described<'_>) -> Result<Arc<DeviceNode>, &'static str> {
 /// Start the partition manager, on every boot, and wait for READY. With no description it
 /// is a machine with no safety partition: said in a line, and to the manager. A malformed
 /// one stops the boot (BA.2), and so does an image with no manager.
-fn start_manager() -> Served {
+fn start_manager() -> (Served, Manager) {
     match try_start_manager() {
-        Ok(served) => served,
+        Ok(started) => started,
         Err(why) => fatal!(catalog::PARTITION_DESCRIPTION, "first processes: {why}"),
     }
 }
@@ -417,8 +428,8 @@ fn start_manager() -> Served {
 struct Served {
     block_cores: Option<Arc<Endpoint>>,
     files: Option<Arc<Endpoint>>,
-    /// Further Linux partitions: each one's image in the archive and its memory.
-    further: Vec<crate::linuxd_start::Further>,
+    /// What `netd` opens each further Linux partition's rings on: the partition's end.
+    further: Vec<Arc<Endpoint>>,
     /// `netd`'s end of each further partition's cores, then of each unit's network
     /// pair (NATIVE-SERVICES-NET.md §2), its `FXSP` queued first.
     netd_ends: Vec<Arc<Endpoint>>,
@@ -426,8 +437,16 @@ struct Served {
     /// units' (F-147): said to `devmgr` by the kernel, so that no `netd` takes a unit's
     /// end for a partition's.
     netd_partition_ends: usize,
-    /// Every port and range the units declare, as `linuxd`'s boot page holds them (§4).
-    reserved: Option<[u8; ferrix_native_abi::lift::RESERVED_BYTES]>,
+    /// Every port and range the units declare, as a start page holds them (§4).
+    reserved: Option<[u8; RESERVED_BYTES]>,
+}
+
+/// The manager once it is ready: the kernel's end of its channel, which is never dropped, its
+/// process as the kernel attests a sender, and how long it is given for an answer.
+struct Manager {
+    end: Arc<Endpoint>,
+    id: u64,
+    patience_nanos: u64,
 }
 
 /// The memory the manager and its partitions are given, promised or not, and the eighth of
@@ -581,13 +600,10 @@ fn manager_transfers(
         let (linux_end, netd_end) =
             Endpoint::pair().map_err(|_| "no memory for a partition's channel")?;
         fallible::try_push(&mut served.netd_ends, netd_end).map_err(|_| "no memory")?;
-        let further = crate::linuxd_start::Further::of(
-            partition.image(),
-            partition.reserve_pages(),
-            linux_end,
-        )
-        .ok_or("a further partition's image name")?;
-        fallible::try_push(&mut served.further, further).map_err(|_| "no memory")?;
+        if served.further.len() + 1 == ferrix_native_abi::asked::MOST {
+            return Err("more Linux partitions than the manager may ask for");
+        }
+        fallible::try_push(&mut served.further, linux_end).map_err(|_| "no memory")?;
     }
     if parsed
         .partitions()
@@ -674,7 +690,9 @@ fn push_unit_nets(
     if pairs != 0 {
         println!(
             "  partmgr  {pairs} units' network pairs made, each declaration the kernel's; {} ports and ranges reserved for linuxd",
-            ferrix_native_abi::lift::reserved_spans(&table).count()
+            table
+                .first_chunk()
+                .map_or(0, |count| u32::from_le_bytes(*count))
         );
     }
     served.reserved = Some(table);
@@ -701,10 +719,36 @@ fn the_first_is_the_kernels(end: &Endpoint, message: &[u8]) -> Result<(), &'stat
     }
 }
 
+/// The file the image's builder puts behind the programs it puts first in the archive: its
+/// first byte says whether the image was built with a description.
+const NATIVE_END: &[u8] = b"sbin/.native-end";
+
+/// Hold what the builder says of the description against what was found. A header in the archive
+/// has no checksum, so one changed byte in the description's name or mode leaves an archive
+/// that reads whole and has no description: taken for an image without one, it would boot
+/// and its safety partitions never start (L.object.437).
+fn as_it_was_built(found: bool) -> Result<(), &'static str> {
+    let said = crate::mm::with_initrd(|archive| {
+        ferrix_cpio::file_named(archive, NATIVE_END)?
+            .first()
+            .copied()
+    });
+    match said.flatten() {
+        None => println!("  partmgr  the image does not say whether it has a description"),
+        Some(said) if (said == b'd') != found => {
+            return Err("the image's description is not as its builder says");
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// The description, sealed for the manager, and its bytes read back whole for the one
 /// parser: neither in an image that has none, which is said.
 fn read_description() -> Result<(Option<Arc<Vmo>>, Option<vmap::Buffer>), &'static str> {
-    let Some((description, _)) = sealed_file(DESCRIPTION)? else {
+    let found = sealed_file(DESCRIPTION)?;
+    as_it_was_built(found.is_some())?;
+    let Some((description, _)) = found else {
         println!("  partmgr  no description in the image: no safety partition");
         return Ok((None, None));
     };
@@ -712,7 +756,7 @@ fn read_description() -> Result<(Option<Arc<Vmo>>, Option<vmap::Buffer>), &'stat
     Ok((Some(description), Some(bytes)))
 }
 
-fn try_start_manager() -> Result<Served, &'static str> {
+fn try_start_manager() -> Result<(Served, Manager), &'static str> {
     let (description, bytes) = read_description()?;
     let parsed = bytes
         .as_deref()
@@ -750,21 +794,23 @@ fn try_start_manager() -> Result<Served, &'static str> {
     host.bare
         .start(host.at.entry, host.at.stack, u64::from(bootstrap.0))?;
     watch_manager(Arc::clone(&host.bare));
-    let deadline = crate::timer::now_nanos().saturating_add(match parsed.ready_millis() {
+    let patience_nanos = match parsed.ready_millis() {
         0 => READY_PATIENCE_NANOS,
         millis => u64::from(millis).saturating_mul(NANOS_PER_MILLI),
-    });
+    };
+    let deadline = crate::timer::now_nanos().saturating_add(patience_nanos);
     loop {
         match kernel_end.read(CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES, false) {
             Ok(message) => {
                 crate::object::dispose(message.handles.into_iter().map(|(object, _)| object));
                 if message.bytes.get(..4) == Some(&READY_MAGIC.to_le_bytes()[..]) {
                     println!("  partmgr  ready: {images} partitions, {devices} devices held");
-                    // AUDIT: never dropped, a leak of one endpoint once a boot. The
-                    // manager lives as long as the machine, and dropping this end would
-                    // close its channel: its peer closing is not its end, the watch is.
-                    let _kept_for_good = Arc::into_raw(kernel_end);
-                    return Ok(served);
+                    let manager = Manager {
+                        end: kernel_end,
+                        id: Sender::of(&core).process(),
+                        patience_nanos,
+                    };
+                    return Ok((served, manager));
                 }
             }
             Err(ReadError::Empty) => {

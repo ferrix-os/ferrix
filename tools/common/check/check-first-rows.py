@@ -15,7 +15,7 @@ ROWS = "src/kernel/services/boot-authority/lib.rs"
 DESIGN = "docs/microkernel/BOOT-AUTHORITY.md"
 SITES = (
     "src/kernel/core/boot_authority.rs",
-    "src/kernel/core/linuxd_start.rs",
+    "src/kernel/core/partition_start.rs",
     "src/kernel/core/discovery/devmgr.rs",
 )
 GIVING = re.compile(r"\b(give\(\s*&region|push_within\(\s*(?:&mut\s+)?(?:transfers|more)\b)")

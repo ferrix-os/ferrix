@@ -5620,6 +5620,7 @@ fn smp_topology(processors: u32, threads: u32) -> Result<String> {
 /// Verifies: `L.device.85`
 /// Verifies: `L.object.324`
 /// Verifies: `H.DEV.12`
+/// Verifies: `H.DEV.18`
 pub(crate) fn test_first_processes(
     arch: Arch,
     image: &Path,
@@ -5664,7 +5665,7 @@ pub(crate) fn test_no_description(
     let mut lines = watched.lines.iter();
     for want in [
         "partmgr  no description in the image: no safety partition",
-        "partmgr  no description: nothing to start",
+        "partmgr  no description: no safety partition to start",
         "devmgr   started",
         "linuxd   started",
     ] {
@@ -5857,6 +5858,7 @@ pub(crate) fn test_netd_two(arch: Arch, image: &Path, kernel: &Path, args: &Args
     Ok(())
 }
 
+/// Verifies: `L.object.443`
 pub(crate) fn test_first_partition_dies(
     arch: Arch,
     image: &Path,
@@ -5870,7 +5872,7 @@ pub(crate) fn test_first_partition_dies(
         || !watched
             .lines
             .iter()
-            .any(|line| line.contains("linuxd 1 started"))
+            .any(|line| line.contains("second 1 started"))
     {
         return Err(Error::new(format!(
             "{arch}: the first partition's end was not seen with a second running.\n  Serial output is in {log}"
@@ -5882,6 +5884,32 @@ pub(crate) fn test_first_partition_dies(
     Ok(())
 }
 
+/// A further partition that asks for more than the machine has is said and left out, and the
+/// machine's own starts all the same.
+/// Verifies: `L.object.440`
+pub(crate) fn test_partition_too_large(
+    arch: Arch,
+    image: &Path,
+    kernel: &Path,
+    args: &Args,
+) -> Result<()> {
+    let watched = watch(arch, image, kernel, args, "linuxd   booted")?;
+    let at = |text: &str| watched.lines.iter().position(|line| line.contains(text));
+    let left_out = at("linuxd 1 did not start: the machine has no room for it");
+    let started = at("linuxd   started at");
+    if !matches!(watched.verdict, Verdict::Reached) || left_out.is_none() || left_out > started {
+        return Err(Error::new(format!(
+            "{arch}: a partition larger than the machine was not left out with the first going on: left out {left_out:?}, the first {started:?}.\n  Serial output is in {}",
+            watched.log.display()
+        )));
+    }
+    println!(
+        "  {arch}: a second partition larger than the machine was left out, and the first runs"
+    );
+    Ok(())
+}
+
+/// Verifies: `L.object.440`, `L.object.442`
 pub(crate) fn test_partitions(
     arch: Arch,
     image: &Path,
@@ -5900,6 +5928,8 @@ pub(crate) fn test_partitions(
     if matches!(watched.verdict, Verdict::Panicked) {
         return Err(panicked(arch, &watched.log));
     }
+    // The kernel calls a partition by its image's name.
+    let second = if second_dies { "dies 1" } else { "linuxd 1" };
     let at = |text: &str| watched.lines.iter().position(|line| line.contains(text));
     // Each partition its own speculation domain, so that a switch between them is a
     // barrier (ledger 6226 N.10): read from the kernel's record, by its numbers.
@@ -5910,8 +5940,8 @@ pub(crate) fn test_partitions(
         })
     };
     match (
-        domain("the first partition's speculation domain: "),
-        domain("linuxd 1 speculation domain: "),
+        domain("linuxd   speculation domain: "),
+        domain(&format!("{second} speculation domain: ")),
     ) {
         (Some(first), Some(second)) if first != 0 && second != 0 && first != second => {}
         (first, second) => {
@@ -5920,7 +5950,18 @@ pub(crate) fn test_partitions(
             )));
         }
     }
-    let ended = at("linuxd 1 ended with");
+    // Nothing asked for runs before the seal, where the kernel has one.
+    let (sealed, first, further) = (
+        at("retyped  sealed"),
+        at("linuxd   started at"),
+        at(&format!("{second} started at")),
+    );
+    if sealed.is_some_and(|sealed| first < Some(sealed) || further < Some(sealed)) {
+        return Err(Error::new(format!(
+            "{arch}: a partition started before the seal: sealed {sealed:?}, started {first:?} and {further:?}.\n  Serial output is in {log}"
+        )));
+    }
+    let ended = at("partition 1 ended with");
     let still = at("partition-row: the first still runs: forked");
     let (Some(ended), Some(still)) = (ended, still) else {
         return Err(Error::new(format!(
@@ -5951,7 +5992,7 @@ pub(crate) fn test_partitions(
 /// A description the boot must not go on with, a manager that is not there or says
 /// nothing, or a damaged archive.
 /// Verifies: `L.object.323`, `L.object.320`
-/// Verifies: `L.object.437`
+/// Verifies: `L.object.437`, `L.object.439`
 pub(crate) fn test_description_stops(
     arch: Arch,
     image: &Path,

@@ -17,6 +17,8 @@
 #               ledger 11645)
 #   left-out  - named by the one file `only_in` says, to leave it out of an
 #               archive, and read by nobody there: named in any other, it fails
+#   unmeasured - read by the kernel for itself and measured by nothing: `why` says
+#               why that is enough
 #   check     - a path a check build plants or reads for its own case
 #
 # A file no literal names is looked up by a computed path. Every such call
@@ -185,8 +187,8 @@ why = "the Linux personality's root switch, inside linuxd"
 
 [[file]]
 path = "sbin/.native-end"
-class = "isolated"
-why = "where it ends, not what it holds: what follows it in the archive is linuxd's, for a root in memory (FIRST-PROCESS.md section 3.5); moved, linuxd is given more or less of the archive, and nothing else reads it"
+class = "unmeasured"
+why = "it says whether the image has a description, and what follows it is linuxd's archive (FIRST-PROCESS.md sections 3.5 and 7): a second witness against a damaged archive, which does not change two places to match. Whoever changes an archive at will changes both, and is the loader's signature's to stop; the description itself is measured, and a secret sealed under it does not open for an image without it"
 
 [[file]]
 path = ".ferrix/"
@@ -250,12 +252,28 @@ class = "forward"
 why = "whether the archive has the no-claim UEFI appliance's VOLUME, APPLICATION, COUNTER or THREADED, extras.rs's own constants"
 
 [[call]]
-file = "src/kernel/core/linuxd_start.rs"
-function = "load"
-argument = "path"
+file = "src/kernel/core/partition_archive.rs"
+function = "hand_on"
+argument = "behind"
 count = 1
 class = "isolated"
-why = "linuxd's image and a further Linux partition's, for the Linux side"
+why = "where the archive of the partitions the manager asks for begins; a path of the manager's request, read for none of its bytes"
+
+[[call]]
+file = "src/kernel/core/partition_start.rs"
+function = "make"
+argument = "asked.image"
+count = 1
+class = "isolated"
+why = "the image of a partition the manager asks for (linuxd's): no safety partition's, which the manager starts itself from sealed images; it reaches neither the TPM's node, tpmd nor a holder"
+
+[[call]]
+file = "src/kernel/core/partition_start.rs"
+function = "promise_first"
+argument = "asked.image"
+count = 1
+class = "isolated"
+why = "the length of the same image, to ask whether the machine has room for it"
 
 [[call]]
 file = "{parts}/personality/linux/fs/btrfs_check.rs"

@@ -735,22 +735,23 @@ fn the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest() {
 /// struct holds it, so a kernel's 0 is what `linuxd` reads.
 #[test]
 fn tpm_test_is_never_published_while_the_constant_is_false() {
-    use crate::lift::{BootPage, tpm_test_published};
+    use crate::asked::Numbers;
+    use crate::lift::tpm_test_published;
     for handle in [0_u32, 1, 7, u32::MAX] {
         assert!(!tpm_test_published(false, handle), "handle {handle}");
     }
     assert!(!tpm_test_published(true, 0));
     assert!(tpm_test_published(true, 7));
-    let page = BootPage {
-        tpm_test: 0x1234_5678,
-        ..BootPage::EMPTY
+    let given = Numbers {
+        never: 0x1234_5678,
+        ..Numbers::default()
     };
-    let at = core::mem::offset_of!(BootPage, tpm_test);
+    let at = core::mem::offset_of!(Numbers, never);
     assert_eq!(
-        page.to_bytes().get(at..at + 4),
+        given.to_bytes().get(at..at + 4),
         Some(&0x1234_5678_u32.to_le_bytes()[..])
     );
-    assert_eq!(BootPage::EMPTY.tpm_test, 0, "the landed kernel's value");
+    assert_eq!(Numbers::default().never, 0, "the landed kernel's value");
 }
 
 #[test]

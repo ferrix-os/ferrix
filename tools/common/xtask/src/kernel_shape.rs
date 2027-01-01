@@ -947,6 +947,16 @@ fn test_partitions(args: &Args) -> Result<()> {
             let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
             qemu::test_partitions(arch, &image, &kernel, args, ends)?;
         }
+        // One that asks for more than the machine has is left out, and the first starts
+        // (ledger 12903, V1). Where nothing is promised, nothing is refused.
+        if crate::flags::this_run()?.value("kernel_memory") == Some("retyped") {
+            let row = "[[partition]]\nname = \"second\"\nimage = \"sbin/linuxd\"\nrole = \"linux\"\nreserve_pages = 100000000\n";
+            let mut carried = crate::shell::lift_carried(&busybox)?;
+            carried.push(described(&root, row)?);
+            let initramfs = initramfs::build(None, &natives, None, &carried)?;
+            let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+            qemu::test_partition_too_large(arch, &image, &kernel, args)?;
+        }
         // The other way round (ledger 6226 N.8): what the first's death costs is shown. Its
         // `linuxd` ends at once, the second a real one, and the machine ends with it.
         let row = "[[partition]]\nname = \"second\"\nimage = \"sbin/second\"\nrole = \"linux\"\nreserve_pages = 40000\n";

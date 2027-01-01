@@ -889,7 +889,9 @@ def crate_module_files(src_dir: Path, fake: dict[str, str] | None = None):
             if src_dir.is_dir() else []
     kinds: dict[str, str] = {}
     problems: list[str] = []
-    queue = [("lib.rs", "product")]
+    # A program has a `main.rs` and no library.
+    root = "main.rs" if not exists("lib.rs") and exists("main.rs") else "lib.rs"
+    queue = [(root, "product")]
     while queue:
         rel, kind = queue.pop()
         if rel in kinds:
@@ -901,7 +903,7 @@ def crate_module_files(src_dir: Path, fake: dict[str, str] | None = None):
             problems.append(f"{rel}: #[path] or include! -- its module tree is not where this gate looks")
         stem = rel[:-3]
         parts = stem.split("/")
-        base = "/".join(parts[:-1]) if parts[-1] in ("lib", "mod") else stem
+        base = "/".join(parts[:-1]) if parts[-1] in ("lib", "mod") or rel == root else stem
         pairs = rustlex.tokens(masked)
         toks = [t for t, _ in pairs]
         stack: list[tuple[str, int]] = []  # (inline module name, depth it closes at)
@@ -2351,6 +2353,15 @@ def _crate_self_test() -> list[str]:
         failures.append(f"crate tree: got {kinds}, expected {_CRATE_KINDS}")
     if problems != ["orphan.rs: under src/ but not in the crate's module tree, so neither product nor test"]:
         failures.append(f"crate tree: problems {problems}")
+    # A program: `main.rs` is its root and a module's file stands beside it. Beside a `lib.rs`
+    # a `main.rs` is no root, and is in nobody's tree.
+    program = {"main.rs": "mod a;\n#[cfg(test)]\nmod t;\nfn main() {}\n", "a.rs": "", "t.rs": ""}
+    kinds, problems = crate_module_files(Path("-"), program)
+    if kinds != {"main.rs": "product", "a.rs": "product", "t.rs": "test"} or problems:
+        failures.append(f"a program's tree: got {kinds}, problems {problems}")
+    _, problems = crate_module_files(Path("-"), {"lib.rs": "", "main.rs": ""})
+    if not any(problem.startswith("main.rs: under src/") for problem in problems):
+        failures.append(f"a main.rs beside a lib.rs is not refused: {problems}")
     for what, cargo, refused in _DEP_CASES:
         manifests = {
             "ferrix-btrfs": {}, "ferrix-btrfs-vfs": {}, "ferrix-low": {}, "ferrix-fallible": {},

@@ -241,10 +241,10 @@
       "what": "as amdvi",
       "sites": 9
     },
-    "linuxd_start.rs": {
+    "partition_start.rs": {
       "bucket": "boot",
-      "what": "the shared table's first handles",
-      "sites": 2
+      "what": "the message that tells the manager of the machine and the device facts in it, and a partition's table's first handles, before the seal",
+      "sites": 3
     },
     "main.rs": {
       "bucket": "boot",

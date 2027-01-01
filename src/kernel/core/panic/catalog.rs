@@ -2510,10 +2510,10 @@ pub static RETYPED: Explanation = Explanation {
         "The machine is too small for this profile: its memory is under the minimum \
          `docs/microkernel/K16.md` states for each architecture.",
         "The promise was taken before the initramfs came back, or short of what was free: \
-         `linuxd_start::start`'s order changed.",
+         `partition_start::start_all`'s order changed.",
         "The arena was sized from something other than the promise.",
     ],
-    see: "src/kernel/core/linuxd_start.rs; src/kernel/core/mm/seal.rs; docs/microkernel/K16.md",
+    see: "src/kernel/core/partition_start.rs; src/kernel/core/mm/seal.rs; docs/microkernel/K16.md",
 };
 
 /// F.8 (`docs/microkernel/K16.md`, ledger 10639 F1): under `kernel_memory=retyped` the frames

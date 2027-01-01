@@ -99,7 +99,7 @@ const PROMISE_SLACK: u64 = 256;
 /// linuxd's promise is taken once the initramfs is given back, as large as the
 /// reservation's own admission allows then, and its arena is made from it
 /// (`docs/microkernel/K16.md`, R.2's sizing; ledger 10128 Y1). Asked by
-/// `linuxd_start` on every checked boot of a `kernel_memory=retyped` kernel, with
+/// `partition_start` on every checked boot of a `kernel_memory=retyped` kernel, with
 /// whether the initramfs was still held when the promise was taken, what the
 /// admission allowed and the arena it made; it stops the boot by name.
 ///
@@ -178,7 +178,7 @@ fn check_the_move() {
 }
 
 /// An arena under what linuxd's root and programs need is refused, and one of
-/// exactly that is not: the figures `linuxd_start` refuses a machine by (R.5).
+/// exactly that is not: the figures `partition_start` refuses a machine by (R.5).
 ///
 /// Verifies: L.object.345
 pub(crate) fn check_arena_refusal() -> Result<(), &'static str> {

@@ -1,8 +1,9 @@
 # Boot authority: who the kernel starts, and with what
 
 `docs/MICROKERNEL.md` §5, §6.3 and §8's M5: under `personality=user` the kernel starts
-three programs from the initramfs, the **partition manager**, **devmgr** and **`linuxd`**,
-each with exactly the handles of §5's table, so that a safety partition's authority never
+two programs from the initramfs by name, the **partition manager** and **devmgr**, and whatever
+partitions the manager then asks for, **`linuxd`**'s the first (since 2027-01-01, `FIRST-PROCESS.md` §3;
+before, it started `linuxd` by name too), each with exactly the handles of §5's table, so that a safety partition's authority never
 passes through init, `linuxd` or devmgr, and device authority never through init or `linuxd`.
 Ids from mk-authority's block: L.object.320-328. Native calls 0x10C3-0x10C5. Panic codes
 FX-0952-0954. Everything here is `#[cfg(ferrix_personality = "user")]`, not `ferrix_load_built = "none"`, which `personality=none`
@@ -14,7 +15,7 @@ also sets (BA.1): `present` and `desktop` build none of it.
 * **`linuxd` is neither measured nor sealed (Y.2):** its job is plain and its image is loaded from the archive with no seal or digest, against §1 and K14 §3, since it is the QM personality and builds its programs' code at run time on purpose. Until a BACKLOG row decides, a compromised program in `linuxd` can map new code there; nothing of a safety partition's is in its reach. devmgr's job is measured and not sealed.
 * **BA.3 (ledger 6343):** The linked `partition-devices` service selects a node through `PartitionDevices`. The kernel supplies topology facts and retains the selected node. PCI matches location, vendor and device. A device that reaches memory needs a domain of its own, which is the proof that nothing shares its requester id, so that BA.10's listed-driver admission has no held PCI user. It must be alone on its bus and directly below a root port that confines it by its access control services, with every other device below a port confined too (L.iommu.121). Inside the root complex: AoU-45. A tree device is refused outright until D4's closure is read.
 * **BA.7:** `linuxd` holds no audit-read handle here, so FAU_SAR.2 holds by nobody reading and FAU_SAR.1 is unmet in this shape: a BACKLOG row. Nothing in the initramfs VMO it holds is a secret.
-* **BA.9:** `ferrix-cpio` and `ferrix-partition-desc` are in the manifest; `partmgr` and the process builder wait for M7's document set, as `btrfsd`'s do. BACKLOG row.
+* **BA.9:** `ferrix-cpio` and `ferrix-partition-desc` are in the manifest; `partmgr` since 2027-01-01, at level none (`FIRST-PROCESS.md` §3.6, FP.14); `rt` and the process builder wait for M7's document set, as `btrfsd`'s do. BACKLOG row.
 * A description with a files role fails closed here: `partmgr` finds its handle count short, since this commit has no file server's channels.
 * The bootstrap channel is the means by which a first process is told, and not a holding: `Rows::judge` does not see it.
 
@@ -30,7 +31,7 @@ and `init::run` under this cfg (`boot_authority::start`, item ring):
 
 1. **Read the archive.** The initramfs as the loader delivered it (`A.FIRMWARE`, V-12), through
    `ferrix-cpio`'s read-only walk (already fuzzed; no VFS), stated bounds. `/sbin/partmgr`,
-   `/sbin/devmgr`, `/sbin/linuxd`, `/lib/drivers/MANIFEST` and each driver it names,
+   `/sbin/devmgr`, the image of each partition asked for, `/lib/drivers/MANIFEST` and each driver it names,
    `etc/ferrix/partitions`, `.ferrix/certified`, `.ferrix/init/{program,script,commands}`.
 2. **Seal.** Each image and the description into an anonymous VMO, sealed by `Vmo::seal` (K14).
    Over `SEAL_MAX_PAGES` fails the build (xtask) long before here; here it stops the boot.
@@ -44,7 +45,9 @@ and `init::run` under this cfg (`boot_authority::start`, item ring):
 5. **Start devmgr**, DEVICES carrying every node **except** the ones §2 hands to the manager, plus the debug log's
    handle and the cores' channel. The kernel waits for no REPORT: its old end goes to `linuxd`, and the device cores'
    channel with it (*Retired calls*: `CORE_OPEN`, `ferrix-devmgr-proto`). The watch on it is registered before the start.
-6. **Start `linuxd`** with the handles of §3. Its first program is init.
+6. **Tell the manager of the machine, take its one request, and make and start the partitions it asks for**
+   (`partition_start.rs`, `FIRST-PROCESS.md` §3.1, L.object.438-444), with the handles of §3. The first is the
+   machine's own and runs `linuxd`, whose first program is init.
 7. **The kernel's watch**: §4.
 
 A failure at 1-3, or a first process that does not start, is a stage panic (`FX-0952`): nothing on

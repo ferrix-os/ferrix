@@ -11,6 +11,7 @@
 #![no_std]
 #![no_main]
 
+mod asking;
 mod services;
 
 use ferrix_native_abi::first::{
@@ -38,7 +39,7 @@ ferrix_rt::entry!(main);
 
 /// Where it gave up, as the exit status.
 #[derive(Clone, Copy)]
-enum Step {
+pub(crate) enum Step {
     NoBootstrap = 1,
     Read = 2,
     Message = 3,
@@ -46,6 +47,10 @@ enum Step {
     Port = 5,
     Ready = 6,
     Wait = 7,
+    /// The command line is longer than a start page holds.
+    Line = 8,
+    /// The request for partitions could not be written or sent.
+    Ask = 9,
 }
 
 /// What it keeps of a partition.
@@ -257,7 +262,8 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
             return Err(Step::Message);
         }
         ready(&channel)?;
-        say(format_args!("no description: nothing to start"));
+        say(format_args!("no description: no safety partition to start"));
+        asking::ask(&channel, &Description::default())?;
         let port = port::create(Kernel).map_err(|_| Step::Port)?;
         loop {
             let _ = port.wait(Deadline::Never).map_err(|_| Step::Wait)?;
@@ -393,6 +399,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     units.start_all(&description, &job, &port, log, tpm);
     ready(&channel)?;
     say(format_args!("{} partitions in hand", description.count()));
+    asking::ask(&channel, &description)?;
 
     // Supervision: one port, an end or an exception at a time.
     loop {
