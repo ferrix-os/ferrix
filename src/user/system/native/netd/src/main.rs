@@ -47,8 +47,6 @@ ferrix_rt::entry!(main);
 
 /// Frames from each side in one turn.
 const BUDGET: usize = 32;
-/// How long a partition has to answer a `CORE_OPEN` or a HELLO.
-const PARTITION_PATIENCE_NANOS: u64 = 10_000_000_000;
 /// How long a driver has between its `CORE_OPEN` and its HELLO.
 const HELLO_PATIENCE_NANOS: u64 = 10_000_000_000;
 /// Keys on the one port, past the rings' two bells.
@@ -58,6 +56,12 @@ const KEY_CORES: u64 = 16;
 const KEY_PENDING: u64 = 17;
 const KEY_WIRE_CONTROL: u64 = 18;
 const KEY_PARTITION_CONTROL: u64 = 32;
+/// A partition's cores answered: this and the channel's place among them.
+const KEY_PARTITION_CORES: u64 = 48;
+const _: () = assert!(
+    MAX_PORTS <= 16,
+    "a key for each port, and for each partition's cores"
+);
 /// A native service unit's channel, past this by its index.
 const KEY_UNIT: u64 = 64;
 /// The most units, as the steering table holds them.
@@ -115,7 +119,6 @@ struct Wire {
     slot_bytes: usize,
     entries: u32,
     mapped: [Mapped<Kernel>; 2],
-    location: u32,
 }
 
 /// A partition, this side of its ring.
@@ -135,12 +138,53 @@ struct Partition {
     mapped: [(usize, usize); 2],
 }
 
+/// A ring made here and offered, whose other side has not said `Ready` yet. Nobody waits
+/// for it: its control channel wakes this side's port, and what comes there decides.
+struct Offer {
+    control: Channel<Kernel>,
+    side: DriverSide,
+    ring: Memory,
+    data: Shared,
+    entries: u32,
+    slot_bytes: usize,
+    vmos: [Vmo<Kernel>; 2],
+    mapped: [(usize, usize); 2],
+}
+
+impl Offer {
+    /// The other side's `Ready`, its bell with it: the ring is in use from here.
+    fn taken(self, bell: Port<Kernel>) -> Partition {
+        Partition {
+            control: self.control,
+            side: self.side,
+            ring: self.ring,
+            data: self.data,
+            bell,
+            empty: Vec::with_capacity(self.entries as usize),
+            slot_bytes: self.slot_bytes,
+            _vmos: self.vmos,
+            mapped: self.mapped,
+        }
+    }
+}
+
 struct Netd {
     port: Port<Kernel>,
     /// `devmgr` asks here for the wire's driver's control channel.
     cores: Channel<Kernel>,
     /// The partitions' cores, to ask for their rings.
     partition_cores: Vec<Channel<Kernel>>,
+    /// Which port each of those channels was asked for and has not answered, one at a time:
+    /// an answer names no port, so a second question beside it could take the first's.
+    asked: [Option<usize>; MAX_PORTS],
+    /// The next port to ask each of them for.
+    unasked: [Option<usize>; MAX_PORTS],
+    /// The rings offered to the partitions and not taken yet.
+    offers: Ports<Offer>,
+    /// The wire's state, as its driver last said it.
+    link: bool,
+    /// Where the first wire is: what the partitions are told of theirs.
+    location: u32,
     space: Space<Kernel>,
     pending: Option<(Channel<Kernel>, u32, u64)>,
     wire: Option<Wire>,
@@ -210,7 +254,7 @@ impl Netd {
         let Some((control, location, _)) = self.pending.take() else {
             return;
         };
-        match self.wire_from(control, location) {
+        match self.wire_from(control) {
             Ok(mac_of_wire) => {
                 ferrix_rt::notice!("netd     the wire is up at {location:#x}");
                 let _ = self.cores.write(&CorePublished { location }.encode());
@@ -219,8 +263,8 @@ impl Netd {
                         mac_of_wire,
                         port_count(self.partition_cores.len()),
                     ));
-                    self.open_partitions();
                     self.declare_units(mac_of_wire);
+                    self.ask_partitions(location);
                 }
                 self.tell_link(true);
             }
@@ -228,7 +272,7 @@ impl Netd {
         }
     }
 
-    fn wire_from(&mut self, control: Channel<Kernel>, location: u32) -> Result<[u8; 6], Refusal> {
+    fn wire_from(&mut self, control: Channel<Kernel>) -> Result<[u8; 6], Refusal> {
         let mut bytes = [0_u8; MAX_MESSAGE];
         let mut handles = [Handle::INVALID; 3];
         let refuse = |why: Refusal, control: &Channel<Kernel>| {
@@ -291,7 +335,6 @@ impl Netd {
             slot_bytes: hello.slot_bytes as usize,
             entries: hello.entries,
             mapped: [ring_map, data_map],
-            location,
         });
         self.interface = Some(hello);
         Ok(hello.interface.mac)
@@ -330,74 +373,164 @@ impl Netd {
         }
     }
 
-    /// Each partition's ring, made as a driver makes one, opened as `devmgr` opens one.
-    fn open_partitions(&mut self) {
-        let Some(hello) = self.interface else {
-            return;
-        };
-        let Some(switch) = self.switch else {
-            return;
-        };
-        for port in 0..port_count(self.partition_cores.len()) {
-            match self.open_partition(port, &hello, &switch) {
-                Some(partition) => {
-                    self.partitions.set(port, partition);
-                    ferrix_rt::notice!("netd     port {port} is up");
-                }
-                None => ferrix_rt::notice!("netd     port {port} took no interface"),
+    /// Ask each partition's cores for its ports, as `devmgr` opens a driver's. Port 0 is the
+    /// first partition's uplink, ports 1 up the internal link's, its own first
+    /// (`ferrix_netswitch`), so the first one's channel is asked for two, one after the other.
+    fn ask_partitions(&mut self, location: u32) {
+        self.location = location;
+        let ports = port_count(self.partition_cores.len());
+        for (index, cores) in self.partition_cores.iter().enumerate() {
+            let _ = cores.wait_async(
+                &self.port,
+                Signals::READABLE | Signals::PEER_CLOSED,
+                KEY_PARTITION_CORES + index as u64,
+            );
+            let first = if index == 0 { 0 } else { index + 1 };
+            if let Some(next) = self.unasked.get_mut(index) {
+                *next = (first < ports).then_some(first);
             }
+        }
+        for index in 0..self.partition_cores.len() {
+            self.ask_next(index);
         }
     }
 
-    fn open_partition(&self, index: usize, hello: &Hello, switch: &Switch) -> Option<Partition> {
-        // Port 0 is the first partition's uplink, ports 1 up the internal link's, its
-        // own first (`ferrix_netswitch`): a partition's cores by its index on that link.
-        let cores = self.partition_cores.get(index.saturating_sub(1))?;
-        let location = self.wire.as_ref()?.location | (index as u32) << 24;
-        let open = CoreOpen {
-            call: u32::try_from(nr::NET_RING_CREATE).ok()?,
-            location,
+    /// The next port of partition `index`'s cores, unless one is asked for already.
+    fn ask_next(&mut self, index: usize) {
+        let (Some(asked), Some(unasked), Some(cores)) = (
+            self.asked.get_mut(index),
+            self.unasked.get_mut(index),
+            self.partition_cores.get(index),
+        ) else {
+            return;
         };
-        cores.write(&open.encode()).ok()?;
-        let until = Deadline::At(now().saturating_add(PARTITION_PATIENCE_NANOS));
-        let _ = cores
-            .wait_one(Signals::READABLE | Signals::PEER_CLOSED, until)
-            .ok()?;
+        if asked.is_some() {
+            return;
+        }
+        let Some(port) = unasked.take() else {
+            return;
+        };
+        if port == 0 && port_count(self.partition_cores.len()) > 1 {
+            *unasked = Some(1);
+        }
+        let open = CoreOpen {
+            call: u32::try_from(nr::NET_RING_CREATE).unwrap_or(0),
+            location: self.location | (port as u32) << 24,
+        };
+        if cores.write(&open.encode()).is_ok() {
+            *asked = Some(port);
+        } else {
+            ferrix_rt::notice!("netd     port {port} could not be asked for");
+        }
+    }
+
+    /// Partition `index`'s cores answered for the port they were asked for, however late: its
+    /// ring is made and offered, and the next one asked for.
+    fn serve_partition_cores(&mut self, index: usize) {
+        let Some(cores) = self.partition_cores.get(index) else {
+            return;
+        };
         let mut bytes = [0_u8; CORE_BYTES];
         let mut handles = [Handle::INVALID; 1];
-        let got = cores.read(&mut bytes, &mut handles).ok()?;
-        let opened = CoreOpened::decode(bytes.get(..got.bytes)?)?;
-        if opened.status != 0 || got.handles != 1 {
-            return None;
+        let Ok(got) = cores.read(&mut bytes, &mut handles) else {
+            // Gone with its partition, or woken for nothing: armed again only for the latter.
+            if cores
+                .wait_one(Signals::PEER_CLOSED, Deadline::At(0))
+                .is_err()
+            {
+                self.arm_partition_cores(index);
+            }
+            return;
+        };
+        self.arm_partition_cores(index);
+        let control = (got.handles == 1)
+            .then(|| Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[0])));
+        let Some(port) = self.asked.get_mut(index).and_then(Option::take) else {
+            ferrix_rt::notice!("netd     partition {index}'s cores answered what nobody asked");
+            return;
+        };
+        let opened = CoreOpened::decode(bytes.get(..got.bytes).unwrap_or(&[]))
+            .filter(|opened| opened.status == 0)
+            .and(control);
+        let offer = opened.and_then(|control| self.offer_partition(port, control));
+        match offer {
+            Some(offer) => self.offers.set(port, offer),
+            None => ferrix_rt::notice!("netd     port {port} took no interface"),
         }
-        let control: Channel<Kernel> =
-            Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[0]));
-        let name = if index == 0 {
+        self.ask_next(index);
+    }
+
+    fn arm_partition_cores(&self, index: usize) {
+        if let Some(cores) = self.partition_cores.get(index) {
+            let _ = cores.wait_async(
+                &self.port,
+                Signals::READABLE | Signals::PEER_CLOSED,
+                KEY_PARTITION_CORES + index as u64,
+            );
+        }
+    }
+
+    fn offer_partition(&self, port: usize, control: Channel<Kernel>) -> Option<Offer> {
+        let hello = self.interface?;
+        let name = if port == 0 {
             hello.interface.name()
         } else {
             INTERNAL_NAME
         };
-        self.offer_ring(
-            control,
-            hello,
-            switch.mac(index)?,
-            name,
-            KEY_PARTITION_CONTROL + index as u64,
-        )
+        let mac = self.switch?.mac(port)?;
+        let offer = self.offer_ring(control, &hello, mac, name)?;
+        let _ = offer.control.wait_async(
+            &self.port,
+            Signals::READABLE | Signals::PEER_CLOSED,
+            KEY_PARTITION_CONTROL + port as u64,
+        );
+        Some(offer)
+    }
+
+    /// Partition port `port`'s control channel spoke: its `Ready`, if its ring is on offer.
+    fn serve_partition_control(&mut self, port: usize) {
+        let Some(offer) = self.offers.take(port) else {
+            return;
+        };
+        let mut answer = [0_u8; MAX_MESSAGE];
+        let mut ready = [Handle::INVALID; 1];
+        let bell = offer
+            .control
+            .read(&mut answer, &mut ready)
+            .ok()
+            .and_then(|got| ready_bell(answer.get(..got.bytes)?, ready.get(..got.handles)?));
+        let Some(bell) = bell else {
+            for &handle in ready.iter().filter(|&&handle| handle != Handle::INVALID) {
+                drop(OwnedHandle::from_raw(Kernel, handle));
+            }
+            self.withdraw(offer.mapped);
+            ferrix_rt::notice!("netd     port {port} took no interface");
+            return;
+        };
+        let partition = offer.taken(bell);
+        tell(&partition.control, self.link);
+        self.partitions.set(port, partition);
+        ferrix_rt::notice!("netd     port {port} is up");
+    }
+
+    /// An offer nobody took: its memory goes.
+    fn withdraw(&self, mapped: [(usize, usize); 2]) {
+        for (at, bytes) in mapped {
+            let _ = self.space.unmap(at, bytes);
+        }
     }
 
     /// A ring made here, as a driver makes one, offered on `control` with an interface of
-    /// `mac` and `name`, and taken once the other side says `Ready`: a partition's core's,
-    /// or a native service unit's (NATIVE-SERVICES-NET.md §2). Its control channel then
-    /// wakes `key` on this side's port.
+    /// `mac` and `name`: to a partition's core, or to a native service unit
+    /// (NATIVE-SERVICES-NET.md §2). It is in use once the other side says `Ready` there;
+    /// nobody waits here for it.
     fn offer_ring(
         &self,
         control: Channel<Kernel>,
         hello: &Hello,
         mac: [u8; 6],
         name: &[u8],
-        key: u64,
-    ) -> Option<Partition> {
+    ) -> Option<Offer> {
         // This partition's memory: made here, charged here, bounded by the wire's own
         // ring: as many entries, as many bytes a slot.
         let slot_bytes = hello.slot_bytes as usize;
@@ -443,43 +576,23 @@ impl Netd {
                 [share(&ring_vmo)?, share(&data_vmo)?, given],
             )
             .ok()?;
-        let until = Deadline::At(now().saturating_add(PARTITION_PATIENCE_NANOS));
-        let _ = control
-            .wait_one(Signals::READABLE | Signals::PEER_CLOSED, until)
-            .ok()?;
-        let mut answer = [0_u8; MAX_MESSAGE];
-        let mut ready = [Handle::INVALID; 1];
-        let got = control.read(&mut answer, &mut ready).ok()?;
-        if !matches!(
-            Message::decode(answer.get(..got.bytes)?),
-            Ok(Message::Ready)
-        ) || got.handles != 1
-        {
-            return None;
-        }
-        let bell = Port::from_owned(OwnedHandle::from_raw(Kernel, ready[0]));
-        let _ = control.wait_async(&self.port, Signals::READABLE | Signals::PEER_CLOSED, key);
-        Some(Partition {
+        Some(Offer {
             control,
             side,
             ring,
             data,
-            bell,
-            empty: Vec::with_capacity(hello.entries as usize),
+            entries: hello.entries,
             slot_bytes,
-            _vmos: [ring_vmo, data_vmo],
+            vmos: [ring_vmo, data_vmo],
             mapped: [(ring_at, ring_bytes), (data_at, data_bytes)],
         })
     }
 
     /// Tell every partition the wire's state, as its driver would.
-    fn tell_link(&self, up: bool) {
-        let mut out = [0_u8; MAX_MESSAGE];
-        let Ok(length) = Message::Link(up).encode(&mut out) else {
-            return;
-        };
+    fn tell_link(&mut self, up: bool) {
+        self.link = up;
         for partition in self.partitions.iter() {
-            let _ = partition.control.write(out.get(..length).unwrap_or(&[]));
+            tell(&partition.control, up);
         }
     }
 
@@ -850,13 +963,22 @@ impl Netd {
             }
             Err(channel::ReadError::Failed(_)) => None,
         };
-        for &handle in handles.iter().take(got.map_or(0, |(_, held)| held)) {
-            drop(OwnedHandle::from_raw(Kernel, handle));
-        }
         let wake = Signals::READABLE | Signals::PEER_CLOSED;
         let _ = port
             .control
             .wait_async(&self.port, wake, KEY_UNIT + unit as u64);
+        // `Ready` for the ring on offer, its bell with it.
+        let ready = got.and_then(|(length, held)| {
+            let held = handles.get(..held)?;
+            ready_bell(bytes.get(..length)?, held)
+        });
+        if let Some(bell) = ready {
+            self.unit_ready(unit, bell);
+            return;
+        }
+        for &handle in handles.iter().take(got.map_or(0, |(_, held)| held)) {
+            drop(OwnedHandle::from_raw(Kernel, handle));
+        }
         // A message with handles, or past the room, is none of a unit's: a lone zero byte
         // stands for it.
         let heard = got.map(|(length, held)| {
@@ -877,10 +999,22 @@ impl Netd {
         if said != Some(ferrix_netswitch::unit::Said::Hello) {
             return;
         }
-        if let Some(old) = self.units.get_mut(unit).and_then(|port| port.ring.take()) {
-            for (at, bytes) in old.mapped {
-                let _ = self.space.unmap(at, bytes);
-            }
+        self.start_unit(unit);
+    }
+
+    /// A start of unit `unit`: what an earlier one had or was offered goes, its frames with
+    /// it (NET.8), and a fresh ring is offered.
+    fn start_unit(&mut self, unit: usize) {
+        let Some(port) = self.units.get_mut(unit) else {
+            return;
+        };
+        let (ring, offer) = (port.ring.take(), port.offer.take());
+        let old = ring
+            .map(|ring| ring.mapped)
+            .into_iter()
+            .chain(offer.map(|offer| offer.mapped));
+        for (at, bytes) in old.flatten() {
+            let _ = self.space.unmap(at, bytes);
         }
         let (Some(hello), Some(port)) = (self.interface, self.units.get(unit)) else {
             return;
@@ -888,34 +1022,44 @@ impl Netd {
         let Ok(control) = port.control.as_owned().duplicate(Requested::Same) else {
             return;
         };
-        let mac = hello.interface.mac;
-        let ring = self.offer_ring(
+        // The unit's channel wakes its key already: `serve_unit` arms it once a message, and
+        // a second arming here would leave one more behind at each start.
+        let offer = self.offer_ring(
             Channel::from_owned(control),
             &hello,
-            mac,
+            hello.interface.mac,
             UNIT_NAME,
-            KEY_UNIT + unit as u64,
         );
-        let fresh = ring.is_some();
-        if let Some(port) = self.units.get_mut(unit) {
-            port.ring = ring;
+        if offer.is_none() {
+            ferrix_rt::notice!("netd     unit {unit} could be offered no ring");
         }
-        if fresh {
-            ferrix_rt::notice!(
-                "netd     unit {unit} started: a fresh ring, the old one's frames dropped"
-            );
-            let lease = self
-                .follower
-                .as_ref()
-                .and_then(ferrix_netswitch::lease::Follower::lease);
-            if let (Some(lease), Some(port)) = (lease, self.units.get(unit)) {
-                tell_unit(unit, &port.control, Some(lease));
-            }
-            if let (Some(known), Some(port)) = (self.told_six, self.units.get(unit)) {
-                tell_unit_six(unit, &port.control, Some(known));
-            }
-        } else {
-            ferrix_rt::notice!("netd     unit {unit} took no ring");
+        if let Some(port) = self.units.get_mut(unit) {
+            port.offer = offer;
+        }
+    }
+
+    /// Unit `unit` took the ring on offer: it is in use, and the unit is told the lease if one
+    /// stands. A `Ready` with nothing on offer is an earlier start's, and nothing.
+    fn unit_ready(&mut self, unit: usize, bell: Port<Kernel>) {
+        let Some(port) = self.units.get_mut(unit) else {
+            return;
+        };
+        let Some(offer) = port.offer.take() else {
+            return;
+        };
+        port.ring = Some(offer.taken(bell));
+        ferrix_rt::notice!(
+            "netd     unit {unit} started: a fresh ring, the old one's frames dropped"
+        );
+        let lease = self
+            .follower
+            .as_ref()
+            .and_then(ferrix_netswitch::lease::Follower::lease);
+        if let (Some(lease), Some(port)) = (lease, self.units.get(unit)) {
+            tell_unit(unit, &port.control, Some(lease));
+        }
+        if let (Some(known), Some(port)) = (self.told_six, self.units.get(unit)) {
+            tell_unit_six(unit, &port.control, Some(known));
         }
     }
 
@@ -1061,6 +1205,12 @@ impl Netd {
                     }
                     KEY_PENDING => self.take_up(),
                     KEY_WIRE_CONTROL => self.serve_wire_control(),
+                    key if (KEY_PARTITION_CONTROL..KEY_PARTITION_CORES).contains(&key) => {
+                        self.serve_partition_control((key - KEY_PARTITION_CONTROL) as usize);
+                    }
+                    key if (KEY_PARTITION_CORES..KEY_UNIT).contains(&key) => {
+                        self.serve_partition_cores((key - KEY_PARTITION_CORES) as usize);
+                    }
                     key if (KEY_UNIT..KEY_UNIT + MAX_UNITS).contains(&key) => {
                         self.serve_unit((key - KEY_UNIT) as usize);
                     }
@@ -1080,6 +1230,24 @@ impl Netd {
             self.woke();
         }
     }
+}
+
+/// Say the wire's state on a partition's `control`.
+fn tell(control: &Channel<Kernel>, up: bool) {
+    let mut out = [0_u8; MAX_MESSAGE];
+    if let Ok(length) = Message::Link(up).encode(&mut out) {
+        let _ = control.write(out.get(..length).unwrap_or(&[]));
+    }
+}
+
+/// The bell in `message`, if it is `Ready` with exactly that; otherwise its handles are
+/// left to the caller.
+fn ready_bell(message: &[u8], handles: &[Handle]) -> Option<Port<Kernel>> {
+    let &[bell] = handles else {
+        return None;
+    };
+    matches!(Message::decode(message), Ok(Message::Ready))
+        .then(|| Port::from_owned(OwnedHandle::from_raw(Kernel, bell)))
 }
 
 /// One port alone with one partition, which sees exactly today's interface; with more, the
@@ -1138,6 +1306,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
                 control: end,
                 declared,
                 ring: None,
+                offer: None,
             });
         } else {
             // A unit's end with no declaration, or any other word: served as nothing, never
@@ -1149,6 +1318,11 @@ fn main(bootstrap: Bootstrap) -> i32 {
         port,
         cores: Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[0])),
         partition_cores,
+        asked: [None; MAX_PORTS],
+        unasked: [None; MAX_PORTS],
+        offers: Ports::default(),
+        link: false,
+        location: 0,
         space: Space::from_owned(OwnedHandle::from_raw(Kernel, handles[1])),
         pending: None,
         wire: None,
@@ -1178,6 +1352,8 @@ struct UnitPort {
     control: Channel<Kernel>,
     declared: ferrix_native_abi::declared::Declared,
     ring: Option<Partition>,
+    /// The ring its last start was offered, until it takes it.
+    offer: Option<Offer>,
 }
 
 /// `ADDRESS_SIX` for `known` on unit `unit`'s channel.

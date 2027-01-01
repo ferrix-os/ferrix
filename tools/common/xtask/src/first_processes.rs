@@ -1013,10 +1013,11 @@ fn boot_services_with(
 }
 
 /// F-147's case (ledger 11820): the same image with `netd` built to end after three
-/// turns while it serves a unit, so that `devmgr` starts it again. The restarted `netd` finds no `FXSP`
-/// on the unit's end and must take it for nothing, never for a partition's: it says it
-/// refused the end, and no `CORE_OPEN` reaches the unit, which would answer one (and
-/// would be given a partition port, outside the steering table).
+/// turns while it serves a unit, so that `devmgr` starts it again. The restarted `netd` is
+/// given the kernel's declaration by `devmgr` (ledger 12919, B1.3) and must know the unit by
+/// it as the first did, and never take its end for a partition's: no `CORE_OPEN` reaches the
+/// unit, which would answer one (and would be given a partition port, outside the steering
+/// table).
 fn restarted_netd(
     arch: paths::Arch,
     args: &Args,
@@ -1063,6 +1064,16 @@ fn restarted_netd(
 /// `devmgr`'s line when `netd` ended and was started again.
 const RESTARTED: &str = "devmgr   netd ended: started again";
 
+/// How many partitions and units `netd`'s first line in `lines` says it serves.
+fn known(lines: &[String]) -> Option<(usize, usize)> {
+    lines.iter().find_map(|line| {
+        let (_, rest) = line.split_once("netd     up: ")?;
+        let (partitions, units) = rest.split_once(" partitions, ")?;
+        let units = units.split_whitespace().next()?;
+        Some((partitions.parse().ok()?, units.parse().ok()?))
+    })
+}
+
 /// F-147's verdict on the lines of a boot whose `netd` was started again.
 fn judge_restarted(arch: paths::Arch, lines: &[String]) -> Result<()> {
     let restart = lines
@@ -1071,12 +1082,6 @@ fn judge_restarted(arch: paths::Arch, lines: &[String]) -> Result<()> {
         .unwrap_or(lines.len());
     let after = lines.get(restart..).unwrap_or_default();
     let mut missing: Vec<String> = Vec::new();
-    if !after
-        .iter()
-        .any(|line| line.contains("netd     unit end 0 refused"))
-    {
-        missing.push("the restarted netd's refusal of the unit's end".to_owned());
-    }
     if let Some(line) = after
         .iter()
         .find(|line| line.contains("service-echo  answered CORE_OPEN"))
@@ -1086,23 +1091,18 @@ fn judge_restarted(arch: paths::Arch, lines: &[String]) -> Result<()> {
             line.trim()
         ));
     }
-    // The restarted netd serves the partitions the first one served, and not one more.
-    let partitions = |lines: &[String]| {
-        lines.iter().find_map(|line| {
-            line.split_once("netd     up: ")
-                .and_then(|(_, rest)| rest.split_whitespace().next()?.parse::<usize>().ok())
-        })
-    };
-    let before = partitions(lines.get(..restart).unwrap_or_default());
-    match (before, partitions(after)) {
-        (Some(first), Some(again)) if again == first => {}
+    // The restarted netd knows the partitions and the units the first one knew, and not one
+    // more or less of either.
+    let before = known(lines.get(..restart).unwrap_or_default());
+    match (before, known(after)) {
+        (Some(first), Some(again)) if again == first && first.1 != 0 => {}
         (first, again) => missing.push(format!(
-            "took a unit's end for a partition's: {again:?} partitions after the restart, {first:?} before"
+            "does not know what the first did: {again:?} partitions and units after the restart, {first:?} before"
         )),
     }
     if missing.is_empty() {
         println!(
-            "{arch}: test-services --net: a restarted netd took the unit's end for nothing (F-147)"
+            "{arch}: test-services --net: a restarted netd knew the unit by the kernel's declaration and took its end for no partition's (F-147)"
         );
         Ok(())
     } else {

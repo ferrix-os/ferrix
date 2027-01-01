@@ -187,6 +187,11 @@ impl<T> Ports<T> {
         self.0.get_mut(index)?.as_mut()
     }
 
+    /// Port `index`'s, which has nothing afterwards.
+    pub fn take(&mut self, index: usize) -> Option<T> {
+        self.0.get_mut(index)?.take()
+    }
+
     /// Every port's that answered.
     pub fn iter(&self) -> impl Iterator<Item = &T> {
         self.0.iter().flatten()
@@ -360,6 +365,8 @@ mod tests {
         assert!(ports.iter().eq([&0, &2]));
         assert_eq!(ports.get_mut(1), None);
         assert_eq!(ports.get_mut(MAX_PORTS), None);
+        assert_eq!(ports.take(2), Some(2));
+        assert_eq!(ports.take(2), None);
         ports.set(2, 9);
         assert!(ports.iter_mut().eq([&mut 0, &mut 9]));
         let every = Route {
