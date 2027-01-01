@@ -249,12 +249,17 @@ it does.
   parent's policy; one marked `on_terminate: reboot`, allowed only by a
   security policy allowlist, reboots the system through power_manager,
   and component_manager panics if that call fails ([RFC-0110][fx-rfc];
-  [termination policies][fx-term]). Fuchsia documents no per-component
-  hang detection: like Windows' service manager, it acts on termination.
+  [termination policies][fx-term]). Its component manager detects no hang:
+  like Windows' service manager, it acts on termination. (Corrected
+  2027-01-01: a program can watch itself, `src/lib/async-watchdog`, which
+  prints every thread and aborts when its loop stops turning; and the kernel
+  has a lockup detector, `zircon/kernel/lib/lockup_detector`.)
   Its lesson is the allowlist: only a named few may take the machine
   down.
 * **seL4** leaves all of this to the system built on it; it documents no
-  watchdog policy.
+  watchdog policy. (Added 2027-01-01: its MCS kernel can tell a handler that a
+  thread has used up its time budget, a *timeout fault*, which finds a loop that
+  spins and not a thread that is blocked.)
 
 ### 2.7 What the survey shows
 
@@ -343,6 +348,10 @@ changes marked **(changed)**.
 
 GUI detection (3, 4) is hyprix's and lands with its owner; this document
 sets the rule and owns 1, 2 and 5.
+
+**None of this runs under `fast` and `max`** except the services' own watchdogs in
+init: `linuxd` serves no `/dev/watchdog`, and no native server is watched. What
+is to close that is designed in [microkernel/HANG-WATCH.md](microkernel/HANG-WATCH.md).
 
 Which program a hang is really the fault of, and how a deadlock is told from
 work, is [WAIT-CHAIN.md](WAIT-CHAIN.md) (2027-01-01).
