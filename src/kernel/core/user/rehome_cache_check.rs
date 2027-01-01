@@ -1021,8 +1021,11 @@ const GROWTH: u64 = 16;
 /// Take frames, largest blocks first, into `held` until the free count is
 /// one under `least`: each as `(frame, order)`, given back by
 /// [`mm::deallocate_frames`] at its order. A block is taken only while the
-/// count stays at `least - 1` or over, so the last are single frames.
+/// count stays at `least - 1` or over, so the last are single frames. What large
+/// frees keep for their shootdown is given back first: left, it would come back
+/// to whoever asks the heap next, which then is not short.
 pub fn hold_free_frames_down_to(held: &mut Vec<(u64, u8)>, least: u64) {
+    let _ = mm::large::purge_held();
     for order in (0..=ferrix_frame::MAX_ORDER).rev() {
         let size = 1_u64 << order;
         while held.len() < held.capacity() && mm::free_frames() >= least.saturating_add(size - 1) {
@@ -1220,8 +1223,6 @@ fn check_a_reclaim_for_a_program_lifts_over_the_promise() -> Result<(), &'static
             held.try_reserve_exact(held_room(mm::free_frames()))
                 .map_err(|_| "no room for the promise check's list of frames")?;
             let _ = mm::drain_caches();
-            // Frames a large free keeps would answer the pin with no reclaim.
-            let _ = mm::large::purge_held();
             let least = mm::program_floor().saturating_sub(missing);
             hold_free_frames_down_to(&mut held, least);
             let under = mm::free_frames() < mm::program_floor();

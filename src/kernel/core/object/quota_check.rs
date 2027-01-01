@@ -1120,24 +1120,51 @@ fn process_numbers(hosts: &[Arc<dyn crate::object::process::Host>]) -> Vec<u32> 
 
 /// With no clean cache left and the kernel a quarter of the watermark from the
 /// reservations' promise, ask the heap for half a watermark as a task of
-/// `job`, and require it. Or for the largest block it serves, where that is less,
-/// half of which is left. Before it a block larger than that, which is refused and
-/// ends nobody.
+/// `job`, and require it, and one process ended for it and no more. Or for the
+/// largest block it serves, where that is less, half of which is left. Before it
+/// a block larger than that, which is refused and ends nobody.
+///
+/// Frames can come back between the hold and the request, and then it is served
+/// with nobody ended, as it should be: so up to three tries, of which one must
+/// show the kill, and how many it took is said. A release build met that at its
+/// second call, in two boots of two; whose frames they were was not traced. What
+/// the first victim had still to release is waited for now, and what a large free
+/// keeps for its shootdown, the first call's block, is given back before the hold.
 fn the_heap_asks_beside_a_promise(job: &Job, watermark: u64) -> Result<(), &'static str> {
+    // `test-btrfs-pressure` counts such kills, but for those between these lines.
+    crate::console::println!("  quota    processes are killed for the heap on purpose next");
+    let mut asked = Ok(0);
+    let mut tries = 0;
+    while tries < 3 {
+        tries += 1;
+        asked = the_heap_asks_once(job, watermark);
+        if asked != Ok(0) {
+            break;
+        }
+    }
+    crate::console::println!("  quota    the kills on purpose are over, tries made: {tries}");
+    match asked? {
+        0 => Err("the heap's request beside a promise never had to end a process, in three tries"),
+        1 => Ok(()),
+        _ => Err("the heap's request beside a promise ended more than one process"),
+    }
+}
+
+/// One try of [`the_heap_asks_beside_a_promise`]: how many processes it ended.
+fn the_heap_asks_once(job: &Job, watermark: u64) -> Result<u64, &'static str> {
     use crate::mm;
     use crate::user::rehome_cache_check::{held_room, hold_free_frames_down_to};
     let mut held: Vec<(u64, u8)> = Vec::new();
     held.try_reserve_exact(held_room(mm::free_frames()))
         .map_err(|_| "no room for the list of frames the heap's kill is asked beside")?;
     while crate::user::cache::reclaim(quota::NONE, u64::MAX / 2).gave() {}
+    sched::wait_until_reaper_quiet(sched::REAPER_PATIENCE_NANOS)?;
     let _ = mm::drain_caches();
     let pages = (watermark / 2).min(1 << mm::MAX_ORDER);
     hold_free_frames_down_to(
         &mut held,
         mm::outstanding_promise().saturating_add(pages / 2),
     );
-    // `test-btrfs-pressure` counts such kills, but for those between these lines.
-    crate::console::println!("  quota    processes are killed for the heap on purpose next");
     oom::forget_last_machine_kill_for_check();
     let mut block: Vec<u8> = Vec::new();
     let bytes = |pages: u64| usize::try_from(pages * PAGE_SIZE).unwrap_or(usize::MAX);
@@ -1148,17 +1175,13 @@ fn the_heap_asks_beside_a_promise(job: &Job, watermark: u64) -> Result<(), &'sta
     for (frame, order) in held.drain(..) {
         mm::deallocate_frames(frame, order);
     }
-    crate::console::println!("  quota    the kills on purpose are over");
     if ended {
         return Err("a block larger than the heap serves was given, or a process ended for it");
-    }
-    if given && oom::kills() != kills + 1 {
-        return Err("the heap's request beside a promise did not end one process");
     }
     if !given {
         return Err("the kernel's heap was refused beside a promise, with a process to end");
     }
-    Ok(())
+    Ok(oom::kills().saturating_sub(kills))
 }
 
 /// A running task that moves to another job leaves nothing of its processor
