@@ -57,6 +57,12 @@ const ROOT_PROGRAMS: [(&str, &str, &str, &str); 2] = [
     ),
 ];
 
+/// What keeps the way in, as in `ssh.rs`'s unit: a program started over ssh runs in the
+/// server's own group, and the default for a unit one of whose processes the OOM kill
+/// ended is to stop the whole of it, for good. So one game killed on the N150 took its ssh
+/// with it (2027-01-01), and only the plug brought it back.
+const SSHD_STAYS: &str = "Restart=always\nRestartSec=1s\nKillMode=process\nOOMPolicy=continue\n";
+
 /// Where the host's `hyprland.conf` is carried, among the dotfiles, and what
 /// `/etc/hyprland.conf` sources in its place.
 const USER_CONFIG: &str = ".config/hypr/hyprland.conf";
@@ -156,16 +162,23 @@ pub(crate) fn for_session(config: &str, ports: &mut Vec<File>, host: Option<&str
 /// A unit of `graphical.target` running `command` as root, before the
 /// compositor's, and the link that makes the target want it.
 fn unit(name: &str, kind: &str, description: &str, command: &str) -> [File; 2] {
+    let (limit, stays) = if name == "sshd" {
+        ("StartLimitIntervalSec=0\n", SSHD_STAYS)
+    } else {
+        ("", "")
+    };
     let text = format!(
         "# Root's part of the desktop, which its session runs as {USER} \
          (tools/common/xtask/src/session.rs).\n\
          [Unit]\n\
          Description={description}\n\
          Before=hyprix.service\n\
+         {limit}\
          \n\
          [Service]\n\
          Type={kind}\n\
          ExecStart={command}\n\
+         {stays}\
          StandardOutput=console\n\
          StandardError=console\n"
     );
@@ -553,11 +566,15 @@ mod tests {
             .find(|file| file.path == "etc/ferrix/units/sshd.service")
             .expect("sshd.service");
         assert!(bytes(sshd).contains("ExecStart=/bin/sshdt -b 0.0.0.0 -p 22\n"));
+        assert!(bytes(sshd).contains("StartLimitIntervalSec=0\n\n[Service]\n"));
+        assert!(bytes(sshd).contains("Restart=always\n"));
+        assert!(bytes(sshd).contains("OOMPolicy=continue\n"));
         let net = ports
             .iter()
             .find(|file| file.path == "etc/ferrix/units/net.service")
             .expect("net.service");
         assert!(bytes(net).contains("Type=simple\n"));
+        assert!(!bytes(net).contains("Restart="));
         assert!(
             ports
                 .iter()
