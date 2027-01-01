@@ -1055,26 +1055,7 @@ fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str
             .map_err(|_| "a reservation for the kill's choice was refused")?;
         map(&server, &reserved, BASE, 2 * watermark)?;
         map(&small, &free, BASE, SMALL)?;
-        // With no memory to list them in, as the kill may ask.
-        let listed = process_numbers(&crate::object::process::live().unwrap_or_default());
-        crate::fallible::inject(
-            sched::current_id().ok_or("the kill's choice has no task")?,
-            1,
-        );
-        let counted = server.space().resident_pages();
-        let mut walk = crate::object::process::walk_for_check();
-        let met = listed
-            .iter()
-            .filter(|&&number| walk.next().is_some_and(|host| host.core().pid() == number))
-            .count();
-        let over = walk.next().is_none();
-        let _ = crate::fallible::stop_injecting();
-        if listed.len() < 5 || met != listed.len() || !over {
-            return Err("the living were not each walked once with no memory to list them in");
-        }
-        if counted < 2 * watermark {
-            return Err("a process's pages were not counted with no memory to list them in");
-        }
+        the_living_are_counted_without_memory(&server, 2 * watermark)?;
         if answer(&[host(&server)]) != oom::Answer::Refused || server.is_terminated() {
             return Err("a process inside its reservation was ended for an asker outside it");
         }
@@ -1092,6 +1073,13 @@ fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str
         reserved
             .set_reservation_by_call(drawn)
             .map_err(|_| "a reservation was not shrunk to what is drawn from it")?;
+        a_last_reference_goes_to_the_emptier(&free, &asker)?;
+        no_kill_while_cache_comes_back(&reserved, watermark, || {
+            oom::machine_out_of_memory_among(asker.space(), 0, &[host(&hog)].iter().cloned())
+        })?;
+        if hog.is_terminated() || server.is_terminated() {
+            return Err("a process was ended while a reclaim still gave cache back");
+        }
         the_heap_asks_beside_a_promise(&reserved, watermark)?;
         if server.is_terminated() || !hog.is_terminated() {
             return Err("the heap's kill beside a promise chose another process");
@@ -1100,6 +1088,11 @@ fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str
         the_heap_asks_beside_a_promise(&reserved, watermark)?;
         if server.is_terminated() || !second.is_terminated() {
             return Err("the heap's second kill chose another process");
+        }
+        map(&asker, &free, BASE, SMALL)?;
+        no_kill_for_a_growth_beside_a_reclaim((watermark / 2).min(1 << mm::MAX_ORDER))?;
+        if server.is_terminated() {
+            return Err("a growth's kill chose a process inside its reservation");
         }
         Ok(())
     })();
@@ -1113,9 +1106,228 @@ fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str
     checked
 }
 
+/// Every allocation refused, each of the living is walked once and `server` is
+/// counted to hold `pages` at the least, as the kill may have to ask.
+fn the_living_are_counted_without_memory(server: &Process, pages: u64) -> Result<(), &'static str> {
+    // With no memory to list them in, as the kill may ask.
+    let listed = process_numbers(&crate::object::process::live().unwrap_or_default());
+    crate::fallible::inject(
+        sched::current_id().ok_or("the kill's choice has no task")?,
+        1,
+    );
+    let counted = server.space().resident_pages();
+    let mut walk = crate::object::process::walk_for_check();
+    let met = listed
+        .iter()
+        .filter(|&&number| walk.next().is_some_and(|host| host.core().pid() == number))
+        .count();
+    let over = walk.next().is_none();
+    let _ = crate::fallible::stop_injecting();
+    if listed.len() < 5 || met != listed.len() || !over {
+        return Err("the living were not each walked once with no memory to list them in");
+    }
+    if counted < pages {
+        return Err("a process's pages were not counted with no memory to list them in");
+    }
+    Ok(())
+}
+
 /// The pids of `hosts`, in their order.
 fn process_numbers(hosts: &[Arc<dyn crate::object::process::Host>]) -> Vec<u32> {
     hosts.iter().map(|host| host.core().pid()).collect()
+}
+
+/// A walk of one process, which gives away the only reference there is to it.
+#[derive(Clone)]
+struct Only(Arc<crate::sync::SpinLock<Option<Arc<dyn crate::object::process::Host>>>>);
+
+impl Iterator for Only {
+    type Item = Arc<dyn crate::object::process::Host>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.lock().take()
+    }
+}
+
+/// A look that is left with the last reference to a process hands it to the emptier,
+/// which lets it go, and does not tear the process down on the asker's stack
+/// (L.object.374).
+///
+/// Its negative control: `oom::let_go_of` letting every one go where it stands.
+///
+/// Verifies: L.object.374
+fn a_last_reference_goes_to_the_emptier(
+    job: &Arc<Job>,
+    asker: &Process,
+) -> Result<(), &'static str> {
+    let lone: Arc<dyn crate::object::process::Host> = member_of(job)?;
+    let gone = Arc::downgrade(&lone);
+    let only = crate::fallible::try_arc(crate::sync::SpinLock::new(Some(lone)))
+        .map_err(|_| "no memory for a walk of one process")?;
+    let handed = oom::last_references_handed();
+    oom::forget_last_machine_kill_for_check();
+    let _ = oom::machine_answer(asker.space(), &Only(only));
+    if oom::last_references_handed() != handed + 1 {
+        return Err("a look let a process's last reference go on the asker's stack");
+    }
+    if !waited_for(|| gone.strong_count() == 0) {
+        return Err("the emptier did not let a process's last reference go");
+    }
+    Ok(())
+}
+
+/// Frames [`no_kill_while_cache_comes_back`] has another task give back.
+static GIVEN_LATE: crate::sync::SpinLock<Vec<(u64, u8)>> = crate::sync::SpinLock::new(Vec::new());
+
+/// When it last had given them back.
+static CAME_BACK: AtomicU64 = AtomicU64::new(0);
+
+/// Give [`GIVEN_LATE`]'s frames back after two milliseconds, and end the reclaim
+/// counted for it.
+fn gives_back_late(_: usize) {
+    sched::sleep_for(2_000_000);
+    let frames = core::mem::take(&mut *GIVEN_LATE.lock());
+    for (frame, order) in frames {
+        crate::mm::deallocate_frames(frame, order);
+    }
+    CAME_BACK.store(crate::timer::now_nanos(), Ordering::Release);
+    crate::user::cache::count_a_reclaim_for_check(false);
+}
+
+/// What `first` and then `ask` answer while a reclaim is counted under way that
+/// gives `held` back two milliseconds after `first`.
+fn while_another_reclaims<A, B>(
+    held: Vec<(u64, u8)>,
+    first: impl FnOnce() -> A,
+    ask: impl FnOnce() -> B,
+) -> Result<(A, B), &'static str> {
+    *GIVEN_LATE.lock() = held;
+    crate::user::cache::count_a_reclaim_for_check(true);
+    let answered = first();
+    let weight = ferrix_sched::NICE_0_WEIGHT;
+    let Ok(late) = sched::spawn("gives back late", gives_back_late, 0, weight) else {
+        gives_back_late(0);
+        return Err("could not start the task that gives frames back late");
+    };
+    let asked = ask();
+    sched::wait_until_gone(&late, 10_000_000_000)?;
+    Ok((answered, asked))
+}
+
+/// The heap refused as in [`the_heap_asks_beside_a_promise`], with a process it
+/// could have ended, and no kill asked while cache still comes back (F-109 (c)).
+///
+/// First with clean cache for ten reclaims that each give all they are asked for,
+/// and the heap refusing after nine of them, one past the eight that a reclaim
+/// giving part may take: the tenth serves it. Then with no cache, and a reclaim
+/// counted under way that is another task's: it gives the held frames back two
+/// milliseconds later, and that serves it. `fault`, a fault's answer with its
+/// reclaims not spent, is a retry meanwhile. A reservation's growth has the same of its own
+/// ([`no_kill_for_a_growth_beside_a_reclaim`]).
+///
+/// Its negative controls: `heap_or_reclaim` ended after [`mm::HEAP_RECLAIMS`]
+/// rounds whatever they gave; `cache::another_reclaims` answering no.
+///
+/// Verifies: L.mm.136, L.object.102
+fn no_kill_while_cache_comes_back(
+    job: &Job,
+    watermark: u64,
+    fault: impl Fn() -> oom::Answer,
+) -> Result<(), &'static str> {
+    use crate::mm;
+    use crate::user::cache;
+    use crate::user::rehome_cache_check::{held_room, hold_free_frames_down_to, source_file};
+    /// Attempts refused after a reclaim.
+    const REFUSED: u64 = 9;
+    let pages = (watermark / 2).min(1 << mm::MAX_ORDER);
+    let bytes = usize::try_from(pages * PAGE_SIZE).unwrap_or(usize::MAX);
+    let kills = oom::kills();
+    let hold = |held: &mut Vec<(u64, u8)>| {
+        let _ = mm::drain_caches();
+        hold_free_frames_down_to(held, mm::outstanding_promise().saturating_add(pages / 2));
+        oom::forget_last_machine_kill_for_check();
+    };
+    let ask = || {
+        let mut block: Vec<u8> = Vec::new();
+        as_task_of(job, || block.try_reserve_exact(bytes).is_ok()).0
+    };
+    while cache::reclaim(quota::NONE, u64::MAX / 2).gave() {}
+    sched::wait_until_reaper_quiet(sched::REAPER_PATIENCE_NANOS)?;
+
+    let file = source_file(watermark + (REFUSED + 2) * pages)?;
+    let mut held: Vec<(u64, u8)> = Vec::new();
+    held.try_reserve_exact(held_room(mm::free_frames()))
+        .map_err(|_| "no room for the list of frames the heap's reclaims are made beside")?;
+    hold(&mut held);
+    mm::refuse_attempts(REFUSED);
+    let given = ask();
+    mm::refuse_attempts(0);
+    drop(file);
+    if !given || oom::kills() != kills {
+        return Err("the heap was refused, or a process ended, while each reclaim gave all");
+    }
+
+    while cache::reclaim(quota::NONE, u64::MAX / 2).gave() {}
+    hold(&mut held);
+    let (answered, given) = while_another_reclaims(held, &fault, ask)?;
+    if answered != oom::Answer::Retry {
+        return Err("a fault beside another task's reclaim was not told to try again");
+    }
+    if !given || oom::kills() != kills {
+        return Err("the heap was refused, or a process ended, beside another task's reclaim");
+    }
+
+    Ok(())
+}
+
+/// A reservation's growth refused at the programs' floor beside another task's
+/// reclaim, as [`no_kill_while_cache_comes_back`] has the heap's: served once that
+/// gives its frames back, with no kill.
+///
+/// A growth waits for at least [`GROWTH_WAITS_NANOS`] and then asks for a kill, as it
+/// should. Frames that came back later than that, on a host that runs the other
+/// task late, show nothing of it: that is said and not judged. So this comes last,
+/// where nothing needs the process it may end, `asker`'s, and between the lines
+/// `test-btrfs-pressure` counts no kill in.
+///
+/// Verifies: L.mm.146
+fn no_kill_for_a_growth_beside_a_reclaim(pages: u64) -> Result<(), &'static str> {
+    use crate::mm;
+    use crate::user::cache;
+    use crate::user::rehome_cache_check::{held_room, hold_free_frames_down_to};
+    /// A millisecond less than a growth's first rounds ([`mm::HEAP_RECLAIMS`]) sleep.
+    const GROWTH_WAITS_NANOS: u64 = 7_000_000;
+    while cache::reclaim(quota::NONE, u64::MAX / 2).gave() {}
+    sched::wait_until_reaper_quiet(sched::REAPER_PATIENCE_NANOS)?;
+    let mut held: Vec<(u64, u8)> = Vec::new();
+    held.try_reserve_exact(held_room(mm::free_frames()))
+        .map_err(|_| "no room for the list of frames a growth waits beside")?;
+    let entry = mm::reservation_bind().ok_or("no reservation was free for a growth's wait")?;
+    let _ = mm::drain_caches();
+    hold_free_frames_down_to(&mut held, mm::program_floor());
+    oom::forget_last_machine_kill_for_check();
+    crate::console::println!(
+        "  quota    processes are killed for the heap on purpose next, if frames come back too late for a growth"
+    );
+    let kills = oom::kills();
+    let grown = while_another_reclaims(held, crate::timer::now_nanos, || {
+        mm::reservation_grow(entry, pages).is_ok()
+    });
+    let served = oom::kills() == kills;
+    let _ = mm::reservation_resize(entry, 0);
+    mm::reservation_unbind(entry);
+    let (began, given) = grown?;
+    let after = CAME_BACK.load(Ordering::Acquire).saturating_sub(began);
+    let judged = after <= GROWTH_WAITS_NANOS;
+    crate::console::println!(
+        "  quota    the kills on purpose are over, frames came back after {} us: a growth's wait was{} judged",
+        after / 1_000,
+        if judged { "" } else { " not" }
+    );
+    if judged && !(given && served) {
+        return Err("a growth was refused, or a process ended, beside another task's reclaim");
+    }
+    Ok(())
 }
 
 /// With no clean cache left and the kernel a quarter of the watermark from the

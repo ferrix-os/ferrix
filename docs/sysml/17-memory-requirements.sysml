@@ -547,8 +547,12 @@ package FerrixMemoryRequirements {
         // docs/BTRFS-PRESSURE.md, "The transaction aborted out of memory" (2026-11-08).
         requirement <'L.mm.136'> aRefusedHeapAllocationReclaims : ItemLowLevel {
             attribute :>> statement = "A heap allocation the heap refused after the drain shall,
-                where it may block, reclaim clean cache and try again while a reclaim gives some
-                back, at most eight times; not where it may not block, not inside a reclaim, and
+                where it may block, reclaim clean cache and try again: for 128 rounds while a
+                reclaim gives all it was asked for, whoever took the frames; after at most eight
+                that gave part, or all with the request refused though the free count stood over the
+                programs' floor by what it asks; and where one gave nothing and another task's
+                reclaim is under way, after a millisecond's wait for that; a second in all; and
+                once more before it gives up. Not where it may not block, not inside a reclaim, and
                 not for a refusal the failure injection made. The reclaim shall give pages back
                 though no heap allocation of its own is served.";
             attribute :>> criterion = "The page cache's self-check with kernel objects alone
@@ -556,7 +560,14 @@ package FerrixMemoryRequirements {
                 512-page cached file of the check's own source, every free frame held and
                 every free object of every size class of the heap taken, a page of heap is
                 served and the count of refused allocations a reclaim let in grows, in at most
-                three tries. Controls: heap_or_reclaim answering None at once, and take_from's
+                three tries. Stage 5's quota check (no_kill_while_cache_comes_back), a process there to be
+                ended: with cache for ten reclaims and the attempts after nine of them failed, the
+                tenth serves the request and nobody is ended; with no cache and a reclaim counted
+                under way, the frames given back two milliseconds later do. Controls: the rounds of
+                a reclaim that gave all bounded at eight; another_reclaims answering no. By
+                reading: the last attempt, for a reclaim of another task's that ends between this
+                one's and its look; and the request that enough free frames do not serve.
+                Controls of the cache's check: heap_or_reclaim answering None at once, and take_from's
                 list of pages had from the heap -- the boot stops on the check's 'was not served
                 after a reclaim'. The file is mapped by nobody: what a mapped one's
                 invalidation needs, and a file system's own source, are by reading. Not in
@@ -566,7 +577,7 @@ package FerrixMemoryRequirements {
                 Control: the interrupt test removed -- the boot stops on 'the kernel heap may
                 reclaim or kill inside interrupt service' (f107-irq-c1).";
             attribute :>> parent = "H.MEM.11";
-            attribute :>> unit = ("mm::heap_or_reclaim", "mm::heap_may_reclaim",
+            attribute :>> unit = ("mm::heap_or_reclaim", "mm::attempt_after_a_reclaim", "user::cache::another_reclaims", "mm::heap_may_reclaim",
                 "mm::injection_refused", "mm::reclaim_for_kernel", "user::cache::take_from",
                 "user::vmo::Vmo::pick_pages");
         }
@@ -710,7 +721,9 @@ package FerrixMemoryRequirements {
                 some, nor in the first 128 while it gives all it was asked for, whoever took the
                 frames; before a kill it shall purge the large-request area's kept frames and try
                 the growth again where that gave some (L.mm.143); and it shall reclaim after a
-                kill too, but for the eight rounds after a reclaim that found nothing; not where it may not block and
+                kill too, but for the eight rounds after a reclaim that found nothing; in the first eight
+                rounds one that found nothing waits a millisecond for another task's under way
+                and asks no kill, and otherwise tries the growth once more first; not where it may not block and
                 not under the failure injection; a refusal for an entry not bound stands at
                 once.";
             attribute :>> criterion = "The page cache's self-check with kernel objects alone
@@ -724,10 +737,14 @@ package FerrixMemoryRequirements {
                 reclaims), more than eight reclaims give, the growth is admitted; and so with a
                 file of 325 pages, whose last reclaim gives part of what it asks and enough.
                 Controls: the rounds of a reclaim that gave all bounded at eight, and the kill
-                asked before the resize -- each 'was refused with clean cache left'.";
+                asked before the resize -- each 'was refused with clean cache left'. Stage 5's quota
+                check (no_kill_for_a_growth_beside_a_reclaim): with no cache and a reclaim counted under
+                way, a growth refused at the programs' floor is admitted once the frames come back,
+                and nobody is ended; frames that come later than a growth waits, seven milliseconds,
+                are said and not judged. Control: another_within answering no.";
             attribute :>> parent = "H.MEM.11";
             attribute :>> unit = ("mm::reservation_grow", "mm::reclaim_for_kernel",
-                "mm::reclaimed_for_kernel");
+                "mm::reclaimed_for_kernel", "mm::another_within");
         }
         // docs/HEAP-SLAB-GIVE-BACK.md (ledger 9543, 9574, 9628 SG.2):
         // design (d)'s D1, an emptied slab page given back without a walk.

@@ -442,6 +442,29 @@ fn object_at(at: usize) -> Option<Arc<Vmo>> {
     CACHE.lock().entries.get(at).and_then(Weak::upgrade)
 }
 
+/// Reclaims under way, on every processor.
+static UNDER_WAY: AtomicU64 = AtomicU64::new(0);
+
+/// A reclaim found nothing: whether that says nothing yet, since another is
+/// under way, and if so a millisecond waited for what it gives back (F-109
+/// (c)). A writable btrfs file has one reclaim at a time, and holds its pages
+/// still for it: so with the cache in one file a second reclaim finds none
+/// beside the first, and a kill was asked for with all of it left. To be
+/// called where a task may sleep, outside a reclaim, and a bounded number of
+/// times: two that find nothing each see the other.
+pub fn another_reclaims() -> bool {
+    (UNDER_WAY.load(Ordering::Acquire) != 0)
+        .then(|| crate::sched::sleep_for(1_000_000))
+        .is_some()
+}
+
+// CHECKS-ONLY: object/quota_check.rs
+/// Count a reclaim under way that is none, or its end.
+pub fn count_a_reclaim_for_check(begun: bool) {
+    let by = if begun { 1 } else { u64::MAX };
+    let _ = UNDER_WAY.fetch_add(by, Ordering::AcqRel);
+}
+
 /// Give back up to `want` clean cache pages charged to slot `scope` or
 /// beneath it, or, for [`quota::NONE`], to anyone (the machine out of
 /// frames), and, if that is fewer than `want`, the rest in the heap of the
@@ -476,10 +499,12 @@ pub fn reclaim(scope: u32, want: u64) -> Reclaimed {
             "a reclaim began inside a reclaim of the same task"
         );
     }
+    let _ = UNDER_WAY.fetch_add(1, Ordering::AcqRel);
     let mut done = reclaim_pages(scope, want);
     if done.stolen < want {
         done.heap = shrink(scope, (want - done.stolen).saturating_mul(PAGE_SIZE));
     }
+    let _ = UNDER_WAY.fetch_sub(1, Ordering::AcqRel);
     if marked {
         let _ = crate::sched::with_current(|task| task.swap_reclaiming(false));
     }

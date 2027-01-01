@@ -767,6 +767,24 @@ fn runs_refused_here() -> bool {
     task != 0 && !crate::irq::in_interrupt() && crate::sched::current_id() == Some(task)
 }
 
+// CHECKS-ONLY: object/quota_check.rs
+/// How many more attempts after a reclaim ([`heap_or_reclaim`]) fail, as if
+/// others had taken what it gave: 0 but in that check.
+static REFUSE_ATTEMPTS: AtomicU64 = AtomicU64::new(0);
+
+// CHECKS-ONLY: object/quota_check.rs
+/// Fail the next `times` attempts after a reclaim.
+pub fn refuse_attempts(times: u64) {
+    REFUSE_ATTEMPTS.store(times, Ordering::Relaxed);
+}
+
+fn attempt_refused() -> bool {
+    let next = |left: u64| left.checked_sub(1);
+    REFUSE_ATTEMPTS
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, next)
+        .is_ok()
+}
+
 fn shared_refused_here() -> bool {
     let task = REFUSE_SHARED_FOR.load(Ordering::Relaxed);
     task != 0 && crate::sched::current_id() == Some(task)
@@ -1771,7 +1789,12 @@ pub(crate) fn heap_or_drain<T>(mut attempt: impl FnMut() -> Option<T>) -> Option
 /// makes (`fs::pages`, `RECLAIMS`).
 const HEAP_RECLAIMS: u32 = 8;
 
-/// Rounds in which a refused reservation growth asks for no kill while
+/// How long one refused heap allocation reclaims before a kill may be asked
+/// for, however much each reclaim gives.
+const HEAP_RECLAIM_NANOS: u64 = 1_000_000_000;
+
+/// Rounds in which a refused heap allocation ([`heap_or_reclaim`]) or
+/// reservation growth asks for no kill while
 /// each reclaim gives back all it was asked for ([`reservation_grow`]): each leaves the
 /// growth short only of what programs took meanwhile, so a few settle it.
 const GROWTH_RECLAIMS: u32 = 128;
@@ -1890,7 +1913,12 @@ fn refill_headroom() {
 /// A heap allocation of `request` the heap refused even after every cache
 /// was drained, answered as a program's frame at the machine's floor is
 /// (L.mm.136): a reclaim ([`reclaim_for_kernel`]) and the heap tried again,
-/// while a reclaim gives some back and at most [`HEAP_RECLAIMS`] times.
+/// while a reclaim gives some back. One that gave all it was asked for has
+/// cache left, whoever took what it gave, and goes on for [`GROWTH_RECLAIMS`]
+/// rounds; those that gave part, at most [`HEAP_RECLAIMS`] times; and one that
+/// gave nothing waits for another task's that is under way
+/// ([`crate::user::cache::another_reclaims`]), or tries once more where none is. For no longer than
+/// [`HEAP_RECLAIM_NANOS`] in all: past it a kill may be asked for (F-109 (c)).
 /// Only where [`heap_may_reclaim`] says so, and never for a refusal the
 /// injection made ([`injection_refused`]); anywhere else, and once a
 /// reclaim gives nothing back, the refusal stands as before.
@@ -1903,24 +1931,45 @@ fn heap_or_reclaim(request: Request, injected: u64) -> Option<u64> {
     let _suspended = heap_scope_suspended();
     // A size class is refilled a page at a time; a larger request is a
     // block of its order.
-    let pages = match Heap::class_of(request) {
-        Some(_) => 1,
-        None => 1_u64 << Heap::order_of(request).ok()?,
-    };
-    for _ in 0..HEAP_RECLAIMS {
-        if !reclaim_for_kernel(pages) {
-            // Before the failure counts: frames a large free keeps for its
-            // shootdown are room a purge gives back (R6F.7).
-            return large::purge_held()
-                .then(|| shared_attempt(request, injected))
-                .flatten();
+    let order = Heap::class_of(request).map_or_else(|| Heap::order_of(request), |_| Ok(0));
+    let pages = 1_u64 << order.ok()?;
+    let until = crate::timer::now_nanos().saturating_add(HEAP_RECLAIM_NANOS);
+    let mut parts = 0;
+    for _ in 0..GROWTH_RECLAIMS {
+        let (gave, all) = reclaimed_for_kernel(pages);
+        // Before the failure counts: frames a large free keeps for its
+        // shootdown are room a purge gives back (R6F.7).
+        if !gave && !large::purge_held() && !crate::user::cache::another_reclaims() {
+            // Once more: another's may have ended since, its frames back.
+            return shared_attempt(request, injected);
         }
-        if let Some(address) = shared_attempt(request, injected) {
-            let _ = HEAP_RECLAIMED.fetch_add(1, Ordering::Relaxed);
-            return Some(address);
+        match attempt_after_a_reclaim(request, injected, pages, all) {
+            Ok(address) => return Some(address),
+            Err(part) => parts += u32::from(gave && part),
+        }
+        if parts == HEAP_RECLAIMS || crate::timer::now_nanos() > until {
+            return None;
         }
     }
     None
+}
+
+/// The heap tried again after a reclaim for `pages`; or whether that reclaim counts as
+/// one that gave part: it did not give `all`, or the heap is refused with frames enough
+/// free, for want of a run, which no reclaim makes.
+fn attempt_after_a_reclaim(
+    request: Request,
+    injected: u64,
+    pages: u64,
+    all: bool,
+) -> Result<u64, bool> {
+    if attempt_refused() {
+        return Err(!all);
+    }
+    let address = shared_attempt(request, injected)
+        .ok_or_else(|| !all || free_frames() > program_floor().saturating_add(pages))?;
+    let _ = HEAP_RECLAIMED.fetch_add(1, Ordering::Relaxed);
+    Ok(address)
 }
 
 /// Run `kill` -- the machine-wide OOM kill for the kernel's heap -- marked
@@ -1964,6 +2013,7 @@ fn heap_or_kill(request: Request, injected: u64) -> Option<u64> {
     let _suspended = heap_scope_suspended();
     // No kill for frames a purge would give back (R6F.7).
     if large::purge_held()
+        && !attempt_refused()
         && let Some(address) = shared_attempt(request, injected)
     {
         return Some(address);
@@ -1980,6 +2030,12 @@ fn heap_or_kill(request: Request, injected: u64) -> Option<u64> {
         }
     }
     None
+}
+
+/// Whether round `round` of a growth, whose reclaim `gave` nothing, is one of the
+/// first and waited for another task's ([`crate::user::cache::another_reclaims`]).
+fn another_within(round: u32, gave: bool) -> bool {
+    !gave && round < HEAP_RECLAIMS && crate::user::cache::another_reclaims()
 }
 
 /// Grow reservation `entry` to `frames` for the kernel heap a scoped writer
@@ -2032,17 +2088,18 @@ pub fn reservation_grow(entry: Reservation, frames: u64) -> Result<(), Refused> 
             // programs' floor, which `short` has in it already: up to a
             // watermark of cache too much, in a round that finds it.
             let (gave, all) = reclaimed_for_kernel(short.saturating_add(HEAP_RECLAIM_LEAST));
-            if gave {
-                answer = reservation_resize(entry, frames);
-                if answer.is_ok() {
-                    let _ = RESERVATION_RECLAIMED.fetch_add(1, Ordering::Relaxed);
-                    return answer;
-                }
-                let most = if all { GROWTH_RECLAIMS } else { HEAP_RECLAIMS };
-                if round < most {
-                    continue;
-                }
-            } else {
+            let waited = another_within(round, gave);
+            // With nothing given too: another's may have ended since.
+            answer = reservation_resize(entry, frames);
+            if answer.is_ok() {
+                let _ = RESERVATION_RECLAIMED.fetch_add(u64::from(gave), Ordering::Relaxed);
+                return answer;
+            }
+            let most = if all { GROWTH_RECLAIMS } else { HEAP_RECLAIMS };
+            if waited || (gave && round < most) {
+                continue;
+            }
+            if !gave {
                 dry = GROWTH_DRY_ROUNDS;
             }
         } else {

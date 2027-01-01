@@ -204,8 +204,9 @@ fn read_in(job: &Job, object: &Arc<Vmo>, first: u64, end: u64) -> Result<(), &'s
     outcome
 }
 
+// CHECKS-ONLY: object/quota_check.rs, besides this file's own.
 /// A disk file's object of `pages`, each page read in, charged to no one.
-fn source_file(pages: u64) -> Result<Arc<Vmo>, &'static str> {
+pub fn source_file(pages: u64) -> Result<Arc<Vmo>, &'static str> {
     let disk = crate::fallible::try_arc(Disk {
         written: AtomicU64::new(u64::MAX),
     })

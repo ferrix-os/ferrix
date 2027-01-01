@@ -90,7 +90,24 @@ that finds nothing is not yet a reason. Ferrix's fault test differs in both.
 took it. The check: 1,024 frames promised, the free count held 512 under the
 floor, one reclaim for each caller. No line is added to ring 0.
 
-## Proposed after it, not built
+## Built on 2027-01-01 for what was proposed below (F-109 closed)
+
+* **Gave all:** the heap goes on for 128 rounds, as the growth did, and for a second at
+  the most. A fault keeps its 16: it asks for a frame, and one that gave all leaves it one.
+* **Gave part:** as before, 8 rounds, 16 for a fault. And so for the heap where all was
+  given and the request is refused with frames enough free: it wants a run, which no
+  reclaim makes, and 128 rounds would give away 512 MiB of cache for it.
+* **Gave nothing:** while another task's reclaim is under way, a millisecond's wait and
+  again, within the same rounds; otherwise the kill. That holds for the heap, a growth, a
+  fault, and a page of the cache, whose reader or writer was answered `ENOMEM` or `ENOSPC`.
+  Where none is under way each tries once more first: another's may have ended between
+  this task's reclaim and its look, its frames back (ledger 12914 P1).
+  Another's reclaim is any other's, not only one of the same file: a wait for nothing
+  costs at most the rounds, in milliseconds.
+
+Not built: a line that says how much cache was left at a kill.
+
+## Proposed, as it stood
 
 One progress test for all three callers, given what the last reclaim did:
 

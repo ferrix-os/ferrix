@@ -327,10 +327,7 @@ pub fn out_of_memory_at(space: &AddressSpace, attempt: u32) -> Answer {
         return Answer::Retry;
     }
     let (answer, pause) = kill_within(space, full);
-    CHOOSING.store(false, Ordering::Release);
-    if pause {
-        crate::sched::sleep_for(PAUSE_NANOS);
-    }
+    chosen(pause);
     answer
 }
 
@@ -409,8 +406,11 @@ pub fn machine_out_of_memory_among(
     attempt: u32,
     live: &impl Living,
 ) -> Answer {
-    let reclaimed =
-        attempt < MACHINE_RECLAIMS && cache::reclaim(quota::NONE, machine_want()).gave();
+    let reclaimed = attempt < MACHINE_RECLAIMS
+        && (cache::reclaim(quota::NONE, machine_want()).gave()
+            || cache::another_reclaims()
+            // Another's may have ended since, its frames back.
+            || crate::mm::free_frames() > crate::mm::program_floor());
     // Frames a large free keeps for its shootdown are room a purge gives
     // back, before anyone is killed for them (`mm::large`, R6F.7).
     if reclaimed || crate::mm::large::purge_held() {
@@ -434,10 +434,7 @@ pub fn machine_answer(space: &AddressSpace, live: &impl Living) -> Answer {
         return Answer::Retry;
     }
     let (answer, pause) = kill_in(Some(space), Scope::Machine, live);
-    CHOOSING.store(false, Ordering::Release);
-    if pause {
-        crate::sched::sleep_for(PAUSE_NANOS);
-    }
+    chosen(pause);
     answer
 }
 
@@ -479,10 +476,7 @@ pub(crate) fn for_kernel_heap() -> Answer {
     let space = crate::sched::with_current(|task| task.address_space().cloned()).flatten();
     let (answer, pause) = kill_in(space.as_deref(), Scope::Kernel, &Walk::default());
     HEAP_KILLER.store(0, Ordering::Release);
-    CHOOSING.store(false, Ordering::Release);
-    if pause {
-        crate::sched::sleep_for(PAUSE_NANOS);
-    }
+    chosen(pause);
     answer
 }
 
@@ -510,6 +504,48 @@ fn victim_done(space: *const AddressSpace) {
         && Weak::as_ptr(victim) == space
     {
         *done = true;
+    }
+}
+
+/// The last reference to a process a look had taken, for the emptier to let go.
+static LAST_HELD: crate::sync::SpinLock<Option<Arc<dyn Host>>> = crate::sync::SpinLock::new(None);
+
+/// How many were handed since boot, for the check.
+static LAST_HANDED: AtomicU64 = AtomicU64::new(0);
+
+// CHECKS-ONLY: object/quota_check.rs
+/// How many last references a look has handed to the emptier since boot.
+pub fn last_references_handed() -> u64 {
+    LAST_HANDED.load(Ordering::Relaxed)
+}
+
+/// Let go of a process a look has taken from the walk. Where everyone else has let
+/// go of it meanwhile, the reference is left for the emptier ([`chosen`]): what goes with a process
+/// -- its files, its namespaces, its job -- can go as deep as any path of the
+/// kernel, and a look stands on the stack of whoever ran out of memory, where
+/// `check-stack-depth` bounds it nowhere (ledger 12905 T2). Two cases are left to
+/// this stack: another processor's reference let go between the count and the
+/// drop, and a second last one before the emptier has taken the first.
+fn let_go_of(host: Arc<dyn Host>) {
+    if Arc::strong_count(&host) > 1 {
+        return;
+    }
+    let earlier = LAST_HELD.lock().replace(host);
+    let _ = LAST_HANDED.fetch_add(1, Ordering::Relaxed);
+    drop(earlier);
+}
+
+/// A choice made under [`CHOOSING`] is over: the emptier is woken for a last
+/// reference it left ([`let_go_of`]) -- here, and not under the look, whose stack a
+/// wake would deepen -- and the caller pauses where a victim is still ending.
+fn chosen(pause: bool) {
+    CHOOSING.store(false, Ordering::Release);
+    if LAST_HELD.lock().is_some() {
+        EMPTY_ASKED.store(true, Ordering::Release);
+        EMPTIER_WAIT.wake_all();
+    }
+    if pause {
+        crate::sched::sleep_for(PAUSE_NANOS);
     }
 }
 
@@ -545,8 +581,11 @@ fn at_or_above(job: Arc<Job>, full: u32) -> Option<Arc<Job>> {
 
 /// Whether a process not yet ended runs in `space`.
 fn shared_with_the_living(space: &Arc<AddressSpace>, live: &impl Living) -> bool {
-    live.clone()
-        .any(|host| !host.core().is_terminated() && Arc::ptr_eq(host.core().own_space(), space))
+    live.clone().any(|host| {
+        let shared = !host.core().is_terminated() && Arc::ptr_eq(host.core().own_space(), space);
+        let_go_of(host);
+        shared
+    })
 }
 
 /// Choose and kill in the job whose memory quota slot is `full`, for a
@@ -565,7 +604,7 @@ fn kill_in(space: Option<&AddressSpace>, scope_of: Scope, live: &impl Living) ->
         Ok(looked) => looked,
         Err(answer) => return answer,
     };
-    let Some(scope) = looked.scope else {
+    let Some(scope) = &looked.scope else {
         return (Answer::Refused, false);
     };
     if looked.ending || release_owed_pending() {
@@ -593,10 +632,10 @@ fn kill_in(space: Option<&AddressSpace>, scope_of: Scope, live: &impl Living) ->
     if matches!(scope_of, Scope::Job(_)) {
         scope.count_oom(false);
     }
-    let Some((_, resident, victim)) = looked.victim else {
+    let Some((_, resident, victim)) = &looked.victim else {
         return (Answer::Refused, false);
     };
-    kill_victim(scope_of, &scope, &victim, resident);
+    kill_victim(scope_of, scope, victim, *resident);
     if space.is_some_and(|space| core::ptr::eq(Arc::as_ptr(victim.core().own_space()), space)) {
         (Answer::Victim, false)
     } else {
@@ -617,6 +656,14 @@ struct Survey {
     ending: bool,
 }
 
+impl Drop for Survey {
+    fn drop(&mut self) {
+        if let Some((.., victim)) = self.victim.take() {
+            let_go_of(victim);
+        }
+    }
+}
+
 /// Look over `live` in `scope_of` for a fault in `space`: the victim to
 /// choose, or the answer at once when the faulting process itself has
 /// already ended or an ended one's space was handed to the emptier here.
@@ -630,48 +677,67 @@ fn survey(
     };
     // Whether a process not yet ended faults here: one that shares the
     // space with an ended one (`vfork`) is not that one.
-    let living = live
-        .clone()
-        .any(|host| ours(&host) && !host.core().is_terminated());
+    let living = live.clone().any(|host| {
+        let living = ours(&host) && !host.core().is_terminated();
+        let_go_of(host);
+        living
+    });
     let mut looked = Survey {
         scope: None,
         victim: None,
         ending: false,
     };
     for host in live.clone() {
-        let core = host.core();
-        let within = match scope_of {
-            Scope::Job(full) => at_or_above(core.job(), full),
-            Scope::Machine | Scope::Kernel => Some(core.job()),
-        };
-        let Some(within) = within else {
-            continue;
-        };
-        let _ = looked.scope.get_or_insert(within);
-        let resident = core.own_space().resident_pages();
-        if !core.is_terminated() {
-            if core.pid() > 1
-                && let Some(gives) = gives(scope_of, &core.job(), resident)
-                && looked
-                    .victim
-                    .as_ref()
-                    .is_none_or(|(most, ..)| gives > *most)
-            {
-                looked.victim = Some((gives, resident, host));
+        let own = ours(&host) && !living;
+        let seen = look_at(&host, own, scope_of, live, &mut looked);
+        if let Ok(Some((gives, resident))) = seen {
+            if let Some((.., before)) = looked.victim.replace((gives, resident, host)) {
+                let_go_of(before);
             }
-            continue;
-        }
-        if ours(&host) && !living {
-            // Its own process, already ending: nothing to wait for.
-            return Err((Answer::Victim, false));
-        }
-        match ended(&host, resident, live) {
-            Ended::Gone => {}
-            Ended::Handed => return Err((Answer::Retry, true)),
-            Ended::Ending => looked.ending = true,
+        } else {
+            let_go_of(host);
+            let _ = seen?;
         }
     }
     Ok(looked)
+}
+
+/// [`survey`]'s look at one process, `own` where it is the asker's and none of its
+/// space's lives: what its end gives and its resident pages where it is the victim
+/// so far, or the answer at once.
+fn look_at(
+    host: &Arc<dyn Host>,
+    own: bool,
+    scope_of: Scope,
+    live: &impl Living,
+    looked: &mut Survey,
+) -> Result<Option<(u64, u64)>, (Answer, bool)> {
+    let core = host.core();
+    let within = match scope_of {
+        Scope::Job(full) => at_or_above(core.job(), full),
+        Scope::Machine | Scope::Kernel => Some(core.job()),
+    };
+    let Some(within) = within else {
+        return Ok(None);
+    };
+    let _ = looked.scope.get_or_insert(within);
+    let resident = core.own_space().resident_pages();
+    if !core.is_terminated() {
+        let most = looked.victim.as_ref().map(|(most, ..)| *most);
+        return Ok(gives(scope_of, &core.job(), resident)
+            .filter(|&gives| core.pid() > 1 && most.is_none_or(|most| gives > most))
+            .map(|gives| (gives, resident)));
+    }
+    if own {
+        // Its own process, already ending: nothing to wait for.
+        return Err((Answer::Victim, false));
+    }
+    match ended(host, resident, live) {
+        Ended::Gone => {}
+        Ended::Handed => return Err((Answer::Retry, true)),
+        Ended::Ending => looked.ending = true,
+    }
+    Ok(None)
 }
 
 /// How many of a process's `resident` pages its end gives the asker, or `None`
@@ -890,6 +956,9 @@ pub(crate) fn emptier(_: usize) {
             drop(host);
             let _ = RELEASES_RUN.fetch_add(1, Ordering::Release);
         }
+        // A process's last reference, which a look could not let go of.
+        let last = LAST_HELD.lock().take();
+        drop(last);
         // A space given up while another took the slot is marked here, where
         // an upgrade's last reference may be dropped, if its own look has not
         // marked it yet (L.object.375).

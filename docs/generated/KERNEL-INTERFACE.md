@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-4069 declarations in the core's files, 268 in the item's; 447 checks-only.
+4074 declarations in the core's files, 268 in the item's; 451 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3162,6 +3162,7 @@ checks above is `pub` for raised checks (F3).
 | `program_floor` | fn | item, load |  |
 | `program_refusals` | fn | item |  |
 | `reclaim_boot_memory` | fn | bin |  |
+| `refuse_attempts` | fn | load (checks) | checks-only |
 | `release_frame` | fn | load |  |
 | `reservation_bind` | fn | load |  |
 | `reservation_grow` | fn | load |  |
@@ -3632,6 +3633,7 @@ checks above is `pub` for raised checks (F3).
 | `gate_emptier_for_check` | fn | load (checks) | checks-only |
 | `is_charge_refusal` | fn | item, load |  |
 | `kills` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `last_references_handed` | fn | load (checks) | checks-only |
 | `machine_answer` | fn | load (checks) | checks-only |
 | `machine_out_of_memory_among` | fn | load (checks) | checks-only |
 | `out_of_memory` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -4795,6 +4797,8 @@ checks above is `pub` for raised checks (F3).
 |---|---|---|---|
 | `ENTRY_HEAP` | const | load |  |
 | `Asked` | enum | load |  |
+| `another_reclaims` | fn | load |  |
+| `count_a_reclaim_for_check` | fn | load (checks) | checks-only |
 | `drop_poisoned_at_for_check` | fn | load (checks) | checks-only |
 | `drop_poisoned_for_check` | fn | load (checks) | checks-only |
 | `install_shrinker` | fn | load |  |
@@ -4873,6 +4877,7 @@ checks above is `pub` for raised checks (F3).
 | `held_room` | fn | load (checks) | checks-only |
 | `hold_free_frames_down_to` | fn | load (checks) | checks-only |
 | `run` | fn | item (checks) | checks-only |
+| `source_file` | fn | load (checks) | checks-only |
 
 ### `user::rehome_check`
 

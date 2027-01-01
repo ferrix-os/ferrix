@@ -101,6 +101,8 @@ NOT_JUDGED = {}
 CLONE_CANNOT = "ShadowCopies>::finish"
 # Giving clean cache back, which an allocation the heap refused asks for: see `RECLAIM_CANNOT`.
 RECLAIM = "ferrix_kernel_core::user::cache::reclaim"
+# The wait for another task's reclaim, where one's own gave nothing (L.mm.136): a sleep.
+ANOTHER = "ferrix_kernel_core::user::cache::another_reclaims"
 # What a timer's interrupt cannot reach, though a call leads there: each is begun only behind a test
 # that refuses it in an interrupt, which a call graph cannot read (ledger 8665, 8738 C1-C3). Each names
 # its guard, the requirement that makes it so and the control that fired when the guard went, and
@@ -134,19 +136,28 @@ INTERRUPT_CANNOT = {
         "A heap charge asks for one too (`quota::KernelHeap`'s, through a `dyn` no walk follows), behind "
         "`sched::may_block`",
     ),
+    ANOTHER: (
+        "callers",
+        None,
+        "waited for only after a reclaim of one's own, by the callers that made it (`mm::heap_or_reclaim`, "
+        "`mm::reservation_grow`), so behind the same `mm::heap_may_reclaim` (L.mm.136): the same control. Any "
+        "other caller there is a problem (`RECLAIM_GUARDED`)",
+    ),
 }
 # What a reclaim (`RECLAIM`) does not reach though a call leads there. Itself and the heap's kill: it marks
 # its task for its length, and `mm::heap_may_reclaim` says no to a marked task, so an allocation it makes is
-# refused as it stands (L.mm.136, FX-0973). A cut's copies: `Vmo::reclaim_clean` retires with `cut` false,
+# refused as it stands (L.mm.136, FX-0973), with no wait for another's. A cut's copies: `Vmo::reclaim_clean` retires with `cut` false,
 # and `AddressSpace::forget_runs` takes a shadow's pages, by `Vmo::take_range`, only for the file a cut names.
 RECLAIM_CANNOT = re.compile(
-    r"^ferrix_kernel_core::(user::cache::reclaim|object::oom::for_kernel_heap)$"
+    r"^ferrix_kernel_core::(user::cache::(reclaim|another_reclaims)|object::oom::for_kernel_heap)$"
     r"|ShadowCopies>::finish$|^<ferrix_kernel_core::user::vmo::Vmo>::take_range$"
 )
 # The reclaim's callers that a timer's interrupt reaches, each asking `mm::heap_may_reclaim` itself, the
-# allocator where one of them is inlined into it. `mm::reclaim_for_kernel` asks nothing: where an image
-# keeps it as a function of its own, its callers are judged in its place.
+# allocator where one of them is inlined into it. `mm::reclaim_for_kernel` and
+# `mm::another_within` ask nothing: where an image keeps one as a function of its own, its callers are
+# judged in its place.
 RECLAIM_THROUGH = "ferrix_kernel_core::mm::reclaim_for_kernel"
+WAIT_THROUGH = "ferrix_kernel_core::mm::another_within"
 RECLAIM_GUARDED = re.compile(
     r"^ferrix_kernel_core::mm::(refill_headroom|heap_or_reclaim|reservation_grow)$"
     r"|^<ferrix_kernel_core::mm::KernelAllocator as core::alloc::global::GlobalAlloc>::(alloc|realloc)$"
@@ -860,15 +871,15 @@ def drop_rest(frames, calls, problems):
 
 
 def reclaims_in_interrupt(walk, calls, starts, problems):
-    """A problem for each function `walk` reaches from an interrupt's `starts` that calls the reclaim and is
-    none of `RECLAIM_GUARDED`: the reclaim is cut there whole, for a test its callers make."""
+    """A problem for each function `walk` reaches from an interrupt's `starts` that calls the reclaim, or
+    waits for another task's, and is none of `RECLAIM_GUARDED`: the reclaim is cut there whole, for a test its callers make."""
     seen, todo = set(starts), list(starts)
     while todo:
         name = todo.pop()
-        asks = {RECLAIM, RECLAIM_THROUGH} & set(calls.get(name, ()))
-        if asks and name != RECLAIM_THROUGH and not RECLAIM_GUARDED.search(name):
+        asks = {RECLAIM, RECLAIM_THROUGH, ANOTHER, WAIT_THROUGH} & set(calls.get(name, ()))
+        if asks and name not in (RECLAIM_THROUGH, WAIT_THROUGH) and not RECLAIM_GUARDED.search(name):
             problems.append(
-                f"`{name[:100]}` calls the reclaim and is reached from a timer's interrupt: it is not one of "
+                f"`{name[:100]}` calls the reclaim, or waits for another's, and is reached from a timer's interrupt: it is not one of "
                 "RECLAIM_GUARDED, so say what refuses it there"
             )
         for callee in walk.callees(name):
@@ -1422,6 +1433,18 @@ def self_test():
     assert not found, found
     ways["tick"], ways["other"] = [guarded_name, "other"], [RECLAIM_THROUGH]
     reclaims_in_interrupt(Walk(beats, ways, lambda name: name == RECLAIM), ways, {"tick"}, found)
+    assert len(found) == 1 and "`other`" in found[0], found
+    # A wait for another task's reclaim asks for the same guard.
+    beats[ANOTHER] = 8
+    ways["tick"], ways["other"], ways[guarded_name] = [guarded_name, "other"], [ANOTHER], [ANOTHER]
+    found = []
+    reclaims_in_interrupt(Walk(beats, ways, lambda name: name in (RECLAIM, ANOTHER)), ways, {"tick"}, found)
+    assert len(found) == 1 and "`other`" in found[0], found
+    # And so through the function that only makes it: its caller is judged, not itself.
+    beats[WAIT_THROUGH] = 8
+    ways[WAIT_THROUGH], ways["other"], ways[guarded_name] = [ANOTHER], [WAIT_THROUGH], [WAIT_THROUGH]
+    found = []
+    reclaims_in_interrupt(Walk(beats, ways, lambda name: name in (RECLAIM, ANOTHER)), ways, {"tick"}, found)
     assert len(found) == 1 and "`other`" in found[0], found
     # L.object.374: the kill reaching an unmap, or its hand-off the allocator, is a problem; a way
     # through a switch or a task's last drop in a wake is not followed.

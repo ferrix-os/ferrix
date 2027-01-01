@@ -1692,8 +1692,8 @@ package FerrixObjectRequirements {
         requirement <'L.object.102'> noLimitFullKillsMachineWide : ItemLowLevel {
             attribute :>> statement = "A fault that failed for want of memory with
                 no limit full shall take back clean file cache anywhere and retry
-                while that gave back any, at most MACHINE_RECLAIMS (16) times for
-                one fault; once a reclaim gave back nothing or those are spent, it
+                while that gave back any, or another task's reclaim was under way, or
+                the free count stood over the programs' floor after it, at most MACHINE_RECLAIMS (16) times for one fault; once a reclaim gave back nothing or those are spent, it
                 shall end, with the kill's status, the live process with the most
                 resident pages anywhere, never pid 1, where of a process whose job
                 draws from a reservation only the pages past all that is drawn from
@@ -1729,7 +1729,7 @@ package FerrixObjectRequirements {
                 "object::oom::machine_out_of_memory", "object::oom::machine_answer",
                 "object::oom::machine_out_of_memory_among", "object::oom::kill_in",
                 "object::oom::kill_victim", "object::oom::ended", "object::oom::survey",
-                "object::oom::gives", "object::process::Walk::next", "object::oom::in_grace",
+                "object::oom::gives", "object::oom::look_at", "object::process::Walk::next", "object::oom::in_grace",
                 "object::oom::machine_want",
                 "fallible::injecting_here");
         }
@@ -1761,11 +1761,10 @@ package FerrixObjectRequirements {
                 the kernel's heap -- shall unmap a victim's space, or one of a process
                 that has ended, where it was asked: the
                 look shall hand an ended victim's space to the emptier, allocating
-                nothing, a Weak in a slot behind a leaf lock and a wake. Beside
-                L.object.377's: where the look holds the last reference of a process
-                made and never started, its drop unmaps that space there, through a
-                vtable check-stack-depth does not follow (MEMORY-AND-TIMING says what
-                it takes of the stack).";
+                nothing, a Weak in a slot behind a leaf lock and a wake. A look
+                left with the last reference to a process shall hand it to the emptier to
+                let go, but for one that another processor leaves it between its count and
+                its drop, and a second before the emptier has taken the first.";
             attribute :>> criterion = "check-stack-depth, on all three
                 architectures: no way by the calls the walk follows from
                 object::oom::kill_in to AddressSpace::unmap or
@@ -1782,9 +1781,12 @@ package FerrixObjectRequirements {
                 (f107b-c1); an exit's emptying (AddressSpace::empty_for_exit) is
                 a target too, held by the tool's self-test case (ledger 9611 X6). A
                 victim's release that the kill's own stack would run, which the walk
-                cannot see through the Host vtable, is L.object.377's.";
+                cannot see through the Host vtable, is L.object.377's. Stage 5's quota check
+                (a_last_reference_goes_to_the_emptier): a walk gives the look the only
+                reference to a process; one is counted handed, and the emptier lets it go.
+                Control: let_go_of letting every one go where it stands.";
             attribute :>> parent = "H.QUOTA.6";
-            attribute :>> unit = ("object::oom::hand_over");
+            attribute :>> unit = ("object::oom::hand_over", "object::oom::let_go_of", "object::oom::chosen", "object::oom::Survey::drop");
         }
         requirement <'L.object.375'> aStalledEmptyingIsGivenUp : ItemLowLevel {
             attribute :>> statement = "A space handed to the emptier shall be given
