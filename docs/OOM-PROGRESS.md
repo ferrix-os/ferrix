@@ -35,9 +35,9 @@ mend.
 **The heap's own reclaims cannot be taken by programs.** A program's frame is
 refused at the watermark and the outstanding promise (`Floor::Program`), the
 kernel's at the promise alone (`Floor::Kernel`). A round asks for the request, at
-least 32 pages, and what the free count lacks of the watermark besides, so one that
-gives all it was asked for leaves the heap room that no program may take: a
-watermark's worth, or, beside a promise larger than the watermark, the 32 pages.
+least 32 pages, and what the free count lacks of the programs' floor besides (of the
+watermark alone until 2027-01-01), so one that gives all it was asked for leaves
+the heap a watermark's worth beyond the promise, which no program may take.
 A heap kill with cache left needs reclaims that give little while there is much.
 One way is known by reading: a writable btrfs file has one reclaim at a time
 (`Still::reclaiming`), and a second task's reclaim of the same file takes
@@ -109,12 +109,15 @@ with a reclaim under way. Neither was seen: the most lost in a row was two. It
 costs ring 0 lines that need a rise, so it waits for a trace that shows one of them
 with the change above in, and needs a bound in time beside the one in rounds. 
 
-**Beside it, by reading (ledger 12880, H4).** `note_headroom` compares the free
-count with half the watermark, and `heap_or_kill` returns at the watermark, while
-the kernel's frames are refused at the promise. Beside a promise larger than the
-watermark the headroom is not refilled before the kernel runs out, and with no
-cache left the heap is refused without a kill; an allocation that may not block
-could then stop the machine (FX-0008). `docs/BACKLOG.md` has the row.
+**Beside it (ledger 12880, H4).** `note_headroom` compared the free count with half
+the watermark, while the kernel's frames are refused at the promise, so beside a
+promise of half a watermark or more the headroom was never refilled. It was met in use: in 3 of ten
+boots of test-btrfs-stress the kernel stood under the half, at the least with 344 of
+its 976 frames beside a promise of 496, and the 840 free in all kept the flag down
+(head0-stress). Nothing failed. It counts what is free beyond the promise since
+2027-01-01 (L.mm.137). `heap_or_kill` still returns
+at the watermark: beside such a promise, with no cache left, the heap is refused
+without a kill. `docs/BACKLOG.md` has that row.
 
 Not proposed: a
 floor for programs above the kernel's (the heap has one), a background reclaim

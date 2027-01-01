@@ -572,17 +572,23 @@ package FerrixMemoryRequirements {
         }
         requirement <'L.mm.137'> theKernelsHeadroomIsRefilled : ItemLowLevel {
             attribute :>> statement = "When a kernel frame leaves fewer than half the watermark
-                free, each later heap allocation that may block shall make one reclaim of a
-                fill's run and what the free count lacks of the watermark, one task at a time,
-                none within 10 ms after one that gave nothing back, until a kernel frame or a
-                reclaim leaves at least half the watermark free.";
+                free beyond the outstanding promise, each later heap allocation that may block
+                shall make one reclaim of a fill's run and what the free count lacks of
+                program_floor, one task at a time, none within 10 ms after one that gave nothing
+                back, until a kernel frame or a reclaim leaves at least half the watermark free
+                beyond the promise.";
             attribute :>> criterion = "test-btrfs-pressure's commit boot: on a 768 MiB machine
                 whose memory the page cache holds, 24576 names made by the shell alone through a
                 writable btrfs are all made and every 64th found again, the sync succeeds, a file
                 committed before them reads back whole, and the kernel never says that a
                 transaction was aborted. Control: refill_headroom returning at once -- FX-0008,
                 memory allocation of N bytes failed (204 and 16384 seen), and the guest never
-                says done.";
+                says done. Beside a promise (user::rehome_cache_check,
+                check_the_headroom_is_refilled_beside_a_promise): with a watermark's worth of
+                frames promised and a quarter of the watermark free beyond them, a small heap
+                allocation leaves at least half the watermark free beyond them, within 50 tries a
+                millisecond apart. Control: note_headroom given no promise -- the boot stops on
+                'beside a promise was not refilled'.";
             attribute :>> parent = "H.MEM.11";
             attribute :>> unit = ("mm::refill_headroom", "mm::note_headroom");
         }

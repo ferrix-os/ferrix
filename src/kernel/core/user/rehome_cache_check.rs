@@ -29,7 +29,7 @@ use crate::user::space::{Access, AddressSpace, FileMapping, FilePlace};
 use crate::user::vmo::{self, Filler, ReclaimHook, Vmo, VmoError};
 
 /// How many cases one run makes: the boot line's count.
-const CASES: u64 = 16;
+const CASES: u64 = 17;
 
 /// Run them, and answer how many cases they are. `Err` names the first thing
 /// that was not true.
@@ -61,7 +61,8 @@ fn cases() -> Result<(), &'static str> {
     check_a_refused_heap_allocation_reclaims()?;
     check_a_refused_reservation_growth_reclaims()?;
     check_a_growth_outlasts_who_takes_what_it_reclaims()?;
-    check_a_reclaim_for_a_program_lifts_over_the_promise()
+    check_a_reclaim_for_a_program_lifts_over_the_promise()?;
+    check_the_headroom_is_refilled_beside_a_promise()
 }
 
 /// A cached file whose reclaim's pages are taken again at once, as programs
@@ -1251,6 +1252,83 @@ fn check_a_reclaim_for_a_program_lifts_over_the_promise() -> Result<(), &'static
     let _ = mm::reservation_resize(entry, 0);
     mm::reservation_unbind(entry);
     outcome
+}
+
+/// The kernel's headroom is what is free beyond the reservations' promise,
+/// and is refilled when it falls below half the watermark (L.mm.137): a
+/// watermark's worth of frames is promised, kernel frames are taken until a
+/// quarter of the watermark is free beyond them, and a small heap allocation
+/// that may block must lift that back over half, from a file's clean pages.
+/// Measured against the free count alone, as it was until 2027-01-01, the
+/// promise hid the shortage: the kernel ran down to it with no refill, and an
+/// allocation that may not block, or cannot report failure, was the first to
+/// find out.
+///
+/// The refill makes no reclaim within 10 ms of one that found nothing, which
+/// a case before this may have made: so the allocation is made again for a
+/// while. And an allocation of another processor may refill before the first
+/// look, which shows nothing: so up to three rounds, of which one must have
+/// seen the shortage.
+///
+/// Its negative control: the promise left out of `note_headroom`'s count.
+///
+/// Verifies: L.mm.137
+fn check_the_headroom_is_refilled_beside_a_promise() -> Result<(), &'static str> {
+    let promised = mm::watermark();
+    let entry = mm::reservation_bind().ok_or("no reservation was free for the headroom's check")?;
+    let outcome = (|| {
+        mm::reservation_resize(entry, promised)
+            .map_err(|_| "the headroom check's reservation was refused")?;
+        for _ in 0..3 {
+            if refilled_beside_a_promise()? {
+                return Ok(());
+            }
+        }
+        Err("the headroom check could not take the kernel's frames down, in three rounds")
+    })();
+    let _ = mm::reservation_resize(entry, 0);
+    mm::reservation_unbind(entry);
+    outcome
+}
+
+/// One round of [`check_the_headroom_is_refilled_beside_a_promise`], with the
+/// promise made: whether the shortage was seen, and refilled.
+fn refilled_beside_a_promise() -> Result<bool, &'static str> {
+    /// Allocations tried, a millisecond apart.
+    const TRIES: usize = 50;
+    let half = mm::watermark() / 2;
+    // A quarter of the watermark has to come back.
+    let file = source_file(half)?;
+    let mut held: Vec<(u64, u8)> = Vec::new();
+    held.try_reserve_exact(held_room(mm::free_frames()))
+        .map_err(|_| "no room for the headroom check's list of frames")?;
+    let _ = mm::drain_caches();
+    let beyond = || mm::free_frames().saturating_sub(mm::outstanding_promise());
+    hold_free_frames_down_to(
+        &mut held,
+        mm::outstanding_promise().saturating_add(half / 2),
+    );
+    let under = beyond() < half;
+    let mut refilled = false;
+    for _ in 0..TRIES {
+        let small = crate::fallible::try_box(0_u64);
+        refilled = small.is_ok() && beyond() >= half;
+        drop(small);
+        if refilled {
+            break;
+        }
+        crate::sched::sleep_for(1_000_000);
+    }
+    for (frame, order) in held.drain(..) {
+        mm::deallocate_frames(frame, order);
+    }
+    drop(file);
+    if !refilled {
+        return Err(
+            "the kernel's headroom beside a promise was not refilled, with clean cache left",
+        );
+    }
+    Ok(under)
 }
 
 /// `irq::serviced` as interrupt service runs it, with the task held on its

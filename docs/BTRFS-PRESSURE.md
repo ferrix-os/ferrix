@@ -197,7 +197,8 @@ consultant's review: OK IF BO.1-BO.12, ledger line 7988).**
   failure injection's) reclaims clean cache, anywhere, when the heap
   refused it after the drain, and tries again while a reclaim gives some
   back, at most eight times (`heap_or_reclaim`); and when a kernel frame
-  has left fewer than half the watermark free, each such allocation makes
+  has left fewer than half the watermark free (beyond the reservations'
+  promise, since 2027-01-01), each such allocation makes
   one reclaim of a run and the shortfall, one task at a time
   (`refill_headroom`), so
   that what cannot wait -- an insert under a spin lock -- still finds

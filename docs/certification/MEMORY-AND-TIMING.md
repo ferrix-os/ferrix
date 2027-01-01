@@ -382,7 +382,8 @@ frames always took: clean cache reclaimed first, then the fault fails
   reclaim; not for a task the failure injection targets) answers a refusal
   after the drain with a machine-wide reclaim and a retry
   (`mm::heap_or_reclaim`), and, once a kernel frame has left fewer than
-  half the watermark free, refills that headroom (`mm::refill_headroom`).
+  half the watermark free beyond the reservations' promise, refills that
+  headroom (`mm::refill_headroom`).
   What may not block -- an insert under a spin lock -- lives on the
   refill's headroom, and the load's infallible allocations there still
   stop the machine with FX-0008 once it is gone too (AoU-5). What the
@@ -393,8 +394,9 @@ frames always took: clean cache reclaimed first, then the fault fails
   (`docs/BTRFS-PRESSURE.md`).
 * **The kernel heap's reclaims** (L.mm.136-137). A refused allocation makes
   at most `HEAP_RECLAIMS` (8) reclaims, each of at most
-  `HEAP_RECLAIM_MOST` (16384) pages and the shortfall to the watermark (at
-  most 8193), so at most 8 x 24577 pages, as a pin's; it stops at the first
+  `HEAP_RECLAIM_MOST` (16384) pages and the shortfall to the programs' floor
+  (the watermark beyond the reservations' promise, where the kernel's own
+  frames stop: at most 8193), so at most 8 x 24577 pages, as a pin's; it stops at the first
   that gives nothing back. A reclaim needs no heap to give back (F-167): its
   lists of 32 pages and of 8 dentries stand on the stack, the writable mounts
   are looked up one at a time, and where a take cannot have its list it goes 8

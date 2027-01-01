@@ -4440,7 +4440,9 @@ seen. Both count to `mm::program_floor` now (L.mm.82).
 
 **(c) The kernel's heap, open.** `mm::heap_or_kill` still kills after eight
 reclaims that each gave all they were asked for. By reading only, never seen:
-programs cannot take what such a reclaim leaves the heap.
+programs cannot take what such a reclaim leaves the heap. Nor does it kill where
+it should: beside a promise larger than the watermark it returns before it asks,
+with no cache left either (`docs/BACKLOG.md`; whom to choose there is not decided).
 
 *Closes when* the heap's progress test asks for no kill while a reclaim gives all
 it was asked for (KF.1, `docs/OOM-PROGRESS.md`), bounded in rounds and in time,

@@ -478,7 +478,7 @@ fn take_frames(order: u8, floor: reservation::Floor) -> Option<Frame> {
             reservation::drawn(entry, frame, n);
         }
         if matches!(floor, reservation::Floor::Kernel) {
-            note_headroom(frames.free_frames(), watermark);
+            note_headroom(frames.free_frames(), reservation::outstanding());
         }
         Some(frame)
     })??;
@@ -1626,8 +1626,9 @@ unsafe impl GlobalAlloc for KernelAllocator {
         // caller -- `try_reserve`, `ferrix_fallible` -- turns it into an
         // error; an infallible one calls the allocation error handler, and
         // the count is how the panic that follows is recognised as that.
-        // The kernel's frames below half the watermark: an allocation that
-        // may block lifts them again, before one that cannot finds none.
+        // The kernel's own frames, those beyond the promise, below half the
+        // watermark: an allocation that may block lifts them again, before
+        // one that cannot finds none.
         if HEADROOM_SHORT.load(Ordering::Relaxed) {
             refill_headroom();
         }
@@ -1783,12 +1784,12 @@ const GROWTH_DRY_ROUNDS: u32 = 8;
 /// Pages one reclaim for the kernel's heap asks for at least -- a fill's
 /// run, as `object::oom` asks for a fault -- and at most, 64 MiB, as
 /// `object::oom::reclaim_for` bounds one round; and what the free count
-/// lacks of the watermark besides, in both.
+/// lacks of the programs' floor ([`program_floor`]) besides, in both.
 const HEAP_RECLAIM_LEAST: u64 = 32;
 const HEAP_RECLAIM_MOST: u64 = 16384;
 
 /// Set while the kernel's own frames have taken the free count below half
-/// the watermark ([`note_headroom`]), until a reclaim lifts it again
+/// the watermark beyond the promise ([`note_headroom`]), until a reclaim lifts it again
 /// ([`refill_headroom`]). Read on every heap allocation: one load.
 static HEADROOM_SHORT: AtomicBool = AtomicBool::new(false);
 
@@ -1803,11 +1804,14 @@ static REFILLING: AtomicBool = AtomicBool::new(false);
 static REFILL_FOUND_NOTHING: AtomicU64 = AtomicU64::new(0);
 const REFILL_PAUSE_NANOS: u64 = 10_000_000;
 
-/// Note what a kernel frame left free, in the allocator's hold: below half
-/// the watermark, the next heap allocation that may block refills it
-/// (L.mm.136). A store only when it changes.
-fn note_headroom(left: u64, watermark: u64) {
-    let short = left < watermark / 2;
+/// Note what a kernel frame left free, in the allocator's hold: with less than
+/// half the watermark beyond the reservations' `promise`, where the kernel is
+/// refused (`L.mm.78`), the next heap allocation that may block refills it
+/// (L.mm.137). Until 2027-01-01 the promise was left out, and one of half a
+/// watermark or more, as btrfsd's of 144 MiB is for good under `max`, hid every shortage.
+/// A store only when it changes.
+fn note_headroom(left: u64, promise: u64) {
+    let short = left < promise + watermark() / 2;
     if HEADROOM_SHORT.load(Ordering::Relaxed) != short {
         HEADROOM_SHORT.store(short, Ordering::Relaxed);
     }
@@ -1839,7 +1843,7 @@ fn injection_refused(injected: u64) -> bool {
 
 /// One reclaim of clean cache anywhere and the heap the shrinker gives
 /// back ([`crate::user::cache::reclaim`]), for `pages` of the kernel's own
-/// and what the free count lacks of the watermark besides: whether it gave
+/// and what the free count lacks of [`program_floor`] besides: whether it gave
 /// any back. Called only where [`heap_may_reclaim`] said yes.
 fn reclaim_for_kernel(pages: u64) -> bool {
     reclaimed_for_kernel(pages).0
@@ -1848,7 +1852,7 @@ fn reclaim_for_kernel(pages: u64) -> bool {
 /// [`reclaim_for_kernel`], and whether it gave back every page it asked for:
 /// there was clean cache enough, and may be more.
 fn reclaimed_for_kernel(pages: u64) -> (bool, bool) {
-    let short = watermark().saturating_add(1).saturating_sub(free_frames());
+    let short = (program_floor() + 1).saturating_sub(free_frames());
     let want = pages
         .clamp(HEAP_RECLAIM_LEAST, HEAP_RECLAIM_MOST)
         .saturating_add(short);
@@ -1856,10 +1860,10 @@ fn reclaimed_for_kernel(pages: u64) -> (bool, bool) {
     (done.gave(), done.stolen >= want)
 }
 
-/// Lift the free count back over the watermark after the kernel's own
-/// frames took it below half of it, where the allocation that saw so may
-/// block (L.mm.136): what Linux's reclaim at its low watermark does. The
-/// kernel's allocations go on below the watermark, programs' do not, and
+/// Lift the free count back over the programs' floor after the kernel's own
+/// frames took it half the watermark below, where the allocation that saw so
+/// may block (L.mm.137): what Linux's reclaim at its low watermark does. The
+/// kernel's allocations go on below that floor, programs' do not, and
 /// nothing else gave those frames back: at the floor the kernel lived on
 /// the watermark's frames alone however much clean cache the machine held,
 /// and a burst of them -- a btrfs transaction's tree nodes -- left none for
@@ -1879,7 +1883,7 @@ fn refill_headroom() {
             REFILL_FOUND_NOTHING.store(now.max(1), Ordering::Relaxed);
         }
     }
-    note_headroom(free_frames(), watermark());
+    note_headroom(free_frames(), outstanding_promise());
     REFILLING.store(false, Ordering::Release);
 }
 
@@ -1944,7 +1948,9 @@ fn while_killing<R>(kill: impl FnOnce() -> R) -> R {
 /// stands as before. Only while the free count is under the watermark: a
 /// refusal with frames free above it is the heap's own (a block larger
 /// than it serves, or no run of the order asked for), which no kill would
-/// answer.
+/// answer. Beside a promise larger than the watermark the free count is never
+/// under it and no kill is asked, though the kernel is refused at the promise
+/// (`docs/BACKLOG.md`): whom a kill should choose there is not decided.
 fn heap_or_kill(request: Request, injected: u64) -> Option<u64> {
     use crate::object::oom::{self, Answer};
     if injection_refused(injected) || !heap_may_reclaim() {
@@ -2019,7 +2025,9 @@ pub fn reservation_grow(entry: Reservation, frames: u64) -> Result<(), Refused> 
         };
         if dry == 0 {
             // A little more than it is short of: what programs take before
-            // the resize.
+            // the resize. The reclaim adds what the free count lacks of the
+            // programs' floor, which `short` has in it already: up to a
+            // watermark of cache too much, in a round that finds it.
             let (gave, all) = reclaimed_for_kernel(short.saturating_add(HEAP_RECLAIM_LEAST));
             if gave {
                 answer = reservation_resize(entry, frames);
