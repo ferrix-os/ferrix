@@ -7,6 +7,14 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2027-01-01 (customer)** **A hung `linuxd` does not restart the machine.** Asked whether a
+  hung Linux may take the whole machine with it, native services included, the customer said no:
+  "it should be recoverable and only restart services that truly depend on Linuxd". So Linux is
+  to be started again alone, under `fast` and `max`, and until that works its watchdog reports
+  and ends nothing. It answers the question FIRST-PROCESS.md left open. See
+  [LINUX-RESTART.md](../microkernel/LINUX-RESTART.md) and
+  [HANG-WATCH.md](../microkernel/HANG-WATCH.md).
+
 * **2026-12-25 (customer)** **`max` carries no package manager.** Asked whether `pkg` belongs
   in `fast` and `max` at all, the certification consultant answered OK if for development images
   of both (ledger 12854) and advised that `max`'s claimed image never carry one; the customer

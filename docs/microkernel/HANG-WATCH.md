@@ -5,8 +5,12 @@
 Read against `develop` 3a8f3b16e. Figures marked *estimate* are guesses.
 
 **Review (ledger 12912, on f2bcfaccf; internal, not independent verification, F-27; by reading, nothing built):** the
-approach accepted; **step 1 OK IF S1-S8; step 2a OK IF W1-W6; step 2b NOT YET, B1-B3.** This form folds them in, each
-named where it stands. It has not been looked at again.
+approach accepted; **step 1 OK IF S1-S8; step 2a OK IF W1-W6; step 2b NOT YET, B1-B3.** Folded in, and looked at again (ledger 12917):
+**1a OK; 1b OK IF H1-H3; 2a OK IF H4**, which this form folds in.
+
+**The customer, 2027-01-01, on Q1: no.** A hung Linux does not restart the machine; Linux is started again alone, with what
+truly depends on it. That is [LINUX-RESTART.md](LINUX-RESTART.md). Until its last step `linuxd`'s watch **says it and ends
+nothing**.
 
 ## 1. What is missing
 
@@ -83,18 +87,12 @@ thread, and it commits every disk before it exits (`power::sync_disks`): the flu
 reported and never ended. So nothing is committed, as nothing is after `present`'s report, and the next mount recovers as
 after a power cut.
 
-**The status matters too.** The machine's partition ending is the machine's end, and with an ordinary status the kernel
-does what `ferrix.onexit` says, which by default is to **power off** (`partition_start.rs` `what_was_asked`,
-`power::finish`). A hung box nobody is near would turn itself off. So it ends with the status `reboot(2)` uses:
-
-| Command line | Status | The kernel |
-|---|---|---|
-| `ferrix.panic=reset` | `EXIT_RESTART` | resets |
-| otherwise | `EXIT_HALT` | halts, as `present` does after the same report |
-
-The stop word then says *a restart*, and only the log's last lines say why. At level none that is enough (Q4), if
-`POSTMORTEM.md` §5 says that under `personality=user` a restart can be a hang. A status of its own comes when
-`what_was_asked` is changed for another reason.
+**The status matters too.** With an ordinary one the kernel takes the machine's partition's end for the machine's and, by
+default, **powers off** (`partition_start.rs` `what_was_asked`, `power::finish`). So it ends with a status of its own for
+*stuck*, and not before the kernel answers that by starting Linux again (`LINUX-RESTART.md` R2 to R4). Until then it does 1
+and not 3, and says it again at each doubling. A feed that comes back is said too, with how long it was away, and the
+deadline runs again from there (H2). The review's S1, S2 and S8 stand for the end when it comes; its Q4, on
+`EXIT_RESTART`, falls away.
 
 **Stops on purpose (S3).** `reboot(2)` commits the disks first and disarms the watchdog after
 (`syscall/system.rs`, `settings/reboot.rs`). Init's feeder feeds on meanwhile, so a commit that hangs there is seen once
@@ -132,7 +130,8 @@ A crate of its own, `watch`, for a program with one main loop. Not in `ferrix-rt
 * Its stack and thread are charged to each server's job, so under `max` they have to fit its promise: `test-minimal` and
   the pressure rows (W5).
 
-**Step 2a: it says, and ends nothing.** The intervals have to lie over the bounded waits a turn already holds, which the
+**Step 2a: it says, and ends nothing.** The figures below are for one ring or one request and not for a turn: five rings in one
+turn of `netd` are 100 s. So each such step is marked, and the interval is a step's and not the turn's (H4). The intervals have to lie over the bounded waits a turn already holds, which the
 first form of this table did not (W3):
 
 | Program | Bounded waits in one turn today | Interval | What is left open |
@@ -172,14 +171,14 @@ Neither is asked for here. Both grow ring 0 against the customer's target, and s
 
 ## 6. Tests
 
-T1 to T4 run under `fast` and `max` on x86-64, and T1 once on AArch64. The next boot's kept log is read for the line (S8),
-which also runs L.object.443's restart and halt, held today by inspection.
+T1 to T4 run under `fast` and `max` on x86-64, and T1 once on AArch64. The kept log is read for the line (S8).
+L.object.443's restart and halt stay held by inspection: nothing ends here any more (ledger 12917 H1).
 
 | # | Row | Passes when | Control |
 |---|---|---|---|
-| T1 | `test-watchdog`, which its boot-option rows bind to `present` today | pid 1 stopped, and init's loop held past its bound, each end in the line from `linuxd` and a reset under `ferrix.panic=reset`, a halt without it; init feeding for four timeouts ends in neither | the deadline's task not started: no report |
-| T2 | the same: the kernel's answer | the machine **resets** and does not power off | an ordinary status: it powers off |
-| T3 | **the filesystem held**, its locks taken and never let go | the line, and the reset | `end_partition_with` put back: the line, and no end |
+| T1 | `test-watchdog`, which its boot-option rows bind to `present` today | pid 1 stopped, and init's loop held past its bound, each give the line from `linuxd`, and nothing is ended; init feeding for four timeouts gives none | the deadline's task not started: no line |
+| T2 | moved: what the kernel does then is `LINUX-RESTART.md`'s E1 to E7 | | |
+| T3 | **the filesystem held**, its locks taken and never let go | the line; with `LINUX-RESTART.md`'s R4 the end too | now: the line made with `println`, which waits for the lock that is held: no line (H3). With R4: `end_partition_with` in place of the exit: no end |
 | T4 | a stop on purpose, with a watchdog **nobody feeds** and a commit held past its timeout, by init's end | no report | the disarm before the commit left out: the report |
 | T5 | the look rule, host tests: a feed in time, none, a pause of three timeouts, late looks | as §3 says | two clock readings compared: the pause expires it |
 | T6 | `watch`, host tests: a stuck turn, a lost wake, an idle loop, a long honest turn | told apart | each mark removed |
@@ -206,14 +205,8 @@ for `linuxd`'s, which is QM; AoU-48's paragraph; what the option does under `use
 
 **For the customer:**
 
-Step 1 may land switched off without either answer. Switching it on anywhere needs Q1.
+* **Q1. May a hung Linux take the machine with it? No** (2027-01-01): `LINUX-RESTART.md`.
+* **Q2. Is it switched on for the demo and the N150 box?** While it only says it, a false alarm costs a line. *Recommended:
+  on both as soon as it has landed, so that what it says is known before R4 acts on it.*
 
-* **Q1. May a hung Linux take the machine with it?** On a machine that also runs a native service, `ferrgate` say, the
-  reset ends that too, though it works. The machine's partition ending is the machine's end already, for a crash, and
-  Linux cannot be started again alone. *Recommended: yes, where `ferrix.panic=reset` is set; the service is back in the
-  time of a boot, and with Linux hung nobody can log in to help it.*
-* **Q2. Is it switched on for the demo and the N150 box?** *Recommended: after a week of `ferrix.init.watchdog=60` with
-  `ferrix.panic=reset` on one of them without a false report.*
-
-**From the review (12912):** Q3, `present` counts looks too: yes, first and alone. Q4, `EXIT_RESTART` with the cause in the
-log: enough at level none, said in `POSTMORTEM.md`. Q5, a server's self-watch needs no requirement while it only says so.
+**From the review (12912):** Q3, `present` counts looks too: yes, first and alone. Q4 falls away with Q1's answer. Q5, a server's self-watch needs no requirement while it only says so.
