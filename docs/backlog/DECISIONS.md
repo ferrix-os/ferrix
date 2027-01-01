@@ -7,6 +7,14 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2027-01-01 (customer)** **Init and networking become native first.** Shown that native services
+  still have their address from Linux, and that three servers cannot take a second Linux, the
+  customer said: "Then I would first remove the Linuxd dependencies. Init and networking should
+  become native without Linuxd dependencies". Read as: under `fast` and `max`, `netd` holds the
+  machine's lease and answers for its address, which replaces ND-1b's "the Linux side's one DHCP
+  client keeps the machine's one lease"; and a native init stands over `linuxd`. How deep that
+  init goes is still asked. See [NATIVE-BASE.md](../microkernel/NATIVE-BASE.md).
+
 * **2027-01-01 (customer)** **A hung `linuxd` does not restart the machine.** Asked whether a
   hung Linux may take the whole machine with it, native services included, the customer said no:
   "it should be recoverable and only restart services that truly depend on Linuxd". So Linux is

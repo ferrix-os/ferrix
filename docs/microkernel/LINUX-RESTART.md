@@ -11,6 +11,9 @@ had the kernel keep Linux's handles and start it again, and was **not accepted**
 instead, **a starter in Linux's own partition**, with its conditions R0', C1-C7 and D1-D4 folded in. **This form has not
 been looked at again.**
 
+**The customer, 2027-01-01, on this document: init and networking become native first.** [NATIVE-BASE.md](NATIVE-BASE.md) goes
+before every step here. The starter of §3 becomes the native init of its part 2, and §2's row on the machine's address falls away.
+
 ## 1. Today
 
 Any end of `linuxd` is the machine's: after a crash the kernel does what `ferrix.onexit` says, which by default powers the
