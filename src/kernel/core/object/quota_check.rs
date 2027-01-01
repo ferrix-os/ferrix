@@ -54,6 +54,11 @@ pub struct Report {
 ///
 /// Verifies: L.object.53, H.QUOTA.4
 pub fn run() -> Result<Report, &'static str> {
+    // A job that has ended keeps its slot while heap of the dentry and inode caches is
+    // charged to it, and the checks below reclaim all of that: so it goes before the slots
+    // are counted (two such jobs' did in `test-sysfs`, 2027-01-02).
+    while crate::user::cache::reclaim(quota::NONE, u64::MAX / 2).gave() {}
+    sched::wait_until_reaper_quiet(sched::REAPER_PATIENCE_NANOS)?;
     let slots = quota::live_slots();
     let mut report = Report::default();
     {
@@ -86,7 +91,9 @@ pub fn run() -> Result<Report, &'static str> {
             return Err("a job tree the checks emptied still holds something");
         }
     }
-    if quota::live_slots() != slots {
+    // Waited for: a process's last reference may still be the emptier's, left to it by a
+    // kill's look (L.object.374), and its job's slot goes with it.
+    if !waited_for(|| quota::live_slots() == slots) {
         return Err("the checks' jobs are gone and their quota slots are not");
     }
     Ok(report)
@@ -1217,9 +1224,10 @@ fn while_another_reclaims<A, B>(
 /// The heap refused as in [`the_heap_asks_beside_a_promise`], with a process it
 /// could have ended, and no kill asked while cache still comes back (F-109 (c)).
 ///
-/// First with clean cache for ten reclaims that each give all they are asked for,
-/// and the heap refusing after nine of them, one past the eight that a reclaim
-/// giving part may take: the tenth serves it. Then with no cache, and a reclaim
+/// First with clean cache for eleven reclaims that each give all they are asked for,
+/// and the heap refusing after ten of them, past the eight that a reclaim giving
+/// part may take and the two attempts a kill is asked between: the eleventh serves
+/// it. Then with no cache, and a reclaim
 /// counted under way that is another task's: it gives the held frames back two
 /// milliseconds later, and that serves it. `fault`, a fault's answer with its
 /// reclaims not spent, is a retry meanwhile. A reservation's growth has the same of its own
@@ -1238,7 +1246,7 @@ fn no_kill_while_cache_comes_back(
     use crate::user::cache;
     use crate::user::rehome_cache_check::{held_room, hold_free_frames_down_to, source_file};
     /// Attempts refused after a reclaim.
-    const REFUSED: u64 = 9;
+    const REFUSED: u64 = 10;
     let pages = (watermark / 2).min(1 << mm::MAX_ORDER);
     let bytes = usize::try_from(pages * PAGE_SIZE).unwrap_or(usize::MAX);
     let kills = oom::kills();
@@ -1315,6 +1323,7 @@ fn no_kill_for_a_growth_beside_a_reclaim(pages: u64) -> Result<(), &'static str>
     });
     let served = oom::kills() == kills;
     let _ = mm::reservation_resize(entry, 0);
+    let back = mm::program_floor() == mm::watermark() + mm::outstanding_promise();
     mm::reservation_unbind(entry);
     let (began, given) = grown?;
     let after = CAME_BACK.load(Ordering::Acquire).saturating_sub(began);
@@ -1326,6 +1335,9 @@ fn no_kill_for_a_growth_beside_a_reclaim(pages: u64) -> Result<(), &'static str>
     );
     if judged && !(given && served) {
         return Err("a growth was refused, or a process ended, beside another task's reclaim");
+    }
+    if !back {
+        return Err("a growth that ended still keeps frames from programs");
     }
     Ok(())
 }

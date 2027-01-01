@@ -561,8 +561,8 @@ package FerrixMemoryRequirements {
                 every free object of every size class of the heap taken, a page of heap is
                 served and the count of refused allocations a reclaim let in grows, in at most
                 three tries. Stage 5's quota check (no_kill_while_cache_comes_back), a process there to be
-                ended: with cache for ten reclaims and the attempts after nine of them failed, the
-                tenth serves the request and nobody is ended; with no cache and a reclaim counted
+                ended: with cache for eleven reclaims and the attempts after ten of them failed, the
+                eleventh serves the request and nobody is ended; with no cache and a reclaim counted
                 under way, the frames given back two milliseconds later do. Controls: the rounds of
                 a reclaim that gave all bounded at eight; another_reclaims answering no. By
                 reading: the last attempt, for a reclaim of another task's that ends between this
@@ -616,7 +616,8 @@ package FerrixMemoryRequirements {
                 the emptier nor given up (L.object.375) nor let go of by its process as it
                 closed, reaped or not, the kill itself emptying nothing where it
                 is asked (L.object.374) -- and try the heap again while the kill answers
-                retry and the free count stays under that, at most 1024 answers. It shall
+                retry and the free count stays under that, at most 1024 answers, and once more where
+                it no longer does: what a kill gave back may have come since the last try. It shall
                 fail when the allocating process is the one chosen or is ending, when nothing can
                 be killed, and at once for a block
                 larger than the heap serves. Not for a refusal
@@ -656,7 +657,7 @@ package FerrixMemoryRequirements {
                 (INTERRUPT_CANNOT, F-107). The hold's end and the kill's hand-off are
                 L.object.375's and L.object.374's cases.";
             attribute :>> parent = "H.MEM.11";
-            attribute :>> unit = ("mm::heap_or_kill", "mm::while_killing",
+            attribute :>> unit = ("mm::heap_or_kill", "mm::heap_floor", "mm::while_killing",
                 "object::oom::for_kernel_heap", "object::oom::kernel_victim_held",
                 "mm::reservation_grow");
         }
@@ -723,7 +724,10 @@ package FerrixMemoryRequirements {
                 the growth again where that gave some (L.mm.143); and it shall reclaim after a
                 kill too, but for the eight rounds after a reclaim that found nothing; in the first eight
                 rounds one that found nothing waits a millisecond for another task's under way
-                and asks no kill, and otherwise tries the growth once more first; not where it may not block and
+                and asks no kill, and otherwise tries the growth once more first; while it does so a program's frame
+                not drawn from a reservation shall be refused above the frames the growth adds too
+                (mm::reservation::Waiting), so that what a reclaim gives back is the growth's and not
+                whoever's asks next; not where it may not block and
                 not under the failure injection; a refusal for an entry not bound stands at
                 once.";
             attribute :>> criterion = "The page cache's self-check with kernel objects alone
@@ -733,18 +737,23 @@ package FerrixMemoryRequirements {
                 is admitted, and the count of growths a reclaim let in grows, in at most three
                 tries. Control: reservation_grow's reclaims removed -- the boot stops on the
                 check's 'was not admitted after a reclaim'. With a 640-page file that takes back
-                the first 320 pages reclaimed of it (check_a_growth_outlasts_who_takes_what_it_
+                the first 400 pages reclaimed of it (check_a_growth_outlasts_who_takes_what_it_
                 reclaims), more than eight reclaims give, the growth is admitted; and so with a
-                file of 325 pages, whose last reclaim gives part of what it asks and enough.
+                file of 417 pages, whose last reclaim gives part of what it asks and enough.
                 Controls: the rounds of a reclaim that gave all bounded at eight, and the kill
                 asked before the resize -- each 'was refused with clean cache left'. Stage 5's quota
                 check (no_kill_for_a_growth_beside_a_reclaim): with no cache and a reclaim counted under
                 way, a growth refused at the programs' floor is admitted once the frames come back,
                 and nobody is ended; frames that come later than a growth waits, seven milliseconds,
-                are said and not judged. Control: another_within answering no.";
+                are said and not judged. Control: another_within answering no. And test-btrfs-pressure's
+                burst boot: with 2.9 GB of clean cache, ten writers take all but 400 MiB of it in
+                seconds beside names made on a writable btrfs, four times, and nothing is ended.
+                Control: the growth's wait left out of kept_from_programs -- 'a process was ended
+                beside clean cache', three a round.";
             attribute :>> parent = "H.MEM.11";
             attribute :>> unit = ("mm::reservation_grow", "mm::reclaim_for_kernel",
-                "mm::reclaimed_for_kernel", "mm::another_within");
+                "mm::reclaimed_for_kernel", "mm::another_within",
+                "mm::reservation::Waiting::begin", "mm::reservation::Waiting::drop");
         }
         // docs/HEAP-SLAB-GIVE-BACK.md (ledger 9543, 9574, 9628 SG.2):
         // design (d)'s D1, an emptied slab page given back without a walk.
@@ -1169,15 +1178,18 @@ package FerrixMemoryRequirements {
         requirement <'L.mm.77'> aProgramStopsAtThePromise : ItemLowLevel {
             attribute :>> statement = "A frame, run or page table of a program's
                 not drawn from a reservation shall be refused when taking its n
-                frames would leave F - n < W + O.";
+                frames would leave F - n < W + O + G, G the frames that
+                refused growths wait for (L.mm.146).";
             attribute :>> criterion = "At stage 2, with 64 frames promised,
                 program frames taken until refused leave exactly W + 64 free, by each
                 of the rule's two sites: the plain path's inline floor, and take's
                 arm for a reservation without room, a frame through the reservation's
-                ledger taking no promised frame.";
+                ledger taking no promised frame; and before it, while a growth of 32 waits,
+                exactly 32 more.";
             attribute :>> parent = "H.QUOTA.15";
             attribute :>> unit = ("mm::reservation::take", "mm::take_frames",
-                "mm::allocate_program_frames", "mm::program_floor");
+                "mm::allocate_program_frames", "mm::program_floor",
+                "mm::reservation::kept_from_programs");
         }
         requirement <'L.mm.78'> theKernelStopsAtThePromise : ItemLowLevel {
             attribute :>> statement = "allocate_frames, allocate_frame_run and the
@@ -1263,7 +1275,7 @@ package FerrixMemoryRequirements {
                 "mm::reservation::bind");
         }
         requirement <'L.mm.82'> aReclaimLiftsOverThePromise : ItemLowLevel {
-            attribute :>> statement = "program_floor shall answer W + O, the
+            attribute :>> statement = "program_floor shall answer W + O + G (L.mm.77), the
                 least free count a program's frame not drawn from a reservation is
                 given at, which a machine-wide reclaim for a frame lifts the free
                 count over: a page of a file's (the load's fs::pages::reclaim_want), a

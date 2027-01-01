@@ -99,6 +99,38 @@ static SLOTS: [Slot; MOST] = [const { Slot::new() }; MOST];
 /// The outstanding promise, `O`, in frames.
 static OUTSTANDING: AtomicU64 = AtomicU64::new(0);
 
+/// Frames that growths refused for want of free ones wait for ([`Waiting`]).
+static WAITED: AtomicU64 = AtomicU64::new(0);
+
+/// A growth that waits for what reclaims give back, held for as long as it does: a
+/// program's frame is refused below its frames too, beside the promise. Without it the
+/// programs take each frame a reclaim gives at the very count the growth is short of,
+/// and it waits for as long as they ask: on the N150 a program was killed for it beside
+/// 2.9 GB of clean cache (2027-01-01).
+pub(super) struct Waiting(u64);
+
+impl Waiting {
+    /// `entry` waits to grow to `frames`.
+    pub(super) fn begin(entry: Entry, frames: u64) -> Waiting {
+        let grows = frames.saturating_sub(usage(entry).0);
+        let _ = WAITED.fetch_add(grows, Ordering::Relaxed);
+        Waiting(grows)
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        let _ = WAITED.fetch_sub(self.0, Ordering::Relaxed);
+    }
+}
+
+/// What a program's plain frame must leave free beside the watermark: the promise, and
+/// what growths wait for.
+#[inline]
+pub(crate) fn kept_from_programs() -> u64 {
+    outstanding().saturating_add(WAITED.load(Ordering::Relaxed))
+}
+
 /// One tag a frame, from the lowest frame the allocator manages.
 static TAGS: Once<(&'static [AtomicU8], Frame)> = Once::new();
 
@@ -192,7 +224,8 @@ pub(crate) enum Taking {
 /// * `L.mm.79`: a program's frames drawn from an entry with `drawn + n <=
 ///   size - kept` are given while `n` are free, and the entry's heap pages
 ///   with `drawn + n <= size`;
-/// * `L.mm.77`: a program's frames otherwise only if `free − n >= W + O`;
+/// * `L.mm.77`: a program's frames otherwise only if `free − n >= W + O` and
+///   what refused growths wait for ([`Waiting`], `L.mm.146`);
 /// * `L.mm.78`: the kernel's own only if `free − n >= O`.
 #[inline]
 pub(super) fn take(floor: Floor, free: u64, n: u64, watermark: u64) -> Option<Taking> {
@@ -201,7 +234,10 @@ pub(super) fn take(floor: Floor, free: u64, n: u64, watermark: u64) -> Option<Ta
         Floor::Program(entry) if room(entry, n, true) => (Taking::Drawn(entry), 0),
         Floor::Drawn(entry) if room(entry, n, false) => (Taking::Drawn(entry), 0),
         Floor::Drawn(_) => return None,
-        Floor::Program(_) => (Taking::Plain, watermark.saturating_add(outstanding)),
+        Floor::Program(_) => (
+            Taking::Plain,
+            watermark.saturating_add(kept_from_programs()),
+        ),
         Floor::Kernel => (Taking::Plain, outstanding),
     };
     (free.checked_sub(n)? >= least).then_some(taking)

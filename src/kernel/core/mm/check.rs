@@ -2524,7 +2524,7 @@ fn the_scrubber_leaves_a_promise_alone() -> Result<(), &'static str> {
 /// Its negative controls: the program's floor without the promise (a program
 /// takes a promised frame), the kernel's floor removed (a kernel frame is
 /// taken from the promise), admission without its test, a free that
-/// credits nothing back, a shrink tested as a growth (W1-b), and a program's
+/// credits nothing back, a growth's wait left out of the floor, a shrink tested as a growth (W1-b), and a program's
 /// frame let draw the kept share (K16 §4.4).
 ///
 /// Verifies: H.QUOTA.15
@@ -2598,6 +2598,39 @@ fn check_the_reservation_floors() -> Result<(), &'static str> {
     Ok(())
 }
 
+/// While a growth of `entry` waits for what reclaims give, a program's frames are refused
+/// at `least` and the frames it waits for, by both of the rule's sites; once it waits no
+/// more, they are the programs' again, which the caller shows.
+///
+/// Verifies: L.mm.77
+/// Verifies: L.mm.146
+fn a_waiting_growth_keeps_its_frames(
+    entry: mm::Reservation,
+    least: u64,
+    programs: &mut Chain,
+) -> Result<(), &'static str> {
+    const GROWS: u64 = 32;
+    let waiting = super::reservation::Waiting::begin(entry, PROMISED + GROWS);
+    while let Some(frame) = mm::allocate_user_frame() {
+        programs.push(frame);
+    }
+    let free = mm::free_frames();
+    if let Some(frame) =
+        super::take_frames(0, super::reservation::Floor::Program(mm::NO_RESERVATION))
+    {
+        programs.push(frame);
+        return Err("a frame through the reservation's ledger took what a growth waits for");
+    }
+    drop(waiting);
+    if free != least + GROWS {
+        return Err("a program took a frame that a growth waits for");
+    }
+    if mm::program_floor() != least {
+        return Err("a growth that waits no more still keeps frames from programs");
+    }
+    Ok(())
+}
+
 /// [`check_the_reservation_floors`]'s steps, the frames each route gave held
 /// in its chain for the caller to give back: the first frame drawn, and how
 /// many frames the routes took.
@@ -2629,6 +2662,7 @@ fn reservation_floors(
     if mm::program_floor() != floor + promise {
         return Err("the program floor is not the watermark beyond the promise");
     }
+    a_waiting_growth_keeps_its_frames(entry, floor + promise, programs)?;
     // A program's frames, drawn from nothing: refused at the watermark
     // beyond the promise.
     while let Some(frame) = mm::allocate_user_frame() {

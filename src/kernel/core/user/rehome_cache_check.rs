@@ -1098,9 +1098,13 @@ fn check_a_refused_reservation_growth_reclaims() -> Result<(), &'static str> {
     outcome
 }
 
-/// What [`Rival`] takes back of what is reclaimed: more than eight reclaims
-/// of a growth short of one frame give, and less than ten.
-const TAKEN: u64 = 320;
+/// Frames the rival's growth is short of: more than the heap gives back by itself as the
+/// file's own records go, a page now and then, which would admit a growth short of one.
+const SHORT: u64 = 9;
+
+/// What [`Rival`] takes back of what is reclaimed: more than nine reclaims give, 42 pages
+/// each (the 32 a growth asks for, what it is short of and one), and less than ten.
+const TAKEN: u64 = 400;
 
 /// A growth whose reclaims' frames others take first is admitted by further
 /// reclaims while the cache has as much as each asks for, and asks for no kill
@@ -1120,8 +1124,8 @@ const TAKEN: u64 = 320;
 fn check_a_growth_outlasts_who_takes_what_it_reclaims() -> Result<(), &'static str> {
     /// Pages to spare: the tenth reclaim gives all it asks for.
     const AMPLE: u64 = 640;
-    /// Five more than are taken: the tenth reclaim gives what is left.
-    const NEARLY: u64 = TAKEN + 5;
+    /// A few more than are taken: the tenth reclaim gives what is left, and enough.
+    const NEARLY: u64 = TAKEN + SHORT + 8;
     for pages in [AMPLE, NEARLY] {
         let mut asked = false;
         for _ in 0..3 {
@@ -1140,7 +1144,7 @@ fn check_a_growth_outlasts_who_takes_what_it_reclaims() -> Result<(), &'static s
     Ok(())
 }
 
-/// One growth of [`GROWTH`] frames, one frame short of room, beside a file of
+/// One growth of [`GROWTH`] frames, [`SHORT`] frames short of room, beside a file of
 /// `pages` pages that takes back the first [`TAKEN`] reclaimed. Whether it was
 /// refused at first and the rival took all of them: frames freed elsewhere
 /// meanwhile may admit it early, which shows nothing.
@@ -1170,7 +1174,8 @@ fn outlasts_a_rival(pages: u64) -> Result<bool, &'static str> {
     let least = mm::watermark()
         .saturating_add(mm::outstanding_promise())
         .saturating_add(GROWTH);
-    hold_free_frames_down_to(&mut held, least);
+    // Which holds one under what it is given.
+    hold_free_frames_down_to(&mut held, least.saturating_sub(SHORT - 1));
     rival.left.store(TAKEN, Ordering::Relaxed);
     let short = mm::reservation_resize(entry, GROWTH).is_err();
     let grown = short && mm::reservation_grow(entry, GROWTH).is_ok();

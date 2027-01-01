@@ -1179,10 +1179,12 @@ fn kill_victim(scope_of: Scope, scope: &Job, victim: &Arc<dyn Host>, resident: u
         Scope::Kernel => {
             println!(
                 "  oom      pid {} killed, {resident} pages resident, for the kernel's heap \
-                 with the machine out of memory ({} frames free, the watermark {})",
+                 with the machine out of memory ({} frames free, the watermark {}, {} pages of \
+                 clean cache)",
                 core.pid(),
                 crate::mm::free_frames(),
-                crate::mm::watermark()
+                crate::mm::watermark(),
+                cache::totals().reclaimable
             );
             0
         }

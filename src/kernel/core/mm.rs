@@ -874,7 +874,13 @@ pub fn reservation_usage(entry: Reservation) -> (u64, u64) {
 pub fn program_floor() -> u64 {
     WATERMARK
         .load(Ordering::Relaxed)
-        .saturating_add(reservation::outstanding())
+        .saturating_add(reservation::kept_from_programs())
+}
+
+/// The least free count the kernel's heap needs no kill at: the watermark beyond the
+/// promise alone. What a growth waits for is kept from programs, not from it.
+fn heap_floor() -> u64 {
+    watermark().saturating_add(outstanding_promise())
 }
 
 /// The bit a page table's frame record carries beside its owner's slot, so
@@ -1967,7 +1973,7 @@ fn attempt_after_a_reclaim(
         return Err(!all);
     }
     let address = shared_attempt(request, injected)
-        .ok_or_else(|| !all || free_frames() > program_floor().saturating_add(pages))?;
+        .ok_or_else(|| !all || free_frames() > heap_floor().saturating_add(pages))?;
     let _ = HEAP_RECLAIMED.fetch_add(1, Ordering::Relaxed);
     Ok(address)
 }
@@ -1995,7 +2001,7 @@ fn while_killing<R>(kill: impl FnOnce() -> R) -> R {
 /// [`crate::object::oom::KERNEL_HEAP_ANSWERS`] times; a running process
 /// that was chosen, nothing to kill, or the answers spent, and the refusal
 /// stands as before. Only while the free count is under the watermark beyond
-/// the outstanding promise ([`program_floor`]): a refusal with frames free
+/// the outstanding promise ([`heap_floor`]): a refusal with frames free
 /// above it is the heap's own (no run of the order asked for), which no kill
 /// would answer, and nor would one answer a block larger than the heap serves,
 /// however few are free. The kernel is refused at the
@@ -2019,8 +2025,12 @@ fn heap_or_kill(request: Request, injected: u64) -> Option<u64> {
         return Some(address);
     }
     for _ in 0..oom::KERNEL_HEAP_ANSWERS {
-        if free_frames() >= program_floor() {
-            return None;
+        if free_frames() >= heap_floor() {
+            // Once more: what a kill gave back may have come since the last attempt.
+            if attempt_refused() {
+                return None;
+            }
+            return shared_attempt(request, injected);
         }
         if while_killing(oom::for_kernel_heap) != Answer::Retry {
             return None;
@@ -2048,7 +2058,8 @@ fn another_within(round: u32, gave: bool) -> bool {
 /// the first [`GROWTH_RECLAIMS`] rounds of such, nor in the first
 /// [`HEAP_RECLAIMS`] of one that gave part. Past them, or once a reclaim
 /// gives nothing, a round asks the machine-wide kill as well (`L.mm.138`),
-/// and goes on while that answers retry.
+/// and goes on while that answers retry. Meanwhile the frames it adds are kept from
+/// programs ([`reservation::Waiting`]), or they take what each round gives back.
 ///
 /// Before 2026-12-31 the reclaims ended at eight and the kills went on alone,
 /// one each quarter of a second: a program of four threads turning from
@@ -2076,18 +2087,17 @@ pub fn reservation_grow(entry: Reservation, frames: u64) -> Result<(), Refused> 
         return answer;
     }
     let _suspended = heap_scope_suspended();
+    let _waiting = reservation::Waiting::begin(entry, frames);
     // Rounds yet without a reclaim, after one that found nothing.
     let mut dry = 0;
     for round in 0..oom::KERNEL_HEAP_ANSWERS {
-        let Err(Refused::Short(short)) = answer else {
+        let Err(Refused::Short(_)) = answer else {
             return answer;
         };
         if dry == 0 {
-            // A little more than it is short of: what programs take before
-            // the resize. The reclaim adds what the free count lacks of the
-            // programs' floor, which `short` has in it already: up to a
-            // watermark of cache too much, in a round that finds it.
-            let (gave, all) = reclaimed_for_kernel(short.saturating_add(HEAP_RECLAIM_LEAST));
+            // A little more than it is short of, which the reclaim adds itself: what
+            // the free count lacks of the programs' floor, with the growth in it.
+            let (gave, all) = reclaimed_for_kernel(HEAP_RECLAIM_LEAST);
             let waited = another_within(round, gave);
             // With nothing given too: another's may have ended since.
             answer = reservation_resize(entry, frames);

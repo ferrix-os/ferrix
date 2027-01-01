@@ -383,6 +383,80 @@ echo "pressure: done"
 $B poweroff -f
 "#;
 
+/// The burst boot's memory unless `--memory` says otherwise, in MiB: cache enough that
+/// ten writers need seconds to take it.
+const BURST_MEMORY_MIB: u32 = 3072;
+
+/// Times the burst boot fills the cache and has it taken.
+const BURST_ROUNDS: u64 = 4;
+
+/// What the burst leaves of `MemAvailable`, in MiB: many times what the names take.
+const BURST_LEAVES_MIB: u64 = 400;
+
+/// The burst boot's script: the cache filled by reading, then ten writers at once take
+/// all of it but [`BURST_LEAVES_MIB`], half by two into a memory filesystem and half by
+/// eight as memory of their own, whose pages nothing reclaims, while three shells make names on a writable btrfs and a reader goes on
+/// filling the cache. Every frame a reclaim gives back is taken at once by a writer, so
+/// the kernel's own requests are refused time after time with gigabytes of clean cache
+/// left. On the N150 (2027-01-01) the same burst had Endfield killed for the kernel's
+/// heap beside 2.9 GB of it. Nothing may be killed here.
+const BURST_GUEST: &str = r#"#!/bin/sh
+B=/bin/busybox
+say() { echo "pressure: $*"; }
+cs() { read u r < /proc/uptime; echo $(( ${u%.*} * 100 + 1${u#*.} - 100 )); }
+mem() { while read k v u; do [ "$k" = "$1:" ] && { echo $v; return; }; done < /proc/meminfo; }
+D=/data/b; M=/tmp/b
+$B mkdir -p /tmp $D/n $M || { say "FAIL mkdir $D $M"; echo "pressure: done"; exit 1; }
+i=0; while [ $i -lt @FILES@ ]; do
+  $B dd if=/dev/zero of=$D/big$i bs=1048576 count=@FILE_MIB@ 2>/tmp/dd.err || say "FAIL fill big$i: $($B cat /tmp/dd.err)"
+  i=$((i + 1))
+done
+$B sync
+name=n; k=0; while [ $k -lt 199 ]; do name=${name}x; k=$((k + 1)); done
+names() {
+  n=0
+  while [ ! -e /tmp/stop.$1 ]; do
+    : > $D/n/$name$1.$2.$n || { say "FAIL create name $1.$2.$n"; break; }
+    n=$((n + 1))
+  done
+  echo $n > /tmp/made.$1.$2
+}
+c=0; while [ $c -lt @ROUNDS@ ]; do
+  i=0; while [ $i -lt @FILES@ ]; do $B cat $D/big$i > /dev/null; i=$((i + 1)); done
+  full=$(mem Cached); each=$(( ($(mem MemAvailable) / 1024 - @LEAVES@) / 4 ))
+  for w in 0 1 2; do names $c $w & done
+  ( while [ ! -e /tmp/stop.$c ]; do for f in $D/big*; do [ -e /tmp/stop.$c ] || $B cat $f > /dev/null; done; done ) &
+  ( least=$full; while [ ! -e /tmp/stop.$c ]; do
+      a=$(mem MemAvailable); [ $a -lt $least ] && least=$a; $B usleep 50000
+    done; echo $least > /tmp/least.$c ) &
+  t0=$(cs); p=
+  for w in 0 1; do
+    ( $B dd if=/dev/zero of=$M/$w bs=1048576 count=$each 2>/tmp/dd.$c.$w || say "FAIL take $c.$w: $($B cat /tmp/dd.$c.$w)" ) &
+    p="$p $!"
+  done
+  files=$p; p=
+  # And as a program's own memory: a buffer that large, kept until the pipe is read, which
+  # is once the files are whole and a while after: all of it is held at one time.
+  for w in 2 3 4 5 6 7 8 9; do
+    ( $B dd if=/dev/zero bs=$((each / 4))M count=1 2>/tmp/dd.$c.$w | ( while [ ! -e /tmp/held.$c ]; do $B usleep 100000; done; $B cat > /dev/null )
+      $B grep -q '^1+0 records out' /tmp/dd.$c.$w || say "FAIL take $c.$w: $($B cat /tmp/dd.$c.$w)" ) &
+    p="$p $!"
+  done
+  wait $files; $B sleep 3; $B touch /tmp/held.$c; wait $p; t1=$(cs)
+  $B sleep 1; $B touch /tmp/stop.$c; wait
+  read least < /tmp/least.$c
+  # A round that took less shows nothing of a kill beside cache.
+  [ $least -lt $((@LEAVES@ * 2048)) ] || say "FAIL take $c: $least kB stayed available"
+  say "burst: round $c: Cached $full kB, $((each * 4)) MiB taken in $(( t1 - t0 )) cs, MemAvailable $least kB at the least, $($B cat /tmp/made.$c.* | $B awk '{n+=$1}END{print n}') names"
+  $B rm -f $M/*
+  c=$((c + 1))
+done
+$B sync 2>/tmp/sync.err || say "FAIL sync: $($B cat /tmp/sync.err)"
+say "burst: $c of @ROUNDS@ rounds"
+echo "pressure: done"
+$B poweroff -f
+"#;
+
 /// The most of the cache the eviction boot may lose while it makes its small
 /// files, in percent of what was cached before: they take a few tens of
 /// megabytes, so losing half of a 600 MB cache is not reclaim's shortfall.
@@ -437,11 +511,12 @@ fn run(arch: Arch, args: &Args) -> Result<()> {
     // kernel's heap growing with no clean cache left, joined the gate on
     // 2026-11-08 (mem-pressure).
     let boots = std::env::var("FERRIX_PRESSURE_BOOTS")
-        .unwrap_or_else(|_| "floor,evict,commit,hog".to_owned());
+        .unwrap_or_else(|_| "floor,evict,commit,burst,hog".to_owned());
     for kind in [
         Kind::Floor,
         Kind::Evict,
         Kind::Commit,
+        Kind::Burst,
         Kind::Hog,
         Kind::Cgroup,
     ] {
@@ -469,6 +544,7 @@ enum Kind {
     Floor,
     Evict,
     Commit,
+    Burst,
     Hog,
     Cgroup,
 }
@@ -486,6 +562,12 @@ fn guest_script(kind: Kind, machine: &Args) -> String {
         HOG_GUEST
             .replace("@LEAVES@", &hog_leaves_kib().to_string())
             .replace("@NEW@", &HOG_NEW_NAMES.to_string())
+    } else if kind == Kind::Burst {
+        BURST_GUEST
+            .replace("@FILES@", &evict_files(machine).to_string())
+            .replace("@FILE_MIB@", &EVICT_FILE_MIB.to_string())
+            .replace("@ROUNDS@", &BURST_ROUNDS.to_string())
+            .replace("@LEAVES@", &BURST_LEAVES_MIB.to_string())
     } else if kind == Kind::Commit {
         COMMIT_GUEST
             .replace("@FILES@", &evict_files(machine).to_string())
@@ -508,6 +590,7 @@ impl Kind {
             Kind::Floor => "floor",
             Kind::Evict => "evict",
             Kind::Commit => "commit",
+            Kind::Burst => "burst",
             Kind::Hog => "hog",
             Kind::Cgroup => "cgroup",
         }
@@ -525,7 +608,11 @@ fn boot(
     let arch = parts.arch;
     let cgroup = kind == Kind::Cgroup;
     let memmax = u64::from(machine.memory) * 1024 * 1024 / 2;
-    let script = guest_script(kind, machine);
+    let mut machine = machine.clone();
+    if kind == Kind::Burst && !machine.memory_given {
+        machine.memory = BURST_MEMORY_MIB;
+    }
+    let script = guest_script(kind, &machine);
     let image = parts.image_with(
         shell_bytes,
         SCRIPT,
@@ -533,7 +620,6 @@ fn boot(
         &qemu::init_option(SCRIPT),
         &["bin/busybox"],
     )?;
-    let mut machine = machine.clone();
     machine.data_image = Some(volume(arch)?);
     machine.data_image_kept = true;
     if kind == Kind::Evict {
@@ -549,6 +635,14 @@ fn boot(
              then {HOG_NEW_NAMES} names of 200 bytes made by the shell alone",
             machine.memory,
             hog_leaves_kib() / 1024
+        );
+    } else if kind == Kind::Burst {
+        println!(
+            "  {arch}: {} MiB of memory, the cache filled with {} files of {EVICT_FILE_MIB} MiB, \
+             then all but {BURST_LEAVES_MIB} MiB taken by ten writers beside names made, \
+             {BURST_ROUNDS} times",
+            machine.memory,
+            evict_files(&machine)
         );
     } else if kind == Kind::Commit {
         println!(
@@ -595,6 +689,7 @@ fn boot(
     println!("  {arch}: the boot took {took} s");
     let judged = match kind {
         Kind::Evict => judge_evict(&ours),
+        Kind::Burst => judge_burst(&ours, &lines),
         Kind::Hog => {
             let kernel: Vec<&str> = lines.iter().map(|l| l.trim()).collect();
             judge_hog(&ours, &kernel, served())
@@ -805,12 +900,50 @@ fn judge_heap_kills(kind: Kind, lines: &[String], served: bool) -> std::result::
     }
     match (kind, heap_kills(lines.iter().map(String::as_str))) {
         // [`judge_hog`] says how many belong to it, by who serves the programs.
-        (Kind::Hog, _) | (Kind::Floor | Kind::Evict | Kind::Commit | Kind::Cgroup, 0) => Ok(()),
+        (Kind::Hog, _) => Ok(()),
+        (Kind::Floor | Kind::Evict | Kind::Commit | Kind::Burst | Kind::Cgroup, 0) => Ok(()),
         (_, n) => Err(format!(
             "{n} kills for the kernel's heap (`{HOG_KILL}`) in the {} boot",
             kind.name()
         )),
     }
+}
+
+/// Verifies: L.mm.136, L.mm.146, L.object.102
+///
+/// Whether the burst boot finished every round, nothing failed, and no process was ended
+/// for want of memory, whoever asked: clean cache was there in all of it.
+fn judge_burst(ours: &[&str], lines: &[String]) -> std::result::Result<(), String> {
+    let kernel: Vec<&str> = lines.iter().map(|l| l.trim()).collect();
+    if let Some(aborted) = aborted(&kernel) {
+        return Err(format!("the volume aborted a transaction: {aborted}"));
+    }
+    if let Some(killed) = killed_unasked(&kernel)? {
+        return Err(format!("a process was ended beside clean cache: {killed}"));
+    }
+    if let Some(failed) = ours.iter().find(|l| l.starts_with("pressure: FAIL")) {
+        return Err(format!("a step failed: {failed}"));
+    }
+    let wanted = format!("pressure: burst: {BURST_ROUNDS} of {BURST_ROUNDS} rounds");
+    if !ours.contains(&DONE) || !ours.contains(&wanted.as_str()) {
+        return Err(format!("the guest never said `{wanted}` and `{DONE}`"));
+    }
+    Ok(())
+}
+
+/// The first line that says a process was ended for want of memory once the guest's
+/// script has begun: the boot's own checks end some on purpose before it. An error
+/// where no line says that it began, which would hide every kill.
+fn killed_unasked<'a>(kernel: &[&'a str]) -> std::result::Result<Option<&'a str>, String> {
+    let begun = kernel
+        .iter()
+        .position(|line| line.contains("starting") && line.contains(SCRIPT))
+        .ok_or_else(|| format!("no line says that `{SCRIPT}` was started"))?;
+    Ok(kernel
+        .iter()
+        .skip(begun)
+        .copied()
+        .find(|line| line.contains(KILLED)))
 }
 
 /// Verifies: L.mm.138
@@ -903,6 +1036,27 @@ mod tests {
             DONE,
         ];
         assert!(judge(&stalled).is_err());
+    }
+
+    #[test]
+    fn the_burst_boot_fails_on_a_kill_a_round_short_or_no_line_to_start_from() {
+        let rounds = format!("pressure: burst: {BURST_ROUNDS} of {BURST_ROUNDS} rounds");
+        let ours = [rounds.as_str(), DONE];
+        let on_purpose = "oom      pid 511 killed, 5844 pages resident, for the kernel's heap";
+        let start = format!("init     starting /bin/sh {SCRIPT}");
+        let lines = |all: &[&str]| all.iter().map(|l| (*l).to_owned()).collect::<Vec<_>>();
+        let good = lines(&[on_purpose, &start, &rounds, DONE]);
+        assert_eq!(judge_burst(&ours, &good), Ok(()));
+        for kill in [
+            "oom      pid 606 killed, 711 pages resident, for the kernel's heap with the",
+            "oom      pid 607 killed, 711 pages resident, for a fault with the machine",
+        ] {
+            let killed = lines(&[on_purpose, &start, kill, &rounds, DONE]);
+            assert!(judge_burst(&ours, &killed).is_err());
+        }
+        assert!(judge_burst(&ours, &lines(&[on_purpose, &rounds, DONE])).is_err());
+        assert!(judge_burst(&[DONE], &good).is_err());
+        assert!(judge_burst(&["pressure: FAIL take 0.1: Killed", &rounds, DONE], &good).is_err());
     }
 
     #[test]

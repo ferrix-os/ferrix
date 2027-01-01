@@ -399,7 +399,8 @@ frames always took: clean cache reclaimed first, then the fault fails
   128 (`GROWTH_RECLAIMS`) while each gives all, each of at most
   `HEAP_RECLAIM_MOST` (16384) pages and the shortfall to the programs' floor
   (the watermark beyond the reservations' promise, where the kernel's own
-  frames stop: at most 8193). It begins none once a second has passed
+  frames stop: at most 8193, and what refused growths wait for besides, at most
+  16384 a writable mount, L.mm.146). It begins none once a second has passed
   (`HEAP_RECLAIM_NANOS`), so it ends within that and one reclaim. It stops at the first
   that gives nothing back, unless another task's reclaim is under way, which it waits
   for a millisecond at a time, within the same bounds (`cache::another_reclaims`; a
