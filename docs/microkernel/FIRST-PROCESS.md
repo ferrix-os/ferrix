@@ -1,6 +1,6 @@
 # FIRST-PROCESS: the kernel starts the partition manager, and makes a partition when asked
 
-**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900), and step 2c, the description's row for the machine's partition (§3.6); step 3 is not judged.** The customer, 2026-12-31, on `max` and `fast`:
+**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900), and step 2c, the description's row for the machine's partition (§3.6); step 3 is designed in four parts (§9, ledger 12913): 3a and 3b may be built on conditions, 3c not as proposed.** The customer, 2026-12-31, on `max` and `fast`:
 "why is the startup code of linuxd in the kernel [...] that does not make any sense"; to starting now instead of last,
 "yes"; on the first form: "ideally the manager or someone else should request it as they should know that we need such a
 partition from either compile time or run time config". It is `TINY-KERNEL.md` §3.9 and Cut 8 (D6, "yes" 2026-11-05).
@@ -246,7 +246,10 @@ use.
 | **2a** | **Built:** §3.5, the archive's own pages handed on, booted at 16 MiB and at 72 MiB from a disk root before any of 2b is written (FP.12) | -164, *measured* |
 | **2b** | **`linuxd` leaves:** §3.1's request, composed in `partmgr`; `linuxd_start.rs` goes, one way to make a partition comes | -142 in `max`, +11 in `user` and `fast`, *measured*; -150 to -250 was expected |
 | **2c** | **Built:** §3.6, the description's row for the machine's own partition | -2, *measured* |
-| **3** | `devmgr` the same way; the filter and the parser follow it out of ring 0. Not reviewed | -250 to -350 |
+| **3a** | *Proposed, §9.2:* what only a kernel with a load does for `devmgr` leaves the `personality=user` files | -250 to -290 in all six sets, *counted, not measured* |
+| **3b** | *Proposed, §9.3:* the manager asks for `devmgr` too | +10 to +50 |
+| **3c** | *Refused as proposed, §9.4:* the filter stays the kernel's; the rest of the description may leave, by a design of its own | -600 to -750 |
+| **Cut 7** | Not this document's: who composes DEVICES, `TINY-KERNEL.md` §3.6 | §3.6's |
 
 **Step 1's terms (S1-S4):** the kernel *says* in its first message that there is no description, and the manager never infers
 it; a malformed one still stops the boot; an image without `sbin/partmgr` stops by name; L.object.320 and 326, H.DEV.12 and
@@ -293,3 +296,108 @@ ring of `certification-item.json` (BOOT-AUTHORITY, BA.9).** Step 2b enters `part
 | FP.5 the order | §3.3 | FP.12 small machines | §3.5; again after 2b |
 | FP.6 attested messages | §3.3 | FP.13 failures | §3.3 |
 | FP.7 the format | §3.4 | FP.14 the item | §3.6 |
+
+## 9. Step 3: `devmgr` (2027-01-01; no code)
+
+**Review (ledger 12913; internal, not independent verification, F-27): 3a OK IF A1-A7, 3b OK IF B1-B6, 3c NO as proposed, a
+narrower form may come under C1-C6, the order OK.** Its corrections of fact are made below; its conditions stand at the end of each part.
+
+"`devmgr` the same way; the filter and the parser follow it out of ring 0" was one line and one figure, -250 to -350. Read
+in the code it is four things that do not depend on each other, of very different worth and risk.
+
+### 9.1 What ring 0 does for `devmgr` today
+
+Counted without blanks and comments at 3a8f3b16e. `discovery/devmgr.rs` is 810 lines, `boot_authority.rs` 737,
+`ferrix-partition-desc`'s `lib.rs` 800.
+
+| What | Lines | Goes with |
+|---|---:|---|
+| **Bookkeeping nobody reads under `personality=user`:** `BINDINGS` and `record` (what `devmgr` reports), `PENDING`, `ANSWERED`, `DriverName`, `driver_of`, `KEPT` and its fingerprint (a second start), `DRIVER_ENDINGS` with `note_driver` (how a driver ended), the room taken for those tables, their capacities held since the seal and the check of that, `CHANNEL`, `ferrix.devmgr=init` | about 280, all of it counted in every set, since a file is counted whole | 3a |
+| Starting it: reading its image, its process, its row's judging, the two channels to `linuxd`, its watch | about 170 | 3b |
+| Driver images by the manifest's names, each sealed in a VMO | about 80 | Cut 7 |
+| DEVICES: each node twice, in as many messages as it takes | about 145 | Cut 7 |
+| The filter: the description's devices found (`node_of`), kept (`HELD`), left out | about 75 | 3c |
+| The description's other uses in ring 0: images sealed for the manager, its units' network pairs, a file server's channels, the promises | about 250, and the parser's 800 | 3c |
+
+**Nobody reads it:** under `personality=user` the kernel writes DEVICES and hears nothing further (`start_detached`). `record` is
+called by its own check alone. `driver_ending` is not built there, while `note_driver` fills its table once for each mapping or interrupt a driver
+makes. `driver_of` has one reader, `rehome_check::check_drivers_sealed`, which runs before `devmgr` starts and so always reads none. `KEPT` is filled
+only under `ferrix.devmgr=init`, for a second start that the one call never makes.
+`CHANNEL` keeps a clone of what is `linuxd`'s end, so the kernel holds open a channel it says it does not hear. That hides a
+fault of `devmgr`'s (A6 below). With `ferrix.devmgr=init` the kernel says that pid 1 starts `devmgr`, and starts it itself.
+
+### 9.2 Step 3a: the bookkeeping goes where it is read
+
+The items of the first row move, as they are, into `discovery/devmgr/hybrid.rs`, which a `personality=user` build does not compile. `read_set` hands
+its names to `write_devices` directly. No authority moves, no message changes, `devmgr` sees the same bytes.
+
+* **K16.9** (a table sized at boot refuses and never grows, FX-0984) loses these four tables because they are gone, not
+  because they are unchecked: `hold_the_tables`, `TABLES_AT_SEAL` and their check have nothing left to hold under `retyped`, which is
+  a `personality=user` value. To settle: whether the requirement and the code FX-0984 are retired or kept for the next table.
+* **`present` and `desktop` are untouched:** `test-kernel-symbols` equal on both, as in Cut 1's first part.
+* `ferrix.devmgr=init` is refused in a line by a kernel that cannot do it.
+
+**Conditions (12913).** A1, the facts, is met above. A2: the "bound" arm of `check_drivers_sealed` is built only where `driver_of` is. A3: paths change, so
+`present` and `desktop` owe a rename list with sizes and bodies equal on both architectures, the coverage carried with `--rename`, the units of
+L.user.174 and L.device.49, and `hybrid.rs` on `check-kernel-shape.py`'s lists with a control. A4: FX-0984 goes onto `gen-panic-catalog.py`'s `WITHDRAWN` list, and
+`hold_the_tables`, `TABLES_AT_SEAL` and both checks go; K16.9 stays open for the process table, the address waits and the slot chunks; `K16.md`, BACKLOG, the
+allocation audit and `MAX-DEVICES.md` follow. A5: `by_init` is false in a `personality=user` kernel, whose audit record says today that pid 1 starts `devmgr`.
+A6: without the clone `devmgr` sees its channel closed once `linuxd` ends, and its serve loop re-arms a closed channel, which fires at once: a busy loop
+until the machine stops. `devmgr` is corrected first. A7: the figure, as §5 has it now.
+
+### 9.3 Step 3b: the manager asks for `devmgr`
+
+ASK (§3.1) becomes version 2: the 64 bytes at 16 stay, and a second path of 64 bytes follows, the drivers' manager's image; empty for none. The manager's
+default is `sbin/devmgr`. So the kernel's one program by name is the manager.
+
+* **The kernel still makes everything of it:** the `drivers` job, DEVICES, the channels, its row, its watch. The manager gets no
+  handle of it, as with a partition, and H.OBJ.22 stands for the same reason (§3.1).
+* **The order:** today `devmgr` starts before OPEN. It would be made after ASK with the partitions, its images sealed before the
+  seal, and started after the seal, before the machine's partition (L.object.442 then covers it).
+* **An image without `devmgr`** boots today with a line. It goes on doing so: a path that is not in the archive is said and left out, unlike
+  a partition's.
+* **Its end stays the kernel's to answer** (BA.8): the kernel made its process, so the watch and the quiesce need nobody's word. That
+  settles §4's open row: the manager does not ask for it.
+* **What it is worth:** who decides, and the order: then only the manager and what it started runs before the seal. Not lines.
+
+**Conditions (12913).** B1: whoever is named gets every device that is not held, so H.DEV.12 and H.DEV.18 say that the manager names it, and its image is from
+the archive, sealed, measured and its digest said; the filter and the TPM rule stay by device, whatever is named. B2: everything is made before the seal and only
+the start comes after: both jobs and their promises before `the_rest`, the images before `hand_on`, DEVICES, the bootstrap handle and the watch's
+task before the seal; L.object.438 and 442 rewritten. B3: a start that fails after the seal ends the process, so that its channels close, and the boot goes on; a
+case for it. B4: 16 and 72 MiB again, with both draws against their promises. B5: a timed pair of boots. B6: lines of their own for empty,
+absent and refused; version 2 in the host tests and the fuzz target, and a control of the order.
+
+### 9.4 Step 3c: the description leaves ring 0
+
+This is where the lines are, and it changes who keeps a safety device from `devmgr`. Today the kernel reads the description to hold those
+devices back, seal images, make pairs and count promises; the manager reads the same bytes again for the rest.
+
+**The form proposed for review:** the kernel gives the manager its job, the log and the description's sealed bytes, and serves
+a short list of requests on its channel until READY: *seal me the file at this path*; *hold the device at this place for me*; *promise
+me this much*. Channels the manager makes itself. Then ASK, with the channel ends it names for `devmgr` and the partitions.
+
+What has to be answered before it is a design:
+
+1. **The barrier.** BA.2 and H.DEV.12 have the kernel keep a safety device from `devmgr` whatever anyone in ring 3 does. After 3c a fault in the manager
+   can leak one. The manager already holds those devices and decides which partition gets them, so the trust is not new, but a
+   second pair of eyes is lost. A kernel rule that nothing is given to `devmgr` before READY, and that what was held stays held, keeps the
+   order; it does not keep the choice.
+2. **The evidence.** `ferrix-partmgr` is in the load ring at level none and F-132 owes its evidence. Moving a barrier onto it raises what
+   that evidence must show.
+3. **Words of the kernel's that become the manager's:** a unit's port declaration (L.object.397) is attested as the kernel's own.
+4. **Handles in ASK.** §3.1's request carries none, which is why the manager holds nothing of a partition's. Channel ends would end that, or the
+   kernel goes on making those pairs when asked.
+5. **The saving is an estimate** of what leaves (about 1,050) less what the requests cost (100 to 250).
+
+**Refused in this form (12913).** The filter stays in ring 0: `ferrix-partmgr` is at level none, and a rule about the order does not keep the choice. TINY-KERNEL
+TK.12's sentence that the filter goes to `partmgr` took it for certified and is withdrawn to that extent. **A narrower form may come for review:** C1, the kernel keeps the
+device list, one fixed table behind the header of the same measured file (about 60 lines to read), with `node_of`'s tests and FX-0953, and every listed device is
+withheld from `devmgr`. C2, rows, images, services and links may leave. C3, no handle in any request: the kernel makes each pair, and L.object.397 says whose word
+a declaration then is. C4, the manager's own promise before it runs, one further request before READY, bounded and then fixed. C5, requests only before
+READY, counted, within one patience, a malformed one stopping the boot, the parser fuzzed. C6, every requirement whose unit leaves, with who shows it afterwards;
+in no profile with a claim before `partmgr` is in the item ring with F-132's evidence. A prototype is measured before it is decided.
+
+### 9.5 The order proposed
+
+3a, then 3b, each alone (3b may also wait for Cut 7); 3c only in the narrower form, after a design of its own is cleared. DEVICES and the driver images stay until Cut 7, which takes them out by a
+different road (a table and a handle on the bus, reviewed OK IF TR.14-TR.18); moving them to the manager first would be work done twice.
