@@ -45,6 +45,9 @@
 //! and the heap's on the whole. The share is part of the promise, outstanding
 //! until the heap draws it. None unless the kernel set one.
 
+#[cfg(ferrix_kernel_memory = "retyped")]
+pub(super) mod adopted;
+
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 
 use ferrix_frame::Frame;

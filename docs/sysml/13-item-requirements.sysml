@@ -125,7 +125,9 @@ package FerrixItemRequirements {
         requirement <'H.MEM.6'> framesZeroedBeforeUse : ItemHighLevel {
             attribute :>> statement = "A physical frame shall hold only zeros when it
                 is committed to a VMO, mapped into a user address space for the first
-                time, or made a page table.";
+                time, or made a page table; but for the initramfs's own pages, which
+                the kernel makes linuxd's archive as the loader filled them
+                (L.object.427).";
             attribute :>> criterion = "A frame written with a pattern, freed and
                 committed again reads 0 non-zero bytes of its 4096 before the new
                 owner's first write, for a VMO page and for a page table alike.";

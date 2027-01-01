@@ -3483,8 +3483,8 @@ pub fn with_initrd<T>(read: impl FnOnce(&[u8]) -> T) -> Option<T> {
     // SAFETY: (KMEM) the loader read the archive into memory the map reports
     // as `Initrd`, which nothing writes after the hand-off, and
     // `keep_initrd` checked all of it is inside the direct map. Its frames go
-    // to the allocator only once `give_back_initrd`, or `initrd_cut::narrow_initrd` for a
-    // part of it, has taken it out of this
+    // to the allocator, or into a VMO, only once `give_back_initrd`, or
+    // `initrd_cut::take_from` for a part of it, has taken them out of this
     // lock, which `held` keeps from happening until `read` has returned, and
     // `read`'s answer cannot borrow the slice.
     let bytes =

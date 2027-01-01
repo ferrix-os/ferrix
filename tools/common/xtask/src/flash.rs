@@ -165,7 +165,8 @@ pub(crate) fn card_initramfs(arch: Arch, archive: &[u8]) -> Result<Vec<u8>> {
         before / 1024,
         after / 1024
     );
-    crate::initramfs::digests_of_what_it_holds(&stripped)
+    // Shorter programs: what follows the native ones begins a page again.
+    crate::initramfs::natives_first(&crate::initramfs::digests_of_what_it_holds(&stripped)?)
 }
 
 /// The native programs without their debug information and symbols, for an image under

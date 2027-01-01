@@ -166,8 +166,8 @@ pub(crate) fn set_promise_check(check: PromiseCheck) {
     let _ = PROMISE_CHECK.call_once(|| check);
 }
 
-/// The frames of its promise the partition has drawn: a moved archive's
-/// ([`crate::linuxd_move`]) are among them, and in no promise's way.
+/// The frames of its promise the partition has drawn: those of an archive handed on
+/// ([`crate::linuxd_archive`]) are among them, and in no promise's way.
 #[cfg(ferrix_kernel_memory = "retyped")]
 fn drawn(partition: &job::Job) -> u64 {
     partition
@@ -209,6 +209,8 @@ fn promise_for_partition(partition: &job::Job) -> Result<(u64, u64), &'static st
 /// room, each well inside its own promise.
 fn region_for(partition: &Arc<job::Job>) -> Result<Arc<Region>, &'static str> {
     #[cfg(ferrix_kernel_memory = "retyped")]
+    crate::linuxd_archive::refuse_too_small();
+    #[cfg(ferrix_kernel_memory = "retyped")]
     partition
         .set_kernel_reservation((drawn(partition) + crate::mm::free_frames() / 8) * PAGE_SIZE)
         .map_err(|_| "no first reservation for the partition")?;
@@ -221,14 +223,14 @@ fn region_for(partition: &Arc<job::Job>) -> Result<Arc<Region>, &'static str> {
 /// its programs refused by name before linuxd runs (L.object.345). Answers the arena's
 /// frames.
 ///
+/// The initramfs is given back before this ([`crate::linuxd_archive::load_last`]), since the
+/// promise counts on its frames.
+///
 /// # Errors
 ///
-/// The initramfs not given back (a caller that may not block, nothing held): the
-/// promise counts on its frames, so that is the start's error by name.
+/// No promise for the partition.
 #[cfg(ferrix_kernel_memory = "retyped")]
 fn size_the_arena(partition: &Arc<job::Job>, archive_len: u64) -> Result<u64, &'static str> {
-    let _given = crate::mm::give_back_initrd()
-        .ok_or("the initramfs could not be given back before linuxd's promise")?;
     // What the initramfs held is free now, and the partition's. The first promise was
     // taken while it was held, so its frames came back outside every promise, where
     // nothing of linuxd's can draw them (n27b-diag640c: 31837 frames, 124 MiB, of a 640 MiB
@@ -404,8 +406,8 @@ fn start(
     crate::sched::windows::assign(&partition, crate::sched::windows::FIRST)
         .map_err(|_| "the partition's job took no partition")?;
     #[cfg(ferrix_kernel_memory = "retyped")]
-    let ((archive, archive_len), left) =
-        crate::linuxd_move::hand_archive(cmdline, further, &partition)?;
+    let ((archive, archive_len), unfilled) =
+        crate::linuxd_archive::hand_archive(cmdline, further, &partition)?;
     for (index, row) in further.iter().enumerate() {
         if let Err(why) = start_further(cmdline, index + 1, row, &archive, archive_len) {
             println!("  linuxd {} did not start: {why}", index + 1);
@@ -421,7 +423,7 @@ fn start(
     #[cfg(not(ferrix_kernel_memory = "retyped"))]
     let entry = load_first(region.space())?;
     #[cfg(ferrix_kernel_memory = "retyped")]
-    let entry = crate::linuxd_move::load_last(region.space(), left)?;
+    let entry = crate::linuxd_archive::load_last(region.space(), unfilled)?;
     // Under `retyped` the arena is sized from a promise taken once the initramfs is back
     // ([`size_the_arena`]); without it there is no reservation, and the arena is what a
     // file server's share leaves of the free count (L.object.431).

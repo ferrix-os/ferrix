@@ -380,7 +380,6 @@
         "devmgr_policy.rs",
         "discovery/first_image.rs",
         "discovery/first_image_check.rs",
-        "discovery/image_steps.rs",
         "discovery/firmware.rs",
         "discovery/mod.rs",
         "discovery/pci.rs",
@@ -410,7 +409,7 @@
         "syscall/unmap_check.rs",
         "build_flags.rs",
         "kernel_item.rs",
-        "linuxd_move.rs",
+        "linuxd_archive.rs",
         "linuxd_start.rs",
         "boot_authority.rs",
         "first_rows.rs",
@@ -1358,7 +1357,6 @@
     ],
     "image_service": [
       "discovery/first_image.rs",
-      "discovery/image_steps.rs",
       "src/kernel/services/first-image/lib.rs",
       "src/kernel/interfaces/lib.rs"
     ],

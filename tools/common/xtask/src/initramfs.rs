@@ -430,6 +430,91 @@ pub(crate) fn with_files_changed(
     out.finish()
 }
 
+/// The file behind the programs Linux starts none of, whose contents end a page
+/// (`src/kernel/core/linuxd_archive.rs`, `NATIVE_END`).
+pub(crate) const NATIVE_END: &str = "sbin/.native-end";
+
+/// Whether `name` is a program only the kernel or the manager starts: no Linux program runs
+/// one. `MANIFEST` is linuxd's to read.
+fn is_native(name: &str) -> bool {
+    const PROGRAMS: [&str; 7] = [
+        "btrfsd",
+        "devmgr",
+        "linuxd",
+        "netd",
+        "partmgr",
+        "restricted-check",
+        "tpmd",
+    ];
+    let below = |directory: &str| {
+        name.strip_prefix(directory)
+            .and_then(|rest| rest.strip_prefix('/'))
+    };
+    below(native::DIRECTORY).is_some_and(|program| PROGRAMS.contains(&program))
+        || below(native::DRIVERS).is_some_and(|driver| driver != native::MANIFEST)
+}
+
+/// `archive`, when it carries linuxd, with the programs of [`is_native`] before everything
+/// else and [`NATIVE_END`] behind them: what follows that file begins a page and is an
+/// archive of its own, so the kernel hands linuxd its pages and knows none of their names.
+/// Their directories go before them too, for who unpacks the whole. An archive ordered
+/// already is ordered anew: the last thing done to one, after whatever changes a size.
+///
+/// # Errors
+///
+/// An archive that does not parse.
+pub(crate) fn natives_first(archive: &[u8]) -> Result<Vec<u8>> {
+    const PAGE: usize = 4096;
+    let mut entries = Vec::new();
+    for entry in ferrix_cpio::Archive::new(archive).entries() {
+        entries.push(entry.map_err(|error| Error::new(format!("reading the archive: {error:?}")))?);
+    }
+    if let Some(end) = entries.iter().position(|entry| entry.name == NATIVE_END) {
+        // The directories before it are among what follows as well.
+        let rest = entries.split_off(end + 1);
+        entries.retain(|entry| is_native(entry.name));
+        entries.extend(rest);
+    }
+    if !entries.iter().any(|entry| entry.name == "sbin/linuxd") {
+        return Ok(archive.to_vec());
+    }
+    let mut out = Newc::new();
+    let put = |out: &mut Newc, entry: &ferrix_cpio::Entry<'_>| {
+        out.entry(
+            entry.name,
+            entry.mode,
+            entry.ino,
+            entry.nlink,
+            (entry.uid, entry.gid),
+            entry.data,
+        )
+    };
+    let holds_one = |name: &str| {
+        entries
+            .iter()
+            .any(|entry| is_native(entry.name) && entry.name.starts_with(&format!("{name}/")))
+    };
+    let directories = entries.iter().filter(|entry| holds_one(entry.name));
+    let programs = entries.iter().filter(|entry| is_native(entry.name));
+    for entry in directories.chain(programs) {
+        put(&mut out, entry)?;
+    }
+    // Its header and name, then as many zeros as end the page.
+    let head = (out.bytes.len() + 110 + NATIVE_END.len() + 1).next_multiple_of(4);
+    let zeros = vec![0; head.next_multiple_of(PAGE) - head];
+    let ino = entries.iter().map(|entry| entry.ino).max().unwrap_or(0) + 1;
+    out.entry(NATIVE_END, 0o100_444, ino, 1, (0, 0), &zeros)?;
+    if !out.bytes.len().is_multiple_of(PAGE) {
+        return Err(Error::new(
+            "what follows the native programs begins no page",
+        ));
+    }
+    for entry in entries.iter().filter(|entry| !is_native(entry.name)) {
+        put(&mut out, entry)?;
+    }
+    out.finish()
+}
+
 /// The entries of `archive` whose name `keep` answers for, in its order, as
 /// an archive of their own.
 ///
@@ -1893,6 +1978,39 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
             archive.summary().unwrap().entries,
             ferrix_cpio::Archive::new(&bytes).summary().unwrap().entries
         );
+    }
+
+    #[test]
+    fn what_follows_the_native_programs_begins_a_page_and_is_an_archive_of_the_rest() {
+        let names = |archive: &[u8]| -> Vec<String> {
+            let entries = entries(archive).expect("it reads back");
+            entries.iter().map(|entry| entry.name.to_owned()).collect()
+        };
+        let files: [(&str, u32, &[u8]); 6] = [
+            ("sbin/init", 0o755, b"init"),
+            ("sbin/linuxd", 0o755, &[7; 5000]),
+            ("lib/drivers/MANIFEST", 0o644, b"blk\n"),
+            ("lib/drivers/blk", 0o755, b"driver"),
+            ("sbin/devmgr", 0o755, b"devmgr"),
+            ("etc/hostname", 0o644, b"ferrix"),
+        ];
+        let plain = plain(&["sbin", "lib", "lib/drivers", "etc"], &files).unwrap();
+        let once = natives_first(&plain).unwrap();
+        // Each page's start that is an archive of its own; the first is the whole.
+        let end = entry_of(&once, NATIVE_END).expect("the file is there");
+        let at = end.as_ptr_range().end as usize - once.as_ptr() as usize;
+        assert!(at.is_multiple_of(4096), "what follows begins at {at}");
+        let rest = names(&once[at..]);
+        let kept: Vec<String> = names(&plain)
+            .into_iter()
+            .filter(|name| !is_native(name))
+            .collect();
+        assert_eq!(rest, kept, "the rest in its order, its directories with it");
+        assert!(rest.contains(&"lib/drivers/MANIFEST".to_owned()));
+        for (name, _, data) in files {
+            assert_eq!(entry_of(&once, name), Some(data), "{name}");
+        }
+        assert!(natives_first(&once).unwrap() == once, "ordered again");
     }
 
     #[test]

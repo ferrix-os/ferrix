@@ -184,45 +184,14 @@ class = "isolated"
 why = "the Linux personality's root switch, inside linuxd"
 
 [[file]]
+path = "sbin/.native-end"
+class = "isolated"
+why = "where it ends, not what it holds: what follows it in the archive is linuxd's, for a root in memory (FIRST-PROCESS.md section 3.5); moved, linuxd is given more or less of the archive, and nothing else reads it"
+
+[[file]]
 path = ".ferrix/"
 class = "isolated"
 why = "init's inputs' directory, picked by linuxd out of the archive it was given"
-
-[[file]]
-path = "lib/drivers/"
-class = "left-out"
-only_in = "src/kernel/core/linuxd_move.rs"
-why = "named by linuxd_move.rs only to leave it out of the archive linuxd is given (K16.md §4.7): nothing of it is read there"
-
-[[file]]
-path = "sbin/btrfsd"
-class = "left-out"
-only_in = "src/kernel/core/linuxd_move.rs"
-why = "named by linuxd_move.rs only to leave it out of the archive linuxd is given (K16.md §4.7): nothing of it is read there"
-
-[[file]]
-path = "sbin/devmgr"
-class = "left-out"
-only_in = "src/kernel/core/linuxd_move.rs"
-why = "named by linuxd_move.rs only to leave it out of the archive linuxd is given (K16.md §4.7): nothing of it is read there"
-
-[[file]]
-path = "sbin/netd"
-class = "left-out"
-only_in = "src/kernel/core/linuxd_move.rs"
-why = "named by linuxd_move.rs only to leave it out of the archive linuxd is given (K16.md §4.7): nothing of it is read there"
-
-[[file]]
-path = "sbin/restricted-check"
-class = "left-out"
-only_in = "src/kernel/core/linuxd_move.rs"
-why = "named by linuxd_move.rs only to leave it out of the archive linuxd is given (K16.md §4.7): nothing of it is read there"
-
-[[file]]
-path = "sbin/tpmd"
-class = "left-out"
-only_in = "src/kernel/core/linuxd_move.rs"
-why = "named by linuxd_move.rs only to leave it out of the archive linuxd is given (K16.md §4.7): nothing of it is read there"
 
 [[call]]
 file = "src/kernel/core/boot_authority.rs"

@@ -88,7 +88,7 @@ const TEST_MINIMAL: &str = "test-minimal --arch x86_64 --kernel-profile max --se
 /// runs, the loader that starts it, and the image.
 const MINIMAL: &[&str] = &[
     "src/boot/common/bios/",
-    "src/kernel/core/linuxd_move.rs",
+    "src/kernel/core/linuxd_archive.rs",
     "src/kernel/core/linuxd_start.rs",
     "src/kernel/core/mm.rs",
     "src/kernel/core/mm/",

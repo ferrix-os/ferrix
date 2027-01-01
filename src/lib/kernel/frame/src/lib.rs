@@ -659,6 +659,26 @@ impl<'a> Frames<'a> {
         Some(frame)
     }
 
+    /// Take `frame`, which the allocator was never given, as a single allocated frame: one
+    /// that holds something already, and goes to the allocator when its last holder lets it
+    /// go. Managed from now on, and never free before then.
+    ///
+    /// Whether it was taken: not, if it is not [`State::Reserved`] or not this allocator's.
+    pub fn adopt(&mut self, frame: Frame) -> bool {
+        let Some(entry) = self
+            .entry_mut(frame)
+            .filter(|entry| entry.state == State::Reserved)
+        else {
+            return false;
+        };
+        entry.state = State::Allocated;
+        entry.order = 0;
+        entry.refcount = 1;
+        entry.previous = NONE;
+        self.managed += 1;
+        true
+    }
+
     /// Give back a block taken with [`Frames::allocate`].
     ///
     /// `order` must be the order it was allocated with. Merges with the buddy

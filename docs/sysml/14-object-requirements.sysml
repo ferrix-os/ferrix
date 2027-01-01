@@ -4561,7 +4561,10 @@ package FerrixObjectRequirements {
         requirement <'L.object.345'> aMachineTooSmallIsRefusedByName : ItemLowLevel {
             attribute :>> statement = "A machine whose linuxd arena is under the figure of mm::seal::arena_needed for linuxd's
                 root shall be refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
-                kernel_memory=retyped. The figure does not promise that an image's programs fit.";
+                kernel_memory=retyped. So shall, before linuxd's image is loaded, a machine whose free frames beyond the
+                watermark and the promises outstanding are fewer than the image's file fills and an eighth of those free. Neither
+                figure promises that an image's programs fit, and the second counts the file's symbols and not its zeroed
+                memory: an image that is not stripped is refused earlier than it need be.";
             attribute :>> criterion = "mm::seal_check::check_arena_refusal: an arena one frame under what the root and
                 programs need is refused and one of exactly that is not, and under 128 MiB the same of one that holds
                 exactly the root, the eighth kept and 384 frames for programs, and the figure for a larger root is twice
@@ -4569,11 +4572,12 @@ package FerrixObjectRequirements {
                 that wants more gets the out-of-memory answer. Its controls, the rounding of the small arena's figure
                 changed and the archive beside the root not counted, FIRED; and test-init's image, release and stripped, on a
                 128 MiB machine reads the line and ends with FX-0955 on x86_64; AArch64's
-                smaller archive is let through there, and no row on it is refused. A machine that cannot
-                promise the archive moved for a root in memory (L.object.427) reads its own line and ends the same,
-                seen on a development boot (docs/microkernel/K16.md §4.7).";
+                smaller archive is let through there, and no row on it is refused. The second
+                refusal: test-minimal's image on a 12 MiB machine reads its line and ends the same. Without it, 14 and 15 MiB
+                loaded the image and ended the servers beside linuxd for want of memory, seen on development boots
+                (docs/microkernel/FIRST-PROCESS.md §3.5).";
             attribute :>> parent = "H.MEM.32";
-            attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed");
+            attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed", "linuxd_archive::refuse_too_small");
             attribute :>> scope = "kernel_memory=retyped";
         }
         requirement <'L.object.348'> theDriversHoldOnePromise : ItemLowLevel {
@@ -4636,23 +4640,29 @@ package FerrixObjectRequirements {
             attribute :>> unit = "ferrix_kernel_partition_memory::Reservations::fitted";
             attribute :>> scope = "kernel_memory=retyped";
         }
-        requirement <'L.object.427'> aRootInMemoryIsBuiltFromOneArchive : ItemLowLevel {
-            attribute :>> statement = "Under kernel_memory=retyped, with ferrix.root=tmpfs and one linuxd, the initramfs shall be
-                moved to linuxd's archive and linuxd's image a stretch of at most 64 KiB at a time, each stretch's whole pages given to the
-                frame allocator before the next is read; the archive shall leave out the programs the kernel alone starts,
-                be charged to linuxd's partition, and be let go once linuxd has built its root from it a piece at a time.";
-            attribute :>> criterion = "Host tests: ferrix-cpio's
-                an_archive_without_named_files_is_an_archive_of_the_rest and ferrix-vfs's
+        requirement <'L.object.427'> linuxdsArchiveIsTheInitramfssOwnPages : ItemLowLevel {
+            attribute :>> statement = "Under kernel_memory=retyped with one linuxd, the archive linuxd is given shall be the
+                initramfs's own pages, taken out of every reader's reach first and copied in none but the last, which the archive may not fill: all of it, or for ferrix.root=tmpfs what follows the image
+                builder's sbin/.native-end, where that begins a page, the rest being given to the frame allocator. An archive that begins no page shall be copied. The pages
+                shall go to the allocator when linuxd lets the archive go. For ferrix.root=tmpfs they shall be charged to linuxd's
+                partition, its reservation larger by each in the hold that counts it drawn, so that no promise changes, and linuxd shall let them go once it has built its root from them a piece at a time.";
+            attribute :>> criterion = "Host tests: ferrix-frame's
+                a_reserved_frame_is_adopted_as_it_lies_and_freed_as_any_other; xtask's
+                what_follows_the_native_programs_begins_a_page_and_is_an_archive_of_the_rest; ferrix-vfs's
                 an_archive_read_in_parts_unpacks_as_the_whole_one_does,
                 what_is_read_by_name_is_an_archive_of_its_own and
                 an_archive_in_parts_that_is_cut_or_unread_is_refused. Every checked boot of a kernel_memory=retyped kernel:
-                mm::seal_check::check_the_cut, what is kept of made-up archives is the part and
-                the pages it begins and ends in; its control, the end rounded down, FIRED. A checked boot with ferrix.root=tmpfs: mm::seal_check::check_the_move, no whole
-                page of the moved initramfs is still kept back once linuxd's image is loaded, its control, the part after
-                the image not given back, FIRED; and that boot reaches its init (docs/microkernel/K16.md §4.7).";
+                mm::seal_check::check_the_cut, the whole pages from a page's start on and never past the archive's end; its
+                control, the middle of a page taken, FIRED. A checked boot of one linuxd: mm::seal_check::check_the_move, no whole page of the
+                initramfs is still kept back as linuxd's promise is taken, its control, the first page not handed on, FIRED;
+                and that boot reaches its init: with the whole archive, with
+                what follows sbin/.native-end (test-shell with --kernel-option
+                ferrix.root=tmpfs, its log's figure for the arena needed less than the whole archive's), and, no checks built, in 16 MiB with the
+                least image (test-minimal).";
             attribute :>> parent = "H.MEM.32";
-            attribute :>> unit = ("linuxd_move::move_archive", "linuxd_move::load_last",
-                "linuxd_move::load_moved", "mm::initrd_cut::narrow_initrd", "mm::initrd_cut::cut_initrd");
+            attribute :>> unit = ("linuxd_archive::hand_archive", "linuxd_archive::load_last", "linuxd_archive::fill",
+                "mm::initrd_cut::pages", "mm::initrd_cut::take_from", "mm::initrd_cut::pages_from",
+                "mm::initrd_cut::adopt", "mm::initrd_cut::finish", "mm::reservation::adopted::adopted");
             attribute :>> scope = "kernel_memory=retyped";
         }
         requirement <'L.object.430'> anEndedThreadIsLetGo : ItemLowLevel {

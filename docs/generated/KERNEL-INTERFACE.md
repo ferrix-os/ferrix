@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-4065 declarations in the core's files, 268 in the item's; 446 checks-only.
+4068 declarations in the core's files, 268 in the item's; 446 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3241,7 +3241,10 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
-| `narrow_initrd` | fn | item |  |
+| `adopt` | fn | item |  |
+| `finish` | fn | item |  |
+| `pages` | fn | item |  |
+| `take_from` | fn | item |  |
 
 ### `mm::large`
 
@@ -3838,7 +3841,7 @@ checks above is `pub` for raised checks (F3).
 | `DEFAULT_WEIGHT` | const | load |  |
 | `MAX_WEIGHT` | const | item, load |  |
 | `MIN_WEIGHT` | const | item, load |  |
-| `NONE` | const | load |  |
+| `NONE` | const | item, load |  |
 | `UNLIMITED` | const | item, load |  |
 | `Counter` | enum | item, load |  |
 | `Mark` | enum | item, load |  |
@@ -5094,7 +5097,7 @@ checks above is `pub` for raised checks (F3).
 | `Vmo::hold_read` | method | item, load |  |
 | `Vmo::hold_whole_on_payer` | method | item |  |
 | `Vmo::holds_any` | method | load |  |
-| `Vmo::insert_absent` | method | load |  |
+| `Vmo::insert_absent` | method | item, load |  |
 | `Vmo::is_anonymous` | method | item, load |  |
 | `Vmo::is_coherent` | method | item |  |
 | `Vmo::is_combining` | method | item, load |  |

@@ -596,24 +596,6 @@ impl<'a> Archive<'a> {
         }
     }
 
-    /// The archive without the regular files `leave` names, as pieces that are an
-    /// archive when put one after another: a name is given without its leading `./` and
-    /// `/`s. Every piece is a whole number of four bytes from the last, so the padding of
-    /// what follows still holds. A file of more than one name is kept, since another
-    /// name's entry may hold its bytes.
-    ///
-    /// The trailer and what stands after it is the last piece. From a malformed header
-    /// on, the rest is the last piece as it is, so a reader of the pieces meets the
-    /// error a reader of the archive does.
-    #[must_use]
-    pub const fn without<F: Fn(&[u8]) -> bool>(&self, leave: F) -> Pieces<'a, F> {
-        Pieces {
-            entries: self.entries(),
-            leave,
-            done: false,
-        }
-    }
-
     /// Walk the whole archive and total it up.
     ///
     /// Fails on the first malformed entry, so a successful summary is also a
@@ -728,42 +710,6 @@ impl<'a> Iterator for Entries<'a> {
 }
 
 impl core::iter::FusedIterator for Entries<'_> {}
-
-/// [`Archive::without`]'s pieces: each entry kept, then the archive's end.
-#[derive(Clone, Copy, Debug)]
-pub struct Pieces<'a, F> {
-    /// The archive's entries, and where the next one is.
-    entries: Entries<'a>,
-    /// Which files are left out.
-    leave: F,
-    /// Set once the last piece is given.
-    done: bool,
-}
-
-impl<'a, F: Fn(&[u8]) -> bool> Iterator for Pieces<'a, F> {
-    type Item = &'a [u8];
-
-    fn next(&mut self) -> Option<&'a [u8]> {
-        while !self.done {
-            let bytes = self.entries.bytes;
-            let at = self.entries.offset();
-            match self.entries.next() {
-                Some(Ok(entry)) => {
-                    let single = entry.is_file() && entry.nlink <= 1;
-                    if single && (self.leave)(normalised(entry.name)) {
-                        continue;
-                    }
-                    return bytes.get(at..self.entries.offset().min(bytes.len()));
-                }
-                Some(Err(_)) | None => {
-                    self.done = true;
-                    return bytes.get(at..);
-                }
-            }
-        }
-        None
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Parsing

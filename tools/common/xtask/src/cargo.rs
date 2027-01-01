@@ -372,6 +372,7 @@ impl Kernel {
             .map(|(name, data)| (*name, data.as_slice()))
             .collect();
         let built = crate::initramfs::with_init_inputs(archive, &borrowed)?;
+        let built = crate::initramfs::natives_first(&built)?;
         carries(&built, &inputs)?;
         Ok(built)
     }

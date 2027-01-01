@@ -1259,3 +1259,36 @@ mod large_area {
         assert_eq!(area.kept_count(), 0);
     }
 }
+
+/// A frame the allocator was never given, and that holds something, is made one of its own
+/// where it lies: taken, counted, never free, and free once let go, merging like any other.
+///
+/// Verifies: L.object.427
+#[test]
+fn a_reserved_frame_is_adopted_as_it_lies_and_freed_as_any_other() {
+    let (mut entries, base, _) = arena(0x200, 32);
+    let mut frames = Frames::new(&mut entries, base);
+    // All but a run of eight in the middle, as a boot file's pages lie.
+    frames.insert_free(base, 8);
+    frames.insert_free(base + 16, 16);
+    assert_eq!((frames.free_frames(), frames.managed_frames()), (24, 24));
+    for frame in base + 8..base + 16 {
+        assert!(frames.adopt(frame));
+        assert_eq!(frames.state(frame), Some(State::Allocated));
+        assert_eq!(frames.owner(frame), NO_OWNER);
+        assert!(!frames.adopt(frame), "adopted once");
+    }
+    assert_eq!((frames.free_frames(), frames.managed_frames()), (24, 32));
+    // Not one already managed, nor one outside.
+    assert!(!frames.adopt(base) && !frames.adopt(base + 32));
+    frames.set_owner(base + 9, 7).unwrap();
+    assert_eq!(frames.owner(base + 9), 7);
+    for frame in base + 8..base + 16 {
+        assert_eq!(frames.release(frame), Ok(Released::Freed));
+    }
+    assert_eq!((frames.free_frames(), frames.managed_frames()), (32, 32));
+    assert!(
+        frames.allocate(5).is_some(),
+        "the run merged with what is beside it"
+    );
+}

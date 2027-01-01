@@ -925,7 +925,7 @@ package FerrixMemoryRequirements {
                 lies in one Initrd region inside the direct map, read only under
                 its lock, lent to a closure whose answer cannot borrow it, and
                 give_back_initrd shall take it out under that lock before any of its
-                frames is given away, as narrow_initrd shall the part it gives; after
+                frames is given away, as take_from shall the part it answers; after
                 that it shall answer nothing of what was given.";
             attribute :>> criterion = "After the release with_initrd and initrd_span
                 answer None on every boot whose checks run, and initrd_readable
@@ -936,7 +936,7 @@ package FerrixMemoryRequirements {
                 test that takes every range, stops the boot there.";
             attribute :>> parent = "H.MEM.9";
             attribute :>> unit = ("mm::keep_initrd", "mm::initrd_readable", "mm::with_initrd",
-                "mm::give_back_initrd", "mm::initrd_cut::narrow_initrd", "mm::give_back");
+                "mm::give_back_initrd", "mm::initrd_cut::take_from", "mm::give_back");
         }
         requirement <'L.mm.101'> aScrubClaimLeavesEveryOrder : ItemLowLevel {
             attribute :>> statement = "The scrubber shall claim a frame only in one hold of the frame

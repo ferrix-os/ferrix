@@ -134,36 +134,33 @@ pub fn check_linuxd_promise(job: &Job, held_at_promise: bool, arena_admitted: (u
     }
 }
 
-/// `mm::initrd_cut::cut_initrd` on made-up archives: what is kept is the part with the pages it begins
-/// and ends in, never past the archive's own ends, and nothing for a part outside. Asked
+/// `mm::initrd_cut::pages_from` on made-up archives: the whole pages from a page's start on,
+/// never past the archive's end, and nothing from the middle of a page or outside. Asked
 /// with the seal's checks, which `max` runs; stage 2's it does not.
 ///
-/// Its negative control rounds the kept part's end down.
+/// Its negative control takes the middle of a page.
 ///
 /// Verifies: L.object.427
 pub(crate) fn check_the_cut() -> Result<(), &'static str> {
-    let cut =
-        |archive, start: usize, end: usize| super::initrd_cut::cut_initrd(archive, &(start..end));
-    let whole = (0x10_0000, 0x5000);
-    let ragged = (0x10_0100, 0x4e00);
-    let held = cut(whole, 0x1000, 0x2000) == Some((0x10_1000, 0x10_2000))
-        && cut(whole, 0x1fff, 0x2001) == Some((0x10_1000, 0x10_3000))
-        && cut(whole, 0, 0x5000) == Some((0x10_0000, 0x10_5000))
-        && cut(ragged, 0, 1) == Some((0x10_0100, 0x10_1000))
-        && cut(ragged, 0x4d00, 0x4e00) == Some((0x10_4000, 0x10_4f00))
-        && cut(whole, 0x2000, 0x2000) == Some((0x10_2000, 0x10_2000))
-        && cut(whole, 0x3000, 0x2000).is_none()
-        && cut(whole, 0, 0x5001).is_none();
+    let pages = super::initrd_cut::pages_from;
+    let (whole, ragged) = ((0x10_0000, 0x5000), (0x10_0000, 0x4e00));
+    let held = pages(whole, 0) == Some(0x100..0x105)
+        && pages(whole, 0x4000) == Some(0x104..0x105)
+        && pages(ragged, 0x1000) == Some(0x101..0x104)
+        && pages(ragged, 0x4000) == Some(0x104..0x104)
+        && pages(whole, 0x1800).is_none()
+        && pages((0x10_0100, 0x4e00), 0).is_none()
+        && pages(whole, 0x5000).is_none();
     held.then_some(())
-        .ok_or("a cut of the initramfs did not keep the part and its pages")
+        .ok_or("what follows a cut of the initramfs was not its whole pages")
 }
 
-/// An initramfs moved into linuxd's archive leaves nothing behind: every whole page of it is
-/// the allocator's once linuxd's image is loaded. A stretch the cut lost would be memory
+/// An initramfs handed on to linuxd leaves nothing behind: every whole page of it is the
+/// archive's or the allocator's once linuxd's image is loaded. One lost would be memory
 /// nobody has. Asked with the promise's check, after the last of it is given back; a boot
-/// that moves nothing has nothing to judge.
+/// that copies its archive has nothing to judge.
 ///
-/// Its negative control gives back what is before linuxd's image and not what is after.
+/// Its negative control hands on every page but the first.
 ///
 /// Verifies: L.object.427
 fn check_the_move() {

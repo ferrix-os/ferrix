@@ -1,59 +1,87 @@
-//! The initramfs cut to one part of it, the rest given to the allocator: a step of
-//! [`crate::linuxd_move`] (L.object.427).
+//! The initramfs handed on as it lies: its pages from one offset on taken from its readers,
+//! for the archive linuxd is given ([`crate::linuxd_archive`], L.object.427).
 
 use ferrix_bootinfo::PAGE_SIZE;
+use ferrix_frame::Frame;
 
-/// The span the initramfs had before the first cut.
+/// The span the initramfs had before its pages were taken.
 static WHOLE: ferrix_sync::Once<(u64, u64)> = ferrix_sync::Once::new();
 
-/// [`WHOLE`], for the check that nothing of a moved initramfs is kept back.
+/// [`WHOLE`], for the check that nothing of an initramfs handed on is kept back.
 // CHECKS-ONLY: mm::seal_check
 pub(crate) fn whole() -> Option<(u64, u64)> {
     WHOLE.get().copied()
 }
 
-/// Keep `part` of the initramfs alone, and give the frames before and after it to the
-/// allocator: the file still to be read once every other has been. Answers where `part`
-/// is in what [`super::with_initrd`] lends from now on, which is `part` with the rest of the
-/// pages it begins and ends in, so that a later [`super::give_back_initrd`] gives those whole.
+/// The frames the initramfs fills whole from its byte `at` on; `None` where there is no
+/// archive, `at` is not inside it or begins no page, or the allocator does not describe every
+/// one of them.
+pub fn pages(at: usize) -> Option<core::ops::Range<Frame>> {
+    let (base, len) = super::initrd_span()?;
+    let pages = pages_from((base, len), at as u64)?;
+    let described = super::initrd_frames(
+        pages.start * PAGE_SIZE,
+        (pages.end - pages.start) * PAGE_SIZE,
+    );
+    (described == pages).then_some(pages)
+}
+
+/// Take the initramfs from its byte `at` on out of every reader's reach, and answer its
+/// [`pages`] there: still nobody's, for [`adopt`]. What is before `at` stays.
 ///
-/// `None`, with nothing given, where there is no archive, `part` is not inside it, or the
-/// caller may not block, as [`super::give_back_initrd`]'s.
-pub fn narrow_initrd(part: core::ops::Range<usize>) -> Option<core::ops::Range<usize>> {
+/// `None`, with nothing taken, where [`pages`] is, or the caller may not block, as
+/// [`super::give_back_initrd`]'s.
+pub fn take_from(at: usize) -> Option<core::ops::Range<Frame>> {
     if crate::sched::started() && !crate::sched::may_block() {
         return None;
     }
+    let pages = pages(at)?;
     let mut held = super::INITRD.get()?.lock();
     let whole = (*held)?;
-    let end = whole.base + whole.len as u64;
-    let (from, to) = cut_initrd((whole.base, whole.len as u64), &part)?;
     let _ = WHOLE.call_once(|| (whole.base, whole.len as u64));
-    // Out of every reader's reach under the lock they hold, then given (`L.mm.100`).
-    *held = Some(super::Initrd {
-        base: from,
-        len: (to - from) as usize,
+    // Out of every reader's reach under the lock they hold, before a page goes (`L.mm.100`).
+    *held = (at > 0).then_some(super::Initrd {
+        base: whole.base,
+        len: at,
     });
-    drop(held);
-    for (base, end) in [(whole.base, from), (to, end)] {
-        let _ = super::give_back(super::initrd_frames(base, end - base));
-    }
-    let start = part.start - (from - whole.base) as usize;
-    Some(start..start + part.len())
+    Some(pages)
 }
 
-/// Where to cut the archive at `base` for `len` bytes to keep `part` of it: the addresses
-/// of `part` with the rest of the pages it begins and ends in, as far as the archive goes.
-/// `None` for a part that is not inside. Pure, so the check tries it on made-up spans.
-// CHECKS-ONLY: mm::seal_check, besides `narrow_initrd` here.
-pub(crate) fn cut_initrd(
-    (base, len): (u64, u64),
-    part: &core::ops::Range<usize>,
-) -> Option<(u64, u64)> {
-    let (start, end) = (part.start as u64, part.end as u64);
-    if start > end || end > len {
-        return None;
+/// The pages the archive at `base` for `len` bytes fills whole from its byte `at` on; `None`
+/// where that does not begin a page, or is not inside. Pure, so the check tries it on
+/// made-up spans.
+// CHECKS-ONLY: mm::seal_check, besides `take_from` here.
+pub(crate) fn pages_from((base, len): (u64, u64), at: u64) -> Option<core::ops::Range<Frame>> {
+    let start = base.checked_add(at)?;
+    (at < len && start.is_multiple_of(PAGE_SIZE))
+        .then(|| start / PAGE_SIZE..base.saturating_add(len) / PAGE_SIZE)
+}
+
+/// What is left of the initramfs to the allocator, and the watermark computed for it and the
+/// pages [`adopt`]ed.
+pub fn finish() {
+    if super::give_back_initrd().is_none() {
+        let _ = super::give_back(0..0);
     }
-    let from = ((base + start) / PAGE_SIZE * PAGE_SIZE).max(base);
-    let to = (base + end).next_multiple_of(PAGE_SIZE).min(base + len);
-    Some((from, to))
+}
+
+/// Make `frame`, one of [`take_from`]'s, a page of the running task's charge as
+/// [`super::allocate_user_frame`] makes one, what it holds left as it is. Whether it was.
+pub fn adopt(frame: Frame) -> bool {
+    let owner = crate::object::quota::charge_target();
+    if crate::object::quota::charge_frame(owner).is_err() {
+        return false;
+    }
+    let entry = super::reservation_for(owner);
+    let adopted = super::with_frames(|frames| {
+        let adopted = frames.adopt(frame) && frames.set_owner(frame, owner).is_ok();
+        if adopted && entry != super::reservation::NONE {
+            super::reservation::adopted::adopted(entry, frame);
+        }
+        adopted
+    }) == Some(true);
+    if !adopted {
+        crate::object::quota::uncharge_frame(owner);
+    }
+    adopted
 }
