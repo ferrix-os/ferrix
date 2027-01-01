@@ -257,6 +257,7 @@ test-vfs
 test-video
 test-vkgears
 test-vm-max
+test-waitchain
 test-watchdog
 test-wine
 test-wine-dispatch

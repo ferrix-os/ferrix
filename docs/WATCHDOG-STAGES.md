@@ -344,6 +344,9 @@ changes marked **(changed)**.
 GUI detection (3, 4) is hyprix's and lands with its owner; this document
 sets the rule and owns 1, 2 and 5.
 
+Which program a hang is really the fault of, and how a deadlock is told from
+work, is [WAIT-CHAIN.md](WAIT-CHAIN.md) (2027-01-01).
+
 ## 4. Init's feeder thread (step 2)
 
 As built (`src/user/system/linux/init/init/src/watchdog.rs`), under the

@@ -174,6 +174,8 @@ pub(super) fn desktop(
     carried.ports.extend(crate::dhcp::carried(arch)?);
     // `dmesg`, in busybox's place (`crate::dmesg`).
     carried.ports.extend(crate::dmesg::carried(arch)?);
+    // What a program that does not answer waits for (`crate::waitchain`).
+    carried.ports.extend(crate::waitchain::carried(arch)?);
     // The event log's reader, for a machine's own panic records
     // (`crate::eventlog`).
     carried.ports.extend(crate::eventlog::carried(arch)?);

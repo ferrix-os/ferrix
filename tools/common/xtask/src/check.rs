@@ -1388,6 +1388,7 @@ const LINUX_WORKSPACES: &[(&str, &str)] = &[
     ("pkg", "src/user/system/linux/pkg"),
     ("dhcp", "src/user/system/linux/dhcp"),
     ("dmesg", "src/user/system/linux/dmesg"),
+    ("waitchain", "src/user/system/linux/waitchain"),
     ("installer", "src/user/system/linux/installer"),
     // lode-upload and lode-receive (docs/LOGGING.md §10.2, §10.3).
     ("lode-net", "src/user/system/linux/lode-net"),

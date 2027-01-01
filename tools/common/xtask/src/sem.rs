@@ -127,6 +127,15 @@ pub(crate) const TASKS: &[Task] = &[
         run,
     },
     Task {
+        name: "test-waitchain",
+        help_at: 595,
+        help: &[
+            "test-waitchain Boot waitchain-test as init and require waitchain to tell programs that are deadlocked -- by lock, by pipe,",
+            "              through a child -- from ones that only look it, and two controls to fail (--i686: 32-bit x86)",
+        ],
+        run,
+    },
+    Task {
         name: "test-uvm",
         help_at: 600,
         help: &[
@@ -312,6 +321,7 @@ pub(crate) fn run(command: &str, args: &Args) -> Result<()> {
         "test-seccomp-selftest" => crate::seccomp_selftest::run(args),
         "test-sud" => crate::sud::test_sud(args),
         "test-procfs" => crate::procfs::test_procfs(args),
+        "test-waitchain" => crate::waitchain::test_waitchain(args),
         "test-uvm" => crate::uvm::test_uvm(args),
         "test-nvrm" => crate::nvrm::test_nvrm(args),
         "test-nvrm-link" => crate::nvrm_link::test_nvrm_link(args),

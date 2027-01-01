@@ -13,6 +13,7 @@
 //! cargo xtask test-shm --arch all [--i686] [--timeout SECONDS]
 //! cargo xtask test-container --arch all [--timeout SECONDS]
 //! cargo xtask test-procfs --arch all [--i686] [--timeout SECONDS]
+//! cargo xtask test-waitchain --arch all [--i686] [--timeout SECONDS]
 //! cargo xtask test-uvm  [--arch x86_64] [--timeout SECONDS]
 //! cargo xtask test-nvrm [--arch x86_64] [--accel kvm|tcg] [--timeout SECONDS]
 //! cargo xtask test-nvrm-link [--arch x86_64] [--accel kvm|tcg] [--timeout SECONDS]
@@ -262,6 +263,7 @@ mod uutils;
 mod uvm;
 mod vfs;
 mod vnc;
+mod waitchain;
 mod wallpaper;
 mod watchdog;
 mod watchdog_init;
@@ -1414,6 +1416,8 @@ pub(crate) fn build_image(arch: Arch, args: &Args) -> Result<(PathBuf, PathBuf)>
     ports.extend(dhcp::carried(arch)?);
     // `dmesg`, in busybox's place.
     ports.extend(dmesg::carried(arch)?);
+    // What a program that does not answer waits for.
+    ports.extend(waitchain::carried(arch)?);
     // The event log's reader (`crate::eventlog`).
     ports.extend(eventlog::carried(arch)?);
     // `--ssh-key`: a server for a machine that is reached over a network.
@@ -1465,6 +1469,8 @@ fn build_init_image(arch: Arch, args: &Args) -> Result<(PathBuf, PathBuf)> {
     });
     // `dmesg`, in busybox's place.
     carried.extend(dmesg::carried(arch)?);
+    // What a program that does not answer waits for.
+    carried.extend(waitchain::carried(arch)?);
     // The event log's reader (`crate::eventlog`).
     carried.extend(eventlog::carried(arch)?);
     // `--ssh-key`, `--account` and `--tools`: what a machine elsewhere needs.

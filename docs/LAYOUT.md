@@ -180,6 +180,7 @@ directory:
 | `src/user/system/linux/dhcp/` | `/bin/dhcpc`, the DHCPv4 client, and with `-6` the DHCPv6 one: a lease over an `AF_PACKET` socket, applied itself over rtnetlink (address, default route, `/etc/resolv.conf`), renewed at T1 and rebound at T2. In place of busybox's `udhcpc` and its lease script; `udhcpc`'s command line as far as Ferrix's callers use it. |
 | `src/user/system/linux/settingsd/` | `/sbin/settingsd`, the settings writer: the root helper that makes the typed system-wide changes a Settings app asks for once `authd` allows them (`docs/SETTINGS-WRITER.md`); `/bin/settingsctl`; the records they speak (`proto`) and the client crate the Settings app reaches by path (`client`). |
 | `src/user/system/linux/dmesg/` | `/bin/dmesg`, the kernel log as util-linux's `dmesg` shows it -- `[    1.234567] text`, `-T`, `-x`, `-l`, `-f`, `-k`, `-u`, `-w`, `-H`, `-c`, `-C` -- from `/dev/kmsg`, or `syslog(2)` where there is none. In place of busybox's applet. |
+| `src/user/system/linux/waitchain/` | `/bin/waitchain`: what a program waits for, through every program it waits on, and whether anything can still wake it, from `/proc` alone (`docs/WAIT-CHAIN.md`). A library and the command over it. |
 | `src/user/system/linux/pkg/` | `/bin/pkg`, the package manager: lists, installs and removes the apps' packages (`docs/APPS.md` §7). |
 | `src/user/system/linux/tole/` | tole, the UI framework (`docs/UI-FRAMEWORK.md`): its runtime and its markup compiler, a workspace reaching the compositor's `text` and `toolkit` by path. Its own repository, ferrix-os/tole, checked out here at its pin (`components.toml`); apps that draw with it reach it by path. |
 | `src/user/system/linux/hyprix-gpu/` | `hyprix-gpu`, the compositor's frames drawn by Vulkan in a glibc process of its own, which hyprix hands each frame's display list (`docs/GPU-COMPOSITOR.md` (only on the branch `land/hyprix-gpu-backend`, not on `develop`)): the GPU painter's shapes (`compositor/render`'s `gpu::Renderer`) on the device tole picks. A workspace of its own, built for `x86_64-unknown-linux-gnu`. |
@@ -205,7 +206,7 @@ app: `cargo xtask apps` lists them. `docs/APPS.md` is the design.
 | `src/tests/fuzz/` | `cargo fuzz` targets over `src/lib/`, and their committed corpus. |
 | `src/tests/loom/` | `loom` models of the orderings the kernel's lock-free looks rest on (`docs/OPAQUE-KERNEL.md` §9.8), each with a control that must fail; `cargo xtask loom`, and a step of `check`. loom is a dev-dependency here only (the customer's decision, 2026-10-03). |
 | `src/tests/threads/` | Stage 7's threads exit test: a static musl program using `std::thread`. |
-| `src/tests/sem/`, `src/tests/shm/`, `src/tests/procfs/`, `src/tests/container/` | Static programs `test-sem`, `test-shm`, `test-procfs` and `test-container` run inside Ferrix. |
+| `src/tests/sem/`, `src/tests/shm/`, `src/tests/procfs/`, `src/tests/waitchain/`, `src/tests/container/` | Static programs `test-sem`, `test-shm`, `test-procfs`, `test-waitchain` and `test-container` run inside Ferrix. |
 
 A crate's own tests and test data stay beside it (`src/lib/fs/btrfs/format/testdata/`,
 `src/user/system/linux/compositor/render/tests/data/`). `src/tests/` is for programs

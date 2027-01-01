@@ -1,0 +1,74 @@
+# Ferrix's `waitchain`: `/bin/waitchain`, what a program waits for, through every
+# program it waits on, to the one that holds them all up -- or that nothing
+# can wake any more (docs/WAIT-CHAIN.md). Read from `/proc` alone.
+#
+# A workspace of its own, as dmesg's and dhcp's are: a Linux user program built
+# with std against the target's own musl, speaking only the Linux ABI. The
+# library is for the programs that will act on a verdict.
+[package]
+name = "waitchain"
+description = "Ferrix's waitchain: what a program waits for, and whether anything can still wake it, from /proc"
+version = "0.1.0"
+edition = "2024"
+# Matches Ferrix's rust-toolchain.toml, which rustup finds from here.
+rust-version = "1.99"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "waitchain"
+path = "src/main.rs"
+
+[dependencies]
+# The system call numbers, which /proc/<pid>/syscall gives and std does not
+# name; the version dmesg and dhcp already build with.
+libc = "0.2.189"
+
+# The Ferrix discipline, as dmesg's: every failing call is a line saying so,
+# never an abort. Nothing here is `unsafe`: it reads files.
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unused_results = "deny"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+allow_attributes_without_reason = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+uninlined_format_args = "warn"
+semicolon_if_nothing_returned = "warn"
+doc_markdown = "warn"
+
+[profile.dev]
+overflow-checks = true
+panic = "abort"
+
+# Stripped: the release build is what goes into the initramfs.
+[profile.release]
+overflow-checks = true
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
