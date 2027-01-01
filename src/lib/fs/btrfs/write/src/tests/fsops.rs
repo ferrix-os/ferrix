@@ -16,7 +16,7 @@ use ferrix_btrfs::items::{
 use ferrix_btrfs::tree::BtrfsKey;
 use ferrix_btrfs::volume::Volume;
 
-use super::{BLANK, MemDevice, POPULATED, Rng, check};
+use super::{BLANK, MemDevice, Op, POPULATED, Rng, check};
 use crate::{NewInode, WriteVolume};
 
 /// The zstd fixture: the populated tree with compressed extents.
@@ -328,15 +328,78 @@ fn an_orphan_survives_a_commit_and_goes_at_the_next_open() {
     let big = volume.unlink(ROOT, b"big", NOW).unwrap();
     volume.commit().unwrap();
     check(&volume.device);
-    assert_eq!(volume.orphans().unwrap(), [big]);
+    assert_eq!(volume.next_orphan(0).unwrap(), Some(big));
+    assert_eq!(volume.next_orphan(big + 1).unwrap(), None);
     let mut reopened = WriteVolume::open(volume.into_device()).unwrap();
     assert!(
-        reopened.orphans().unwrap().is_empty(),
+        reopened.next_orphan(0).unwrap().is_none(),
         "the open evicted it"
     );
     reopened.commit().unwrap();
     check(&reopened.device);
     assert!(reopened.inode(big).unwrap().is_none());
+}
+
+/// More files without a name than an open deletes in one transaction: it
+/// commits on the way, so a power cut as it ends finds only the last of them.
+///
+/// Verifies: L.btrfs.157
+#[test]
+fn an_open_deletes_any_number_of_orphans_a_transaction_at_a_time() {
+    const ORPHANS: u32 = 2500;
+    let mut expected = BTreeMap::new();
+    let mut volume = build(&mut expected);
+    for n in 0..ORPHANS {
+        let name = alloc::format!("orphan-{n}");
+        let _ = volume
+            .create(ROOT, name.as_bytes(), &new(0o100_644))
+            .unwrap();
+        let _ = volume.unlink(ROOT, name.as_bytes(), NOW).unwrap();
+    }
+    volume.commit().unwrap();
+    let left = |volume: &mut WriteVolume<MemDevice>| {
+        let (mut from, mut count) = (0, 0u32);
+        while let Some(ino) = volume.next_orphan(from).unwrap() {
+            (from, count) = (ino + 1, count + 1);
+        }
+        count
+    };
+    assert_eq!(left(&mut volume), ORPHANS);
+    let mut before = volume.into_device();
+    before.log.clear();
+    let mut opened = WriteVolume::open(before.clone()).unwrap();
+    assert_eq!(left(&mut opened), 0);
+    // The power gone at each write of the open's second commit: the volume is
+    // the first commit, clean, with 1024 fewer.
+    let supers: Vec<usize> = opened
+        .device
+        .log
+        .iter()
+        .enumerate()
+        .filter(|(_, op)| matches!(op, Op::Write(0x1_0000, _)))
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(supers.len(), 2, "two commits on the way");
+    for cut in (supers[0] + 1..=supers[1]).step_by(7).chain([supers[1]]) {
+        let mut device = before.clone();
+        for op in &opened.device.log[..cut] {
+            if let Op::Write(at, data) = op {
+                device.store(*at, data);
+            }
+        }
+        check(&device);
+        let mut found = WriteVolume::open_committed(device).unwrap();
+        assert_eq!(left(&mut found), ORPHANS - 1024, "cut at {cut}");
+        let mut again = WriteVolume::open(found.into_device()).unwrap();
+        assert_eq!(left(&mut again), 0);
+    }
+    // What is on the disk as the open ends, its last transaction not.
+    let mut cut = WriteVolume::open_committed(opened.into_device()).unwrap();
+    assert_eq!(left(&mut cut), ORPHANS % 1024);
+    let mut reopened = WriteVolume::open(cut.into_device()).unwrap();
+    reopened.commit().unwrap();
+    check(&reopened.device);
+    read_back(&reopened.device, &expected);
 }
 
 /// Overwrite part of every compressed extent of `big.txt`, which splits

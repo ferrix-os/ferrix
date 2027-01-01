@@ -18,16 +18,16 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
 | High (`H.*`) | 204 | 148 | 56 |
-| Low (`L.*`) | 1673 | 1386 | 287 |
+| Low (`L.*`) | 1675 | 1388 | 287 |
 
-3943 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
+3945 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
 | Product functions | Count |
 |---|---:|
-| Named by a low-level requirement | 3954 |
-| Accessors, covered by the requirement they serve | 2144 |
+| Named by a low-level requirement | 3956 |
+| Accessors, covered by the requirement they serve | 2143 |
 | Check code in a product file | 137 |
-| Named by none | 1668 |
+| Named by none | 1667 |
 
 Subsystems whose low-level requirements are complete: `arch::aarch64`, `arch::x86_64`, `claim`, `console`, `device`, `early`, `ferrix_boot_policy`, `ferrix_sha256`, `ferrix_sigverify`, `ferrix_slots`, `iommu`, `mm`, `object`, `smp`, `trap`, `user`, `vmap`.
 
@@ -39,7 +39,7 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
 |---|---:|---:|
 | A tagged in-kernel check is in the image | 33 | 231 |
 | No in-kernel check in the image; an xtask gate names it | 27 | 134 |
-| No in-kernel check in the image; a host test names it | 21 | 256 |
+| No in-kernel check in the image; a host test names it | 21 | 258 |
 | Named only by in-kernel checks the image does not hold | 66 | 546 |
 | Named by an in-kernel check the record does not cover | 0 | 13 |
 | Named by no check (the baseline) | 56 | 224 |
@@ -2637,6 +2637,8 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.btrfs.119` | A clean tree node shall be dropped only between operations, by whoever holds the volume for them, oldest first; a load shall drop none, so that no node an operation has loaded goes while it runs, and no node of the running transaction shall ever be dropped. | With the clean nodes at their number, the fs tree's root held and a leaf not, next_item from a gap between two leaves answers the next leaf's first item, prev_item from slot 0 of a leaf the previous leaf's last, and read_dir from the gap every entry after it; a trim brings 4,106 clean nodes to 4,096 by the oldest and leaves the dirty ones; nodes given up in batches until none is left leave every dirty node, and the edit they held is in the next commit. | H.STORE.4, H.STORE.5 | `ferrix_btrfs_write::volume::WriteVolume::load`, `ferrix_btrfs_write::volume::WriteVolume::trim_clean`, `ferrix_btrfs_write::volume::WriteVolume::drop_clean`, `ferrix_btrfs_write::clean::CleanNodes::drop_oldest`, `ferrix_btrfs_write::tree::WriteVolume::next_item`, `ferrix_btrfs_write::tree::WriteVolume::next_leaf` | `src/lib/fs/btrfs/write/src/tests/clean.rs::next_item_crosses_a_leaf_with_the_cache_full`, `src/lib/fs/btrfs/write/src/tests/clean.rs::prev_item_crosses_a_leaf_with_the_cache_full`, `src/lib/fs/btrfs/write/src/tests/clean.rs::read_dir_answers_every_entry_with_the_cache_full`, `src/lib/fs/btrfs/write/src/tests/clean.rs::trimming_drops_the_oldest_and_no_dirty_node`, `src/lib/fs/btrfs/write/src/tests/clean.rs::dropping_clean_nodes_leaves_the_transaction` | host test | host test | host test | host test |
 | `L.btrfs.120` | A reclaim of the whole machine that falls short of pages shall give back the clean tree nodes of every writable btrfs mount no operation holds at the time, at most 64 nodes a mount per hold of its lock and never waiting for the lock; a job's reclaim shall give back none of them, since no job is charged for them. | On the stage 12 disk, a job's reclaim leaves the volume's count of clean bytes unchanged and a reclaim of the machine lowers it; giving them all back raises the free frames by at least a quarter of the bytes given, and the directory read again lists the same; through a mount, asking for clean nodes from inside one of its own reads gives none and returns, and between operations they all go in more than one batch (the `reclaim` line of test-btrfs). | H.QUOTA.12, H.QUOTA.13 | `ferrix_btrfs_write::volume::WriteVolume::drop_clean` | `src/kernel/extensions/personality/linux/fs/btrfs_write_check/clean_check.rs::run`, `src/lib/fs/btrfs/vfs/src/tests/rw.rs::clean_nodes_go_between_operations_only` | host test | host test | host test | host test |
 | `L.btrfs.121` | Each writable volume shall keep the heap its clean nodes hold as an exact running count, changed as each node is loaded, copied, dropped or committed, and its mount shall publish that count each time its lock is let go. | After a commit, a read of a whole directory, an edit and another commit, the count equals the sum over the nodes held; each drop lowers it by exactly what it answers; through a mount it is above zero after a sync and after a read, and zero once every node is given back. | H.QUOTA.12 | `ferrix_btrfs_write::clean::CleanNodes::insert`, `ferrix_btrfs_write::clean::CleanNodes::remove`, `ferrix_btrfs_write::clean::CleanNodes::drop_oldest`, `ferrix_btrfs_write::node::TreeNode::heap_bytes`, `ferrix_btrfs_write::volume::WriteVolume::clean_bytes` | `src/kernel/extensions/personality/linux/fs/btrfs_write_check/clean_check.rs::run`, `src/lib/fs/btrfs/vfs/src/tests/rw.rs::clean_nodes_go_between_operations_only`, `src/lib/fs/btrfs/write/src/tests/clean.rs::dropping_clean_nodes_leaves_the_transaction`, `src/lib/fs/btrfs/write/src/tests/clean.rs::dropping_stops_at_what_was_asked`, `src/lib/fs/btrfs/write/src/tests/clean.rs::the_clean_count_follows_every_change` | host test | host test | host test | host test |
+| `L.btrfs.156` | A file or directory whose last name an unlink, a rmdir or a rename over it removed shall be deleted then if nothing holds it, and by the next operation but a page-in after its last user has gone if something does. A deletion refused for memory or for room before it changed anything shall be tried again by a later operation, and shall fail neither the removal nor the operation that came by. | A file replaced while nothing holds it is not in the next commit, and one not yet written back not in the one after; one replaced while open reads as before with a link count of zero, is in the commits until it is closed and not in the next; one with a second name stays under it; a replaced empty directory is not in the next commit. With the reservation refusing, a lookup with two files queued answers as it would, a rename whose replaced file cannot be deleted succeeds, and the next sync with memory leaves none of the three. Controls: a rename that does not look after what it replaces; a queue that gives up what was refused. | H.STORE.7 | `ferrix_btrfs_write::fs::WriteVolume::evict` | `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_file_replaced_by_a_rename_goes_with_its_last_user`, `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_deletion_refused_for_memory_is_made_by_a_later_operation` | host test | host test | host test | host test |
+| `L.btrfs.157` | An open for writing shall find the files without a name one at a time, delete at most 1024 of them in one transaction, and bring its clean nodes back to their number after each, so that what it asks of memory does not grow with the number of these files. | A volume with 2500 files without a name opens with none left and two commits on the way. Cut off at writes throughout the second, it is the first commit, checks clean, holds 1024 fewer and opens again with none; cut off as the open ends it holds the last 452; opened again and committed it checks clean, every other file as it was. | H.STORE.1, H.STORE.7 | `ferrix_btrfs_write::open::WriteVolume::open`, `ferrix_btrfs_write::fs::WriteVolume::next_orphan` | `src/lib/fs/btrfs/write/src/tests/fsops.rs::an_open_deletes_any_number_of_orphans_a_transaction_at_a_time` | host test | host test | host test | host test |
 
 ### Inputs
 
@@ -3743,6 +3745,8 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_cut_refused_by_the_disk_leaves_the_file_and_the_cache` | host | L.btrfs.148 |
 | `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_cut_refused_for_want_of_memory_leaves_the_file_and_the_cache` | host | L.btrfs.151 |
 | `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_cut_refused_for_want_of_room_leaves_the_file_and_the_cache` | host | L.btrfs.151 |
+| `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_deletion_refused_for_memory_is_made_by_a_later_operation` | host | L.btrfs.156 |
+| `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_file_replaced_by_a_rename_goes_with_its_last_user` | host | L.btrfs.156 |
 | `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_full_volume_answers_enospc_and_stays_usable` | host | L.btrfs.105 |
 | `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_name_made_beside_a_sync_is_committed_by_its_fsync` | host | L.btrfs.147 |
 | `src/lib/fs/btrfs/vfs/src/tests/rw.rs::a_page_in_deletes_no_file_whose_last_user_has_gone` | host | L.btrfs.154 |
@@ -3798,6 +3802,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `src/lib/fs/btrfs/write/src/tests/faults.rs::a_truncation_does_not_give_a_rotten_sector_a_good_checksum` | host | L.btrfs.141 |
 | `src/lib/fs/btrfs/write/src/tests/faults.rs::a_write_the_device_refused_goes_elsewhere_the_next_time` | host | L.btrfs.148 |
 | `src/lib/fs/btrfs/write/src/tests/faults.rs::an_unreadable_copy_of_data_is_read_from_the_other` | host | L.btrfs.138 |
+| `src/lib/fs/btrfs/write/src/tests/fsops.rs::an_open_deletes_any_number_of_orphans_a_transaction_at_a_time` | host | L.btrfs.157 |
 | `src/lib/fs/btrfs/write/src/tests/full.rs::a_data_extent_the_device_has_no_room_for_aborts_nothing` | host | L.btrfs.100 |
 | `src/lib/fs/btrfs/write/src/tests/full.rs::a_data_write_on_full_trees_aborts_nothing` | host | L.btrfs.103 |
 | `src/lib/fs/btrfs/write/src/tests/full.rs::a_metadata_chunk_made_during_a_write_of_the_room_aborts_nothing` | host | L.btrfs.104 |

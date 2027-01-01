@@ -203,8 +203,8 @@
 //!
 //! # Deleting what is still open
 //!
-//! Unlinking a file that something still holds leaves the inode with an
-//! orphan item, as btrfs does. When the last reference to the inode object
+//! Unlinking a file that something still holds, or renaming another over it,
+//! leaves the inode with an orphan item, as btrfs does. When the last reference to the inode object
 //! goes, its number joins a list the next operation but a page-in drains,
 //! which deletes it for good. A crash before that leaves the orphan item, and the next mount
 //! cleans it up.
@@ -818,7 +818,59 @@ impl<D: WriteHandle> Shared<D> {
         })
     }
 
+    /// A name of inode `gone` was just removed, by an unlink or by a rename
+    /// over it. Something may still hold the file: its object learns that it
+    /// has no name left, and its drop then queues it, its orphan item kept
+    /// until then. With no object nobody would, so it is deleted here, and
+    /// queued if that is refused.
+    ///
+    /// The name is gone whatever becomes of the file, so a refusal is not the
+    /// caller's to hear: only an aborted transaction is, which took the
+    /// removal with it.
+    fn name_gone(&self, volume: &mut WriteVolume<D>, gone: u64) -> Result<()> {
+        let live = self.nodes.lock().get(&gone).and_then(Weak::upgrade);
+        if let Some(node) = live {
+            if node.refresh(volume).is_err() {
+                if let Some(cause) = volume.aborted() {
+                    return Err(self.errno(cause));
+                }
+                // Not read for want of memory: what is known of it is enough.
+                let mut meta = node.meta.lock();
+                meta.nlink = meta.nlink.saturating_sub(1);
+            }
+            return Ok(());
+        }
+        if !self.delete_nameless(volume, gone)? {
+            // With no memory for the list either, it goes at the next
+            // writable mount, as a crash's do.
+            let _ = ferrix_fallible::try_push(&mut self.evictable.lock(), gone);
+        }
+        Ok(())
+    }
+
+    /// Delete inode `ino` if it has no name left. Whether nothing is left to
+    /// do for it: not, if the deletion was refused before it changed anything,
+    /// for memory or for room, and may be tried again.
+    fn delete_nameless(&self, volume: &mut WriteVolume<D>, ino: u64) -> Result<bool> {
+        let deleted = match volume.inode(ino) {
+            Ok(Some(item)) if item.nlink == 0 => volume.evict(ino),
+            // Gone already, or it gained a name again and is no orphan.
+            Ok(_) => Ok(()),
+            Err(error) => Err(error),
+        };
+        match (deleted, volume.aborted()) {
+            (Ok(()), _) => Ok(true),
+            (Err(error), Some(_)) => Err(self.errno(error)),
+            (Err(_), None) => Ok(false),
+        }
+    }
+
     /// Delete the inodes queued by dropped objects with no names left.
+    ///
+    /// One whose deletion is refused stays queued, behind the others, and
+    /// ends this round: the operation that came by goes on, and the next
+    /// tries again. Whoever takes one out holds the volume, so the first is
+    /// still the one looked at; a drop meanwhile only adds behind it.
     fn evict_queued(&self, volume: &mut WriteVolume<D>) -> Result<()> {
         // A read-only volume deletes nothing, nor an aborted one waiting
         // for its reload; their orphans go at the next writable mount, as a
@@ -826,21 +878,20 @@ impl<D: WriteHandle> Shared<D> {
         if volume.is_read_only() || volume.aborted().is_some() {
             return Ok(());
         }
-        let queued = core::mem::take(&mut *self.evictable.lock());
-        if !queued.is_empty() {
+        loop {
+            let Some(ino) = self.evictable.lock().first().copied() else {
+                return Ok(());
+            };
             *self.freed.lock() = true;
-        }
-        for ino in queued {
-            // An inode that gained a name again is no orphan; the write path
-            // says so by refusing to evict it.
-            if volume
-                .inode(ino)
-                .is_ok_and(|item| item.is_some_and(|item| item.nlink == 0))
-            {
-                volume.evict(ino).map_err(errno)?;
+            let done = self.delete_nameless(volume, ino)?;
+            let mut queued = self.evictable.lock();
+            if !done {
+                let last = queued.len().saturating_sub(1);
+                queued.swap(0, last);
+                return Ok(());
             }
+            let _ = queued.swap_remove(0);
         }
-        Ok(())
     }
 
     fn now(&self) -> BtrfsTime {
@@ -1913,19 +1964,20 @@ impl<D: WriteHandle> Inode for Node<D> {
         }
         self.shared.shape_changed();
         self.shared.evict_queued(&mut volume)?;
-        let (moved, replaces_file) = (|| {
+        let (moved, replaced, replaces_file) = (|| {
             let (moved, kind) = volume.lookup(from, old)?.ok_or(WriteError::NotFound)?;
-            let mut replaces_file = false;
+            let (mut replaced, mut replaces_file) = (None, false);
             if let Some((victim, victim_kind)) = volume.lookup(to, new)? {
                 if !replace {
                     return Err(WriteError::Exists);
                 }
                 check_replaceable(&mut volume, kind, victim, victim_kind)?;
+                replaced = (victim != moved).then_some(victim);
                 replaces_file = kind == ferrix_btrfs::items::FT_REG_FILE
                     && victim_kind == ferrix_btrfs::items::FT_REG_FILE
                     && victim != moved;
             }
-            Ok((moved, replaces_file))
+            Ok((moved, replaced, replaces_file))
         })()
         .map_err(|error| self.shared.errno(error))?;
         // A file renamed over another goes into the transaction with its
@@ -1944,18 +1996,14 @@ impl<D: WriteHandle> Inode for Node<D> {
         volume
             .rename(from, old, to, new, now)
             .map_err(|error| self.shared.errno(error))?;
-        let moved = Some(moved);
         self.refresh(&mut volume)?;
         parent.refresh(&mut volume)?;
         // Whatever was replaced, and whatever moved, may be open somewhere.
-        let live: Vec<Arc<Node<D>>> = self
-            .shared
-            .nodes
-            .lock()
-            .values()
-            .filter_map(Weak::upgrade)
-            .collect();
-        for node in live.iter().filter(|node| Some(node.ino) == moved) {
+        if let Some(gone) = replaced {
+            self.shared.name_gone(&mut volume, gone)?;
+        }
+        let live = self.shared.nodes.lock().get(&moved).and_then(Weak::upgrade);
+        if let Some(node) = live {
             node.refresh(&mut volume)?;
         }
         Ok(())
@@ -2072,13 +2120,7 @@ impl<D: WriteHandle> Node<D> {
         })?;
         let mut volume = self.shared.lock();
         self.refresh(&mut volume)?;
-        let live = self.shared.nodes.lock().get(&gone).and_then(Weak::upgrade);
-        match live {
-            // Something still holds it: it keeps its orphan item until the
-            // last reference goes.
-            Some(node) => node.refresh(&mut volume),
-            None => volume.evict(gone).map_err(|error| self.shared.errno(error)),
-        }
+        self.shared.name_gone(&mut volume, gone)
     }
 }
 

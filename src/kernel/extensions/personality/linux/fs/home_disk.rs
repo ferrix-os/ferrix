@@ -85,6 +85,7 @@ fn mount_at(rdev: u64) -> Result<Arc<dyn FileSystem>, &'static str> {
     let volume = fs::btrfs::mount_rw(rdev).map_err(|errno| match errno {
         Errno::EROFS => "the volume is one the write path will not change (read-only)",
         Errno::ENXIO => "the disk went away",
+        Errno::ENOMEM => "memory ran out",
         _ => "it is not a btrfs volume this kernel can mount writable",
     })?;
     let _ = ns

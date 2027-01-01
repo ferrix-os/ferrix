@@ -572,6 +572,81 @@ fn a_file_unlinked_while_open_stays_readable() {
     assert!(ino >= 256);
 }
 
+/// Whether the last commit still has inode `ino`, as the stage 11 reader
+/// sees it.
+fn committed(disk: &Disk, ino: u64) -> bool {
+    let mut device = disk.clone();
+    let mut node = vec![0u8; 65536];
+    let volume = Volume::open(&mut device, vec![ChunkMapEntry::EMPTY; 256], &mut node).unwrap();
+    let found = volume
+        .default_subvolume()
+        .inode(&mut device, ino, &mut node);
+    found.unwrap().is_some()
+}
+
+/// The N150 box, 2027-01-01: a state file replaced twice a second left every
+/// replaced copy behind, 264,333 of them, and the volume no longer mounted.
+///
+/// Verifies: L.btrfs.156
+#[test]
+fn a_file_replaced_by_a_rename_goes_with_its_last_user() {
+    let disk = Disk::new(BLANK);
+    let fs = mount(&disk);
+    let root = fs.root();
+    // Held by nobody: gone with the rename.
+    let old = make_file(&root, b"state", b"old").metadata().ino;
+    fs.sync().unwrap();
+    let _ = make_file(&root, b"state.new", b"new");
+    root.rename(b"state.new", &root, b"state", true).unwrap();
+    fs.sync().unwrap();
+    assert!(!committed(&disk, old), "the replaced file stayed");
+    // Not written back yet: the mount holds it until the sync has done that.
+    let old = make_file(&root, b"late", b"old").metadata().ino;
+    let _ = make_file(&root, b"late.new", b"new");
+    root.rename(b"late.new", &root, b"late", true).unwrap();
+    fs.sync().unwrap();
+    fs.sync().unwrap();
+    assert!(!committed(&disk, old), "the unwritten replaced file stayed");
+    // Held open: readable, without a name, and gone with its user.
+    let open = root.lookup(b"state").unwrap();
+    let old = open.metadata().ino;
+    let _ = make_file(&root, b"state.new", b"newer");
+    root.rename(b"state.new", &root, b"state", true).unwrap();
+    assert_eq!(open.metadata().nlink, 0);
+    assert_eq!(read_all(&open), b"new");
+    fs.sync().unwrap();
+    assert!(
+        committed(&disk, old),
+        "the replaced file went before its user"
+    );
+    drop(open);
+    fs.sync().unwrap();
+    assert!(
+        !committed(&disk, old),
+        "the replaced file outlived its user"
+    );
+    // One of two names replaced: the file keeps the other.
+    let twice = root.lookup(b"state").unwrap();
+    root.link(b"second", &twice).unwrap();
+    let old = twice.metadata().ino;
+    drop(twice);
+    let _ = make_file(&root, b"state.new", b"newest");
+    root.rename(b"state.new", &root, b"state", true).unwrap();
+    fs.sync().unwrap();
+    assert!(committed(&disk, old), "a file with a name left went");
+    let second = root.lookup(b"second").unwrap();
+    assert_eq!(second.metadata().nlink, 1);
+    assert_eq!(read_all(&second), b"newer");
+    // An empty directory replaced by another goes too.
+    let gone = root.create(b"d", NewNode::Directory, 0o755).unwrap();
+    let old = gone.metadata().ino;
+    drop(gone);
+    let _ = root.create(b"e", NewNode::Directory, 0o755).unwrap();
+    root.rename(b"e", &root, b"d", true).unwrap();
+    fs.sync().unwrap();
+    assert!(!committed(&disk, old), "the replaced directory stayed");
+}
+
 #[test]
 fn a_volume_with_a_subvolume_is_not_writable() {
     let disk = Disk::new(SUBVOL);
@@ -2558,4 +2633,80 @@ fn a_page_in_leaves_a_short_volume_to_others() {
         assert_eq!(page, vec![3u8; 4096]);
         drop(kept);
     }
+}
+
+/// A deletion refused for memory loses no file to the next mount and fails no
+/// operation that came by: two queued, and a third replaced while nothing
+/// holds it, are all gone once memory is back.
+///
+/// Verifies: L.btrfs.156
+#[test]
+fn a_deletion_refused_for_memory_is_made_by_a_later_operation() {
+    use core::sync::atomic::Ordering::Relaxed;
+    let disk = Disk::new(BLANK);
+    let refuse = Arc::new(core::sync::atomic::AtomicU32::new(0));
+    let fs = RwBtrfs::mount_reserved(
+        disk.clone(),
+        0x0800_0014,
+        storage(),
+        Arc::new(Fixed),
+        &SpinParker,
+        notice,
+        Some(Box::new(RefusingAfter(Arc::clone(&refuse)))),
+    )
+    .unwrap();
+    let root = fs.root();
+    let held = [b"a", b"b"].map(|name| make_file(&root, name, b"held"));
+    let third = make_file(&root, b"state", b"old").metadata().ino;
+    let _ = make_file(&root, b"state.new", b"new");
+    root.unlink(b"a").unwrap();
+    root.unlink(b"b").unwrap();
+    fs.sync().unwrap();
+    let inos = held.each_ref().map(|file| file.metadata().ino);
+    drop(held);
+    // Every growth refused: the lookup, which asks none, goes on.
+    refuse.store(1, Relaxed);
+    assert_eq!(root.lookup(b"none").unwrap_err(), Errno::ENOENT);
+    refuse.store(0, Relaxed);
+    assert!(inos.iter().all(|ino| committed(&disk, *ino)));
+    // The rename's own growth is the third: the queue's two deletions and it
+    // are granted, and the deletion of what it replaced is not.
+    refuse.store(4, Relaxed);
+    root.rename(b"state.new", &root, b"state", true)
+        .expect("the rename was made, whatever became of the old file");
+    refuse.store(0, Relaxed);
+    assert_eq!(read_all(&root.lookup(b"state").unwrap()), b"new");
+    fs.sync().unwrap();
+    for ino in inos.into_iter().chain([third]) {
+        assert!(!committed(&disk, ino), "inode {ino} stayed");
+    }
+}
+
+/// A reservation that refuses every growth from the `n`th on, for `n` above
+/// zero; it counts them down.
+#[derive(Debug)]
+struct RefusingAfter(Arc<core::sync::atomic::AtomicU32>);
+
+impl ferrix_btrfs_write::Reserve for RefusingAfter {
+    fn grow_to(&self, _frames: u64) -> bool {
+        use core::sync::atomic::Ordering::Relaxed;
+        match self.0.load(Relaxed) {
+            0 => true,
+            1 => false,
+            left => {
+                self.0.store(left - 1, Relaxed);
+                true
+            }
+        }
+    }
+    fn drawn(&self) -> u64 {
+        0
+    }
+    fn most(&self) -> u64 {
+        u64::MAX
+    }
+    fn within(&self, body: &mut dyn FnMut()) {
+        body();
+    }
+    fn shrink(&self) {}
 }

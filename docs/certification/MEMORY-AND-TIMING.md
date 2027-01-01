@@ -923,7 +923,11 @@ ranges -- and a cache of nodes read and unchanged (`clean`). Every one of its
 allocations goes through its `fallible` module, over `ferrix-fallible`, and a
 refusal is `Error::OutOfMemory`, which the VFS glue answers `ENOMEM`:
 
-* a vector is reserved with `try_reserve` before it grows, as in §1.1;
+* a vector is reserved with `try_reserve` before it grows, as in §1.1. One
+  piece is at most 4 MiB in the kernel, so a list of all of something is
+  bounded by what it lists and not by the memory free: an open takes the
+  files without a name one at a time for that reason, 1024 a transaction,
+  its clean nodes brought back to 4,096 after each (`L.btrfs.157`, F-169);
 * a `BTreeMap` or `BTreeSet` insert runs in a reserved section, as the
   kernel's own do: a library crate cannot name `mm/reserve.rs`, so
   `ferrix-fallible` dispatches to a section the kernel installs at boot

@@ -55,6 +55,8 @@ const ROOT_BACKREF_KEY: u8 = 144;
 const ROOT_REF_KEY: u8 = 156;
 /// Free-space info flag: the group is recorded as bitmaps.
 const USING_BITMAPS: u32 = 1 << 0;
+/// The orphans an open deletes in one transaction.
+const ORPHANS_A_COMMIT: u32 = 1024;
 
 impl<D: WriteDevice> WriteVolume<D> {
     /// Open the volume on `device` for writing.
@@ -66,9 +68,20 @@ impl<D: WriteDevice> WriteVolume<D> {
         let mut volume = Self::open_committed(device)?;
         // Files unlinked while open when the volume was last in use: nothing
         // can hold them open now, so they go, as Linux's orphan cleanup at
-        // mount. The deletion is part of the first transaction.
-        for ino in volume.orphans()? {
+        // mount. The last of them go with the first transaction, and the rest
+        // before it, so that no transaction grows with their number.
+        let (mut from, mut evicted) = (0, 0u32);
+        while let Some(ino) = volume.next_orphan(from)? {
             volume.evict(ino)?;
+            evicted = evicted.wrapping_add(1);
+            if evicted.is_multiple_of(ORPHANS_A_COMMIT) {
+                volume.commit()?;
+                volume.trim_clean();
+            }
+            let Some(next) = ino.checked_add(1) else {
+                break;
+            };
+            from = next;
         }
         volume.admitting = true;
         Ok(volume)
@@ -160,7 +173,9 @@ impl<D: WriteDevice> WriteVolume<D> {
     /// names — nodes it wrote went to space the committed trees do not use —
     /// so the last commit is intact and reopening from it is complete.
     ///
-    /// The reservation the volume was handed goes with the reopened one.
+    /// The reservation the volume was handed goes with the reopened one. The
+    /// reopening deletes the orphans of the last commit, and commits on the way
+    /// if they are many.
     pub fn abort(self) -> Result<Self> {
         let WriteVolume {
             device, reserve, ..

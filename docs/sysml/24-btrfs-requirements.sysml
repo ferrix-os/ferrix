@@ -1692,5 +1692,40 @@ package FerrixBtrfsRequirements {
                 "ferrix_btrfs_write::node::TreeNode::heap_bytes",
                 "ferrix_btrfs_write::volume::WriteVolume::clean_bytes");
         }
+
+        requirement <'L.btrfs.156'> aFileWithoutANameIsDeleted : ItemLowLevel {
+            attribute :>> statement = "A file or directory whose last name an unlink, a
+                rmdir or a rename over it removed shall be deleted then if nothing holds
+                it, and by the next operation but a page-in after its last user has gone
+                if something does. A deletion refused for memory or for room before it
+                changed anything shall be tried again by a later operation, and shall
+                fail neither the removal nor the operation that came by.";
+            attribute :>> criterion = "A file replaced while nothing holds it is not in
+                the next commit, and one not yet written back not in the one after; one
+                replaced while open reads as before with a link count of zero, is in the
+                commits until it is closed and not in the next; one with a second name
+                stays under it; a replaced empty directory is not in the next commit. With
+                the reservation refusing, a lookup with two files queued answers as it
+                would, a rename whose replaced file cannot be deleted succeeds, and the
+                next sync with memory leaves none of the three. Controls: a rename that
+                does not look after what it replaces; a queue that gives up what was
+                refused.";
+            attribute :>> parent = "H.STORE.7";
+            attribute :>> unit = "ferrix_btrfs_write::fs::WriteVolume::evict";
+        }
+        requirement <'L.btrfs.157'> anOpenTakesAnyNumberOfOrphans : ItemLowLevel {
+            attribute :>> statement = "An open for writing shall find the files without a
+                name one at a time, delete at most 1024 of them in one transaction, and
+                bring its clean nodes back to their number after each, so that what it
+                asks of memory does not grow with the number of these files.";
+            attribute :>> criterion = "A volume with 2500 files without a name opens with
+                none left and two commits on the way. Cut off at writes throughout the
+                second, it is the first commit, checks clean, holds 1024 fewer and opens
+                again with none; cut off as the open ends it holds the last 452; opened
+                again and committed it checks clean, every other file as it was.";
+            attribute :>> parent = ("H.STORE.1", "H.STORE.7");
+            attribute :>> unit = ("ferrix_btrfs_write::open::WriteVolume::open",
+                "ferrix_btrfs_write::fs::WriteVolume::next_orphan");
+        }
     }
 }

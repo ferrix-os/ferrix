@@ -695,16 +695,17 @@ impl<D: WriteDevice> WriteVolume<D> {
         (self.geometry.device_size, self.space.used())
     }
 
-    /// The inode numbers orphan items name: files whose last name went while
-    /// open, left behind by a crash or an unclean unmount.
-    pub fn orphans(&mut self) -> Result<Vec<u64>> {
-        let from = BtrfsKey::new(ORPHAN_OBJECTID, ORPHAN_ITEM_KEY, 0);
-        let to = BtrfsKey::new(ORPHAN_OBJECTID, ORPHAN_ITEM_KEY, u64::MAX);
-        fallible::collect(
-            self.range(FS_TREE, &from, &to)?
-                .into_iter()
-                .map(|(key, _)| key.offset),
-        )
+    /// The lowest inode number at or above `from` that an orphan item names: a
+    /// file whose last name went while open, left behind by a crash or an
+    /// unclean unmount. One at a time, since a volume may hold more of them
+    /// than a list in the kernel's heap can (`L.btrfs.157`).
+    pub fn next_orphan(&mut self, from: u64) -> Result<Option<u64>> {
+        let from = BtrfsKey::new(ORPHAN_OBJECTID, ORPHAN_ITEM_KEY, from);
+        Ok(self
+            .next_item(FS_TREE, &from)?
+            .map(|(key, _)| key)
+            .filter(|key| key.objectid == ORPHAN_OBJECTID && key.item_type == ORPHAN_ITEM_KEY)
+            .map(|key| key.offset))
     }
 
     /// Store `target` as the contents of symlink `ino`: one inline extent.

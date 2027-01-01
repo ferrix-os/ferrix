@@ -198,6 +198,7 @@ fn switch_to(rdev: u64) -> Result<Installed, &'static str> {
     let volume = fs::btrfs::mount_rw(rdev).map_err(|errno| match errno {
         Errno::EROFS => "is a volume the write path will not change",
         Errno::ENXIO => "went away",
+        Errno::ENOMEM => "could not be mounted: memory ran out",
         _ => "is not a btrfs volume this kernel can mount writable",
     })?;
     match ns.mkdir(&ctx, None, SYSROOT, 0o755) {
