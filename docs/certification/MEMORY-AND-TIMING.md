@@ -454,7 +454,10 @@ frames always took: clean cache reclaimed first, then the fault fails
   spent, the machine-wide kill; and at most `MOST_ANSWERS` (1024) answers
   in all, the waits for an ending victim and while another fault chooses
   each 1 ms (`PAUSE_NANOS`), about a second, after which the fault fails as
-  it did before (`SIGSEGV`, `EFAULT`). The choice walks `process::live()`'s
+  it did before (`SIGSEGV`, `EFAULT`). A process inside a
+  reservation the asker does not draw from is no choice but for its pages past
+  all that is drawn from it (`oom::gives`, F-163 (a)): three loads and one
+  read of the running task's job with interrupts masked, for each process. The choice walks `process::live()`'s
   copy of the list with no spin lock held (`CHOOSING` is a flag, not a
   lock), one look per process. No second machine-wide kill is made within
   `KILL_GRACE_NANOS` (250 ms) of one: a victim its parent reaped leaves the

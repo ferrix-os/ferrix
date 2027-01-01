@@ -1695,7 +1695,11 @@ package FerrixObjectRequirements {
                 while that gave back any, at most MACHINE_RECLAIMS (16) times for
                 one fault; once a reclaim gave back nothing or those are spent, it
                 shall end, with the kill's status, the live process with the most
-                resident pages anywhere, never pid 1, count the kill in that
+                resident pages anywhere, never pid 1, where of a process whose job
+                draws from a reservation only the pages past all that is drawn from
+                it count, and one with none is never chosen (F-163 (a)), but one that
+                draws from the fault's own reservation counts whole, count
+                the kill in that
                 process's job and above and an OOM in none, and retry; it shall
                 wait for a victim still ending, make no second machine-wide kill
                 within KILL_GRACE_NANOS (250 ms) of one, kill nobody for a
@@ -1710,14 +1714,17 @@ package FerrixObjectRequirements {
                 answer is a retry; a second answer while it ends kills nobody;
                 once it lets go its job's use falls by its 32 pages; within the
                 grace a second kill is not made; after it the faulter, alone, is
-                killed and told it is the victim.";
+                killed and told it is the victim. And a process of two watermarks
+                inside its job's reservation, alone, is not ended and the answer is
+                a refusal; beside one of 8 pages outside any, that one is. Control:
+                every process counted at its resident pages.";
             attribute :>> parent = "H.QUOTA.22";
             attribute :>> unit = ("object::oom::out_of_memory", "object::oom::out_of_memory_at",
                 "object::oom::fault", "object::oom::user_fault",
                 "object::oom::machine_out_of_memory", "object::oom::machine_answer",
                 "object::oom::machine_out_of_memory_among", "object::oom::kill_in",
                 "object::oom::kill_victim", "object::oom::ended", "object::oom::survey",
-                "object::oom::in_grace",
+                "object::oom::gives", "object::oom::in_grace",
                 "object::oom::machine_want",
                 "fallible::injecting_here");
         }

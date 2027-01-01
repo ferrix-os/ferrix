@@ -301,9 +301,10 @@ boot does. KVM, x86-64, debug kernel, 768 MiB; logs in
 **The fix (L.mm.138).** A heap allocation that may block, refused after
 the drain and L.mm.136's reclaims, asks the machine-wide OOM kill
 (`object::oom::for_kernel_heap`: the fault path's choice -- the most
-resident pages, never pid 1 or a kernel task -- its 250 ms grace and its
+resident pages it may have, never pid 1 or a kernel task -- its 250 ms grace and its
 wait for a victim still ending) and tries the heap again while it answers
-retry and the free count stays under the watermark, at most 1024
+retry and the free count stays under the watermark (since 2027-01-01
+under that beyond the reservations' promise, F-109 (c)), at most 1024
 answers, about a second (`mm::heap_or_kill`). A refusal with frames free
 above the watermark is the heap's own (a block larger than it serves, a
 run of an order fragmentation left none of) and kills nobody. Nor is a

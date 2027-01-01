@@ -883,13 +883,14 @@ fn check_a_poisoned_read() -> Result<(), &'static str> {
     })
 }
 
+// CHECKS-ONLY: object/quota_check.rs
 /// Room for the blocks [`hold_every_free_frame`] takes of `free` frames:
 /// one entry a largest block, and as many again of each smaller order and
 /// for the frames other processors free meanwhile. Sized by blocks, not
 /// frames: a list of every free frame was 64 MiB of heap on a 16 GiB
 /// machine, more than the heap's largest block, and the check stopped the
 /// boot on its own list (CI's "rustc on Ferrix", 2026-11-08).
-fn held_room(free: u64) -> usize {
+pub fn held_room(free: u64) -> usize {
     let largest = free >> ferrix_frame::MAX_ORDER;
     let spare = 1024 * (u64::from(ferrix_frame::MAX_ORDER) + 1);
     usize::try_from(largest.saturating_mul(2).saturating_add(spare)).unwrap_or(usize::MAX / 32)
@@ -1016,11 +1017,12 @@ fn check_a_refused_heap_allocation_reclaims() -> Result<(), &'static str> {
 /// Frames the reservation growth's check asks for.
 const GROWTH: u64 = 16;
 
+// CHECKS-ONLY: object/quota_check.rs
 /// Take frames, largest blocks first, into `held` until the free count is
 /// one under `least`: each as `(frame, order)`, given back by
 /// [`mm::deallocate_frames`] at its order. A block is taken only while the
 /// count stays at `least - 1` or over, so the last are single frames.
-fn hold_free_frames_down_to(held: &mut Vec<(u64, u8)>, least: u64) {
+pub fn hold_free_frames_down_to(held: &mut Vec<(u64, u8)>, least: u64) {
     for order in (0..=ferrix_frame::MAX_ORDER).rev() {
         let size = 1_u64 << order;
         while held.len() < held.capacity() && mm::free_frames() >= least.saturating_add(size - 1) {

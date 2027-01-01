@@ -4440,9 +4440,10 @@ seen. Both count to `mm::program_floor` now (L.mm.82).
 
 **(c) The kernel's heap, open.** `mm::heap_or_kill` still kills after eight
 reclaims that each gave all they were asked for. By reading only, never seen:
-programs cannot take what such a reclaim leaves the heap. Nor does it kill where
-it should: beside a promise larger than the watermark it returns before it asks,
-with no cache left either (`docs/BACKLOG.md`; whom to choose there is not decided).
+programs cannot take what such a reclaim leaves the heap. Answered on 2027-01-01:
+it did not kill where it should, beside a promise larger than the watermark, with
+no cache left either. It asks under `mm::program_floor` now, and the kill chooses
+only a process whose end gives the heap frames (F-163 (a); L.mm.138, L.object.102).
 
 *Closes when* the heap's progress test asks for no kill while a reclaim gives all
 it was asked for (KF.1, `docs/OOM-PROGRESS.md`), bounded in rounds and in time,
@@ -5024,6 +5025,18 @@ is lower than when it was written, and its promise smaller.
 The logs of (a) and (b) are in `~/.local/share/ferrix/logs/max-low-1223/earlier/`, whose
 README says what was built: uncommitted trees of 2026-12-23 before 24b9cb112,
 the `d` ones with a diagnostic print of the entries.
+
+**(a) is answered (2027-01-01, ledger 12894).** `survey` counts a process by what its
+end gives the asker (`oom::gives`): of one whose job draws from a reservation only the
+pages past all that is drawn from it, and one with none is not chosen; a fault inside
+that reservation counts it whole. Stage 5's `check_a_kill_gives_the_asker_room` makes
+the case, and its control counts every process at its resident pages (L.object.102).
+It runs on the checked `present` and default boots; under `max`, where (a) was seen, no
+quota check runs, and it is mended by reading. Two limits: resident pages take in every
+object mapped, whoever paid for it, so a server that maps another's large object can
+still be chosen; and what is drawn is the whole job's, so a job far past its promise
+through many small processes offers nobody. (b) is as it was, and a btrfsd
+past its promise can still be chosen, for what it holds past it.
 
 What is not known: whether either is met at 128 MiB, where the rows pass; no
 row makes the case on purpose. The smallest sizes are no supported

@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-4063 declarations in the core's files, 268 in the item's; 444 checks-only.
+4065 declarations in the core's files, 268 in the item's; 446 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3127,7 +3127,7 @@ checks above is `pub` for raised checks (F3).
 | `DEMAND_WINDOW` | const | bin (checks) | formerly crate-wide, used above only by checks (1531 C1) |
 | `GIVE_BACK_BATCH` | const | load (checks) | checks-only |
 | `HEAP_CLASSES` | const | load (checks) | checks-only |
-| `MAX_ORDER` | const | item |  |
+| `MAX_ORDER` | const | item, load |  |
 | `NO_RESERVATION` | const | load |  |
 | `RETIRED_CAPACITY` | const | load |  |
 | `MemoryError` | enum | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
@@ -3591,7 +3591,7 @@ checks above is `pub` for raised checks (F3).
 | `Job::set_max_depth` | method | load |  |
 | `Job::set_max_descendants` | method | load |  |
 | `Job::set_node` | method | load |  |
-| `Job::set_reservation_by_call` | method | item |  |
+| `Job::set_reservation_by_call` | method | item, load |  |
 | `Job::signals` | method | item, load, bin |  |
 | `Job::subtree` | method | load |  |
 | `Job::subtree_control` | method | load |  |
@@ -4731,7 +4731,7 @@ checks above is `pub` for raised checks (F3).
 | `check` | mod | bin (checks) | pub for raised checks |
 | `dirty_check` | mod | load, bin (checks) | pub for raised checks |
 | `memory_type` | mod | item, load, bin |  |
-| `rehome_cache_check` | mod | item (checks) | pub for raised checks |
+| `rehome_cache_check` | mod | item, load (checks) | pub for raised checks |
 | `rehome_check` | mod | item (checks) | pub for raised checks |
 | `rss_check` | mod | load, bin (checks) | pub for raised checks |
 | `space` | mod | item, load, bin |  |
@@ -4866,6 +4866,8 @@ checks above is `pub` for raised checks (F3).
 | Item | Kind | Named by | Note |
 |---|---|---|---|
 | `check_the_shrinker` | fn | item (checks) | checks-only |
+| `held_room` | fn | load (checks) | checks-only |
+| `hold_free_frames_down_to` | fn | load (checks) | checks-only |
 | `run` | fn | item (checks) | checks-only |
 
 ### `user::rehome_check`

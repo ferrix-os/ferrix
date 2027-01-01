@@ -1945,15 +1945,18 @@ fn while_killing<R>(kill: impl FnOnce() -> R) -> R {
 /// while it answers retry, at most
 /// [`crate::object::oom::KERNEL_HEAP_ANSWERS`] times; a running process
 /// that was chosen, nothing to kill, or the answers spent, and the refusal
-/// stands as before. Only while the free count is under the watermark: a
-/// refusal with frames free above it is the heap's own (a block larger
-/// than it serves, or no run of the order asked for), which no kill would
-/// answer. Beside a promise larger than the watermark the free count is never
-/// under it and no kill is asked, though the kernel is refused at the promise
-/// (`docs/BACKLOG.md`): whom a kill should choose there is not decided.
+/// stands as before. Only while the free count is under the watermark beyond
+/// the outstanding promise ([`program_floor`]): a refusal with frames free
+/// above it is the heap's own (no run of the order asked for), which no kill
+/// would answer, and nor would one answer a block larger than the heap serves,
+/// however few are free. The kernel is refused at the
+/// promise, so it counts; until 2027-01-01 it did not, and beside one larger
+/// than the watermark no kill was asked (F-109 (c)). Whom it chooses is
+/// `object::oom`'s `gives`: of a process in a job with a reservation, only what
+/// it holds past that counts.
 fn heap_or_kill(request: Request, injected: u64) -> Option<u64> {
     use crate::object::oom::{self, Answer};
-    if injection_refused(injected) || !heap_may_reclaim() {
+    if Heap::order_of(request).is_err() || injection_refused(injected) || !heap_may_reclaim() {
         return None;
     }
     // Nor the kill's: its list of the living and what it frees go by the
@@ -1966,7 +1969,7 @@ fn heap_or_kill(request: Request, injected: u64) -> Option<u64> {
         return Some(address);
     }
     for _ in 0..oom::KERNEL_HEAP_ANSWERS {
-        if free_frames() >= watermark() {
+        if free_frames() >= program_floor() {
             return None;
         }
         if while_killing(oom::for_kernel_heap) != Answer::Retry {

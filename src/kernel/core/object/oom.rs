@@ -605,7 +605,7 @@ fn kill_in(
     if matches!(scope_of, Scope::Job(_)) {
         scope.count_oom(false);
     }
-    let Some((resident, victim)) = looked.victim else {
+    let Some((_, resident, victim)) = looked.victim else {
         return (Answer::Refused, false);
     };
     kill_victim(scope_of, &scope, victim, resident);
@@ -622,9 +622,9 @@ struct Survey<'a> {
     /// the machine scope only whether any process was: a machine-wide OOM is
     /// counted in no job.
     scope: Option<Arc<Job>>,
-    /// The living process with the most resident pages, never pid 1, and
-    /// its count.
-    victim: Option<(u64, &'a Arc<dyn Host>)>,
+    /// The living process whose end gives the most pages ([`gives`]), never
+    /// pid 1, with what it gives and its resident pages.
+    victim: Option<(u64, u64, &'a Arc<dyn Host>)>,
     /// Whether an ended process in scope still holds memory.
     ending: bool,
 }
@@ -662,8 +662,11 @@ fn survey<'a>(
         let _ = looked.scope.get_or_insert(within);
         let resident = core.own_space().resident_pages().unwrap_or(0);
         if !core.is_terminated() {
-            if core.pid() > 1 && looked.victim.is_none_or(|(most, _)| resident > most) {
-                looked.victim = Some((resident, host));
+            if core.pid() > 1
+                && let Some(gives) = gives(scope_of, &core.job(), resident)
+                && looked.victim.is_none_or(|(most, ..)| gives > most)
+            {
+                looked.victim = Some((gives, resident, host));
             }
             continue;
         }
@@ -678,6 +681,26 @@ fn survey<'a>(
         }
     }
     Ok(looked)
+}
+
+/// How many of a process's `resident` pages its end gives the asker, or `None`
+/// for none that it may draw: the frames its job drew from a reservation go
+/// back to that promise, which nothing outside it may take, so only the pages
+/// past all that is drawn from it count (F-163 (a), F-109 (c)): ending a file
+/// server beside its own promise made no room, and the next look ended the next
+/// server. A fault draws from its own job's reservation, so beside that one a
+/// process counts whole; the kernel's heap is tried again as nobody's, and so
+/// never. All as `resident` counts, which takes in every object mapped, whoever
+/// paid for it.
+fn gives(scope_of: Scope, job: &Job, resident: u64) -> Option<u64> {
+    let (entry, asker) = (job.draws_from(), crate::sched::running_group());
+    let (size, drawn) = crate::mm::reservation_usage(entry);
+    let past = resident.saturating_sub(drawn.min(size));
+    match scope_of {
+        Scope::Job(_) => Some(resident),
+        Scope::Machine if entry == quota::reservation_of(asker) => Some(resident),
+        _ => (past > 0).then_some(past),
+    }
 }
 
 /// What [`kill_in`] makes of a process that has ended.

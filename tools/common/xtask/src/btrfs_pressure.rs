@@ -762,6 +762,22 @@ fn judge_reserve(lines: &[String]) -> std::result::Result<(), String> {
 /// (`object::oom::for_kernel_heap`), not for a program's fault.
 const HOG_KILL: &str = "for the kernel's heap with the machine out of memory";
 
+/// What the kernel's quota check (`object/quota_check.rs`) says before it has a process of its
+/// own killed for the heap: the next such kill is the check's, and no boot's.
+const KILLS_ON_PURPOSE: &str = "quota    a process is killed for the heap on purpose next";
+
+/// How many processes the kernel killed for its own heap, but for the quota check's own.
+fn heap_kills<'a>(lines: impl IntoIterator<Item = &'a str>) -> usize {
+    let mut on_purpose = false;
+    lines
+        .into_iter()
+        .filter(|line| {
+            on_purpose |= line.contains(KILLS_ON_PURPOSE);
+            line.contains(HOG_KILL) && !core::mem::take(&mut on_purpose)
+        })
+        .count()
+}
+
 /// What every kill's line says of its victim, whatever it was for.
 const KILLED: &str = " pages resident, for ";
 
@@ -785,7 +801,7 @@ fn judge_heap_kills(kind: Kind, lines: &[String], served: bool) -> std::result::
             killed.trim()
         ));
     }
-    match (kind, lines.iter().filter(|l| l.contains(HOG_KILL)).count()) {
+    match (kind, heap_kills(lines.iter().map(String::as_str))) {
         // [`judge_hog`] says how many belong to it, by who serves the programs.
         (Kind::Hog, _) | (Kind::Floor | Kind::Evict | Kind::Commit | Kind::Cgroup, 0) => Ok(()),
         (_, n) => Err(format!(
@@ -807,7 +823,7 @@ fn judge_hog(ours: &[&str], kernel: &[&str], served: bool) -> std::result::Resul
     if let Some(aborted) = aborted(kernel) {
         return Err(format!("the volume aborted a transaction: {aborted}"));
     }
-    let kills = kernel.iter().filter(|l| l.contains(HOG_KILL)).count();
+    let kills = heap_kills(kernel.iter().copied());
     if !served && kills != 1 {
         return Err(format!(
             "the kernel killed {kills} processes for its heap (`{HOG_KILL}`), not the hog alone"
@@ -944,6 +960,10 @@ mod tests {
         ];
         assert!(judge_hog(&short, &[killed], false).is_err());
         assert!(judge_hog(&[made.as_str()], &[killed], false).is_err());
+        // The quota check's own kill is not the hog's, and only the next one is the check's.
+        assert!(judge_hog(&good, &[KILLS_ON_PURPOSE, killed, killed], false).is_ok());
+        assert!(judge_hog(&good, &[KILLS_ON_PURPOSE, killed], false).is_err());
+        assert!(judge_hog(&good, &[KILLS_ON_PURPOSE, killed, killed, killed], false).is_err());
         let driver = "oom      pid 587 killed, 696 pages resident, for the kernel's heap with the machine out of memory";
         assert!(judge_hog(&good, &[killed, driver], false).is_err());
         assert_eq!(judge_hog(&good, &[], true), Ok(()));

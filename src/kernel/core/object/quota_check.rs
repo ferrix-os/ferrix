@@ -68,6 +68,7 @@ pub fn run() -> Result<Report, &'static str> {
         check_an_unstarted_victim_is_released_by_the_emptier(&tree)?;
         check_the_emptier(&tree)?;
         check_the_machine_wide_kill(&tree)?;
+        check_a_kill_gives_the_asker_room(&tree)?;
         // A thread-less victim a kill above ended has its release run by the
         // emptier (L.object.377): every one run and let go of before the
         // counts and slots below are read.
@@ -983,6 +984,139 @@ fn check_the_machine_wide_kill(tree: &Arc<Job>) -> Result<(), &'static str> {
     }
     drop((small, large, faulter));
     checked
+}
+
+/// A machine-wide kill ends a process only for frames the asker may have
+/// (`oom::gives`). A process inside its job's reservation is passed over for a
+/// smaller one outside any, and alone it is not ended at all; one grown past
+/// the reservation by more than the other holds is chosen. And the kernel's
+/// heap asks beside a promise: with no clean cache and a quarter of the
+/// watermark free beyond the promise, half a watermark of heap is given once
+/// the process outside it is ended, the larger one inside still living --
+/// though the task that asks is of that one's own job, whose reservation is full:
+/// the heap is tried again as nobody's, and what it drew goes back to the promise.
+///
+/// The process inside is larger in each. The machine's other processes are not
+/// offered, but for the heap's kill, which looks at every one: so what is ended
+/// there is the largest outside any reservation, made that.
+///
+/// Its negative controls: `gives` answering every process's resident pages; the
+/// asker's own reservation counted whole for the kernel's heap as well (the
+/// server's kill is said, and the heap still refused); in `mm::heap_or_kill`, the
+/// watermark alone, and the look at the request's order left out.
+///
+/// Verifies: L.object.102, L.mm.138
+fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str> {
+    use crate::mm;
+    use crate::object::process::Host;
+    const BASE: u64 = 0x40_0000;
+    const SMALL: u64 = 8;
+    let reserved = tree.new_child().map_err(|_| "a job refused a child")?;
+    let free = tree.new_child().map_err(|_| "a job refused a child")?;
+    let bank = tree.new_child().map_err(|_| "a job refused a child")?;
+    let (server, small, hog, asker) = (
+        member_of(&reserved)?,
+        member_of(&free)?,
+        member_of(&free)?,
+        member_of(&free)?,
+    );
+    let watermark = mm::watermark();
+    let map = |process: &Process, job: &Job, at: u64, pages: u64| -> Result<(), &'static str> {
+        as_task_of(job, || {
+            let _ = process
+                .space()
+                .map_anonymous(at, pages * PAGE_SIZE, VmaFlags::READ_WRITE)
+                .map_err(|_| "no mapping for the kill's choice")?;
+            (0..pages).try_for_each(|page| {
+                process
+                    .space()
+                    .fault(at + page * PAGE_SIZE, Access::WRITE)
+                    .map_err(|_| "the kill's choice could not fault its memory in")
+            })
+        })
+        .0
+    };
+    let host = |process: &Arc<Process>| -> Arc<dyn Host> { Arc::clone(process) as Arc<dyn Host> };
+    let answer = |live: &[Arc<dyn Host>]| {
+        oom::forget_last_machine_kill_for_check();
+        oom::machine_answer(asker.space(), live)
+    };
+    let checked = (|| -> Result<(), &'static str> {
+        // Twice what it maps: page tables and its objects draw as well.
+        reserved
+            .set_reservation_by_call(4 * watermark * PAGE_SIZE)
+            .map_err(|_| "a reservation for the kill's choice was refused")?;
+        map(&server, &reserved, BASE, 2 * watermark)?;
+        map(&small, &free, BASE, SMALL)?;
+        if answer(&[host(&server)]) != oom::Answer::Refused || server.is_terminated() {
+            return Err("a process inside its reservation was ended for an asker outside it");
+        }
+        if answer(&[host(&server), host(&small)]) != oom::Answer::Retry
+            || server.is_terminated()
+            || !small.is_terminated()
+        {
+            return Err("the kill did not pass over the process inside its reservation");
+        }
+        map(&hog, &free, BASE, watermark)?;
+        // Another job holds the promise, and the server's has no room left.
+        bank.set_reservation_by_call(2 * watermark * PAGE_SIZE)
+            .map_err(|_| "a second reservation for the kill's choice was refused")?;
+        let drawn = reserved.reservation().map_or(0, |usage| usage.used);
+        reserved
+            .set_reservation_by_call(drawn)
+            .map_err(|_| "a reservation was not shrunk to what is drawn from it")?;
+        the_heap_asks_beside_a_promise(&reserved, watermark)?;
+        if server.is_terminated() || !hog.is_terminated() {
+            return Err("the heap's kill beside a promise chose another process");
+        }
+        Ok(())
+    })();
+    for process in [&server, &small, &hog, &asker] {
+        process::kill(process, KILLED_STATUS);
+    }
+    drop((server, small, hog, asker));
+    for job in [&reserved, &bank] {
+        let _ = job.set_reservation_by_call(0);
+    }
+    checked
+}
+
+/// With no clean cache left and the kernel a quarter of the watermark from the
+/// reservations' promise, ask the heap for half a watermark as a task of
+/// `job`, and require it. Or for the largest block it serves, where that is less,
+/// half of which is left. Before it a block larger than that, which is refused and
+/// ends nobody.
+fn the_heap_asks_beside_a_promise(job: &Job, watermark: u64) -> Result<(), &'static str> {
+    use crate::mm;
+    use crate::user::rehome_cache_check::{held_room, hold_free_frames_down_to};
+    let mut held: Vec<(u64, u8)> = Vec::new();
+    held.try_reserve_exact(held_room(mm::free_frames()))
+        .map_err(|_| "no room for the list of frames the heap's kill is asked beside")?;
+    while crate::user::cache::reclaim(quota::NONE, u64::MAX / 2).gave() {}
+    let _ = mm::drain_caches();
+    let pages = (watermark / 2).min(1 << mm::MAX_ORDER);
+    hold_free_frames_down_to(
+        &mut held,
+        mm::outstanding_promise().saturating_add(pages / 2),
+    );
+    // `test-btrfs-pressure` counts such kills, and not the one after this line.
+    crate::console::println!("  quota    a process is killed for the heap on purpose next");
+    oom::forget_last_machine_kill_for_check();
+    let mut block: Vec<u8> = Vec::new();
+    let bytes = |pages: u64| usize::try_from(pages * PAGE_SIZE).unwrap_or(usize::MAX);
+    let (kills, larger) = (oom::kills(), bytes(2 << mm::MAX_ORDER));
+    let ended = block.try_reserve_exact(larger).is_ok() || oom::kills() != kills;
+    let given = as_task_of(job, || block.try_reserve_exact(bytes(pages)).is_ok()).0;
+    for (frame, order) in held.drain(..) {
+        mm::deallocate_frames(frame, order);
+    }
+    if ended {
+        return Err("a block larger than the heap serves was given, or a process ended for it");
+    }
+    if !given {
+        return Err("the kernel's heap was refused beside a promise, with a process to end");
+    }
+    Ok(())
 }
 
 /// A running task that moves to another job leaves nothing of its processor

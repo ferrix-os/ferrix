@@ -115,10 +115,21 @@ promise of half a watermark or more the headroom was never refilled. It was met 
 boots of test-btrfs-stress the kernel stood under the half, at the least with 344 of
 its 976 frames beside a promise of 496, and the 840 free in all kept the flag down
 (head0-stress). Nothing failed. It counts what is free beyond the promise since
-2027-01-01 (L.mm.137). `heap_or_kill` still returns
-at the watermark: beside such a promise, with no cache left, the heap is refused
-without a kill. `docs/BACKLOG.md` has that row.
+2027-01-01 (L.mm.137). `heap_or_kill` returned
+at the watermark too: beside such a promise, with no cache left, the heap was refused
+without a kill. Since 2027-01-01 it asks under the promise and the watermark together.
+
+**Whom the kill chooses (2027-01-01; F-163 (a)).** The most resident pages alone
+chose badly beside a promise: the frames of a process inside its job's reservation go
+back to that promise when it ends, where nobody outside may take them, and the next
+look ended the next server. `oom::gives` counts what the asker may have: every resident
+page of a process outside any reservation, or, for a fault, inside the asker's own; of
+another, those past all that is drawn from its reservation. The kernel's heap has no own:
+it is tried again at the promise, as nobody's. That count includes what its kernel objects
+drew, and every process of the job's, so it errs towards passing over. With nobody to
+choose the refusal stands, as before. Under `fast` no server holds a promise, and they
+are chosen by size as they were.
 
 Not proposed: a
 floor for programs above the kernel's (the heap has one), a background reclaim
-(KS), a choice of victim that spares drivers.
+(KS), a choice of victim that spares drivers by name.

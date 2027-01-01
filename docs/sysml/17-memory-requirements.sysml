@@ -595,16 +595,19 @@ package FerrixMemoryRequirements {
         // docs/BTRFS-PRESSURE.md, "No clean cache left: the kill for the kernel's heap" (2026-11-08).
         requirement <'L.mm.138'> theKernelsHeapIsGivenRoomByAKill : ItemLowLevel {
             attribute :>> statement = "A heap allocation that may block, refused after the drain
-                and after its reclaims (L.mm.136), with fewer frames free than the watermark, shall
-                ask the machine-wide OOM kill -- the live process with the most resident pages,
-                never pid 1, never a kernel task, a victim still ending waited for, none within
+                and after its reclaims (L.mm.136), with fewer frames free than the watermark beyond
+                the reservations' outstanding promise, shall
+                ask the machine-wide OOM kill -- the live process L.object.102 chooses, here
+                with no reservation the asker's own, never pid 1, never a kernel task, a victim
+                still ending waited for, none within
                 250 ms of the last machine-wide kill and none while the space of the last process
                 killed for the heap is held and the kill still waits for it, neither emptied by
                 the emptier nor given up (L.object.375), the kill itself emptying nothing where it
                 is asked (L.object.374) -- and try the heap again while the kill answers
-                retry and the free count stays under the watermark, at most 1024 answers. It shall
+                retry and the free count stays under that, at most 1024 answers. It shall
                 fail when the allocating process is the one chosen or is ending, when nothing can
-                be killed, and when no list of the live processes can be made. Not for a refusal
+                be killed, when no list of the live processes can be made, and at once for a block
+                larger than the heap serves. Not for a refusal
                 the failure injection made, and what the kill itself allocates is never answered
                 by a reclaim or a kill; the heap's refusal of it is answered by the reserve as
                 L.mm.139 says. A reservation's growth for a heap scope (mm::reservation_grow)
@@ -620,7 +623,16 @@ package FerrixMemoryRequirements {
                 kernel never says that a transaction was aborted, and it says exactly once that it
                 killed a process for its heap; the floor, evict and commit boots say it never.
                 Under personality=user the kill is not linuxd's: its hog leaves 32 MiB and no boot may
-                end any program (L.object.430, F-165).
+                end any program (L.object.430, F-165). And stage 5's quota check
+                (check_a_kill_gives_the_asker_room): four watermarks promised and two of them drawn
+                by a process, no clean cache left and a quarter of the watermark free beyond the
+                promise, a heap request of half a watermark is given once a process of one
+                watermark outside any reservation is ended, and the larger one lives, though the
+                request is made in its own job, whose reservation is full; a block larger than the
+                heap serves is refused before it and ends nobody. Controls: the watermark alone in
+                heap_or_kill, which ends nobody; the asker's own reservation counting for the heap,
+                which ends the larger one and is refused; the look at the request's order left out,
+                which ends a process for the block no heap serves.
                 Control: heap_or_kill returning None at once and reservation_grow asking no kill
                 -- the kernel says a transaction was aborted (out of memory), stops with FX-0008
                 on an allocation that cannot report failure, or a create answers ENOMEM, whichever
