@@ -34,7 +34,7 @@ use ferrix_netring::layout::{Op, Status, Submission};
 use ferrix_netring::{RingMemory, Wait};
 use ferrix_netswitch::lease::Event as LeaseEvent;
 use ferrix_netswitch::steer::{Dropped, FromWire};
-use ferrix_netswitch::{Route, Switch};
+use ferrix_netswitch::{MAX_PORTS, Ports, Route, Switch};
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
 use ferrix_rt::native::pending::Protection;
@@ -180,7 +180,8 @@ struct Netd {
     space: Space<Kernel>,
     pending: Option<(Channel<Kernel>, u32, u64)>,
     wire: Option<Wire>,
-    partitions: Vec<Partition>,
+    /// Each partition's ring, by its port's number on the switch, whoever answered.
+    partitions: Ports<Partition>,
     switch: Option<Switch>,
     /// One frame, on its way, in this side's memory.
     frame: Vec<u8>,
@@ -376,7 +377,7 @@ impl Netd {
         for port in 0..port_count(self.partition_cores.len()) {
             match self.open_partition(port, &hello, &switch) {
                 Some(partition) => {
-                    self.partitions.push(partition);
+                    self.partitions.set(port, partition);
                     ferrix_rt::notice!("netd     port {port} is up");
                 }
                 None => ferrix_rt::notice!("netd     port {port} took no interface"),
@@ -513,7 +514,7 @@ impl Netd {
         let Ok(length) = Message::Link(up).encode(&mut out) else {
             return;
         };
-        for partition in &self.partitions {
+        for partition in self.partitions.iter() {
             let _ = partition.control.write(out.get(..length).unwrap_or(&[]));
         }
     }
@@ -534,8 +535,8 @@ impl Netd {
     /// is dropped: a wire may drop.
     fn deliver(&mut self, route: Route, length: usize) {
         let frame = self.frame.get(..length).unwrap_or(&[]);
-        for (index, partition) in self.partitions.iter_mut().enumerate() {
-            if route.ports & (1 << index) == 0 || length > partition.slot_bytes {
+        for partition in self.partitions.reached(route) {
+            if length > partition.slot_bytes {
                 continue;
             }
             let Some(slot) = partition.empty.pop() else {
@@ -1058,7 +1059,7 @@ impl Netd {
                 self.wire_ended();
                 live = false;
             }
-            for index in 0..self.partitions.len() {
+            for index in 0..MAX_PORTS {
                 if !self.turn_partition(index) {
                     ferrix_rt::notice!("netd     partition {index}'s ring broke");
                 }
@@ -1149,7 +1150,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
     // The first partition's cores, and from devmgr, who keeps them for every next `netd`,
     // the further ones' (ledger 6226 N.5).
     let first: Channel<Kernel> = Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[3]));
-    let mut partition_cores = Vec::with_capacity(ferrix_netswitch::MAX_PORTS);
+    let mut partition_cores = Vec::with_capacity(MAX_PORTS);
     partition_cores.push(first);
     let mut unit_ends = Vec::new();
     // All written before this process ran, so that an empty channel is the end of them:
@@ -1185,7 +1186,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
         space: Space::from_owned(OwnedHandle::from_raw(Kernel, handles[1])),
         pending: None,
         wire: None,
-        partitions: Vec::new(),
+        partitions: Ports::default(),
         switch: None,
         frame: Vec::new(),
         interface: None,

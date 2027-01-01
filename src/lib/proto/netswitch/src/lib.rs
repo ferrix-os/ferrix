@@ -161,6 +161,52 @@ impl Switch {
     }
 }
 
+/// What is kept of each port, by its number: a partition's ring. A port whose partition
+/// has not answered has nothing here, and its number stays its own. So no other port ever
+/// stands in its place, the uplink's above all, which alone meets the wire (F-170).
+#[derive(Debug)]
+pub struct Ports<T>([Option<T>; MAX_PORTS]);
+
+impl<T> Default for Ports<T> {
+    fn default() -> Self {
+        Ports([const { None }; MAX_PORTS])
+    }
+}
+
+impl<T> Ports<T> {
+    /// Keep `what` for port `index`, in place of what was kept; past the last port,
+    /// nothing.
+    pub fn set(&mut self, index: usize, what: T) {
+        if let Some(port) = self.0.get_mut(index) {
+            *port = Some(what);
+        }
+    }
+
+    /// Port `index`'s, if its partition answered.
+    pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
+        self.0.get_mut(index)?.as_mut()
+    }
+
+    /// Every port's that answered.
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        self.0.iter().flatten()
+    }
+
+    /// As [`Ports::iter`].
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.0.iter_mut().flatten()
+    }
+
+    /// Those `route` names, of the ports that answered.
+    pub fn reached(&mut self, route: Route) -> impl Iterator<Item = &mut T> {
+        self.0
+            .iter_mut()
+            .enumerate()
+            .filter(move |&(index, _)| route.ports & (1 << index) != 0)
+            .filter_map(|(_, port)| port.as_mut())
+    }
+}
+
 fn macs(frame: &[u8]) -> Option<(Mac, Mac)> {
     let destination = <Mac>::try_from(frame.get(..6)?).ok()?;
     let source = <Mac>::try_from(frame.get(6..12)?).ok()?;
@@ -275,6 +321,53 @@ mod tests {
                 wire: false
             }
         );
+    }
+
+    /// What every port is offered, and only the ports in `answering` take.
+    fn ports(answering: &[usize]) -> Ports<usize> {
+        let mut ports = Ports::default();
+        for &index in answering {
+            ports.set(index, index);
+        }
+        ports
+    }
+
+    #[test]
+    fn a_silent_first_partition_leaves_its_place_empty() {
+        // F-170: the first partition, whose ports are 0 and 1, is slow, and two further
+        // ones answer.
+        let switch = Switch::new(WIRE, 4);
+        let two = switch.mac(2).expect("a port");
+        let mut ports = ports(&[2, 3]);
+        assert_eq!(ports.get_mut(0), None, "nobody stands in for the uplink");
+        for to in [WIRE, [0xFF; 6]] {
+            let route = switch.from_wire(&frame(to, [7; 6]));
+            assert_eq!(ports.reached(route).count(), 0, "the machine's frame");
+        }
+        // And each of the others is itself: judged by its own number, reached by its own.
+        for index in [2, 3] {
+            let kept = *ports.get_mut(index).expect("it answered");
+            assert_eq!(kept, index);
+            assert!(!switch.from_partition(kept, &frame([8; 6], WIRE)).wire);
+        }
+        let route = switch.from_partition(3, &frame(two, switch.mac(3).expect("a port")));
+        assert!(ports.reached(route).eq([&mut 2]));
+    }
+
+    #[test]
+    fn a_port_is_kept_by_its_number_and_within_the_last() {
+        let mut ports = ports(&[0, 2, MAX_PORTS]);
+        assert!(ports.iter().eq([&0, &2]));
+        assert_eq!(ports.get_mut(1), None);
+        assert_eq!(ports.get_mut(MAX_PORTS), None);
+        ports.set(2, 9);
+        assert!(ports.iter_mut().eq([&mut 0, &mut 9]));
+        let every = Route {
+            ports: u8::MAX,
+            wire: false,
+        };
+        assert!(ports.reached(every).eq([&mut 0, &mut 9]));
+        assert_eq!(ports.reached(DROP).count(), 0);
     }
 
     #[test]
