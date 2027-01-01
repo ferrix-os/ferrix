@@ -3,6 +3,7 @@
 
     cert-verdict.py <base>..<head> [--lane owner|outside] [--post SHA]
     cert-verdict.py <base>..<head> --verdict OK|NOT-YET --note "ledger 3170" --post SHA
+    cert-verdict.py <base>..<head> --push
 
 The verdict is the commit status `certification/verdict`, which the rulesets on
 `main` and `develop` require (docs/REPO-FLOW.md, "The certification verdict").
@@ -30,6 +31,13 @@ An automatic post never replaces a verdict a person posted on the same commit,
 so a workflow re-run on a label or a review cannot undo the consultant's OK.
 --verdict OK posts success, NOT-YET failure; --note goes in the description
 (140 characters) and should name the ledger line.
+
+--push is .githooks/pre-push's, for a push to `develop`: it answers 1, and says
+which commits and what to do, where the owner lane's verdict would be pending,
+or where a message names a ledger line the ledger (on the gate host) does not
+have. It prints each named line's beginning and judges no more of it: of the 147
+item commits before 2027-01-01 that name one, 76 name a design or a base and
+nowhere the commit, so that the line is the right one is for who reads it.
 """
 from __future__ import annotations
 
@@ -56,6 +64,8 @@ PENDING = re.compile(
     r"|owed|not yet)\b",
     re.IGNORECASE | re.MULTILINE,
 )
+LEDGER_LINE = re.compile(r"\bledger\b(?: lines?)?\s*(\d{2,})", re.IGNORECASE)
+LEDGER = Path.home() / ".local/share/ferrix/cert-consultant/reviews.md"
 HIT = re.compile(r"^([0-9a-f]{10})\s{2}")
 
 
@@ -77,7 +87,48 @@ def unnamed(hits: list[str]) -> list[str]:
     return [h for h in hits if not names_a_review(git("log", "-1", "--format=%B", h))]
 
 
+def named_lines(message: str, ledger: list[str] | None) -> tuple[list[str], list[int]]:
+    """The beginning of each ledger line `message` names, and the numbers the ledger has not.
+    With no ledger on this host, neither."""
+    found, wrong = [], []
+    for number in sorted({int(word) for word in LEDGER_LINE.findall(message)}):
+        if ledger is None:
+            continue
+        line = ledger[number - 1].strip() if 0 < number <= len(ledger) else ""
+        if line:
+            found.append(f"ledger {number}: {line.lstrip('#- ')[:110]}")
+        else:
+            wrong.append(number)
+    return found, wrong
+
+
+def push(hits: list[str], ledger: list[str] | None) -> int:
+    """Whether a push of these item commits to develop may go: 0, or 1 with what is missing."""
+    refused = []
+    for h in hits:
+        subject, message = git("log", "-1", "--format=%s", h).strip(), git("log", "-1", "--format=%B", h)
+        found, wrong = named_lines(message, ledger)
+        if not names_a_review(message):
+            refused.append(f"{h}  {subject}\n      names no review")
+        elif wrong:
+            refused.append(f"{h}  {subject}\n      names ledger {', '.join(map(str, wrong))}, which the ledger does not have")
+        else:
+            print("\n      ".join([f"  {h}  {subject}", *found]), file=sys.stderr)
+    if not refused:
+        return 0
+    print("\npre-push: these commits change the certified item or its evidence, and develop takes\n"
+          "them with a recorded review only (docs/REPO-FLOW.md, \"The certification verdict\"):\n", file=sys.stderr)
+    print("\n".join(f"  {line}" for line in refused), file=sys.stderr)
+    print("\nHave them reviewed (the certification-consultant agent), and name the entry in the message,\n"
+          "`Reviewed: ledger <line>`, or why none is needed, `Certification: <why>`; then push again.", file=sys.stderr)
+    return 1
+
+
 def self_test() -> None:
+    ledger = ["- 2026-12-31 REVIEW of one", "", "- 2026-12-31 REVIEW of another"] + ["x"] * 20
+    assert named_lines("Reviewed: ledger 12, ledger line 3000", ledger) == (["ledger 12: x"], [3000])
+    assert named_lines("Reviewed: ledger 3000", None) == ([], [])
+    assert named_lines("SP-1: all of it", ledger) == ([], [])
     for message in ("x\n\nCertification: reviewed, ledger 6981.", "Reviewed, ledger line 700", "SP-1: all",
                     "Certification: docs only"):
         assert names_a_review(message), message
@@ -121,6 +172,7 @@ def main() -> int:
     ap.add_argument("--lane", choices=("owner", "outside"), default="owner")
     ap.add_argument("--verdict", choices=("OK", "NOT-YET"))
     ap.add_argument("--note", default="")
+    ap.add_argument("--push", action="store_true")
     ap.add_argument("--post", metavar="SHA")
     ap.add_argument("--url", default=os.environ.get("VERDICT_URL"))
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "ferrix-os/ferrix"))
@@ -129,6 +181,9 @@ def main() -> int:
         ap.error("give a range, base..head")
 
     hits = item_hits(a.range)
+    if a.push:
+        ledger = LEDGER.read_text(encoding="utf-8").split("\n") if LEDGER.exists() else None
+        return push(hits, ledger)
     missing = unnamed(hits)
     if a.verdict:
         state = "success" if a.verdict == "OK" else "failure"

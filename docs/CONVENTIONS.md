@@ -27,7 +27,9 @@ CI is the half that does not.
 ### Enforcement
 
 1. `.githooks/commit-msg` — refuses the trailer as the message is written.
-2. `.githooks/pre-push` — refuses it again over the range being pushed.
+2. `.githooks/pre-push` — refuses it again over the range being pushed, and
+   refuses `develop` a change to the certified item that names no review
+   (`docs/REPO-FLOW.md`, "The certification verdict").
 3. `.github/workflows/ci.yml` → the **One author per commit** job, which runs
    `tools/common/check/check-commit-authors.py` over the range a push or PR adds. This one
    needs no local setup and cannot be skipped with `--no-verify`.

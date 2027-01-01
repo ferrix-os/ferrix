@@ -8,13 +8,18 @@
 # commit actually being pushed, so a `--no-verify`, a rebase that replays a
 # message without reopening it, or a commit that arrived from elsewhere is
 # still caught before it becomes public.
+#
+# And refuse a push to `develop` of a change to the certified item that names no
+# recorded review: `main` waits for one, so a commit without it stops every
+# promotion after it (docs/REPO-FLOW.md, "The certification verdict").
 
 set -eu
 
 empty=0000000000000000000000000000000000000000
 failed=0
+unreviewed=0
 
-while read -r _local_ref local_sha _remote_ref remote_sha; do
+while read -r _local_ref local_sha remote_ref remote_sha; do
     # Branch deletion: nothing is being published.
     [ "$local_sha" = "$empty" ] && continue
 
@@ -27,6 +32,11 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     fi
 
     [ -z "$range" ] && continue
+
+    if [ "$remote_ref" = refs/heads/develop ] && [ "$remote_sha" != "$empty" ]; then
+        python3 "$(git rev-parse --show-toplevel)/tools/common/release/cert-verdict.py" \
+            "$remote_sha..$local_sha" --push || unreviewed=1
+    fi
 
     for commit in $range; do
         who=$(git log -1 --format='%an <%ae>%n%cn <%ce>' "$commit" | grep -iE 'claude|anthropic' || true)
@@ -62,4 +72,4 @@ if [ "$failed" -ne 0 ]; then
     exit 1
 fi
 
-exit 0
+exit "$unreviewed"

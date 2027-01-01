@@ -238,7 +238,18 @@ own `item-hits.py`, which resolves rings the same way as
 * **Outside lane.** Pending until the consultant answers, every time.
 
 An automatic post never replaces a verdict a person posted on the same
-commit. The review itself does not change: AGENTS.md's consultant section
+commit.
+
+`develop` refuses such a commit too (customer, 2027-01-01): on 2026-12-30 and
+31 seven landed there with no review named, and `main` stood still each time
+until they were reviewed afterwards. `.githooks/pre-push` runs
+`cert-verdict.py <range> --push` over a push to `develop` and stops it where
+the verdict would be pending, or where a message names a ledger line that does
+not exist. It prints the beginning of each line named, for whoever pushes to see
+that it is the one. A hook is the checkout's own, so a worktree older than this
+rule has it from its next rebase on. The verdict on a promotion stays as it is.
+
+The review itself does not change: AGENTS.md's consultant section
 and CONVENTIONS.md's rules still decide what needs review before `land.sh
 take`. The difference is that the review must now show in the commit
 message, so that the promotion can see it. Over `main`'s last 150 commits,
