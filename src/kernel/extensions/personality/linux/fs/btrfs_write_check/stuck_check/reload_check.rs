@@ -13,6 +13,7 @@
 //! reload after it ran out as well. Then it waits as the committer does, on
 //! its own task, and requires the volume read again, and the file whole.
 
+use ferrix_btrfs_vfs::rw::RwBtrfs;
 use ferrix_vfs::{FileSystem, NewNode};
 
 use super::{crc32c, pattern};
@@ -87,6 +88,7 @@ pub(in crate::fs::btrfs_write_check) fn run(rdev: u64) -> Result<u64, &'static s
             }
         }
         if took.is_none() {
+            say_what_stands(&volume, period);
             return Err(
                 "reload-check: the committer's wait did not read again a volume whose reload ran out of memory",
             );
@@ -107,6 +109,20 @@ pub(in crate::fs::btrfs_write_check) fn run(rdev: u64) -> Result<u64, &'static s
     last.sync()
         .map_err(|_| "reload-check: the last sync failed")?;
     Ok(took)
+}
+
+/// Print what tells a reload the committer never tried from one refused each
+/// time, for a failure met once in about 300 boots (docs/backlog/flakes.md, fl-116):
+/// the mount says that a reload ran out of memory once only.
+fn say_what_stands(volume: &RwBtrfs<fs::btrfs::Disk>, period: u32) {
+    let free = crate::mm::free_frames();
+    let small = ferrix_fallible::try_filled(0_u8, 2048).is_ok();
+    let node = ferrix_fallible::try_filled(0_u8, 16 * 1024).is_ok();
+    let owed = volume.read_again();
+    crate::console::println!(
+        "  btrfs-rw reload-check at period {period}: {free} frames free, 2 KiB of heap given: \
+         {small}, 16 KiB: {node}; read again by the check itself, a reload is still owed: {owed}"
+    );
 }
 
 /// The disk mounted writable, as the kernel mounts one: listed for the
