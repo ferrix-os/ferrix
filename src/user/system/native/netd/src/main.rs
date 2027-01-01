@@ -13,10 +13,10 @@
 
 extern crate alloc;
 
+mod heap;
+
 use alloc::vec;
 use alloc::vec::Vec;
-use core::alloc::{GlobalAlloc, Layout};
-use core::cell::UnsafeCell;
 
 use ferrix_blkclient::{Mapped, Shared, held_mapping};
 use ferrix_devmgr_proto::{CORE_BYTES, CoreOpen, CoreOpened, CorePublished};
@@ -67,42 +67,6 @@ const UNIT_NAME: &[u8] = b"eth0";
 /// How many dropped frames are said, the rest only counted.
 const SAID_DROPS: u64 = 16;
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
-
-/// A bump over mapped VMOs: this program allocates at its start and at a driver's, a
-/// fixed amount each, and frees nothing it would use again but through its reuse below.
-struct Bump(UnsafeCell<(usize, usize)>);
-
-// SAFETY: one thread.
-unsafe impl Sync for Bump {}
-
-#[global_allocator]
-static HEAP: Bump = Bump(UnsafeCell::new((0, 0)));
-
-// SAFETY: a block is live and unshared for ever: dealloc does nothing, and the bytes
-// come from a mapping this keeps.
-unsafe impl GlobalAlloc for Bump {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        // SAFETY: one thread; no other reference lives now.
-        let state = unsafe { &mut *self.0.get() };
-        let size = layout.size().max(1);
-        let mut start = state.0.next_multiple_of(layout.align().max(1));
-        if state.0 == 0 || start + size > state.1 {
-            let bytes = (size.next_multiple_of(4096)).max(256 * 1024);
-            let Ok(made) = vmo::create(Kernel, bytes) else {
-                return core::ptr::null_mut();
-            };
-            let Ok(at) = made.map(None, bytes, Protection::ReadWrite, 0) else {
-                return core::ptr::null_mut();
-            };
-            state.1 = at + bytes;
-            start = at;
-        }
-        state.0 = start + size;
-        start as *mut u8
-    }
-
-    unsafe fn dealloc(&self, _: *mut u8, _: Layout) {}
-}
 
 /// A ring's memory, in the net ring's trait.
 struct Memory(Shared);
