@@ -915,9 +915,7 @@ fn check_the_machine_wide_kill(tree: &Arc<Job>) -> Result<(), &'static str> {
 
         let file = check_no_machine_kill_yet(&faulter, &live)?;
         let among = |attempt| {
-            oom::machine_out_of_memory_among(faulter.space(), attempt, || {
-                Ok::<_, ()>(live.to_vec())
-            })
+            oom::machine_out_of_memory_among(faulter.space(), attempt, &live.iter().cloned())
         };
         let cached = file.committed();
         oom::forget_last_machine_kill_for_check();
@@ -944,14 +942,14 @@ fn check_the_machine_wide_kill(tree: &Arc<Job>) -> Result<(), &'static str> {
                         as an oom_kill and no oom",
             );
         }
-        if oom::machine_answer(faulter.space(), &live) != oom::Answer::Retry
+        if oom::machine_answer(faulter.space(), &live.iter().cloned()) != oom::Answer::Retry
             || oom::kills().wrapping_sub(kills) != 1
             || small.is_terminated()
         {
             return Err("a fault finding the machine-wide victim still ending killed again");
         }
         large.thread_gone(true);
-        if oom::machine_answer(faulter.space(), &live) != oom::Answer::Retry
+        if oom::machine_answer(faulter.space(), &live.iter().cloned()) != oom::Answer::Retry
             || !waited_for(|| used(&right).saturating_add(LARGE_PAGES * PAGE_SIZE) <= full)
         {
             return Err(
@@ -964,14 +962,14 @@ fn check_the_machine_wide_kill(tree: &Arc<Job>) -> Result<(), &'static str> {
         // after the last kill, while a reaped victim's memory comes back,
         // and the victim once it is over.
         let own = [host(&faulter)];
-        if oom::machine_answer(faulter.space(), &own) != oom::Answer::Retry
+        if oom::machine_answer(faulter.space(), &own.iter().cloned()) != oom::Answer::Retry
             || faulter.is_terminated()
             || oom::kills().wrapping_sub(kills) != 1
         {
             return Err("a second machine-wide OOM kill was made within the grace after one");
         }
         oom::forget_last_machine_kill_for_check();
-        if oom::machine_answer(faulter.space(), &own) != oom::Answer::Victim
+        if oom::machine_answer(faulter.space(), &own.iter().cloned()) != oom::Answer::Victim
             || !faulter.is_terminated()
             || oom::kills().wrapping_sub(kills) != 2
         {
@@ -996,6 +994,9 @@ fn check_the_machine_wide_kill(tree: &Arc<Job>) -> Result<(), &'static str> {
 /// though the task that asks is of that one's own job, whose reservation is full:
 /// the heap is tried again as nobody's, and what it drew goes back to the promise.
 ///
+/// The living are each walked once, and a process's pages counted, with every
+/// allocation refused, as the kill may have to; control: none counted then.
+///
 /// The process inside is larger in each. The machine's other processes are not
 /// offered, but for the heap's kill, which looks at every one: so what is ended
 /// there is the largest outside any reservation, made that.
@@ -1004,6 +1005,11 @@ fn check_the_machine_wide_kill(tree: &Arc<Job>) -> Result<(), &'static str> {
 /// asker's own reservation counted whole for the kernel's heap as well (the
 /// server's kill is said, and the heap still refused); in `mm::heap_or_kill`, the
 /// watermark alone, and the look at the request's order left out.
+///
+/// Then the heap asks once more, with that victim ended and not reaped: its memory
+/// is back, though no emptying of the emptier's gave it, so another is ended. Its
+/// control: `oom::ended` saying nothing to the kill of a space with nothing
+/// resident.
 ///
 /// Verifies: L.object.102, L.mm.138
 fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str> {
@@ -1014,8 +1020,9 @@ fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str
     let reserved = tree.new_child().map_err(|_| "a job refused a child")?;
     let free = tree.new_child().map_err(|_| "a job refused a child")?;
     let bank = tree.new_child().map_err(|_| "a job refused a child")?;
-    let (server, small, hog, asker) = (
+    let (server, small, hog, second, asker) = (
         member_of(&reserved)?,
+        member_of(&free)?,
         member_of(&free)?,
         member_of(&free)?,
         member_of(&free)?,
@@ -1039,7 +1046,7 @@ fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str
     let host = |process: &Arc<Process>| -> Arc<dyn Host> { Arc::clone(process) as Arc<dyn Host> };
     let answer = |live: &[Arc<dyn Host>]| {
         oom::forget_last_machine_kill_for_check();
-        oom::machine_answer(asker.space(), live)
+        oom::machine_answer(asker.space(), &live.iter().cloned())
     };
     let checked = (|| -> Result<(), &'static str> {
         // Twice what it maps: page tables and its objects draw as well.
@@ -1048,6 +1055,26 @@ fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str
             .map_err(|_| "a reservation for the kill's choice was refused")?;
         map(&server, &reserved, BASE, 2 * watermark)?;
         map(&small, &free, BASE, SMALL)?;
+        // With no memory to list them in, as the kill may ask.
+        let listed = process_numbers(&crate::object::process::live().unwrap_or_default());
+        crate::fallible::inject(
+            sched::current_id().ok_or("the kill's choice has no task")?,
+            1,
+        );
+        let counted = server.space().resident_pages();
+        let mut walk = crate::object::process::walk_for_check();
+        let met = listed
+            .iter()
+            .filter(|&&number| walk.next().is_some_and(|host| host.core().pid() == number))
+            .count();
+        let over = walk.next().is_none();
+        let _ = crate::fallible::stop_injecting();
+        if listed.len() < 5 || met != listed.len() || !over {
+            return Err("the living were not each walked once with no memory to list them in");
+        }
+        if counted < 2 * watermark {
+            return Err("a process's pages were not counted with no memory to list them in");
+        }
         if answer(&[host(&server)]) != oom::Answer::Refused || server.is_terminated() {
             return Err("a process inside its reservation was ended for an asker outside it");
         }
@@ -1069,16 +1096,26 @@ fn check_a_kill_gives_the_asker_room(tree: &Arc<Job>) -> Result<(), &'static str
         if server.is_terminated() || !hog.is_terminated() {
             return Err("the heap's kill beside a promise chose another process");
         }
+        map(&second, &free, BASE, watermark)?;
+        the_heap_asks_beside_a_promise(&reserved, watermark)?;
+        if server.is_terminated() || !second.is_terminated() {
+            return Err("the heap's second kill chose another process");
+        }
         Ok(())
     })();
-    for process in [&server, &small, &hog, &asker] {
+    for process in [&server, &small, &hog, &second, &asker] {
         process::kill(process, KILLED_STATUS);
     }
-    drop((server, small, hog, asker));
+    drop((server, small, hog, second, asker));
     for job in [&reserved, &bank] {
         let _ = job.set_reservation_by_call(0);
     }
     checked
+}
+
+/// The pids of `hosts`, in their order.
+fn process_numbers(hosts: &[Arc<dyn crate::object::process::Host>]) -> Vec<u32> {
+    hosts.iter().map(|host| host.core().pid()).collect()
 }
 
 /// With no clean cache left and the kernel a quarter of the watermark from the
@@ -1099,19 +1136,24 @@ fn the_heap_asks_beside_a_promise(job: &Job, watermark: u64) -> Result<(), &'sta
         &mut held,
         mm::outstanding_promise().saturating_add(pages / 2),
     );
-    // `test-btrfs-pressure` counts such kills, and not the one after this line.
-    crate::console::println!("  quota    a process is killed for the heap on purpose next");
+    // `test-btrfs-pressure` counts such kills, but for those between these lines.
+    crate::console::println!("  quota    processes are killed for the heap on purpose next");
     oom::forget_last_machine_kill_for_check();
     let mut block: Vec<u8> = Vec::new();
     let bytes = |pages: u64| usize::try_from(pages * PAGE_SIZE).unwrap_or(usize::MAX);
     let (kills, larger) = (oom::kills(), bytes(2 << mm::MAX_ORDER));
     let ended = block.try_reserve_exact(larger).is_ok() || oom::kills() != kills;
+    let kills = oom::kills();
     let given = as_task_of(job, || block.try_reserve_exact(bytes(pages)).is_ok()).0;
     for (frame, order) in held.drain(..) {
         mm::deallocate_frames(frame, order);
     }
+    crate::console::println!("  quota    the kills on purpose are over");
     if ended {
         return Err("a block larger than the heap serves was given, or a process ended for it");
+    }
+    if given && oom::kills() != kills + 1 {
+        return Err("the heap's request beside a promise did not end one process");
     }
     if !given {
         return Err("the kernel's heap was refused beside a promise, with a process to end");
@@ -1182,7 +1224,7 @@ fn check_no_machine_kill_yet(
         u32::MAX,
         false,
     );
-    let injected = oom::machine_answer(faulter.space(), live);
+    let injected = oom::machine_answer(faulter.space(), &live.iter().cloned());
     let _ = crate::fallible::stop_injecting();
     if injected != oom::Answer::Refused || oom::kills() != kills {
         return Err("the machine-wide OOM kill killed for a refusal the allocation check made");
@@ -1202,9 +1244,8 @@ fn check_no_machine_kill_yet(
         file.commit_and_write(index, 0, &[1])
             .map_err(|_| "the machine-wide OOM check could not fill its file")?;
     }
-    let among = |attempt| {
-        oom::machine_out_of_memory_among(faulter.space(), attempt, || Ok::<_, ()>(live.to_vec()))
-    };
+    let among =
+        |attempt| oom::machine_out_of_memory_among(faulter.space(), attempt, &live.iter().cloned());
     if among(0) != oom::Answer::Retry || oom::kills() != kills {
         return Err(
             "a fault with reclaims left and clean cache to give back did not \

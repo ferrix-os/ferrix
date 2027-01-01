@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-4068 declarations in the core's files, 268 in the item's; 446 checks-only.
+4070 declarations in the core's files, 268 in the item's; 447 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3642,6 +3642,7 @@ checks above is `pub` for raised checks (F3).
 | `releases_handed` | fn | load (checks) | checks-only |
 | `throttle` | fn | item, load |  |
 | `user_fault` | fn | load (checks) | formerly crate-wide, used above only by checks (1531 C1) |
+| `Living` | trait | - |  |
 
 ### `object::pager`
 
@@ -3761,6 +3762,7 @@ checks above is `pub` for raised checks (F3).
 | `release` | fn | load |  |
 | `release_naming` | fn | load |  |
 | `unlist` | fn | load |  |
+| `walk_for_check` | fn | load (checks) | checks-only |
 | `Control` | struct | load |  |
 | `DebugRate` | struct | item |  |
 | `Exit` | struct | item, load |  |

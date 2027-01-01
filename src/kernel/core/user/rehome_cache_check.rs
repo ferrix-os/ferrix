@@ -1228,7 +1228,7 @@ fn check_a_reclaim_for_a_program_lifts_over_the_promise() -> Result<(), &'static
             let again = if pin {
                 oom::reclaim_for(1)
             } else {
-                oom::machine_out_of_memory_among(&space, 0, || Err::<Vec<_>, ()>(()))
+                oom::machine_out_of_memory_among(&space, 0, &core::iter::empty())
                     == oom::Answer::Retry
             };
             let room = mm::free_frames() > mm::program_floor();

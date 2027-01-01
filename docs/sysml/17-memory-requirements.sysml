@@ -602,11 +602,12 @@ package FerrixMemoryRequirements {
                 still ending waited for, none within
                 250 ms of the last machine-wide kill and none while the space of the last process
                 killed for the heap is held and the kill still waits for it, neither emptied by
-                the emptier nor given up (L.object.375), the kill itself emptying nothing where it
+                the emptier nor given up (L.object.375) nor let go of by its process as it
+                closed, reaped or not, the kill itself emptying nothing where it
                 is asked (L.object.374) -- and try the heap again while the kill answers
                 retry and the free count stays under that, at most 1024 answers. It shall
                 fail when the allocating process is the one chosen or is ending, when nothing can
-                be killed, when no list of the live processes can be made, and at once for a block
+                be killed, and at once for a block
                 larger than the heap serves. Not for a refusal
                 the failure injection made, and what the kill itself allocates is never answered
                 by a reclaim or a kill; the heap's refusal of it is answered by the reserve as
@@ -629,7 +630,9 @@ package FerrixMemoryRequirements {
                 promise, a heap request of half a watermark is given once a process of one
                 watermark outside any reservation is ended, and the larger one lives, though the
                 request is made in its own job, whose reservation is full; a block larger than the
-                heap serves is refused before it and ends nobody. Controls: the watermark alone in
+                heap serves is refused before it and ends nobody. Asked again with that process ended and
+                not reaped, the heap has a second one outside ended, each time one and no more; control, oom::ended
+                not telling the kill of a space let go of. Controls: the watermark alone in
                 heap_or_kill, which ends nobody; the asker's own reservation counting for the heap,
                 which ends the larger one and is refused; the look at the request's order left out,
                 which ends a process for the block no heap serves.
@@ -4064,7 +4067,11 @@ package FerrixMemoryRequirements {
                 back and forth 1,000 times through two words, each wait bounded at
                 200 ms, well under the 1 s recheck; no wait times out with its word
                 at the round and the other racer's wake for it made (the `addrwait`
-                line, case 14; a rouse that marks and does not wake fails it).";
+                line, case 14; a rouse that marks and does not wake fails it). A wait
+                that ends before its deadline, or 20 ms and more after it, was on a
+                processor that did not run, and is not counted as one: what a wake lost
+                between mark and block leaves waiting is ended by the deadline alone. Such
+                waits, 100 ms and more after their wake, are counted in the line.";
             attribute :>> parent = "H.OBJ.20";
             attribute :>> unit = ("user::address_wait::Sleeper::rouse",
                 "user::address_wait::sleep", "sched::wait::WaitQueue::wait_on_any");

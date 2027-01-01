@@ -9,7 +9,7 @@
   ],
   "arch": "aarch64",
   "profile": "debug",
-  "unreached": 560,
+  "unreached": 559,
   "files": {
     "arch/aarch64/console.rs": {
       "ring": "core",
@@ -792,15 +792,6 @@
         "fn defer": {
           "digest": "d254b09f6819b925",
           "offsets": [5, 9]
-        }
-      }
-    },
-    "object/oom.rs": {
-      "ring": "core",
-      "items": {
-        "fn kill_within": {
-          "digest": "715fcae3c56016d8",
-          "offsets": [3]
         }
       }
     },

@@ -1817,6 +1817,41 @@ pub fn live() -> Result<Vec<Arc<dyn Host>>, AllocError> {
     gather(false)
 }
 
+/// The processes [`live`] lists, looked up one at a time by number: for the OOM
+/// kill, which may have no memory to list them in. A process made or gone
+/// meanwhile is met or not, as its number falls.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Walk {
+    /// The number given last.
+    last: u32,
+}
+
+// CHECKS-ONLY: object/quota_check.rs
+/// [`Walk`] from its start, for the check that it needs no memory.
+pub fn walk_for_check() -> impl Iterator<Item = Arc<dyn Host>> {
+    Walk::default()
+}
+
+impl Iterator for Walk {
+    type Item = Arc<dyn Host>;
+
+    fn next(&mut self) -> Option<Arc<dyn Host>> {
+        loop {
+            // The lock is let go before the reference can be: see [`live`].
+            let (number, host) = TABLE
+                .lock()
+                .live
+                .range(self.last + 1..)
+                .find_map(|(&number, entry)| Some((number, entry.host.as_ref()?.upgrade()?)))?;
+            self.last = number;
+            // Under its pid, and not under its threads' numbers.
+            if host.core().pid() == number {
+                return Some(host);
+            }
+        }
+    }
+}
+
 /// [`live`] without the processes already reaped ([`unlist`]): every process
 /// a lookup by number would find, as `/proc`, `kill(-1, ..)` and a process
 /// group's signal see them.

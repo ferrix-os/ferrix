@@ -1959,8 +1959,8 @@ fn heap_or_kill(request: Request, injected: u64) -> Option<u64> {
     if Heap::order_of(request).is_err() || injection_refused(injected) || !heap_may_reclaim() {
         return None;
     }
-    // Nor the kill's: its list of the living and what it frees go by the
-    // shared heap (ledger 8448 A1, W1.3).
+    // Nor the kill's: what it allocates and frees goes by the shared heap
+    // (ledger 8448 A1, W1.3).
     let _suspended = heap_scope_suspended();
     // No kill for frames a purge would give back (R6F.7).
     if large::purge_held()

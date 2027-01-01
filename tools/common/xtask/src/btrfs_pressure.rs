@@ -763,8 +763,9 @@ fn judge_reserve(lines: &[String]) -> std::result::Result<(), String> {
 const HOG_KILL: &str = "for the kernel's heap with the machine out of memory";
 
 /// What the kernel's quota check (`object/quota_check.rs`) says before it has a process of its
-/// own killed for the heap: the next such kill is the check's, and no boot's.
-const KILLS_ON_PURPOSE: &str = "quota    a process is killed for the heap on purpose next";
+/// own killed for the heap, and after: the kills between are the check's, and no boot's.
+const KILLS_ON_PURPOSE: &str = "quota    processes are killed for the heap on purpose next";
+const KILLED_ON_PURPOSE: &str = "quota    the kills on purpose are over";
 
 /// How many processes the kernel killed for its own heap, but for the quota check's own.
 fn heap_kills<'a>(lines: impl IntoIterator<Item = &'a str>) -> usize {
@@ -773,7 +774,8 @@ fn heap_kills<'a>(lines: impl IntoIterator<Item = &'a str>) -> usize {
         .into_iter()
         .filter(|line| {
             on_purpose |= line.contains(KILLS_ON_PURPOSE);
-            line.contains(HOG_KILL) && !core::mem::take(&mut on_purpose)
+            on_purpose &= !line.contains(KILLED_ON_PURPOSE);
+            line.contains(HOG_KILL) && !on_purpose
         })
         .count()
 }
@@ -960,10 +962,11 @@ mod tests {
         ];
         assert!(judge_hog(&short, &[killed], false).is_err());
         assert!(judge_hog(&[made.as_str()], &[killed], false).is_err());
-        // The quota check's own kill is not the hog's, and only the next one is the check's.
-        assert!(judge_hog(&good, &[KILLS_ON_PURPOSE, killed, killed], false).is_ok());
-        assert!(judge_hog(&good, &[KILLS_ON_PURPOSE, killed], false).is_err());
-        assert!(judge_hog(&good, &[KILLS_ON_PURPOSE, killed, killed, killed], false).is_err());
+        // The quota check's own kills, between its two lines, are not the hog's.
+        let (from, to) = (KILLS_ON_PURPOSE, KILLED_ON_PURPOSE);
+        assert!(judge_hog(&good, &[from, killed, killed, to, killed], false).is_ok());
+        assert!(judge_hog(&good, &[from, killed, to], false).is_err());
+        assert!(judge_hog(&good, &[from, killed, to, killed, killed], false).is_err());
         let driver = "oom      pid 587 killed, 696 pages resident, for the kernel's heap with the machine out of memory";
         assert!(judge_hog(&good, &[killed, driver], false).is_err());
         assert_eq!(judge_hog(&good, &[], true), Ok(()));

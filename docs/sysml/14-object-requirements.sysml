@@ -1717,14 +1717,19 @@ package FerrixObjectRequirements {
                 killed and told it is the victim. And a process of two watermarks
                 inside its job's reservation, alone, is not ended and the answer is
                 a refusal; beside one of 8 pages outside any, that one is. Control:
-                every process counted at its resident pages.";
+                every process counted at its resident pages. With every allocation
+                refused the living are each walked once and its resident pages still counted;
+                controls: the walk taken from process::live's list, and none counted then.
+                By reading alone: that threads' numbers are passed over, which no process
+                of the check has, and a kill among more processes and threads than the
+                reserve could list, with the heap empty.";
             attribute :>> parent = "H.QUOTA.22";
             attribute :>> unit = ("object::oom::out_of_memory", "object::oom::out_of_memory_at",
                 "object::oom::fault", "object::oom::user_fault",
                 "object::oom::machine_out_of_memory", "object::oom::machine_answer",
                 "object::oom::machine_out_of_memory_among", "object::oom::kill_in",
                 "object::oom::kill_victim", "object::oom::ended", "object::oom::survey",
-                "object::oom::gives", "object::oom::in_grace",
+                "object::oom::gives", "object::process::Walk::next", "object::oom::in_grace",
                 "object::oom::machine_want",
                 "fallible::injecting_here");
         }
@@ -1753,9 +1758,14 @@ package FerrixObjectRequirements {
         // docs/OOM-REAPER.md section 2 (F-107's B; consultant ledger 8784, 8814).
         requirement <'L.object.374'> noKillEmptiesWhereAsked : ItemLowLevel {
             attribute :>> statement = "No OOM kill -- scoped, machine-wide or for
-                the kernel's heap -- shall unmap a space where it was asked: the
+                the kernel's heap -- shall unmap a victim's space, or one of a process
+                that has ended, where it was asked: the
                 look shall hand an ended victim's space to the emptier, allocating
-                nothing, a Weak in a slot behind a leaf lock and a wake.";
+                nothing, a Weak in a slot behind a leaf lock and a wake. Beside
+                L.object.377's: where the look holds the last reference of a process
+                made and never started, its drop unmaps that space there, through a
+                vtable check-stack-depth does not follow (MEMORY-AND-TIMING says what
+                it takes of the stack).";
             attribute :>> criterion = "check-stack-depth, on all three
                 architectures: no way by the calls the walk follows from
                 object::oom::kill_in to AddressSpace::unmap or

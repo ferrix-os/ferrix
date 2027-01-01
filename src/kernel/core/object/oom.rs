@@ -62,13 +62,12 @@
 //! process, chosen by its resident pages alone.
 
 use alloc::sync::{Arc, Weak};
-use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 
 use ferrix_bootinfo::PAGE_SIZE;
 
 use super::job::{Job, KILLED_STATUS};
-use super::process::{self, Host};
+use super::process::{self, Host, Walk};
 use super::quota::{self, Counter, Resource};
 use crate::console::println;
 use crate::user::cache;
@@ -123,11 +122,11 @@ static HEAP_KILLER: AtomicU64 = AtomicU64::new(0);
 /// choosing and killing for the kernel's heap (L.mm.139).
 /// An interrupt taken while the killer runs is not the killer: its
 /// handler's refusals stand as before. The kill is called because the heap is empty
-/// -- no frame free, no clean cache to reclaim -- and the list of the live
-/// processes it chooses from, and what the kill itself allocates, would
-/// find it empty too: the kill then answered refused and the allocation it
-/// was asked for failed (test-btrfs-pressure's hog boot, 2026-11-08, "no
-/// list of the live processes" with 0 frames free). So the allocator serves
+/// -- no frame free, no clean cache to reclaim -- and what the kill itself
+/// allocates would find it empty too: the kill then answered refused and the
+/// allocation it was asked for failed (test-btrfs-pressure's hog boot,
+/// 2026-11-08, "no list of the live processes" with 0 frames free; it has made
+/// no list since 2027-01-01, [`Walk`]). So the allocator serves
 /// this task's refused allocations from the processor's reserve
 /// (`mm::reserve::draw`), which the victim's freed memory fills again at
 /// the next section. Asked only on an allocation the heap refused.
@@ -163,8 +162,8 @@ pub(crate) fn name_heap_killer_for_check(task: u64) {
 static LAST_MACHINE_KILL: AtomicU64 = AtomicU64::new(0);
 
 /// How long after a machine-wide kill no other is made: time for the
-/// victim's memory to come back after its parent's `wait4` took it off the
-/// list of the living, as Linux's OOM reaper is given before it gives up.
+/// victim's memory to come back after its parent's `wait4` took it from
+/// the living, as Linux's OOM reaper is given before it gives up.
 const KILL_GRACE_NANOS: u64 = 250_000_000;
 
 /// Whether a machine-wide kill was made less than [`KILL_GRACE_NANOS`] ago.
@@ -291,11 +290,7 @@ pub fn throttle() {
     quota::count(over, Counter::High, 1);
     let pages = excess.div_ceil(PAGE_SIZE);
     let done = cache::reclaim(over, pages);
-    if let Ok(live) = process::live()
-        && let Some(job) = live
-            .iter()
-            .find_map(|host| at_or_above(host.core().job(), over))
-    {
+    if let Some(job) = Walk::default().find_map(|host| at_or_above(host.core().job(), over)) {
         job.wake_memory_events();
     }
     if done.bytes() < excess {
@@ -401,18 +396,18 @@ pub(crate) fn reclaim_within(full: u32, pages: u64) -> bool {
 /// fewer than [`MACHINE_RECLAIMS`] have been tried for this fault; then the
 /// machine-wide kill ([`machine_answer`]).
 fn machine_out_of_memory(space: &AddressSpace, attempt: u32) -> Answer {
-    machine_out_of_memory_among(space, attempt, process::live)
+    machine_out_of_memory_among(space, attempt, &Walk::default())
 }
 
 // CHECKS-ONLY: object/quota_check.rs, besides `machine_out_of_memory` here.
 /// [`machine_out_of_memory`] with the processes a kill may choose from
-/// given by `live`, asked only once the progress test has failed: the
+/// given by `live`, walked only once the progress test has failed: the
 /// machine's living in production, a check's own processes in the quota
 /// check, which drives the progress test through it.
-pub fn machine_out_of_memory_among<E>(
+pub fn machine_out_of_memory_among(
     space: &AddressSpace,
     attempt: u32,
-    live: impl FnOnce() -> Result<Vec<Arc<dyn Host>>, E>,
+    live: &impl Living,
 ) -> Answer {
     let reclaimed =
         attempt < MACHINE_RECLAIMS && cache::reclaim(quota::NONE, machine_want()).gave();
@@ -421,10 +416,7 @@ pub fn machine_out_of_memory_among<E>(
     if reclaimed || crate::mm::large::purge_held() {
         return Answer::Retry;
     }
-    let Ok(live) = live() else {
-        return Answer::Refused;
-    };
-    machine_answer(space, &live)
+    machine_answer(space, live)
 }
 
 // CHECKS-ONLY: object/quota_check.rs, besides `machine_out_of_memory_among` here.
@@ -433,7 +425,7 @@ pub fn machine_out_of_memory_among<E>(
 /// check injected, and otherwise kill the largest anywhere ([`kill_in`],
 /// [`Scope::Machine`]). Apart from the reclaim so that a check can drive it
 /// over processes of its own.
-pub fn machine_answer(space: &AddressSpace, live: &[Arc<dyn Host>]) -> Answer {
+pub fn machine_answer(space: &AddressSpace, live: &impl Living) -> Answer {
     if crate::fallible::injecting_here() {
         return Answer::Refused;
     }
@@ -466,8 +458,8 @@ pub(crate) const KERNEL_HEAP_ANSWERS: u32 = MOST_ANSWERS;
 ///
 /// [`Answer::Retry`]: try the heap again; [`Answer::Victim`]: the running
 /// process was chosen, or is ending, and the allocation fails so that it
-/// leaves; [`Answer::Refused`]: nothing to kill, the failure injection's
-/// refusal, or no memory to list the processes. Called with no spin lock
+/// leaves; [`Answer::Refused`]: nothing to kill, or the failure injection's
+/// refusal. Called with no spin lock
 /// held and marked inside a reclaim, so that what it allocates fails
 /// rather than reclaims again (`mm::heap_or_kill`).
 ///
@@ -485,10 +477,7 @@ pub(crate) fn for_kernel_heap() -> Answer {
     }
     HEAP_KILLER.store(crate::sched::current_id().unwrap_or(0), Ordering::Release);
     let space = crate::sched::with_current(|task| task.address_space().cloned()).flatten();
-    let (answer, pause) = match process::live() {
-        Ok(live) => kill_in(space.as_deref(), Scope::Kernel, &live),
-        Err(_) => (Answer::Refused, false),
-    };
+    let (answer, pause) = kill_in(space.as_deref(), Scope::Kernel, &Walk::default());
     HEAP_KILLER.store(0, Ordering::Release);
     CHOOSING.store(false, Ordering::Release);
     if pause {
@@ -524,6 +513,12 @@ fn victim_done(space: *const AddressSpace) {
     }
 }
 
+/// The processes a kill may choose from, walked as often as it looks: the
+/// machine's ([`Walk`]), which asks for no memory, since the kill is made with
+/// none; or a check's own.
+pub trait Living: Iterator<Item = Arc<dyn Host>> + Clone {}
+impl<I: Iterator<Item = Arc<dyn Host>> + Clone> Living for I {}
+
 /// Where an OOM kill chooses its victim.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Scope {
@@ -549,8 +544,8 @@ fn at_or_above(job: Arc<Job>, full: u32) -> Option<Arc<Job>> {
 }
 
 /// Whether a process not yet ended runs in `space`.
-fn shared_with_the_living(space: &Arc<AddressSpace>, live: &[Arc<dyn Host>]) -> bool {
-    live.iter()
+fn shared_with_the_living(space: &Arc<AddressSpace>, live: &impl Living) -> bool {
+    live.clone()
         .any(|host| !host.core().is_terminated() && Arc::ptr_eq(host.core().own_space(), space))
 }
 
@@ -558,21 +553,14 @@ fn shared_with_the_living(space: &Arc<AddressSpace>, live: &[Arc<dyn Host>]) -> 
 /// fault in `space`, and whether to pause before the fault is tried again:
 /// a victim is still ending. Under [`CHOOSING`].
 fn kill_within(space: &AddressSpace, full: u32) -> (Answer, bool) {
-    let Ok(live) = process::live() else {
-        return (Answer::Refused, false);
-    };
-    kill_in(Some(space), Scope::Job(full), &live)
+    kill_in(Some(space), Scope::Job(full), &Walk::default())
 }
 
 /// Choose among `live` in `scope_of` and kill, for a fault in `space` --
 /// or, with `None`, for a kernel task's own allocation, which no process
 /// makes ([`for_kernel_heap`]) -- and whether to pause before the fault is
 /// tried again: a victim is still ending. Under [`CHOOSING`].
-fn kill_in(
-    space: Option<&AddressSpace>,
-    scope_of: Scope,
-    live: &[Arc<dyn Host>],
-) -> (Answer, bool) {
+fn kill_in(space: Option<&AddressSpace>, scope_of: Scope, live: &impl Living) -> (Answer, bool) {
     let looked = match survey(space, scope_of, live) {
         Ok(looked) => looked,
         Err(answer) => return answer,
@@ -608,7 +596,7 @@ fn kill_in(
     let Some((_, resident, victim)) = looked.victim else {
         return (Answer::Refused, false);
     };
-    kill_victim(scope_of, &scope, victim, resident);
+    kill_victim(scope_of, &scope, &victim, resident);
     if space.is_some_and(|space| core::ptr::eq(Arc::as_ptr(victim.core().own_space()), space)) {
         (Answer::Victim, false)
     } else {
@@ -617,14 +605,14 @@ fn kill_in(
 }
 
 /// What [`survey`] found in a scope.
-struct Survey<'a> {
+struct Survey {
     /// The first job in scope a process was looked at in, if any was. Under
     /// the machine scope only whether any process was: a machine-wide OOM is
     /// counted in no job.
     scope: Option<Arc<Job>>,
     /// The living process whose end gives the most pages ([`gives`]), never
     /// pid 1, with what it gives and its resident pages.
-    victim: Option<(u64, u64, &'a Arc<dyn Host>)>,
+    victim: Option<(u64, u64, Arc<dyn Host>)>,
     /// Whether an ended process in scope still holds memory.
     ending: bool,
 }
@@ -632,25 +620,25 @@ struct Survey<'a> {
 /// Look over `live` in `scope_of` for a fault in `space`: the victim to
 /// choose, or the answer at once when the faulting process itself has
 /// already ended or an ended one's space was handed to the emptier here.
-fn survey<'a>(
+fn survey(
     space: Option<&AddressSpace>,
     scope_of: Scope,
-    live: &'a [Arc<dyn Host>],
-) -> Result<Survey<'a>, (Answer, bool)> {
+    live: &impl Living,
+) -> Result<Survey, (Answer, bool)> {
     let ours = |host: &Arc<dyn Host>| {
         space.is_some_and(|space| core::ptr::eq(Arc::as_ptr(host.core().own_space()), space))
     };
     // Whether a process not yet ended faults here: one that shares the
     // space with an ended one (`vfork`) is not that one.
     let living = live
-        .iter()
-        .any(|host| ours(host) && !host.core().is_terminated());
+        .clone()
+        .any(|host| ours(&host) && !host.core().is_terminated());
     let mut looked = Survey {
         scope: None,
         victim: None,
         ending: false,
     };
-    for host in live {
+    for host in live.clone() {
         let core = host.core();
         let within = match scope_of {
             Scope::Job(full) => at_or_above(core.job(), full),
@@ -660,21 +648,24 @@ fn survey<'a>(
             continue;
         };
         let _ = looked.scope.get_or_insert(within);
-        let resident = core.own_space().resident_pages().unwrap_or(0);
+        let resident = core.own_space().resident_pages();
         if !core.is_terminated() {
             if core.pid() > 1
                 && let Some(gives) = gives(scope_of, &core.job(), resident)
-                && looked.victim.is_none_or(|(most, ..)| gives > most)
+                && looked
+                    .victim
+                    .as_ref()
+                    .is_none_or(|(most, ..)| gives > *most)
             {
                 looked.victim = Some((gives, resident, host));
             }
             continue;
         }
-        if ours(host) && !living {
+        if ours(&host) && !living {
             // Its own process, already ending: nothing to wait for.
             return Err((Answer::Victim, false));
         }
-        match ended(host, resident, live) {
+        match ended(&host, resident, live) {
             Ended::Gone => {}
             Ended::Handed => return Err((Answer::Retry, true)),
             Ended::Ending => looked.ending = true,
@@ -719,10 +710,16 @@ enum Ended {
 /// space to the emptier if nothing of it runs and nobody else maps what it
 /// held, as Linux's OOM reaper is handed a victim, rather than wait for its
 /// parent's `wait4` (L.object.103). Never emptied here (L.object.374).
-fn ended(host: &Arc<dyn Host>, resident: u64, live: &[Arc<dyn Host>]) -> Ended {
+fn ended(host: &Arc<dyn Host>, resident: u64, live: &impl Living) -> Ended {
     let core = host.core();
     let space = core.own_space();
     if resident == 0 || space.oom_emptying_given_up() || shared_with_the_living(space, live) {
+        // The kernel's kill waits for a space the emptier empties, and is told
+        // here of one that needed none. Not before its process has let go: an
+        // emptying counts nothing resident from its start, its frames back or not.
+        if core.exit().is_closed() {
+            victim_done(Arc::as_ptr(space));
+        }
         return Ended::Gone;
     }
     if !core.exit().is_closed() {

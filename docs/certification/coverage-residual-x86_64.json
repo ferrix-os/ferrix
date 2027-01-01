@@ -9,7 +9,7 @@
   ],
   "arch": "x86_64",
   "profile": "coverage",
-  "unreached": 1660,
+  "unreached": 1659,
   "files": {
     "arch/speculation.rs": {
       "ring": "core",
@@ -1689,15 +1689,6 @@
         "fn make_root": {
           "digest": "dad4170d5bfb17cf",
           "offsets": [2]
-        }
-      }
-    },
-    "object/oom.rs": {
-      "ring": "core",
-      "items": {
-        "fn kill_within": {
-          "digest": "715fcae3c56016d8",
-          "offsets": [3]
         }
       }
     },

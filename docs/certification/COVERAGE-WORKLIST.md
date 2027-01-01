@@ -18,7 +18,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`syscall`](#syscall) | 111 | 8 | 8 | 3 |
 | [`user`](#user) | 67 | - | 1 | 4 |
 | [`main`](#main) | 58 | 6 | 4 | 1 |
-| [`object`](#object) | 51 | 11 | 32 | 8 |
+| [`object`](#object) | 50 | 10 | 32 | 7 |
 | [`console`](#console) | 40 | 6 | 7 | 6 |
 | [`iommu`](#iommu) | 33 | - | - | 3 |
 | [`init`](#init) | 24 | 12 | 12 | 1 |
@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
 | [`src`](#src) | 1 | 1 | 1 | 1 |
-| **Total** | **1108** | **155** | **207** | 79 |
+| **Total** | **1107** | **154** | **207** | 78 |
 
 ---
 
@@ -218,7 +218,6 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | `object/interrupt.rs` | `core` | 3 | 0 | 0 | 0 | - |
 | `object/mod.rs` | `core` | 0 | 2 | 2 | 0 | - |
 | `object/port.rs` | `core` | 0 | 0 | 2 | 0 | - |
-| `object/oom.rs` | `core` | 1 | 1 | 0 | 0 | - |
 
 ---
 

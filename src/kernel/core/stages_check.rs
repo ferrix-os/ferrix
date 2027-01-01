@@ -1618,8 +1618,14 @@ pub(super) fn check_address_waits() {
     };
     println!(
         "  addrwait {} waits woken across {} processes, by mapping and by handle, \
-         {} refusals as specified, a wake's walk {} ns per entry",
-        report.woken, report.processes, report.refusals, report.walk_ns,
+         {} refusals as specified, a wake's walk {} ns per entry; {} waits ended late of \
+         their wake and not by their deadline, the latest by {} us",
+        report.woken,
+        report.processes,
+        report.refusals,
+        report.walk_ns,
+        report.late,
+        report.latest_us,
     );
 }
 

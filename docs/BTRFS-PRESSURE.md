@@ -362,8 +362,8 @@ five local hog boots), and the difference is timing, not code:
   machine. Which allocation first meets the empty heap decides it: one
   that may block kills the hog, one under the lock stops.
 * **The kill could not list the living.** The kill is asked because the
-  heap is empty, and the list of the live processes it chooses from
-  (`process::live`, two small vectors) found it as empty: `live() failed,
+  heap is empty, and the list of the live processes it then chose from
+  (`process::live`, two small vectors; no list since 2027-01-01, L.object.102) found it as empty: `live() failed,
   free 0`. The kill answered refused, and the allocation it was asked for
   failed; that one was fallible, so the shell's create said `Out of
   memory` and the volume aborted its transaction.

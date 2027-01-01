@@ -77,6 +77,8 @@ proportion to them and no memory; each refusal is one console line.
 
 **A fault on a file's page (2026-12-30, F-168).** It reads the disk on the stack of whoever touched the page: a program's own fault, or a system call's or a signal frame's copy that met one. `check-stack-depth` follows it to the disk's request now, and every line that copies to or from a program holds one. What it must not do there is kept off it: a page-in deletes no file and reads no aborted volume again (L.btrfs.154, L.btrfs.155), and below the volume's own code nothing asks the heap where a reclaim could begin. The deepest lines, of the stack less the timer's interrupt they all end in: x86-64 19,240 of 24,576 (a signal's frame), AArch64 20,400 of 24,576 (a clone's copy), ARMv7-A 16,016 of 20,480 (a thread's end). A reload that ran out of memory is tried again by the disks' committer every quarter of a second while one is owed; it sleeps to its next commit otherwise, as before. Until one works a page-in answers `ENOMEM`, and the fault's own answer to that is a reclaim and then, at most four times a second, the end of the process that holds most, whatever frames are free. That is as long as before in the usual case, the pause of a quarter of a second, and longer in two: while the committer is in the commit of one volume, which it is not asked in the middle of (it looks between `/`, `/data` and `/home`), and where it could not be started for want of memory, when only another use of the volume reads it again and a program that does nothing but fault on it fails its fault after 1,024 answers, about a second. The read-only mount's node cache copies the node it keeps under its spin lock, with preemption off: one allocation and copy of a node, at most 64 KiB (16 KiB as `mkfs.btrfs` makes them), and, where the heap refuses, one drain of every processor's heap cache, after which it keeps nothing.
 
+**A process's last reference let go inside the OOM kill's look (2027-01-01, ledger 12902 S2, 12905).** The look takes a reference to each living process in turn and lets it go again, on the stack of whoever asked for memory; where everyone else has let go meanwhile, that is the process's last, and it is torn down there. `check-stack-depth` cannot bound it: the drop goes through a vtable, and from `Process`'s on it runs into a cycle of 227 functions (210 on AArch64). Measured on debug builds, the stack painted below the drop, three times each: a process never started, with 603 pages in two mappings, 1,736 bytes on x86-64 and 1,600 on AArch64; one that had released what it held, 912 on both. Below `kill_in` and `survey` (152 and 168 bytes on x86-64, 160 and 176 on AArch64) that is half of what `kill_in` is judged to reach (4,144 and 3,872). It is a run and no bound: the processes had no mapped file, socket or pipe. The drop stood on the same stacks before, in the list of the living, at most those two frames less deep.
+
 **A native call's process make on the kernel stack (2026-11-04, F-101, ledger 6623).** PROCESS_MAKE stands at 10,016 bytes on AArch64's dev profile when it enters `Process::with_context`, by frame sizes measured from the binary, on a 16 KiB stack; its callees add 1,392 and a timer's interrupt from entry 3,680, with no last reference dropped in it, 15,088 together, indirect calls not followed. Measured, not a check; the check is owed in BACKLOG.
 
 **devmgr's DEVICES buffer is on the kernel stack (2026-10-17, F-82).**
@@ -457,9 +459,12 @@ frames always took: clean cache reclaimed first, then the fault fails
   it did before (`SIGSEGV`, `EFAULT`). A process inside a
   reservation the asker does not draw from is no choice but for its pages past
   all that is drawn from it (`oom::gives`, F-163 (a)): three loads and one
-  read of the running task's job with interrupts masked, for each process. The choice walks `process::live()`'s
-  copy of the list with no spin lock held (`CHOOSING` is a flag, not a
-  lock), one look per process. No second machine-wide kill is made within
+  read of the running task's job with interrupts masked, for each process. The choice walks the
+  table of processes by number (`process::Walk`), its lock taken for one look-up at a
+  time and never while a process is looked at (`CHOOSING` is a flag, not a lock): one
+  look-up for each process and thread, at most `PID_MAX` (32,768) however many are made
+  meanwhile, a walk before the survey for the faulting
+  process's own, and one more for each ended process that still holds pages. No second machine-wide kill is made within
   `KILL_GRACE_NANOS` (250 ms) of one: a victim its parent reaped leaves the
   list before its memory is back.
 * **A pin's reclaim** (`syscall::native::hold_reclaiming`, since

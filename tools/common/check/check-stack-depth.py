@@ -962,14 +962,19 @@ def empties_nothing(frames, calls, problems):
     """L.object.374's walks: from each rule's start by the calls the walk follows, the functions
     reached, and a problem for each way to what it must not reach. Answers a line's text, or None for
     an image with no OOM kill."""
-    if not any(start in frames for start, _, _ in EMPTIES_NOTHING):
+    # A generic's instances each (`kill_in` is one over what it walks).
+    instances = {
+        start: [name for name in sorted(frames) if name == start or name.startswith(start + "::<")]
+        for start, _, _ in EMPTIES_NOTHING
+    }
+    if not any(instances.values()):
         return None
     counts = []
     for start, target, what in EMPTIES_NOTHING:
-        if start not in frames:
+        if not instances[start]:
             problems.append(f"no function `{start}`: L.object.374's walk was renamed, walk it again")
             continue
-        found, seen, todo = set(), {start}, [start]
+        found, seen, todo = set(), set(instances[start]), list(instances[start])
         while todo:
             name = todo.pop()
             for callee in calls.get(name, ()):
@@ -1432,6 +1437,14 @@ def self_test():
     found = []
     empties_nothing(weights, dirty, found)
     assert len(found) == 2 and any("unmaps a space" in f for f in found) and any("allocates" in f for f in found), found
+    # Each instance of a generic start is walked, not its plain name alone.
+    found, walked = [], kill + "::<ferrix_kernel_core::object::process::Walk>"
+    instance = {walked if name == kill else name: callees for name, callees in dirty.items()}
+    empties_nothing(dict(weights, **{walked: 8}) | {kill: 8}, dict(instance, **{kill: []}), found)
+    assert len(found) == 2, found
+    found = []
+    empties_nothing({hand: 8}, {hand: []}, found)
+    assert len(found) == 1 and "was renamed" in found[0], found
     # An exit's emptying is an unmap of the whole space (L.user.247, ledger 9611 X6).
     empty = "<ferrix_kernel_core::user::space::AddressSpace>::empty_for_exit"
     found = []

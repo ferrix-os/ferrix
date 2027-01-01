@@ -50,6 +50,11 @@ pub struct Report {
     pub refusals: u32,
     /// A wake's walk over a bucket, nanoseconds per entry it looked at.
     pub walk_ns: u64,
+    /// Waits of case 14 that ended [`RACE_LATE_NANOS`] or more after their
+    /// wake, but not by their deadline: not failed, only said (fl-117).
+    pub late: u32,
+    /// The latest of them, in microseconds after its wake.
+    pub latest_us: u64,
 }
 
 /// Private words in the scratch region, each in the first page.
@@ -101,6 +106,12 @@ const RACE_WAIT_NANOS: u64 = 200_000_000;
 /// and a wait that sleeps on to its deadline ends just under
 /// [`RACE_WAIT_NANOS`] after a wake made just after it began.
 const RACE_LATE_NANOS: u64 = 100_000_000;
+/// How long after its own deadline such a wait ends: a wait whose wake was lost
+/// is ended by that deadline and nothing else, and so within this. One that ends
+/// before it was woken, and one that ends later still was on a processor that
+/// did not run, as a host leaves a virtual one, or was not made to (fl-117):
+/// those are counted apart ([`Report::late`]).
+const RACE_OVERDUE_NANOS: u64 = 20_000_000;
 /// Case 14's process, for its racers.
 static RACE_PROCESS: SpinLock<Option<Arc<Process>>> = SpinLock::new(None);
 /// One side's cell of a race's two: side 0's for 0, side 1's for anything
@@ -116,6 +127,10 @@ static RACE_WOKE: [core::sync::atomic::AtomicU32; 2] =
 /// When each racer's last wake returned, in nanoseconds of the clock.
 static RACE_WOKE_AT: [core::sync::atomic::AtomicU64; 2] =
     [const { core::sync::atomic::AtomicU64::new(0) }; 2];
+/// Waits that ended late without showing a loss ([`Report::late`]).
+static RACE_LATE: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+/// The latest of those, in microseconds.
+static RACE_LATEST_US: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Each racer's end: 0 running, 1 every round handed over, 2 a wake lost, 3
 /// out of patience, 4 a call refused, 5 stopped because the other failed.
 static RACE_END: [core::sync::atomic::AtomicU32; 2] =
@@ -267,6 +282,8 @@ pub fn run() -> Result<Report, &'static str> {
     a_wait_beyond_its_jobs_limit_is_refused(&mut report)?;
     the_calls_refuse_what_the_abi_refuses(&a, &mut report)?;
     a_wake_racing_a_block_is_never_lost(&a)?;
+    report.late = RACE_LATE.load(core::sync::atomic::Ordering::SeqCst);
+    report.latest_us = RACE_LATEST_US.load(core::sync::atomic::Ordering::SeqCst);
     a_word_is_faulted_in_only_when_its_page_is_not_there(&a, &mut report)?;
     report.walk_ns = a_walk_is_measured_and_its_room_given_back(&a)?;
     for side in [&a, &b, &c] {
@@ -1146,6 +1163,7 @@ fn a_word_is_faulted_in_only_when_its_page_is_not_there(
 /// for its round returned, with its word at the round, was a wake lost
 /// between the waiter's last look and its block: woken wins over a timeout
 /// in `wait_on`, so a lost wake whose mark was made comes back as woken, late.
+/// Only within [`RACE_OVERDUE_NANOS`] of the deadline, which is what ends it.
 ///
 /// Verifies: L.user.246
 fn a_wake_racing_a_block_is_never_lost(a: &Side) -> Result<(), &'static str> {
@@ -1288,10 +1306,22 @@ fn race(side: usize) -> Result<u32, u32> {
             );
             let now = crate::timer::now_nanos();
             let peer = 1 - side;
-            let lost = race_side(&RACE_WOKE, peer).load(Ordering::SeqCst) >= round
-                && now.saturating_sub(race_side(&RACE_WOKE_AT, peer).load(Ordering::SeqCst))
-                    >= RACE_LATE_NANOS
+            let after = now.saturating_sub(race_side(&RACE_WOKE_AT, peer).load(Ordering::SeqCst));
+            let late = race_side(&RACE_WOKE, peer).load(Ordering::SeqCst) >= round
+                && after >= RACE_LATE_NANOS
                 && read(mine)? == round;
+            let lost = late && (until..until.saturating_add(RACE_OVERDUE_NANOS)).contains(&now);
+            if lost {
+                crate::console::println!(
+                    "  addrwait round {round}: a wait ended {} us after its wake returned and {} \
+                     us after its own deadline, as {answer:?}",
+                    after / 1_000,
+                    (now - until) / 1_000
+                );
+            } else if late {
+                let _ = RACE_LATE.fetch_add(1, Ordering::SeqCst);
+                let _ = RACE_LATEST_US.fetch_max(after / 1_000, Ordering::SeqCst);
+            }
             match answer {
                 Ok(_) | Err(status::TIMED_OUT) if lost => return Err(2),
                 Ok(_) | Err(status::SHOULD_WAIT) => {}

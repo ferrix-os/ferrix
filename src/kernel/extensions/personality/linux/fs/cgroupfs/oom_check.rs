@@ -258,7 +258,7 @@ fn require_given_back(harness: &Harness, program: &Arc<Process>) -> Checked<()> 
     // still holds the process and so its space. Otherwise a parent in `v`
     // reaping it could be refused its next allocation at the limit the
     // victim filled (test-container's `memory.stat could not be read`).
-    if program.space().resident_pages() != Ok(0) {
+    if program.space().resident_pages() != 0 {
         return Err("an OOM-killed program's pages were still resident when its end could be seen");
     }
     let current = harness

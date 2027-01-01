@@ -6239,21 +6239,26 @@ impl AddressSpace {
     ///
     /// A page shared with another space after `fork` is counted in both, as
     /// Linux's `VmRSS` counts it. An object mapped here more than once, which
-    /// `vmo_map` allows, is counted once.
-    ///
-    /// # Errors
-    ///
-    /// [`fallible::AllocError`] when there is no memory to list the objects
-    /// in.
-    pub fn resident_pages(&self) -> Result<u64, fallible::AllocError> {
+    /// `vmo_map` allows, is counted once -- but with no memory to list the
+    /// objects in, once for each run of its mappings, as a file's segments are
+    /// one: the OOM kill asks then, and a count of none would pass over what
+    /// holds the machine.
+    pub fn resident_pages(&self) -> u64 {
         let inner = self.inner.lock();
-        let mut objects = fallible::try_collect(inner.objects.values())?;
+        let Ok(mut objects) = fallible::try_collect(inner.objects.values()) else {
+            let mut last: *const Vmo = core::ptr::null();
+            let fresh = |vmo: &&Arc<Vmo>| {
+                core::mem::replace(&mut last, Arc::as_ptr(vmo)) != Arc::as_ptr(vmo)
+            };
+            let unlisted = inner.objects.values().filter(fresh);
+            return unlisted.map(|vmo| vmo.committed() as u64).sum();
+        };
         // Not core's `sort_unstable_by_key`, which recurses: one entry per
         // object, and the OOM kill's survey asks this of every process on
         // the stack of the task that faulted (F-112).
         ferrix_fallible::sort_flat_by_key(&mut objects, |vmo| Arc::as_ptr(vmo));
         objects.dedup_by_key(|vmo| Arc::as_ptr(vmo));
-        Ok(objects.iter().map(|vmo| vmo.committed() as u64).sum())
+        objects.iter().map(|vmo| vmo.committed() as u64).sum()
     }
 }
 #[cfg(not(ferrix_shape = "micro"))]
