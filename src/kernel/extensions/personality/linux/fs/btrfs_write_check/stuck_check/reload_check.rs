@@ -11,7 +11,9 @@
 //! This mounts the stage 12 disk as a mount of the kernel's, commits a file,
 //! and fails this task's allocations until a commit has aborted and the
 //! reload after it ran out as well. Then it waits as the committer does, on
-//! its own task, and requires the volume read again, and the file whole.
+//! its own task, and requires the volume read again, and the file whole. Then
+//! once more with a wait that is over before it begins, as one is whose sleep
+//! came back late: that has to read the volume again too.
 
 use ferrix_btrfs_vfs::rw::RwBtrfs;
 use ferrix_vfs::{FileSystem, NewNode};
@@ -62,7 +64,7 @@ pub(in crate::fs::btrfs_write_check) fn run(rdev: u64) -> Result<u64, &'static s
         .map_err(|_| "reload-check: the file could not be committed")?;
     drop((file, first));
 
-    let mut took = None;
+    let (mut took, mut late) = (None, false);
     for period in PERIODS {
         let mounted = mount(rdev)?;
         let volume = fs::btrfs::writable_of(&mounted)
@@ -77,6 +79,15 @@ pub(in crate::fs::btrfs_write_check) fn run(rdev: u64) -> Result<u64, &'static s
             // them is what is looked for.
             let _ = root.unlink(LOST);
             continue;
+        }
+        if took.is_some() {
+            crate::sched::sleep_for(WAIT_NANOS);
+            if fs::root_disk::read_again_until(now_nanos(), true) || volume.reload_owed() {
+                say_what_stands(&volume, period);
+                return Err("reload-check: a wait already over did not read the volume again");
+            }
+            late = true;
+            break;
         }
         let asked = now_nanos();
         let mut owed = false;
@@ -96,7 +107,9 @@ pub(in crate::fs::btrfs_write_check) fn run(rdev: u64) -> Result<u64, &'static s
         if !whole(&mounted, &bytes)? {
             return Err("reload-check: the last commit did not read back after the reload");
         }
-        break;
+    }
+    if took.is_some() && !late {
+        return Err("reload-check: no second refused allocation left a volume short of its reload");
     }
     let took =
         took.ok_or("reload-check: no refused allocation left a volume short of its reload")?;
@@ -113,11 +126,13 @@ pub(in crate::fs::btrfs_write_check) fn run(rdev: u64) -> Result<u64, &'static s
 
 /// Print what tells a reload the committer never tried from one refused each
 /// time, for a failure met once in about 300 boots (docs/backlog/flakes.md, fl-116):
-/// the mount says that a reload ran out of memory once only.
+/// the mount says that a reload ran out of memory once only. Past the pause
+/// between two reloads first, within which none is tried.
 fn say_what_stands(volume: &RwBtrfs<fs::btrfs::Disk>, period: u32) {
     let free = crate::mm::free_frames();
     let small = ferrix_fallible::try_filled(0_u8, 2048).is_ok();
     let node = ferrix_fallible::try_filled(0_u8, 16 * 1024).is_ok();
+    crate::sched::sleep_for(WAIT_NANOS);
     let owed = volume.read_again();
     crate::console::println!(
         "  btrfs-rw reload-check at period {period}: {free} frames free, 2 KiB of heap given: \

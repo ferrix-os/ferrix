@@ -450,11 +450,13 @@ pub(crate) fn read_again_until(due: u64, mut owed: bool) -> bool {
         // Taken before the volumes are looked at, so that one which runs out
         // again meanwhile asks again.
         let asked = WAKE.wait_trusting_until(|| READ_AGAIN.swap(false, Ordering::SeqCst), next);
-        if crate::timer::now_nanos() >= due {
-            return asked || owed;
-        }
+        // Before `due` is looked at: a sleep that came back late, past it, would
+        // otherwise end the wait with no try, and so each one after it.
         if asked || owed {
             owed = fs::btrfs::read_again();
+        }
+        if crate::timer::now_nanos() >= due {
+            return owed;
         }
     }
 }

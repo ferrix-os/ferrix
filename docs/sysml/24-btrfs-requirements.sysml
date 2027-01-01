@@ -1436,7 +1436,9 @@ package FerrixBtrfsRequirements {
                 use, the first page-in answers EIO. On the stage 12 disk, a kernel mount
                 whose commit aborted and whose reload ran out, by refused allocations, is
                 read again by the disks' committer's wait and its last commit reads back
-                whole; control: the committer finds no volume owed. As L.btrfs.123's, the
+                whole; control: the committer finds no volume owed. So is a second one by a
+                wait already over when it begins, as one whose sleep came back late is;
+                control: the end looked at before the volumes. As L.btrfs.123's, the
                 mount's half is load code; the unit is the reload it calls.";
             attribute :>> parent = "H.STORE.8";
             attribute :>> unit = "ferrix_btrfs_write::open::WriteVolume::reload_read_only";
