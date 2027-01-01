@@ -628,6 +628,10 @@ pub(crate) const fn set_armed_loop(context: &mut Context, count: u64, answer: u6
     context.r15 = answer;
 }
 
+/// About a millisecond of [`ticks`], for waits that only have to be long enough: the
+/// TSC runs at one to five times 10^9 a second.
+pub(crate) const TICKS_A_MS: u64 = 3_000_000;
+
 /// The counter [`bench`] reads.
 pub(crate) fn ticks() -> u64 {
     // SAFETY: `lfence` is unprivileged and touches no memory.

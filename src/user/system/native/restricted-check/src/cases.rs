@@ -1193,11 +1193,87 @@ fn kick_racing(thread: u64, case: i32) -> Result<(), i32> {
     }
 }
 
+/// The pauses of a loop that kicks a thread until it has seen one: none at first, as the
+/// race wants, then twice as long each time. A thread kicked again before it has made
+/// the call the kick is to end goes round and never makes it; without a pause that went
+/// on for up to 800 ms of a boot (2027-01-01).
+struct Pauses {
+    /// How often the next pause spins.
+    next: u64,
+    /// Spins made, until the pauses are timed.
+    spins: u64,
+    /// When the first pause that was timed ended, by the counter: 0 before.
+    since: u64,
+    /// When the last one ended.
+    last: u64,
+}
+
+impl Pauses {
+    /// The first looks, with a spin each.
+    const TIGHT: u64 = 64;
+    /// The longest pause that is not timed.
+    const SHORT: u64 = 1 << 14;
+    /// How long a pause grows to, a millisecond in the counter's ticks: longer than any
+    /// way from a kick to the call it is to end, which takes an emulated AArch64 some
+    /// 60 us.
+    const LONG: u64 = arch::TICKS_A_MS;
+    /// How long a case may take once its pauses are timed, about 20 s: within the
+    /// kernel's own patience of 60 s, whose end names no case. A time and not a count of
+    /// spins, which cost an emulated AArch64 a tenth of what they cost an x86-64:
+    /// 200,000,000 were over in half a second there.
+    const PATIENCE: u64 = 20_000 * arch::TICKS_A_MS;
+
+    /// Before the first kick.
+    const fn new() -> Self {
+        Pauses {
+            next: 1,
+            spins: 0,
+            since: 0,
+            last: 0,
+        }
+    }
+
+    /// Pause, or `case` once the loop has gone on for too long.
+    fn pause(&mut self, case: i32) -> Result<(), i32> {
+        for _ in 0..self.next {
+            core::hint::spin_loop();
+        }
+        if self.next < Self::SHORT {
+            self.spins += self.next;
+            if self.spins > Self::TIGHT {
+                self.next *= 2;
+            }
+            return Ok(());
+        }
+        let now = arch::ticks();
+        if self.since == 0 {
+            self.since = now;
+        } else if now.saturating_sub(self.last) < Self::LONG {
+            self.next *= 2;
+        }
+        self.last = now;
+        if now.saturating_sub(self.since) > Self::PATIENCE {
+            return Err(case);
+        }
+        Ok(())
+    }
+
+    /// Wait for a thread to leave `state` 0, as it does just before the call a kick is to
+    /// end: pauses begun after that fall on the call's entry, the first of them none.
+    fn until_started(state: &core::sync::atomic::AtomicU64, case: i32) -> Result<Self, i32> {
+        let mut pauses = Pauses::new();
+        while state.load(core::sync::atomic::Ordering::Acquire) == 0 {
+            pauses.pause(case)?;
+        }
+        Ok(Pauses::new())
+    }
+}
+
 /// Wait for [`KICK_STATE`] to reach `want`, kicking `thread` while it has not,
 /// when `kick`.
 fn await_state(want: u64, thread: u64, kick: bool, case: i32) -> Result<(), i32> {
     use core::sync::atomic::Ordering::Acquire;
-    let mut spins = 0_u64;
+    let mut pauses = Pauses::new();
     loop {
         let state = KICK_STATE.load(Acquire);
         if state == want {
@@ -1209,11 +1285,7 @@ fn await_state(want: u64, thread: u64, kick: bool, case: i32) -> Result<(), i32>
         if kick {
             kick_racing(thread, case)?;
         }
-        spins += 1;
-        if spins > 100_000_000 {
-            return Err(case);
-        }
-        core::hint::spin_loop();
+        pauses.pause(case)?;
     }
 }
 
@@ -1382,14 +1454,10 @@ fn preempted(given: &Given) -> Result<(), i32> {
     }
     // The spinner is still in restricted mode: a kick brings it out of its
     // loop.
-    let mut spins = 0_u64;
+    let mut pauses = Pauses::new();
     while SPINNER_DONE.load(Acquire) == 0 {
         kick_racing(thread, 126)?;
-        spins += 1;
-        if spins > 100_000_000 {
-            return Err(126);
-        }
-        core::hint::spin_loop();
+        pauses.pause(126)?;
     }
     hold(SPINNER_DONE.load(Acquire) == 2, 126)?;
     // Case 198: the span held a trip cut by a switch on purpose, the spinner's, and its one
@@ -1505,7 +1573,7 @@ fn interrupted_round_trip() -> Result<(), i32> {
         ],
     )
     .map_err(|_| 136)?;
-    let mut spins = 0_u64;
+    let mut pauses = Pauses::until_started(&CHANNEL_WAITER_STATE, 136)?;
     loop {
         match CHANNEL_WAITER_STATE.load(Acquire) {
             2 => return Ok(()),
@@ -1513,11 +1581,7 @@ fn interrupted_round_trip() -> Result<(), i32> {
             1 => kick_racing(thread, 136)?,
             _ => {}
         }
-        spins += 1;
-        if spins > 100_000_000 {
-            return Err(136);
-        }
-        core::hint::spin_loop();
+        pauses.pause(136)?;
     }
 }
 
@@ -1537,7 +1601,7 @@ fn interrupted_wait() -> Result<(), i32> {
         ],
     )
     .map_err(|_| 127)?;
-    let mut spins = 0_u64;
+    let mut pauses = Pauses::until_started(&WAITER_STATE, 127)?;
     loop {
         match WAITER_STATE.load(Acquire) {
             2 => return Ok(()),
@@ -1547,11 +1611,7 @@ fn interrupted_wait() -> Result<(), i32> {
             }
             _ => {}
         }
-        spins += 1;
-        if spins > 100_000_000 {
-            return Err(127);
-        }
-        core::hint::spin_loop();
+        pauses.pause(127)?;
     }
 }
 
@@ -1948,9 +2008,14 @@ fn second_process(given: &Given) -> Result<(), i32> {
 /// Where the row's samples go: its own root slot's worth of the window.
 const SAMPLES_AT: u64 = 0x1400_0000;
 /// Untimed round trips before the timed ones.
-const ROW_WARMUP: u64 = 2_000;
-/// Timed round trips a repetition: `bench-rows`' count.
-const ROW_SAMPLES: u64 = 20_000;
+const ROW_WARMUP: u64 = if cfg!(debug_assertions) { 400 } else { 2_000 };
+/// Timed round trips a repetition: `bench-rows`' count in the release build it boots. A
+/// development build's row is said and compared with nothing, and its boots are timed.
+const ROW_SAMPLES: u64 = if cfg!(debug_assertions) {
+    4_000
+} else {
+    20_000
+};
 /// Repetitions: `bench-rows`' count.
 const ROW_REPEATS: usize = 5;
 

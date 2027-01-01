@@ -310,6 +310,10 @@ pub(crate) const fn set_bench(context: &mut Context, count: u64, at: u64) {
     context.x[S5] = at;
 }
 
+/// About a millisecond of [`ticks`], for waits that only have to be long enough:
+/// QEMU's `time` runs at 10 MHz.
+pub(crate) const TICKS_A_MS: u64 = 10_000;
+
 /// The counter [`bench`] reads.
 pub(crate) fn ticks() -> u64 {
     let value;
