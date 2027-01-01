@@ -689,6 +689,8 @@ fn a_masked_try_lock_excludes_every_holder_and_leaves_the_count_alone() {
 
 #[test]
 fn an_irq_lock_masks_for_exactly_the_time_it_is_held() {
+    // `RecordingIrq` counts in statics, which both of its tests set to zero.
+    let _turn = contend();
     IRQ_DEPTH.store(0, Ordering::SeqCst);
     IRQ_DISABLES.store(0, Ordering::SeqCst);
 
@@ -716,6 +718,8 @@ fn an_irq_lock_masks_for_exactly_the_time_it_is_held() {
 
 #[test]
 fn nested_irq_locks_restore_in_order() {
+    // `RecordingIrq` counts in statics, which both of its tests set to zero.
+    let _turn = contend();
     IRQ_DEPTH.store(0, Ordering::SeqCst);
     let outer: IrqSpinLock<usize, RecordingIrq> = IrqSpinLock::new(1);
     let inner: IrqSpinLock<usize, RecordingIrq> = IrqSpinLock::new(2);
