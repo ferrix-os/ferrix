@@ -1,6 +1,7 @@
 # Init and networking without `linuxd`
 
-**Status: 2027-01-01, a design. No code, not reviewed. Part 2 waits for the customer's answer to Q1.** The customer,
+**Status: 2027-01-02, a design. No code, not reviewed. Part 1 is ready for review; part 2 is decided (B, one init, the
+customer, 2027-01-02) and is an outline that needs a design of its own before code.** The customer,
 2027-01-01, on `LINUX-RESTART.md`: *"Then I would first remove the Linuxd dependencies. Init and networking should become
 native without Linuxd dependencies"*. So this comes before that document's steps, for `fast` and `max`; `present` and
 `desktop` keep what they have. Read against `develop` b43ab1819, by reading alone; figures marked *estimate* are guesses.
@@ -46,6 +47,16 @@ is replaced by the customer's word above.
 * **A `netd` that is started again has to serve its units again.** Today it serves none until the machine boots
   (F-147's limit). With the address in `netd` that is not to be borne, so it comes first. It takes the lease up again by asking
   for the address it had.
+  * *Why it cannot today:* the kernel writes each unit's declaration once, as the first message on the unit's pair, and the first
+    `netd` reads it. A second finds none, and rightly takes nobody else's word.
+  * *Proposed (B1):* **`devmgr` reads that message, once**, before the first `netd` starts, by the sender the kernel stamps on it, as
+    it reads the kernel's word on which ends are partitions' (L.object.413). It gives every `netd` the end together with the
+    declaration, on the start channel it makes, whose word on `PART` and `UNIT` `netd` takes already. No kernel change. NET.4
+    is reworded: the declaration is the kernel's, read attested by `devmgr` and handed on by it alone.
+  * *And the unit has to hear of it.* Its channel stays open across a `netd`'s death, and its `UNIT_HELLO` was the dead one's. So a
+    new `netd` first says `AGAIN` to each unit, which answers with a `UNIT_HELLO` and gets a fresh ring (NET.8). The unit's stack
+    keeps its connections, as over a pulled cable. That is a change in the apps' repository too; a unit that does not know the
+    message stays unserved, as today.
 * **`netd` in every image with a network** under `personality=user`, and not only where a service is granted a port.
 * **While Linux is away** the machine answers ARP and its services; a ping goes unanswered, and every other port is silent.
 
@@ -94,8 +105,28 @@ that does what it is told: make this cgroup, start this program as this user in 
 | A broken Linux | can say only how it ended | answers a protocol the native init has to distrust in every message |
 | Points, *estimate* | 8 | 8 and about 35 more |
 
-***Recommended: A.*** It removes every dependence on `linuxd` there is, since a Linux service cannot outlive Linux in either.
-B is a matter of having one list, and A is its first half: nothing of it would be thrown away.
+**Decided: B** (the customer, 2027-01-02: "b, one init"). A was recommended, as the smaller; A is B's first half, so it is
+built first and nothing of it is thrown away.
+
+### 2.3 The outline of one init
+
+| Part | What |
+|---|---|
+| **`ninit`**, native, in `linuxd`'s place | `ferrix-svc`'s manager over ports. It starts `linuxd` in an inner job and starts it again. It holds every unit, Linux's and the native ones that are not certified, and answers `svc` |
+| **The agent**, Linux's first program | small. It does as it is told and says what happened: the seventeen or so actions of `ferrix-svc`'s `Action` that touch Linux. It mounts, reaps, makes cgroups and sandboxes, and decides nothing |
+| **The partition manager** | unchanged: safety partitions and native services that are measured stay its own. So there are still two supervisors, and one **init** |
+
+**What has to be settled in its own design, before code:**
+
+* **Where the units are read from.** Linux's lie on its disk, and `btrfsd` serves Linux alone. Either the agent reads them and hands
+  the bytes over, or the native init gets a grant on the volume. The first is small, and a unit file is then no more
+  trusted than Linux is.
+* **How far the agent's word goes.** All of it comes from a partition that may be broken. What it says may change what is known of
+  Linux's units, and never a native unit, the power, or how often Linux is started.
+* **What outlives a restart of Linux.** The state of each unit does; whoever waited for a Linux unit is told that it ended. A unit
+  that says it needs Linux ends with it, and every Linux unit says so without being asked.
+* **`svc`, socket activation and `Type=native`** keep what they say to users.
+* **A safety row's view of it**: `ninit` has a heap and a parser, is not certified, and is QM like `linuxd`.
 
 ## 3. Order
 
@@ -106,8 +137,10 @@ B is a matter of having one list, and A is its first half: nothing of it would b
 | B3 | `netd` holds the IPv4 lease, answers ARP, and is Linux's DHCP server | 8 |
 | B4 | the same for IPv6 | 5 |
 | B5 | the row of this document's aim, kept in the gates | 2 |
-| B6 | the native init of Q1, over Linux | 8 for A |
-| then | `LINUX-RESTART.md`'s R0', R1, R3 and R4. Its R2, the starter, is B6, and its R0' is B6's trial | |
+| B6 | `ninit` over `linuxd`, Linux keeping today's init for its own services meanwhile | 8 |
+| B7 | the design of §2.3, reviewed | 3 |
+| B8 | one init: the agent, its protocol, every unit in `ninit` | about 35 |
+| then | `LINUX-RESTART.md`'s R1, R3 and R4, between B6 and B8: Linux can be started again from B6 on. Its R2, the starter, is B6, and its R0' is B6's trial | |
 
 B1 to B5 need nothing of B6 and are worth having alone: a native service then works on a machine whose Linux never came up.
 
@@ -122,7 +155,7 @@ B1 to B5 need nothing of B6 and are worth having alone: a native service then wo
 
 ## 5. Questions
 
-* **Q1, for the customer: A or B?** *Recommended: A.*
+* **Q1, answered:** B, one init (2027-01-02).
 * **For the review, before code:** NET.7's new words; whether `netd` as a DHCP client changes what may be claimed of a machine that
   has a safety partition; the lease's renewal inside `netd`'s one loop; and whether `ninit` in `linuxd`'s place keeps
   L.object.443 as it stands.

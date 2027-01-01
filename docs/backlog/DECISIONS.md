@@ -12,8 +12,10 @@ otherwise; one a later decision replaced is deleted, and the history keeps it.
   customer said: "Then I would first remove the Linuxd dependencies. Init and networking should
   become native without Linuxd dependencies". Read as: under `fast` and `max`, `netd` holds the
   machine's lease and answers for its address, which replaces ND-1b's "the Linux side's one DHCP
-  client keeps the machine's one lease"; and a native init stands over `linuxd`. How deep that
-  init goes is still asked. See [NATIVE-BASE.md](../microkernel/NATIVE-BASE.md).
+  client keeps the machine's one lease"; and a native init stands over `linuxd`. Asked on
+  2027-01-02 whether that init only stands over Linux, which keeps one of its own, or is the one
+  init for all, the customer chose "b, one init": Linux's units are its to run too, through a
+  small agent in Linux. Networking is built first. See [NATIVE-BASE.md](../microkernel/NATIVE-BASE.md).
 
 * **2027-01-01 (customer)** **A hung `linuxd` does not restart the machine.** Asked whether a
   hung Linux may take the whole machine with it, native services included, the customer said no:
