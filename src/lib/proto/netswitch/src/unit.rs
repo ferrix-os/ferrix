@@ -11,9 +11,11 @@
 //! * `ADDRESS_SIX`, `netd` to unit: the machine's IPv6 address and its router, or zero for
 //!   none: [`Six`], a longer message, which a unit without IPv6 passes over as unknown.
 //!
-//! [`first`] and [`later`] are what `netd` takes from a unit's pair (NET.4, ledger 11596
-//! P1): its declaration only from the first message, and only if the kernel wrote it; after
-//! that only these messages, an `FXSP` again refused.
+//! [`first`] is what `devmgr` takes from a unit's pair, once, before any `netd` runs: the
+//! unit's declaration, only from the first message, and only if the kernel wrote it. It
+//! gives it to each `netd` beside the unit's end ([`given`], [`declared_of`]), so that a
+//! `netd` started again knows its units (NET.4, ledger 12919 B1.3). [`later`] is what a
+//! `netd` takes from the unit: only these messages, an `FXSP` never.
 
 use ferrix_native_abi::declared::{self, Declared};
 
@@ -64,6 +66,31 @@ pub fn first(writer: Writer, bytes: &[u8]) -> Result<Declared, Refused> {
         return Err(Refused::NotTheKernels);
     }
     Declared::parse(bytes).ok_or(Refused::OutOfBounds)
+}
+
+/// Bytes of `devmgr`'s word to `netd` with a unit's end: the tag and the declaration.
+pub const GIVEN_BYTES: usize = declared::FURTHER_UNIT.len() + declared::BYTES;
+
+/// `devmgr`'s word with the end of the unit whose kernel-written declaration is
+/// `declaration`.
+#[must_use]
+pub fn given(declaration: &[u8; declared::BYTES]) -> [u8; GIVEN_BYTES] {
+    let mut out = [0_u8; GIVEN_BYTES];
+    for (slot, byte) in out
+        .iter_mut()
+        .zip(declared::FURTHER_UNIT.iter().chain(declaration))
+    {
+        *slot = *byte;
+    }
+    out
+}
+
+/// The declaration in `word`, if it is [`given`]'s whole. A tag alone is a unit `devmgr`
+/// found no declaration for, and no unit to serve.
+#[must_use]
+pub fn declared_of(word: &[u8]) -> Option<Declared> {
+    let declaration = word.strip_prefix(&declared::FURTHER_UNIT[..])?;
+    Declared::parse(declaration)
 }
 
 /// A later message on a unit's pair: one of a unit's messages, or refused; an `FXSP` here
@@ -216,7 +243,9 @@ impl Six {
 mod tests {
     use ferrix_native_abi::declared;
 
-    use super::{BYTES, Refused, SIX_BYTES, Said, Six, Writer, first, later};
+    use super::{
+        BYTES, GIVEN_BYTES, Refused, SIX_BYTES, Said, Six, Writer, declared_of, first, given, later,
+    };
     use crate::six::Known;
 
     const KERNEL: Writer = Writer { process: 0, job: 0 };
@@ -251,6 +280,29 @@ mod tests {
         wide[8] = 17;
         assert_eq!(first(KERNEL, &wide), Err(Refused::OutOfBounds));
         assert_eq!(first(KERNEL, &bytes[..100]), Err(Refused::OutOfBounds));
+    }
+
+    #[test]
+    fn each_netd_is_given_the_declaration_the_kernel_wrote() {
+        let bytes = declaration();
+        let word = given(&bytes);
+        assert_eq!(declared_of(&word), first(KERNEL, &bytes).ok());
+        // A unit's end with no declaration, a partition's, and anything else: no unit.
+        for none in [
+            &declared::FURTHER_UNIT[..],
+            &declared::FURTHER_PARTITION[..],
+            &word[..GIVEN_BYTES - 1],
+            &bytes[..],
+            &[],
+        ] {
+            assert_eq!(declared_of(none), None);
+        }
+        let mut partition = word;
+        partition[..8].copy_from_slice(&declared::FURTHER_PARTITION);
+        assert_eq!(declared_of(&partition), None);
+        let mut broken = word;
+        broken[8 + declared::PORTS_AT] = 2;
+        assert_eq!(declared_of(&broken), None, "a count with no port for it");
     }
 
     #[test]

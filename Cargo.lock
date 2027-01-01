@@ -348,6 +348,7 @@ dependencies = [
  "ferrix-fdt",
  "ferrix-native-abi",
  "ferrix-netring",
+ "ferrix-netswitch",
  "ferrix-process-builder",
  "ferrix-restart",
  "ferrix-rt",

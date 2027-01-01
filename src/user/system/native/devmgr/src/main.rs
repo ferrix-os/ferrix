@@ -20,7 +20,7 @@
 mod arch;
 
 use core::fmt;
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use core::time::Duration;
 use ferrix_rt::log::Level;
 
@@ -49,6 +49,7 @@ use ferrix_netring::control::{
     CONTROL_RIGHTS as NET_CONTROL_RIGHTS, DEVICE_RIGHTS as NET_DEVICE_RIGHTS, MAX_MESSAGE,
     Message as NetRing, Start as NetStart,
 };
+use ferrix_netswitch::unit;
 use ferrix_process_builder::build;
 use ferrix_restart::{Ended, Escalation, Exit, Instant, Next, Policy, Restart, Signal};
 use ferrix_rt::native::channel::{self, Channel, ReadError};
@@ -2623,6 +2624,13 @@ static FURTHER_READ: AtomicBool = AtomicBool::new(false);
 /// said it (F-147): the rest are native service units' network ends, which every `netd` is
 /// told are units', never partitions'.
 static FURTHER_PARTITIONS: AtomicU32 = AtomicU32::new(0);
+/// What the kernel declared of each unit among [`FURTHER_CORES`], its `FXSP` in words: read
+/// once, before any `netd`, and given to each with the unit's end (NET.4, ledger 12919
+/// B1.3). All zero, which is no declaration, where the kernel's was not found.
+static UNIT_DECLARED: [[AtomicU64; DECLARED_WORDS]; FURTHER_MOST] =
+    [const { [const { AtomicU64::new(0) }; DECLARED_WORDS] }; FURTHER_MOST];
+/// An `FXSP` in words.
+const DECLARED_WORDS: usize = ferrix_native_abi::declared::BYTES / 8;
 /// As `netd`'s `MAX_PORTS`, less the first partition: the one source's.
 const FURTHER_MOST: usize = ferrix_native_abi::declared::NETD_FURTHER_ENDS;
 
@@ -2683,13 +2691,62 @@ fn read_further_once(partition: u32) {
         u32::try_from(partitions.min(got.handles)).unwrap_or(0),
         Ordering::Relaxed,
     );
-    for (slot, end) in FURTHER_CORES.iter().zip(ends.iter().take(got.handles)) {
+    for (index, (slot, end)) in FURTHER_CORES
+        .iter()
+        .zip(ends.iter().take(got.handles))
+        .enumerate()
+    {
         slot.store(end.0, Ordering::Relaxed);
+        if index >= partitions {
+            read_declaration(index, *end);
+        }
     }
 }
 
+/// Read the first message on unit end `end`, the `index`th further one, and keep it if it is
+/// the kernel's declaration. Nothing else is ever read there: what follows is between the
+/// unit and `netd`.
+fn read_declaration(index: usize, end: Handle) {
+    let channel = core::mem::ManuallyDrop::new(Channel::<Kernel>::from_owned(
+        OwnedHandle::from_raw(Kernel, end),
+    ));
+    let mut bytes = [0_u8; ferrix_native_abi::declared::BYTES];
+    let declared = channel
+        .read_attested(&mut bytes, &mut [])
+        .ok()
+        .and_then(|(got, writer)| {
+            let writer = unit::Writer {
+                process: writer.process,
+                job: writer.job,
+            };
+            unit::first(writer, bytes.get(..got.bytes)?).ok()
+        });
+    if declared.is_none() {
+        say(
+            Level::Warning,
+            format_args!("unit end {index}: no declaration of the kernel's, so it is not served"),
+        );
+        return;
+    }
+    let words = UNIT_DECLARED.get(index).into_iter().flatten();
+    for (word, eight) in words.zip(bytes.as_chunks::<8>().0) {
+        word.store(u64::from_ne_bytes(*eight), Ordering::Relaxed);
+    }
+}
+
+/// What [`read_declaration`] kept for the `index`th further end, if anything.
+fn kept_declaration(index: usize) -> Option<[u8; ferrix_native_abi::declared::BYTES]> {
+    let mut bytes = [0_u8; ferrix_native_abi::declared::BYTES];
+    let words = UNIT_DECLARED.get(index)?.iter();
+    for (eight, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(words) {
+        *eight = word.load(Ordering::Relaxed).to_ne_bytes();
+    }
+    bytes.iter().any(|&byte| byte != 0).then_some(bytes)
+}
+
 /// Give `start`'s `netd` a duplicate of each further end, a message each: `PART` for a
-/// partition's cores, `UNIT` for a unit's network end, as the kernel said (F-147).
+/// partition's cores, `UNIT` for a unit's network end, as the kernel said (F-147), with what
+/// the kernel declared of the unit.
 fn send_further(start: &Channel<Kernel>) -> Result<(), ()> {
     let partitions = usize::try_from(FURTHER_PARTITIONS.load(Ordering::Relaxed)).unwrap_or(0);
     for (index, slot) in FURTHER_CORES.iter().enumerate() {
@@ -2697,16 +2754,18 @@ fn send_further(start: &Channel<Kernel>) -> Result<(), ()> {
         if raw == 0 {
             break;
         }
-        let tag = if index < partitions {
-            ferrix_native_abi::declared::FURTHER_PARTITION
-        } else {
-            ferrix_native_abi::declared::FURTHER_UNIT
-        };
         let kept = core::mem::ManuallyDrop::new(OwnedHandle::from_raw(Kernel, Handle(raw)));
         let copy = kept
             .duplicate(Requested::Exactly(Rights::CHANNEL))
             .map_err(|_| ())?;
-        start.write_with(&tag, [copy]).map_err(|_| ())?;
+        if index < partitions {
+            start.write_with(&ferrix_native_abi::declared::FURTHER_PARTITION, [copy])
+        } else if let Some(declaration) = kept_declaration(index) {
+            start.write_with(&unit::given(&declaration), [copy])
+        } else {
+            start.write_with(&ferrix_native_abi::declared::FURTHER_UNIT, [copy])
+        }
+        .map_err(|_| ())?;
     }
     Ok(())
 }
