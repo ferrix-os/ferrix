@@ -5,8 +5,8 @@
 //! One message, twenty-four bytes and its handles: the magic, the version, how many
 //! images, how many devices, the memory left to the manager and all it starts, and whether
 //! the image has a description; then, in this order, the job, the debug log, the
-//! description if there is one, each partition's image and each partition's devices, the
-//! last two in the description's order.
+//! description if there is one, each partition's image but the machine's own one's, and each
+//! partition's devices, the last two in the description's order.
 //!
 //! That there is none is said, never left to be inferred from a handle that is missing: a
 //! manager that took one for the other would leave a safety partition unstarted and say

@@ -973,10 +973,17 @@ pub(crate) fn digests_of_what_it_holds(archive: &[u8]) -> Result<Vec<u8>> {
     })
 }
 
-/// The files `archive`'s description (`etc/ferrix/partitions`) names by their bytes: every
-/// partition's and unit's image and every handed file. Empty when it carries none or it does
-/// not read.
+/// The files `archive`'s description (`etc/ferrix/partitions`) names: every partition's and
+/// unit's image and every handed file. Empty when it carries none or it does not read.
 pub(crate) fn named_by_description(archive: &[u8]) -> std::collections::BTreeSet<String> {
+    named_where(archive, |_| true)
+}
+
+/// [`named_by_description`], of the rows `wanted` takes.
+fn named_where(
+    archive: &[u8],
+    wanted: impl Fn(&ferrix_partition_desc::Partition<'_>) -> bool,
+) -> std::collections::BTreeSet<String> {
     let mut named = std::collections::BTreeSet::new();
     let Some(bytes) = entry_of(archive, "etc/ferrix/partitions") else {
         return named;
@@ -991,7 +998,7 @@ pub(crate) fn named_by_description(archive: &[u8]) -> std::collections::BTreeSet
             .unwrap_or(bytes.len());
         String::from_utf8_lossy(bytes.get(..end).unwrap_or_default()).into_owned()
     };
-    for partition in description.partitions() {
+    for partition in description.partitions().filter(wanted) {
         let _new = named.insert(text(partition.image()));
         for (path, _, _) in partition.handed() {
             let _new = named.insert(text(path));
@@ -1001,12 +1008,15 @@ pub(crate) fn named_by_description(archive: &[u8]) -> std::collections::BTreeSet
 }
 
 /// [`with_files_changed`], leaving every file the description names as it is: a stripper's
-/// change of one of them would no longer match its digest there.
+/// change of one of them would no longer match its digest there. The machine's own partition
+/// alone has none to match.
 pub(crate) fn changed_but_named(
     archive: &[u8],
     mut change: impl FnMut(&str, &[u8]) -> Result<Option<Vec<u8>>>,
 ) -> Result<Vec<u8>> {
-    let named = named_by_description(archive);
+    let named = named_where(archive, |row| {
+        row.role() != ferrix_partition_desc::ROLE_MACHINE
+    });
     with_files_changed(archive, |name, data| {
         if named.contains(name) {
             Ok(None)
@@ -1598,13 +1608,17 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
     /// description and every file it names as built, so its digests still hold.
     #[test]
     fn a_stripped_archive_keeps_its_description_and_what_it_names() {
-        let described = description("strip", NET_ROWS, &["sbin/service-echo"]);
+        // linuxd among them, whose row has no digest to hold.
+        let rows = format!("{}{NET_ROWS}", crate::services::MACHINE_ROW);
+        let described = description("strip", &rows, &["sbin/service-echo", "sbin/linuxd"]);
         let archive = archive_of(&[
             ("etc/ferrix/partitions", &described),
             ("sbin/service-echo", b"\x7fELF image"),
+            ("sbin/linuxd", b"\x7fELF image"),
             ("bin/other", b"\x7fELF other with symbols"),
         ]);
-        assert!(named_by_description(&archive).contains("sbin/service-echo"));
+        let named = named_by_description(&archive);
+        assert!(named.contains("sbin/service-echo") && named.contains("sbin/linuxd"));
         let stripped = changed_but_named(&archive, |_, data| {
             Ok(data
                 .starts_with(b"\x7fELF")
@@ -1619,10 +1633,9 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
             entry_of(&stripped, "sbin/service-echo"),
             Some(&b"\x7fELF image"[..])
         );
-        assert_eq!(
-            entry_of(&stripped, "bin/other"),
-            Some(&b"\x7fELF stripped"[..])
-        );
+        for name in ["bin/other", "sbin/linuxd"] {
+            assert_eq!(entry_of(&stripped, name), Some(&b"\x7fELF stripped"[..]));
+        }
     }
 
     /// A root on the disk leaves in the initramfs what the description names, wherever an app

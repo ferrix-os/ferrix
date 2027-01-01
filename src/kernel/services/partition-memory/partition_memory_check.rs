@@ -33,7 +33,13 @@ fn oversized_shortfall_retries_at_zero() {
 
 #[test]
 fn manager_counts_each_file_server_and_skips_linux() {
-    let rows = [(ROLE_FILES, 7), (ROLE_LINUX, 23), (ROLE_FILES, 0), (0, 3)];
+    let rows = [
+        (ROLE_MACHINE, 41),
+        (ROLE_FILES, 7),
+        (ROLE_LINUX, 23),
+        (ROLE_FILES, 0),
+        (0, 3),
+    ];
     let bytes = (272 << 20) + 3 * 4096;
     assert_eq!(
         Reservations::manager(rows.into_iter(), 1 << 30, 4096),

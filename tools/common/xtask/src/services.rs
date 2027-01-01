@@ -48,9 +48,34 @@ pub(crate) fn tpm_link_name(slot: u8) -> String {
     format!("tpm{slot}")
 }
 
-/// The file server's row, first in every `fs=server` image.
+/// The machine's own partition (`docs/microkernel/FIRST-PROCESS.md` §3.6): Linux, and all the
+/// memory that is left. Not a figure of frames until the kernel holds one against what the
+/// root needs (ledger 12911, X1).
+pub(crate) const MACHINE_ROW: &str = "[[partition]]\nname = \"linuxd\"\nimage = \"sbin/linuxd\"\nrole = \"machine\"\n\
+reserve_pages = 0\n\n";
+
+/// The file server's row, in every `fs=server` image.
 const SERVER_ROW: &str =
     "[[partition]]\nname = \"btrfsd\"\nimage = \"sbin/btrfsd\"\nrole = \"files\"\nrestarts = 0\n\n";
+
+/// The platform's rows, first in every description a build writes for an image: the machine's
+/// own partition and, under `fs=server`, the file server. Their images are laid out under
+/// `root`, where the generator and the checker read them.
+pub(crate) fn platform_rows(root: &Path, natives: &[native::Built]) -> Result<String> {
+    let lay = |name: &str| {
+        let built = natives
+            .iter()
+            .find(|built| built.name == name)
+            .ok_or_else(|| Error::new(format!("a description's row for {name}, and none built")))?;
+        write_under(root, &format!("sbin/{name}"), &built.bytes)
+    };
+    lay("linuxd")?;
+    if crate::flags::this_run()?.value("fs") != Some("server") {
+        return Ok(MACHINE_ROW.to_owned());
+    }
+    lay("btrfsd")?;
+    Ok(format!("{MACHINE_ROW}{SERVER_ROW}"))
+}
 
 /// The rows and links of `apps`' services, in `gen-partitions.py`'s form, or
 /// `None` when none is a service. Each app's units in manifest order, the
@@ -338,7 +363,7 @@ fn judge_marks(
 }
 
 /// The description of an image whose files carry [`MARK`]: the platform's rows
-/// (`btrfsd`'s under `fs=server`) and the marked ones, written by
+/// ([`platform_rows`]) and the marked ones, written by
 /// `gen-partitions.py` over the image's own files and judged by
 /// `check-partitions.py` against the policy, which renders it beside the
 /// build. A profile that carries a claim gets `--claim`: no service row
@@ -362,16 +387,7 @@ pub(crate) fn described(
             write_under(&root, &file.path, bytes)?;
         }
     }
-    let server = if flags.value("fs") == Some("server") {
-        let btrfsd = natives
-            .iter()
-            .find(|built| built.name == "btrfsd")
-            .ok_or_else(|| Error::new("fs=server and no btrfsd built"))?;
-        write_under(&root, "sbin/btrfsd", &btrfsd.bytes)?;
-        SERVER_ROW
-    } else {
-        ""
-    };
+    let platform = platform_rows(&root, natives)?;
     if marked.starts_with(TPM_ROW) {
         let tpmd = natives
             .iter()
@@ -380,7 +396,7 @@ pub(crate) fn described(
         write_under(&root, "sbin/tpmd", &tpmd.bytes)?;
     }
     let toml = root.join("partitions.toml");
-    std::fs::write(&toml, format!("{server}{marked}")).map_err(|e| Error::new(e.to_string()))?;
+    std::fs::write(&toml, format!("{platform}{marked}")).map_err(|e| Error::new(e.to_string()))?;
     let out = root.join("partitions");
     let rendered = paths::target_dir().join("description.txt");
     let (toml, root_text, out_text, rendered_text) = (

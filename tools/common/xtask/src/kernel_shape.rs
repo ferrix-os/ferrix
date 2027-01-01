@@ -591,12 +591,7 @@ pub(crate) const FIRST_TASKS: &[Task] = &[
     },
 ];
 
-/// The description of an `fs=server` image: `btrfsd`, the one row
-/// (`docs/microkernel/BTRFSD.md` §4, BD.6).
-const SERVER_ROW: &str =
-    "[[partition]]\nname = \"btrfsd\"\nimage = \"sbin/btrfsd\"\nrole = \"files\"\nrestarts = 0\n";
-
-/// The file [`SERVER_ROW`] describes, generated and judged against the images.
+/// The file `row` describes, generated and judged against the images.
 fn described(root: &std::path::Path, row: &str) -> Result<crate::ports::File> {
     let toml = root.join("partitions.toml");
     std::fs::write(&toml, row).map_err(|e| Error::new(e.to_string()))?;
@@ -698,30 +693,16 @@ pub(crate) fn refuse_executable_copies(natives: &[native::Built]) -> Result<()> 
     Ok(())
 }
 
-/// The description any `fs=server` image carries, its one row `btrfsd`, whose
-/// digest is read from `natives` (`docs/microkernel/BTRFSD.md` §4). `None` in any
-/// other build.
+/// The description any `fs=server` image carries: the platform's rows, the machine's own
+/// partition and `btrfsd`, whose digest is read from `natives` (`docs/microkernel/BTRFSD.md`
+/// §4). `None` in any other build.
 pub(crate) fn server_description(natives: &[native::Built]) -> Result<Option<crate::ports::File>> {
     if crate::flags::this_run()?.value("fs") != Some("server") {
         return Ok(None);
     }
-    let server = natives
-        .iter()
-        .find(|built| built.name == "btrfsd")
-        .ok_or_else(|| Error::new("btrfsd was not built"))?;
-    server_description_of(&server.bytes)
-}
-
-/// [`server_description`] from `btrfsd`'s bytes as the image will hold them.
-pub(crate) fn server_description_of(server: &[u8]) -> Result<Option<crate::ports::File>> {
-    if crate::flags::this_run()?.value("fs") != Some("server") {
-        return Ok(None);
-    }
     let root = paths::target_dir().join("server-description");
-    let image_dir = root.join("sbin");
-    std::fs::create_dir_all(&image_dir).map_err(|e| Error::new(e.to_string()))?;
-    std::fs::write(image_dir.join("btrfsd"), server).map_err(|e| Error::new(e.to_string()))?;
-    described(&root, SERVER_ROW).map(Some)
+    let rows = crate::services::platform_rows(&root, natives)?;
+    described(&root, &rows).map(Some)
 }
 
 /// `cargo xtask test-btrfsd --personality user --set fs=server --init busybox`:
@@ -931,8 +912,10 @@ fn test_partitions(args: &Args) -> Result<()> {
         std::fs::write(image_dir.join("dies"), &dies.bytes)
             .map_err(|e| Error::new(e.to_string()))?;
         for (image, ends) in [("sbin/linuxd", false), ("sbin/dies", true)] {
+            // Beside the machine's own by its row; the two cases below have it by default.
             let row = format!(
-                "[[partition]]\nname = \"second\"\nimage = \"{image}\"\nrole = \"linux\"\nreserve_pages = 40000\n"
+                "{}[[partition]]\nname = \"second\"\nimage = \"{image}\"\nrole = \"linux\"\nreserve_pages = 40000\n",
+                crate::services::MACHINE_ROW
             );
             let mut carried = crate::shell::lift_carried(&busybox)?;
             carried.push(described(&root, &row)?);

@@ -2,8 +2,9 @@
 //! they are told and how much memory they ask for (`docs/microkernel/FIRST-PROCESS.md` §3). One
 //! request to the kernel, which makes and starts them; nothing of theirs comes back here.
 //!
-//! The machine's own partition runs Linux and is not in a description of version 1 or 2, nor
-//! in an image without one: it is this file's default, said in a line. A description's
+//! The machine's own partition is the description's [`ROLE_MACHINE`] row (version 3,
+//! L.object.445). Where there is none, in an older description or an image without one, it is
+//! this file's default. Which of the two it was is said in a line. A description's
 //! [`ROLE_LINUX`] rows are further ones beside it.
 
 use ferrix_native_abi::asked::compose::{Opened, header, opened, record};
@@ -14,14 +15,14 @@ use ferrix_native_abi::lift::{
     RESERVED_AT, RESERVED_BYTES,
 };
 use ferrix_native_abi::signals::Signals;
-use ferrix_partition_desc::{Description, ROLE_LINUX};
+use ferrix_partition_desc::{Description, MAX_FURTHER, ROLE_LINUX, ROLE_MACHINE};
 use ferrix_rt::Kernel;
 use ferrix_rt::native::channel::Channel;
 use ferrix_rt::native::handle::{Deadline, Object as _};
 
 use crate::{Step, say, text};
 
-/// The default for the machine's own partition: Linux, and all the memory that is left.
+/// The machine's own partition where no row names it: Linux, and all the memory that is left.
 const LINUX: &[u8] = b"sbin/linuxd";
 /// The file the image's builder puts behind the programs Linux starts none of: a root kept in
 /// memory is made of what follows it, and holds none of them twice.
@@ -109,6 +110,10 @@ pub(crate) fn ask(channel: &Channel<Kernel>, description: &Description<'_>) -> R
             RESERVED_BYTES + RESERVED_AT <= COMMAND_LINE_AT,
             "the ports fit"
         );
+        assert!(
+            1 + MAX_FURTHER == MOST,
+            "a description's partitions fit one request"
+        );
     };
 
     let further = || {
@@ -122,14 +127,23 @@ pub(crate) fn ask(channel: &Channel<Kernel>, description: &Description<'_>) -> R
     let in_memory = option(said.line, b"ferrix.root") == Some(b"tmpfs");
     let behind = if in_memory { NATIVE_END } else { &[] };
     let length = header(ask, count, behind, in_memory && count == 1).ok_or(Step::Ask)?;
+    let row = description
+        .partitions()
+        .find(|partition| partition.role() == ROLE_MACHINE);
+    let (image, frames) = row.map_or((LINUX, 0), |row| (row.image(), row.reserve_pages()));
     say(format_args!(
-        "no row for the machine's own partition: {}, and the memory that is left",
-        text(LINUX)
+        "the machine's own partition, by {}: {}, frames {frames} (0: all that are left)",
+        if row.is_some() {
+            "its row"
+        } else {
+            "default, no row names one"
+        },
+        text(image)
     ));
     boot_page(page, &said, 0).ok_or(Step::Line)?;
     let machines = Asked {
-        image: LINUX,
-        frames: 0,
+        image,
+        frames,
         page,
     };
     record(ask, 0, &machines).ok_or(Step::Ask)?;

@@ -4269,15 +4269,16 @@ package FerrixObjectRequirements {
         // manager's and wait on F-132.
         requirement <'L.object.386'> aDescriptionSaysItsVersion : ItemLowLevel {
             attribute :>> statement = "A description shall say its version: version 1 read exactly
-                as before, version 2 by its own rules, and any other refused as Version.";
-            attribute :>> criterion = "ferrix-partition-desc's host tests of both versions and of
-                a third; the fuzz target partition_desc.";
+                as before, version 2 by its own rules, version 3 by those and L.object.445's row, and any
+                other refused as Version.";
+            attribute :>> criterion = "ferrix-partition-desc's host tests of each version and of
+                a fourth; the fuzz target partition_desc.";
             attribute :>> parent = "H.DEV.12";
             attribute :>> unit = ("ferrix_partition_desc::Description::parse",
                 "ferrix_partition_desc::Partition::check");
         }
         requirement <'L.object.387'> everyFieldOfVersion2IsBounded : ItemLowLevel {
-            attribute :>> statement = "Every field and count of a version-2 description shall be
+            attribute :>> statement = "Every field and count of a description of version 2 or 3 shall be
                 bounded and each bound refused by the parser: the header, each service part, its
                 handed files, the links table, a net link's ports, a files link's grant and the
                 tpm link.";
@@ -4585,6 +4586,28 @@ package FerrixObjectRequirements {
             attribute :>> parent = "H.DEV.18";
             attribute :>> unit = "partition_start::Made::finish";
         }
+        requirement <'L.object.445'> theDescriptionNamesTheMachinesPartition : ItemLowLevel {
+            attribute :>> statement = "A version-3 description may name the machine's own partition in one row: its
+                image's path, its frames or 0 for all that are left, and a name. The parser shall refuse a
+                second such row, one in an older version, one without an image, and one with any other field
+                not zero; and, in any version, more than three further Linux partitions. The kernel shall seal
+                no image of that row for the manager and count none of its frames into the manager's promise.
+                That the row is what is asked for, sbin/linuxd and the rest where there is none, and that a
+                line says which of the two it was, rests on the manager, ferrix-partmgr.";
+            attribute :>> criterion = "ferrix-partition-desc's host tests
+                a_version_3_file_names_the_machines_own_partition,
+                every_bound_of_the_machines_row_is_a_refusal and
+                at_most_three_further_partitions_in_any_version; the fuzz target partition_desc;
+                check-partitions.py --self-test's plants; ferrix-kernel-partition-memory's host test
+                manager_counts_each_file_server_and_skips_linux. test-first-processes: a row that names
+                another image than sbin/linuxd and a figure has that image run and no linuxd; one whose image
+                is not in the archive stops the boot; without a row the manager's default, sbin/linuxd and
+                the rest, runs. The manager says which of the two it was. test-partitions: the row beside a further one's.";
+            attribute :>> parent = "H.DEV.18";
+            attribute :>> unit = ("ferrix_partition_desc::Description::parse",
+                "ferrix_partition_desc::Partition::is_a_machine", "boot_authority::manager_transfers",
+                "ferrix_kernel_partition_memory::Reservations::manager");
+        }
         requirement <'L.object.327'> aPartitionsEndKillsItsJob : ItemLowLevel {
             attribute :>> statement = "The end of the process of a partition the manager asked for shall kill what
                 remains of that partition's job.";
@@ -4655,8 +4678,8 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("discovery::devmgr::drivers_job", "discovery::devmgr::devmgr_job");
         }
         requirement <'L.object.345'> aMachineTooSmallIsRefusedByName : ItemLowLevel {
-            attribute :>> statement = "A machine whose linuxd arena is under the figure of mm::seal::arena_needed for linuxd's
-                root shall be refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
+            attribute :>> statement = "Where the machine's own partition asks for the rest of the memory, a machine whose
+                arena for it is under the figure of mm::seal::arena_needed for linuxd's root shall be refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
                 kernel_memory=retyped. So shall, before its image is loaded, a machine whose free frames beyond the
                 watermark and the promises outstanding are fewer than the image's file of the first partition the manager asks for
                 fills and its first promise: the frames asked for, or an eighth of those free where it asks for the rest. A
@@ -4862,7 +4885,7 @@ package FerrixObjectRequirements {
             attribute :>> unit = "user::cache::reclaim";
         }
         requirement <'L.object.378'> theTpmRowAloneHoldsTheTpm : ItemLowLevel {
-            attribute :>> statement = "A version-2 description shall be refused by the kernel's parser
+            attribute :>> statement = "A description of version 2 or 3 shall be refused by the kernel's parser
                 when a TPM device is in a row whose role is not TPM, a TPM row holds another
                 device or none, or more than one row is a TPM row.";
             attribute :>> criterion = "ferrix-partition-desc's host test that the TPM row alone holds

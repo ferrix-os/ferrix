@@ -256,6 +256,41 @@ fn without_a_description_or_an_answer(
     Ok(())
 }
 
+/// The machine's own partition as its row says (L.object.445): another image than the
+/// default's and a figure of memory; and one that is not in the archive, which stops the boot.
+fn the_machine_by_its_row(
+    arch: paths::Arch,
+    args: &Args,
+    (loader, kernel): (&std::path::Path, &cargo::Kernel),
+    natives: &[native::Built],
+) -> Result<()> {
+    const PATH: &str = "sbin/own";
+    /// 192 MiB.
+    const FRAMES: u64 = 49_152;
+    let linuxd = natives
+        .iter()
+        .find(|built| built.name == "linuxd")
+        .ok_or_else(|| Error::new("linuxd was not built"))?;
+    let root = paths::target_dir().join("machine-row");
+    crate::services::write_under(&root, PATH, &linuxd.bytes)?;
+    let row = crate::services::MACHINE_ROW
+        .replace("sbin/linuxd", PATH)
+        .replace("reserve_pages = 0", &format!("reserve_pages = {FRAMES}"));
+    let description = described(&root, &row)?;
+    let own = crate::ports::File {
+        path: PATH.to_owned(),
+        mode: 0o755,
+        content: crate::ports::Content::Bytes(linuxd.bytes.clone()),
+    };
+    let initramfs = initramfs::build(None, natives, None, &[description.clone(), own])?;
+    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+    qemu::test_machine_by_its_row(arch, &image, kernel, args, (PATH, FRAMES))?;
+    // The checker refuses such a row, so the image is made without the file.
+    let initramfs = initramfs::build(None, natives, None, &[description])?;
+    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+    qemu::test_description_stops(arch, &image, kernel, args, "no such image")
+}
+
 fn test_first_processes(args: &Args) -> Result<()> {
     if crate::flags::this_run()?.value("personality") != Some("user") {
         return Err(Error::new("test-first-processes is for --personality user"));
@@ -286,6 +321,7 @@ fn test_first_processes(args: &Args) -> Result<()> {
         let initramfs = initramfs::build(None, &natives, None, &carried)?;
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
         qemu::test_first_processes(arch, &image, &kernel, args)?;
+        the_machine_by_its_row(arch, args, (&loader, &kernel), &natives)?;
         // A description's refusals and its filter (BA.2, BA.3, L.object.322, 323), each
         // on x86-64's machine, where edu is at 02:00.0.
         if arch == paths::Arch::X86_64 {

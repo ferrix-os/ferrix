@@ -20,6 +20,7 @@ use ferrix_native_abi::status;
 use ferrix_native_abi::types::{CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES};
 use ferrix_partition_desc::{
     Description, Device as Described, KIND_PCI, KIND_TPM, LINK_NET, ROLE_FILES, ROLE_LINUX,
+    ROLE_MACHINE,
 };
 
 use crate::console::println;
@@ -562,7 +563,9 @@ fn manager_transfers(
 ) -> Result<(u32, u32, Served), &'static str> {
     push_fixed(job, description, transfers)?;
     let mut images = 0_u32;
-    for partition in parsed.partitions() {
+    // None for the machine's own partition: the manager asks for it by its path, and a sealed
+    // copy of its image would be memory for nobody.
+    for partition in parsed.partitions().filter(|p| p.role() != ROLE_MACHINE) {
         let (image, _) =
             sealed_file(partition.image())?.ok_or("a partition's image is not in the archive")?;
         fallible::push_within(
@@ -600,9 +603,6 @@ fn manager_transfers(
         let (linux_end, netd_end) =
             Endpoint::pair().map_err(|_| "no memory for a partition's channel")?;
         fallible::try_push(&mut served.netd_ends, netd_end).map_err(|_| "no memory")?;
-        if served.further.len() + 1 == ferrix_native_abi::asked::MOST {
-            return Err("more Linux partitions than the manager may ask for");
-        }
         fallible::try_push(&mut served.further, linux_end).map_err(|_| "no memory")?;
     }
     if parsed

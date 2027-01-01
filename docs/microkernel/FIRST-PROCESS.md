@@ -1,13 +1,13 @@
 # FIRST-PROCESS: the kernel starts the partition manager, and makes a partition when asked
 
-**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900); step 3 is not judged.** The customer, 2026-12-31, on `max` and `fast`:
+**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900), and step 2c, the description's row for the machine's partition (§3.6); step 3 is not judged.** The customer, 2026-12-31, on `max` and `fast`:
 "why is the startup code of linuxd in the kernel [...] that does not make any sense"; to starting now instead of last,
 "yes"; on the first form: "ideally the manager or someone else should request it as they should know that we need such a
 partition from either compile time or run time config". It is `TINY-KERNEL.md` §3.9 and Cut 8 (D6, "yes" 2026-11-05).
 
 **Review (ledger 12881, on the second form, 0ad344961; internal, not independent verification, F-27): the direction OK;
 step 1 OK IF S1-S4; step 2 NOT YET, until FP.1-FP.14 are folded and looked at again; step 3 not judged.** This form folds
-them, §8 saying where. Every form since was looked at again: 12895 to 12900 on step 2's design, 12898 and 12903 on its code; the open points the
+them, §8 saying where. Every form since was looked at again: 12895 to 12900 on step 2's design, 12898, 12903 and 12906 on its code, 12911 on step 2c's; the open points the
 review of step 1 added are in §7. Line figures not marked *measured* are estimates.
 
 ## 1. Today, and what is wrong with it
@@ -132,9 +132,10 @@ L.object.334's exception keeps its width until step 3 has looked at `devmgr`.
 
 ### 3.4 Where the manager knows it from
 
-* **Run time:** `etc/ferrix/partitions`. Every `fs=server` image has one today, and so every ordinary `fast` and `max`
-  image, with `btrfsd`'s row alone. **Such a description says nothing of a first Linux partition**, and a `linux` row
-  means a *further* one whose memory may not be 0. So the format gains a version with a row for it (FP.7).
+* **Run time:** `etc/ferrix/partitions`. Every `fs=server` image has one, and so every ordinary `fast` and `max`
+  image, with a row for the machine's own partition and `btrfsd`'s. Before step 2c it had `btrfsd`'s alone and said nothing
+  of a first Linux partition, and a `linux` row means a *further* one whose memory may not be 0; so the format gained a
+  version with a row for it (FP.7, §3.6).
 * **Compile time:** the default, for a description of the old version or none: one Linux partition, the rest of the memory,
   `sbin/linuxd`. It is said in a boot line, so nobody has to guess which it was.
 * The description is measured into PCR 9: a server image with sealed keys needs a new approval when its description changes.
@@ -190,18 +191,33 @@ partition is given the same object, so no kernel copies the archive.
 | L.object.442 | the order: images, archive, the others' promises, the rest, pages, seal, starts | 343, 427 |
 | L.object.443 | the first's end is the machine's | 327 |
 | L.object.444 | the start page: what is the kernel's in it, and that the rest is the manager's | |
-| L.object.445 | description version 3 and the default, and that the manager says which it used: **step 2c, not written** | |
+| L.object.445 | description version 3, its row for the machine's own partition, and the default without one (step 2c) | 386, 387 |
 | changed | H.DEV.12, H.DEV.13, L.object.320, 321, 326, 327, 343, 345, 427, 431 (the units alone), 437; H.MEM.6, whose exception for the archive's own pages is now every `personality=user` kernel's | |
 | changed | **L.object.398:** the kernel works the reserved ports out of the description as today and says them in OPEN; that `linuxd` is told them rests on `partmgr`, which the requirement then names | |
 | unchanged | L.object.334, 396, 397, 413, L.sched.161, 162, H.MEM.26, 27 | |
 
-**The description, version 3 (FP.7): step 2c.** Until it is there the machine's partition is the manager's default, which it
-says in a line. Version 2's bytes with `version` 3, and one more role, `ROLE_MACHINE` = 6, in at most one row:
+**The description, version 3 (FP.7): step 2c, built.** Version 2's bytes with `version` 3, and one more role, `ROLE_MACHINE` = 6, in at most one row:
 image its path in the archive, digest zero (it runs measured by nobody, Y.2), `reserve_pages` 0 for the rest or a figure,
-`limit_bytes`, devices, restarts and the service part zero. At most three `ROLE_LINUX` rows beside it, in any version. A
-version 1 or 2 file means what it meant, and for it or for no description at all the manager's default holds:
-`sbin/linuxd`, the rest. It says in a line which of the two it was. `gen-partitions.py`, `check-partitions.py` and the crate's
-fuzz target learn it together.
+budget, window, devices, restarts and the service part zero. At most three `ROLE_LINUX` rows beside it, in any version; the
+parser holds that now and the kernel's own test of it is gone. A version 1 or 2 file means what it meant, and for it, for a
+version-3 file without the row, or for no description at all the manager's default holds: `sbin/linuxd`, the rest. It says in a
+line which of the two it was. `gen-partitions.py`, `check-partitions.py` and the crate's fuzz target know it.
+
+* **Who writes it:** every description a build writes for an image begins with the platform's rows, the machine's own
+  partition and under `fs=server` the file server (`xtask`'s `services::platform_rows`). So `fast`, `max` and every image with
+  a native service name `linuxd` in their description. An `fs=lift` image without a service has no description, and its
+  partition is the default; so is a test's whose own rows leave it out.
+* **No image of it for the manager:** the kernel seals each other row's image for the manager and hands it a handle. For this
+  row it would be a second copy of `linuxd` in memory for nobody, so there is none, and the manager's count of images leaves
+  it out.
+* **A digest of zero** is not a hole in the measured boot that was not there: the description is measured and now names the
+  file, and the file itself is measured by nobody, as before (Y.2). Since the description is in PCR 9, a machine with keys sealed
+  to it needs its approval again, as at any update of it. A builder that strips programs strips this one, since there is no
+  digest to hold.
+* **Owed: a row with a figure under `kernel_memory=retyped`** (ledger 12911, X1). Nothing holds the figure against what the
+  root needs: L.object.345's check is made of the rest alone, so one too small runs out while the root is unpacked. The
+  figure is the promise and the arena at once, without the eighth `the_rest` leaves for the kernel's own objects. No boot with a figure has
+  run under `retyped`; one under `user` has (`test-first-processes`). Until that is closed every row a build writes says 0.
 
 **FP.14.** The customer decided on 2026-10-13 that the manager and the loader library are required and `rt` certified
 (`MICROKERNEL.md` §6.3, `backlog/DECISIONS.md`); F-132 owes the evidence. Step 2b enters the manager in `certification-item.json`, at level none, and
@@ -229,6 +245,7 @@ use.
 | **1** | The manager starts on every `personality=user` boot, one with no description included. **It changes only images without one** (`fs=lift` and hand-made ones), since the ordinary ones have it already, so it measures nothing about small machines (S1) | about 0 |
 | **2a** | **Built:** §3.5, the archive's own pages handed on, booted at 16 MiB and at 72 MiB from a disk root before any of 2b is written (FP.12) | -164, *measured* |
 | **2b** | **`linuxd` leaves:** §3.1's request, composed in `partmgr`; `linuxd_start.rs` goes, one way to make a partition comes | -142 in `max`, +11 in `user` and `fast`, *measured*; -150 to -250 was expected |
+| **2c** | **Built:** §3.6, the description's row for the machine's own partition | -2, *measured* |
 | **3** | `devmgr` the same way; the filter and the parser follow it out of ring 0. Not reviewed | -250 to -350 |
 
 **Step 1's terms (S1-S4):** the kernel *says* in its first message that there is no description, and the manager never infers

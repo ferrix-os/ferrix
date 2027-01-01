@@ -196,8 +196,8 @@ fn script_with(app: &str, test: &Test, net: bool) -> String {
 
 /// The description of a row's service rows (`rows`, a file in `app`'s folder),
 /// written by `gen-partitions.py` and judged by `check-partitions.py` over the
-/// image's files, as `etc/ferrix/partitions`. Under `fs=server` the file
-/// server's row comes first, as every such image has it. Only under a
+/// image's files, as `etc/ferrix/partitions`. The platform's rows come first
+/// (`crate::services::platform_rows`), as every such image has them. Only under a
 /// `personality=user` profile, whose partition manager starts service rows.
 fn described_rows(
     app: &App,
@@ -225,17 +225,8 @@ fn described_rows(
             write_under(&root, &file.path, bytes)?;
         }
     }
-    let server = if flags.value("fs") == Some("server") {
-        let btrfsd = natives
-            .iter()
-            .find(|built| built.name == "btrfsd")
-            .ok_or_else(|| Error::new("fs=server and no btrfsd built"))?;
-        write_under(&root, "sbin/btrfsd", &btrfsd.bytes)?;
-        "[[partition]]\nname = \"btrfsd\"\nimage = \"sbin/btrfsd\"\nrole = \"files\"\nrestarts = 0\n\n"
-    } else {
-        ""
-    };
-    crate::first_processes::described(&root, &format!("{server}{text}"))
+    let platform = crate::services::platform_rows(&root, natives)?;
+    crate::first_processes::described(&root, &format!("{platform}{text}"))
 }
 
 /// Write `bytes` at `path` under `root`, making its directories.

@@ -23,7 +23,7 @@ use ferrix_native_abi::signals::Signals;
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 use ferrix_partition_desc::{
     Description, KIND_TPM, LINK_NET, MAX_BYTES, MAX_HANDED, MAX_PARTITIONS, ROLE_FILES, ROLE_LINUX,
-    ROLE_SERVICE, ROLE_TPM,
+    ROLE_MACHINE, ROLE_SERVICE, ROLE_TPM,
 };
 use ferrix_process_builder::build;
 use ferrix_rt::native::channel::{self, Channel};
@@ -288,7 +288,12 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
         .partitions()
         .map(|partition| partition.handed().count())
         .sum();
-    if description.count() + handed_count != images || description.count() > MAX_PARTITIONS {
+    // The machine's own partition is asked for by its image's path: no image of it is here.
+    let own = description
+        .partitions()
+        .filter(|partition| partition.role() != ROLE_MACHINE)
+        .count();
+    if own + handed_count != images || description.count() > MAX_PARTITIONS {
         return Err(Step::Description);
     }
     // A file server's two channels come last, for it alone (BTRFSD §2).
@@ -312,9 +317,14 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     let mut running: [Option<Running>; MAX_PARTITIONS] = [const { None }; MAX_PARTITIONS];
     let mut units = services::Services::new();
     let mut next_device = FIRST_FIXED_HANDLES + images;
-    let mut next_handed = FIRST_FIXED_HANDLES + description.count();
+    let mut next_image = FIRST_FIXED_HANDLES;
+    let mut next_handed = FIRST_FIXED_HANDLES + own;
     for (index, partition) in description.partitions().enumerate() {
-        let image = Vmo::from_owned(handle(FIRST_FIXED_HANDLES + index));
+        if partition.role() == ROLE_MACHINE {
+            continue;
+        }
+        let image = Vmo::from_owned(handle(next_image));
+        next_image += 1;
         // A further Linux partition is the kernel's to start; it has no device here.
         if partition.role() == ROLE_LINUX {
             continue;

@@ -5653,8 +5653,8 @@ pub(crate) fn test_first_processes(
 }
 
 /// An image with no description: the kernel says so to the manager, which has nothing to
-/// start and says READY; `devmgr` and `linuxd` follow it, in that order.
-/// Verifies: `L.object.320`
+/// start and says READY; `devmgr` and `linuxd`, its default, follow it, in that order.
+/// Verifies: `L.object.320`, `L.object.445`
 pub(crate) fn test_no_description(
     arch: Arch,
     image: &Path,
@@ -5667,6 +5667,7 @@ pub(crate) fn test_no_description(
         "partmgr  no description in the image: no safety partition",
         "partmgr  no description: no safety partition to start",
         "devmgr   started",
+        "the machine's own partition, by default, no row names one: sbin/linuxd, frames 0",
         "linuxd   started",
     ] {
         if !lines.any(|line| line.contains(want)) {
@@ -5678,6 +5679,50 @@ pub(crate) fn test_no_description(
         }
     }
     println!("  {arch}: with no description the manager starts first and starts nothing");
+    Ok(())
+}
+
+/// A description whose row for the machine's own partition names another image and a figure:
+/// the manager asks for both, that image runs, and no `linuxd` does.
+/// Verifies: `L.object.445`
+pub(crate) fn test_machine_by_its_row(
+    arch: Arch,
+    image: &Path,
+    kernel: &Path,
+    args: &Args,
+    (path, frames): (&str, u64),
+) -> Result<()> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let ended = format!("  {name:<8} ended with");
+    let watched = watch(arch, image, kernel, args, &ended)?;
+    let log = watched.log.display();
+    if matches!(watched.verdict, Verdict::Panicked) {
+        return Err(panicked(arch, &watched.log));
+    }
+    let mut lines = watched.lines.iter();
+    for want in [
+        format!("the machine's own partition, by its row: {path}, frames {frames}"),
+        format!("  {name:<8} started at"),
+        ended,
+    ] {
+        if !lines.any(|line| line.contains(&want)) {
+            return Err(Error::new(format!(
+                "{arch}: `{want}` is missing or out of its order.\n  Serial output is in {log}"
+            )));
+        }
+    }
+    if watched
+        .lines
+        .iter()
+        .any(|line| line.contains("  linuxd   started at"))
+    {
+        return Err(Error::new(format!(
+            "{arch}: linuxd started, and the description names {path}.\n  Serial output is in {log}"
+        )));
+    }
+    println!(
+        "  {arch}: the machine's own partition was {path}, as its row says, {frames} frames asked for"
+    );
     Ok(())
 }
 
@@ -5909,7 +5954,7 @@ pub(crate) fn test_partition_too_large(
     Ok(())
 }
 
-/// Verifies: `L.object.440`, `L.object.442`
+/// Verifies: `L.object.440`, `L.object.442`, `L.object.445`
 pub(crate) fn test_partitions(
     arch: Arch,
     image: &Path,
@@ -5931,6 +5976,11 @@ pub(crate) fn test_partitions(
     // The kernel calls a partition by its image's name.
     let second = if second_dies { "dies 1" } else { "linuxd 1" };
     let at = |text: &str| watched.lines.iter().position(|line| line.contains(text));
+    if at("the machine's own partition, by its row: sbin/linuxd, frames 0").is_none() {
+        return Err(Error::new(format!(
+            "{arch}: the manager did not ask for the machine's own partition by its row.\n  Serial output is in {log}"
+        )));
+    }
     // Each partition its own speculation domain, so that a switch between them is a
     // barrier (ledger 6226 N.10): read from the kernel's record, by its numbers.
     let domain = |text: &str| -> Option<u64> {

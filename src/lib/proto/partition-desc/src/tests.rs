@@ -255,10 +255,115 @@ fn version_1_has_no_service_and_another_version_is_refused_by_name() {
     let mut bytes = file(1);
     bytes[HEADER_BYTES + 160] = 3;
     assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Role));
-    let mut bytes = file_2(&[]);
-    bytes[4] = 3;
-    assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Version));
-    assert_eq!(length_of(&bytes), None);
+    for version in [0, 4] {
+        let mut bytes = file_2(&[]);
+        bytes[4] = version;
+        assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Version));
+        assert_eq!(length_of(&bytes), None);
+    }
+}
+
+/// Where [`file_3`]'s machine row begins.
+const MACHINE: usize = HEADER_BYTES_2 + 3 * PARTITION_BYTES_2;
+
+/// [`file_2`] as version 3, with a row for the machine's own partition behind its three.
+fn file_3(links: &[[u8; LINK_BYTES]]) -> Vec<u8> {
+    let mut bytes = file_2(links);
+    bytes[4..6].copy_from_slice(&VERSION_3.to_le_bytes());
+    bytes[6] = 4;
+    let mut row = [0_u8; PARTITION_BYTES_2];
+    row[..6].copy_from_slice(b"linuxd");
+    row[64..75].copy_from_slice(b"sbin/linuxd");
+    row[160] = u8::try_from(ROLE_MACHINE).expect("small");
+    let _ = bytes.splice(MACHINE..MACHINE, row).count();
+    bytes
+}
+
+/// Verifies: L.object.445
+#[test]
+fn a_version_3_file_names_the_machines_own_partition() {
+    let links = [link(1, 2, LINK_CHANNEL, b"vault")];
+    let mut bytes = file_3(&links);
+    bytes[MACHINE + 128..MACHINE + 136].copy_from_slice(&0x1_0000_u64.to_le_bytes());
+    assert_eq!(length_of(&bytes), Some(bytes.len()));
+    let description = Description::parse(&bytes).expect("parses");
+    assert_eq!(description.version(), VERSION_3);
+    let row = description.partition(3).expect("there");
+    assert_eq!(
+        (row.role(), row.name(), row.image(), row.reserve_pages()),
+        (ROLE_MACHINE, &b"linuxd"[..], &b"sbin/linuxd"[..], 0x1_0000)
+    );
+    // All else as version 2 has it: its links behind one row more.
+    assert_eq!(description.links().count(), 1);
+    assert_eq!(description.service_of(2).collect::<Vec<_>>(), [1, 2]);
+    // And version 3 without the row is a description too.
+    let mut without = file_2(&links);
+    without[4] = 3;
+    assert!(Description::parse(&without).is_ok());
+}
+
+/// Verifies: L.object.445
+#[test]
+fn every_bound_of_the_machines_row_is_a_refusal() {
+    let role = |change: &dyn Fn(&mut Vec<u8>)| {
+        let mut bytes = file_3(&[]);
+        assert!(Description::parse(&bytes).is_ok());
+        change(&mut bytes);
+        assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Role));
+    };
+    // Version 2 has no such row, and version 1 none either.
+    role(&|bytes| bytes[4] = 2);
+    let mut first = file(1);
+    first[HEADER_BYTES + 160] = 6;
+    assert_eq!(Description::parse(&first).err(), Some(Malformed::Role));
+    // No image; and a digest, a budget, a window, a restart, the bytes of a device that is
+    // not counted, and a service part.
+    role(&|bytes| bytes[MACHINE + 64..MACHINE + 75].fill(0));
+    for at in [
+        32,
+        63,
+        136,
+        144,
+        152,
+        168,
+        1063,
+        1064,
+        PARTITION_BYTES_2 - 1,
+    ] {
+        role(&|bytes| bytes[MACHINE + at] = 1);
+    }
+    // A device counted is a device checked first.
+    let mut device = file_3(&[]);
+    device[MACHINE + 156] = 1;
+    assert_eq!(
+        Description::parse(&device).err(),
+        Some(Malformed::Device),
+        "no kind"
+    );
+    device[MACHINE + 168] = 1;
+    assert_eq!(Description::parse(&device).err(), Some(Malformed::Role));
+    // A second one.
+    role(&|bytes| {
+        let row = bytes[MACHINE..MACHINE + PARTITION_BYTES_2].to_vec();
+        bytes.extend(row);
+        bytes[6] = 5;
+    });
+}
+
+/// Verifies: L.object.445
+#[test]
+fn at_most_three_further_partitions_in_any_version() {
+    let with = |rows: u16| {
+        let mut bytes = file(rows);
+        for index in 0..usize::from(rows) {
+            let at = HEADER_BYTES + index * PARTITION_BYTES;
+            bytes[at + 128] = 9;
+            bytes[at + 160] = 2;
+        }
+        Description::parse(&bytes).err()
+    };
+    assert_eq!(with(3), None);
+    assert_eq!(with(4), Some(Malformed::Role));
 }
 
 /// `file_2(links)` with `change` made, which must be refused as `why`.

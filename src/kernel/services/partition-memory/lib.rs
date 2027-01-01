@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use ferrix_kernel_interfaces::PartitionMemory;
-use ferrix_partition_desc::{ROLE_FILES, ROLE_LINUX};
+use ferrix_partition_desc::{ROLE_FILES, ROLE_LINUX, ROLE_MACHINE};
 
 /// The managed memory from which every fixed promise is made whole. Below it each shrinks
 /// in a line towards none at [`NONE_BELOW`], but not under its least part ([`LEAST_PART`]), so
@@ -58,7 +58,7 @@ impl PartitionMemory for Reservations {
         for (role, pages) in rows {
             if role == ROLE_FILES {
                 bytes += Self::fitted(FILE_SERVER, managed, page_size);
-            } else if role != ROLE_LINUX {
+            } else if !matches!(role, ROLE_LINUX | ROLE_MACHINE) {
                 bytes += pages.saturating_mul(page_size);
             }
         }

@@ -198,8 +198,10 @@ and the digest on its record is that VMO's.
 limit, up to 4 handed images with their digests, zero in a row that is no service), and a links
 table (`channel` between two units of one app, `net` a unit's own network link with its declared
 ports, `files` a unit's grant on the file server), each record 256 bytes, at most 32. Role
-`ROLE_SERVICE` (3) is version 2's alone. A version-1 file is read exactly as before, and any other
-version is refused by name. Every field and count of version 2 is bounded in
+`ROLE_SERVICE` (3) is not version 1's. A version-1 file is read exactly as before. **Version 3**
+(`FIRST-PROCESS.md` §3.6, L.object.445) is version 2's bytes with at most one row for the machine's own
+partition, `ROLE_MACHINE` (6): an image's path and its frames, or 0 for the rest, and no digest. Any other
+version is refused by name. Every field and count of versions 2 and 3 is bounded in
 `ferrix-partition-desc`'s parser, each bound a refusal, the same bounds held apart by
 `check-partitions.py` (its `--self-test` plants one breach of each, in `check`); the fuzz target
 `partition_desc` holds version 2's properties. Until NS-6a builds the kernel's pair, a description
@@ -261,8 +263,8 @@ the model.
 
 | Id | Rule | Check | Control |
 |---|---|---|---|
-| L.object.386 | a description's version is explicit: version 1 is read exactly as before, version 2 by its own rules, any other refused as `Version` | `ferrix-partition-desc` host tests (`version_1_has_no_service...`); the fuzz target | owed: the version test removed: a version-3 file parses |
-| L.object.387 | every field and count of version 2 is bounded and each bound refused by the parser: header, service part, handed files, links, ports, grants, the TPM link | host tests, one per bound; the fuzz target `partition_desc`; `check-partitions.py --self-test` plants each, apart | the checker's 33 plants, each refused, in `check`; each parser bound's own control owed |
+| L.object.386 | a description's version is explicit: version 1 is read exactly as before, version 2 by its own rules, version 3 by those and L.object.445's row, any other refused as `Version` | `ferrix-partition-desc` host tests (`version_1_has_no_service...`); the fuzz target | owed: the version test removed: a version-4 file parses |
+| L.object.387 | every field and count of versions 2 and 3 is bounded and each bound refused by the parser: header, service part, handed files, links, ports, grants, the TPM link | host tests, one per bound; the fuzz target `partition_desc`; `check-partitions.py --self-test` plants each, apart | the checker's 50 plants, each refused, in `check`; each parser bound's own control owed |
 | L.object.388 | a link joins rows that exist: `channel` two units of one app, `net` a unit to itself, `files` a unit to the file server, `tpm` a unit to the TPM row; one name a row, one network link a unit, one holder a grant label or a TPM slot, no port declared twice | host tests; the checker's plants | owed |
 | L.object.389 | a unit holds exactly `SERVICE`'s handles (§3): its job, the log without `DUPLICATE`, with `READ` only where the row's `log` link says so, its handed files with their rights, its channel ends | `test-services`: each unit checks its own start and says so, at each start | owed: a handle more, or the log given `DUPLICATE`: the unit's line FAILED |
 | L.object.390 | the services' promises together are bounded by the parser, and counted in the partitions' promise | host test (`the_services_promises_together_are_bounded`); `promise_for_partitions` | owed |

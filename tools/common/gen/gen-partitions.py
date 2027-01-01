@@ -3,7 +3,9 @@
 
 Version 1 unless the TOML has a service or TPM row (`role = "service"`, `"tpm"`) or a `[[link]]`;
 then version 2 (docs/microkernel/NATIVE-SERVICES.md §3.4, NS-4a), whose form is
-`ferrix-partition-desc`'s.
+`ferrix-partition-desc`'s. Version 3 where a row is `role = "machine"`, the machine's own
+partition (docs/microkernel/FIRST-PROCESS.md §3.6): an image, and `reserve_pages`, its frames or 0
+for all that is left. It has no digest.
 
 Uncertified: `tools/common/check/check-partitions.py`, separate code, judges the
 bytes this writes. Usage: gen-partitions.py TOML ROOT OUT, ROOT being where the
@@ -23,7 +25,7 @@ HEADER = 16
 MAX_DEVICES = 8
 DEVICE = 112
 KINDS = {"pci": 1, "tree": 2, "tpm": 3}
-ROLES = {"plain": 0, "files": 1, "linux": 2, "service": 3, "tpm": 5}
+ROLES = {"plain": 0, "files": 1, "linux": 2, "service": 3, "tpm": 5, "machine": 6}
 LINK_KINDS = {"channel": 1, "net": 2, "files": 3, "tpm": 4, "log": 5}
 HANDED_KINDS = {"image": 0, "data": 1, "public": 2}
 HANDED = 104
@@ -132,7 +134,8 @@ def link(entry: dict, rows: dict[str, int]) -> bytes:
 
 
 def partition(entry: dict, root: str, version: int) -> bytes:
-    digest = digest_of(root, entry["image"])
+    # Nobody measures the machine's own partition, so no digest of it would be compared.
+    digest = bytes(32) if entry.get("role") == "machine" else digest_of(root, entry["image"])
     devices = entry.get("devices", [])
     if len(devices) > MAX_DEVICES:
         raise SystemExit("gen-partitions: too many devices")
@@ -153,7 +156,7 @@ def partition(entry: dict, root: str, version: int) -> bytes:
     for item in devices:
         body += device(item)
     body += bytes(DEVICE * (MAX_DEVICES - len(devices)))
-    if version == 2:
+    if version != 1:
         body += service_part(entry, root)
     return body
 
@@ -198,8 +201,10 @@ def main() -> int:
     # A service or TPM row (TPM-SEALED-KEYS.md section 4) is version 2's alone.
     services = any(entry.get("role") in ("service", "tpm") for entry in partitions)
     version = 2 if services or links else 1
+    if any(entry.get("role") == "machine" for entry in partitions):
+        version = 3
     data = b"FXPD" + struct.pack("<HHII", version, len(partitions), config.get("max_processes", 0), config.get("ready_ms", 0))
-    if version == 2:
+    if version != 1:
         data += struct.pack("<H", len(links)) + bytes(14)
     for entry in partitions:
         data += partition(entry, root, version)
