@@ -163,10 +163,10 @@ with requirements, or the customer is told which obligations leave the item with
    (`Quota::set_reservation`), so the kernel takes a small one with the job; but an object the *manager* makes is charged to
    the manager (FP.4), so it makes none that stay.
 3. Whether `fast` should let a dead `linuxd` be asked for again. Not in this design.
-4. **A damaged archive reads as "no description"** (ledger 12886, U3): `ferrix_cpio::file_named` stops at a malformed header
-   and answers as if the file were not there. The kernel would then tell the manager there is none, and step 2's default
-   would start Linux on a machine whose safety partitions were never started. Fixed, with a case and a control, before any
-   code of 2b (`docs/BACKLOG.md`).
+4. **Settled in part 2027-01-01: a damaged archive read as "no description"** (ledger 12886 U3, 12888 D1). Damage to the
+   archive's structure stops the boot before anything is read by name (L.object.437). **Open, before step 2b:** a `newc`
+   header has no checksum, so one changed byte in the description's name or mode leaves an archive that parses whole and
+   has no description. Either the loader vouches for the slot, or the image says outside the archive that it has one.
 5. **The ends that are for `linuxd`** (W1): §3.3 gives them to the manager and §3.1 says it holds none of `linuxd`'s handles.
    Nothing says yet how they and the archive get into the region's table.
 6. **`fast`'s arena** (W2) is to be computed from FILLED's answer, but FILLED starts everything.

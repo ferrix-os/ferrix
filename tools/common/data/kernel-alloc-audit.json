@@ -99,7 +99,7 @@
     "boot_authority.rs": {
       "bucket": "boot",
       "what": "the first processes' descriptions, lists and images, the images service units are handed, and their network pairs",
-      "sites": 22
+      "sites": 21
     },
     "console/input.rs": {
       "bucket": "none",

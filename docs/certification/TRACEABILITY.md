@@ -18,7 +18,7 @@ Coverage evidence recording the checks: x86-64, AArch64, ARMv7-A.
 | Level | Written | Named by a check | Unverified, in the baseline |
 |---|---:|---:|---:|
 | High (`H.*`) | 204 | 148 | 56 |
-| Low (`L.*`) | 1675 | 1388 | 287 |
+| Low (`L.*`) | 1676 | 1389 | 287 |
 
 3945 functions of the item are named as a low-level requirement's unit. Of the item's product functions, the gate counts those a requirement names, the *accessors* -- one statement or one expression, no branch point and no `unsafe`, whose behaviour is the requirement of the function they serve -- the check code that still lives in product files (listed below), and the rest, which no requirement names. That last list changes with every function written, so it is printed by `--report`, not kept here; in a subsystem whose low-level requirements are complete it must be empty, and the gate fails otherwise.
 
@@ -38,7 +38,7 @@ Read from the debug image of commit `e9db64e13417` (sha256 `e0adeccafc96329b`...
 | Requirements | High | Low |
 |---|---:|---:|
 | A tagged in-kernel check is in the image | 33 | 231 |
-| No in-kernel check in the image; an xtask gate names it | 27 | 134 |
+| No in-kernel check in the image; an xtask gate names it | 27 | 135 |
 | No in-kernel check in the image; a host test names it | 21 | 258 |
 | Named only by in-kernel checks the image does not hold | 66 | 546 |
 | Named by an in-kernel check the record does not cover | 0 | 13 |
@@ -1025,6 +1025,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `L.object.328` | devmgr's end shall kill the drivers' job and quiesce every device not a safety partition's; a dead driver's pins stay quarantined. | test-first-processes: an image ending at once in devmgr's place, and the kernel's line. | H.DEV.13 | `discovery::devmgr::watch_detached` | `tools/common/xtask/src/qemu.rs::test_first_process_dies` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.object.334` | A first process's pages shall be made by the kernel from the bytes of its sealed image, no other copy, and that image's digest recorded on its measured space: the one exception to executable only from sealed. | test-first-processes boots the manager and devmgr so measured; review of boot_authority::load_sealed, its one caller each. | H.DEV.13 | `boot_authority::load_sealed` | `tools/common/xtask/src/qemu.rs::test_first_processes` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.object.335` | ferrix_cpio::file_named shall answer the regular file of a safe name, inside the archive's bounds, stop at the first malformed header, allocate nothing and write nothing: ring 0's one parser of the archive under personality=user. | ferrix-cpio's host tests of it, its fuzz target, and a refused archive's boot in test-first-processes. | H.DEV.13 | `ferrix_cpio::file_named` | `src/lib/fs/common/cpio/src/tests.rs::file_named_finds_a_regular_file_of_a_safe_name_and_nothing_else`, `src/lib/fs/common/cpio/src/tests.rs::file_named_sees_no_unsafe_name_and_nothing_past_a_malformed_header` | host test | host test | host test | host test |
+| `L.object.437` | Under personality=user the boot shall stop with FX-0952, before the kernel reads any file of the startup archive by name, where a header of the archive before its trailer is malformed or the trailer is missing. | test-first-processes: an archive whose description's header is damaged, every program before it whole, stops by name; without the check it boots as an image with no description. | H.DEV.13 | `boot_authority::run` | `tools/common/xtask/src/qemu.rs::test_description_stops` | xtask gate | xtask gate | xtask gate | xtask gate |
 | `L.object.327` | linuxd's end shall kill what remains of its partition's job. | test-partitions: a partition's linuxd dying, its line with the count. | H.DEV.13 | `linuxd_start::start`, `linuxd_start::start_further` | *baselined* | — | — | — | — |
 | `L.object.336` | *Under `kernel_memory=retyped`:* After the seal a request charged to a job with no promise shall be refused. | mm::seal::check's plant, on a job of its own; its control FIRED. | H.MEM.32 | `mm::seal::route`, `mm::seal::note_shared` | `src/kernel/core/mm/seal_check.rs::check` | not built | not built | not built | in the image |
 | `L.object.337` | *Under `kernel_memory=retyped`:* An object shall be on a page of the promise of the job it is charged to. | mm::seal::check, against the job's draws_from; its control FIRED. | H.MEM.32 | `mm::heap_drawn_from` | `src/kernel/core/mm/seal_check.rs::check` | not built | not built | not built | in the image |
@@ -4295,6 +4296,7 @@ Each system-level requirement, and the high-level requirements that name it as t
 | `tools/common/xtask/src/qemu.rs::test_boot_lines` | gate | L.x86_64.97 |
 | `tools/common/xtask/src/qemu.rs::test_btrfsd_restart` | gate | L.device.81, L.device.82, L.device.83 |
 | `tools/common/xtask/src/qemu.rs::test_description_stops` | gate | L.object.323, L.object.320 |
+| `tools/common/xtask/src/qemu.rs::test_description_stops` | gate | L.object.437 |
 | `tools/common/xtask/src/qemu.rs::test_first_process_dies` | gate | H.DEV.13 |
 | `tools/common/xtask/src/qemu.rs::test_first_process_dies` | gate | L.object.326, L.object.328 |
 | `tools/common/xtask/src/qemu.rs::test_first_processes` | gate | H.DEV.12 |

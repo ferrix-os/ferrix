@@ -66,6 +66,13 @@ pub fn run(view: &ferrix_bootinfo::BootView<'_>) {
     if crate::mm::keep_initrd(view).is_err() {
         println!("  initrd   outside the direct map: no first process can start");
     }
+    // Once, before anything is read by name: past it, a file that is not found is not there.
+    // A damaged archive would else read as one with no description, and its safety
+    // partitions never start (L.object.437).
+    let whole = |a: &[u8]| ferrix_cpio::Archive::new(a).entries().all(|f| f.is_ok());
+    if crate::mm::with_initrd(whole) == Some(false) {
+        not_started("the startup archive is damaged");
+    }
     native::register_processes(&PROCESSES);
     devmgr::register_reader(read_file);
     read_certified_list();
@@ -851,9 +858,7 @@ const CERTIFIED: &[u8] = b"etc/ferrix/certified";
 /// one is an empty list and a line, never a stop: a list names what may hold a
 /// grant, so an empty one grants nothing.
 fn read_certified_list() {
-    let Some(Some(bytes)) = crate::mm::with_initrd(|archive| {
-        ferrix_cpio::file_named(archive, CERTIFIED).and_then(|file| fallible::try_to_vec(file).ok())
-    }) else {
+    let Ok(bytes) = read_file(CERTIFIED) else {
         return;
     };
     let Some(list) = ferrix_partition_desc::certified::parse(&bytes) else {

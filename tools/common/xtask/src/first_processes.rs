@@ -120,6 +120,25 @@ fn held_where_ports_are_open(
     Ok(())
 }
 
+/// The description's name as the archive has it, its terminator with it.
+const DESCRIPTION_NAME: &[u8] = b"etc/ferrix/partitions\0";
+/// The bytes of a `newc` header, which a file's name follows.
+const CPIO_HEADER: usize = 110;
+
+/// Spoil the magic of the description's header in the archive inside `image`.
+fn damage_the_description(image: &std::path::Path) -> Result<()> {
+    let at = |why: &str| Error::new(format!("{}: {why}", image.display()));
+    let mut bytes = std::fs::read(image).map_err(|e| at(&e.to_string()))?;
+    let header = bytes
+        .windows(CPIO_HEADER + DESCRIPTION_NAME.len())
+        .position(|entry| entry.starts_with(b"070701") && entry.ends_with(DESCRIPTION_NAME))
+        .ok_or_else(|| at("no description in its archive to damage"))?;
+    if let Some(magic) = bytes.get_mut(header) {
+        *magic = b'X';
+    }
+    std::fs::write(image, bytes).map_err(|e| at(&e.to_string()))
+}
+
 /// The images with no description, with no manager, and with another program in a first
 /// process's place.
 fn without_a_description_or_an_answer(
@@ -143,6 +162,14 @@ fn without_a_description_or_an_answer(
     let initramfs = initramfs::build(None, &unmanaged, None, &[])?;
     let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
     let why = "the manager's image is not in the archive";
+    qemu::test_description_stops(arch, &image, kernel, args, why)?;
+    // An archive damaged at its description's header, every program before it whole: it
+    // must not read as an image with no description (L.object.437).
+    // Damaged in the finished image, since the builder refuses such an archive.
+    let initramfs = initramfs::build(None, natives, None, carried)?;
+    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+    damage_the_description(&image)?;
+    let why = "the startup archive is damaged";
     qemu::test_description_stops(arch, &image, kernel, args, why)?;
     // Each first process dying at its start (BA.8, L.object.326, 328), and a manager
     // that never says READY: another image under that process's name. The manager's

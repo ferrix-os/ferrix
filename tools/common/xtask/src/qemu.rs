@@ -5948,9 +5948,10 @@ pub(crate) fn test_partitions(
     Ok(())
 }
 
-/// A description the boot must not go on with, or a manager that is not there or says
-/// nothing.
+/// A description the boot must not go on with, a manager that is not there or says
+/// nothing, or a damaged archive.
 /// Verifies: `L.object.323`, `L.object.320`
+/// Verifies: `L.object.437`
 pub(crate) fn test_description_stops(
     arch: Arch,
     image: &Path,

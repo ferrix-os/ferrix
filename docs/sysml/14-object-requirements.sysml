@@ -4473,6 +4473,16 @@ package FerrixObjectRequirements {
             attribute :>> parent = "H.DEV.13";
             attribute :>> unit = "ferrix_cpio::file_named";
         }
+        requirement <'L.object.437'> aDamagedArchiveStopsTheBoot : ItemLowLevel {
+            attribute :>> statement = "Under personality=user the boot shall stop with FX-0952, before the
+                kernel reads any file of the startup archive by name, where a header of the
+                archive before its trailer is malformed or the trailer is missing.";
+            attribute :>> criterion = "test-first-processes: an archive whose description's header is
+                damaged, every program before it whole, stops by name; without the check it
+                boots as an image with no description.";
+            attribute :>> parent = "H.DEV.13";
+            attribute :>> unit = "boot_authority::run";
+        }
         requirement <'L.object.327'> linuxdsDeathKillsItsJob : ItemLowLevel {
             attribute :>> statement = "linuxd's end shall kill what remains of its partition's job.";
             attribute :>> criterion = "test-partitions: a partition's linuxd dying, its line with the count.";
