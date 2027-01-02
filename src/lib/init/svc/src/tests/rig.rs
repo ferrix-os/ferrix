@@ -91,6 +91,13 @@ impl Rig {
         self.manager.reload(self.source.clone());
     }
 
+    /// `svc daemon-reload`, once the unit `path` was written again as `text`.
+    pub(super) fn edit(&mut self, path: &str, text: &str) {
+        let entry = Entry::File(text.as_bytes().to_vec());
+        assert!(self.source.add(Layer::Image, path, entry).is_ok(), "{path}");
+        self.reload();
+    }
+
     /// Feed one event now.
     pub(super) fn step(&mut self, event: Event) -> Actions {
         let actions = self.manager.step(event, self.now);

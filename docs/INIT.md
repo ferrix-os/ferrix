@@ -641,8 +641,12 @@ starts in ten seconds, after which the unit is `failed` and stays so until
 window (`ratelimit_below` in `src/basic/ratelimit.c`), not a sliding one: it
 begins at a start, holds while no more than the interval has passed since,
 and the first start after that begins the next, counting from one. Each restart doubles the delay, up to
-`RestartSec=` times 32. A restart always begins with an empty cgroup: a
-service's leftovers from its last run are killed before it starts again.
+`RestartSec=` times 32. A restart begins with an empty cgroup: a
+service's leftovers from its last run are killed before it starts again. Not
+under `KillMode=process` or `none`, which say that they outlive it: they run on
+beside the new main process, as under systemd, and a line says so. An ssh
+server's sessions are such. (Until 2027-01-02 the next start killed them too: a
+game started over ssh ended when the server was started again.)
 While `lode crashd` holds `/dev/ferrix-crashes` open, a unit or a driver
 that ends by a fault of its own ends up to 2 s later, so its restart, by
 init or by `devmgr` (T0's driver restart included), can start up to 2 s
@@ -1407,8 +1411,9 @@ once, removed only when made, and spawned into only when made.
   stops, removes or kills it; `-.slice` and `init.scope` are the same.
 * A stop that has to escalate ends `failed`, with the result `timeout`, as in
   systemd. `KillMode=mixed` writes `cgroup.kill` at the timeout, not when the
-  main process exits. With `KillMode=process` the next start first kills
-  what the last run left (the `cleaning` state), as §5.4 asks.
+  main process exits. With `KillMode=process` the next start leaves what the
+  last run left, and with any other first kills it (the `cleaning` state), as
+  §5.4 asks.
 * The backoff starts again at a requested start and at `reset-failed`.
 
 **For the init program's author (L4).** The loop, in outline:

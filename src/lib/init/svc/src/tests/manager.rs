@@ -366,7 +366,7 @@ fn mixed_signals_the_main_process_then_kills_the_group() {
 }
 
 #[test]
-fn kill_mode_process_leaves_the_rest_until_the_next_start() {
+fn kill_mode_process_leaves_the_rest_at_a_stop_and_at_the_next_start() {
     let mut rig = Rig::new(&[(
         "p.service",
         "[Service]\nExecStart=/bin/p\nKillMode=process\nTimeoutStopSec=1s\n",
@@ -387,6 +387,42 @@ fn kill_mode_process_leaves_the_rest_until_the_next_start() {
     );
     assert!(rig.kills(&stopped).is_empty(), "the populated cgroup stays");
 
+    let again = rig.request(Request::start("p.service"));
+    assert!(rig.kills(&again).is_empty(), "what was left runs on");
+    assert_eq!(rig.spawns(&again), ["p.service"]);
+    assert_eq!(
+        Rig::lines(&again),
+        ["p.service: what its last run left runs on beside it, by KillMode="]
+    );
+}
+
+#[test]
+fn a_main_process_that_is_restarted_leaves_its_sessions_running() {
+    let mut rig = Rig::new(&[(
+        "sshd.service",
+        "[Service]\nExecStart=/bin/sshdt\nRestart=always\nRestartSec=1s\nKillMode=process\n",
+    )]);
+    let pid = start(&mut rig, "sshd.service");
+    let gone = rig.killed(pid, Signal::KILL);
+    assert!(rig.kills(&gone).is_empty());
+    let again = rig.at(1000);
+    assert!(
+        rig.kills(&again).is_empty(),
+        "a session outlives its server"
+    );
+    assert_eq!(rig.spawns(&again), ["sshd.service"]);
+}
+
+#[test]
+fn what_is_left_goes_first_once_the_unit_no_longer_says_that_it_stays() {
+    let mut rig = Rig::new(&[(
+        "p.service",
+        "[Service]\nExecStart=/bin/p\nKillMode=process\n",
+    )]);
+    let pid = start(&mut rig, "p.service");
+    let _ = rig.request(Request::stop("p.service"));
+    let _ = rig.killed(pid, Signal::TERM);
+    rig.edit("p.service", "[Service]\nExecStart=/bin/p\n");
     let again = rig.request(Request::start("p.service"));
     assert_eq!(
         rig.kills(&again),

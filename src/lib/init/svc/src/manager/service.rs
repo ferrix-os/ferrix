@@ -1,14 +1,15 @@
 //! The service state machine (§5.2 to §5.5).
 //!
-//! A start makes the cgroup, kills what a previous run left in it, runs
+//! A start makes the cgroup, kills what a previous run left in it against
+//! the unit's `KillMode=`, runs
 //! `ExecStartPre=`, starts the main process, waits for readiness by
 //! `Type=`, and runs `ExecStartPost=`. A stop runs `ExecStop=`, sends
 //! `KillSignal=` by `KillMode=`, waits `TimeoutStopSec=` and then writes
 //! `cgroup.kill`, and runs `ExecStopPost=`. A service is stopped when its
 //! cgroup is empty, not when its main process exits: until then it is
 //! `deactivating`. With `KillMode=process` or `none` only the main process
-//! is waited for, and what else was in the cgroup is left there, to be
-//! killed before the next start (§5.4).
+//! is waited for, and what else was in the cgroup is left there, by a stop
+//! and by the next start (§5.4).
 //!
 //! When a service ends without being asked to, `Restart=` decides, through
 //! [`Policy`](crate::restart::Policy): not at all, now, at a time, or not
@@ -141,10 +142,19 @@ impl Manager {
         self.make_group(unit);
         self.arm(unit, service.timeout_start);
         let populated = self.slot(unit).is_some_and(|slot| slot.populated);
-        if populated {
+        if populated && !matches!(service.kill.mode, KillMode::Process | KillMode::None) {
             self.set_state(unit, ActiveState::Activating, Sub::Cleaning);
             self.emit(Action::KillGroup { unit });
             return;
+        }
+        if populated {
+            // The unit says that they outlive it: an ssh server's sessions, a stop
+            // or a crash of which ended them at the restart until 2027-01-02.
+            let line = format!(
+                "{}: what its last run left runs on beside it, by KillMode=",
+                self.display(unit)
+            );
+            self.log(Some(unit), line);
         }
         self.run_list(unit, &service, List::StartPre, 0);
     }
