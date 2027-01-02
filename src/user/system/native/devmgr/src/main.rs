@@ -2634,6 +2634,11 @@ const DECLARED_WORDS: usize = ferrix_native_abi::declared::BYTES / 8;
 /// As `netd`'s `MAX_PORTS`, less the first partition: the one source's.
 const FURTHER_MOST: usize = ferrix_native_abi::declared::NETD_FURTHER_ENDS;
 
+/// The page each `netd` keeps the machine's addresses in for the next
+/// (`ferrix_netswitch::kept`): made here once and given to every one and to nobody else;
+/// never read here. 0 until the first is started.
+static NETD_KEEPS: AtomicU32 = AtomicU32::new(0);
+
 /// `netd`'s channel, if this image set carries it, else 0.
 static NET_CORES: AtomicU32 = AtomicU32::new(0);
 /// A partition's cores, for `netd`.
@@ -2770,6 +2775,23 @@ fn send_further(start: &Channel<Kernel>) -> Result<(), ()> {
     Ok(())
 }
 
+/// A handle to [`NETD_KEEPS`]'s page for the `netd` being started, the page made first if
+/// there is none.
+fn page_to_keep() -> Result<OwnedHandle<Kernel>, ()> {
+    if NETD_KEEPS.load(Ordering::Relaxed) == 0 {
+        let page = vmo::create(Kernel, ferrix_netswitch::kept::BYTES).map_err(|_| ())?;
+        NETD_KEEPS.store(page.into_owned().into_raw().0, Ordering::Relaxed);
+    }
+    core::mem::ManuallyDrop::new(OwnedHandle::from_raw(
+        Kernel,
+        Handle(NETD_KEEPS.load(Ordering::Relaxed)),
+    ))
+    .duplicate(Requested::Exactly(Rights(
+        Rights::READ.0 | Rights::WRITE.0 | Rights::TRANSFER.0,
+    )))
+    .map_err(|_| ())
+}
+
 fn start_netd(
     job: &Job<Kernel>,
     names: &[[u8; NAME_BYTES]],
@@ -2822,7 +2844,13 @@ fn start_netd(
         start
             .write_with(
                 &[b'N', b'E', b'T', b'D', a, b, c, d],
-                [far.into_owned(), space.into_owned(), log, cores],
+                [
+                    far.into_owned(),
+                    space.into_owned(),
+                    log,
+                    cores,
+                    page_to_keep()?,
+                ],
             )
             .map_err(|_| ())?;
         send_further(&start)?;

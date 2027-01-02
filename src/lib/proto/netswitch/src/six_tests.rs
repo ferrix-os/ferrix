@@ -15,7 +15,7 @@ use crate::dhcp;
 use crate::six::{Address, Follower, Known};
 use crate::steer::{Declared, Dropped, FromWire, Held, Refused, Steering};
 
-const WIRE: Mac = [0x02, 0, 0x17, 1, 2, 3];
+pub(crate) const WIRE: Mac = [0x02, 0, 0x17, 1, 2, 3];
 const ROUTER_MAC: Mac = [0, 0, 0x17, 4, 5, 6];
 const OURS: Address = [0x20, 1, 0xD, 0xB8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x91];
 const PEER: Address = [0x20, 1, 0xD, 0xB8, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7];
@@ -28,10 +28,10 @@ const LINK: Address = [
 const SERVERS: Address = [0xFF, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2];
 
 /// A SOLICIT with Rapid Commit, as it was sent, but for a name.
-const SOLICIT: &str = "019ecde0000e00000003000cb55e67ff00000000000000000019000cb55e67ff0000000000000000\
+pub(crate) const SOLICIT: &str = "019ecde0000e00000003000cb55e67ff00000000000000000019000cb55e67ff0000000000000000\
                        0006000a0017001f0038005200670001000e00020000ab110102030405060708000800020000";
 /// The REPLY: identities, Rapid Commit, the address for 90,000 seconds, and no prefix.
-const REPLY: &str = "079ecde00002000a000300010000170405060001000e00020000ab110102030405060708000e0000\
+pub(crate) const REPLY: &str = "079ecde00002000a000300010000170405060001000e00020000ab110102030405060708000e0000\
                        00030028b55e67ff0000a8c00000fd200005001820010db800000001000000000000009100015180\
                        00015f9000000021000000000000000000000000000d001100064e6f507265666978417661696c00\
                        00";
@@ -39,7 +39,7 @@ const REPLY: &str = "079ecde00002000a000300010000170405060001000e00020000ab11010
 const ADVERTISED: &str = "40802328000000000000000003044080ffffffffffffffff0000000020010db80000000100000000\
                        00000000";
 
-fn hex(text: &str) -> Vec<u8> {
+pub(crate) fn hex(text: &str) -> Vec<u8> {
     let digits: Vec<u8> = text
         .chars()
         .filter_map(|digit| digit.to_digit(16))
@@ -121,11 +121,11 @@ fn icmp(
     packet(macs, addresses, (58, hops), &out)
 }
 
-fn asked(message: &[u8]) -> Vec<u8> {
+pub(crate) fn asked(message: &[u8]) -> Vec<u8> {
     datagram((WIRE, [0x33; 6]), (LINK, SERVERS), (546, 547), message)
 }
 
-fn answered(message: &[u8]) -> Vec<u8> {
+pub(crate) fn answered(message: &[u8]) -> Vec<u8> {
     datagram((ROUTER_MAC, WIRE), (ROUTER, LINK), (547, 546), message)
 }
 
@@ -134,7 +134,7 @@ fn advertised(body: &[u8]) -> Vec<u8> {
 }
 
 /// A follower that saw the whole exchange, at time 100.
-fn holding() -> Follower {
+pub(crate) fn holding() -> Follower {
     let mut follower = Follower::new(WIRE);
     follower.from_wire(&advertised(&hex(ADVERTISED)), 100);
     follower.from_client(&asked(&hex(SOLICIT)));
@@ -142,7 +142,7 @@ fn holding() -> Follower {
     follower
 }
 
-const KNOWN: Known = Known {
+pub(crate) const KNOWN: Known = Known {
     address: OURS,
     router: Some(ROUTER),
 };

@@ -23,6 +23,7 @@ use ferrix_netwire::checksum::Pseudo;
 use ferrix_netwire::{ethernet, icmpv6, ipv6, udp};
 
 use crate::Mac;
+use crate::kept::{In, Out};
 
 /// An IPv6 address.
 pub type Address = [u8; 16];
@@ -119,7 +120,7 @@ struct Held {
 }
 
 /// What `netd` has seen.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Follower {
     wire: Mac,
     /// The client's last question, until it is answered.
@@ -138,6 +139,57 @@ impl Follower {
             address: None,
             router: None,
         }
+    }
+
+    /// Write it for the next `netd` ([`crate::kept`]); its wire is the record's.
+    pub(crate) fn put(&self, out: &mut Out<'_>) {
+        for held in [self.address, self.router] {
+            out.put_if(held.map(|held| held.address));
+            out.put_end(held.and_then(|held| held.ends));
+        }
+        out.put(&[u8::from(self.asked.is_some())]);
+        if let Some(asked) = &self.asked {
+            out.put(&asked.id);
+            out.put(&[u8::try_from(asked.length).unwrap_or(u8::MAX)]);
+            out.put(&asked.name);
+            out.put(&asked.association);
+            out.put(&[u8::from(asked.rapid)]);
+        }
+    }
+
+    /// The one [`Follower::put`] wrote, for the wire's `wire`; `None` for what it never
+    /// writes.
+    pub(crate) fn kept(wire: Mac, from: &mut In<'_>) -> Option<Follower> {
+        let held = |from: &mut In<'_>, may: fn(&Address) -> bool| {
+            let (address, ends) = (from.take_if()?, from.take_end()?);
+            match address {
+                Some(address) => may(&address).then_some(Some(Held { address, ends })),
+                None => ends.is_none().then_some(None),
+            }
+        };
+        let address = held(from, is_a_machines)?;
+        let router = held(from, is_link_local)?;
+        let asked = match from.byte()? {
+            0 => None,
+            1 => Some(Asked {
+                id: from.take()?,
+                length: Some(usize::from(from.byte()?)).filter(|&long| long <= LONGEST_NAME)?,
+                name: from.take()?,
+                association: from.take()?,
+                rapid: match from.byte()? {
+                    0 => false,
+                    1 => true,
+                    _ => return None,
+                },
+            }),
+            _ => return None,
+        };
+        Some(Follower {
+            wire,
+            asked,
+            address,
+            router,
+        })
     }
 
     /// The machine's address now, if it has one.

@@ -58,6 +58,15 @@ goes into the partition's `BootPage.net_cores`, the other is pushed onto `netd_e
    nothing. A `UNIT_HELLO` on a channel whose ring is live is the same restart (a unit cannot keep two
    rings). A row restarts a service and shows the new unit served from a fresh ring, with a control
    (the old ring kept: the new unit receives a frame queued before its start).
+   **When `netd` is the one that started again** (2027-01-02, ledger 12919 B1.4) the unit is the same and
+   its ring is over. The new `netd` says `AGAIN` on the pair, with a channel of its own; the unit says
+   `UNIT_HELLO` there and goes on, its connections as they were, as over a cable pulled and put back.
+   A unit has no handle to its own space, so it cannot unmap the old ring: it gives the ring's two
+   objects back with that `UNIT_HELLO`, and `netd` makes the new ring in them and offers the bell alone.
+   `netd` takes them as it takes a driver's: of exactly the sizes it makes itself, held in the kernel
+   on their payer's account before they are mapped; anything else, and the ring is of fresh memory.
+   What the unit writes there it could write before, and nothing in it is another unit's. On the pair
+   itself, where a new start of a unit speaks, objects are refused: that start's ring is fresh.
 2. **The declaration**: before handing `netd`'s end on, the kernel writes on it one message, `FXSP`,
    read by the kernel's bounded description parser from the row's `net` link (D2: each bound a
    refusal of the kernel's parser and of `check-partitions.py`'s own). **Versioned and fixed-width,
@@ -272,6 +281,24 @@ with an IPv6 gateway in `cargo xtask`; Duplicate Address Detection and DECLINE i
 RFC 8415 asks for; a control through `gate.sh` for each IPv6 rule of NET.1 to NET.3 and NET.7;
 `ADDRESS_SIX` said again to a unit whose channel refused it; and a limit on how often it is news.
 
+### 5.5 What the next `netd` knows (2027-01-02)
+
+The addresses are learned from frames that pass once, and with a day's lease the next ones are half a
+day away: until then a `netd` started again would have no address, and every unit none. So each `netd`
+keeps what it knows in a page for the next one (`ferrix-netswitch`'s `kept.rs`): the lease, the IPv6
+address and its router, each with its end by the machine's clock, and the client's last question of
+either family, so that the answer to one the last `netd` carried is taken by §5.2's rules.
+
+* **Whose word it is**: a `netd`'s. `devmgr` makes the page, gives it to each `netd` at its start and
+  to nobody else, and never reads it. So an address in it was adopted by §5.2 and §5.4 or is not there.
+* **When it is written**: before the frame it was learned from goes on. A `netd` that ends in between
+  has let nobody know more than the next one will: the client was not answered, and asks again.
+* **A half-written record**: two records, in turn; one is without its number while it is written, and
+  the newest that has one and reads whole is taken.
+* **What it cannot say**: what happened while no `netd` ran, which on this wire is nothing, since no
+  frame passes without one. What ended by its time is dropped before anyone is told of it, and a
+  record of another card's MAC is none.
+
 ## 6. Requirements (ids to be reserved before code)
 
 | # | Requirement | Check | Control |
@@ -283,8 +310,8 @@ RFC 8415 asks for; a control through `gate.sh` for each IPv6 rule of NET.1 to NE
 | NET.4 | **The declaration is the kernel's**: `netd`'s table comes only from the `FXSP` that is the first message on a kernel-made pair, attested by the kernel; a later `FXSP`, or one a process sent, is refused (11596 P1) | host test and fuzz target of `netd`'s reader; **item**: the kernel's boot check that the pair's first message is its own `FXSP` (K6's attested sender: the kernel) | a table built from a unit's message; a second `FXSP` accepted |
 | NET.5 | **Disjoint ranges**: no declared port or range overlaps another unit's or `linuxd`'s ephemeral range, refused by the kernel's parser, the generator and the checker, each apart | kernel boot case with a planted overlap (`FX-…`); checker case; generator case | each refusal removed |
 | NET.6 | **`linuxd`'s refusal**: `bind` to a reserved port answers `EADDRINUSE`; an implicit bind never picks one. **`load` ring** (11596 Q4: `ferrix-net` is the network stack, `load`), not item | `ferrix-net` host test, also with the set empty; a Linux program in the row tries | the reserved set left empty |
-| NET.7 | **The lease**: `netd`'s address comes only from a `DHCPACK` answering a `DHCPREQUEST` the Linux client sent in the same state (§5.2: SELECTING's request, INIT-REBOOT, RENEWING, REBINDING), with its xid and the wire's `chaddr`, and is withdrawn on NAK in Renewing or Rebinding, DECLINE, RELEASE or expiry; the IPv6 one likewise by §5.4 | `netswitch` host tests over recorded exchanges of every state (§5.3); fuzz; row | the xid rule removed: an unsolicited ACK is adopted; the state rule removed: a RENEWING ACK from another server is adopted |
-| NET.8 | **A restarted unit gets a fresh ring** (11596 P2): on `UNIT_HELLO`, `netd` drops the old ring's memory and queued frames and builds a new ring; `ADDRESS` re-sent if a lease stands | `netd` host test; the row's restart step | the old ring kept |
+| NET.7 | **The lease**: `netd`'s address comes only from a `DHCPACK` answering a `DHCPREQUEST` the Linux client sent in the same state (§5.2: SELECTING's request, INIT-REBOOT, RENEWING, REBINDING), with its xid and the wire's `chaddr`, and is withdrawn on NAK in Renewing or Rebinding, DECLINE, RELEASE or expiry; the IPv6 one likewise by §5.4; a later `netd` has it from the one before it alone (§5.5) | `netswitch` host tests over recorded exchanges of every state (§5.3); fuzz; row | the xid rule removed: an unsolicited ACK is adopted; the state rule removed: a RENEWING ACK from another server is adopted |
+| NET.8 | **A restarted unit gets a fresh ring** (11596 P2): on `UNIT_HELLO`, `netd` drops the old ring's memory and queued frames and builds a new ring; `ADDRESS` re-sent if a lease stands. A unit that only has another `netd` than before may have its new ring in the memory of its own old one (§2) | `netd` host test; the row's restart steps, the unit's and `netd`'s | the old ring kept |
 
 **Item** (11596 Q4): the kernel's pair for a unit, the `FXSP` it writes, the `BootPage` table it writes,
 and its refusals: NET.4's boot check and NET.5's kernel half, each a requirement with an id reserved

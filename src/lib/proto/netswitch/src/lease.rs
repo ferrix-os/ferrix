@@ -25,6 +25,7 @@
 
 use crate::Mac;
 use crate::dhcp::{self, Address, Around, MAX_DNS, Message, kind};
+use crate::kept::{In, Out};
 
 /// The length of a lease whose server named none, in seconds: the Linux client's default.
 pub const DEFAULT_SECONDS: u32 = 3600;
@@ -118,7 +119,7 @@ struct Pending {
 }
 
 /// The lease state.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Follower {
     wire: Mac,
     pending: Option<Pending>,
@@ -134,6 +135,85 @@ impl Follower {
             pending: None,
             lease: None,
         }
+    }
+
+    /// Write it for the next `netd` ([`crate::kept`]); its wire is the record's.
+    pub(crate) fn put(&self, out: &mut Out<'_>) {
+        out.put(&[u8::from(self.lease.is_some())]);
+        if let Some(lease) = &self.lease {
+            out.put(&lease.address);
+            out.put(&[lease.prefix]);
+            out.put_if(lease.router);
+            for server in &lease.dns {
+                out.put(server);
+            }
+            out.put(&[u8::try_from(lease.dns_count).unwrap_or(u8::MAX)]);
+            out.put(&lease.server);
+            out.put_end(lease.ends);
+        }
+        let Some(pending) = self.pending else {
+            out.put(&[0]);
+            return;
+        };
+        let (state, server, requested) = match pending.asked {
+            Asked::Selecting { server, requested } => (1, server, requested),
+            Asked::InitReboot { requested } => (2, NONE, requested),
+            Asked::Renewing { server } => (3, server, NONE),
+            Asked::Rebinding => (4, NONE, NONE),
+        };
+        out.put(&[state]);
+        out.put(&pending.xid.to_le_bytes());
+        out.put(&server);
+        out.put(&requested);
+    }
+
+    /// The one [`Follower::put`] wrote, for the wire's `wire`; `None` for what it never
+    /// writes.
+    pub(crate) fn kept(wire: Mac, from: &mut In<'_>) -> Option<Follower> {
+        let lease = match from.byte()? {
+            0 => None,
+            1 => {
+                let (address, prefix, router) = (from.take()?, from.byte()?, from.take_if()?);
+                let mut dns = [NONE; MAX_DNS];
+                for server in &mut dns {
+                    *server = from.take()?;
+                }
+                let dns_count = usize::from(from.byte()?);
+                if address == NONE || prefix > 32 || dns_count > MAX_DNS {
+                    return None;
+                }
+                Some(Lease {
+                    address,
+                    prefix,
+                    router,
+                    dns,
+                    dns_count,
+                    server: from.take()?,
+                    ends: from.take_end()?,
+                })
+            }
+            _ => return None,
+        };
+        let state = from.byte()?;
+        let pending = if state == 0 {
+            None
+        } else {
+            let xid = u32::from_le_bytes(from.take()?);
+            let (server, requested) = (from.take()?, from.take()?);
+            let asked = match state {
+                1 => Asked::Selecting { server, requested },
+                2 => Asked::InitReboot { requested },
+                3 => Asked::Renewing { server },
+                4 => Asked::Rebinding,
+                _ => return None,
+            };
+            Some(Pending { xid, asked })
+        };
+        Some(Follower {
+            wire,
+            pending,
+            lease,
+        })
     }
 
     /// The lease held now.

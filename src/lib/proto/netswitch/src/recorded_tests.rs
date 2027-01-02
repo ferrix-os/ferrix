@@ -12,7 +12,7 @@ use crate::Mac;
 use crate::lease::{Event, Follower};
 
 /// The guest's MAC in the recording: the wire's.
-const WIRE: Mac = [0x52, 0x54, 0, 0x12, 0x34, 0x56];
+pub(crate) const WIRE: Mac = [0x52, 0x54, 0, 0x12, 0x34, 0x56];
 const SERVER: [u8; 4] = [10, 0, 2, 2];
 const ADDRESS: [u8; 4] = [10, 0, 2, 15];
 
@@ -23,11 +23,11 @@ const ACK: &[u8] = include_bytes!("recorded/4-ack.bin");
 const RENEW_UNANSWERED: &[u8] = include_bytes!("recorded/5-renew-unanswered.bin");
 const REBIND: &[u8] = include_bytes!("recorded/6-rebind.bin");
 const REBIND_ACK: &[u8] = include_bytes!("recorded/7-rebind-ack.bin");
-const RENEW: &[u8] = include_bytes!("recorded/8-renew.bin");
-const RENEW_ACK: &[u8] = include_bytes!("recorded/9-renew-ack.bin");
+pub(crate) const RENEW: &[u8] = include_bytes!("recorded/8-renew.bin");
+pub(crate) const RENEW_ACK: &[u8] = include_bytes!("recorded/9-renew-ack.bin");
 
 /// The recorded SELECTING, to its ACK, at second 0.
-fn selected(follower: &mut Follower) {
+pub(crate) fn selected(follower: &mut Follower) {
     assert_eq!(follower.from_client(DISCOVER), Event::Nothing);
     assert_eq!(
         follower.from_wire(OFFER, 0),

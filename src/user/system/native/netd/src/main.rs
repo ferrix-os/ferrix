@@ -22,7 +22,7 @@ use ferrix_blkclient::{Mapped, Shared, held_mapping};
 use ferrix_devmgr_proto::{CORE_BYTES, CoreOpen, CoreOpened, CorePublished};
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::nr;
-use ferrix_native_abi::rights::Requested;
+use ferrix_native_abi::rights::{Requested, Rights};
 use ferrix_native_abi::signals::Signals;
 use ferrix_netring::control::{
     CONTROL_RIGHTS, HELLO_RIGHTS, Hello, Interface, MAX_MESSAGE, Message, PORT_RIGHTS, Refusal,
@@ -32,6 +32,7 @@ use ferrix_netring::driver::DriverSide;
 use ferrix_netring::kernel::{Completed, KernelSide};
 use ferrix_netring::layout::{Op, Status, Submission};
 use ferrix_netring::{RingMemory, Wait};
+use ferrix_netswitch::kept::{self, Known as Addresses};
 use ferrix_netswitch::lease::Event as LeaseEvent;
 use ferrix_netswitch::steer::{Dropped, FromWire};
 use ferrix_netswitch::{MAX_PORTS, Ports, Route, Switch};
@@ -134,10 +135,34 @@ struct Partition {
     empty: Vec<u32>,
     slot_bytes: usize,
     /// Kept: the mappings are this ring's for the partition's life.
-    _vmos: [Vmo<Kernel>; 2],
+    _owned: Owned,
     /// Where they are mapped here, and how long: a unit's ring is unmapped when a new
     /// start of the unit asks for a fresh one (NET.8).
     mapped: [(usize, usize); 2],
+}
+
+/// What keeps a ring's two objects, the ring and its data.
+enum Owned {
+    /// Made here, and shared with the other side.
+    Made([Vmo<Kernel>; 2]),
+    /// A unit's: what it had from an earlier `netd`, given back, held and mapped here.
+    Given { _memory: [Mapped<Kernel>; 2] },
+}
+
+/// Memory for a ring and its data, mapped here.
+struct Room {
+    ring: Shared,
+    data: Shared,
+    owned: Owned,
+    mapped: [(usize, usize); 2],
+}
+
+/// To whom a ring is offered: its interface, and the rights its memory is shared with.
+#[derive(Clone, Copy)]
+struct To<'a> {
+    mac: [u8; 6],
+    name: &'a [u8],
+    rights: Rights,
 }
 
 /// A ring made here and offered, whose other side has not said `Ready` yet. Nobody waits
@@ -149,7 +174,7 @@ struct Offer {
     data: Shared,
     entries: u32,
     slot_bytes: usize,
-    vmos: [Vmo<Kernel>; 2],
+    owned: Owned,
     mapped: [(usize, usize); 2],
 }
 
@@ -164,7 +189,7 @@ impl Offer {
             bell,
             empty: Vec::with_capacity(self.entries as usize),
             slot_bytes: self.slot_bytes,
-            _vmos: self.vmos,
+            _owned: self.owned,
             mapped: self.mapped,
         }
     }
@@ -210,6 +235,11 @@ struct Netd {
     /// last told of it.
     six: Option<ferrix_netswitch::six::Follower>,
     told_six: Option<ferrix_netswitch::six::Known>,
+    /// The page the next `netd` finds them in, what was last written there and as which
+    /// record (§5.5).
+    page: Vmo<Kernel>,
+    wrote: Option<Addresses>,
+    records: u64,
     /// Frames dropped by the steering table's rules.
     drops: u64,
     /// The steering table, from the units' declarations alone, once the wire's MAC is known.
@@ -369,8 +399,7 @@ impl Netd {
             }
         }
         self.steering = Some(steering);
-        self.follower = Some(ferrix_netswitch::lease::Follower::new(wire));
-        self.six = Some(ferrix_netswitch::six::Follower::new(wire));
+        self.recall(wire);
         // Each unit's UNIT_HELLO, already queued or still to come.
         let wake = Signals::READABLE | Signals::PEER_CLOSED;
         for (index, unit) in self.units.iter().enumerate() {
@@ -382,6 +411,72 @@ impl Netd {
             for unit in 0..self.units.len() {
                 self.call_again(unit);
             }
+        }
+    }
+
+    /// The followers as the `netd` before this one kept them, or new ones: its page is all
+    /// zero for the machine's first.
+    fn recall(&mut self, wire: [u8; 6]) {
+        let mut page = [0_u8; kept::BYTES];
+        let found = self
+            .page
+            .read(&mut page, 0)
+            .ok()
+            .and_then(|()| kept::read(&page, wire));
+        if let Some((record, known)) = found {
+            (self.records, self.wrote) = (record, Some(known));
+        }
+        let known = found.map_or(
+            Addresses {
+                four: ferrix_netswitch::lease::Follower::new(wire),
+                six: ferrix_netswitch::six::Follower::new(wire),
+            },
+            |(_, known)| known,
+        );
+        (self.follower, self.six) = (Some(known.four), Some(known.six));
+        self.pass_time();
+        let lease = self.follower.and_then(|follower| follower.lease());
+        if lease.is_some() || self.six_known().is_some() {
+            ferrix_rt::notice!(
+                "netd     the last netd kept the machine's address: IPv4 {}, IPv6 {}",
+                lease.is_some(),
+                self.six_known().is_some()
+            );
+        }
+    }
+
+    /// Let the time reach now: an address whose end has passed is gone, and the units told.
+    fn pass_time(&mut self) {
+        let now = now() / NANOS_PER_SECOND;
+        if let Some(event) = self.follower.as_mut().map(|follower| follower.tick(now)) {
+            self.lease_event(event);
+        }
+        if let Some(six) = self.six.as_mut() {
+            six.tick(now);
+        }
+    }
+
+    /// Keep what the followers know for the next `netd`, if it changed: before the frame it
+    /// was learned from goes on, so that nobody knows more than the next one will.
+    fn keep(&mut self) {
+        let (Some(four), Some(six)) = (self.follower, self.six) else {
+            return;
+        };
+        let known = Addresses { four, six };
+        let Some(wire) = self.interface.map(|hello| hello.interface.mac) else {
+            return;
+        };
+        if self.wrote == Some(known) {
+            return;
+        }
+        // Not tried again until there is more to keep: a page that does not take one record
+        // does not take the next turn's either.
+        self.wrote = Some(known);
+        self.records = self.records.saturating_add(1);
+        if !kept::put(self.records, wire, &known, |at, bytes| {
+            self.page.write(bytes, at as u64).is_ok()
+        }) {
+            ferrix_rt::notice!("netd     the machine's address could not be kept");
         }
     }
 
@@ -490,7 +585,9 @@ impl Netd {
             INTERNAL_NAME
         };
         let mac = self.switch?.mac(port)?;
-        let offer = self.offer_ring(control, &hello, mac, name)?;
+        let rights = VMO_RIGHTS;
+        let room = Netd::make_room(&hello)?;
+        let offer = self.offer_ring(control, &hello, To { mac, name, rights }, room)?;
         let _ = offer.control.wait_async(
             &self.port,
             Signals::READABLE | Signals::PEER_CLOSED,
@@ -532,38 +629,42 @@ impl Netd {
         }
     }
 
-    /// A ring made here, as a driver makes one, offered on `control` with an interface of
-    /// `mac` and `name`: to a partition's core, or to a native service unit
+    /// A ring made here, as a driver makes one, offered on `control` with `to`'s interface:
+    /// to a partition's core, or to a native service unit
     /// (NATIVE-SERVICES-NET.md §2). It is in use once the other side says `Ready` there;
     /// nobody waits here for it.
+    ///
+    /// `room` is the ring's memory: made here, whose objects go with the offer, or what a
+    /// unit gave back, of which it is given the bell alone. Unmapped again if it could not
+    /// be offered.
     fn offer_ring(
         &self,
         control: Channel<Kernel>,
         hello: &Hello,
-        mac: [u8; 6],
-        name: &[u8],
+        to: To<'_>,
+        room: Room,
     ) -> Option<Offer> {
-        // This partition's memory: made here, charged here, bounded by the wire's own
-        // ring: as many entries, as many bytes a slot.
-        let slot_bytes = hello.slot_bytes as usize;
-        let data_bytes = (slot_bytes * hello.entries as usize).next_multiple_of(4096);
-        let ring_bytes = 64 * 1024_usize;
-        let ring_vmo: Vmo<Kernel> = vmo::create(Kernel, ring_bytes).ok()?;
-        let data_vmo: Vmo<Kernel> = vmo::create(Kernel, data_bytes).ok()?;
-        let ring_at = ring_vmo
-            .map(None, ring_bytes, Protection::ReadWrite, 0)
-            .ok()?;
-        let data_at = data_vmo
-            .map(None, data_bytes, Protection::ReadWrite, 0)
-            .ok()?;
-        // SAFETY: mapped above for the partition's life, and this the only name here.
-        let ring = unsafe { Shared::from_raw(ring_at, ring_bytes) };
-        // SAFETY: as `ring`.
-        let data = unsafe { Shared::from_raw(data_at, data_bytes) };
-        let mut ring = Memory(ring);
+        let mapped = room.mapped;
+        let offer = self.offer_room(control, hello, to, room);
+        if offer.is_none() {
+            self.withdraw(mapped);
+        }
+        offer
+    }
+
+    fn offer_room(
+        &self,
+        control: Channel<Kernel>,
+        hello: &Hello,
+        to: To<'_>,
+        room: Room,
+    ) -> Option<Offer> {
+        let mut ring = Memory(room.ring);
+        let [(_, ring_bytes), _] = room.mapped;
+        // The header whole, every index zero: nothing an earlier ring had in it is read.
         let side =
             DriverSide::create(&mut ring, ring_bytes, hello.entries, hello.slot_bytes).ok()?;
-        let interface = Interface::new(name, mac, hello.interface.mtu, hello.interface.flags);
+        let interface = Interface::new(to.name, to.mac, hello.interface.mtu, hello.interface.flags);
         let offer = Message::Hello(Hello {
             version: hello.version,
             entries: hello.entries,
@@ -572,31 +673,83 @@ impl Netd {
         });
         let mut out = [0_u8; MAX_MESSAGE];
         let length = offer.encode(&mut out).ok()?;
-        let share = |vmo: &Vmo<Kernel>| {
-            vmo.as_owned()
-                .duplicate(Requested::Exactly(VMO_RIGHTS))
-                .ok()
-        };
         let given = self
             .port
             .as_owned()
             .duplicate(Requested::Exactly(PORT_RIGHTS))
             .ok()?;
-        control
-            .write_with(
-                out.get(..length)?,
-                [share(&ring_vmo)?, share(&data_vmo)?, given],
-            )
-            .ok()?;
+        let out = out.get(..length)?;
+        match &room.owned {
+            Owned::Made([ring, data]) => {
+                let share = |vmo: &Vmo<Kernel>| {
+                    vmo.as_owned().duplicate(Requested::Exactly(to.rights)).ok()
+                };
+                control
+                    .write_with(out, [share(ring)?, share(data)?, given])
+                    .ok()
+            }
+            Owned::Given { .. } => control.write_with(out, [given]).ok(),
+        }?;
         Some(Offer {
             control,
             side,
             ring,
-            data,
+            data: room.data,
             entries: hello.entries,
-            slot_bytes,
-            vmos: [ring_vmo, data_vmo],
+            slot_bytes: hello.slot_bytes as usize,
+            owned: room.owned,
+            mapped: room.mapped,
+        })
+    }
+
+    /// A ring's memory and its data's, made here, charged here, bounded by the wire's own
+    /// ring: as many entries, as many bytes a slot.
+    fn make_room(hello: &Hello) -> Option<Room> {
+        let (ring_bytes, data_bytes) = (RING_BYTES, data_bytes(hello));
+        let ring_vmo: Vmo<Kernel> = vmo::create(Kernel, ring_bytes).ok()?;
+        let data_vmo: Vmo<Kernel> = vmo::create(Kernel, data_bytes).ok()?;
+        let ring_at = ring_vmo
+            .map(None, ring_bytes, Protection::ReadWrite, 0)
+            .ok()?;
+        let data_at = data_vmo
+            .map(None, data_bytes, Protection::ReadWrite, 0)
+            .ok()?;
+        Some(Room {
+            // SAFETY: mapped above for the ring's life, and this the only name here.
+            ring: unsafe { Shared::from_raw(ring_at, ring_bytes) },
+            // SAFETY: as `ring`.
+            data: unsafe { Shared::from_raw(data_at, data_bytes) },
+            owned: Owned::Made([ring_vmo, data_vmo]),
             mapped: [(ring_at, ring_bytes), (data_at, data_bytes)],
+        })
+    }
+
+    /// The memory of the ring an earlier `netd` made for a unit, as the unit gives it back,
+    /// if it is that: exactly the sizes made here, and taken as a driver's is, held in the
+    /// kernel before it is mapped, so that touching it costs its payer and stops nobody
+    /// here. What is in it is a ring's as ever, the unit's to write at any moment.
+    fn room_given(&self, hello: &Hello, given: [OwnedHandle<Kernel>; 2]) -> Option<Room> {
+        let of_size = |handle: OwnedHandle<Kernel>, bytes: usize| {
+            let handle = handle.replace(Requested::Exactly(VMO_RIGHTS)).ok()?;
+            let vmo = Vmo::from_owned(handle);
+            (vmo.size().ok()? == bytes as u64).then_some(vmo)
+        };
+        let [ring, data] = given;
+        let ring = of_size(ring, RING_BYTES)?;
+        let data = of_size(data, data_bytes(hello))?;
+        let (ring_map, ring) = held_mapping(ring)?;
+        let at = (ring_map.address(), ring_map.bytes());
+        let Some((data_map, data)) = held_mapping(data) else {
+            let _ = self.space.unmap(at.0, at.1);
+            return None;
+        };
+        Some(Room {
+            ring,
+            data,
+            mapped: [at, (data_map.address(), data_map.bytes())],
+            owned: Owned::Given {
+                _memory: [ring_map, data_map],
+            },
         })
     }
 
@@ -700,6 +853,8 @@ impl Netd {
         if let Some(six) = self.six.as_mut() {
             six.from_wire(frame, now() / NANOS_PER_SECOND);
         }
+        self.keep();
+        let frame = self.frame.get(..length).unwrap_or(&[]);
         let target = self
             .steering
             .as_ref()
@@ -786,6 +941,8 @@ impl Netd {
         if let Some(six) = self.six.as_mut() {
             six.from_client(frame);
         }
+        self.keep();
+        let frame = self.frame.get(..length).unwrap_or(&[]);
         let allowed = match self.steering.as_ref() {
             Some(steering) => steering.from_eth0(frame),
             None => Ok(()),
@@ -997,6 +1154,16 @@ impl Netd {
             let _ = channel.wait_async(&self.port, wake, key + unit as u64);
         }
         let stale = on_pair && self.again;
+        // A start with the memory of the ring the unit had from an earlier `netd`.
+        if !on_pair
+            && let Some((length, 2)) = got
+            && bytes.get(..length) == Some(&ferrix_netswitch::unit::Said::Hello.encode())
+        {
+            let [ring, data, ..] = handles;
+            let given = [ring, data].map(|handle| OwnedHandle::from_raw(Kernel, handle));
+            self.start_unit(unit, Some(given));
+            return;
+        }
         // `Ready` for the ring on offer, its bell with it.
         let ready = got.and_then(|(length, held)| {
             let held = handles.get(..held)?;
@@ -1035,7 +1202,7 @@ impl Netd {
         if stale {
             self.call_again(unit);
         } else {
-            self.start_unit(unit);
+            self.start_unit(unit, None);
         }
     }
 
@@ -1079,8 +1246,10 @@ impl Netd {
     }
 
     /// A start of unit `unit`: what an earlier one had or was offered goes, its frames with
-    /// it (NET.8), and a fresh ring is offered.
-    fn start_unit(&mut self, unit: usize) {
+    /// it (NET.8), and a ring is offered: a fresh one, or, to a unit that only has another
+    /// `netd` than before, one in the memory it had from that (`given`), which a unit has no
+    /// way to let go of.
+    fn start_unit(&mut self, unit: usize, given: Option<[OwnedHandle<Kernel>; 2]>) {
         self.drop_rings(unit);
         let (Some(hello), Some(port)) = (self.interface, self.units.get(unit)) else {
             return;
@@ -1090,12 +1259,17 @@ impl Netd {
         };
         // The unit's channel wakes its key already: `serve_unit` arms it once a message, and
         // a second arming here would leave one more behind at each start.
-        let offer = self.offer_ring(
-            Channel::from_owned(control),
-            &hello,
-            hello.interface.mac,
-            UNIT_NAME,
-        );
+        let given = given.and_then(|given| self.room_given(&hello, given));
+        // With `DUPLICATE`, so that a unit can keep them and give them to the next `netd`; it
+        // could hand them on already, with `TRANSFER`.
+        let to = To {
+            mac: hello.interface.mac,
+            name: UNIT_NAME,
+            rights: VMO_RIGHTS | Rights::DUPLICATE,
+        };
+        let offer = given
+            .or_else(|| Netd::make_room(&hello))
+            .and_then(|room| self.offer_ring(Channel::from_owned(control), &hello, to, room));
         if offer.is_none() {
             ferrix_rt::notice!("netd     unit {unit} could be offered no ring");
         }
@@ -1113,14 +1287,19 @@ impl Netd {
         let Some(offer) = port.offer.take() else {
             return;
         };
+        let kept = matches!(offer.owned, Owned::Given { .. });
         port.ring = Some(offer.taken(bell));
         self.rings_taken = self.rings_taken.saturating_add(1);
         if self.rings_taken == 2 {
             self.second_ring = Some(now());
         }
-        ferrix_rt::notice!(
-            "netd     unit {unit} started: a fresh ring, the old one's frames dropped"
-        );
+        if kept {
+            ferrix_rt::notice!("netd     unit {unit} goes on: a ring in the memory it had");
+        } else {
+            ferrix_rt::notice!(
+                "netd     unit {unit} started: a fresh ring, the old one's frames dropped"
+            );
+        }
         let lease = self
             .follower
             .as_ref()
@@ -1247,16 +1426,8 @@ impl Netd {
                 }
             }
             // Before the units are served: after a long sleep an address may be over.
-            if let Some(event) = self
-                .follower
-                .as_mut()
-                .map(|follower| follower.tick(now() / NANOS_PER_SECOND))
-            {
-                self.lease_event(event);
-            }
-            if let Some(six) = self.six.as_mut() {
-                six.tick(now() / NANOS_PER_SECOND);
-            }
+            self.pass_time();
+            self.keep();
             self.six_event();
             for unit in 0..self.units.len() {
                 if !self.turn_unit(unit) {
@@ -1327,6 +1498,14 @@ fn ready_bell(message: &[u8], handles: &[Handle]) -> Option<Port<Kernel>> {
         .then(|| Port::from_owned(OwnedHandle::from_raw(Kernel, bell)))
 }
 
+/// Bytes of a ring made here.
+const RING_BYTES: usize = 64 * 1024;
+
+/// Bytes of the data of a ring made here, for the wire's own `hello`.
+fn data_bytes(hello: &Hello) -> usize {
+    (hello.slot_bytes as usize * hello.entries as usize).next_multiple_of(4096)
+}
+
 /// One port alone with one partition, which sees exactly today's interface; with more, the
 /// uplink and one internal port each.
 const fn port_count(partitions: usize) -> usize {
@@ -1343,13 +1522,14 @@ fn main(bootstrap: Bootstrap) -> i32 {
     {
         return 2;
     }
-    // START: devmgr's channel, this process's space, its debug log, a partition's cores each.
+    // START: devmgr's channel, this process's space, its debug log, the first partition's
+    // cores, and the page one `netd` keeps the machine's addresses in for the next.
     let mut bytes = [0_u8; 8];
-    let mut handles = [Handle::INVALID; 4];
+    let mut handles = [Handle::INVALID; 5];
     let Ok(got) = start.read(&mut bytes, &mut handles) else {
         return 3;
     };
-    if got.handles != 4 {
+    if got.handles != 5 {
         return 4;
     }
     let again = bytes.get(4..).is_some_and(|before| before != [0; 4]);
@@ -1416,6 +1596,9 @@ fn main(bootstrap: Bootstrap) -> i32 {
         steering: None,
         six: None,
         told_six: None,
+        page: Vmo::from_owned(OwnedHandle::from_raw(Kernel, handles[4])),
+        wrote: None,
+        records: 0,
         follower: None,
         drops: 0,
         drain: Vec::new(),

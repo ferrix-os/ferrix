@@ -18,6 +18,9 @@
 pub mod dhcp;
 #[cfg(test)]
 mod dhcp_tests;
+pub mod kept;
+#[cfg(test)]
+mod kept_tests;
 pub mod lease;
 #[cfg(test)]
 mod recorded_tests;

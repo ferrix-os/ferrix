@@ -11,6 +11,10 @@
 //!   and the unit wrote on it is still queued, so nothing on it but `AGAIN` is this one's.
 //!   **The last `AGAIN` counts**, and each `UNIT_HELLO` on the pair is answered with one: a
 //!   stale one costs a channel nobody uses, and a unit's new start finds its `netd`.
+//!   The ring the unit had is over with the `netd` that made it: the unit touches it no more
+//!   from here. It cannot unmap it, so its `UNIT_HELLO` may carry the ring's two objects, the
+//!   ring and its data, and `netd` then makes its ring in them and offers the bell alone; an
+//!   offer with all three is of fresh memory, as ever.
 //! * `ADDRESS`, `netd` to unit: the lease the Linux side holds, as a read-only fact: the
 //!   address, its prefix, the router (zero for none).
 //! * `ADDRESS_GONE`, `netd` to unit: no lease stands; nothing the unit sends in IPv4 leaves.

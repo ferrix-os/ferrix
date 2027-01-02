@@ -136,8 +136,53 @@ struct Ring {
     entries: u32,
     mac: [u8; 6],
     mtu: u32,
-    /// Kept: the ring and its memory are mapped here for the process's life.
-    _mapped: [Mapped<Kernel>; 2],
+}
+
+/// The memory of the ring this process has, mapped here for its life: it has no way to
+/// unmap it, so the next `netd` is given it back for its ring.
+struct Room {
+    /// The ring's object and its data's, to give again.
+    own: [OwnedHandle<Kernel>; 2],
+    mapped: [Mapped<Kernel>; 2],
+}
+
+impl Room {
+    /// What `netd` offered, held and mapped.
+    fn take(ring: OwnedHandle<Kernel>, data: OwnedHandle<Kernel>) -> Option<Room> {
+        let map = |handle: &OwnedHandle<Kernel>| {
+            let copy = handle.duplicate(Requested::Exactly(VMO_RIGHTS)).ok()?;
+            Some(held_mapping(Vmo::from_owned(copy))?.0)
+        };
+        let mapped = [map(&ring)?, map(&data)?];
+        Some(Room {
+            own: [ring, data],
+            mapped,
+        })
+    }
+
+    /// Both as memory, the ring first.
+    fn shared(&self) -> [Shared; 2] {
+        // SAFETY: mapped for the process's life, and no other name for it is used: the last
+        // ring's went with the `netd` that made it (`Netd::cut`).
+        let of = |one: &Mapped<Kernel>| unsafe { Shared::from_raw(one.address(), one.bytes()) };
+        let [ring, data] = &self.mapped;
+        [of(ring), of(data)]
+    }
+
+    /// `UNIT_HELLO` on `own`, with the memory if there is any and it can be given.
+    fn hello(room: Option<&Room>, own: &Channel<Kernel>) -> bool {
+        let hello = Said::Hello.encode();
+        let copies = room.and_then(|room| {
+            let copy =
+                |one: &OwnedHandle<Kernel>| one.duplicate(Requested::Exactly(VMO_RIGHTS)).ok();
+            let [ring, data] = &room.own;
+            Some([copy(ring)?, copy(data)?])
+        });
+        match copies {
+            Some(copies) => own.write_with(&hello, copies).is_ok(),
+            None => own.write(&hello).is_ok(),
+        }
+    }
 }
 
 fn main(bootstrap: Bootstrap) -> i32 {
@@ -158,6 +203,8 @@ fn main(bootstrap: Bootstrap) -> i32 {
     let mut netd = Netd {
         pair: &net,
         own: None,
+        room: None,
+        cut: false,
     };
     let Some((ring, address)) = netd.first(&port) else {
         return 5;
@@ -217,6 +264,11 @@ impl Heard {
 struct Netd<'a> {
     pair: &'a Channel<Kernel>,
     own: Option<Channel<Kernel>>,
+    /// The ring's memory, whoever the ring is shared with.
+    room: Option<Room>,
+    /// Whether the ring in use is the last `netd`'s: its memory was given to the next one,
+    /// and nothing here touches it until that offers its ring.
+    cut: bool,
 }
 
 impl Netd<'_> {
@@ -232,19 +284,27 @@ impl Netd<'_> {
                     continue;
                 };
                 let own = Channel::from_owned(own);
-                let answered = own.write(&Said::Hello.encode()).is_ok();
+                self.cut = true;
+                let answered = Room::hello(self.room.as_ref(), &own);
                 ferrix_rt::notice!("service-echo  another netd, answered: {answered}");
                 // Nothing the last one said stands: its ring is nobody's.
                 (ring, self.own) = (None, Some(own));
             } else {
-                take(self.pair, heard, port, &mut ring, &mut lease);
+                take(
+                    self.pair,
+                    (heard, &mut self.room),
+                    port,
+                    &mut ring,
+                    &mut lease,
+                );
             }
         }
         if let Some(own) = self.own.as_ref() {
             while let Some(heard) = Heard::on(own) {
-                take(own, heard, port, &mut ring, &mut lease);
+                take(own, (heard, &mut self.room), port, &mut ring, &mut lease);
             }
         }
+        self.cut &= ring.is_none();
         (ring, lease)
     }
 
@@ -275,7 +335,7 @@ impl Netd<'_> {
 /// `heard` on `net`: a ring offered, the lease, or a `CORE_OPEN` (F-147's case).
 fn take(
     net: &Channel<Kernel>,
-    heard: Heard,
+    (heard, room): (Heard, &mut Option<Room>),
     port: &Port<Kernel>,
     ring: &mut Option<Ring>,
     lease: &mut Option<Lease>,
@@ -288,7 +348,7 @@ fn take(
     {
         *lease = Some((address, prefix, router));
     } else if matches!(Message::decode(heard.said()), Ok(Message::Hello(_))) {
-        *ring = take_ring(net, heard, port);
+        *ring = take_ring(net, heard, port, room);
     } else {
         answer_core_open(net, heard.said(), port);
     }
@@ -341,19 +401,32 @@ fn network_end(start: &Channel<Kernel>) -> Option<(Channel<Kernel>, u32)> {
 }
 
 /// `netd`'s offer, `heard` on `net`: the ring, its memory and its bell, taken as a core takes
-/// a driver's, answered `Ready` with this side's port.
-fn take_ring(net: &Channel<Kernel>, heard: Heard, port: &Port<Kernel>) -> Option<Ring> {
+/// a driver's, answered `Ready` with this side's port. An offer of the bell alone is of a ring
+/// in the memory this side gave, `room`'s.
+fn take_ring(
+    net: &Channel<Kernel>,
+    heard: Heard,
+    port: &Port<Kernel>,
+    room: &mut Option<Room>,
+) -> Option<Ring> {
     let Ok(Message::Hello(hello)) = Message::decode(heard.said()) else {
         return None;
     };
-    let [Some(ring), Some(data), Some(bell)] = heard.handles else {
-        return None;
+    let bell = match heard.handles {
+        [Some(ring), Some(data), Some(bell)] => {
+            *room = Some(Room::take(ring, data)?);
+            bell
+        }
+        [Some(bell), None, None] => {
+            ferrix_rt::notice!("service-echo  the ring is in the memory it had");
+            bell
+        }
+        _ => return None,
     };
-    let ring = ring.replace(Requested::Exactly(VMO_RIGHTS)).ok()?;
-    let data = data.replace(Requested::Exactly(VMO_RIGHTS)).ok()?;
+    let room = room.as_ref()?;
     let bell = bell.replace(Requested::Exactly(PORT_RIGHTS)).ok()?;
-    let (ring_map, ring) = held_mapping(Vmo::from_owned(ring))?;
-    let (data_map, data) = held_mapping(Vmo::from_owned(data))?;
+    let [ring, data] = room.shared();
+    let [ring_map, data_map] = &room.mapped;
     let memory = Memory(ring);
     let side = KernelSide::attach(&memory, ring_map.bytes(), data_map.bytes()).ok()?;
     let given = port
@@ -372,7 +445,6 @@ fn take_ring(net: &Channel<Kernel>, heard: Heard, port: &Port<Kernel>) -> Option
         entries: hello.entries,
         mac: hello.interface.mac,
         mtu: hello.interface.mtu,
-        _mapped: [ring_map, data_map],
     })
 }
 
@@ -390,7 +462,8 @@ fn answer_core_open(net: &Channel<Kernel>, bytes: &[u8], port: &Port<Kernel>) {
     let sent = net.write_with(&opened, [far.into_owned()]).is_ok();
     let until = Deadline::At(now().saturating_add(PATIENCE));
     let _ = near.wait_one(Signals::READABLE | Signals::PEER_CLOSED, until);
-    let ring = Heard::on(&near).and_then(|heard| take_ring(&near, heard, port));
+    let mut room = None;
+    let ring = Heard::on(&near).and_then(|heard| take_ring(&near, heard, port, &mut room));
     let given = if sent && ring.is_some() {
         "a partition port"
     } else {
@@ -398,7 +471,7 @@ fn answer_core_open(net: &Channel<Kernel>, bytes: &[u8], port: &Port<Kernel>) {
     };
     ferrix_rt::notice!("service-echo  answered CORE_OPEN on its pair: {given}");
     // The ring and its control channel are kept for the process's life, as a partition's.
-    let _kept = core::mem::ManuallyDrop::new((near, ring));
+    let _kept = core::mem::ManuallyDrop::new((near, ring, room));
 }
 
 /// The stack over the ring: frames in and out, and TCP 7 answered.
@@ -424,7 +497,12 @@ fn serve(
         // A fresh ring under the same stack: what was on the old one is lost, as on a wire.
         if let (Some(fresh), _) = netd.heard(port) {
             ring = fresh;
-            ferrix_rt::notice!("service-echo  a fresh ring under the same connections");
+            ferrix_rt::notice!("service-echo  another ring under the same connections");
+        }
+        // Between two `netd`s there is no wire: the ring's memory is the next one's to set up.
+        if netd.cut {
+            let _ = port.wait(Deadline::At(now().saturating_add(10_000_000)));
+            continue;
         }
         // Receive slots posted, half the ring, and what came drained into the stack.
         while ring.side.outstanding() < ring.entries / 2 {
