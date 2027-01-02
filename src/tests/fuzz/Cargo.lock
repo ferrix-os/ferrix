@@ -167,6 +167,7 @@ dependencies = [
  "ferrix-netwire",
  "ferrix-objects",
  "ferrix-partition-desc",
+ "ferrix-partition-held",
  "ferrix-pci",
  "ferrix-renderctl",
  "ferrix-seccomp",
@@ -283,6 +284,13 @@ dependencies = [
 
 [[package]]
 name = "ferrix-partition-desc"
+version = "0.3.1"
+dependencies = [
+ "ferrix-partition-held",
+]
+
+[[package]]
+name = "ferrix-partition-held"
 version = "0.3.1"
 
 [[package]]

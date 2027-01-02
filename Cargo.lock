@@ -780,7 +780,7 @@ dependencies = [
  "ferrix-native-abi",
  "ferrix-objects",
  "ferrix-paging",
- "ferrix-partition-desc",
+ "ferrix-partition-held",
  "ferrix-pci",
  "ferrix-sched",
  "ferrix-smbios",
@@ -876,7 +876,6 @@ name = "ferrix-kernel-partition-memory"
 version = "0.3.1"
 dependencies = [
  "ferrix-kernel-interfaces",
- "ferrix-partition-desc",
 ]
 
 [[package]]
@@ -1338,7 +1337,12 @@ name = "ferrix-partition-desc"
 version = "0.3.1"
 dependencies = [
  "ferrix-native-abi",
+ "ferrix-partition-held",
 ]
+
+[[package]]
+name = "ferrix-partition-held"
+version = "0.3.1"
 
 [[package]]
 name = "ferrix-partition-hello"

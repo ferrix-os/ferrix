@@ -201,8 +201,16 @@ fn without_a_description_or_an_answer(
         damage(&image, what)?;
         qemu::test_description_stops(arch, &image, kernel, args, why)?;
     }
-    // A manager that asks for partitions as it may not (L.object.439).
-    for (program, why) in native::ASKS {
+    // A manager that asks for what it needs as it may not (L.object.448), and for partitions
+    // (L.object.439).
+    // The last in an image whose description has a partition, which that manager never asks
+    // for: needing nothing is no fault, so the boot goes on to where it asks badly.
+    let none: &[crate::ports::File] = &[];
+    let asking = native::NEEDS.into_iter().chain(native::ASKS);
+    let asking = asking.map(|(program, why)| (program, why, none));
+    for (program, why, carried) in
+        asking.chain([(native::ASKS_BADLY.0, native::ASKS_BADLY.1, carried)])
+    {
         let by = native::build_one(arch, args.release, &paths::target_dir(), &program)?;
         let mut replaced = natives.to_vec();
         let manager = replaced.iter_mut().find(|built| built.name == "partmgr");
@@ -210,7 +218,7 @@ fn without_a_description_or_an_answer(
             .ok_or_else(|| Error::new("no partmgr to replace"))?
             .bytes
             .clone_from(&by.bytes);
-        let initramfs = initramfs::build(None, &replaced, None, &[])?;
+        let initramfs = initramfs::build(None, &replaced, None, carried)?;
         let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
         qemu::test_description_stops(arch, &image, kernel, args, why)?;
     }
@@ -268,6 +276,111 @@ fn without_a_description_or_an_answer(
         }
     }
     Ok(())
+}
+
+/// Write `byte` at `at`, a place the caller's file has.
+fn put(bytes: &mut [u8], at: usize, byte: u8) {
+    if let Some(slot) = bytes.get_mut(at) {
+        *slot = byte;
+    }
+}
+
+/// The bytes of `file`, changed by `change`.
+fn with(
+    mut file: crate::ports::File,
+    change: impl FnOnce(&mut Vec<u8>),
+) -> Vec<crate::ports::File> {
+    if let crate::ports::Content::Bytes(bytes) = &mut file.content {
+        change(bytes);
+    }
+    vec![file]
+}
+
+/// Descriptions the builder's checks refuse, each made by changing a good one's bytes. What is
+/// wrong in the header or the device table the kernel stops at (L.object.323, 447); what is
+/// wrong behind them the manager says and ends at, which stops the machine (L.object.326).
+fn the_description_stops(
+    arch: paths::Arch,
+    args: &Args,
+    (loader, kernel): (&std::path::Path, &cargo::Kernel),
+    natives: &[native::Built],
+    root: &std::path::Path,
+) -> Result<()> {
+    use ferrix_partition_desc::{DEVICE_BYTES, HEADER_BYTES};
+    let plain = "[[partition]]\nname = \"hello\"\nimage = \"sbin/partition-hello\"\n";
+    let one = described(root, plain)?;
+    let held = described(
+        root,
+        &format!(
+            "{plain}[[partition.devices]]\nkind = \"pci\"\nbdf = 512\nvendor = 4660\ndevice = 4584\n"
+        ),
+    )?;
+    let malformed = "the description is malformed";
+    for (carried, why) in [
+        (with(one.clone(), |bytes| put(bytes, 4, 3)), malformed),
+        (
+            with(one.clone(), |bytes| bytes.truncate(HEADER_BYTES - 1)),
+            malformed,
+        ),
+        (with(held.clone(), |bytes| put(bytes, 18, 62)), malformed),
+        (
+            with(held, |bytes| {
+                let device = bytes.get(HEADER_BYTES..HEADER_BYTES + DEVICE_BYTES);
+                let device = device.unwrap_or_default().to_vec();
+                let _ = bytes.splice(HEADER_BYTES..HEADER_BYTES, device).count();
+                put(bytes, 18, 2);
+                put(bytes, HEADER_BYTES + 2 * DEVICE_BYTES + 156, 2);
+            }),
+            "a device is listed twice",
+        ),
+        (
+            with(one.clone(), |bytes| put(bytes, HEADER_BYTES + 160, 9)),
+            "the description is malformed: Role",
+        ),
+        (
+            with(one, |bytes| bytes.truncate(bytes.len() - 1)),
+            "the description is malformed: Length",
+        ),
+    ] {
+        let initramfs = initramfs::build(None, natives, None, &carried)?;
+        let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+        qemu::test_description_stops(arch, &image, kernel, args, why)?;
+    }
+    Ok(())
+}
+
+/// A file server asked for where the description lists a safety device, whose disks it would be
+/// given besides: the kernel's stop, whatever the manager thinks of it (BTRFSD.md, BD.3).
+/// For a kernel with no file system of its own.
+pub(crate) fn a_server_beside_a_safety_device(
+    arch: paths::Arch,
+    args: &Args,
+    (loader, kernel): (&std::path::Path, &cargo::Kernel),
+    natives: &[native::Built],
+) -> Result<()> {
+    let root = paths::target_dir().join("server-beside");
+    crate::services::write_under(&root, "sbin/partition-hello", b"no one starts it")?;
+    let held = described(
+        &root,
+        "[[partition]]\nname = \"hello\"\nimage = \"sbin/partition-hello\"\n\
+         [[partition.devices]]\nkind = \"pci\"\nbdf = 512\nvendor = 4660\ndevice = 4584\n",
+    )?;
+    let by = native::build_one(
+        arch,
+        args.release,
+        &paths::target_dir(),
+        &native::NEEDS_A_SERVER,
+    )?;
+    let mut replaced = natives.to_vec();
+    let manager = replaced.iter_mut().find(|built| built.name == "partmgr");
+    manager
+        .ok_or_else(|| Error::new("no partmgr to replace"))?
+        .bytes
+        .clone_from(&by.bytes);
+    let initramfs = initramfs::build(None, &replaced, None, &[held])?;
+    let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+    let why = "a file server beside a safety device";
+    qemu::test_description_stops(arch, &image, kernel, args, why)
 }
 
 /// The machine's own partition as its row says (L.object.445): another image than the
@@ -354,7 +467,7 @@ fn test_first_processes(args: &Args) -> Result<()> {
             // 6564 Y.1, reversed at 6803 (iv)).
             let mut needs = described(&root, &device(0x0200))?;
             if let crate::ports::Content::Bytes(bytes) = &mut needs.content
-                && let Some(flag) = bytes.get_mut(16 + 168 + 4)
+                && let Some(flag) = bytes.get_mut(ferrix_partition_desc::HEADER_BYTES + 4)
             {
                 *flag = 1;
             }
@@ -379,19 +492,7 @@ fn test_first_processes(args: &Args) -> Result<()> {
                 args,
                 "shares its bus with another",
             )?;
-            let mut short = described(&root, plain)?;
-            if let crate::ports::Content::Bytes(bytes) = &mut short.content {
-                bytes.truncate(bytes.len() - 1);
-            }
-            let initramfs = initramfs::build(None, &natives, None, &[short])?;
-            let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
-            qemu::test_description_stops(
-                arch,
-                &image,
-                &kernel,
-                args,
-                "the description is malformed",
-            )?;
+            the_description_stops(arch, args, (&loader, &kernel), &natives, &root)?;
         }
         without_a_description_or_an_answer(arch, args, (&loader, &kernel), &natives, &carried)?;
     }
@@ -520,8 +621,8 @@ fn echo_through(host: u16) -> String {
     }
 }
 
-/// `--net`'s verdict (NATIVE-SERVICES-NET.md §2, L.object.396-398): the kernel made the
-/// unit's pair and held its declaration to be its own, reserved its ports for `linuxd`,
+/// `--net`'s verdict (NATIVE-SERVICES-NET.md §2, L.object.396-398): the manager
+/// reserved the unit's ports for `linuxd`, the kernel made its pair and wrote its declaration,
 /// `netd` took the declaration as the kernel's, and the front held its network end at each
 /// start, the one end kept across them.
 fn judge_net(arch: paths::Arch, lines: &[String], answer: &str) -> Result<()> {
@@ -530,8 +631,8 @@ fn judge_net(arch: paths::Arch, lines: &[String], answer: &str) -> Result<()> {
         missing.push(format!("the host's TCP 7 answered by the unit ({answer})"));
     }
     let wanted = [
-        "partmgr  1 units' network pairs made, each declaration the kernel's; 2 ports and ranges reserved for linuxd",
-        "netd     unit 0 (row 3) declared by the kernel: 1 TCP, 0 UDP, 1 ranges",
+        "partmgr  2 ports and ranges reserved for linuxd",
+        "netd     unit 0 (row 3) declared: 1 TCP, 0 UDP, 1 ranges",
         "linuxd   2 ports and ranges reserved for native services",
         "netd     unit 0 started: a fresh ring",
         "service-echo  up at 10.0.2.15/24",
@@ -638,9 +739,11 @@ const STARTS: u32 = 3;
 /// `--net` a unit's network pair (NATIVE-SERVICES-NET.md §7, NS-6a), and the wall clock a
 /// unit reads (§8, NS-11a).
 ///
-/// Verifies: L.object.390, L.object.396, L.object.397, L.object.398, L.object.399, L.object.413
+/// Verifies: L.object.396, L.object.397, L.object.413
+/// For the manager's L.object.390, L.object.398, L.object.399 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 /// Verifies: H.SCHED.32, L.object.420, L.object.421
-/// Verifies: L.object.435, L.object.436
+/// Verifies: L.object.435
+/// For the manager's L.object.436 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 fn test_services(args: &Args) -> Result<()> {
     boot_services(
         args,
@@ -1091,7 +1194,7 @@ const RESTARTED: &str = "devmgr   netd ended: started again";
 /// What the next `netd` says of the unit's declaration (`L.object.397`), of the address it
 /// found and of the unit's ring, and the unit.
 const KEPT_LINES: [&str; 4] = [
-    "netd     unit 0 (row 3) declared by the kernel: 1 TCP",
+    "netd     unit 0 (row 3) declared: 1 TCP",
     "netd     the last netd kept the machine's address: IPv4 true",
     "netd     unit 0 goes on: a ring in the memory it had",
     "service-echo  the ring is in the memory it had",

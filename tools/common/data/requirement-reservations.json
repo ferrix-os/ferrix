@@ -278,6 +278,13 @@
       "branch": "docs/ns-7b-grants",
       "date": "2026-12-12",
       "purpose": "docs/microkernel/BTRFSD-GRANTS.md (NS-7b, ledger 12342 OK IF N1-N8): H.STORE.9 a service unit's files reach it only by a grant the description names; L.btrfs.126-136 G.1-G.11 in order: withholding, no DiskUp/ENXIO, no other path, the description's grant rules, attested grant channels, the wall, read-only, hard links, bytes only on grant channels with zeroing, per-client bounds, mount rows"
+    },
+    {
+      "ids": ["L.object.378", "L.object.386-388", "L.object.390", "L.object.398-399", "L.object.436", "L.object.445"],
+      "owner": "n150-endfield",
+      "branch": "feature/description-out",
+      "date": "2027-01-02",
+      "purpose": "FIRST-PROCESS step 3c (ledger 12913, 12929 E8): the description's rows, services, links and the machine's row are read by ferrix-partmgr alone since 2027-01-02, and no kernel links their parser. They were the item's and are the manager's, stated in docs/microkernel/BOOT-AUTHORITY.md section 7 on L.object.380-383's terms until the manager is in the item ring with F-132's evidence."
     }
   ]
 }

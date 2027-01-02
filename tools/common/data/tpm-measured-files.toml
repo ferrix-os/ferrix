@@ -202,27 +202,11 @@ why = "init's inputs' directory, picked by linuxd out of the archive it was give
 
 [[call]]
 file = "src/kernel/core/boot_authority.rs"
-function = "manager_transfers"
-argument = "partition.image()"
-count = 1
-class = "digest"
-why = "a row's image path from the description; the manager compares the sealed image with the row's digest (K14)"
-
-[[call]]
-file = "src/kernel/core/boot_authority.rs"
-function = "push_handed"
+function = "provide"
 argument = "path"
 count = 1
 class = "digest"
-why = "a service row's handed image or data file, its path and digest from the description; the manager compares the sealed file with the row's digest before it hands it on (NS-4a)"
-
-[[call]]
-file = "src/kernel/core/boot_authority.rs"
-function = "push_handed"
-argument = "public"
-count = 1
-class = "public"
-why = "a service row's public data file (11632 T5): named without a digest, handed read-only and not executable to the naming unit alone, never parsed by item code"
+why = "a path the partition manager asks for, which it takes from the description the loader measured: a row's image or a handed file, which the manager compares with the digest beside that path (K14, NS-4a), or a service unit's public data file, which has none and is handed read-only and not executable to the naming unit alone, never parsed by item code (11632 T5). The manager itself is measured (event 4), so another path asked for is another manager"
 
 [[call]]
 file = "src/kernel/core/boot_authority.rs"
@@ -238,7 +222,7 @@ function = "sealed_file"
 argument = "path"
 count = 1
 class = "forward"
-why = "sealed_file's own parameter, passed on: it is called with DESCRIPTION, partition.image() and, by first_process, MANAGER_PATH"
+why = "sealed_file's own parameter, passed on: it is called with DESCRIPTION, with a path the manager asks for (provide) and, by first_process, MANAGER_PATH"
 
 [[call]]
 file = "src/kernel/core/discovery/appliance.rs"

@@ -1,7 +1,7 @@
 //! `linuxd`'s start page as the partition manager writes it and `linuxd` reads it: no kernel
 //! uses this (`docs/microkernel/FIRST-PROCESS.md` §3.1).
 
-use super::{DeviceFact, RESERVED_AT, RESERVED_MOST, RESERVED_SPAN_BYTES};
+use super::{DeviceFact, RESERVED_AT, RESERVED_BYTES, RESERVED_MOST, RESERVED_SPAN_BYTES};
 use crate::asked::{NUMBERS_AT, Numbers};
 
 /// A boot page's first word: "FXLINUXD" backwards in memory order.
@@ -73,6 +73,32 @@ impl BootPage {
         }
         out
     }
+}
+
+/// The reserved table for `spans` (protocol, first, last), or `None` past
+/// [`RESERVED_MOST`].
+#[must_use]
+pub fn reserved_table(spans: impl Iterator<Item = (u8, u16, u16)>) -> Option<[u8; RESERVED_BYTES]> {
+    let mut out = [0_u8; RESERVED_BYTES];
+    let mut count = 0_usize;
+    for (protocol, first, last) in spans {
+        if count == RESERVED_MOST {
+            return None;
+        }
+        let at = 4 + count * RESERVED_SPAN_BYTES;
+        let span = [protocol, 0]
+            .into_iter()
+            .chain(first.to_le_bytes())
+            .chain(last.to_le_bytes());
+        for (slot, byte) in out.iter_mut().skip(at).zip(span) {
+            *slot = byte;
+        }
+        count += 1;
+    }
+    for (slot, byte) in out.iter_mut().zip((count as u32).to_le_bytes()) {
+        *slot = byte;
+    }
+    Some(out)
 }
 
 /// The spans of a reserved table as a boot page holds it, at most [`RESERVED_MOST`]; a

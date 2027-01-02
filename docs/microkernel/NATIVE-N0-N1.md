@@ -76,7 +76,7 @@ are the build line's and the composition's (`x86_64/mod.rs:25`, `build_flags.rs:
 
 `in_ring0_when` for `ferrix-partition-desc` and `ferrix-cpio` (`certification-item.json`) becomes
 `["personality=user", "personality=none"]`, since the boot authority reads both in ring 0 under
-`none` too; `kernel_item.rs`'s `use ... as _` lines for them move to `not(ferrix_shape="micro")`.
+`none` too (since 2027-01-02 `ferrix-partition-held`, the device table's reader, in the first's place); `kernel_item.rs`'s `use ... as _` lines for them move to `not(ferrix_shape="micro")`.
 
 ## 3. The flag file (NM7)
 

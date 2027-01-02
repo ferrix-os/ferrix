@@ -55,6 +55,20 @@ fn channel_limits_are_role_specific() {
     );
 }
 
+/// The most images a unit is handed, and the most channel ends it holds, every link of a
+/// description, are the description's bounds.
+#[test]
+fn a_units_counts_are_the_descriptions_bounds() {
+    let most = |is: fn(&Held) -> bool| {
+        let row = SERVICE.0.iter().find(|row| is(&row.held));
+        row.map(|row| row.most)
+    };
+    let images = most(|held| matches!(held, Held::Image));
+    assert_eq!(images, Some(ferrix_partition_desc::MAX_HANDED));
+    let ends = most(|held| matches!(held, Held::Channel));
+    assert_eq!(ends, Some(ferrix_partition_desc::MAX_LINKS));
+}
+
 #[test]
 fn binding_and_reserve_follow_independent_kernel_modes() {
     for (row, bind, reserve) in [

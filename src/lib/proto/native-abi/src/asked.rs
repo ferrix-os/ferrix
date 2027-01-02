@@ -3,13 +3,12 @@
 //! alone, little-endian and of fixed width; no handle goes with either.
 //!
 //! ```text
-//! OPEN, kernel to manager:   0  "FXPO", version u32 = 2
+//! OPEN, kernel to manager:   0  "FXPO", version u32 = 3
 //!                            8  wall clock u64
 //!                           16  processors u32, device facts u32
 //!                           24  command line bytes u32, zero u32
-//!                           32  the reserved ports' table, `lift::RESERVED_BYTES`
-//!                          160  the command line, then the facts
-//! ASK, manager to kernel:    0  "FXPA", version u32 = 2, count u32, flags u32
+//!                           32  the command line, then the facts
+//! ASK, manager to kernel:    0  "FXPA", version u32 = 3, count u32, flags u32
 //!                           16  the file the archive begins behind, 64 bytes, NUL-padded;
 //!                               empty: all of it. There is one archive, for all of them
 //!                           80  `devmgr`'s image's path, 64 bytes, NUL-padded; empty: none.
@@ -27,18 +26,14 @@ pub mod compose;
 #[cfg(test)]
 mod tests;
 
-use crate::lift::RESERVED_BYTES;
-
 /// OPEN's first word.
 pub const OPEN_MAGIC: u32 = u32::from_le_bytes(*b"FXPO");
 /// ASK's first word.
 pub const ASK_MAGIC: u32 = u32::from_le_bytes(*b"FXPA");
 /// The one version of both.
-pub const VERSION: u32 = 2;
-/// Where OPEN's reserved ports are.
-pub const PORTS_AT: usize = 32;
+pub const VERSION: u32 = 3;
 /// Where OPEN's command line starts.
-pub const LINE_AT: usize = PORTS_AT + RESERVED_BYTES;
+pub const LINE_AT: usize = 32;
 /// Bytes before ASK's records.
 pub const ASK_HEADER: usize = DEVMGR_AT + PATH_BYTES;
 /// Where ASK names the file the archive begins behind.
@@ -153,10 +148,10 @@ pub struct Asked<'a> {
     pub page: &'a [u8; PAGE_BYTES],
 }
 
-/// The words OPEN begins with; the ports, the command line and the facts follow.
+/// The words OPEN begins with; the command line and the facts follow.
 #[must_use]
-pub fn open(wall_clock: u64, processors: u32, facts: u32, line: u32) -> [u8; PORTS_AT] {
-    let mut out = [0; PORTS_AT];
+pub fn open(wall_clock: u64, processors: u32, facts: u32, line: u32) -> [u8; LINE_AT] {
+    let mut out = [0; LINE_AT];
     let words = [
         u64::from(OPEN_MAGIC) | u64::from(VERSION) << 32,
         wall_clock,
@@ -170,18 +165,18 @@ pub fn open(wall_clock: u64, processors: u32, facts: u32, line: u32) -> [u8; POR
 }
 
 /// The little-endian word of `N` bytes at `at`.
-fn bytes_at<const N: usize>(bytes: &[u8], at: usize) -> Option<[u8; N]> {
+pub(crate) fn bytes_at<const N: usize>(bytes: &[u8], at: usize) -> Option<[u8; N]> {
     bytes.get(at..)?.first_chunk::<N>().copied()
 }
 
 /// The word at `at`.
-fn word(bytes: &[u8], at: usize) -> Option<u32> {
+pub(crate) fn word(bytes: &[u8], at: usize) -> Option<u32> {
     bytes_at(bytes, at).map(u32::from_le_bytes)
 }
 
 /// The path at `at`: what is before its first NUL, and nothing but NULs after that. Of
 /// printable bytes alone: the kernel says it in lines of its own.
-fn path(record: &[u8], at: usize) -> Option<&[u8]> {
+pub(crate) fn path(record: &[u8], at: usize) -> Option<&[u8]> {
     let field = record.get(at..at + PATH_BYTES)?;
     let end = field.iter().position(|&byte| byte == 0)?;
     let (path, rest) = field.split_at_checked(end)?;

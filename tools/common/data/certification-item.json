@@ -485,14 +485,14 @@
       "it is written against the VFS, which is load."
     ],
     "members": {
-      "ferrix-partition-desc": {
+      "ferrix-partition-held": {
         "ring": "item",
-        "path": "src/lib/proto/partition-desc",
+        "path": "src/lib/proto/partition-held",
         "in_ring0_when": [
           "personality=user"
         ],
-        "below": "the partitions description's bytes, from the sealed archive (L.object.323)",
-        "above": "the kernel's start of the first processes; the certified list's digests"
+        "below": "the partitions description's header and device table and the certified list, from the startup archive (L.object.323, 325)",
+        "above": "which devices are kept from devmgr; the certified list's digests. What is behind the device table is ferrix-partition-desc's, which no kernel links"
       },
       "ferrix-cpio": {
         "ring": "item",
@@ -615,6 +615,15 @@
         ],
         "below": "ferrix-vfs's `Inode`, which it serves on channel messages, and every length checked in `wire`",
         "above": "`linuxd`'s fs/served.rs and `btrfsd`. No kernel links it. `in_ring0_when` makes component_problems refuse a profile that chooses fs=server above level none, the fail-closed wanted until `btrfsd`'s item at M7 (BD.7)"
+      },
+      "ferrix-partition-desc": {
+        "ring": "load",
+        "path": "src/lib/proto/partition-desc",
+        "in_ring0_when": [
+          "personality=user"
+        ],
+        "below": "the partitions description's bytes, in a sealed object the kernel hands the manager",
+        "above": "ferrix-partmgr, which reads the whole description by it. In ring 0 until 2027-01-02; no kernel links it since (docs/microkernel/FIRST-PROCESS.md section 9.4). Certified with the manager (F-132), and refused above level none until then, as it is"
       },
       "ferrix-partmgr": {
         "ring": "load",

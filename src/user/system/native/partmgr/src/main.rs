@@ -12,6 +12,7 @@
 #![no_main]
 
 mod asking;
+mod needing;
 mod services;
 
 use ferrix_native_abi::first::{
@@ -22,8 +23,8 @@ use ferrix_native_abi::rights::{Requested, Rights, TPM_DEVICE_RIGHTS, UNIT_LOG_R
 use ferrix_native_abi::signals::Signals;
 use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
 use ferrix_partition_desc::{
-    Description, KIND_TPM, LINK_NET, MAX_BYTES, MAX_HANDED, MAX_PARTITIONS, ROLE_FILES, ROLE_LINUX,
-    ROLE_MACHINE, ROLE_SERVICE, ROLE_TPM,
+    Description, KIND_TPM, LINK_NET, MAX_BYTES, MAX_HANDED, MAX_PARTITIONS, ROLE_FILES,
+    ROLE_SERVICE, ROLE_TPM,
 };
 use ferrix_process_builder::build;
 use ferrix_rt::native::channel::{self, Channel};
@@ -51,6 +52,8 @@ pub(crate) enum Step {
     Line = 8,
     /// The request for partitions could not be written or sent.
     Ask = 9,
+    /// What the rows need could not be asked for, or what was given is not that.
+    Needs = 10,
 }
 
 /// What it keeps of a partition.
@@ -60,7 +63,7 @@ struct Running {
     restarts: u32,
     job: Job<Kernel>,
     /// What memory is left to the manager and all it starts, in bytes, promised or not
-    /// (`first::encode`). Said to a file server, whose cache keeps to a share of it.
+    /// (`needs`). Said to a file server, whose cache keeps to a share of it.
     promise: u64,
     image: Vmo<Kernel>,
     process: Option<Process<Kernel>>,
@@ -243,9 +246,8 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     let got = channel
         .read(&mut bytes, &mut handles)
         .map_err(|_| Step::Read)?;
-    let (images, devices, promise, described) =
+    let (devices, described) =
         decode(bytes.get(..got.bytes).unwrap_or(&[])).ok_or(Step::Message)?;
-    let (images, devices) = (images as usize, devices as usize);
     let handle = |index: usize| {
         OwnedHandle::from_raw(
             Kernel,
@@ -257,7 +259,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     ferrix_rt::log::use_debug_log(log);
     // The kernel's word that there is none, and its handles agreeing: nothing to start, and
     // the machine still stops if this process ends (`FX-0954`).
-    if !described {
+    if described == 0 {
         if got.handles != FIRST_HANDLES_ALONE {
             return Err(Step::Message);
         }
@@ -279,61 +281,39 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     description_vmo
         .read(file, 0)
         .map_err(|_| Step::Description)?;
-    // The kernel parsed it to filter devices; this reads it again for itself, cut to the
-    // length its header says, of either version.
-    let length = ferrix_partition_desc::length_of(file).ok_or(Step::Description)?;
-    let description = Description::parse(file.get(..length).ok_or(Step::Description)?)
-        .map_err(|_| Step::Description)?;
-    let handed_count: usize = description
+    // The kernel read its device table alone; this reads the whole, the file as long as the
+    // kernel found it and not the VMO's whole pages.
+    let file = file.get(..described as usize).ok_or(Step::Description)?;
+    let description = Description::parse(file).map_err(|why| {
+        say(format_args!("the description is malformed: {why:?}"));
+        Step::Description
+    })?;
+    let listed: usize = description
         .partitions()
-        .map(|partition| partition.handed().count())
+        .map(|partition| partition.devices().count())
         .sum();
-    // The machine's own partition is asked for by its image's path: no image of it is here.
-    let own = description
-        .partitions()
-        .filter(|partition| partition.role() != ROLE_MACHINE)
-        .count();
-    if own + handed_count != images || description.count() > MAX_PARTITIONS {
-        return Err(Step::Description);
-    }
-    // A file server's two channels come last, for it alone (BTRFSD §2).
-    let serves = description
-        .partitions()
-        .any(|partition| partition.role() == ROLE_FILES);
-    // Then each unit's network pair's end, in the links' order (NATIVE-SERVICES-NET.md §2).
-    let nets = description
-        .links()
-        .filter(|link| link.kind() == LINK_NET)
-        .count();
-    let after_server = FIRST_FIXED_HANDLES + images + devices + if serves { 2 } else { 0 };
-    if got.handles != after_server + nets {
+    if listed != devices as usize || got.handles != FIRST_FIXED_HANDLES + listed {
         return Err(Step::Message);
     }
-    let mut server_ends = serves.then(|| {
-        let first = FIRST_FIXED_HANDLES + images + devices;
-        [handle(first), handle(first + 1)]
-    });
+    let given = needing::ask(&channel, &description)?;
+    let mut server_ends = given.server();
     let port = port::create(Kernel).map_err(|_| Step::Port)?;
     let mut running: [Option<Running>; MAX_PARTITIONS] = [const { None }; MAX_PARTITIONS];
     let mut units = services::Services::new();
-    let mut next_device = FIRST_FIXED_HANDLES + images;
-    let mut next_image = FIRST_FIXED_HANDLES;
-    let mut next_handed = FIRST_FIXED_HANDLES + own;
+    let (mut next_device, mut next_image, mut next_handed) = (FIRST_FIXED_HANDLES, 0, 0);
     for (index, partition) in description.partitions().enumerate() {
-        if partition.role() == ROLE_MACHINE {
+        // The machine's own partition and any further one are the kernel's to start, when it
+        // is asked: no image and no device of theirs is here.
+        if !needing::started_here(&partition) {
             continue;
         }
-        let image = Vmo::from_owned(handle(next_image));
+        let image = Vmo::from_owned(given.image(next_image));
         next_image += 1;
-        // A further Linux partition is the kernel's to start; it has no device here.
-        if partition.role() == ROLE_LINUX {
-            continue;
-        }
         // A service's unit is started with the rest of its service, after every other row.
         if partition.role() == ROLE_SERVICE {
             let mut handed: [Option<Vmo<Kernel>>; MAX_HANDED] = [const { None }; MAX_HANDED];
             for slot in handed.iter_mut().take(partition.handed().count()) {
-                *slot = Some(Vmo::from_owned(handle(next_handed)));
+                *slot = Some(Vmo::from_owned(given.handed(next_handed)));
                 next_handed += 1;
             }
             // Its network end, the kernel's pair's, kept for every start (11596 Q2).
@@ -341,7 +321,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
                 .links()
                 .filter(|link| link.kind() == LINK_NET)
                 .position(|link| usize::from(link.from()) == index)
-                .map(|at| Channel::from_owned(handle(after_server + at)));
+                .map(|at| Channel::from_owned(given.net(at)));
             units.add(&description, index, image, handed, net);
             continue;
         }
@@ -377,7 +357,7 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
             digest: partition.digest(),
             restarts: partition.restarts(),
             job: child,
-            promise,
+            promise: given.share,
             image,
             process: None,
             start_channel: None,

@@ -40,6 +40,12 @@ test = false
 bench = false
 
 [[bin]]
+name = "asks-with-a-channel"
+path = "src/asks.rs"
+test = false
+bench = false
+
+[[bin]]
 name = "asks-for-more"
 path = "src/asks.rs"
 test = false
@@ -60,6 +66,49 @@ bench = false
 [[bin]]
 name = "asks-bad-devmgr"
 path = "src/asks.rs"
+test = false
+bench = false
+
+# And managers that ask for what they need as they may not, before they are ready.
+[[bin]]
+name = "needs-twice"
+path = "src/needs.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "needs-badly"
+path = "src/needs.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "needs-with-a-handle"
+path = "src/needs.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "needs-with-a-channel"
+path = "src/needs.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "needs-a-missing-file"
+path = "src/needs.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "needs-too-much"
+path = "src/needs.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "needs-a-server"
+path = "src/needs.rs"
 test = false
 bench = false
 

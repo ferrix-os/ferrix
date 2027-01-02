@@ -14,8 +14,11 @@ path = "lib.rs"
 [dependencies]
 ferrix-native-abi.workspace = true
 ferrix-blkring.workspace = true
-ferrix-partition-desc.workspace = true
 ferrix-kernel-interfaces.workspace = true
+
+[dev-dependencies]
+# The description's bounds, which SERVICE's counts must equal (a test).
+ferrix-partition-desc.workspace = true
 
 [lints]
 workspace = true

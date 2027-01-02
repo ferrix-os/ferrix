@@ -146,8 +146,8 @@ const LOG_TO_PASS_ON: Rights = Rights(Rights::WRITE.0 | Rights::DUPLICATE.0 | Ri
 const ARCHIVE: Rights = Rights(Rights::VMO.0 & !Rights::WRITE.0);
 
 /// The manager's channels: a file server's two, and each unit's network pair's end, at
-/// most one a link (NATIVE-SERVICES-NET.md §2).
-const MANAGER_CHANNELS: usize = 2 + ferrix_partition_desc::MAX_LINKS;
+/// most as many as `netd` has ports for (NATIVE-SERVICES-NET.md §2).
+const MANAGER_CHANNELS: usize = 2 + ferrix_native_abi::declared::NETD_FURTHER_ENDS;
 /// First-process grants selected by the kernel's bind and memory modes.
 #[derive(Debug)]
 pub struct Grants<const EXPLICIT_BIND: bool, const RETYPED: bool>;
@@ -222,13 +222,6 @@ impl<const EXPLICIT_BIND: bool, const RETYPED: bool> Grants<EXPLICIT_BIND, RETYP
         },
     ]);
 }
-
-// The SERVICE row's counts are the description's bounds: the most images a unit is
-// handed, and the most channel ends it holds, every link of a description.
-const _: () = assert!(
-    ferrix_partition_desc::MAX_HANDED == 4 && ferrix_partition_desc::MAX_LINKS == 32,
-    "SERVICE's counts are the description's bounds"
-);
 
 /// A unit of a native service (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a,
 /// ledger 11563 D4, L.object.389): what the partition manager hands each start of it, and

@@ -2,16 +2,28 @@
 //! partitions (`docs/microkernel/BOOT-AUTHORITY.md` §5).
 //!
 //! Fixed-width and little-endian, with no pointers, so that a reader needs no
-//! memory and walks it by bounded arithmetic. The kernel reads the magic, the
-//! bounds and the device lists; the partition manager reads the rest. The file
-//! is security-policy data: `gen-partitions.py` writes it, uncertified, and
+//! memory and walks it by bounded arithmetic. **The kernel reads the header and the device
+//! table behind it, and nothing else** (`ferrix_partition_held::devices`): which devices are kept from `devmgr` is
+//! its to hold (`docs/microkernel/FIRST-PROCESS.md` §9.4). The partition manager reads the
+//! whole. The file is security-policy data: `gen-partitions.py` writes it, uncertified, and
 //! `check-partitions.py`, separate code, reads the bytes in the built image and
 //! refuses what is wrong. A malformed one stops the boot, since reading it as
 //! empty would hand a safety device to `devmgr`.
 //!
+//! There is one version, 4: an image carries its description with the kernel and the manager
+//! that read it. Versions 1 to 3 had each row's devices in the row.
+//!
 //! ```text
-//! header, 16 bytes:  magic "FXPD", version u16 = 1, count u16,
-//!                    max_processes u32, ready_millis u32 (0: the kernel's default)
+//! header, 32 bytes:  magic "FXPD", version u16 = 4, count u16,
+//!                    max_processes u32, ready_millis u32 (0: the kernel's default),
+//!                    links u16, devices u16, reserved: zero to 32
+//! devices devices, DEVICE_BYTES each, every row's in the rows' order:
+//!   0   kind      u32  KIND_PCI, KIND_TREE or KIND_TPM
+//!   4   flags     u32  FLAG_NEEDS_CERTIFIED; a description adds it, never removes it
+//!   8   bdf       u32  segment 31:16, bus 15:8, devfn 7:0
+//!   12  ids       u32  vendor 15:0, device 31:16
+//!   16  path      64 bytes, NUL-padded: the tree node's whole path
+//!   80  compatible 32 bytes, NUL-padded
 //! count partitions, PARTITION_BYTES each:
 //!   0    name          32 bytes, NUL-padded
 //!   32   digest        32 bytes: the SHA-256 K14 measures
@@ -20,38 +32,21 @@
 //!   136  budget_ns     u64  (K9; zero until it lands)
 //!   144  window_ns     u64  (K9; zero until it lands)
 //!   152  restarts      u32  how many times it may be started again
-//!   156  devices       u32  how many of the next MAX_DEVICES are in use
-//!   160  role          u32  ROLE_PLAIN, or ROLE_FILES: the file server of its disks
+//!   156  devices       u32  how many of the table's next, at most MAX_DEVICES, are its
+//!   160  role          u32  one of ROLE_*
 //!   164  reserved      u32  zero
-//!   168  MAX_DEVICES devices, DEVICE_BYTES each:
-//!        0   kind      u32  KIND_PCI or KIND_TREE
-//!        4   flags     u32  FLAG_NEEDS_CERTIFIED; a description adds it, never removes it
-//!        8   bdf       u32  segment 31:16, bus 15:8, devfn 7:0
-//!        12  ids       u32  vendor 15:0, device 31:16
-//!        16  path      64 bytes, NUL-padded: the tree node's whole path
-//!        80  compatible 32 bytes, NUL-padded
-//! ```
-//!
-//! **Version 2** (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a; ledger 11563 D1-D5):
-//! the same, with a longer header, a service part after each partition, and a links table.
-//! A version-1 file is read exactly as before; a version-2 file is read by version 2's
-//! rules; a version-3 file by those and one more role; any other version is refused by name
-//! ([`Malformed::Version`]).
-//!
-//! ```text
-//! header, 32 bytes:  magic "FXPD", version u16 = 2, count u16,
-//!                    max_processes u32, ready_millis u32, links u16, reserved: zero to 32
-//! count partitions, PARTITION_BYTES_2 each: a version-1 partition, then
-//!   1064 app         32 bytes, NUL-padded: the app whose service the row is a unit of
-//!   1096 limit_bytes u64  its job's memory limit
-//!   1104 handed      u32  how many of the next MAX_HANDED are in use
-//!   1108 log_rate    u32  its service's rate on the debug log, bytes a second (NS-12): zero
-//!                         for [`LOG_RATE_DEFAULT`], at most [`LOG_RATE_MAX`]; the rows of
-//!                         one app agree, and every service's together at most
-//!                         [`LOG_RATES_MOST`]
-//!   1112 MAX_HANDED handed images, HANDED_BYTES each: path 64 bytes NUL-padded, digest 32,
-//!        flags u32 (HANDED_DATA, HANDED_PUBLIC; none: an executable image), reserved u32
-//!   every byte of the service part zero in a row that is not ROLE_SERVICE
+//!   168  the service part (`docs/microkernel/NATIVE-SERVICES.md` §3.4, NS-4a; ledger 11563
+//!        D1-D5), every byte of it zero in a row that is not ROLE_SERVICE:
+//!        0   app         32 bytes, NUL-padded: the app whose service the row is a unit of
+//!        32  limit_bytes u64  its job's memory limit
+//!        40  handed      u32  how many of the next MAX_HANDED are in use
+//!        44  log_rate    u32  its service's rate on the debug log, bytes a second (NS-12):
+//!                             zero for [`LOG_RATE_DEFAULT`], at most [`LOG_RATE_MAX`]; the
+//!                             rows of one app agree, and every service's together at most
+//!                             [`LOG_RATES_MOST`]
+//!        48  MAX_HANDED handed images, HANDED_BYTES each: path 64 bytes NUL-padded, digest
+//!            32, flags u32 (HANDED_DATA, HANDED_PUBLIC; none: an executable image),
+//!            reserved u32
 //! links LINK_BYTES each:
 //!   0  from u16, 2 to u16 (row indexes), 4 kind u32, 8 name 32 bytes NUL-padded,
 //!   40 payload, PAYLOAD_BYTES, by kind; what a kind does not use is zero:
@@ -66,31 +61,27 @@
 //!                    service, `to` the one ROLE_TPM row (TPM-SEALED-KEYS.md §4)
 //!      LINK_LOG:     none: the one unit of the description that reads the kernel log, `to` =
 //!                    `from` (LODE-USER-KERNEL.md §1a)
-//! A ROLE_TPM row (at most one) holds only KIND_TPM devices, and only it holds them.
 //! ```
 //!
-//! **Version 3** (`docs/microkernel/FIRST-PROCESS.md` §3.6, L.object.445): version 2's bytes, and
-//! at most one `ROLE_MACHINE` row: the partition whose end is the machine's, `linuxd`'s. It says
-//! the image, and in `reserve_pages` its frames, or 0 for all that is left. Every other field of
-//! it but its name is zero, its digest too: nobody measures what builds its programs' code as
-//! it runs, and no sealed copy of its image is made.
+//! A `ROLE_TPM` row (at most one) holds only `KIND_TPM` devices, and only it holds them.
+//! A `ROLE_MACHINE` row (at most one; `docs/microkernel/FIRST-PROCESS.md` §3.6, L.object.445) is
+//! the partition whose end is the machine's, `linuxd`'s. It says the image, and in
+//! `reserve_pages` its frames, or 0 for all that is left. Every other field of it but its name
+//! is zero, its digest too: nobody measures what builds its programs' code as it runs, and no
+//! sealed copy of its image is made.
 
 #![no_std]
 
-pub mod certified;
 #[cfg(test)]
 mod tests;
 
-/// The file's first four bytes.
-pub const MAGIC: [u8; 4] = *b"FXPD";
-/// The first version: no services, no links.
-pub const VERSION: u16 = 1;
-/// The version with services and links (NS-4a).
-pub const VERSION_2: u16 = 2;
-/// The version with a row for the machine's own partition (L.object.445).
-pub const VERSION_3: u16 = 3;
-/// Bytes of the header from version 2 on.
-pub const HEADER_BYTES_2: usize = 32;
+pub use ferrix_partition_held::devices::Device;
+pub use ferrix_partition_held::{
+    DEVICE_BYTES, FLAG_NEEDS_CERTIFIED, HEADER_BYTES, KIND_PCI, KIND_TPM, KIND_TREE, MAGIC,
+    MAX_LISTED, VERSION,
+};
+use ferrix_partition_held::{half, word};
+
 /// The most images one service row is handed besides its own.
 pub const MAX_HANDED: usize = 4;
 /// Bytes of a handed image: its path, then its digest.
@@ -100,12 +91,10 @@ pub const HANDED_DATA: u32 = 1;
 /// A public data file (TPM-SEALED-KEYS.md §6, ledger 11632 T5): read-only, not executable,
 /// named without a digest (the field zero) and compared with none; only a service row holds one.
 pub const HANDED_PUBLIC: u32 = 2;
-/// Bytes of a partition's service part, from version 2 on.
+/// Bytes of a partition's service part.
 pub const SERVICE_BYTES: usize = HANDED_AT + MAX_HANDED * HANDED_BYTES;
 /// Where the handed images start in the service part.
 const HANDED_AT: usize = 48;
-/// Bytes of a partition from version 2 on.
-pub const PARTITION_BYTES_2: usize = PARTITION_BYTES + SERVICE_BYTES;
 /// The most links a description names.
 pub const MAX_LINKS: usize = 32;
 /// Bytes of a link.
@@ -159,21 +148,19 @@ pub const LOG_RATE_MAX: u32 = 2048;
 pub const LOG_RATES_MOST: u32 = (128 * 1024) / 8;
 /// The most times a service may be started again.
 pub const MOST_RESTARTS: u32 = 1000;
-/// Bytes of the header.
-pub const HEADER_BYTES: usize = 16;
 /// The most partitions a description names.
 pub const MAX_PARTITIONS: usize = 16;
 /// The most devices one partition holds.
 pub const MAX_DEVICES: usize = 8;
-/// Bytes of a device.
-pub const DEVICE_BYTES: usize = 112;
 /// Bytes of a partition.
-pub const PARTITION_BYTES: usize = DEVICES_AT + MAX_DEVICES * DEVICE_BYTES;
-/// Where a partition's devices start.
-const DEVICES_AT: usize = 168;
-/// The largest file, of any version.
-pub const MAX_BYTES: usize =
-    HEADER_BYTES_2 + MAX_PARTITIONS * PARTITION_BYTES_2 + MAX_LINKS * LINK_BYTES;
+pub const PARTITION_BYTES: usize = SERVICE_AT + SERVICE_BYTES;
+/// Where a partition's service part starts.
+const SERVICE_AT: usize = 168;
+/// The largest file.
+pub const MAX_BYTES: usize = HEADER_BYTES
+    + MAX_LISTED * DEVICE_BYTES
+    + MAX_PARTITIONS * PARTITION_BYTES
+    + MAX_LINKS * LINK_BYTES;
 /// A partition with nothing more to be given.
 pub const ROLE_PLAIN: u32 = 0;
 /// A file server (`docs/microkernel/BTRFSD.md`): its start carries the block
@@ -184,29 +171,18 @@ pub const ROLE_FILES: u32 = 1;
 /// `reserve_pages` is its memory, in frames.
 pub const ROLE_LINUX: u32 = 2;
 /// A unit of a native service (`docs/microkernel/NATIVE-SERVICES.md` §2): started by the
-/// manager, in a job of its own, restarted with the rest of its service. Not in version 1.
+/// manager, in a job of its own, restarted with the rest of its service.
 pub const ROLE_SERVICE: u32 = 3;
 /// The TPM service (TPM-SEALED-KEYS.md §4): the one row that holds the TPM's node, a
-/// [`KIND_TPM`] device. At most one; not in version 1.
+/// [`KIND_TPM`] device. At most one.
 pub const ROLE_TPM: u32 = 5;
 /// The machine's own partition, whose end is the machine's (`docs/microkernel/FIRST-PROCESS.md`
-/// §3.6): the kernel makes it when the manager asks. At most one; version 3 only.
+/// §3.6): the kernel makes it when the manager asks. At most one.
 pub const ROLE_MACHINE: u32 = 6;
 /// The most [`ROLE_LINUX`] rows: what one request to the kernel holds beside the machine's own
 /// partition (`ferrix_native_abi::asked::MOST`).
 pub const MAX_FURTHER: usize = 3;
-/// A PCI function.
-pub const KIND_PCI: u32 = 1;
-/// A device-tree node.
-pub const KIND_TREE: u32 = 2;
-/// The TPM's node (TPM-SEALED-KEYS.md §4), in a [`ROLE_TPM`] row alone; not in version 1.
-pub const KIND_TPM: u32 = 3;
-/// A driver of this device must pass K14's grant.
-pub const FLAG_NEEDS_CERTIFIED: u32 = 1;
 
-/// The handles of the manager's first message before its images and devices, as
-/// `ferrix-native-abi`'s `first` has it.
-const MANAGER_FIXED_HANDLES: usize = 3;
 /// A channel message's most handles.
 const MANAGER_MOST_HANDLES: usize = 64;
 
@@ -225,31 +201,17 @@ pub enum Malformed {
     Reserved,
     /// A partition says more devices than [`MAX_DEVICES`].
     Devices,
-    /// A device of a kind this version does not have, or a flag it does not.
+    /// A device of a kind there is not, or a flag, or a row's count of them past the table.
     Device,
     /// A name, path or compatible that does not end in NUL padding.
     Text,
-    /// A role this version does not have, more rows of one than there may be, or a field that
+    /// A role there is not, more rows of one than there may be, or a field that
     /// the row's role leaves zero.
     Role,
     /// A service row's part out of its bounds, or a part where no service is.
     Service,
     /// A link out of its bounds: a kind, a row or a payload.
     Link,
-}
-
-fn word(bytes: &[u8], at: usize) -> u32 {
-    bytes
-        .get(at..at + 4)
-        .and_then(|four| <[u8; 4]>::try_from(four).ok())
-        .map_or(0, u32::from_le_bytes)
-}
-
-fn half(bytes: &[u8], at: usize) -> u16 {
-    bytes
-        .get(at..at + 2)
-        .and_then(|two| <[u8; 2]>::try_from(two).ok())
-        .map_or(0, u16::from_le_bytes)
 }
 
 fn long(bytes: &[u8], at: usize) -> u64 {
@@ -271,27 +233,18 @@ fn zero(bytes: &[u8]) -> bool {
     bytes.iter().all(|&byte| byte == 0)
 }
 
-/// How long a file whose first bytes are `header` is, by its version, count and links: what
+/// How long a file whose first bytes are `header` is, by its counts: what
 /// a reader that holds more than the file (a VMO's whole pages) cuts it to. `None` for a
 /// header too short, of another magic or version, or past the bounds.
 #[must_use]
 pub fn length_of(header: &[u8]) -> Option<usize> {
-    if header.get(..4) != Some(&MAGIC[..]) {
-        return None;
-    }
-    let count = usize::from(half(header, 6));
-    if count > MAX_PARTITIONS {
-        return None;
-    }
-    match half(header, 4) {
-        VERSION if header.len() >= HEADER_BYTES => Some(HEADER_BYTES + count * PARTITION_BYTES),
-        VERSION_2 | VERSION_3 if header.len() >= HEADER_BYTES_2 => {
-            let links = usize::from(half(header, 16));
-            (links <= MAX_LINKS)
-                .then_some(HEADER_BYTES_2 + count * PARTITION_BYTES_2 + links * LINK_BYTES)
-        }
-        _ => None,
-    }
+    let header = header.first_chunk::<HEADER_BYTES>()?;
+    let [count, links, devices] = [6, 16, 18].map(|at| usize::from(half(header, at)));
+    let good = header.starts_with(&MAGIC) && half(header, 4) == VERSION;
+    let within = count <= MAX_PARTITIONS && links <= MAX_LINKS && devices <= MAX_LISTED;
+    (good && within).then_some(
+        HEADER_BYTES + devices * DEVICE_BYTES + count * PARTITION_BYTES + links * LINK_BYTES,
+    )
 }
 
 /// A description, checked whole. The default is what an image with none describes: no
@@ -299,7 +252,7 @@ pub fn length_of(header: &[u8]) -> Option<usize> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Description<'a> {
     bytes: &'a [u8],
-    version: u16,
+    devices: usize,
     count: usize,
     links: usize,
     max_processes: u32,
@@ -313,45 +266,40 @@ impl<'a> Description<'a> {
     ///
     /// [`Malformed`].
     pub fn parse(bytes: &'a [u8]) -> Result<Description<'a>, Malformed> {
-        let header = bytes.get(..HEADER_BYTES).ok_or(Malformed::Length)?;
-        if header.get(..4) != Some(&MAGIC[..]) {
+        let header = bytes
+            .first_chunk::<HEADER_BYTES>()
+            .ok_or(Malformed::Length)?;
+        if !header.starts_with(&MAGIC) {
             return Err(Malformed::Magic);
         }
-        let version = half(header, 4);
-        if !(VERSION..=VERSION_3).contains(&version) {
+        if half(header, 4) != VERSION {
             return Err(Malformed::Version);
         }
-        let count = usize::from(half(header, 6));
-        if count > MAX_PARTITIONS {
+        let [count, links, devices] = [6, 16, 18].map(|at| usize::from(half(header, at)));
+        if count > MAX_PARTITIONS || links > MAX_LINKS || devices > MAX_LISTED {
             return Err(Malformed::TooMany);
         }
-        let links = if version != VERSION {
-            let header = bytes.get(..HEADER_BYTES_2).ok_or(Malformed::Length)?;
-            if !zero(header.get(18..HEADER_BYTES_2).unwrap_or(&[1])) {
-                return Err(Malformed::Reserved);
-            }
-            let links = usize::from(half(header, 16));
-            if links > MAX_LINKS {
-                return Err(Malformed::TooMany);
-            }
-            links
-        } else {
-            0
-        };
+        if !header.get(20..).is_some_and(zero) {
+            return Err(Malformed::Reserved);
+        }
         if Some(bytes.len()) != length_of(bytes) {
             return Err(Malformed::Length);
         }
         let description = Description {
             bytes,
-            version,
+            devices,
             count,
             links,
             max_processes: word(header, 8),
             ready_millis: word(header, 12),
         };
-        description
-            .partitions()
-            .try_for_each(|row| row.check(version))?;
+        // Each row's devices are the table's next, and every one of the table's is some row's. A
+        // row that says more than there are is no row ([`Description::partition`]).
+        let held: usize = description.partitions().map(|row| row.device_count()).sum();
+        if held != devices || description.partitions().count() != count {
+            return Err(Malformed::Devices);
+        }
+        description.partitions().try_for_each(|row| row.check())?;
         let of = |role| {
             let rows = description.partitions();
             rows.filter(|row| row.role() == role).count()
@@ -372,10 +320,6 @@ impl<'a> Description<'a> {
         {
             return Err(Malformed::Role);
         }
-        let devices: usize = description
-            .partitions()
-            .map(|partition| partition.devices().count())
-            .sum();
         let handed: usize = description
             .partitions()
             .map(|partition| partition.handed().count())
@@ -384,9 +328,10 @@ impl<'a> Description<'a> {
             .links()
             .filter(|link| link.kind() == LINK_NET)
             .count();
-        // The machine's own image is no handle of the manager's.
-        let images = count - machines + handed;
-        if MANAGER_FIXED_HANDLES + 2 * servers + images + nets + devices > MANAGER_MOST_HANDLES {
+        // What the kernel answers the manager with in one message: the images but those of the
+        // partitions it makes itself, the files handed on, and the channel ends.
+        let images = count - machines - of(ROLE_LINUX) + handed;
+        if 2 * servers + images + nets > MANAGER_MOST_HANDLES {
             return Err(Malformed::TooMany);
         }
         Ok(description)
@@ -398,28 +343,9 @@ impl<'a> Description<'a> {
         self.count
     }
 
-    /// Its version: [`VERSION`], [`VERSION_2`] or [`VERSION_3`].
-    #[must_use]
-    pub const fn version(&self) -> u16 {
-        self.version
-    }
-
-    /// Bytes of one of its partitions.
-    const fn stride(&self) -> usize {
-        if self.version == VERSION {
-            PARTITION_BYTES
-        } else {
-            PARTITION_BYTES_2
-        }
-    }
-
-    /// Bytes of its header.
-    const fn header(&self) -> usize {
-        if self.version == VERSION {
-            HEADER_BYTES
-        } else {
-            HEADER_BYTES_2
-        }
+    /// Where its first partition is.
+    const fn rows_at(&self) -> usize {
+        HEADER_BYTES + self.devices * DEVICE_BYTES
     }
 
     /// Link `index`.
@@ -428,13 +354,13 @@ impl<'a> Description<'a> {
         if index >= self.links {
             return None;
         }
-        let at = self.header() + self.count * self.stride() + index * LINK_BYTES;
+        let at = self.rows_at() + self.count * PARTITION_BYTES + index * LINK_BYTES;
         self.bytes
             .get(at..at + LINK_BYTES)
             .map(|bytes| Link { bytes })
     }
 
-    /// Every link: none in version 1.
+    /// Every link.
     pub fn links(&self) -> impl Iterator<Item = Link<'a>> + use<'a> {
         let description = *self;
         (0..self.links).filter_map(move |index| description.link(index))
@@ -538,10 +464,22 @@ impl<'a> Description<'a> {
         if index >= self.count {
             return None;
         }
-        let at = self.header() + index * self.stride();
-        self.bytes
-            .get(at..at + self.stride())
-            .map(|bytes| Partition { bytes })
+        let bytes = |index: usize| {
+            let at = self.rows_at() + index * PARTITION_BYTES;
+            self.bytes.get(at..at + PARTITION_BYTES)
+        };
+        // Its devices are behind those of the rows before it. A count past the most is
+        // refused where the row is judged.
+        let held = |index| bytes(index).map_or(0, |row| word(row, 156) as usize);
+        let before: usize = (0..index).map(held).sum();
+        let (table, _) = self
+            .bytes
+            .get(HEADER_BYTES..self.rows_at())?
+            .as_chunks::<DEVICE_BYTES>();
+        Some(Partition {
+            bytes: bytes(index)?,
+            devices: table.get(before..before.saturating_add(held(index)))?,
+        })
     }
 
     /// Every partition.
@@ -555,6 +493,7 @@ impl<'a> Description<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct Partition<'a> {
     bytes: &'a [u8],
+    devices: &'a [[u8; DEVICE_BYTES]],
 }
 
 /// A service part's handed files: `handed` in use, each with a path, a known flag, the
@@ -634,23 +573,10 @@ fn check_kind(link: &Link<'_>, from: &Partition<'_>, to: &Partition<'_>) -> Resu
 const PAGE_BYTES: u64 = 4096;
 
 impl<'a> Partition<'a> {
-    fn check(&self, version: u16) -> Result<(), Malformed> {
-        self.check_common(version)?;
-        let tpm_devices = self
-            .devices()
-            .filter(|device| device.kind() == KIND_TPM)
-            .count();
-        if version == VERSION {
-            return if matches!(self.role(), ROLE_PLAIN | ROLE_FILES | ROLE_LINUX)
-                && tpm_devices == 0
-            {
-                Ok(())
-            } else {
-                Err(Malformed::Role)
-            };
-        }
-        self.check_single(version, tpm_devices)?;
-        let part = self.bytes.get(PARTITION_BYTES..).unwrap_or(&[]);
+    fn check(&self) -> Result<(), Malformed> {
+        self.check_common()?;
+        self.check_single()?;
+        let part = self.part();
         if self.role() != ROLE_SERVICE {
             return if zero(part) {
                 Ok(())
@@ -681,16 +607,18 @@ impl<'a> Partition<'a> {
     /// Whether a [`ROLE_MACHINE`] row names an image and leaves every other field zero but its
     /// name and its frames.
     fn is_a_machine(&self) -> bool {
-        let mut rest = [32..64, 136..160, 164..PARTITION_BYTES_2].into_iter();
+        let mut rest = [32..64, 136..160, 164..PARTITION_BYTES].into_iter();
         !self.image().is_empty() && rest.all(|range| self.bytes.get(range).is_some_and(zero))
     }
 
     /// The two rows a description has one of at the most: the TPM's node in the TPM row
-    /// alone, and nothing else there; and the machine's own partition in version 3 alone.
-    fn check_single(&self, version: u16, tpm_devices: usize) -> Result<(), Malformed> {
-        if self.role() == ROLE_MACHINE && (version != VERSION_3 || !self.is_a_machine()) {
+    /// alone, and nothing else there; and the machine's own partition.
+    fn check_single(&self) -> Result<(), Malformed> {
+        if self.role() == ROLE_MACHINE && !self.is_a_machine() {
             return Err(Malformed::Role);
         }
+        let tpms = self.devices().filter(|device| device.kind() == KIND_TPM);
+        let tpm_devices = tpms.count();
         let all_tpm = tpm_devices == self.devices().count();
         if (self.role() == ROLE_TPM) != (tpm_devices > 0) || (self.role() == ROLE_TPM && !all_tpm) {
             return Err(Malformed::Role);
@@ -698,20 +626,19 @@ impl<'a> Partition<'a> {
         Ok(())
     }
 
-    fn check_common(&self, version: u16) -> Result<(), Malformed> {
+    fn check_common(&self) -> Result<(), Malformed> {
         if text(self.bytes.get(..32).unwrap_or(&[])).is_none()
             || text(self.bytes.get(64..128).unwrap_or(&[])).is_none()
         {
             return Err(Malformed::Text);
         }
-        if word(self.bytes, 156) as usize > MAX_DEVICES {
+        if self.device_count() > MAX_DEVICES {
             return Err(Malformed::Devices);
         }
         if !matches!(
             self.role(),
             ROLE_PLAIN | ROLE_FILES | ROLE_LINUX | ROLE_SERVICE | ROLE_TPM | ROLE_MACHINE
-        ) || (version == VERSION && self.role() > ROLE_LINUX)
-        {
+        ) {
             return Err(Malformed::Role);
         }
         // Nothing gives a further partition more than its memory, and it must say that.
@@ -721,7 +648,7 @@ impl<'a> Partition<'a> {
         if word(self.bytes, 164) != 0 {
             return Err(Malformed::Reserved);
         }
-        self.devices().try_for_each(|device| device.check(version))
+        self.devices().try_for_each(|device| check_device(&device))
     }
 
     /// Its name.
@@ -776,9 +703,9 @@ impl<'a> Partition<'a> {
         word(self.bytes, 160)
     }
 
-    /// The service part, empty in version 1.
+    /// The service part.
     fn part(&self) -> &'a [u8] {
-        self.bytes.get(PARTITION_BYTES..).unwrap_or(&[])
+        self.bytes.get(SERVICE_AT..).unwrap_or(&[])
     }
 
     /// The app whose service it is a unit of; empty but for a service row.
@@ -820,95 +747,34 @@ impl<'a> Partition<'a> {
         })
     }
 
+    /// How many devices it says are its.
+    fn device_count(&self) -> usize {
+        word(self.bytes, 156) as usize
+    }
+
     /// Its devices.
     pub fn devices(&self) -> impl Iterator<Item = Device<'a>> + use<'a> {
-        let bytes = self.bytes;
-        let count = (word(bytes, 156) as usize).min(MAX_DEVICES);
-        (0..count).filter_map(move |index| {
-            let at = DEVICES_AT + index * DEVICE_BYTES;
-            bytes
-                .get(at..at + DEVICE_BYTES)
-                .map(|bytes| Device { bytes })
-        })
+        self.devices.iter().map(Device)
     }
 }
 
-/// One device of a partition.
-#[derive(Clone, Copy, Debug)]
-pub struct Device<'a> {
-    bytes: &'a [u8],
+/// A device's kind and flags known (a TPM's naming no place), and its texts NUL-padded.
+fn check_device(device: &Device<'_>) -> Result<(), Malformed> {
+    let tpm = device.kind() == KIND_TPM;
+    if !(matches!(device.kind(), KIND_PCI | KIND_TREE) || tpm)
+        || device.flags() & !FLAG_NEEDS_CERTIFIED != 0
+        || (tpm && device.names_a_place())
+    {
+        return Err(Malformed::Device);
+    }
+    let texts = [16..80, 80..112].map(|at| text(device.0.get(at).unwrap_or(&[])));
+    if texts.contains(&None) {
+        return Err(Malformed::Text);
+    }
+    Ok(())
 }
 
-impl<'a> Device<'a> {
-    /// Its kind and flags known (a TPM's not in version 1, naming no place), and its
-    /// texts NUL-padded.
-    fn check(&self, version: u16) -> Result<(), Malformed> {
-        let tpm = version != VERSION && self.kind() == KIND_TPM;
-        if !(matches!(self.kind(), KIND_PCI | KIND_TREE) || tpm)
-            || self.flags() & !FLAG_NEEDS_CERTIFIED != 0
-            || (tpm && self.names_a_place())
-        {
-            return Err(Malformed::Device);
-        }
-        if text(self.bytes.get(16..80).unwrap_or(&[])).is_none()
-            || text(self.bytes.get(80..112).unwrap_or(&[])).is_none()
-        {
-            return Err(Malformed::Text);
-        }
-        Ok(())
-    }
-
-    /// Whether any location field is not zero: what a TPM's record may not do, since
-    /// the ACPI TPM2 table, not the description, says where the one TPM is
-    /// (TPM-SEALED-KEYS.md §4, L.object.379).
-    #[must_use]
-    pub fn names_a_place(&self) -> bool {
-        self.bdf() != 0
-            || self.ids() != 0
-            || self
-                .bytes
-                .get(16..DEVICE_BYTES)
-                .is_none_or(|place| place.iter().any(|&byte| byte != 0))
-    }
-
-    /// [`KIND_PCI`] or [`KIND_TREE`].
-    #[must_use]
-    pub fn kind(&self) -> u32 {
-        word(self.bytes, 0)
-    }
-
-    /// Its flags.
-    #[must_use]
-    pub fn flags(&self) -> u32 {
-        word(self.bytes, 4)
-    }
-
-    /// A PCI function's address.
-    #[must_use]
-    pub fn bdf(&self) -> u32 {
-        word(self.bytes, 8)
-    }
-
-    /// A PCI function's vendor, then device, in one word.
-    #[must_use]
-    pub fn ids(&self) -> u32 {
-        word(self.bytes, 12)
-    }
-
-    /// A tree node's whole path.
-    #[must_use]
-    pub fn path(&self) -> &'a [u8] {
-        text(self.bytes.get(16..80).unwrap_or(&[])).unwrap_or(&[])
-    }
-
-    /// A tree node's compatible.
-    #[must_use]
-    pub fn compatible(&self) -> &'a [u8] {
-        text(self.bytes.get(80..112).unwrap_or(&[])).unwrap_or(&[])
-    }
-}
-
-/// One link of a version-2 description.
+/// One link.
 #[derive(Clone, Copy, Debug)]
 pub struct Link<'a> {
     bytes: &'a [u8],

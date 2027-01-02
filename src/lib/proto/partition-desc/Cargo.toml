@@ -1,6 +1,6 @@
 [package]
 name = "ferrix-partition-desc"
-description = "The partition manager's static description: fixed-width, little-endian, one bounded parser for the kernel's device list and the manager's rest"
+description = "The partition manager's static description: fixed-width, little-endian, one bounded parser, the manager's"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ferrix-partition-held.workspace = true
 
 [dev-dependencies]
 # The kernel's own most, which the description's must equal (a test).

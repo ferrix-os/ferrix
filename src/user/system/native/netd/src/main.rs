@@ -238,7 +238,7 @@ struct Netd {
     second_ring: Option<u64>,
     /// Whether another `netd` ran before this one: the units' pairs are then only for `AGAIN`.
     again: bool,
-    /// Each native service unit: its end of the kernel's pair and what the kernel declared.
+    /// Each native service unit: its end of the kernel's pair and its declaration, which the kernel relayed.
     units: Vec<UnitPort>,
     /// The Linux side's DHCP lease, as `netd` follows it from the frames (§5).
     follower: Option<ferrix_netswitch::lease::Follower>,
@@ -399,7 +399,7 @@ impl Netd {
             let declared = &unit.declared;
             match steering.declare(index, steered(declared)) {
                 Ok(()) => ferrix_rt::notice!(
-                    "netd     unit {} (row {}) declared by the kernel: {} TCP, {} UDP, {} ranges",
+                    "netd     unit {} (row {}) declared: {} TCP, {} UDP, {} ranges",
                     index,
                     declared.row(),
                     declared.tcp().count(),
@@ -1603,7 +1603,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
     let mut units = Vec::new();
     // All written before this process ran, so that an empty channel is the end of them:
     // each further end, `devmgr` saying as the kernel said whether it is a partition's
-    // cores or a unit's network end (F-147), and of a unit what the kernel declared.
+    // cores or a unit's network end (F-147), and of a unit its declaration, which the kernel relayed.
     for _ in 0..ferrix_native_abi::declared::NETD_FURTHER_ENDS {
         let mut said = [0_u8; ferrix_netswitch::unit::GIVEN_BYTES];
         let mut end = [Handle::INVALID; 1];
@@ -1670,7 +1670,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
     netd.run()
 }
 
-/// A native service unit: its end of the kernel's pair, what the kernel declared, and its
+/// A native service unit: its end of the kernel's pair, its declaration, and its
 /// ring, made at each of its starts.
 struct UnitPort {
     /// The kernel's pair: where the machine's first `netd` and the unit talk, and where a
@@ -1691,7 +1691,7 @@ impl UnitPort {
     }
 }
 
-/// A kernel-written declaration as the steering table takes it.
+/// A declaration the kernel relayed as the steering table takes it.
 fn steered(declared: &ferrix_native_abi::declared::Declared) -> ferrix_netswitch::steer::Declared {
     use ferrix_netswitch::steer::{Declared, Protocol};
     let mut out = Declared::default();

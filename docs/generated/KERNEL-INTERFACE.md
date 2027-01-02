@@ -4465,7 +4465,7 @@ checks above is `pub` for raised checks (F3).
 | `ReadyList::take` | method | item, load, bin |  |
 | `ReadyList::tells` | method | load |  |
 | `WaitQueue::hook` | method | load, bin |  |
-| `WaitQueue::listed` | method | load, bin |  |
+| `WaitQueue::listed` | method | item, load, bin |  |
 | `WaitQueue::listed_now` | method | load |  |
 | `WaitQueue::new` | method | item, load, bin |  |
 | `WaitQueue::unhook` | method | load |  |

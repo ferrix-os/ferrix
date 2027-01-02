@@ -31,26 +31,6 @@ fn oversized_shortfall_retries_at_zero() {
     );
 }
 
-#[test]
-fn manager_counts_each_file_server_and_skips_linux() {
-    let rows = [
-        (ROLE_MACHINE, 41),
-        (ROLE_FILES, 7),
-        (ROLE_LINUX, 23),
-        (ROLE_FILES, 0),
-        (0, 3),
-    ];
-    let bytes = (272 << 20) + 3 * 4096;
-    assert_eq!(
-        Reservations::manager(rows.into_iter(), 1 << 30, 4096),
-        (bytes, bytes / 8)
-    );
-    assert_eq!(
-        Reservations::manager(core::iter::empty(), 512 << 20, 4096),
-        (16 << 20, 2 << 20)
-    );
-}
-
 /// Verifies: L.object.425
 #[test]
 fn a_fixed_promise_keeps_its_share_of_a_small_machine() {
@@ -77,27 +57,18 @@ fn a_fixed_promise_keeps_its_share_of_a_small_machine() {
     }
 }
 
-#[test]
-fn a_small_machines_manager_is_fitted_and_its_rows_pages_are_not() {
-    let rows = [(ROLE_FILES, 0), (0, 3)];
-    let (bytes, kept) = Reservations::manager(rows.into_iter(), 280 << 20, 4096);
-    assert_eq!(bytes, (72 << 20) + 3 * 4096);
-    assert_eq!(kept, bytes / 8);
-}
-
 /// Verifies: L.object.431
 #[test]
 fn an_unpromised_arena_leaves_the_file_server_its_share() {
     const FRAMES: u64 = (768 << 20) / 4096;
-    let (free, managed) = (FRAMES - 8192, 768 << 20);
-    let alone = Reservations::arena_unpromised(free, managed, None, 4096);
+    let (free, share) = (FRAMES - 8192, (144 << 20) / 4096);
+    let alone = Reservations::arena_unpromised(free, share, None);
     assert_eq!(alone, free / 8 * 7);
-    let beside = Reservations::arena_unpromised(free, managed, Some(0), 4096);
-    let share = (144 << 20) / 4096;
+    let beside = Reservations::arena_unpromised(free, share, Some(0));
     assert_eq!(beside, (free - share) / 8 * 7);
     assert!(free - beside >= share + (free - share) / 8);
     // A machine with less free than the share gets no arena, not a wrapped one.
-    assert_eq!(Reservations::arena_unpromised(8, managed, Some(0), 4096), 0);
+    assert_eq!(Reservations::arena_unpromised(8, share, Some(0)), 0);
 }
 
 /// `test-restart --boot blk` under `fast`, 512 MiB: a root of 134 MiB did not unpack in what
@@ -107,7 +78,7 @@ fn an_unpromised_arena_leaves_the_file_server_its_share() {
 #[test]
 fn a_servers_share_never_costs_linuxd_its_root() {
     const MIB: u64 = (1 << 20) / 4096;
-    let arena = |free, needed| Reservations::arena_unpromised(free, 512 << 20, Some(needed), 4096);
+    let arena = |free, needed| Reservations::arena_unpromised(free, 144 * MIB, Some(needed));
     let (free, needed) = (360 * MIB, 214 * MIB);
     assert!(arena(free, 0) < needed);
     assert_eq!(arena(free, needed), needed);

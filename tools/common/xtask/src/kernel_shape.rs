@@ -731,6 +731,14 @@ fn test_btrfsd(args: &Args) -> Result<()> {
         let initramfs = initramfs::build(None, &natives, None, &carried)?;
         let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
         qemu::test_btrfsd(arch, &image, &kernel, args)?;
+        if arch == paths::Arch::X86_64 {
+            crate::first_processes::a_server_beside_a_safety_device(
+                arch,
+                args,
+                (&loader, &kernel),
+                &natives,
+            )?;
+        }
     }
     Ok(())
 }

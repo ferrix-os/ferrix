@@ -15,8 +15,7 @@ also sets (BA.1): `present` and `desktop` build none of it.
 * **`linuxd` is neither measured nor sealed (Y.2):** its job is plain and its image is loaded from the archive with no seal or digest, against §1 and K14 §3, since it is the QM personality and builds its programs' code at run time on purpose. Until a BACKLOG row decides, a compromised program in `linuxd` can map new code there; nothing of a safety partition's is in its reach. devmgr's job is measured and not sealed.
 * **BA.3 (ledger 6343):** The linked `partition-devices` service selects a node through `PartitionDevices`. The kernel supplies topology facts and retains the selected node. PCI matches location, vendor and device. A device that reaches memory needs a domain of its own, which is the proof that nothing shares its requester id, so that BA.10's listed-driver admission has no held PCI user. It must be alone on its bus and directly below a root port that confines it by its access control services, with every other device below a port confined too (L.iommu.121). Inside the root complex: AoU-45. A tree device is refused outright until D4's closure is read.
 * **BA.7:** `linuxd` holds no audit-read handle here, so FAU_SAR.2 holds by nobody reading and FAU_SAR.1 is unmet in this shape: a BACKLOG row. Nothing in the initramfs VMO it holds is a secret.
-* **BA.9:** `ferrix-cpio` and `ferrix-partition-desc` are in the manifest; `partmgr` since 2027-01-01, at level none (`FIRST-PROCESS.md` §3.6, FP.14); `rt` and the process builder wait for M7's document set, as `btrfsd`'s do. BACKLOG row.
-* A description with a files role fails closed here: `partmgr` finds its handle count short, since this commit has no file server's channels.
+* **BA.9:** `ferrix-cpio` and `ferrix-partition-held` are in the manifest (`ferrix-partition-desc`, the description's parser, was until 2027-01-02; no kernel links it since, `FIRST-PROCESS.md` §9.4); `partmgr` since 2027-01-01, at level none (`FIRST-PROCESS.md` §3.6, FP.14); `rt` and the process builder wait for M7's document set, as `btrfsd`'s do. BACKLOG row.
 * The bootstrap channel is the means by which a first process is told, and not a holding: `Rows::judge` does not see it.
 
 Built on: K2 (spaces), K8 (BIND_DOMAIN, explicit nodes), K14 §2-§4 (sealing, measured spaces),
@@ -38,10 +37,11 @@ and `init::run` under this cfg (`boot_authority::start`, item ring):
 3. **Three jobs**, children of the kernel's root, each **measured** and **sealed** (`H.OBJ.22`):
    `partitions`, `drivers`, `linux`. Their reservations (K12) come from the description for the
    first, and the rest of memory is the others' limit as today.
-4. **Start the partition manager first**, and wait for its one READY message (bounded, as devmgr's
-   REPORT), so a safety partition's devices are claimed before there is a devmgr. On every boot
+4. **Start the partition manager first**, with every device the description lists (§2), and wait for its READY message (bounded, as devmgr's
+   REPORT), so a safety partition's devices are claimed before there is a devmgr. Before READY it may ask once for what it needs
+   (`FIRST-PROCESS.md` §9.4, L.object.448): the promise, files sealed, a file server's channels, network pairs. On every boot
    (2026-12-31, `FIRST-PROCESS.md` §5, step 1): with no description the kernel says so in the first
-   message, the manager has two handles and starts nothing; an image with no `/sbin/partmgr` stops.
+   message, the manager has two handles and needs nothing; an image with no `/sbin/partmgr` stops.
 5. **Tell the manager of the machine and take its one request** (`partition_start.rs`, `FIRST-PROCESS.md` §3.1, L.object.438,
    439): `devmgr`'s image and the partitions. Whoever is named as `devmgr` is given every device but those of §2, so the name is authority: it is
    the manager's to say, and the image is the archive's, sealed, measured, and its digest said (K14's, `check-partitions.py`'s `sha256-k14`: over the
@@ -53,34 +53,36 @@ and `init::run` under this cfg (`boot_authority::start`, item ring):
    `devmgr` starts, then the partitions, the first the machine's own, which runs `linuxd`, whose first program is init.
 7. **The kernel's watch**: §4.
 
-A failure at 1-3, or a first process that does not start, is a stage panic (`FX-0952`): nothing on
-this machine can run. Each first process is started by the first-image loader into a fresh measured
+A failure at 1-3, or a first process that does not start, is a stage panic: nothing on this machine can run. It is `FX-0953` for whatever fails before the
+manager runs once the archive reads whole (the description's table, the builder's word on it, no memory or promise, a manager that does not load), and `FX-0952` for a damaged
+archive and for all that comes after. Each first process is started by the first-image loader into a fresh measured
 space, recording its digest (K14 §4); its `grant_starter` is true (K14 §5).
 
 ## 2. Which device goes where
 
 `etc/ferrix/partitions` names each safety partition's devices by location (PCI BDF, or tree path and
-`compatible`). The kernel reads **only** that list from the description (a small bounded parser, §5),
-and at step 5 leaves those nodes out of DEVICES: the filter is the kernel's, so devmgr never holds
+`compatible`). The kernel reads **only** that list from the description, a table of its own behind the header (`ferrix-partition-held`, §5),
+takes every node on it before the manager runs, and at step 5 leaves those nodes out of DEVICES: the filter is the kernel's, so devmgr never holds
 them, whatever devmgr does. A name matching no node stops the boot (`FX-0953`): a safety partition
-is not started short of its device. Handles to them go to the manager as K8's kept handles
+is not started short of its device. So does a device listed twice: two handles of it would be two holders. Handles to them go to the manager as K8's kept handles
 (`KEPT_DEVICE_RIGHTS`: `BIND_DOMAIN`, `DUPLICATE`, `TRANSFER`). On a machine with no description the
 list is empty and devmgr has everything. An `fs=server` image, so every ordinary `fast` and `max` one,
 has a description with `btrfsd`'s row alone, and holds no device back either.
 
-The rest of what the description says (budgets, images, restart rule) is the manager's to read: the
-kernel parses as little as it can of it.
+The rest of what the description says (budgets, images, restart rule, services, links) is the manager's to read: the
+kernel looks at nothing behind the table.
 
 ## 3. What each is handed
 
 Each first process gets a bootstrap channel whose first message is **BOOT-AUTHORITY**: magic `FXBA`,
 version, a role, then a fixed table saying which handle slot is what. `ferrix-native-abi::first`.
-The manager's also says what memory linuxd's arena leaves to it and what it starts (F-166).
+The manager's says how many devices it carries and how long the description is, 0 for none (a VMO has whole pages, so a file cut short would read as one that ends in zeros); what memory linuxd's arena leaves to the manager and what it starts
+(F-166) is in the answer to what it asks for.
 This is §5's table, row by row:
 
 | To | Handles |
 |---|---|
-| partition manager | the description's sealed VMO; each safety partition's image as a sealed VMO; each of its devices (K8's kept handle); its job (`JOB` + `RESERVE`, so K12's reservations are handed out from it); the debug log's write handle. K9's windows when K9 lands |
+| partition manager | before it runs: the description's sealed VMO; each listed device (K8's kept handle); its job (`JOB` + `RESERVE`, so K12's reservations are handed out from it); the debug log's write handle. Once it has asked (L.object.448): each file it named as a sealed VMO, a file server's two channels, each unit's network end. No kind is in both, so its row's numbers hold for the two together. K9's windows when K9 lands |
 | devmgr | DEVICES, unchanged but for §2's filter and K8's flag; driver images sealed (K14.12); the `drivers` job; a channel to `linuxd` (§5 of `MICROKERNEL.md`, the end `linuxd`'s `/dev` service and the block driver's protocol use); the debug log's write handle |
 | `linuxd` | init's three inputs as read-only VMOs, **read by the kernel** from `.ferrix/init/*` (`init.rs`, so L.init.2 stays the kernel's); the initramfs as a read-only VMO; the `linux` job; the audit-read handle pid 1 holds today, which `linuxd` moves into init's private table (K11) and holds no use of itself; the channel's other end to devmgr; the time page's VMO; the debug log's write handle; the command line |
 
@@ -105,7 +107,7 @@ M5-LIFT's 0x10B7 is withdrawn before release, agreed by reading mk-lift's branch
 **The rows are one const table in the kernel per role, and handles are built from it, so the check reads the real source (BA.5).**
 The linked service in `src/kernel/services/boot-authority/lib.rs` holds them.
 `src/kernel/core/first_rows.rs` selects the grant tables and classifies each object for `BootAuthority::judge`.
-`MANY` is the channel handle limit. `MANAGER_CHANNELS` is two plus the maximum link count. Every right given is that table's, in a const expression, so that a kind outside the row does not
+`MANY` is the channel handle limit. `MANAGER_CHANNELS` is two plus `netd`'s further ends. Every right given is that table's, in a const expression, so that a kind outside the row does not
 compile; `check-first-rows.py` holds the source's tables to this one and each start site to the source's. The row for a further partition
 comes from M8 (N.9). What a role is given today (the prose table above says what is still owed: init's inputs, audit-read, the time page):
 
@@ -196,26 +198,27 @@ and the digest on its record is that VMO's.
 
 ## 5. The description, and who checks it
 
-**Version 2** (NS-4a, `docs/microkernel/NATIVE-SERVICES.md` §3.4, ledger 11563 D1-D5): a
-32-byte header with a links count, each partition followed by a service part (the app, the job's
-limit, up to 4 handed images with their digests, zero in a row that is no service), and a links
-table (`channel` between two units of one app, `net` a unit's own network link with its declared
-ports, `files` a unit's grant on the file server), each record 256 bytes, at most 32. Role
-`ROLE_SERVICE` (3) is not version 1's. A version-1 file is read exactly as before. **Version 3**
-(`FIRST-PROCESS.md` §3.6, L.object.445) is version 2's bytes with at most one row for the machine's own
-partition, `ROLE_MACHINE` (6): an image's path and its frames, or 0 for the rest, and no digest. Any other
-version is refused by name. Every field and count of versions 2 and 3 is bounded in
-`ferrix-partition-desc`'s parser, each bound a refusal, the same bounds held apart by
-`check-partitions.py` (its `--self-test` plants one breach of each, in `check`); the fuzz target
-`partition_desc` holds version 2's properties. Until NS-6a builds the kernel's pair, a description
-with a `net` link stops the boot rather than start a unit without it.
+**Version 4, the one version** (2027-01-02, `FIRST-PROCESS.md` §9.4, ledger 12929): a 32-byte header with the partitions', the links' and the
+devices' counts; **the device table**, every partition's devices in the rows' order, 112 bytes each; the partitions, each with a
+service part (the app, the job's limit, up to 4 handed images with their digests, zero in a row that is no service) and the
+number of the table's next devices that are its; and a links table (`channel` between two units of one app, `net` a unit's own
+network link with its declared ports, `files` a unit's grant on the file server, `log`, `tpm`), each record 256 bytes, at most 32. One row
+at most is the machine's own partition, `ROLE_MACHINE` (6): an image's path and its frames, or 0 for the rest, and no digest
+(L.object.445). Any other version stops the boot, 1 to 3 among them: an image carries its description with the kernel and the
+manager that read it. Every field and count is bounded in `ferrix-partition-desc`'s parser, each bound a refusal, the same bounds held apart by
+`check-partitions.py` (its `--self-test` plants one breach of each, in `check`); the fuzz target `partition_desc` holds the
+parser's properties, and that the kernel and the manager read the same devices.
+
+**Who reads what.** The kernel reads the header and the device table with `ferrix-partition-held` (L.object.325), and the manager
+the whole file with `ferrix-partition-desc`. What is wrong in the kernel's part stops the boot with `FX-0953`; what is wrong behind it the manager says in a
+line, by the rule it breaks, and ends, which stops the machine with `FX-0954` (L.object.326). **What is lost by that for now:** the rules behind the table are
+held by a program at level none, where the kernel held them before; §7 lists them.
 
 **`etc/ferrix/partitions`**: magic `FXPD`, version, count, then per partition: name (32), image digest
 (32), image path (64), reservation in pages, budget and window (K9, zero until it lands), restart rule
 (never, or up to n), and up to 8 devices by `(kind, BDF or path hash and compatible)`. Fixed-width,
-little-endian, no pointers, one parser in a new no-std crate, `ferrix-partition-desc`, used by the kernel
-(§2's device list only, plus `max_processes`, K16.9, with a default for no description) and the manager (the rest), host-tested and
-fuzzed; free of allocation. Its ring: **item**, certified with the manager; `ferrix-cpio` and `ferrix-elf` enter the manifest at the
+little-endian, no pointers, one parser in a no-std crate, `ferrix-partition-desc`, the manager's and the build's, host-tested and
+fuzzed; free of allocation. Its ring: the manager's, none until F-132's evidence; the kernel's reader of the table, `ferrix-partition-held`, is **item**; `ferrix-cpio` and `ferrix-elf` enter the manifest at the
 profile's level, the cpio walk being ring-0 parsing with its own requirement, check and control (BA.9). Each device carries a
 `needs_certified` flag a description can add and never remove (BA.10).
 
@@ -242,36 +245,38 @@ process holds exactly its row, and none the root job.*
 
 | Id | Rule | Check | Control |
 |---|---|---|---|
-| L.object.320 | the three start in order, each measured where its job is, narrowed by Y.2's head, with its image sealed and its digest on its record | `test-first-processes` reads `PROCESS_IMAGES` of its children from the manager, and asks each its table | a job left unmeasured: *a first process's job is not measured* |
-| L.object.321 | each holds exactly §3's row: a test image in each role lists its handle table and each object's rights | the table compared with §3 | one more handle given: *a first process holds a handle its row does not name* |
+| L.object.320 | the three start in order, each measured where its job is, narrowed by Y.2's head, with its image sealed and its digest on its record; a partition's image is one the manager asked for, and that its digest is its row's rests on the manager | `test-first-processes` reads `PROCESS_IMAGES` of its children from the manager, and asks each its table | a job left unmeasured: *a first process's job is not measured* |
+| L.object.321 | each holds exactly §3's row: a test image in each role lists its handle table and each object's rights; what the manager is given once it runs is held to its row before it is sent, once | the table compared with §3 | one more handle given: *a first process holds a handle its row does not name* |
 | L.object.322 | no first process holds the root job, and devmgr no safety device | the same; DEVICES' count | the filter removed: *devmgr was handed a safety partition's device* |
-| L.object.323 | a description naming no real device stops the boot | row with a made-up location: expected `FX-0953` | test removed: *a partition's device matches no node* |
+| L.object.323 | a description whose header or device table is malformed, which lists a device twice or one that is no real device, stops the boot before any process runs | `test-first-processes`: a made-up location, a shared bus, another version, a header cut short, too many devices, one twice: `FX-0953`, each by its reason | test removed: *a partition's device matches no node* |
 | L.object.324 | `DEBUG_WRITE` (0x10B0) needs `WRITE`, is bounded, is rate-limited; a Linux program has no handle | `debug_log_check`, every boot | each removed |
-| L.object.325 | the parser: well-formed accepted; bad magic, overrunning count, truncation refused; never reads past the end | host tests, fuzz target, stage 9 made-up file | a bound removed: *the description was read past its end* |
+| L.object.325 | the kernel reads the header and the device table alone: bad magic, another version, more than the first message carries, a table the file does not hold, an unknown flag refused; never reads past the end | host tests; the fuzz target `partition_desc`; `test-first-processes`; `check-kernel-shape.py`: no such kernel links the parser | a bound removed: *the description was read past its end* |
 | L.object.326 | `FX-0954` on the manager's death | row kills it from a test image | the watch removed: *the manager died and the machine ran on* |
 | L.object.327 | the `linux` job killed on `linuxd`'s death | the same | removed: its text |
 | L.object.328 | the `drivers` job killed and every node quiesced on devmgr's death, bounded | the same | removed: its text |
 
 **Native services (NS-4a; ledger 11563 D1-D5, 11581 R1).** **H.DEV.15**: *a native service's unit
 holds exactly what its description row and links give it, and a unit's death ends its whole service
-before any unit of it starts again.* L.object.386-388 and 390, `ferrix-partition-desc`'s and the
-kernel's `promise_for_partitions`, are item code and in the model, as are L.object.324-325 (ledger
-11750 N1a, A1). L.object.389 and 391-395 with H.DEV.15 stay reserved
+before any unit of it starts again.* L.object.324 and 325 are item code and in the model (ledger
+11750 N1a, A1). **Since 2027-01-02 L.object.378, 386-388, 390, 398, 399, 436 and 445 are the manager's** (`FIRST-PROCESS.md` §9.4, ledger
+12929 E8): they were the item's and in the model while the kernel linked the description's parser; the code, its host tests,
+its fuzz target and its plants are the same, run by a program at level none. L.object.389 and 391-395 with H.DEV.15, and those nine, stay reserved
 (`requirement-reservations.json`) until the manager's place in the item's manifest is settled
 (`partmgr` is in no ring of `certification-item.json` today, so a requirement whose unit is the
 manager's cannot name it; F-132), and until then this table is their statement. L.object.380-383, the TPM
 row's (TPM-SEALED-KEYS.md §4, ledger 11632), are the manager's too, reserved and stated here on the
-same terms; the kernel's half of the TPM's path (L.device.89-92, L.object.378, 379, H.DEV.14) is in
+same terms; the kernel's half of the TPM's path (L.device.89-92, L.object.379, H.DEV.14) is in
 the model.
 
 | Id | Rule | Check | Control |
 |---|---|---|---|
-| L.object.386 | a description's version is explicit: version 1 is read exactly as before, version 2 by its own rules, version 3 by those and L.object.445's row, any other refused as `Version` | `ferrix-partition-desc` host tests (`version_1_has_no_service...`); the fuzz target | owed: the version test removed: a version-4 file parses |
-| L.object.387 | every field and count of versions 2 and 3 is bounded and each bound refused by the parser: header, service part, handed files, links, ports, grants, the TPM link | host tests, one per bound; the fuzz target `partition_desc`; `check-partitions.py --self-test` plants each, apart | the checker's 50 plants, each refused, in `check`; each parser bound's own control owed |
-| L.object.388 | a link joins rows that exist: `channel` two units of one app, `net` a unit to itself, `files` a unit to the file server, `tpm` a unit to the TPM row; one name a row, one network link a unit, one holder a grant label or a TPM slot, no port declared twice | host tests; the checker's plants | owed |
+| L.object.386 | *the manager's:* a description's version is explicit: version 4 is read, any other refused as `Version`; the kernel refuses it first (L.object.325) | `ferrix-partition-desc` host tests; the fuzz target; `test-first-processes` boots one of version 3 | the version test removed: a version-3 file parses |
+| L.object.387 | *the manager's:* every field and count is bounded and each bound refused by the parser: header, devices, service part, handed files, links, ports, grants, the TPM link; the rows' device counts together are the table's | host tests, one per bound; the fuzz target `partition_desc`; `check-partitions.py --self-test` plants each, apart; `test-first-processes`: a row of no role and a file cut short, each said by its rule | the checker's 52 plants, each refused, in `check`; each parser bound's own control owed |
+| L.object.378 | *the manager's:* a description has at most one TPM row, and no TPM device outside it; that a TPM's record names no place is the kernel's (L.object.379) | host tests; the checker's plants | owed |
+| L.object.388 | *the manager's:* a link joins rows that exist: `channel` two units of one app, `net` a unit to itself, `files` a unit to the file server, `tpm` a unit to the TPM row; one name a row, one network link a unit, one holder a grant label or a TPM slot, no port declared twice | host tests; the checker's plants | the app rule removed (`d11p-c2-388`): the host test FAILED |
 | L.object.389 | a unit holds exactly `SERVICE`'s handles (§3): its job, the log without `DUPLICATE`, with `READ` only where the row's `log` link says so, its handed files with their rights, its channel ends | `test-services`: each unit checks its own start and says so, at each start | owed: a handle more, or the log given `DUPLICATE`: the unit's line FAILED |
-| L.object.390 | the services' promises together are bounded by the parser, and counted in the partitions' promise | host test (`the_services_promises_together_are_bounded`); `promise_for_partitions` | owed |
-| L.object.391 | a unit's image and each handed file are sealed by the kernel and their digests compared with the row's by the manager before it starts the unit; a public data file has no digest, is compared with none, and is handed read-only and not executable | `test-services` (an image and a public file handed); host tests of the handed flags; the checker | owed: a digest changed: the unit is not started |
+| L.object.390 | *the manager's:* the services' promises together are bounded by the parser, and counted in what the manager asks for; the kernel holds the whole against the machine's memory (L.object.448) | host test (`the_services_promises_together_are_bounded`) | the sum's bound removed (`d11p-c2-390`): the host test FAILED |
+| L.object.391 | a unit's image and each handed file are sealed by the kernel, by the path the manager asks with, and their digests compared with the row's by the manager before it starts the unit; a public data file has no digest, is compared with none, and is handed read-only and not executable | `test-services` (an image and a public file handed); host tests of the handed flags; the checker | owed: a digest changed: the unit is not started |
 | L.object.392 | a unit's end ends every job of its service, and no unit of it starts again until each is empty | `test-services`: no line of an earlier start after a later one began, three times | the end skipped (`d11p-ns4a-ctl-r1-*`): FIRED, "R1: back start 0 was alive after start 1 began" |
 | L.object.393 | restarts are counted per service against its rows' one rule; a spent service, or one whose jobs would not empty, stays down and says so | `test-services`: three starts, then "stays down: no restart left" | owed: the count removed: a fourth start |
 | L.object.394 | each start of a service makes its `channel` links anew, so no end of an earlier start is in a new unit's reach | `test-services`: the front's question answered by its own start, each start | owed: the old channel kept: answered by an earlier start |
@@ -298,24 +303,25 @@ manager's place in the item's manifest is settled.
 
 | Id | Rule | Check | Control |
 |---|---|---|---|
-| L.object.400 | a service row carries its debug-log rate (zero: the default); past 2,048 bytes a second, rows of one service disagreeing, or every service's rate together past 16,384 is refused by the parser and the checker | `ferrix-partition-desc` host tests (`a_services_debug_log_rate_is_its_rows_its_apps_and_bounded`, `every_services_debug_log_rate_together_is_at_most_an_eighth_of_the_ring`, the description's most equal to the kernel's); `check-partitions.py --self-test`'s two plants | the checker's plants, each refused, in `check` |
+| L.object.400 | a service row carries its debug-log rate (zero: the default); past 2,048 bytes a second, rows of one service disagreeing, or every service's rate together past 16,384 is refused by the parser (the manager's) and the checker | `ferrix-partition-desc` host tests (`a_services_debug_log_rate_is_its_rows_its_apps_and_bounded`, `every_services_debug_log_rate_together_is_at_most_an_eighth_of_the_ring`, the description's most equal to the kernel's); `check-partitions.py --self-test`'s two plants | the checker's plants, each refused, in `check` |
 | L.object.401 | the manager sets each unit's job's rate from its row, split over the service's units, before the unit runs; the kernel takes a job's rate once and then only lower, never zero or past 2,048, and never on a job with a rated job above it (ledger 11694 J1) | `test-services-flood`: the unit held to it; the unit's raise of its own job's rate and its rate on its own child job both refused | the raise allowed; a rate inside a service allowed: each FIRED, the row FAILED |
 | L.object.435 | `DEBUG_READ` through a handle with `READ` answers a line of the kernel log, cut to the room, with its number, time, length and priority; a measured writer's text is one line (ledger 12873) | `test-services`: the back reads to the end with its own line in it, the front is refused | the right not asked for; the facility, the length, a newline let through: the back's or front's line FAILED |
-| L.object.436 | a description names one reader of the kernel log at most, by a `log` link of its own row with no payload (ledger 12873) | `ferrix-partition-desc` host test; `check-partitions.py`'s plants | a second reader; a payload |
+| L.object.436 | *the manager's:* a description names one reader of the kernel log at most, by a `log` link of its own row with no payload (ledger 12873) | `ferrix-partition-desc` host test; `check-partitions.py`'s plants | a second reader; a payload |
 | L.object.402 | `DEBUG_WRITE` from a process charges the nearest job of its line with a rate, so every process of a unit's job tree shares it | `test-services-flood`: the flooder's bytes, as the kernel's flood check counts them, within its burst before the marker and its rate after it | the service path removed (the process's own 1 MiB a second instead): FIRED as L.object.404's |
 | L.object.403 | every write charged to a service's job is also taken from one kernel-wide share of an eighth of the ring a second | `test-services-share --kernel-profile max`: eight services at 2,048 each (their rates together the share, their bursts together the ring) took together no more than the share's burst and rate; eight, since nine at the most are refused by L.object.400 | the share removed: past it, the row FAILED |
 | L.object.404 | a service flooding the debug log leaves the kernel's own lines readable: under `checks=on` the kernel says a marker line at a process's first refused write, or once a service's process has had 8 KiB taken; then "overwritten" as soon as the ring passes the marker, or "still readable" once at least a second has gone by in which the process offered twice the ring's bytes; the line says what every service together took since the first took | `test-services-flood --kernel-profile max`: "the kernel's marker is still readable", and the flooder's counts within its bound | the service path removed: the marker said at 8 KiB, then overwritten, the row FAILED |
 
 **A unit's network pair (NS-6a's item half; NATIVE-SERVICES-NET.md §2, §6; ledger 11596 P1, P2, Q4).**
-Written in the model (`docs/sysml/14-object-requirements.sysml`, ledger 11750 A1): kernel code, whose
-writing waits on nothing.
+Written in the model (`docs/sysml/14-object-requirements.sysml`, ledger 11750 A1) where they are the kernel's: 396, 397 and 413. 398 and 399 are
+the manager's since 2027-01-02, and so is 445, the machine's own row.
 
 | Id | Rule | Check | Control |
 |---|---|---|---|
-| L.object.396 | for each unit's `net` link the kernel makes one pair at boot: one end to `netd` through `devmgr`, the other to the manager, which keeps it across the service's starts and hands each start a duplicate without `DUPLICATE` (`SERVICE`'s `Network`, `UNIT_NET_RIGHTS`); partitions' and units' ends together at most `devmgr`'s seven, refused past them | `test-services --kernel-profile max --net --init ferrousli`: the kernel's line, the echo unit served on its end at both of its starts | the manager hands no end (`d11p-n-396-end`): the unit says it has none |
-| L.object.397 | the first message on `netd`'s end is the kernel's `FXSP`, read from the description's `net` link alone, bounded, its attested sender the kernel; the kernel reads it back, holds it to that, and puts it back before handing the end on, or stops the boot | the boot check (`the_first_is_the_kernels`); `devmgr` takes it only so (attested, parsed), once, before the first `netd`, and gives it to each (ledger 12919 B1.3); each `netd`'s line in `test-services --net`, one started again too; `ferrix-native-abi`'s `declared` host tests | the declaration written differs from the one read back (`d11p-n-397-fxsp`): FIRED, the boot stops; the reader's writer rule removed (`d11p-s2-writer-2`): `ferrix-netswitch`'s `only_the_kernels_first_message_declares` FAILED |
-| L.object.398 | every declared port and range is written into `linuxd`'s boot page at `RESERVED_AT`, at most `RESERVED_MOST`, refused past it | `test-services --net`: the kernel's and `linuxd`'s counts; `linuxd`'s binds of 7 and 61,050 refused | the table not written (`d11p-n-398-table`): `linuxd` says nothing |
-| L.object.399 | a description declaring a port twice, inside 32,768-60,999, or one of 67, 68, 546, 547, stops the boot as malformed | the parser's host tests (`a_net_link_declares_only_what_it_may`); `test-services --net`'s planted boot case | the parser's range rule removed (`d11p-n-net5-parser`): the host test FAILED |
+| L.object.396 | for each unit's network declaration the manager asks with (L.object.448) the kernel makes one pair at boot: one end to `netd` through `devmgr`, the other to the manager, which keeps it across the service's starts and hands each start a duplicate without `DUPLICATE` (`SERVICE`'s `Network`, `UNIT_NET_RIGHTS`); partitions' and units' ends together at most `devmgr`'s seven, refused past them | `test-services --kernel-profile max --net --init ferrousli`: the kernel's line, the echo unit served on its end at both of its starts | the manager hands no end (`d11p-n-396-end`): the unit says it has none |
+| L.object.397 | the first message on `netd`'s end is one `FXSP` within its bounds, its attested sender the kernel: what the manager asked with, relayed unchanged; one that is none stops the boot. That it is what the description's `net` link says rests on the manager | `ferrix-native-abi`'s host tests of `needs` and `declared`, the fuzz targets `native_needs` and `native_declared`; `devmgr` takes it only so (attested, parsed), once, before the first `netd`, and gives it to each (ledger 12919 B1.3); each `netd`'s line in `test-services --net`, one started again too | the kernel writes other bytes (`c3f-ctlnet`): the unit is not served; the reader's writer rule removed (`d11p-s2-writer-2`): `ferrix-netswitch`'s `only_the_kernels_first_message_declares` FAILED |
+| L.object.398 | *the manager's:* every declared port and range is written into `linuxd`'s boot page at `RESERVED_AT`, at most `RESERVED_MOST`, refused past it | `test-services --net`: the manager's and `linuxd`'s counts; `linuxd`'s binds of 7 and 61,050 refused | the table not written (`d11p-n-398-table`): `linuxd` says nothing |
+| L.object.399 | *the manager's:* a description declaring a port twice, inside 32,768-60,999, or one of 67, 68, 546, 547, is refused as malformed, which stops the machine | the parser's host tests (`a_net_link_declares_only_what_it_may`); `test-services --net`'s planted boot case | the parser's range rule removed (`d11p-n-net5-parser`): the host test FAILED |
+| L.object.445 | *the manager's:* one row at most is the machine's own partition, an image's path and its frames or the rest, no digest; without one it is `sbin/linuxd` with the rest, and the manager says which of the two it was | `ferrix-partition-desc` host tests; `test-first-processes`: another image and a figure by the row, and an image that is not there | -- |
 | L.object.413 | with `netd`'s further ends the kernel tells `devmgr`, as its own message, how many from the first are partitions' cores, counted before any unit's end is pushed; a word it cannot form is the zero word, which `devmgr` refuses (F-147, ledger 11874) | `ferrix-native-abi`'s `the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest`; `test-services --net`'s restarted-`netd` boot: the partitions and the units the first `netd` knew, no more of either | the count planted as every end (`d11p-l1-ctl`): the unit is no unit, the row FAILED |
 
 ## 8. The partition manager
@@ -342,7 +348,7 @@ which is what keeps it small (AoU: *no safety partition calls an uncertified ser
 ## 9. Questions
 
 Answered, ledger 5896. **Q1**: the wait is OK; the bound comes from the description, a miss stops the boot, and READY means started, not healthy.
-**Q2**: no, not compiled into `present`. **Q3**: OK until K13, a BACKLOG row. **Q4**: agreed; the kernel reads only magic, bounds and the device list.
+**Q2**: no, not compiled into `present`. **Q3**: OK until K13, a BACKLOG row. **Q4**: agreed; the kernel reads only magic, bounds and the device list (built so since 2027-01-02, `FIRST-PROCESS.md` §9.4).
 
 ## Temporary native driver logging demand (2026-12-13)
 

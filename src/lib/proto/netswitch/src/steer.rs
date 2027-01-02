@@ -3,7 +3,7 @@
 //! unit's and of `eth0`'s frames may reach the wire.
 //!
 //! The machine keeps one MAC (the wire's) and one IPv4 address (the Linux side's lease). A
-//! unit is given exactly the TCP and UDP ports the kernel declared for it (its `FXSP`), and
+//! unit is given exactly the TCP and UDP ports declared for it (its `FXSP`, which the kernel relays), and
 //! the table here is built from those declarations alone ([`Steering::declare`]): never from
 //! what a unit or `linuxd` sends. The rules, in both directions:
 //!
@@ -79,7 +79,7 @@ impl Protocol {
     }
 }
 
-/// A unit's declared ports: what its kernel-written `FXSP` says.
+/// A unit's declared ports: what its `FXSP` says.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Declared {
     /// TCP ports, the first `tcp_count`.

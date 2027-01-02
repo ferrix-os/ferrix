@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Write `.ferrix/partitions` from a TOML (docs/microkernel/BOOT-AUTHORITY.md §5).
 
-Version 1 unless the TOML has a service or TPM row (`role = "service"`, `"tpm"`) or a `[[link]]`;
-then version 2 (docs/microkernel/NATIVE-SERVICES.md §3.4, NS-4a), whose form is
-`ferrix-partition-desc`'s. Version 3 where a row is `role = "machine"`, the machine's own
+Version 4, the one version, whose form is `ferrix-partition-desc`'s: the header, every row's devices
+in the rows' order, the rows, the links. A row with `role = "machine"` is the machine's own
 partition (docs/microkernel/FIRST-PROCESS.md §3.6): an image, and `reserve_pages`, its frames or 0
 for all that is left. It has no digest.
 
@@ -21,7 +20,7 @@ import struct
 import sys
 import tomllib
 
-HEADER = 16
+VERSION = 4
 MAX_DEVICES = 8
 DEVICE = 112
 KINDS = {"pci": 1, "tree": 2, "tpm": 3}
@@ -133,7 +132,7 @@ def link(entry: dict, rows: dict[str, int]) -> bytes:
     return head + payload + bytes(LINK - len(head) - len(payload))
 
 
-def partition(entry: dict, root: str, version: int) -> bytes:
+def partition(entry: dict, root: str) -> bytes:
     # Nobody measures the machine's own partition, so no digest of it would be compared.
     digest = bytes(32) if entry.get("role") == "machine" else digest_of(root, entry["image"])
     devices = entry.get("devices", [])
@@ -153,12 +152,7 @@ def partition(entry: dict, root: str, version: int) -> bytes:
         )
         + struct.pack("<II", ROLES[entry.get("role", "plain")], 0)
     )
-    for item in devices:
-        body += device(item)
-    body += bytes(DEVICE * (MAX_DEVICES - len(devices)))
-    if version != 1:
-        body += service_part(entry, root)
-    return body
+    return body + service_part(entry, root)
 
 
 def self_test() -> int:
@@ -198,16 +192,13 @@ def main() -> int:
         config = tomllib.load(handle)
     partitions = config.get("partition", [])
     links = config.get("link", [])
-    # A service or TPM row (TPM-SEALED-KEYS.md section 4) is version 2's alone.
-    services = any(entry.get("role") in ("service", "tpm") for entry in partitions)
-    version = 2 if services or links else 1
-    if any(entry.get("role") == "machine" for entry in partitions):
-        version = 3
-    data = b"FXPD" + struct.pack("<HHII", version, len(partitions), config.get("max_processes", 0), config.get("ready_ms", 0))
-    if version != 1:
-        data += struct.pack("<H", len(links)) + bytes(14)
+    devices = [item for entry in partitions for item in entry.get("devices", [])]
+    data = b"FXPD" + struct.pack("<HHII", VERSION, len(partitions), config.get("max_processes", 0), config.get("ready_ms", 0))
+    data += struct.pack("<HH", len(links), len(devices)) + bytes(12)
+    for item in devices:
+        data += device(item)
     for entry in partitions:
-        data += partition(entry, root, version)
+        data += partition(entry, root)
     rows = {entry["name"]: index for index, entry in enumerate(partitions)}
     refuse_ports(links)
     for entry in links:

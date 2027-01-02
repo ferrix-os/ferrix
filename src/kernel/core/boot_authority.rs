@@ -14,14 +14,12 @@ use ferrix_errno::Errno;
 use ferrix_kernel_interfaces::PartitionMemory;
 use ferrix_kernel_partition_memory::Reservations;
 use ferrix_native_abi::first::{self, READY_MAGIC};
-use ferrix_native_abi::lift::RESERVED_BYTES;
+use ferrix_native_abi::needs::{self, FILE_HANDED, FILE_IMAGE, Needs};
 use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::status;
 use ferrix_native_abi::types::{CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES};
-use ferrix_partition_desc::{
-    Description, Device as Described, KIND_PCI, KIND_TPM, LINK_NET, ROLE_FILES, ROLE_LINUX,
-    ROLE_MACHINE,
-};
+use ferrix_partition_held::devices::{Device as Described, Devices};
+use ferrix_partition_held::{FLAG_NEEDS_CERTIFIED, KIND_PCI, KIND_TPM};
 
 use crate::console::println;
 use crate::device::{self, DeviceNode, Location};
@@ -149,13 +147,6 @@ pub fn set_promise_check(check: PromiseCheck) {
 /// The memory the allocator manages, in bytes.
 fn managed_bytes() -> u64 {
     crate::mm::managed_frames().saturating_mul(PAGE_SIZE)
-}
-
-/// A fixed promise of `full` bytes as this machine's memory gives it (K16 §4.6,
-/// `PartitionMemory::fitted`).
-#[cfg(ferrix_kernel_memory = "retyped")]
-pub(crate) fn fitted(full: u64) -> u64 {
-    Reservations::fitted(full, managed_bytes(), PAGE_SIZE)
 }
 
 /// K16: from here on the shared heap refuses, after the first processes are made and
@@ -288,10 +279,9 @@ pub(crate) fn held_by_manager(node: &Arc<DeviceNode>) -> bool {
     HELD.lock().iter().any(|held| Arc::ptr_eq(held, node))
 }
 
-/// A description past what its first message holds: refused, never a slot dropped
-/// (ledger 6316 P1.1), since the manager's count of slots would then shift and a held
-/// device be nobody's.
-const TOO_MANY: &str = "a description names more than the manager's first message holds";
+/// More than one message of the manager's holds: refused, never a slot dropped (ledger 6316
+/// P1.1), since its count of slots would then shift and a held device be nobody's.
+const TOO_MANY: &str = "more than one message to the manager holds";
 
 /// The manager's path in the archive.
 const MANAGER_PATH: &[u8] = b"sbin/partmgr";
@@ -385,8 +375,9 @@ pub(crate) struct Served {
     /// units' (F-147): said to `devmgr` by the kernel, so that no `netd` takes a unit's
     /// end for a partition's.
     pub(crate) netd_partition_ends: usize,
-    /// Every port and range the units declare, as a start page holds them (§4).
-    pub(crate) reserved: Option<[u8; RESERVED_BYTES]>,
+    /// What the manager and its file server are promised, or would be where nothing is, in
+    /// bytes: what linuxd's arena leaves out where a file server serves (L.object.431).
+    pub(crate) beside: u64,
 }
 
 /// The manager once it is ready: the kernel's end of its channel, which is never dropped, its
@@ -397,26 +388,19 @@ struct Manager {
     patience_nanos: u64,
 }
 
-/// The memory the manager and its partitions are given, promised or not, and the eighth of
-/// it that is their kernel objects'.
-fn share_of(parsed: &Description<'_>) -> (u64, u64) {
-    let rows = parsed.partitions().map(|p| (p.role(), p.reserve_pages()));
-    Reservations::manager(rows, managed_bytes(), PAGE_SIZE)
+/// The manager's own promise, before it runs: what it and what it starts need beyond this it
+/// asks for once ([`provide`]).
+const MANAGER_OWN: u64 = 16 << 20;
+
+/// A promise of `full` bytes, or what one would be, as this machine's memory gives it
+/// (K16 §4.6, `PartitionMemory::fitted`).
+pub(crate) fn fitted(full: u64) -> u64 {
+    Reservations::fitted(full, managed_bytes(), PAGE_SIZE)
 }
 
-/// The manager's first message (`first::encode`).
-fn opening(
-    parsed: &Description<'_>,
-    images: u32,
-    devices: u32,
-    described: bool,
-) -> Result<Vec<u8>, &'static str> {
-    let said = first::encode(images, devices, share_of(parsed).0, described);
-    fallible::try_to_vec(&said).map_err(|_| "no memory")
-}
-
-/// The manager's and its partitions' promise, one entry (K12's one level), each partition's
-/// job drawing on it by inheritance; a file server keeps its heap there too (§1, K16 §4).
+/// The manager's and its partitions' promise of `bytes`, one entry (K12's one level), each
+/// partition's job drawing on it by inheritance; a file server keeps its heap there too (§1,
+/// K16 §4).
 ///
 /// An eighth of it is kept from their programs' frames for the kernel objects their jobs
 /// make, the same eighth linuxd's arena leaves inside its promise (K16 §4.1, §4.4): a file
@@ -424,47 +408,14 @@ fn opening(
 /// drawn the whole entry its next channel message found no frame (d09a's probe, the N150's
 /// root under `max`).
 #[cfg(ferrix_kernel_memory = "retyped")]
-fn promise_for_partitions(job: &job::Job, parsed: &Description<'_>) -> Result<(), &'static str> {
-    let (bytes, objects) = share_of(parsed);
+fn promise_for_partitions(job: &job::Job, bytes: u64) -> Result<(), &'static str> {
     job.set_kernel_reservation(bytes)
         .map_err(|_| "no promise for the partitions")?;
-    job.keep_for_kernel_objects(objects)
+    job.keep_for_kernel_objects(bytes / 8)
         .map_err(|_| "no share of the partitions' promise kept for their kernel objects")
 }
 
-/// The images service units are handed, onto `transfers`, each row's in its order: each
-/// sealed here as a row's own image is, its digest the kernel's, which the manager compares
-/// with the row's before it hands it on (NS-4a, L.object.391). Answers how many.
-fn push_handed(
-    parsed: &Description<'_>,
-    transfers: &mut Vec<(Object, Rights)>,
-) -> Result<u32, &'static str> {
-    let mut images = 0_u32;
-    for partition in parsed.partitions() {
-        for (path, _, flags) in partition.handed() {
-            // A public data file (11632 T5) apart from a file with a digest, so that each
-            // is classed for the TPM by where its path comes from (tpm-measured-files.toml).
-            let found = if flags == ferrix_partition_desc::HANDED_PUBLIC {
-                let public = path;
-                sealed_file(public)?
-            } else {
-                sealed_file(path)?
-            };
-            let (image, _) = found.ok_or("a handed image is not in the archive")?;
-            // A data or public file never executable, even in the manager's hands (11656 H1).
-            let rights = if flags == 0 {
-                const { MANAGER.of(Held::Handed) }
-            } else {
-                const { MANAGER.of(Held::Data) }
-            };
-            fallible::push_within(transfers, (Object::Vmo(image), rights)).map_err(|_| TOO_MANY)?;
-            images += 1;
-        }
-    }
-    Ok(images)
-}
-
-/// The handles before the images (`first::FIRST_FIXED_HANDLES`): the job, the debug log,
+/// The handles before the devices (`first::FIRST_FIXED_HANDLES`): the job, the debug log,
 /// and the description where there is one.
 fn push_fixed(
     job: &Arc<job::Job>,
@@ -497,173 +448,118 @@ fn push_fixed(
     Ok(())
 }
 
-/// What the manager's first message carries, onto `transfers`, in the order of its row:
-/// its job, the debug log, the description, the images, the images service units are
-/// handed (NS-4a, each row's in its order, after every row's own), the devices kept, and a
-/// file server's channels. Answers how many images, handed ones included, and devices,
-/// and what stays the kernel's.
-fn manager_transfers(
-    parsed: &Description<'_>,
-    job: &Arc<job::Job>,
-    description: Option<Arc<Vmo>>,
+/// Every device the description lists, kept from `devmgr` from here on and onto `transfers`,
+/// in the table's order. Answers how many.
+fn push_devices(
+    listed: &Devices<'_>,
     transfers: &mut Vec<(Object, Rights)>,
-) -> Result<(u32, u32, Served), &'static str> {
-    push_fixed(job, description, transfers)?;
-    let mut images = 0_u32;
-    // None for the machine's own partition: the manager asks for it by its path, and a sealed
-    // copy of its image would be memory for nobody.
-    for partition in parsed.partitions().filter(|p| p.role() != ROLE_MACHINE) {
-        let (image, _) =
-            sealed_file(partition.image())?.ok_or("a partition's image is not in the archive")?;
+) -> Result<u32, &'static str> {
+    let mut devices = 0_u32;
+    for described in listed.iter() {
+        let node = node_of(&described)?;
+        // Held to K14's grant from here, whatever the profile (ledger 6564 Y.1, 6803 (iv)).
+        if described.flags() & FLAG_NEEDS_CERTIFIED != 0 {
+            node.require_certified();
+            println!("  certified a description holds a device to K14's grant");
+        }
+        // Two handles of one device would be two holders (H.DEV.12).
+        if held_by_manager(&node) {
+            return Err("a device is listed twice");
+        }
+        fallible::try_push(&mut HELD.lock(), Arc::clone(&node)).map_err(|_| "no memory")?;
         fallible::push_within(
             transfers,
-            (Object::Vmo(image), const { MANAGER.of(Held::Image) }),
+            (Object::Device(node), const { MANAGER.of(Held::DeviceKept) }),
         )
         .map_err(|_| TOO_MANY)?;
-        images += 1;
+        devices += 1;
     }
-    images += push_handed(parsed, transfers)?;
-    let mut devices = 0_u32;
-    for partition in parsed.partitions() {
-        for described in partition.devices() {
-            let node = node_of(&described)?;
-            // Held to K14's grant from here, whatever the profile (ledger 6564 Y.1, 6803 (iv)).
-            if described.flags() & ferrix_partition_desc::FLAG_NEEDS_CERTIFIED != 0 {
-                node.require_certified();
-                println!("  certified a description holds a device to K14's grant");
-            }
-            fallible::try_push(&mut HELD.lock(), Arc::clone(&node)).map_err(|_| "no memory")?;
-            fallible::push_within(
-                transfers,
-                (Object::Device(node), const { MANAGER.of(Held::DeviceKept) }),
-            )
-            .map_err(|_| TOO_MANY)?;
-            devices += 1;
+    Ok(devices)
+}
+
+/// A channel the kernel makes for two others: one end onto `given`, the manager's, and the
+/// other answered.
+fn pair_with(given: &mut Vec<(Object, Rights)>) -> Result<Arc<Endpoint>, &'static str> {
+    let (ours, its) = Endpoint::pair().map_err(|_| "no memory for a channel of the manager's")?;
+    let end = (Object::Channel(its), const { MANAGER.of(Held::Channel) });
+    fallible::push_within(given, end).map_err(|_| TOO_MANY)?;
+    Ok(ours)
+}
+
+/// What the manager asked for, given: the promise of what it starts, each file sealed here as
+/// a row's image always was, its digest the kernel's, which the manager compares with the
+/// row's (L.object.391), and its ends of a file server's two channels and of each unit's
+/// network pair. What stays is the other ends, for `devmgr` and the partitions.
+///
+/// A unit's declaration is the first message on its pair, as the manager said it and the kernel
+/// wrote it (L.object.397).
+fn provide(job: &job::Job, channel: &Endpoint, needs: &Needs<'_>) -> Result<Served, &'static str> {
+    let mut served = Served {
+        beside: fitted(MANAGER_OWN) + fitted(needs.scaled),
+        ..Served::default()
+    };
+    let share = served.beside.saturating_add(needs.fixed);
+    if share > managed_bytes() {
+        return Err("the manager needs more memory than the machine has");
+    }
+    #[cfg(ferrix_kernel_memory = "retyped")]
+    promise_for_partitions(job, share)?;
+    #[cfg(not(ferrix_kernel_memory = "retyped"))]
+    let _ = job;
+    let mut given = Vec::new();
+    fallible::try_reserve(&mut given, CHANNEL_MAX_HANDLES).map_err(|_| "no memory")?;
+    for (path, kind) in needs.files() {
+        let (file, _) =
+            sealed_file(path)?.ok_or("a file the manager needs is not in the archive")?;
+        // Data never executable, even in the manager's hands (11656 H1).
+        let rights = match kind {
+            FILE_IMAGE => const { MANAGER.of(Held::Image) },
+            FILE_HANDED => const { MANAGER.of(Held::Handed) },
+            _ => const { MANAGER.of(Held::Data) },
+        };
+        fallible::push_within(&mut given, (Object::Vmo(file), rights)).map_err(|_| TOO_MANY)?;
+    }
+    if needs.server {
+        if !cfg!(ferrix_fs = "server") {
+            return Err("a file server asked of a kernel that has its own");
         }
+        // Until a volume is bound by the description (BTRFSD.md, BD.3): every disk `devmgr`
+        // opens would be the server's. The TPM's node is no disk.
+        if HELD.lock().iter().any(|held| !held.is_tpm()) {
+            return Err("a file server beside a safety device");
+        }
+        served.block_cores = Some(pair_with(&mut given)?);
+        served.files = Some(pair_with(&mut given)?);
     }
-    // A file server's channels: one end is for it, through the manager.
-    let mut served = Served::default();
-    for partition in parsed
-        .partitions()
-        .filter(|partition| partition.role() == ROLE_LINUX)
-    {
+    for _ in 0..needs.further {
         let (linux_end, netd_end) =
             Endpoint::pair().map_err(|_| "no memory for a partition's channel")?;
         fallible::try_push(&mut served.netd_ends, netd_end).map_err(|_| "no memory")?;
         fallible::try_push(&mut served.further, linux_end).map_err(|_| "no memory")?;
     }
-    if parsed
-        .partitions()
-        .any(|partition| partition.role() == ROLE_FILES)
-    {
-        if !cfg!(ferrix_fs = "server") {
-            return Err("a file server in a description of a kernel that has its own");
-        }
-        let (block_cores, server_cores) =
-            Endpoint::pair().map_err(|_| "no memory for the block cores' channel")?;
-        let (files, server_files) =
-            Endpoint::pair().map_err(|_| "no memory for the files' channel")?;
-        for end in [server_cores, server_files] {
-            fallible::push_within(
-                transfers,
-                (Object::Channel(end), const { MANAGER.of(Held::Channel) }),
-            )
-            .map_err(|_| TOO_MANY)?;
-        }
-        served.block_cores = Some(block_cores);
-        served.files = Some(files);
-    }
-    push_unit_nets(parsed, transfers, &mut served)?;
-    Ok((images, devices, served))
-}
-
-/// Each unit's network pair (NATIVE-SERVICES-NET.md §2, L.object.396-398), in the links'
-/// order after a file server's channels: one end onto `transfers` for the manager, which
-/// keeps it for the unit; the other for `netd`, with the `FXSP` the kernel reads from the
-/// description written on the pair first, and held to be the kernel's before it is handed
-/// on (NET.4's item half); and every declared port for `linuxd`'s boot page.
-fn push_unit_nets(
-    parsed: &Description<'_>,
-    transfers: &mut Vec<(Object, Rights)>,
-    served: &mut Served,
-) -> Result<(), &'static str> {
-    use ferrix_native_abi::declared;
-    // Every partition's end is already pushed: the units' come after them (F-147).
+    // Every partition's end is there: the units' come after them (F-147).
     served.netd_partition_ends = served.netd_ends.len();
-    for link in parsed.links().filter(|link| link.kind() == LINK_NET) {
-        let ports = link
-            .payload()
-            .get(..declared::PORTS_BYTES)
-            .and_then(|ports| <[u8; declared::PORTS_BYTES]>::try_from(ports).ok())
-            .ok_or("a network link's ports")?;
-        let message = declared::encode(link.from(), &ports);
+    for declared in needs.nets {
         let (unit_end, netd_end) =
             Endpoint::pair().map_err(|_| "no memory for a unit's network pair")?;
-        let body = fallible::try_to_vec(&message).map_err(|_| "no memory")?;
+        let body = fallible::try_to_vec(declared).map_err(|_| "no memory")?;
         unit_end
             .write(Sender::KERNEL, body, 0, || Ok::<_, Infallible>(Vec::new()))
             .map_err(|_| "a unit's declaration could not be written")?;
-        the_first_is_the_kernels(&netd_end, &message)?;
-        // devmgr keeps at most NETD_FURTHER_ENDS ends for netd, further partitions' and
-        // units' together (its `FURTHER_MOST`, netd's ports less the first): past them one
-        // would be lost.
-        if served.netd_ends.len() >= NETD_ENDS_MOST {
-            return Err("more partitions' and units' network ends than devmgr keeps for netd");
-        }
         fallible::try_push(&mut served.netd_ends, netd_end).map_err(|_| "no memory")?;
-        fallible::push_within(
-            transfers,
-            (
-                Object::Channel(unit_end),
-                const { MANAGER.of(Held::Channel) },
-            ),
-        )
-        .map_err(|_| TOO_MANY)?;
-    }
-    let spans = parsed
-        .links()
-        .filter(|link| link.kind() == LINK_NET)
-        .flat_map(|link| {
-            let tcp = link.tcp_ports().map(|port| (declared::TCP, port, port));
-            let udp = link.udp_ports().map(|port| (declared::UDP, port, port));
-            tcp.chain(udp).chain(link.ranges())
-        });
-    let table = ferrix_native_abi::lift::reserved_table(spans)
-        .ok_or("more declared ports than linuxd's boot page holds")?;
-    let pairs = parsed
-        .links()
-        .filter(|link| link.kind() == LINK_NET)
-        .count();
-    if pairs != 0 {
-        println!(
-            "  partmgr  {pairs} units' network pairs made, each declaration the kernel's; {} ports and ranges reserved for linuxd",
-            table
-                .first_chunk()
-                .map_or(0, |count| u32::from_le_bytes(*count))
+        let end = (
+            Object::Channel(unit_end),
+            const { MANAGER.of(Held::Channel) },
         );
+        fallible::push_within(&mut given, end).map_err(|_| TOO_MANY)?;
     }
-    served.reserved = Some(table);
-    Ok(())
-}
-
-/// The most ends `devmgr` keeps for `netd` (its `FURTHER_MOST`), from the one source.
-const NETD_ENDS_MOST: usize = ferrix_native_abi::declared::NETD_FURTHER_ENDS;
-
-/// NET.4's item half (L.object.397): the first message `netd` will read on `end` is
-/// `message`, its attested sender the kernel; read, held to that, and put back.
-fn the_first_is_the_kernels(end: &Endpoint, message: &[u8]) -> Result<(), &'static str> {
-    let first = end
-        .read(CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES, false)
-        .map_err(|_| "a unit's pair holds no declaration")?;
-    let kernels = first.sender.process() == 0 && first.sender.job() == 0;
-    let same = first.bytes == message && first.handles.is_empty();
-    end.unread(first)
-        .map_err(|_| "a unit's declaration could not be put back")?;
-    if kernels && same {
-        Ok(())
-    } else {
-        Err("a unit's pair's first message is not the kernel's declaration")
-    }
+    MANAGER.judge(given.iter().map(|(object, rights)| (object, *rights)))?;
+    let said = fallible::try_to_vec(&needs::answer(share)).map_err(|_| "no memory")?;
+    let handles = given.len();
+    channel
+        .write(Sender::KERNEL, said, handles, || Ok::<_, Infallible>(given))
+        .map_err(|_| "what the manager needs could not be given")?;
+    Ok(served)
 }
 
 /// The file the image's builder puts behind the programs it puts first in the archive: its
@@ -705,10 +601,10 @@ fn read_description() -> Result<(Option<Arc<Vmo>>, Option<vmap::Buffer>), &'stat
 
 fn try_start_manager() -> Result<(Served, Manager), &'static str> {
     let (description, bytes) = read_description()?;
-    let parsed = bytes
+    let listed = bytes
         .as_deref()
-        .map_or(Ok(Description::default()), Description::parse)
-        .map_err(|_| "the description is malformed")?;
+        .map_or(Some(Devices::default()), Devices::read)
+        .ok_or("the description is malformed")?;
     let mut transfers = Vec::new();
     fallible::try_reserve(&mut transfers, CHANNEL_MAX_HANDLES).map_err(|_| "no memory")?;
     let job = job::root()
@@ -720,11 +616,13 @@ fn try_start_manager() -> Result<(Served, Manager), &'static str> {
     job.make_measured();
     must_be_measured(&job);
     #[cfg(ferrix_kernel_memory = "retyped")]
-    promise_for_partitions(&job, &parsed)?;
-    let (images, devices, served) = manager_transfers(&parsed, &job, description, &mut transfers)?;
+    promise_for_partitions(&job, fitted(MANAGER_OWN))?;
+    push_fixed(&job, description, &mut transfers)?;
+    let devices = push_devices(&listed, &mut transfers)?;
     MANAGER.judge(transfers.iter().map(|(object, rights)| (object, *rights)))?;
     let (kernel_end, manager_end) = Endpoint::pair().map_err(|_| "no memory for its channel")?;
-    let body = opening(&parsed, images, devices, bytes.is_some())?;
+    let described = bytes.as_deref().map_or(0, <[u8]>::len);
+    let body = fallible::try_to_vec(&first::encode(devices, described)).map_err(|_| "no memory")?;
     let handles = transfers.len();
     kernel_end
         .write(Sender::KERNEL, body, handles, || {
@@ -741,30 +639,45 @@ fn try_start_manager() -> Result<(Served, Manager), &'static str> {
     host.bare
         .start(host.at.entry, host.at.stack, u64::from(bootstrap.0))?;
     watch_manager(Arc::clone(&host.bare));
-    let patience_nanos = match parsed.ready_millis() {
+    let patience_nanos = match listed.ready_millis {
         0 => READY_PATIENCE_NANOS,
         millis => u64::from(millis).saturating_mul(NANOS_PER_MILLI),
     };
     let deadline = crate::timer::now_nanos().saturating_add(patience_nanos);
+    let id = Sender::of(&core).process();
+    let (mut served, mut images) = (None, 0);
     loop {
         match kernel_end.read(CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES, false) {
-            Ok(message) => {
-                crate::object::dispose(message.handles.into_iter().map(|(object, _)| object));
-                if message.bytes.get(..4) == Some(&READY_MAGIC.to_le_bytes()[..]) {
-                    println!("  partmgr  ready: {images} partitions, {devices} devices held");
-                    let manager = Manager {
-                        end: kernel_end,
-                        id: Sender::of(&core).process(),
-                        patience_nanos,
-                    };
-                    return Ok((served, manager));
-                }
+            Ok(said) if said.sender.process() != id || !said.handles.is_empty() => {
+                not_started("a message that is not the manager's before READY");
+            }
+            Ok(said) if said.bytes.starts_with(&READY_MAGIC.to_le_bytes()) => {
+                println!("  partmgr  ready: {images} partitions, {devices} devices held");
+                let manager = Manager {
+                    end: kernel_end,
+                    id,
+                    patience_nanos,
+                };
+                return Ok((served.unwrap_or_default(), manager));
+            }
+            // Once: what it has been given stays as it is.
+            Ok(said) => {
+                let Some(needs) = needs::parse(&said.bytes).filter(|_| served.is_none()) else {
+                    not_started("what the manager needs is malformed, or asked for twice");
+                };
+                images = needs.files().filter(|file| file.1 == FILE_IMAGE).count();
+                served =
+                    Some(provide(&job, &kernel_end, &needs).unwrap_or_else(|why| not_started(why)));
             }
             Err(ReadError::Empty) => {
                 if crate::timer::now_nanos() > deadline {
                     not_started("the manager said nothing in time");
                 }
                 crate::sched::sleep_for(10_000_000);
+            }
+            // One with a channel's end, which this read does not take.
+            Err(ReadError::NeedsTopology) => {
+                not_started("a message with a channel before READY");
             }
             // A manager that ended is the watch's to say, FX-0954, and it runs at once;
             // one still alive that closed its channel is this.
@@ -854,7 +767,7 @@ fn read_certified_list() {
     let Ok(bytes) = read_file(CERTIFIED) else {
         return;
     };
-    let Some(list) = ferrix_partition_desc::certified::parse(&bytes) else {
+    let Some(list) = ferrix_partition_held::certified::parse(&bytes) else {
         println!("  certified the list is malformed: nothing is on it");
         return;
     };

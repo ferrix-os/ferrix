@@ -5654,7 +5654,8 @@ pub(crate) fn test_first_processes(
 
 /// An image with no description: the kernel says so to the manager, which has nothing to
 /// start and says READY; `devmgr` and `linuxd`, its default, follow it, in that order.
-/// Verifies: `L.object.320`, `L.object.445`
+/// Verifies: `L.object.320`
+/// For the manager's `L.object.445` (docs/microkernel/BOOT-AUTHORITY.md section 7).
 pub(crate) fn test_no_description(
     arch: Arch,
     image: &Path,
@@ -5712,7 +5713,7 @@ pub(crate) fn test_goes_on_without_devmgr(
 
 /// A description whose row for the machine's own partition names another image and a figure:
 /// the manager asks for both, that image runs, and no `linuxd` does.
-/// Verifies: `L.object.445`
+/// For the manager's `L.object.445` (docs/microkernel/BOOT-AUTHORITY.md section 7).
 pub(crate) fn test_machine_by_its_row(
     arch: Arch,
     image: &Path,
@@ -5982,7 +5983,8 @@ pub(crate) fn test_partition_too_large(
     Ok(())
 }
 
-/// Verifies: `L.object.440`, `L.object.442`, `L.object.445`
+/// Verifies: `L.object.440`, `L.object.442`
+/// For the manager's `L.object.445` (docs/microkernel/BOOT-AUTHORITY.md section 7).
 pub(crate) fn test_partitions(
     arch: Arch,
     image: &Path,

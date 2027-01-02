@@ -171,6 +171,7 @@ members = [
     "src/kernel/extensions/device/net-ring/lift",
     "src/user/system/native/linuxd",
     "src/lib/proto/partition-desc",
+    "src/lib/proto/partition-held",
     "src/user/system/native/partmgr",
     "src/user/system/native/tpmd",
     "src/user/system/native/tpm-probe",
@@ -249,6 +250,7 @@ ferrix-blkclient = { path = "src/lib/fs/blkclient" }
 ferrix-fsproto = { path = "src/lib/fs/fsproto" }
 ferrix-blk-victim = { path = "src/user/system/native/blk-victim" }
 ferrix-partition-desc = { path = "src/lib/proto/partition-desc" }
+ferrix-partition-held = { path = "src/lib/proto/partition-held" }
 ferrix-acpi = { path = "src/lib/platform/acpi" }
 ferrix-block = { path = "src/lib/fs/common/block" }
 ferrix-blkring = { path = "src/lib/proto/blkring" }

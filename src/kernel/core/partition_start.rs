@@ -14,9 +14,7 @@ use ferrix_bootinfo::{BootView, PAGE_SIZE};
 use ferrix_kernel_interfaces::PartitionMemory;
 use ferrix_kernel_partition_memory::Reservations;
 use ferrix_native_abi::asked::{self, Ask, Asked, NUMBERS_AT, Numbers};
-use ferrix_native_abi::lift::{
-    DEVICES_MOST, DeviceFact, EXIT_HALT, EXIT_POWER_OFF, EXIT_RESTART, RESERVED_BYTES,
-};
+use ferrix_native_abi::lift::{DEVICES_MOST, DeviceFact, EXIT_HALT, EXIT_POWER_OFF, EXIT_RESTART};
 use ferrix_native_abi::restricted::SHARED_BASE;
 use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::types::{CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES};
@@ -87,8 +85,7 @@ pub(crate) fn run(
     served: Served,
     patience_nanos: u64,
 ) {
-    let ports = served.reserved.unwrap_or([0; RESERVED_BYTES]);
-    let request = request(view, channel, manager, &ports, patience_nanos);
+    let request = request(view, channel, manager, patience_nanos);
     let Some(ask) = asked::parse(&request) else {
         not_started("the manager's request for partitions is malformed");
     };
@@ -102,18 +99,12 @@ pub(crate) fn run(
 
 /// Say [`asked::open`] on `channel` and wait for the answer: the one message, from the manager
 /// itself and with no handle, or the boot stops.
-fn request(
-    view: &BootView<'_>,
-    channel: &Endpoint,
-    manager: u64,
-    ports: &[u8; RESERVED_BYTES],
-    patience_nanos: u64,
-) -> Vec<u8> {
+fn request(view: &BootView<'_>, channel: &Endpoint, manager: u64, patience_nanos: u64) -> Vec<u8> {
     let read = || channel.read(CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES, false);
     if !matches!(read(), Err(ReadError::Empty)) {
         not_started("the manager asked for partitions before it was told of the machine");
     }
-    let told = facts(view, ports).is_some_and(|body| {
+    let told = facts(view).is_some_and(|body| {
         let none = || Ok::<_, Infallible>(Vec::new());
         channel.write(Sender::KERNEL, body, 0, none).is_ok()
     });
@@ -130,14 +121,16 @@ fn request(
             Err(ReadError::Empty) if crate::timer::now_nanos() < deadline => {
                 crate::sched::sleep_for(1_000_000);
             }
+            // One with a channel's end, which this read does not take.
+            Err(ReadError::NeedsTopology) => not_started("a request for partitions with a channel"),
             Err(_) => not_started("the manager asked for no partition in time"),
         }
     }
 }
 
-/// OPEN: the clock, the processors, the reserved ports, the command line, and what the
+/// OPEN: the clock, the processors, the command line, and what the
 /// enumeration read of each PCI function, for a sysfs: no handle, no address.
-fn facts(view: &BootView<'_>, ports: &[u8; RESERVED_BYTES]) -> Option<Vec<u8>> {
+fn facts(view: &BootView<'_>) -> Option<Vec<u8>> {
     let mut facts = Vec::new();
     let (mut told, mut dropped) = (0_u32, 0_u32);
     for node in crate::device::devices() {
@@ -173,7 +166,6 @@ fn facts(view: &BootView<'_>, ports: &[u8; RESERVED_BYTES]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     for part in [
         &asked::open(view.wall_clock(), processors, told, line.len() as u32)[..],
-        ports,
         line,
         &facts,
     ] {
@@ -311,16 +303,15 @@ fn the_rest(name: Name<'_>, job: &Arc<Job>, archive_len: u64) -> Result<u64, &'s
 }
 
 /// The arena of the rest where nothing is promised (L.object.431): `serves`, whether a file
-/// server is beside it; `archive_len`, the bytes of the root it unpacks. Beside the root it
+/// server is beside it, and `beside` what it and the manager would be promised; `archive_len`, the bytes of the root it unpacks. Beside the root it
 /// needs the frames no program's page takes and 64 MiB for the programs, as under `retyped`
 /// (`mm::seal::arena_needed`).
 #[cfg(not(ferrix_kernel_memory = "retyped"))]
-fn the_rest(serves: bool, archive_len: u64) -> u64 {
+fn the_rest(serves: bool, beside: u64, archive_len: u64) -> u64 {
     // The 64 MiB of `mm::seal::ARENA_WORKING_FRAMES`.
     const BESIDE: u64 = ferrix_native_abi::lift::ARENA_KEPT_FRAMES + (64 << 20) / PAGE_SIZE;
     let least = serves.then_some(archive_len / PAGE_SIZE + BESIDE);
-    let managed = mm::managed_frames().saturating_mul(PAGE_SIZE);
-    Reservations::arena_unpromised(mm::free_frames(), managed, least, PAGE_SIZE)
+    Reservations::arena_unpromised(mm::free_frames(), beside / PAGE_SIZE, least)
 }
 
 /// Put an object into `region`'s table, and answer its number there.
@@ -506,7 +497,7 @@ fn start_all(ask: &Ask<'_>, served: Served) -> Result<(), &'static str> {
         #[cfg(ferrix_kernel_memory = "retyped")]
         0 => the_rest(first.name, &first.job, archive.1)?,
         #[cfg(not(ferrix_kernel_memory = "retyped"))]
-        0 => the_rest(served.files.is_some(), archive.1),
+        0 => the_rest(served.files.is_some(), served.beside, archive.1),
         figure => figure,
     };
     // The machine's own ends and its console.

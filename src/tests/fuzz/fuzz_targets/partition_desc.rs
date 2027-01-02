@@ -1,23 +1,35 @@
-//! Fuzz the partitions description, which ring 0 reads under `personality=user`
-//! (`docs/microkernel/BOOT-AUTHORITY.md`, BA.9, ledger 5896).
+//! Fuzz the partitions description: what ring 0 reads of it, its device table, and what the
+//! partition manager reads, the whole (`docs/microkernel/FIRST-PROCESS.md` §9.4, L.object.447).
 //!
 //! Beyond not panicking: a description that parses reads back inside its bounds, what it
-//! says of itself stays true under its accessors, and no first message overflows, so that
-//! the kernel's refusal of what it cannot hand over is never the first to see it.
+//! says of itself stays true under its accessors, and no message of the manager's overflows.
+//! Where both readers take the bytes they see the same devices, in the same order; and what
+//! the manager's takes the kernel's takes too, so that the kernel never stops at one the
+//! builder's checks let by.
 
 #![no_main]
 
 use ferrix_partition_desc::{
     Description, KIND_TPM, LINK_CHANNEL, LINK_FILES, LINK_LOG, LINK_NET, LINK_TPM, MAX_BYTES,
     MAX_DEVICES, MAX_FURTHER, MAX_HANDED, MAX_LINKS, MAX_PARTITIONS, ROLE_FILES, ROLE_LINUX,
-    ROLE_MACHINE, ROLE_SERVICE, ROLE_TPM, SERVICES_MOST_BYTES, VERSION_3, length_of,
+    ROLE_MACHINE, ROLE_SERVICE, ROLE_TPM, SERVICES_MOST_BYTES, length_of,
 };
+use ferrix_partition_held::devices::Devices;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|bytes: &[u8]| {
+    let table = Devices::read(bytes);
     let Ok(description) = Description::parse(bytes) else {
         return;
     };
+    let table = table.expect("the kernel reads what the manager does");
+    assert!(
+        table.iter().map(|device| *device.0).eq(description
+            .partitions()
+            .flat_map(|row| row.devices().map(|device| *device.0))),
+        "the two read other devices"
+    );
+    assert_eq!(table.ready_millis, description.ready_millis());
     assert!(bytes.len() <= MAX_BYTES);
     assert_eq!(
         length_of(bytes),
@@ -41,7 +53,6 @@ fuzz_target!(|bytes: &[u8]| {
         further += usize::from(partition.role() == ROLE_LINUX);
         if partition.role() == ROLE_MACHINE {
             machines += 1;
-            assert_eq!(description.version(), VERSION_3);
             assert!(!partition.image().is_empty());
             assert_eq!(partition.digest(), [0; 32]);
             assert!(partition.restarts() == 0 && partition.devices().count() == 0);
@@ -103,8 +114,9 @@ fuzz_target!(|bytes: &[u8]| {
             other => panic!("a link of kind {other} parsed"),
         }
     }
+    assert!(devices <= 61, "past the first message");
     assert!(
-        3 + 2 * servers + description.count() - machines + handed + nets + devices <= 64,
-        "past the first message"
+        2 * servers + description.count() - machines - further + handed + nets <= 64,
+        "past the answer"
     );
 });

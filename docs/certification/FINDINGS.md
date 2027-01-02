@@ -666,6 +666,10 @@ description's parser and its bounds, BA.6) and **L.object.386-388 and 390**
 services' promises the parser bounds and the kernel's
 `promise_for_partitions` counts) are item code and do not wait on it: they
 are owed into the model by whoever writes NS-6a's L.object.396-399.
+Since 2027-01-02 no kernel links that parser (FIRST-PROCESS step 3c, ledger
+12929): 386-388 and 390, with 378, 398, 399, 436 and 445, are the manager's
+and wait on this finding as L.object.380-383 do; 325 is the device table's
+reader, `ferrix-partition-held`.
 
 ### F-76 — the core and the item link 25 first-party libraries no ring classifies
 *State: open, Major.*
@@ -742,6 +746,7 @@ kernel writes into `linuxd`'s boot page, L.object.398), verified by their
 host tests and the fuzz target `native_declared`. The requirements' units
 are the kernel's glue (`boot_authority::push_unit_nets`,
 `boot_authority::the_first_is_the_kernels`, `partition_start::facts` (until 2027-01-01 `linuxd_start::write_reserved`));
+since 2027-01-02 the one is `boot_authority::provide` and the spans are the manager's;
 those functions' units, coverage and traceability come with this finding's
 close.
 

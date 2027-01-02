@@ -177,7 +177,7 @@ name = "vault"
 
 ### 3.4 What it becomes in the description
 
-`ferrix-partition-desc` version 2 (NS-4), extending BOOT-AUTHORITY §5's fixed-width format:
+`ferrix-partition-desc` version 2 (NS-4; version 4 since 2027-01-02, `FIRST-PROCESS.md` §9.4), extending BOOT-AUTHORITY §5's fixed-width format:
 
 * **Roles**: `ROLE_SERVICE` (3) for a unit, `ROLE_LOG` (4) for `lode` (LODE-USER-KERNEL §3).
 * **Per row**, beside today's name, digest, image path, reservation and restart rule: the job limit,
@@ -193,7 +193,7 @@ name = "vault"
   * `log`: a `lode` door (LODE-USER-KERNEL §5).
 * **`src/kernel/services/boot-authority/lib.rs`**: a `SERVICE` role table (`Job` `JOB` with `RESERVE` under retyped memory for
   its own children; `DebugLog` `WRITE`; `Image` `IMAGE_RIGHTS` for handed images; `Channel`
-  `CHANNEL`), and `MANAGER` gains what it hands on. `promise_for_partitions` counts service rows.
+  `CHANNEL`), and `MANAGER` gains what it hands on. `promise_for_partitions` counts service rows (since 2027-01-02 the manager counts them in what it asks for).
 * **The manager** starts service rows after `lode` and `btrfsd`, in order, measured (K14: it
   compares `PROCESS_IMAGES` with the row's digest, as for every row), makes and keeps link ends,
   restarts by each row's rule, and reads no link. BOOT-AUTHORITY §8's "speaks no protocol" holds.

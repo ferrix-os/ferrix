@@ -1,13 +1,13 @@
 # FIRST-PROCESS: the kernel starts the partition manager, and makes a partition when asked
 
-**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900), and step 2c, the description's row for the machine's partition (§3.6); step 3 is designed in four parts (§9, ledger 12913): 3a and 3b are built, 3c not as proposed.** The customer, 2026-12-31, on `max` and `fast`:
+**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900), and step 2c, the description's row for the machine's partition (§3.6); step 3 is designed in four parts (§9, ledger 12913): 3a and 3b are built, and since 2027-01-02 3c in its second form (§9.4, ledger 12929).** The customer, 2026-12-31, on `max` and `fast`:
 "why is the startup code of linuxd in the kernel [...] that does not make any sense"; to starting now instead of last,
 "yes"; on the first form: "ideally the manager or someone else should request it as they should know that we need such a
 partition from either compile time or run time config". It is `TINY-KERNEL.md` §3.9 and Cut 8 (D6, "yes" 2026-11-05).
 
 **Review (ledger 12881, on the second form, 0ad344961; internal, not independent verification, F-27): the direction OK;
 step 1 OK IF S1-S4; step 2 NOT YET, until FP.1-FP.14 are folded and looked at again; step 3 not judged.** This form folds
-them, §8 saying where. Every form since was looked at again: 12895 to 12900 on step 2's design, 12898, 12903 and 12906 on its code, 12911 on step 2c's, 12918 and 12925 on step 3a's and 3b's; the open points the
+them, §8 saying where. Every form since was looked at again: 12895 to 12900 on step 2's design, 12898, 12903 and 12906 on its code, 12911 on step 2c's, 12918 and 12925 on step 3a's and 3b's, 12913 and 12929 on step 3c's design, 12930 and 12931 on its code; the open points the
 review of step 1 added are in §7. Line figures not marked *measured* are estimates.
 
 ## 1. Today, and what is wrong with it
@@ -58,7 +58,7 @@ On the channel between the manager and the kernel, which exists:
 Then the kernel makes them all, settles the memory, seals, and starts them all. There is no answer: what could not be made is
 said on the console, and there is nothing left for the manager to do about it.
 
-(ASK is version 2 since step 3b, which put `devmgr`'s path at 80 and the partitions at 144.)
+(ASK is version 2 since step 3b, which put `devmgr`'s path at 80 and the partitions at 144. OPEN is version 3 since step 3c: the ports' table is gone and the command line begins at 32.)
 
 | OPEN, at | | ASK, at | |
 |---:|---|---:|---|
@@ -195,10 +195,12 @@ partition is given the same object, so no kernel copies the archive.
 | L.object.444 | the start page: what is the kernel's in it, and that the rest is the manager's | |
 | L.object.445 | description version 3, its row for the machine's own partition, and the default without one (step 2c) | 386, 387 |
 | changed | H.DEV.12, H.DEV.13, L.object.320, 321, 326, 327, 343, 345, 427, 431 (the units alone), 437; H.MEM.6, whose exception for the archive's own pages is now every `personality=user` kernel's | |
-| changed | **L.object.398:** the kernel works the reserved ports out of the description as today and says them in OPEN; that `linuxd` is told them rests on `partmgr`, which the requirement then names | |
+| changed | **L.object.398:** the kernel works the reserved ports out of the description as today and says them in OPEN; that `linuxd` is told them rests on `partmgr`, which the requirement then names (until step 3c, §9.4: the manager's whole) | |
+| L.object.447 | every listed device withheld from `devmgr` before the manager runs, and nothing said takes one off the list (step 3c) | 322, 325 |
+| L.object.448 | NEEDS: what the manager asks for before READY, once, and the kernel's answer (step 3c) | 325, 386-390, 396, 397, 431 |
 | unchanged | L.object.334, 396, 397, 413, L.sched.161, 162, H.MEM.26, 27 | |
 
-**The description, version 3 (FP.7): step 2c, built.** Version 2's bytes with `version` 3, and one more role, `ROLE_MACHINE` = 6, in at most one row:
+**The description, version 3 (FP.7): step 2c, built; since step 3c the row is version 4's, the one version (§9.4).** Version 2's bytes with `version` 3, and one more role, `ROLE_MACHINE` = 6, in at most one row:
 image its path in the archive, digest zero (it runs measured by nobody, Y.2), `reserve_pages` 0 for the rest or a figure,
 budget, window, devices, restarts and the service part zero. At most three `ROLE_LINUX` rows beside it, in any version; the
 parser holds that now and the kernel's own test of it is gone. A version 1 or 2 file means what it meant, and for it, for a
@@ -233,7 +235,7 @@ use.
 |---|---|
 | H.DEV.12, H.DEV.13, L.object.320, 321 | Rewritten: the kernel starts two programs by name until step 3, the manager and `devmgr`, and makes and starts a partition when asked. It judges both rows still, since it fills both tables |
 | The root job (BA.12) | In nobody's row, as now: a partition's job goes into its own region's table, and the root's nowhere |
-| BA.2, §2's filter, BA.13's kernel parser | Step 3. After step 2 the kernel reads the description for devices and the safety partitions' memory alone |
+| BA.2, §2's filter, BA.13's kernel parser | Step 3c (§9.4): the kernel reads the header and the device table, and the filter stays its own |
 | K16.9's `max_processes` | Neither the kernel nor the manager reads it today; not a word of the request until something does |
 | BA.8, `disable_dma` at `devmgr`'s end | Step 3: `devmgr` is asked for too. The kernel made its process, so it can turn DMA off at its end without being told; whether it should, or the manager asks, is step 3's to settle |
 | L.init.2 | `linuxd` reads init's inputs from its archive; the kernel reads none of them |
@@ -250,7 +252,7 @@ use.
 | **2c** | **Built:** §3.6, the description's row for the machine's own partition | -2, *measured* |
 | **3a** | **Built, §9.2:** what only a kernel with a load does for `devmgr` leaves the `personality=user` files | -331 in `user` and `fast`, -334 in `max`, *measured*; -250 to -290 was expected |
 | **3b** | **Built, §9.3:** the manager asks for `devmgr` too | +14, *measured* |
-| **3c** | *Refused as proposed, §9.4:* the filter stays the kernel's; the rest of the description may leave, by a design of its own | -600 to -750 |
+| **3c** | **Built, §9.4, second form:** the kernel reads the device list alone, the manager the rest | -853, *measured*; -780 to -830 was expected |
 | **Cut 7** | Not this document's: who composes DEVICES, `TINY-KERNEL.md` §3.6 | §3.6's |
 
 **Step 1's terms (S1-S4):** the kernel *says* in its first message that there is no description, and the manager never infers
@@ -373,37 +375,62 @@ task before the seal; L.object.438 and 442 rewritten. B3: a start that fails aft
 case for it. B4: 16 and 72 MiB again, with both draws against their promises. B5: a timed pair of boots. B6: lines of their own for empty,
 absent and refused; version 2 in the host tests and the fuzz target, and a control of the order.
 
-### 9.4 Step 3c: the description leaves ring 0
+### 9.4 Step 3c, second form, built: the description leaves ring 0, the filter stays
 
-This is where the lines are, and it changes who keeps a safety device from `devmgr`. Today the kernel reads the description to hold those
-devices back, seal images, make pairs and count promises; the manager reads the same bytes again for the rest.
+The first form moved the filter to the manager and was refused (ledger 12913): `ferrix-partmgr` is at level none, and a rule about the order does
+not keep the choice. This is the narrower form that ledger line allows (C1-C6), looked at as a design (ledger 12929, OK IF E1-E8) and as code (12930 and 12931, OK IF F1-F5).
 
-**The form proposed for review:** the kernel gives the manager its job, the log and the description's sealed bytes, and serves
-a short list of requests on its channel until READY: *seal me the file at this path*; *hold the device at this place for me*; *promise
-me this much*. Channels the manager makes itself. Then ASK, with the channel ends it names for `devmgr` and the partitions.
+**What ring 0 reads (C1).** The description is version 4, its one version: a header of 32 bytes, then **the device table**, every safety partition's devices in the
+rows' order, 112 bytes each, then the rows, each saying how many of the table's next are its, then the links. The kernel reads the header and the table
+with a crate of its own, `ferrix-partition-held`, and looks at nothing behind them; the parser, `ferrix-partition-desc`, is linked by no such kernel, which `check-kernel-shape.py` holds (E1). `node_of`, its tests and FX-0953 stay. A device listed twice stops the boot too (E3). Every listed device is withheld from
+`devmgr` by the kernel before the manager runs, and the manager's first message carries them, in the table's order.
 
-What has to be answered before it is a design:
+Versions 1 to 3 go, and stop the boot like any other: an image carries its description with the kernel and the manager that read it, and each had the devices in the rows.
+**A machine with keys sealed to PCR 9 needs its approval again**, as at any change of the description (2c was one).
 
-1. **The barrier.** BA.2 and H.DEV.12 have the kernel keep a safety device from `devmgr` whatever anyone in ring 3 does. After 3c a fault in the manager
-   can leak one. The manager already holds those devices and decides which partition gets them, so the trust is not new, but a
-   second pair of eyes is lost. A kernel rule that nothing is given to `devmgr` before READY, and that what was held stays held, keeps the
-   order; it does not keep the choice.
-2. **The evidence.** `ferrix-partmgr` is in the load ring at level none and F-132 owes its evidence. Moving a barrier onto it raises what
-   that evidence must show.
-3. **Words of the kernel's that become the manager's:** a unit's port declaration (L.object.397) is attested as the kernel's own.
-4. **Handles in ASK.** §3.1's request carries none, which is why the manager holds nothing of a partition's. Channel ends would end that, or the
-   kernel goes on making those pairs when asked.
-5. **The saving is an estimate** of what leaves (about 1,050) less what the requests cost (100 to 250).
+**What the manager asks for (C2-C5).** It reads the description whole, by the parser the kernel had. Before READY it may send one message, NEEDS, bytes alone:
 
-**Refused in this form (12913).** The filter stays in ring 0: `ferrix-partmgr` is at level none, and a rule about the order does not keep the choice. TINY-KERNEL
-TK.12's sentence that the filter goes to `partmgr` took it for certified and is withdrawn to that extent. **A narrower form may come for review:** C1, the kernel keeps the
-device list, one fixed table behind the header of the same measured file (about 60 lines to read), with `node_of`'s tests and FX-0953, and every listed device is
-withheld from `devmgr`. C2, rows, images, services and links may leave. C3, no handle in any request: the kernel makes each pair, and L.object.397 says whose word
-a declaration then is. C4, the manager's own promise before it runs, one further request before READY, bounded and then fixed. C5, requests only before
-READY, counted, within one patience, a malformed one stopping the boot, the parser fuzzed. C6, every requirement whose unit leaves, with who shows it afterwards;
-in no profile with a claim before `partmgr` is in the item ring with F-132's evidence. A prototype is measured before it is decided.
+| NEEDS, at | | GIVEN, the kernel's answer | |
+|---:|---|---:|---|
+| 0 | `FXPN`, version u32 = 1 | 0 | `FXPG`, the share promised, in pages, u32 |
+| 8 | promise a small machine gives a part of, bytes u64 | handles | each file sealed, in the order asked |
+| 16 | promise it gives whole, bytes u64 | | a file server's two ends: the cores', the clients' |
+| 24 | files u32, nets u32 | | each unit's network end, in the order asked |
+| 32 | a file server u32, further Linux partitions u32 | | |
+| 40 | files x 72: path, 64 bytes; kind u32: image, handed image, data; zero u32 | | |
+| | nets x 112: what a unit declares to `netd`, as `FXSP` has it | | |
+
+* **No handle is asked with (C3).** The kernel makes each pair and hands out both ends, the manager's in GIVEN and the others to `devmgr` and the partitions, as before.
+  A unit's declaration is still the first message on its pair and written by the kernel; it is the manager's word relayed, and L.object.397 says so. The kernel relays nothing but a declaration
+  within its bounds (E4), and `netd` judges it whole, as before. Nobody reads it back: the pair is made, written and handed on in one function, with no other holder of an end.
+* **The manager's own promise, 16 MiB fitted to the machine, is made before it runs (C4).** NEEDS sets it once to that and what was asked for, as far as the machine
+  has it, or the boot stops by name; then it stays. In every build, one that promises nothing included, the kernel refuses a figure past the machine's memory (E5). The kernel does not know what the figures are for. `linuxd`'s arena leaves out the scaled part, as it left out the file server's (L.object.431).
+* **One NEEDS, before READY, within READY's patience (C5).** Anything else on the channel before READY stops the boot with FX-0952: another sender, a handle, a second NEEDS, a
+  malformed one, a file that is not in the archive, a figure past the memory. FX-0953 is what fails before the manager runs: the device table, the builder's word on the description, no memory, a manager that does not load; nothing the manager says (E6). None at all is a manager that needs nothing, as on an image without a description.
+* **No file server beside a safety device (BD.3, E2):** still the kernel's. It holds both facts, and refuses a server asked for where a listed device is not the TPM's.
+* **Each message is judged by itself** against the manager's row: the first carries the job, the log, the description and devices, GIVEN images, handed files, data and channels, so no kind is in both, and GIVEN comes once.
+* **The ports `linuxd` leaves alone** go from the description into its start page by the manager, which writes that page; OPEN has them no longer.
+
+**Measured:** -853 by count A in `user`, `fast` and `max`, on x86-64 and AArch64 alike: 108 of the kernel's crates and 745 of library files. 600 to 750 was expected at first, 780 to 830 by the review.
+
+**What changes hands (C6).** Each requirement whose unit leaves ring 0, and who shows it then:
+
+| Requirement | Was the kernel's | Is then |
+|---|---|---|
+| L.object.325, 323 | a malformed description stops the boot, FX-0953 | the header and the table: the kernel's, as before. The rest: the manager says which rule it breaks and ends, and the machine with it, FX-0954 (L.object.326) |
+| L.object.320 | each partition's image is the one its row names | the one the manager asks for; its digest is its row's by the manager's comparison, as before |
+| L.object.386-388, 390, 399, 400's bounds, 436, 378, 379's record, 445 | the parser in ring 0 | the same parser with the same host tests, fuzz target and plants, in the manager; the kernel keeps 379's half that a TPM's record names no place |
+| L.object.391, handed files | the kernel seals what a row names | the kernel seals what the manager asks for; the manager compares the digest with the row's, as before |
+| L.object.396, 397, 413 | the kernel makes the pairs by the description's links | by NEEDS's records; 397's word is relayed |
+| L.object.398, 438 | the kernel says the ports in OPEN | the manager works them out and puts them into the start page; OPEN has none |
+| L.object.431 | the share by the rows' roles | by NEEDS's two figures |
+
+**What is lost by it, for now:** the rules the manager has now are held by a program at level none, where the item held them. So L.object.378, 386-388, 390, 398, 399, 436 and 445 are in the model no
+longer: they are reserved, and written in `BOOT-AUTHORITY.md` §7, on the terms L.object.380-383 have there, until the manager is an item (E8).
+
+In no profile with a claim before `ferrix-partmgr` is in the item ring with F-132's evidence: `in_ring0_when` refuses `personality=user` above level none until then, as now.
 
 ### 9.5 The order proposed
 
-3a, then 3b, each alone (3b may also wait for Cut 7); 3c only in the narrower form, after a design of its own is cleared. DEVICES and the driver images stay until Cut 7, which takes them out by a
+3a, then 3b, each alone (3b may also wait for Cut 7); 3c only in the narrower form, after a design of its own is cleared: all three are built. DEVICES and the driver images stay until Cut 7, which takes them out by a
 different road (a table and a handle on the bus, reviewed OK IF TR.14-TR.18); moving them to the manager first would be work done twice.

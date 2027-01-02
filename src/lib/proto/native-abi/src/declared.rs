@@ -1,7 +1,8 @@
-//! `FXSP`: a native service unit's declared ports, as the kernel says them to `netd`
-//! (`docs/microkernel/NATIVE-SERVICES-NET.md` §2, ledger 11596 P1). The kernel writes one,
-//! read from the description's `net` link, as the first message of the pair it makes for the
-//! unit, its attested sender the kernel; `netd` takes its steering table from these alone.
+//! `FXSP`: a native service unit's declared ports, as `netd` is told them
+//! (`docs/microkernel/NATIVE-SERVICES-NET.md` §2, ledger 11596 P1). The partition manager reads
+//! one from the description's `net` link and asks with it (`needs`); the kernel holds it to the
+//! bounds here and relays it unchanged, as the first message of the pair it makes for the
+//! unit, its attested sender the kernel. `netd` takes its steering table from these alone.
 //!
 //! ```text
 //! 0   magic "FXSP"        4   version u16 = 1    6   row u16 (the unit's row index)

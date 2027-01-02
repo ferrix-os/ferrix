@@ -15,7 +15,7 @@ built when it was written. **Status, 2026-12-21: built and on `develop` since 20
 was built and what it still owes.
 
 Read against `develop` 3042e1065: M8 §2 (`netd`), `docs/NET-RING.md`, BOOT-AUTHORITY §1-§5,
-`src/kernel/core/boot_authority.rs` (`manager_transfers`, the `netd_ends` made for a further Linux
+`src/kernel/core/boot_authority.rs` (`manager_transfers`, since 2027-01-02 `provide`; the `netd_ends` made for a further Linux
 partition), `src/lib/proto/native-abi/src/lift.rs` (`BootPage`, `net_cores`), `src/user/system/native/
 netd/src/main.rs` (`open_partition`, `CoreOpen`), `src/lib/proto/netswitch`, `src/lib/network/net/src/
 ports.rs` (`FIRST` 32,768, `LAST` 60,999: Linux's default `ip_local_port_range`), `stack.rs`
@@ -38,7 +38,7 @@ from the Linux side's lease, read by `netd` from the DHCP server's answers (§5)
 
 ## 2. The kernel's `net` pair
 
-**Today**: for each further Linux partition, `manager_transfers` makes an `Endpoint::pair`; one end
+**Today**: for each further Linux partition, `manager_transfers` (since 2027-01-02 `provide`, as the manager asks) makes an `Endpoint::pair`; one end
 goes into the partition's `BootPage.net_cores`, the other is pushed onto `netd_ends`, which
 `devmgr::make_detached` hands `devmgr` for `netd`; `netd` then opens the partition's ring on it with
 `CORE_OPEN` (`open_partition`, M8 §2 "Wiring").
@@ -149,7 +149,7 @@ units), a compare per entry.
   that overlaps the reserved set.
 * What this does not stop, stated: a Linux program can send from any port with a raw socket; `netd`
   drops such frames from `eth0` (§3's last row), so they never reach the wire.
-* **The table's bound** (11750 A4): the kernel writes the reserved set into the first `linuxd`'s
+* **The table's bound** (11750 A4): the kernel (since 2027-01-02 the manager, `FIRST-PROCESS.md` §9.4) writes the reserved set into the first `linuxd`'s
   `BootPage` at `lift::RESERVED_AT` (128), a count then 6-byte spans up to the command line at 256:
   `RESERVED_MOST` = (256 − 128 − 4) / 6 = **20 spans**, single ports and ranges of every unit
   together. A description declaring more stops the boot (L.object.398); the parser's own bounds

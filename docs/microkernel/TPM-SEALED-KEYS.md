@@ -93,7 +93,7 @@ the archive, only the description's VMO and the images the kernel hands it:
 | File | Read by | Class |
 |---|---|---|
 | `sbin/partmgr` | the kernel, the manager's image | in PCR 9 (event 4) |
-| `etc/ferrix/partitions` | the kernel (devices, `max_processes`), the manager (the rest) | in PCR 9 (event 3) |
+| `etc/ferrix/partitions` | the kernel (its header and device table), the manager (the rest) | in PCR 9 (event 3) |
 | each row's image but the machine's own partition's, handed image and data image | the kernel seals them for the manager, which compares each with the row's digest (K14) | named by digest in the description |
 | a row's public data files (§6) | handed to the naming row alone | cannot change §4: read-only, not executable, never parsed by item code (T5) |
 | `etc/ferrix/certified` | the kernel (K14 §5's grant list) | cannot change §4: it admits a driver's image to a device flagged `needs_certified`, and the TPM's node is in no driver's reach (the description filter keeps it from `devmgr`) |

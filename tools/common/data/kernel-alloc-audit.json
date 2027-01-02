@@ -98,8 +98,8 @@
     },
     "boot_authority.rs": {
       "bucket": "boot",
-      "what": "the first processes' descriptions, lists and images, the images service units are handed, and their network pairs",
-      "sites": 21
+      "what": "the first processes' description, lists and images, and once what the partition manager asks for: files, channels and network pairs, as many as one message carries",
+      "sites": 22
     },
     "console/input.rs": {
       "bucket": "none",

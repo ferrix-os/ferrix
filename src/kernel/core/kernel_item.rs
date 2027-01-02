@@ -48,7 +48,7 @@ pub use ferrix_kernel_core::*;
 #[cfg(not(ferrix_personality = "user"))]
 use ferrix_cpio as _;
 #[cfg(not(ferrix_personality = "user"))]
-use ferrix_partition_desc as _;
+use ferrix_partition_held as _;
 
 #[cfg(ferrix_personality = "user")]
 pub mod boot_authority;

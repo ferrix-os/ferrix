@@ -2,7 +2,7 @@
 //! (`docs/microkernel/FIRST-PROCESS.md` §3.1): `cargo xtask test-first-processes` carries each in
 //! the manager's place, so that the kernel's stop is seen. Which of them this is, its name
 //! says: `asks-nothing` never asks, `asks-early` does before it was told of the machine,
-//! `asks-badly` sends what is no request, and `asks-for-more` a good one for a partition no
+//! `asks-badly` sends what is no request, `asks-with-a-channel` one with a channel's end, and `asks-for-more` a good one for a partition no
 //! description names. Three more ask for one partition as they may, and for `devmgr` as
 //! the kernel goes on without it: `asks-no-devmgr` names none, `asks-absent-devmgr` a file the
 //! archive lacks, and `asks-bad-devmgr` one that is no program.
@@ -15,7 +15,7 @@ use ferrix_native_abi::asked::compose::{header, record};
 use ferrix_native_abi::asked::{ASK_HEADER, ASKED_BYTES, Asked, PAGE_BYTES};
 use ferrix_native_abi::first::READY_MAGIC;
 use ferrix_native_abi::signals::Signals;
-use ferrix_rt::native::channel::Channel;
+use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _};
 use ferrix_rt::native::port;
 use ferrix_rt::{Bootstrap, Kernel};
@@ -65,6 +65,12 @@ fn main(bootstrap: Bootstrap) -> i32 {
     let asked = match env!("CARGO_BIN_NAME") {
         "asks-early" => request(1).is_some_and(|ask| channel.write(ask).is_ok()),
         "asks-badly" => told() && channel.write(b"FXPA").is_ok(),
+        "asks-with-a-channel" => {
+            told()
+                && channel::create(Kernel).is_ok_and(|(near, _far)| {
+                    channel.write_with(b"FXPA", [near.into_owned()]).is_ok()
+                })
+        }
         "asks-for-more" => told() && request(2).is_some_and(|ask| channel.write(ask).is_ok()),
         "asks-nothing" => true,
         _ => told() && request(1).is_some_and(|ask| channel.write(ask).is_ok()),

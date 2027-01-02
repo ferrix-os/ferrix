@@ -301,8 +301,14 @@ pub(crate) const SILENT_AT_START: Program = Program {
     directory: DRIVERS,
 };
 
+/// One of [`ASKS`], used again beside a description.
+pub(crate) const ASKS_BADLY: (Program, &str) = (
+    asks("asks-badly"),
+    "the manager's request for partitions is malformed",
+);
+
 /// Partition managers that ask for partitions as they may not, and what the kernel stops with.
-pub(crate) const ASKS: [(Program, &str); 4] = {
+pub(crate) const ASKS: [(Program, &str); 5] = {
     [
         (
             asks("asks-nothing"),
@@ -312,9 +318,10 @@ pub(crate) const ASKS: [(Program, &str); 4] = {
             asks("asks-early"),
             "the manager asked for partitions before it was told of the machine",
         ),
+        ASKS_BADLY,
         (
-            asks("asks-badly"),
-            "the manager's request for partitions is malformed",
+            asks("asks-with-a-channel"),
+            "a request for partitions with a channel",
         ),
         (
             asks("asks-for-more"),
@@ -331,6 +338,42 @@ const fn asks(binary: &'static str) -> Program {
         directory: DRIVERS,
     }
 }
+
+/// A manager that asks for what it needs as its name says (`crash-at-start/src/needs.rs`), and
+/// the kernel's stop.
+pub(crate) const NEEDS: [(Program, &str); 7] = [
+    (
+        asks("needs-twice"),
+        "what the manager needs is malformed, or asked for twice",
+    ),
+    (
+        asks("needs-badly"),
+        "what the manager needs is malformed, or asked for twice",
+    ),
+    (
+        asks("needs-with-a-handle"),
+        "a message that is not the manager's before READY",
+    ),
+    (
+        asks("needs-with-a-channel"),
+        "a message with a channel before READY",
+    ),
+    (
+        asks("needs-a-missing-file"),
+        "a file the manager needs is not in the archive",
+    ),
+    (
+        asks("needs-too-much"),
+        "the manager needs more memory than the machine has",
+    ),
+    (
+        asks("needs-a-server"),
+        "a file server asked of a kernel that has its own",
+    ),
+];
+
+/// [`NEEDS`]' last, in a kernel that has no file system of its own, beside a safety device.
+pub(crate) const NEEDS_A_SERVER: Program = asks("needs-a-server");
 
 /// The managers that ask for no `devmgr` the kernel can start, and the line it goes on with.
 pub(crate) const ASKS_DEVMGR: [(Program, &str); 3] = [

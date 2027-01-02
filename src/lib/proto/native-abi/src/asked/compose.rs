@@ -3,7 +3,7 @@
 
 use super::{
     ASK_HEADER, ASK_MAGIC, ASKED_BYTES, Asked, BEHIND_AT, DEVMGR_AT, LINE_AT, OPEN_MAGIC, PAGE_AT,
-    PATH_BYTES, PORTS_AT, VERSION, bytes_at, word,
+    PATH_BYTES, VERSION, bytes_at, word,
 };
 use crate::lift::DeviceFact;
 
@@ -14,8 +14,6 @@ pub struct Opened<'a> {
     pub wall_clock: u64,
     /// How many processors there are.
     pub processors: u32,
-    /// The reserved ports, as a boot page holds them.
-    pub ports: &'a [u8],
     /// The kernel command line.
     pub line: &'a [u8],
     /// The device facts, [`DeviceFact::BYTES`] each.
@@ -37,7 +35,6 @@ pub fn opened(bytes: &[u8]) -> Option<Opened<'_>> {
     said.then_some(Opened {
         wall_clock: bytes_at(bytes, 8).map(u64::from_le_bytes)?,
         processors: word(bytes, 16)?,
-        ports: bytes.get(PORTS_AT..LINE_AT)?,
         line,
         facts: bytes.get(facts_from..)?,
     })
@@ -45,7 +42,7 @@ pub fn opened(bytes: &[u8]) -> Option<Opened<'_>> {
 
 /// Write `path` at `at`, zeros after it. `None` for one too long for its field: one NUL at
 /// the least is where a reader ends it.
-fn path(out: &mut [u8], at: usize, path: &[u8]) -> Option<()> {
+pub(crate) fn path(out: &mut [u8], at: usize, path: &[u8]) -> Option<()> {
     let field = out.get_mut(at..at + PATH_BYTES)?;
     if path.len() >= PATH_BYTES {
         return None;

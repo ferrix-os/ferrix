@@ -69,14 +69,14 @@
       "lines": 22,
       "recursive": false
     },
-    "boot_authority.rs::manager_transfers": {
-      "complexity": 24,
-      "lines": 53,
+    "boot_authority.rs::provide": {
+      "complexity": 31,
+      "lines": 55,
       "recursive": false
     },
     "boot_authority.rs::try_start_manager": {
-      "complexity": 25,
-      "lines": 60,
+      "complexity": 31,
+      "lines": 73,
       "recursive": false
     },
     "device.rs::publish": {
@@ -457,26 +457,6 @@
     "src/lib/platform/elf/src/symbols.rs::read": {
       "complexity": 31,
       "lines": 20,
-      "recursive": false
-    },
-    "src/lib/proto/partition-desc/src/lib.rs::check": {
-      "complexity": 17,
-      "lines": 35,
-      "recursive": false
-    },
-    "src/lib/proto/partition-desc/src/lib.rs::check_kind": {
-      "complexity": 15,
-      "lines": 17,
-      "recursive": false
-    },
-    "src/lib/proto/partition-desc/src/lib.rs::check_ports": {
-      "complexity": 23,
-      "lines": 40,
-      "recursive": false
-    },
-    "src/lib/proto/partition-desc/src/lib.rs::parse": {
-      "complexity": 20,
-      "lines": 63,
       "recursive": false
     },
     "src/lib/proto/slots/src/gpt.rs::find": {

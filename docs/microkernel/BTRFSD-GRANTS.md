@@ -37,7 +37,7 @@ kernel's rows, the manager and `btrfsd` ignore a `files` link. NS-7b makes it a 
 
 * **Every disk is a block ring, and every block ring is `btrfsd`'s.** Under `fs=server` the
   kernel makes `btrfsd`'s two channels when the description has a `ROLE_FILES` row
-  (`boot_authority.rs`, `manager_transfers`): the block cores' channel, whose other end goes to
+  (`boot_authority.rs`; since 2027-01-02 when the manager asks for a server, `provide`): the block cores' channel, whose other end goes to
   `devmgr`, and the files channel, whose other end goes to `linuxd`. `devmgr` sends each
   `CORE_OPEN` for `BLOCK_RING_CREATE` on the block cores' channel and every other call's on
   `linuxd`'s (`devmgr` `core_of`), so a disk's ring, its HELLO and its data VMO reach `btrfsd`

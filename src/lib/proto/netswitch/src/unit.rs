@@ -81,7 +81,7 @@ pub fn first(writer: Writer, bytes: &[u8]) -> Result<Declared, Refused> {
 /// Bytes of `devmgr`'s word to `netd` with a unit's end: the tag and the declaration.
 pub const GIVEN_BYTES: usize = declared::FURTHER_UNIT.len() + declared::BYTES;
 
-/// `devmgr`'s word with the end of the unit whose kernel-written declaration is
+/// `devmgr`'s word with the end of the unit whose declaration, relayed by the kernel, is
 /// `declaration`.
 #[must_use]
 pub fn given(declaration: &[u8; declared::BYTES]) -> [u8; GIVEN_BYTES] {

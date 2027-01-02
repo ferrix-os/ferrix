@@ -82,7 +82,7 @@ fn a_request_that_is_not_whole_or_says_what_it_may_not_is_none() {
     let second = ASK_HEADER + ASKED_BYTES;
     for (at, byte, what) in [
         (0, b'x', "the magic"),
-        (4, 1, "the version"),
+        (4, 2, "the version"),
         (8, 0, "no partition"),
         (8, 1, "fewer than there are"),
         (8, 5, "too many"),
@@ -161,17 +161,13 @@ fn what_the_kernel_says_first_reads_back() {
         ..DeviceFact::default()
     }; 3];
     let mut bytes = open(77, 4, 3, line.len() as u32).to_vec();
-    bytes.extend_from_slice(&[9; RESERVED_BYTES]);
     bytes.extend_from_slice(line);
     for fact in facts {
         bytes.extend_from_slice(&fact.to_bytes());
     }
     let said = opened(&bytes).expect("it is one");
     assert_eq!((said.wall_clock, said.processors), (77, 4));
-    assert_eq!(
-        (said.ports, said.line),
-        (&[9; RESERVED_BYTES][..], &line[..])
-    );
+    assert_eq!(said.line, line);
     assert_eq!(said.facts.len(), 3 * DeviceFact::BYTES);
     for length in 0..bytes.len() {
         assert_eq!(opened(&bytes[..length]), None, "cut at {length}");

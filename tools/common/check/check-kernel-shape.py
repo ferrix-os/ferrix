@@ -81,7 +81,10 @@ LEFT = (
 LEFT_CRATES = ("ferrix_kernel_load", "ferrix_kernel_raised_checks",
                "ferrix_kernel_settings", "ferrix_kernel_board_stm32mp1",
                "ferrix_kernel_board_gs201_usb", "ferrix_kernel_logctl",
-               "ferrix_kernel_net_ring", "ferrix_fbtext", "ferrix_qr")
+               "ferrix_kernel_net_ring", "ferrix_fbtext", "ferrix_qr",
+               # The boot description's rows are the partition manager's: the kernel reads the
+               # device table alone (L.object.325, FIRST-PROCESS.md section 9.4).
+               "ferrix_partition_desc")
 
 # Symbols that must not be in this shape's kernel: normal mode's FS record does not move while
 # K1's fast path has the mark up (ledger 6464 Z2, 6981).
@@ -550,6 +553,12 @@ def held_breaches(value: str, names: set[str], symbols: str) -> list[str]:
                        for symbol in HELD_SYMBOLS if re.search(rf"(?<![A-Za-z0-9_]){re.escape(symbol)}", symbols)]
 
 
+def left_breaches(names: str) -> list[str]:
+    """The crates of LEFT_CRATES with a symbol in `names`, what `nm -C` prints."""
+    return [f"{crate}: a symbol of it is in the kernel" for crate in LEFT_CRATES
+            if f" {crate}::" in names or f"<{crate}::" in names]
+
+
 def self_test() -> list[str]:
     place = kernel_roots.parts_place()
     # A part that exists, since kernel_roots refuses a root with no package
@@ -596,6 +605,14 @@ def self_test() -> list[str]:
         got = held_breaches(value, names, symbols)
         if len(got) != want:
             failures.append(f"dma_queues={value} with {sorted(names)}: {got}, not {want} breach(es)")
+    # A crate left out, planted as a function's and as a method's symbol; the crate beside the
+    # parser's that the kernel does link is none.
+    for crate in LEFT_CRATES:
+        for symbol in (f"ffff t {crate}::parse\n", f"ffff t <{crate}::Row as core::fmt::Debug>::fmt\n"):
+            if len(left_breaches(symbol)) != 1:
+                failures.append(f"{symbol.strip()} is no breach")
+    if left_breaches("ffff t ferrix_partition_held::devices::Devices::read\n"):
+        failures.append("the device table's reader is taken for the description's parser")
     failures += self_test_units()
     return failures
 
@@ -737,9 +754,7 @@ def main() -> int:
         names = subprocess.run(
             ["nm", "--demangle=rust", kernel], capture_output=True, text=True, check=False
         ).stdout
-        for crate in LEFT_CRATES:
-            if f" {crate}::" in names or f"<{crate}::" in names:
-                breaches.append(f"{crate}: a symbol of it is in the kernel")
+        breaches += left_breaches(names)
         # A method demangles as `<path::Type>::method`, so the brackets go before the test.
         plain = names.replace("<", "").replace(">", "")
         for symbol, file in REAL_SYMBOLS:

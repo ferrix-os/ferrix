@@ -2,7 +2,7 @@
 
 mod page;
 
-pub use page::{BOOT_MAGIC, BootPage, reserved_spans, tpm_test_published};
+pub use page::{BOOT_MAGIC, BootPage, reserved_spans, reserved_table, tpm_test_published};
 
 /// `CLOCK_READ`'s question for the wall clock: whole seconds since the epoch,
 /// `BAD_STATE` while nothing set it (NATIVE-SERVICES.md §8, NS-11a). The RTC's time
@@ -71,36 +71,10 @@ pub const fn arena_kept(arena: u64) -> u64 {
 pub const RESERVED_AT: usize = 128;
 /// Bytes of one reserved span.
 pub const RESERVED_SPAN_BYTES: usize = 6;
-/// The most reserved spans a boot page holds: past them the kernel refuses the description.
+/// The most reserved spans a boot page holds: past them the manager asks for nothing.
 pub const RESERVED_MOST: usize = (COMMAND_LINE_AT - RESERVED_AT - 4) / RESERVED_SPAN_BYTES;
 /// Bytes of the reserved table, count included.
 pub const RESERVED_BYTES: usize = COMMAND_LINE_AT - RESERVED_AT;
-
-/// The reserved table for `spans` (protocol, first, last), or `None` past
-/// [`RESERVED_MOST`].
-#[must_use]
-pub fn reserved_table(spans: impl Iterator<Item = (u8, u16, u16)>) -> Option<[u8; RESERVED_BYTES]> {
-    let mut out = [0_u8; RESERVED_BYTES];
-    let mut count = 0_usize;
-    for (protocol, first, last) in spans {
-        if count == RESERVED_MOST {
-            return None;
-        }
-        let at = 4 + count * RESERVED_SPAN_BYTES;
-        let span = [protocol, 0]
-            .into_iter()
-            .chain(first.to_le_bytes())
-            .chain(last.to_le_bytes());
-        for (slot, byte) in out.iter_mut().skip(at).zip(span) {
-            *slot = byte;
-        }
-        count += 1;
-    }
-    for (slot, byte) in out.iter_mut().zip((count as u32).to_le_bytes()) {
-        *slot = byte;
-    }
-    Some(out)
-}
 
 /// Where in the boot page the command line starts.
 pub const COMMAND_LINE_AT: usize = 256;

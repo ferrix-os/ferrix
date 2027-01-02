@@ -3,7 +3,6 @@
 #![forbid(unsafe_code)]
 
 use ferrix_kernel_interfaces::PartitionMemory;
-use ferrix_partition_desc::{ROLE_FILES, ROLE_LINUX, ROLE_MACHINE};
 
 /// The managed memory from which every fixed promise is made whole. Below it each shrinks
 /// in a line towards none at [`NONE_BELOW`], but not under its least part ([`LEAST_PART`]), so
@@ -50,39 +49,22 @@ impl PartitionMemory for Reservations {
         let line = pages.saturating_mul(have) / whole;
         line.max((pages / LEAST_PART).max(LEAST_PAGES).min(pages)) * page_size
     }
-
-    fn manager(rows: impl Iterator<Item = (u32, u64)>, managed: u64, page_size: u64) -> (u64, u64) {
-        const MANAGER_OWN: u64 = 16 << 20;
-        const FILE_SERVER: u64 = 128 << 20;
-        let mut bytes = Self::fitted(MANAGER_OWN, managed, page_size);
-        for (role, pages) in rows {
-            if role == ROLE_FILES {
-                bytes += Self::fitted(FILE_SERVER, managed, page_size);
-            } else if !matches!(role, ROLE_LINUX | ROLE_MACHINE) {
-                bytes += pages.saturating_mul(page_size);
-            }
-        }
-        (bytes, bytes / 8)
-    }
 }
 
 impl Reservations {
     /// linuxd's arena, in frames, where nothing is promised to anyone
-    /// (`kernel_memory=heap`): seven eighths of the `free` frames, less what the manager and
-    /// a file server (`serves`, where there is one) would have been promised on this
-    /// machine. The arena takes a frame when it is touched, so one sized over what they need
+    /// (`kernel_memory=heap`): seven eighths of the `free` frames, less `beside`, what the manager
+    /// and a file server would have been promised on this machine, where there is a server
+    /// (`serves`). The arena takes a frame when it is touched, so one sized over what they need
     /// fills with file cache until neither side finds a frame: linuxd was refused pages it had
-    /// counted as free, and the kernel ended the server of `/` (F-166). The reserve pages of other rows are
-    /// not left out, though the manager is told of them (`first::encode`).
+    /// counted as free, and the kernel ended the server of `/` (F-166). What the manager asks for
+    /// besides is not left out, though it is told of it (`needs`).
     ///
     /// Never for the server's sake under what `serves` holds, the frames linuxd's root and first
     /// programs take: a disk held for a system that cannot start serves nobody.
     #[must_use]
-    pub fn arena_unpromised(free: u64, managed: u64, serves: Option<u64>, page_size: u64) -> u64 {
-        let row = serves.map(|_| (ROLE_FILES, 0));
-        let beside = row.map_or(0, |row| {
-            Self::manager(core::iter::once(row), managed, page_size).0 / page_size
-        });
+    pub fn arena_unpromised(free: u64, beside: u64, serves: Option<u64>) -> u64 {
+        let beside = serves.map_or(0, |_| beside);
         let least = Self::arena_frames(free).min(serves.unwrap_or(0));
         Self::arena_frames(free.saturating_sub(beside)).max(least)
     }

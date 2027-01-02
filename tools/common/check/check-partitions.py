@@ -4,12 +4,13 @@
 T2 / TQL-5, and separate code from the generator (not F-27's independence): it
 parses the file itself, reading the images from ROOT, and refuses a digest that is
 not its image's, a device named twice, a reservation past the board's memory, and any
-malformed field. Version 2 (docs/microkernel/NATIVE-SERVICES.md §3.4, NS-4a, ledger
-11563 D1-D5) adds service rows and links: each bound of the format is a refusal here
+malformed field. Service rows and links (docs/microkernel/NATIVE-SERVICES.md §3.4, NS-4a, ledger
+11563 D1-D5): each bound of the format is a refusal here
 as it is of the kernel's parser, a handed image whose digest is not its file's is
 refused, links join rows that exist and of one app, and a service row holds no device.
-Version 3 (docs/microkernel/FIRST-PROCESS.md §3.6) adds at most one row for the machine's own
-partition: an image the image holds, its frames, and nothing else.
+At most one row is the machine's own partition (docs/microkernel/FIRST-PROCESS.md §3.6): an image the
+image holds, its frames, and nothing else. The one version is 4, whose devices are a table behind the
+header, all the kernel reads (§9.4): every row's in the rows' order, and none nobody's.
 NS-5a (docs/microkernel/NATIVE-SERVICES-MANIFEST.md, ledger 11563 T1, 11725): given
 `--policy` it refuses any service row past the platform's policy file, read with the
 standard library's own TOML reader; `--claim` refuses every service row (T3, until a grants
@@ -26,10 +27,12 @@ import sys
 import tempfile
 import tomllib
 
-HEADER, PARTITION, DEVICE, DEVICES = 16, 168 + 8 * 112, 112, 8
-HEADER_2, HANDED, HANDED_AT = 32, 104, 48
+VERSION, HEADER, SERVICE_AT, DEVICE, DEVICES = 4, 32, 168, 112, 8
+# What the manager's first message carries beside its job, the debug log and the description.
+LISTED_MOST = 61
+HANDED, HANDED_AT = 104, 48
 SERVICE_PART = HANDED_AT + 4 * HANDED
-PARTITION_2 = PARTITION + SERVICE_PART
+PARTITION = SERVICE_AT + SERVICE_PART
 LINK, MAX_LINKS, MAX_HANDED = 256, 32, 4
 ROLE_FILES, ROLE_LINUX, ROLE_SERVICE, ROLE_TPM, ROLE_MACHINE = 1, 2, 3, 5, 6
 # What one request to the kernel holds beside the machine's own partition.
@@ -67,8 +70,8 @@ def digest_of(root: str, path: str, what: str, problems: list[str]) -> bytes | N
 
 
 def service(data: bytes, at: int, name: str, role: int, root: str, problems: list[str]) -> dict:
-    """A version-2 row's service part: zero but for a service row, bounded in one."""
-    part = data[at + PARTITION : at + PARTITION_2]
+    """A row's service part: zero but for a service row, bounded in one."""
+    part = data[at + SERVICE_AT : at + PARTITION]
     if role != ROLE_SERVICE:
         if part.strip(b"\0"):
             problems.append(f"{name}: a service part in a row that is no service")
@@ -280,23 +283,21 @@ def judge(data: bytes, root: str, memory_pages: int | None, read: dict | None = 
     problems: list[str] = []
     if len(data) < HEADER or data[:4] != b"FXPD":
         return ["no FXPD header"]
-    version, count, _processes, _ready_millis = struct.unpack_from("<HHII", data, 4)
-    if version not in (1, 2, 3):
+    version, count, _processes, _ready_millis, link_count, listed = struct.unpack_from("<HHIIHH", data, 4)
+    if version != VERSION:
         return [f"version {version}"]
     if count > 16:
         return [f"{count} partitions"]
-    header, stride, link_count = HEADER, PARTITION, 0
-    if version != 1:
-        if len(data) < HEADER_2:
-            return ["a longer header cut short"]
-        link_count = struct.unpack_from("<H", data, 16)[0]
-        if data[18:HEADER_2].strip(b"\0"):
-            problems.append("the header's reserved bytes are not zero")
-        if link_count > MAX_LINKS:
-            return problems + [f"{link_count} links"]
-        header, stride = HEADER_2, PARTITION_2
-    if len(data) != header + count * stride + link_count * LINK:
-        return problems + [f"{len(data)} bytes for {count} partitions and {link_count} links"]
+    if data[20:HEADER].strip(b"\0"):
+        problems.append("the header's reserved bytes are not zero")
+    if link_count > MAX_LINKS:
+        return problems + [f"{link_count} links"]
+    if listed > LISTED_MOST:
+        return problems + [f"{listed} devices: more than the manager's first message holds"]
+    rows_at = HEADER + listed * DEVICE
+    if len(data) != rows_at + count * PARTITION + link_count * LINK:
+        return problems + [f"{len(data)} bytes for {listed} devices, {count} partitions and {link_count} links"]
+    given = 0
     seen: set[tuple] = set()
     reserve = 0
     servers = 0
@@ -304,13 +305,13 @@ def judge(data: bytes, root: str, memory_pages: int | None, read: dict | None = 
     handed = 0
     rows: list[dict] = []
     for index in range(count):
-        at = header + index * stride
+        at = rows_at + index * PARTITION
         name = text(data[at : at + 32], f"partition {index}'s name", problems)
         digest = data[at + 32 : at + 64]
         image = text(data[at + 64 : at + 128], f"{name}'s image", problems)
         pages, _budget, _window, _restarts, used = struct.unpack_from("<QQQII", data, at + 128)
         role, reserved = struct.unpack_from("<II", data, at + 160)
-        if role not in {1: (0, 1, 2), 2: (0, 1, 2, 3, 5), 3: (0, 1, 2, 3, 5, 6)}[version]:
+        if role not in (0, 1, 2, 3, 5, 6):
             problems.append(f"{name}: role {role}")
         if reserved:
             problems.append(f"{name}: its reserved word is {reserved}")
@@ -321,28 +322,28 @@ def judge(data: bytes, root: str, memory_pages: int | None, read: dict | None = 
                 problems.append(f"{name}: the machine's own image {image!r} is not in the image")
             if digest.strip(b"\0"):
                 problems.append(f"{name}: a digest, which nobody compares")
-            if data[at + 136 : at + 160].strip(b"\0") or data[at + 168 : at + PARTITION].strip(b"\0"):
+            if data[at + 136 : at + 160].strip(b"\0"):
                 problems.append(f"{name}: more than an image and its frames")
         else:
             real = digest_of(root, image, name, problems)
             if real is not None and real != digest:
                 problems.append(f"{name}: its digest is not {image}'s")
         row = {"role": role, "devices": used, "name": name, "image": image, "digest": digest.hex(), "pages": pages}
-        if version != 1:
-            row.update(service(data, at, name, role, root, problems))
-            handed += row.get("handed", 0)
+        row.update(service(data, at, name, role, root, problems))
+        handed += row.get("handed", 0)
         rows.append(row)
-        if used > DEVICES:
-            problems.append(f"{name}: {used} devices")
+        first, given = given, given + used
+        if used > DEVICES or given > listed:
+            problems.append(f"{name}: {used} devices, with {listed - first} left in the table")
             continue
         servers += role == ROLE_FILES
         held += used
         for slot in range(used):
-            place = at + 168 + slot * DEVICE
+            place = HEADER + (first + slot) * DEVICE
             kind, flags, bdf, ids = struct.unpack_from("<IIII", data, place)
             if flags & 1:
                 problems.append(f"{name}: device {slot} needs a certified driver: this kernel has no grant")
-            if kind not in ((1, 2, 3) if version != 1 else (1, 2)) or flags & ~1:
+            if kind not in (1, 2, 3) or flags & ~1:
                 problems.append(f"{name}: device {slot} of kind {kind}, flags {flags}")
             # The TPM's node is no disk and no safety partition's: it does not stand
             # against a file server (TPM-SEALED-KEYS.md section 4).
@@ -375,7 +376,9 @@ def judge(data: bytes, root: str, memory_pages: int | None, read: dict | None = 
     if sum(rates.values()) > LOG_RATES_MOST:
         problems.append(f"services' debug-log rates come to {sum(rates.values())} bytes a second, past {LOG_RATES_MOST}")
     found: list[dict] = []
-    nets = links(data, header + count * stride, link_count, rows, problems, found) if version != 1 else 0
+    nets = links(data, rows_at + count * PARTITION, link_count, rows, problems, found)
+    if given != listed:
+        problems.append(f"{listed} devices in the table, and the rows have {given}")
     if read is not None:
         read.update({"rows": rows, "links": found})
     if servers > 1:
@@ -394,9 +397,10 @@ def judge(data: bytes, root: str, memory_pages: int | None, read: dict | None = 
             problems.append("a TPM row without the TPM's node")
     if servers and held:
         problems.append("a file server beside a safety device: no volume is bound yet")
-    # The machine's own image is no handle of the manager's.
-    if 3 + 2 * servers + count - machines + handed + nets + held > 64:
-        problems.append(f"{count - machines} images, {handed} handed and {held} devices: more than the manager's first message holds")
+    # What the kernel answers the manager with in one message: no image of a partition it makes itself.
+    images = count - machines - further
+    if 2 * servers + images + handed + nets > 64:
+        problems.append(f"{images} images and {handed} handed: more than one answer to the manager holds")
     if memory_pages is not None and reserve > memory_pages:
         problems.append(f"{reserve} pages reserved of {memory_pages}")
     return problems
@@ -611,7 +615,7 @@ def render(read: dict, digests: bool) -> str:
     return "\n".join(out) + "\n"
 
 
-# A version-2 description for the self-test, written by the generator (separate code):
+# A description for the self-test, written by the generator (separate code):
 # its file server, two units of `example` with a channel, a network link and a grant.
 SAMPLE = """
 [[partition]]
@@ -666,12 +670,13 @@ def put(data: bytearray, at: int, value: bytes) -> None:
 
 
 # Each a change to the sample's bytes and the words its refusal must hold: every bound of
-# version 2 this checker holds, each one shown to refuse (ledger 11563 D2, T1).
-ROW1 = HEADER_2 + PARTITION_2
-PART1 = ROW1 + PARTITION
-LINKS = HEADER_2 + 3 * PARTITION_2
+# the format this checker holds, each one shown to refuse (ledger 11563 D2, T1).
+ROW1 = HEADER + PARTITION
+PART1 = ROW1 + SERVICE_AT
+LINKS = HEADER + 3 * PARTITION
 PLANTS = [
-    ("version 4", lambda d: put(d, 4, b"\x04\x00"), "version 4"),
+    ("version 3", lambda d: put(d, 4, b"\x03\x00"), "version 3"),
+    ("version 5", lambda d: put(d, 4, b"\x05\x00"), "version 5"),
     ("header reserved", lambda d: d.__setitem__(20, 1), "reserved bytes"),
     ("33 links", lambda d: put(d, 16, b"\x21\x00"), "33 links"),
     ("no app", lambda d: put(d, PART1, bytes(32)), "no app"),
@@ -682,16 +687,16 @@ PLANTS = [
     ("data with odd flags", lambda d: d.__setitem__(PART1 + HANDED_AT + HANDED + 96, 7), "of flags 7"),
     ("data's digest", lambda d: d.__setitem__(PART1 + HANDED_AT + HANDED + 64, d[PART1 + HANDED_AT + HANDED + 64] ^ 1), "share/table's digest"),
     ("handed digest", lambda d: d.__setitem__(PART1 + HANDED_AT + 64, d[PART1 + HANDED_AT + 64] ^ 1), "handed image lib/work's digest"),
-    ("restarts differ", lambda d: d.__setitem__(ROW1 + PARTITION_2 + 152, 7), "restart rules differ"),
+    ("restarts differ", lambda d: d.__setitem__(ROW1 + PARTITION + 152, 7), "restart rules differ"),
     ("log rate past its most", lambda d: put(d, PART1 + 44, struct.pack("<I", 4096)), "past 2048"),
     ("log rates differ", lambda d: put(d, PART1 + 44, struct.pack("<I", 512)), "debug-log rates differ"),
-    ("service part on the server", lambda d: d.__setitem__(HEADER_2 + PARTITION, 1), "no service"),
+    ("service part on the server", lambda d: d.__setitem__(HEADER + SERVICE_AT, 1), "no service"),
     ("a unit with a device", lambda d: d.__setitem__(ROW1 + 156, 1), "service row with 1 devices"),
     ("link to nowhere", lambda d: d.__setitem__(LINKS + 2, 9), "not there"),
     ("link from the server", lambda d: put(d, LINKS, b"\x00\x00"), "no service unit"),
     ("odd kind", lambda d: d.__setitem__(LINKS + 4, 9), "kind 9"),
     ("channel payload", lambda d: d.__setitem__(LINKS + 100, 1), "a channel with a payload"),
-    ("channel across apps", lambda d: d.__setitem__(ROW1 + PARTITION_2 + PARTITION, ord("E")), "across apps"),
+    ("channel across apps", lambda d: d.__setitem__(ROW1 + PARTITION + SERVICE_AT, ord("E")), "across apps"),
     ("net elsewhere", lambda d: d.__setitem__(LINKS + LINK + 2, 2), "to another row"),
     ("seventeen ports", lambda d: d.__setitem__(LINKS + LINK + 40, 17), "past the format's"),
     ("dhcp port", lambda d: put(d, LINKS + LINK + 44, struct.pack("<H", 67)), "no service may have"),
@@ -700,7 +705,7 @@ PLANTS = [
     ("grant to a unit", lambda d: d.__setitem__(LINKS + 2 * LINK + 2, 1), "not on the file server"),
     ("grant upward", lambda d: put(d, LINKS + 2 * LINK + 104, b"services/../etc\0"), "not relative"),
     ("grant mode", lambda d: d.__setitem__(LINKS + 2 * LINK + 232, 9), "mode 9"),
-    ("cut short", lambda d: d.__delitem__(slice(-1, None)), "bytes for 3 partitions"),
+    ("cut short", lambda d: d.__delitem__(slice(-1, None)), "bytes for 0 devices, 3 partitions"),
 ]
 
 
@@ -735,14 +740,18 @@ kind = "tpm"
 name = "other"
 slot = 4
 """
-TPM_LINKS = HEADER_2 + 2 * PARTITION_2
+TPM_ROWS = HEADER + DEVICE
+TPM_LINKS = TPM_ROWS + 2 * PARTITION
 TPM_PLANTS = [
     ("slot 8", lambda d: d.__setitem__(TPM_LINKS + 40, 8), "TPM slot 8"),
     ("mode 0", lambda d: d.__setitem__(TPM_LINKS + 41, 0), "mode 0"),
     ("one slot twice", lambda d: d.__setitem__(TPM_LINKS + LINK + 40, 3), "TPM slot 3 held twice"),
-    ("the node elsewhere", lambda d: d.__setitem__(HEADER_2 + 160, 0), "outside the TPM row"),
+    ("the node elsewhere", lambda d: d.__setitem__(TPM_ROWS + 160, 0), "outside the TPM row"),
     ("to a unit", lambda d: d.__setitem__(TPM_LINKS + 2, 1), "not to the TPM row"),
-    ("a place named", lambda d: d.__setitem__(HEADER_2 + 168 + 8, 1), "a TPM's record names a place"),
+    ("a place named", lambda d: d.__setitem__(HEADER + 8, 1), "a TPM's record names a place"),
+    ("a device no row's", lambda d: d.__setitem__(TPM_ROWS + 156, 0), "1 devices in the table, and the rows have 0"),
+    ("a row with more than the table has", lambda d: d.__setitem__(TPM_ROWS + 156, 2), "2 devices, with 1 left in the table"),
+    ("62 devices", lambda d: d.__setitem__(18, 62), "62 devices: more than"),
 ]
 
 
@@ -775,7 +784,7 @@ to = "front"
 kind = "channel"
 name = "peer"
 """
-LOG_LINKS = HEADER_2 + 2 * PARTITION_2
+LOG_LINKS = HEADER + 2 * PARTITION
 LOG_PLANTS = [
     ("a log link elsewhere", lambda d: d.__setitem__(LOG_LINKS + 2, 1), "a log link to another row"),
     ("a log link's payload", lambda d: d.__setitem__(LOG_LINKS + 40, 1), "a log link with a payload"),
@@ -799,17 +808,15 @@ role = "files"
     f'[[partition]]\nname = "further{n}"\nimage = "sbin/linuxd"\nrole = "linux"\nreserve_pages = 9\n' for n in (1, 2, 3)
 )
 # Where row 1, the file server's, has its role: made a second machine row, or a fourth further one.
-SERVER_ROLE = HEADER_2 + PARTITION_2 + 160
+SERVER_ROLE = HEADER + PARTITION + 160
 MACHINE_PLANTS = [
-    ("a machine row in version 2", lambda d: put(d, 4, b"\x02\x00"), "role 6"),
-    ("no image", lambda d: put(d, HEADER_2 + 64, bytes(64)), "is not in the image"),
-    ("an image that is not there", lambda d: put(d, HEADER_2 + 64, b"sbin/linuxe"), "is not in the image"),
-    ("a digest", lambda d: d.__setitem__(HEADER_2 + 40, 1), "a digest, which nobody compares"),
-    ("a restart", lambda d: d.__setitem__(HEADER_2 + 152, 1), "more than an image and its frames"),
-    ("a window", lambda d: d.__setitem__(HEADER_2 + 144, 1), "more than an image and its frames"),
-    ("a device", lambda d: put(d, HEADER_2 + 156, b"\x01\0\0\0"), "more than an image and its frames"),
-    ("a device that is not counted", lambda d: d.__setitem__(HEADER_2 + 168, 1), "more than an image and its frames"),
-    ("a service part", lambda d: d.__setitem__(HEADER_2 + PARTITION + 9, 1), "no service"),
+    ("no image", lambda d: put(d, HEADER + 64, bytes(64)), "is not in the image"),
+    ("an image that is not there", lambda d: put(d, HEADER + 64, b"sbin/linuxe"), "is not in the image"),
+    ("a digest", lambda d: d.__setitem__(HEADER + 40, 1), "a digest, which nobody compares"),
+    ("a restart", lambda d: d.__setitem__(HEADER + 152, 1), "more than an image and its frames"),
+    ("a window", lambda d: d.__setitem__(HEADER + 144, 1), "more than an image and its frames"),
+    ("a device", lambda d: put(d, HEADER + 156, b"\x01\0\0\0"), "more than an image and its frames"),
+    ("a service part", lambda d: d.__setitem__(HEADER + SERVICE_AT + 9, 1), "no service"),
     ("a second machine row", lambda d: d.__setitem__(SERVER_ROLE, 6), "2 rows for the machine's own partition"),
     ("a fourth further one", lambda d: d.__setitem__(SERVER_ROLE, 2), "4 further Linux partitions"),
 ]
@@ -958,7 +965,7 @@ def self_test() -> int:
         count = len(PLANTS) + len(TPM_PLANTS) + len(LOG_PLANTS) + len(MACHINE_PLANTS)
         policed_count = len(POLICY_PLANTS) + 4
         print(
-            f"check-partitions: self-test passed: the generator's samples of versions 2 and 3 are accepted and {count} plants are refused; "
+            f"check-partitions: self-test passed: the generator's samples are accepted and {count} plants are refused; "
             f"the policy accepts them, holds the Linux side's ports, and {policed_count} policy plants are refused; "
             "a refused description is not rendered, and a rendering is of the bytes judged"
         )
@@ -1003,7 +1010,7 @@ def rendering_plants(root: str) -> int:
     # unit's limit and the first unit's port changed, both still accepted, renders those values
     # and not the sample's.
     other = bytearray(good)
-    put(other, ROW1 + PARTITION_2 + PARTITION + 32, struct.pack("<Q", 2 << 20))
+    put(other, ROW1 + PARTITION + SERVICE_AT + 32, struct.pack("<Q", 2 << 20))
     put(other, LINKS + LINK + 44, struct.pack("<H", 8443))
     if judged_and_rendered(bytes(other), root, None, POLICY, False, out, True):
         print("check-partitions: self-test: the changed sample was refused")
@@ -1020,7 +1027,7 @@ def rendering_plants(root: str) -> int:
     with open(f"{root}/machine", "rb") as handle:
         machine = handle.read()
     left = bytearray(machine)
-    put(left, HEADER_2 + 128, bytes(8))
+    put(left, HEADER + 128, bytes(8))
     for data, words in ((machine, "(measured by nobody), 65536 frames"), (bytes(left), "(measured by nobody), all the frames that are left")):
         problems = judged_and_rendered(data, root, None, POLICY, True, out, True)
         with open(out, encoding="utf-8") as handle:

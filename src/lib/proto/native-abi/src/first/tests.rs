@@ -4,24 +4,20 @@ use super::*;
 
 #[test]
 fn what_the_kernel_says_first_is_read_back_whole() {
-    let share = (5 << 32) + 4096;
-    let said = encode(3, 7, share, true);
-    assert_eq!(decode(&said), Some((3, 7, share, true)));
-    assert_eq!(decode(&said[..20]), None);
-    let mut old = said;
-    old[4] = 2;
-    assert_eq!(decode(&old), None);
+    let said = encode(7, 664);
+    assert_eq!(decode(&said), Some((7, 664)));
+    for length in 0..said.len() {
+        assert_eq!(decode(&said[..length]), None, "cut at {length}");
+    }
+    for at in [0, 4] {
+        let mut other = said;
+        other[at] ^= 1;
+        assert_eq!(decode(&other), None, "the magic, and another version");
+    }
 }
 
 #[test]
 fn no_description_is_said_and_has_nothing_with_it() {
-    assert_eq!(
-        decode(&encode(0, 0, 4096, false)),
-        Some((0, 0, 4096, false))
-    );
-    assert_eq!(decode(&encode(1, 0, 4096, false)), None);
-    assert_eq!(decode(&encode(0, 1, 4096, false)), None);
-    let mut neither = encode(0, 0, 4096, false);
-    neither[20] = 2;
-    assert_eq!(decode(&neither), None);
+    assert_eq!(decode(&encode(0, 0)), Some((0, 0)));
+    assert_eq!(decode(&encode(1, 0)), None);
 }

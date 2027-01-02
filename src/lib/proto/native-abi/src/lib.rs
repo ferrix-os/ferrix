@@ -54,6 +54,7 @@ pub mod filecache;
 pub mod first;
 pub mod handle;
 pub mod lift;
+pub mod needs;
 pub mod nr;
 pub mod queue;
 pub mod restricted;

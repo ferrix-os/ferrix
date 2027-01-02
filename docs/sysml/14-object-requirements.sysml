@@ -4212,7 +4212,9 @@ package FerrixObjectRequirements {
                 record, before devmgr and before any partition it asks for (L.object.439); where the
                 image has no description, the kernel shall say so to it; and where the image has no manager, or the
                 manager says no READY within the description's bound, or 20 s without
-                one, the boot shall stop with FX-0952.";
+                one, the boot shall stop with FX-0952. The image of each partition the manager starts is one it
+                asked for by its path (L.object.448), and that it starts none whose digest is not its row's rests on
+                the manager.";
             attribute :>> criterion = "test-first-processes: its lines, in that order, and the manager's
                 comparison of the record with the description; the same order on an
                 image with no description; and an image with no manager stops by name,
@@ -4223,7 +4225,9 @@ package FerrixObjectRequirements {
         requirement <'L.object.321'> firstProcessesHoldTheirRows : ItemLowLevel {
             attribute :>> statement = "Before each first process runs, the kernel shall hold what that process
                 is about to hold against its role's const table, by kind, rights and number, from the objects
-                themselves, none being the root job, and shall stop the boot on a miss.";
+                themselves, none being the root job, and shall stop the boot on a miss. What the manager is given
+                once it runs (L.object.448) shall be held to the same table before it is sent; no kind is in
+                both, and there is one such message, so the table's numbers hold for the two together.";
             attribute :>> criterion = "Every personality=user boot runs it; test-first-processes, and a control
                 giving one handle more, which stops the boot; check-first-rows.py holds the tables to the design.";
             attribute :>> parent = "H.DEV.13";
@@ -4236,12 +4240,15 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("boot_authority::held_by_manager", "iommu::would_translate");
         }
         requirement <'L.object.323'> aBadDescriptionStopsTheBoot : ItemLowLevel {
-            attribute :>> statement = "A description naming no real device, or malformed, shall stop the
-                boot.";
-            attribute :>> criterion = "test-first-processes: a made-up location and a truncated file, each
-                stopping it with its reason.";
+            attribute :>> statement = "A description whose header or device table is malformed, which lists a device
+                twice, or which lists one that is no real device or one another function shares, shall stop the boot
+                with FX-0953 before any process runs.";
+            attribute :>> criterion = "test-first-processes: a made-up location, a device on a shared bus, another
+                version, a header cut short, more devices than are carried, and one device twice, each stopping it with its
+                reason. What is wrong behind the table the manager finds, and ends (docs/microkernel/BOOT-AUTHORITY.md
+                section 7), which L.object.326 makes the machine's stop: the same test, a row of no role and a file cut short.";
             attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("boot_authority::node_of", "ferrix_kernel_partition_devices::Assignment::select", "boot_authority::start_manager");
+            attribute :>> unit = ("boot_authority::node_of", "boot_authority::push_devices", "ferrix_kernel_partition_devices::Assignment::select", "boot_authority::start_manager");
         }
         requirement <'L.object.324'> theFirstProcessesLogByHandle : ItemLowLevel {
             attribute :>> statement = "Under personality=user, DEBUG_WRITE shall need a handle of
@@ -4255,124 +4262,54 @@ package FerrixObjectRequirements {
             attribute :>> parent = "H.DEV.13";
             attribute :>> unit = ("syscall::native::lift::debug_write", "first_rows::Rows::judge", "ferrix_kernel_boot_authority::Rows::judge");
         }
-        requirement <'L.object.325'> theDescriptionIsReadWithinItsBounds : ItemLowLevel {
-            attribute :>> statement = "ferrix_partition_desc shall accept a well-formed description
-                and refuse a bad magic, a count past the file and a truncated file, never reading
-                past the file's end; the kernel shall stop the boot on a refusal.";
-            attribute :>> criterion = "ferrix-partition-desc's host tests and its fuzz target
-                partition_desc; test-first-processes' truncated file stopping the boot
-                (L.object.323's). Ledger 11750 N1a.";
+        requirement <'L.object.325'> theKernelReadsTheDeviceTableAlone : ItemLowLevel {
+            attribute :>> statement = "Of a description the kernel shall read the header and the device table behind it,
+                by ferrix_partition_held::devices, and nothing else. That shall refuse a bad magic, any version but the one,
+                more devices than the manager's first message carries, a table the file does not hold whole and a flag nobody knows,
+                never reading past the file's end.";
+            attribute :>> criterion = "ferrix-partition-desc's host tests
+                the_table_is_the_rows_devices_in_order_and_all_the_kernel_reads,
+                a_table_the_kernel_may_not_take_for_one_is_none and
+                as_many_devices_are_listed_as_the_managers_first_message_carries; the fuzz target partition_desc, which
+                holds that the kernel and the manager read the same devices; test-first-processes (L.object.323's).
+                check-kernel-shape.py: no kernel of this shape links ferrix-partition-desc.";
             attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("ferrix_partition_desc::Description::parse",
-                "ferrix_partition_desc::length_of");
+            attribute :>> unit = ("ferrix_partition_held::devices::Devices::read", "ferrix_partition_held::devices::Devices::iter");
         }
         // docs/microkernel/NATIVE-SERVICES.md section 3.4, NS-4a (ledger 11563 D1-D5, 11581 R1;
         // 11750 N1a): the description's half, item code. L.object.389 and 391-395 are the
         // manager's and wait on F-132.
-        requirement <'L.object.386'> aDescriptionSaysItsVersion : ItemLowLevel {
-            attribute :>> statement = "A description shall say its version: version 1 read exactly
-                as before, version 2 by its own rules, version 3 by those and L.object.445's row, and any
-                other refused as Version.";
-            attribute :>> criterion = "ferrix-partition-desc's host tests of each version and of
-                a fourth; the fuzz target partition_desc.";
-            attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("ferrix_partition_desc::Description::parse",
-                "ferrix_partition_desc::Partition::check");
-        }
-        requirement <'L.object.387'> everyFieldOfVersion2IsBounded : ItemLowLevel {
-            attribute :>> statement = "Every field and count of a description of version 2 or 3 shall be
-                bounded and each bound refused by the parser: the header, each service part, its
-                handed files, the links table, a net link's ports, a files link's grant and the
-                tpm link.";
-            attribute :>> criterion = "ferrix-partition-desc's host tests, one per bound; the fuzz
-                target partition_desc; check-partitions.py --self-test's plants, each refused.";
-            attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("ferrix_partition_desc::Partition::check_common",
-                "ferrix_partition_desc::check_handed", "ferrix_partition_desc::Link::check_ports",
-                "ferrix_partition_desc::Description::check_services");
-        }
-        requirement <'L.object.388'> aLinkJoinsRowsThatExist : ItemLowLevel {
-            attribute :>> statement = "A link shall join rows that exist and are of its kind: a
-                channel two units of one app, a net link a unit to itself, a files link a unit to
-                the file server, a tpm link a unit to the TPM row; one name a row, one net link a
-                unit, one holder a grant label or a TPM slot.";
-            attribute :>> criterion = "ferrix-partition-desc's host test
-                every_bound_of_a_link_is_a_refusal and its neighbours; the checker's plants.
-                Control: the app rule removed: the host test FAILED (d11p-c2-388).";
-            attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("ferrix_partition_desc::Description::check_links",
-                "ferrix_partition_desc::check_kind");
-        }
-        requirement <'L.object.390'> theServicesPromisesAreBounded : ItemLowLevel {
-            attribute :>> statement = "The services' promises shall be bounded by the parser, each
-                at most SERVICE_MOST_BYTES and within its row's limit and all together at most
-                SERVICES_MOST_BYTES, and counted by the kernel in the partitions' promise.";
-            attribute :>> criterion = "ferrix-partition-desc's host test
-                the_services_promises_together_are_bounded; test-services' boot. Control: the sum's
-                bound removed: the host test FAILED (d11p-c2-390).";
-            attribute :>> parent = "H.QUOTA.16";
-            attribute :>> unit = ("ferrix_partition_desc::Description::check_services",
-                "boot_authority::promise_for_partitions");
-        }
         // docs/microkernel/NATIVE-SERVICES-NET.md sections 2, 4 and 6, NS-6a's item half (ledger
         // 11596 P1, P2, Q4; 11750). The FXSP's encoder and reader (ferrix_native_abi::declared)
         // and the reserved table's writer (ferrix_native_abi::lift::reserved_table) are in a
         // library no ring classifies yet: F-76.
         requirement <'L.object.396'> aUnitsNetworkPairIsTheKernels : ItemLowLevel {
-            attribute :>> statement = "For each net link of the description the kernel shall make
-                one channel pair at boot, hand one end to netd through devmgr and the other to the
+            attribute :>> statement = "For each unit's network declaration the manager asks with (L.object.448) the kernel
+                shall make one channel pair at boot, hand one end to netd through devmgr and the other to the
                 manager, which hands each start of the unit a duplicate without DUPLICATE
                 (SERVICE's Network row, UNIT_NET_RIGHTS), and shall stop the boot rather than make
                 more ends for netd than devmgr keeps (NETD_FURTHER_ENDS).";
             attribute :>> criterion = "test-services --kernel-profile max --net --init ferrousli:
-                the kernel's line counting the pairs, the echo unit served on its end at both of its
+                the echo unit served on its end at both of its
                 starts. Control: the manager hands no end: the unit says it has none
-                (d11p-n-396-end).";
+                (d11p-n-396-end). ferrix-native-abi's host test what_one_answer_cannot_hold_is_none.";
             attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("boot_authority::push_unit_nets",
-                "boot_authority::manager_transfers");
+            attribute :>> unit = "boot_authority::provide";
         }
-        requirement <'L.object.397'> aUnitsFirstMessageIsTheKernelsDeclaration : ItemLowLevel {
-            attribute :>> statement = "The first message on netd's end of a unit's pair shall be
-                the kernel's FXSP, encoded from the description's net link alone and within its
-                bounds, its attested sender the kernel; the kernel shall read it back, hold it to
-                those bytes and that sender, and put it back before the end is handed on, or stop
-                the boot.";
-            attribute :>> criterion = "The boot check on every personality=user boot with a net
-                link; test-services --net: netd's line naming the kernel's declaration, which
+        requirement <'L.object.397'> aUnitsFirstMessageIsRelayedByTheKernel : ItemLowLevel {
+            attribute :>> statement = "The first message on netd's end of a unit's pair shall be one FXSP within its bounds,
+                its attested sender the kernel: what the manager asked with, relayed unchanged. The kernel shall stop
+                the boot at one that is none. That it is what the description's net link says rests on the manager.";
+            attribute :>> criterion = "ferrix-native-abi's host tests of needs and of declared; test-services --net:
+                netd's line naming the declaration, which
                 devmgr read once, attested, before the first netd and gives to each, a netd
                 started again naming it too, and netd's refusal of the unit's own later FXSP;
-                ferrix-native-abi's declared host tests; ferrix-netswitch's unit tests; the fuzz
-                target native_declared. Controls: the declaration written differs from the one
-                read back: the boot stops (d11p-n-397-fxsp); the reader's writer rule removed:
+                ferrix-netswitch's unit tests; the fuzz
+                targets native_declared and native_needs. Controls: the kernel writing other bytes, and the unit is not
+                served (c3f-ctlnet); the reader's writer rule removed:
                 only_the_kernels_first_message_declares FAILED (d11p-s2-writer-2).";
             attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("boot_authority::the_first_is_the_kernels",
-                "boot_authority::push_unit_nets");
-        }
-        requirement <'L.object.398'> linuxdIsToldTheUnitsPorts : ItemLowLevel {
-            attribute :>> statement = "Every port and range the description's net links declare
-                shall be said by the kernel, as spans, in the message that opens the manager's request
-                for partitions (L.object.438), at most RESERVED_MOST (20) spans, the boot stopped past
-                them. That linuxd is told them rests on the manager, which puts them into its
-                start page.";
-            attribute :>> criterion = "test-services --net: the kernel's and linuxd's counts, and
-                linuxd's binds of 7 and 61,050 refused. Control: the table not written: linuxd
-                says nothing (d11p-n-398-table).";
-            attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("boot_authority::push_unit_nets", "partition_start::facts");
-        }
-        requirement <'L.object.399'> anOverlappingPortStopsTheBoot : ItemLowLevel {
-            attribute :>> statement = "A description whose net links declare a port twice, one
-                inside linuxd's ephemeral range 32,768-60,999, or one of 67, 68, 546 and 547 shall
-                be refused by the parser and stop the boot as malformed.";
-            attribute :>> criterion = "ferrix-partition-desc's host test
-                a_net_link_declares_only_what_it_may; test-services --net's planted boot (TCP
-                33,000) stopping with 'the description is malformed'. Control: the parser's range
-                rule removed: the host test FAILED (d11p-n-net5-parser).";
-            attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("ferrix_partition_desc::Link::check_ports",
-                "boot_authority::start_manager");
+            attribute :>> unit = "boot_authority::provide";
         }
         // F-147's remedy (ledger 11820, 11874): the item half alone.
         requirement <'L.object.413'> theKernelSaysWhichNetdEndsArePartitions : ItemLowLevel {
@@ -4387,7 +4324,7 @@ package FerrixObjectRequirements {
                 Control: the kernel's count planted as every end (each said a partition's): the
                 unit is served as no unit and the row FAILED (d11p-l1-ctl).";
             attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("boot_authority::push_unit_nets", "discovery::devmgr::say_further_ends",
+            attribute :>> unit = ("boot_authority::provide", "discovery::devmgr::say_further_ends",
                 "discovery::devmgr::make_detached");
         }
         requirement <'L.object.420'> theBootSetsTheCoresWallClock : ItemLowLevel {
@@ -4447,19 +4384,6 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("syscall::native::lift::debug_read",
                 "syscall::native::lift::debug_write");
         }
-        requirement <'L.object.436'> oneUnitReadsTheLog : ItemLowLevel {
-            attribute :>> statement = "A description shall name at most one service unit as the
-                kernel log's reader, by a log link of its own row with no payload.";
-            attribute :>> criterion = "ferrix-partition-desc's host test
-                one_unit_alone_reads_the_kernel_log and check-partitions.py's plants (a second
-                reader, another row, a payload). Controls: a second reader let through; a
-                payload let through (the host test FAILED). What the manager does with it is
-                L.object.389's row in BOOT-AUTHORITY section 9 (ledger 11750 N1a, 12873).";
-            attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("ferrix_partition_desc::check_kind",
-                "ferrix_partition_desc::Description::check_links",
-                "ferrix_partition_desc::collide", "ferrix_partition_desc::Link::check_own");
-        }
         requirement <'L.object.326'> theManagersDeathStopsTheMachine : ItemLowLevel {
             attribute :>> statement = "The manager's end, a clean exit included, shall stop the machine with
                 FX-0954.";
@@ -4497,8 +4421,8 @@ package FerrixObjectRequirements {
         requirement <'L.object.437'> aDamagedArchiveStopsTheBoot : ItemLowLevel {
             attribute :>> statement = "Under personality=user the boot shall stop with FX-0952, before the
                 kernel reads any file of the startup archive by name, where a header of the
-                archive before its trailer is malformed or the trailer is missing; and where
-                what the image's builder says in sbin/.native-end, whether it was built with a
+                archive before its trailer is malformed or the trailer is missing; and with FX-0953
+                where what the image's builder says in sbin/.native-end, whether it was built with a
                 description, is not what is found. An image without that file shall be said to
                 be one.";
             attribute :>> criterion = "test-first-processes: an archive whose description's header is
@@ -4510,7 +4434,7 @@ package FerrixObjectRequirements {
         }
         requirement <'L.object.438'> theManagerIsToldOfTheMachine : ItemLowLevel {
             attribute :>> statement = "Once the manager has said READY, the kernel shall write it
-                one message: the wall clock, the processors, the reserved ports, the command
+                one message: the wall clock, the processors, the command
                 line, and the PCI functions the enumeration read, at most DEVICES_MOST, a count past
                 them said on the console. No handle and no address shall go with it.";
             attribute :>> criterion = "Host test what_the_kernel_says_first_reads_back: each field read back, and every
@@ -4592,28 +4516,6 @@ package FerrixObjectRequirements {
             attribute :>> parent = "H.DEV.18";
             attribute :>> unit = "partition_start::Made::finish";
         }
-        requirement <'L.object.445'> theDescriptionNamesTheMachinesPartition : ItemLowLevel {
-            attribute :>> statement = "A version-3 description may name the machine's own partition in one row: its
-                image's path, its frames or 0 for all that are left, and a name. The parser shall refuse a
-                second such row, one in an older version, one without an image, and one with any other field
-                not zero; and, in any version, more than three further Linux partitions. The kernel shall seal
-                no image of that row for the manager and count none of its frames into the manager's promise.
-                That the row is what is asked for, sbin/linuxd and the rest where there is none, and that a
-                line says which of the two it was, rests on the manager, ferrix-partmgr.";
-            attribute :>> criterion = "ferrix-partition-desc's host tests
-                a_version_3_file_names_the_machines_own_partition,
-                every_bound_of_the_machines_row_is_a_refusal and
-                at_most_three_further_partitions_in_any_version; the fuzz target partition_desc;
-                check-partitions.py --self-test's plants; ferrix-kernel-partition-memory's host test
-                manager_counts_each_file_server_and_skips_linux. test-first-processes: a row that names
-                another image than sbin/linuxd and a figure has that image run and no linuxd; one whose image
-                is not in the archive stops the boot; without a row the manager's default, sbin/linuxd and
-                the rest, runs. The manager says which of the two it was. test-partitions: the row beside a further one's.";
-            attribute :>> parent = "H.DEV.18";
-            attribute :>> unit = ("ferrix_partition_desc::Description::parse",
-                "ferrix_partition_desc::Partition::is_a_machine", "boot_authority::manager_transfers",
-                "ferrix_kernel_partition_memory::Reservations::manager");
-        }
         requirement <'L.object.446'> theMachineGoesOnWithoutDevmgr : ItemLowLevel {
             attribute :>> statement = "Where the request names no image for devmgr, names one the startup archive lacks,
                 or one that cannot be made or started, the kernel shall say which in a line of its own and go
@@ -4625,6 +4527,35 @@ package FerrixObjectRequirements {
                 FIRED with the line, the watch's line and the partition going on.";
             attribute :>> parent = "H.DEV.18";
             attribute :>> unit = ("discovery::devmgr::make_detached", "discovery::devmgr::Waiting::start");
+        }
+        requirement <'L.object.447'> aListedDeviceIsKeptFromTheStart : ItemLowLevel {
+            attribute :>> statement = "Every device a description lists shall be found, held to K14's grant where its
+                entry says so, and withheld from devmgr before the manager runs, and given to the manager in its first
+                message in the table's order. Nothing the manager or any other program says or asks shall take one off that
+                list.";
+            attribute :>> criterion = "test-first-processes: a listed device goes to the manager and is kept from
+                devmgr, whose count is one less; one that needs a certified driver is held to the grant. That nothing
+                takes a device off the list: by inspection, HELD being pushed to alone.";
+            attribute :>> parent = "H.DEV.12";
+            attribute :>> unit = ("boot_authority::push_devices", "boot_authority::held_by_manager");
+        }
+        requirement <'L.object.448'> theManagerAsksForWhatItNeedsOnce : ItemLowLevel {
+            attribute :>> statement = "Before it is ready the manager may ask once, by one message without a handle in the
+                form of ferrix_native_abi::needs, for a promise, files sealed, a file server's two channels, further Linux
+                partitions' and units' network pairs, as many as one answer and netd's ports hold. The kernel shall seal
+                each file from the startup archive, one that is data never executable, make each pair, set the manager's promise
+                once to its own and what was asked, no more than the machine's memory, and answer with its ends, held to its
+                row. It shall refuse a file server where a listed device is not the TPM's. A second request, one of any
+                other sender or form, a file that is not in the archive and a promise the machine has not shall stop the
+                boot with FX-0952.";
+            attribute :>> criterion = "ferrix-native-abi's host tests of needs and its fuzz target native_needs.
+                test-first-processes: managers that ask twice, in other bytes, with a handle, with a channel, for a file that is not there,
+                for more than there is and for a server of a kernel with its own file systems, each stopped by its own line;
+                test-btrfsd: a server beside a listed device. test-services and test-btrfsd: what is given is used. A
+                sender that is not the manager: its control, c3f-ctlneed, FIRED.";
+            attribute :>> parent = "H.DEV.18";
+            attribute :>> unit = ("boot_authority::provide", "boot_authority::try_start_manager",
+                "boot_authority::promise_for_partitions");
         }
         requirement <'L.object.327'> aPartitionsEndKillsItsJob : ItemLowLevel {
             attribute :>> statement = "The end of the process of a partition the manager asked for shall kill what
@@ -4825,17 +4756,18 @@ package FerrixObjectRequirements {
                 the eighth that is left, less what the manager and that server would be promised on the
                 same machine under kernel_memory=retyped, but not less than the lesser of seven eighths of the free
                 frames and the need: the root, the frames no program's page takes, and 64 MiB; with no file server, seven eighths of the free frames.
-                In every profile the manager's first message shall say what it and its partitions' rows would be
+                The share of that server is the figure the manager asks with (L.object.448), fitted to the machine.
+                In every profile the kernel's answer shall say what the manager and all it starts are or would be
                 promised, and a file server shall size its cache by it.";
             attribute :>> criterion = "Host tests an_unpromised_arena_leaves_the_file_server_its_share and
                 a_servers_share_never_costs_linuxd_its_root, ferrix-native-abi's
-                what_the_kernel_says_first_is_read_back_whole and
+                the_answers_share_reads_back and
                 dirty_pages_are_written_back_inside_the_servers_share; and
                 test-btrfs-pressure --kernel-profile fast, 768 MiB filled through btrfs, in which no program and no
                 server is ended for memory and linuxd is refused no page; its control, the share left out, FIRED (F-166).";
             attribute :>> parent = "H.MEM.32";
             attribute :>> unit = ("ferrix_kernel_partition_memory::Reservations::arena_unpromised", "partition_start::the_rest",
-                "boot_authority::share_of", "boot_authority::opening");
+                "boot_authority::provide");
         }
         requirement <'L.object.432'> aPagePlacedOnceIsNeverGivenBack : ItemLowLevel {
             attribute :>> statement = "Where kernel_memory is heap, an object whose owner asked for it before any of its
@@ -4903,29 +4835,18 @@ package FerrixObjectRequirements {
             attribute :>> parent = "H.QUOTA.7";
             attribute :>> unit = "user::cache::reclaim";
         }
-        requirement <'L.object.378'> theTpmRowAloneHoldsTheTpm : ItemLowLevel {
-            attribute :>> statement = "A description of version 2 or 3 shall be refused by the kernel's parser
-                when a TPM device is in a row whose role is not TPM, a TPM row holds another
-                device or none, or more than one row is a TPM row.";
-            attribute :>> criterion = "ferrix-partition-desc's host test that the TPM row alone holds
-                the TPM, and check-partitions.py's plants (the node elsewhere, two TPM rows),
-                each refused by its own parser.";
-            attribute :>> parent = "H.DEV.14";
-            attribute :>> unit = ("ferrix_partition_desc::Partition::check", "ferrix_partition_desc::Description::parse");
-        }
         requirement <'L.object.379'> aTpmRecordNamesNoPlace : ItemLowLevel {
             attribute :>> statement = "A TPM device's record shall name no place, every location field
-                zero, the parsers refusing any other, and the kernel shall hand the manager the
+                zero, the kernel refusing any other, and the kernel shall hand the manager the
                 one TPM node stage 10 made from the TPM2 table, stopping the boot where there is
                 none.";
             attribute :>> criterion = "ferrix-partition-desc's host test the_tpms_record_names_no_place,
                 and check-partitions.py's plant 'a place named'. The kernel's half: section 9's
-                rows. Control: the parser's check removed, and the host test fails.";
+                rows. That the TPM is in the TPM's row alone is the manager's (L.object.378).";
             attribute :>> parent = "H.DEV.14";
             attribute :>> unit = (
                 "boot_authority::node_of", "ferrix_kernel_partition_devices::Assignment::select",
-                "ferrix_partition_desc::Device::check",
-                "ferrix_partition_desc::Device::names_a_place"
+                "ferrix_partition_held::devices::Device::names_a_place"
             );
         }
     }

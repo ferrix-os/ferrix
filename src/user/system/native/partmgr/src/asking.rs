@@ -8,14 +8,15 @@
 //! [`ROLE_LINUX`] rows are further ones beside it.
 
 use ferrix_native_abi::asked::compose::{Opened, header, opened, record};
-use ferrix_native_abi::asked::{ASK_HEADER, ASKED_BYTES, Asked, MOST, PAGE_BYTES};
+use ferrix_native_abi::asked::{ASK_HEADER, ASKED_BYTES, Asked, LINE_AT, MOST, PAGE_BYTES};
+use ferrix_native_abi::declared::{TCP, UDP};
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::lift::{
     BOOT_MAGIC, BootPage, COMMAND_LINE_AT, COMMAND_LINE_MOST, DEVICES_AT, DEVICES_MOST, DeviceFact,
-    RESERVED_AT, RESERVED_BYTES,
+    RESERVED_AT, RESERVED_BYTES, reserved_table,
 };
 use ferrix_native_abi::signals::Signals;
-use ferrix_partition_desc::{Description, MAX_FURTHER, ROLE_LINUX, ROLE_MACHINE};
+use ferrix_partition_desc::{Description, LINK_NET, MAX_FURTHER, ROLE_LINUX, ROLE_MACHINE};
 use ferrix_rt::Kernel;
 use ferrix_rt::native::channel::Channel;
 use ferrix_rt::native::handle::{Deadline, Object as _};
@@ -31,7 +32,7 @@ const DEVMGR: &[u8] = b"sbin/devmgr";
 /// memory is made of what follows it, and holds none of them twice.
 const NATIVE_END: &[u8] = b"sbin/.native-end";
 /// What the kernel says first at the most: the fixed part, a command line and the facts.
-const OPEN_MOST: usize = COMMAND_LINE_MOST + 160 + DEVICES_MOST * DeviceFact::BYTES;
+const OPEN_MOST: usize = LINE_AT + COMMAND_LINE_MOST + DEVICES_MOST * DeviceFact::BYTES;
 
 /// The two messages and the page being written: static, since there is no heap.
 struct Store {
@@ -61,7 +62,12 @@ fn put(page: &mut [u8; PAGE_BYTES], at: usize, bytes: &[u8]) -> Option<()> {
 /// The start page of Linux partition `index`, the machine's the first: the kernel's command
 /// line, and for the machine's the clock, the devices for its sysfs and the ports it leaves
 /// alone. A further one's command line says which it is.
-fn boot_page(page: &mut [u8; PAGE_BYTES], said: &Opened<'_>, index: usize) -> Option<()> {
+fn boot_page(
+    page: &mut [u8; PAGE_BYTES],
+    said: &Opened<'_>,
+    ports: &[u8; RESERVED_BYTES],
+    index: usize,
+) -> Option<()> {
     /// What a further partition's command line ends with, and its number.
     const WHICH: &[u8] = b" ferrix.partition=";
     page.fill(0);
@@ -69,7 +75,7 @@ fn boot_page(page: &mut [u8; PAGE_BYTES], said: &Opened<'_>, index: usize) -> Op
     let (mut whole, mut facts, mut wall_clock) = (line, said.facts, said.wall_clock);
     put(page, COMMAND_LINE_AT, said.line)?;
     if index == 0 {
-        put(page, RESERVED_AT, said.ports)?;
+        put(page, RESERVED_AT, ports)?;
         put(page, DEVICES_AT, facts)?;
     } else {
         put(page, COMMAND_LINE_AT + line, WHICH)?;
@@ -119,6 +125,26 @@ pub(crate) fn ask(channel: &Channel<Kernel>, description: &Description<'_>) -> R
         );
     };
 
+    // Every port and range the units declare, which linuxd's stack leaves alone (L.object.398).
+    let spans = description
+        .links()
+        .filter(|link| link.kind() == LINK_NET)
+        .flat_map(|link| {
+            let tcp = link.tcp_ports().map(|port| (TCP, port, port));
+            let udp = link.udp_ports().map(|port| (UDP, port, port));
+            tcp.chain(udp).chain(link.ranges())
+        });
+    let ports = reserved_table(spans).ok_or(Step::Ask)?;
+    // The table's first word is its count.
+    let reserved = ports
+        .first_chunk()
+        .map_or(0, |count| u32::from_le_bytes(*count));
+    if reserved != 0 {
+        say(format_args!(
+            "{reserved} ports and ranges reserved for linuxd"
+        ));
+    }
+
     let further = || {
         description
             .partitions()
@@ -144,7 +170,7 @@ pub(crate) fn ask(channel: &Channel<Kernel>, description: &Description<'_>) -> R
         },
         text(image)
     ));
-    boot_page(page, &said, 0).ok_or(Step::Line)?;
+    boot_page(page, &said, &ports, 0).ok_or(Step::Line)?;
     let machines = Asked {
         image,
         frames,
@@ -152,7 +178,7 @@ pub(crate) fn ask(channel: &Channel<Kernel>, description: &Description<'_>) -> R
     };
     record(ask, 0, &machines).ok_or(Step::Ask)?;
     for (index, partition) in (1..).zip(further()) {
-        boot_page(page, &said, index).ok_or(Step::Line)?;
+        boot_page(page, &said, &ports, index).ok_or(Step::Line)?;
         let asked = Asked {
             image: partition.image(),
             frames: partition.reserve_pages(),

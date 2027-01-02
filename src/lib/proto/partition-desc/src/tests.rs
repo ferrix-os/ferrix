@@ -16,6 +16,28 @@ fn file(partitions: u16) -> Vec<u8> {
     bytes
 }
 
+/// A device's record: its kind, its flags and its PCI address.
+fn device(kind: u32, flags: u32, bdf: u32) -> [u8; DEVICE_BYTES] {
+    let mut bytes = [0_u8; DEVICE_BYTES];
+    for (at, word) in [(0, kind), (4, flags), (8, bdf)] {
+        bytes[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    bytes
+}
+
+/// Where row `index` is, behind the table `bytes` has.
+fn row_in(bytes: &[u8], index: usize) -> usize {
+    row_at(index) + usize::from(u16::from_le_bytes([bytes[18], bytes[19]])) * DEVICE_BYTES
+}
+
+/// Give row `index` of `bytes`, no later row having any, one more device.
+fn hold(bytes: &mut Vec<u8>, index: usize, device: [u8; DEVICE_BYTES]) {
+    let (row, end) = (row_in(bytes, index), row_in(bytes, 0));
+    bytes[row + 156] += 1;
+    let _ = bytes.splice(end..end, device).count();
+    bytes[18] += 1;
+}
+
 #[test]
 fn a_well_formed_file_reads_back() {
     let mut bytes = file(1);
@@ -24,9 +46,7 @@ fn a_well_formed_file_reads_back() {
     bytes[at + 64..at + 70].copy_from_slice(b"sbin/x");
     bytes[at + 128] = 7;
     bytes[at + 152] = 2;
-    bytes[at + 156] = 1;
-    bytes[at + 168] = 1;
-    bytes[at + 176..at + 180].copy_from_slice(&0x0000_0310_u32.to_le_bytes());
+    hold(&mut bytes, 0, device(KIND_PCI, 0, 0x310));
     let description = Description::parse(&bytes).expect("parses");
     assert_eq!(description.count(), 1);
     let partition = description.partition(0).expect("there");
@@ -73,18 +93,26 @@ fn what_is_wrong_is_refused() {
             .ok(),
         Some(200)
     );
+    // A row that says more devices than the table has left, and a table no row's.
     let mut bad = file(1);
-    bad[HEADER_BYTES + 156] = 9;
+    bad[HEADER_BYTES + 156] = 1;
     assert_eq!(Description::parse(&bad).err(), Some(Malformed::Devices));
-    let mut bad = file(1);
-    bad[HEADER_BYTES + 156] = 1;
-    bad[HEADER_BYTES + 168] = 3;
-    assert_eq!(Description::parse(&bad).err(), Some(Malformed::Device));
-    let mut bad = file(1);
-    bad[HEADER_BYTES + 156] = 1;
-    bad[HEADER_BYTES + 168] = 1;
-    bad[HEADER_BYTES + 172] = 2;
-    assert_eq!(Description::parse(&bad).err(), Some(Malformed::Device));
+    let mut bad = file(2);
+    hold(&mut bad, 0, device(KIND_PCI, 0, 0x310));
+    let row = row_in(&bad, 0);
+    bad[row + 156] = 0;
+    assert_eq!(Description::parse(&bad).err(), Some(Malformed::Devices));
+    let mut bad = file(2);
+    for bdf in 0..=MAX_DEVICES {
+        let bdf = u32::try_from(bdf).expect("few");
+        hold(&mut bad, 0, device(KIND_PCI, 0, bdf));
+    }
+    assert_eq!(Description::parse(&bad).err(), Some(Malformed::Devices));
+    for (kind, flags) in [(0, 0), (4, 0), (KIND_PCI, 2)] {
+        let mut bad = file(1);
+        hold(&mut bad, 0, device(kind, flags, 0));
+        assert_eq!(Description::parse(&bad).err(), Some(Malformed::Device));
+    }
     let mut bad = file(1);
     bad[HEADER_BYTES + 164] = 2;
     assert_eq!(Description::parse(&bad).err(), Some(Malformed::Reserved));
@@ -95,24 +123,77 @@ fn a_file_server_stands_beside_no_safety_device() {
     let mut bytes = file(2);
     bytes[HEADER_BYTES + 160] = 1;
     assert!(Description::parse(&bytes).is_ok());
-    let second = HEADER_BYTES + PARTITION_BYTES;
-    bytes[second + 156] = 1;
-    bytes[second + 168] = 1;
+    hold(&mut bytes, 1, device(KIND_PCI, 0, 0x310));
     assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Role));
 }
 
+/// The rows share the table in their order, and the kernel's reader sees the same devices and
+/// nothing behind them.
+/// Verifies: L.object.447
 #[test]
-fn what_the_first_message_cannot_hold_is_refused_here() {
-    let count = 16_usize;
+fn the_table_is_the_rows_devices_in_order_and_all_the_kernel_reads() {
+    let mut bytes = file(3);
+    bytes[12] = 200;
+    for (row, bdf) in [(0, 0x310), (0, 0x318), (2, 0x400)] {
+        let flags = if bdf == 0x318 {
+            FLAG_NEEDS_CERTIFIED
+        } else {
+            0
+        };
+        hold(&mut bytes, row, device(KIND_PCI, flags, bdf));
+    }
+    let description = Description::parse(&bytes).expect("parses");
+    let held: Vec<Vec<u32>> = description
+        .partitions()
+        .map(|row| row.devices().map(|device| device.bdf()).collect())
+        .collect();
+    assert_eq!(held, [vec![0x310, 0x318], vec![], vec![0x400]]);
+    let read = ferrix_partition_held::devices::Devices::read(&bytes).expect("reads");
+    assert_eq!(read.ready_millis, 200);
+    let seen: Vec<_> = read.iter().map(|it| (it.bdf(), it.flags())).collect();
+    assert_eq!(seen, [(0x310, 0), (0x318, 1), (0x400, 0)]);
+    // What is behind the table is not the kernel's to judge, nor to miss.
+    let table = HEADER_BYTES + 3 * DEVICE_BYTES;
+    assert_eq!(read.iter().count(), 3);
+    let cut = ferrix_partition_held::devices::Devices::read(&bytes[..table]).expect("reads");
+    assert_eq!(cut.iter().count(), 3);
+}
+
+/// Verifies: L.object.447
+#[test]
+fn a_table_the_kernel_may_not_take_for_one_is_none() {
+    let mut good = file(1);
+    hold(&mut good, 0, device(KIND_PCI, 0, 0x310));
+    let read = |bytes: &[u8]| ferrix_partition_held::devices::Devices::read(bytes).is_some();
+    assert!(read(&good));
+    for length in 0..HEADER_BYTES + DEVICE_BYTES {
+        assert!(!read(&good[..length]), "cut at {length}");
+    }
+    for (at, byte) in [(0, b'x'), (4, 3), (4, 5), (HEADER_BYTES + 4, 2), (19, 1)] {
+        let mut bad = good.clone();
+        bad[at] = byte;
+        assert!(!read(&bad), "byte {at}");
+    }
+    // As many as the manager's first message carries, and not one more.
+    let mut many = file(0);
+    many.resize(HEADER_BYTES + (MAX_LISTED + 1) * DEVICE_BYTES, 0);
+    many[18] = u8::try_from(MAX_LISTED).expect("few");
+    assert!(read(&many));
+    many[18] += 1;
+    assert!(!read(&many));
+}
+
+#[test]
+fn what_one_answer_to_the_manager_cannot_hold_is_refused_here() {
+    // Sixteen units, each with its image and four handed files: eighty handles.
     let mut bytes = file(16);
-    for index in 0..count {
-        let at = HEADER_BYTES + index * PARTITION_BYTES;
-        bytes[at] = b'a' + u8::try_from(index).expect("few");
-        bytes[at + 156] = u8::try_from(MAX_DEVICES).expect("few");
-        for slot in 0..MAX_DEVICES {
-            let device = at + 168 + slot * DEVICE_BYTES;
-            bytes[device] = 1;
-            bytes[device + 8] = u8::try_from(index * MAX_DEVICES + slot).expect("few");
+    for index in 0..16 {
+        let at = row_at(index);
+        bytes[at + 160] = 3;
+        bytes[at + SERVICE_AT] = b'a';
+        bytes[at + SERVICE_AT + 32] = 1;
+        for slot in 0..MAX_HANDED {
+            hand(&mut bytes, index, slot, b"lib/x", 1, 0);
         }
     }
     assert_eq!(Description::parse(&bytes).err(), Some(Malformed::TooMany));
@@ -144,9 +225,9 @@ fn every_length_short_of_a_whole_file_is_refused_without_a_panic() {
 /// started again up to 3 times, and `links` link records.
 fn file_2(links: &[[u8; LINK_BYTES]]) -> Vec<u8> {
     let count = 3_usize;
-    let mut bytes = vec![0_u8; HEADER_BYTES_2 + count * PARTITION_BYTES_2];
+    let mut bytes = vec![0_u8; HEADER_BYTES + count * PARTITION_BYTES];
     bytes[..4].copy_from_slice(&MAGIC);
-    bytes[4..6].copy_from_slice(&VERSION_2.to_le_bytes());
+    bytes[4..6].copy_from_slice(&VERSION.to_le_bytes());
     bytes[6..8].copy_from_slice(&3_u16.to_le_bytes());
     bytes[16..18].copy_from_slice(&u16::try_from(links.len()).expect("few").to_le_bytes());
     for (index, name) in [&b"btrfsd"[..], b"front", b"vault"].iter().enumerate() {
@@ -159,11 +240,11 @@ fn file_2(links: &[[u8; LINK_BYTES]]) -> Vec<u8> {
         bytes[at + 128] = 4;
         bytes[at + 152] = 3;
         bytes[at + 160] = 3;
-        let part = at + PARTITION_BYTES;
+        let part = at + SERVICE_AT;
         bytes[part..part + 7].copy_from_slice(b"example");
         bytes[part + 32..part + 40].copy_from_slice(&(1_u64 << 20).to_le_bytes());
     }
-    let part = row_at(1) + PARTITION_BYTES;
+    let part = row_at(1) + SERVICE_AT;
     bytes[part + 40] = 1;
     bytes[part + 48..part + 56].copy_from_slice(b"lib/work");
     bytes[part + 48 + 64] = 0xCD;
@@ -174,7 +255,7 @@ fn file_2(links: &[[u8; LINK_BYTES]]) -> Vec<u8> {
 }
 
 fn row_at(index: usize) -> usize {
-    HEADER_BYTES_2 + index * PARTITION_BYTES_2
+    HEADER_BYTES + index * PARTITION_BYTES
 }
 
 fn link(from: u16, to: u16, kind: u32, name: &[u8]) -> [u8; LINK_BYTES] {
@@ -208,7 +289,7 @@ fn grant(row: u16, label: &[u8], dir: &[u8], mode: u32) -> [u8; LINK_BYTES] {
 }
 
 #[test]
-fn a_version_2_file_reads_back() {
+fn a_file_with_services_and_links_reads_back() {
     let bytes = file_2(&[
         link(1, 2, LINK_CHANNEL, b"vault"),
         net(1, 443, (61_000, 61_099)),
@@ -216,7 +297,6 @@ fn a_version_2_file_reads_back() {
     ]);
     assert_eq!(length_of(&bytes), Some(bytes.len()));
     let description = Description::parse(&bytes).expect("parses");
-    assert_eq!(description.version(), VERSION_2);
     assert_eq!(description.count(), 3);
     let front = description.partition(1).expect("there");
     assert_eq!(front.role(), ROLE_SERVICE);
@@ -249,13 +329,10 @@ fn a_version_2_file_reads_back() {
     assert_eq!(links[2].grant_mode(), MODE_READ_WRITE);
 }
 
-/// Verifies: L.object.386
+/// For the manager's L.object.386 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
-fn version_1_has_no_service_and_another_version_is_refused_by_name() {
-    let mut bytes = file(1);
-    bytes[HEADER_BYTES + 160] = 3;
-    assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Role));
-    for version in [0, 4] {
+fn another_version_is_refused_by_name() {
+    for version in [0, 1, 2, 3, 5] {
         let mut bytes = file_2(&[]);
         bytes[4] = version;
         assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Version));
@@ -264,14 +341,13 @@ fn version_1_has_no_service_and_another_version_is_refused_by_name() {
 }
 
 /// Where [`file_3`]'s machine row begins.
-const MACHINE: usize = HEADER_BYTES_2 + 3 * PARTITION_BYTES_2;
+const MACHINE: usize = HEADER_BYTES + 3 * PARTITION_BYTES;
 
-/// [`file_2`] as version 3, with a row for the machine's own partition behind its three.
+/// [`file_2`] with a row for the machine's own partition behind its three.
 fn file_3(links: &[[u8; LINK_BYTES]]) -> Vec<u8> {
     let mut bytes = file_2(links);
-    bytes[4..6].copy_from_slice(&VERSION_3.to_le_bytes());
     bytes[6] = 4;
-    let mut row = [0_u8; PARTITION_BYTES_2];
+    let mut row = [0_u8; PARTITION_BYTES];
     row[..6].copy_from_slice(b"linuxd");
     row[64..75].copy_from_slice(b"sbin/linuxd");
     row[160] = u8::try_from(ROLE_MACHINE).expect("small");
@@ -279,30 +355,25 @@ fn file_3(links: &[[u8; LINK_BYTES]]) -> Vec<u8> {
     bytes
 }
 
-/// Verifies: L.object.445
+/// For the manager's L.object.445 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
-fn a_version_3_file_names_the_machines_own_partition() {
+fn a_row_names_the_machines_own_partition() {
     let links = [link(1, 2, LINK_CHANNEL, b"vault")];
     let mut bytes = file_3(&links);
     bytes[MACHINE + 128..MACHINE + 136].copy_from_slice(&0x1_0000_u64.to_le_bytes());
     assert_eq!(length_of(&bytes), Some(bytes.len()));
     let description = Description::parse(&bytes).expect("parses");
-    assert_eq!(description.version(), VERSION_3);
     let row = description.partition(3).expect("there");
     assert_eq!(
         (row.role(), row.name(), row.image(), row.reserve_pages()),
         (ROLE_MACHINE, &b"linuxd"[..], &b"sbin/linuxd"[..], 0x1_0000)
     );
-    // All else as version 2 has it: its links behind one row more.
+    // All else as before: the links behind one row more.
     assert_eq!(description.links().count(), 1);
     assert_eq!(description.service_of(2).collect::<Vec<_>>(), [1, 2]);
-    // And version 3 without the row is a description too.
-    let mut without = file_2(&links);
-    without[4] = 3;
-    assert!(Description::parse(&without).is_ok());
 }
 
-/// Verifies: L.object.445
+/// For the manager's L.object.445 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
 fn every_bound_of_the_machines_row_is_a_refusal() {
     let role = |change: &dyn Fn(&mut Vec<u8>)| {
@@ -311,48 +382,23 @@ fn every_bound_of_the_machines_row_is_a_refusal() {
         change(&mut bytes);
         assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Role));
     };
-    // Version 2 has no such row, and version 1 none either.
-    role(&|bytes| bytes[4] = 2);
-    let mut first = file(1);
-    first[HEADER_BYTES + 160] = 6;
-    assert_eq!(Description::parse(&first).err(), Some(Malformed::Role));
-    // No image; and a digest, a budget, a window, a restart, the bytes of a device that is
-    // not counted, and a service part.
+    // No image; and a digest, a budget, a window, a restart, a device, and a service part.
     role(&|bytes| bytes[MACHINE + 64..MACHINE + 75].fill(0));
-    for at in [
-        32,
-        63,
-        136,
-        144,
-        152,
-        168,
-        1063,
-        1064,
-        PARTITION_BYTES_2 - 1,
-    ] {
+    for at in [32, 63, 136, 144, 152, SERVICE_AT, PARTITION_BYTES - 1] {
         role(&|bytes| bytes[MACHINE + at] = 1);
     }
-    // A device counted is a device checked first.
-    let mut device = file_3(&[]);
-    device[MACHINE + 156] = 1;
-    assert_eq!(
-        Description::parse(&device).err(),
-        Some(Malformed::Device),
-        "no kind"
-    );
-    device[MACHINE + 168] = 1;
-    assert_eq!(Description::parse(&device).err(), Some(Malformed::Role));
+    role(&|bytes| hold(bytes, 3, device(KIND_PCI, 0, 0x310)));
     // A second one.
     role(&|bytes| {
-        let row = bytes[MACHINE..MACHINE + PARTITION_BYTES_2].to_vec();
+        let row = bytes[MACHINE..MACHINE + PARTITION_BYTES].to_vec();
         bytes.extend(row);
         bytes[6] = 5;
     });
 }
 
-/// Verifies: L.object.445
+/// For the manager's L.object.445 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
-fn at_most_three_further_partitions_in_any_version() {
+fn at_most_three_further_partitions() {
     let with = |rows: u16| {
         let mut bytes = file(rows);
         for index in 0..usize::from(rows) {
@@ -373,12 +419,12 @@ fn refused(links: &[[u8; LINK_BYTES]], change: impl Fn(&mut Vec<u8>), why: Malfo
     assert_eq!(Description::parse(&bytes).err(), Some(why));
 }
 
-/// Verifies: L.object.387
+/// For the manager's L.object.387 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
 fn every_bound_of_a_service_row_is_a_refusal() {
     let unit = row_at(1);
-    let part = unit + PARTITION_BYTES;
-    refused(&[], |bytes| bytes[18] = 1, Malformed::Reserved);
+    let part = unit + SERVICE_AT;
+    refused(&[], |bytes| bytes[20] = 1, Malformed::Reserved);
     refused(&[], |bytes| bytes[16] = 33, Malformed::TooMany);
     refused(
         &[],
@@ -404,7 +450,7 @@ fn every_bound_of_a_service_row_is_a_refusal() {
         &[],
         |bytes| {
             for index in [1, 2] {
-                let at = row_at(index) + PARTITION_BYTES + 44;
+                let at = row_at(index) + SERVICE_AT + 44;
                 bytes[at..at + 4].copy_from_slice(&(LOG_RATE_MAX + 1).to_le_bytes());
             }
         },
@@ -423,15 +469,12 @@ fn every_bound_of_a_service_row_is_a_refusal() {
     );
     refused(
         &[],
-        |bytes| bytes[row_at(0) + PARTITION_BYTES] = b'x',
+        |bytes| bytes[row_at(0) + SERVICE_AT] = b'x',
         Malformed::Service,
     );
     refused(
         &[],
-        |bytes| {
-            bytes[unit + 156] = 1;
-            bytes[unit + 168] = 1;
-        },
+        |bytes| hold(bytes, 1, device(KIND_PCI, 0, 0x310)),
         Malformed::Service,
     );
     refused(
@@ -444,7 +487,7 @@ fn every_bound_of_a_service_row_is_a_refusal() {
 /// Set the debug-log rate of rows `rows`.
 fn rate(bytes: &mut [u8], rows: &[usize], rate: u32) {
     for &index in rows {
-        let at = row_at(index) + PARTITION_BYTES + 44;
+        let at = row_at(index) + SERVICE_AT + 44;
         bytes[at..at + 4].copy_from_slice(&rate.to_le_bytes());
     }
 }
@@ -493,9 +536,9 @@ fn every_services_debug_log_rate_together_is_at_most_an_eighth_of_the_ring() {
     );
     // Two services of the most each, then eight: the sum's bound is crossed at nine.
     let services = |count: usize| {
-        let mut bytes = vec![0_u8; HEADER_BYTES_2 + count * PARTITION_BYTES_2];
+        let mut bytes = vec![0_u8; HEADER_BYTES + count * PARTITION_BYTES];
         bytes[..4].copy_from_slice(&MAGIC);
-        bytes[4..6].copy_from_slice(&VERSION_2.to_le_bytes());
+        bytes[4..6].copy_from_slice(&VERSION.to_le_bytes());
         bytes[6..8].copy_from_slice(&u16::try_from(count).expect("few").to_le_bytes());
         for index in 0..count {
             let at = row_at(index);
@@ -504,7 +547,7 @@ fn every_services_debug_log_rate_together_is_at_most_an_eighth_of_the_ring() {
             bytes[at + 128] = 4;
             bytes[at + 152] = 3;
             bytes[at + 160] = 3;
-            let part = at + PARTITION_BYTES;
+            let part = at + SERVICE_AT;
             bytes[part] = b'a';
             bytes[part + 1] = b'a' + u8::try_from(index).expect("few");
             bytes[part + 32..part + 40].copy_from_slice(&(1_u64 << 20).to_le_bytes());
@@ -523,7 +566,7 @@ fn every_services_debug_log_rate_together_is_at_most_an_eighth_of_the_ring() {
     );
 }
 
-/// Verifies: L.object.390
+/// For the manager's L.object.390 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
 fn the_services_promises_together_are_bounded() {
     let mut bytes = file_2(&[]);
@@ -531,25 +574,25 @@ fn the_services_promises_together_are_bounded() {
         let at = row_at(index);
         let pages = SERVICE_MOST_BYTES / 4096;
         bytes[at + 128..at + 136].copy_from_slice(&pages.to_le_bytes());
-        let part = at + PARTITION_BYTES;
+        let part = at + SERVICE_AT;
         bytes[part + 32..part + 40].copy_from_slice(&SERVICE_MOST_BYTES.to_le_bytes());
     }
     assert!(
         Description::parse(&bytes).is_ok(),
         "two at the most each: the sum's bound"
     );
-    let at = HEADER_BYTES_2;
+    let at = HEADER_BYTES;
     bytes[at..at + 6].copy_from_slice(b"third\0");
     bytes[at + 160] = 3;
     bytes[at + 128..at + 136].copy_from_slice(&1_u64.to_le_bytes());
     bytes[at + 152] = 3;
-    let part = at + PARTITION_BYTES;
+    let part = at + SERVICE_AT;
     bytes[part..part + 7].copy_from_slice(b"example");
     bytes[part + 32..part + 40].copy_from_slice(&(1_u64 << 20).to_le_bytes());
     assert_eq!(Description::parse(&bytes).err(), Some(Malformed::Service));
 }
 
-/// Verifies: L.object.388
+/// For the manager's L.object.388 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
 fn every_bound_of_a_link_is_a_refusal() {
     let channel = link(1, 2, LINK_CHANNEL, b"vault");
@@ -582,12 +625,12 @@ fn every_bound_of_a_link_is_a_refusal() {
     // Another app's unit.
     refused(
         &[channel],
-        |bytes| bytes[row_at(2) + PARTITION_BYTES] = b'E',
+        |bytes| bytes[row_at(2) + SERVICE_AT] = b'E',
         Malformed::Link,
     );
 }
 
-/// Verifies: L.object.399
+/// For the manager's L.object.399 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
 fn a_net_link_declares_only_what_it_may() {
     let good = net(1, 443, (61_000, 61_099));
@@ -664,9 +707,9 @@ fn a_grant_names_a_label_a_directory_inside_and_a_mode() {
     refused(&[good, other], |_| {}, Malformed::Link);
 }
 
-/// Verifies: L.object.387
+/// For the manager's L.object.387 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
-fn every_length_short_of_a_version_2_file_is_refused_without_a_panic() {
+fn every_length_short_of_a_file_with_links_is_refused_without_a_panic() {
     let whole = file_2(&[
         link(1, 2, LINK_CHANNEL, b"vault"),
         net(1, 443, (61_000, 61_099)),
@@ -678,7 +721,7 @@ fn every_length_short_of_a_version_2_file_is_refused_without_a_panic() {
 
 /// Row `index`'s handed file `slot` set to `path`, `digest` byte and `flags`.
 fn hand(bytes: &mut [u8], index: usize, slot: usize, path: &[u8], digest: u8, flags: u32) {
-    let part = row_at(index) + PARTITION_BYTES;
+    let part = row_at(index) + SERVICE_AT;
     let at = part + 48 + slot * HANDED_BYTES;
     bytes[at..at + path.len()].copy_from_slice(path);
     bytes[at + 64] = digest;
@@ -717,7 +760,7 @@ fn a_handed_file_is_an_image_data_or_public_and_only_public_has_no_digest() {
     }
     let mut reserved = file_2(&[]);
     hand(&mut reserved, 1, 1, b"share/table", 1, HANDED_DATA);
-    reserved[row_at(1) + PARTITION_BYTES + 48 + HANDED_BYTES + 100] = 1;
+    reserved[row_at(1) + SERVICE_AT + 48 + HANDED_BYTES + 100] = 1;
     assert_eq!(
         Description::parse(&reserved).err(),
         Some(Malformed::Service)
@@ -729,8 +772,7 @@ fn with_tpm(links: &[[u8; LINK_BYTES]]) -> Vec<u8> {
     let mut bytes = file_2(links);
     let at = row_at(0);
     bytes[at + 160] = 5;
-    bytes[at + 156] = 1;
-    bytes[at + 168] = 3;
+    hold(&mut bytes, 0, device(KIND_TPM, 0, 0));
     bytes
 }
 
@@ -741,7 +783,7 @@ fn tpm(row: u16, slot: u8, mode: u8) -> [u8; LINK_BYTES] {
     bytes
 }
 
-/// Verifies: L.object.378
+/// For the manager's L.object.378 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
 fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
     let bytes = with_tpm(&[tpm(1, 3, 1)]);
@@ -773,37 +815,23 @@ fn the_tpm_row_alone_holds_the_tpm_and_a_slot_has_one_holder() {
         Some(Malformed::Link),
         "to a row that is not the TPM's"
     );
-    // The TPM's node elsewhere, the TPM row without it, a second TPM row; and version 1.
+    // The TPM's node elsewhere, the TPM row without it, and a second TPM row.
     let mut elsewhere = with_tpm(&[]);
-    elsewhere[row_at(0) + 160] = 0;
+    let row = row_in(&elsewhere, 0);
+    elsewhere[row + 160] = 0;
     assert_eq!(Description::parse(&elsewhere).err(), Some(Malformed::Role));
-    let mut bare = with_tpm(&[]);
-    bare[row_at(0) + 156] = 0;
+    let mut bare = file_2(&[]);
+    bare[row_at(0) + 160] = 5;
     assert_eq!(Description::parse(&bare).err(), Some(Malformed::Role));
     let mut second = with_tpm(&[]);
-    second[row_at(1) + 160] = 5;
-    second[row_at(1) + PARTITION_BYTES..row_at(1) + PARTITION_2_END].fill(0);
-    second[row_at(1) + 128] = 0;
-    second[row_at(1) + 156] = 1;
-    second[row_at(1) + 168] = 3;
+    let row = row_in(&second, 1);
+    second[row + 128..row + PARTITION_BYTES].fill(0);
+    second[row + 160] = 5;
+    hold(&mut second, 1, device(KIND_TPM, 0, 0));
     assert_eq!(Description::parse(&second).err(), Some(Malformed::Role));
-    let mut old = file(1);
-    old[HEADER_BYTES + 156] = 1;
-    old[HEADER_BYTES + 168] = 3;
-    assert_eq!(
-        Description::parse(&old).err(),
-        Some(Malformed::Device),
-        "version 1 unchanged"
-    );
-    let mut old_role = file(1);
-    old_role[HEADER_BYTES + 160] = 5;
-    assert_eq!(Description::parse(&old_role).err(), Some(Malformed::Role));
 }
 
-/// Where a version-2 partition's service part ends, from its start.
-const PARTITION_2_END: usize = PARTITION_BYTES_2;
-
-/// Verifies: L.object.436
+/// For the manager's L.object.436 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
 fn one_unit_alone_reads_the_kernel_log() {
     let log = |row: u16, to: u16| link(row, to, LINK_LOG, b"kernel-log");
@@ -826,7 +854,7 @@ fn the_tpms_record_names_no_place() {
     assert!(Description::parse(&with_tpm(&[tpm(1, 3, 1)])).is_ok());
     for at in [8, 12, 16, 80, 111] {
         let mut bytes = with_tpm(&[tpm(1, 3, 1)]);
-        bytes[row_at(0) + 168 + at] = 1;
+        bytes[HEADER_BYTES + at] = 1;
         assert_eq!(
             Description::parse(&bytes).err(),
             Some(Malformed::Device),
@@ -835,13 +863,13 @@ fn the_tpms_record_names_no_place() {
     }
 }
 
-/// Verifies: L.object.378
+/// For the manager's L.object.378 (docs/microkernel/BOOT-AUTHORITY.md section 7).
 #[test]
 fn a_file_server_beside_the_tpm_is_taken_and_beside_a_safety_device_is_not() {
     // Row 0 the TPM's, row 1 a unit with its link, row 2 made the file server.
     let mut beside = with_tpm(&[tpm(1, 3, 1)]);
-    let server = row_at(2);
-    beside[server + PARTITION_BYTES..server + PARTITION_2_END].fill(0);
+    let server = row_in(&beside, 2);
+    beside[server + SERVICE_AT..server + PARTITION_BYTES].fill(0);
     beside[server + 128] = 0;
     beside[server + 160] = 1;
     assert_eq!(
@@ -851,8 +879,7 @@ fn a_file_server_beside_the_tpm_is_taken_and_beside_a_safety_device_is_not() {
     );
     // The same file server with a PCI device in its own row: refused, as before.
     let mut safety = beside.clone();
-    safety[server + 156] = 1;
-    safety[server + 168] = 1;
+    hold(&mut safety, 2, device(KIND_PCI, 0, 0x310));
     assert_eq!(Description::parse(&safety).err(), Some(Malformed::Role));
 }
 
@@ -862,4 +889,12 @@ fn no_description_describes_nothing_and_is_not_what_bad_bytes_read_as() {
     assert_eq!((none.count(), none.partitions().count()), (0, 0));
     assert_eq!((none.links().count(), none.ready_millis()), (0, 0));
     assert!(Description::parse(&[]).is_err());
+}
+
+/// Verifies: L.object.447
+#[test]
+fn as_many_devices_are_listed_as_the_managers_first_message_carries() {
+    use ferrix_native_abi::first::FIRST_FIXED_HANDLES;
+    use ferrix_native_abi::types::CHANNEL_MAX_HANDLES;
+    assert_eq!(MAX_LISTED, CHANNEL_MAX_HANDLES - FIRST_FIXED_HANDLES);
 }
