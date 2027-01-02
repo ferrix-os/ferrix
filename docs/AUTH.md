@@ -357,7 +357,9 @@ auth: service=passwd account=ferrix peer=pid:903,uid:1000 unit=session-1.scope r
 The line never holds the secret, its length or its hash. It goes to
 `authd`'s standard output, which init keeps in its per-unit log
 (`svc log auth`, `docs/INIT.md` §10). It is also appended, with `fsync`, to
-`/var/log/ferrix/auth.log` (`0600 auth`), capped at 1 MiB and rotated once.
+`/var/log/ferrix/auth.log` (`0600 auth`), capped at 1 MiB and rotated once,
+with the time before it in UTC (`2027-01-01T22:31:50Z auth: ...`), which
+init's log has of its own. The clock is the machine's, and may be set.
 Root can edit both, which §2.3 already says. This is FAU outside the item,
 as the Security Target's §9.1 expects.
 
