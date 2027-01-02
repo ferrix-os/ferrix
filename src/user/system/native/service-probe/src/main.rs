@@ -17,6 +17,10 @@
 //! A unit with no link is the flooder (NS-12, L.object.404): after its check it writes to
 //! the debug log as fast as it can for three seconds, then sleeps until it is ended; the
 //! kernel's flood check says what it took and refused.
+//!
+//! A unit with no link and a handed image is the hog: it takes what memory there is but for
+//! [`LEFT`], holds it for three seconds and ends, so that what needs more cannot start beside
+//! it meanwhile (`heavy.rs`, `test-services-short`).
 
 #![no_std]
 #![no_main]
@@ -106,6 +110,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
     let role = match (&front, &back) {
         (Some(_), _) => "front",
         (None, Some(_)) => "back",
+        (None, None) if handed > 0 => "hog",
         (None, None) => "flood",
     };
     if network.is_some() {
@@ -130,6 +135,10 @@ fn main(bootstrap: Bootstrap) -> i32 {
     }
     if let Some(link) = back {
         run_back(&link, generation);
+        return 0;
+    }
+    if handed > 0 {
+        run_hog();
         return 0;
     }
     rates_held(&job, generation);
@@ -246,6 +255,63 @@ fn rates_held(job: &Job<Kernel>, generation: u32) {
             "service-probe  flood start {generation}: its own job's debug-log rate not raised, its child job's not set"
         );
     }
+}
+
+/// What the hog gives back of what it took: enough for what the machine's other programs ask
+/// in three seconds, and half of what `heavy.rs` needs. Until it is given back there is none,
+/// and the kernel may kill another program for that (finding F-173).
+const LEFT: usize = 4 << 20;
+
+/// Wait `nanos` on `pause`, which nobody writes to.
+fn rest(pause: &Channel<Kernel>, nanos: u64) {
+    let until = Deadline::At(now().saturating_add(nanos));
+    let _ = pause.wait_one(Signals::READABLE, until);
+}
+
+/// Take memory until there is not a page more, give [`LEFT`] of it back, hold the rest for
+/// three seconds, and let it go by ending.
+fn run_hog() {
+    const PAGE: usize = 4096;
+    const WHOLE: usize = 4 << 20;
+    static FILL: [u8; 256 << 10] = [1; 256 << 10];
+    // Made first: afterwards there is no memory for it.
+    let Ok((pause, _other)) = ferrix_rt::native::channel::create(Kernel) else {
+        return;
+    };
+    // Linux is given all that is left soon after the services start, and could not start
+    // without it: what this takes is what is left beside that.
+    rest(&pause, 1_500_000_000);
+    let Ok(back) = ferrix_rt::native::vmo::create(Kernel, LEFT) else {
+        return;
+    };
+    for piece in 0..LEFT / FILL.len() {
+        let _ = back.write(&FILL, (piece * FILL.len()) as u64);
+    }
+    let mut held: [Option<Vmo<Kernel>>; 256] = [const { None }; 256];
+    let mut taken = 0_usize;
+    // Whole pieces first, and then by the page what no piece fits in.
+    for slot in &mut held {
+        let Ok(vmo) = ferrix_rt::native::vmo::create(Kernel, WHOLE) else {
+            break;
+        };
+        let pieces = (0..WHOLE / FILL.len())
+            .take_while(|piece| vmo.write(&FILL, (piece * FILL.len()) as u64).is_ok())
+            .count();
+        let from = pieces * FILL.len() / PAGE;
+        let pages = (from..WHOLE / PAGE)
+            .take_while(|page| vmo.write(&[1], (page * PAGE) as u64).is_ok())
+            .count();
+        taken += from + pages;
+        *slot = Some(vmo);
+        if from + pages < WHOLE / PAGE {
+            break;
+        }
+    }
+    drop(back);
+    ferrix_rt::notice!("service-probe  hog: holds {taken} pages");
+    rest(&pause, 3_000_000_000);
+    ferrix_rt::notice!("service-probe  hog: lets go");
+    drop(held);
 }
 
 /// Write to the debug log as fast as it will be asked for three seconds, then sleep. What

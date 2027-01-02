@@ -448,6 +448,13 @@ pub(crate) const SERVICE_PROBE: Program = Program {
     directory: DIRECTORY,
 };
 
+/// The unit whose start needs more memory than is left: only `test-services-short`'s archive.
+pub(crate) const SERVICE_HEAVY: Program = Program {
+    package: "ferrix-service-probe",
+    binary: "service-heavy",
+    directory: DIRECTORY,
+};
+
 /// The TPM service (`docs/microkernel/TPM-SEALED-KEYS.md` §4): in every x86-64
 /// `personality=user` image ([`build`]), started only when the description has a TPM row.
 pub(crate) const TPMD: Program = Program {
@@ -623,10 +630,11 @@ fn rogue_asked(set: bool, row: bool, profile: &str) -> Result<bool> {
 /// and in no image [`build`] makes (ledger 11874 L3 for `service-echo`, which answers a
 /// `CORE_OPEN` no unit should be sent).
 #[cfg(test)]
-pub(crate) const TEST_PROGRAMS: [&Program; 8] = [
+pub(crate) const TEST_PROGRAMS: [&Program; 9] = [
     &STD_HELLO,
     &SERVICE_ECHO,
     &SERVICE_PROBE,
+    &SERVICE_HEAVY,
     &TPM_PROBE,
     &PARTITION_HELLO,
     &BLK_VICTIM,

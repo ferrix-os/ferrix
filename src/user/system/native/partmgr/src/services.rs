@@ -6,7 +6,8 @@
 //! empty do the units start again, every channel between them made anew (L.object.392,
 //! 394). Restarts are counted per service against the rows' one rule, `restarts` of them
 //! within [`WINDOW`]; a service that has none left is down until its window is over, says
-//! so, and is then started again (L.object.393).
+//! so, and is then started again (L.object.393). A start that failed is an end like any
+//! other, but for a pause of [`PAUSE`] before the next.
 //!
 //! A unit's start message: [`START`], then the generation (`u32`), the count of handed
 //! images (`u8`) and of channel ends (`u8`), two bytes of zero, then for each channel end
@@ -61,6 +62,10 @@ const EMPTY_PATIENCE: u64 = 5_000_000_000;
 /// over and over is held to that many starts in each, and is down for no longer than this;
 /// ends that lie further apart never add up, however long the machine runs.
 const WINDOW: Duration = Duration::from_secs(300);
+
+/// What lies between a start that failed and the next: what it lacked, memory say, may have
+/// come back by then, and a service's restarts are not gone in a moment.
+pub(crate) const PAUSE: Duration = Duration::from_secs(1);
 
 /// The rights each kind of handle a unit is given carries, the SERVICE row's
 /// (`first_rows.rs`'s `SERVICE`, BOOT-AUTHORITY §3).
@@ -126,8 +131,10 @@ pub(crate) struct Service {
 enum State {
     /// Started; its units' ends are heard.
     Started,
-    /// Its restarts are spent: started again at this time.
+    /// Its restarts are spent: started again at this time, the first of a new window.
     Until(Instant),
+    /// A start of it failed: started again at this time, which is counted already.
+    Paused(Instant),
     /// Not started again.
     Down,
 }
@@ -232,8 +239,10 @@ impl Services {
         tpm: Option<&Channel<Kernel>>,
     ) {
         for first in 0..MAX_PARTITIONS {
-            if self.services.get(first).is_some_and(Option::is_some) {
-                self.start(description, first, parent, port, log, tpm);
+            if self.services.get(first).is_some_and(Option::is_some)
+                && !self.start(description, first, parent, port, log, tpm)
+            {
+                self.failed(description, first);
             }
         }
     }
@@ -277,8 +286,32 @@ impl Services {
             "service {app}: unit {shown_unit} ended: {status:?}; ending the service"
         ));
         let ended = self.end(description, first);
+        if self.again(first, ended, false)
+            && !self.start(description, first, parent, port, log, tpm)
+        {
+            self.failed(description, first);
+        }
+    }
+
+    /// A start of the service whose first row is `first` failed: what of it did start is
+    /// ended, and it is tried again after [`PAUSE`] if a restart is left.
+    fn failed(&mut self, description: &Description<'_>, first: usize) {
+        if let Some(Some(service)) = self.services.get(first) {
+            say(format_args!(
+                "service {}: a start of it failed; ending the service",
+                service.shown()
+            ));
+        }
+        let ended = self.end(description, first);
+        let _ = self.again(first, ended, true);
+    }
+
+    /// What follows an end of the service whose first row is `first`, by its rule: whether
+    /// to start it now. `ended`: every job of it is empty. `failed`: the end was a start
+    /// that failed, and the next waits for [`PAUSE`].
+    fn again(&mut self, first: usize, ended: bool, failed: bool) -> bool {
         let Some(Some(service)) = self.services.get_mut(first) else {
-            return;
+            return false;
         };
         let app = text(service.app.split(|&byte| byte == 0).next().unwrap_or(&[]));
         if !ended {
@@ -286,38 +319,54 @@ impl Services {
             say(format_args!(
                 "service {app} stays down: a job of it did not end, and none starts beside it"
             ));
-            return;
+            return false;
         }
         let time = clock();
         let Some(restarts) = service.restarts.as_mut() else {
             service.state = State::Down;
             say(format_args!("service {app} stays down: no restart left"));
-            return;
+            return false;
         };
         if !restarts.start(time) {
             // Without a clock nothing says when the window is over: down for good.
             let (Some(time), Some(at)) = (time, restarts.again()) else {
                 service.state = State::Down;
                 say(format_args!("service {app} stays down: no restart left"));
-                return;
+                return false;
             };
             service.state = State::Until(at);
             say(format_args!(
                 "service {app} is down: no restart left; started again in {} s",
                 at.saturating_since(time).as_secs()
             ));
-            return;
+            return false;
+        }
+        let left = restarts.left();
+        if failed {
+            // Without a clock there is no pause to wait for either.
+            let Some(time) = time else {
+                service.state = State::Down;
+                say(format_args!(
+                    "service {app} stays down: no clock to wait by"
+                ));
+                return false;
+            };
+            service.state = State::Paused(time + PAUSE);
+            say(format_args!(
+                "service {app}: starting it again in {} ms, {left} restarts left",
+                PAUSE.as_millis()
+            ));
+            return false;
         }
         service.generation = service.generation.wrapping_add(1);
-        let left = restarts.left();
         say(format_args!(
             "service {app}: every job of it ended; starting it again, {left} restarts left"
         ));
-        self.start(description, first, parent, port, log, tpm);
+        true
     }
 
-    /// Start each service again whose window is over, and say when the next one's is: until
-    /// then the manager waits. `None`: no service waits for its window.
+    /// Start each service again whose time has come, and say when the next one's does: until
+    /// then the manager waits. `None`: no service waits for a time.
     pub(crate) fn start_due(
         &mut self,
         description: &Description<'_>,
@@ -326,36 +375,41 @@ impl Services {
         log: Handle,
         tpm: Option<&Channel<Kernel>>,
     ) -> Option<u64> {
-        let mut next: Option<Instant> = None;
+        // With no clock there is no time to wait for, and a wait for one would spin.
+        let time = clock()?;
         for first in 0..MAX_PARTITIONS {
             let Some(Some(service)) = self.services.get_mut(first) else {
                 continue;
             };
-            let State::Until(at) = service.state else {
-                continue;
-            };
-            // With no clock there is no time to wait for, and a wait for one would spin.
-            let Some(time) = clock() else {
-                continue;
-            };
-            if time < at {
-                next = Some(next.map_or(at, |next| next.min(at)));
-                continue;
+            match service.state {
+                State::Until(at) if at <= time => {
+                    // It is the first start of a new window, so it is never over the budget.
+                    let _ = service
+                        .restarts
+                        .as_mut()
+                        .is_some_and(|restarts| restarts.start(Some(time)));
+                    say(format_args!(
+                        "service {}: its restarts are its own again; starting it",
+                        service.shown()
+                    ));
+                }
+                State::Paused(at) if at <= time => {}
+                _ => continue,
             }
-            // It is the first start of a new window, so it is never over the budget.
-            let _ = service
-                .restarts
-                .as_mut()
-                .is_some_and(|restarts| restarts.start(Some(time)));
             service.state = State::Started;
             service.generation = service.generation.wrapping_add(1);
-            say(format_args!(
-                "service {}: its restarts are its own again; starting it",
-                service.shown()
-            ));
-            self.start(description, first, parent, port, log, tpm);
+            if !self.start(description, first, parent, port, log, tpm) {
+                self.failed(description, first);
+            }
         }
-        next.map(Instant::as_nanos)
+        self.services
+            .iter()
+            .flatten()
+            .filter_map(|service| match service.state {
+                State::Until(at) | State::Paused(at) => Some(at.as_nanos()),
+                State::Started | State::Down => None,
+            })
+            .min()
     }
 
     /// End every job of the service whose first row is `first`, then wait until each is
@@ -395,7 +449,8 @@ impl Services {
     }
 
     /// Start every unit of the service whose first row is `first`: its channels first,
-    /// then each unit with its own.
+    /// then each unit with its own. Whether every one of them started: the first that does
+    /// not is the last one tried.
     fn start(
         &mut self,
         description: &Description<'_>,
@@ -404,9 +459,9 @@ impl Services {
         port: &Port<Kernel>,
         log: Handle,
         tpm: Option<&Channel<Kernel>>,
-    ) {
+    ) -> bool {
         let Some(Some(service)) = self.services.get(first) else {
-            return;
+            return false;
         };
         let generation = service.generation;
         // Each unit's ends, made anew for this start (L.object.394).
@@ -420,17 +475,17 @@ impl Services {
                 continue;
             }
             if link.kind() == LINK_TPM {
-                pend_tpm(&mut ends, &mut grants, from, index, &link);
+                if !pend_tpm(&mut ends, &mut grants, from, index, &link) {
+                    return false;
+                }
                 continue;
             }
             if link.kind() != LINK_CHANNEL {
                 continue;
             }
             let Ok((near, far)) = channel::create(Kernel) else {
-                say(format_args!(
-                    "service: no channel for a link; its units start without it"
-                ));
-                continue;
+                say(format_args!("service: no channel for a link"));
+                return false;
             };
             let mut name = [0_u8; 32];
             for (slot, byte) in name.iter_mut().zip(link.name()) {
@@ -450,7 +505,10 @@ impl Services {
             {
                 match end.as_owned().duplicate(Requested::Exactly(UNIT_NET)) {
                     Ok(given) => *slot = Some((given, *name, 2)),
-                    Err(_) => say(format_args!("service: no network end for a unit")),
+                    Err(_) => {
+                        say(format_args!("service: no network end for a unit"));
+                        return false;
+                    }
                 }
             }
             match start_unit(unit, generation, parent, port, log, unit_ends) {
@@ -458,10 +516,13 @@ impl Services {
                     "service unit {} started (start {generation}), its images' digests checked",
                     unit.shown()
                 )),
-                Err(why) => say(format_args!(
-                    "service unit {} not started: {why}",
-                    unit.shown()
-                )),
+                Err(why) => {
+                    say(format_args!(
+                        "service unit {} not started: {why}",
+                        unit.shown()
+                    ));
+                    return false;
+                }
             }
         }
         for pending in grants.into_iter().flatten() {
@@ -472,6 +533,7 @@ impl Services {
                 .and_then(|unit| unit.job.as_ref());
             grant_tpm(tpm, job, pending);
         }
+        true
     }
 }
 
@@ -486,28 +548,26 @@ struct Pending {
 
 /// A `tpm` link of `from`'s (TPM-SEALED-KEYS.md §4, L.object.382): a channel made for
 /// this start, its near end among the unit's (named as the link is, side 0), its far end
-/// kept for the TPM service.
+/// kept for the TPM service. Whether there was a channel for it.
 fn pend_tpm(
     ends: &mut [Ends; MAX_PARTITIONS],
     grants: &mut [Option<Pending>; MOST_ENDS],
     from: usize,
     index: usize,
     link: &ferrix_partition_desc::Link<'_>,
-) {
+) -> bool {
     let (Some(slot), Ok(index)) = (link.tpm_slot(), u16::try_from(index)) else {
-        return;
+        return true;
     };
     let Some(free) = grants.iter_mut().find(|free| free.is_none()) else {
         say(format_args!(
             "service: more than {MOST_ENDS} TPM links: one left out"
         ));
-        return;
+        return true;
     };
     let Ok((near, far)) = channel::create(Kernel) else {
-        say(format_args!(
-            "service: no channel for a TPM link; its unit starts without it"
-        ));
-        return;
+        say(format_args!("service: no channel for a TPM link"));
+        return false;
     };
     let mut name = [0_u8; 32];
     for (at, byte) in name.iter_mut().zip(link.name()) {
@@ -520,6 +580,7 @@ fn pend_tpm(
         slot,
         end: far.into_owned(),
     });
+    true
 }
 
 /// Give the TPM service a `tpm` link's far end with its grant: the link, its slot, its
@@ -588,7 +649,7 @@ fn now() -> u64 {
 }
 
 /// The monotonic clock, if it can be read.
-fn clock() -> Option<Instant> {
+pub(crate) fn clock() -> Option<Instant> {
     ferrix_rt::native::lift_calls::clock_read(Kernel, 0)
         .ok()
         .map(Instant::from_nanos)
