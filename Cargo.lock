@@ -1359,6 +1359,7 @@ dependencies = [
  "ferrix-native-abi",
  "ferrix-partition-desc",
  "ferrix-process-builder",
+ "ferrix-restart",
  "ferrix-rt",
  "ferrix-tpmlink",
 ]

@@ -4,13 +4,16 @@
 //! handles (BOOT-AUTHORITY §3, ledger 11563 D4, L.object.389), and restarted whole
 //! (ledger 11581 R1): a unit's end ends every job of its service, and only once each is
 //! empty do the units start again, every channel between them made anew (L.object.392,
-//! 394). Restarts are counted per service against the rows' one rule; a service that has
-//! none left stays down, and says so (L.object.393).
+//! 394). Restarts are counted per service against the rows' one rule, `restarts` of them
+//! within [`WINDOW`]; a service that has none left is down until its window is over, says
+//! so, and is then started again (L.object.393).
 //!
 //! A unit's start message: [`START`], then the generation (`u32`), the count of handed
 //! images (`u8`) and of channel ends (`u8`), two bytes of zero, then for each channel end
 //! its link's name (32 bytes) and a byte, 0 for the link's `from` end and 1 for its `to`.
 //! Its handles, in order: its job, the debug log, the handed images, the channel ends.
+
+use core::time::Duration;
 
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::rights::{
@@ -23,6 +26,7 @@ use ferrix_partition_desc::{
     MAX_PARTITIONS,
 };
 use ferrix_process_builder::build;
+use ferrix_restart::{Budget, Instant};
 use ferrix_rt::Kernel;
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
@@ -52,6 +56,11 @@ const MOST_HANDLES: usize = 2 + MAX_HANDED + MOST_ENDS;
 /// How long a service's jobs have to be empty after their kill, in nanoseconds: past it
 /// the service stays down rather than start beside what may be left of it.
 const EMPTY_PATIENCE: u64 = 5_000_000_000;
+
+/// The time a service's `restarts` are counted in, from the first of them. One that ends
+/// over and over is held to that many starts in each, and is down for no longer than this;
+/// ends that lie further apart never add up, however long the machine runs.
+const WINDOW: Duration = Duration::from_secs(300);
 
 /// The rights each kind of handle a unit is given carries, the SERVICE row's
 /// (`first_rows.rs`'s `SERVICE`, BOOT-AUTHORITY §3).
@@ -103,12 +112,24 @@ impl Unit {
 /// What the manager keeps of one service: its first row stands for it.
 pub(crate) struct Service {
     app: [u8; 32],
-    /// Starts left by the rows' rule.
-    restarts: u32,
+    /// Its restarts by the rows' rule, counted in [`WINDOW`]; `None` for a rule of none,
+    /// which a [`Budget`] would read as no limit.
+    restarts: Option<Budget>,
     /// Its start's number, from 0; a packet of an earlier one is stale.
     generation: u32,
-    /// Ended and not started again.
-    down: bool,
+    /// Whether it runs, or what it waits for.
+    state: State,
+}
+
+/// Where a service stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    /// Started; its units' ends are heard.
+    Started,
+    /// Its restarts are spent: started again at this time.
+    Until(Instant),
+    /// Not started again.
+    Down,
 }
 
 impl Service {
@@ -193,9 +214,10 @@ impl Services {
             }
             *place = Some(Service {
                 app,
-                restarts: partition.restarts(),
+                restarts: (partition.restarts() > 0)
+                    .then(|| Budget::new(partition.restarts(), WINDOW)),
                 generation: 0,
-                down: false,
+                state: State::Started,
             });
         }
     }
@@ -233,7 +255,7 @@ impl Services {
         let Some(Some(service)) = self.services.get(first) else {
             return;
         };
-        if service.down || service.generation != generation {
+        if service.state != State::Started || service.generation != generation {
             return;
         }
         let status = self
@@ -260,24 +282,80 @@ impl Services {
         };
         let app = text(service.app.split(|&byte| byte == 0).next().unwrap_or(&[]));
         if !ended {
-            service.down = true;
+            service.state = State::Down;
             say(format_args!(
                 "service {app} stays down: a job of it did not end, and none starts beside it"
             ));
             return;
         }
-        if service.restarts == 0 {
-            service.down = true;
+        let time = clock();
+        let Some(restarts) = service.restarts.as_mut() else {
+            service.state = State::Down;
             say(format_args!("service {app} stays down: no restart left"));
             return;
+        };
+        if !restarts.start(time) {
+            // Without a clock nothing says when the window is over: down for good.
+            let (Some(time), Some(at)) = (time, restarts.again()) else {
+                service.state = State::Down;
+                say(format_args!("service {app} stays down: no restart left"));
+                return;
+            };
+            service.state = State::Until(at);
+            say(format_args!(
+                "service {app} is down: no restart left; started again in {} s",
+                at.saturating_since(time).as_secs()
+            ));
+            return;
         }
-        service.restarts -= 1;
         service.generation = service.generation.wrapping_add(1);
-        let left = service.restarts;
+        let left = restarts.left();
         say(format_args!(
             "service {app}: every job of it ended; starting it again, {left} restarts left"
         ));
         self.start(description, first, parent, port, log, tpm);
+    }
+
+    /// Start each service again whose window is over, and say when the next one's is: until
+    /// then the manager waits. `None`: no service waits for its window.
+    pub(crate) fn start_due(
+        &mut self,
+        description: &Description<'_>,
+        parent: &Job<Kernel>,
+        port: &Port<Kernel>,
+        log: Handle,
+        tpm: Option<&Channel<Kernel>>,
+    ) -> Option<u64> {
+        let mut next: Option<Instant> = None;
+        for first in 0..MAX_PARTITIONS {
+            let Some(Some(service)) = self.services.get_mut(first) else {
+                continue;
+            };
+            let State::Until(at) = service.state else {
+                continue;
+            };
+            // With no clock there is no time to wait for, and a wait for one would spin.
+            let Some(time) = clock() else {
+                continue;
+            };
+            if time < at {
+                next = Some(next.map_or(at, |next| next.min(at)));
+                continue;
+            }
+            // It is the first start of a new window, so it is never over the budget.
+            let _ = service
+                .restarts
+                .as_mut()
+                .is_some_and(|restarts| restarts.start(Some(time)));
+            service.state = State::Started;
+            service.generation = service.generation.wrapping_add(1);
+            say(format_args!(
+                "service {}: its restarts are its own again; starting it",
+                service.shown()
+            ));
+            self.start(description, first, parent, port, log, tpm);
+        }
+        next.map(Instant::as_nanos)
     }
 
     /// End every job of the service whose first row is `first`, then wait until each is
@@ -506,7 +584,14 @@ type Ends = [Option<End>; MOST_ENDS];
 
 /// The monotonic clock, in nanoseconds; 0 if it cannot be read.
 fn now() -> u64 {
-    ferrix_rt::native::lift_calls::clock_read(Kernel, 0).unwrap_or(0)
+    clock().map_or(0, Instant::as_nanos)
+}
+
+/// The monotonic clock, if it can be read.
+fn clock() -> Option<Instant> {
+    ferrix_rt::native::lift_calls::clock_read(Kernel, 0)
+        .ok()
+        .map(Instant::from_nanos)
 }
 
 /// Start one unit: a measured job of its own with its row's limit, its image's digest and

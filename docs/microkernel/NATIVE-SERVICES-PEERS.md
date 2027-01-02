@@ -142,7 +142,8 @@ server must not restart because a web app did, nor the reverse.
   on it (the web server answers them `502`, at most once), and takes the new end from `PEER`. No
   message crosses a restart; a request is delivered at most once.
 * **A web app that is down** leaves the web server running, its route answering `503` until a
-  `PEER` arrives; a web app out of restarts stays down and says so, as every service does.
+  `PEER` arrives; a web app out of restarts is down until their five minutes are over and says so, as every
+  service does.
 * The manager's state for this is bounded by the description: one kept start channel per unit
   (at most `MAX_PARTITIONS`), one pending end per peer link (at most the policy's `all`).
 

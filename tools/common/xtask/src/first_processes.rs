@@ -28,9 +28,18 @@ pub(crate) const TASKS: &[Task] = &[
         help_at: 1223,
         help: &[
             "test-services  A native service of two units under a personality=user profile (max): each its row, a channel made",
-            "              at each start, and the whole service ended and started again on a unit's death until it stays down",
+            "              at each start, and the whole service ended and started again on a unit's death until it is down",
         ],
         run: |_, args| test_services(args),
+    },
+    Task {
+        name: "test-services-return",
+        help_at: 1240,
+        help: &[
+            "test-services-return  A native service that spent its restarts is started again once their window of five",
+            "              minutes is over, and not before, under a personality=user profile (max); it waits for that",
+        ],
+        run: |_, args| test_services_return(args),
     },
     Task {
         name: "test-services-flood",
@@ -749,9 +758,92 @@ fn test_services(args: &Args) -> Result<()> {
         args,
         "test-services",
         SERVICE_ROWS,
-        "service probe stays down",
+        "service probe is down",
         std::time::Duration::from_secs(1),
         judge_services,
+    )
+}
+
+/// The time the manager counts a service's restarts in, in seconds (`partmgr`'s `WINDOW`).
+const WINDOW: u64 = 300;
+
+/// The Linux side of `test-services-return`: it only keeps the machine up, past the window
+/// and past the row's own timeout, so that no return is the row's failure and not a power-off.
+const RETURN_SCRIPT: &str = "sleep 1200\nexit 9\n";
+
+/// `cargo xtask test-services-return --kernel-profile max`: the service of `test-services`,
+/// watched past the time it is down: it is started again when the window its restarts were
+/// counted in is over, by the guest's own clock, and nothing of it runs in between
+/// (L.object.393). The wait is the product's own, so the row takes as long; the machine is
+/// idle for it.
+fn test_services_return(args: &Args) -> Result<()> {
+    let mut args = args.clone();
+    args.timeout = args.timeout.max(WINDOW + 120);
+    boot_services(
+        &args,
+        RETURN_ROW,
+        SERVICE_ROWS,
+        &format!("service-probe  front start {STARTS}: answered by start {STARTS}"),
+        std::time::Duration::from_secs(1),
+        judge_return,
+    )
+}
+
+/// The row that waits for the service to come back.
+const RETURN_ROW: &str = "test-services-return";
+
+/// The monotonic time of the front's start `start`, in nanoseconds, from its clock line.
+fn began_at(lines: &[String], start: u32) -> Option<u64> {
+    let wanted = format!("service-probe  front start {start}: wall clock ");
+    let line = lines.iter().find(|line| line.contains(&wanted))?;
+    Some(number_after(line, "between monotonic ")).filter(|&nanos| nanos != u64::MAX)
+}
+
+/// The return's verdict: down with its restarts spent and the time said, then started again
+/// when the window is over, with no line of a unit of it in between. The window begins at
+/// the first restart, and both times are the units' own.
+fn judge_return(arch: paths::Arch, lines: &[String]) -> Result<()> {
+    /// What a start takes to come to its clock line, and more, in milliseconds.
+    const SLACK: u64 = 5_000;
+    let at = |wanted: &str| lines.iter().position(|line| line.contains(wanted));
+    let mut missing: Vec<String> = Vec::new();
+    let down = at("service probe is down: no restart left; started again in ");
+    let back = at("service probe: its restarts are its own again; starting it");
+    match (down, back) {
+        (Some(down), Some(back)) if down < back => {
+            let line = lines.get(down).map_or("", String::as_str);
+            let wait = number_after(line, "started again in ");
+            if !(WINDOW - 30..=WINDOW).contains(&wait) {
+                missing.push(format!("down for the rest of {WINDOW} s, not for {wait}"));
+            }
+            if lines
+                .iter()
+                .take(back)
+                .skip(down)
+                .any(|line| line.contains("service-probe  "))
+            {
+                missing.push("a unit spoke while its service was down".to_owned());
+            }
+        }
+        _ => missing.push("the service down, its time said, and then started again".to_owned()),
+    }
+    match (began_at(lines, 1), began_at(lines, STARTS)) {
+        (Some(first), Some(again)) => {
+            let apart = again.saturating_sub(first) / 1_000_000;
+            let window = WINDOW * 1_000;
+            if !(window - SLACK..=window + SLACK).contains(&apart) {
+                missing.push(format!(
+                    "started again {window} ms after the first restart, not {apart}"
+                ));
+            }
+        }
+        _ => missing.push("the clock lines of the first restart and of the return".to_owned()),
+    }
+    verdict(
+        arch,
+        RETURN_ROW,
+        &missing,
+        "a service with its restarts spent is down for their window, and is then started again",
     )
 }
 
@@ -1074,6 +1166,12 @@ fn boot_services_with(
                 &native::SERVICE_ECHO,
             )?);
             net_side(arch, &args)?
+        } else if row == RETURN_ROW {
+            let busybox = crate::program_for(args.init.as_deref().unwrap_or("ferrousli"), arch)?;
+            let more = crate::shell::netd_carried(&busybox)?;
+            let kernel =
+                cargo::build_kernel_with_init(arch, args.release, &busybox, RETURN_SCRIPT)?;
+            (kernel, more)
         } else {
             (cargo::build_kernel(arch, args.release)?, Vec::new())
         };
@@ -1508,7 +1606,7 @@ fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
             "{STARTS} services' ends with every job killed and empty, not {emptied}"
         ));
     }
-    if at("service probe stays down: no restart left").is_none() {
+    if at("service probe is down: no restart left; started again in ").is_none() {
         missing.push("the service down once its restarts are spent".to_owned());
     }
     if let Some(line) = lines
@@ -1531,13 +1629,13 @@ fn judge_services(arch: paths::Arch, lines: &[String]) -> Result<()> {
             }
         }
     }
-    if let Some(down) = at("service probe stays down")
+    if let Some(down) = at("service probe is down")
         && lines
             .iter()
             .skip(down)
             .any(|line| line.contains("service-probe  back start"))
     {
-        missing.push("R1: a unit spoke after its service stayed down".to_owned());
+        missing.push("R1: a unit spoke after its service was down".to_owned());
     }
     if missing.is_empty() {
         println!(

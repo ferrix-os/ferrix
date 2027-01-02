@@ -216,7 +216,7 @@ uploader is a later option.
 | §3, `DEVMGR` | `Channel` (the `lode` door) |
 | §3, `MANAGER` | `KernelLog` (`READ`, passed on to `LOG` only), the two door ends, `log` and `service` links |
 | §3, new `LOG` | `Job` `JOB`; `DebugLog` `WRITE`; `KernelLog` `READ`; `Channel` `CHANNEL` (doors, store) |
-| §4, death | `lode`: the manager restarts it by its row; its doors held; nothing else happens. After its restarts are spent it stays down: every holder keeps counting drops, the kernel ring keeps the kernel's lines, and the manager writes one line on the debug log |
+| §4, death | `lode`: the manager restarts it by its row; its doors held; nothing else happens. After its restarts are spent it is down for the rest of their five minutes: every holder keeps counting drops, the kernel ring keeps the kernel's lines, and the manager writes one line on the debug log |
 | §5, description | `ROLE_SERVICE` (3), `ROLE_LOG` (4), the links table; `check-partitions.py` refuses a `log` row twice, a link to a row that does not exist, a `KernelLog` anywhere but `LOG` |
 
 ## 10. Rows and checks

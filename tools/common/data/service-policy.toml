@@ -29,6 +29,7 @@ links = "16"
 services = "8"
 
 [restart]
+# Restarts a service may ask, within the 300 s the manager counts them in (L.object.393).
 most = "16"
 
 [tpm]

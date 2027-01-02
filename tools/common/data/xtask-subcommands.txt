@@ -230,6 +230,7 @@ test-sem
 test-services
 test-services-flood
 test-services-manifest
+test-services-return
 test-services-share
 test-settings
 test-shader-cache

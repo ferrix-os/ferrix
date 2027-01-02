@@ -353,6 +353,22 @@ impl Budget {
         self.used as usize
     }
 
+    /// Starts left in the window as it stands.
+    pub const fn left(&self) -> u32 {
+        self.burst.saturating_sub(self.used)
+    }
+
+    /// From when a spent budget has starts again: the first instant past its window.
+    /// `None` while it has some left, and for a count kept without a clock, which only
+    /// [`reset`](Self::reset) gives back.
+    pub fn again(&self) -> Option<Instant> {
+        if self.unlimited() || self.left() > 0 {
+            return None;
+        }
+        self.begin
+            .map(|begin| begin + self.interval + Duration::from_nanos(1))
+    }
+
     /// Forget every start: `reset-failed`.
     pub const fn reset(&mut self) {
         self.begin = None;

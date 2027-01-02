@@ -29,6 +29,7 @@ use ferrix_partition_desc::{
 use ferrix_process_builder::build;
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::device::Device;
+use ferrix_rt::native::error::Error;
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
 use ferrix_rt::native::job::Job;
 use ferrix_rt::native::pending::Process;
@@ -391,9 +392,16 @@ fn run(bootstrap: Bootstrap) -> Result<(), Step> {
     say(format_args!("{} partitions in hand", description.count()));
     asking::ask(&channel, &description)?;
 
-    // Supervision: one port, an end or an exception at a time.
+    // Supervision: one port, an end or an exception at a time, and no longer than until a
+    // service that spent its restarts is due again.
     loop {
-        let packet = port.wait(Deadline::Never).map_err(|_| Step::Wait)?;
+        let tpm = tpm_channel(&description, &running);
+        let due = units.start_due(&description, &job, &port, log, tpm);
+        let packet = match port.wait(due.map_or(Deadline::Never, Deadline::At)) {
+            Ok(packet) => packet,
+            Err(Error::TimedOut) => continue,
+            Err(_) => return Err(Step::Wait),
+        };
         if packet.key & services::UNIT_KEY != 0 {
             let tpm = tpm_channel(&description, &running);
             units.ended(&description, packet.key, &job, &port, log, tpm);

@@ -307,3 +307,45 @@ fn an_end_restart_does_not_restart_stays() {
         Next::Stay
     );
 }
+
+/// A spent budget says from when it has starts again, and has them then and not before.
+#[test]
+fn a_spent_budget_says_when_it_has_starts_again() {
+    let second = Duration::from_secs(1);
+    let mut budget = Budget::new(2, Duration::from_secs(300));
+    let began = Instant::from_millis(5_000);
+    assert!(budget.start(Some(began)));
+    assert_eq!(budget.again(), None, "one is left");
+    assert!(budget.start(Some(began + second)));
+    assert_eq!(budget.left(), 0);
+    assert!(!budget.start(Some(began + second)));
+    let Some(again) = budget.again() else {
+        panic!("a spent budget with a clock has an end");
+    };
+    assert!(again > began + Duration::from_secs(300));
+    let before = Instant::from_nanos(again.as_nanos() - 1);
+    assert!(!budget.start(Some(before)), "not before");
+    assert!(budget.start(Some(again)), "then");
+    assert_eq!(budget.left(), 1, "the whole budget, less this start");
+}
+
+/// Ends further apart than the window never add up: the machine's age costs nothing.
+#[test]
+fn ends_far_apart_never_spend_a_budget() {
+    let mut budget = Budget::new(1, Duration::from_secs(300));
+    let mut time = Instant::ZERO;
+    for _ in 0..1_000 {
+        assert!(budget.start(Some(time)));
+        time = time + Duration::from_secs(301);
+    }
+}
+
+/// Without a clock a spent budget has no end to name, and neither has one with no limit.
+#[test]
+fn a_count_without_a_clock_names_no_time() {
+    let mut count = Budget::new(1, Duration::from_secs(300));
+    assert!(count.start(None));
+    assert!(!count.start(None));
+    assert_eq!(count.again(), None);
+    assert_eq!(Budget::new(0, Duration::from_secs(300)).again(), None);
+}
