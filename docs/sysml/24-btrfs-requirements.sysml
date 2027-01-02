@@ -1700,8 +1700,11 @@ package FerrixBtrfsRequirements {
                 rmdir or a rename over it removed shall be deleted then if nothing holds
                 it, and by the next operation but a page-in after its last user has gone
                 if something does. A deletion refused for memory or for room before it
-                changed anything shall be tried again by a later operation, and shall
-                fail neither the removal nor the operation that came by.";
+                changed anything shall be tried again by a later operation, one refused
+                for what cannot be read by the next writable mount, and neither shall
+                fail the removal nor the operation that came by. Nor shall a removal that
+                was made be answered as failed because what is known of its directories
+                could not be read again, unless the transaction was aborted.";
             attribute :>> criterion = "A file replaced while nothing holds it is not in
                 the next commit, and one not yet written back not in the one after; one
                 replaced while open reads as before with a link count of zero, is in the
@@ -1709,9 +1712,12 @@ package FerrixBtrfsRequirements {
                 stays under it; a replaced empty directory is not in the next commit. With
                 the reservation refusing, a lookup with two files queued answers as it
                 would, a rename whose replaced file cannot be deleted succeeds, and the
-                next sync with memory leaves none of the three. Controls: a rename that
+                next sync with memory leaves none of the three. One whose inode cannot be
+                read stays through later operations and is gone after the next mount. That
+                the file is looked after before the directories are read again: by
+                inspection, Node::remove and Node::rename. Controls: a rename that
                 does not look after what it replaces; a queue that gives up what was
-                refused.";
+                refused; one that keeps what cannot be read.";
             attribute :>> parent = "H.STORE.7";
             attribute :>> unit = "ferrix_btrfs_write::fs::WriteVolume::evict";
         }

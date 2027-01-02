@@ -848,9 +848,23 @@ impl<D: WriteHandle> Shared<D> {
         Ok(())
     }
 
+    /// What `node` is known of, read again after a change of the tree that
+    /// has happened. That it cannot be read, for want of memory, makes
+    /// nothing of the change undone, so it is not the caller's to hear, and
+    /// what was known before stays until the next change; only an aborted
+    /// transaction is, which took the change with it.
+    fn known_again(&self, volume: &mut WriteVolume<D>, node: &Node<D>) -> Result<()> {
+        match (node.refresh(volume), volume.aborted()) {
+            (Err(_), Some(cause)) => Err(self.errno(cause)),
+            _ => Ok(()),
+        }
+    }
+
     /// Delete inode `ino` if it has no name left. Whether nothing is left to
     /// do for it: not, if the deletion was refused before it changed anything,
-    /// for memory or for room, and may be tried again.
+    /// for memory or for room, and may be tried again. One refused for what
+    /// is damaged would be refused again at every operation: its orphan item
+    /// stays, for the next writable mount.
     fn delete_nameless(&self, volume: &mut WriteVolume<D>, ino: u64) -> Result<bool> {
         let deleted = match volume.inode(ino) {
             Ok(Some(item)) if item.nlink == 0 => volume.evict(ino),
@@ -861,7 +875,7 @@ impl<D: WriteHandle> Shared<D> {
         match (deleted, volume.aborted()) {
             (Ok(()), _) => Ok(true),
             (Err(error), Some(_)) => Err(self.errno(error)),
-            (Err(_), None) => Ok(false),
+            (Err(error), None) => Ok(!matches!(errno(error), Errno::ENOMEM | Errno::ENOSPC)),
         }
     }
 
@@ -1996,15 +2010,16 @@ impl<D: WriteHandle> Inode for Node<D> {
         volume
             .rename(from, old, to, new, now)
             .map_err(|error| self.shared.errno(error))?;
-        self.refresh(&mut volume)?;
-        parent.refresh(&mut volume)?;
-        // Whatever was replaced, and whatever moved, may be open somewhere.
+        // First what was replaced, which nobody else would hear of; it, and
+        // whatever moved, may be open somewhere.
         if let Some(gone) = replaced {
             self.shared.name_gone(&mut volume, gone)?;
         }
+        self.shared.known_again(&mut volume, self)?;
+        self.shared.known_again(&mut volume, &parent)?;
         let live = self.shared.nodes.lock().get(&moved).and_then(Weak::upgrade);
         if let Some(node) = live {
-            node.refresh(&mut volume)?;
+            self.shared.known_again(&mut volume, &node)?;
         }
         Ok(())
     }
@@ -2119,8 +2134,8 @@ impl<D: WriteHandle> Node<D> {
             Ok(ino)
         })?;
         let mut volume = self.shared.lock();
-        self.refresh(&mut volume)?;
-        self.shared.name_gone(&mut volume, gone)
+        self.shared.name_gone(&mut volume, gone)?;
+        self.shared.known_again(&mut volume, self)
     }
 }
 

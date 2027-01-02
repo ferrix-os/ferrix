@@ -2682,6 +2682,57 @@ fn a_deletion_refused_for_memory_is_made_by_a_later_operation() {
     }
 }
 
+/// A deletion refused because the file cannot be read is not asked for again by
+/// every later operation: its orphan item stays, and the next writable mount
+/// deletes it.
+///
+/// Verifies: L.btrfs.156
+#[test]
+fn a_deletion_refused_for_damage_waits_for_the_next_mount() {
+    use core::sync::atomic::Ordering::Relaxed;
+    let disk = Disk::new(BLANK);
+    let fail_reads = Arc::default();
+    let mount = |disk: Disk| {
+        RwBtrfs::mount(
+            Failing {
+                disk,
+                fail: Arc::default(),
+                fail_reads: Arc::clone(&fail_reads),
+                starve_reads: Arc::default(),
+            },
+            0x0800_0014,
+            storage(),
+            Arc::new(Fixed),
+            &SpinParker,
+            QUIET,
+        )
+        .unwrap()
+    };
+    let fs = mount(disk.clone());
+    let root = fs.root();
+    let held = make_file(&root, b"a", b"held");
+    let ino = held.metadata().ino;
+    root.unlink(b"a").unwrap();
+    fs.sync().unwrap();
+    // With nothing of the tree in memory, the deletion has to read it.
+    while fs.drop_clean(u64::MAX) != 0 {}
+    drop(held);
+    fail_reads.store(true, Relaxed);
+    assert!(root.lookup(b"none").is_err());
+    fail_reads.store(false, Relaxed);
+    assert_eq!(root.lookup(b"none").unwrap_err(), Errno::ENOENT);
+    fs.sync().unwrap();
+    assert!(
+        committed(&disk, ino),
+        "the refused deletion was asked again"
+    );
+    drop(root);
+    drop(fs);
+    let fs = mount(disk.clone());
+    fs.sync().unwrap();
+    assert!(!committed(&disk, ino), "the next mount left the orphan");
+}
+
 /// A reservation that refuses every growth from the `n`th on, for `n` above
 /// zero; it counts them down.
 #[derive(Debug)]
