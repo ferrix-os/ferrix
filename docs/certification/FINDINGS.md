@@ -4633,7 +4633,8 @@ best of twenty; its control is a rate stored a tenth too high. That check is by 
 counter, so it does not show a counter whose own rate is wrong. And made on purpose, with
 QEMU stopped for 12 ms of about every 19 while the rates are taken: fifteen boots of sixteen
 before the fix were wrong, by 26 to 119 parts in a hundred, and sixteen of sixteen after it were
-right to 3 in ten thousand.
+right to 3 in ten thousand. On the N150, whose TSC runs at 806.4 MHz by its crystal, the
+first boot with it read 806.461 and the one before it 805.982.
 
 ## F. Organisational
 
