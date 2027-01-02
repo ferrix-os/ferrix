@@ -1,6 +1,6 @@
 # Recovery under `max`: what happens after an error is decided before the machine runs
 
-**Status: 2027-01-02, a design. No code.** The customer, 2027-01-02, on a restart rule that had just landed for every profile
+**Status: 2027-01-02, a design. Built: RC-b0 (§10).** The customer, 2027-01-02, on a restart rule that had just landed for every profile
 (86c637dff): *"but max should be more in the level of high assurance like aircraft software"*, and *"yes write the design for max"*;
 on its questions Q1 to Q3: *"yes to all three"* (§11).
 Read against `develop` 86c637dff. Everything here is by reading; figures marked *estimate* are guesses.
@@ -18,17 +18,16 @@ safety-related machine has to decide more than that, and has to be able to show 
 |---|---|
 | A safety partition ends | started again `restarts` times in the machine's life, whatever ended it, in the job it had; then it stays down, which a line says, and the machine runs on |
 | A native service's unit ends | the same for its whole service, in new jobs, within 300 s, a constant of the manager; then again after them, without end |
-| A start that fails | a line. Before the manager has asked to hear of the new process's end, nothing comes after it: a partition is down for good, and the rest of a service runs on without the unit. After that point the process that never ran is killed and its end is heard, so the failure counts as an end |
+| A start that fails | an end like any other since RC-b0, 2027-01-02: counted once, tried again a second later while a restart is left. Before it, a line, and a partition or a unit could be down for good |
 | **What ended a program** | **not told.** The kernel records no signal for a native process (`Bare::end` passes 0), so a fault reads as an exit with 128 and the signal's number, a kill as an exit with 137, and a program that exits with 137 reads the same |
 | A program that hangs | nobody notices |
 | A service's job that does not empty | the service stays down. The manager, which has one thread, waits up to 5 s for it, and **a safety partition's restart waits behind that** |
-| A device whose domain could not be bound | the line says "not started", and the partition **is** started |
+| A device whose domain could not be bound | its partition is not started and stays down, which a line says, since RC-b0 |
 | The manager ends | the safe state, `FX-0954` |
 | The manager hangs | nobody notices |
 | What happened | lines on the debug log, in words |
 
-**Nobody has chosen these answers:** that a machine runs on without a safety partition, that a failed start can be final, and that a
-hang is no error.
+**Nobody has chosen these answers:** that a machine runs on without a safety partition, and that a hang is no error.
 
 ## 2. What aircraft systems do
 
@@ -298,7 +297,7 @@ kernel's.
 
 | Step | What | Points, *estimate* | Kernel |
 |---|---|---:|---|
-| **RC-b0** | **a start that failed counts as an end**, in the budget of today and after a pause of 1 s, once also where a packet of it comes; a device whose domain cannot be bound is a failed start. The manager alone: no table, no format. **Closes the gap left by 86c637dff**, for every profile | 2 | none |
+| **RC-b0, built** | **a start that failed counts as an end**, in the budget of today and after a pause of 1 s, once also where a packet of it comes; the units that did start are ended with it; a link's channel that could not be made is a failed start. A device whose domain cannot be bound keeps its partition down, since asking again would not confine it; bound already is bound. The manager alone: no table, no format. **Closes the gap left by 86c637dff**, for every profile | 2 | none |
 | RC-b1 | the kernel records the signal that ended a native process; RC.11. Item, full review | 1 | a few lines |
 | RC-b2 | the manager by states, with today's rules: a job and a key for each start, no wait in the loop, a kill asked again; RC.5, RC.7 | 4 | none |
 | RC-a | `ferrix-recovery`'s table, the record in the description, its parser, generator, checker and rendering, **with** the actions, the start message and the record line; RC.1 to RC.4, RC.8, RC.10 | 7 | the version's number |

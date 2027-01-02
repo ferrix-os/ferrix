@@ -5784,6 +5784,18 @@ pub(crate) fn test_first_processes_held(
             watched.log.display()
         )));
     }
+    // Its device is the manager's and confined, so the partition runs: bound already, by the
+    // boot's checks, is no refusal (ledger 12941, G1).
+    if !watched
+        .lines
+        .iter()
+        .any(|line| line.contains("partition-hello  up in a safety partition"))
+    {
+        return Err(Error::new(format!(
+            "{arch}: a partition whose device is confined was not started.\n  Serial output is in {}",
+            watched.log.display()
+        )));
+    }
     println!("  {arch}: a safety partition's device went to the manager, and not to devmgr");
     Ok(())
 }

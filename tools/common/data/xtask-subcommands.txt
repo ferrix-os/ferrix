@@ -229,6 +229,7 @@ test-seccomp-selftest
 test-selfhost
 test-sem
 test-services
+test-services-failed
 test-services-flood
 test-services-manifest
 test-services-return

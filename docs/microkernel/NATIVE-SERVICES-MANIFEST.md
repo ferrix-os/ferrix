@@ -60,7 +60,7 @@ manifest is refused. Every number is a string with its unit, parsed by the schem
 
 | Table | Key | MVP meaning and bound |
 |---|---|---|
-| `[service]` | `restart` | `"never"` or `"up-to N"`, N at most 1,000 (the format's); one rule for the whole service (NS-4a R1: a unit's end restarts the service). N restarts within five minutes of the first; with none left the service is down until those are over, then started again (L.object.393) |
+| `[service]` | `restart` | `"never"` or `"up-to N"`, N at most 1,000 (the format's); one rule for the whole service (NS-4a R1: a unit's end restarts the service). N restarts within five minutes of the first; with none left the service is down until those are over, then started again (L.object.393). A start that fails is one of them, and the next comes a second later |
 | | `log-rate` | optional, the service's debug-log rate, `"1024"` bytes a second by default, at most the policy's (NS-12) |
 | | `reads-log` | optional, the unit that reads the kernel log, which holds what every program of the machine prints; one of an image at most, and the policy's `[kernel-log] readers` (LODE-USER-KERNEL.md §1a) |
 | `[[service.unit]]` | `name` | `[a-z0-9-]`, 1-15 bytes, unique in the app; the row is named `<app>-<unit>`, at most 31 bytes |

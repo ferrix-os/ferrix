@@ -42,6 +42,15 @@ pub(crate) const TASKS: &[Task] = &[
         run: |_, args| test_services_return(args),
     },
     Task {
+        name: "test-services-failed",
+        help_at: 1241,
+        help: &[
+            "test-services-failed  A native service and a partition whose start fails, under a personality=user profile",
+            "              (max): each failure is an end, tried again after a second while a restart is left",
+        ],
+        run: |_, args| test_services_failed(args),
+    },
+    Task {
         name: "test-services-flood",
         help_at: 1224,
         help: &[
@@ -523,10 +532,13 @@ reserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 2\n\n\
 /// whatever the boot's own checks say after it.
 fn judge_in_hook(
     watching: &mut qemu::Watching<'_>,
-    arch: paths::Arch,
+    (arch, row): (paths::Arch, &str),
     (echo_port, settle): (Option<u16>, std::time::Duration),
     judge: fn(paths::Arch, &[String]) -> Result<()>,
 ) -> Result<()> {
+    if row == FAILED_ROW {
+        tries_apart(watching, arch)?;
+    }
     let net = echo_port.is_some();
     watching.read_what_was_said(settle)?;
     // `netd` and `linuxd` start after the manager's READY: their lines later.
@@ -767,7 +779,7 @@ fn test_services(args: &Args) -> Result<()> {
 /// The time the manager counts a service's restarts in, in seconds (`partmgr`'s `WINDOW`).
 const WINDOW: u64 = 300;
 
-/// The Linux side of `test-services-return`: it only keeps the machine up, past the window
+/// The Linux side of the rows that wait: it only keeps the machine up, past the longest window
 /// and past the row's own timeout, so that no return is the row's failure and not a power-off.
 const RETURN_SCRIPT: &str = "sleep 1200\nexit 9\n";
 
@@ -844,6 +856,163 @@ fn judge_return(arch: paths::Arch, lines: &[String]) -> Result<()> {
         RETURN_ROW,
         &missing,
         "a service with its restarts spent is down for their window, and is then started again",
+    )
+}
+
+/// The row whose starts fail, and the rows of it whose images are not the description's.
+const FAILED_ROW: &str = "test-services-failed";
+const NOT_GENUINE: [&str; 2] = ["hello", "back"];
+
+/// [`SERVICE_ROWS`] with a partition of one restart before them.
+fn failed_rows() -> String {
+    format!(
+        "[[partition]]\nname = \"hello\"\nimage = \"sbin/partition-hello\"\nrestarts = 1\n\n{SERVICE_ROWS}"
+    )
+}
+
+/// [`described`], and for [`FAILED_ROW`] the digests of [`NOT_GENUINE`] planted after the
+/// checker has passed it.
+fn described_for(row: &str, root: &std::path::Path, rows: &str) -> Result<crate::ports::File> {
+    let mut description = described(root, rows)?;
+    if row == FAILED_ROW {
+        plant_digests(&mut description, &NOT_GENUINE)?;
+    }
+    Ok(description)
+}
+
+/// Make the digest of each row of `names` another image's in a description the checker has
+/// passed, as no build would: what the manager then refuses to start it refuses each time.
+fn plant_digests(description: &mut crate::ports::File, names: &[&str]) -> Result<()> {
+    let crate::ports::Content::Bytes(bytes) = &mut description.content else {
+        return Err(Error::new("a description that is no bytes"));
+    };
+    for name in names {
+        let mut padded = [0_u8; 32];
+        for (slot, byte) in padded.iter_mut().zip(name.bytes()) {
+            *slot = byte;
+        }
+        let digest = bytes
+            .windows(32)
+            .position(|window| window == padded)
+            .and_then(|at| bytes.get_mut(at + 32))
+            .ok_or_else(|| Error::new(format!("no row {name} in the description")))?;
+        *digest ^= 0xFF;
+    }
+    Ok(())
+}
+
+/// `cargo xtask test-services-failed --kernel-profile max`: a unit, and a plain partition,
+/// whose start fails each time. Each failure counts once as an end by the rows' rule
+/// (L.object.393), the unit that did start is ended with it, and the next start comes after
+/// a pause.
+fn test_services_failed(args: &Args) -> Result<()> {
+    boot_services(
+        args,
+        FAILED_ROW,
+        &failed_rows(),
+        FIRST_FAILURE,
+        std::time::Duration::from_secs(1),
+        judge_failed,
+    )
+}
+
+/// The first failed start of the service, where [`tries_apart`] begins to count; the
+/// partition's is just before it.
+const FIRST_FAILURE: &str = "service probe: a start of it failed";
+
+/// The tries after the first failure, each timed as its line comes: the service's second and
+/// third and the partition's second are a second after the one before. A line can come late
+/// on a busy host and not early, so less than 0.8 s is too soon, and the upper bound is wide.
+fn tries_apart(watching: &mut qemu::Watching<'_>, arch: paths::Arch) -> Result<()> {
+    use std::time::{Duration, Instant};
+    let first = Instant::now();
+    let (mut service, mut partition): (Vec<Instant>, Vec<Instant>) = (vec![first], vec![first]);
+    let _ = watching.read_more(first + Duration::from_secs(20), |after| {
+        for (times, wanted) in [
+            (&mut service, FIRST_FAILURE),
+            (&mut partition, "hello not started: "),
+        ] {
+            let seen = after.iter().filter(|line| line.contains(wanted)).count();
+            while times.len() <= seen {
+                times.push(Instant::now());
+            }
+        }
+        after
+            .iter()
+            .any(|line| line.contains("service probe is down"))
+    })?;
+    let mut missing: Vec<String> = Vec::new();
+    for (who, times, tries) in [("service", &service, 3), ("partition", &partition, 2)] {
+        let apart: Vec<u128> = times
+            .windows(2)
+            .filter_map(|pair| match pair {
+                [before, after] => Some(after.duration_since(*before).as_millis()),
+                _ => None,
+            })
+            .collect();
+        println!("  {arch}: the {who}'s tries, in ms after the one before: {apart:?}");
+        if times.len() != tries || apart.iter().any(|ms| !(800..5_000).contains(ms)) {
+            missing.push(format!(
+                "the {who}'s {tries} tries a second apart, not {apart:?} ms"
+            ));
+        }
+    }
+    verdict(
+        arch,
+        FAILED_ROW,
+        &missing,
+        "each try came a second after the last",
+    )
+}
+
+/// The failed starts' verdict: as many as the rule allows and no more, each said once.
+fn judge_failed(arch: paths::Arch, lines: &[String]) -> Result<()> {
+    let mut missing: Vec<String> = Vec::new();
+    for (wanted, times) in [
+        ("service unit front started", STARTS as usize),
+        (
+            "service unit back not started: its image's digest is not the description's",
+            STARTS as usize,
+        ),
+        (
+            "service probe: a start of it failed; ending the service",
+            STARTS as usize,
+        ),
+        (
+            "service probe: starting it again in 1000 ms, 1 restarts left",
+            1,
+        ),
+        (
+            "service probe: starting it again in 1000 ms, 0 restarts left",
+            1,
+        ),
+        (
+            "service probe is down: no restart left; started again in ",
+            1,
+        ),
+        (
+            "service: 1 jobs killed and empty before any unit starts again",
+            STARTS as usize,
+        ),
+        ("service unit back started", 0),
+        (
+            "hello not started: its image's digest is not the description's",
+            2,
+        ),
+        ("hello: starting it again in 1000 ms, 0 restarts left", 1),
+        ("hello stays down: no restart left", 1),
+        ("partition-hello  up", 0),
+    ] {
+        let seen = lines.iter().filter(|line| line.contains(wanted)).count();
+        if seen != times {
+            missing.push(format!("`{wanted}` {times} times, not {seen}"));
+        }
+    }
+    verdict(
+        arch,
+        FAILED_ROW,
+        &missing,
+        "each failed start was one end by the rule, its service ended with it, and the next came after a pause",
     )
 }
 
@@ -1166,7 +1335,7 @@ fn boot_services_with(
                 &native::SERVICE_ECHO,
             )?);
             net_side(arch, &args)?
-        } else if row == RETURN_ROW {
+        } else if [RETURN_ROW, FAILED_ROW].contains(&row) {
             let busybox = crate::program_for(args.init.as_deref().unwrap_or("ferrousli"), arch)?;
             let more = crate::shell::netd_carried(&busybox)?;
             let kernel =
@@ -1190,7 +1359,7 @@ fn boot_services_with(
         }
         let echo = if net { ECHO_ROWS } else { "" };
         let rows = format!("{server}{rows}{echo}");
-        let description = described(&root, &rows)?;
+        let description = described_for(row, &root, &rows)?;
         if net {
             crate::dhcp::hold_the_lease(&description, NET_SCRIPT)?;
         }
@@ -1204,7 +1373,7 @@ fn boot_services_with(
         // Judged in the hook, on every line to here, so that the verdict on the service is
         // given whatever the boot's own checks say after it.
         let _lines = qemu::watch_then(arch, &image, &kernel, &args, until, |watching| {
-            judge_in_hook(watching, arch, (echo_port, settle), judge)
+            judge_in_hook(watching, (arch, row), (echo_port, settle), judge)
         })?;
         if net {
             planted_overlap(
