@@ -131,12 +131,12 @@ A crate of its own, `watch`, for a program with one main loop. Not in `ferrix-rt
   the pressure rows (W5).
 
 **Step 2a: it says, and ends nothing.** The figures below are for one ring or one request and not for a turn: five rings in one
-turn of `netd` are 100 s. So each such step is marked, and the interval is a step's and not the turn's (H4). The intervals have to lie over the bounded waits a turn already holds, which the
+turn of `netd` were 100 s, before 4fc332f29. So each such step is marked, and the interval is a step's and not the turn's (H4). The intervals have to lie over the bounded waits a turn already holds, which the
 first form of this table did not (W3):
 
 | Program | Bounded waits in one turn today | Interval | What is left open |
 |---|---|---|---|
-| `netd` | 10 s, twice for each ring | 60 s | |
+| `netd` | none since 4fc332f29 (2027-01-02); 10 s, twice for each ring, before it | 60 s | |
 | `btrfsd` | 30 s and 30 s | 120 s, its clients' own patience | |
 | `devmgr` | 30 s, and several with no bound | 120 s | the unbounded ones are listed first, and bounded or marked |
 
@@ -146,10 +146,12 @@ Intel GPU's worker has a watch of its own already (`INTEL-GPU.md` §12.3).
 **Step 2b: `netd`, then drivers, end themselves. Not yet (B1-B3).**
 
 * **B1. A `netd` started again serves no native service unit until the machine boots again** (`units_of`, F-147), so a
-  false alarm costs `ferrgate`, say, its network for good. That limit goes first.
+  false alarm costs `ferrgate`, say, its network for good. That limit goes first. **Gone 2027-01-02** (4fc332f29, ledger
+  12922): a service keeps its connections over it.
 * **B2. `netd` waits for `linuxd` inside a turn.** A hung Linux would make `netd` end itself, cut off the other partitions
   and spend its three starts, which are for the machine's life and not for a time. The victim would end for the culprit,
-  which is what `WAIT-CHAIN.md` is against. That wait leaves the turn first.
+  which is what `WAIT-CHAIN.md` is against. That wait leaves the turn first. **It has, in the same landing.** The three
+  starts for the machine's life are as they were.
 * **B3. No honest turn has been measured.** Step 2a does that.
 
 `btrfsd` and `devmgr` go on only saying it. `btrfsd` is never started again (`restarts = 0`) and `/` goes with it, and
@@ -194,7 +196,7 @@ control might not fire.
 | 1a | `present`'s watchdog counts looks; what expired is a value; T5. Item, full review | 2 | 0, a few lines moved |
 | 1b | Linux's watchdog in `linuxd`; T1 to T4, T7. Full review of the code | 5 | 0 |
 | 2a | `watch`, with `netd`, `btrfsd` and `devmgr` reporting; T6. Item for `btrfsd` | 4 | 0 |
-| 2b | not yet: B1 and B2, then `netd`, then drivers one at a time | 5, then 1 each | 0 |
+| 2b | not yet: B1 and B2 are met (4fc332f29), B3 is open; then `netd`, then drivers one at a time | 5, then 1 each | 0 |
 | 3 | not proposed | | |
 
 **Papers of step 1:** the core list and `lift_reuse` in `certification-item.json`, L.lockup.6's traces and the coverage

@@ -60,16 +60,17 @@ today. The starter holds what Linux is made of and starts Linux.
 |---|---|
 | A crash ends a job for good | A fault in `linuxd` kills its region's job, and a killed job takes no second process (`object/bare.rs` `fault_signal`, `Job::kill`). With an inner job that is the inner one. The first form of this design had missed it |
 | Memory | every start draws on the partition's promise, and gives it back as the inner job empties, also after the seal under `max` |
-| The kernel | **no new code and no requirement changed**: one partition, whose end is still the machine's, and nothing made by the kernel after the seal |
+| The kernel | no new code that starts anything; four requirements of the item speak anew of what the partition is told, and one is new ([NINIT.md](NINIT.md) §6): one partition, whose end is still the machine's, and nothing made by the kernel after the seal |
 | Supervision | by end notice, as decided (D8). The manager starts nothing outside its job (H.OBJ.22) and talks to nobody |
 
 **The kernel gives two rights more.** The debug log's and the console's handle in `LINUXD`'s row get `DUPLICATE` and
-`TRANSFER`, so that the starter can hand them on, with `WRITE` and `READ` alone. That is a change to the item's table, with
+`TRANSFER`, so that the starter can hand them on. They come to `linuxd` with `TRANSFER` still, and it takes that off first thing,
+whoever started it, to `WRITE` and `READ` alone. That is a change to the item's table, with
 its review, `BOOT-AUTHORITY.md` §3 and `check-first-rows`.
 
 **To be shown, not assumed:** `REGION_CREATE` has no caller outside the kernel's checks yet; the starter's own memory under
-`max`; the inner job in the outer's speculation domain; the out-of-memory kill never taking the starter while `linuxd`
-lives. The 16 MiB image has no starter and runs `linuxd` as now.
+`max`. **The out-of-memory kill takes the starter before `linuxd`** as the kernel chooses now (ledger 12935, N6), and has to be kept
+to the inner job first. An inner job is outside the outer's speculation domain, which costs speed and no safety. The 16 MiB image has no starter and runs `linuxd` as now.
 
 ## 4. What each neighbour has to learn
 
@@ -82,7 +83,7 @@ sender the kernel stamps on a message, and never from `linuxd` (C2): a broken Li
 |---|---|
 | `devmgr` (C3) | start none of Linux's drivers while Linux is away: a start that fails is quarantine at once today; stop listening on a closed channel; end `usbhid`; report again what there is, and open its demand channel again. An end a new Linux caused counts neither against a driver's eight restarts nor as one of the quick deaths that lead to quarantine |
 | `btrfsd` (C4) | not end with its client; let go of everything it holds for one outside its volumes: the slot, which disks it has been told of, the events channel, the clock; read the partition tables again, which Linux may have rewritten. What it once withheld stays withheld |
-| `netd` (C5) | open one partition's ring again; wait for no Linux inside a turn, which is also `HANG-WATCH.md`'s B2; unmap the old ring; and not grow: its heap never frees |
+| `netd` (C5) | open one partition's ring again; wait for no Linux inside a turn, which is also `HANG-WATCH.md`'s B2; unmap the old ring. Since 4fc332f29 (2027-01-02) it waits for nobody in a turn, and its heap frees |
 | a further Linux partition (C6) | the same, by a starter of its own, or it stays down as now and the text says so. *Proposed: it stays down* |
 
 ## 5. When, and how often

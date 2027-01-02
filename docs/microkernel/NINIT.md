@@ -2,7 +2,11 @@
 
 **Status: 2027-01-02, a design. No code but a trial's.** It is step B6 of [NATIVE-BASE.md](NATIVE-BASE.md) §3 and the starter of
 [LINUX-RESTART.md](LINUX-RESTART.md) §3, which the customer's decision for one native init made one thing. Read against `develop`
-7bf9064ba. Not reviewed yet.
+7bf9064ba.
+
+**Review (ledger 12935, internal, not independent verification, F-27; by reading): the form is sound; NI-a OK IF N2, N3, N8, N9; NI-b OK
+IF N1, N4 to N8; NI-c OK IF N10; NI-d OK IF N11; the order OK IF N12.** N1 to N7 are folded into the text below, the rest is §7. NI-a and
+NI-b come back together as code.
 
 ## 1. What it is
 
@@ -15,16 +19,17 @@ policy is `ferrix-restart`, which allocates nothing and is what `devmgr` counts 
 
 ## 2. What the trial showed (R0', branch `trial/ninit` 6a3def37c)
 
-On x86_64 under KVM, `fast` and `max`, `/` in memory: a starter ran `linuxd` twice on one boot. Each built its root, ran its init
-and ended, and each inner job was empty within 10 ms.
+On x86_64 under KVM, `fast` and `max`, on 4fc332f29, `/` in memory because no disk had one, so with the whole archive (§3.7): a starter
+ran `linuxd` twice on one boot. Each built its root, ran its init and ended, and each inner job was empty within 10 ms.
 
 | Found | So |
 |---|---|
 | `linuxd` finds its handles by numbers the kernel writes into its start page, and they are numbers of its region's table alone | a Linux in another region is given the page and the handles over its start channel (§3.3) |
-| a job made in the partition's job is in **no speculation domain**: `new_child_in(0)`, and a process is born in its job's | §3.5 |
-| what the first Linux held, 114 MiB, came back while the second started and not before | R3's to find out, before Linux is started twice |
+| what the first Linux held, about 112 MiB, came back while the second started and not before | to be settled **before NI-a lands** (§7): if something in the kernel keeps it, that belongs in the same change of the item |
 | the second waits 20 s for `devmgr`, which reports once | R3's |
-| `linuxd` returns from a failed bring-up and lives on, doing nothing | §3.6 |
+
+Found by reading, not by the trial: a job made in the partition's job is in no speculation domain (§3.5), and `linuxd` returns from a
+failed bring-up and lives on, doing nothing (§3.6).
 
 **Not shown:** `/` on a disk, AArch64, a small machine, a Linux that crashed and did not end.
 
@@ -37,7 +42,7 @@ manager's default, where no row names one, stays `sbin/linuxd`: the manager's co
 itself stays a supported form, for
 
 * the 16 MiB image (`--minimal`), which has no room to spare;
-* an image with further Linux partitions, and those partitions (§3.5);
+* an image with further Linux partitions, and those partitions, for their speed (§3.5);
 * an image with no description.
 
 ### 3.2 What it does
@@ -52,13 +57,16 @@ A step that fails is said on the log and is the end of the partition, as `linuxd
 
 ### 3.3 The hand-over
 
-One message: the start page's bytes with its numbers cleared, and the handles in a fixed order. The numbers of a Linux's handles
+One message: the start page's bytes, in which each handle's number is a mark of whether one comes, since an image may have no `devmgr` or
+no file server, and the handles themselves in a fixed order. The archive's length and the frames stay figures; `never` is 0, or Linux
+refuses the start. The numbers of a Linux's handles
 are what its own read of the message answers, so nothing has to be patched in by someone who cannot know them. `linuxd` tells the
 two forms apart by its first argument: an address from the kernel, a handle's number from `ninit`, which is under 2^32, where no
 start page is. The reader is bounded: one message, exactly the page's length, exactly the handles, or Linux ends with a status.
 
 **Moved or copied.** In this stage the channel ends are moved, so that a neighbour still sees Linux's end as the closing of its
-channel, which `btrfsd` and the drivers' cores go by. What R3 does instead is R3's.
+channel, which `btrfsd` and the drivers' cores go by. The trial copied them, so this is **not shown**: a row crashes a Linux with `btrfsd`
+and `netd` beside it. What R3 does instead is R3's.
 
 ### 3.4 The kernel's two rights
 
@@ -68,19 +76,20 @@ channel, which `btrfsd` and the drivers' cores go by. What R3 does instead is R3
 | the console | `READ` | and `DUPLICATE`, `TRANSFER`: moved to Linux, and given again to the next one (R3) |
 
 `FURTHER`'s row shares the log's constant with `LINUXD`'s (`partition_start.rs` `finish`), so either both change or the constant is
-split. *Proposed: split*; a further partition has no starter and needs nothing. **The handles Linux gets are as narrow as today**:
-`WRITE` for the log and `READ` for the console, with no `DUPLICATE`, and no `TRANSFER` once they have come.
+split. **Split**: a further partition has no starter and needs nothing, and a log handle it passed to a neighbour would outlive it. One row, and
+not two forms by the image asked for: the kernel knows no program by its name (H.DEV.18).
 
-Does this widen what a broken Linux can do? Not where it runs under `ninit`. Where the kernel starts Linux itself (§3.1), that
-`linuxd` holds the wider rights, and could hand the console's input or the log to a process in its partition. Everything in its
-partition is its own already. *To be judged by the review.*
+**`linuxd` narrows both, to `WRITE` and to `READ`, as its first act, whoever started it** (N3). L.object.324 says that no Linux program holds
+the log, and what ensures it today is that `linuxd` cannot hand its handle on. So between its first instruction and that act this rests
+on `linuxd`, which has read nothing of anyone's by then.
 
 ### 3.5 Partitions beside it
 
-With further Linux partitions the kernel makes each partition's job a speculation domain. An inner job would be outside it. In this
-stage such an image starts Linux without `ninit`: today these are test images alone. To lift that, the manager says in the start
-page that there are others, and `ninit` makes the inner job a domain (`JOB_CREATE`'s option). Always making one would cost a barrier
-at each switch to `btrfsd`, `netd` and the drivers.
+With further Linux partitions the kernel makes each partition's job a speculation domain, and an inner job is outside it. That is the
+**stricter** case: a domain only takes away the barrier between two programs of its own (`arch/speculation.rs`), so nothing is lost but
+speed, at each switch between two of Linux's programs. In this stage such an image starts Linux without `ninit` for that reason; today
+these are test images alone. With one Linux partition there is no domain, whatever safety partitions or services are beside it, since
+the kernel counts the partitions asked for.
 
 `schedule=windows` needs nothing: a job takes its parent's window (`job.rs`).
 
@@ -94,23 +103,33 @@ it is needed, and not here.*
 ### 3.7 Memory
 
 * **Linux's image** is then paid by the partition's promise and not by the boot task: about 4 MiB. `ninit` takes the pages it
-  used off the figure of frames it hands on, so that the arena never counts on memory it does not have. The kernel's refusal of a
-  machine too small (L.object.345) reads the length of the image asked for, which is now `ninit`'s. *To be shown by the 72 MiB
-  machine and by a figure under `max`, before landing.*
-* **The archive:** with `/` in memory the object goes to Linux as today and `ninit` keeps nothing, so its frames come back once the
-  root is built. That machine's Linux cannot be started again (`LINUX-RESTART.md` §6).
-* **An out-of-memory kill** takes the process with the most resident memory. `ninit`'s is a few hundred KiB, so it is taken last, and
-  nothing is done to protect it. *To be judged.*
+  used, its zeroed ones and Linux's first stack with them, off the figure of frames it hands on, so that the arena never counts on
+  memory it does not have. **That is not enough** (N2): the kernel judges the figure before `ninit` takes its part, so a machine in a
+  band as wide as the image would pass and give Linux less than it needs. `ninit` therefore holds what it hands on to the same
+  measure, `arena_needed`, which moves to where both can read it, and ends with a line that says the machine is too small.
+* **The archive under `ferrix.root=tmpfs`** (N1). The manager then asks for the archive from behind `sbin/.native-end` only, and
+  `sbin/linuxd` stands before that file: `ninit` would find no Linux. The option is the boot's and not the image's, so one image meets
+  both. In an image whose machine row names `ninit`, `linuxd` stands behind that file, and the unpack of a root in memory leaves it
+  out, by a parameter of its own. The builder refuses an image whose row names `ninit` and which has it otherwise. The cost is the
+  image once more in the archive until the root is built, and a machine refused up to twice that earlier, since the archive's length
+  counts as root. *To be measured.* That machine's Linux cannot be started again (`LINUX-RESTART.md` §6).
+* **An out-of-memory kill** takes the process with the most resident memory of its own space. `ninit`, `linuxd` and Linux's programs all
+  read as nothing there, since their memory is their regions'; of equals the oldest goes, and that is **`ninit` before `linuxd`** (N6). In
+  this stage either is the machine's end. Before Linux is started again it has to be the other way round: a memory limit on the inner
+  job, so that the kill is inside it. *To be tried before NI-a lands; if it does not hold, the kernel's choice changes in the same
+  change of the item.*
 
 ## 4. What it may not do
 
 | # | Rule | Shown by |
 |---|---|---|
-| NI.1 | What Linux is given through `ninit` is what the kernel would have given it, and no right more | the handles' rights read back in a debug build; the row's control |
+| NI.1 | What Linux holds once it has begun is what the kernel would have given it, and no right more. Until then the log's and the console's handle carry the `TRANSFER` they came with, and that they lose it rests on `linuxd`. Its job's handle is given without `SUPERVISE`; `ninit` keeps none to its region or its space | the handles' rights read back in a debug build; the row's control |
 | NI.2 | Each end of Linux is the machine's as before: a restart, a power-off, a halt, an init that ended, a crash | a boot for each |
 | NI.3 | `ninit` holds no device, no channel to a driver, and no handle the partition was not given | by its one source of handles |
 | NI.4 | No process of the partition outlives `ninit` | the kernel's kill of the partition's job (L.object.327), unchanged |
 | NI.5 | Nothing certified rests on it: it is QM, load, like `linuxd` | the claim's text |
+
+Rules of this document with their tests, and no requirements: the kernel's halves are L.object.327 and 443, unchanged.
 
 ## 5. Order
 
@@ -121,12 +140,29 @@ it is needed, and not here.*
 | NI-c | measured: boot time, a 72 MiB machine, AArch64, `/` on a disk | 1 |
 | NI-d | the images' machine row names it; the tests that wait for a line of `linuxd`'s start and end | 2 |
 
-NI-d is the one a user could notice, and is undone by one line.
+**a, b and c are built on the branch; a and b land together, as two commits, once c is measured; then d** (N12). NI-a alone would give a
+right nobody uses, and what c finds may change it. NI-d is the one a user could notice. It changes the description and with it PCR 9:
+a key sealed in a TPM needs a new approval, and another if NI-d is undone (N11).
 
-## 6. Questions for the review
+## 6. The review's answers (ledger 12935)
 
-1. §3.4: is the wider right acceptable where the kernel starts `linuxd` itself, or should the row have two forms by the image asked for?
-2. Is Linux's image, now read from the archive by `ninit` and run from memory it wrote, still covered by what is claimed of first
-   images: K14's measuring, `tpm-measured-files.toml`, L.object.320?
-3. §3.7: does L.object.345 still say something true, and has its figure to count Linux's image?
-4. NI.1 to NI.5: which of them are requirements, and of what ring?
+1. The wider right is acceptable, in one row, with N3.
+2. Nothing claimed is lost: `linuxd`'s image is measured by nobody today (`BOOT-AUTHORITY.md` Y.2). `tpm-measured-files.toml` needs no
+   entry for `ninit`.
+3. L.object.345's second refusal stays true and need not count the image; the first does not, and N2 is its cure.
+4. NI.1, NI.3 and `ninit`'s half of NI.2 are QM rules with their tests.
+
+**The item's requirements that change, in their statements:** L.object.324, which names a LINUX row that does not exist, and 343, 345 and
+431, which speak of `linuxd`'s arena and have to speak of the figure the machine's own partition is told. New: L.object.449, that this
+partition alone is given the log and the console so that it may hand them on.
+
+## 7. Conditions still to be met, by step
+
+| Step | Condition |
+|---|---|
+| NI-a | N2's measure in one place; N3; the records: `FIRST_PROCESS_ENDED` names `ninit` with a status it passed on (`AUDIT.md`, `BOOT-AUTHORITY.md` §§3, 4); N9: `check-first-rows.py` sees two of `partition_start.rs`'s seven grants, and is widened with a plant; why the first Linux's memory comes back late; N6's limit, tried |
+| NI-b | N1, with one image booted with and without the option, under `fast` and `max`; N4; N7; no status of `ninit`'s own is 81, 82 or 83, and a killed Linux is 128 and the signal (N8) |
+| NI-c | N10: a crash and a failed start, each to the machine's end; `btrfsd` and `netd` beside it; `test-btrfs-pressure` under `fast` and `max`; 72 MiB with a disk root, and a size on either side of the refusal; AArch64; boot time; fork and fault, since each charge walks one job more |
+| NI-d | N11: the TPM rows; about fifteen lines of the tests that wait for `linuxd`'s name |
+
+For R3: the start page's `wall_clock` is the boot's, so a second start needs it moved on.
