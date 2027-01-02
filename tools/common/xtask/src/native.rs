@@ -219,6 +219,15 @@ pub(crate) const MANIFEST: &str = "MANIFEST";
 /// off the shell's `PATH=/bin`.
 pub(crate) const DIRECTORY: &str = "sbin";
 
+/// `test-ninit`'s hook: the MiB Linux may have, built into `ninit`.
+pub(crate) const NINIT_LIMIT_HOOK: &str = "FERRIX_TEST_NINIT_LIMIT_MIB";
+
+/// Whether this run's images have `ninit` start Linux (`docs/microkernel/NINIT.md`): asked by
+/// `FERRIX_NINIT`, until its step NI-d makes it every image's.
+pub(crate) fn ninit_is_asked() -> bool {
+    std::env::var_os("FERRIX_NINIT").is_some()
+}
+
 /// A native program, built and checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Built {
@@ -245,6 +254,7 @@ pub(crate) fn build_in(arch: Arch, release: bool, target_dir: &Path) -> Result<V
         .iter()
         .chain(lifted.then_some(&LINUXD))
         .chain(lifted.then_some(&PARTMGR))
+        .chain((lifted && ninit_is_asked()).then_some(&NINIT))
         // The TPM service, for an app's `[[service.tpm]]` (`crate::services::TPM_ROW`):
         // carried, and started only by a description with a TPM row.
         .chain((lifted && arch == Arch::X86_64).then_some(&TPMD))
@@ -408,6 +418,14 @@ pub(crate) const NETD: Program = Program {
 pub(crate) const LINUXD_DIES: Program = Program {
     package: "ferrix-linuxd-dies",
     binary: "linuxd-dies",
+    directory: DIRECTORY,
+};
+
+/// The native init's first stage (`docs/microkernel/NINIT.md`), in `linuxd`'s place in an
+/// image whose machine row names it: `test-ninit`'s alone so far.
+pub(crate) const NINIT: Program = Program {
+    package: "ferrix-ninit",
+    binary: "ninit",
     directory: DIRECTORY,
 };
 

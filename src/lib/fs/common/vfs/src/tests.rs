@@ -2048,6 +2048,22 @@ fn an_archive_of_all_sizes() -> (Vec<u8>, Vec<(String, Vec<u8>)>) {
     (archive.finish(), files)
 }
 
+/// What a starter in Linux's place reads from the archive is no file of the root made of it
+/// (`docs/microkernel/NINIT.md` §3.7), and nothing else is missed.
+#[test]
+fn an_archive_read_in_parts_leaves_out_the_one_entry_named() {
+    let mut archive = Newc::new();
+    archive.entry("sbin", 0o040_755, 1, 2, (0, 0), b"");
+    archive.entry("sbin/linuxd", 0o100_755, 2, 1, (0, 0), &[7; 70_000]);
+    archive.entry("sbin/linuxd2", 0o100_755, 3, 1, (0, 0), b"another");
+    let archive = archive.finish();
+    let (ns, ctx) = fresh();
+    let parts = Parts(&archive, archive.len());
+    let _ = initramfs::unpack_from(&ns, &ctx, &parts, Some(b"sbin/linuxd")).unwrap();
+    assert!(read_file(&ns, &ctx, "/sbin/linuxd").is_err());
+    assert_eq!(read_file(&ns, &ctx, "/sbin/linuxd2").unwrap(), b"another");
+}
+
 /// Verifies: L.object.427
 #[test]
 fn an_archive_read_in_parts_unpacks_as_the_whole_one_does() {
@@ -2064,7 +2080,7 @@ fn an_archive_read_in_parts_unpacks_as_the_whole_one_does() {
     };
     let (ns, ctx) = fresh();
     let _ = initramfs::unpack(&ns, &ctx, &directories).unwrap();
-    let made = initramfs::unpack_from(&ns, &ctx, &Parts(&archive, archive.len())).unwrap();
+    let made = initramfs::unpack_from(&ns, &ctx, &Parts(&archive, archive.len()), None).unwrap();
     assert_eq!(made, whole);
     for (name, data) in &files {
         assert!(
@@ -2118,7 +2134,7 @@ fn an_archive_in_parts_that_is_cut_or_unread_is_refused() {
             initramfs::unpack(&ns, &ctx, cut).unwrap_err()
         };
         let (ns, ctx) = fresh();
-        let parts = initramfs::unpack_from(&ns, &ctx, &Parts(cut, cut.len())).unwrap_err();
+        let parts = initramfs::unpack_from(&ns, &ctx, &Parts(cut, cut.len()), None).unwrap_err();
         assert!(matches!(
             (&whole, &parts),
             (initramfs::UnpackError::Archive(a), initramfs::UnpackError::Archive(b)) if a == b
@@ -2126,7 +2142,7 @@ fn an_archive_in_parts_that_is_cut_or_unread_is_refused() {
     }
     let (ns, ctx) = fresh();
     assert_eq!(
-        initramfs::unpack_from(&ns, &ctx, &Parts(&archive, 1000)).unwrap_err(),
+        initramfs::unpack_from(&ns, &ctx, &Parts(&archive, 1000), None).unwrap_err(),
         initramfs::UnpackError::Unread(Errno::EIO)
     );
 }

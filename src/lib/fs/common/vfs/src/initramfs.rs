@@ -285,7 +285,8 @@ fn each_head(
 }
 
 /// [`unpack`] of an archive read a piece at a time, so that no more than one piece of it
-/// is in memory beside the files made of it.
+/// is in memory beside the files made of it. The entry called `but`, normalised, is passed
+/// over and counted nowhere.
 ///
 /// # Errors
 ///
@@ -294,9 +295,13 @@ pub fn unpack_from(
     ns: &Namespace,
     ctx: &Context,
     source: &dyn Source,
+    but: Option<&[u8]>,
 ) -> Result<Unpacked, UnpackError> {
     let mut unpacker = Unpacker::new(ns, ctx);
     each_head(source, |index, entry, rest| {
+        if but.is_some_and(|but| normalise(entry.name) == but) {
+            return Ok(());
+        }
         unpacker.take(index, entry, rest)
     })?;
     unpacker.finish().map(|(made, _)| made)

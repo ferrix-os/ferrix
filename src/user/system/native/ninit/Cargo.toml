@@ -1,0 +1,26 @@
+[package]
+name = "ferrix-ninit"
+description = "The native init, its first stage: in linuxd's place, it starts Linux and ends with it (docs/microkernel/NINIT.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "ninit"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+ferrix-cpio.workspace = true
+ferrix-elf.workspace = true
+ferrix-linux-start.workspace = true
+ferrix-native.workspace = true
+ferrix-native-abi.workspace = true
+ferrix-rt.workspace = true
+
+[lints]
+workspace = true

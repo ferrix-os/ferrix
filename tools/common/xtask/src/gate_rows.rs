@@ -84,6 +84,21 @@ const TEST_BTRFS_PRESSURE_FAST: &str = "test-btrfs-pressure --arch x86_64 --acce
 /// (`docs/SMALL-MEMORY.md`). It needs GRUB's BIOS modules (`GRUB_PC_DIR`).
 const TEST_MINIMAL: &str = "test-minimal --arch x86_64 --kernel-profile max --set checks=off";
 
+/// Linux started by the native init (`docs/microkernel/NINIT.md`).
+const TEST_NINIT: &str = "test-ninit --arch x86_64 --accel kvm --kernel-profile max \
+     --init PATH/{arch}/busybox";
+
+/// What asks for [`TEST_NINIT`]: the init, what it hands on and to whom, and the kernel's
+/// half, which gives it that.
+const NINIT: &[&str] = &[
+    "src/user/system/native/ninit/",
+    "src/user/system/native/linuxd/",
+    "src/lib/proto/linux-start/",
+    "src/kernel/core/partition_start.rs",
+    "src/kernel/services/boot-authority/",
+    "tools/common/xtask/src/ninit.rs",
+];
+
 /// What asks for [`TEST_MINIMAL`]: what a small machine's memory goes to before its init
 /// runs, the loader that starts it, and the image.
 const MINIMAL: &[&str] = &[
@@ -137,6 +152,7 @@ const PRESSURED: &[&str] = &[
     "src/lib/proto/native-abi/src/filecache.rs",
     "src/user/system/native/btrfsd/",
     "src/user/system/native/linuxd/",
+    "src/user/system/native/ninit/",
     "src/kernel/core/user/cache.rs",
     "src/kernel/core/user/vmo.rs",
     "src/kernel/core/mm.rs",
@@ -930,6 +946,15 @@ fn rows_for(path: &str, image_crates: &BTreeSet<String>, rows: &mut Rows) {
     area_rows(path, rows);
 }
 
+/// [`TEST_NINIT`], for what it is there to hold.
+fn what_starts_linux(path: &str, rows: &mut Rows) {
+    if NINIT.iter().any(|prefix| path.starts_with(prefix)) {
+        rows.add(&[TEST_NINIT]);
+        rows.reasons
+            .push(format!("{path}: what starts Linux: test-ninit"));
+    }
+}
+
 /// The rows an area of the tree adds to whatever its kind of path asked:
 /// the memory-pressure row, the RAM scrubber's row, the driver model's row
 /// and the Intel GPU's restart row.
@@ -951,6 +976,7 @@ fn area_rows(path: &str, rows: &mut Rows) {
              test-btrfs-pressure (docs/BTRFS-PRESSURE.md)",
         );
     }
+    what_starts_linux(path, rows);
     if MINIMAL.iter().any(|prefix| under(prefix)) {
         rows.add(&[TEST_MINIMAL]);
         reason(
@@ -1410,6 +1436,21 @@ mod tests {
         }
         let rows = rows_of(&["src/kernel/core/main.rs"]);
         assert!(!rows.commands.iter().any(|c| c == TEST_MINIMAL));
+    }
+
+    #[test]
+    fn what_starts_linux_adds_the_native_inits_row() {
+        for path in [
+            "src/user/system/native/ninit/src/main.rs",
+            "src/user/system/native/linuxd/src/main.rs",
+            "src/lib/proto/linux-start/src/lib.rs",
+            "src/kernel/core/partition_start.rs",
+        ] {
+            assert!(
+                rows_of(&[path]).commands.iter().any(|c| c == TEST_NINIT),
+                "{path}"
+            );
+        }
     }
 
     #[test]

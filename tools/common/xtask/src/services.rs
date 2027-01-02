@@ -69,11 +69,17 @@ pub(crate) fn platform_rows(root: &Path, natives: &[native::Built]) -> Result<St
         write_under(root, &format!("sbin/{name}"), &built.bytes)
     };
     lay("linuxd")?;
+    let machine = if native::ninit_is_asked() {
+        lay("ninit")?;
+        MACHINE_ROW.replace("sbin/linuxd", "sbin/ninit")
+    } else {
+        MACHINE_ROW.to_owned()
+    };
     if crate::flags::this_run()?.value("fs") != Some("server") {
-        return Ok(MACHINE_ROW.to_owned());
+        return Ok(machine);
     }
     lay("btrfsd")?;
-    Ok(format!("{MACHINE_ROW}{SERVER_ROW}"))
+    Ok(format!("{machine}{SERVER_ROW}"))
 }
 
 /// The rows and links of `apps`' services, in `gen-partitions.py`'s form, or

@@ -1302,6 +1302,18 @@ name = "ferrix-netwire"
 version = "0.1.0"
 
 [[package]]
+name = "ferrix-ninit"
+version = "0.3.1"
+dependencies = [
+ "ferrix-cpio",
+ "ferrix-elf",
+ "ferrix-linux-start",
+ "ferrix-native",
+ "ferrix-native-abi",
+ "ferrix-rt",
+]
+
+[[package]]
 name = "ferrix-nvme"
 version = "0.1.0"
 dependencies = [

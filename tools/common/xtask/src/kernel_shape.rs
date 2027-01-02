@@ -558,6 +558,15 @@ pub(crate) const FIRST_TASKS: &[Task] = &[
         run: |_, args| test_btrfsd(args),
     },
     Task {
+        name: "test-ninit",
+        help_at: 958,
+        help: &[
+            "test-ninit    Boot fast or max with the native init in linuxd's place (--init busybox): Linux runs and ends under it,",
+            "              with / in memory too; starved, it alone is killed; and one that cannot be started is said",
+        ],
+        run: |_, args| crate::ninit::test_ninit(args),
+    },
+    Task {
         name: "test-btrfsd-withheld",
         help_at: 959,
         help: &[

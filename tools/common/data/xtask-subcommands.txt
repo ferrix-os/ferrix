@@ -196,6 +196,7 @@ test-native-std
 test-net
 test-netboot
 test-netd
+test-ninit
 test-no-com1
 test-nvme
 test-nvrm

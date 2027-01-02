@@ -1,12 +1,12 @@
 # NINIT, stage one: a native init over Linux
 
-**Status: 2027-01-02, a design. No code but a trial's.** It is step B6 of [NATIVE-BASE.md](NATIVE-BASE.md) §3 and the starter of
+**Status: 2027-01-02, NI-a to NI-c built (ledger 12938); no image that is shipped has it before NI-d.** It is step B6 of [NATIVE-BASE.md](NATIVE-BASE.md) §3 and the starter of
 [LINUX-RESTART.md](LINUX-RESTART.md) §3, which the customer's decision for one native init made one thing. Read against `develop`
 7bf9064ba.
 
 **Review (ledger 12935, internal, not independent verification, F-27; by reading): the form is sound; NI-a OK IF N2, N3, N8, N9; NI-b OK
-IF N1, N4 to N8; NI-c OK IF N10; NI-d OK IF N11; the order OK IF N12.** N1 to N7 are folded into the text below, the rest is §7. NI-a and
-NI-b come back together as code.
+IF N1, N4 to N8; NI-c OK IF N10; NI-d OK IF N11; the order OK IF N12.** N1 to N7 are folded into the text below, the rest is §7. **The code of NI-a
+and NI-b: OK IF Q1-Q10 (ledger 12938), met, and looked at again (12943).**
 
 ## 1. What it is
 
@@ -25,7 +25,7 @@ ran `linuxd` twice on one boot. Each built its root, ran its init and ended, and
 | Found | So |
 |---|---|
 | `linuxd` finds its handles by numbers the kernel writes into its start page, and they are numbers of its region's table alone | a Linux in another region is given the page and the handles over its start channel (§3.3) |
-| what the first Linux held, about 112 MiB, came back while the second started and not before | to be settled **before NI-a lands** (§7): if something in the kernel keeps it, that belongs in the same change of the item |
+| what the first Linux held, about 112 MiB, came back while the second started and not before | **settled** (§8): it comes back by itself, in 20 to 120 ms. The trial looked after 10 |
 | the second waits 20 s for `devmgr`, which reports once | R3's |
 
 Found by reading, not by the trial: a job made in the partition's job is in no speculation domain (§3.5), and `linuxd` returns from a
@@ -64,7 +64,7 @@ are what its own read of the message answers, so nothing has to be patched in by
 two forms apart by its first argument: an address from the kernel, a handle's number from `ninit`, which is under 2^32, where no
 start page is. The reader is bounded: one message, exactly the page's length, exactly the handles, or Linux ends with a status.
 
-**Moved or copied.** In this stage the channel ends are moved, so that a neighbour still sees Linux's end as the closing of its
+**Moved or copied.** In this stage the channel ends are moved (the log and the console are copied), so that a neighbour still sees Linux's end as the closing of its
 channel, which `btrfsd` and the drivers' cores go by. The trial copied them, so this is **not shown**: a row crashes a Linux with `btrfsd`
 and `netd` beside it. What R3 does instead is R3's.
 
@@ -73,10 +73,10 @@ and `netd` beside it. What R3 does instead is R3's.
 | In `LINUXD`'s row | Today | Needed |
 |---|---|---|
 | the debug log | `WRITE` | and `DUPLICATE`, `TRANSFER`: both programs write lines |
-| the console | `READ` | and `DUPLICATE`, `TRANSFER`: moved to Linux, and given again to the next one (R3) |
+| the console | `READ` | and `DUPLICATE`, `TRANSFER`: Linux gets a copy, and `ninit` keeps the first for the next one (R3) |
 
-`FURTHER`'s row shares the log's constant with `LINUXD`'s (`partition_start.rs` `finish`), so either both change or the constant is
-split. **Split**: a further partition has no starter and needs nothing, and a log handle it passed to a neighbour would outlive it. One row, and
+The log is given where a partition is made (`partition_start.rs` `make`): the machine's own by `LINUXD`'s row, a further one by
+`FURTHER`'s. A further partition has no starter and needs nothing, and a log handle it passed to a neighbour would outlive it. One row, and
 not two forms by the image asked for: the kernel knows no program by its name (H.DEV.18).
 
 **`linuxd` narrows both, to `WRITE` and to `READ`, as its first act, whoever started it** (N3). L.object.324 says that no Linux program holds
@@ -106,25 +106,27 @@ it is needed, and not here.*
   used, its zeroed ones and Linux's first stack with them, off the figure of frames it hands on, so that the arena never counts on
   memory it does not have. **That is not enough** (N2): the kernel judges the figure before `ninit` takes its part, so a machine in a
   band as wide as the image would pass and give Linux less than it needs. `ninit` therefore holds what it hands on to the same
-  measure, `arena_needed`, which moves to where both can read it, and ends with a line that says the machine is too small.
+  measure, `arena_needed`, which moves to where both can read it, and ends with a line that says the machine is too small. Where no
+  memory is promised (`kernel_memory=heap`) the kernel refuses no machine, and `ninit` refuses none.
 * **The archive under `ferrix.root=tmpfs`** (N1). The manager then asks for the archive from behind `sbin/.native-end` only, and
   `sbin/linuxd` stands before that file: `ninit` would find no Linux. The option is the boot's and not the image's, so one image meets
   both. In an image whose machine row names `ninit`, `linuxd` stands behind that file, and the unpack of a root in memory leaves it
   out, by a parameter of its own. The builder refuses an image whose row names `ninit` and which has it otherwise. The cost is the
   image once more in the archive until the root is built, and a machine refused up to twice that earlier, since the archive's length
-  counts as root. *To be measured.* That machine's Linux cannot be started again (`LINUX-RESTART.md` §6).
+  counts as root. *By reading.* That machine's Linux cannot be started again (`LINUX-RESTART.md` §6).
 * **An out-of-memory kill** takes the process with the most resident memory of its own space. `ninit`, `linuxd` and Linux's programs all
   read as nothing there, since their memory is their regions'; of equals the oldest goes, and that is **`ninit` before `linuxd`** (N6). In
   this stage either is the machine's end. Before Linux is started again it has to be the other way round: a memory limit on the inner
-  job, so that the kill is inside it. *To be tried before NI-a lands; if it does not hold, the kernel's choice changes in the same
-  change of the item.*
+  job, so that the kill is inside it. **Built, and the kill is where it should be at 40 and 60 MiB** (§8). The product's own figure is what the
+  partition is promised, less a mebibyte of `ninit`'s own, and was not run into. With `/` in memory the archive is charged to the partition
+  and outside the inner job until the root is built, so until then the promise can be full before that limit is.
 
 ## 4. What it may not do
 
 | # | Rule | Shown by |
 |---|---|---|
-| NI.1 | What Linux holds once it has begun is what the kernel would have given it, and no right more. Until then the log's and the console's handle carry the `TRANSFER` they came with, and that they lose it rests on `linuxd`. Its job's handle is given without `SUPERVISE`; `ninit` keeps none to its region or its space | the handles' rights read back in a debug build; the row's control |
-| NI.2 | Each end of Linux is the machine's as before: a restart, a power-off, a halt, an init that ended, a crash | a boot for each |
+| NI.1 | What Linux holds once it has begun is what the kernel would have given it, and no right more. Until then the log's and the console's handle carry the `TRANSFER` they came with, and that they lose it rests on `linuxd`. Its job's handle is given without `SUPERVISE`; `ninit` keeps none to its region or its space | `linuxd` reads the rights of both back at each start and says so if they are more (`lift/core/calls_check.rs`, one of the 21 refusals); `test-ninit` asks for that line |
+| NI.2 | Each end of Linux is the machine's as before: a restart, a power-off, a halt, an init that ended, a crash | an init that ended and a kill for memory: `test-ninit`; a power-off: `test-shell`. **A restart, a halt and a fault by reading so far** (§7) |
 | NI.3 | `ninit` holds no device, no channel to a driver, and no handle the partition was not given | by its one source of handles |
 | NI.4 | No process of the partition outlives `ninit` | the kernel's kill of the partition's job (L.object.327), unchanged |
 | NI.5 | Nothing certified rests on it: it is QM, load, like `linuxd` | the claim's text |
@@ -153,16 +155,39 @@ a key sealed in a TPM needs a new approval, and another if NI-d is undone (N11).
 4. NI.1, NI.3 and `ninit`'s half of NI.2 are QM rules with their tests.
 
 **The item's requirements that change, in their statements:** L.object.324, which names a LINUX row that does not exist, and 343, 345 and
-431, which speak of `linuxd`'s arena and have to speak of the figure the machine's own partition is told. New: L.object.449, that this
+431, which speak of `linuxd`'s arena and have to speak of the figure the machine's own partition is told. New: L.object.450, that this
 partition alone is given the log and the console so that it may hand them on.
 
 ## 7. Conditions still to be met, by step
 
 | Step | Condition |
 |---|---|
-| NI-a | N2's measure in one place; N3; the records: `FIRST_PROCESS_ENDED` names `ninit` with a status it passed on (`AUDIT.md`, `BOOT-AUTHORITY.md` §§3, 4); N9: `check-first-rows.py` sees two of `partition_start.rs`'s seven grants, and is widened with a plant; why the first Linux's memory comes back late; N6's limit, tried |
-| NI-b | N1, with one image booted with and without the option, under `fast` and `max`; N4; N7; no status of `ninit`'s own is 81, 82 or 83, and a killed Linux is 128 and the signal (N8) |
-| NI-c | N10: a crash and a failed start, each to the machine's end; `btrfsd` and `netd` beside it; `test-btrfs-pressure` under `fast` and `max`; 72 MiB with a disk root, and a size on either side of the refusal; AArch64; boot time; fork and fault, since each charge walks one job more |
+| NI-a | *Built, reviewed:* N2's measure in one place (`ferrix_native_abi::lift::arena_needed`); N3; the records; N9: `check-first-rows.py` sees every `give(`, with a plant for each way it was blind; the two questions of §8 |
+| NI-b | *Built, reviewed:* N1, `test-ninit` booting one image with and without the option; N4; N7; no status of `ninit`'s own is 81, 82 or 83, and a killed Linux is 128 and the signal (N8) |
+| NI-c | *Measured in part, §8; what is open is owed before NI-d, below.* N10: a crash and a failed start, each to the machine's end; `btrfsd` and `netd` beside it; `test-btrfs-pressure` under `fast` and `max`; 72 MiB with a disk root, and a size on either side of the refusal; AArch64; boot time; fork and fault, since each charge walks one job more |
 | NI-d | N11: the TPM rows; about fifteen lines of the tests that wait for `linuxd`'s name |
 
+**Owed before NI-d** (ledger 12938): a fault in `linuxd` with `btrfsd` and `netd` beside it, and both seen to hear it; a restart and a
+halt through `ninit`; 72 MiB with a disk root, and `test-refused-fork`'s count; Linux out of memory at the product's own limit, with `/`
+in memory too; a machine row with a figure of frames, which the kernel holds to the measure since ledger 12932; the TPM rows.
+
 For R3: the start page's `wall_clock` is the boot's, so a second start needs it moved on.
+
+## 8. Measured (2027-01-02, x86_64 under KVM unless said, one host that was not quiet; runs of the author's on trees before the landed one, and no gates)
+
+`FERRIX_NINIT=1` has every image that carries a description start Linux by `ninit`, until NI-d.
+
+| What | Found |
+|---|---|
+| When an ended Linux's memory is back | all 112 MiB, to nothing: 20 ms after its end under `fast`, 120 ms under `max`, where most of it is given back in the last 30. No start is needed for it, and nothing keeps it |
+| Who is ended for want of memory (N6) | with Linux's job limited to 60 MiB, `linuxd` with 137; `ninit` says so and ends. Kept in `test-ninit`, at 40 |
+| A machine just too small (N2), `test-ninit`'s image under `max`, 46,094 frames needed | 448 MiB: an arena of 45,766, refused by the kernel. 454: 46,690, past it, and refused by `ninit`, with 45,516 left. 460: 47,607, and Linux runs |
+| Linux's first stack | was the library's 8 MiB, which counted 2,048 frames that are never touched against such a machine; it is 512 KiB |
+| Speed, `bench-rows --release`, `fast`, three boots each way in turn | fork and exit +0.3 %, fork and exec +0.6 %, a page mapped and touched +0.7 %, a signal +0.5 %, a futex +1.0 %; `getppid`, which no job is asked for, +2 %, a step of the clock |
+| Boot | `linuxd` starts within 20 ms of `ninit`; no difference past the spread of 0.4 s |
+| The suites through it | `test-shell` with its power-off, `test-init`, `test-btrfs-pressure` under `fast` and `max`, `test-btrfsd` under `max`; AArch64: `test-ninit` under `fast`, TCG |
+| `/` on a disk | `test-disk-offline`'s first boot installs it on an empty disk, and its second has it from there. That row fails after that, and `test-install` at its start, under `fast`, **with and without `ninit` alike**: both are `present`'s |
+
+**Not shown:** a fault in `linuxd` itself, where the kernel kills its job for it, as against a kill for memory; a 72 MiB machine, whose
+image is another; the TPM rows (NI-d); `netd` beside it.
+

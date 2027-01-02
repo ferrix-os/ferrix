@@ -741,6 +741,11 @@ impl initramfs::Source for InParts {
 /// only what is read of it by name. linuxd's, for a root kept in memory.
 static IN_PARTS: SpinLock<Option<InParts>> = SpinLock::new(None);
 
+/// Linux's own image, which a starter in its place reads from the archive of a root kept in
+/// memory (`docs/microkernel/NINIT.md` §3.7): no program of Linux's runs it, so that root
+/// has none.
+const STARTED_FROM_IT: &[u8] = b"sbin/linuxd";
+
 /// Have [`init`] unpack an archive of `length` bytes that `read` reads, a piece at a time
 /// (`docs/microkernel/K16.md` §4.7). Answers with what is read of it by name, pid 1's
 /// inputs and the drivers' names, as an archive to lend; `None` when it cannot be read.
@@ -787,7 +792,7 @@ pub fn init(view: &BootView<'_>) -> Result<Report, InitError> {
             }));
             let in_parts = IN_PARTS.lock().take();
             match in_parts {
-                Some(source) => initramfs::unpack_from(ns, &ctx, &source),
+                Some(source) => initramfs::unpack_from(ns, &ctx, &source, Some(STARTED_FROM_IT)),
                 None => initramfs::unpack(ns, &ctx, archive),
             }
         })

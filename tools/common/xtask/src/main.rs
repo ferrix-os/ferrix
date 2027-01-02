@@ -187,6 +187,7 @@ mod n150;
 mod native;
 mod net;
 mod netboot;
+mod ninit;
 mod no_com1;
 mod noise;
 mod nvidia;

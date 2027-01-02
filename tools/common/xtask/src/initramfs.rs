@@ -442,15 +442,20 @@ const DESCRIBED: u8 = b'd';
 const UNDESCRIBED: u8 = b'n';
 /// The partitions description.
 const DESCRIPTION: &str = "etc/ferrix/partitions";
+/// The native init, and the Linux it starts.
+const NINIT: &str = "sbin/ninit";
+/// See [`NINIT`].
+const LINUXD: &str = "sbin/linuxd";
 
 /// Whether `name` is a program only the kernel or the manager starts: no Linux program runs
 /// one. `MANIFEST` is linuxd's to read.
 fn is_native(name: &str) -> bool {
-    const PROGRAMS: [&str; 7] = [
+    const PROGRAMS: [&str; 8] = [
         "btrfsd",
         "devmgr",
         "linuxd",
         "netd",
+        "ninit",
         "partmgr",
         "restricted-check",
         "tpmd",
@@ -469,9 +474,12 @@ fn is_native(name: &str) -> bool {
 /// Their directories go before them too, for who unpacks the whole. An archive ordered
 /// already is ordered anew: the last thing done to one, after whatever changes a size.
 ///
+/// Where `ninit` starts linuxd (`docs/microkernel/NINIT.md` §3.7), linuxd's image is among
+/// what follows: a root kept in memory is given that part alone, and `ninit` reads it there.
+///
 /// # Errors
 ///
-/// An archive that does not parse.
+/// An archive that does not parse, or whose description names a `ninit` it has not.
 pub(crate) fn natives_first(archive: &[u8]) -> Result<Vec<u8>> {
     const PAGE: usize = 4096;
     let mut entries = Vec::new();
@@ -484,7 +492,21 @@ pub(crate) fn natives_first(archive: &[u8]) -> Result<Vec<u8>> {
         entries.retain(|entry| is_native(entry.name));
         entries.extend(rest);
     }
-    if !entries.iter().any(|entry| entry.name == "sbin/linuxd") {
+    let started = entries.iter().any(|entry| entry.name == NINIT);
+    let names_it = |entry: &ferrix_cpio::Entry<'_>| {
+        entry.name == DESCRIPTION
+            && entry
+                .data
+                .windows(NINIT.len())
+                .any(|at| at == NINIT.as_bytes())
+    };
+    if !started && entries.iter().any(names_it) {
+        return Err(Error::new(format!(
+            "the description names {NINIT}, and the archive has none"
+        )));
+    }
+    let first = |name: &str| is_native(name) && !(started && name == LINUXD);
+    if !entries.iter().any(|entry| entry.name == LINUXD) {
         return Ok(archive.to_vec());
     }
     let mut out = Newc::new();
@@ -501,10 +523,10 @@ pub(crate) fn natives_first(archive: &[u8]) -> Result<Vec<u8>> {
     let holds_one = |name: &str| {
         entries
             .iter()
-            .any(|entry| is_native(entry.name) && entry.name.starts_with(&format!("{name}/")))
+            .any(|entry| first(entry.name) && entry.name.starts_with(&format!("{name}/")))
     };
     let directories = entries.iter().filter(|entry| holds_one(entry.name));
-    let programs = entries.iter().filter(|entry| is_native(entry.name));
+    let programs = entries.iter().filter(|entry| first(entry.name));
     for entry in directories.chain(programs) {
         put(&mut out, entry)?;
     }
@@ -520,7 +542,7 @@ pub(crate) fn natives_first(archive: &[u8]) -> Result<Vec<u8>> {
             "what follows the native programs begins no page",
         ));
     }
-    for entry in entries.iter().filter(|entry| !is_native(entry.name)) {
+    for entry in entries.iter().filter(|entry| !first(entry.name)) {
         put(&mut out, entry)?;
     }
     out.finish()
@@ -2035,6 +2057,32 @@ app = \"probe\"\nreserve_pages = 256\nlimit_bytes = 16777216\nrestarts = 0\n";
             assert_eq!(entry_of(&once, name), Some(data), "{name}");
         }
         assert!(natives_first(&once).unwrap() == once, "ordered again");
+    }
+
+    /// With `ninit` in the archive linuxd is behind the native programs, where a root kept in
+    /// memory is made from, once and ordered again; a description that names a `ninit` which
+    /// is not there is refused.
+    #[test]
+    fn linuxd_is_where_ninit_reads_it() {
+        let files: [(&str, u32, &[u8]); 4] = [
+            ("sbin/linuxd", 0o755, b"linux"),
+            ("sbin/ninit", 0o755, b"ninit"),
+            ("sbin/devmgr", 0o755, b"devmgr"),
+            (DESCRIPTION, 0o644, b"a row of sbin/ninit"),
+        ];
+        let directories = ["sbin", "etc", "etc/ferrix"];
+        let mut ordered = plain(&directories, &files).unwrap();
+        for _ in 0..2 {
+            ordered = natives_first(&ordered).unwrap();
+            let end = entry_of(&ordered, NATIVE_END).expect("the file is there");
+            let at = end.as_ptr_range().end as usize - ordered.as_ptr() as usize;
+            let rest = &ordered[at..];
+            assert_eq!(entry_of(rest, LINUXD), Some(&b"linux"[..]));
+            assert_eq!(entry_of(rest, NINIT), None);
+            assert_eq!(entry_of(rest, "sbin/devmgr"), None);
+        }
+        let without: Vec<_> = files.into_iter().filter(|file| file.0 != NINIT).collect();
+        assert!(natives_first(&plain(&directories, &without).unwrap()).is_err());
     }
 
     #[test]

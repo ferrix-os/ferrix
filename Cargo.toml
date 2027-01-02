@@ -40,6 +40,7 @@ members = [
     "src/user/system/native/appliance-probe",
     "src/user/system/native/netd",
     "src/user/system/native/linuxd-dies",
+    "src/user/system/native/ninit",
     "src/user/system/native/netd",
     "src/lib/fs/blkclient",
     "src/lib/fs/fsproto",

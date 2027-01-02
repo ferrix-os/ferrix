@@ -180,6 +180,8 @@ What leaves ring 0 of `max` with it, 164 lines of count A (`hf-ring0`): `linuxd_
 **For step 2b:** the request names the file the archive begins behind, or none, so that `ferrix.root` is no longer
 the kernel's to know, and `.native-end` only for what it says of the description (§7 (4)). Every `personality=user` kernel hands the pages on, and with every image loaded first a further
 partition is given the same object, so no kernel copies the archive.
+* **Where `ninit` starts Linux** ([NINIT.md](NINIT.md) §3.7) `sbin/linuxd` stands behind `.native-end` with what Linux unpacks, since
+  `ninit` reads it from what the partition is handed. The unpack of a root in memory passes over it. The kernel knows neither.
 
 ### 3.6 The requirements (X6)
 
